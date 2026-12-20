@@ -2,6 +2,7 @@ const { performance } = require("node:perf_hooks");
 const { openDeriveCache } = require("./read-edges-cache.mts");
 const {
 	buildManifest,
+	exportedLiteral,
 	filterOf,
 	gitList,
 	readWorkingTree,
@@ -23,10 +24,10 @@ const NOTE =
 // guess: 50 % headroom over a measured 0.80, #7924
 const LEXED_PER_READ_MAX = 1.2;
 
-/** @typedef {{ lexed: number, read: number, derived: number, tests: number }} RenderCost */
+/** @typedef {{ lexed: number, read: number, parsed: number, files: number }} RenderCost */
 
 /** @param {RenderCost} cost */
-const isCold = ({ derived, tests }) => derived === tests;
+const isCold = ({ parsed, files }) => parsed === files;
 
 /** @param {RenderCost} cost */
 const lexedPerRead = ({ lexed, read }) => (read === 0 ? 0 : lexed / read);
@@ -143,22 +144,23 @@ function render(
 				tracked: tree.tracked,
 				read: readOnce,
 				filterOf,
+				literalIn: exportedLiteral,
 				say,
 				dir: cacheDir,
 			});
-	const { edges, anchored, tests, warnings, unseen, derived } = buildManifest(
-		tree.tracked,
-		readOnce,
-		{ sites, cache: store?.cache ?? null },
-	);
+	const { edges, anchored, tests, warnings, unseen, parsed, files } =
+		buildManifest(tree.tracked, readOnce, {
+			sites,
+			cache: store?.cache ?? null,
+		});
 	store?.save();
 	const read = new Set(contents.keys());
 	let readChars = 0;
 	for (const text of contents.values()) readChars += text.length;
 	noteRender({
 		ms: performance.now() - renderFrom,
-		derived: derived.length,
-		tests,
+		parsed: parsed.length,
+		files,
 	});
 	return {
 		text: buildManifestText(edges),
@@ -169,12 +171,12 @@ function render(
 		cost: {
 			lexed: lexedSoFar() - lexedBefore,
 			read: readChars,
-			derived: derived.length,
-			tests,
+			parsed: parsed.length,
+			files,
 		},
 		warnings,
 		unseen,
-		derived,
+		parsed,
 	};
 }
 

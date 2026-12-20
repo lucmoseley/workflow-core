@@ -29,7 +29,7 @@ const {
 	stripJsExt,
 } = require("./test-kind.mts");
 const { pythonUnseenSites } = require("./python-test-reads.js");
-const { stripTypeOnly } = require("./local-requires.js");
+const { localRequires, stripTypeOnly } = require("./local-requires.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.mts");
 const { programLibs } = require("./program-libs.js");
@@ -38,6 +38,7 @@ const {
 	listTracked,
 	newLedger,
 	traced,
+	tracedParse,
 } = require("./derive-ledger.mts");
 const {
 	DISPATCH_ENTRY,
@@ -235,30 +236,25 @@ function exportedLiteral(text, name) {
 	return m && hasOwnExport(text, name) ? requiredGroup(m, 2, decl) : null;
 }
 
-/** @type {WeakMap<(p: string) => string, Map<string, string | null>>} */
-const literalsByRead = new WeakMap();
-
 // #7928
 /**
  * @param {(p: string) => string} read
- * @param {string} module
- * @param {string} name
- * @returns {string | null}
+ * @param {import("./derive-ledger.mts").ReadLedger} ledger
+ * @returns {LiteralOf}
  */
-function readExportedLiteral(read, module, name) {
-	const text = read(module);
-	let memo = literalsByRead.get(read);
-	if (!memo) {
-		memo = new Map();
-		literalsByRead.set(read, memo);
-	}
-	const key = `${module}\0${name}`;
-	let lit = memo.get(key);
-	if (lit === undefined) {
-		lit = exportedLiteral(text, name);
-		memo.set(key, lit);
-	}
-	return lit;
+function buildLiteralOf(read, ledger) {
+	/** @type {Map<string, string | null>} */
+	const memo = new Map();
+	return (module, name) => {
+		const key = `${module}\0${name}`;
+		let value = memo.get(key);
+		if (value === undefined) {
+			value = exportedLiteral(read(module), name);
+			memo.set(key, value);
+		}
+		ledger.literal({ module, name, value });
+		return value;
+	};
 }
 
 /** @param {string} code @param {number} at @returns {{ word: string, start: number }} */
@@ -487,13 +483,14 @@ const namedLoads = (code) =>
 	);
 
 /**
+ * @typedef {(module: string, name: string) => string | null} LiteralOf
  * @param {string} code
  * @param {string} self
  * @param {TrackedPaths} tracked
- * @param {(p: string) => string} read
+ * @param {LiteralOf} literalOf
  * @returns {Map<string, string>}
  */
-function readImportedConstants(code, self, tracked, read) {
+function readImportedConstants(code, self, tracked, literalOf) {
 	/** @type {Map<string, string>} */
 	const out = new Map();
 	const loads = namedLoads(code);
@@ -501,7 +498,7 @@ function readImportedConstants(code, self, tracked, read) {
 		const module = resolveImport(self, spec, tracked);
 		if (module === null) continue;
 		for (const { name, local } of bindingsOf(list)) {
-			const lit = readExportedLiteral(read, module, name);
+			const lit = literalOf(module, name);
 			if (lit !== null) out.set(local, lit);
 		}
 	}
@@ -1199,11 +1196,11 @@ function readCoresByName(tracked, read) {
 /**
  * @param {TrackedPaths} tracked
  * @param {(p: string) => string} read
- * @param {<T>(fn: (p: string) => T) => (p: string) => T} memo
- * @returns {(t: string, source: string, found: Set<string>) => string[]}
+ * @param {{ once: <T>(fn: (p: string) => T) => (p: string) => T, parse: Parse }} by
+ * @returns {(source: string, found: Set<string>, imports: string[]) => string[]}
  */
-function buildCoreEdges(tracked, read, memo) {
-	const cores = memo(() => readCoresByName(tracked, read));
+function buildCoreEdges(tracked, read, { once, parse }) {
+	const cores = once(() => readCoresByName(tracked, read));
 	if (tracked.has(MANIFEST_REL)) cores(MANIFEST_REL);
 	/** @param {string} source @param {Set<string>} reached */
 	const named = (source, reached) => {
@@ -1214,18 +1211,17 @@ function buildCoreEdges(tracked, read, memo) {
 			return p ? [p] : [];
 		});
 	};
-	const helperNames = memo((h) => {
+	const helperNames = parse("names", (h) => {
 		const code = blankComments(read(h));
 		const imports = directImports(code, h, tracked);
-		return named(code, new Set([...edgesFor(code, tracked, h), ...imports]));
+		return [named(code, new Set([...edgesFor(code, tracked, h), ...imports]))];
 	});
-	return (t, source, found) => {
+	return (source, found, imports) => {
 		if (!tracked.has(MANIFEST_REL)) return [];
-		const imports = directImports(source, t, tracked);
 		const out = new Set(named(source, new Set([...found, ...imports])));
 		for (const h of imports)
 			if (isTestSupport(h) && !DISPATCHERS.includes(h))
-				for (const p of helperNames(h)) out.add(p);
+				for (const p of helperNames(h).flat()) out.add(p);
 		return [...out];
 	};
 }
@@ -2702,22 +2698,19 @@ function addReader(byDoc, p, t) {
 const isTestSupport = (p) => isTestKind(p) && !isJsTestFile(p);
 
 /**
- * @typedef {{ reads: string[], imports: string[],
- *  consts: Map<string, string> }} HelperScan
- * @typedef {{ tracked: TrackedPaths, read: (p: string) => string,
- *  programReads: (p: string) => string[],
- *  helperScan: (p: string) => HelperScan }} TestScan
+ * @typedef {{ reads: string[], imports: string[] }} HelperScan
+ * @typedef {(p: string) => Map<string, string>} ConstsOf
  */
 
 /**
  * @param {string} t
- * @param {string} source
- * @param {TestScan} ctx
+ * @param {string[]} imports
+ * @param {(p: string) => HelperScan} helperScan
  * @returns {string[]}
  */
-function helpersOf(t, source, { tracked, helperScan }) {
+function helpersOf(t, imports, helperScan) {
 	const seen = new Set([t]);
-	const queue = [...importedHelpers(source, t, tracked)];
+	const queue = [...imports];
 	while (queue.length > 0) {
 		const helper = /** @type {string} */ (queue.pop());
 		if (seen.has(helper)) continue;
@@ -2789,11 +2782,11 @@ const buildProductionScan = (testAndKitSources) => ({
 /**
  * @param {string} t
  * @param {string[]} helpers
- * @param {TestScan} ctx
+ * @param {{ tracked: TrackedPaths, read: (p: string) => string, constsOf: ConstsOf }} ctx
  * @param {SharedResolvers} known
  * @returns {HelperSite[]}
  */
-function helperSites(t, helpers, { tracked, read, helperScan }, known) {
+function helperSites(t, helpers, { tracked, read, constsOf }, known) {
 	// #5855
 	const kits = helpers.filter(
 		(h) => isTestSupport(h) && h !== PROGRAM_LIBS_HOME,
@@ -2810,7 +2803,7 @@ function helperSites(t, helpers, { tracked, read, helperScan }, known) {
 	const sitesIn = (h, production) =>
 		unseenSitesFor(read(h), tracked, h, {
 			...known,
-			consts: helperScan(h).consts,
+			consts: constsOf(h),
 			...(production ? { production } : {}),
 		}).map((s) => ({ ...s, in: h }));
 	return [
@@ -2821,23 +2814,18 @@ function helperSites(t, helpers, { tracked, read, helperScan }, known) {
 
 /**
  * @param {string} helper
+ * @param {string} source
  * @param {TrackedPaths} tracked
- * @param {(p: string) => string} read
- * @param {(p: string) => string[]} programReads
+ * @param {Map<string, string>} consts
  * @returns {HelperScan}
  */
-function scanHelper(helper, tracked, read, programReads) {
-	const code = blankComments(read(helper));
-	const consts = readImportedConstants(code, helper, tracked, read);
+function scanHelper(helper, source, tracked, consts) {
+	const code = blankComments(source);
 	return {
-		reads: [
-			...edgesFor(code, tracked, helper, consts.values()),
-			...programReads(helper),
-		],
+		reads: edgesFor(code, tracked, helper, consts.values()),
 		imports: isTestSupport(helper)
 			? [...importedHelpers(code, helper, tracked)]
 			: [],
-		consts,
 	};
 }
 
@@ -2851,21 +2839,15 @@ const PROGRAM_DIR = path.posix.dirname(PROGRAM_LIBS_HOME);
 
 /**
  * @param {TrackedPaths} tracked
- * @param {(p: string) => string} read
- * @returns {import("./program-libs.js").ScriptsDir}
- */
-const buildProgramDir = (tracked, read) => ({
-	read: (rel) => read(`${PROGRAM_DIR}/${rel}`),
-	exists: (rel) => tracked.has(`${PROGRAM_DIR}/${rel}`),
-});
-
-/**
- * @param {TrackedPaths} tracked
- * @param {(p: string) => string} read
+ * @param {(p: string) => string[]} requiresOf
  * @returns {(program: string) => string[] | null}
  */
-const buildLibsResolver = (tracked, read) => {
-	const dir = buildProgramDir(tracked, read);
+const buildLibsResolver = (tracked, requiresOf) => {
+	/** @type {import("./program-libs.js").ScriptsDir} */
+	const dir = {
+		requires: (rel) => requiresOf(`${PROGRAM_DIR}/${rel}`),
+		exists: (rel) => tracked.has(`${PROGRAM_DIR}/${rel}`),
+	};
 	return (program) => (dir.exists(program) ? programLibs(program, dir) : null);
 };
 
@@ -2886,30 +2868,34 @@ function programsNamed(scan, text, open, hops) {
 }
 
 /**
- * #5855
  * @param {string} file
  * @param {string} source
  * @param {TrackedPaths} tracked
+ * @returns {string[][]}
+ */
+function programLibCalls(file, source, tracked) {
+	if (!source.includes(PROGRAM_LIBS)) return [];
+	const code = blankComments(source);
+	const scan = buildSiteScan(file, code, tracked);
+	return [...code.matchAll(PROGRAM_LIBS_CALL)]
+		.map((m) => (m.index ?? 0) + m[0].length - 1)
+		.filter((open) => isCode(scan.spans, open))
+		.map((open) => [
+			`${file}:${code.slice(0, open).split("\n").length}: readProgramLibs names`,
+			...programsNamed({ ...scan, site: open }, code, open, TRACE_HOPS),
+		]);
+}
+
+/**
+ * #5855
+ * @param {string[][]} calls
  * @param {(program: string) => string[] | null} libsOf
  * @returns {{ reads: string[], warnings: string[] }}
  */
-function programLibReads(file, source, tracked, libsOf) {
-	if (!source.includes(PROGRAM_LIBS)) return { reads: [], warnings: [] };
-	const code = blankComments(source);
-	const scan = buildSiteScan(file, code, tracked);
+function programLibReads(calls, libsOf) {
 	const reads = new Set();
 	const warnings = [];
-	const opens = [...code.matchAll(PROGRAM_LIBS_CALL)]
-		.map((m) => (m.index ?? 0) + m[0].length - 1)
-		.filter((open) => isCode(scan.spans, open));
-	for (const open of opens) {
-		const at = `${file}:${code.slice(0, open).split("\n").length}: readProgramLibs names`;
-		const programs = programsNamed(
-			{ ...scan, site: open },
-			code,
-			open,
-			TRACE_HOPS,
-		);
+	for (const [at, ...programs] of calls) {
 		if (programs.length === 0)
 			warnings.push(
 				`${at} no program the selector can trace, so its libs never select this test`,
@@ -2922,25 +2908,6 @@ function programLibReads(file, source, tracked, libsOf) {
 		}
 	}
 	return { reads: [...reads].sort(), warnings };
-}
-
-/**
- * @param {string} t
- * @param {string} source
- * @param {TestScan} ctx
- * @param {{ consts: Map<string, string>, helpers: string[] }} reached
- * @returns {Set<string>}
- */
-function testReads(t, source, ctx, { consts, helpers }) {
-	const { tracked, read, programReads, helperScan } = ctx;
-	const found = new Set(edgesFor(source, tracked, t, consts.values()));
-	for (const p of ruleEdgesFor(source, tracked, t)) found.add(p);
-	for (const p of programReads(t)) found.add(p);
-	for (const h of helpers)
-		for (const p of helperScan(h).reads) if (p !== t) found.add(p);
-	for (const p of readPatchTargets(found, tracked, read))
-		if (p !== t) found.add(p);
-	return found;
 }
 
 /**
@@ -2986,19 +2953,13 @@ function shellReadsOf(source, tracked) {
  * @param {string} file
  * @param {string} source
  * @param {TrackedPaths} tracked
- * @param {(p: string) => string} read
+ * @param {ConstsOf} constsOf
  * @returns {string[]}
  */
-function fileReadsOf(file, source, tracked, read) {
+function fileReadsOf(file, source, tracked, constsOf) {
 	if (!NODE_SCRIPT.test(file)) return shellReadsOf(source, tracked);
 	if (!FILE_READ.test(source)) return [];
-	const consts = readImportedConstants(
-		blankComments(source),
-		file,
-		tracked,
-		read,
-	);
-	return nodeReadsOf(file, source, tracked, consts);
+	return nodeReadsOf(file, source, tracked, constsOf(file));
 }
 
 /**
@@ -3054,19 +3015,48 @@ function addNearestReaders(byDoc, byClosure, esm) {
 }
 
 /**
- * @typedef {{ found: Set<string>, depths: Map<string, number>, sites: (Site | HelperSite)[],
- *   frame: import("./derive-ledger.mts").Frame }} Derivation
- * @typedef {{ recall: (t: string) => Derivation | null,
- *   keep: (t: string, d: Derivation) => void }} DeriveCache
+ * @typedef {"loads" | "reads" | "launches" | "requires" | "programs" | "helper" | "names" | "test" | "esm"} ParseKind
+ * @typedef {(kind: ParseKind, fn: (p: string) => string[][]) => (p: string) => string[][]} Parse
+ * @typedef {{ of: (kind: ParseKind) => import("./derive-ledger.mts").ParseStore }} ParseCache
+ * @typedef {{ found: Set<string>, depths: Map<string, number>, sites: (Site | HelperSite)[] }} Derivation
  */
+
+/**
+ * @param {import("./derive-ledger.mts").ReadLedger} ledger
+ * @param {ParseCache | null} cache
+ * @returns {{ parse: Parse, parsed: Set<string>, files: Set<string> }}
+ */
+function buildParses(ledger, cache) {
+	/** @type {Set<string>} */
+	const parsed = new Set();
+	/** @type {Set<string>} */
+	const files = new Set();
+	/** @type {Parse} */
+	const parse = (kind, fn) => {
+		const held = cache?.of(kind);
+		return tracedParse(ledger, fn, {
+			recall: (p) => {
+				files.add(p);
+				return held?.recall(p) ?? null;
+			},
+			keep: (p, value, frame) => {
+				parsed.add(p);
+				held?.keep(p, value, frame);
+			},
+		});
+	};
+	return { parse, parsed, files };
+}
 
 /**
  * @param {TrackedPaths} tracked
  * @param {(p: string) => string} given
  * @param {import("./derive-ledger.mts").ReadLedger} ledger
- * @returns {(t: string, opts?: { sites?: boolean }) => Derivation}
+ * @param {Parse} parse
+ * @returns {{ derive: (t: string, opts?: { sites?: boolean }) => Derivation,
+ *   importsOf: (p: string) => string[] }}
  */
-function buildDeriver(tracked, given, ledger) {
+function buildDeriver(tracked, given, ledger, parse) {
 	/** @param {string} p */
 	const read = (p) => {
 		ledger.file(p);
@@ -3074,83 +3064,113 @@ function buildDeriver(tracked, given, ledger) {
 	};
 	/** @type {<T>(fn: (p: string) => T) => (p: string) => T} */
 	const once = (fn) => traced(ledger, fn);
-	const loadsOnce = once((p) => {
+	/** @type {(kind: ParseKind, fn: (p: string) => string[]) => (p: string) => string[]} */
+	const parseList = (kind, fn) => {
+		const lists = parse(kind, (p) => [fn(p)]);
+		return (p) => entryAt(lists(p), 0, `${kind} parse`);
+	};
+	const literalOf = buildLiteralOf(given, ledger);
+	const constsOf = once((p) =>
+		readImportedConstants(blankComments(read(p)), p, tracked, literalOf),
+	);
+	const loadsOf = parseList("loads", (p) => {
 		const found = scriptDeps(p, read(p), tracked);
 		ledger.warn(found.warnings);
 		return found.deps;
 	});
-	const readsOnce = once((p) => {
-		const loaded = new Set(loadsOnce(p));
-		return fileReadsOf(p, read(p), tracked, read).filter((r) => !loaded.has(r));
+	const readsOf = parseList("reads", (p) => {
+		const loaded = new Set(loadsOf(p));
+		return fileReadsOf(p, read(p), tracked, constsOf).filter(
+			(r) => !loaded.has(r),
+		);
 	});
-	const launchesOnce = once((p) =>
+	const launchesOf = parseList("launches", (p) =>
 		parseEdges(p, read(p), {
 			kinds: ["launch"],
 			isFile: (c) => tracked.has(c),
-		}).flatMap((e) => [e.to, ...loadsOnce(e.to)]),
+		}).map((e) => e.to),
 	);
-	const programLibsOf = once(buildLibsResolver(tracked, read));
-	const programReadsOnce = once((p) => {
-		const found = programLibReads(p, read(p), tracked, programLibsOf);
+	const programLibsOf = once(
+		buildLibsResolver(
+			tracked,
+			parseList("requires", (p) => localRequires(read(p))),
+		),
+	);
+	const programCallsOf = parse("programs", (p) =>
+		programLibCalls(p, read(p), tracked),
+	);
+	const programReadsOf = once((p) => {
+		const found = programLibReads(programCallsOf(p), programLibsOf);
 		ledger.warn(found.warnings);
 		return found.reads;
 	});
+	const helperLists = parse("helper", (h) => {
+		const { reads, imports } = scanHelper(h, read(h), tracked, constsOf(h));
+		return [reads, imports];
+	});
 	// #5946
-	const helperScan = once((h) =>
-		scanHelper(h, tracked, read, programReadsOnce),
-	);
-	const coreEdges = buildCoreEdges(tracked, read, once);
-	/** @type {(t: string, opts?: { sites?: boolean }) => Omit<Derivation, "frame">} */
-	const scan = (t, { sites: findSites = false } = {}) => {
+	const helperScan = once((h) => {
+		const [reads = [], imports = []] = helperLists(h);
+		return { reads: [...reads, ...programReadsOf(h)], imports };
+	});
+	const testLists = parse("test", (t) => {
 		const source = read(t);
 		ledger.warn(untrackedLoads(source, tracked, t));
-		const consts = readImportedConstants(
-			blankComments(source),
-			t,
-			tracked,
-			read,
+		return [
+			[
+				...edgesFor(source, tracked, t, constsOf(t).values()),
+				...ruleEdgesFor(source, tracked, t),
+			],
+			[...importedHelpers(source, t, tracked)],
+			[...directImports(source, t, tracked)],
+		];
+	});
+	const importsOf = parseList("esm", (p) => [
+		...vitestImports(read(p), p, tracked),
+	]);
+	const coreEdges = buildCoreEdges(tracked, read, { once, parse });
+	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
+	const derive = (t, { sites: findSites = false } = {}) => {
+		const source = read(t);
+		const [own = [], helperImports = [], imports = []] = testLists(t);
+		const helpers = helpersOf(t, helperImports, helperScan);
+		const found = new Set([
+			...own,
+			...programReadsOf(t),
+			...helpers.flatMap((h) => helperScan(h).reads).filter((p) => p !== t),
+		]);
+		for (const p of readPatchTargets(found, tracked, read))
+			if (p !== t) found.add(p);
+		for (const p of coreEdges(source, found, imports)) found.add(p);
+		addLaunches(found, t, (sh) =>
+			launchesOf(sh).flatMap((to) => [to, ...loadsOf(to)]),
 		);
-		/** @type {TestScan} */
-		const ctx = { tracked, read, programReads: programReadsOnce, helperScan };
-		const helpers = helpersOf(t, source, ctx);
-		const found = testReads(t, source, ctx, { consts, helpers });
-		for (const p of coreEdges(t, source, found)) found.add(p);
-		addLaunches(found, t, launchesOnce);
-		const depths = closureDepths(t, found, loadsOnce, readsOnce);
+		const depths = closureDepths(t, found, loadsOf, readsOf);
 		for (const p of ownModules(t, tracked)) found.add(p);
 		if (!findSites || isFullSweepOnly(source))
 			return { found, depths, sites: [] };
 		/** @type {Set<string> | undefined} */
-		let imports;
+		let reached;
 		const seen = (/** @type {string} */ p) => {
 			if (found.has(p)) return true;
-			imports ??= esmReach([t], tracked, read);
-			return imports.has(p);
+			reached ??= esmReach([t], importsOf);
+			return reached.has(p);
 		};
 		const known = { seen, libsOf: programLibsOf };
 		const sites = [
-			...unseenSitesFor(source, tracked, t, { ...known, consts }),
-			...helperSites(t, helpers, ctx, known),
+			...unseenSitesFor(source, tracked, t, { ...known, consts: constsOf(t) }),
+			...helperSites(t, helpers, { tracked, read, constsOf }, known),
 		];
 		return { found, depths, sites };
 	};
-	return (t, opts) => {
-		ledger.open();
-		try {
-			const d = scan(t, opts);
-			return { ...d, frame: ledger.close() };
-		} catch (err) {
-			ledger.close();
-			throw err;
-		}
-	};
+	return { derive, importsOf };
 }
 
 /**
  * @param {Set<string>} tracked
  * @param {(p: string) => string} read
- * @param {{ sites?: boolean, cache?: DeriveCache | null }} [opts]
- * @returns {{ edges: Record<string, string[]>, anchored: number, tests: number, warnings: string[], unseen: Record<string, (Site | HelperSite)[]>, derived: string[] }}
+ * @param {{ sites?: boolean, cache?: ParseCache | null }} [opts]
+ * @returns {{ edges: Record<string, string[]>, anchored: number, tests: number, warnings: string[], unseen: Record<string, (Site | HelperSite)[]>, parsed: string[], files: number }}
  */
 function buildManifest(tracked, read, { sites = false, cache = null } = {}) {
 	const tests = [...tracked].filter(isJsTestFile).sort();
@@ -3160,40 +3180,33 @@ function buildManifest(tracked, read, { sites = false, cache = null } = {}) {
 	const byClosure = new Map();
 	const kept = sites ? null : cache;
 	const ledger = newLedger();
-	const derive = buildDeriver(
+	const { parse, parsed, files } = buildParses(ledger, kept);
+	const { derive, importsOf } = buildDeriver(
 		kept ? new TracedPaths(tracked, ledger, filterOf) : tracked,
 		read,
 		ledger,
+		parse,
 	);
-	/** @type {Set<string>} */
-	const warnings = new Set();
 	/** @type {Record<string, (Site | HelperSite)[]>} */
 	const unseen = {};
-	/** @type {string[]} */
-	const derived = [];
 	for (const t of tests) {
-		let d = kept?.recall(t) ?? null;
-		if (d === null) {
-			d = derive(t, { sites });
-			kept?.keep(t, d);
-			derived.push(t);
-		}
+		const d = derive(t, { sites });
 		addClosure(byClosure, t, d.depths);
 		for (const p of d.found) addReader(byDoc, p, t);
-		for (const w of d.frame.warnings) warnings.add(w);
 		if (d.sites.length > 0) unseen[t] = d.sites;
 	}
 	if (sites) addPythonSites(unseen, tracked, read);
-	addNearestReaders(byDoc, byClosure, esmReach(tests, tracked, read));
+	addNearestReaders(byDoc, byClosure, esmReach(tests, importsOf));
 	const edges = sortedEdges(byDoc);
 	const anchored = new Set([...byDoc.values()].flatMap((r) => [...r])).size;
 	return {
 		edges,
 		anchored,
 		tests: tests.length,
-		warnings: [...warnings],
+		warnings: ledger.warnings(),
 		unseen,
-		derived,
+		parsed: [...parsed].sort(),
+		files: files.size,
 	};
 }
 
@@ -3254,17 +3267,16 @@ function closureDepths(test, reads, loads, scriptReads) {
 
 /**
  * @param {string[]} tests
- * @param {TrackedPaths} tracked
- * @param {(p: string) => string} read
+ * @param {(p: string) => string[]} importsOf
  * @returns {Set<string>}
  */
-function esmReach(tests, tracked, read) {
+function esmReach(tests, importsOf) {
 	const reached = new Set();
 	const queue = [...tests];
 	while (queue.length > 0) {
 		const p = /** @type {string} */ (queue.pop());
 		if (!/\.(?:tsx?|[mc]?js)$/.test(p)) continue;
-		for (const d of vitestImports(read(p), p, tracked))
+		for (const d of importsOf(p))
 			if (!reached.has(d)) {
 				reached.add(d);
 				queue.push(d);
@@ -3320,6 +3332,7 @@ function readWorkingTree(root) {
 
 module.exports = {
 	buildManifest,
+	exportedLiteral,
 	filterOf,
 	directImports,
 	gitList,

@@ -72,7 +72,7 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 
 	it("notes the child's renders for the run's ledger row, the re-check's as in the wait (#7925)", () => {
 		takePrep();
-		const spend = { ms: 1500, derived: 0, tests: 10 };
+		const spend = { ms: 1500, parsed: 0, files: 10 };
 		const child = fakeChild(
 			`fs.writeSync(3, JSON.stringify({ value: ${JSON.stringify(plan)}, renders: [${JSON.stringify(spend)}] }));`,
 		);
@@ -84,7 +84,7 @@ describe("childProber, the queue's probe and re-check out of process (#7328)", (
 			renderInWaitS: 1.5,
 			renders: 2,
 			deriveCache: "hit",
-			rowsDerived: 0,
+			filesParsed: 0,
 		});
 	});
 

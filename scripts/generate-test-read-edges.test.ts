@@ -74,12 +74,12 @@ describe("generate-test-read-edges.js", () => {
 		const over = {
 			lexed: 300,
 			read: 100,
-			derived: 2,
-			tests: 2,
+			parsed: 2,
+			files: 2,
 		};
 		expect(isCostOver(over)).toBe(true);
 		expect(buildCostLine(over)).toContain("above 1.2");
-		expect(isCostOver({ ...over, derived: 1 })).toBe(false);
+		expect(isCostOver({ ...over, parsed: 1 })).toBe(false);
 	});
 
 	it("keeps a render's derive cache in the directory it is given, so a cold render leaves the shared one alone (#7929)", () => {

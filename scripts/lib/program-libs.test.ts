@@ -1,10 +1,11 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { localRequires } from "./local-requires.js";
 import { programLibs } from "./program-libs.js";
 
 const buildDirOf = (files: Record<string, string>) => ({
-	read: (rel: string) => files[rel] ?? "",
+	requires: (rel: string) => localRequires(files[rel] ?? ""),
 	exists: (rel: string) => rel in files,
 });
 
