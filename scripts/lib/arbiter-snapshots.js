@@ -1,5 +1,4 @@
 const fs = require("node:fs");
-const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const core = require("./arbiter-core.js");
 const { orFallback } = require("./caught.js");
@@ -43,7 +42,7 @@ function readTierFiles() {
 		if (!core.isWatched(rel)) continue;
 		let st;
 		try {
-			st = fs.lstatSync(path.join(root, rel), { bigint: true });
+			st = fs.lstatSync(`${root}/${rel}`, { bigint: true });
 		} catch {
 			continue;
 		}
@@ -115,6 +114,19 @@ function writeSnapshot(sessionId, { trustBefore, entries }) {
 }
 
 /**
+ * #8310
+ * @param {string} sessionId
+ */
+function keepSnapshot(sessionId) {
+	const now = new Date();
+	try {
+		fs.utimesSync(core.paths.snapshot(sessionId), now, now);
+	} catch (e) {
+		core.logError(`snapshot touch ${sessionId}`, e);
+	}
+}
+
+/**
  * @param {Map<string, fs.BigIntStats>} files
  * @param {Snapshot | null} before
  */
@@ -131,12 +143,14 @@ function currentTier(files, before) {
 	}
 	const hashed = hashPaths(toHash);
 	if (hashed === null) return null;
+	if (toHash.length === 0 && files.size === before?.entries.size)
+		return { entries: before.entries, isMoved: false };
 	const now = new Map();
 	for (const [rel, st] of files) {
 		const sha = hashed.get(rel) ?? before?.entries.get(rel)?.sha;
 		if (sha) now.set(rel, { sha, stat: statKey(st) });
 	}
-	return now;
+	return { entries: now, isMoved: true };
 }
 
 /** @param {string} sessionId */
@@ -146,8 +160,13 @@ function scanChanged(sessionId) {
 	const files = readTierFiles();
 	if (files === null) return [];
 	const before = readSnapshot(sessionId);
-	const now = currentTier(files, before);
-	if (now === null) return [];
+	const tier = currentTier(files, before);
+	if (tier === null) return [];
+	if (!tier.isMoved) {
+		keepSnapshot(sessionId);
+		return [];
+	}
+	const now = tier.entries;
 	if (before === null) {
 		writeSnapshot(sessionId, { trustBefore, entries: now });
 		return [];

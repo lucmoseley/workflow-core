@@ -23,6 +23,31 @@ const inTree = (...paths: string[]) => {
 	return (p: string) => tree.has(p);
 };
 
+describe("one text read more than once (#8310)", () => {
+	const text =
+		'const { a } = require("./a.js");\n// require("./dead.js")\nfs.readFileSync(path.join(__dirname, "d.json"));\n';
+
+	it("resolves the same text against each reader's own directory", () => {
+		expect(targets("scripts/x.js", text, "require")).toEqual(["scripts/a.js"]);
+		expect(targets("scripts/lib/x.js", text, "require")).toEqual([
+			"scripts/lib/a.js",
+		]);
+		expect(targets("scripts/x.js", text, "dirname-path")).toEqual([
+			"scripts/d.json",
+		]);
+	});
+
+	it("asks isFile afresh for the edges that depend on the tree", () => {
+		const sourced = 'source "$here/lib/a.sh"\n';
+		const inLib = inTree("scripts/hooks/lib/a.sh");
+		const inScripts = inTree("scripts/lib/a.sh");
+		const read = (isFile: (p: string) => boolean) =>
+			targets("scripts/hooks/x.sh", sourced, "source", { isFile });
+		expect(read(inLib)).toEqual(["scripts/hooks/lib/a.sh"]);
+		expect(read(inScripts)).toEqual(["scripts/lib/a.sh"]);
+	});
+});
+
 describe("source edges", () => {
 	it("reads each spelling of the sourcing file's own directory", () => {
 		expect(
