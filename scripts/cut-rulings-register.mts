@@ -247,12 +247,10 @@ function runJudge(flags: Record<string, string | true>) {
 	const out = required(flags, "--out");
 	const [shard, of] = shardOf(flags["--shard"]);
 	const done = readVerdicts([out]);
-	const todo = registerRows(at).filter(
-		(r) => r.wordsKind === "accepted-option" && !done.has(String(r.id)),
-	);
-	const mine = todo.filter(
-		(_, i) => Math.floor(i / BATCH_ENTRIES) % of === shard,
-	);
+	const mine = registerRows(at)
+		.filter((r) => r.wordsKind === "accepted-option")
+		.filter((_, i) => Math.floor(i / BATCH_ENTRIES) % of === shard)
+		.filter((r) => !done.has(String(r.id)));
 	say(
 		1,
 		`Judging ${mine.length} accepted-option entr(ies) under prompt ${promptDigest(JUDGE_PROMPT)}, ${MODEL}.`,
