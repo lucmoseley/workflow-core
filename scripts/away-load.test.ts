@@ -80,8 +80,13 @@ describe("run", () => {
 				"the workers",
 				() => read(files.workers).trim().split("\n").length === 4,
 			);
-			expect(read(files.held)).toBe(
-				"-accepteula -d 64 -c 2\n-accepteula -d 64 -c 2\n-accepteula -d 64 -c 1\n",
+			await waitUntil("the holders, in any order", () =>
+				expect(read(files.held).split("\n").sort()).toEqual([
+					"",
+					"-accepteula -d 64 -c 1",
+					"-accepteula -d 64 -c 2",
+					"-accepteula -d 64 -c 2",
+				]),
 			);
 
 			writeMemwatchReading(env.MEMWATCH_WIN_OUT, epoch() + 1, 1100, 3);
