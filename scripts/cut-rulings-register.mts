@@ -18,7 +18,6 @@ import {
 	asPair,
 	asThread,
 	asVerdict,
-	BATCH_ENTRIES,
 	batches,
 	batchPrompt,
 	cohenKappa,
@@ -38,6 +37,7 @@ import {
 	SAMPLE_EACH,
 	type Side,
 	sample,
+	shardEntries,
 	sourceRef,
 	sourceRound,
 	subjectGroups,
@@ -85,12 +85,12 @@ const USAGE = `usage:
   node ${SELF} contradictions --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> --out <pairs.jsonl>
   node ${SELF} apply --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> [--pairs <pairs.jsonl>] [--load-bearing <ids.json>]
 
-Cuts this repo's rulings register to binding founder rulings (#8173, #8275).
+Cuts this repo's rulings register to binding founder rulings.
   script          remove every delegated, superseded or reversed entry, merge exact duplicates of his own words, drop the removed schema fields, repair governed paths and rewrite tracked citations of removed ids
   judge           judge each accepted-option entry against its source round under the frozen prompt, appending verdicts
   read            send each judged entry, after gitleaks passes it, to ${READER_MODEL} in two evidence orders, within today's free neuron allocation; exit 3 when it is spent
   validate        gate judge-reader kappa over ${SAMPLE_EACH} removals and ${SAMPLE_EACH} keeps, and check the load-bearing floor
-  settle          send each split to ${TIE_MODEL} for a third reading, within today's free allocation; exit 3 when it is spent
+  settle          send each split to ${TIE_MODEL} for a third reading; exit 3 when it is spent
   contradictions  read the kept set grouped by key and governed file and list contradicting pairs
   apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder`;
 
@@ -102,7 +102,6 @@ const SEED = 8176;
 // guess, #8275: gitleaks over a 60k-character batch, generous
 const SWEEP_MS = 20_000;
 const BUDGET_SPENT = 3;
-// guess, #8275: one meter a machine, as the free allocation is the account's
 const METER_DIR = path.join(os.homedir(), ".cache", "workflow-core", "neurons");
 const ORDERS: EvidenceOrder[] = ["statement-first", "round-first"];
 
@@ -247,14 +246,11 @@ function runJudge(flags: Record<string, string | true>) {
 	const out = required(flags, "--out");
 	const [shard, of] = shardOf(flags["--shard"]);
 	const done = readVerdicts([out]);
-	const mine = registerRows(at)
-		.filter((r) => r.wordsKind === "accepted-option")
-		.filter((_, i) => Math.floor(i / BATCH_ENTRIES) % of === shard)
-		.filter((r) => !done.has(String(r.id)));
-	say(
-		1,
-		`Judging ${mine.length} accepted-option entr(ies) under prompt ${promptDigest(JUDGE_PROMPT)}, ${MODEL}.`,
+	const accepted = registerRows(at).filter(
+		(r) => r.wordsKind === "accepted-option",
 	);
+	const mine = shardEntries(accepted, new Set(done.keys()), shard, of);
+	say(1, `Judging ${mine.length} accepted-option entr(ies).`);
 	let failed = 0;
 	for (const batch of batches(roundsFor(mine, at, cacheOf(flags)))) {
 		const ids = batch.map((b) => String(b.entry.id));
@@ -419,6 +415,15 @@ function runValidate(flags: Record<string, string | true>) {
 		1,
 		`Keeps: ${a.keeps.agreed} of ${a.keeps.sampled} agreed; came back as removals: ${a.keeps.cameBackRemove.join(", ") || "none"}.`,
 	);
+	for (const [side, n] of [
+		["removals", a.removals.sampled],
+		["keeps", a.keeps.sampled],
+	] as const)
+		if (n < SAMPLE_EACH)
+			say(
+				1,
+				`Only ${n} ${side} to sample, under the ruled ${SAMPLE_EACH}: all are counted.`,
+			);
 	say(
 		1,
 		`Kappa: ${showKappa(a.kappa)}; the gate needs the low end at ${KAPPA_FLOOR} or more.`,
@@ -450,7 +455,11 @@ async function settleOne(
 		TIE_SCHEMA,
 	);
 	if (r.sent) {
-		const tie = asTie(r.output) ?? { decision: "undecided", point: "" };
+		const tie = asTie(r.output);
+		if (!tie) {
+			say(2, `${id}: the third reading gave no decision; rerun to retry it`);
+			return "failed";
+		}
 		const reason = isObject(r.output) ? String(r.output.reason ?? "") : "";
 		return { ...tie, reason };
 	}

@@ -10,20 +10,19 @@ import { scriptPath } from "./script-path.js";
 export const READER_MODEL = "@cf/zai-org/glm-4.7-flash"; // ruling:R8275-1
 export const TIE_MODEL = "@cf/openai/gpt-oss-120b"; // ruling:R8207-2
 
-// https://developers.cloudflare.com/workers-ai/platform/pricing/ (2026-12-14)
+// #8275
+const REQUEST: Record<string, object> = {
+	[READER_MODEL]: { chat_template_kwargs: { enable_thinking: false } },
+};
+// https://developers.cloudflare.com/workers-ai/platform/pricing/
 const RATES: Record<string, { input: number; output: number }> = {
 	[READER_MODEL]: { input: 5500, output: 36_400 },
 	[TIE_MODEL]: { input: 31_818, output: 68_182 },
 };
-// measured: GLM's thinking spent all 6000 output tokens on a 7-entry batch and left no answer, #8275
-const REQUEST: Record<string, object> = {
-	[READER_MODEL]: { chat_template_kwargs: { enable_thinking: false } },
-};
-// https://developers.cloudflare.com/workers-ai/platform/pricing/ (2026-12-14)
 const DAILY_NEURONS = 10_000;
 // guess, #8275: room for other callers on the account and the estimate's error
 const NEURON_MARGIN = 500;
-// guess, #8275: a reasoning model's thinking plus a ten-entry answer
+// guess, #8275: the tie model's reasoning plus a ten-entry answer
 const MAX_OUTPUT_TOKENS = 6000;
 // guess, #8275: English prose and JSON run near three and a half characters a token
 const CHARS_PER_TOKEN = 3.5;

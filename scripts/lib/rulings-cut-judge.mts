@@ -363,6 +363,17 @@ export function batches<T extends { round: string }>(
 	return out;
 }
 
+export function shardEntries<T extends { id?: unknown }>(
+	accepted: readonly T[],
+	done: ReadonlySet<string>,
+	shard: number,
+	of: number,
+): T[] {
+	return accepted
+		.filter((_, i) => Math.floor(i / BATCH_ENTRIES) % of === shard)
+		.filter((r) => !done.has(String(r.id)));
+}
+
 export function parseVerdicts(
 	reply: unknown,
 	ids: readonly string[],
@@ -373,9 +384,10 @@ export function parseVerdicts(
 	for (const r of rows) {
 		if (!isObject(r) || !ids.includes(String(r.id))) continue;
 		if (verdicts.some((v) => v.id === r.id)) continue;
+		if (typeof r.keep !== "boolean") continue;
 		verdicts.push({
 			id: String(r.id),
-			keep: r.keep !== false,
+			keep: r.keep,
 			pick: r.pick === "recommended" ? "recommended" : "deliberate",
 			point: typeof r.point === "string" ? r.point : "",
 			reason: String(r.reason ?? ""),
@@ -580,8 +592,8 @@ export function agreement(
 	};
 }
 
-// guess, #8173: 2 of 50, kept at that rate over R8207-4's sample of 100
-const REMOVAL_TOLERANCE = 4;
+// guess, #8173: 2 of 50, as a rate over however many removals were sampled
+const REMOVAL_TOLERANCE = 2 / 50;
 // ruled, #8207 Q3
 export const KAPPA_FLOOR = 0.667; // ruling:R8207-4
 
@@ -589,7 +601,8 @@ export const validationPasses = (
 	a: Agreement,
 	loadBearingRemoved: readonly string[],
 ): boolean =>
-	a.removals.cameBackKeep.length <= REMOVAL_TOLERANCE &&
+	a.removals.cameBackKeep.length <=
+		Math.floor(REMOVAL_TOLERANCE * a.removals.sampled) &&
 	a.kappa.low >= KAPPA_FLOOR &&
 	loadBearingRemoved.length === 0 &&
 	a.removals.unjudged.length + a.keeps.unjudged.length === 0;

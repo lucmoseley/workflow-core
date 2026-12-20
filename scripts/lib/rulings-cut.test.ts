@@ -13,16 +13,22 @@ import {
 	type EvidenceOrder,
 	JUDGE_PROMPT,
 	KAPPA_FLOOR,
+	parseVerdicts,
 	READER_PROMPT,
 	resolvePairs,
+	shardEntries,
 	sourceRef,
 	sourceRound,
 	type Verdict,
 	validationPasses,
 } from "./rulings-cut-judge.mts";
 import {
+	asReaderRow,
+	asTie,
 	type CallPorts,
 	cloudflareSend,
+	fileMeter,
+	gateReadings,
 	guardedCall,
 	READER_MODEL,
 	readerLabels,
@@ -339,6 +345,21 @@ describe("the cut's validation verdict", () => {
 		expect(validationPasses(judged(4, 0), [])).toBe(true);
 		expect(validationPasses(judged(5, 0), [])).toBe(false);
 		expect(validationPasses(judged(0, 0), ["R10-1"])).toBe(false);
+	});
+
+	it("holds the removal tolerance at 2 of 50 when fewer than 100 removals were sampled (#8275)", () => {
+		const few = removals.slice(0, 85);
+		const back = (n: number) =>
+			agreement(
+				few,
+				keeps,
+				new Map([
+					...few.map((id, i): [string, boolean] => [id, i < n]),
+					...keeps.map((id): [string, boolean] => [id, true]),
+				]),
+			);
+		expect(validationPasses(back(3), [])).toBe(true);
+		expect(validationPasses(back(4), [])).toBe(false);
 	});
 
 	it("gives Fleiss, Cohen and Everitt's interval", () => {
@@ -667,5 +688,119 @@ describe("the judge's source round (#8218)", () => {
 		expect(text).toContain("➡️ (A) only.");
 		expect(text).toContain("Founder's answers");
 		expect(text).not.toContain("An old wording.");
+	});
+});
+
+describe("shardEntries", () => {
+	const rows = Array.from({ length: 30 }, (_, i) => ({ id: `R${i}` }));
+	const ids = (rs: { id: string }[]) => rs.map((r) => r.id);
+
+	it("splits the entries into whole batches, one shard each", () => {
+		const a = ids(shardEntries(rows, new Set(), 0, 2));
+		const b = ids(shardEntries(rows, new Set(), 1, 2));
+		expect(a).toEqual([...ids(rows.slice(0, 10)), ...ids(rows.slice(20))]);
+		expect(b).toEqual(ids(rows.slice(10, 20)));
+	});
+
+	it("keeps a shard's entries fixed when a rerun has some done (#8275)", () => {
+		const done = new Set(ids(rows.slice(0, 5)));
+		expect(ids(shardEntries(rows, done, 1, 2))).toEqual(
+			ids(rows.slice(10, 20)),
+		);
+		expect(ids(shardEntries(rows, done, 0, 2))).toEqual([
+			...ids(rows.slice(5, 10)),
+			...ids(rows.slice(20)),
+		]);
+	});
+});
+
+describe("fileMeter", () => {
+	let meterDir: string;
+	beforeEach(() => {
+		meterDir = mkScratchDir("neurons-");
+	});
+	afterEach(() => fs.rmSync(meterDir, { recursive: true, force: true }));
+
+	it("adds to today's file and starts a new one each UTC day", () => {
+		let now = new Date("2026-12-20T23:59:00Z");
+		const meter = fileMeter(meterDir, () => now);
+		expect(meter.spent()).toBe(0);
+		meter.add(100);
+		meter.add(5);
+		expect(fileMeter(meterDir, () => now).spent()).toBe(105);
+		now = new Date("2026-12-21T00:01:00Z");
+		expect(meter.spent()).toBe(0);
+	});
+});
+
+describe("reader rows and ties", () => {
+	it("parses a reading and a Claude-only row, and refuses a malformed one", () => {
+		expect(
+			asReaderRow({ id: "R1", order: "round-first", keep: false }),
+		).toEqual({ id: "R1", order: "round-first", keep: false, reason: "" });
+		expect(asReaderRow({ id: "R1", claudeOnly: "gitleaks" })).toEqual({
+			id: "R1",
+			claudeOnly: "gitleaks",
+		});
+		expect(asReaderRow({ id: "R1", order: "sideways", keep: true })).toBe(null);
+		expect(asReaderRow({ id: "R1", order: "round-first" })).toBe(null);
+	});
+
+	it("parses a tie and refuses an unknown decision", () => {
+		expect(asTie({ decision: "keep", point: "p" })).toEqual({
+			decision: "keep",
+			point: "p",
+		});
+		expect(asTie({ decision: "remove" })).toEqual({
+			decision: "remove",
+			point: "",
+		});
+		expect(asTie({ decision: "maybe" })).toBe(null);
+	});
+
+	it("counts stable and unstable readings and leaves Claude-only entries out of pending", () => {
+		const buildVerdict = (id: string, keep: boolean): Verdict => ({
+			id,
+			keep,
+			pick: "recommended",
+			reason: "",
+			point: "",
+		});
+		const judge = new Map([
+			["A", buildVerdict("A", true)],
+			["B", buildVerdict("B", true)],
+			["C", buildVerdict("C", false)],
+			["D", buildVerdict("D", false)],
+		]);
+		const labels = readerLabels([
+			{ id: "A", order: "statement-first", keep: false, reason: "" },
+			{ id: "A", order: "round-first", keep: false, reason: "" },
+			{ id: "B", order: "statement-first", keep: true, reason: "" },
+			{ id: "B", order: "round-first", keep: false, reason: "" },
+			{ id: "C", claudeOnly: "gitleaks" },
+		]);
+		const { reader, pending } = gateReadings(judge, labels);
+		expect([...reader]).toEqual([
+			["A", false],
+			["B", false],
+		]);
+		expect(pending).toEqual(["D"]);
+	});
+});
+
+describe("parseVerdicts", () => {
+	it("leaves a verdict with no boolean keep missing, so a rerun retries it (#8275)", () => {
+		const { verdicts, missing } = parseVerdicts(
+			{
+				verdicts: [
+					{ id: "A", keep: "false", reason: "" },
+					{ id: "B", reason: "" },
+					{ id: "C", keep: false, reason: "" },
+				],
+			},
+			["A", "B", "C"],
+		);
+		expect(verdicts.map((v) => [v.id, v.keep])).toEqual([["C", false]]);
+		expect(missing).toEqual(["A", "B"]);
 	});
 });
