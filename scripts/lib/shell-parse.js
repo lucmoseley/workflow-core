@@ -2187,24 +2187,29 @@ function spanSubstitutions(span) {
 /**
  * @param {string} text @param {number} start
  * @param {{ quoted: boolean, processes?: boolean }} reading
+ * @param {number} [end]
  * @returns {Substitution[]}
  */
-function substitutionsFrom(text, start, { quoted, processes = false }) {
+function substitutionsFrom(
+	text,
+	start,
+	{ quoted, processes = false },
+	end = text.length,
+) {
 	/** @type {Substitution[]} */
 	const found = [];
 	let i = start;
-	let braces = 0;
-	while (i >= 0 && i < text.length) {
-		if (text.startsWith("${", i)) {
-			braces++;
-			i += 2;
+	while (i >= 0 && i < end) {
+		if (text.startsWith("${", i) && (quoted || processes)) {
+			const close = Lexer.frameEnd(text, i + 2, "P");
+			const operandEnd = close < 0 ? end : close - 1;
+			found.push(
+				...substitutionsFrom(text, i + 2, { quoted: false }, operandEnd),
+			);
+			i = close;
 			continue;
 		}
-		if (braces > 0 && text.charAt(i) === "}") braces--;
-		const { next, sub } = scanSubstitution(text, i, {
-			quoted: quoted && braces === 0,
-			processes: processes && braces === 0,
-		});
+		const { next, sub } = scanSubstitution(text, i, { quoted, processes });
 		if (sub !== null) found.push(sub);
 		i = next;
 	}
