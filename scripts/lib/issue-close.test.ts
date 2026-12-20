@@ -128,7 +128,11 @@ const ghPort = (setup: Gh) => (args: string[]) => {
 
 const host = () => buildHostPorts({ root: shared });
 
-const run = (command: string, setup: Gh, ports: Record<string, unknown> = {}) =>
+const decideOn = (
+	command: string,
+	setup: Gh,
+	ports: Record<string, unknown> = {},
+) =>
 	decide(
 		command,
 		fakeKitContext({
@@ -145,6 +149,11 @@ const run = (command: string, setup: Gh, ports: Record<string, unknown> = {}) =>
 			...ports,
 		}),
 	);
+
+const run = (...args: Parameters<typeof decideOn>) => {
+	const d = decideOn(...args);
+	return d && "steps" in d ? null : d;
+};
 
 const verdict = (
 	command: string,
@@ -1203,25 +1212,23 @@ describe("the census rows it reads", () => {
 		expect(verdict('gh issue close 12 --reason "not planned"')).toBe("allow");
 	});
 
-	it("runs the census's pass step only once the whole close passes (#8253)", () => {
+	it("returns the census's pass step, unrun, only where the whole close passes (#8253)", () => {
 		const passed: number[] = [];
 		const buildCensus = (n: number) => ({
 			refusal: "",
 			onPass: () => passed.push(n),
 		});
-		expect(
-			verdict("gh issue close 12", lined, {
+		const decideWith = (landing: string) =>
+			decideOn("gh issue close 12", lined, {
 				census: buildCensus,
-				landing: () => ({ refusal: "#12's commit is not on origin/main." }),
-			}),
-		).toBe("deny");
+				landing: () => ({ refusal: landing }),
+			});
+		const refused = decideWith("#12's commit is not on origin/main.");
+		expect(Object.keys(refused ?? {})).toEqual(["deny"]);
+		const allowed = decideWith("");
 		expect(passed).toEqual([]);
-		expect(
-			verdict("gh issue close 12", lined, {
-				census: buildCensus,
-				landing: () => ({ refusal: "" }),
-			}),
-		).toBe("allow");
+		if (!allowed || !("steps" in allowed)) throw new Error("no steps");
+		for (const step of allowed.steps) step();
 		expect(passed).toEqual([12]);
 	});
 

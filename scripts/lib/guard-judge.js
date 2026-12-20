@@ -20,7 +20,7 @@ const { SCRATCH_DIR } = require("./scratch-dir.js");
 
 /**
  * @typedef {import("./guard-render.js").Latch} Latch
- * @typedef {import("./core-contract.js").CoreDecision} CoreDecision
+ * @typedef {import("./guard-entry.js").Decision} Decision
  * @typedef {import("./core-contract.js").Core} Core
  * @typedef {"deny"} Permission
  * @typedef {{ permissionDecision: "deny", reason: string, context?: undefined }
@@ -59,9 +59,12 @@ function merge(parts) {
  *   logFor: (name: string) => (what: string, detail?: string) => void,
  *   disabled: (name: string) => boolean, persistChars: () => number }} DispatchEnv
  * @typedef {{ latches: Latch[], log: (what: string) => void }} LatchSet
- * @typedef {{ decision: CoreDecision, name: string,
+ * @typedef {{ decision: Decision, name: string,
  *   env: import("./kit-context.js").PortEnv }} Answer
- * @typedef {{ part?: Part, answer?: Answer }} Judgement
+ * @typedef {{ steps: (() => void)[], log: (what: string) => void }} StepSet
+ * @typedef {{ output: Output | null, latches: LatchSet[],
+ *   stepSets: StepSet[] }} Dispatched
+ * @typedef {{ part?: Part, answer?: Answer, stepSet?: StepSet }} Judgement
  * @typedef {{ part?: Part, latchSet?: LatchSet, droppedText?: string }} Outcome
  * @typedef {{ name: string, text: string }} Dropped
  * @typedef {{ parts: Part[], latches: LatchSet[], dropped: Dropped[] }} Fitted
@@ -70,7 +73,7 @@ function merge(parts) {
 /**
  * @param {Core[]} cores
  * @param {DispatchEnv} env
- * @returns {{ output: Output | null, latches: LatchSet[] }}
+ * @returns {Dispatched}
  */
 function dispatch(cores, env) {
 	// #4127
@@ -84,7 +87,7 @@ function dispatch(cores, env) {
 /**
  * @param {Core[]} cores
  * @param {DispatchEnv} env
- * @returns {{ output: Output | null, latches: LatchSet[] }}
+ * @returns {Dispatched}
  */
 function judgeAndMerge(cores, env) {
 	const { payload, adapters, disabled } = env;
@@ -111,7 +114,12 @@ function judgeAndMerge(cores, env) {
 				writeOverflow(overflow(), dropped, env.logFor("guard-dispatch")),
 			),
 		});
-	return { output: withChainNotice(merge(parts), payload), latches };
+	const output = withChainNotice(merge(parts), payload);
+	const stepSets =
+		output?.permissionDecision === "deny"
+			? []
+			: judged.flatMap(({ stepSet }) => stepSet ?? []);
+	return { output, latches, stepSets };
 }
 
 const CHAIN_NOTICE =
@@ -338,9 +346,9 @@ function runCore(core, { payload, root, adapters, logFor }, tree) {
 		}
 		return { part: thrown(core, caught(e).message, log) };
 	}
-	return decision
-		? { answer: { decision, name: core.name, env: { payload, root, log } } }
-		: {};
+	if (!decision) return {};
+	if ("steps" in decision) return { stepSet: { steps: decision.steps, log } };
+	return { answer: { decision, name: core.name, env: { payload, root, log } } };
 }
 
 /**

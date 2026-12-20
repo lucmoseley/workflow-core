@@ -142,10 +142,25 @@ ${commits.map((c) => `  ${c.sha} ${c.subject}`).join("\n")}
 Push ${one ? "it" : "them"} first, then close. Pushed from another clone: git fetch ${REMOTE} ${branch}, then re-run. Not this ticket's to land — a neighbour's commit that cites it in passing, or one abandoned: add "**Unlanded:** <why the close stands without ${one ? "it" : "them"}>" to the comment.`;
 }
 
+/**
+ * @param {string} tree
+ * @param {number} n
+ * @param {string} comment
+ * @param {{ ceiling?: import("./git-ceiling.js").GitCeiling }} [opts]
+ * @returns {import("./issue-close.js").Refusal}
+ */
+function readUnlandedRefusal(tree, n, comment, opts) {
+	const unlanded = readUnlandedCommits(tree, n, comment, opts);
+	return {
+		refusal: unlanded.commits.length > 0 ? unlandedRefusal(n, unlanded) : "",
+	};
+}
+
 module.exports = {
 	hasUnlandedLine,
 	readNamedCommits,
 	readUnlandedCommits,
+	readUnlandedRefusal,
 	unlandedOf,
 	unlandedRefusal,
 };

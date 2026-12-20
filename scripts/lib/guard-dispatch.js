@@ -41,7 +41,7 @@ function runEntry(only) {
 		!readDispatchRows(event).some((r) => r.name === only)
 	)
 		entryLog(`--only names no ${event} core: ${only} — nothing run`);
-	const { output, latches } = dispatch(cores, {
+	const { output, latches, stepSets } = dispatch(cores, {
 		payload,
 		root,
 		adapters: hostAdapters(root, entryLog),
@@ -53,6 +53,18 @@ function runEntry(only) {
 		emit(/** @type {import("./guard-entry.js").HookEvent} */ (event), output);
 	for (const { latches: l, log } of latches)
 		writeLatches({ root, payload, log }, l);
+	for (const set of stepSets) runSteps(set);
+}
+
+/** @param {import("./guard-judge.js").StepSet} set */
+function runSteps({ steps, log }) {
+	for (const step of steps) {
+		try {
+			step();
+		} catch (e) {
+			log(`a step after the pass threw: ${caught(e).message}`);
+		}
+	}
 }
 
 /**

@@ -30,7 +30,7 @@ const { caught } = require("./caught.js");
  *  & Pick<import("./core-contract.js").CoreContext, "tree">} CloseContext
  * @typedef {import("./shell-parse.js").Command} Command
  * @typedef {import("./shell-parse.js").Parsed} Parsed
- * @typedef {import("./guard-entry.js").Decision} Decision
+ * @typedef {import("./core-contract.js").CoreDecision} CoreDecision
  * @typedef {import("./shell-words.js").GhRepo} GhRepo
  */
 
@@ -68,7 +68,7 @@ const CRITERIA_HEADING_RE = new RegExp(
  * @property {number} start
  * @property {string} fetched
  * @property {Issue | null} issue
- * @property {(() => void)[]} onPass
+ * @property {(() => void)[]} steps
  * @typedef {object} Close
  * @property {Echoed} echoed
  * @property {string} issue
@@ -84,7 +84,7 @@ const CRITERIA_HEADING_RE = new RegExp(
 /**
  * @param {string} command
  * @param {CloseContext} ctx
- * @returns {Decision | null}
+ * @returns {CoreDecision | null}
  */
 function decide(command, ctx) {
 	/** @type {Run} */
@@ -94,7 +94,7 @@ function decide(command, ctx) {
 		start: ctx.now(),
 		fetched: "",
 		issue: null,
-		onPass: [],
+		steps: [],
 	};
 	const verdict =
 		walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
@@ -105,8 +105,9 @@ function decide(command, ctx) {
 				),
 		}) ?? null;
 	// #8253
-	if (verdict === null) for (const pass of run.onPass) pass();
-	return verdict;
+	return verdict === null && run.steps.length > 0
+		? { steps: run.steps }
+		: verdict;
 }
 
 /**
@@ -675,7 +676,7 @@ const judgeLanding = (run, close) => judgeRefusalRule(run, close, LANDING_RULE);
  * @param {Refusal} read
  */
 function holdPassStep(run, { onPass }) {
-	if (onPass) run.onPass.push(onPass);
+	if (onPass) run.steps.push(onPass);
 }
 
 /**

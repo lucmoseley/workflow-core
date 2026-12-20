@@ -3,7 +3,6 @@
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
 const { writeFd } = require("./lib/write-fd.js");
-const { now: clockNow } = require("./lib/clock.js");
 const path = require("node:path");
 const { isJsPath, isProgramPath } = require("./lib/test-kind.mts");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
@@ -64,7 +63,7 @@ const {
 const { readStaleAtHead } = require("./lib/stale-at-head.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { ownQueueRef } = require("./lib/landing-refs.js");
-const { parseJsonl } = require("./lib/jsonl.js");
+const { appendShadowRows } = require("./lib/shadow-log.js");
 
 let root = worktreeRoot();
 
@@ -3707,52 +3706,47 @@ function sayExpired(ctx, { expired, gone }, anchors) {
 	return { owed: owedRows.map((r) => r.w), moved };
 }
 
-const SHADOW_LOG = "stale-prose-library-shadow.jsonl";
-
 /**
  * @param {Ctx} ctx
  * @param {string} rev
  * @param {{ moved: { w: Warning, via: string[] }[], owed: Warning[] }} rows
  */
 function appendShadowRow(ctx, rev, { moved, owed }) {
-	try {
-		const { stateDirFor } = require("./lib/arbiter-core.js");
-		const sha = readCommitOrBroken(rev, root);
-		if (sha === null) throw new Error(`${rev} is no commit`);
-		const logged = movedByMergeItself(sha, moved);
-		if (logged.length === 0) return;
-		const branch = gitStdout([
-			"for-each-ref",
-			`--points-at=${sha}`,
-			"--format=%(refname:short)",
-			"refs/heads/",
-		]);
-		const row = {
-			sha,
-			at: new Date(clockNow()).toISOString(),
-			guards: logged.map((m) => m.w.guard),
-			libraries: [...new Set(logged.flatMap((m) => m.via))].sort(byCodeUnit),
-			repo: path.basename(hostRoot(root)),
-			branch:
-				(branch.error ? "" : branch.stdout.split("\n")[0]) ||
-				ownQueueRef(root, hostRoot(root)),
-			session: fromEnv(),
-			ownMoved: owed
-				.filter((w) => w.kind === "STALE-PROSE")
-				.map((w) => w.guard),
-		};
-		const file = path.join(stateDirFor(hostRoot(root)), SHADOW_LOG);
-		const had = readText(file);
-		if (
-			had.state === "read" &&
-			parseJsonl(had.data).rows.some((r) => r.sha === row.sha)
-		)
-			return;
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.appendFileSync(file, `${JSON.stringify(row)}\n`);
-	} catch (e) {
-		ctx.say(`  shadow row not written (${caught(e).message}).`);
-	}
+	appendShadowRows(
+		root,
+		{
+			file: "stale-prose-library-shadow.jsonl",
+			keysOf: ({ sha }) => [String(sha)],
+			say: (why) => ctx.say(`  ${why}`),
+		},
+		(seen) => {
+			const sha = readCommitOrBroken(rev, root);
+			if (sha === null) throw new Error(`${rev} is no commit`);
+			const logged = seen.has(sha) ? [] : movedByMergeItself(sha, moved);
+			if (logged.length === 0) return [];
+			const branch = gitStdout([
+				"for-each-ref",
+				`--points-at=${sha}`,
+				"--format=%(refname:short)",
+				"refs/heads/",
+			]);
+			return [
+				{
+					sha,
+					guards: logged.map((m) => m.w.guard),
+					libraries: [...new Set(logged.flatMap((m) => m.via))].sort(
+						byCodeUnit,
+					),
+					branch:
+						(branch.error ? "" : branch.stdout.split("\n")[0]) ||
+						ownQueueRef(root, hostRoot(root)),
+					ownMoved: owed
+						.filter((w) => w.kind === "STALE-PROSE")
+						.map((w) => w.guard),
+				},
+			];
+		},
+	);
 }
 
 /**

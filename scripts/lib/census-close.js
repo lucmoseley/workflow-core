@@ -1,16 +1,9 @@
-const fs = require("node:fs");
-const path = require("node:path");
 const { SHORT_SHA } = require("./git.js");
 const { noop } = require("./noop.js");
-const { now: clockNow } = require("./clock.js");
 const { byCodeUnit } = require("./by-code-unit.js");
-const { hostRoot } = require("./host-root.js");
-const { parseJsonl } = require("./jsonl.js");
-const { readText } = require("./file-read.js");
-const { fromEnv } = require("./session-id.js");
+const { appendShadowRows } = require("./shadow-log.js");
 const { CeilingPassed, NO_CEILING } = require("./git-ceiling.js");
 const { asObject } = require("./json-shape.mts");
-const { caught } = require("./caught.js");
 const { writeFd } = require("./write-fd.js");
 const { buildBareCitationGrep } = require("./cited-issues.js");
 const { AnchorsFault, SURFACE_ANCHORS } = require("./surface-anchors-file.mts");
@@ -604,7 +597,18 @@ const isContentFault = (e) =>
 const isUnfinished = (e) =>
 	e instanceof replayLib().PayloadFault && e.unfinished;
 
-const SHADOW_LOG = "census-reworded-shadow.jsonl";
+/** @param {string} sha @param {string} rel */
+const rewordedKey = (sha, rel) => `${sha}\0${rel}`;
+
+/** @type {import("./shadow-log.js").ShadowLog} */
+const REWORDED_LOG = {
+	file: "census-reworded-shadow.jsonl",
+	keysOf: ({ sha, rows }) =>
+		Array.isArray(rows)
+			? rows.map((rel) => rewordedKey(String(sha), String(rel)))
+			: [],
+	say: (why) => writeFd(2, `census ${why}\n`),
+};
 
 /**
  * #8179 #8064
@@ -612,54 +616,16 @@ const SHADOW_LOG = "census-reworded-shadow.jsonl";
  * @param {number} n
  * @param {RewordedAt[]} reworded
  */
-function appendShadowRows(root, n, reworded) {
+function logReworded(root, n, reworded) {
 	if (reworded.length === 0) return;
-	try {
-		writeShadowRows(root, n, reworded);
-	} catch (e) {
-		writeFd(2, `census shadow row not written (${caught(e).message}).\n`);
-	}
-}
-
-/**
- * @param {string} root
- * @param {number} n
- * @param {RewordedAt[]} reworded
- */
-function writeShadowRows(root, n, reworded) {
-	const { stateDirFor } = require("./arbiter-core.js");
-	const host = hostRoot(root);
-	const file = path.join(stateDirFor(host), SHADOW_LOG);
-	const had = readText(file);
-	const seen = new Set(
-		had.state === "read"
-			? parseJsonl(had.data).rows.flatMap((r) => {
-					const row = asObject(r);
-					return row && Array.isArray(row.rows)
-						? row.rows.map((rel) => `${row.sha}\0${rel}`)
-						: [];
-				})
-			: [],
+	appendShadowRows(root, REWORDED_LOG, (seen) =>
+		reworded.flatMap(({ sha, rows, libraries }) => {
+			const fresh = rows.filter((rel) => !seen.has(rewordedKey(sha, rel)));
+			return fresh.length > 0
+				? [{ sha, ticket: n, rows: fresh, libraries }]
+				: [];
+		}),
 	);
-	const at = new Date(clockNow()).toISOString();
-	const lines = reworded.flatMap(({ sha, rows, libraries }) => {
-		const fresh = rows.filter((rel) => !seen.has(`${sha}\0${rel}`));
-		if (fresh.length === 0) return [];
-		return [
-			JSON.stringify({
-				sha,
-				ticket: n,
-				rows: fresh,
-				libraries,
-				repo: path.basename(host),
-				session: fromEnv(),
-				at,
-			}),
-		];
-	});
-	if (lines.length === 0) return;
-	fs.mkdirSync(path.dirname(file), { recursive: true });
-	fs.appendFileSync(file, `${lines.join("\n")}\n`);
 }
 
 /**
@@ -667,7 +633,7 @@ function writeShadowRows(root, n, reworded) {
  * @param {string} root
  * @param {number} n
  * @param {Pick<CensusReadOpts, "ceiling"> & { since: string }} opts
- * @returns {{ refusal: string, onPass: () => void }}
+ * @returns {import("./issue-close.js").Refusal}
  */
 function readCensusRefusal(root, n, opts) {
 	try {
@@ -675,9 +641,7 @@ function readCensusRefusal(root, n, opts) {
 		const refusal = censusRefusal(n, expiry);
 		return {
 			refusal,
-			onPass: () => {
-				if (refusal === "") appendShadowRows(root, n, expiry.reworded);
-			},
+			onPass: refusal ? noop : () => logReworded(root, n, expiry.reworded),
 		};
 	} catch (e) {
 		if (!(e instanceof AnchorsFault || isContentFault(e))) throw e;
