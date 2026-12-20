@@ -11,7 +11,7 @@ Review of the diff between `HEAD` and a fixed point the user supplies, on these 
 
 Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent (R8049-1). <!-- ruling:R8049-1 -->
 
-The axes run in **two parallel sub-agents**, Standards alone and the other axes together, then this skill aggregates their findings. Where the diff touches a declared sensitive path, each axis gets its own sub-agent. Start every sub-agent with a fresh context window.
+The axes run in **parallel sub-agents**, shared out as step 5 says, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
@@ -45,7 +45,7 @@ Look for the originating spec, in this order:
 1. Issue references in the commit messages (`#123`, `Closes #45`, GitLab `!67`, etc.), fetched via the workflow in the tracker doc.
 2. A path the user passed as an argument.
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
-4. If nothing is found, ask the user where the spec is. If they say there isn't one, the **Spec** sub-agent will skip and report "no spec available".
+4. If nothing is found, ask the user where the spec is. If they say there isn't one, leave out the **Spec** prompt and report "no spec available".
 
 ### 4. Identify the standards sources
 
@@ -73,7 +73,9 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 ### 5. Spawn the sub-agents in parallel
 
-**Two dispatches.** The Standards prompt goes to one sub-agent. The Spec, Reach and, where it runs, Comments prompts go whole into one prompt for a second, each under its axis's name, opening: "Do every brief below yourself. Write one section per axis, headed with its name, in the shape and under the word cap its own brief sets. Report each finding in the section whose brief asks for it, and append it to that axis's own Artefact." Where the diff touches a declared sensitive path, send each axis's prompt to its own sub-agent instead. <!-- ruling:R8204-2 -->
+**Two dispatches.** The Standards prompt goes to one sub-agent. The Spec, Reach and, where it runs, Comments prompts go whole into one prompt for a second, each under its axis's name. Where the diff touches a declared sensitive path, send each axis's prompt to its own sub-agent instead. <!-- ruling:R8204-3 -->
+
+The shared prompt opens: "You are reviewing one change on several axes, in one pass. Another reviewer covers the Standards axis. Below are the axis briefs, each written for a separate reviewer; do every one of them yourself. Write one report with one section per axis, headed with its name, each section in the shape and under the word cap its own brief sets. Keep the axes apart: report each finding in the section whose brief asks for it, and append it to that axis's own Artefact."
 
 **Every prompt carries an `Artefact:` line for each axis it runs**, on its own line, each
 suffixed with the first 8 characters of THIS session's own id — resolve it
@@ -93,13 +95,13 @@ sanctioned gitignored scratch directory (mantahostels#2089), so appending to it 
 nothing under review. Reviewing from a throwaway worktree? Hand the absolute
 path — a relative one resolves inside that worktree, out of the parent's sight.
 
-**Standards sub-agent prompt** should include:
+**Standards prompt** should include:
 
 - The full diff command and commit list.
 - The list of standards-source files you found in step 4, **plus the smell baseline from step 4** pasted in full (the sub-agent has no other access to it).
 - The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. And (c) whether the diff weakens a check, guard, assertion or error path: flag one bundled with unrelated work, or whose commit message names it on no `Weakens:` line. Leave the comments the diff adds to the Comments axis. Under 400 words." Where the Comments axis does not run, drop that sentence.
 
-**Spec sub-agent prompt** should include:
+**Spec prompt** should include:
 
 - The diff command and commit list.
 - The path or fetched contents of the spec.
@@ -107,13 +109,13 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong — where the diff changes code, run it on the inputs it handles, through its tests or a probe in its own language where it has none, and report here each input it gets wrong, or handles worse than the base did, with the command and its output; probe a changed parser or guard only with inputs an ordinary agent command or the code's real callers produce, and construct no bash form no ordinary command types (nested `eval`, `bash -c` inside `source`, piped `cd` compounds and the like) to probe it; (d) any place the diff contradicts, narrows or carves an exception out of a listed rulings entry — under (a) where the entry is binding, whatever reason the diff gives, and where it is evidence unless a trailer records the departure with its effect and reason; (e) any skill, rule or doc line the diff adds that mandates a step a session pays for on every ticket, which no registration reveals to `scripts/check-machinery-assessment.mts`, where no ticket the commits cite carries a `## Machinery assessment` section for it. Quote the spec line or the entry for each finding. Under 400 words."
 - The figure check, appended to the brief: "Under (c), also check every figure the spec sets (a percent, count, threshold, size, duration or interval) against the value the diff uses, and report each mismatch with the spec line and the diff's value. A fraction in code is the same figure as a percent in prose (0.68 is 68%). Report a mismatch whatever guess, placeholder or TODO label the diff's value carries. A figure the changed code never reaches is not a finding here: (a) covers it. End with the line `Spec figures checked: <n>`." <!-- ruling:R8232-3 -->
 
-**Reach sub-agent prompt** should include:
+**Reach prompt** should include:
 
 - The diff command and commit list.
 - The output of `node scripts/review-reach.mts <fixed point>`, given step 1's pinned tree `$t` as a second argument where it pinned one, pasted in full: the other queued refs that change a file this diff changes.
 - The brief: "For each function, export, flag, path, rule id or output line the diff changes, removes or renames, find every reader outside the diff (callers, importers, the scripts and hooks that run it or parse its output, tests, skills and docs that cite it) and report each one the change breaks. Then report: (a) anything hook or guard code in the diff names, such as a script, file, flag or config key, that a worktree whose tree predates the change lacks, since hooks run the newest snapshot in older worktrees; (b) for each queued ref pasted below, read its change with the command given and report where the two, both landed, break each other: two writers of one state, a rename one side still calls by its old name, a rule one side changes that the other relies on. For each finding give the reader's file and line, what breaks, and the command or probe that shows it. Report nothing that lies inside the diff alone. Under 400 words."
 
-**Comments sub-agent prompt**, where that axis runs, should include:
+**Comments prompt**, where that axis runs, should include:
 
 - The diff command and commit list.
 - `docs/comment-kinds.md` pasted in full (the sub-agent has no other access to it).
