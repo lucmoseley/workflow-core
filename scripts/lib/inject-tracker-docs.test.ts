@@ -744,7 +744,7 @@ describe("the concision reader's agent-type pin (#6229, #7416)", () => {
 
 describe("the review dispatch sentence (#1618, #1697)", () => {
 	const runCount =
-		"one `Agent` call per review axis, plus one or two more on an escalated or mission-critical change";
+		"one `Agent` call for the Standards axis and one carrying every other axis; on a change touching a declared sensitive path, one per review axis plus one or two more";
 
 	it("reaches a typed /code-review whole, from the fragment", () => {
 		expect(readRuleText("review-dispatch-shape")).toContain(runCount);
