@@ -1,0 +1,1 @@
+A SCRIPT THE FOUNDER RUNS SITS IN THE TICKET IN FULL, in a fenced block, with a step that runs from that text: never a path under `.claude/tmp/`, which the scratch sweep empties (#8276).

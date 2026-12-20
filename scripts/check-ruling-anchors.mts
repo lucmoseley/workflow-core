@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+
+import fs from "node:fs";
+import { caught } from "./lib/caught.js";
+import type { CheckSpec } from "./lib/check.js";
+import { runCheck } from "./lib/check.js";
+import { recordedLines } from "./lib/commit-message.js";
+import { decisionIds } from "./lib/delegated-decision.js";
+import { gitOutcome } from "./lib/git.js";
+import { anchorVerdict, parseTies, type Side } from "./lib/ruling-anchors.mts";
+import { logNonPasses } from "./lib/ruling-check-log.mts";
+import { parseRegister } from "./lib/rulings.mts";
+import {
+	ANCHORS_REL,
+	ID_FORM,
+	KEYS_REL,
+	REGISTER_REL,
+} from "./lib/rulings-paths.mts";
+
+const REV: Record<Side, string> = { head: "HEAD", index: "" };
+const ABSENT =
+	/path '[^']*' (?:does not exist|exists on disk, but not in)|invalid object name 'HEAD'|ambiguous argument ':[^']*': unknown revision or path not in the working tree/;
+
+function show(side: Side, rel: string): string {
+	const r = gitOutcome(["show", `${REV[side]}:${rel}`], []);
+	if (r.ok) return r.out;
+	if (!r.isUnrun && ABSENT.test(r.why)) return "";
+	throw new Error(`reading ${rel} at ${side} failed: ${r.why}`);
+}
+
+const registerAt = (side: Side) =>
+	parseRegister(show(side, REGISTER_REL), show(side, KEYS_REL));
+
+const overrideIds = () =>
+	new Set(
+		(process.env.WFC_RULING_EDIT ?? "")
+			.split(",")
+			.map((s) => s.trim())
+			.filter(Boolean),
+	);
+
+const ANCHORED = /^[-+].*(?<![\w-])ruling:R\d/m;
+const DIFF_PATH = /^(?:\+\+\+ b|--- a)\/(.+)$/gm;
+
+function tiesTouched(diff: string): boolean {
+	const touched = new Set([...diff.matchAll(DIFF_PATH)].map((m) => m[1]));
+	if (touched.has(ANCHORS_REL)) return true;
+	return parseTies(show("head", ANCHORS_REL)).rows.some((r) =>
+		touched.has(r.path),
+	);
+}
+
+const GUIDE =
+	"An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line `ruling:<new>`, and add the trailer `Supersedes: <old> -> <new>`. From an entry binding only on its goal (a recommended pick), depart from its means as `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Anything else is the founder's decision, asked in a /wayfinder round (takes:wayfinder, never takes:human): he runs the commit himself, WFC_RULING_EDIT=<id>[,<id>…] on the same line, as a `!` paste in the session. An <id> is " +
+	ID_FORM +
+	".";
+
+export const SPEC: CheckSpec = {
+	name: "ruling-anchors",
+	usage: "node check-ruling-anchors.mts <message-file> [--json] [--warn]",
+	run(ctx) {
+		const [messageFile] = ctx.args;
+		if (messageFile === undefined)
+			return ctx.broken(
+				"no message file given.\nusage: node check-ruling-anchors.mts <message-file>",
+			);
+		const diffRead = gitOutcome(
+			[
+				"diff",
+				"--cached",
+				"-U0",
+				"--no-renames",
+				"--no-color",
+				"--no-ext-diff",
+			],
+			[],
+		);
+		if (!diffRead.ok)
+			return ctx.broken(`reading the staged diff failed: ${diffRead.why}`);
+		const diff = diffRead.out;
+		let touched: boolean;
+		try {
+			touched = ANCHORED.test(diff) || tiesTouched(diff);
+		} catch (e) {
+			return ctx.broken(caught(e).message);
+		}
+		if (!touched)
+			return {
+				okLine: `no anchored line, ${ANCHORS_REL} or path it ties staged.`,
+			};
+		let message: string;
+		try {
+			message = recordedLines(fs.readFileSync(messageFile, "utf8")).join("\n");
+		} catch (e) {
+			return ctx.broken(
+				`cannot read the message file ${messageFile} — ${caught(e).message}`,
+			);
+		}
+		let verdict: ReturnType<typeof anchorVerdict>;
+		try {
+			verdict = anchorVerdict({
+				diff,
+				message,
+				head: registerAt("head"),
+				staged: registerAt("index"),
+				ledgerIds: decisionIds(),
+				override: overrideIds(),
+				read: show,
+			});
+		} catch (e) {
+			return ctx.broken(caught(e).message);
+		}
+		const unlogged = logNonPasses(process.cwd(), "anchor", verdict.nonPasses);
+		if (verdict.refusals.length === 0)
+			return {
+				okLine: `${
+					verdict.checked > 0
+						? `${verdict.checked} changed anchored line(s) or value(s), each superseded, departed from or overridden.`
+						: "every anchored line staged keeps a twin carrying its ids."
+				}${unlogged ? ` ${unlogged}` : ""}`,
+			};
+		if (unlogged) ctx.say(unlogged);
+		ctx.say("This commit changes a line or value a ruling anchors:");
+		for (const r of verdict.refusals) {
+			ctx.fail("RULING-ANCHOR", r, { key: `RULING-ANCHOR ${r}` });
+			ctx.say(`  - ${r}`);
+		}
+		ctx.say("");
+		ctx.say(GUIDE);
+		return { noun: "ruling anchor fault(s)", count: verdict.refusals.length };
+	},
+};
+
+if (import.meta.main) runCheck(SPEC);

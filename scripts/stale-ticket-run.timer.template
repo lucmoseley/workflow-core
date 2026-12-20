@@ -1,0 +1,9 @@
+[Unit]
+Description=Fire the daily stale-ticket run (#5857)
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

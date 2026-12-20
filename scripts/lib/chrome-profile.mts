@@ -1,0 +1,124 @@
+import fs from "node:fs";
+import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { caught } from "./caught.js";
+import { runChromeScript } from "./chrome-windows.mts";
+import { readText } from "./file-read.js";
+import { asObject } from "./json-shape.mts";
+import { readSeatAccount } from "./seat-account.mts";
+import { CHROME_EXE, toWin } from "./windows-host.js";
+
+// workflow-core#6128: measured 4-5 s from launch to a paired extension
+const PAIR_WAIT_MS = 5000;
+
+interface WakeDeps {
+	usersDir: string;
+	chromeExe: string;
+	launch: (exe: string, profile: string) => void;
+	pairWait: () => Promise<unknown>;
+}
+
+const DEFAULT_DEPS: WakeDeps = {
+	usersDir: process.env.BROWSER_GUARD_WINDOWS_USERS || "/mnt/c/Users",
+	chromeExe:
+		process.env.WFC_CHROME_EXE ||
+		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
+	launch: (exe, profile) => {
+		runChromeScript(["wake", "-Exe", toWin(exe), "-ProfileDirectory", profile]);
+	},
+	pairWait: () => sleep(PAIR_WAIT_MS),
+};
+
+function readLocalStates(usersDir: string): string[] | { why: string } {
+	let users: string[];
+	try {
+		users = fs.readdirSync(usersDir);
+	} catch (e) {
+		return { why: `${usersDir} is unreadable (${caught(e).message})` };
+	}
+	return users.flatMap((u) => {
+		const read = readText(
+			path.join(
+				usersDir,
+				u,
+				"AppData/Local/Google/Chrome/User Data/Local State",
+			),
+		);
+		return read.state === "read" ? [read.data] : [];
+	});
+}
+
+const asciiLower = (s: string) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+export function readChromeProfiles(
+	usersDir: string = DEFAULT_DEPS.usersDir,
+): { profiles: Record<string, unknown> } | { why: string } {
+	const stores = readLocalStates(usersDir);
+	if (!Array.isArray(stores)) return stores;
+	const [store] = stores;
+	if (store === undefined || stores.length > 1)
+		return {
+			why: `${stores.length} Chrome Local State files under ${usersDir}, not one`,
+		};
+	let cache: unknown;
+	try {
+		cache = asObject(asObject(JSON.parse(store))?.profile)?.info_cache;
+	} catch (e) {
+		return { why: `Chrome's Local State is unreadable (${caught(e).message})` };
+	}
+	return { profiles: asObject(cache) ?? {} };
+}
+
+function findChromeProfile(
+	email: string,
+	usersDir: string,
+): { profile: string } | { why: string } {
+	const read = readChromeProfiles(usersDir);
+	if ("why" in read) return read;
+	const matches = Object.entries(read.profiles).filter(
+		([, v]) =>
+			asciiLower(String(asObject(v)?.user_name ?? "")) === asciiLower(email),
+	);
+	const [match] = matches;
+	return match !== undefined && matches.length === 1
+		? { profile: match[0] }
+		: { why: `${matches.length} Chrome profiles are signed in to ${email}` };
+}
+
+export function seatProfile(
+	seat: string,
+	usersDir: string = DEFAULT_DEPS.usersDir,
+): string | null {
+	const email = readSeatAccount(seat);
+	if (email === null) return null;
+	const found = findChromeProfile(email, usersDir);
+	return "why" in found ? null : found.profile;
+}
+
+const woken = new Map<string, Promise<string | null>>();
+
+export function wakeChromeProfile(
+	seat: string,
+	over: Partial<WakeDeps> = {},
+): Promise<string | null> {
+	const memo = woken.get(seat);
+	if (memo !== undefined) return memo;
+	const why = wakeOnce(seat, { ...DEFAULT_DEPS, ...over });
+	woken.set(seat, why);
+	return why;
+}
+
+async function wakeOnce(seat: string, deps: WakeDeps): Promise<string | null> {
+	if (!fs.existsSync(deps.chromeExe)) return null;
+	const email = readSeatAccount(seat);
+	if (email === null) return `${seat} names no claude.ai account`;
+	const found = findChromeProfile(email, deps.usersDir);
+	if ("why" in found) return found.why;
+	try {
+		deps.launch(deps.chromeExe, found.profile);
+	} catch (e) {
+		return `Chrome did not start (${caught(e).message})`;
+	}
+	await deps.pairWait();
+	return null;
+}

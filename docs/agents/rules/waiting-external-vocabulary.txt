@@ -1,0 +1,7 @@
+**`waiting:external` marks an issue whose action has been taken and now sits with someone outside the project** (an application submitted, an email unanswered). It goes *alongside* the issue's `takes:` and `kind:` values, never instead of one.
+
+**The value set is closed at one value**: no `waiting:internal`, `waiting:founder` or severity suffix (mantahostels#101).
+
+Apply it when the thing is sent, if you sent it or have the founder's word it was (#869) — by hand or `scripts/park-blocked.sh <issue> waiting:external "<why>"`; no script guesses it. Remove it by hand when the reply lands.
+
+`scripts/pick-next.js` times the wait from the `labeled` event, never a body date, and raises the issue's rank from 7 days (mantahostels#956): the label never sinks a stall (mantahostels#243).
