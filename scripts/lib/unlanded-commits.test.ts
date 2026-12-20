@@ -14,11 +14,7 @@ import {
 	it,
 } from "vitest";
 import { hexShaCommit, sharedShortShaCommits } from "./hex-sha-fixture.ts";
-import {
-	hasUnlandedLine,
-	readUnlandedCommits,
-	unlandedRefusal,
-} from "./unlanded-commits.js";
+import { hasUnlandedLine, readUnlandedRefusal } from "./unlanded-commits.js";
 
 const { buildGitCeiling, CeilingPassed }: typeof import("./git-ceiling.js") =
 	require("./git-ceiling.js");
@@ -42,10 +38,12 @@ const commit = (message: string, file = "a.txt") => {
 const push = (ref = "HEAD") =>
 	git("update-ref", "refs/remotes/origin/main", ref);
 
-const unlanded = (n: number, comment = "") =>
-	readUnlandedCommits(root, n, comment).commits.map(
-		(c: { subject: string }) => c.subject,
-	);
+const unlanded = (n: number, comment = "", tree = root) =>
+	[
+		...readUnlandedRefusal(tree, n, comment).refusal.matchAll(
+			/^ {2}[0-9a-f]+ (.*)$/gm,
+		),
+	].map((m) => m[1]);
 
 const mkTemp = () =>
 	fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "unlanded-")));
@@ -136,11 +134,7 @@ describe("the ticket's commits (#3092, #2983 closed over unpushed ones)", () => 
 			{ cwd: wt },
 		);
 		expect(unlanded(12)).toEqual([]);
-		expect(
-			readUnlandedCommits(wt, 12, "").commits.map(
-				(c: { subject: string }) => c.subject,
-			),
-		).toEqual(["Fix the stop (#12)"]);
+		expect(unlanded(12, "", wt)).toEqual(["Fix the stop (#12)"]);
 		fs.rmSync(wt, { recursive: true, force: true });
 	});
 
@@ -152,7 +146,10 @@ describe("the ticket's commits (#3092, #2983 closed over unpushed ones)", () => 
 			path.join(wt, ".claude/workflow-core.json"),
 			JSON.stringify({ contract: 1, modules: [] }),
 		);
-		expect(readUnlandedCommits(wt, 12, "").pushed).toBe("origin/queue/q");
+		git("-C", wt, "commit", "--allow-empty", "-qm", "Fix the stop (#12)");
+		expect(readUnlandedRefusal(wt, 12, "").refusal).toContain(
+			"#12's commit is not on origin/queue/q,",
+		);
 		git("worktree", "remove", "--force", wt);
 	});
 
@@ -232,13 +229,13 @@ describe("the pushed ref it compares against", () => {
 describe("where git cannot answer", () => {
 	it("throws outside a repository, never an empty answer", () => {
 		fs.rmSync(path.join(root, ".git"), { recursive: true });
-		expect(() => readUnlandedCommits(root, 12, "")).toThrow();
+		expect(() => readUnlandedRefusal(root, 12, "")).toThrow();
 	});
 
 	it("throws CeilingPassed where its ceiling passes", () => {
 		commit("Fix the stop (#12)");
 		const ceiling = buildGitCeiling({ label: "t", ms: 0 });
-		expect(() => readUnlandedCommits(root, 12, "", { ceiling })).toThrow(
+		expect(() => readUnlandedRefusal(root, 12, "", { ceiling })).toThrow(
 			CeilingPassed,
 		);
 	});
@@ -247,7 +244,7 @@ describe("where git cannot answer", () => {
 describe("the refusal and its escape", () => {
 	it("names each commit by short sha and subject, the ref, and the Unlanded line", () => {
 		const sha = commit("Fix the stop (#12)");
-		const text = unlandedRefusal(12, readUnlandedCommits(root, 12, ""));
+		const text = readUnlandedRefusal(root, 12, "").refusal;
 		expect(text).toContain("#12's commit is not on origin/main");
 		expect(text).toContain(
 			`  ${git("rev-parse", "--short", sha)} Fix the stop (#12)\n`,
