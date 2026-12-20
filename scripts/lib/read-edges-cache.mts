@@ -316,12 +316,14 @@ export function openDeriveCache(
 						literalAt(literal)),
 		);
 
+	const found = (at: number[], isThere: boolean): [string, boolean][] =>
+		at.map((i) => [stringAt(i), isThere]);
 	const frameOf = (row: Row): Frame => ({
 		files: new Set(row.files.map(stringAt)),
 		has: new Map([
-			...row.files.map((i): [string, boolean] => [stringAt(i), true]),
-			...row.checks[0].map((i): [string, boolean] => [stringAt(i), true]),
-			...row.checks[1].map((i): [string, boolean] => [stringAt(i), false]),
+			...found(row.files, true),
+			...found(row.checks[0], true),
+			...found(row.checks[1], false),
 		]),
 		lists: new Map(
 			row.lists.map(([key]) => [
