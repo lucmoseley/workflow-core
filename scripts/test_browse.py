@@ -363,22 +363,24 @@ GLYPH_ADVANCE_PAGE = """<!doctype html>
 @font-face {{ font-family: Web; src: url("{font}"); }}
 span {{ font: 16px Web; }}
 </style>
-<span id="n">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span>
+<span id="n">{glyphs}</span>
 <script>
 document.fonts.load("16px Web").then(() => {{
-  const advance = document.getElementById("n").getBoundingClientRect().width / 100;
+  const run = document.getElementById("n");
+  const advance = run.getBoundingClientRect().width / run.textContent.length;
   document.body.innerHTML = `<p id="advance">${{advance}}</p>`;
 }});
 </script>
 """
 
 
+# #8329
 def test_a_web_font_keeps_fractional_glyph_advances(capsys, tmp_path):
     pytest.importorskip("playwright.sync_api")
     if not WEB_FONT.exists():
         pytest.skip(f"{WEB_FONT} is not on this machine")
     page = tmp_path / "page.html"
-    page.write_text(GLYPH_ADVANCE_PAGE.format(font=WEB_FONT.as_uri()))
+    page.write_text(GLYPH_ADVANCE_PAGE.format(font=WEB_FONT.as_uri(), glyphs="n" * 100))
     assert browse.main(["text", page.as_uri(), "--wait", "#advance"]) == 0
     advance = float(capsys.readouterr().out)
     assert advance != round(advance), f"the advance of 'n' snapped to {advance}px"
