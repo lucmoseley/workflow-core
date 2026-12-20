@@ -5,7 +5,7 @@
 	".husky/post-merge": "1c573a1dfde8c4c8:e19af5677c14fd86",
 	".husky/pre-applypatch": "e8278619bc69c157:4c60d662286e9863",
 	".husky/pre-auto-gc": "2eb882049d535172:150309918066562d",
-	".husky/pre-commit": "8f844b3312ea0805:dc5e49df25ebb5ff",
+	".husky/pre-commit": "4ed2c44522490c5e:8967d0cb2a3acd7d",
 	".husky/pre-merge-commit": "75e52c52ec77b571:e3c28aecdfeb7eee",
 	".husky/pre-push": "00292dd5283d789f:2201c9702da23687",
 	".husky/prepare-commit-msg": "46595215ea5601a5:0834ec455b836321",
