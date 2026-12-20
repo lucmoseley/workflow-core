@@ -563,7 +563,8 @@ describe("the Outstanding line it reads", () => {
 				comment,
 			).toBe("allow");
 			expect(faults, comment).toEqual([
-				"could not read the --comment of a gh issue close on #12 — close allowed unchecked",
+				"could not read the --comment of a gh issue close on #12 — Outstanding line unchecked",
+				"could not read the --comment of a gh issue close on #12 for an Unlanded line — landing unchecked",
 			]);
 		}
 		expect(verdict('gh issue close 12 --comment "Closing now."', done)).toBe(
@@ -971,6 +972,15 @@ describe("the census rows it reads", () => {
 		expect(reason).toContain(`--rebaseline --only ${guardRel}`);
 		expect(reason).toContain('--reason "not planned"');
 		expect(faults).toEqual([]);
+	});
+
+	it("denies a close over an expired row where its --comment cannot be read, and allows one over none (#8301)", () => {
+		const close = 'gh issue close 12 --comment "$(cat close.md)"';
+		expect(verdict(close)).toBe("allow");
+		reword();
+		expect(readDenyReason(close)).toContain(
+			"The census check refuses this close: gh issue close 12",
+		);
 	});
 
 	it('keeps the rows of "denies a close whose commit expired an un-re-anchored row" project paths where the core runs from another tree (#6310)', () => {

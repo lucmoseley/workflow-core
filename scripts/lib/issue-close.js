@@ -558,7 +558,7 @@ function judgeOutstanding(run, close) {
 	const at = `${close.repo}#${close.issue}`;
 	if (close.commentHidden) {
 		run.ctx.log(
-			`could not read the --comment of a gh issue close on ${at} — close allowed unchecked`,
+			`could not read the --comment of a gh issue close on ${at} — Outstanding line unchecked`,
 		);
 		return;
 	}
@@ -686,8 +686,13 @@ function holdPassStep(run, { onPass }) {
  */
 function judgeRefusalRule(run, close, rule) {
 	const at = `${close.repo}#${close.issue}`;
-	if (close.commentHidden) return;
 	if (elsewhere(run, close)) return;
+	if (close.commentHidden && rule.escape) {
+		run.ctx.log(
+			`could not read the --comment of a gh issue close on ${at} for ${rule.escape.line} — ${rule.unchecked}`,
+		);
+		return;
+	}
 	const issue = fetchIssue(run, close);
 	const newest = issue?.data ? newestComment(issue.data) : "";
 	const left = callBudget(run, rule.capMs);
