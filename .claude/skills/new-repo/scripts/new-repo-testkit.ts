@@ -717,21 +717,22 @@ function worlds(golden: Golden, copy: boolean) {
 		made.push(s.sb);
 	};
 	let built = 0;
+	fs.cpSync(s.sb, snapOf(built), cp);
 	const buildTo = (last: number) => {
 		if (built > last) return;
-		if (built > 0) restore(built - 1);
+		restore(built);
 		setHooks(s.env, true);
 		for (const [, build] of steps(copy).slice(built, last + 1)) {
 			build(s, golden);
-			fs.cpSync(s.sb, snapOf(built), cp);
 			built++;
+			fs.cpSync(s.sb, snapOf(built), cp);
 		}
 	};
 	return {
 		at(step: string, { hooks = false } = {}) {
 			const i = stepIndex(step, copy);
 			buildTo(i);
-			restore(i);
+			restore(i + 1);
 			setHooks(s.env, hooks);
 			return s;
 		},
@@ -900,7 +901,6 @@ export function useWorlds(copy: boolean) {
 	return held;
 }
 
-// #8184
 const FINISH_GROUPS = {
 	repo: ["github repo"],
 	clone: ["clone", "bashrc"],
@@ -916,6 +916,19 @@ export const describeFinishGroups = () =>
 			expect(Object.values(FINISH_GROUPS).flat()).toEqual(
 				STEPS.map(([step]) => step),
 			);
+		});
+
+		it("each run in a test file of their own", () => {
+			const calls = fs
+				.readdirSync(import.meta.dirname)
+				.filter((f) => /^new-repo-resume-finish-.+\.test\.ts$/.test(f))
+				.map((f) =>
+					fs
+						.readFileSync(path.join(import.meta.dirname, f), "utf8")
+						.match(/^describeFinishes\("(.+)"\);$/m)
+						?.at(1),
+				);
+			expect(calls.sort()).toEqual(Object.keys(FINISH_GROUPS).sort());
 		});
 	});
 
