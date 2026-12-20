@@ -7,9 +7,9 @@ import {
 	fixture,
 	NOTED_RECORDS,
 	OWN,
-	read,
 	record,
 	run,
+	runFleetHit,
 	sha,
 	TIER_LINE,
 } from "./lib/report-remeasure-due-testkit.ts";
@@ -34,7 +34,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 	] as const)(
 		"reports #%s's filed record as holding a note, and lists it with no paths",
 		(n, entries) => {
-			const { stderr, count, body } = read(
+			const { stderr, count, body } = runFleetHit(
 				TIER_LINE,
 				`${NOTED_RECORDS[n]}\n- FIXED: a leak (Focus)`,
 			);
@@ -52,7 +52,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 
 	describe("a remedy no post can meet says to edit the old comment (#4007)", () => {
 		it("keeps reporting a standard review's record under plain prose, and goes silent once it is deleted", () => {
-			const held = read(
+			const held = runFleetHit(
 				"**Review tier:** standard",
 				record(1),
 				"A prose note.",
@@ -60,9 +60,9 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 			expect(held.stderr).toBe(
 				`${buildNoTierFault("o/fleet#9", sha("c", 1), "the tier standard")}\n`,
 			);
-			expect(read("**Review tier:** standard", "A prose note.").stderr).toBe(
-				"",
-			);
+			expect(
+				runFleetHit("**Review tier:** standard", "A prose note.").stderr,
+			).toBe("");
 		});
 
 		it("needs a deleted record's list gone too, as its lines would read as cut off from a record above it in the comment", () => {
@@ -71,10 +71,10 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 				"**Review findings:**",
 				"Review findings:",
 			);
-			expect(read(TIER_LINE, `${record(1)}\n${headOnly}`).stderr).toMatch(
-				/^CUT OFF: /,
-			);
-			expect(read(TIER_LINE, record(1)).stderr).toBe("");
+			expect(
+				runFleetHit(TIER_LINE, `${record(1)}\n${headOnly}`).stderr,
+			).toMatch(/^CUT OFF: /);
+			expect(runFleetHit(TIER_LINE, record(1)).stderr).toBe("");
 		});
 
 		it("keeps reporting a record whose correction shares neither its tree nor its base and paths, and counts only the correction once it is deleted", () => {
@@ -83,12 +83,16 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 				`**Review findings:** base ${sha("a", 1)}, reviewed ${sha("f", 1)}, landed 19ba39677, paths scripts/lib/atomic-write.js`,
 				"- FIXED: a leak (Focus)",
 			].join("\n");
-			const held = read(TIER_LINE, old, corrected);
+			const held = runFleetHit(TIER_LINE, old, corrected);
 			expect(held.stderr).toMatch(/^NOT PATHS: o\/fleet#9 /);
 			expect(held.stderr).toContain(DELETE_RECORD);
 			expect(held.body).toContain("2 fixed, ticketed or logged");
 
-			const retired = read(TIER_LINE, "The old record, deleted.", corrected);
+			const retired = runFleetHit(
+				TIER_LINE,
+				"The old record, deleted.",
+				corrected,
+			);
 			expect(retired.stderr).toBe("");
 			expect(retired.body).toContain(`base ${sha("a", 1)}`);
 			expect(retired.body).toContain("1 fixed, ticketed or logged");

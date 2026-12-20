@@ -34,7 +34,7 @@ export const PAIR = 106;
 export const GROWN = "other@701";
 export const mbKb = (mb: number) => mb * 1024;
 export const GROWN_PSS = { "701": mbKb(640) };
-export const SPARE_DIR = "/tmp/x/spare";
+const SPARE_DIR = "/tmp/x/spare";
 export const idleAt = (...pids: string[]) =>
 	Object.fromEntries(pids.map((pid) => [pid, SPARE_DIR]));
 
