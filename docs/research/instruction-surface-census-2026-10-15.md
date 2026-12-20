@@ -104,7 +104,7 @@ Re-inventoried under #6282 at `276354bc0` (6,950 B), one rule to a bullet or par
 
 ## .claude/output-styles/core-voice.md
 
-Re-read under #8297 at `40839bac1` (6,841 B): 23 rules, one per bullet or paragraph, every line citation checked. Not counted: frontmatter (:1-5), headings, the `scripts/` path note (:42), registry comment lines (:44-45, :52). Renamed from manta-voice.md since ed.1.
+Re-read under #8297 at `40839bac1` (6,841 B): 23 rules, one per bullet or paragraph. Not counted: frontmatter (:1-5), headings, the `scripts/` path note (:42), registry comment lines (:44-45, :52). Renamed from manta-voice.md since ed.1.
 
 | # | Loc | Gist | Subject | Mech (strict) | P1 route | Note |
 |---|---|---|---|---|---|---|
@@ -127,7 +127,7 @@ Re-read under #8297 at `40839bac1` (6,841 B): 23 rules, one per bullet or paragr
 | 49 | core-voice.md:36 | In files, a line stays only where a reader acts differently | machinery | named: `scripts/concision-backstop.sh` (Stop; demands concision-pass over a word threshold) | skill `concision-pass` | |
 | 50 | core-voice.md:40 | Name the next task and its order above the status marker | machinery | none | — | |
 | 51 | core-voice.md:47 | Question round: lettered options, each priced; `needs input:` below it | machinery | named: `scripts/guard-priced-options.js`; `scripts/inject-tracker-docs.js` | — | |
-| 52 | core-voice.md:48 | Each option opens with one sentence that stands alone as the ruling it would make | machinery | none | — | new; `scripts/lib/rulings-stop.mts` asks for that sentence only after the founder answers |
+| 52 | core-voice.md:48 | Each option opens with one sentence that stands alone as the ruling it would make | machinery | none | — | `scripts/lib/rulings-stop.mts` asks for that sentence only after the founder answers |
 | 53 | core-voice.md:49 | Plain-prose choice still owes the lettered priced form | machinery | none | — | `guard-jev-advisory.js` warn reaches screen, never the model; `npm run status` quotes it back |
 | 54 | core-voice.md:50 | `result:` only when nothing waits; recommendation awaiting approval is `needs input:` | machinery | named: `scripts/guard-priced-options.js` (Stop) | — | |
 | 55 | core-voice.md:51 | Founder hand-over: do every step first; surface, literal text, what he sees | machinery | named: `scripts/guard-priced-options.js` (`rule:founder-handover`) | — | new |
