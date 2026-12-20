@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { dollarBrace } from "./sh-quote.mts";
 import { asWritten, parseCommand, placeSegments } from "./shell-parse.js";
 import {
 	placedTexts,
@@ -10,6 +11,20 @@ import {
 	writtenSegments,
 } from "./shell-parse-testkit.ts";
 import { literal, QUOTED, SCOPE_MARK } from "./shell-words.js";
+
+const ECHOED_PUSH = '`echo \\"a; git push b\\"`';
+
+describe("an escaped quote in a backtick beside a quoted } (#8319)", () => {
+	it.each([
+		[`echo "${dollarBrace(`x:-"}"${ECHOED_PUSH}`)}"`, true],
+		[`echo "${dollarBrace(`x:-${ECHOED_PUSH}`)}"`, true],
+		[`echo "${dollarBrace('x:-"}"')}${ECHOED_PUSH}"`, false],
+		[`echo "${ECHOED_PUSH}"`, false],
+	])("reads %j as running git push: %s", (command, runs) => {
+		const { segments } = parseCommand(command, {});
+		expect(segments.some((s) => s.startsWith(" git push b"))).toBe(runs);
+	});
+});
 
 describe("a quoted backtick substitution (#6521)", () => {
 	it("walks a quoted backtick heredoc's body in its scope, then the next command (#6521)", () => {
