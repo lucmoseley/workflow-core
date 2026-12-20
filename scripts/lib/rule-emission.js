@@ -638,17 +638,12 @@ function guardLatchFaults({ counts, latched, marked }, calls, resolve) {
 
 /**
  * @param {string} rel
- * @param {Record<string, string> | undefined} sources
- * @param {(lib: string) => string | null} readLib
+ * @param {string[]} texts
  * @param {string} root
  * @param {number} cap
  * @returns {GuardReach}
  */
-function guardReach(rel, sources, readLib, root, cap) {
-	const own = sources
-		? sourceOf(sources, rel)
-		: readGuard(path.join(root, rel), rel);
-	const texts = readClosureTexts(rel, own, readLib);
+function guardReach(rel, texts, root, cap) {
 	const effective = texts.join("\n");
 	const calls = liveRuleCalls(rel, effective, root);
 	const resolve = (/** @type {string} */ id) => readRuleText(id, root);
@@ -853,8 +848,12 @@ function guardReaches(registrations, options, root, cap) {
 		for (const { commandLine } of registrations)
 			for (const m of commandLine.matchAll(WIRED_SCRIPT_RE)) {
 				const rel = requiredGroup(m, 1, WIRED_SCRIPT_RE);
-				if (!byGuard.has(rel))
-					byGuard.set(rel, guardReach(rel, sources, readLib, root, cap));
+				if (byGuard.has(rel)) continue;
+				const own = sources
+					? sourceOf(sources, rel)
+					: readGuard(path.join(root, rel), rel);
+				const texts = readClosureTexts(rel, own, readLib);
+				byGuard.set(rel, guardReach(rel, texts, root, cap));
 			}
 	});
 	return byGuard;

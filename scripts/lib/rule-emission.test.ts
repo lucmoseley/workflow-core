@@ -60,6 +60,7 @@ import { HOOK_PERSIST_CHARS, RULE_CAP } from "./hook-limits.js";
 const temps: string[] = [];
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	for (const t of temps.splice(0))
 		fs.rmSync(t, { recursive: true, force: true });
 });
@@ -710,7 +711,7 @@ describe("a library two wired guards load", () => {
 			capFile: CAP_FILE,
 		});
 		const libReads = reads.mock.calls.filter(([file]) => file === lib);
-		reads.mockRestore();
+		// #8184
 		expect(libReads).toHaveLength(1);
 		expect(out.tools.Bash?.guards.map((g) => g.file)).toEqual(guards);
 	});

@@ -952,7 +952,7 @@ describe("the root adapter is timed (#2784)", () => {
 		expect(readGuardErrorsLog(config)).toMatch(
 			/guard threw — allowed unchecked/,
 		);
-	}, 40_000);
+	});
 
 	it.each([
 		["an injecting decision", { injectRules: ["alpha"] }],
@@ -972,6 +972,5 @@ describe("the root adapter is timed (#2784)", () => {
 			expect(r.stdout).toMatch(/alpha rule/);
 			expect(spawns).toBe(1);
 		},
-		40_000,
 	);
 });

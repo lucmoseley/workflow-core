@@ -372,10 +372,7 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 			buildListed(2, 600_000, 400_000),
 		];
 		expect(
-			tried(
-				runs,
-				"no artifact matches any of the names or patterns provided",
-			),
+			tried(runs, "no artifact matches any of the names or patterns provided"),
 		).toEqual([2, 1]);
 	});
 
