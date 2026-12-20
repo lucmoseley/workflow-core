@@ -1,10 +1,11 @@
 // @vitest-environment node
 
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { NEW } from "./file-issue-gh-fake.ts";
 import { fileIssueKit, TRACKER } from "./file-issue-testkit.ts";
-import { closeEventsOf, type Store } from "./findings-log.mts";
+import { closeEventsOf, type Store, showSightings } from "./findings-log.mts";
 import { buildEntry, buildRegister } from "./rulings-testkit.ts";
 import { trackAreaFiles } from "./title-area-testkit.ts";
 
@@ -62,11 +63,13 @@ const log = (
 		daysAgo = 0,
 		title = "shell-parse drops a cwd",
 		stdin = "The cwd is lost.\n",
+		session = randomUUID(),
 		ports = {} as NonNullable<Parameters<typeof kit.core>[1]>["ports"],
 	} = {},
 ) =>
 	kit.core(finding(print, { title }), {
 		stdin,
+		sessionId: session,
 		ports: { now: () => NOW - daysAgo * DAY, ...ports },
 	});
 
@@ -113,7 +116,7 @@ describe("logging a finding", () => {
 		log([GUARD, "-", "wording"]);
 		const r = log(DROPS);
 		expect(r.stdout).toContain(
-			"Already logged against scripts/lib/shell-parse.js — reuse a check name where it is the same problem:\n  `scripts/lib/shell-parse.js heredoc parser-corner` — 2\n",
+			"Already logged against scripts/lib/shell-parse.js; where one is the same problem, run this command again with its check name, and this sighting moves to it:\n  `scripts/lib/shell-parse.js heredoc parser-corner` — 2, latest titled: shell-parse drops a cwd\n",
 		);
 		expect(r.stdout).not.toContain("guard-branch-publish");
 	});
@@ -544,5 +547,84 @@ describe("cluster promotion", () => {
 		const r = log([SHELL, "a", "defect"]);
 		expect(r.stdout).toContain("sighting 1 in 28 days");
 		expect(readCreates()).toHaveLength(1);
+	});
+});
+
+describe("one session's repeats count once (#8325)", () => {
+	const Me = "5e551011-0000-4000-8000-000000000001";
+	const You = "5e551011-0000-4000-8000-000000000002";
+	const A: [string, string, string] = [SHELL, "a", "defect"];
+	const B: [string, string, string] = [SHELL, "b", "defect"];
+	const counted = (print: [string, string, string]) =>
+		showSightings(findings.events, print.join(" ")).match(
+			/(\d+) counted toward promotion/,
+		)?.[1];
+
+	it("moves a session's sighting to the check it logs the same title under next", () => {
+		log(A, { session: Me, daysAgo: 1 });
+		log(B, { session: Me });
+		expect([counted(A), counted(B)]).toEqual(["0", "1"]);
+	});
+
+	it("keeps each session's own sighting of the same title", () => {
+		log(A, { session: Me, daysAgo: 1 });
+		log(A, { session: You, daysAgo: 1 });
+		log(B, { session: Me });
+		expect([counted(A), counted(B)]).toEqual(["1", "1"]);
+	});
+
+	it("keeps both of one session's different titles on one file", () => {
+		log(A, { session: Me, title: "first problem" });
+		log(A, { session: Me, title: "second problem" });
+		expect(counted(A)).toBe("2");
+	});
+
+	it("appends and posts nothing where the session logs the same fingerprint and title again", () => {
+		for (let i = 0; i < 3; i++) log(DROPS);
+		log(DROPS, { session: Me, title: "fourth wording" });
+		const r = log(DROPS, { session: Me, title: "fourth wording" });
+		expect(r.stdout).toContain("Already logged: this session logged");
+		expect(findings.events.filter((e) => e.type === "sighting")).toHaveLength(
+			4,
+		);
+		expect(comments().match(/\*\*Sighting:\*\*/g)).toHaveLength(1);
+	});
+
+	it("files no class ticket where two of five check names are one session's same-title pair", () => {
+		for (const c of ["a", "b", "c"]) log([SHELL, c, "defect"]);
+		log([SHELL, "d", "defect"], { session: Me, title: "one problem" });
+		log([SHELL, "e", "defect"], { session: Me, title: "one problem" });
+		expect(readCreates()).toEqual([]);
+	});
+
+	it("names each fingerprint's latest title beside its count", () => {
+		log(A, { session: Me, title: "old words", daysAgo: 2 });
+		log(A, { session: You, title: "new words", daysAgo: 1 });
+		expect(log(B).stdout).toContain(
+			"  `scripts/lib/shell-parse.js a defect` — 2, latest titled: new words\n",
+		);
+	});
+});
+
+describe("sightings posted on a class ticket closed as not a class (#8325)", () => {
+	const five = ["a", "b", "c", "d", "e"];
+	const F: [string, string, string] = [SHELL, "f", "defect"];
+	const postedThenClosed = (reason: CloseReason, notAClass: boolean) => {
+		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 6 });
+		log(F, { daysAgo: 5 });
+		close(readBodySeen(), NEW, reason, { daysAgo: 4, notAClass });
+		return showSightings(findings.events, F.join(" "));
+	};
+
+	it("counts them toward their own fingerprints", () => {
+		expect(postedThenClosed("not-planned", true)).toContain(
+			"1 sighting in 28 days, 1 counted",
+		);
+	});
+
+	it("leaves them uncounted after a completed close", () => {
+		expect(postedThenClosed("completed", false)).toContain(
+			"1 sighting in 28 days, 0 counted",
+		);
 	});
 });

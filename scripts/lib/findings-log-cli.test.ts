@@ -237,6 +237,26 @@ describe("findings-log.mts digest, reconciling a class ticket (#8166)", () => {
 		expect(run("digest").code).toBe(0);
 		expect(closedKeys(events)).toEqual(["shell-parse", ...members]);
 	});
+
+	it("counts a sighting posted on it once it closes as not a class (#8325)", () => {
+		const { run, events } = classTicket([
+			{ body: "**Not a class:** the members share only a glob." },
+		]);
+		events.push({ ...buildSighting(7), postedOn: 41 });
+		expect(run("digest").code).toBe(0);
+		expect(run("show", ...PRINT.split(" ")).stdout).toContain(
+			"1 sighting in 28 days, 1 counted",
+		);
+	});
+
+	it("leaves a sighting posted on it uncounted once it closes otherwise (#8325)", () => {
+		const { run, events } = classTicket([{ body: "Declined." }]);
+		events.push({ ...buildSighting(7), postedOn: 41 });
+		expect(run("digest").code).toBe(0);
+		expect(run("show", ...PRINT.split(" ")).stdout).toContain(
+			"1 sighting in 28 days, 0 counted",
+		);
+	});
 });
 
 describe("findings-log.mts digest, past a refused promotion (#8146)", () => {

@@ -299,6 +299,16 @@ const at = (e: { time: string }) => Date.parse(e.time);
 const closedTickets = (events: LogEvent[]) =>
 	new Set(events.flatMap((e) => (e.type === "closed" ? [e.ticket] : [])));
 
+function notAClassTickets(events: LogEvent[]) {
+	const subsystemOnly = new Set<number>();
+	const printClosed = new Set<number>();
+	for (const e of events)
+		if (e.type === "closed")
+			(e.on === "subsystem" ? subsystemOnly : printClosed).add(e.ticket);
+	for (const t of printClosed) subsystemOnly.delete(t);
+	return subsystemOnly;
+}
+
 function lastOf<T extends LogEvent>(
 	events: LogEvent[],
 	keep: (e: LogEvent) => e is T,
@@ -349,17 +359,54 @@ const kindOf = (fingerprint: string) => fingerprint.split(" ").at(-1);
 const fileOf = (fingerprint: string) =>
 	fingerprint.split(" ", 1)[0] ?? fingerprint;
 
+const repeatKey = (s: Sighting) =>
+	s.type === "sighting" && s.session !== null
+		? JSON.stringify([s.session, fileOf(s.fingerprint), s.title.trim()])
+		: null;
+
+function latestRepeats(events: LogEvent[]) {
+	const latest = new Map<string, Sighting>();
+	for (const e of events) {
+		if (!isSighting(e)) continue;
+		const k = repeatKey(e);
+		const prev = k === null ? undefined : latest.get(k);
+		if (k !== null && (!prev || at(e) >= at(prev))) latest.set(k, e);
+	}
+	return latest;
+}
+
+function supersededSightings(events: LogEvent[]) {
+	const latest = latestRepeats(events);
+	return new Set(
+		events.filter((e): e is Sighting => {
+			if (!isSighting(e)) return false;
+			const k = repeatKey(e);
+			return k !== null && latest.get(k) !== e;
+		}),
+	);
+}
+
 function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
 	const close = lastCloseOf(events, printKey(fingerprint));
 	const from = close ? at(close) : Number.NEGATIVE_INFINITY;
+	const released = notAClassTickets(events);
+	const superseded = supersededSightings(events);
 	return events.filter(
 		(e): e is Sighting =>
 			isSighting(e) &&
 			e.fingerprint === fingerprint &&
-			e.postedOn === undefined &&
-			at(e) > from,
+			(e.postedOn === undefined || released.has(e.postedOn)) &&
+			at(e) > from &&
+			!superseded.has(e),
 	);
 }
+
+const isRepeat = (events: LogEvent[], s: Sighting) => {
+	const k = repeatKey(s);
+	return (
+		k !== null && latestRepeats(events).get(k)?.fingerprint === s.fingerprint
+	);
+};
 
 function regressionDue(events: LogEvent[], fingerprint: string): number | null {
 	const close = lastCloseOf(events, printKey(fingerprint));
@@ -875,19 +922,29 @@ const tally = (
 	now: number,
 ) => {
 	const file = fileOf(s.fingerprint);
-	const sameFile = new Map<string, number>();
+	const superseded = supersededSightings(events);
+	const sameFile = new Map<string, { n: number; latest: Sighting }>();
 	for (const e of events)
 		if (
 			isSighting(e) &&
 			inWindow(e, now) &&
+			!superseded.has(e) &&
 			e.fingerprint !== s.fingerprint &&
 			fileOf(e.fingerprint) === file
-		)
-			sameFile.set(e.fingerprint, (sameFile.get(e.fingerprint) ?? 0) + 1);
+		) {
+			const seen = sameFile.get(e.fingerprint);
+			sameFile.set(e.fingerprint, {
+				n: (seen?.n ?? 0) + 1,
+				latest: seen && at(seen.latest) > at(e) ? seen.latest : e,
+			});
+		}
 	const others = [...sameFile]
-		.sort((a, b) => b[1] - a[1])
-		.map(([f, n]) => `  \`${f}\` — ${n}`);
-	return `Logged: \`${s.fingerprint}\` — sighting ${counted} in ${WINDOW_DAYS} days (promotes at ${PROMOTE_AT}${kindOf(s.fingerprint) === "parser-corner" ? "; a parser corner never promotes by count" : ""}); subsystem \`${s.subsystem}\`. No ticket filed.\n${others.length > 0 ? `Already logged against ${file} — reuse a check name where it is the same problem:\n${others.join("\n")}\n` : ""}`;
+		.sort((a, b) => b[1].n - a[1].n)
+		.map(
+			([f, { n, latest }]) =>
+				`  \`${f}\` — ${n}, latest titled: ${latest.title}`,
+		);
+	return `Logged: \`${s.fingerprint}\` — sighting ${counted} in ${WINDOW_DAYS} days (promotes at ${PROMOTE_AT}${kindOf(s.fingerprint) === "parser-corner" ? "; a parser corner never promotes by count" : ""}); subsystem \`${s.subsystem}\`. No ticket filed.\n${others.length > 0 ? `Already logged against ${file}; where one is the same problem, run this command again with its check name, and this sighting moves to it:\n${others.join("\n")}\n` : ""}`;
 };
 
 const BUSY = `The findings log's lock was busy, so promotion was not checked; ${DIGEST} checks it.\n`;
@@ -900,17 +957,29 @@ interface Recorded {
 	sighting: number;
 }
 
+const repeated = (s: Sighting) =>
+	`Already logged: this session logged \`${s.fingerprint}\` as "${s.title.trim()}" before, so nothing was appended or posted. No ticket filed.\n`;
+
 export function dueDraft(
 	events: LogEvent[],
 	s: Sighting,
 	now: number,
 ): Draft | null {
-	return draftFor(actionFor([...events, s], s, now));
+	return isRepeat(events, s)
+		? null
+		: draftFor(actionFor([...events, s], s, now));
 }
 
 export function recordSighting(ports: LogPorts, s: Sighting): Recorded {
 	const now = ports.now();
 	const step = ports.store.transact(now, (events, append, held) => {
+		if (isRepeat(events, s))
+			return {
+				said: repeated(s),
+				sighting: countedSightings(events, s.fingerprint).length,
+				due: null,
+				claim: null,
+			};
 		const after = [...events, s];
 		const due = held ? actionFor(after, s, now) : null;
 		append(due?.kind === "comment" ? { ...s, postedOn: due.ticket } : s);
