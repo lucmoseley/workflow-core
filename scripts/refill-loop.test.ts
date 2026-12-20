@@ -860,13 +860,13 @@ describe("set (#3856)", () => {
 		expect(fs.existsSync(lockFile())).toBe(false);
 	});
 
-	it("resumes, dropping only the pause", async () => {
+	it("resumes, trading the pause for the time it ended", async () => {
 		writeControl({ paused });
 		holdPidfile();
 		const r = await runAt(AT, "set", "--resume");
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("not paused");
-		expect(readControl()).toEqual(plainControl);
+		expect(readControl()).toEqual({ ...plainControl, resumedAt: AT_MS });
 		expect(r.stdout).not.toContain("refill loop started");
 		expect(fs.readFileSync(path.join(dir, ".refill-loop.pid"), "utf8")).toBe(
 			String(fakeLoop?.pid),

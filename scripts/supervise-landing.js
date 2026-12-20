@@ -11,6 +11,7 @@ const { queueAlertTender } = require("./lib/queue-alert.js");
 const { queueCrossings } = require("./lib/queue-gauge.js");
 const { readFiringAlarms } = require("./lib/queue-alarms.js");
 const { liveQueueDeps } = require("./lib/queue-issue.js");
+const { readControlFile } = require("./lib/refill-files.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { stallTicketTender } = require("./lib/stall-ticket.js");
 const { repoRoot } = require("./lib/git.js");
@@ -73,7 +74,7 @@ function tendAlarms(root, deps) {
 		return false;
 	}
 	const tend = alarmTicketTender(deps, markersDir(root));
-	for (const line of tend(alarms)) say(line);
+	for (const line of tend({ ...alarms, loop: readControlFile(say) })) say(line);
 	return true;
 }
 
