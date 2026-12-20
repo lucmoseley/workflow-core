@@ -5,6 +5,9 @@ const REVIEWER = /^(?:[\w-]+:)?code-reviewer$/;
 
 const GUIDE = `${docPath("effort-guide.md")} §Which model each subagent dispatch runs on`;
 
+/** @param {Record<string, unknown>} call */
+const isReviewer = (call) => REVIEWER.test(agentTypeOf(call));
+
 /**
  * @param {Record<string, unknown>} call
  * @returns {string|null}
@@ -15,7 +18,7 @@ function tierDeparture(call) {
 	const type = agentTypeOf(call);
 	if (type === "fork")
 		return `This dispatch names \`${model}\` on a fork, which ignores a \`model\` override and inherits this session's — see ${GUIDE}.`;
-	if (REVIEWER.test(type))
+	if (isReviewer(call))
 		return model === "opus"
 			? null
 			: `This dispatch names \`${model}\` for the code reviewer, a departure from ${GUIDE}.`;
@@ -40,4 +43,4 @@ function untrackedSearch(call) {
 	return "This prompt asks for a search of the repo and names no tracker.";
 }
 
-module.exports = { tierDeparture, untrackedSearch };
+module.exports = { isReviewer, tierDeparture, untrackedSearch };

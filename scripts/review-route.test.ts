@@ -1,0 +1,128 @@
+// @vitest-environment node
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import { runCore } from "./lib/guard-core-testkit.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
+
+const SCRIPT = path.join(__dirname, "review-route.mts");
+const BURN_FIELDS = 'model: "fable"\neffort: "low"\n';
+const BURN_ROUTE = { model: "fable", effort: "low" };
+
+let dir: string;
+let project: string;
+let marker: string;
+beforeEach(() => {
+	vi.stubEnv(
+		"WFC_MODEL_ROUTING",
+		path.join(__dirname, "lib", "model-routing.json"),
+	);
+	dir = fs.realpathSync(mkScratchDir("review-route-"));
+	project = path.join(dir, "project");
+	fs.mkdirSync(project);
+	initGitRepo(project, path.join(project, ".git", "no-hooks"));
+	marker = path.join(dir, "burn-mode");
+	fs.writeFileSync(marker, "");
+});
+afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const route = (env: Record<string, string> = {}, args: string[] = []) =>
+	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...args], {
+		cwd: project,
+		encoding: "utf8",
+		env: {
+			...process.env,
+			CLAUDE_PROJECT_DIR: project,
+			CLAUDE_CODE_SESSION_ID: "s1",
+			WFC_BURN_MARKER: marker,
+			WFC_OVERFLOW_SESSION: "",
+			...env,
+		},
+	});
+
+const isRefused = (call: Record<string, string>, session = "s1") => {
+	const { output } = runCore(
+		"guard-dispatch-gate",
+		{
+			tool_name: "Agent",
+			session_id: session,
+			tool_input: {
+				subagent_type: "code-reviewer",
+				description: "Standards axis",
+				prompt: "Review it.\nArtefact: .claude/tmp/review-standards-s1.md",
+				...call,
+			},
+		},
+		{ root: project, env: { WFC_BURN_MARKER: marker } },
+	);
+	return JSON.stringify(output).includes('"permissionDecision":"deny"');
+};
+
+describe("a review's route, recorded before its first sends (#8313)", () => {
+	it("prints burn mode's fields, and every reviewer's first send naming them passes", () => {
+		const r = route();
+		expect([r.stderr, r.stdout, r.status]).toEqual(["", BURN_FIELDS, 0]);
+		expect(isRefused(BURN_ROUTE)).toBe(false);
+		expect(isRefused({ ...BURN_ROUTE, description: "Spec and Reach" })).toBe(
+			false,
+		);
+		expect(
+			isRefused({
+				...BURN_ROUTE,
+				subagent_type: "workflow-core:code-reviewer",
+			}),
+		).toBe(false);
+	});
+
+	it("leaves a first send refused where no route is recorded", () => {
+		expect(isRefused(BURN_ROUTE)).toBe(true);
+	});
+
+	it.each([
+		["the standing model", { model: "opus" }],
+		["another effort", { model: "fable", effort: "high" }],
+		["no effort", { model: "fable" }],
+		["another agent type", { ...BURN_ROUTE, subagent_type: "general-purpose" }],
+	])("still refuses %s once the route is recorded", (_n, call) => {
+		route();
+		expect(isRefused(call)).toBe(true);
+	});
+
+	it("records for its own session alone", () => {
+		route();
+		expect(isRefused(BURN_ROUTE, "s2")).toBe(true);
+	});
+
+	it("never lets a refused send's own route pass a reviewer of another description", () => {
+		expect(isRefused({ ...BURN_ROUTE, description: "by hand" })).toBe(true);
+		expect(isRefused({ model: "opus", effort: "low" })).toBe(true);
+	});
+
+	it("prints nothing with burn mode off, when the standing settings pass and a burn route recorded earlier does not", () => {
+		route();
+		fs.rmSync(marker);
+		const r = route();
+		expect([r.stderr, r.stdout, r.status]).toEqual(["", "", 0]);
+		expect(isRefused({ model: "opus" })).toBe(false);
+		expect(isRefused(BURN_ROUTE)).toBe(true);
+	});
+
+	it("prints nothing in a session on an overflow seat, which burn mode leaves alone", () => {
+		expect(route({ WFC_OVERFLOW_SESSION: "s1" }).stdout).toBe("");
+	});
+
+	it("keeps one record however often it runs", () => {
+		route();
+		expect(route().stdout).toBe(BURN_FIELDS);
+		const file = path.join(project, ".claude/tmp/markers/.dispatch-routes-s1");
+		expect(fs.readFileSync(file, "utf8").trim().split("\n")).toHaveLength(1);
+	});
+
+	it("records nothing and says so with no session id, and refuses an argument", () => {
+		const r = route({ CLAUDE_CODE_SESSION_ID: "" });
+		expect([r.stdout, r.status]).toEqual(["", 1]);
+		expect(r.stderr).toContain("no route was recorded");
+		expect(route({}, ["extra"]).status).toBe(2);
+	});
+});
