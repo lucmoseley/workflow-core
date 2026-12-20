@@ -20,7 +20,7 @@ import {
 	runsTool,
 	STRACE,
 	stubTool,
-	T,
+	TEST_FILE,
 } from "./read-audit-testkit.ts";
 import { awaitCopied } from "./read-audit-trace.js";
 
@@ -175,10 +175,10 @@ describe.skipIf(!STRACE)("a child run under the tracer (#4966)", () => {
 				`const at = { cwd: ${quoted(root)}, stdio: "inherit" };`,
 				loop,
 			].join("\n");
-			const { log, stdout } = runAudited(root, T, body);
+			const { log, stdout } = runAudited(root, TEST_FILE, body);
 			expect(stdout).toBe(interleaved);
 			expect(leftPipes(log)).toEqual([]);
-			expect(readAudits(log, root).get(T)).toHaveProperty("reads");
+			expect(readAudits(log, root).get(TEST_FILE)).toHaveProperty("reads");
 		},
 	);
 });

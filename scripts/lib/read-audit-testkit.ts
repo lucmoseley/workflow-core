@@ -137,7 +137,7 @@ export function runAudited(
 	return { log: log as string, stdout: r.stdout };
 }
 
-export const T = "scripts/x.test.js";
+export const TEST_FILE = "scripts/x.test.js";
 
 export const fakeClock = () => {
 	const c = {
@@ -173,7 +173,7 @@ export const runsTool = (root: string, stub: string) =>
 export const READS_SETTINGS = "#!/bin/sh\ncat .claude/settings.json\n";
 
 export const readsTraced = (root: string, body: string) =>
-	readAudits(audited(root, T, body), root).get(T);
+	readAudits(audited(root, TEST_FILE, body), root).get(TEST_FILE);
 
 export const leftPipes = (log: string) =>
 	fs.readdirSync(log).filter((f) => /\.trace\.[12]$/.test(f));
@@ -195,6 +195,8 @@ export const spawns = (
 	`try { require("node:child_process").execFileSync(${quoted(program)}, ${quoted(args)}, { cwd: ${quoted(cwd)}, env: { ...process.env, ...${quoted(env)} }, input: ${quoted(input)}, stdio: ["pipe", "ignore", "ignore"] }); } catch {}`;
 
 export const untraced = (root: string, body: string) =>
-	readAudits(audited(root, T, body, { trace: false }), root).get(T);
+	readAudits(audited(root, TEST_FILE, body, { trace: false }), root).get(
+		TEST_FILE,
+	);
 
-export const settingsFile = ".claude/settings.json";
+export const SETTINGS_FILE = ".claude/settings.json";

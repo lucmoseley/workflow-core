@@ -1,11 +1,14 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { REFUSED, round, stop } from "./lib/founder-act-testkit.ts";
+import {
+	REFUSED,
+	round,
+	SECRET_REFUSED,
+	stop,
+} from "./lib/founder-act-testkit.ts";
 
 describe("a secret ask (#1031)", () => {
-	const secretRefused = "supply a credential in a question option";
-
 	it.each([
 		"Paste your Hugging Face token into `~/.hf.env`, then reply done.",
 		"You paste the token here and I write it to `.env`.",
@@ -16,7 +19,7 @@ describe("a secret ask (#1031)", () => {
 		"Share the token with this session.",
 	])("is refused, printing the SECRET paragraph's line: %s", (a) => {
 		const text = stop(round(a));
-		expect(text).toContain(secretRefused);
+		expect(text).toContain(SECRET_REFUSED);
 		expect(text).toMatch(/Q1 \(A\): “/);
 		expect(text).toMatch(/node \S+write-secret\.js AI_GATEWAY_API_KEY$/m);
 	});
@@ -55,16 +58,16 @@ describe("a secret ask (#1031)", () => {
 	it("prints the hand-over once beside a placeholder refusal", () => {
 		const text = stop(round("Paste `! <cmd>`, then paste your API key here."));
 		expect(text).toContain(REFUSED);
-		expect(text).toContain(secretRefused);
+		expect(text).toContain(SECRET_REFUSED);
 		expect(text.match(/A SECRET he must supply/g)).toHaveLength(1);
 	});
 
 	it("spends the founder-act counter, not a new one", () => {
 		const secret = round("Paste your API key here.");
 		const placeholder = round("Paste `! <cmd>` and reply done.");
-		expect(stop(secret)).toContain(secretRefused);
+		expect(stop(secret)).toContain(SECRET_REFUSED);
 		expect(stop(placeholder)).toContain(REFUSED);
-		expect(stop(secret)).toContain(secretRefused);
+		expect(stop(secret)).toContain(SECRET_REFUSED);
 		expect(stop(secret)).toBe("");
 	});
 });
@@ -125,7 +128,7 @@ describe("a secret ask in prose (#1817)", () => {
 			`Paste your API key into \`.env\` first.\n\n${round("Paste your API key here.")}`,
 		);
 		expect(text).toContain(proseRefused);
-		expect(text).toContain("supply a credential in a question option");
+		expect(text).toContain(SECRET_REFUSED);
 		expect(text.match(/A SECRET he must supply/g)).toHaveLength(1);
 		expect(text).toContain("RE-SEND THE CORRECTED MESSAGE.");
 		expect(text).not.toContain("RE-SEND ONLY THE CORRECTED QUESTION");

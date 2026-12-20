@@ -11,10 +11,10 @@ import {
 	doubtOf,
 	outsideDir,
 	quoted,
-	settingsFile,
+	SETTINGS_FILE,
 	spawns,
 	spawnsNode,
-	T,
+	TEST_FILE,
 	untraced,
 } from "./read-audit-testkit.ts";
 
@@ -26,7 +26,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const body = [spawns("cat", [], outsideDir()), spawner(report)].join(
 				"\n",
 			);
-			audited(checkout(), T, body, {
+			audited(checkout(), TEST_FILE, body, {
 				env: { RULES: `/bin${path.delimiter}${outsideDir()}` },
 				trace: false,
 			});
@@ -61,7 +61,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 		it("doubts a child whose sync input names a checkout path", () => {
 			const root = checkout();
 			const body = spawns("cat", [], outsideDir(), {
-				input: `{"file_path":${quoted(path.join(root, settingsFile))}}`,
+				input: `{"file_path":${quoted(path.join(root, SETTINGS_FILE))}}`,
 			});
 			expect(doubtOf(untraced(root, body))).toMatch(
 				/was handed a path in the checkout on its standard input/,
@@ -71,7 +71,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 		it("doubts a child handed a checkout path spelt relatively, as a word or an option's value", () => {
 			const root = checkout();
 			const cwd = outsideDir();
-			const spelt = path.relative(cwd, path.join(root, settingsFile));
+			const spelt = path.relative(cwd, path.join(root, SETTINGS_FILE));
 			expect(spelt.startsWith("..")).toBe(true);
 			for (const word of [spelt, `--from=${spelt}`])
 				expect(doubtOf(untraced(root, spawns("cat", [word], cwd)))).toMatch(
@@ -83,7 +83,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const root = checkout();
 			const cwd = outsideDir();
 			fs.symlinkSync(root, path.join(cwd, "in"));
-			const byArg = spawns("cat", [`in/${settingsFile}`], cwd);
+			const byArg = spawns("cat", [`in/${SETTINGS_FILE}`], cwd);
 			expect(doubtOf(untraced(root, byArg))).toMatch(
 				/was handed a path in the checkout$/,
 			);
@@ -110,7 +110,9 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			).toMatch(/was handed a path in the checkout$/);
 			expect(
 				doubtOfBody(
-					spawns("cat", [], cwd, { input: path.join(cwd, "in", settingsFile) }),
+					spawns("cat", [], cwd, {
+						input: path.join(cwd, "in", SETTINGS_FILE),
+					}),
 				),
 			).toMatch(/on its standard input/);
 			expect(doubtOfBody(spawns("ls", [], path.join(cwd, "in")))).toMatch(

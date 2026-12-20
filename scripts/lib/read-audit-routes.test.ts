@@ -12,14 +12,13 @@ import {
 	doubtOf,
 	outsideDir,
 	quoted,
+	SETTINGS_FILE,
 	stubTool,
-	T,
+	TEST_FILE,
 	untraced,
 } from "./read-audit-testkit.ts";
 
 describe("the routes still open after #4982 (#4997)", () => {
-	const settingsFile = ".claude/settings.json";
-
 	describe("input written to a child's pipe once it runs", () => {
 		const writes = (cwd: string, chunks: string[]) =>
 			[
@@ -31,7 +30,7 @@ describe("the routes still open after #4982 (#4997)", () => {
 		it("doubts a checkout path written whole, as a buffer, or split across two writes", () => {
 			const root = checkout();
 			const cwd = outsideDir();
-			const file = path.join(root, settingsFile);
+			const file = path.join(root, SETTINGS_FILE);
 			const cut = Math.floor(file.length / 2);
 			for (const chunks of [[file], [file.slice(0, cut), file.slice(cut)]])
 				expect(doubtOf(untraced(root, writes(cwd, chunks)))).toMatch(
@@ -60,7 +59,7 @@ describe("the routes still open after #4982 (#4997)", () => {
 
 		it("doubts a checkout path written down a pipe on a descriptor past the standard three", () => {
 			const root = checkout();
-			const file = path.join(root, settingsFile);
+			const file = path.join(root, SETTINGS_FILE);
 			const body = `const c = require("node:child_process").spawn("cat", [], { cwd: ${quoted(outsideDir())}, stdio: ["ignore", "ignore", "ignore", "pipe"] });\nc.stdio[3].on("error", () => {});\nc.stdio[3].end(${quoted(file)});`;
 			expect(doubtOf(untraced(root, body))).toMatch(
 				/a child \(cat \) was written a path in the checkout down a pipe/,
@@ -100,11 +99,11 @@ describe("the routes still open after #4982 (#4997)", () => {
 			const cwd = outsideDir();
 			fs.symlinkSync(root, path.join(cwd, "in"));
 			const body = `try { require("node:child_process").execFileSync("ls", ["main", "--login", "--ref=main"], { cwd: ${quoted(cwd)}, env: { ...process.env, BRANCH: "admin" }, stdio: "ignore" }); } catch {}`;
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { REF: "main" },
 				trace: false,
 			});
-			expect(readAudits(log, root).get(T)).toHaveProperty("reads");
+			expect(readAudits(log, root).get(TEST_FILE)).toHaveProperty("reads");
 		});
 
 		it("doubts `..` stuck to a short-option cluster from a scratch directory, which names the checkout", () => {
@@ -122,12 +121,17 @@ describe("the routes still open after #4982 (#4997)", () => {
 	describe("a program measured to read no variable, run on a settled one", () => {
 		const settled = (root: string, body: string) =>
 			readAudits(
-				audited(root, T, `globalThis.__wfcReadAudit.settle();\n${body}`, {
-					env: { RULES: path.join(root, ".claude") },
-					trace: false,
-				}),
+				audited(
+					root,
+					TEST_FILE,
+					`globalThis.__wfcReadAudit.settle();\n${body}`,
+					{
+						env: { RULES: path.join(root, ".claude") },
+						trace: false,
+					},
+				),
 				root,
-			).get(T);
+			).get(TEST_FILE);
 		const tar = (cwd: string, args: string[], env = {}) =>
 			`try { require("node:child_process").execFileSync("tar", ${quoted(args)}, { cwd: ${quoted(cwd)}, env: { ...process.env, ...${quoted(env)} }, stdio: "ignore" }); } catch {}`;
 

@@ -21,7 +21,8 @@ import {
 	quoted,
 	READS_SETTINGS,
 	readsOf,
-	T,
+	SETTINGS_FILE,
+	TEST_FILE,
 	write,
 } from "./read-audit-testkit.ts";
 
@@ -50,10 +51,9 @@ describe("a guarded git the guard keeps no record of (#5015)", () => {
 		`try { require("node:child_process").execFileSync("git", ${quoted(args)}, { cwd: ${quoted(cwd)}, env: { ...process.env, ...${quoted(env)} }, input: ${quoted(input)}, stdio: ["pipe", "ignore", "ignore"] }); } catch {}`;
 	const judgedRun = (root: string, body: string) =>
 		readAudits(
-			audited(root, T, body, { env: buildGuarded(root), trace: false }),
+			audited(root, TEST_FILE, body, { env: buildGuarded(root), trace: false }),
 			root,
-		).get(T);
-	const settingsFile = ".claude/settings.json";
+		).get(TEST_FILE);
 
 	it("doubts one handed the checkout by a variable git reads a path from", () => {
 		const root = checkout();
@@ -74,7 +74,7 @@ describe("a guarded git the guard keeps no record of (#5015)", () => {
 	it("doubts one handed checkout paths on its standard input, at the spawn or down its pipe", () => {
 		const root = checkout();
 		const cwd = scratchRepo();
-		const file = path.join(root, settingsFile);
+		const file = path.join(root, SETTINGS_FILE);
 		const atSpawn = runsGit(["hash-object", "--stdin-paths"], cwd, {
 			input: `${file}\n`,
 		});
@@ -91,14 +91,14 @@ describe("a guarded git the guard keeps no record of (#5015)", () => {
 		const root = checkout();
 		const cwd = scratchRepo();
 		fs.writeFileSync(path.join(cwd, "a"), "a\n");
-		const spelt = path.relative(cwd, path.join(root, settingsFile));
+		const spelt = path.relative(cwd, path.join(root, SETTINGS_FILE));
 		const relative = runsGit(["diff", "--no-index", "a", spelt], cwd);
 		expect(doubtOf(judgedRun(root, relative))).toMatch(
 			/a git call \(git diff --no-index a \.\..*\) the guard kept no record of was handed a path in the checkout$/,
 		);
 		fs.symlinkSync(root, path.join(cwd, "in"));
 		const linked = runsGit(
-			["diff", "--no-index", "a", `in/${settingsFile}`],
+			["diff", "--no-index", "a", `in/${SETTINGS_FILE}`],
 			cwd,
 		);
 		expect(doubtOf(judgedRun(root, linked))).toMatch(
@@ -145,7 +145,7 @@ describe("a guarded git the guard keeps no record of (#5015)", () => {
 			root,
 		);
 		expect(judgedRun(root, twice)).toHaveProperty("reads");
-		const spelt = path.relative(cwd, path.join(root, settingsFile));
+		const spelt = path.relative(cwd, path.join(root, SETTINGS_FILE));
 		const out = runsGit(["-C", cwd, "hash-object", spelt], root);
 		expect(doubtOf(judgedRun(root, out))).toMatch(
 			/the guard kept no record of was handed a path in the checkout$/,
@@ -450,7 +450,9 @@ describe("the reads a row must not rest on unseen (#4790 pass 3)", () => {
 	}
 
 	const ran = (root: string, body: string) =>
-		readAudits(audited(root, T, body, { trace: false }), root).get(T);
+		readAudits(audited(root, TEST_FILE, body, { trace: false }), root).get(
+			TEST_FILE,
+		);
 
 	it("judges a git call on this repository made from a test's own scratch as any other", () => {
 		const root = checkout();
