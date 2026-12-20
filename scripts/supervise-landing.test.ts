@@ -76,6 +76,7 @@ const supervise = (args: string[] = []) =>
 			...process.env,
 			...ghEnv,
 			WFC_MODULES: "",
+			WFC_REFILL_DIR: tmp,
 			WFC_UPTIME_S: "86400",
 			CLAUDE_PROJECT_DIR: work,
 			CLAUDE_CODE_SESSION_ID: "",
@@ -424,6 +425,48 @@ it("files one urgent alarm ticket for two failed Landing quiet 14h runs at main'
 		`\`main\` moved from \`${main}\` to \`${moved}\`.`,
 	);
 });
+
+it.each([
+	["paused", "landing-quiet.yml", 0, { paused: { by: "founder", at: 5 } }],
+	["resumed 13 h before", "landing-quiet.yml", 0, { resumedAt: 13 }],
+	["resumed 15 h before", "landing-quiet.yml", 1, { resumedAt: 15 }],
+	["paused", "queue-wait.yml", 1, { paused: { by: "founder", at: 5 } }],
+])(
+	"with the refill loop %s, a red %s run files %i ticket(s) (#8287)",
+	(_name, file, filed, loop) => {
+		const main = commit("seed", 40 * 60 * MIN, "main");
+		const workflows = path.join(work, ".github", "workflows");
+		fs.mkdirSync(workflows, { recursive: true });
+		fs.writeFileSync(path.join(workflows, file), "");
+		const at = Date.now() - MIN;
+		fs.writeFileSync(
+			runs,
+			JSON.stringify([
+				{
+					databaseId: 1,
+					headBranch: "main",
+					event: "schedule",
+					conclusion: "failure",
+					createdAt: new Date(at).toISOString(),
+					headSha: main,
+				},
+			]),
+		);
+		fs.writeFileSync(
+			path.join(tmp, ".refill-loop-control.json"),
+			JSON.stringify(
+				"resumedAt" in loop
+					? { resumedAt: at - loop.resumedAt * 60 * MIN }
+					: loop,
+			),
+		);
+
+		const r = supervise();
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(readIssues()).toHaveLength(filed);
+	},
+);
 
 it("names an alarm read that fails and fails the pass, the queue's acts still made (#4772)", () => {
 	commit("seed", 0, "main");

@@ -2,8 +2,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { objectsOrThrow } = require("./json-shape.mts");
 
+const QUIET_NAME = "Landing quiet 14h";
+const QUIET_MS = 14 * 60 * 60 * 1000;
+
 const ALARMS = /** @type {const} */ ([
-	{ name: "Landing quiet 14h", file: "landing-quiet.yml" },
+	{ name: QUIET_NAME, file: "landing-quiet.yml" },
 	{ name: "Queue ref waiting 2h", file: "queue-wait.yml" },
 ]);
 
@@ -48,6 +51,16 @@ function firingAlarm(name, runs, main) {
 				count: failed.length,
 			};
 }
+
+/**
+ * @param {FiringAlarm} a
+ * @param {{paused?: unknown, resumedAt?: number}|null} loop
+ */
+const isPauseQuiet = (a, loop) =>
+	a.name === QUIET_NAME &&
+	loop !== null &&
+	(loop.paused !== undefined ||
+		(loop.resumedAt !== undefined && a.at - loop.resumedAt < QUIET_MS));
 
 /**
  * @param {FiringAlarm} a
@@ -114,6 +127,8 @@ const ALARM_NAMES = ALARMS.map((a) => a.name);
 module.exports = {
 	ALARMS,
 	ALARM_NAMES,
+	QUIET_MS,
 	buildAlarmLine,
+	isPauseQuiet,
 	readFiringAlarms,
 };

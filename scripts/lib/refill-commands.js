@@ -407,10 +407,11 @@ function buildPauseChange(control, pause, { running, now }) {
  * @returns {SetChange}
  */
 function buildResume(control, running, now) {
-	const { paused: _resumed, stopRequestedAt, ...rest } = control;
+	const { paused, stopRequestedAt, ...rest } = control;
 	return {
 		write: {
 			...rest,
+			...(paused === undefined ? {} : { resumedAt: now }),
 			...(running && stopRequestedAt !== undefined ? { stopRequestedAt } : {}),
 			stopRequested: running && control.stopRequested,
 			...(running ? {} : { runFrom: now }),

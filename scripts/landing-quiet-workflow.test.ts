@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROOT } from "./lib/precommit-gate-testkit.ts";
+import { QUIET_MS } from "./lib/queue-alarms.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { loadWorkflow } from "./lib/workflow-yaml-testkit.ts";
 
@@ -65,6 +66,10 @@ describe("landing-quiet.yml", () => {
 		const hours = quietHours;
 		expect(workflow.name).toContain(`${hours}h`);
 		expect(job?.name).toContain(`${hours} hours`);
+	});
+
+	it("allows a resumed loop the same hours before its ticket", () => {
+		expect(QUIET_MS).toBe(Number(quietHours) * 3600 * 1000);
 	});
 
 	it("passes on a push inside the 14 hours", () => {

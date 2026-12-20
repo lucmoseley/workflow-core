@@ -39,8 +39,10 @@ it("ticks the criterion before closing the ticket once main moves", () => {
 		markers,
 	);
 
-	tend({ main: A, alarms: [ALARM] });
-	expect(tend({ main: B, alarms: [] })).toEqual(["alarm ticket: closed #3."]);
+	tend({ main: A, alarms: [ALARM], loop: null });
+	expect(tend({ main: B, alarms: [], loop: null })).toEqual([
+		"alarm ticket: closed #3.",
+	]);
 
 	expect(calls).toEqual([
 		"refresh #3",

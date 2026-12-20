@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { ALARM_TITLE: TITLE } = require("./queue-tickets.js");
+const { isPauseQuiet } = require("./queue-alarms.js");
 const { recordTicket } = require("./record-ticket.js");
 
 const RECORD = ".landing-alarm-ticket.json";
@@ -54,7 +55,8 @@ function buildCloseComment(rec, main, firing) {
  * @param {import("./queue-issue.js").QueueIssueDeps} deps
  * @param {string} markers
  * @returns {(pass: {main: string|null,
- *   alarms: import("./queue-alarms.js").FiringAlarm[]}) => string[]}
+ *   alarms: import("./queue-alarms.js").FiringAlarm[],
+ *   loop: {paused?: unknown, resumedAt?: number}|null}) => string[]}
  */
 function alarmTicketTender(deps, markers) {
 	const ticket = recordTicket(deps, {
@@ -64,15 +66,16 @@ function alarmTicketTender(deps, markers) {
 		subject: "the firing queue alarm",
 		criterion: CRITERION,
 	});
-	return ({ main, alarms }) => {
+	return ({ main, alarms, loop }) => {
 		/** @type {string[]} */
 		const said = [];
 		const rec = ticket.read(said);
 		const why =
 			rec === null ? null : buildCloseComment(rec, main, alarms.length > 0);
 		if (why !== null) ticket.close(TITLE, () => why, null, said);
-		if (alarms.length > 0 && main !== null)
-			ticket.file(TITLE, buildAlarmBody(main, alarms), { main }, said);
+		const owed = alarms.filter((a) => !isPauseQuiet(a, loop));
+		if (owed.length > 0 && main !== null)
+			ticket.file(TITLE, buildAlarmBody(main, owed), { main }, said);
 		return said;
 	};
 }
