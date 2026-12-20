@@ -8,6 +8,7 @@ import {
 	at,
 	buildLoopEnv,
 	configureCodeRoot,
+	dir,
 	polled,
 	readLines,
 	refillSandbox,
@@ -115,6 +116,7 @@ process.stdout.write("filed #900");\n`,
 		it("a second runner exits at once while the first holds the pidfile, writing no result (#3814)", async () => {
 			stubHeldFiling();
 			const runner = path.join(scripts, "refill-review-run.js");
+			const env = buildLoopEnv({ CLAUDE_PROJECT_DIR: dir });
 			const start = JSON.stringify({
 				due: true,
 				script: "file-morning-review.js",
@@ -125,7 +127,7 @@ process.stdout.write("filed #900");\n`,
 				process.execPath,
 				[runner, start],
 				{
-					env: buildLoopEnv({}),
+					env,
 					detached: true,
 					stdio: "ignore",
 				},
@@ -138,7 +140,7 @@ process.stdout.write("filed #900");\n`,
 				[runner, start],
 				{
 					encoding: "utf8",
-					env: buildLoopEnv({}),
+					env,
 					timeout: SETTLE_MS,
 				},
 			);
