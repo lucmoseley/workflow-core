@@ -114,6 +114,11 @@ def parse(argv):
     return at
 
 
+# Linux Chromium hints fonts by default, snapping each glyph advance to a whole
+# pixel; Windows and macOS keep them fractional (#8329).
+LAUNCH_ARGS = ["--font-render-hinting=none"] if sys.platform == "linux" else []
+
+
 class Shot(NamedTuple):
     paths: list
     faults: list
@@ -177,7 +182,7 @@ def render(at):
 
     with sync_playwright() as play:
         try:
-            browser = play.chromium.launch()
+            browser = play.chromium.launch(args=LAUNCH_ARGS)
         except PlaywrightError as exc:
             raise NoBrowserError(first_line(exc)) from exc
         try:

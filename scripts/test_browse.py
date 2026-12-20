@@ -354,3 +354,31 @@ def test_pdf_of_an_http_404_exits_7_naming_the_status(capsys):
         server.shutdown()
         server.server_close()
     assert "HTTP 404, text/html" in capsys.readouterr().err
+
+
+WEB_FONT = Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
+
+GLYPH_ADVANCE_PAGE = """<!doctype html>
+<style>
+@font-face {{ font-family: Web; src: url("{font}"); }}
+span {{ font: 16px Web; }}
+</style>
+<span id="n">nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn</span>
+<script>
+document.fonts.load("16px Web").then(() => {{
+  const advance = document.getElementById("n").getBoundingClientRect().width / 100;
+  document.body.innerHTML = `<p id="advance">${{advance}}</p>`;
+}});
+</script>
+"""
+
+
+def test_a_web_font_keeps_fractional_glyph_advances(capsys, tmp_path):
+    pytest.importorskip("playwright.sync_api")
+    if not WEB_FONT.exists():
+        pytest.skip(f"{WEB_FONT} is not on this machine")
+    page = tmp_path / "page.html"
+    page.write_text(GLYPH_ADVANCE_PAGE.format(font=WEB_FONT.as_uri()))
+    assert browse.main(["text", page.as_uri(), "--wait", "#advance"]) == 0
+    advance = float(capsys.readouterr().out)
+    assert advance != round(advance), f"the advance of 'n' snapped to {advance}px"
