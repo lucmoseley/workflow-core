@@ -56,7 +56,7 @@ Write `$R/measured.json`, one entry per unit that is not pending:
 ## 3. Judge
 
 ```
-node scripts/rescore-machinery.mts --root . --measured "$R/measured.json" > "$R/rescore.txt"
+node scripts/rescore-machinery.mts --measured "$R/measured.json" > "$R/rescore.txt"
 ```
 
 Each line is one unit's verdict.
@@ -81,7 +81,7 @@ Each line is one unit's verdict.
 
 ```
 node scripts/session-arbiter.js claim docs/data/machinery-rescore.jsonl
-node scripts/rescore-machinery.mts --root . --measured "$R/measured.json" --write --issue <due issue>
+node scripts/rescore-machinery.mts --measured "$R/measured.json" --write --issue <due issue>
 ```
 
 Commit the record and

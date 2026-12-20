@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -126,5 +127,48 @@ describe("a quarterly re-score run", () => {
 		const unread = run([]);
 		expect(unread.status).toBe(3);
 		expect(unread.stderr).toContain("rescore-machinery: ");
+	});
+});
+
+describe("the checkout a row is written to (#8246)", () => {
+	it("appends to the linked worktree it runs in, never the main checkout", () => {
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: root, stdio: "pipe" });
+		git("init", "-q", "-b", "main");
+		git("add", "docs");
+		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed");
+		const tree = path.join(root, "wt");
+		git("worktree", "add", "-q", tree);
+		const r = keptSpawn("boundary").spawnSync(
+			process.execPath,
+			[
+				SCRIPT,
+				"--now",
+				NOW,
+				"--unit",
+				"slow",
+				"--measured",
+				measured({ slow: { seconds: 30, catches: 0, tickets: 2500 } }),
+				"--write",
+				"--issue",
+				"7",
+			],
+			{
+				cwd: tree,
+				encoding: "utf8",
+				env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+			},
+		);
+		expect(r.status).toBe(0);
+		expect(
+			fs
+				.readFileSync(
+					path.join(tree, "docs/data/machinery-rescore.jsonl"),
+					"utf8",
+				)
+				.trim()
+				.split("\n"),
+		).toHaveLength(2);
+		expect(record()).toHaveLength(1);
 	});
 });
