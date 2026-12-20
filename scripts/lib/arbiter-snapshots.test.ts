@@ -27,7 +27,7 @@ const sandboxRepo = defineTemplate((dir) => {
 function trustEveryCtime(sessionId: string) {
 	const file = store.paths.snapshot(sessionId);
 	const [, ...rows] = fs.readFileSync(file, "utf8").split("\n");
-	const trustBefore = BigInt(Date.now() + 1) * 1_000_000n;
+	const trustBefore = BigInt(Date.now() + 1) * BigInt(1e6);
 	fs.writeFileSync(
 		file,
 		[`#trust-ctime-before ${trustBefore}`, ...rows].join("\n"),

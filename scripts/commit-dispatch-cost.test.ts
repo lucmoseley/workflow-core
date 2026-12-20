@@ -182,8 +182,6 @@ describe("the git-hook dispatchers' cost on an ordinary commit (#5338)", () => {
 			"git -c",
 			"git rev-parse",
 			"git rev-parse",
-			"git rev-parse",
-			"git rev-parse",
 			"git -C",
 			"sh -c",
 			"git -C",
