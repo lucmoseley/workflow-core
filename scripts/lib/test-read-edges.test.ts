@@ -2398,7 +2398,7 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 			sitesOf({
 				[T]: `import { readProgramLibs } from "../lib-closure-fixture";`,
 				"scripts/lib-closure-fixture.ts":
-					"export const readProgramLibs = (p) => programLibs(p, { read: (rel) => fs.readFileSync(path.resolve(__dirname, rel)) });",
+					"export const readProgramLibs = (p) => programLibs(p, { requires: (rel) => fs.readFileSync(path.resolve(__dirname, rel)) });",
 			}),
 		).toBeUndefined();
 	});

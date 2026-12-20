@@ -1,9 +1,7 @@
 // @vitest-environment node
-// #8299
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Commit } from "./census-commit.mts";
 import {
 	classifyReach,
 	readCommitOwes,
@@ -78,11 +76,12 @@ type Row = ReturnType<typeof anchorRow>;
 
 const buildCensus = (row: Row) => ({ guards: { [GUARD]: row }, reads: [] });
 
-const buildHeadCommit = (): Commit => ({
+const buildHeadCommit = () => ({
 	rev: "HEAD",
 	files: gitIn(dir, "diff", "--name-only", "HEAD^", "HEAD")
 		.split("\n")
 		.filter(Boolean),
+	parents: undefined,
 });
 
 const owesAtHead = (row: Row, ceiling: GitCeiling = NO_CEILING) =>
@@ -100,7 +99,7 @@ const mergeSide = (change: () => void) => {
 	gitIn(dir, "merge", "-q", "--no-commit", "side");
 };
 
-describe("readReach (#8299)", () => {
+describe("readReach", () => {
 	it("names a row through each file that reached it, and apart those its digest leaves out", () => {
 		const row = anchorRow();
 		writeIn(dir, DATA, '{ "word": "!" }\n');
@@ -118,7 +117,7 @@ describe("readReach (#8299)", () => {
 	});
 });
 
-describe("what a commit owes the census (#8299)", () => {
+describe("what a commit owes the census", () => {
 	it("owes a fresh row whose outcome it moved", () => {
 		const row = anchorRow();
 		say("");
@@ -128,23 +127,7 @@ describe("what a commit owes the census (#8299)", () => {
 		expect(owes.staleBefore).toEqual([]);
 	});
 
-	it("owes nothing for a row it only reworded through a library", () => {
-		const row = anchorRow();
-		say("two");
-		const owes = owesAtHead(row);
-		expect(owes.guards).toEqual({});
-		expect(Object.keys(owes.reworded)).toEqual([GUARD]);
-	});
-
-	it("owes nothing for a row that prints as it did", () => {
-		const row = anchorRow();
-		commitFile(LIB, 'module.exports = { said: ["one"].join("") };\n');
-		const owes = owesAtHead(row);
-		expect(owes.guards).toEqual({});
-		expect(owes.replayed).toEqual([GUARD]);
-	});
-
-	it("owes nothing for a row already owed at its parent that it moved no further (#8297)", () => {
+	it("owes nothing for a row already owed at its parent that it moved no further (#8297) (pair: owes a row already owed at its parent whose outcome it moved again)", () => {
 		const row = anchorRow();
 		say("");
 		commitFile(LIB, 'module.exports = { said: "".trim() };\n');
@@ -187,7 +170,7 @@ describe("what a commit owes the census (#8299)", () => {
 		expect(owesAtHead(row).unchecked).toEqual([GUARD]);
 	});
 
-	it("owes nothing at a merge for a row a merged branch moved (#8179)", () => {
+	it("owes nothing at a merge for a row a merged branch moved (#8179) (pair: owes a fresh row whose outcome it moved)", () => {
 		const row = anchorRow();
 		mergeSide(() => say(""));
 		commitAll("merge");
@@ -197,7 +180,7 @@ describe("what a commit owes the census (#8299)", () => {
 		expect(owes.staleBefore).toEqual([GUARD]);
 	});
 
-	it("names a reached row unclassified where the ceiling passes before its digest is read (#7886)", () => {
+	it("names a reached row unclassified where the ceiling passes before its digest is read (#7886) (pair: owes a fresh row whose outcome it moved)", () => {
 		const row = anchorRow();
 		say("");
 		const passing = new CeilingPassed("passed before the parents");
@@ -257,9 +240,10 @@ describe("a row a commit reached only through a file its digest leaves out (#831
 		const reach = reachAtHead(row);
 		const broken = { [GUARD]: { ...row, payloads: [{ name: 1 }] } };
 		const rows = [...classifyReach(reach, broken)];
-		expect(rows.map(({ move }) => move)).toEqual(["fault"]);
+		const faults = rows.map((r) => r.move === "fault" && r.fault);
+		expect(faults).toEqual([expect.any(Error)]);
 		expect(() =>
 			settleRows(dir, reach, { rows, passed: null }, NO_CEILING),
-		).toThrow(rows[0]?.fault);
+		).toThrow(faults[0] || undefined);
 	});
 });

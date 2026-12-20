@@ -22,6 +22,7 @@ import {
 	isExpired,
 	isMoved,
 	isOwedWhy,
+	isReanchoredWhy,
 	isUnchecked,
 	replayFromAnchor,
 	replayVerdicts,
@@ -35,19 +36,18 @@ const require = createRequire(import.meta.url);
 const replayLib = (): typeof import("./census-replay.mts") =>
 	require("./census-replay.mts");
 
-// ruling:R8299-1
 export interface Census<R extends MeasuredRow> {
 	guards: Record<string, R>;
 	reads: Iterable<string>;
 }
 
-export interface Commit {
+interface Commit {
 	rev: string;
 	files: Iterable<string>;
-	parents?: string[];
+	parents: string[] | undefined;
 }
 
-export interface Sides {
+interface Sides {
 	readonly before: Snapshot;
 	readonly after: Snapshot;
 }
@@ -62,15 +62,22 @@ export interface CommitReach extends Sides {
 	liveReads: () => string[] | null;
 }
 
-export interface CommitRow<R extends MeasuredRow> {
+type SoundRow<R extends MeasuredRow> = {
 	rel: string;
 	anchor: R;
 	was: string | null;
 	now: string | null;
-	move: RowMove["move"] | "fault";
-	fault?: PayloadFault;
 	staleBefore: boolean;
+} & RowMove;
+
+interface FaultMove {
+	move: "fault";
+	fault: PayloadFault;
 }
+
+export type CommitRow<R extends MeasuredRow> =
+	| SoundRow<R>
+	| (Omit<SoundRow<R>, "move"> & FaultMove);
 
 function once<T>(read: () => T): () => T {
 	let held: { value: T } | undefined;
@@ -92,10 +99,10 @@ function readParents(root: string, rev: string, ceiling: GitCeiling): string[] {
 		.filter(Boolean);
 }
 
-export function readReach<R extends MeasuredRow>(
+export function readReach(
 	root: string,
 	{ rev, files, parents }: Commit,
-	{ guards, reads }: Census<R>,
+	{ guards, reads }: Census<MeasuredRow>,
 	ceiling: GitCeiling,
 ): CommitReach {
 	const before = once(() =>
@@ -174,9 +181,9 @@ function moveOf(
 	rel: string,
 	at: { was: string | null; now: string | null; unhashed: boolean },
 	payloads: unknown,
-): Pick<CommitRow<MeasuredRow>, "move" | "fault"> {
+): RowMove | FaultMove {
 	try {
-		return { move: classifyTouchedRow(rel, at, payloads).move };
+		return classifyTouchedRow(rel, at, payloads);
 	} catch (e) {
 		if (!(e instanceof replayLib().PayloadFault)) throw e;
 		return { move: "fault", fault: e };
@@ -210,9 +217,13 @@ export function* classifyReach<R extends MeasuredRow>(
 	}
 }
 
-function throwFault(rows: CommitRow<MeasuredRow>[]): void {
-	for (const { fault } of rows) if (fault) throw fault;
-}
+const soundRows = <R extends MeasuredRow>(
+	rows: CommitRow<R>[],
+): SoundRow<R>[] =>
+	rows.map((row) => {
+		if (row.move === "fault") throw row.fault;
+		return row;
+	});
 
 function replayFromParent(
 	root: string,
@@ -267,10 +278,9 @@ function readMovedNone(
 	);
 	return orNoRowsOnFault(() => {
 		const { verdicts, passed } = replayFromParent(root, sides, ownStill, opts);
-		const rels = Object.keys(ownStill).filter((rel) => {
-			const why = verdicts[rel]?.why;
-			return why === "unchanged" || why === "reworded";
-		});
+		const rels = Object.keys(ownStill).filter((rel) =>
+			isReanchoredWhy(verdicts[rel]?.why),
+		);
 		return { rels: new Set(rels), passed };
 	});
 }
@@ -342,9 +352,7 @@ function readRowsUntilPassed<R extends MeasuredRow>(
 const relsOf = (rows: CommitRow<MeasuredRow>[]) => rows.map(({ rel }) => rel);
 
 const isDue = ({ move }: CommitRow<MeasuredRow>, why: Why | undefined) =>
-	move === "moved"
-		? why !== "unchanged" && why !== "reworded"
-		: isOwedWhy(why) || isUnchecked(why);
+	move === "moved" ? !isReanchoredWhy(why) : isOwedWhy(why) || isUnchecked(why);
 
 export function settleRows<R extends MeasuredRow>(
 	root: string,
@@ -354,12 +362,12 @@ export function settleRows<R extends MeasuredRow>(
 ): SettledRows {
 	if (rows.length === 0)
 		return { verdicts: {}, passed, owed: new Set(), staleBefore: [] };
-	throwFault(rows);
+	const sound = soundRows(rows);
 	const changed = replayFromAnchor(
 		root,
 		{ tip: reach.after, rev: reach.rev },
 		rowsOf(
-			rows.filter(
+			sound.filter(
 				({ move, now, anchor }) =>
 					move === "moved" && now !== null && isExpired(anchor, now),
 			),
@@ -373,23 +381,23 @@ export function settleRows<R extends MeasuredRow>(
 					root,
 					reach,
 					rowsOf(
-						rows.filter(({ rel }) => isOwedWhy(changed.verdicts[rel]?.why)),
+						sound.filter(({ rel }) => isOwedWhy(changed.verdicts[rel]?.why)),
 					),
 					ceiling,
 				);
 	const quiet = replayFromParent(
 		root,
 		reach,
-		rowsOf(rows.filter(({ move }) => move === "replay")),
+		rowsOf(sound.filter(({ move }) => move === "replay")),
 		{ ceiling, passed: left.passed },
 	);
 	const verdicts: Record<string, Verdict> = {
 		...changed.verdicts,
 		...quiet.verdicts,
 	};
-	for (const { rel, move } of rows)
+	for (const { rel, move } of sound)
 		if (move === "unchecked") verdicts[rel] = { why: "no-payloads" };
-	const due = rows.filter((row) => isDue(row, verdicts[row.rel]?.why));
+	const due = sound.filter((row) => isDue(row, verdicts[row.rel]?.why));
 	const isStale = ({ rel, staleBefore }: CommitRow<R>) =>
 		staleBefore || left.rels.has(rel);
 	return {
@@ -400,6 +408,7 @@ export function settleRows<R extends MeasuredRow>(
 	};
 }
 
+// ruling:R8299-1
 export function readCommitOwes<R extends MeasuredRow>(
 	root: string,
 	commit: Commit,
@@ -408,7 +417,7 @@ export function readCommitOwes<R extends MeasuredRow>(
 ) {
 	const reach = readReach(root, commit, census, ceiling);
 	const read = readRowsUntilPassed(reach, census.guards);
-	const { rows, liveReads } = read;
+	const { rows } = read;
 	const { verdicts, passed, owed, staleBefore } = settleRows(
 		root,
 		reach,
@@ -431,7 +440,7 @@ export function readCommitOwes<R extends MeasuredRow>(
 	return {
 		through: reach.through,
 		throughUnhashed: reach.throughUnhashed,
-		liveReads,
+		liveReads: read.liveReads,
 		readsUnchecked: read.passed !== null && reach.built(),
 		unclassified: reach.rels.filter((rel) => !classified.has(rel)),
 		guards: rowsOf(owedHere.filter(({ move }) => move === "moved")),
