@@ -11,7 +11,7 @@ Review of the diff between `HEAD` and a fixed point the user supplies, on these 
 
 Where the diff touches the shell parser, `scripts/lib/shell-parse*`, one **plain run** joins them: a blind "what is wrong in this diff" agent (R8049-1). <!-- ruling:R8049-1 -->
 
-The axes run as **parallel sub-agents** so they don't pollute each other's context, then this skill aggregates their findings. Start every sub-agent with a fresh context window.
+The axes run in **two parallel sub-agents**, Standards alone and the other axes together, then this skill aggregates their findings. Where the diff touches a declared sensitive path, each axis gets its own sub-agent. Start every sub-agent with a fresh context window.
 
 The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
 
@@ -73,7 +73,9 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 ### 5. Spawn the sub-agents in parallel
 
-**Every prompt carries an `Artefact:` line of its own**, on its own line, each
+**Two dispatches.** The Standards prompt goes to one sub-agent. The Spec, Reach and, where it runs, Comments prompts go whole into one prompt for a second, each under its axis's name, opening: "Do every brief below yourself. Write one section per axis, headed with its name, in the shape and under the word cap its own brief sets. Report each finding in the section whose brief asks for it, and append it to that axis's own Artefact." Where the diff touches a declared sensitive path, send each axis's prompt to its own sub-agent instead. <!-- ruling:R8204-2 -->
+
+**Every prompt carries an `Artefact:` line for each axis it runs**, on its own line, each
 suffixed with the first 8 characters of THIS session's own id — resolve it
 first (e.g. `echo $CLAUDE_CODE_SESSION_ID` via Bash) and interpolate the
 literal value yourself, since a sub-agent's `Write`/`Edit` expands no
@@ -125,7 +127,7 @@ path — a relative one resolves inside that worktree, out of the parent's sight
 - "What is wrong in this diff? List every problem you find: for each, the file and location, what is wrong, and why. Read whatever files in the working tree you need. Edit nothing."
 - Its `Artefact:` line and the line to append findings there.
 
-If the spec is missing, skip the Spec sub-agent and note this in the final report.
+If the spec is missing, leave out the Spec prompt and note this in the final report.
 
 ### 6. Aggregate
 
