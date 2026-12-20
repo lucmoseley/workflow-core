@@ -122,6 +122,40 @@ const fileIssueIn = (root) => (args, input) => {
  * @param {string} root
  * @returns {import("./census-fails-open-issue.mts").FailsOpenDeps}
  */
+function liveFailsOpenDeps(root) {
+	const repo = () => requireKey("tracker", { root });
+	return {
+		...liveQueueDeps(root),
+		readIssueTexts: (n) => {
+			const issue =
+				asObject(
+					ghJson([
+						"issue",
+						"view",
+						String(n),
+						"--repo",
+						repo(),
+						"--json",
+						"body,comments",
+					]),
+				) ?? {};
+			return stringMembers([
+				issue.body,
+				...objectsOrThrow(issue.comments, `#${n}'s comments`).map(
+					(c) => c.body,
+				),
+			]);
+		},
+		comment: (n, text) => {
+			gh(["issue", "comment", String(n), "--repo", repo(), "--body", text]);
+		},
+	};
+}
+
+/**
+ * @param {string} root
+ * @returns {QueueIssueDeps}
+ */
 function liveQueueDeps(root) {
 	const repo = () => requireKey("tracker", { root });
 	return {
@@ -152,29 +186,6 @@ function liveQueueDeps(root) {
 		},
 		fileIssue: fileIssueIn(root),
 		refresh: (n, body) => refreshBody(n, body, { repo: repo() }),
-		textsOf: (n) => {
-			const issue =
-				asObject(
-					ghJson([
-						"issue",
-						"view",
-						String(n),
-						"--repo",
-						repo(),
-						"--json",
-						"body,comments",
-					]),
-				) ?? {};
-			return stringMembers([
-				issue.body,
-				...objectsOrThrow(issue.comments, `#${n}'s comments`).map(
-					(c) => c.body,
-				),
-			]);
-		},
-		comment: (n, text) => {
-			gh(["issue", "comment", String(n), "--repo", repo(), "--body", text]);
-		},
 		addLabels: (n, labels) => {
 			gh([
 				"issue",
@@ -195,5 +206,6 @@ module.exports = {
 	FILING_TIMEOUT_MS,
 	queueIssueFiler,
 	queueIssueCloser,
+	liveFailsOpenDeps,
 	liveQueueDeps,
 };

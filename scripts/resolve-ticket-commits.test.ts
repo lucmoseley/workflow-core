@@ -649,6 +649,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 					tidied,
 				]);
 				expect(r.status).toBe(2);
+				expect(r.stderr).toContain(`--rebaseline --only ${core}`);
 			});
 
 			it("refuses one that then moved the outcome through a file the digest leaves out (pair: passes a close whose commit moved it no further)", () => {

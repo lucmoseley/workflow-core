@@ -2038,14 +2038,17 @@ function sayOutcomes(moved) {
  */
 function sayFailsOpen(ctx, at, stays) {
 	const { isRefusal } = replayLib();
-	const { FAILS_OPEN_TAG } = require("./lib/census-fails-open-issue.mts");
+	const {
+		FAILS_OPEN_TAG,
+		NOW_PASS_AT,
+	} = require("./lib/census-fails-open-issue.mts");
 	for (const { rel, row, moved } of stays) {
 		const opened = (moved ?? []).filter(
 			({ was, now }) => isRefusal(was) && !isRefusal(now),
 		);
 		if (opened.length === 0) continue;
 		ctx.say(
-			`${FAILS_OPEN_TAG}${rel}: ${opened.length === 1 ? "a payload it refused" : "payloads it refused"} at its anchor ${row.anchoredAt?.slice(0, SHORT_SHA)} now pass at ${at}: ${sayOutcomes(opened)}.`,
+			`${FAILS_OPEN_TAG}${rel}: ${opened.length === 1 ? "a payload it refused" : "payloads it refused"} at its anchor ${row.anchoredAt?.slice(0, SHORT_SHA)}${NOW_PASS_AT}${at}: ${sayOutcomes(opened)}.`,
 		);
 	}
 }

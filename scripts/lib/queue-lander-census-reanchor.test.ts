@@ -222,7 +222,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 				refreshed.push(n);
 				return `Refreshed #${n}.`;
 			},
-			textsOf: (n) => [
+			readIssueTexts: (n) => [
 				...open.filter((i) => i.number === n).map((i) => i.body),
 				...comments,
 			],

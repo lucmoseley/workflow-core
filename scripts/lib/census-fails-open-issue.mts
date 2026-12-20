@@ -3,6 +3,8 @@ import { SURFACE_ANCHORS } from "./surface-anchors-file.mts";
 
 export const FAILS_OPEN_TAG = "  GUARD-FAILS-OPEN  ";
 
+export const NOW_PASS_AT = " now pass at ";
+
 export interface FailsOpen {
 	rel: string;
 	said: string;
@@ -40,9 +42,8 @@ ${buildRecord(row, members)}
 - [ ] \`${row.rel}\` refuses each payload a **Fails open:** line here or in a comment names again, or its row is re-measured with a ruling that the guard is meant to pass it.
 `;
 
-// each batch has its own tip, so one fault's line differs by it alone
 const withoutTip = (line: string) =>
-	line.replace(/ now pass at [0-9a-f]+:/, " now pass:");
+	line.replace(new RegExp(`${NOW_PASS_AT}[^ ]+:`), `${NOW_PASS_AT}a tip:`);
 
 const failsOpenLinesOf = (text: string) =>
 	text
@@ -51,17 +52,17 @@ const failsOpenLinesOf = (text: string) =>
 		.map((line) => withoutTip(line.trimEnd()));
 
 export interface FailsOpenDeps extends QueueIssueDeps {
-	textsOf: (n: number) => string[];
+	readIssueTexts: (n: number) => string[];
 	comment: (n: number, text: string) => void;
 }
 
 // #8297
 function recordOnOpen(
-	{ textsOf, comment }: FailsOpenDeps,
+	{ readIssueTexts, comment }: FailsOpenDeps,
 	n: number,
 	record: string,
 ): string {
-	const had = new Set(textsOf(n).flatMap(failsOpenLinesOf));
+	const had = new Set(readIssueTexts(n).flatMap(failsOpenLinesOf));
 	if (failsOpenLinesOf(record).every((line) => had.has(line)))
 		return `#${n} is open and already names this.`;
 	comment(n, record);

@@ -232,7 +232,7 @@ export function replayVerdicts(
 	return settlePlan(root, at, plan, { ceiling, ownMoved });
 }
 
-export interface MeasuredRow extends AnchoredRow {
+interface MeasuredRow extends AnchoredRow {
 	digest?: string;
 	ownDigest?: string;
 }
