@@ -128,17 +128,51 @@ function parseEdges(rel, text, opts) {
 		manifest: opts.manifest ?? (() => null),
 	};
 	return [...new Set(opts.kinds ?? ALL_KINDS)].flatMap((kind) =>
-		READERS[kind](ctx).map((to) =>
-			typeof to === "string" ? { kind, to } : { kind, ...to },
+		(TEXT_ONLY.has(kind) ? readOnce(kind, ctx) : READERS[kind](ctx)).map(
+			(to) => (typeof to === "string" ? { kind, to } : { kind, ...to }),
 		),
 	);
 }
 
+/** @type {Set<EdgeKind>} */
+const TEXT_ONLY = new Set([
+	"require",
+	"import",
+	"rule-file",
+	"dirname-path",
+	"root-file",
+]);
+
+/** @type {Map<string, Map<string, EdgeTarget[]>>} */
+const targetsByText = new Map();
+
 /**
+ * #8310
+ * @param {EdgeKind} kind
+ * @param {ReadCtx} ctx
+ * @returns {EdgeTarget[]}
+ */
+function readOnce(kind, ctx) {
+	let targets = targetsByText.get(ctx.text);
+	if (!targets) {
+		targets = new Map();
+		targetsByText.set(ctx.text, targets);
+	}
+	const key = `${kind}\0${ctx.dir}`;
+	let read = targets.get(key);
+	if (!read) {
+		read = READERS[kind](ctx);
+		targets.set(key, read);
+	}
+	return read;
+}
+
+/**
+ * @typedef {string | { to: string, bindings?: string[] }} EdgeTarget
  * @typedef {{ rel: string, dir: string, text: string,
  *   isFile: (rel: string) => boolean,
  *   manifest: () => import("./guard-cores.js").Manifest | null }} ReadCtx
- * @type {Record<EdgeKind, (ctx: ReadCtx) => (string | { to: string, bindings?: string[] })[]>}
+ * @type {Record<EdgeKind, (ctx: ReadCtx) => EdgeTarget[]>}
  */
 const READERS = {
 	source: ({ dir, text, isFile }) => parseSourced(dir, text, isFile),
@@ -277,13 +311,15 @@ function liveRequires(text) {
 	const out = [];
 	let offset = 0;
 	for (const line of text.split("\n")) {
+		const lineAt = offset;
+		offset += line.length + 1;
+		if (!line.includes("require(")) continue;
 		const comment = /^\s*(?:\/\*|\*)/.test(line) ? 0 : line.indexOf("//");
 		for (const m of line.matchAll(REQUIRE_RE)) {
 			const at = m.index ?? 0;
 			if (comment < 0 || comment > at)
-				out.push({ spec: requiredGroup(m, 1, REQUIRE_RE), at: offset + at });
+				out.push({ spec: requiredGroup(m, 1, REQUIRE_RE), at: lineAt + at });
 		}
-		offset += line.length + 1;
 	}
 	return out;
 }

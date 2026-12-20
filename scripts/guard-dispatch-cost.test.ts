@@ -246,7 +246,6 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 			"git ls-files",
 			"git hash-object",
 			"git rev-parse",
-			"git rev-parse",
 		]);
 	});
 

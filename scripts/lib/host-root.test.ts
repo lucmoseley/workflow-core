@@ -163,6 +163,26 @@ describe("the host seam", () => {
 			expect(r.children).toEqual([]);
 		});
 
+		it("answers a linked worktree of the host from its .git file, starting no git (#8310)", () => {
+			const r = costFrom(at.wt);
+			expect(r.stdout).toBe(at.wt);
+			expect(r.children).toEqual([]);
+		});
+
+		it("answers the host from a linked worktree of another repository, starting no git (#8310)", () => {
+			const r = costFrom(at.wt, {}, at.elsewhere);
+			expect(r.stdout).toBe(at.elsewhere);
+			expect(r.children).toEqual([]);
+		});
+
+		it("asks git from a linked worktree's subdirectory (#8310)", () => {
+			const sub = path.join(at.wt, "sub");
+			fs.mkdirSync(sub);
+			const r = costFrom(sub, {}, at.shared);
+			expect(r.stdout).toBe(at.wt);
+			expect(r.children).toContain("git rev-parse");
+		});
+
 		it("asks git where GIT_DIR is set, since it can move the tree", () => {
 			const r = costFrom(at.shared, { GIT_DIR: path.join(at.shared, ".git") });
 			expect(r.stdout).toBe(at.shared);

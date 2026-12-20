@@ -108,6 +108,25 @@ describe("the tier scan — a baseline for a write no hook ever sees (mantahoste
 		expect(store.scanChanged("alice")).toContain(newRel);
 	});
 
+	it("rewrites no snapshot of an unmoved tier, yet keeps it young and still sees the next write (#8310)", () => {
+		live(sb, "alice");
+		const aged = new Date(Date.now() - 60_000);
+		for (const rel of [auditScript, guarded])
+			fs.utimesSync(path.join(sb.repo, rel), aged, aged);
+		sleepSync(1100);
+		store.scanChanged("alice");
+		const file = store.paths.snapshot("alice");
+		const { ino } = fs.statSync(file);
+		fs.utimesSync(file, aged, aged);
+
+		expect(store.scanChanged("alice")).toEqual([]);
+		expect(fs.statSync(file).ino).toBe(ino);
+		expect(fs.statSync(file).mtimeMs).toBeGreaterThan(aged.getTime());
+
+		write(auditScript, "alice's sed\n");
+		expect(store.scanChanged("alice")).toEqual([auditScript]);
+	});
+
 	it("returns nothing for a deletion, which has no bytes left to pin", () => {
 		live(sb, "alice");
 		store.scanChanged("alice");

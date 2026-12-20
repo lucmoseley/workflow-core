@@ -58,6 +58,8 @@ const EMBED_START = "${";
 
 const WORD_START = /[A-Za-z_$]/;
 const WORD = /[\w$]/;
+const WORD_RUN = /[\w$]*/y;
+const BLANK_RUN = /\s*/y;
 const JSX_NAME = /[\w$.:-]/;
 
 /**
@@ -126,9 +128,9 @@ function regexEnd(source, i) {
  * @param {number} i
  */
 function wordEnd(source, i) {
-	let j = i;
-	while (j < source.length && WORD.test(source.charAt(j))) j++;
-	return j;
+	WORD_RUN.lastIndex = i;
+	WORD_RUN.test(source);
+	return WORD_RUN.lastIndex;
 }
 
 /** @param {State} st @param {number} j */
@@ -292,7 +294,6 @@ function readPunctuator(st, c, i) {
 function punctuatorEnd(st, i) {
 	const { source } = st;
 	const c = source.charAt(i);
-	if (/\s/.test(c)) return i + 1;
 	const depth = st.placeholders.at(-1);
 	if (depth !== undefined && (c === "{" || c === "}")) {
 		st.placeholders.pop();
@@ -480,10 +481,18 @@ function wordTokenEnd(st, i) {
 	return end;
 }
 
+/** @param {string} source @param {number} i */
+function blankEnd(source, i) {
+	BLANK_RUN.lastIndex = i;
+	BLANK_RUN.test(source);
+	return BLANK_RUN.lastIndex;
+}
+
 /** @param {State} st @param {number} i */
 function step(st, i) {
 	const { source } = st;
 	const c = source.charAt(i);
+	if (/\s/.test(c)) return blankEnd(source, i);
 	const comment = commentEnd(source, i);
 	if (comment >= 0) {
 		st.comments.push([i, comment]);
