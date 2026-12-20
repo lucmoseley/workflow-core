@@ -106,7 +106,7 @@ describe("whether a write-secret line can run as given (#2612)", () => {
 		},
 	);
 
-	it("refuses a route at a long path with a word after the name, promptly, where one ending at the name is credited below (#8184)", () => {
+	it('refuses a route at a long path with a word after the name, promptly, the pair of "credits a runnable route" (#8184)', () => {
 		const message = round(
 			"Run `node /home/someone/projects/host/scripts/write-secret.js HF_TOKEN hf_PASTE_HERE`, then paste the token in place of hf_PASTE_HERE.",
 		);

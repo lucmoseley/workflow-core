@@ -128,7 +128,7 @@ describe("a secret ask in prose (#1817)", () => {
 			`Paste your API key into \`.env\` first.\n\n${round("Paste your API key here.")}`,
 		);
 		expect(text).toContain(proseRefused);
-		expect(text).toContain("supply a credential in a question option");
+		expect(text).toContain(SECRET_REFUSED);
 		expect(text.match(/A SECRET he must supply/g)).toHaveLength(1);
 		expect(text).toContain("RE-SEND THE CORRECTED MESSAGE.");
 		expect(text).not.toContain("RE-SEND ONLY THE CORRECTED QUESTION");

@@ -5,6 +5,7 @@ import {
 	BANG_REFUSED,
 	GUARD,
 	round,
+	SECRET_REFUSED,
 	stop,
 	stopRun,
 } from "./lib/founder-act-testkit.ts";
@@ -57,7 +58,7 @@ describe("a write-secret line after `!` (#2554)", () => {
 				`(B) Run ${bangRoute} later.`,
 			),
 		);
-		expect(text).toContain("supply a credential in a question option");
+		expect(text).toContain(SECRET_REFUSED);
 		expect(text).not.toContain(BANG_REFUSED);
 	});
 
