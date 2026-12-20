@@ -223,3 +223,19 @@ export function bgRunRoot(): void {
 		rmSync(root, { recursive: true, force: true });
 	});
 }
+
+export function readPolls(): {
+	wait: string[];
+	missing: number;
+	held: number;
+} {
+	const at = join(root, "polls.log");
+	const lines = existsSync(at)
+		? readFileSync(at, "utf8").split("\n").filter(Boolean)
+		: [];
+	return {
+		wait: lines.filter((l) => l !== "missing" && l !== "held"),
+		missing: lines.filter((l) => l === "missing").length,
+		held: lines.filter((l) => l === "held").length,
+	};
+}

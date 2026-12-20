@@ -33,6 +33,7 @@ import { keptSpawn } from "./kept-spawn.js";
 import { buildMeminfo } from "./meminfo-fake.ts";
 import { writeNetProbeFake } from "./net-probe-fake.ts";
 import { REAL_PROC } from "./proc-root.mts";
+import { exitCodeOf } from "./process-fixture.ts";
 import { probedCheckout } from "./repo-hold-fixture.ts";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
@@ -443,3 +444,54 @@ export const commandFromRepo = (...argv: string[]) =>
 		cwd: dir,
 		env: buildLoopEnv({ FAKE_SLOTS: "1", CLAUDE_PROJECT_DIR: repo }),
 	});
+
+export const runAsProcess = (slots: number) => {
+	const child = keptSpawn("concurrent").spawn(
+		process.execPath,
+		[path.join(scripts, "refill-loop.js"), "run"],
+		{
+			cwd: dir,
+			env: buildLoopEnv({ FAKE_SLOTS: String(slots) }),
+			stdio: "ignore",
+		},
+	);
+	return exitCodeOf(child).then((status) => ({ status }));
+};
+
+export const configureCodeRoot = () => {
+	const code = path.dirname(scripts);
+	fs.mkdirSync(path.join(code, ".claude"), { recursive: true });
+	fs.writeFileSync(path.join(code, ".claude", "workflow-core.json"), "{}\n");
+	return code;
+};
+
+export const buildStoredScope = () => ({
+	mode: "away",
+	repos: [repo],
+	goal: {
+		form: "issues",
+		text: "5",
+		refs: [{ repo: path.basename(repo), number: 5 }],
+		setAt: 3,
+	},
+});
+
+export const writeStored = (extra: object = {}) =>
+	fs.writeFileSync(
+		loopControlFile(),
+		JSON.stringify({
+			runFrom: 5,
+			stopRequested: false,
+			seats: [seat],
+			scope: buildStoredScope(),
+			...extra,
+		}),
+	);
+
+export const writeParkMarker = (job: string, issue: number, age: number) => {
+	const file = markerPath(`s-${job}`);
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, `seat ${seat}\njob ${job}\ncwd ${repo}\n${issue}\n`);
+	const parkedAt = new Date(Date.now() - age * 60_000);
+	fs.utimesSync(file, parkedAt, parkedAt);
+};
