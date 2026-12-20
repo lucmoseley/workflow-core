@@ -353,7 +353,7 @@
 					"id": "review-dispatch-shape",
 					"core": "guard-review-rules",
 					"kind": "inject",
-					"text": "Give each its own `Artefact:` line, a path named above"
+					"text": "Give each an `Artefact:` line for every axis it runs, a path named above"
 				},
 				{
 					"id": "review-standards-axis",
