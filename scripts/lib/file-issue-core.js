@@ -78,6 +78,7 @@ const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
 const { SHA_RE } = require("./git.js");
 const { citedLimitRefusal } = require("./cited-limits.mts");
+const { scratchStepRefusal } = require("./scratch-step.mts");
 const { checkRulingsFiling } = require("./rulings-filing.mts");
 const { STATEMENT_HINT } = require("./rulings-paths.mts");
 
@@ -862,6 +863,8 @@ function checkBody(io, ports, { repo, labels, body, title }) {
 	const selfReview = selfReviewRefusal(body);
 	if (selfReview)
 		return io.fail(`Nothing filed: the body carries ${selfReview}`, 2);
+	const scratch = scratchStepRefusal(body);
+	if (scratch) return io.fail(`Nothing filed: the body carries ${scratch}`, 2);
 	const cited = citedLimitRefusal(body, ports.readRulings);
 	if (cited) return io.fail(`Nothing filed: the body carries ${cited}`, 2);
 	const { refusal, advice } = ports.judge(body);

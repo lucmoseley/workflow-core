@@ -353,7 +353,7 @@
 					"id": "review-dispatch-shape",
 					"core": "guard-review-rules",
 					"kind": "inject",
-					"text": "Give each its own `Artefact:` line, a path named above"
+					"text": "Give each an `Artefact:` line for every axis it runs, a path named above"
 				},
 				{
 					"id": "review-standards-axis",
@@ -1112,6 +1112,18 @@
 					"core": "guard-review-comment",
 					"kind": "deny",
 					"text": "This posts a whole-spec review that tickets a finding naming no exception"
+				},
+				{
+					"id": "comment-scratch-step",
+					"core": "guard-review-comment",
+					"kind": "deny",
+					"text": "This posts a comment the founder cannot act on once the sweep runs"
+				},
+				{
+					"id": "issue-scratch-step",
+					"core": "guard-issue-create-label",
+					"kind": "deny",
+					"text": "This files an issue the founder cannot act on once the sweep runs"
 				},
 				{
 					"id": "no-ignore-scripts",

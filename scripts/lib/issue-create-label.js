@@ -45,6 +45,7 @@ const {
 	outsideLineFault,
 	UNTRIED_FAULTS,
 } = require("./takes-label.js");
+const { scratchStepRefusal } = require("./scratch-step.mts");
 const { trimEndRun } = require("./trim-run.mts");
 const {
 	NEW_ISSUE,
@@ -419,6 +420,15 @@ function judgeBody(run, echoed, { body, route, repo }) {
 			`This files an issue whose body reviews its own gate-judge override: @CMD@
 
 It carries ${selfReview}`,
+		);
+	const scratch = scratchStepRefusal(body.text);
+	if (scratch)
+		deny(
+			run.ctx,
+			echoed,
+			`This files an issue the founder cannot act on once the sweep runs: @CMD@
+
+It carries ${scratch}`,
 		);
 	judgeBasis(run, echoed, body.text);
 	judgeCheck(run, echoed, body.text, repo);

@@ -11,6 +11,9 @@ const AGENTS_DIR = "agents";
 
 const EXEMPT_TOP_LEVEL = new Set(["markers", "attachments"]);
 
+/** @param {string} rel */
+const isSweptPath = (rel) => !EXEMPT_TOP_LEVEL.has(rel.split("/")[0] ?? "");
+
 /**
  * @param {string} rel
  * @returns {number}
@@ -255,6 +258,7 @@ function sweepScratch({
 
 module.exports = {
 	earliestStart,
+	isSweptPath,
 	sweepScratch,
 	writtenAtMs,
 };

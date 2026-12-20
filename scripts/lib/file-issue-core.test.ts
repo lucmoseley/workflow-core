@@ -1398,6 +1398,19 @@ describe("the model reading (#4969)", () => {
 		expect(readGhCalls()).toEqual([]);
 	});
 
+	it("refuses a body whose founder step runs a swept scratch file (#8276)", () => {
+		setUp();
+		const r = judged(
+			"Build it.\n\nFounder step: `! node .claude/tmp/a.js`\n",
+			waitFound,
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"Nothing filed: the body carries a founder step that needs a file",
+		);
+		expect(readGhCalls()).toEqual([]);
+	});
+
 	it("refuses a body the patterns fault, an override line present", () => {
 		setUp();
 		const r = judged(
