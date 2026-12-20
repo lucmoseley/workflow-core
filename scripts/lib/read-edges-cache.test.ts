@@ -126,11 +126,11 @@ describe("the read-edges render's derive cache (#6740)", () => {
 	});
 
 	describe("a module whose path constant two tests import", () => {
-		const Consts = "scripts/consts.js";
+		const consts = "scripts/consts.js";
 		const importer =
 			'import { DOC } from "./consts.js";\nconst root = path.resolve(import.meta.dirname, "..");\nfs.readFileSync(path.join(root, DOC));\n';
 		beforeEach(() => {
-			writeIn(dir, Consts, 'export const DOC = "docs/a.md";\n');
+			writeIn(dir, consts, 'export const DOC = "docs/a.md";\n');
 			writeIn(dir, ONE, importer);
 			writeIn(dir, TWO, importer);
 			gitIn(dir, "add", "-A");
@@ -138,25 +138,25 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		});
 
 		it("parses both tests again once the constant's value changes (#7928)", () => {
-			writeIn(dir, Consts, 'export const DOC = "docs/b.md";\n');
+			writeIn(dir, consts, 'export const DOC = "docs/b.md";\n');
 			const after = rendered();
-			expect(after.parsed).toEqual([Consts, ONE, TWO]);
+			expect(after.parsed).toEqual([consts, ONE, TWO]);
 			expect(after.edges["docs/b.md"]).toEqual([ONE, THREE, TWO]);
 			expect(after.text).toBe(uncached());
 		});
 
 		it("keeps both tests' parses where the module changes and the constant does not (#8317)", () => {
 			const edited = 'export const DOC = "docs/a.md";\nexport const N = 1;\n';
-			writeIn(dir, Consts, edited);
+			writeIn(dir, consts, edited);
 			const after = rendered();
-			expect(after.parsed).toEqual([Consts]);
+			expect(after.parsed).toEqual([consts]);
 			expect(after.text).toBe(uncached());
-			writeIn(dir, Consts, edited.replace("a.md", "b.md"));
-			expect(rendered().parsed).toEqual([Consts, ONE, TWO]);
+			writeIn(dir, consts, edited.replace("a.md", "b.md"));
+			expect(rendered().parsed).toEqual([consts, ONE, TWO]);
 		});
 
 		it("parses both tests again once the module is gone", () => {
-			gitIn(dir, "rm", "-qf", Consts);
+			gitIn(dir, "rm", "-qf", consts);
 			const after = rendered();
 			expect(after.parsed).toEqual([ONE, TWO]);
 			expect(after.text).toBe(uncached());

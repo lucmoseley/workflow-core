@@ -285,15 +285,12 @@ function readCommitsReaching(root, log, census, ceiling) {
 	const reaches = log
 		.split("\0")
 		.slice(1)
-		.map((entry) => {
+		.flatMap((entry) => {
 			const [ids = "", ...files] = entry.split("\n").filter(Boolean);
-			const [rev = "", ...parents] = ids.split(" ").filter(Boolean);
-			return commitLib().readReach(
-				root,
-				{ rev, files, parents },
-				census,
-				ceiling,
-			);
+			const [rev, ...parents] = ids.split(" ").filter(Boolean);
+			if (rev === undefined) return [];
+			const commit = { rev, files, parents };
+			return [commitLib().readReach(root, commit, census, ceiling)];
 		});
 	return {
 		commits: reaches.filter(({ rels }) => rels.length > 0),

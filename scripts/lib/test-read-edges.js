@@ -3110,8 +3110,11 @@ function buildDeriver(tracked, given, ledger, parse) {
 	});
 	// #5946
 	const helperScan = once((h) => {
-		const [reads = [], imports = []] = helperLists(h);
-		return { reads: [...reads, ...programReadsOf(h)], imports };
+		const lists = helperLists(h);
+		return {
+			reads: [...entryAt(lists, 0, "helper reads"), ...programReadsOf(h)],
+			imports: entryAt(lists, 1, "helper imports"),
+		};
 	});
 	const testLists = parse("test", (t) => {
 		const source = read(t);
@@ -3132,7 +3135,10 @@ function buildDeriver(tracked, given, ledger, parse) {
 	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
 	const derive = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
-		const [own = [], helperImports = [], imports = []] = testLists(t);
+		const lists = testLists(t);
+		const own = entryAt(lists, 0, "test reads");
+		const helperImports = entryAt(lists, 1, "test helper imports");
+		const imports = entryAt(lists, 2, "test imports");
 		const helpers = helpersOf(t, helperImports, helperScan);
 		const found = new Set([
 			...own,
