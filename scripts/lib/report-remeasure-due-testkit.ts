@@ -9,17 +9,17 @@ import { defineTemplate, initGitRepo } from "./git-fixture.ts";
 import { fakeIssueBody } from "./issue-body-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
-export const SCRIPT = path.join(__dirname, "..", "report-remeasure-due.js");
+const SCRIPT = path.join(__dirname, "..", "report-remeasure-due.js");
 export const TITLE = "Re-measure focused against identical review runs";
 export const LABEL = "takes:wayfinder";
 export const FLOOR = "2026-10-14";
-export const NOW = "2026-11-20T09:00:00Z";
+const NOW = "2026-11-20T09:00:00Z";
 export const OWN = "o/wfc";
 export const CORPUS = [OWN, "o/fleet", "o/manta", "o/books"];
 
-export const DATA_FILE = "data.json";
-export const ARGV_LOG = "gh-argv.log";
-export const HANDLER = [
+const DATA_FILE = "data.json";
+const ARGV_LOG = "gh-argv.log";
+const HANDLER = [
 	"const fs = require('node:fs');",
 	"const path = require('node:path');",
 	"const a = argv;",
@@ -54,9 +54,9 @@ export const HANDLER = [
 	"else if (a[1] === 'create' && d.createFails) { err('HTTP 403: Resource not accessible\\n'); exit(1); }",
 	"else if (a[1] === 'create') out('https://github.com/o/fleet/issues/999\\n');",
 ].join("\n");
-export const stubGh = installGhStubServer(HANDLER);
+const stubGh = installGhStubServer(HANDLER);
 
-export const temps: string[] = [];
+const temps: string[] = [];
 afterEach(() => {
 	for (const t of temps.splice(0))
 		fs.rmSync(t, { recursive: true, force: true });
@@ -190,7 +190,7 @@ export const buildTicket = (
 	comments: [TIER_LINE, ...ns.map((n) => record(n)), ...extra],
 });
 
-export const checkoutTemplate = defineTemplate((root) => {
+const checkoutTemplate = defineTemplate((root) => {
 	const dir = path.join(root, "code");
 	const hooks = path.join(dir, ".hooks");
 	fs.mkdirSync(hooks, { recursive: true });
@@ -222,13 +222,13 @@ export const checkoutTemplate = defineTemplate((root) => {
 	pushToOrigin(dir);
 });
 
-export function addNewOrigin(code: string) {
+function addNewOrigin(code: string) {
 	const origin = `${code}-origin.git`;
 	execFileSync("git", ["init", "-q", "--bare", "-b", "main", origin]);
 	execFileSync("git", ["remote", "add", "origin", origin], { cwd: code });
 }
 
-export function pushToOrigin(code: string) {
+function pushToOrigin(code: string) {
 	execFileSync("git", ["push", "-q", "--no-verify", "origin", "HEAD:main"], {
 		cwd: code,
 	});
@@ -247,7 +247,7 @@ export function checkout(fx: ReturnType<typeof fixture>) {
 export const buildUnrecordedFault = (landed: string | undefined) =>
 	`o/manta@${landed} changes the sensitive area secrets and carries neither a Review-Tier: trailer nor a **Review findings:** record, so nothing answers for it until a record names it as landed, or its message cites that record's ticket within the record's base..landed; \`${coreFile("scripts/lib/rule-text.sh")} review-tier-records\` gives the record's form`;
 
-export const trailerTemplate = defineTemplate((root) => {
+const trailerTemplate = defineTemplate((root) => {
 	const code = path.join(root, "manta");
 	initGitRepo(code, path.join(root, ".hooks"));
 	fs.mkdirSync(path.join(code, ".claude"));
@@ -361,7 +361,7 @@ export const TWO_COMMIT_TICKET = [
 ];
 export const DELETE_RECORD =
 	"edit the old comment to delete that record's **Review findings:** head and its list";
-export const SAME_REVIEW = `Of the same review means under a counted tier, sharing its reviewed tree, or its base, paths and landed sha, and holding all its FIXED and TICKETED lines. Where none can be posted, as a standard review owes none or a correction changes its tree and its base or paths, ${DELETE_RECORD}`;
+const SAME_REVIEW = `Of the same review means under a counted tier, sharing its reviewed tree, or its base, paths and landed sha, and holding all its FIXED and TICKETED lines. Where none can be posted, as a standard review owes none or a correction changes its tree and its base or paths, ${DELETE_RECORD}`;
 export const buildNoTierFault = (
 	where: string,
 	landed: string,
@@ -378,22 +378,15 @@ export const NOTED_RECORDS = {
 export const readCountLine = (fx: { issueBody: { body: () => string } }) =>
 	fx.issueBody.body().split("\n")[0];
 
-export const buildCutOffRecord = (n: number, paths?: string) =>
-	`${record(n, ["FIXED: a leak"], sha("c", n), paths)}\n- FIXED: a lock (Standards)\n- TICKETED #9: a race (Standards)`;
 export const buildCutOffFault = (issue: number, n: number) =>
 	`o/fleet#${issue} has a record, landed ${sha("c", n)}, with 2 - FIXED, - TICKETED or - LOGGED lines past a line that ends its list, so they count 0 until it is corrected: post a record of the same review with its whole list straight under it and the prose after, as \`${coreFile("scripts/lib/rule-text.sh")} review-tier-records\` says. ${SAME_REVIEW}`;
-export const wholeList = [
-	"FIXED: a leak",
-	"FIXED: a lock",
-	"TICKETED #9: a race",
-];
 
 export const buildFleetHit = (...comments: string[]): Hit => ({
 	number: 9,
 	updated: "2026-11-01",
 	comments,
 });
-export const read = (...comments: string[]) => {
+export const runFleetHit = (...comments: string[]) => {
 	const fx = fixture({
 		hits: { "o/fleet": [buildFleetHit(...comments)] },
 		issues: FILED,

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { beforeEach, vi } from "vitest";
+import { afterAll, beforeEach, vi } from "vitest";
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { stubGhScript } from "./gh-stub.ts";
 import { base as notifyBase } from "./notify-report.js";
@@ -22,7 +22,7 @@ export const RANGE_REPO = fs.mkdtempSync(
 
 export const AUTOFIRE_MARKER = path.join(RANGE_REPO, ".git", ".sweep-autofire");
 
-export const SHAS: string[] = (() => {
+const SHAS: string[] = (() => {
 	const g = (args: string[]) =>
 		execFileSync("git", args, { encoding: "utf8", cwd: RANGE_REPO }).trim();
 	g(["init", "-q", "-b", "main"]);
@@ -53,12 +53,16 @@ export const BEHIND_REPO = fs.mkdtempSync(
 );
 execFileSync("git", ["clone", "-q", RANGE_REPO, BEHIND_REPO]);
 execFileSync("git", ["-C", BEHIND_REPO, "checkout", "-q", "--detach", back(3)]);
+afterAll(() => {
+	for (const repo of [RANGE_REPO, BEHIND_REPO])
+		fs.rmSync(repo, { recursive: true, force: true });
+});
 
 export const HEAD = back(0);
 
 export const OTHER = "0123456789abcdef0123456789abcdef01234567";
 
-export const CODE_REPO = "o/sandbox-code";
+const CODE_REPO = "o/sandbox-code";
 
 // guess: far under the stub's 12 s sleep, so the call always times out, #7503
 export const STUB_GH_TIMEOUT_MS = "500";

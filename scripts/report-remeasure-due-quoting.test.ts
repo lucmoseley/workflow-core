@@ -5,10 +5,10 @@ import {
 	buildTicket,
 	FILED,
 	fixture,
-	read,
 	readCountLine,
 	record,
 	run,
+	runFleetHit,
 	TIER_LINE,
 	trailerCheckout,
 } from "./lib/report-remeasure-due-testkit.ts";
@@ -27,7 +27,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 	])(
 		"reads a %s tier as a mention, the next record keeping its tier",
 		(_, mention) => {
-			const { stderr, count } = read(TIER_LINE, mention, record(1));
+			const { stderr, count } = runFleetHit(TIER_LINE, mention, record(1));
 			expect(stderr).toBe("");
 			expect(count).toMatch(/^1 commits /);
 		},
@@ -49,12 +49,12 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 			"- x\n    ```\n    **Escaped defect:** c00000001\n    ```",
 		],
 	])("credits no defect on a %s escape", (_, mention) => {
-		const { count } = read(TIER_LINE, record(1, []), mention);
+		const { count } = runFleetHit(TIER_LINE, record(1, []), mention);
 		expect(count).toMatch(/^0 commits /);
 	});
 
 	it("reads an apostrophe as no quote, so a plain escape between two still credits", () => {
-		const { count } = read(
+		const { count } = runFleetHit(
 			TIER_LINE,
 			record(1, []),
 			"The rule's line: **Escaped defect:** c00000001 — it isn't a mention.",
@@ -63,7 +63,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 	});
 
 	it("still credits an escape written plainly", () => {
-		const { count } = read(
+		const { count } = runFleetHit(
 			TIER_LINE,
 			record(1, []),
 			"**Escaped defect:** c00000001 — a miss",
@@ -83,7 +83,7 @@ describe("a record that loses defects or credits false ones (#3907)", () => {
 		],
 		["backticked", (r: string) => `\`${r.split("\n")[0]}\`\n- DECLINED: none`],
 	])("counts no %s record", (_, wrap) => {
-		const { stderr, count } = read(TIER_LINE, wrap(record(1)));
+		const { stderr, count } = runFleetHit(TIER_LINE, wrap(record(1)));
 		expect(stderr).toBe("");
 		expect(count).toMatch(/^0 commits /);
 	});

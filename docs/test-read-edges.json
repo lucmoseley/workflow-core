@@ -4905,7 +4905,7 @@
 			"scripts/report-round-check-reading.test.ts"
 		],
 		"docs/data/session-cost-table.json": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/dispatch-sessions-allowance.test.ts",
 			"scripts/dispatch-sessions-bridge-budget.test.ts",
 			"scripts/dispatch-sessions-bridge.test.ts",
@@ -5988,9 +5988,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -6205,6 +6208,15 @@
 			"scripts/precommit-ruff-gate.test.ts",
 			"scripts/tooling-matrix.test.ts"
 		],
+		"scripts/admission-allowance.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/admission-machine-limbs.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -6260,6 +6272,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/admission.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -16206,7 +16219,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/dispatch-sessions.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/dispatch-sessions-allowance.test.ts",
 			"scripts/dispatch-sessions-bridge-budget.test.ts",
@@ -16726,7 +16739,7 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/bg-launch.json": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/dispatch-sessions-allowance.test.ts",
 			"scripts/dispatch-sessions-bridge-budget.test.ts",
 			"scripts/dispatch-sessions-bridge.test.ts",
@@ -16898,7 +16911,7 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/headless-run.json": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-issue-labels.test.ts",
 			"scripts/claude-child-auth.test.ts",
 			"scripts/claude-child-chrome-close-forms.test.ts",
@@ -16972,7 +16985,7 @@
 			"scripts/refill-loop-run.test.ts"
 		],
 		"scripts/fixtures/model-routing/fixture.json": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/burn-mode.test.ts",
 			"scripts/check-user-settings-drift.test.ts",
 			"scripts/dispatch-sessions-allowance.test.ts",
@@ -17068,7 +17081,7 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/usage-probe.json": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/agents-listing-count.test.ts",
 			"scripts/allowance.test.ts",
 			"scripts/check-seat-utilisation.test.ts",
@@ -19901,6 +19914,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/admission-figures.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -20222,6 +20236,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/admission.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
@@ -21530,7 +21545,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/allowance.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -28069,7 +28084,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/bg-launch-id.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -31156,6 +31171,7 @@
 		],
 		"scripts/lib/caught.js": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
@@ -31599,9 +31615,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -33957,6 +33976,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/child-spawn.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -35711,9 +35731,12 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -36264,6 +36287,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/claude-argv0.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -36500,7 +36524,7 @@
 		],
 		"scripts/lib/claude-bin.js": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -36729,6 +36753,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/claude-sessions.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -37394,7 +37419,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/clock.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -40556,6 +40581,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/config-dir.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -42749,6 +42775,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/cpu-sample.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -44075,6 +44102,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/descendants-pss-kb.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -45229,6 +45257,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/disk-free.mts": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -49105,9 +49134,12 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -50599,6 +50631,7 @@
 		],
 		"scripts/lib/file-read.js": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
@@ -51962,7 +51995,7 @@
 			"scripts/run-arm-test.test.ts"
 		],
 		"scripts/lib/fixtures/auth-status.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/agents-listing-count.test.ts",
 			"scripts/allowance.test.ts",
 			"scripts/answer-review-reversals.test.ts",
@@ -52642,7 +52675,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/agents-listing-count.test.ts",
 			"scripts/answer-review-reversals.test.ts",
@@ -52960,9 +52993,12 @@
 			"scripts/report-release-due.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-roadmap-ceilings.test.ts",
@@ -57045,9 +57081,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -61047,7 +61086,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/headless-argv-fake.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -61220,7 +61259,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/headless-options.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -61741,6 +61780,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/heavy-steps.mts": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -62465,9 +62505,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -64564,9 +64607,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -66909,7 +66955,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/interop-probe.sh": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -67077,6 +67123,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/is-under.mts": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -67327,9 +67374,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -69994,6 +70044,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -77054,9 +77105,12 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -77690,6 +77744,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/meminfo.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -88622,6 +88677,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/proc-environ.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -88760,6 +88816,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/proc-root.mts": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -88863,6 +88920,7 @@
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"scripts/lib/proc-stat.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -89854,6 +89912,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/ps-bin.mts": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -91341,9 +91400,12 @@
 			"scripts/refill-loop-run.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -94731,9 +94793,12 @@
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -96642,7 +96707,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/refill-decide.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -97595,7 +97660,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/refill-loop.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -100434,6 +100499,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -100815,9 +100881,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -107045,9 +107114,12 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -108798,7 +108870,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/run-in-process.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/agents-listing-count.test.ts",
 			"scripts/allowance.test.ts",
 			"scripts/answer-review-reversals.test.ts",
@@ -111228,6 +111300,7 @@
 		],
 		"scripts/lib/script-path.js": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -113041,7 +113114,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/session-bar-carry.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/agents-listing-count.test.ts",
 			"scripts/allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
@@ -113330,7 +113403,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/session-checkout.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -113467,6 +113540,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/session-id.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -114573,7 +114647,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
@@ -114791,9 +114865,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -117150,7 +117227,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/signal-status.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/alarm-notice.test.ts",
 			"scripts/check-citation-tracker.test.ts",
@@ -119990,6 +120067,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/suite-bounded.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -120594,6 +120672,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/suite-ladder.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -126420,7 +126499,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/trim-run.mts": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
@@ -126661,9 +126740,12 @@
 			"scripts/report-red-suite.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
@@ -128762,7 +128844,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/usage-probe.js": [
-			"scripts/admission.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -131097,6 +131179,7 @@
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"scripts/lib/windows-memory.js": [
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -131509,6 +131592,7 @@
 			".claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-resume.test.ts",
 			".claude/skills/new-repo/scripts/new-repo.test.ts",
+			"scripts/admission-allowance.test.ts",
 			"scripts/admission-machine-limbs.test.ts",
 			"scripts/admission-seat-reserves.test.ts",
 			"scripts/admission-session-draw.test.ts",
@@ -137300,6 +137384,24 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/report-remeasure-due-landed.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/report-remeasure-due-paths.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/report-remeasure-due-quoting.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -137327,6 +137429,15 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/report-remeasure-due-spellings.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/report-remeasure-due-tier-lines.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -137346,9 +137457,12 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/report-remeasure-due-escapes.test.ts",
 			"scripts/report-remeasure-due-holds.test.ts",
+			"scripts/report-remeasure-due-landed.test.ts",
+			"scripts/report-remeasure-due-paths.test.ts",
 			"scripts/report-remeasure-due-quoting.test.ts",
 			"scripts/report-remeasure-due-remedy.test.ts",
 			"scripts/report-remeasure-due-restated.test.ts",
+			"scripts/report-remeasure-due-spellings.test.ts",
 			"scripts/report-remeasure-due-tier-lines.test.ts",
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/rule-fallback-template.test.ts"
