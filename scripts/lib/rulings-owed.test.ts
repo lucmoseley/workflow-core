@@ -228,6 +228,8 @@ describe("paying an owed entry", () => {
 
 describe("a round answered on GitHub alone", () => {
 	const buildComment = (n: number, body: string, day = "2026-12-01") => ({
+		id: n,
+		login: "founder",
 		body,
 		html_url: `https://github.com/acme/w/issues/9#issuecomment-${n}`,
 		created_at: `${day}T10:00:00Z`,

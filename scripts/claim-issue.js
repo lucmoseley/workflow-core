@@ -14,14 +14,16 @@ const { parseErrLine } = require("./lib/gh.js");
 const { PARKED_LABEL, setParked } = require("./lib/parked.js");
 const { WATCH_CLOSED_LABEL } = require("./lib/watch-label.js");
 const { fromEnv } = require("./lib/session-id.js");
+const {
+	buildClaimText,
+	buildCommentsCommand,
+	measureRoom,
+} = require("./lib/claim-text.mts");
 
+const NAME = "claim-issue";
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
-const io = scriptIo("claim-issue");
+const io = scriptIo(NAME);
 const USAGE = `usage: node ${scriptPath("claim-issue.js")} <issue-number>`;
-
-/** @param {import("./lib/tracker-ops.js").Issue} i */
-const buildLabelLine = (i) =>
-	`labels: ${i.labels.length > 0 ? i.labels.join(", ") : "(none)"}`;
 
 function main() {
 	const [arg] = parseOrExit(process.argv.slice(2), {
@@ -46,47 +48,90 @@ function main() {
 			1,
 		);
 
-	io.out(`${recorded} Assigned #${n} to @me.\n`);
-	if (issue.labels.includes(PARKED_LABEL)) unpark(repo, n);
-	io.out("\n");
-	io.out(
-		`#${issue.number} ${issue.title}\nstate: ${issue.state}\n${buildLabelLine(issue)}\n\n${issue.body}\n\n`,
+	const unparked = issue.labels.includes(PARKED_LABEL)
+		? unpark(repo, n)
+		: answered("");
+	const opening = `${recorded} Assigned #${n} to @me.\n${unparked.ok ? unparked.value : ""}\n`;
+	io.out(opening);
+
+	const parent = attempt(
+		() => readParent(issue),
+		(why) =>
+			`#${n} is claimed, but its parent (${issue.parentPath}) could not be read (${why}).`,
+	);
+	const comments = attempt(
+		() => require("./lib/issue-comments.mts").readIssueComments(repo, n),
+		(why) =>
+			`#${n}'s comments were not read, nor checked for a round answered on GitHub (${why}): read them with \`${buildCommentsCommand(issue)}\`, and record any answer with record-ruling.mts.`,
+	);
+	const read = comments.ok ? comments.value : [];
+	const owed = attempt(
+		() => oweGithubAnswer(n, read),
+		(why) =>
+			`#${n}'s comments were not checked for a round answered on GitHub (${why}): record any answer with record-ruling.mts.`,
 	);
 
-	printParent(issue, n);
-	oweGithubAnswer(repo, n);
+	const warnings = [unparked, parent, comments, owed].flatMap((a) =>
+		a.ok ? [] : [a.warning],
+	);
+	const owedText = owed.ok ? owed.value : "";
+	const room = measureRoom([
+		opening,
+		owedText,
+		...warnings.map((w) => `${NAME}: ${w}\n`),
+	]);
+	io.out(
+		buildClaimText(
+			{ issue, parent: parent.ok ? parent.value : "unread", comments: read },
+			room,
+		) + owedText,
+	);
+	for (const w of warnings) io.warn(w);
+	if (!parent.ok) process.exitCode = 1;
 }
 
 /**
- * @param {string} repo
- * @param {number} n
+ * @template T
+ * @typedef {{ok: true, value: T} | {ok: false, warning: string}} Attempt
  */
-function oweGithubAnswer(repo, n) {
+
+/** @template T @param {T} value @returns {Attempt<T>} */
+const answered = (value) => ({ ok: true, value });
+
+/**
+ * @template T
+ * @param {() => T} act
+ * @param {(why: string) => string} buildWarning
+ * @returns {Attempt<T>}
+ */
+function attempt(act, buildWarning) {
+	try {
+		return answered(act());
+	} catch (e) {
+		return { ok: false, warning: buildWarning(parseErrLine(e)) };
+	}
+}
+
+/**
+ * @param {number} n
+ * @param {import("./lib/issue-comments.mts").IssueComment[]} comments
+ * @returns {string}
+ */
+function oweGithubAnswer(n, comments) {
 	const sid = fromEnv();
-	if (!sid) return;
+	if (!sid) return "";
 	const owed = require("./lib/rulings-owed.mts");
 	const { loadRegister } = require("./lib/rulings.mts");
 	const { worktreeRoot } = require("./lib/host-root.js");
-	let comments;
-	try {
-		comments = require("./lib/issue-comments.mts").readIssueComments(repo, n);
-	} catch (e) {
-		io.warn(
-			`#${n}'s comments were not read for a round answered on GitHub (${parseErrLine(e)}): read them, and record any answer with record-ruling.mts.`,
-		);
-		return;
-	}
 	const debt = owed.githubDebt(
 		n,
 		comments,
 		loadRegister(worktreeRoot()),
 		owed.paidAt(),
 	);
-	if (!debt) return;
+	if (!debt) return "";
 	owed.addDebt(sid, debt);
-	io.out(
-		`\n#${n} holds a round answered on GitHub (${debt.source}), and no rulings-register entry records it. Read the answer, and record it before this turn ends: \`node ${scriptPath("record-ruling.mts")} ${n} --question <q> …\`, or \`--none "<why>"\` where it rules nothing.\n`,
-	);
+	return `\n#${n} holds a round answered on GitHub (${debt.source}), and no rulings-register entry records it. Read the answer, and record it before this turn ends: \`node ${scriptPath("record-ruling.mts")} ${n} --question <q> …\`, or \`--none "<why>"\` where it rules nothing.\n`;
 }
 
 /**
@@ -147,35 +192,16 @@ function recordClaim(n, sessionId) {
 /**
  * @param {string} repo
  * @param {number} n
+ * @returns {Attempt<string>}
  */
 function unpark(repo, n) {
 	const error = setParked(repo, n, false);
-	if (error)
-		io.warn(
-			`could not remove \`${PARKED_LABEL}\` from #${n} (${error}) — run \`gh issue edit ${n} --remove-label ${PARKED_LABEL}\`, or the refill loop keeps skipping it once you hand it on.`,
-		);
-	else io.out(`Removed \`${PARKED_LABEL}\` from #${n}.\n`);
-}
-
-/**
- * @param {import("./lib/tracker-ops.js").Issue} issue
- * @param {number} n
- */
-function printParent(issue, n) {
-	let parent;
-	try {
-		parent = readParent(issue);
-	} catch (e) {
-		io.fail(
-			`#${n} is claimed, but its parent (${issue.parentPath}) could not be read (${parseErrLine(e)}).`,
-			1,
-		);
-	}
-	io.out(
-		parent
-			? `Parent #${parent.number} ${parent.title}\n${buildLabelLine(parent)}\n\n${parent.body}\n`
-			: `No parent: #${n} is standalone.\n`,
-	);
+	return error
+		? {
+				ok: false,
+				warning: `could not remove \`${PARKED_LABEL}\` from #${n} (${error}) — run \`gh issue edit ${n} --remove-label ${PARKED_LABEL}\`, or the refill loop keeps skipping it once you hand it on.`,
+			}
+		: answered(`Removed \`${PARKED_LABEL}\` from #${n}.\n`);
 }
 
 main();

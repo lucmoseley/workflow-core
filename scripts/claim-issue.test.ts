@@ -10,9 +10,11 @@ import {
 	readGhCalls,
 	store,
 } from "./lib/arbiter-testkit.ts";
+import { BASH_OUTPUT_MAX_CHARS } from "./lib/bash-output-cap.mts";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import { writeHeadlessRun } from "./lib/headless-runs-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { owedFile } from "./lib/rulings-paths.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -384,6 +386,81 @@ describe("what a claim prints", () => {
 		const r = run();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("No parent: #530 is standalone.");
+	});
+});
+
+describe("the comments a claim prints", () => {
+	const buildComment = (id: number, body: string) => ({
+		id,
+		user: { login: `user-${id}` },
+		body,
+		html_url: `https://github.com/acme/widgets/issues/530#issuecomment-${id}`,
+		created_at: `2026-12-0${id}T10:00:00Z`,
+	});
+	const serveComments = (...comments: object[]) =>
+		serve("repos/acme/widgets/issues/530/comments", [comments]);
+
+	it("prints them, with no session id too", () => {
+		setUp();
+		serveComments(buildComment(1, "First."));
+		expect(run(null).stdout).toContain(
+			"Comment by user-1, 2026-12-01T10:00:00Z — https://github.com/acme/widgets/issues/530#issuecomment-1\n\nFirst.",
+		);
+	});
+
+	it("still prints the ticket where an owed answer cannot be recorded, warning of it", () => {
+		setUp();
+		serveComments(
+			buildComment(1, "❓ **Q1** — Key shape?\n\n(A) Repo."),
+			buildComment(2, "A"),
+		);
+		fs.mkdirSync(owedFile(ME, sb.repo), { recursive: true });
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("Ticket body text.");
+		expect(r.stderr).toContain(
+			"#530's comments were not checked for a round answered on GitHub",
+		);
+	});
+
+	it("still claims where they cannot be read, warning with the command that reads them", () => {
+		setUp();
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(readRecords()).toEqual([ME]);
+		expect(r.stderr).toContain("#530's comments were not read");
+		expect(r.stderr).toContain(
+			"`gh issue view 530 --repo acme/widgets --json comments`",
+		);
+		expect(r.stdout).not.toContain("Comment by");
+	});
+
+	it("stays under the Bash cap with every warning, the ticket body and the newest comment whole", () => {
+		const body = "b".repeat(3000);
+		const newest = "n".repeat(3000);
+		serve(
+			"repos/acme/widgets/issues/530",
+			buildIssue({ body, labels: [{ name: "parked" }] }),
+		);
+		serve("repos/acme/widgets/issues/528", {
+			...parent,
+			body: "p".repeat(20_000),
+		});
+		serveComments(
+			buildComment(1, `❓ **Q1** — Key shape?\n\n${"o".repeat(9000)}`),
+			buildComment(2, newest),
+		);
+		fs.writeFileSync(path.join(sb.dir, "unpark-fails"), "");
+		const r = run();
+		expect(r.status).toBe(0);
+		expect((r.stdout + r.stderr).length).toBeLessThanOrEqual(
+			BASH_OUTPUT_MAX_CHARS,
+		);
+		expect(r.stdout).toContain(body);
+		expect(r.stdout).toContain(newest);
+		expect(r.stdout).toContain("holds a round answered on GitHub");
+		expect(r.stderr).toContain("could not remove `parked`");
+		expect(r.stdout).toContain("`gh issue view 528 --repo acme/widgets`");
 	});
 });
 
