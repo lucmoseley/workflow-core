@@ -13,6 +13,7 @@ const { homeDir } = require("./home-path.js");
 const { ghAsync } = require("./gh.js");
 const { caught } = require("./caught.js");
 const { objectsOrThrow } = require("./json-shape.mts");
+const { readDuetHold } = require("./duet-hold.mts");
 const { RELEASE_BUMP_LABEL } = require("./issue-origin.js");
 const { refKey } = require("./issue-ref.mts");
 const { buildGoalRead, buildShortlistGoal } = require("./refill-goal.js");
@@ -237,14 +238,18 @@ function wantedOf(pulledByRoot, bumpsByRoot) {
 /**
  * @param {string[]} roots
  * @param {import("./refill-goal.js").Goal|null} goal
- * @param {(root: string, goal: string|null) => Promise<Shortlist | {error: string}>} [readList]
- * @param {(roots: string[]) => Promise<OpenBumps[]>} [readBumps]
+ * @param {{readList?: (root: string, goal: string|null) => Promise<Shortlist | {error: string}>,
+ *   readBumps?: (roots: string[]) => Promise<OpenBumps[]>,
+ *   readHold?: (root: string, rows: RepoFrontier["rows"]) => ReturnType<typeof readDuetHold>}} [reads]
  */
 async function refillFrontier(
 	roots,
 	goal,
-	readList = readShortlist,
-	readBumps = readUnservedBumps,
+	{
+		readList = readShortlist,
+		readBumps = readUnservedBumps,
+		readHold = readDuetHold,
+	} = {},
 ) {
 	/** @param {string[]} of @param {(root: string) => string|null} goalIn */
 	const read = (of, goalIn) =>
@@ -318,10 +323,28 @@ async function refillFrontier(
 			}),
 			retroBundles: result.retroBundles,
 		}));
-	const order = mergeFrontiers(repoFrontiers("rows"));
+	/** @type {{root: string, error: string}[]} */
+	const duetUnread = [];
+	const launchable = await Promise.all(
+		repoFrontiers("rows").map(async (repo) => {
+			const hold = await readHold(repo.root, repo.rows);
+			if (!hold.ok) {
+				duetUnread.push({ root: repo.root, error: hold.error });
+				return repo;
+			}
+			return {
+				...repo,
+				rows: repo.rows.map((r) =>
+					hold.held.has(r.number) ? { ...r, duetHeld: true } : r,
+				),
+			};
+		}),
+	);
+	const order = mergeFrontiers(launchable);
 	return {
 		failed,
 		bumpsUnread: bumps.unread,
+		duetUnread,
 		held,
 		goal: buildGoalRead(
 			goal,

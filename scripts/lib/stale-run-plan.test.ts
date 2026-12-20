@@ -314,6 +314,29 @@ describe("planStaleRun: the catalogue", () => {
 		expect(p.filings).toEqual([]);
 	});
 
+	it("leaves a met gate naming a Duet thread's ref in place, listing nothing (#8314)", () => {
+		const p = buildPlan([
+			buildRepo({
+				issues: [
+					buildIssue(1, {
+						body: buildGate("the Duet thread's ref queue/duet-1 lands on main"),
+					}),
+				],
+				gates: [
+					{
+						number: 1,
+						state: "READING",
+						reading: "met: queue/duet-1 landed at abc",
+						closed: false,
+						history: [],
+					},
+				],
+			}),
+		]);
+		expect(p.acts).toEqual([]);
+		expect(p.lines).toEqual([]);
+	});
+
 	it("C2: a met reading is discharged, a closed watch one reopened too", () => {
 		const p = buildPlan([
 			buildRepo({

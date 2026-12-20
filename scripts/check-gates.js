@@ -193,7 +193,8 @@ function printTable(ctx, rows, warned) {
 				`  the batch, a closed one reopened and its \`${WATCH_CLOSED_LABEL}\` stripped first.\n` +
 				`  A ${REPAIR_STATE_LIST} segment\n` +
 				"  is repaired or deleted, and is never itself the blocker in either direction\n" +
-				"  (mantahostels#1332).\n",
+				"  (mantahostels#1332). Only the Duet dispatch settles a gate naming a\n" +
+				"  queue/duet-<n> ref (docs/agents/duet-dispatch.md step 1).\n",
 		);
 	}
 }

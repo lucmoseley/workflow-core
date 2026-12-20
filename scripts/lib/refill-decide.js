@@ -51,6 +51,7 @@ const LAUNCH_HELD = "launches held by";
 const PICK_NEXT_HOLDER = "a manual /pick-next";
 const PROBE_HOLD_WAIT = "a probe hold stops every launch";
 const ALREADY_RUNNING = "already running";
+const DUET_HELD = "held for today's Duet dispatch";
 const CLASH_PREFIX = "clashes on ";
 /** @param {Skip} s */
 const isClashSkip = (s) => s.why.startsWith(CLASH_PREFIX);
@@ -63,7 +64,7 @@ const buildUntrustedWhy = ({ seat, root }) =>
 
 /**
  * @typedef {import("./shortlist-parse.js").ShortlistRow & {root: string,
- *   writeSet?: string[], heldBy?: HeldBy}} MergedRow
+ *   writeSet?: string[], heldBy?: HeldBy, duetHeld?: boolean}} MergedRow
  */
 /** @typedef {{paths: string[], session: string, sessionId: string|null}} HeldBy */
 /** @typedef {import("./retro-bundles.js").RetroLaunch & {root: string}} MergedBundle */
@@ -544,7 +545,7 @@ const isParked = (row) => row.labels.includes(PARKED_LABEL);
 const isParkRoutingMode = (mode) => mode === "normal";
 
 /**
- * @param {{labels: string[], takes: string[]}} row
+ * @param {{labels: string[], takes: string[], duetHeld?: boolean}} row
  * @param {"normal"|"away"} [mode]
  */
 function buildSkipReason(row, mode) {
@@ -552,6 +553,7 @@ function buildSkipReason(row, mode) {
 	if (row.labels.includes(WAITING_LABEL)) return WAITING_LABEL;
 	if (loneCommandOf(row.takes) === null)
 		return `${TAKES_PREFIX}${row.takes.join("+") || "none"}`;
+	if (row.duetHeld) return DUET_HELD;
 	return null;
 }
 
@@ -1142,12 +1144,14 @@ function buildUnlaunchedIdle(input, skipped) {
 	const holds = skipped.filter((s) => CHECKOUT_SKIPS.includes(s.why));
 	if (holds.length === 0) {
 		const untrusted = skipped.filter(isUntrustedSkip);
-		return untrusted.length === 0
-			? buildIdle(NOTHING_LAUNCHABLE)
-			: buildIdle(
-					UNTRUSTED_HELD,
-					`: ${[...new Set(untrusted.map((s) => path.basename(s.root)))].join(", ")}`,
-				);
+		if (untrusted.length > 0)
+			return buildIdle(
+				UNTRUSTED_HELD,
+				`: ${[...new Set(untrusted.map((s) => path.basename(s.root)))].join(", ")}`,
+			);
+		return buildIdle(
+			skipped.some((s) => s.why === DUET_HELD) ? DUET_HELD : NOTHING_LAUNCHABLE,
+		);
 	}
 	if (holds.every((s) => s.why === PROBE_HELD))
 		return buildIdle(
@@ -1267,6 +1271,7 @@ module.exports = {
 	isFrontierDependent,
 	isClashSkip,
 	isUntrustedSkip,
+	DUET_HELD,
 	UNTRUSTED_HELD,
 	fitsLaunch,
 	hasRoom,

@@ -207,7 +207,8 @@ user does, which is rare — bar §6's `Not launched:` and `Memory:` blocks:
   `node scripts/check-gates.js --issue <n>` and read the reading against the
   condition. **Met:** comment the evidence on the issue, strip the marker line
   and its `**Gate basis:**` line, and re-run the script so the issue enters
-  the batch. **A DEAD, NO-OUTPUT, OVER-BUDGET, NOT-A-COMMAND,
+  the batch. Leave a gate naming a `queue/duet-<n>` ref in place, met or not:
+  the Duet dispatch settles it (`docs/agents/duet-dispatch.md` step 1). **A DEAD, NO-OUTPUT, OVER-BUDGET, NOT-A-COMMAND,
   RELEASE-ANCESTRY or TRACKER-RUNS reading is never met or unmet** (mantahostels#1332):
   repair or delete the segment. No exit code is a verdict. A row with no
   `check:` stays §5's disqualifier 2 unless you can show the condition has

@@ -146,7 +146,8 @@ describe("pick", () => {
 			"node",
 			`for a; do last=$a; done\nprintf '%s' ${shellQuote(body)} > "$last/${number}.md"\nprintf '%s' ${shellQuote(frontier)}`,
 		);
-		return run(["pick"], { WFC_NODE: node });
+		const gh = stubGhScript(dir, "#!/bin/sh\nprintf '%s' '[[]]'\n");
+		return run(["pick"], { ...gh.env, WFC_NODE: node });
 	};
 
 	it("lists a frontier ticket naming a tracked, unreached scripts/ file as eligible", () => {
@@ -155,7 +156,7 @@ describe("pick", () => {
 		const r = pickOne(7830, "Fix a", "Paths: scripts/a.js\n");
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toContain(
-			"ELIGIBLE (1; taking 1, the cap is 10 a day per account)\n  #7830  Fix a\n      scripts/a.js",
+			"ELIGIBLE (1; taking 1, the cap is 13 a day per account)\n  #7830  Fix a\n      scripts/a.js",
 		);
 	});
 
@@ -203,5 +204,36 @@ describe("gate", () => {
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stdout).toContain("duet-dispatch.mts status 7830` — abandon if:");
 		expect(r.stdout).toContain("**Gate basis:**");
+	});
+});
+
+describe("cost", () => {
+	it("exits 1 naming a transcript that is not there", () => {
+		const r = run(["cost", "gone.jsonl"]);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toBe("duet-dispatch: no transcript at gone.jsonl\n");
+	});
+
+	it("prices each transcript and their total", () => {
+		for (const name of ["a.jsonl", "b.jsonl"])
+			fs.writeFileSync(
+				path.join(clone, name),
+				`${JSON.stringify({
+					type: "assistant",
+					requestId: name,
+					message: {
+						model: "claude-sonnet-5",
+						usage: { input_tokens: 1_000_000, output_tokens: 0 },
+					},
+				})}\n`,
+			);
+		const r = run(["cost", "a.jsonl", "b.jsonl"]);
+		expect(r.status).toBe(0);
+		const [a, b, total] = [...r.stdout.matchAll(/^\$(\d+\.\d\d)/gm)].map((m) =>
+			Number(m[1]),
+		);
+		expect(a).toBeGreaterThan(0);
+		expect(b).toBe(a);
+		expect(total).toBeCloseTo(Number(a) * 2);
 	});
 });

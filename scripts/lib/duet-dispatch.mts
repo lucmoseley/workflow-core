@@ -1,11 +1,12 @@
 import path from "node:path";
 import { isUnder } from "./is-under.mts";
+import { gateLineOf } from "./issue-gate.js";
 import { asObject } from "./json-shape.mts";
 import { DROPPED_PREFIX, droppedRefsOf, queueBranch } from "./landing-refs.js";
 import { parsePathsLine } from "./rulings.mts";
 
-// measured: $75 a day ÷ $7.04 a thread ($14.07 over 2 threads) = 10.7, #7890
-export const THREADS_PER_ACCOUNT_DAY = 10;
+// measured: $500 a week ÷ 7 ÷ $5.17 a thread ($62.07 over 12 threads) = 13.8, #8314
+export const THREADS_PER_ACCOUNT_DAY = 13;
 
 const DUET_PREFIX = "duet-";
 
@@ -25,7 +26,7 @@ type Judged =
 	| (Named & { readonly eligible: true; readonly reached: readonly string[] })
 	| (Named & { readonly eligible: false; readonly why: string });
 
-interface Tree {
+export interface Tree {
 	readonly isFile: (rel: string) => boolean;
 	readonly isReached: (rel: string) => boolean;
 }
@@ -62,12 +63,37 @@ function judgeTicket(ticket: Ticket, tree: Tree): Judged {
 	return { number, title, paths, eligible: true, reached };
 }
 
+const judgeUnlessLocal = (
+	ticket: Ticket,
+	tree: Tree,
+	keptLocal: ReadonlySet<number>,
+): Judged =>
+	keptLocal.has(ticket.number)
+		? {
+				number: ticket.number,
+				title: ticket.title,
+				paths: [],
+				eligible: false,
+				why: "an earlier run record keeps it for a local session",
+			}
+		: judgeTicket(ticket, tree);
+
+export const eligibleTickets = (
+	tickets: readonly Ticket[],
+	tree: Tree,
+	keptLocal: ReadonlySet<number>,
+): number[] =>
+	tickets
+		.filter((t) => judgeUnlessLocal(t, tree, keptLocal).eligible)
+		.map((t) => t.number);
+
 export function pickReport(
 	tickets: readonly Ticket[],
 	tree: Tree,
 	limit: number,
+	keptLocal: ReadonlySet<number>,
 ): string {
-	const judged = tickets.map((t) => judgeTicket(t, tree));
+	const judged = tickets.map((t) => judgeUnlessLocal(t, tree, keptLocal));
 	const eligible = judged.filter((j) => j.eligible);
 	const taken = eligible.slice(0, limit);
 	const skipped = judged.flatMap((j) => (j.eligible ? [] : [j]));
@@ -141,6 +167,13 @@ const duetName = (ticket: number) => `${DUET_PREFIX}${ticket}`;
 export const duetBranch = (ticket: number): string =>
 	queueBranch(duetName(ticket));
 
+const DUET_REF = new RegExp(`\\b${queueBranch(DUET_PREFIX)}\\d+\\b`);
+
+export const namesDuetRef = (text: string): boolean => DUET_REF.test(text);
+
+export const isDuetGated = (body: string): boolean =>
+	namesDuetRef(gateLineOf(body, "on") ?? "");
+
 export const droppedBranch = (ticket: number) =>
 	`${DROPPED_PREFIX}${duetName(ticket)}`;
 
@@ -172,7 +205,7 @@ export type Reading =
 	| { readonly ok: true; readonly state: RefState }
 	| { readonly ok: false; readonly why: string };
 
-type Landing =
+export type Landing =
 	| { readonly kind: "landed"; readonly sha: string }
 	| {
 			readonly kind: "dropped";
@@ -182,7 +215,7 @@ type Landing =
 	| { readonly kind: "queued"; readonly sha: string }
 	| { readonly kind: "not-pushed" };
 
-function landingOf(state: RefState): Landing {
+export function landingOf(state: RefState): Landing {
 	if (state.queuedSha !== null) return { kind: "queued", sha: state.queuedSha };
 	if (state.lastEvent?.event === "land")
 		return { kind: "landed", sha: state.lastEvent.sha };
@@ -221,4 +254,16 @@ export function statusReport(
 		text: `${lines.join("\n")}\n`,
 		code: readings.every(([, r]) => r.ok) ? 0 : 1,
 	};
+}
+
+export function costReport(
+	costs: ReadonlyArray<readonly [string, number]>,
+): string {
+	const usd = (n: number) => `$${n.toFixed(2)}`;
+	const total = costs.reduce((sum, [, n]) => sum + n, 0);
+	return [
+		...costs.map(([file, n]) => `${usd(n)}  ${file}`),
+		`${usd(total)}  total, at list price`,
+		"",
+	].join("\n");
 }

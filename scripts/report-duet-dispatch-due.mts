@@ -1,37 +1,58 @@
 #!/usr/bin/env node
 
 import {
-	CREDIT_MAP,
+	eligibleTickets,
+	isDuetGated,
+	landingOf,
+	type Ticket,
+} from "./lib/duet-dispatch.mts";
+import {
+	type DueReads,
 	decideDueIssue,
 	EVERY_MS,
 	EVERY_TEXT,
 	TITLE,
 } from "./lib/duet-dispatch-due.mts";
-import { gh, ghApiSlurp } from "./lib/gh.js";
+import {
+	readMapComments,
+	readOpenTickets,
+	readRefState,
+	readTree,
+} from "./lib/duet-reads.mts";
+import { gh } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
-import { objectsOrThrow } from "./lib/json-shape.mts";
 import { runPeriodicReading } from "./lib/periodic-reading.js";
+import { frontierTickets } from "./lib/pick-next-frontier.mts";
 import { isCoreHost } from "./lib/plugin-state.js";
 import { docCitation } from "./lib/script-path.js";
 import { takesLabel } from "./lib/takes-label.js";
 import { fileOrRefresh, openTrackingIssue } from "./lib/tracking-issue.js";
 import { writeFd } from "./lib/write-fd.js";
 
-function readMapComments(): string[] {
-	return objectsOrThrow(
-		ghApiSlurp(
-			[
-				`repos/{owner}/{repo}/issues/${CREDIT_MAP}/comments`,
-				"-X",
-				"GET",
-				"-f",
-				"per_page=100",
-			],
-			{ cwd: hostRoot() },
-		),
-		`#${CREDIT_MAP}'s comments`,
-		{ body: "string" },
-	).map((c) => c.body);
+function buildDueReads(): DueReads {
+	const root = hostRoot();
+	let tickets: Ticket[] | null = null;
+	const open = (): Ticket[] => {
+		tickets ??= readOpenTickets(root);
+		return tickets;
+	};
+	return {
+		comments: () => readMapComments(root),
+		threads: () =>
+			open()
+				.filter((t) => isDuetGated(t.body))
+				.map(({ number }) => {
+					const ref = readRefState(root, number);
+					if (!ref.ok) throw new Error(ref.why);
+					return { ticket: number, landing: landingOf(ref.state) };
+				}),
+		eligible: (keptLocal) => {
+			const tree = readTree(root);
+			return eligibleTickets(open(), tree, keptLocal).length === 0
+				? []
+				: eligibleTickets(frontierTickets(root), tree, keptLocal);
+		},
+	};
 }
 
 function closeOpen(reason: string): string {
@@ -47,7 +68,7 @@ function settleDueIssue(nowMs: number): string {
 	const action = decideDueIssue(
 		nowMs,
 		docCitation("agents/duet-dispatch.md"),
-		readMapComments,
+		buildDueReads(),
 	);
 	if (action.kind === "close") return closeOpen(action.reason);
 	const filed = fileOrRefresh({

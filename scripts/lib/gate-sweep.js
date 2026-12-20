@@ -9,6 +9,7 @@ const {
 	SHAPE_STATES,
 	parseVerdict,
 } = require("./gate-check.js");
+const { namesDuetRef } = require("./duet-dispatch.mts");
 const { SINCE_SKEW_MS } = require("./gh.js");
 const { readJsonLogged, writeJson } = require("./refill-json.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
@@ -185,8 +186,9 @@ function sweptRows(stdout) {
 	if (!Array.isArray(rows)) return null;
 	return rows.flatMap(
 		/** @returns {SweptRow[]} */ (r) => {
-			const { number, state, reading, closed: raw } = recordOf(r);
+			const { number, state, reading, condition, closed: raw } = recordOf(r);
 			if (typeof number !== "number") return [];
+			if (typeof condition === "string" && namesDuetRef(condition)) return [];
 			const closed = raw === true;
 			if (typeof state === "string" && REPAIR_STATES.has(state))
 				return [
@@ -371,7 +373,8 @@ function parseNamedCloses(stdout) {
 				closing,
 				closedAt,
 				gated: gated.flatMap((g) => {
-					const { number } = recordOf(g);
+					const { number, gateLine } = recordOf(g);
+					if (typeof gateLine === "string" && namesDuetRef(gateLine)) return [];
 					return typeof number === "number" ? [{ number }] : [];
 				}),
 			},

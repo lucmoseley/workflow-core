@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import path from "node:path";
 import { caught } from "./lib/caught.js";
 import {
 	flagValue,
@@ -9,27 +8,24 @@ import {
 	usageRefusal,
 } from "./lib/cli-args.js";
 import {
-	droppedBranch,
-	duetBranch,
+	costReport,
 	gateLines,
-	isDroppedBranchOf,
 	pickReport,
-	type Reading,
 	statusReport,
 	THREADS_PER_ACCOUNT_DAY,
 	type Ticket,
 	threadMessage,
 } from "./lib/duet-dispatch.mts";
-import { readText } from "./lib/file-read.js";
+import { runRecordsOf } from "./lib/duet-dispatch-due.mts";
+import { readMapComments, readRefState, readTree } from "./lib/duet-reads.mts";
+import { readTail } from "./lib/file-read.js";
 import { ghJson } from "./lib/gh.js";
-import { gitReader } from "./lib/git.js";
 import { hostRoot } from "./lib/host-root.js";
 import { asObject } from "./lib/json-shape.mts";
 import { entryAt } from "./lib/list-entry.mts";
-import { mainCheckout } from "./lib/main-checkout.js";
 import { frontierTickets } from "./lib/pick-next-frontier.mts";
-import { queueLogFile, readQueueRows } from "./lib/queue-log.js";
 import { docPath, scriptPath } from "./lib/script-path.js";
+import { sessionSpendUsd } from "./lib/session-spend.js";
 import { writeFd } from "./lib/write-fd.js";
 
 const ME = scriptPath("duet-dispatch.mts");
@@ -38,23 +34,8 @@ const USAGE = [
 	`       node ${ME} message <ticket>…`,
 	`       node ${ME} gate <ticket>`,
 	`       node ${ME} status <ticket>…`,
+	`       node ${ME} cost <transcript.jsonl>…`,
 ].join("\n");
-
-const ANCHORS_REL = ".claude/guard-registry-anchors.json";
-
-function guardSet(root: string): Set<string> {
-	const read = readText(path.join(root, ANCHORS_REL));
-	if (read.state !== "read") throw new Error(`${ANCHORS_REL} is unreadable`);
-	const anchors = asObject(JSON.parse(read.data));
-	if (anchors === null) throw new Error(`${ANCHORS_REL} is not an object`);
-	return new Set(Object.keys(anchors));
-}
-
-function trackedFiles(root: string): Set<string> {
-	const r = gitReader(root)(["ls-files", "-z"], []);
-	if (!r.ok) throw new Error(`git ls-files failed: ${r.why}`);
-	return new Set(r.out.split("\0").filter(Boolean));
-}
 
 function readTicket(n: number): Ticket {
 	const v = asObject(
@@ -65,35 +46,10 @@ function readTicket(n: number): Ticket {
 	return { number: n, title: v.title, body: v.body };
 }
 
-function refReading(root: string, n: number): Reading {
-	const queued = `refs/heads/${duetBranch(n)}`;
-	const r = gitReader(root)(
-		["ls-remote", "origin", queued, `refs/heads/${droppedBranch(n)}*`],
-		[],
-	);
-	if (!r.ok) return { ok: false, why: `git ls-remote origin failed: ${r.why}` };
-	const heads = r.out
-		.split("\n")
-		.filter(Boolean)
-		.map((l) => {
-			const [sha = "", ref = ""] = l.split("\t");
-			return { sha, branch: ref.replace(/^refs\/heads\//, "") };
-		});
-	const dropped = heads.find((h) => isDroppedBranchOf(n, h.branch, h.sha));
-	const events = readQueueRows(queueLogFile(mainCheckout(root) ?? root)).filter(
-		(row): row is typeof row & { event: "land" | "drop" } =>
-			row.ref === queued && (row.event === "land" || row.event === "drop"),
-	);
-	const last = events.at(-1);
-	return {
-		ok: true,
-		state: {
-			queuedSha: heads.find((h) => h.branch === duetBranch(n))?.sha ?? null,
-			dropped: dropped ?? null,
-			lastEvent:
-				last === undefined ? null : { event: last.event, sha: last.sha },
-		},
-	};
+function readCost(file: string): readonly [string, number] {
+	if (readTail(file, 1).state !== "read")
+		throw new Error(`no transcript at ${file}`);
+	return [file, sessionSpendUsd(file)];
 }
 
 function main(argv = process.argv.slice(2)): number {
@@ -105,6 +61,7 @@ function main(argv = process.argv.slice(2)): number {
 			message: many,
 			gate: { usage: USAGE, min: 1, max: 1 },
 			status: many,
+			cost: many,
 		},
 	});
 	if (typeof parsed === "number") return parsed;
@@ -117,13 +74,19 @@ function main(argv = process.argv.slice(2)): number {
 				return printExit(
 					usageRefusal(USAGE, "--limit takes a whole number above 0"),
 				);
-			const reached = guardSet(root);
-			const tracked = trackedFiles(root);
-			const tree = {
-				isFile: (rel: string) => tracked.has(rel),
-				isReached: (rel: string) => reached.has(rel),
-			};
-			writeFd(1, pickReport(frontierTickets(root), tree, limit));
+			writeFd(
+				1,
+				pickReport(
+					frontierTickets(root),
+					readTree(root),
+					limit,
+					runRecordsOf(readMapComments(root)).keptLocal,
+				),
+			);
+			return 0;
+		}
+		if (parsed.command === "cost") {
+			writeFd(1, costReport(parsed.positionals.map(readCost)));
 			return 0;
 		}
 		const bad = parsed.positionals.filter((p) => !/^\d+$/.test(p));
@@ -147,7 +110,7 @@ function main(argv = process.argv.slice(2)): number {
 			return 0;
 		}
 		const report = statusReport(
-			tickets.map((n) => [n, refReading(root, n)] as const),
+			tickets.map((n) => [n, readRefState(root, n)] as const),
 		);
 		writeFd(1, report.text);
 		return report.code;
