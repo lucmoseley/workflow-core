@@ -1,12 +1,17 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGhStubServer } from "./lib/gh-stub.ts";
+import {
+	cutWorktree,
+	defineTemplate,
+	identityRepoTemplate,
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "measure-lapse-check.mts");
 const NOW = "2026-12-15T09:00:00Z";
@@ -21,19 +26,23 @@ out(JSON.stringify(day ? issues.filter((i) => i.closedAt.startsWith(day[1])) : [
 const serveGh = installGhStubServer(HANDLER);
 
 let root: string;
-beforeEach(() => {
-	root = fs.mkdtempSync(path.join(os.tmpdir(), "lapse-check-"));
-	fs.mkdirSync(path.join(root, ".claude"));
-	fs.mkdirSync(path.join(root, "docs/data"), { recursive: true });
+const seed = (dir: string) => {
+	fs.mkdirSync(path.join(dir, ".claude"));
+	fs.mkdirSync(path.join(dir, "docs/data"), { recursive: true });
 	fs.writeFileSync(
-		path.join(root, ".claude/workflow-core.json"),
+		path.join(dir, ".claude/workflow-core.json"),
 		JSON.stringify({ tracker: "acme/t" }),
 	);
-	fs.writeFileSync(path.join(root, "docs/data/cuts.json"), "[]\n");
+	fs.writeFileSync(path.join(dir, "docs/data/cuts.json"), "[]\n");
 	fs.writeFileSync(
-		path.join(root, "docs/data/machinery-rescore.jsonl"),
+		path.join(dir, "docs/data/machinery-rescore.jsonl"),
 		`${JSON.stringify({ mode: "seed", date: "2026-12-01", baseline: 1.3, budget: 3 })}\n${JSON.stringify({ mode: "quarter", date: "2026-12-05", baseline: 0.5, budget: 2, verdicts: [] })}\n${JSON.stringify({ mode: "unit", date: "2026-12-06", verdicts: [] })}\n`,
 	);
+};
+
+beforeEach(() => {
+	root = fs.mkdtempSync(path.join(os.tmpdir(), "lapse-check-"));
+	seed(root);
 	fs.writeFileSync(
 		path.join(root, "issues.json"),
 		JSON.stringify([
@@ -203,15 +212,17 @@ describe("a weekly lapse-check run (#8064)", () => {
 	});
 });
 
+const seededRepo = defineTemplate((dir) => {
+	identityRepoTemplate(dir);
+	seed(dir);
+	gitTrimmedIn(dir, "add", ".claude", "docs");
+	gitTrimmedIn(dir, "commit", "-qm", "seed");
+});
+
 describe("the checkout a row is written to (#8246)", () => {
 	it("appends to the linked worktree it runs in, never the main checkout", () => {
-		const git = (...args: string[]) =>
-			execFileSync("git", args, { cwd: root, stdio: "pipe" });
-		git("init", "-q", "-b", "main");
-		git("add", ".claude", "docs");
-		git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed");
-		const tree = path.join(root, "wt");
-		git("worktree", "add", "-q", tree);
+		const host = seededRepo.instantiate(path.join(root, "host"));
+		const tree = cutWorktree(host);
 		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
@@ -229,7 +240,7 @@ describe("the checkout a row is written to (#8246)", () => {
 					...process.env,
 					...serveGh(root).env,
 					GH_STUB_DIR: root,
-					CLAUDE_PROJECT_DIR: root,
+					CLAUDE_PROJECT_DIR: host,
 				},
 			},
 		);
@@ -237,7 +248,7 @@ describe("the checkout a row is written to (#8246)", () => {
 		expect(fs.existsSync(path.join(tree, "docs/data/lapse-check.jsonl"))).toBe(
 			true,
 		);
-		expect(fs.existsSync(path.join(root, "docs/data/lapse-check.jsonl"))).toBe(
+		expect(fs.existsSync(path.join(host, "docs/data/lapse-check.jsonl"))).toBe(
 			false,
 		);
 	});

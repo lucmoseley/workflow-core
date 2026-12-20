@@ -4,7 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	cutWorktree,
+	defineTemplate,
+	identityRepoTemplate,
+} from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "rescore-machinery.mts");
 const NOW = "2027-03-20T00:00:00Z";
@@ -25,25 +31,30 @@ const UNIT = {
 let root: string;
 const data = (f: string) => path.join(root, "docs/data", f);
 
-beforeEach(() => {
-	root = fs.mkdtempSync(path.join(os.tmpdir(), "rescore-machinery-"));
-	fs.mkdirSync(path.join(root, "docs/data"), { recursive: true });
+const seed = (dir: string) => {
+	const at = (f: string) => path.join(dir, "docs/data", f);
+	fs.mkdirSync(at(""), { recursive: true });
 	fs.writeFileSync(
-		data("machinery-units.json"),
+		at("machinery-units.json"),
 		JSON.stringify([
 			{ ...UNIT, id: "slow" },
 			{ ...UNIT, id: "quick", seconds: 2 },
 		]),
 	);
 	fs.writeFileSync(
-		data("machinery-rescore.jsonl"),
+		at("machinery-rescore.jsonl"),
 		`${JSON.stringify({ mode: "seed", date: "2026-12-15", baseline: 1.3, budget: 3 })}\n`,
 	);
-	fs.writeFileSync(data("cuts.json"), "[]\n");
+	fs.writeFileSync(at("cuts.json"), "[]\n");
 	fs.writeFileSync(
-		data("lapse-check.jsonl"),
+		at("lapse-check.jsonl"),
 		`${JSON.stringify({ date: "2027-01-05", window: { start: "2026-12-29", end: "2027-01-05" }, closed: 1000, candidates: 10, escapes: 10, founderReaching: 0, per100: 1, baseline: 1.3, budget: 3, escapeList: Array.from({ length: 10 }, (_, i) => ({ issue: i + 1, cuts: [] })), readings: [] })}\n`,
 	);
+};
+
+beforeEach(() => {
+	root = fs.mkdtempSync(path.join(os.tmpdir(), "rescore-machinery-"));
+	seed(root);
 });
 afterEach(() => {
 	fs.rmSync(root, { recursive: true, force: true });
@@ -62,9 +73,9 @@ const run = (args: string[]) =>
 		{ encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: root } },
 	);
 
-const record = () =>
+const record = (dir = root) =>
 	fs
-		.readFileSync(data("machinery-rescore.jsonl"), "utf8")
+		.readFileSync(path.join(dir, "docs/data/machinery-rescore.jsonl"), "utf8")
 		.trim()
 		.split("\n")
 		.map((l) => JSON.parse(l));
@@ -126,5 +137,42 @@ describe("a quarterly re-score run", () => {
 		const unread = run([]);
 		expect(unread.status).toBe(3);
 		expect(unread.stderr).toContain("rescore-machinery: ");
+	});
+});
+
+const seededRepo = defineTemplate((dir) => {
+	identityRepoTemplate(dir);
+	seed(dir);
+	gitTrimmedIn(dir, "add", "docs");
+	gitTrimmedIn(dir, "commit", "-qm", "seed");
+});
+
+describe("the checkout a row is written to (#8246)", () => {
+	it("appends to the linked worktree it runs in, never the main checkout", () => {
+		const host = seededRepo.instantiate(path.join(root, "host"));
+		const tree = cutWorktree(host);
+		const r = keptSpawn("boundary").spawnSync(
+			process.execPath,
+			[
+				SCRIPT,
+				"--now",
+				NOW,
+				"--unit",
+				"slow",
+				"--measured",
+				measured({ slow: { seconds: 30, catches: 0, tickets: 2500 } }),
+				"--write",
+				"--issue",
+				"7",
+			],
+			{
+				cwd: tree,
+				encoding: "utf8",
+				env: { ...process.env, CLAUDE_PROJECT_DIR: host },
+			},
+		);
+		expect(r.status).toBe(0);
+		expect(record(tree)).toHaveLength(2);
+		expect(record(host)).toHaveLength(1);
 	});
 });
