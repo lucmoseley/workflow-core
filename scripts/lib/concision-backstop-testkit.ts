@@ -5,6 +5,7 @@ import { afterEach, beforeEach } from "vitest";
 import { paths } from "./arbiter-store.js";
 import { recordLedgerHead } from "./arbiter-testkit.ts";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
+import { DROPPED_PREFIX } from "./landing-refs.js";
 import { runInProcess } from "./run-in-process.js";
 import { withStubbedEnv } from "./scoped-env-testkit.ts";
 
@@ -136,6 +137,42 @@ export const BIG_CODE = Array.from(
 	{ length: 30 },
 	(_, i) => `export const x${i} = ${i};`,
 ).join("\n");
+
+export const readRecordedBase = () =>
+	fs
+		.readFileSync(path.join(markersDir(), `.concision-base-${ME}`), "utf8")
+		.trim();
+
+export const marker = (name: string, body: string) => {
+	fs.mkdirSync(markersDir(), { recursive: true });
+	fs.writeFileSync(path.join(markersDir(), name), body);
+};
+
+export const changedCode = () => {
+	write("scripts/mine.ts", `${BIG_CODE}\n`);
+	record("scripts/mine.ts", ME);
+};
+
+export const DROPPED_TIP = `${DROPPED_PREFIX}implement-1-abc123`;
+
+export const relandDroppedTip = ({ refKept = true, tipMine = false } = {}) => {
+	const fork = git("rev-parse", "HEAD").trim();
+	write("scripts/dropped.ts", `${BIG_CODE}\n`);
+	git("add", "scripts/dropped.ts");
+	git("commit", "-qm", "the dropped branch's reviewed work");
+	if (tipMine) recordLedgerHeadOf(ME);
+	const tip = git("rev-parse", "HEAD").trim();
+	if (refKept) git("update-ref", `refs/remotes/origin/${DROPPED_TIP}`, tip);
+	git("reset", "-q", "--hard", fork);
+	git("commit", "-q", "--allow-empty", "-m", "main moves on");
+	const start = git("rev-parse", "HEAD").trim();
+	marker(`.concision-base-${ME}`, start);
+	git("checkout", "-q", "--detach", tip);
+	git("merge", "-q", "--no-ff", "-m", "merge main into the drop", start);
+	record("scripts/dropped.ts", ME);
+	changedCode();
+	return tip;
+};
 
 export const backstopFixture = () => {
 	beforeEach(() => {

@@ -81,7 +81,7 @@ before it ever looked** (mantahostels#2019). Prior art to copy, by file and test
 - `scripts/lib/doc-map-gate.test.ts`, `"fails closed when the comparison
   cannot answer"` — a fail-closed message pinned distinctly from a refusal, so
   `BROKEN` and `FAIL` stay distinguishable.
-- `scripts/prepare-commit-msg-gate.test.ts` — a causal pin,
+- `scripts/prepare-commit-msg-gate-no-verify.test.ts` — a causal pin,
   `expect(p.fired()).toEqual(["pre-commit"])`, naming which hook produced the
   exit rather than trusting the exit code alone.
 
