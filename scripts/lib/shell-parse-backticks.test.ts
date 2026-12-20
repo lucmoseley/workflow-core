@@ -12,17 +12,35 @@ import {
 } from "./shell-parse-testkit.ts";
 import { literal, QUOTED, SCOPE_MARK } from "./shell-words.js";
 
-const ECHOED_PUSH = '`echo \\"a; git push b\\"`';
-
 describe("an escaped quote in a backtick beside a quoted } (#8319)", () => {
+	const echoedPush = '`echo \\"a; git push b\\"`';
+	const unquotedPush = '`echo \\"a" ; git push b; "\\"`';
+	const segmentsOf = (command: string) => parseCommand(command, {}).segments;
+
+	it("finds the git push an operand's backtick runs, after a quoted } as without one", () => {
+		const segments = segmentsOf(`echo "${dollarBrace(`x:-"}"${echoedPush}`)}"`);
+		expect(segments).toContain(` git push b${quotedWord(2)}`);
+		expect(segments).toEqual(
+			segmentsOf(`echo "${dollarBrace(`x:-${echoedPush}`)}"`),
+		);
+	});
+
 	it.each([
-		[`echo "${dollarBrace(`x:-"}"${ECHOED_PUSH}`)}"`, true],
-		[`echo "${dollarBrace(`x:-${ECHOED_PUSH}`)}"`, true],
-		[`echo "${dollarBrace('x:-"}"')}${ECHOED_PUSH}"`, false],
-		[`echo "${ECHOED_PUSH}"`, false],
-	])("reads %j as running git push: %s", (command, runs) => {
-		const { segments } = parseCommand(command, {});
-		expect(segments.some((s) => s.startsWith(" git push b"))).toBe(runs);
+		`echo "${echoedPush}"`,
+		`echo "${dollarBrace('x:-"}"')}${echoedPush}"`,
+	])("keeps a git push bash only echoes in one quoted word: %j", (command) => {
+		expect(segmentsOf(command)).toEqual([
+			`${SCOPE_MARK}(`,
+			`echo ${quotedWord(1)}`,
+			`${SCOPE_MARK})`,
+			`echo ${quotedWord(0)}`,
+		]);
+	});
+
+	it("reads a backtick after the operand's closing } as double-quoted", () => {
+		expect(
+			segmentsOf(`echo "${dollarBrace('x:-"}"')}${unquotedPush}"`),
+		).toContain(" git push b");
 	});
 });
 
