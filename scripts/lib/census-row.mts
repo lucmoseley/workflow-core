@@ -23,12 +23,13 @@ export interface AnchoredRow {
 	payloads?: unknown;
 }
 
+export interface MeasuredRow extends AnchoredRow {
+	digest?: string;
+	ownDigest?: string;
+}
+
 // ruling:R8089-1
-export function ownMovedAt(
-	snap: Snapshot,
-	rel: string,
-	row: { digest?: string; ownDigest?: string },
-): boolean {
+function ownMovedAt(snap: Snapshot, rel: string, row: MeasuredRow): boolean {
 	const { digestAt, ownDigestAt } = digestLib();
 	if (digestAt(snap, rel) === row.digest) return false;
 	if (row.ownDigest === undefined) return true;
@@ -232,107 +233,29 @@ export function replayVerdicts(
 	return settlePlan(root, at, plan, { ceiling, ownMoved });
 }
 
-interface MeasuredRow extends AnchoredRow {
-	digest?: string;
-	ownDigest?: string;
+export interface Tip {
+	tip: Snapshot;
+	rev?: string;
 }
 
-interface Sides {
-	before: Snapshot;
-	after: Snapshot;
-}
+export const tipOf = ({ tip: { commit }, rev }: Tip) =>
+	commit === null
+		? null
+		: { sha: commit, rev: rev ?? commit.slice(0, SHORT_SHA) };
 
-interface ReadRows {
-	rels: Set<string>;
-	passed: SettledVerdicts["passed"];
-}
-
-const noRows = (): ReadRows => ({ rels: new Set(), passed: null });
-
-function orNoRowsOnFault(read: () => ReadRows): ReadRows {
-	try {
-		return read();
-	} catch (e) {
-		if (!(e instanceof replayLib().PayloadFault)) throw e;
-		return noRows();
-	}
-}
-
-const tipOf = (commit: string) => ({
-	sha: commit,
-	rev: commit.slice(0, SHORT_SHA),
-});
-
-export function readMovedNone(
+export function replayFromAnchor(
 	root: string,
-	{ before, after }: Sides,
+	at: Tip,
 	rows: Record<string, MeasuredRow>,
-	{
-		ceiling,
-		passed = null,
-	}: { ceiling: GitCeiling; passed?: SettledVerdicts["passed"] },
-): ReadRows {
-	const { ownDigestAt } = digestLib();
-	const anchoredAt = before.commit;
-	const tip = after.commit;
-	if (anchoredAt === null || tip === null) return noRows();
-	const ownStill = Object.entries(rows).filter(
-		([rel]) => ownDigestAt(before, rel) === ownDigestAt(after, rel),
-	);
-	return orNoRowsOnFault(() => {
-		const since = replayVerdicts(
-			root,
-			tipOf(tip),
-			Object.fromEntries(
-				ownStill.map(([rel, { payloads }]) => [rel, { anchoredAt, payloads }]),
-			),
-			{ ceiling, passed, ownMoved: () => false },
-		);
-		const rels = ownStill
-			.map(([rel]) => rel)
-			.filter((rel) => {
-				const why = since.verdicts[rel]?.why;
-				return why === "unchanged" || why === "reworded";
-			});
-		return { rels: new Set(rels), passed: since.passed };
-	});
-}
-
-// #8297
-export function readLeftOwed(
-	root: string,
-	sides: Sides,
-	rows: Record<string, MeasuredRow>,
-	ceiling: GitCeiling,
-): ReadRows {
-	const { digestAt, ownDigestAt } = digestLib();
-	const { before, after } = sides;
-	const parent = before.commit;
-	if (parent === null) return noRows();
-	const stale = Object.entries(rows).filter(([rel, row]) => {
-		const was = digestAt(before, rel);
-		return (
-			was !== null &&
-			isExpired(row, was) &&
-			ownDigestAt(before, rel) === ownDigestAt(after, rel)
-		);
-	});
-	if (stale.length === 0) return noRows();
-	return orNoRowsOnFault(() => {
-		const then = replayVerdicts(
-			root,
-			tipOf(parent),
-			Object.fromEntries(stale),
-			{
-				ceiling,
-				ownMoved: (rel) => ownMovedAt(before, rel, rows[rel] ?? {}),
-			},
-		);
-		const owed = stale.filter(([rel]) => isOwedWhy(then.verdicts[rel]?.why));
-		return readMovedNone(root, sides, Object.fromEntries(owed), {
-			ceiling,
-			passed: then.passed,
-		});
+	opts: {
+		ceiling: GitCeiling;
+		passed?: SettledVerdicts["passed"];
+		refuseFault?: boolean;
+	},
+): SettledVerdicts {
+	return replayVerdicts(root, tipOf(at), rows, {
+		...opts,
+		ownMoved: (rel) => ownMovedAt(at.tip, rel, rows[rel] ?? {}),
 	});
 }
 
