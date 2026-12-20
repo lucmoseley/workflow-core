@@ -17,13 +17,22 @@ import { seenFrom } from "./core-path-testkit.ts";
 import { writeFaultyGit } from "./git-fault-fake.ts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { shellQuote } from "./sh-quote.mts";
-import { sleepSync } from "./sleep-sync.mts";
 
 const sb = freshSandbox();
 const sandboxRepo = defineTemplate((dir) => {
 	emptyRepoTemplate(dir);
 	fs.mkdirSync(path.join(dir, "docs"));
 });
+
+function trustEveryCtime(sessionId: string) {
+	const file = store.paths.snapshot(sessionId);
+	const [, ...rows] = fs.readFileSync(file, "utf8").split("\n");
+	const trustBefore = BigInt(Date.now() + 1) * 1_000_000n;
+	fs.writeFileSync(
+		file,
+		[`#trust-ctime-before ${trustBefore}`, ...rows].join("\n"),
+	);
+}
 
 describe("the tier scan — a baseline for a write no hook ever sees (mantahostels#419)", () => {
 	const auditScript = "scripts/evidence-audit.py";
@@ -111,10 +120,8 @@ describe("the tier scan — a baseline for a write no hook ever sees (mantahoste
 	it("rewrites no snapshot of an unmoved tier, yet keeps it young and still sees the next write (#8310)", () => {
 		live(sb, "alice");
 		const aged = new Date(Date.now() - 60_000);
-		for (const rel of [auditScript, guarded])
-			fs.utimesSync(path.join(sb.repo, rel), aged, aged);
-		sleepSync(1100);
 		store.scanChanged("alice");
+		trustEveryCtime("alice");
 		const file = store.paths.snapshot("alice");
 		const { ino } = fs.statSync(file);
 		fs.utimesSync(file, aged, aged);
@@ -123,7 +130,7 @@ describe("the tier scan — a baseline for a write no hook ever sees (mantahoste
 		expect(fs.statSync(file).ino).toBe(ino);
 		expect(fs.statSync(file).mtimeMs).toBeGreaterThan(aged.getTime());
 
-		write(auditScript, "alice's sed\n");
+		write(auditScript, "alice's longer sed\n");
 		expect(store.scanChanged("alice")).toEqual([auditScript]);
 	});
 
@@ -220,8 +227,6 @@ describe("the tier scan re-hashes only what moved (#833)", () => {
 			.map((batch) => batch.split("\n").filter(Boolean));
 	};
 
-	const settle = () => sleepSync(1100);
-
 	beforeEach(() => {
 		sandboxRepo.instantiate(sb.repo);
 		fs.mkdirSync(path.dirname(abs(auditScript)), { recursive: true });
@@ -230,8 +235,8 @@ describe("the tier scan re-hashes only what moved (#833)", () => {
 	});
 
 	it("spawns no hash-object when nothing moved", () => {
-		settle();
 		store.scanChanged("alice");
+		trustEveryCtime("alice");
 		expect(readHashedDuring(() => store.scanChanged("alice"))).toEqual([]);
 	});
 
@@ -245,8 +250,8 @@ describe("the tier scan re-hashes only what moved (#833)", () => {
 	it("reports a same-size rewrite with its mtime set back", () => {
 		const second = Math.floor(Date.now() / 1000) - 3600;
 		fs.utimesSync(abs(auditScript), second, second);
-		settle();
 		store.scanChanged("alice");
+		trustEveryCtime("alice");
 		fs.writeFileSync(abs(auditScript), "SEEDED\n");
 		fs.utimesSync(abs(auditScript), second, second);
 		expect(store.scanChanged("alice")).toEqual([auditScript]);

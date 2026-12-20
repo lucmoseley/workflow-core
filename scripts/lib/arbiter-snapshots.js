@@ -144,13 +144,13 @@ function currentTier(files, before) {
 	const hashed = hashPaths(toHash);
 	if (hashed === null) return null;
 	if (toHash.length === 0 && files.size === before?.entries.size)
-		return before.entries;
+		return { entries: before.entries, isMoved: false };
 	const now = new Map();
 	for (const [rel, st] of files) {
 		const sha = hashed.get(rel) ?? before?.entries.get(rel)?.sha;
 		if (sha) now.set(rel, { sha, stat: statKey(st) });
 	}
-	return now;
+	return { entries: now, isMoved: true };
 }
 
 /** @param {string} sessionId */
@@ -160,12 +160,13 @@ function scanChanged(sessionId) {
 	const files = readTierFiles();
 	if (files === null) return [];
 	const before = readSnapshot(sessionId);
-	const now = currentTier(files, before);
-	if (now === null) return [];
-	if (now === before?.entries) {
+	const tier = currentTier(files, before);
+	if (tier === null) return [];
+	if (!tier.isMoved) {
 		keepSnapshot(sessionId);
 		return [];
 	}
+	const now = tier.entries;
 	if (before === null) {
 		writeSnapshot(sessionId, { trustBefore, entries: now });
 		return [];

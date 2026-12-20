@@ -128,9 +128,14 @@ function regexEnd(source, i) {
  * @param {number} i
  */
 function wordEnd(source, i) {
-	WORD_RUN.lastIndex = i;
-	WORD_RUN.test(source);
-	return WORD_RUN.lastIndex;
+	return runEnd(WORD_RUN, source, i);
+}
+
+/** @param {RegExp} run @param {string} source @param {number} i */
+function runEnd(run, source, i) {
+	run.lastIndex = i;
+	run.test(source);
+	return run.lastIndex;
 }
 
 /** @param {State} st @param {number} j */
@@ -481,18 +486,11 @@ function wordTokenEnd(st, i) {
 	return end;
 }
 
-/** @param {string} source @param {number} i */
-function blankEnd(source, i) {
-	BLANK_RUN.lastIndex = i;
-	BLANK_RUN.test(source);
-	return BLANK_RUN.lastIndex;
-}
-
 /** @param {State} st @param {number} i */
 function step(st, i) {
 	const { source } = st;
 	const c = source.charAt(i);
-	if (/\s/.test(c)) return blankEnd(source, i);
+	if (/\s/.test(c)) return runEnd(BLANK_RUN, source, i);
 	const comment = commentEnd(source, i);
 	if (comment >= 0) {
 		st.comments.push([i, comment]);

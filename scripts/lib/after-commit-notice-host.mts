@@ -136,15 +136,15 @@ export function takeRed(
 	sid: string,
 	log: (what: string) => void,
 ): RedTry | null {
-	const canonical = repoRoot(root);
-	return canonical ? takeRedAt(canonical, sid, log) : null;
+	return takeRedAt(repoRoot(root), sid, log);
 }
 
 function takeRedAt(
-	canonical: string,
+	canonical: string | null,
 	sid: string,
 	log: (what: string) => void,
 ): RedTry | null {
+	if (!canonical) return null;
 	const file = recordPathAt(canonical, sid);
 	const taken = `${file}.${process.pid}`;
 	try {
@@ -168,10 +168,7 @@ export function buildHostPorts({ root, log }: HostEnv) {
 		return found.canonical;
 	};
 	return {
-		takeRed: (sid: string) => {
-			const canonical = canonicalOnce();
-			return canonical ? takeRedAt(canonical, sid, log) : null;
-		},
+		takeRed: (sid: string) => takeRedAt(canonicalOnce(), sid, log),
 		takeNotices: (sid: string) => {
 			const canonical = canonicalOnce();
 			return canonical

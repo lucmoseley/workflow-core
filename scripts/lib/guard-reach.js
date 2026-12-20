@@ -147,7 +147,6 @@ const TEXT_ONLY = new Set([
 const targetsByText = new Map();
 
 /**
- * #8310
  * @param {EdgeKind} kind
  * @param {ReadCtx} ctx
  * @returns {EdgeTarget[]}
