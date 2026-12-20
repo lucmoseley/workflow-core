@@ -137,6 +137,7 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts` | New repo copy resume.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy.test.ts` | New repo copy.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-page.test.ts` | New repo page.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-end-state.test.ts` | New repo resume end state.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume-finish-clone.test.ts` | New repo resume finish clone.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume-finish-commit.test.ts` | New repo resume finish commit.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume-finish-init.test.ts` | New repo resume finish init.test — skill | `source-of-truth` | Direct; extend as above | — |
