@@ -68,6 +68,7 @@ const logged = () => {
 		: [];
 };
 
+const LEDGER = ".claude/tmp/markers/delegated-decisions.jsonl";
 const DOSE = (n: number, id = "R1") => `const DOSE = ${n}; // ${anchor(id)}\n`;
 
 function seed(rows: Row[], files: Record<string, string>) {
@@ -162,16 +163,22 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		write("fixture.txt", `<!-- ${anchor("R7-1")} -->\n`);
 		expect(commit("Add a fixture").status).toBe(0);
 		fs.rmSync(path.join(dir, "fixture.txt"));
-		expect(commit("Delete the fixture").status).toBe(0);
+		const stray = commit("Delete the fixture");
+		expect([stray.status, stray.out]).toEqual([
+			0,
+			expect.not.stringContaining("each superseded"),
+		]);
 		expect(logged()).toEqual([]);
 		write(
-			".claude/tmp/markers/delegated-decisions.jsonl",
+			LEDGER,
 			`${JSON.stringify({ id: "R7-2", issue: 7 })}\n`,
 		);
 		write("fixture.txt", `<!-- ${anchor("R7-2")} -->\n`);
 		expect(commit("Add a decided fixture").status).toBe(0);
 		fs.rmSync(path.join(dir, "fixture.txt"));
-		expect(commit("Delete the decided fixture").status).toBe(1);
+		const decided = commit("Delete the decided fixture");
+		expect(decided.status).toBe(1);
+		expect(decided.out).toContain("governed by R7-2");
 	});
 
 	it("passes a supersession with its trailer and staged register, and logs it", () => {
@@ -216,7 +223,7 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 			"neither the delegated-decision ledger nor the staged .claude/rulings/register.jsonl holds a R5-2 naming it",
 		);
 		write(
-			".claude/tmp/markers/delegated-decisions.jsonl",
+			LEDGER,
 			`${JSON.stringify({ id: "R5-2", issue: 5 })}\n`,
 		);
 		expect(commit(msg).status).toBe(0);

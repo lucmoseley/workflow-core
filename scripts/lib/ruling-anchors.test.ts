@@ -6,7 +6,7 @@ import { buildEntry, buildRegister, type Row } from "./rulings-testkit.ts";
 const TIES = ".claude/rulings/anchors.jsonl";
 const LINE = "Dose is **20** a day.";
 const RULES = `# Rules\n\n${LINE}\n`;
-const REGISTER = buildRegister([buildEntry("R1")], {});
+const REGISTER = buildRegister([buildEntry("R1"), buildEntry("R2")], {});
 
 type Tree = Record<string, string>;
 

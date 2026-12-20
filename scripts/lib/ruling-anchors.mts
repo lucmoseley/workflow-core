@@ -498,11 +498,12 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		addedIds: new Set(files.flatMap((f) => f.added.flatMap(anchorIdsIn))),
 		rowIds: new Set(staged.rows.flatMap((r) => r.ids)),
 	};
-	const broken = [...brokenLines(files), ...rows.broken];
-	for (const b of broken) {
+	let checked = 0;
+	for (const b of [...brokenLines(files), ...rows.broken]) {
 		const judged = judge(ctx, b);
+		if (judged.nonPasses.length > 0) checked++;
 		nonPasses.push(...judged.nonPasses);
 		if (judged.refusal) refusals.push(judged.refusal);
 	}
-	return { refusals, nonPasses, checked: broken.length };
+	return { refusals, nonPasses, checked };
 }
