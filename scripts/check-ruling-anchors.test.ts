@@ -169,10 +169,7 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 			expect.not.stringContaining("each superseded"),
 		]);
 		expect(logged()).toEqual([]);
-		write(
-			LEDGER,
-			`${JSON.stringify({ id: "R7-2", issue: 7 })}\n`,
-		);
+		write(LEDGER, `${JSON.stringify({ id: "R7-2", issue: 7 })}\n`);
 		write("fixture.txt", `<!-- ${anchor("R7-2")} -->\n`);
 		expect(commit("Add a decided fixture").status).toBe(0);
 		fs.rmSync(path.join(dir, "fixture.txt"));
@@ -222,10 +219,7 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(r.out).toContain(
 			"neither the delegated-decision ledger nor the staged .claude/rulings/register.jsonl holds a R5-2 naming it",
 		);
-		write(
-			LEDGER,
-			`${JSON.stringify({ id: "R5-2", issue: 5 })}\n`,
-		);
+		write(LEDGER, `${JSON.stringify({ id: "R5-2", issue: 5 })}\n`);
 		expect(commit(msg).status).toBe(0);
 	});
 
