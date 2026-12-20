@@ -6,7 +6,7 @@ const { readRuleText, withRuleStore } = require("./rule-text");
 const { hostRoot } = require("./host-root.js");
 const { moduleOn } = require("./workflow-core-config");
 const { requiredGroup } = require("./regex-group.mts");
-const { caught } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 const { limitIn } = require("./hook-limits.js");
 const {
 	MatcherError,
@@ -364,9 +364,9 @@ function sourceOf(sources, rel) {
  * @param {string} rel
  * @param {string} text
  * @param {(rel: string) => string | null} readLib
- * @returns {string}
+ * @returns {string[]}
  */
-function readEffectiveSource(rel, text, readLib) {
+function readClosureTexts(rel, text, readLib) {
 	const libs = entryAt(
 		readSourcedClosures([rel], (paths) =>
 			paths.map((p) => (p === rel ? text : readLib(p))),
@@ -374,7 +374,42 @@ function readEffectiveSource(rel, text, readLib) {
 		0,
 		`${rel}'s closure`,
 	);
-	return [text, ...libs.values()].join("\n");
+	return [text, ...libs.values()];
+}
+
+/** @type {Map<string, string>} */
+const blankedByText = new Map();
+
+/** @param {string} text @returns {string} */
+function blankOnce(text) {
+	let code = blankedByText.get(text);
+	if (code === undefined) {
+		code = blankComments(text);
+		blankedByText.set(text, code);
+	}
+	return code;
+}
+
+/**
+ * @param {Record<string, string> | undefined} sources
+ * @param {string} root
+ * @returns {(lib: string) => string | null}
+ */
+function buildLibReader(sources, root) {
+	if (sources) return (lib) => sources[lib] ?? null;
+	/** @type {Map<string, string | null>} */
+	const texts = new Map();
+	return (lib) => {
+		let text = texts.get(lib);
+		if (text === undefined) {
+			text = orFallback(
+				() => fs.readFileSync(path.join(root, lib), "utf8"),
+				null,
+			);
+			texts.set(lib, text);
+		}
+		return text;
+	};
 }
 
 /** @type {import("./guard-reach.js").WalkPolicy} */
@@ -498,26 +533,6 @@ function isCovered(matcher, tool) {
 
 /**
  * @param {string} rel
- * @param {Record<string, string> | undefined} sources
- * @param {string} root
- * @returns {string}
- */
-function readGuardSource(rel, sources, root) {
-	const own = sources
-		? sourceOf(sources, rel)
-		: readGuard(path.join(root, rel), rel);
-	return readEffectiveSource(rel, own, (lib) => {
-		if (sources) return sources[lib] ?? null;
-		try {
-			return fs.readFileSync(path.join(root, lib), "utf8");
-		} catch {
-			return null;
-		}
-	});
-}
-
-/**
- * @param {string} rel
  * @param {string} effective
  * @param {string} root
  * @returns {string[][]}
@@ -624,16 +639,21 @@ function guardLatchFaults({ counts, latched, marked }, calls, resolve) {
 /**
  * @param {string} rel
  * @param {Record<string, string> | undefined} sources
+ * @param {(lib: string) => string | null} readLib
  * @param {string} root
  * @param {number} cap
  * @returns {GuardReach}
  */
-function guardReach(rel, sources, root, cap) {
-	const effective = readGuardSource(rel, sources, root);
+function guardReach(rel, sources, readLib, root, cap) {
+	const own = sources
+		? sourceOf(sources, rel)
+		: readGuard(path.join(root, rel), rel);
+	const texts = readClosureTexts(rel, own, readLib);
+	const effective = texts.join("\n");
 	const calls = liveRuleCalls(rel, effective, root);
 	const resolve = (/** @type {string} */ id) => readRuleText(id, root);
 	const reached = reachedIds(rel, calls, cap, resolve);
-	const code = isJsPath(rel) ? blankComments(effective) : effective;
+	const code = isJsPath(rel) ? texts.map(blankOnce).join("\n") : effective;
 	const ids = {
 		counts: directRuleCounts(code),
 		latched: new Set(latchedRuleIds(code)),
@@ -828,12 +848,13 @@ function guardReaches(registrations, options, root, cap) {
 	const { sources, rulesDir, rulesFallbackDir } = options;
 	/** @type {Map<string, GuardReach>} */
 	const byGuard = new Map();
+	const readLib = buildLibReader(sources, root);
 	withRuleStore(rulesDir, rulesFallbackDir, () => {
 		for (const { commandLine } of registrations)
 			for (const m of commandLine.matchAll(WIRED_SCRIPT_RE)) {
 				const rel = requiredGroup(m, 1, WIRED_SCRIPT_RE);
 				if (!byGuard.has(rel))
-					byGuard.set(rel, guardReach(rel, sources, root, cap));
+					byGuard.set(rel, guardReach(rel, sources, readLib, root, cap));
 			}
 	});
 	return byGuard;

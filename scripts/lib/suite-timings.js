@@ -87,7 +87,8 @@ function rowsFrom(report, root) {
 	return rows;
 }
 
-const NO_ARTEFACTS = /no valid artifacts found/i;
+const NO_ARTEFACTS =
+	/no valid artifacts found|no artifact matches any of the names or patterns/i;
 
 /**
  * @param {string} run

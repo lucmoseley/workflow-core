@@ -692,6 +692,30 @@ describe("the default wiring", () => {
 	});
 });
 
+describe("a library two wired guards load", () => {
+	it("is read from disk once, and its rule counts for each guard (#8184)", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "rule-emission-tree-"));
+		temps.push(root);
+		const lib = path.join(root, "scripts/lib/shared.js");
+		fs.mkdirSync(path.dirname(lib), { recursive: true });
+		fs.writeFileSync(lib, guard(["alpha"]));
+		const guards = ["scripts/guard-a.js", "scripts/guard-b.js"];
+		for (const rel of guards)
+			fs.writeFileSync(path.join(root, rel), 'require("./lib/shared.js");\n');
+		const reads = vi.spyOn(fs, "readFileSync");
+		const out: Figures = reachableByTool({
+			root,
+			settings: buildSettings({ Bash: guards }),
+			rulesDir: store({ alpha: "a" }),
+			capFile: CAP_FILE,
+		});
+		const libReads = reads.mock.calls.filter(([file]) => file === lib);
+		reads.mockRestore();
+		expect(libReads).toHaveLength(1);
+		expect(out.tools.Bash?.guards.map((g) => g.file)).toEqual(guards);
+	});
+});
+
 describe("the wired-script pattern", () => {
 	it("reads the house command spelling, and `command -v node` is not a path", () => {
 		const paths = (cmd: string) =>

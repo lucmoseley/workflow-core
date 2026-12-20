@@ -336,13 +336,16 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 		head_sha: `sha${id}`,
 		...over,
 	});
-	const tried = (runs: object[]) => {
+	const tried = (
+		runs: object[],
+		refusal = "no valid artifacts found to download",
+	) => {
 		const dir = scratch();
 		const listing = path.join(dir, "runs.json");
 		fs.writeFileSync(listing, JSON.stringify({ workflow_runs: runs }));
 		const { gh } = stubGhScript(
 			dir,
-			`#!/bin/sh\nif [ "$1" = run ]; then echo "no valid artifacts found to download" >&2; exit 1; fi\ncat ${shellQuote(listing)}\n`,
+			`#!/bin/sh\nif [ "$1" = run ]; then echo ${shellQuote(refusal)} >&2; exit 1; fi\ncat ${shellQuote(listing)}\n`,
 		);
 		vi.stubEnv("WFC_GH", gh);
 		const seen: number[] = [];
@@ -361,6 +364,19 @@ describe("choosing the run a sharded run plans by (#4574)", () => {
 			buildListed(2, 600_000, 400_000),
 		];
 		expect(tried(runs)).toEqual([3, 2, 1]);
+	});
+
+	it("passes over a run holding artefacts but no vitest report, as a sweep still running does", () => {
+		const runs = [
+			buildListed(1, 900_000, 700_000),
+			buildListed(2, 600_000, 400_000),
+		];
+		expect(
+			tried(
+				runs,
+				"no artifact matches any of the names or patterns provided",
+			),
+		).toEqual([2, 1]);
 	});
 
 	it("passes over a run that finished inside the settle window, or after the planning run began", () => {
