@@ -26,6 +26,7 @@ const { CHILD_ERROR_CHARS } = require("./lib/child-buffer.mts");
 const { pidAlive } = require("./lib/arbiter-proc.js");
 const { addedCheckVerdict } = require("./lib/gate-check.js");
 const { isReachAdded, reachRefusal } = require("./lib/finding-route.mts");
+const { scratchStepRefusal } = require("./lib/scratch-step.mts");
 const { readSessionCalls } = require("./lib/session-calls.mts");
 const { envNumber } = require("./lib/env-number.mts");
 const { fromEnv } = require("./lib/session-id.js");
@@ -826,6 +827,9 @@ function refuseGateFaults(before, after, repo, issue) {
 	const selfReview = selfReviewRefusal(after, before);
 	if (selfReview)
 		throw new CallerError(`Nothing written: this edit adds ${selfReview}`);
+	const scratch = scratchStepRefusal(after, before);
+	if (scratch)
+		throw new CallerError(`Nothing written: this edit adds ${scratch}`);
 	const { refusal, advice } = readGateWriteOnce(before, after, Number(issue));
 	if (refusal)
 		throw new CallerError(`Nothing written: this edit adds ${refusal}`);

@@ -36,6 +36,20 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
+describe("a comment handing the founder a swept scratch file (#8276)", () => {
+	it("is denied, and a mention of the path is not", () => {
+		const step = "node ~/repo/.claude/tmp/pin-4d5e6849.js";
+		const post = (text: string) =>
+			denyOf(check(`gh issue comment 8030 --body-file ${bodyFile(text)}`));
+		expect(
+			post(`Founder step: \`! ${step}\` — replaces the clause.`),
+		).toContain(
+			"This posts a comment the founder cannot act on once the sweep runs",
+		);
+		expect(post(`\`${step}\` no longer exists.`)).toBe("");
+	});
+});
+
 describe("a review comment ticketing a finding with no exception", () => {
 	it("is denied from a body file, quoting the line and the three tags", () => {
 		const reason = denyOf(
@@ -140,7 +154,7 @@ describe("calls it lets through", () => {
 		);
 		expect(run.output).toBeNull();
 		expect(run.logs.join("\n")).toContain(
-			"comment's TICKETED lines and cited rulings unchecked",
+			"comment's TICKETED lines, founder steps and cited rulings unchecked",
 		);
 	});
 });

@@ -765,6 +765,22 @@ describe("the model reading of an edit (#4969)", () => {
 		expect(readEdits()).toBe(0);
 	});
 
+	it("refuses an edit adding a founder step that runs a swept scratch file (#8276)", () => {
+		fs.writeFileSync(store, "## Log\n\nv0\n");
+		const r = edit(
+			found,
+			"append",
+			"96",
+			"--text",
+			"Founder step: `! node .claude/tmp/a.js`",
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"Nothing written: this edit adds a founder step that needs a file",
+		);
+		expect(readEdits()).toBe(0);
+	});
+
 	it("writes a reviewed line added beneath an override already there (#5674)", () => {
 		fs.writeFileSync(store, `## Log\n\n${Wait}\n${OVERRIDE_LINE}\n`);
 		const r = edit(found, "append", "96", "--text", REVIEWED_LINE);

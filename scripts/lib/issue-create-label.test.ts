@@ -1233,6 +1233,16 @@ describe("the blank-body limb (mantahostels#3443)", () => {
 		}
 	});
 
+	it("denies a body whose founder step runs a swept scratch file (#8276)", () => {
+		fs.writeFileSync(
+			path.join(shared, "step.md"),
+			"Founder step: `! node .claude/tmp/a.js`\n",
+		);
+		expect(readDenyReason(`${create} --body-file step.md`)).toContain(
+			"This files an issue the founder cannot act on once the sweep runs",
+		);
+	});
+
 	it("refuses the body before the label, whatever the takes: value, recording no fault", () => {
 		expect(readDenyReason('gh issue create --title x --body ""')).toContain(
 			blank,

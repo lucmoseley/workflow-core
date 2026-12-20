@@ -683,7 +683,7 @@ async function decide(io, input, scope) {
 		io.log(
 			`held outside the loop: ${h.ref} (${h.why})${h.holds.length > 0 ? `, holding ${h.holds.join(", ")}` : ""}`,
 		);
-	const { frontier } = merged;
+	const frontier = [...merged.frontier, ...merged.resumeOnly];
 	const parkers = readParkers(frontier, io.readParkMarkers);
 	const decision = decideTick({
 		...input,
