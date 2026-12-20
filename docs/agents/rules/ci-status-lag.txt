@@ -7,8 +7,8 @@ an interactive session, run `node scripts/landing-status.js --wait` in the
 background after every push, docs-only included, and read it when it exits:
 each of your commits reads `landed:` or `queued:`, and its `wait:` line says
 landed, dropped or bound. A background job waits on it only where its next
-step needs the commits on `main`, and otherwise ends on `result:` naming them
-queued (`rule:job-holds-turn`).
+step needs the commits on `main`, named in `--for "<that step>"`, and
+otherwise ends on `result:` naming them queued (`rule:job-holds-turn`).
 
 Where a scheduled sweep runs, `npm run check:ci` reads it, and it tests `main`:
 its verdict covers what has landed, never what you just pushed.

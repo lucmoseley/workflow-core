@@ -1,9 +1,11 @@
 // @vitest-environment node
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../in-flight-runs.js";
+import { readWriters } from "./file-writers.mts";
 import { mkScratchDir } from "./git-fixture.ts";
 import { readInFlightRuns, recordRun } from "./in-flight-runs.js";
 
@@ -239,6 +241,99 @@ describe("the background-job wait (#5716)", () => {
 		const s = said();
 		expect(await main(["wait"], { env, read: () => null, ...s.io })).toBe(4);
 		expect(s.err.join("")).toMatch(/^UNREAD: the run records would not read/);
+	});
+
+	describe("given a background task's output file (#8307)", () => {
+		const outputFile = () => {
+			const dir = mkScratchDir("task-output-");
+			dirs.push(dir);
+			const file = path.join(fs.realpathSync(dir), "b1.output");
+			fs.writeFileSync(file, "");
+			return file;
+		};
+
+		it("exits 0 once no process holds the file open for writing", async () => {
+			const file = outputFile();
+			const fd = fs.openSync(file, "a");
+			const child = spawn("sleep", ["30"], {
+				stdio: ["ignore", fd, "ignore"],
+			});
+			fs.closeSync(fd);
+			const held: (number[] | null)[] = [];
+			const s = said();
+			try {
+				const code = await main(["wait", file], {
+					env,
+					...s.io,
+					writers: (f) => {
+						const pids = readWriters(f);
+						held.push(pids);
+						return pids;
+					},
+					wait: {
+						sleep: () =>
+							new Promise((resolve) => {
+								child.once("exit", () => resolve());
+								child.kill();
+							}),
+					},
+				});
+				expect(code).toBe(0);
+				expect(held).toEqual([[child.pid], []]);
+				expect(s.out.join("")).toMatch(/^DONE: no process writes to /);
+			} finally {
+				child.kill();
+			}
+		});
+
+		it("does not count a process that only reads the file", () => {
+			const file = outputFile();
+			const reader = fs.openSync(file, "r");
+			try {
+				expect(readWriters(file)).toEqual([]);
+			} finally {
+				fs.closeSync(reader);
+			}
+		});
+
+		it("exits 5 at its ceiling, naming the writer", async () => {
+			let now = 0;
+			const s = said();
+			const code = await main(["wait", outputFile()], {
+				env,
+				...s.io,
+				writers: () => [77],
+				wait: {
+					clock: () => now,
+					sleep: async (ms) => {
+						now += ms;
+					},
+				},
+			});
+			expect(code).toBe(5);
+			expect(s.out.join("")).toMatch(/^CEILING: after 540 s PID 77 still/);
+		});
+
+		it("exits 4 where the process table will not read", async () => {
+			const s = said();
+			const file = outputFile();
+			expect(readWriters(file, path.join(file, "absent"))).toBeNull();
+			expect(
+				await main(["wait", file], { env, ...s.io, writers: () => null }),
+			).toBe(4);
+			expect(s.err.join("")).toMatch(/^UNREAD: /);
+		});
+
+		it("exits 2 on an absent file, and on a subagent's log, which is a link", async () => {
+			const file = outputFile();
+			const link = `${file}.link`;
+			fs.symlinkSync(file, link);
+			const s = said();
+			expect(await main(["wait", `${file}.gone`], { env, ...s.io })).toBe(2);
+			expect(s.err.join("")).toContain(`${file}.gone`);
+			expect(await main(["wait", link], { env, ...s.io })).toBe(2);
+			expect(s.err.join("")).toContain("watch-artefact.js --log");
+		});
 	});
 
 	it("exits 2 on an unknown command, naming the usage", async () => {

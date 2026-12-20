@@ -24,8 +24,10 @@ import {
 	type CallPorts,
 	cloudflareSend,
 	guardedCall,
+	READER_MODEL,
 	readerLabels,
 	settleVerdicts,
+	TIE_MODEL,
 } from "./rulings-cut-reader.mts";
 import { applyCut, runScriptStage } from "./rulings-cut-run.mts";
 
@@ -444,6 +446,20 @@ describe("the re-judge's two readers (#8275)", () => {
 			ok: false,
 			spent: true,
 		});
+	});
+
+	it("asks the reader model to answer without thinking, and the tie model as it is", async () => {
+		const bodies: unknown[] = [];
+		const send = cloudflareSend(env, async (_url, init) => {
+			bodies.push(JSON.parse(String(init?.body)));
+			return new Response("{}", { status: 200 });
+		});
+		await send(READER_MODEL, "p", {});
+		await send(TIE_MODEL, "p", {});
+		expect(bodies[0]).toMatchObject({
+			chat_template_kwargs: { enable_thinking: false },
+		});
+		expect(bodies[1]).not.toHaveProperty("chat_template_kwargs");
 	});
 
 	it("counts a reading only where both evidence orders agree", () => {

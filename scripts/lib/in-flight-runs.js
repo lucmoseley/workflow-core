@@ -203,16 +203,20 @@ const WAIT_CEILING_S = 540;
 const WAIT_POLL_MS = 2000;
 
 /**
- * @typedef {{ verdict: "DONE" } | { verdict: "CEILING", ceilingS: number, runs: InFlightRun[] } | { verdict: "UNREAD" }} WaitResult
+ * @template T
+ * @typedef {{ verdict: "DONE" } | { verdict: "CEILING", ceilingS: number, held: T[] } | { verdict: "UNREAD" }} WaitResult
  */
 
+/** @typedef {{ ceilingS?: number, pollMs?: number, clock?: () => number, sleep?: (ms: number) => Promise<void> }} WaitOptions */
+
 /**
- * @param {() => InFlightRun[] | null} read
- * @param {{ ceilingS?: number, pollMs?: number, clock?: () => number, sleep?: (ms: number) => Promise<void> }} [options]
- * @returns {Promise<WaitResult>}
+ * @template T
+ * @param {() => T[] | null} readHeld
+ * @param {WaitOptions} [options]
+ * @returns {Promise<WaitResult<T>>}
  */
-async function waitForRuns(
-	read,
+async function waitUntilNone(
+	readHeld,
 	{
 		ceilingS = WAIT_CEILING_S,
 		pollMs = WAIT_POLL_MS,
@@ -222,15 +226,24 @@ async function waitForRuns(
 ) {
 	const start = clock();
 	while (true) {
-		const runs = read();
-		if (runs === null) return { verdict: "UNREAD" };
-		const held = waitedRuns(runs);
+		const held = readHeld();
+		if (held === null) return { verdict: "UNREAD" };
 		if (held.length === 0) return { verdict: "DONE" };
 		if (clock() - start >= ceilingS * 1000)
-			return { verdict: "CEILING", ceilingS, runs: held };
+			return { verdict: "CEILING", ceilingS, held };
 		await sleep(pollMs);
 	}
 }
+
+/**
+ * @param {() => InFlightRun[] | null} read
+ * @param {WaitOptions} [options]
+ */
+const waitForRuns = (read, options) =>
+	waitUntilNone(() => {
+		const runs = read();
+		return runs === null ? null : waitedRuns(runs);
+	}, options);
 
 module.exports = {
 	recordRun,
@@ -240,4 +253,5 @@ module.exports = {
 	runList,
 	touchedRuns,
 	waitForRuns,
+	waitUntilNone,
 };

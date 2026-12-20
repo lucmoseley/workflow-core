@@ -74,7 +74,7 @@ it("tells a background job to end on `result:` naming its pushed commits as queu
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(r.stderr).toContain(
-		`It has not landed: the queue lander moves main to it once the full suite passes. In a background job, end on \`result:\`, naming these commits as queued for the lander, not on main; a drop goes to the lander's own \`Fix queue/<name>\` ticket. Wait with \`node ${core("landing-status.js")} --wait\` only where your next step needs them on main.`,
+		`It has not landed: the queue lander moves main to it once the full suite passes. In a background job, end on \`result:\`, naming these commits as queued for the lander, not on main; a drop goes to the lander's own \`Fix queue/<name>\` ticket. Only where your next step needs them on main, wait with \`node ${core("landing-status.js")} --wait --for "<that step>"\`.`,
 	);
 	expect(r.stderr).not.toContain("Wait on its outcome");
 });

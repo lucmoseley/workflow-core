@@ -98,6 +98,8 @@ const HOSTS = {
 	) => m.buildHostPorts,
 	"unchecked-rm-host.js": (m: typeof import("./unchecked-rm-host.js")) =>
 		m.buildHostPorts,
+	"wait-loop-host.mts": (m: typeof import("./wait-loop-host.mts")) =>
+		m.buildHostPorts,
 	"wide-read-host.js": (m: typeof import("./wide-read-host.js")) =>
 		m.buildHostPorts,
 } satisfies Record<string, (m: never) => HostBuilder>;
