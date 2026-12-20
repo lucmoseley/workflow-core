@@ -4,7 +4,7 @@ import { readRuleTextOr } from "./rule-text.js";
 import { isSweptPath } from "./scratch-sweep.js";
 
 const STEP = "(?:the )?founder(?:'s)? steps?";
-const LABEL_TAIL = String.raw`[\s*_]*(?:\d+|\([^)\n]*\))?[\s*_]*:`;
+const LABEL_TAIL = String.raw`(?:[\s*_\d]|\([^)\n]*\))*:`;
 const STEP_LABEL = new RegExp(String.raw`^[\W\d]*${STEP}${LABEL_TAIL}`, "i");
 const OUTSIDE_LABEL = new RegExp(
 	String.raw`^[\W\d]*outside claude code${LABEL_TAIL}`,
@@ -17,8 +17,9 @@ const STEP_HEADING = new RegExp(
 const HEADING = /^#{1,6}\s/;
 const CLOSE_WHEN = /^[\W\d]*close when\b/i;
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s|^\s+\S/;
-const SCRATCH_PATH =
-	/(>>?\s*|\btee\s+(?:-a\s+)?|(?<=\s)(?:-o|--out[\w-]*)(?:\s+|=))?(["']?)((?:[^\s"'`<>|;&()=]*\/)?\.claude\/tmp\/([^\s"'`<>|;&()]+))\2/g;
+const WORD =
+	/(>>?\s*|\btee\s+(?:-a\s+)?|(?<=\s)(?:-o|--out[\w-]*)(?:\s+|=))?(["']?)([^\s"'`<>|;&()=]+)\2/g;
+const SCRATCH_DIR = ".claude/tmp/";
 const VALUE_IN_A_SCRIPT = /(?:[(,:[{+]|\s=)\s*$/;
 
 function labelledSection(lines: string[], fenced: boolean[], at: number) {
@@ -69,8 +70,11 @@ function stepSections(lines: string[]): string[] {
 function sweptFilesOf(command: string): string[] {
 	const written = new Set<string>();
 	const needed: string[] = [];
-	for (const m of command.matchAll(SCRATCH_PATH)) {
-		const [, write, , file = "", rel = ""] = m;
+	for (const m of command.matchAll(WORD)) {
+		const [, write, , file = ""] = m;
+		const at = file.indexOf(SCRATCH_DIR);
+		if (at === -1) continue;
+		const rel = file.slice(at + SCRATCH_DIR.length);
 		if (write) written.add(file);
 		else if (
 			isSweptPath(rel) &&
@@ -97,7 +101,7 @@ function sweptStepFiles(text: string): string[] {
 }
 
 export function scratchStepRefusal(text: string, before = ""): string | null {
-	if (!text.includes(".claude/tmp/")) return null;
+	if (!text.includes(SCRATCH_DIR)) return null;
 	const known = new Set(sweptStepFiles(before));
 	const files = sweptStepFiles(text).filter((f) => !known.has(f));
 	if (files.length === 0) return null;
