@@ -182,7 +182,7 @@ describe("the name is written before the title is fetched", () => {
 	});
 
 	it("marks the job record as deliberately named, so the auto-namer leaves it", () => {
-		const r = runHook("/wayfinder 962", { gh: "slow", timeoutMs: 3000 });
+		const r = runHook("/wayfinder 962", { gh: "fail" });
 		expect(r.nameSource).toBe("user");
 	});
 

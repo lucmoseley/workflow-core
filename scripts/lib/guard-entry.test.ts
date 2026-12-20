@@ -913,12 +913,12 @@ describe("the root adapter is timed (#2784)", () => {
 		expect(Date.now() - started).toBeLessThan(10_000);
 	}, 15_000);
 
-	const underHungGit = (decision: unknown, payload: object) => {
+	const underFailingGit = (decision: unknown, payload: object) => {
 		const calls = path.join(dir, "git-calls");
-		const git = path.join(dir, "slow-git");
+		const git = path.join(dir, "failing-git");
 		fs.writeFileSync(
 			git,
-			`#!/bin/sh\necho x >> ${shellQuote(calls)}\nexec sleep 30\n`,
+			`#!/bin/sh\necho x >> ${shellQuote(calls)}\nexit 128\n`,
 			{
 				mode: 0o755,
 			},
@@ -944,7 +944,7 @@ describe("the root adapter is timed (#2784)", () => {
 	};
 
 	it("writes its fail-open record off that one root read (#3038)", () => {
-		const { r, spawns } = underHungGit("throw", {
+		const { r, spawns } = underFailingGit("throw", {
 			tool_input: { command: "x" },
 		});
 		expect(r.status).toBe(0);
@@ -963,7 +963,7 @@ describe("the root adapter is timed (#2784)", () => {
 			const hostStore = path.join(dir, "docs", "agents", "rules");
 			fs.mkdirSync(hostStore, { recursive: true });
 			fs.writeFileSync(path.join(hostStore, "alpha.txt"), "alpha rule");
-			const { r, spawns } = underHungGit(decision, {
+			const { r, spawns } = underFailingGit(decision, {
 				session_id: "s1",
 				hook_event_name: "PreToolUse",
 				tool_input: { command: "x" },
