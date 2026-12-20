@@ -187,11 +187,12 @@ describe("the lander's census re-anchor (#7775)", () => {
 		expect(logged()).toMatch(/^queue-lander: fails-open ticket: #1$/m);
 	});
 
-	it("files one severe ticket for a row that now fails open, and no second while that ticket is open, keeping its first batch (#8179)", () => {
+	it("files one severe ticket for a row that now fails open, and no second while that ticket is open, commenting a different payload on it once (#8179, #8297)", () => {
 		const seed = seedCensus();
 		const open: { title: string; number: number; body: string }[] = [];
 		const filings: string[][] = [];
 		const refreshed: number[] = [];
+		const comments: string[] = [];
 		const failsOpen = censusFailsOpenFiler({
 			openIssue: (title) => {
 				const found = open.find((i) => i.title === title);
@@ -221,6 +222,13 @@ describe("the lander's census re-anchor (#7775)", () => {
 				refreshed.push(n);
 				return `Refreshed #${n}.`;
 			},
+			readIssueTexts: (n) => [
+				...open.filter((i) => i.number === n).map((i) => i.body),
+				...comments,
+			],
+			comment: (_n, text) => {
+				comments.push(text);
+			},
 			addLabels: noop,
 			close: noop,
 		});
@@ -246,8 +254,24 @@ describe("the lander's census re-anchor (#7775)", () => {
 		expect(refreshed).toEqual([]);
 		expect(logged()).toMatch(/^queue-lander: Filed #41: https:\/\/x\/41$/m);
 		expect(logged()).toMatch(
-			/^queue-lander: fails-open ticket: #41 is open, its body naming the batch that first failed open\.$/m,
+			/^queue-lander: fails-open ticket: #41 is open and already names this\.$/m,
 		);
+		expect(comments).toEqual([]);
+
+		const said = (tip: string, name: string) =>
+			`a payload it refused at its anchor 111111111 now pass at ${tip}: ${name} from deny to silence.`;
+		const filed = open[0]?.body;
+		expect(
+			failsOpen([{ rel: LIB_CORE, said: said("222222222", "other") }], ["e"]),
+		).toEqual([
+			"fails-open ticket: #41 is open, and this batch's payloads are commented on it.",
+		]);
+		failsOpen([{ rel: LIB_CORE, said: said("333333333", "other") }], ["f"]);
+		expect(comments).toEqual([
+			`**Fails open:** \`${LIB_CORE}\`: ${said("222222222", "other")}\n\nBatch members: \`e\`.`,
+		]);
+		expect(open[0]?.body).toBe(filed);
+		expect(filings).toHaveLength(1);
 	});
 
 	it("leaves the anchors file as merged where the census step fails, saying why (#8179)", () => {

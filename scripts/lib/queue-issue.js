@@ -4,8 +4,8 @@ const { spawnRaw } = require("./child-spawn.js");
 const { parseFiledLine } = require("./filed-line.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
 const { parseFirstLine } = require("./first-line.js");
-const { GH_TIMEOUT_MS, gh, ghIssueListAll } = require("./gh.js");
-const { objectsOrThrow, stringMembers } = require("./json-shape.mts");
+const { GH_TIMEOUT_MS, gh, ghIssueListAll, ghJson } = require("./gh.js");
+const { asObject, objectsOrThrow, stringMembers } = require("./json-shape.mts");
 const { gateLinesOf } = require("./issue-gate.js");
 const { buildStandaloneLine } = require("./standalone-line.js");
 const { fileDistinctFromSimilar } = require("./similar-titles.js");
@@ -120,6 +120,40 @@ const fileIssueIn = (root) => (args, input) => {
 
 /**
  * @param {string} root
+ * @returns {import("./census-fails-open-issue.mts").FailsOpenDeps}
+ */
+function liveFailsOpenDeps(root) {
+	const repo = () => requireKey("tracker", { root });
+	return {
+		...liveQueueDeps(root),
+		readIssueTexts: (n) => {
+			const issue =
+				asObject(
+					ghJson([
+						"issue",
+						"view",
+						String(n),
+						"--repo",
+						repo(),
+						"--json",
+						"body,comments",
+					]),
+				) ?? {};
+			return stringMembers([
+				issue.body,
+				...objectsOrThrow(issue.comments, `#${n}'s comments`).map(
+					(c) => c.body,
+				),
+			]);
+		},
+		comment: (n, text) => {
+			gh(["issue", "comment", String(n), "--repo", repo(), "--body", text]);
+		},
+	};
+}
+
+/**
+ * @param {string} root
  * @returns {QueueIssueDeps}
  */
 function liveQueueDeps(root) {
@@ -172,5 +206,6 @@ module.exports = {
 	FILING_TIMEOUT_MS,
 	queueIssueFiler,
 	queueIssueCloser,
+	liveFailsOpenDeps,
 	liveQueueDeps,
 };
