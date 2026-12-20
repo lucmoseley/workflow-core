@@ -418,5 +418,35 @@
 		"verdict": "pass",
 		"reason": "passes a Claude Code consent gate beside another list act, since the gate is not its only founder act (#5975 review)",
 		"body": "**Outside Claude Code:** pay the seat invoice, then accept the trust prompt.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "COMMAND-STEP",
+		"reason": "refuses #8246 as filed: a delete whose only step is a `! ` paste (#8278)",
+		"body": "**Outside Claude Code:** delete one stray uncommitted line from the main checkout of workflow-core, which the main-checkout guard refuses to sessions.\n\nOn 2026-12-16 the weekly retro (#8181) ran `measure-lapse-check.mts --write`. It appended its row to `~/workflow-core/docs/data/lapse-check.jsonl`, the main checkout, because `--root` defaults to `hostRoot()`. The row was copied into commit 740b0dc23, so the stray line duplicates committed data. The main-checkout guard refuses a session's `git restore` there (#4229). Until the line is discarded, the levelling step cannot fast-forward main.\n\nStep, in a Claude Code prompt:\n```\n! git -C ~/workflow-core restore docs/data/lapse-check.jsonl\n```\nYou should see no output. `git -C ~/workflow-core status --short docs/data/lapse-check.jsonl` then prints nothing.\n\n**Close when:** that status prints nothing. The closing comment records the date run.\n\nKeys: landing, git-and-worktrees, guards\nPaths: docs/data/lapse-check.jsonl\nRulings: none\n\nStandalone: stray write from the weekly retro (#8181)"
+	},
+	{
+		"verdict": "COMMAND-STEP",
+		"reason": "refuses #8258 as filed: a backticked command run in his terminal, its Tried: list lifting nothing (#8278)",
+		"body": "## Problem\n\n#8238 (the census reworded-cut build) added three `ruling:R8089-1` anchors on lines R8089-1 does not govern:\n\n- `scripts/lib/census-replay.mts`, above `outcomeOf`\n- `scripts/lib/census-row.mts`, above `ownMovedAt`\n- `scripts/lib/census-digest.js`, on `ownDigestAt`\n\nR8089-1 is the find-a-problem disposition ruling, with `governs: []`. A reader acting on these anchors would wrongly think it binds the outcome and own-digest code. #8253 was asked to remove them. The ruling-anchor gate (`scripts/check-ruling-anchors.mts`) refused the commit with `FAIL: 3 ruling anchor fault(s)`, because it refuses deleting an anchored line without `WFC_RULING_EDIT`, which only the founder sets from his own terminal.\n\n## Acceptance criteria\n\n- [ ] The three lines carry no `ruling:R8089-1` anchor. The commit is made with `WFC_RULING_EDIT=R8089-1` set from the founder's terminal.\n\n**Outside Claude Code:** in his own terminal, in a worktree off main, run `WFC_RULING_EDIT=R8089-1 git commit` on the three-line deletion.\n\n**Tried:**\n- `node scripts/commit-paths.js` on the deletion, in #8253's worktree: refused, `FAIL: 3 ruling anchor fault(s)`.\n- Removing them before #8238's commits reached main: the gate diffs against HEAD, which already holds them, so it refused the same way.\n- A superseding ruling: none exists to record. R8089-1 governs nothing, so there is no rule to replace, only lines to unmark.\n\n**Close when:** the deletion has landed on main. The close comment names its commit sha."
+	},
+	{
+		"verdict": "COMMAND-STEP",
+		"reason": "refuses a refused act whose step is a `! ` paste, a three-item Tried: list notwithstanding (#8278)",
+		"body": "**Outside Claude Code:** an act Claude Code's automatic permission check refused: copy the guard over its machine copy.\n\nStep, in a Claude Code prompt:\n```\n! gh workflow run founder-notice.yml\n```\n\n**Tried:**\n- the Edit tool: refused\n- a narrower cp: refused\n- a subagent: refused\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes an act off-screen beside a `! ` step: pay (#8278)",
+		"body": "**Outside Claude Code:** pay the OTA invoice from the bank app.\n\nStep, in a Claude Code prompt:\n```\n! gh workflow run founder-notice.yml\n```\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes an act off-screen beside a `! ` step: a phone app (#8278)",
+		"body": "**Outside Claude Code:** accept the sign-in request in the GitHub Mobile phone app.\n\nStep, in a Claude Code prompt:\n```\n! gh workflow run founder-notice.yml\n```\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes a Claude Code consent gate behind a run command to the refused-act limb, its Tried: list of two lifting it (#8278 review)",
+		"body": "**Outside Claude Code:** in his terminal, run `claude` in ~/manta and accept the workspace trust prompt.\n\n**Tried:**\n- launching it from tmux: the trust prompt waits on a keypress\n- the agents view: refused\n\n**Close when:** the founder records the outcome here."
 	}
 ]

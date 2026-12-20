@@ -41,6 +41,7 @@ const {
 	TAKES_VALUES,
 	TRIED_MIN,
 	TRIED_WAY,
+	COMMAND_STEP_FAULT,
 	outsideLineFault,
 	UNTRIED_FAULTS,
 } = require("./takes-label.js");
@@ -690,6 +691,18 @@ The rule (mantahostels#3503): ${ruleOrFallback(run.ctx, "repo-file-act", "An act
 Relabel, and drop the tool and the path from the Outside line if a real outside act remains.
 
 Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (mantahostels#3555).`,
+		);
+	if (found?.fault === "COMMAND-STEP")
+		deny(
+			run.ctx,
+			echoed,
+			`This ${verb} whose body ${COMMAND_STEP_FAULT.says}: @CMD@
+
+  ${found.line}
+
+${COMMAND_STEP_FAULT.fix}
+
+Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#8278).`,
 		);
 	if (found?.fault === "SURFACE-UNTRIED" || found?.fault === "REFUSED-UNTRIED")
 		deny(

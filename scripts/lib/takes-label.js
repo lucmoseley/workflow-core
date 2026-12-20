@@ -102,6 +102,7 @@ const OBSERVE_WORD = new RegExp(
 
 const SESSION_SURFACE =
 	/(?<![a-z0-9])(agents? view|wc[1-3]|sessions?|terminals?|desktop app(?:lication)?s?)(?![a-z0-9])/i;
+const SESSION_SURFACE_ALL = new RegExp(SESSION_SURFACE.source, "gi");
 const CLAUDE_CODE_GATE =
 	/(?<![a-z0-9_])(?:trust\s+(?:prompts?|dialogs?)|workspace[- ]trust|trust\s+(?:the|this)\s+(?:folder|files|workspace)|permission\s+prompts?|claude_config_dir)(?![a-z0-9_])/i;
 const SCREEN_DOABLE =
@@ -168,18 +169,52 @@ function triedCount(body) {
 	return best;
 }
 
+const BANG_STEP = /^[ \t]*! \S/m;
+const RUN_COMMAND =
+	/(?<![a-z0-9])(?:run|runs|running|type|types|typing|paste|pastes|pasting|execute|executes|executing)(?![a-z0-9])[^.;]*?`[^`\n]+`/i;
+const CODE_SPAN = /`[^`\n]*`/g;
+const COMMAND_DOABLE = /^(?:delet|refused)/i; // ruling:R8278-1
+
+/**
+ * @param {string} act
+ * @returns {string[]}
+ */
+const founderActWords = (act) =>
+	[...act.replace(SESSION_SURFACE_ALL, " ").matchAll(FOUNDER_ACT_WORD)].map(
+		(m) => m[0],
+	);
+
+/**
+ * @param {string} body
+ * @param {string} line
+ * @returns {boolean}
+ */
+function isCommandStep(body, line) {
+	if (CLAUDE_CODE_GATE.test(line)) return false;
+	if (!BANG_STEP.test(body) && !RUN_COMMAND.test(line)) return false;
+	return founderActWords(actPart(line).replace(CODE_SPAN, " ")).every((w) =>
+		COMMAND_DOABLE.test(w),
+	);
+}
+
+const COMMAND_STEP_FAULT = {
+	says: "hands the founder only a command to run in Claude Code — a `! ` paste, or a backticked command the Outside line tells him to run — and names no act of his own outside it (COMMAND-STEP)",
+	fix: "A command a `! ` paste runs is the session's, not an outside act, and no `Tried:` list makes it one. Relabel takes:wayfinder: the session asks his yes in a round, then runs the command or hands him the `! ` paste (`rule:founder-handover`).",
+};
+
 const CLOSE_WHEN_MARKER = "Close when:";
 const CLOSE_WHEN_LINE = /Close when:[ \t*]*[^\s*]/;
 
 /**
  * @param {string} body
- * @returns {{fault: "NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED", line: string}|null}
+ * @returns {{fault: "NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"COMMAND-STEP"|"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED", line: string}|null}
  */
 function outsideLineFault(body) {
 	const line = OUTSIDE_TEXT.exec(body)?.[0] ?? "";
 	if (!OUTSIDE_LINE.test(body)) return { fault: "NO-OUTSIDE-ACT", line };
 	if (BARRED_ACT.test(line)) return { fault: "BARRED-NOT-IMPOSSIBLE", line };
 	if (REPO_FILE_ACT.test(line)) return { fault: "REPO-FILE-ACT", line };
+	if (isCommandStep(body, line)) return { fault: "COMMAND-STEP", line };
 	const fault = actFault(actPart(line), triedCount(body));
 	return fault ? { fault, line } : null;
 }
@@ -190,11 +225,7 @@ function outsideLineFault(body) {
  * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
  */
 function actFault(act, tried) {
-	const words = [
-		...act
-			.replace(new RegExp(SESSION_SURFACE.source, "gi"), " ")
-			.matchAll(FOUNDER_ACT_WORD),
-	].map((m) => m[0]);
+	const words = founderActWords(act);
 	if (CLAUDE_CODE_GATE.test(act) && words.every((w) => REFUSED_WORD.test(w)))
 		return tried < TRIED_MIN_ROUTES ? "REFUSED-UNTRIED" : null;
 	return actWordFault(act, tried, words);
@@ -219,15 +250,6 @@ function actWordFault(act, tried, words) {
 		return "REFUSED-UNTRIED";
 	return null;
 }
-
-/**
- * @param {string} body
- * @returns {boolean}
- */
-const hasRefusedOutsideAct = (body) =>
-	[...(OUTSIDE_TEXT.exec(body)?.[0] ?? "").matchAll(FOUNDER_ACT_WORD)].some(
-		(m) => REFUSED_WORD.test(m[0]),
-	);
 
 const TRIED_LIST = `a **Tried:** line followed directly by at least ${TRIED_MIN_ROUTES} list items`;
 const UNTRIED_FAULTS = {
@@ -274,6 +296,8 @@ function takesRefusal(labels, body) {
 		const { says, fix } = UNTRIED_FAULTS[found.fault];
 		return `takes:human, but the Outside line ${says}: "${found.line}". ${fix} ${rule}`;
 	}
+	if (found.fault === "COMMAND-STEP")
+		return `takes:human, but the body ${COMMAND_STEP_FAULT.says}: "${found.line}". ${COMMAND_STEP_FAULT.fix} ${rule}`;
 	if (found.fault === "OBSERVE-ONLY")
 		return `takes:human, but the Outside line's only founder part is to observe a result: "${found.line}". Try what ${scriptPath("lib/rule-text.sh")} observe-first names; only where every route failed, ${TRIED_WAY}.`;
 	if (found.fault === "BARRED-NOT-IMPOSSIBLE")
@@ -284,6 +308,7 @@ function takesRefusal(labels, body) {
 module.exports = {
 	CLOSE_WHEN_LINE,
 	CLOSE_WHEN_MARKER,
+	COMMAND_STEP_FAULT,
 	COMMAND_VALUES,
 	NO_COMMAND_VALUES,
 	OUTSIDE_MARKER,
@@ -293,7 +318,6 @@ module.exports = {
 	TRIED_MIN_ROUTES,
 	TRIED_WAY,
 	outsideLineFault,
-	hasRefusedOutsideAct,
 	loneCommandOf,
 	takesLabel,
 	takesOf,
