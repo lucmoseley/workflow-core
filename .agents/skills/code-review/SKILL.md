@@ -47,6 +47,8 @@ Look for the originating spec, in this order:
 3. A spec file under `docs/`, `specs/`, or `.scratch/` matching the branch name or feature.
 4. If nothing is found, ask the user where the spec is. If they say there isn't one, leave out the **Spec** prompt and report "no spec available".
 
+In the same response as the calls that gather this review's inputs, run `node scripts/review-route.mts`. Where it prints a `model` and an `effort`, name both on every sub-agent step 5 dispatches, in place of any model named elsewhere.
+
 ### 4. Identify the standards sources
 
 Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.

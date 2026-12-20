@@ -28831,6 +28831,7 @@
 			"scripts/review-hold-gate-passes.test.ts",
 			"scripts/review-hold-gate-refusals.test.ts",
 			"scripts/review-hold-gate-replay.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/review-tier-trailer-hold-unvouched.test.ts",
 			"scripts/review-tier-trailer-hold.test.ts",
 			"scripts/rule-fallback-template.test.ts",
@@ -38238,6 +38239,7 @@
 			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/core-deny-text.js": [
@@ -38705,6 +38707,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/score-session-breaches.test.ts",
 			"scripts/status-report.test.ts",
@@ -39999,6 +40002,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/score-session-breaches.test.ts"
 		],
@@ -41528,6 +41532,7 @@
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/dispatch-gate.test.ts": [
@@ -53844,6 +53849,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/guard-cores.json": [
@@ -53990,6 +53996,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/resolve-ticket-commits.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/score-session-breaches.test.ts"
 		],
@@ -55091,6 +55098,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/guard-reach.test.ts": [
@@ -57756,6 +57764,7 @@
 			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/hook-limits.js": [
@@ -57902,6 +57911,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/report-slow-test-files.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/hook-message.js": [
@@ -59024,6 +59034,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
@@ -59910,6 +59921,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/score-session-breaches.test.ts"
 		],
@@ -63715,6 +63727,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/js-lex.test.ts": [
@@ -64098,6 +64111,7 @@
 			"scripts/report-new-shared-faults-doc-map.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/report-slow-test-files.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-arm-test.test.ts",
 			"scripts/run-pytest.test.ts",
@@ -67605,6 +67619,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/list-entry.test.ts": [
@@ -70911,6 +70926,7 @@
 			"scripts/refill-loop-run-parks.test.ts",
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/model-table.js": [
@@ -90603,6 +90619,7 @@
 			"scripts/report-remeasure-due.test.ts",
 			"scripts/report-retro-due.test.ts",
 			"scripts/retry-failed-files.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-arm-test.test.ts",
 			"scripts/run-vitest-ceiling-real.test.ts",
@@ -96206,6 +96223,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/rule-emission.js": [
@@ -107510,6 +107528,7 @@
 			"scripts/refill-loop-run-recovery.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/repo-hold-attach.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/strip-comments.test.ts": [
@@ -110858,6 +110877,7 @@
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/report-slow-test-files.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/session-start-outliving.test.ts",
 			"scripts/session-start-sweeps.test.ts",
@@ -119190,6 +119210,7 @@
 			"scripts/report-new-shared-faults-doc-map.test.ts",
 			"scripts/report-new-shared-faults.test.ts",
 			"scripts/report-slow-test-files.test.ts",
+			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-arm-test.test.ts",
 			"scripts/run-vitest-ceiling-real.test.ts",
@@ -124801,6 +124822,26 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/review-reach.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/review-route.mts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/review-route.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/review-route.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",

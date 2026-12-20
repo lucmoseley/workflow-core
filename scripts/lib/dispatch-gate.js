@@ -11,7 +11,12 @@ const {
 } = require("./dispatch-artefact.js");
 const { now } = require("./clock.js");
 const { isReviewArtefactPath } = require("./review-artefact.mts");
-const { tierDeparture, untrackedSearch } = require("./dispatch-rules.js");
+const {
+	REVIEWER_TYPE,
+	isReviewer,
+	tierDeparture,
+	untrackedSearch,
+} = require("./dispatch-rules.js");
 const { shellQuote } = require("./sh-quote.mts");
 
 /**
@@ -38,26 +43,44 @@ const { shellQuote } = require("./sh-quote.mts");
 const ROUTE_KEY_LENGTH = 16;
 
 /**
- * @param {Record<string, unknown>} call
- * @param {{burn: boolean, inherited: string}} at
+ * @param {unknown[]} identity
  * @param {Record<string, unknown>} target
  */
-function buildRouteLine(call, { burn, inherited }, target) {
+function buildKeyedLine(identity, target) {
 	const key = crypto
 		.createHash("sha256")
-		.update(
-			JSON.stringify([
-				agentTypeOf(call),
-				String(call.description ?? "").trim(),
-				burn,
-				inherited,
-			]),
-		)
+		.update(JSON.stringify(identity))
 		.digest("hex")
 		.slice(0, ROUTE_KEY_LENGTH);
 	const field = (/** @type {unknown} */ v) => String(v ?? "").trim() || "-";
 	return `${key} ${field(target.model)} ${field(target.effort)}`;
 }
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {{burn: boolean, inherited: string}} at
+ * @param {Record<string, unknown>} target
+ */
+const buildRouteLine = (call, { burn, inherited }, target) =>
+	buildKeyedLine(
+		[agentTypeOf(call), String(call.description ?? "").trim(), burn, inherited],
+		target,
+	);
+
+/**
+ * @param {boolean} burn
+ * @param {Record<string, unknown>} target
+ */
+const buildReviewerLine = (burn, target) =>
+	buildKeyedLine([REVIEWER_TYPE, burn], target);
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {boolean} burn
+ * @param {RouteRecord} routes
+ */
+const isRoutedReviewer = (call, burn, routes) =>
+	isReviewer(call) && routes.isRouted(buildReviewerLine(burn, call));
 
 /**
  * @param {Record<string, unknown>} target
@@ -151,11 +174,14 @@ function gate(
 	const rules = [];
 
 	const refusal = buildRefusal(asked, file);
-	const tier = tierDeparture(asked);
 	const remapped = table ? table.remapModel(asked, burn, inherited) : null;
+	const onReviewRoute =
+		remapped !== null && isRoutedReviewer(asked, burn, routes);
+	const tier = onReviewRoute ? null : tierDeparture(asked);
 	const at = { burn, inherited };
 	if (
 		remapped &&
+		!onReviewRoute &&
 		!routes.isRouted(buildRouteLine(asked, at, asked)) &&
 		routes.record(buildRouteLine(asked, at, remapped.input))
 	) {
@@ -186,7 +212,7 @@ function gate(
 }
 
 /**
- * @param {GateContext} ctx
+ * @param {Pick<GateContext, "log">} ctx
  * @returns {ModelTable | null}
  */
 function loadModelTable(ctx) {
@@ -218,7 +244,7 @@ function loadModelTable(ctx) {
 
 /**
  * @param {ModelTable} table
- * @param {GateContext} ctx
+ * @param {Pick<GateContext, "env" | "isFile" | "log" | "session">} ctx
  */
 function isBurnApplied(table, ctx) {
 	if (table.isOverflowSession(ctx.env, ctx.session)) return false;
@@ -269,7 +295,7 @@ function recordReviewInFlight(ctx) {
 }
 
 /**
- * @param {GateContext} ctx
+ * @param {Pick<GateContext, "hasRoute" | "log" | "recordRoute" | "session">} ctx
  * @returns {RouteRecord}
  */
 function routeRecordOf(ctx) {
@@ -298,6 +324,23 @@ function routeRecordOf(ctx) {
 			}
 		},
 	};
+}
+
+/**
+ * @param {Pick<GateContext, "env" | "hasRoute" | "isFile" | "log" | "recordRoute" | "session">} ctx
+ * @returns {string[]}
+ */
+function recordReviewerRoute(ctx) {
+	const table = loadModelTable(ctx);
+	if (!table) return [];
+	const burn = isBurnApplied(table, ctx);
+	const routed = table.remapModel({ subagent_type: REVIEWER_TYPE }, burn);
+	if (!routed) return [];
+	const routes = routeRecordOf(ctx);
+	const line = buildReviewerLine(burn, routed.input);
+	return routes.isRouted(line) || routes.record(line)
+		? buildTargetFields(routed.input)
+		: [];
 }
 
 /**
@@ -365,4 +408,9 @@ function decide(_prompt, ctx) {
 	};
 }
 
-module.exports = { decide, field: "prompt", noun: "agent dispatch" };
+module.exports = {
+	decide,
+	recordReviewerRoute,
+	field: "prompt",
+	noun: "agent dispatch",
+};
