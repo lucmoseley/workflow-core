@@ -6,7 +6,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const path = require("node:path");
 const { ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh");
 const {
-	buildArchiveContainerTitle,
+	isArchiveContainerTitle,
 	readSubIssues,
 	subIssueTotal,
 } = require("./lib/issue-tree");
@@ -126,7 +126,7 @@ const twinKey = (c) => `${c.authored} ${c.subject}`;
 function readTickets(n, repositoryUrl) {
 	const kids = objectsOrThrow(
 		readSubIssues(n).flatMap((k) =>
-			k.title === buildArchiveContainerTitle(n) && typeof k.number === "number"
+			isArchiveContainerTitle(k.title, n) && typeof k.number === "number"
 				? readSubIssues(k.number)
 				: [k],
 		),

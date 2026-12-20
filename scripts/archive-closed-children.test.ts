@@ -34,6 +34,7 @@ interface Fixture {
 	createFails?: boolean;
 	linkFails?: boolean;
 	closeFails?: boolean;
+	full?: number[];
 }
 
 const STATE = () => path.join(dir, "state.json");
@@ -108,6 +109,8 @@ if (argv.includes("--method") && argv.includes("POST") && postMatch) {
     die("You can't add more than 7 layers of sub-issues (HTTP 422)");
   if (s0.fx.moveFails && s0.fx.moveFails[child.number])
     die(s0.fx.moveFails[child.number]);
+  if (s0.fx.full && s0.fx.full.includes(target))
+    die("Parent cannot have more than 100 sub-issues (HTTP 422)");
   if (!replaceParent && s0.fx.linkFails) die("HTTP 422 (link under map)");
   child.parent = target;
   save(s);
@@ -441,6 +444,83 @@ describe("reusing an existing container", () => {
 		const s = readState();
 		const container = s.kids.find((k: Kid) => k.number === 50);
 		expect(container.state).toBe("closed");
+	});
+});
+
+describe("a full container (#8327)", () => {
+	const buildFull = (state: "open" | "closed" = "closed"): Kid => ({
+		number: 50,
+		id: 5,
+		title: "Archive: closed children of #8",
+		state,
+		parent: 8,
+		subIssuesTotal: 100,
+	});
+	const closedKids: Kid[] = [
+		{ number: 11, id: 3, state: "closed", parent: 8 },
+		{ number: 12, id: 4, state: "closed", parent: 8 },
+	];
+	const nextContainer = () =>
+		readState().kids.find(
+			(k: Kid) => k.title === "Archive 2: closed children of #8",
+		);
+	const parentOf = (n: number) =>
+		readState().kids.find((k: Kid) => k.number === n).parent;
+
+	it("rolls into a new numbered container, linked and closed, never trying the full one", () => {
+		const r = run({ map: 8, kids: [buildFull(), ...closedKids] });
+		expect(r.status).toBe(0);
+		expect(r.out).not.toContain("FAIL");
+		const next = nextContainer();
+		expect(next).toMatchObject({ parent: 8, state: "closed" });
+		expect([parentOf(11), parentOf(12)]).toEqual([next.number, next.number]);
+		expect(
+			readCalls().filter(
+				(c) => c.includes("issues/50/sub_issues") && c.includes("--method"),
+			),
+		).toEqual([]);
+	});
+
+	it("rolls on when GitHub refuses a move at the cap the count did not show", () => {
+		const r = run({
+			map: 8,
+			kids: [{ ...buildFull(), subIssuesTotal: 99 }, ...closedKids],
+			full: [50],
+		});
+		expect(r.status).toBe(0);
+		expect(r.out).not.toContain("FAIL");
+		const next = nextContainer();
+		expect(next).toMatchObject({ parent: 8, state: "closed" });
+		expect([parentOf(11), parentOf(12)]).toEqual([next.number, next.number]);
+	});
+
+	it("reuses a numbered container found by title rather than opening another", () => {
+		const r = run({
+			map: 8,
+			kids: [
+				buildFull(),
+				{
+					number: 60,
+					id: 6,
+					title: "Archive 2: closed children of #8",
+					state: "open",
+					parent: null,
+				},
+				...closedKids,
+			],
+		});
+		expect(r.status).toBe(0);
+		expect(readCalls().some((c) => c.startsWith("issue create"))).toBe(false);
+		expect(nextContainer()).toMatchObject({ parent: 8, state: "closed" });
+		expect(parentOf(11)).toBe(60);
+	});
+
+	it("still closes a full container left open", () => {
+		const r = run({ map: 8, kids: [buildFull("open")] });
+		expect(r.status).toBe(0);
+		expect(readState().kids.find((k: Kid) => k.number === 50).state).toBe(
+			"closed",
+		);
 	});
 });
 

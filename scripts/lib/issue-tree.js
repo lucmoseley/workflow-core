@@ -29,9 +29,17 @@ const readSubIssues = (n, repo = "{owner}/{repo}", opts = {}, run = gh) =>
 		`#${n}'s sub-issues`,
 	);
 
-/** @param {number} map */
-const buildArchiveContainerTitle = (map) =>
-	`Archive: closed children of #${map}`;
+/** @param {number} map @param {number} [index] */
+const buildArchiveContainerTitle = (map, index = 1) =>
+	`Archive${index > 1 ? ` ${index}` : ""}: closed children of #${map}`;
+
+/** @param {unknown} title @param {number} map */
+const isArchiveContainerTitle = (title, map) => {
+	const m = /^Archive(?: ([1-9]\d*))?: closed children of #(\d+)$/.exec(
+		String(title ?? ""),
+	);
+	return !!m && m[1] !== "1" && Number(m[2]) === map;
+};
 
 /** @param {Record<string, unknown>} k */
 const subIssueTotal = (k) => {
@@ -44,6 +52,7 @@ const isOpenChild = (k) => k.state === "open" && !k.pull_request;
 
 module.exports = {
 	buildArchiveContainerTitle,
+	isArchiveContainerTitle,
 	localParentOf,
 	readSubIssues,
 	isOpenChild,

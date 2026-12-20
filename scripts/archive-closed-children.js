@@ -13,12 +13,15 @@ const {
 } = require("./lib/gh");
 const {
 	buildArchiveContainerTitle,
+	isArchiveContainerTitle,
 	subIssueTotal,
 } = require("./lib/issue-tree");
 const { objectsOrThrow } = require("./lib/json-shape.mts");
 
 /** @param {string | undefined} state */
 const isClosed = (state) => (state ?? "").toLowerCase() === "closed";
+
+const SUB_ISSUE_CAP = 100;
 
 const CONTAINER_FIELDS = /** @type {const} */ ({
 	number: "number",
@@ -133,55 +136,166 @@ function readDatabaseId(number, conclusion) {
 	return id;
 }
 
+/**
+ * @typedef {{index: number, title: string, container: Container | null,
+ *   alreadyLinked: boolean, orphan: boolean, room: number}} Slot
+ */
+
+/**
+ * Fills container 1, then 2, 3… — each takes the closed children its room
+ * holds, and a cap refusal rolls the rest into the next (#8327).
+ * @param {{ctx: import("./lib/check").Ctx, map: number, kids: SubIssue[],
+ *   closedDirect: SubIssue[], dryRun: boolean, failSay: FailSay}} a
+ */
+function walkSlots({ ctx, map, kids, closedDirect, dryRun, failSay }) {
+	/** @type {number[]} */
+	const standing = [];
+	/** @type {{slot: Slot, batch: SubIssue[]}[]} */
+	const planned = [];
+	/** @type {FilledSlot[]} */
+	const filled = [];
+	let pending = closedDirect;
+	for (let index = 1; ; index++) {
+		const slot = locateSlot(kids, map, index);
+		if (!slot.container && pending.length === 0) break;
+		if (slot.container) standing.push(slot.container.number);
+		const batch = pending.slice(0, Math.max(slot.room, 0));
+		pending = pending.slice(batch.length);
+		if (batch.length === 0 && !needsRepair(slot)) continue;
+		if (dryRun) {
+			planned.push({ slot, batch });
+			continue;
+		}
+		const r = fillSlot({ ctx, map, slot, batch, failSay });
+		filled.push(r);
+		if (r.created && r.moved.length === 0 && r.refused.length > 0) {
+			failCapped(r, pending, failSay);
+			break;
+		}
+		pending = [...r.refused, ...pending];
+	}
+	return { standing, planned, filled };
+}
+
+/** @param {Slot} slot */
+function needsRepair({ container, orphan }) {
+	return !!container && (orphan || !isClosed(container.state));
+}
+
+/**
+ * @param {FilledSlot} r
+ * @param {SubIssue[]} pending
+ * @param {FailSay} failSay
+ */
+function failCapped(r, pending, failSay) {
+	for (const k of [...r.refused, ...pending])
+		failSay(
+			"ARCHIVE-MOVE-FAILED",
+			`#${k.number} could not be moved into #${r.containerNumber}: GitHub refused even a new container at the 100-sub-issue cap`,
+			{ child: k.number, container: r.containerNumber },
+		);
+}
+
+/**
+ * @param {number} map
+ * @param {SubIssue[]} kids
+ * @param {number[]} standing
+ * @param {string} containerLikeNote
+ */
+function noteNothingToArchive(map, kids, standing, containerLikeNote) {
+	if (kids.length === 0 && standing.length === 0)
+		return `#${map} has no sub-issues at all — nothing to archive.`;
+	const stands =
+		standing.length > 0
+			? ` (container ${standing.map((n) => `#${n}`).join(", ")} already stands.)`
+			: "";
+	return `#${map} has no closed direct children — nothing to archive.${stands}${containerLikeNote}`;
+}
+
 /** @param {import("./lib/check").Ctx} ctx */
 function runBody(ctx) {
 	const map = readMapArg(ctx);
 	const dryRun = ctx.has("--dry-run");
 
 	const kids = readSubIssues(map, "No child was archived.");
-
-	const title = buildArchiveContainerTitle(map);
-	const { container, alreadyLinked, orphan } = locateContainer(kids, title);
-
-	if (kids.length === 0 && !container)
-		return archiveResult(
-			`#${map} has no sub-issues at all — nothing to archive.`,
-			{
-				map,
-				moved: [],
-				skipped7Layers: [],
-				container: null,
-			},
-		);
-
-	const { containerLike, closedDirect } = sortClosedChildren(kids, container);
+	const { containerLike, closedDirect } = sortClosedChildren(kids, map);
 	const containerLikeNote = noteContainerLike(containerLike);
 
-	const containerNeedsRepair =
-		!!container && (orphan || !isClosed(container.state));
+	/** @param {string} tag @param {string} message @param {object} data */
+	const failSay = (tag, message, data) => {
+		ctx.fail(tag, message, data);
+		ctx.say(`  ${tag}  ${message}`);
+	};
 
-	if (closedDirect.length === 0 && !containerNeedsRepair)
+	const { standing, planned, filled } = walkSlots({
+		ctx,
+		map,
+		kids,
+		closedDirect,
+		dryRun,
+		failSay,
+	});
+
+	if (planned.length === 0 && filled.length === 0)
 		return archiveResult(
-			`#${map} has no closed direct children — nothing to archive.` +
-				(container ? ` (container #${container.number} already stands.)` : "") +
-				containerLikeNote,
+			noteNothingToArchive(map, kids, standing, containerLikeNote),
 			{
 				map,
 				moved: [],
 				skipped7Layers: [],
-				container: container?.number ?? null,
+				container: standing.at(-1) ?? null,
 			},
 		);
 
-	if (dryRun)
-		return dryRunResult({
-			ctx,
-			map,
-			container,
-			closedDirect,
-			containerLikeNote,
-		});
+	if (dryRun) return dryRunResult({ ctx, map, planned, containerLikeNote });
 
+	const moved = filled.flatMap((f) => f.moved);
+	const skipped7Layers = filled.flatMap((f) => f.skipped7Layers);
+	const into = [...new Set(filled.map((f) => `#${f.containerNumber}`))];
+	const after = readSubIssues(
+		map,
+		`${moved.length} issue(s) moved into ${into.join(", ")}; the map's post-archive state could not be re-read.`,
+	);
+	verifyArchived({
+		map,
+		after,
+		skipped7Layers,
+		containerLike,
+		filled,
+		failSay,
+	});
+
+	return archiveResult(
+		`moved ${moved.length} closed child(ren) of #${map} into ${into.join(", ")}` +
+			(skipped7Layers.length > 0
+				? `; left ${skipped7Layers.length} at 7 layers deep as direct children`
+				: "") +
+			containerLikeNote +
+			".",
+		{
+			map,
+			container: filled.at(-1)?.containerNumber ?? null,
+			containers: filled.map((f) => f.containerNumber),
+			moved,
+			skipped7Layers,
+			created: filled.some((f) => f.created),
+		},
+	);
+}
+
+/**
+ * @typedef {{containerNumber: number, created: boolean, moved: number[],
+ *   skipped7Layers: number[], refused: SubIssue[], expectLinked: boolean,
+ *   closeFailed: boolean}} FilledSlot
+ */
+
+/**
+ * @param {{ctx: import("./lib/check").Ctx, map: number, slot: Slot,
+ *   batch: SubIssue[], failSay: FailSay}} a
+ * @returns {FilledSlot}
+ */
+function fillSlot({ ctx, map, slot, batch, failSay }) {
+	const { container, alreadyLinked, orphan, title } = slot;
 	const { containerNumber, created } = ensureContainer({
 		ctx,
 		map,
@@ -190,16 +304,13 @@ function runBody(ctx) {
 		orphan,
 	});
 
-	/** @param {string} tag @param {string} message @param {object} data */
-	const failSay = (tag, message, data) => {
-		ctx.fail(tag, message, data);
-		ctx.say(`  ${tag}  ${message}`);
-	};
-
 	/** @type {ArchiveStep} */
 	const archive = { ctx, map, containerNumber, failSay };
 
-	const { moved, skipped7Layers } = moveChildren({ ...archive, closedDirect });
+	const { moved, skipped7Layers, refused } = moveChildren({
+		...archive,
+		closedDirect: batch,
+	});
 
 	const needsLink = created || orphan;
 	const needsClose = created || !isClosed(container?.state);
@@ -211,29 +322,15 @@ function runBody(ctx) {
 	});
 
 	const closeFailed = closeContainer({ ...archive, linked, needsClose });
-
-	const after = readSubIssues(
-		map,
-		`${moved.length} issue(s) moved into #${containerNumber}; the map's post-archive state could not be re-read.`,
-	);
-	verifyArchived({
-		...archive,
-		after,
+	return {
+		containerNumber,
+		created,
+		moved,
 		skipped7Layers,
-		containerLike,
+		refused,
 		expectLinked: linked && !linkFailed,
 		closeFailed,
-	});
-
-	return archiveResult(
-		`moved ${moved.length} closed child(ren) of #${map} into #${containerNumber}` +
-			(skipped7Layers.length > 0
-				? `; left ${skipped7Layers.length} at 7 layers deep as direct children`
-				: "") +
-			containerLikeNote +
-			".",
-		{ map, container: containerNumber, moved, skipped7Layers, created },
-	);
+	};
 }
 
 /**
@@ -273,29 +370,50 @@ function readSubIssues(map, conclusion) {
 
 /**
  * @param {SubIssue[]} kids
- * @param {string} title
- * @returns {{container: Container | null, alreadyLinked: boolean, orphan: boolean}}
+ * @param {number} map
+ * @param {number} index
+ * @returns {Slot}
  */
-function locateContainer(kids, title) {
-	/** @type {Container | null} */
-	let container = kids.find((k) => k.title === title) || null;
-	const alreadyLinked = !!container;
-	let orphan = false;
-	if (!container) {
-		container = findOrphanContainer(title);
-		orphan = !!container;
-	}
-	return { container, alreadyLinked, orphan };
+function locateSlot(kids, map, index) {
+	const title = buildArchiveContainerTitle(map, index);
+	const linked = kids.find((k) => k.title === title);
+	if (linked)
+		return {
+			index,
+			title,
+			container: linked,
+			alreadyLinked: true,
+			orphan: false,
+			room: SUB_ISSUE_CAP - subIssueTotal(linked),
+		};
+	const container = findOrphanContainer(title);
+	const held = container
+		? readSubIssues(
+				container.number,
+				`#${container.number} is the archival container but its sub-issues could not be read. No child was archived into it.`,
+			).length
+		: 0;
+	return {
+		index,
+		title,
+		container,
+		alreadyLinked: false,
+		orphan: !!container,
+		room: SUB_ISSUE_CAP - held,
+	};
 }
 
 /**
  * @param {SubIssue[]} kids
- * @param {Container | null} container
+ * @param {number} map
  * @returns {{containerLike: SubIssue[], closedDirect: SubIssue[]}}
  */
-function sortClosedChildren(kids, container) {
+function sortClosedChildren(kids, map) {
 	const closedDirectAll = kids.filter(
-		(k) => k.state === "closed" && !k.pull_request && k !== container,
+		(k) =>
+			k.state === "closed" &&
+			!k.pull_request &&
+			!isArchiveContainerTitle(k.title, map),
 	);
 	const containerLike = closedDirectAll.filter((k) => subIssueTotal(k) > 0);
 	const closedDirect = closedDirectAll.filter(
@@ -315,30 +433,31 @@ function noteContainerLike(containerLike) {
 }
 
 /**
- * @param {{ctx: import("./lib/check").Ctx, map: number, container: Container | null, closedDirect: SubIssue[], containerLikeNote: string}} a
+ * @param {{ctx: import("./lib/check").Ctx, map: number,
+ *   planned: {slot: Slot, batch: SubIssue[]}[], containerLikeNote: string}} a
  */
-function dryRunResult({
-	ctx,
-	map,
-	container,
-	closedDirect,
-	containerLikeNote,
-}) {
-	const into = container ? `#${container.number}` : "a new archival container";
-	ctx.say(
-		closedDirect.length > 0
-			? `would move ${closedDirect.length} closed child(ren) of #${map} into ${into}: ${closedDirect
-					.map((k) => `#${k.number}`)
-					.join(", ")}${containerLikeNote}`
-			: `would link and/or close ${into} — no new closed child(ren) to move${containerLikeNote}`,
-	);
+function dryRunResult({ ctx, map, planned, containerLikeNote }) {
+	for (const { slot, batch } of planned) {
+		const into = slot.container
+			? `#${slot.container.number}`
+			: `a new archival container "${slot.title}"`;
+		ctx.say(
+			batch.length > 0
+				? `would move ${batch.length} closed child(ren) of #${map} into ${into}: ${batch
+						.map((k) => `#${k.number}`)
+						.join(", ")}`
+				: `would link and/or close ${into} — no new closed child(ren) to move`,
+		);
+	}
+	if (containerLikeNote) ctx.say(containerLikeNote.trim());
+	const count = planned.reduce((n, p) => n + p.batch.length, 0);
 	return archiveResult(
-		`${closedDirect.length} issue(s) named above; --dry-run wrote nothing.`,
+		`${count} issue(s) named above; --dry-run wrote nothing.`,
 		{
 			map,
 			moved: [],
 			skipped7Layers: [],
-			container: container?.number ?? null,
+			container: planned.at(-1)?.slot.container?.number ?? null,
 			dryRun: true,
 		},
 	);
@@ -346,25 +465,19 @@ function dryRunResult({
 
 /**
  * @param {{ctx: import("./lib/check").Ctx, map: number, title: string, container: Container | null, orphan: boolean}} a
- * @returns {{containerNumber: number | null, containerId: number | null, created: boolean}}
+ * @returns {{containerNumber: number, created: boolean}}
  */
 function ensureContainer({ ctx, map, title, container, orphan }) {
-	let containerNumber = container?.number ?? null;
-	let containerId = container ? container.id : null;
-	const created = !containerNumber;
-
-	if (created) {
-		({ number: containerNumber, id: containerId } = createContainer(
-			ctx,
-			map,
-			title,
-		));
-	} else if (orphan) {
+	if (!container)
+		return {
+			containerNumber: createContainer(ctx, map, title).number,
+			created: true,
+		};
+	if (orphan)
 		ctx.say(
-			`found #${containerNumber} ${title} unlinked from #${map} — reusing it`,
+			`found #${container.number} ${title} unlinked from #${map} — reusing it`,
 		);
-	}
-	return { containerNumber, containerId, created };
+	return { containerNumber: container.number, created: false };
 }
 
 /**
@@ -414,17 +527,17 @@ function createContainer(ctx, map, title) {
 
 /**
  * @typedef {{ctx: import("./lib/check").Ctx, map: number,
- *   containerNumber: number | null, failSay: FailSay}} ArchiveStep
+ *   containerNumber: number, failSay: FailSay}} ArchiveStep
  */
 
 /**
  * @param {ArchiveStep & {closedDirect: SubIssue[]}} a
- * @returns {{moved: number[], skipped7Layers: number[]}}
+ * @returns {{moved: number[], skipped7Layers: number[], refused: SubIssue[]}}
  */
 function moveChildren({ ctx, map, containerNumber, closedDirect, failSay }) {
 	const moved = [];
 	const skipped7Layers = [];
-	for (const child of closedDirect) {
+	for (const [i, child] of closedDirect.entries()) {
 		const r = runLinkSync(
 			"sub-issue",
 			[String(containerNumber), String(child.number), "--replace-parent"],
@@ -442,6 +555,12 @@ function moveChildren({ ctx, map, containerNumber, closedDirect, failSay }) {
 				);
 				continue;
 			}
+			if (r.reason === "cap") {
+				ctx.say(
+					`  #${containerNumber} is at GitHub's 100-sub-issue cap — rolling the rest into the next container`,
+				);
+				return { moved, skipped7Layers, refused: closedDirect.slice(i) };
+			}
 			failSay(
 				"ARCHIVE-MOVE-FAILED",
 				`#${child.number} could not be moved into #${containerNumber}: ${r.err}`,
@@ -449,7 +568,7 @@ function moveChildren({ ctx, map, containerNumber, closedDirect, failSay }) {
 			);
 		}
 	}
-	return { moved, skipped7Layers };
+	return { moved, skipped7Layers, refused: [] };
 }
 
 /**
@@ -524,22 +643,22 @@ function closeContainer({
 }
 
 /**
- * @param {ArchiveStep & {after: SubIssue[], skipped7Layers: number[],
- *   containerLike: SubIssue[], expectLinked: boolean, closeFailed: boolean}} a
+ * @param {{map: number, after: SubIssue[], skipped7Layers: number[],
+ *   containerLike: SubIssue[], filled: FilledSlot[], failSay: FailSay}} a
  */
 function verifyArchived({
-	after,
 	map,
-	containerNumber,
+	after,
 	skipped7Layers,
 	containerLike,
-	expectLinked,
-	closeFailed,
+	filled,
 	failSay,
 }) {
 	const stillDirectClosed = after.filter(
 		(k) =>
-			k.state === "closed" && !k.pull_request && k.number !== containerNumber,
+			k.state === "closed" &&
+			!k.pull_request &&
+			!isArchiveContainerTitle(k.title, map),
 	);
 	for (const k of stillDirectClosed) {
 		if (skipped7Layers.includes(k.number)) continue;
@@ -551,19 +670,21 @@ function verifyArchived({
 		);
 	}
 
-	if (!expectLinked) return;
-	const containerAfter = after.find((k) => k.number === containerNumber);
-	if (!containerAfter) {
-		failSay(
-			"ARCHIVE-VERIFY-FAILED",
-			`#${containerNumber} is not a direct child of #${map} after archiving`,
-			{ container: containerNumber, map },
-		);
-	} else if (containerAfter.state !== "closed" && !closeFailed) {
-		failSay(
-			"ARCHIVE-VERIFY-FAILED",
-			`#${containerNumber} is a direct child of #${map} but is not closed`,
-			{ container: containerNumber, map },
-		);
+	for (const { containerNumber, expectLinked, closeFailed } of filled) {
+		if (!expectLinked) continue;
+		const containerAfter = after.find((k) => k.number === containerNumber);
+		if (!containerAfter) {
+			failSay(
+				"ARCHIVE-VERIFY-FAILED",
+				`#${containerNumber} is not a direct child of #${map} after archiving`,
+				{ container: containerNumber, map },
+			);
+		} else if (containerAfter.state !== "closed" && !closeFailed) {
+			failSay(
+				"ARCHIVE-VERIFY-FAILED",
+				`#${containerNumber} is a direct child of #${map} but is not closed`,
+				{ container: containerNumber, map },
+			);
+		}
 	}
 }

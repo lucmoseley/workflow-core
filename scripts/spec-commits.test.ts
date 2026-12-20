@@ -655,6 +655,21 @@ describe("spec-commits CLI", () => {
 			expect(out.commits.at(-1).route).toEqual({ by: "named", ticket: 13 });
 		});
 
+		it("lists the tickets of every numbered container (#8327)", () => {
+			held[50] = [buildTicket(12)];
+			held[51] = [buildTicket(13)];
+			const r = run(
+				[
+					buildTicket(11),
+					buildContainer(),
+					{ ...buildTicket(51), title: "Archive 2: closed children of #10" },
+				],
+				["--json"],
+			);
+			expect(r.status).toBe(0);
+			expect(JSON.parse(r.stdout).tickets).toEqual([11, 12, 13]);
+		});
+
 		it("does not call an open container unfinished work", () => {
 			held[50] = [buildTicket(12)];
 			const r = run([buildTicket(11), buildContainer("open")], ["--json"]);
