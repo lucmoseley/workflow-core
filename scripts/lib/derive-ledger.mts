@@ -11,7 +11,7 @@ export interface Frame {
 	literals: Map<string, Literal>;
 	warnings: Set<string>;
 }
-export interface Literal {
+interface Literal {
 	module: string;
 	name: string;
 	value: string | null;
