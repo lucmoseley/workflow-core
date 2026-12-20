@@ -116,9 +116,11 @@ function fakeIo(
 	over: Partial<TickIo> = {},
 	{
 		frontier = [buildRow(WFC, 1)],
+		resumeOnly = [],
 		block = {},
 	}: {
 		frontier?: MergedRow[];
+		resumeOnly?: MergedRow[];
 		block?: Partial<BlockIo>;
 	} = {},
 ) {
@@ -211,6 +213,7 @@ function fakeIo(
 		readTickHolds: () => ({ holds: [] }),
 		readFrontier: recorded("readFrontier", async () => ({
 			frontier,
+			resumeOnly,
 			retroBundles: [],
 			failed: [],
 			bumpsUnread: [],
@@ -999,6 +1002,84 @@ describe("the room a stopping tick reads (#4071)", () => {
 	});
 });
 
+describe("a parked ticket its gate holds out of the shortlist (#8276)", () => {
+	const buildParkedRow = (number: number, parkedAt: string) => ({
+		...buildRow(WFC, number),
+		labels: ["takes:implement", "parked"],
+		parkedAt,
+	});
+	const marker = {
+		issues: [5],
+		sessionId: "s-job5",
+		writtenAt: 1,
+		job: { seat: SEAT, jobId: "job5", cwd: WFC },
+	};
+	const gated = buildParkedRow(5, "2026-10-17T09:00:00Z");
+	const decided = async (
+		lists: { frontier?: MergedRow[]; resumeOnly?: MergedRow[] },
+		{
+			c = buildControl(),
+			slots = 1,
+			markers = [marker],
+		}: { c?: Control; slots?: number; markers?: (typeof marker)[] } = {},
+	) => {
+		const { io } = fakeIo(
+			stateOf(),
+			{
+				readFreeSlots: () => ({ slots, admission: null }),
+				readSeats: () => ({ seats: [{ ...sized, fits: 4 }], probes: [] }),
+				capSizer: () => () => 4,
+				readParkMarkers: () => markers,
+			},
+			lists,
+		);
+		const { decision } = await tickOf(io, c);
+		return "launches" in decision ? decision.launches : [];
+	};
+
+	it("has its recorded session resumed ahead of new work in normal mode", async () => {
+		const launches = await decided({ resumeOnly: [gated] });
+		expect(launches).toEqual([
+			expect.objectContaining({
+				issues: [5],
+				parkedRoute: {
+					resume: expect.objectContaining({ sessionId: "s-job5" }),
+				},
+			}),
+		]);
+	});
+
+	it("takes its turn among ungated parks, oldest first", async () => {
+		const launches = await decided(
+			{
+				frontier: [
+					buildParkedRow(6, "2026-10-18T09:00:00Z"),
+					buildParkedRow(7, "2026-10-16T09:00:00Z"),
+				],
+				resumeOnly: [gated],
+			},
+			{ slots: 3 },
+		);
+		expect(launches.map((l) => l.issues)).toEqual([[7], [5], [6]]);
+	});
+
+	it("gets a fresh session where none is recorded", async () => {
+		const launches = await decided({ resumeOnly: [gated] }, { markers: [] });
+		expect(launches[0]).toMatchObject({
+			issues: [5],
+			parkedRoute: { afresh: "no session that parked it is recorded" },
+		});
+	});
+
+	it("is neither resumed nor launched in away mode", async () => {
+		const launches = await decided(
+			{ resumeOnly: [gated] },
+			{ c: awayControl(), slots: 2 },
+		);
+		expect(launches.flatMap((l) => l.issues)).toEqual([1]);
+	});
+});
+
 describe("the seats a tick sizes, in its first served checkout (#2937, #3669, #4147)", () => {
 	const Seat2 = "/home/u/.claude4";
 	const parkedRow = {
@@ -1718,6 +1799,7 @@ describe("the checkouts a live tick tends (#3284, #4247, #4248, #4318)", () => {
 				},
 				readFrontier: async () => ({
 					frontier: [buildRow(WFC, 514, takes)],
+					resumeOnly: [],
 					retroBundles: [],
 					failed: [],
 					bumpsUnread: [],

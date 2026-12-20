@@ -48,7 +48,7 @@ const SHORTLIST_TIMEOUT_MS = FALLBACK_MS;
 
 /**
  * @typedef {Omit<RepoFrontier, "root" | "lastLaunchAt"> &
- *   {pulledIn: PulledRow[], pulledInUnread: UnreadPull[], ownRepo: string|null,
+ *   {resumeOnly: RepoFrontier["rows"], pulledIn: PulledRow[], pulledInUnread: UnreadPull[], ownRepo: string|null,
  *    goalSet: import("./refill-goal.js").ShortlistGoal|null, running: number[]}} Shortlist
  */
 
@@ -176,7 +176,9 @@ const heldPull = (p, why) => ({
  */
 function unreturnedOf(served, wantedByRoot) {
 	return served.flatMap(({ root, result }) => {
-		const returned = new Set(result.rows.map((r) => r.number));
+		const returned = new Set(
+			[...result.rows, ...result.resumeOnly].map((r) => r.number),
+		);
 		return [...(wantedByRoot.get(root) ?? [])]
 			.filter(([n]) => !returned.has(n))
 			.map(([, h]) => h);
@@ -287,30 +289,36 @@ async function refillFrontier(
 	const foreign = [...wanted.keys()].filter((r) => !roots.includes(r));
 	for (const { root, result } of await read(foreign, () => null))
 		if ("error" in result) failed.push({ root, error: result.error });
-		else
+		else {
+			/** @param {RepoFrontier["rows"]} rows */
+			const wantedRows = (rows) =>
+				rows
+					.filter((r) => wanted.get(root)?.has(r.number))
+					.map((r) => ({ ...r, reach: 0, depth: 0, closes: 0 }));
 			served.push({
 				root,
 				result: {
 					...result,
-					rows: result.rows
-						.filter((r) => wanted.get(root)?.has(r.number))
-						.map((r) => ({ ...r, reach: 0, depth: 0, closes: 0 })),
+					rows: wantedRows(result.rows),
+					resumeOnly: wantedRows(result.resumeOnly),
 					retroBundles: [],
 				},
 			});
+		}
 	held.push(...unreturnedOf(served, wanted));
 
-	/** @type {RepoFrontier[]} */
-	const merged = served.map(({ root, result }) => ({
-		root,
-		lastLaunchAt: readLastLaunchAt(root),
-		rows: result.rows.map((r) => {
-			const p = pulledByRoot.get(root)?.get(r.number);
-			return p ? withPulled(r, p) : r;
-		}),
-		retroBundles: result.retroBundles,
-	}));
-	const order = mergeFrontiers(merged);
+	/** @param {"rows"|"resumeOnly"} list @returns {RepoFrontier[]} */
+	const repoFrontiers = (list) =>
+		served.map(({ root, result }) => ({
+			root,
+			lastLaunchAt: readLastLaunchAt(root),
+			rows: result[list].map((r) => {
+				const p = pulledByRoot.get(root)?.get(r.number);
+				return p ? withPulled(r, p) : r;
+			}),
+			retroBundles: result.retroBundles,
+		}));
+	const order = mergeFrontiers(repoFrontiers("rows"));
 	return {
 		failed,
 		bumpsUnread: bumps.unread,
@@ -326,6 +334,7 @@ async function refillFrontier(
 			{ failed: failed.length, frontier: order.frontier },
 		),
 		...order,
+		resumeOnly: mergeFrontiers(repoFrontiers("resumeOnly")).frontier,
 	};
 }
 
