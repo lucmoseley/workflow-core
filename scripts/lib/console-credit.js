@@ -86,6 +86,12 @@ function parseConsoleRead(stdout, account) {
 	};
 }
 
+/** @param {string} stdout */
+function readChildWords(stdout) {
+	const said = parseObject(stdout)?.result;
+	return typeof said === "string" ? said : "";
+}
+
 /**
  * @param {string} text
  * @returns {Record<string, unknown>|null}
@@ -166,5 +172,6 @@ module.exports = {
 	isConsoleReadDue,
 	NOT_CONNECTED,
 	parseConsoleRead,
+	readChildWords,
 	readConsoleLog,
 };

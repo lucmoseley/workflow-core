@@ -111,7 +111,7 @@ describe("chrome", () => {
 		expect(readRecords()).toEqual([]);
 	});
 
-	it("closes the blank window the child left in its seat's profile of a running Chrome", () => {
+	it("closes the blank window the child left in its seat's profile of a running Chrome (#8302)", () => {
 		writeTurns([[OPEN_8, CLOSED_ROW, buildResultRow()]]);
 		fs.writeFileSync(
 			path.join(seat, ".claude.json"),

@@ -9,7 +9,7 @@ import { markersDir } from "./marker-root.js";
 import { sleepSync } from "./sleep-sync.mts";
 import { powershellBin, toWin } from "./windows-host.js";
 
-// guess: the relay's measured 5.3 s on a paging machine, near fourfold; a hook's own budget cuts it shorter, #8302
+// guess: the relay's measured 5.3 s on a paging machine, near fourfold, #8302
 const READ_TIMEOUT_MS = 20_000;
 // measured: 13 processes gone 2 s after each window's WM_CLOSE, #8188
 const QUIT_WAIT_MS = 10_000;
@@ -159,13 +159,14 @@ function windowsSince(before: ChromeState, after: ChromeState): ChromeWindow[] {
 	return after.windows.filter((w) => !had.has(w.hwnd));
 }
 
-// measured on Chrome 158: Default's windows read "Chrome", Profile 1's "Chrome.UserData.Profile1", #8302
 const profileApp = (profile: string) =>
 	profile === "Default"
 		? "Chrome"
 		: `Chrome.UserData.${profile.replaceAll(" ", "")}`;
 
-const isBlank = (w: ChromeWindow) => /^New tab\b/i.test(w.title);
+// measured: an emptied window in this machine's English Chrome 158 reads "New tab - Google Chrome", #8302
+const BLANK_TITLE = /^New tab( - |$)/i;
+const isBlank = (w: ChromeWindow) => BLANK_TITLE.test(w.title);
 
 export function childWindowsSince(
 	before: ChromeState,
@@ -173,10 +174,8 @@ export function childWindowsSince(
 	profile: string | null,
 ): ChromeWindow[] {
 	const opened = windowsSince(before, after);
-	if (before.processes === 0) return opened;
-	return profile === null
-		? []
-		: opened.filter((w) => w.app === profileApp(profile));
+	if (profile === null) return before.processes === 0 ? opened : [];
+	return opened.filter((w) => w.app === profileApp(profile));
 }
 
 const unread = ({ why }: Why): Closed => ({
@@ -184,7 +183,7 @@ const unread = ({ why }: Why): Closed => ({
 	notes: [`${why}, so no window was closed.`],
 });
 
-export function closeChildWindows(
+export function closeChildLeftovers(
 	before: ChromeState | Why,
 	profile: string | null,
 	deps: Deps = {},
@@ -206,10 +205,11 @@ function closeChildOwned(
 	now: ChromeState,
 	deps: Deps,
 ): Closed {
-	// #8302: in a Chrome that already ran, a page open in the window may be someone's
-	const mine = startedChrome ? windows : windows.filter(isBlank);
+	const surelyNotSomeonesPage = startedChrome
+		? windows
+		: windows.filter(isBlank);
 	return closeOwned(
-		mine.map((w) => w.hwnd),
+		surelyNotSomeonesPage.map((w) => w.hwnd),
 		startedChrome,
 		now,
 		deps,

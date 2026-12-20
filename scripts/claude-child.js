@@ -46,7 +46,7 @@ const {
 } = require("./lib/chrome-close.js");
 const {
 	childWindowsSince,
-	closeChildWindows,
+	closeChildLeftovers,
 	closeOpenedSince,
 	readChromeState,
 } = require("./lib/chrome-windows.mts");
@@ -444,9 +444,12 @@ function chromeChild({
 	};
 
 	const keepWindows = () => {
-		if ("why" in chromeBefore) return;
-		const after = readChromeState();
-		if ("why" in after) return;
+		const after = "why" in chromeBefore ? chromeBefore : readChromeState();
+		if ("why" in chromeBefore || "why" in after) {
+			if ("why" in after)
+				said.push(`${after.why}, so no window is kept for closing.`);
+			return;
+		}
 		const windows = childWindowsSince(chromeBefore, after, profile).map(
 			(w) => w.hwnd,
 		);
@@ -497,7 +500,7 @@ function chromeChild({
 					ending.left.length === 0 &&
 					ending.held.length === 0);
 			if (tabsGone)
-				said.push(...closeChildWindows(chromeBefore, profile).notes);
+				said.push(...closeChildLeftovers(chromeBefore, profile).notes);
 			else keepWindows();
 			const { left, held } =
 				ending.kind === "ended"

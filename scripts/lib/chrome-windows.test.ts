@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	childWindowsSince,
-	closeChildWindows,
+	closeChildLeftovers,
 	closeKept,
 	closeOpenedSince,
 	closeSessionWindows,
@@ -335,7 +335,7 @@ describe("#8188: a launcher closes the windows it saw itself open", () => {
 	it("says so when Chrome it started outlives its windows", () => {
 		const { host, deps } = fakeHost({ processes: 0, windows: [] });
 		host.processes = 5;
-		const end = closeChildWindows({ processes: 0, windows: [] }, null, deps);
+		const end = closeChildLeftovers({ processes: 0, windows: [] }, null, deps);
 		expect(end.notes).toEqual([
 			"Chrome, which this run started, still runs 5 process(es) with no window.",
 		]);
@@ -354,7 +354,7 @@ describe("#8302: a child launched into a running Chrome closes the blank window 
 		const { host, deps } = fakeHost({ processes: 2, windows: [] });
 		const founder = { hwnd: 5, title: "Inbox", app: "Chrome" };
 		host.windows = [blank, founder];
-		expect(closeChildWindows(before, "Profile 1", deps)).toEqual({
+		expect(closeChildLeftovers(before, "Profile 1", deps)).toEqual({
 			closed: [4],
 			notes: [],
 		});
@@ -364,18 +364,32 @@ describe("#8302: a child launched into a running Chrome closes the blank window 
 	it.each<[string, Win & { app?: string }, string | null]>([
 		["in another profile", { ...blank, app: "Chrome" }, "Profile 1"],
 		["showing a page", { ...blank, title: "Inbox" }, "Profile 1"],
+		["titled like a blank", { ...blank, title: "New tab ideas" }, "Profile 1"],
 		["of no readable profile", { hwnd: 4, title: "New tab" }, "Profile 1"],
 		["where the seat's profile is unknown", blank, null],
 	])("leaves a new window %s", (_, window, profile) => {
 		const { host, deps } = fakeHost({ processes: 2, windows: [] });
 		host.windows = [window];
-		expect(closeChildWindows(before, profile, deps).closed).toEqual([]);
+		expect(closeChildLeftovers(before, profile, deps).closed).toEqual([]);
 		expect(host.windows).toEqual([window]);
+	});
+
+	it("leaves another profile's window, and Chrome, up where the child's launch started Chrome", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		const founder = { hwnd: 5, title: "Inbox", app: "Chrome" };
+		host.processes = 12;
+		host.windows = [blank, founder];
+		const cold = { processes: 0, windows: [] };
+		expect(closeChildLeftovers(cold, "Profile 1", deps)).toEqual({
+			closed: [4],
+			notes: [expect.stringContaining("1 window(s) it did not open")],
+		});
+		expect(host.windows).toEqual([founder]);
 	});
 
 	it("says so where the windows before the child could not be read", () => {
 		const { deps } = fakeHost({ processes: 2, windows: [blank] });
-		expect(closeChildWindows({ why: "boom" }, "Profile 1", deps)).toEqual({
+		expect(closeChildLeftovers({ why: "boom" }, "Profile 1", deps)).toEqual({
 			closed: [],
 			notes: ["boom, so no window was closed."],
 		});
@@ -384,7 +398,7 @@ describe("#8302: a child launched into a running Chrome closes the blank window 
 	it("leaves a blank window that was open before the child", () => {
 		const { deps } = fakeHost({ processes: 2, windows: [blank] });
 		const was = { processes: 2, windows: [blank] };
-		expect(closeChildWindows(was, "Profile 1", deps).closed).toEqual([]);
+		expect(closeChildLeftovers(was, "Profile 1", deps).closed).toEqual([]);
 	});
 
 	it("matches the Default profile's windows", () => {

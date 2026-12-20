@@ -286,7 +286,7 @@ describe("read-console-credit.js", () => {
 			"did not connect",
 		],
 	])(
-		"reads once more, after a wait, where the extension had not connected, and logs %s",
+		"reads once more, after a wait, where the extension had not connected, and logs %s (#8302)",
 		(_, second, code, says) => {
 			const steps: string[] = [];
 			const pages = [{ ...PAGE, page: "no-browser" }, second];
@@ -405,6 +405,20 @@ describe("read-console-credit.js", () => {
 		expect(readConsoleLog(buildSeat()).failure).toContain(
 			"§Claude login for the founder.",
 		);
+	});
+
+	it("logs a spent plan's own words where the child failed with nothing on stderr (#8302)", () => {
+		main(["WFC_TEST_KEY"], {
+			runChild: () => ({
+				status: 1,
+				stdout: JSON.stringify({
+					subtype: "success",
+					result: "You've hit your weekly limit · resets 12pm",
+				}),
+				stderr: "",
+			}),
+		});
+		expect(readConsoleLog(buildSeat()).failure).toContain("weekly limit");
 	});
 
 	it("logs the real child's failure as a failed read", () => {

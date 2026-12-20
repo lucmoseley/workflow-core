@@ -57,8 +57,7 @@ public static class ChromeWindows {
 	[DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant value);
 	const ushort VT_LPWSTR = 31;
 
-	// System.AppUserModel.ID, which Chrome sets to the window's profile (#8302)
-	static string AppId(IntPtr h) {
+	static string AppUserModelId(IntPtr h) {
 		var iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
 		IPropertyStore store;
 		if (SHGetPropertyStoreForWindow(h, ref iid, out store) != 0) return "";
@@ -75,7 +74,7 @@ public static class ChromeWindows {
 	public static List<object> List() {
 		var list = new List<object>();
 		EnumWindows((h, l) => {
-			if (IsBrowserWindow(h)) list.Add(new Dictionary<string, object> { { "hwnd", (long)h }, { "title", Title(h) }, { "app", AppId(h) } });
+			if (IsBrowserWindow(h)) list.Add(new Dictionary<string, object> { { "hwnd", (long)h }, { "title", Title(h) }, { "app", AppUserModelId(h) } });
 			return true;
 		}, IntPtr.Zero);
 		return list;
@@ -98,19 +97,29 @@ $PollMs = 50
 # guess: twice the longest hook budget a relay gives up within (PreToolUse's 30 s), #8190
 $StaleMs = 60000
 $Prefix = 'wfc-chrome-windows-'
-# apart from $Prefix: Clear-Stale stops a task, which would kill the Chrome it started
 $WakePrefix = 'wfc-chrome-wake-'
-# SCHED_S_TASK_HAS_NOT_RUN and SCHED_S_TASK_RUNNING, learn.microsoft.com Task Scheduler constants
-$NotRun = 267011
-$Running = 267009
+$SchedTaskHasNotRun = 267011
+$SchedTaskRunning = 267009
+
+function New-TaskName($TaskPrefix) {
+	return $TaskPrefix + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + '-' + [guid]::NewGuid().ToString('N')
+}
+
+function Get-StaleTaskName($TaskPrefix) {
+	$cutoff = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $StaleMs
+	foreach ($task in @(Get-ScheduledTask -TaskName "$TaskPrefix*" -ErrorAction SilentlyContinue)) {
+		$born = 0
+		if ([long]::TryParse(($task.TaskName.Substring($TaskPrefix.Length) -split '-')[0], [ref]$born) -and $born -le $cutoff) { $task.TaskName }
+	}
+}
 
 function Clear-Stale {
-	$cutoff = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $StaleMs
-	foreach ($task in @(Get-ScheduledTask -TaskName "$Prefix*" -ErrorAction SilentlyContinue)) {
-		$born = 0
-		if (-not [long]::TryParse(($task.TaskName.Substring($Prefix.Length) -split '-')[0], [ref]$born) -or $born -gt $cutoff) { continue }
-		Stop-ScheduledTask -TaskName $task.TaskName -ErrorAction SilentlyContinue
-		Unregister-ScheduledTask -TaskName $task.TaskName -Confirm:$false -ErrorAction SilentlyContinue
+	foreach ($name in @(Get-StaleTaskName $Prefix)) {
+		Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
+		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+	}
+	foreach ($name in @(Get-StaleTaskName $WakePrefix)) {
+		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
 	}
 	Get-ChildItem -Path $env:TEMP -Filter "$Prefix*" -ErrorAction SilentlyContinue |
 		Where-Object { $_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddMilliseconds(-$StaleMs) } |
@@ -124,25 +133,26 @@ function Register-DesktopTask($Name, $Action, [TimeSpan]$Limit) {
 }
 
 function Start-ChromeProfile {
-	$name = $WakePrefix + [guid]::NewGuid().ToString('N')
+	if ($RelayMs -le 0) { throw "wake needs -RelayMs" }
+	$name = New-TaskName $WakePrefix
 	$action = New-ScheduledTaskAction -Execute $Exe -Argument "--profile-directory=`"$ProfileDirectory`" --no-startup-window"
 	Register-DesktopTask $name $action ([TimeSpan]::Zero)
 	try {
 		Start-ScheduledTask -TaskName $name
-		while (($result = (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult) -eq $NotRun) {
+		while (($result = (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult) -eq $SchedTaskHasNotRun) {
 			if ($Started.ElapsedMilliseconds -gt $RelayMs) { throw "the desktop's session did not start Chrome in $RelayMs ms" }
 			Start-Sleep -Milliseconds $PollMs
 		}
 	} finally {
 		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
 	}
-	if ($result -ne 0 -and $result -ne $Running) { throw "Chrome's launcher ended with $result" }
+	if ($result -ne 0 -and $result -ne $SchedTaskRunning) { throw "Chrome's launcher ended with $result" }
 }
 
 function Invoke-InDesktop {
 	if ($RelayMs -le 0) { throw "outside the desktop's session the relay needs -RelayMs" }
 	Clear-Stale
-	$name = $Prefix + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + '-' + [guid]::NewGuid().ToString('N')
+	$name = New-TaskName $Prefix
 	$file = Join-Path $env:TEMP "$name.json"
 	$argv = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", $Mode) + @($Hwnds | ForEach-Object { "$_" }) + @('-Out', "`"$file`"")
 	$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ("--headless powershell.exe " + ($argv -join ' '))

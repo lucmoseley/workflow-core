@@ -10,6 +10,7 @@ const {
 	appendConsoleRow,
 	NOT_CONNECTED,
 	parseConsoleRead,
+	readChildWords,
 } = require("./lib/console-credit.js");
 const { readSeatAccount } = require("./lib/seat-account.mts");
 const {
@@ -22,8 +23,8 @@ const { scriptPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
-// #4071 guess
-const CHILD_TIMEOUT_MS = CHROME_TIMEOUT_MS_A_PAGE + 30_000;
+// guess: room for the child's four window reads at their 20 s limit and its 5 s pairing wait, #8302
+const CHILD_TIMEOUT_MS = CHROME_TIMEOUT_MS_A_PAGE + 90_000;
 // measured: the extension connected 8 s after the child gave up on it, #8302; guess: over three times that
 const RECONNECT_WAIT_MS = 30_000;
 const PROMPT_FILE = path.join(__dirname, "lib", "console-credit-prompt.txt");
@@ -59,7 +60,8 @@ function runChromeChild(planDir) {
  */
 function parseChildRun(child, planDir) {
 	if (child.status !== 0) {
-		const firstLine = child.stderr.trim().replace(/\n[\s\S]*/, "");
+		const said = child.stderr.trim() || readChildWords(child.stdout).trim();
+		const firstLine = said.replace(/\n[\s\S]*/, "");
 		return {
 			why: `the Chrome child failed: ${clipToSentence(firstLine, FAILURE_CHARS) || `exit ${child.status}`}`,
 		};
