@@ -362,7 +362,7 @@ An issue with no parent sits outside every map, so the work it describes is neve
 <!-- rule:issue-created-assigned:end -->
 
 <!-- rule:issue-claim-scope:begin -->
-**Claim the issue you are working right now, and only that one, with `node scripts/claim-issue.js <n>`** as your first write on it (#530). Never unassign on close. A hand claim other than a literal `gh issue edit <n> --add-assignee @me` on the Bash tool, with no `--repo`, also owes `node scripts/session-arbiter.js claim-issue <n>`.
+**Claim the issue you are working right now, and only that one, with `node scripts/claim-issue.js <n>`** as your first write on it (#530). It prints the ticket's body, comments and parent, so run no `gh issue view` beside it. Never unassign on close. A hand claim other than a literal `gh issue edit <n> --add-assignee @me` on the Bash tool, with no `--repo`, also owes `node scripts/session-arbiter.js claim-issue <n>`.
 <!-- rule:issue-claim-scope:end -->
 
 **A create-time assignment goes through `file-issue.js --assign-self`**, which takes `claim-issue.js`'s path — `/to-spec`, on the spec it publishes. A `wayfinder:map` filed under a session id takes that path without the flag (#2314). A raw `gh issue create --assignee @me` is a seventh manual route, owing `node scripts/session-arbiter.js claim-issue <n>` by hand. The assignee is, after close, the only record of who did the work.
