@@ -87,8 +87,7 @@ function isStale(
 
 const GITDIR_LINE = /^gitdir:\s*(.+)$/m;
 
-/** A dm- folder no repo's admin entry still names: its `.git` file is gone, or names an entry that is. */
-function unregistered(/** @type {string} */ dir) {
+function noAdminEntryNames(/** @type {string} */ dir) {
 	const dotGit = path.join(dir, ".git");
 	if (!fs.existsSync(dotGit)) return true;
 	const m = GITDIR_LINE.exec(fs.readFileSync(dotGit, "utf8"));
@@ -104,7 +103,7 @@ function sweepFolders() {
 			const parsed = parseLeftover(base);
 			if (parsed === null) return;
 			if (!isStale(parsed, fs.statSync(dir).mtimeMs)) return;
-			if (parsed.kind === "dm" && !unregistered(dir)) return;
+			if (parsed.kind === "dm" && !noAdminEntryNames(dir)) return;
 			fs.rmSync(dir, { recursive: true, force: true });
 		});
 	}
