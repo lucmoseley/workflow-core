@@ -239,7 +239,6 @@ function settleExpired(root, { head, guards, changed }, expired, ceiling) {
 }
 
 /**
- * #8297
  * @param {string} root
  * @param {Map<string, ReachingCommit[]>} changed
  * @param {Map<string, MovedClass | "reworded" | null>} unanchored
@@ -247,28 +246,43 @@ function settleExpired(root, { head, guards, changed }, expired, ceiling) {
  * @returns {Set<string>}
  */
 function readRowsLeftOwed(root, changed, unanchored, ceiling) {
-	const left = new Set(
+	/** @param {MovedClass["why"]} why */
+	const movedBy = (why) =>
 		[...unanchored].flatMap(([rel, at]) =>
-			at !== null && at !== "reworded" ? [rel] : [],
+			at !== null && at !== "reworded" && at.why === why ? [rel] : [],
+		);
+	const { readMovedNone, readLeftOwed } = rowLib();
+	return new Set([
+		...keptByEveryMover(changed, movedBy("outcome-moved"), (commit, rows) =>
+			readMovedNone(root, commit, rows, { ceiling }),
 		),
-	);
-	const movers = new Set([...left].flatMap((rel) => changed.get(rel) ?? []));
+		...keptByEveryMover(changed, movedBy("own-moved"), (commit, rows) =>
+			readLeftOwed(root, commit, rows, ceiling),
+		),
+	]);
+}
+
+/**
+ * @param {Map<string, ReachingCommit[]>} changed
+ * @param {string[]} rels
+ * @param {(commit: ReachingCommit, rows: Record<string, AnchorRow>) => { rels: Set<string> }} keep
+ * @returns {Set<string>}
+ */
+function keptByEveryMover(changed, rels, keep) {
+	const left = new Set(rels);
+	const movers = new Set(rels.flatMap((rel) => changed.get(rel) ?? []));
 	for (const commit of movers) {
 		const moved = [...left].filter((rel) => changed.get(rel)?.includes(commit));
 		if (moved.length === 0) continue;
 		const was = readAnchorRowsAt(commit.before) ?? {};
-		const { rels } = rowLib().readLeftOwed(
-			root,
-			commit,
-			Object.fromEntries(
-				moved.flatMap((rel) => {
-					const row = was[rel];
-					return row ? [[rel, row]] : [];
-				}),
-			),
-			ceiling,
+		const rows = Object.fromEntries(
+			moved.flatMap((rel) => {
+				const row = was[rel];
+				return row ? [[rel, row]] : [];
+			}),
 		);
-		for (const rel of moved) if (!rels.has(rel)) left.delete(rel);
+		const kept = keep(commit, rows).rels;
+		for (const rel of moved) if (!kept.has(rel)) left.delete(rel);
 	}
 	return left;
 }

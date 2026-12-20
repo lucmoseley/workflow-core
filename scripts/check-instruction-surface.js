@@ -1604,7 +1604,6 @@ function replayRows(root, rev, { rows, sides, passed }, ceiling) {
 }
 
 /**
- * #8297
  * @param {string} root
  * @param {ReturnType<typeof rowsTouched>} touched
  * @param {import("./lib/census-row.mts").SettledVerdicts} settled
