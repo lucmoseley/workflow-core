@@ -10,6 +10,7 @@ wait until it reports:
   --log <output_file>` until `DONE` (`--no-artefact` with none), one per agent.
 - a long Bash job: `scripts/bg-run.sh run <name> <command>` with
   `run_in_background`, then `scripts/bg-run.sh wait <name> 540`.
-- a moved test run: `node scripts/in-flight-runs.js wait`.
+- a moved test run: `node scripts/in-flight-runs.js wait`; any other backgrounded
+  task, the same with its output file as the argument, never a sleep on that file.
 - queued commits: no wait; end on `result:`, naming them queued for the
   lander, not on `main` (#5501).

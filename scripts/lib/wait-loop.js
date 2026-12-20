@@ -1,4 +1,9 @@
 const { ruleOrFallback } = require("./guard-verdict.js");
+const {
+	hasIdleSubject,
+	idleDenial,
+	unquoteOperands,
+} = require("./idle-wait.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { endRun } = require("./trim-run.mts");
 
@@ -602,8 +607,24 @@ function loadDenial(written, ctx) {
 }
 
 /**
+ * @param {string} written
+ * @param {WaitContext} ctx
+ */
+function idleWait(written, ctx) {
+	if (!hasIdleSubject(written)) return null;
+	const bare = unquoteOperands(written);
+	const text = mask(bare, { script: SHELL_C_RE, subs: true });
+	return idleDenial({ written, text, loops: [...loops(text)] }, ctx);
+}
+
+/**
+ * @typedef {import("./core-contract.js").CoreContext &
+ *   import("./idle-wait.mts").IdleWaitPorts} WaitContext
+ */
+
+/**
  * @param {string} command
- * @param {import("./core-contract.js").CoreContext} ctx
+ * @param {WaitContext} ctx
  * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(command, ctx) {
@@ -613,6 +634,8 @@ function decide(command, ctx) {
 	const waits = mask(written);
 	const deny = denial(waits, ctx);
 	if (deny) return deny;
+	const idle = idleWait(written, ctx);
+	if (idle) return idle;
 	const warn = warning(waits);
 	return warn === null ? null : { context: ctx.corePaths(warn) };
 }
