@@ -357,6 +357,12 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			);
 		const wordsGuard =
 			'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n';
+		const core = "scripts/lib/says.js";
+		const say = "scripts/lib/say.js";
+		const saying = (expr: string) =>
+			`const { word } = require("./words.json");\nmodule.exports = { say: () => ${expr} };\n`;
+		const printing = (expr: string) =>
+			`const { say } = require("./say.js");\nprocess.stdout.write(${expr});\n`;
 		const printer = "scripts/print-word.js";
 		const dying = "scripts/die.js";
 		const steady = "scripts/guard-steady.js";
@@ -398,6 +404,30 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 								payloads: [
 									{ name: "word", argv: ["node", jsGuard], stdin: "" },
 								],
+							},
+						},
+					}),
+					repo,
+				);
+				commitAll({ repo }, "anchor");
+			},
+			saidThroughLib: (repo) => {
+				seeded(repo, {
+					[core]: printing("say()"),
+					[say]: saying("word"),
+					[words]: '{ "word": "one" }\n',
+				});
+				const snap = readSnapshot(repo, "HEAD");
+				write(
+					anchorsRel,
+					JSON.stringify({
+						guards: {
+							[core]: {
+								digest: digestAt(snap, core),
+								ownDigest: ownDigestAt(snap, core),
+								verdict: "prints one",
+								anchoredAt: snap.commit,
+								payloads: [{ name: "word", argv: ["node", core], stdin: "" }],
 							},
 						},
 					}),
@@ -570,6 +600,70 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.stderr).toContain("own-moved: word still exit 0, stdout");
 			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
 			untouched();
+		});
+
+		describe("a row another ticket left owed (#8297)", () => {
+			const closeAfter = (
+				commits: { rel?: string; body: string; message: string }[],
+			) => {
+				setUp({ parentLabels: null });
+				repos.instantiate(sb.repo, "saidThroughLib");
+				for (const { rel = say, body, message } of commits) {
+					write(rel, body);
+					commitAll(sb, message);
+				}
+				return run([]);
+			};
+			const silenced = { body: saying('""'), message: "Silence it (#77)" };
+			const tidied = {
+				body: saying('"".trim()'),
+				message: "Tidy the library (#534)",
+			};
+
+			it("passes a close whose commit moved it no further", () => {
+				const r = closeAfter([silenced, tidied]);
+				expect(r.status, r.stderr).toBe(0);
+			});
+
+			it("refuses one whose commit moved it to a further outcome (pair: passes a close whose commit moved it no further)", () => {
+				const r = closeAfter([
+					silenced,
+					{ body: saying("process.exit(3)"), message: "Break it (#534)" },
+				]);
+				expect(r.status).toBe(2);
+				expect(r.stderr).toContain(`--rebaseline --only ${core}`);
+			});
+
+			it("refuses one whose own reword came before its own outcome move (pair: passes a close whose commit moved it no further)", () => {
+				const r = closeAfter([
+					{ body: saying('word + "!"'), message: "Reword it (#534)" },
+					{ body: saying('""'), message: "Silence it (#534)" },
+				]);
+				expect(r.status).toBe(2);
+				expect(r.stderr).toContain(`--rebaseline --only ${core}`);
+			});
+
+			it("refuses one that tidied the library after its own outcome move (pair: passes a close whose commit moved it no further)", () => {
+				const r = closeAfter([
+					{ ...silenced, message: "Silence it (#534)" },
+					tidied,
+				]);
+				expect(r.status).toBe(2);
+			});
+
+			it("refuses one that then moved the outcome through a file the digest leaves out (pair: passes a close whose commit moved it no further)", () => {
+				const r = closeAfter([
+					{
+						rel: core,
+						body: printing("say() + say()"),
+						message: "Say it twice (#77)",
+					},
+					{ body: saying("word.trim()"), message: "Tidy it (#534)" },
+					{ rel: words, body: '{ "word": "" }\n', message: "Empty it (#534)" },
+				]);
+				expect(r.status).toBe(2);
+				expect(r.stderr).toContain("outcome-moved");
+			});
 		});
 
 		it("writes no shadow row where a later check refuses the close (#8253) (pair: passes a close whose commit only reworded a payload's output)", () => {

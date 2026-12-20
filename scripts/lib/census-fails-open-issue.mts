@@ -22,34 +22,62 @@ export function parseFailsOpen(lines: string[]): FailsOpen[] {
 const titleOf = (rel: string) =>
 	`\`${rel}\` fails open: a census payload it refused at its anchor now passes`;
 
-const buildBody = (
-	{ rel, said }: FailsOpen,
-	members: string[],
-) => `## What to build
+const FAILS_OPEN_LEAD = "**Fails open:** ";
 
-The queue lander's census replay (#8179) found a payload \`${rel}\` refused at its census anchor now passing at the batch tip. The lander left its row in \`${SURFACE_ANCHORS}\` expired.
+const buildRecord = ({ rel, said }: FailsOpen, members: string[]) =>
+	`${FAILS_OPEN_LEAD}\`${rel}\`: ${said}
 
-**Fails open:** \`${rel}\`: ${said}
+Batch members: ${members.map((m) => `\`${m}\``).join(", ") || "none named"}.`;
 
-Batch members: ${members.map((m) => `\`${m}\``).join(", ") || "none named"}.
+const buildBody = (row: FailsOpen, members: string[]) => `## What to build
+
+The queue lander's census replay (#8179) found a payload \`${row.rel}\` refused at its census anchor now passing at the batch tip. The lander left its row in \`${SURFACE_ANCHORS}\` expired.
+
+${buildRecord(row, members)}
 
 ## Acceptance criteria
 
-- [ ] \`${rel}\` refuses each payload the **Fails open:** line names again, or its row is re-measured with a ruling that the guard is meant to pass it.
+- [ ] \`${row.rel}\` refuses each payload a **Fails open:** line here or in a comment names again, or its row is re-measured with a ruling that the guard is meant to pass it.
 `;
 
+// each batch has its own tip, so one fault's line differs by it alone
+const withoutTip = (line: string) =>
+	line.replace(/ now pass at [0-9a-f]+:/, " now pass:");
+
+const failsOpenLinesOf = (text: string) =>
+	text
+		.split("\n")
+		.filter((line) => line.startsWith(FAILS_OPEN_LEAD))
+		.map((line) => withoutTip(line.trimEnd()));
+
+export interface FailsOpenDeps extends QueueIssueDeps {
+	textsOf: (n: number) => string[];
+	comment: (n: number, text: string) => void;
+}
+
+// #8297
+function recordOnOpen(
+	{ textsOf, comment }: FailsOpenDeps,
+	n: number,
+	record: string,
+): string {
+	const had = new Set(textsOf(n).flatMap(failsOpenLinesOf));
+	if (failsOpenLinesOf(record).every((line) => had.has(line)))
+		return `#${n} is open and already names this.`;
+	comment(n, record);
+	return `#${n} is open, and this batch's payloads are commented on it.`;
+}
+
 export function censusFailsOpenFiler(
-	deps: QueueIssueDeps,
+	deps: FailsOpenDeps,
 ): (found: FailsOpen[], members: string[]) => string[] {
-	const file = queueIssueFiler({
-		...deps,
-		refresh: (n) =>
-			`#${n} is open, its body naming the batch that first failed open.`,
-	});
 	return (found, members) =>
 		found.map(
 			(row) =>
-				file(
+				queueIssueFiler({
+					...deps,
+					refresh: (n) => recordOnOpen(deps, n, buildRecord(row, members)),
+				})(
 					{
 						title: titleOf(row.rel),
 						standalone:

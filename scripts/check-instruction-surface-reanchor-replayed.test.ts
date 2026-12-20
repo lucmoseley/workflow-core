@@ -48,6 +48,21 @@ describe("re-anchoring a row whose payloads replay unchanged since its anchor (#
 		expect(run().out).not.toMatch(/GUARD-CHANGED/);
 	});
 
+	it("re-anchors a row whose verdict is over the cap (#8297)", () => {
+		startFrom(libCoreRepo);
+		anchorPayloads(TRIED_PAYLOADS);
+		editAnchors((live) => {
+			live.guards[LIB_CORE] = {
+				...live.guards[LIB_CORE],
+				verdict: "x".repeat(8001),
+			};
+		});
+		labelTakes(SAME_TRIED_OUTPUT);
+		commit("restructure the lib, same output");
+		expect(run("--reanchor-replayed").status).toBe(0);
+		expect(readLibCoreRow().anchoredAt).toBe(headSha());
+	});
+
 	it("replaces a row's earlier replay mark, keeping the rest of its source", () => {
 		startFrom(libCoreRepo);
 		anchorPayloads(TRIED_PAYLOADS);
@@ -77,9 +92,7 @@ describe("re-anchoring a row whose payloads replay unchanged since its anchor (#
 		);
 		expect(fs.readFileSync(path.join(dir, BASELINE), "utf8")).toBe(before);
 		const touched = run("--touched-by", "HEAD");
-		expect(touched.out).toMatch(
-			/Its census payload tried prints differently at HEAD than at its anchor [0-9a-f]{9}, an outcome among them: tried from exit 0, stdout to exit 0, no stdout, so the lander will not re-anchor it\./,
-		);
+		expect(touched.out).toContain("already owed a re-measure before it");
 		expect(touched.out).not.toContain("No re-measure is owed");
 	});
 

@@ -19,40 +19,61 @@ const ENV = { ...process.env, GITHUB_ACTIONS: "" };
 
 const PAYLOAD_PROGRAM = "scripts/print-name.js";
 
-const buildAnchored = (payloads?: unknown[]) => (at: string) => {
-	writeIn(at, "CLAUDE.md", POOL_TEXT);
-	writeIn(at, ".claude/settings.json", "{}");
-	writeIn(at, GUARD, "#!/bin/sh\necho rule one\n");
-	writeIn(at, "package.json", '{ "name": "one" }\n');
-	writeIn(
-		at,
-		PAYLOAD_PROGRAM,
-		'const fs = require("node:fs");\nconst path = require("node:path");\nprocess.stdout.write(JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")).name);\n',
-	);
-	writeIn(
-		at,
-		"scripts/instruction-surface-anchors.json",
-		JSON.stringify({
-			poolFiles: { "CLAUDE.md": POOL_TEXT.length },
-			poolRules: { total: 1 },
-			hooks: { total: 0, byEvent: {} },
-			hookCommands: {},
-			skills: { distinct: 0, own: 0, vendored: 0, disabled: 0 },
-			guards: { [GUARD]: { digest: "", verdict: "at need", payloads } },
-		}),
-	);
-	identityRepoTemplate(at);
-	gitIn(at, "add", "-A");
-	gitIn(at, "commit", "-q", "-m", "fixture");
-	const r = runInProcess(SCRIPT, ["--root", at, "--rebaseline", "--no-claim"], {
-		env: ENV,
-	});
-	if (r.status !== 0)
-		throw new Error(`rebaseline failed:\n${r.stdout}${r.stderr}`);
-	gitIn(at, "commit", "-qam", "anchor");
-};
+const buildAnchored =
+	(payloads?: unknown[], guard = GUARD) =>
+	(at: string) => {
+		writeIn(at, "CLAUDE.md", POOL_TEXT);
+		writeIn(at, ".claude/settings.json", "{}");
+		writeIn(at, GUARD, "#!/bin/sh\necho rule one\n");
+		writeIn(at, "package.json", '{ "name": "one" }\n');
+		writeIn(
+			at,
+			PAYLOAD_PROGRAM,
+			'const fs = require("node:fs");\nconst path = require("node:path");\nprocess.stdout.write(JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8")).name);\n',
+		);
+		writeIn(
+			at,
+			"scripts/instruction-surface-anchors.json",
+			JSON.stringify({
+				poolFiles: { "CLAUDE.md": POOL_TEXT.length },
+				poolRules: { total: 1 },
+				hooks: { total: 0, byEvent: {} },
+				hookCommands: {},
+				skills: { distinct: 0, own: 0, vendored: 0, disabled: 0 },
+				guards: { [guard]: { digest: "", verdict: "at need", payloads } },
+			}),
+		);
+		identityRepoTemplate(at);
+		gitIn(at, "add", "-A");
+		gitIn(at, "commit", "-q", "-m", "fixture");
+		const r = runInProcess(
+			SCRIPT,
+			["--root", at, "--rebaseline", "--no-claim"],
+			{
+				env: ENV,
+			},
+		);
+		if (r.status !== 0)
+			throw new Error(`rebaseline failed:\n${r.stdout}${r.stderr}`);
+		gitIn(at, "commit", "-qam", "anchor");
+	};
+
+const CORE = "scripts/lib/says.js";
+const LIB = "scripts/lib/said.js";
 
 const anchored = defineTemplate({
+	printsItself: (at) => {
+		writeIn(at, LIB, 'module.exports = { said: "one" };\n');
+		writeIn(
+			at,
+			CORE,
+			'const { said } = require("./said.js");\nprocess.stdout.write(said);\n',
+		);
+		buildAnchored(
+			[{ name: "said", argv: ["node", CORE], stdin: "" }],
+			CORE,
+		)(at);
+	},
 	bare: buildAnchored(),
 	payloads: buildAnchored([
 		{ name: "named", argv: ["node", PAYLOAD_PROGRAM], stdin: "" },
@@ -125,6 +146,28 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"git -C",
 		]);
 	});
+
+	it("starts these children for a guard already owed before the commit, and fewer where it was fresh (#8297)", () => {
+		anchored.instantiate(dir, "printsItself");
+		const fresh = commitAndMeasure(LIB, 'module.exports = { said: "" };\n');
+		expect(fresh.stderr).toMatch(/GUARD-CHANGED\s+scripts\/lib\/says\.js/);
+		const replay = [
+			"node lib/spawn-all.js",
+			"git -C",
+			"git -C",
+			"node lib/spawn-all.js",
+		];
+		const once = [...new Array(14).fill("git -C"), ...replay];
+		expect(fresh.children).toEqual(once);
+		const stale = commitAndMeasure(
+			LIB,
+			'module.exports = { said: "".trim() };\n',
+		);
+		expect(stale.stderr).toMatch(/^OK: HEAD owes no census row a re-measure/m);
+		const another = [...new Array(4).fill("git -C"), ...replay];
+		expect(stale.children).toEqual([...once, ...another, ...another]);
+	});
+
 	it("starts one child for a commit to a top-level file no row reads, where a row carries payloads (#7624)", () => {
 		anchored.instantiate(dir, "payloads");
 		const r = commitAndMeasure("CLAUDE.md", "x".repeat(1200));

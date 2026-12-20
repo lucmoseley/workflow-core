@@ -888,7 +888,10 @@ function runRebaseline(ctx, tree, file, baseline) {
 	const rev = ctx.value("--at", "HEAD");
 	if (tree.isRepo() && readCommitOrBroken(rev, root) === null)
 		ctx.usageError(`--at ${rev} names no commit git can resolve.`);
-	if (only) refuseUnknownOnlyKeys(ctx, tree, baseline, { only, rev });
+	if (only) {
+		refuseUnknownOnlyKeys(ctx, tree, baseline, { only, rev });
+		refuseLongVerdicts(ctx, tree, baseline, { only, rev });
+	}
 	refuseUncommittedInputs(ctx, tree, baseline, { file, only });
 	refuseVaryingPayloads(ctx, tree, baseline, { only, rev, file });
 	const { next, anchored, goneNamed } = rebaseline(tree, file, baseline, {
@@ -1255,22 +1258,49 @@ function checkReachReads(raise, live, baseline, anchors) {
 	);
 }
 
+/** @param {Record<string, GuardAnchor>} guards */
+const findLongVerdicts = (guards) =>
+	Object.entries(guards).flatMap(([rel, anchor]) =>
+		/** @type {const} */ (["verdict", "selfSufficient"]).flatMap((half) => {
+			const size = (anchor[half] ?? "").length;
+			if (size <= VERDICT_CAP) return [];
+			const message = `${rel}'s ${half} is ${size} characters, over the ${VERDICT_CAP} cap. Rewrite it as the anchors file's $comment "7" says.`;
+			return [{ rel, half, size, message }];
+		}),
+	);
+
 /**
  * @param {Raise} raise
  * @param {Pick<Baseline, "guards">} baseline
  */
 function checkVerdictSizes(raise, baseline) {
-	for (const [rel, anchor] of Object.entries(baseline.guards))
-		for (const half of /** @type {const} */ (["verdict", "selfSufficient"])) {
-			const size = (anchor[half] ?? "").length;
-			if (size <= VERDICT_CAP) continue;
-			raise(
-				"VERDICT-LONG",
-				`${rel}'s ${half} is ${size} characters, over the ${VERDICT_CAP} cap. Rewrite it as the anchors file's $comment "7" says.`,
-				{ path: rel, half, size, cap: VERDICT_CAP },
-				`VERDICT-LONG\t${rel}\t${half}`,
-			);
-		}
+	for (const { rel, half, size, message } of findLongVerdicts(baseline.guards))
+		raise(
+			"VERDICT-LONG",
+			message,
+			{ path: rel, half, size, cap: VERDICT_CAP },
+			`VERDICT-LONG\t${rel}\t${half}`,
+		);
+}
+
+/**
+ * #8297
+ * @param {Ctx} ctx
+ * @param {Tree} tree
+ * @param {Baseline} baseline
+ * @param {{ only: Set<string>, rev: string }} scope
+ */
+function refuseLongVerdicts(ctx, tree, baseline, { only, rev }) {
+	const named = Object.fromEntries(
+		Object.entries(baseline.guards).filter(([rel]) => only.has(rel)),
+	);
+	const long = findLongVerdicts(named).filter(
+		({ rel }) => readAt(tree.readSnapAt(rev), rel) !== null,
+	);
+	if (long.length > 0)
+		ctx.usageError(
+			`${long.map(({ message }) => message).join(" ")} Then re-anchor.`,
+		);
 }
 
 /**
@@ -1340,6 +1370,15 @@ function warnMoved(ctx, rev, moved, { through, anchored }) {
 		);
 		return `  GUARD-OUTPUT-MOVED  ${message}`;
 	});
+}
+
+/**
+ * @param {Map<string, string[]>} through
+ * @param {string} rel
+ */
+function sayThrough(through, rel) {
+	const via = through.get(rel);
+	return via ? ` (through ${via.join(", ")})` : "";
 }
 
 /**
@@ -1492,8 +1531,8 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 	);
 	/** @type {ClassifiedRow[]} */
 	const rows = [];
-	/** @type {string | null} */
-	let sha = null;
+	/** @type {{ before: Snapshot, after: Snapshot, isMerge: boolean } | null} */
+	let sides = null;
 	/** @type {string[] | null} */
 	let readsNow = null;
 	/** @type {InstanceType<typeof CeilingPassed> | null} */
@@ -1507,7 +1546,7 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 			prefetchReach(
 				[at, parent, ...others].map((snap) => [snap, [...reached]]),
 			);
-			sha = at.commit;
+			sides = { before: parent, after: at, isMerge: others.length > 0 };
 			for (const [rel, anchor] of reachedRows)
 				rows.push(
 					classifyRow(
@@ -1533,7 +1572,7 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
 			.filter((rel) => !classified.has(rel)),
 		passed,
 		readsUnchecked: passed !== null && built(),
-		sha,
+		sides,
 		liveReads: readsNow,
 	};
 }
@@ -1545,7 +1584,8 @@ function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
  * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
  * @returns {import("./lib/census-row.mts").SettledVerdicts}
  */
-function replayRows(root, rev, { rows, sha, passed }, ceiling) {
+function replayRows(root, rev, { rows, sides, passed }, ceiling) {
+	const sha = sides?.after.commit ?? null;
 	const asked = rows.filter((r) =>
 		rowLib().isReplayAsked(r.move, r.now, r.anchor),
 	);
@@ -1564,10 +1604,34 @@ function replayRows(root, rev, { rows, sha, passed }, ceiling) {
 }
 
 /**
+ * #8297
+ * @param {string} root
  * @param {ReturnType<typeof rowsTouched>} touched
  * @param {import("./lib/census-row.mts").SettledVerdicts} settled
+ * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
+ * @returns {import("./lib/census-row.mts").SettledVerdicts & { leftOwed: Set<string> }}
  */
-function settleTouched({ rows }, { verdicts, passed }) {
+function settleLeftOwed(root, { rows, sides }, { verdicts, passed }, ceiling) {
+	if (sides === null || sides.isMerge || passed !== null)
+		return { verdicts, passed, leftOwed: new Set() };
+	const left = rowLib().readLeftOwed(
+		root,
+		sides,
+		Object.fromEntries(
+			rows
+				.filter((r) => rowLib().isOwedWhy(verdicts[r.rel]?.why))
+				.map((r) => [r.rel, r.anchor]),
+		),
+		ceiling,
+	);
+	return { verdicts, passed: left.passed, leftOwed: left.rels };
+}
+
+/**
+ * @param {ReturnType<typeof rowsTouched>} touched
+ * @param {ReturnType<typeof settleLeftOwed>} settled
+ */
+function settleTouched({ rows, sides }, { verdicts, passed, leftOwed }) {
 	/** @param {ClassifiedRow} r */
 	const why = (r) => verdicts[r.rel]?.why;
 	const digestMoved = rows.filter((r) => r.move === "moved");
@@ -1606,7 +1670,8 @@ function settleTouched({ rows }, { verdicts, passed }) {
 		(r) => !replayed.includes(r.rel) && !(r.rel in reworded),
 	);
 	/** @param {ClassifiedRow} r */
-	const isOwedHere = (r) => r.now === null || !r.staleBefore;
+	const isOwedHere = (r) =>
+		r.now === null || !(r.staleBefore || leftOwed.has(r.rel));
 	const quietOwed = movedOf(quiet, owed);
 	return {
 		guards: byRel(expired.filter(isOwedHere), (r) => r.anchor),
@@ -1618,6 +1683,7 @@ function settleTouched({ rows }, { verdicts, passed }) {
 			...expired.filter((r) => !isOwedHere(r)),
 			...quiet.filter((r) => !isOwedHere(r) && r.rel in quietOwed),
 		].map((r) => r.rel),
+		isMerge: sides?.isMerge ?? false,
 		reworded,
 		replayed,
 		unreplayed: quiet.filter((r) => why(r) === "unreplayed").map((r) => r.rel),
@@ -1669,7 +1735,12 @@ function runTouched(ctx, root, file, baseline) {
 			reads: baseline.reachReads,
 			ceiling,
 		});
-		settled = replayRows(root, rev, rows, ceiling);
+		settled = settleLeftOwed(
+			root,
+			rows,
+			replayRows(root, rev, rows, ceiling),
+			ceiling,
+		);
 	} catch (e) {
 		if (!(e instanceof replayLib().PayloadFault)) throw e;
 		return ctx.broken(
@@ -1687,19 +1758,19 @@ function runTouched(ctx, root, file, baseline) {
 /**
  * @param {import("./lib/check").Ctx} ctx
  * @param {Record<string, GuardAnchor>} anchored
- * @param {Pick<Touched, "staleBefore" | "through">} rows
+ * @param {Pick<Touched, "staleBefore" | "isMerge" | "through">} rows
  */
-function sayStaleBefore(ctx, anchored, { staleBefore, through }) {
+function sayStaleBefore(ctx, anchored, { staleBefore, isMerge, through }) {
 	if (staleBefore.length === 0) return;
 	ctx.say(
-		"This merge reached the census rows below, but each was already stale on the branch it merged into, or moved on a parent it merged, so it owes them nothing; the plain check labels each reworded or owed (#8179):",
+		isMerge
+			? "This merge reached the census rows below, but each was already stale on the branch it merged into, or moved on a parent it merged, so it owes them nothing; the plain check labels each reworded or owed (#8179):"
+			: "This commit reached the census rows below, but each already owed a re-measure before it and it moved none further, so it owes them nothing (#8297):",
 	);
-	for (const rel of staleBefore) {
-		const via = through.get(rel);
+	for (const rel of staleBefore)
 		ctx.say(
-			`  ${rel}${via ? ` (through ${via.join(", ")})` : ""} (anchored ${anchored[rel]?.digest}).`,
+			`  ${rel}${sayThrough(through, rel)} (anchored ${anchored[rel]?.digest}).`,
 		);
-	}
 }
 
 /**
@@ -1863,10 +1934,9 @@ function sayReworded(ctx, rev, anchored, { reworded, through }) {
 	);
 	for (const rel of rels) {
 		const verdict = reworded[rel];
-		const via = through.get(rel);
 		if (verdict)
 			ctx.say(
-				`  ${rel}${via ? ` (through ${via.join(", ")})` : ""}: ${printsDifferently(verdict.payloads, rev, anchored[rel])}, each with the outcome it had.`,
+				`  ${rel}${sayThrough(through, rel)}: ${printsDifferently(verdict.payloads, rev, anchored[rel])}, each with the outcome it had.`,
 			);
 	}
 }
@@ -1906,7 +1976,6 @@ function sayReanchors(
 			);
 			continue;
 		}
-		const via = through.get(rel);
 		const since =
 			before[rel] === guards[rel]?.digest
 				? "one aimed at what you changed"
@@ -1916,7 +1985,7 @@ function sayReanchors(
 			? ` Its ${sayMove(verdict, rev, guards[rel])}, so the lander will not re-anchor it.`
 			: "";
 		ctx.say(
-			`  Once your changes to ${rel}${via ? ` (through ${via.join(", ")})` : ""} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; commit your change without ${anchors}, then re-anchor that row alone with  ${reanchor}  and commit ${anchors}.${replayed}`,
+			`  Once your changes to ${rel}${sayThrough(through, rel)} are done, re-measure it: feed it its payload from ${baseline.measuredAt?.document ?? "the census"} Part 2 and ${since}; rewrite its row in ${anchors} from what it prints; commit your change without ${anchors}, then re-anchor that row alone with  ${reanchor}  and commit ${anchors}.${replayed}`,
 		);
 	}
 	for (const rel of Object.keys(moved))

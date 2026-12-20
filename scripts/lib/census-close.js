@@ -136,15 +136,15 @@ function readExpiryByTicket(
 		[headSnap(), reached],
 	]);
 	const { changed, quiet } = splitByDigest(commits, guards);
-	const digestMoved = rels.filter(
+	const expired = rels.filter(
 		(rel) =>
 			changed.has(rel) &&
 			rowLib().isExpired(guards[rel] ?? {}, digestAt(headSnap(), rel)),
 	);
-	const unanchored = stillUnanchored(
+	const { unanchored, digestMoved } = settleExpired(
 		root,
-		{ head: headSnap(), guards },
-		digestMoved,
+		{ head: headSnap(), guards, changed },
+		expired,
 		ceiling,
 	);
 	/** @type {Set<string>} */
@@ -232,6 +232,57 @@ function stillUnanchored(root, { head, guards }, rels, ceiling) {
 }
 
 /**
+ * @param {string} root
+ * @param {{ head: Snapshot, guards: Record<string, AnchorRow>, changed: Map<string, ReachingCommit[]> }} at
+ * @param {string[]} expired
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
+ */
+function settleExpired(root, { head, guards, changed }, expired, ceiling) {
+	const unanchored = stillUnanchored(root, { head, guards }, expired, ceiling);
+	const leftOwed = readRowsLeftOwed(root, changed, unanchored, ceiling);
+	for (const rel of leftOwed) unanchored.delete(rel);
+	return {
+		unanchored,
+		digestMoved: expired.filter((rel) => !leftOwed.has(rel)),
+	};
+}
+
+/**
+ * #8297
+ * @param {string} root
+ * @param {Map<string, ReachingCommit[]>} changed
+ * @param {Map<string, MovedClass | "reworded" | null>} unanchored
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
+ * @returns {Set<string>}
+ */
+function readRowsLeftOwed(root, changed, unanchored, ceiling) {
+	const left = new Set(
+		[...unanchored].flatMap(([rel, at]) =>
+			at !== null && at !== "reworded" ? [rel] : [],
+		),
+	);
+	const movers = new Set([...left].flatMap((rel) => changed.get(rel) ?? []));
+	for (const commit of movers) {
+		const moved = [...left].filter((rel) => changed.get(rel)?.includes(commit));
+		if (moved.length === 0) continue;
+		const was = readAnchorRowsAt(commit.before) ?? {};
+		const { rels } = rowLib().readLeftOwed(
+			root,
+			commit,
+			Object.fromEntries(
+				moved.flatMap((rel) => {
+					const row = was[rel];
+					return row ? [[rel, row]] : [];
+				}),
+			),
+			ceiling,
+		);
+		for (const rel of moved) if (!rels.has(rel)) left.delete(rel);
+	}
+	return left;
+}
+
+/**
  * @typedef {{ sha: string, touched: string[], unhashed: Set<string>, via: Map<string, string[]>, before: Snapshot, after: Snapshot }} ReachingCommit
  */
 
@@ -297,11 +348,11 @@ function readCommitsReaching(root, log, { rels, entriesOf, reads }, ceiling) {
 /**
  * @param {ReachingCommit[]} commits
  * @param {Record<string, AnchorRow>} guards
- * @returns {{ changed: Set<string>, quiet: QuietCommit[] }}
+ * @returns {{ changed: Map<string, ReachingCommit[]>, quiet: QuietCommit[] }}
  */
 function splitByDigest(commits, guards) {
-	/** @type {Set<string>} */
-	const changed = new Set();
+	/** @type {Map<string, ReachingCommit[]>} */
+	const changed = new Map();
 	/** @type {QuietCommit[]} */
 	const quiet = [];
 	for (const commit of commits) {
@@ -309,7 +360,8 @@ function splitByDigest(commits, guards) {
 		const rows = [];
 		for (const rel of commit.touched) {
 			const row = classifyAtCommit(commit, rel, guards[rel]?.payloads);
-			if (row.move === "moved") changed.add(rel);
+			if (row.move === "moved")
+				changed.set(rel, [...(changed.get(rel) ?? []), commit]);
 			else if (row.move !== "still") rows.push({ rel, ...row });
 		}
 		if (rows.length > 0)

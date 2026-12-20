@@ -6,6 +6,7 @@ import type {
 	PayloadFault,
 	ReplayRow,
 } from "./census-replay.mts";
+import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
 import { scriptPath } from "./script-path.js";
@@ -229,6 +230,60 @@ export function replayVerdicts(
 		return unreplayed(asked, e);
 	}
 	return settlePlan(root, at, plan, { ceiling, ownMoved });
+}
+
+export interface MeasuredRow extends AnchoredRow {
+	digest?: string;
+	ownDigest?: string;
+}
+
+// #8297
+export function readLeftOwed(
+	root: string,
+	{ before, after }: { before: Snapshot; after: Snapshot },
+	rows: Record<string, MeasuredRow>,
+	ceiling: GitCeiling,
+): { rels: Set<string>; passed: SettledVerdicts["passed"] } {
+	const { digestAt, ownDigestAt } = digestLib();
+	const none = { rels: new Set<string>(), passed: null };
+	if (before.commit === null || after.commit === null) return none;
+	const stale = Object.entries(rows).filter(([rel, row]) => {
+		const was = digestAt(before, rel);
+		return (
+			was !== null &&
+			isExpired(row, was) &&
+			ownDigestAt(before, rel) === ownDigestAt(after, rel)
+		);
+	});
+	if (stale.length === 0) return none;
+	try {
+		const then = replayVerdicts(
+			root,
+			{ sha: before.commit, rev: before.commit.slice(0, SHORT_SHA) },
+			Object.fromEntries(stale),
+			{ ceiling, ownMoved: (rel) => ownMovedAt(before, rel, rows[rel] ?? {}) },
+		);
+		const anchoredAt = before.commit;
+		const owed = stale.filter(([rel]) => isOwedWhy(then.verdicts[rel]?.why));
+		const since = replayVerdicts(
+			root,
+			{ sha: after.commit, rev: after.commit.slice(0, SHORT_SHA) },
+			Object.fromEntries(
+				owed.map(([rel, { payloads }]) => [rel, { anchoredAt, payloads }]),
+			),
+			{ ceiling, passed: then.passed, ownMoved: () => false },
+		);
+		const rels = owed
+			.map(([rel]) => rel)
+			.filter((rel) => {
+				const why = since.verdicts[rel]?.why;
+				return why === "unchanged" || why === "reworded";
+			});
+		return { rels: new Set(rels), passed: since.passed };
+	} catch (e) {
+		if (!(e instanceof replayLib().PayloadFault)) throw e;
+		return none;
+	}
 }
 
 const CENSUS_SCRIPT = "check-instruction-surface.js";
