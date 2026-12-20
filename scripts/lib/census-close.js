@@ -93,7 +93,6 @@ function readExpiryByTicket(
 		"--format=%x00%H %P",
 		"--name-only",
 		"--no-renames",
-		// #8318
 		"--diff-merges=first-parent",
 		...shas,
 	]);

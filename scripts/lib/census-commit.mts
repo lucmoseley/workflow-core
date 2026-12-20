@@ -165,12 +165,12 @@ export function prefetchCommits(
 
 const hasMovedOnOtherParent = (
 	rel: string,
-	was: string | null,
+	{ was, now }: { was: string | null; now: string | null },
 	{ after, otherParents, throughUnhashed }: CommitReach,
 ) =>
 	otherParents.some(
 		(other) =>
-			digestAt(other, rel) !== was ||
+			(was !== now && digestAt(other, rel) !== was) ||
 			(throughUnhashed.get(rel) ?? []).some((file) => {
 				const blob = after.tree?.get(file);
 				return blob !== undefined && blob === other.tree?.get(file);
@@ -212,7 +212,7 @@ export function* classifyReach<R extends MeasuredRow>(
 				now !== null &&
 				otherParents.length > 0 &&
 				((was !== now && was !== null && isExpired(anchor, was)) ||
-					hasMovedOnOtherParent(rel, was, reach)),
+					hasMovedOnOtherParent(rel, { was, now }, reach)),
 		};
 	}
 }
@@ -327,7 +327,7 @@ interface ReadRows<R extends MeasuredRow> extends ClassifiedRows<R> {
 	liveReads: string[] | null;
 }
 
-export interface SettledRows extends SettledVerdicts {
+interface SettledRows extends SettledVerdicts {
 	owed: Set<string>;
 	staleBefore: string[];
 }

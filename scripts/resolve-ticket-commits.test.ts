@@ -11,7 +11,7 @@ import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
 import { hostRoot } from "./lib/host-root.js";
 import { readJsonl } from "./lib/jsonl.js";
-import { gitIn } from "./lib/repo-tree-testkit.ts";
+import { openMergeIn } from "./lib/repo-tree-testkit.ts";
 import {
 	COMMENT,
 	resolveTicketSandbox,
@@ -544,14 +544,16 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			) => {
 				setUp({ parentLabels: null });
 				anchoredWords();
-				const main = gitIn(sb.repo, "branch", "--show-current").trim();
-				gitIn(sb.repo, "checkout", "-q", "-b", "side");
-				write(rel, merged);
-				commitAll(sb, "Change the side (#77)");
-				gitIn(sb.repo, "checkout", "-q", main);
-				write("README.md", "two\n");
-				commitAll(sb, "Move main on (#77)");
-				gitIn(sb.repo, "merge", "-q", "--no-commit", "side");
+				openMergeIn(sb.repo, {
+					onSide: () => {
+						write(rel, merged);
+						commitAll(sb, "Change the side (#77)");
+					},
+					onMain: () => {
+						write("README.md", "two\n");
+						commitAll(sb, "Move main on (#77)");
+					},
+				});
 				write(rel, resolved);
 				commitAll(sb, "Merge the side (#534)");
 				return run([]);
