@@ -11,13 +11,13 @@ import {
 	list,
 	repo,
 	stop,
-	stopLimb,
+	stopLimbFixture,
 	tmp,
 	wrote,
 } from "./lib/practice-guard-testkit.ts";
 
 describe("the Stop limb", () => {
-	const { code, fresh, clause, holds } = stopLimb();
+	const { code, fresh, clause, holds } = stopLimbFixture();
 
 	describe("takes the latest line", () => {
 		it("a later line that does not hold up beats an earlier one that does", () => {

@@ -1,10 +1,10 @@
 // @vitest-environment node
 
 import { describe, it } from "vitest";
-import { stopLimb } from "./lib/practice-guard-testkit.ts";
+import { stopLimbFixture } from "./lib/practice-guard-testkit.ts";
 
 describe("the Stop limb", () => {
-	const { noKind, clause, refusesSkipped } = stopLimb();
+	const { noKind, clause, refusesSkipped } = stopLimbFixture();
 
 	describe("refuses once a declaration that is missing or does not hold up", () => {
 		it.each([

@@ -11,12 +11,12 @@ import {
 	repo,
 	SIX_MONTHS_LESS_A_DAY,
 	stop,
-	stopLimb,
+	stopLimbFixture,
 	wrote,
 } from "./lib/practice-guard-testkit.ts";
 
 describe("the Stop limb", () => {
-	const { code, fresh, precedent, lastDay, pluginNote } = stopLimb();
+	const { code, fresh, precedent, lastDay, pluginNote } = stopLimbFixture();
 
 	describe("passes a declaration that holds up", () => {
 		it.each([

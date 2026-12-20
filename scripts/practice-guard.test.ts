@@ -23,7 +23,7 @@ import {
 	run,
 	SCRIPT,
 	stop,
-	stopLimb,
+	stopLimbFixture,
 	tmp,
 	wrote,
 } from "./lib/practice-guard-testkit.ts";
@@ -253,7 +253,7 @@ describe("the craft list each copy reads (#5344)", () => {
 });
 
 describe("the Stop limb", () => {
-	const { code } = stopLimb();
+	const { code } = stopLimbFixture();
 
 	describe("is silent where the session wrote nothing tracked", () => {
 		it.each([
