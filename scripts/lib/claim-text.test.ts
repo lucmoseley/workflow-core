@@ -19,6 +19,7 @@ const buildIssue = (over: Partial<Issue> = {}): Issue => ({
 });
 
 const buildComment = (id: number, body: string): IssueComment => ({
+	id,
 	login: "ann",
 	body,
 	html_url: `https://github.com/acme/widgets/issues/530#issuecomment-${id}`,
@@ -34,7 +35,7 @@ const buildRead = (over: Partial<ClaimRead> = {}): ClaimRead => ({
 
 const ROOM = 4000;
 const PARENT_CUT = "more characters: `gh issue view 528 --repo acme/widgets`";
-const ALL_COMMENTS = "`gh issue view 530 --repo acme/widgets --comments`";
+const ALL_COMMENTS = "`gh issue view 530 --repo acme/widgets --json comments`";
 const commentCut = (id: number) =>
 	`more characters: \`gh api repos/acme/widgets/issues/comments/${id} --jq .body\``;
 
@@ -42,6 +43,14 @@ describe("a claim that fits", () => {
 	it("prints no comment section for a ticket with none", () => {
 		expect(buildClaimText(buildRead(), ROOM)).toBe(
 			"#530 Claim a ticket\nstate: open\nlabels: (none)\n\nTicket body.\n\nParent #528 Spec\nlabels: (none)\n\nParent body.\n",
+		);
+	});
+
+	it("prints each comment's author, date, URL and body, oldest first, between the body and the parent", () => {
+		const url = "https://github.com/acme/widgets/issues/530#issuecomment-";
+		const comments = [buildComment(1, "First."), buildComment(2, "Second.")];
+		expect(buildClaimText(buildRead({ comments }), ROOM)).toBe(
+			`#530 Claim a ticket\nstate: open\nlabels: (none)\n\nTicket body.\n\nComment by ann, 2026-12-02T10:00:00Z — ${url}1\n\nFirst.\n\nComment by ann, 2026-12-02T10:00:00Z — ${url}2\n\nSecond.\n\nParent #528 Spec\nlabels: (none)\n\nParent body.\n`,
 		);
 	});
 

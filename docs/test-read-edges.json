@@ -314,15 +314,18 @@
 		],
 		".claude/rulings/anchors.jsonl": [
 			"scripts/check-ruling-anchors.test.ts",
+			"scripts/claim-issue.test.ts",
 			"scripts/lib/rulings-merge.test.ts"
 		],
 		".claude/rulings/keys.json": [
+			"scripts/claim-issue.test.ts",
 			"scripts/lib/rulings-cut.test.ts",
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/record-ruling.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		".claude/rulings/paid.jsonl": [
+			"scripts/claim-issue.test.ts",
 			"scripts/guard-priced-options-rulings.test.ts",
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/lib/rulings-owed.test.ts",
@@ -330,6 +333,7 @@
 			"scripts/record-ruling.test.ts"
 		],
 		".claude/rulings/register.jsonl": [
+			"scripts/claim-issue.test.ts",
 			"scripts/lib/rulings-cut.test.ts",
 			"scripts/lib/rulings-merge.test.ts",
 			"scripts/record-ruling.test.ts",

@@ -14,8 +14,11 @@ const { parseErrLine } = require("./lib/gh.js");
 const { PARKED_LABEL, setParked } = require("./lib/parked.js");
 const { WATCH_CLOSED_LABEL } = require("./lib/watch-label.js");
 const { fromEnv } = require("./lib/session-id.js");
-const { BASH_OUTPUT_MAX_CHARS } = require("./lib/bash-output-cap.mts");
-const { buildClaimText, commentsCommand } = require("./lib/claim-text.mts");
+const {
+	buildClaimText,
+	buildCommentsCommand,
+	measureRoom,
+} = require("./lib/claim-text.mts");
 
 const NAME = "claim-issue";
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
@@ -47,40 +50,65 @@ function main() {
 
 	const unparked = issue.labels.includes(PARKED_LABEL)
 		? unpark(repo, n)
-		: { said: "", warning: "" };
-	const opening = `${recorded} Assigned #${n} to @me.\n${unparked.said}\n`;
-	const { parent, parentWarning } = readParentOrWarn(issue, n);
-	const { comments, commentsWarning } = readCommentsOrWarn(issue, n);
-	const owed = oweGithubAnswer(n, comments);
+		: answered("");
+	const opening = `${recorded} Assigned #${n} to @me.\n${unparked.ok ? unparked.value : ""}\n`;
+	io.out(opening);
 
-	const warnings = [unparked.warning, commentsWarning, parentWarning].filter(
-		Boolean,
+	const parent = attempt(
+		() => readParent(issue),
+		(why) =>
+			`#${n} is claimed, but its parent (${issue.parentPath}) could not be read (${why}).`,
 	);
-	const stderrChars = warnings.reduce(
-		(sum, w) => sum + `${NAME}: ${w}\n`.length,
-		0,
+	const comments = attempt(
+		() => require("./lib/issue-comments.mts").readIssueComments(repo, n),
+		(why) =>
+			`#${n}'s comments were not read, nor checked for a round answered on GitHub (${why}): read them with \`${buildCommentsCommand(issue)}\`, and record any answer with record-ruling.mts.`,
 	);
-	const room =
-		BASH_OUTPUT_MAX_CHARS - 1 - opening.length - owed.length - stderrChars;
-	io.out(opening + buildClaimText({ issue, parent, comments }, room) + owed);
+	const read = comments.ok ? comments.value : [];
+	const owed = attempt(
+		() => oweGithubAnswer(n, read),
+		(why) =>
+			`#${n}'s comments were not checked for a round answered on GitHub (${why}): record any answer with record-ruling.mts.`,
+	);
+
+	const warnings = [unparked, parent, comments, owed].flatMap((a) =>
+		a.ok ? [] : [a.warning],
+	);
+	const owedText = owed.ok ? owed.value : "";
+	const room = measureRoom([
+		opening,
+		owedText,
+		...warnings.map((w) => `${NAME}: ${w}\n`),
+	]);
+	io.out(
+		buildClaimText(
+			{ issue, parent: parent.ok ? parent.value : "unread", comments: read },
+			room,
+		) + owedText,
+	);
 	for (const w of warnings) io.warn(w);
-	if (parentWarning) process.exitCode = 1;
+	if (!parent.ok) process.exitCode = 1;
 }
 
 /**
- * @param {import("./lib/tracker-ops.js").Issue} issue
- * @param {number} n
- * @returns {{comments: import("./lib/issue-comments.mts").IssueComment[], commentsWarning: string}}
+ * @template T
+ * @typedef {{ok: true, value: T} | {ok: false, warning: string}} Attempt
  */
-function readCommentsOrWarn(issue, n) {
-	const { readIssueComments } = require("./lib/issue-comments.mts");
+
+/** @template T @param {T} value @returns {Attempt<T>} */
+const answered = (value) => ({ ok: true, value });
+
+/**
+ * @template T
+ * @param {() => T} act
+ * @param {(why: string) => string} buildWarning
+ * @returns {Attempt<T>}
+ */
+function attempt(act, buildWarning) {
 	try {
-		return { comments: readIssueComments(issue.repo, n), commentsWarning: "" };
+		return answered(act());
 	} catch (e) {
-		return {
-			comments: [],
-			commentsWarning: `#${n}'s comments were not read, nor checked for a round answered on GitHub (${parseErrLine(e)}): read them with \`${commentsCommand(issue)}\`, and record any answer with record-ruling.mts.`,
-		};
+		return { ok: false, warning: buildWarning(parseErrLine(e)) };
 	}
 }
 
@@ -164,32 +192,16 @@ function recordClaim(n, sessionId) {
 /**
  * @param {string} repo
  * @param {number} n
- * @returns {{said: string, warning: string}}
+ * @returns {Attempt<string>}
  */
 function unpark(repo, n) {
 	const error = setParked(repo, n, false);
 	return error
 		? {
-				said: "",
+				ok: false,
 				warning: `could not remove \`${PARKED_LABEL}\` from #${n} (${error}) — run \`gh issue edit ${n} --remove-label ${PARKED_LABEL}\`, or the refill loop keeps skipping it once you hand it on.`,
 			}
-		: { said: `Removed \`${PARKED_LABEL}\` from #${n}.\n`, warning: "" };
-}
-
-/**
- * @param {import("./lib/tracker-ops.js").Issue} issue
- * @param {number} n
- * @returns {{parent: import("./lib/claim-text.mts").ClaimRead["parent"], parentWarning: string}}
- */
-function readParentOrWarn(issue, n) {
-	try {
-		return { parent: readParent(issue), parentWarning: "" };
-	} catch (e) {
-		return {
-			parent: "unread",
-			parentWarning: `#${n} is claimed, but its parent (${issue.parentPath}) could not be read (${parseErrLine(e)}).`,
-		};
-	}
+		: answered(`Removed \`${PARKED_LABEL}\` from #${n}.\n`);
 }
 
 main();

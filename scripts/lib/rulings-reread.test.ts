@@ -36,6 +36,7 @@ const buildPaid = (over: Partial<PaidRow> = {}): PaidRow => ({
 });
 
 const buildComment = (id: number, body: string): IssueComment => ({
+	id,
 	login: "founder",
 	body,
 	html_url: `https://github.com/acme/tracker/issues/7#issuecomment-${id}`,

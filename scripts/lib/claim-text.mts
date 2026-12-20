@@ -1,3 +1,4 @@
+import { BASH_OUTPUT_MAX_CHARS } from "./bash-output-cap.mts";
 import type { IssueComment } from "./issue-comments.mts";
 import type { Issue } from "./tracker-ops.js";
 
@@ -13,28 +14,28 @@ interface Part {
 	restCommand: string;
 }
 
-const viewCommand = ({ repo, number }: Issue) =>
+const buildViewCommand = ({ repo, number }: Issue) =>
 	`gh issue view ${number} --repo ${repo}`;
 
-export const commentsCommand = (issue: Issue) =>
-	`${viewCommand(issue)} --comments`;
+export const buildCommentsCommand = (issue: Issue) =>
+	`${buildViewCommand(issue)} --json comments`;
 
-const labelLine = ({ labels }: Issue) =>
+const buildLabelLine = ({ labels }: Issue) =>
 	`labels: ${labels.length > 0 ? labels.join(", ") : "(none)"}`;
 
-const ticketPart = (issue: Issue): Part => ({
-	heading: `#${issue.number} ${issue.title}\nstate: ${issue.state}\n${labelLine(issue)}\n\n`,
+const buildTicketPart = (issue: Issue): Part => ({
+	heading: `#${issue.number} ${issue.title}\nstate: ${issue.state}\n${buildLabelLine(issue)}\n\n`,
 	body: `${issue.body}\n\n`,
-	restCommand: viewCommand(issue),
+	restCommand: buildViewCommand(issue),
 });
 
-const commentPart = (repo: string, c: IssueComment): Part => ({
+const buildCommentPart = (repo: string, c: IssueComment): Part => ({
 	heading: `Comment by ${c.login}, ${c.created_at} — ${c.html_url}\n\n`,
 	body: `${c.body}\n\n`,
-	restCommand: `gh api repos/${repo}/issues/comments/${c.html_url.slice(c.html_url.lastIndexOf("-") + 1)} --jq .body`,
+	restCommand: `gh api repos/${repo}/issues/comments/${c.id} --jq .body`,
 });
 
-function parentPart({ issue, parent }: ClaimRead): Part {
+function buildParentPart({ issue, parent }: ClaimRead): Part {
 	if (parent === "unread") return { heading: "", body: "", restCommand: "" };
 	if (!parent)
 		return {
@@ -43,35 +44,37 @@ function parentPart({ issue, parent }: ClaimRead): Part {
 			restCommand: "",
 		};
 	return {
-		heading: `Parent #${parent.number} ${parent.title}\n${labelLine(parent)}\n\n`,
+		heading: `Parent #${parent.number} ${parent.title}\n${buildLabelLine(parent)}\n\n`,
 		body: `${parent.body}\n`,
-		restCommand: viewCommand(parent),
+		restCommand: buildViewCommand(parent),
 	};
 }
 
-const wholeText = (p: Part) => p.heading + p.body;
+const buildWhole = (p: Part) => p.heading + p.body;
 
-const cutNote = (chars: number, command: string) =>
-	`… ${chars} more characters: \`${command}\`\n\n`;
+const buildCutNote = (chars: number, command: string) =>
+	`\n… ${chars} more characters: \`${command}\`\n\n`;
 
 const buildShortest = (p: Part) =>
-	p.heading + cutNote(p.body.length, p.restCommand);
+	p.heading + buildCutNote(p.body.length, p.restCommand);
 
 const measureFloor = (p: Part) =>
-	Math.min(wholeText(p).length, buildShortest(p).length);
+	Math.min(buildWhole(p).length, buildShortest(p).length);
 
 function fitPart(p: Part, room: number): string {
-	const whole = wholeText(p);
+	const whole = buildWhole(p);
 	if (whole.length <= Math.max(room, measureFloor(p))) return whole;
 	const kept = p.body
 		.slice(0, Math.max(0, room - buildShortest(p).length))
 		.replace(/[\uD800-\uDBFF]$/, "");
-	return p.heading + kept + cutNote(p.body.length - kept.length, p.restCommand);
+	return (
+		p.heading + kept + buildCutNote(p.body.length - kept.length, p.restCommand)
+	);
 }
 
-const omittedLine = (count: number, issue: Issue) =>
+const buildOmittedLine = (count: number, issue: Issue) =>
 	count > 0
-		? `${count} older comment(s) not printed: \`${commentsCommand(issue)}\`\n\n`
+		? `${count} older comment(s) not printed: \`${buildCommentsCommand(issue)}\`\n\n`
 		: "";
 
 function fitOlderNewestFirst(
@@ -81,28 +84,31 @@ function fitOlderNewestFirst(
 ): string {
 	let left = room;
 	let text = "";
-	for (let at = older.length - 1; at >= 0; at--) {
-		const p = older[at];
-		const forThis = left - omittedLine(at, issue).length;
-		if (!p || forThis < measureFloor(p))
-			return omittedLine(at + 1, issue) + text;
+	let unprinted = older.length;
+	for (const p of older.toReversed()) {
+		const forThis = left - buildOmittedLine(unprinted - 1, issue).length;
+		if (forThis < measureFloor(p)) break;
 		const fitted = fitPart(p, forThis);
 		text = fitted + text;
 		left -= fitted.length;
-		if (fitted !== wholeText(p)) return omittedLine(at, issue) + text;
+		unprinted--;
+		if (fitted !== buildWhole(p)) break;
 	}
-	return text;
+	return buildOmittedLine(unprinted, issue) + text;
 }
+
+export const measureRoom = (beside: readonly string[]) =>
+	beside.reduce((room, text) => room - text.length, BASH_OUTPUT_MAX_CHARS);
 
 export function buildClaimText(read: ClaimRead, room: number): string {
 	const { issue } = read;
-	const ticket = ticketPart(issue);
-	const comments = read.comments.map((c) => commentPart(issue.repo, c));
+	const ticket = buildTicketPart(issue);
+	const comments = read.comments.map((c) => buildCommentPart(issue.repo, c));
 	const newest = comments.slice(-1);
 	const older = comments.slice(0, -1);
-	const parent = parentPart(read);
+	const parent = buildParentPart(read);
 
-	const olderFloor = omittedLine(older.length, issue).length;
+	const olderFloor = buildOmittedLine(older.length, issue).length;
 	let spare =
 		room -
 		olderFloor -

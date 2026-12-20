@@ -14,6 +14,7 @@ import { BASH_OUTPUT_MAX_CHARS } from "./lib/bash-output-cap.mts";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import { writeHeadlessRun } from "./lib/headless-runs-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { owedFile } from "./lib/rulings-paths.mts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -390,6 +391,7 @@ describe("what a claim prints", () => {
 
 describe("the comments a claim prints", () => {
 	const buildComment = (id: number, body: string) => ({
+		id,
 		user: { login: `user-${id}` },
 		body,
 		html_url: `https://github.com/acme/widgets/issues/530#issuecomment-${id}`,
@@ -398,28 +400,27 @@ describe("the comments a claim prints", () => {
 	const serveComments = (...comments: object[]) =>
 		serve("repos/acme/widgets/issues/530/comments", [comments]);
 
-	it("prints each comment's author, date, URL and body, oldest first, between the body and the parent", () => {
-		setUp();
-		serveComments(buildComment(1, "First."), buildComment(2, "Second."));
-		const { status, stdout } = run();
-		expect(status).toBe(0);
-		expect(stdout).toContain(
-			"Comment by user-1, 2026-12-01T10:00:00Z — https://github.com/acme/widgets/issues/530#issuecomment-1\n\nFirst.",
-		);
-		const places = [
-			"Ticket body text.",
-			"First.",
-			"Second.",
-			"Parent #528",
-		].map((t) => stdout.indexOf(t));
-		expect(places).not.toContain(-1);
-		expect(places).toEqual([...places].sort((a, b) => a - b));
-	});
-
-	it("prints them with no session id too", () => {
+	it("prints them, with no session id too", () => {
 		setUp();
 		serveComments(buildComment(1, "First."));
-		expect(run(null).stdout).toContain("First.");
+		expect(run(null).stdout).toContain(
+			"Comment by user-1, 2026-12-01T10:00:00Z — https://github.com/acme/widgets/issues/530#issuecomment-1\n\nFirst.",
+		);
+	});
+
+	it("still prints the ticket where an owed answer cannot be recorded, warning of it", () => {
+		setUp();
+		serveComments(
+			buildComment(1, "❓ **Q1** — Key shape?\n\n(A) Repo."),
+			buildComment(2, "A"),
+		);
+		fs.mkdirSync(owedFile(ME, sb.repo), { recursive: true });
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("Ticket body text.");
+		expect(r.stderr).toContain(
+			"#530's comments were not checked for a round answered on GitHub",
+		);
 	});
 
 	it("still claims where they cannot be read, warning with the command that reads them", () => {
@@ -429,7 +430,7 @@ describe("the comments a claim prints", () => {
 		expect(readRecords()).toEqual([ME]);
 		expect(r.stderr).toContain("#530's comments were not read");
 		expect(r.stderr).toContain(
-			"`gh issue view 530 --repo acme/widgets --comments`",
+			"`gh issue view 530 --repo acme/widgets --json comments`",
 		);
 		expect(r.stdout).not.toContain("Comment by");
 	});
@@ -452,7 +453,9 @@ describe("the comments a claim prints", () => {
 		fs.writeFileSync(path.join(sb.dir, "unpark-fails"), "");
 		const r = run();
 		expect(r.status).toBe(0);
-		expect((r.stdout + r.stderr).length).toBeLessThan(BASH_OUTPUT_MAX_CHARS);
+		expect((r.stdout + r.stderr).length).toBeLessThanOrEqual(
+			BASH_OUTPUT_MAX_CHARS,
+		);
 		expect(r.stdout).toContain(body);
 		expect(r.stdout).toContain(newest);
 		expect(r.stdout).toContain("holds a round answered on GitHub");
