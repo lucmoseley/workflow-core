@@ -46,7 +46,7 @@ const anchorOwnRow = () => {
 const OWN_MOVED =
 	/Its census payload own prints differently at HEAD than at its anchor [0-9a-f]{9}, with its own code or a rule file it prints: own still exit 0, stdout, its wording moved, so the lander will not re-anchor it\./;
 
-const expectOwnMoved = () => {
+const expectOwed = () => {
 	const r = run("--touched-by", "HEAD");
 	expect(r.status).toBe(0);
 	expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/lib\/issue-create-label\.js/);
@@ -75,7 +75,7 @@ describe("--touched-by on a row whose own code or rule file moved (#8179)", () =
 		anchorOwnRow();
 		write(LIB_CORE, coreSaying(`"Now: " + ${SAID}`));
 		commit("reword the guard's own code");
-		expect(expectOwnMoved().out).toMatch(OWN_MOVED);
+		expect(expectOwed().out).toMatch(OWN_MOVED);
 		expectLeftByLander();
 	});
 
@@ -84,7 +84,7 @@ describe("--touched-by on a row whose own code or rule file moved (#8179)", () =
 		anchorOwnRow();
 		write(RULE, "Rule one, reworded.\n");
 		commit("reword the rule");
-		const r = expectOwnMoved();
+		const r = expectOwed();
 		expect(r.out).toMatch(OWN_MOVED);
 		expectLeftByLander();
 	});
@@ -127,12 +127,80 @@ describe("--touched-by on a row whose own code or rule file moved (#8179)", () =
 		commit("drop the own digest");
 		labelTakes(NEW_TRIED_OUTPUT);
 		commit("reword the lib");
-		const r = expectOwnMoved();
+		const r = expectOwed();
 		expect(r.out).toMatch(
 			/Its census payload tried prints differently at HEAD than at its anchor [0-9a-f]{9}, with its own code or a rule file it prints: tried still exit 0, stdout, its wording moved, so the lander will not re-anchor it\./,
 		);
 		expectLeftByLander();
 		expect(readLibCoreRow().ownDigest).toBeUndefined();
+	});
+});
+
+describe("--touched-by on a plain commit to a row already stale (#8297)", () => {
+	const { libCoreRepo } = gitRepoFixture();
+	const afterNeighbour = (expr: string) => {
+		startFrom(libCoreRepo);
+		anchorPayloads(TRIED_PAYLOADS);
+		labelTakes(expr);
+		commit("neighbour");
+	};
+
+	const expectNothingOwed = () => {
+		const r = run("--touched-by", "HEAD");
+		expect(r.status).toBe(0);
+		expect(r.out).toMatch(
+			/each already owed a re-measure before it and it moved none further[^\n]*\n {2}scripts\/lib\/issue-create-label\.js \(through scripts\/lib\/takes-label\.js\) \(anchored/,
+		);
+		expect(r.out).toMatch(/^OK: HEAD owes no census row a re-measure/m);
+		expect(r.out).not.toMatch(/GUARD-CHANGED|--rebaseline --only/);
+	};
+
+	it("owes nothing where the outcome had moved before the commit and it moved none further", () => {
+		afterNeighbour(SILENT_TRIED_OUTPUT);
+		labelTakes('"".trim()');
+		commit("tidy the lib");
+		expectNothingOwed();
+	});
+
+	it("owes nothing where the guard's own code had moved before the commit and it only reworded a library", () => {
+		startFrom(libCoreRepo);
+		anchorOwnRow();
+		write(LIB_CORE, coreSaying(`"Now: " + ${SAID}`));
+		commit("neighbour rewords the guard's own code");
+		labelTakes(NEW_TRIED_OUTPUT);
+		commit("reword the lib");
+		expectNothingOwed();
+	});
+
+	it("owes the outcome move where the row was only reworded before the commit (pair: owes nothing where the outcome had moved)", () => {
+		afterNeighbour(NEW_TRIED_OUTPUT);
+		labelTakes(SILENT_TRIED_OUTPUT);
+		commit("silence the lib");
+		expectOwed();
+	});
+
+	it("owes a row the commit moved to a further outcome (pair: owes nothing where the outcome had moved)", () => {
+		afterNeighbour(SILENT_TRIED_OUTPUT);
+		labelTakes("process.exit(3)");
+		commit("break the lib");
+		expectOwed();
+	});
+
+	it("owes a row whose payload did not finish before the commit (pair: owes nothing where the outcome had moved)", () => {
+		afterNeighbour('process.kill(process.pid, "SIGKILL")');
+		labelTakes(SILENT_TRIED_OUTPUT);
+		commit("silence the lib");
+		expectOwed();
+	});
+
+	it("owes a row whose own code the commit moved again (pair: owes nothing where the guard's own code had moved)", () => {
+		startFrom(libCoreRepo);
+		anchorOwnRow();
+		write(LIB_CORE, coreSaying(`"Now: " + ${SAID}`));
+		commit("neighbour rewords the guard's own code");
+		write(LIB_CORE, coreSaying(`"Then: " + ${SAID}`));
+		commit("reword it again");
+		expectOwed();
 	});
 });
 

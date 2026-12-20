@@ -19,7 +19,7 @@ const { readRunCode, readSupersededFiles } = require("./lander-code.js");
 const { startLevelling } = require("./level-main.js");
 const { readWholeRuns } = require("./lander-run-record.js");
 const { commandTester, localTester } = require("./local-tester.js");
-const { liveQueueDeps } = require("./queue-issue.js");
+const { liveFailsOpenDeps, liveQueueDeps } = require("./queue-issue.js");
 const { dropRecord, pipelineRecord } = require("./lander-records.js");
 const { isQueueHead, queueNameOf } = require("./landing-refs.js");
 const { queueLogFile, readQueueRows } = require("./queue-log.js");
@@ -178,7 +178,7 @@ function buildLanderDeps(
 			beat,
 			loaded: code?.loaded,
 			failsOpen: (found, members) =>
-				censusFailsOpenFiler(beatingBefore(beat, liveQueueDeps(root)))(
+				censusFailsOpenFiler(beatingBefore(beat, liveFailsOpenDeps(root)))(
 					found,
 					members,
 				),

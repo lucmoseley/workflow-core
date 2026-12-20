@@ -1,6 +1,6 @@
 # Instruction-surface census, second edition — 15 October 2026
 
-Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups. Under #6328 at `116710c56`: Table B and the headline guard tallies. Under #7885 at `9df0a663c`: Table A's listing.
+Resolves #1604 (bring the census up to the live surface). The census `scripts/check-instruction-surface.js` reads: `scripts/instruction-surface-anchors.json`'s `measuredAt.document` names this file. Measured at commit `437c94164`. Re-measured under #2263 at `a6d66be90`: Part 1's CLAUDE.md inventory, Table A's rows then live, Table B's rows for guards later tickets measured, and batch H. Batch I under #2586 at `2d182ffc6`: the twelve hook entries added since `a6d66be90`. Batch J under #2861 at `4a37e3500`: `guard-cpu-load.js`'s five entries. Under #5359 at `bba80f019`: Table A's listing and Part 3 whole. Under #6262 at `2d5c826e9`: Table A's listing. Under #6282 at `276354bc0`: Part 1's docs/working-contract.md inventory. Under #6440 at `e234279a9`: the defects section's timing and near-cap groups. Under #6328 at `116710c56`: Table B and the headline guard tallies. Under #7885 at `9df0a663c`: Table A's listing. Under #8297 at `40839bac1`: Part 1's .claude/output-styles/core-voice.md inventory.
 
 **Method.** Counts are mechanical. Every guard verdict is behavioural, per mantahostels#886: each guard was fed a crafted triggering payload in a sandbox clone of the repo at `437c94164` (batch G at `34e4151f1`, batch H at `a6d66be90`, batch I at `2d182ffc6`, batch J at `4a37e3500`; #6262's three Table A rows at `2d5c826e9`; #7885's mark-ruling-owed row at `9df0a663c`), and its real output was read. Table B's second column names the batch or ticket that first measured each guard; its timing and self-sufficiency read as that guard's row in the anchors' `guards` does (#6328). Eleven measurements, retained below: the pool inventory as Part 1, ten guard batches (A to J) as Part 2's measurement blocks. The skill table, Part 3, is generated from the tree.
 
@@ -10,14 +10,14 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 
 | Surface | Size (at `437c94164` unless named) | Paid when | Carries |
 |---|---|---|---|
-| Always-loaded pool (3 files) | **18,982 B** (at `a6d66be90`, #2263; `docs/working-contract.md` at `276354bc0`, #6282) | every turn | **54 rules** |
+| Always-loaded pool (3 files) | **19,844 B** (at `a6d66be90`, #2263; `docs/working-contract.md` at `276354bc0`, #6282; `core-voice.md` at `40839bac1`, #8297) | every turn | **55 rules** |
 | Skill descriptions (41 directories, at `bba80f019`) | **3,633 B** | every session | trigger text only |
 | Skill bodies (41 directories, at `bba80f019`) | **337,986 B** | on trigger | — |
 | Hook entries (the self-plugin's and `.claude/settings.json`'s, at `9df0a663c`, #7885) | **68** across 11 events | per matching event | Table A |
 | Hook-wired guards carrying rule text, plus `check-roadmap-valid.js` and `check-weakens-line.js` | **73** measured | per triggering call | Table B |
 
-- **41 of 54 pool rules (76%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 17/22. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **34 (63%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
-- **Subject split: 0 manta-world rules, 54 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
+- **42 of 55 pool rules (76%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 18/23. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **35 (64%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
+- **Subject split: 0 manta-world rules, 55 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
 - **Timing across 73 guards: at need 71 · too late 2.**
 - **Self-sufficient: yes 69 · same subject only 2 · pointer only 1 · no 1** (`guard-jev-advisory.js`: its choice flag warns the founder's screen and never the session; its fix-or-file notice reaches the session and carries its rule, #5833).
 - **Revised against the first edition**, of the 19 guards it measured: `guard-issue-body.sh`, `guard-wide-read.sh` and `guard-uncommitted-work.js` now carry their whole rule (self-sufficient upgraded to yes), and `guard-suite-concurrency.sh`'s memory-ladder warns, untested in August, are now reached through its `WFC_MEMINFO` seam and are self-sufficient.
@@ -40,7 +40,7 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 
 # Part 1 — rule inventory of the always-loaded pool
 
-Pool read via `git show a6d66be90:<path>` (#2263) for CLAUDE.md, docs/working-contract.md and .claude/output-styles/core-voice.md.
+Pool read via `git show a6d66be90:<path>` (#2263) for CLAUDE.md, docs/working-contract.md and .claude/output-styles/core-voice.md; each section names its later re-read.
 
 Method: Part 1 of [docs/research/instruction-surface-census.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/instruction-surface-census.md) (one row per independent directive; scene-setters and headings not counted). Columns:
 - **Mech (strict)** — the guard/hook/injector/checker that PRINTS the rule to a session at the moment of need, all `named` (from marker or `git grep` of the `rule:<id>` at a6d66be90; not behaviourally measured). `none` where nothing prints it.
@@ -104,7 +104,7 @@ Re-inventoried under #6282 at `276354bc0` (6,950 B), one rule to a bullet or par
 
 ## .claude/output-styles/core-voice.md
 
-Re-read under #2263 at `a6d66be90` (5,979 B): the same 22 rules on the same lines, reworded only; row 52's note follows the Jev guard's change. Not counted: frontmatter (:1-5), headings, registry comment lines (:42-43, :49). Renamed from manta-voice.md since ed.1.
+Re-read under #8297 at `40839bac1` (6,841 B): 23 rules, one per bullet or paragraph. Not counted: frontmatter (:1-5), headings, the `scripts/` path note (:42), registry comment lines (:44-45, :52). Renamed from manta-voice.md since ed.1.
 
 | # | Loc | Gist | Subject | Mech (strict) | P1 route | Note |
 |---|---|---|---|---|---|---|
@@ -126,12 +126,13 @@ Re-read under #2263 at `a6d66be90` (5,979 B): the same 22 rules on the same line
 | 48 | core-voice.md:34 | Gloss an identifier at first appearance; questions spell out options | machinery | none | — | |
 | 49 | core-voice.md:36 | In files, a line stays only where a reader acts differently | machinery | named: `scripts/concision-backstop.sh` (Stop; demands concision-pass over a word threshold) | skill `concision-pass` | |
 | 50 | core-voice.md:40 | Name the next task and its order above the status marker | machinery | none | — | |
-| 51 | core-voice.md:45 | Question round: lettered options, each priced; `needs input:` below it | machinery | named: `scripts/guard-priced-options.js`; `scripts/inject-tracker-docs.js` | — | |
-| 52 | core-voice.md:46 | Plain-prose choice still owes the lettered priced form | machinery | none | — | `guard-jev-advisory.js` warn reaches screen, never the model; `npm run status` quotes it back |
-| 53 | core-voice.md:47 | `result:` only when nothing waits; recommendation awaiting approval is `needs input:` | machinery | named: `scripts/guard-priced-options.js` (Stop) | — | |
-| 54 | core-voice.md:48 | Founder hand-over: do every step first; surface, literal text, what he sees | machinery | named: `scripts/guard-priced-options.js` (`rule:founder-handover`) | — | new |
+| 51 | core-voice.md:47 | Question round: lettered options, each priced; `needs input:` below it | machinery | named: `scripts/guard-priced-options.js`; `scripts/inject-tracker-docs.js` | — | |
+| 52 | core-voice.md:48 | Each option opens with one sentence that stands alone as the ruling it would make | machinery | none | — | `scripts/lib/rulings-stop.mts` asks for that sentence only after the founder answers |
+| 53 | core-voice.md:49 | Plain-prose choice still owes the lettered priced form | machinery | none | — | `guard-jev-advisory.js` warn reaches screen, never the model; `npm run status` quotes it back |
+| 54 | core-voice.md:50 | `result:` only when nothing waits; recommendation awaiting approval is `needs input:` | machinery | named: `scripts/guard-priced-options.js` (Stop) | — | |
+| 55 | core-voice.md:51 | Founder hand-over: do every step first; surface, literal text, what he sees | machinery | named: `scripts/guard-priced-options.js` (`rule:founder-handover`) | — | new |
 
-**core-voice.md subtotal: 22 rules; strict `none` 17 (unchanged under Part 1 routes — row 49's skill sits beside a named printer); manta-world 0.**
+**core-voice.md subtotal: 23 rules; strict `none` 18 (unchanged under Part 1 routes — row 49's skill sits beside a named printer); manta-world 0.**
 
 ## Summary
 
@@ -139,8 +140,8 @@ Re-read under #2263 at `a6d66be90` (5,979 B): the same 22 rules on the same line
 |---|---|---|---|---|---|
 | CLAUDE.md | 6,053 @a6d66be90 | 20 | 17 (85%) | 10 | 0 / 0 |
 | docs/working-contract.md | 6,950 @276354bc0 | 12 | 7 (58%) | 7 | 0 / 0 |
-| .claude/output-styles/core-voice.md | 5,979 @a6d66be90 | 22 | 17 (77%) | 17 | 0 / 0 |
-| **Total** | **18,982** | **54** | **41 (76%)** | **34 (63%)** | **0 / 0** |
+| .claude/output-styles/core-voice.md | 6,841 @40839bac1 | 23 | 18 (78%) | 18 | 0 / 0 |
+| **Total** | **19,844** | **55** | **42 (76%)** | **35 (64%)** | **0 / 0** |
 
 - Bytes: `git show <rev>:<path> | wc -c`.
 - Against `437c94164` (124 rules, 67 `none`): CLAUDE.md's guard-registry block, §Gotchas and §Agent skills left the pool, taking most of its guard-printed rules with them, and the infra-region rule, the pool's one manta-world rule, went too.
