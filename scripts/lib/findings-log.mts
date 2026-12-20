@@ -968,7 +968,7 @@ interface Recorded {
 }
 
 const alreadyLogged = (s: Sighting) =>
-	`Already logged: this session logged \`${s.fingerprint}\` as "${s.title.trim()}" before, so nothing was appended or posted. No ticket filed.\n`;
+	`Already logged: this session logged \`${s.fingerprint}\` under this title before, so nothing was appended or posted. No ticket filed.\n`;
 
 export function dueDraft(
 	events: LogEvent[],
