@@ -277,6 +277,34 @@ describe("read-console-credit.js", () => {
 		expect(log.failure).toContain(says);
 	});
 
+	it.each([
+		["the second read's credits", PAGE, 0, null],
+		[
+			"the failure where it never connects",
+			{ ...PAGE, page: "no-browser" },
+			1,
+			"did not connect",
+		],
+	])(
+		"reads once more, after a wait, where the extension had not connected, and logs %s (#8302)",
+		(_, second, code, says) => {
+			const steps: string[] = [];
+			const pages = [{ ...PAGE, page: "no-browser" }, second];
+			const runChild = () => {
+				steps.push("read");
+				return succeeded(report(pages.shift() ?? {}))();
+			};
+			const sleep = () => {
+				steps.push("wait");
+			};
+			expect(main(["WFC_TEST_KEY"], { runChild, sleep })).toBe(code);
+			expect(steps).toEqual(["read", "wait", "read"]);
+			const { failure } = readConsoleLog(buildSeat());
+			if (says === null) expect(failure).toBeNull();
+			else expect(failure).toContain(says);
+		},
+	);
+
 	it("clears the failure at the next good read", () => {
 		main(["WFC_TEST_KEY"], {
 			runChild: () => ({ status: 1, stdout: "", stderr: "no" }),
@@ -377,6 +405,20 @@ describe("read-console-credit.js", () => {
 		expect(readConsoleLog(buildSeat()).failure).toContain(
 			"§Claude login for the founder.",
 		);
+	});
+
+	it("logs a spent plan's own words where the child failed with nothing on stderr (#8302)", () => {
+		main(["WFC_TEST_KEY"], {
+			runChild: () => ({
+				status: 1,
+				stdout: JSON.stringify({
+					subtype: "success",
+					result: "You've hit your weekly limit · resets 12pm",
+				}),
+				stderr: "",
+			}),
+		});
+		expect(readConsoleLog(buildSeat()).failure).toContain("weekly limit");
 	});
 
 	it("logs the real child's failure as a failed read", () => {

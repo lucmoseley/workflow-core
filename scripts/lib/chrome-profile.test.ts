@@ -1,22 +1,20 @@
 // @vitest-environment node
-import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readChromeLaunches, writeFakeChrome } from "./chrome-fake.ts";
 import { wakeChromeProfile } from "./chrome-profile.mts";
-import { exitCodeOf } from "./process-fixture.ts";
+import { writeFakeBin } from "./fake-bin.ts";
 
 let dir = "";
 let users = "";
 let seat = "";
 let exe = "";
 
+let launches: string[] = [];
 let pairWaitsDone = 0;
 
-const countedPairWait = async (child: ChildProcess) => {
-	await exitCodeOf(child);
+const countedPairWait = async () => {
 	pairWaitsDone += 1;
 };
 
@@ -36,12 +34,12 @@ const writeSeatAccount = (email: string) =>
 	);
 
 beforeEach(() => {
-	vi.stubEnv("WFC_USER_MANAGER", "no");
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-profile-"));
 	users = path.join(dir, "Users");
 	seat = path.join(dir, ".claude2");
 	fs.mkdirSync(seat);
-	exe = writeFakeChrome(dir, 0);
+	exe = writeFakeBin(dir, "chrome", "");
+	launches = [];
 	pairWaitsDone = 0;
 });
 
@@ -52,11 +50,14 @@ afterEach(() => {
 const buildDeps = () => ({
 	usersDir: users,
 	chromeExe: exe,
+	launch: (_exe: string, profile: string) => {
+		launches.push(profile);
+	},
 	pairWait: countedPairWait,
 });
 
 describe("wakeChromeProfile", () => {
-	it("loads the one profile signed in to the seat's account, any case, with no window, then waits for the pairing", async () => {
+	it("loads the one profile signed in to the seat's account, any case, then waits for the pairing", async () => {
 		writeSeatAccount("seat@example.com");
 		writeLocalState("me", {
 			Default: { user_name: "other@example.com" },
@@ -64,50 +65,44 @@ describe("wakeChromeProfile", () => {
 		});
 		expect(await wakeChromeProfile(seat, buildDeps())).toBeNull();
 		expect(pairWaitsDone).toBe(1);
-		expect(readChromeLaunches(dir)).toEqual([
-			"--profile-directory=Profile 1 --no-startup-window",
-		]);
+		expect(launches).toEqual(["Profile 1"]);
 	});
 
-	it("says why where Chrome's launcher fails within the pairing wait", async () => {
+	it("says why, and waits for no pairing, where Chrome does not start", async () => {
 		writeSeatAccount("seat@example.com");
 		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
-		writeFakeChrome(dir, 3);
-		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
-			"Chrome's launcher exited 3",
-		);
-	});
-
-	it("ends the pairing wait once the launcher fails", async () => {
-		writeSeatAccount("seat@example.com");
-		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
-		writeFakeChrome(dir, 3);
-		let waitSignal: AbortSignal | undefined;
 		const why = await wakeChromeProfile(seat, {
 			...buildDeps(),
-			pairWait: (_child, signal) => {
-				waitSignal = signal;
-				return new Promise((resolve) =>
-					signal.addEventListener("abort", resolve),
-				);
+			launch: () => {
+				throw new Error("boom");
 			},
 		});
-		expect(why).toBe("Chrome's launcher exited 3");
-		expect(waitSignal?.aborted).toBe(true);
+		expect(why).toBe("Chrome did not start (boom)");
+		expect(pairWaitsDone).toBe(0);
 	});
 
-	it("says why where the pairing wait fails", async () => {
+	it("launches through the Windows script, which reaches the desktop's session", async () => {
 		writeSeatAccount("seat@example.com");
 		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
+		const log = path.join(dir, "powershell-args.log");
+		vi.stubEnv(
+			"WFC_POWERSHELL",
+			writeFakeBin(dir, "powershell", `printf '%s\\n' "$@" > ${log}`),
+		);
+		vi.stubEnv("WFC_WSLPATH", writeFakeBin(dir, "wslpath", 'echo "win:$2"'));
+		const { usersDir, chromeExe, pairWait } = buildDeps();
 		expect(
-			await wakeChromeProfile(seat, {
-				...buildDeps(),
-				pairWait: async (child) => {
-					await exitCodeOf(child);
-					throw new Error("boom");
-				},
-			}),
-		).toBe("the pairing wait failed (boom)");
+			await wakeChromeProfile(seat, { usersDir, chromeExe, pairWait }),
+		).toBeNull();
+		const args = fs.readFileSync(log, "utf8").split("\n");
+		expect(args[args.indexOf("-File") + 1]).toMatch(/chrome-windows\.ps1$/);
+		expect(args.slice(args.indexOf("wake")).slice(0, 5)).toEqual([
+			"wake",
+			"-Exe",
+			`win:${exe}`,
+			"-ProfileDirectory",
+			"Profile 1",
+		]);
 	});
 
 	it("loads a seat's profile once a process", async () => {
@@ -117,7 +112,7 @@ describe("wakeChromeProfile", () => {
 			wakeChromeProfile(seat, buildDeps()),
 			wakeChromeProfile(seat, buildDeps()),
 		]);
-		expect(readChromeLaunches(dir)).toHaveLength(1);
+		expect(launches).toHaveLength(1);
 	});
 
 	it("loads nothing where two profiles are signed in to the account", async () => {
@@ -129,7 +124,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			"2 Chrome profiles are signed in to seat@example.com",
 		);
-		expect(readChromeLaunches(dir)).toEqual([]);
+		expect(launches).toEqual([]);
 	});
 
 	it("loads nothing where Windows has two Chrome users", async () => {
@@ -139,7 +134,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			`2 Chrome Local State files under ${users}, not one`,
 		);
-		expect(readChromeLaunches(dir)).toEqual([]);
+		expect(launches).toEqual([]);
 	});
 
 	it("says why where Windows has no Chrome user", async () => {
@@ -148,7 +143,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			`0 Chrome Local State files under ${users}, not one`,
 		);
-		expect(readChromeLaunches(dir)).toEqual([]);
+		expect(launches).toEqual([]);
 	});
 
 	it("says why where the Windows users folder is unreadable", async () => {
@@ -156,7 +151,7 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toMatch(
 			`${users} is unreadable (ENOENT`,
 		);
-		expect(readChromeLaunches(dir)).toEqual([]);
+		expect(launches).toEqual([]);
 	});
 
 	it("says why where Chrome's Local State is not JSON", async () => {
@@ -169,19 +164,19 @@ describe("wakeChromeProfile", () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toMatch(
 			/^Chrome's Local State is unreadable \(/,
 		);
-		expect(readChromeLaunches(dir)).toEqual([]);
+		expect(launches).toEqual([]);
 	});
 
 	it("does nothing on a machine with no Windows Chrome", async () => {
 		fs.rmSync(exe);
 		expect(await wakeChromeProfile(seat, buildDeps())).toBeNull();
-		expect(readChromeLaunches(dir)).toEqual([]);
+		expect(launches).toEqual([]);
 	});
 
 	it("says why where the seat names no account", async () => {
 		expect(await wakeChromeProfile(seat, buildDeps())).toBe(
 			`${seat} names no claude.ai account`,
 		);
-		expect(readChromeLaunches(dir)).toEqual([]);
+		expect(launches).toEqual([]);
 	});
 });

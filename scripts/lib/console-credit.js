@@ -18,6 +18,9 @@ const { entryAt, lastEntry } = require("./list-entry.mts");
 // guess, #4061
 const READ_EVERY_MS = 24 * 3600 * 1000;
 
+const NOT_CONNECTED =
+	"the Chrome extension did not connect to the seat's Chrome profile";
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** @param {unknown} v */
@@ -60,10 +63,7 @@ function parseConsoleRead(stdout, account) {
 	if (!page) return { why: "the Chrome child's report is no JSON object" };
 	if (page.page === "sign-in")
 		return { why: "the Console asked for a sign-in" };
-	if (page.page === "no-browser")
-		return {
-			why: "the Chrome extension did not connect to the seat's Chrome profile",
-		};
+	if (page.page === "no-browser") return { why: NOT_CONNECTED };
 	if (page.page !== "billing")
 		return { why: "the Chrome child did not reach the Billing page" };
 	if (account === null) return { why: "the plan seat names no account" };
@@ -84,6 +84,12 @@ function parseConsoleRead(stdout, account) {
 			}),
 		),
 	};
+}
+
+/** @param {string} stdout */
+function readChildWords(stdout) {
+	const said = parseObject(stdout)?.result;
+	return typeof said === "string" ? said : "";
 }
 
 /**
@@ -164,6 +170,8 @@ module.exports = {
 	appendConsoleRow,
 	consoleLogFile,
 	isConsoleReadDue,
+	NOT_CONNECTED,
 	parseConsoleRead,
+	readChildWords,
 	readConsoleLog,
 };

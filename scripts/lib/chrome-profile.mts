@@ -1,56 +1,21 @@
-import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { caught } from "./caught.js";
+import { runChromeScript } from "./chrome-windows.mts";
 import { readText } from "./file-read.js";
 import { asObject } from "./json-shape.mts";
 import { readSeatAccount } from "./seat-account.mts";
-import { spawnOutliving } from "./user-scope.js";
-import { CHROME_EXE } from "./windows-host.js";
+import { CHROME_EXE, toWin } from "./windows-host.js";
 
 // #6128: measured 4-5 s from launch to a paired extension
 const PAIR_WAIT_MS = 5000;
 
-type PairWait = (child: ChildProcess, signal: AbortSignal) => Promise<unknown>;
 interface WakeDeps {
 	usersDir: string;
 	chromeExe: string;
-	pairWait: PairWait;
-}
-
-function launchOutliving(
-	exe: string,
-	args: string[],
-	pairWait: PairWait,
-): Promise<string | null> {
-	return new Promise((resolve) => {
-		const settled = new AbortController();
-		const settle = (why: string | null) => {
-			settled.abort();
-			resolve(why);
-		};
-		// #6128
-		const child = spawnOutliving(exe, args, {
-			owner: null,
-			ceilingS: null,
-			stdio: "ignore",
-		})
-			.on("error", (e) => settle(`Chrome did not start (${e.message})`))
-			.on("exit", (code, signal) => {
-				if (code !== 0) settle(`Chrome's launcher exited ${code ?? signal}`);
-			});
-		child.unref();
-		pairWait(child, settled.signal).then(
-			() => settle(null),
-			(e) =>
-				settle(
-					settled.signal.aborted
-						? null
-						: `the pairing wait failed (${caught(e).message})`,
-				),
-		);
-	});
+	launch: (exe: string, profile: string) => void;
+	pairWait: () => Promise<unknown>;
 }
 
 const DEFAULT_DEPS: WakeDeps = {
@@ -58,7 +23,10 @@ const DEFAULT_DEPS: WakeDeps = {
 	chromeExe:
 		process.env.WFC_CHROME_EXE ||
 		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
-	pairWait: (_child, signal) => sleep(PAIR_WAIT_MS, undefined, { signal }),
+	launch: (exe, profile) => {
+		runChromeScript(["wake", "-Exe", toWin(exe), "-ProfileDirectory", profile]);
+	},
+	pairWait: () => sleep(PAIR_WAIT_MS),
 };
 
 function readLocalStates(usersDir: string): string[] | { why: string } {
@@ -146,9 +114,11 @@ async function wakeOnce(seat: string, deps: WakeDeps): Promise<string | null> {
 	if (email === null) return `${seat} names no claude.ai account`;
 	const found = findChromeProfile(email, deps.usersDir);
 	if ("why" in found) return found.why;
-	return launchOutliving(
-		deps.chromeExe,
-		[`--profile-directory=${found.profile}`, "--no-startup-window"],
-		deps.pairWait,
-	);
+	try {
+		deps.launch(deps.chromeExe, found.profile);
+	} catch (e) {
+		return `Chrome did not start (${caught(e).message})`;
+	}
+	await deps.pairWait();
+	return null;
 }
