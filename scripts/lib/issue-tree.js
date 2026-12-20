@@ -1,5 +1,6 @@
 const { gh, ghApiSlurp } = require("./gh");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
+const { requiredGroup } = require("./regex-group.mts");
 
 /**
  * @typedef {{ state?: unknown, pull_request?: unknown }} SubIssue
@@ -33,12 +34,14 @@ const readSubIssues = (n, repo = "{owner}/{repo}", opts = {}, run = gh) =>
 const buildArchiveContainerTitle = (map, index = 1) =>
 	`Archive${index > 1 ? ` ${index}` : ""}: closed children of #${map}`;
 
+const ARCHIVE_TITLE = /^Archive(?: ([1-9]\d*))?: closed children of #(\d+)$/;
+
 /** @param {unknown} title @param {number} map */
 const isArchiveContainerTitle = (title, map) => {
-	const m = /^Archive(?: ([1-9]\d*))?: closed children of #(\d+)$/.exec(
-		String(title ?? ""),
+	const m = ARCHIVE_TITLE.exec(String(title ?? ""));
+	return (
+		!!m && m[1] !== "1" && Number(requiredGroup(m, 2, ARCHIVE_TITLE)) === map
 	);
-	return !!m && m[1] !== "1" && Number(m[2]) === map;
 };
 
 /** @param {Record<string, unknown>} k */

@@ -159,7 +159,7 @@ function walkSlots({ ctx, map, kids, closedDirect, dryRun, failSay }) {
 		if (slot.container) standing.push(slot.container.number);
 		const batch = pending.slice(0, Math.max(slot.room, 0));
 		pending = pending.slice(batch.length);
-		if (batch.length === 0 && !needsRepair(slot)) continue;
+		if (batch.length === 0 && !isRepairDue(slot)) continue;
 		if (dryRun) {
 			planned.push({ slot, batch });
 			continue;
@@ -176,7 +176,7 @@ function walkSlots({ ctx, map, kids, closedDirect, dryRun, failSay }) {
 }
 
 /** @param {Slot} slot */
-function needsRepair({ container, orphan }) {
+function isRepairDue({ container, orphan }) {
 	return !!container && (orphan || !isClosed(container.state));
 }
 
@@ -189,7 +189,7 @@ function failCapped(r, pending, failSay) {
 	for (const k of [...r.refused, ...pending])
 		failSay(
 			"ARCHIVE-MOVE-FAILED",
-			`#${k.number} could not be moved into #${r.containerNumber}: GitHub refused even a new container at the 100-sub-issue cap`,
+			`#${k.number} could not be moved into #${r.containerNumber}: GitHub refused even a new container at the ${SUB_ISSUE_CAP}-sub-issue cap`,
 			{ child: k.number, container: r.containerNumber },
 		);
 }
@@ -555,7 +555,7 @@ function moveChildren({ ctx, map, containerNumber, closedDirect, failSay }) {
 			}
 			if (r.reason === "cap") {
 				ctx.say(
-					`  #${containerNumber} is at GitHub's 100-sub-issue cap — rolling the rest into the next container`,
+					`  #${containerNumber} is at GitHub's ${SUB_ISSUE_CAP}-sub-issue cap — rolling the rest into the next container`,
 				);
 				return { moved, skipped7Layers, refused: closedDirect.slice(i) };
 			}
