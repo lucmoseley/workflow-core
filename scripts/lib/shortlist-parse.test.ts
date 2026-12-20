@@ -11,13 +11,9 @@ const rowsOf = (stdout: string) => {
 describe("parseShortlist's write-sets (#4355)", () => {
 	const shortlist = (conflictGraph: unknown) =>
 		JSON.stringify({
-			frontier: [1, 2, 3].map((number) => buildShortlistRow({ number })),
-			retroBundles: [],
-			pulledIn: [],
-			pulledInUnread: [],
-			ownRepo: "o/r",
-			goalSet: null,
-			running: [],
+			...buildShortlist({
+				frontier: [1, 2, 3].map((number) => buildShortlistRow({ number })),
+			}),
 			conflictGraph,
 		});
 
@@ -50,6 +46,24 @@ describe("parseShortlist's write-sets (#4355)", () => {
 			},
 			{ ...buildShortlistRow({ number: 3 }), writeSet: [] },
 		]);
+	});
+
+	it("reads resume-only rows apart from the launchable ones, with their own write-sets (#8276)", () => {
+		const out = parseShortlist(
+			JSON.stringify(
+				buildShortlist({
+					resumeOnly: [buildShortlistRow({ number: 7 })],
+					resumeOnlyGraph: {
+						candidates: [{ number: 7, writeSet: ["a.js"] }],
+						inFlight: [],
+					},
+				}),
+			),
+		);
+		expect(out).toMatchObject({
+			rows: [],
+			resumeOnly: [{ number: 7, writeSet: ["a.js"] }],
+		});
 	});
 
 	it.each(["number", "takes", "labels"])(

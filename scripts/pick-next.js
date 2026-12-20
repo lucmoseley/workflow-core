@@ -115,6 +115,7 @@ const {
 	kindSetsOf,
 	proseBlockedOf,
 	rankFrontier,
+	resumeOnlyOf,
 	tiersOf,
 	WAITING_STALL_DAYS,
 	waitCell,
@@ -488,6 +489,8 @@ function writeRunSnapshot(payload) {
  * @property {number} limit
  * @property {Issue[]} enriched
  * @property {Issue[]} frontier
+ * @property {Pathed[]} resumeOnly
+ * @property {ReturnType<typeof conflictGraph.buildGraph>} resumeOnlyGraph
  * @property {Issue[]} shown
  * @property {TrackedFiles} tracked
  * @property {Pathed[]} pathed
@@ -806,6 +809,8 @@ function buildPayload(state) {
 		waiting: waitingAll.map(waitingJson),
 		parked: parkedAll.map(parkedJson),
 		frontier: frontierRows,
+		resumeOnly: withLaunchPrompt(state.resumeOnly.map(frontierJson)),
+		resumeOnlyGraph: state.resumeOnlyGraph,
 		pulledIn: state.pulledIn.rows,
 		pulledInUnread: state.pulledIn.unread,
 		ownRepo: state.ownRepo,
@@ -1435,6 +1440,14 @@ function renderWaiting(state) {
 	}
 }
 
+/** @param {Issue} i */
+function buildParkedHoldText(i) {
+	if (!i.excluded) return "";
+	return i.exclusionCategory === "gated"
+		? `\n    not choosable: ${i.excluded} — a normal-mode loop still resumes its session`
+		: `\n    held: ${i.excluded}`;
+}
+
 /** @param {State} state */
 function renderParked(state) {
 	const { parkedAll } = state;
@@ -1447,12 +1460,15 @@ function renderParked(state) {
 		const age = i.parked.unknown
 			? `age unknown (${i.parked.error})`
 			: `${Math.floor(i.parked.ageDays)}d, since ${i.parked.appliedAt}`;
-		writeFd(1, `  #${i.number}  ${age}  ${String(i.title).slice(0, 50)}\n`);
+		writeFd(
+			1,
+			`  #${i.number}  ${age}  ${String(i.title).slice(0, 50)}${buildParkedHoldText(i)}\n`,
+		);
 	}
 	writeFd(
 		1,
-		"\n  Choosable here. An away-mode refill loop skips it; a normal-mode one resumes" +
-			"\n  it ahead of new work, oldest park first." +
+		"\n  Choosable here unless marked. An away-mode refill loop skips them all; a" +
+			"\n  normal-mode one resumes each not marked held ahead of new work, oldest park first." +
 			"\n  A loop-stopped park's cause is commented on its ticket. Cleared when the\n" +
 			"  founder types in the parked session, or a session claims the issue.\n",
 	);
@@ -2075,9 +2091,6 @@ async function parentClaims(issues, mapNumbers, claims, listed) {
  */
 function writeSetCacheOf(frontier, enriched, tracked) {
 	const cacheUsable = REPO === REPO_DEFAULT;
-	const cacheSplit = cacheUsable
-		? writeSetCache.lookupAll(REPO_ROOT, frontier, tracked)
-		: { warm: [], cold: [] };
 	const cachePruned = cacheUsable
 		? writeSetCache.prune(
 				REPO_ROOT,
@@ -2085,13 +2098,23 @@ function writeSetCacheOf(frontier, enriched, tracked) {
 			)
 		: { removed: [] };
 
-	const cacheState = prewarm(REPO_ROOT, frontier, {
-		tracked,
-		split: cacheSplit,
-		enabled: cacheUsable && !NO_PREWARM,
-	});
+	const cacheState = readWriteSets(frontier, tracked, cacheUsable);
 	return { cacheUsable, cachePruned, cacheState };
 }
+
+/**
+ * @param {Issue[]} issues
+ * @param {TrackedFiles} tracked
+ * @param {boolean} cacheUsable
+ */
+const readWriteSets = (issues, tracked, cacheUsable) =>
+	prewarm(REPO_ROOT, issues, {
+		tracked,
+		split: cacheUsable
+			? writeSetCache.lookupAll(REPO_ROOT, issues, tracked)
+			: { warm: [], cold: [] },
+		enabled: cacheUsable && !NO_PREWARM,
+	});
 
 /** @param {boolean} cacheUsable */
 function putsSinceLastRun(cacheUsable) {
@@ -2119,15 +2142,26 @@ function conflictGraphOf(frontier, issues, listed, cacheState) {
 		openIssueNumbers,
 		readQueueHolders(REPO_ROOT),
 	);
-	const graph = conflictGraph.buildGraph({
-		candidates: conflictGraph.writeSetsFor(unbundled, [
+	return {
+		bundles,
+		graph: buildHeldGraph(unbundled, cacheState, heldFiles),
+		heldFiles,
+	};
+}
+
+/**
+ * @param {Issue[]} issues
+ * @param {State["cacheState"]} cacheState
+ * @param {ReturnType<typeof conflictGraph.readHeldFiles>} held
+ */
+const buildHeldGraph = (issues, cacheState, held) =>
+	conflictGraph.buildGraph({
+		candidates: conflictGraph.writeSetsFor(issues, [
 			...cacheState.warm,
 			...cacheState.provisional,
 		]),
-		held: heldFiles,
+		held,
 	});
-	return { bundles, graph };
-}
 
 /**
  * @param {boolean} cacheUsable
@@ -2255,11 +2289,17 @@ async function main() {
 		tracked,
 	);
 	const putsSince = putsSinceLastRun(cacheUsable);
-	const { bundles, graph } = conflictGraphOf(
+	const { bundles, graph, heldFiles } = conflictGraphOf(
 		frontier,
 		issues,
 		listed,
 		cacheState,
+	);
+	const resumeOnly = annotatePaths(resumeOnlyOf(enriched), tracked);
+	const resumeOnlyGraph = buildHeldGraph(
+		resumeOnly,
+		readWriteSets(resumeOnly, tracked, cacheUsable),
+		heldFiles,
 	);
 	const dispatchableFloor = dispatchableFloorOf(graph, frontier, bundles);
 
@@ -2315,6 +2355,8 @@ async function main() {
 		limit: LIMIT,
 		enriched,
 		frontier,
+		resumeOnly,
+		resumeOnlyGraph,
 		shown,
 		tracked,
 		pathed: frontier,

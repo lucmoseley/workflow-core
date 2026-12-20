@@ -20,15 +20,8 @@ const buildHostPorts = ({ root }) => ({
 		}),
 	landing: (n, comment, timeoutMs, tree) =>
 		readUnderCeiling("the landing reader", budgetMs(timeoutMs), (ceiling) => {
-			const {
-				readUnlandedCommits,
-				unlandedRefusal,
-			} = require("./unlanded-commits.js");
-			const unlanded = readUnlandedCommits(tree, n, comment, { ceiling });
-			return {
-				refusal:
-					unlanded.commits.length > 0 ? unlandedRefusal(n, unlanded) : "",
-			};
+			const { readUnlandedRefusal } = require("./unlanded-commits.js");
+			return readUnlandedRefusal(tree, n, comment, { ceiling });
 		}),
 });
 

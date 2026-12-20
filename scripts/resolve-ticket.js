@@ -26,8 +26,7 @@ const {
 const { readCensusRefusal } = require("./lib/census-close.js");
 const {
 	hasUnlandedLine,
-	readUnlandedCommits,
-	unlandedRefusal,
+	readUnlandedRefusal,
 } = require("./lib/unlanded-commits.js");
 const {
 	alreadyCommented,
@@ -371,10 +370,9 @@ function checkCensusOrFail(issue, n) {
  */
 function checkLandedOrFail(comment, n) {
 	if (hasUnlandedLine(comment)) return;
-	checkRefusalOrFail("landing", n, () => {
-		const unlanded = readUnlandedCommits(worktreeRoot(), n, comment);
-		return unlanded.commits.length > 0 ? unlandedRefusal(n, unlanded) : "";
-	});
+	checkRefusalOrFail("landing", n, () =>
+		readUnlandedRefusal(worktreeRoot(), n, comment),
+	);
 }
 
 /**
@@ -384,14 +382,14 @@ function checkLandedOrFail(comment, n) {
  */
 function checkFindingsOrFail(comment, repo, n) {
 	if (!hasRecordMention(comment)) return;
-	checkRefusalOrFail("review record", n, () =>
-		buildFindingsRefusal(
+	checkRefusalOrFail("review record", n, () => ({
+		refusal: buildFindingsRefusal(
 			n,
 			readTicketComments(repo, n),
 			comment,
 			worktreeRoot(),
 		),
-	);
+	}));
 }
 
 /**
@@ -437,7 +435,7 @@ function recordFindingsClose(repo, issue, reason, comment) {
 /**
  * @param {string} check
  * @param {number} n
- * @param {() => string | { refusal: string, onPass: () => void }} refuse
+ * @param {() => import("./lib/issue-close.js").Refusal} refuse
  * @returns {() => void}
  */
 function checkRefusalOrFail(check, n, refuse) {
@@ -451,8 +449,7 @@ function checkRefusalOrFail(check, n, refuse) {
 		);
 		return noop;
 	}
-	const { refusal, onPass } =
-		typeof read === "string" ? { refusal: read, onPass: noop } : read;
+	const { refusal, onPass = noop } = read;
 	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
 	return onPass;
 }

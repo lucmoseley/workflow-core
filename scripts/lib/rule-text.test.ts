@@ -801,6 +801,7 @@ describe("{rule:<id>} holds a sentence another fragment owns (#4129)", () => {
 		["job-dir-scratch", "scratch-dir-sanctioned"],
 		["killed-background-job", "job-wait-ceiling"],
 		["founder-deliverable", "close-when-line"],
+		["founder-deliverable", "scratch-step"],
 		["issue-takes-label", "takes-label-unrouted"],
 	])("%s in the live store holds %s's text", (whole, part) => {
 		vi.stubEnv("WFC_RULES_DIR", undefined);
