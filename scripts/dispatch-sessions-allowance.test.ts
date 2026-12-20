@@ -16,7 +16,8 @@ const fx = dispatchFixture();
 const NOW = Date.now() - 30 * 60 * 1000;
 const STALE = NOW - 10 * 60 * 1000;
 const AT_NOW = { WFC_NOW: new Date(NOW).toISOString() };
-const { stubClaude, launchArgv, readArgvLines, runCore, run } = fx;
+const { stubClaude, launchArgv, readArgvLines, readLaunches, runCore, run } =
+	fx;
 
 describe("the allowance gate", () => {
 	it("refuses once the session bar reads 100%, naming the threshold and reset time and offering --force, and launches nothing", async () => {
@@ -73,7 +74,6 @@ describe("the allowance cap (#371)", () => {
 		"sonnet",
 		"/implement 353",
 	];
-	const readLaunches = () => readArgvLines().filter((l) => l.includes("--bg"));
 
 	it("launches the prefix that fits and names the cut tail", async () => {
 		stubClaude({ session: "90" });

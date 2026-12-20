@@ -8,7 +8,7 @@ import {
 	commitCount,
 	commitPaths,
 	countLogLines,
-	declareTest,
+	declareTestCommand,
 	expectLanded,
 	git,
 	IN_LOCK_LINE,
@@ -75,7 +75,7 @@ describe("mutation-hold-gate.js — before the index lock (#1910)", () => {
 	});
 
 	it("never stands the hold down on the test gate's stamp, nor the test gate on the hold's", () => {
-		declareTest();
+		declareTestCommand();
 		changeLine2();
 		git("add", MONEY);
 		report([{ line: 2, status: "Killed" }]);
@@ -113,7 +113,7 @@ describe("mutation-hold-gate.js — before the index lock (#1910)", () => {
 	});
 
 	it("runs the declared test, then the hold, once each before the lock, and the hook stands both down", () => {
-		declareTest();
+		declareTestCommand();
 		changeLine2();
 		report([{ line: 2, status: "Killed" }]);
 		const r = commitPaths([MONEY]);

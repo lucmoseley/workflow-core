@@ -350,7 +350,7 @@ export const countLogLines = (name: string) => {
 		? fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length
 		: 0;
 };
-export const declareTest = () => {
+export const declareTestCommand = () => {
 	fs.writeFileSync(
 		path.join(stubDir, "test.sh"),
 		`echo run >> ${shellQuote(`${stubDir}/test.log`)}\n`,
@@ -375,15 +375,6 @@ export const MOVED_SOURCE = SEED.replace("amount > 100", "amount > 99");
 export const PRE_LOCK_LINE = "running the mutation hold before";
 export const IN_LOCK_LINE =
 	"running the mutation hold in the lock — no pre-lock green stands it down";
-
-export const disableAbove = (comment: string) =>
-	write(
-		MONEY,
-		SEED.replace("  if (amount > 100)", `  ${comment}\n  if (amount > 100)`),
-	);
-
-export const changeTax = (t: string) =>
-	t.replace("amount * 0.2", "amount * 0.25");
 
 const placeAt = (root: string) => {
 	scratch = root;

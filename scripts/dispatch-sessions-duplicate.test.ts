@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { dispatchFixture } from "./lib/dispatch-sessions-testkit.ts";
 
 const fx = dispatchFixture();
-const { stubClaude, runCore } = fx;
+const { stubClaude, readLaunches, runCore } = fx;
 
 describe("the duplicate gate (mantahostels#1337)", () => {
 	it("records nothing when claude refuses to start", async () => {
@@ -93,16 +93,11 @@ describe("the duplicate gate (mantahostels#1337)", () => {
 	});
 
 	it("launches nothing on that refusal", async () => {
-		const launches = () =>
-			fs
-				.readFileSync(path.join(fx.dir, "argv"), "utf8")
-				.split("\n")
-				.filter((l) => l.includes("--bg")).length;
 		stubClaude({});
 		await runCore(["sonnet", "/implement 341"]);
-		expect(launches()).toBe(1);
+		expect(readLaunches()).toHaveLength(1);
 		await runCore(["sonnet", "/implement 341"]);
-		expect(launches()).toBe(1);
+		expect(readLaunches()).toHaveLength(1);
 	});
 
 	it("leaves an unrelated issue alone", async () => {

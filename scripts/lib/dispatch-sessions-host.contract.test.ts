@@ -1,6 +1,6 @@
 // @vitest-environment node
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hostPorts } from "./dispatch-sessions-host.js";
 import { dispatchFixture } from "./dispatch-sessions-testkit.ts";
 
@@ -56,5 +56,22 @@ describe.each(Object.entries(adapters))("the %s ports", (_name, ports) => {
 
 	it("returns from a stagger of no length", async () => {
 		await expect(ports().sleep("0")).resolves.toBeUndefined();
+	});
+});
+
+describe("the production stagger", () => {
+	it("sleeps its argument in seconds", async () => {
+		vi.useFakeTimers();
+		try {
+			const woke = vi.fn();
+			const slept = hostPorts().sleep("2").then(woke);
+			await vi.advanceTimersByTimeAsync(1999);
+			expect(woke).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(woke).toHaveBeenCalledOnce();
+			await slept;
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

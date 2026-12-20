@@ -26,6 +26,7 @@ const {
 	launchArgv,
 	launchCwds,
 	readArgvLines,
+	readLaunches,
 	runCore,
 	run,
 } = fx;
@@ -451,7 +452,7 @@ describe("a design-pass ticket's session (#8183)", () => {
 		);
 
 		expect(r.code, r.stderr).toBe(0);
-		const bg = readArgvLines().filter((l) => l.includes("--bg"));
+		const bg = readLaunches();
 		expect(bg).toHaveLength(2);
 		expect(bg.find((l) => l.endsWith("/implement 341"))).toContain(Impeccable);
 		expect(bg.find((l) => l.endsWith("/implement 342"))).not.toContain(

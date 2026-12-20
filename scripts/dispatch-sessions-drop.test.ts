@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { dispatchFixture } from "./lib/dispatch-sessions-testkit.ts";
 
 const fx = dispatchFixture();
-const { stubClaude, readArgvLines, runCore, run } = fx;
+const { stubClaude, readLaunches, runCore, run } = fx;
 
 describe("a set with one member already dispatched", () => {
 	const ledgerFile = () =>
@@ -18,10 +18,6 @@ describe("a set with one member already dispatched", () => {
 			"dispatched.jsonl",
 		);
 
-	function readBgLaunches(): string[] {
-		return readArgvLines().filter((l) => l.includes("--bg"));
-	}
-
 	it("launches the clean members instead of refusing the whole set", async () => {
 		stubClaude({});
 		await runCore(["sonnet", "/implement 341"]);
@@ -32,8 +28,8 @@ describe("a set with one member already dispatched", () => {
 			"/wayfinder 1114",
 		]);
 		expect(second.code).toBe(0);
-		expect(readBgLaunches().filter((l) => l.includes("1114"))).toHaveLength(1);
-		expect(readBgLaunches().filter((l) => l.includes("341"))).toHaveLength(1);
+		expect(readLaunches().filter((l) => l.includes("1114"))).toHaveLength(1);
+		expect(readLaunches().filter((l) => l.includes("341"))).toHaveLength(1);
 	});
 
 	it("names the member it dropped, so a quieter launch is still visible", async () => {
@@ -71,7 +67,7 @@ describe("a set with one member already dispatched", () => {
 			"/wayfinder 1114",
 		]);
 		expect(second.stderr).toContain("dropped: /implement 341 353");
-		expect(readBgLaunches().filter((l) => l.includes("353"))).toHaveLength(0);
+		expect(readLaunches().filter((l) => l.includes("353"))).toHaveLength(0);
 	});
 
 	it("still exits 4 when every member is already dispatched", () => {

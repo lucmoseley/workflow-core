@@ -1,7 +1,6 @@
 // @vitest-environment node
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { hostPorts } from "./lib/dispatch-sessions-host.js";
 import {
 	agentsListing,
 	dispatchFixture,
@@ -13,21 +12,12 @@ const { stubClaude, readArgvLines, runCore, sleepArgs, readLaunches } = fx;
 describe("the launch stagger (mantahostels#2553)", () => {
 	it("sleeps WFC_DISPATCH_STAGGER_SECONDS between two launches", async () => {
 		stubClaude({});
-		const slept: { seconds: string; ms: number }[] = [];
 		const r = await runCore(
 			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
 			{ WFC_DISPATCH_STAGGER_SECONDS: "0.2" },
-			{
-				sleep: async (seconds) => {
-					const start = performance.now();
-					await hostPorts().sleep(seconds);
-					slept.push({ seconds, ms: performance.now() - start });
-				},
-			},
 		);
 		expect(r.code).toBe(0);
-		expect(slept.map((s) => s.seconds)).toEqual(["0.2"]);
-		expect(slept[0]?.ms).toBeGreaterThanOrEqual(195);
+		expect(sleepArgs()).toEqual(["0.2"]);
 		expect(readLaunches()).toHaveLength(2);
 	});
 
