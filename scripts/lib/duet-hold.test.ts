@@ -1,5 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { type HoldReads, type HoldRow, readDuetHold } from "./duet-hold.mts";
+// @vitest-environment node
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	type DuetHold,
+	type HoldPorts,
+	type HoldRow,
+	PORTS,
+	readDuetHold,
+} from "./duet-hold.mts";
 
 const NOW_10AM_PST = Date.parse("2026-12-15T18:00:00Z");
 const HOUR = 3_600_000;
@@ -14,9 +24,9 @@ const buildRow = (over: Partial<HoldRow> = {}): HoldRow => ({
 	...over,
 });
 
-function buildReads(over: Partial<HoldReads> = {}) {
+function buildReads(over: Partial<HoldPorts> = {}) {
 	let since: Record<string, number> = {};
-	const reads: HoldReads = {
+	const reads: HoldPorts = {
 		now: () => NOW_10AM_PST,
 		isCore: () => true,
 		comments: async () => [],
@@ -33,10 +43,15 @@ function buildReads(over: Partial<HoldReads> = {}) {
 	return reads;
 }
 
+const heldIn = (hold: DuetHold) => {
+	if (!hold.ok) throw new Error(hold.error);
+	return [...hold.held];
+};
+
 const heldOf = async (
-	over: Partial<HoldReads> = {},
+	over: Partial<HoldPorts> = {},
 	row: Partial<HoldRow> = {},
-) => [...(await readDuetHold(ROOT, [buildRow(row)], buildReads(over))).held];
+) => heldIn(await readDuetHold(ROOT, [buildRow(row)], buildReads(over)));
 
 const buildComments = (body: string) => ({
 	comments: async () => [{ body, at: NOW_10AM_PST }],
@@ -85,7 +100,7 @@ describe("readDuetHold — what the refill loop leaves for the day's dispatch (#
 		let now = NOW_10AM_PST;
 		const reads = buildReads({ now: () => now });
 		const held = async () =>
-			(await readDuetHold(ROOT, [buildRow()], reads)).held.has(7);
+			heldIn(await readDuetHold(ROOT, [buildRow()], reads)).includes(7);
 		expect(await held()).toBe(true);
 		now += 24 * HOUR - 1;
 		expect(await held()).toBe(true);
@@ -104,14 +119,14 @@ describe("readDuetHold — what the refill loop leaves for the day's dispatch (#
 				},
 			}),
 		);
-		expect(got).toEqual({ held: new Set(), error: null });
+		expect(got).toEqual({ ok: true, held: new Set() });
 	});
 
 	it("holds nothing in a repo that is not workflow-core", async () => {
 		expect(await heldOf({ isCore: () => false })).toEqual([]);
 	});
 
-	it.each<[string, Partial<HoldReads>]>([
+	it.each<[string, Partial<HoldPorts>]>([
 		[
 			"the run records cannot be read",
 			{
@@ -130,8 +145,32 @@ describe("readDuetHold — what the refill loop leaves for the day's dispatch (#
 		],
 	])("holds nothing where %s, saying why", async (_what, over) => {
 		expect(await readDuetHold(ROOT, [buildRow()], buildReads(over))).toEqual({
-			held: new Set(),
+			ok: false,
 			error: "HTTP 502",
 		});
+	});
+});
+
+describe("the first-held file", () => {
+	let dir: string;
+	const file = () => path.join(dir, ".refill-duet-held-since.json");
+	beforeEach(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "duet-hold-"));
+		vi.stubEnv("WFC_REFILL_DIR", dir);
+	});
+	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+	it("reads as empty before a first hold, then as written", () => {
+		expect(PORTS.heldSince()).toEqual({});
+		PORTS.writeHeldSince({ 7: NOW_10AM_PST });
+		expect(PORTS.heldSince()).toEqual({ 7: NOW_10AM_PST });
+	});
+
+	it.each([
+		["[]", "is not an object"],
+		['{"7":"noon"}', "dates #7 with no number"],
+	])("throws on %s", (text, why) => {
+		fs.writeFileSync(file(), text);
+		expect(() => PORTS.heldSince()).toThrow(why);
 	});
 });

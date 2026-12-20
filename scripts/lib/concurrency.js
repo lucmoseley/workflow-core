@@ -13,6 +13,7 @@ const {
 	NOTHING_LAUNCHABLE,
 	PROBE_HOLD_WAIT,
 	CHECKOUTS_HELD,
+	DUET_HELD,
 	UNTRUSTED_HELD,
 	buildIdleText,
 	buildPauseText,
@@ -86,6 +87,7 @@ function largestHolder(a) {
 
 /** @type {Map<string, string>} */
 const HOLD_LIMITS = new Map([
+	[DUET_HELD, "Duet hold"],
 	[UNTRUSTED_HELD, "workspace trust"],
 	[PROBE_HOLD_WAIT, "probe hold"],
 	[CHECKOUTS_HELD, "checkout hold"],

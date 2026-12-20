@@ -784,6 +784,29 @@ describe("a close that names a gated issue (#6539)", () => {
 		expect(again.store.pending).toEqual([]);
 	});
 
+	it("queues none on a ticket gated on a Duet thread's ref, its reading moved or not (#8314)", async () => {
+		const stdout = JSON.stringify({
+			unread: [],
+			closes: [
+				{
+					closing: 516,
+					closedAt: "2026-10-21T16:50:00Z",
+					gated: [
+						{
+							number: 385,
+							title: "",
+							gateLine:
+								"**Gated on:** the Duet thread's ref queue/duet-385 lands on main",
+						},
+						{ number: 390, title: "", gateLine: "**Gated until:** 2026-12-06" },
+					],
+				},
+			],
+		});
+		const { store } = await sweepCloses(stdout);
+		expect(store.pending.map((j) => j.number)).toEqual([390]);
+	});
+
 	it("queues again for a second close of the same issue", async () => {
 		await sweepCloses(closes([[516, [385]]]));
 		dropTried(file, [{ root: WFC, issues: [385] }], throwOnLog);

@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 
-import fs from "node:fs";
 import { caught } from "./lib/caught.js";
 import {
 	flagValue,
@@ -17,8 +16,9 @@ import {
 	type Ticket,
 	threadMessage,
 } from "./lib/duet-dispatch.mts";
-import { keptLocalOf, runRecordsOf } from "./lib/duet-dispatch-due.mts";
-import { readMapComments, readTree, refReading } from "./lib/duet-reads.mts";
+import { runRecordsOf } from "./lib/duet-dispatch-due.mts";
+import { readMapComments, readRefState, readTree } from "./lib/duet-reads.mts";
+import { readTail } from "./lib/file-read.js";
 import { ghJson } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
 import { asObject } from "./lib/json-shape.mts";
@@ -47,7 +47,8 @@ function readTicket(n: number): Ticket {
 }
 
 function readCost(file: string): readonly [string, number] {
-	if (!fs.existsSync(file)) throw new Error(`no transcript at ${file}`);
+	if (readTail(file, 1).state !== "read")
+		throw new Error(`no transcript at ${file}`);
 	return [file, sessionSpendUsd(file)];
 }
 
@@ -79,7 +80,7 @@ function main(argv = process.argv.slice(2)): number {
 					frontierTickets(root),
 					readTree(root),
 					limit,
-					keptLocalOf(runRecordsOf(readMapComments(root))),
+					runRecordsOf(readMapComments(root)).keptLocal,
 				),
 			);
 			return 0;
@@ -109,7 +110,7 @@ function main(argv = process.argv.slice(2)): number {
 			return 0;
 		}
 		const report = statusReport(
-			tickets.map((n) => [n, refReading(root, n)] as const),
+			tickets.map((n) => [n, readRefState(root, n)] as const),
 		);
 		writeFd(1, report.text);
 		return report.code;

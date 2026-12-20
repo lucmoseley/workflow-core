@@ -2595,6 +2595,15 @@ describe("decideTick on a workspace its seat does not trust (#5921)", () => {
 		expect(beside.idle?.reason).toBe("a probe hold stops every launch");
 	});
 
+	it("idles naming the Duet hold where every row it could launch is held (#8314)", () => {
+		const d = tick({
+			mode: "normal",
+			frontier: [{ ...buildRow("wfc", 1), duetHeld: true }],
+			seats: [buildSeat("/s1", 10, 10)],
+		});
+		expect(d.idle).toEqual(buildIdle("held for today's Duet dispatch"));
+	});
+
 	it("names only the untrusted repo, as where it skips every row, where rows no loop launches skip beside it (#7112)", () => {
 		const d = tick({
 			mode: "normal",

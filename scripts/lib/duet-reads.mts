@@ -15,16 +15,16 @@ import { asObject, objectsOrThrow } from "./json-shape.mts";
 import { mainCheckout } from "./main-checkout.js";
 import { queueLogFile, readQueueRows } from "./queue-log.js";
 
-const pagesOf = (route: string): string[] => [
+const buildPagedArgs = (route: string): string[] => [
 	route,
 	"-X",
 	"GET",
 	"-f",
 	"per_page=100",
 ];
-const COMMENTS = pagesOf(MAP_COMMENTS);
+const COMMENTS = buildPagedArgs(MAP_COMMENTS);
 const OPEN_ISSUES = [
-	...pagesOf("repos/{owner}/{repo}/issues"),
+	...buildPagedArgs("repos/{owner}/{repo}/issues"),
 	"-f",
 	"state=open",
 ];
@@ -84,7 +84,7 @@ export function readTree(root: string): Tree {
 	};
 }
 
-export function refReading(root: string, n: number): Reading {
+export function readRefState(root: string, n: number): Reading {
 	const queued = `refs/heads/${duetBranch(n)}`;
 	const r = gitReader(root)(
 		["ls-remote", "origin", queued, `refs/heads/${droppedBranch(n)}*`],

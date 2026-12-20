@@ -32,7 +32,7 @@ afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 type FrontierArgs = Parameters<typeof buildFrontier>;
 type Reads = NonNullable<FrontierArgs[2]>;
 const noBumps = async () => [];
-const noHold = async () => ({ held: new Set<number>(), error: null });
+const noHold = async () => ({ held: new Set<number>(), ok: true as const });
 const refillFrontier = (
 	roots: FrontierArgs[0],
 	goal: FrontierArgs[1],
@@ -891,8 +891,8 @@ describe("a ticket held for the day's Duet dispatch (#8314)", () => {
 	it("is skipped naming Duet, while the next one launches", async () => {
 		const s = shortlists({ [served]: buildList([1, 2]) });
 		const m = await refillHolding(s.fn, async () => ({
+			ok: true,
 			held: new Set([1]),
-			error: null,
 		}));
 		const { launches, skipped } = ticked(
 			decideTick(buildTickInput(m.frontier)),
@@ -911,7 +911,7 @@ describe("a ticket held for the day's Duet dispatch (#8314)", () => {
 		});
 		await refillHolding(s.fn, async (_root, rows) => {
 			reaches.push(...rows.map((r) => r.reach));
-			return { held: new Set(), error: null };
+			return { ok: true, held: new Set() };
 		});
 		expect(reaches).toEqual([1]);
 	});
@@ -919,7 +919,7 @@ describe("a ticket held for the day's Duet dispatch (#8314)", () => {
 	it("launches, the fault reported, where the hold cannot be read", async () => {
 		const s = shortlists({ [served]: buildList([1]) });
 		const m = await refillHolding(s.fn, async () => ({
-			held: new Set(),
+			ok: false,
 			error: "HTTP 502",
 		}));
 		expect(m.duetUnread).toEqual([{ root: served, error: "HTTP 502" }]);

@@ -37,7 +37,7 @@ interface RunRecords {
 		readonly at: number;
 		readonly tickets: readonly number[];
 	}>;
-	readonly keptLocal: readonly number[];
+	readonly keptLocal: ReadonlySet<number>;
 }
 
 const ticketNumbers = (list = ""): number[] =>
@@ -51,13 +51,12 @@ export const runRecordsOf = (comments: readonly MapComment[]): RunRecords => ({
 			tickets: ticketNumbers(m[2]),
 		})),
 	),
-	keptLocal: comments.flatMap(({ body }) =>
-		[...body.matchAll(KEPT_LOCAL_LINE)].flatMap((m) => ticketNumbers(m[1])),
+	keptLocal: new Set(
+		comments.flatMap(({ body }) =>
+			[...body.matchAll(KEPT_LOCAL_LINE)].flatMap((m) => ticketNumbers(m[1])),
+		),
 	),
 });
-
-export const keptLocalOf = (records: RunRecords): ReadonlySet<number> =>
-	new Set(records.keptLocal);
 
 type DueAction =
 	| { kind: "close"; reason: string }
@@ -140,7 +139,7 @@ export function decideDueIssue(
 		.map((t) => t.ticket);
 	if (unsettled.length > 0)
 		return file("threads wait to be settled", unsettled);
-	const eligible = reads.eligible(keptLocalOf(records));
+	const eligible = reads.eligible(records.keptLocal);
 	return eligible.length > 0
 		? file("a thread may take these tickets", eligible)
 		: {

@@ -3,7 +3,6 @@ import type { Landing } from "./duet-dispatch.mts";
 import {
 	type DueReads,
 	decideDueIssue,
-	keptLocalOf,
 	runRecordsOf,
 } from "./duet-dispatch-due.mts";
 
@@ -156,12 +155,12 @@ describe("decideDueIssue", () => {
 	});
 });
 
-describe("keptLocalOf", () => {
+describe("the kept-local tickets", () => {
 	it("gathers every record's kept-local tickets", () => {
 		const records = runRecordsOf([
 			{ body: "**Duet kept local:** #5", at: 0 },
 			{ body: "**Duet kept local:** #6", at: 0 },
 		]);
-		expect([...keptLocalOf(records)]).toEqual([5, 6]);
+		expect([...records.keptLocal]).toEqual([5, 6]);
 	});
 });

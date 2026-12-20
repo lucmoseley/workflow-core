@@ -1144,12 +1144,14 @@ function buildUnlaunchedIdle(input, skipped) {
 	const holds = skipped.filter((s) => CHECKOUT_SKIPS.includes(s.why));
 	if (holds.length === 0) {
 		const untrusted = skipped.filter(isUntrustedSkip);
-		return untrusted.length === 0
-			? buildIdle(NOTHING_LAUNCHABLE)
-			: buildIdle(
-					UNTRUSTED_HELD,
-					`: ${[...new Set(untrusted.map((s) => path.basename(s.root)))].join(", ")}`,
-				);
+		if (untrusted.length > 0)
+			return buildIdle(
+				UNTRUSTED_HELD,
+				`: ${[...new Set(untrusted.map((s) => path.basename(s.root)))].join(", ")}`,
+			);
+		return buildIdle(
+			skipped.some((s) => s.why === DUET_HELD) ? DUET_HELD : NOTHING_LAUNCHABLE,
+		);
 	}
 	if (holds.every((s) => s.why === PROBE_HELD))
 		return buildIdle(
@@ -1269,6 +1271,7 @@ module.exports = {
 	isFrontierDependent,
 	isClashSkip,
 	isUntrustedSkip,
+	DUET_HELD,
 	UNTRUSTED_HELD,
 	fitsLaunch,
 	hasRoom,

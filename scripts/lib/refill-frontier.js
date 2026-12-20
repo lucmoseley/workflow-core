@@ -327,12 +327,15 @@ async function refillFrontier(
 	const duetUnread = [];
 	const launchable = await Promise.all(
 		repoFrontiers("rows").map(async (repo) => {
-			const { held: forDuet, error } = await readHold(repo.root, repo.rows);
-			if (error !== null) duetUnread.push({ root: repo.root, error });
+			const hold = await readHold(repo.root, repo.rows);
+			if (!hold.ok) {
+				duetUnread.push({ root: repo.root, error: hold.error });
+				return repo;
+			}
 			return {
 				...repo,
 				rows: repo.rows.map((r) =>
-					forDuet.has(r.number) ? { ...r, duetHeld: true } : r,
+					hold.held.has(r.number) ? { ...r, duetHeld: true } : r,
 				),
 			};
 		}),

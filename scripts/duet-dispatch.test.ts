@@ -213,4 +213,27 @@ describe("cost", () => {
 		expect(r.status).toBe(1);
 		expect(r.stderr).toBe("duet-dispatch: no transcript at gone.jsonl\n");
 	});
+
+	it("prices each transcript and their total", () => {
+		for (const name of ["a.jsonl", "b.jsonl"])
+			fs.writeFileSync(
+				path.join(clone, name),
+				`${JSON.stringify({
+					type: "assistant",
+					requestId: name,
+					message: {
+						model: "claude-sonnet-5",
+						usage: { input_tokens: 1_000_000, output_tokens: 0 },
+					},
+				})}\n`,
+			);
+		const r = run(["cost", "a.jsonl", "b.jsonl"]);
+		expect(r.status).toBe(0);
+		const [a, b, total] = [...r.stdout.matchAll(/^\$(\d+\.\d\d)/gm)].map((m) =>
+			Number(m[1]),
+		);
+		expect(a).toBeGreaterThan(0);
+		expect(b).toBe(a);
+		expect(total).toBeCloseTo(Number(a) * 2);
+	});
 });

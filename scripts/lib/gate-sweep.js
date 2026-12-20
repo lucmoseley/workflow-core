@@ -373,7 +373,8 @@ function parseNamedCloses(stdout) {
 				closing,
 				closedAt,
 				gated: gated.flatMap((g) => {
-					const { number } = recordOf(g);
+					const { number, gateLine } = recordOf(g);
+					if (typeof gateLine === "string" && namesDuetRef(gateLine)) return [];
 					return typeof number === "number" ? [{ number }] : [];
 				}),
 			},

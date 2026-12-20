@@ -16,8 +16,8 @@ import {
 import {
 	readMapComments,
 	readOpenTickets,
+	readRefState,
 	readTree,
-	refReading,
 } from "./lib/duet-reads.mts";
 import { gh } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
@@ -29,7 +29,7 @@ import { takesLabel } from "./lib/takes-label.js";
 import { fileOrRefresh, openTrackingIssue } from "./lib/tracking-issue.js";
 import { writeFd } from "./lib/write-fd.js";
 
-function readDue(): DueReads {
+function buildDueReads(): DueReads {
 	const root = hostRoot();
 	let tickets: Ticket[] | null = null;
 	const open = (): Ticket[] => {
@@ -42,7 +42,7 @@ function readDue(): DueReads {
 			open()
 				.filter((t) => isDuetGated(t.body))
 				.map(({ number }) => {
-					const ref = refReading(root, number);
+					const ref = readRefState(root, number);
 					if (!ref.ok) throw new Error(ref.why);
 					return { ticket: number, landing: landingOf(ref.state) };
 				}),
@@ -68,7 +68,7 @@ function settleDueIssue(nowMs: number): string {
 	const action = decideDueIssue(
 		nowMs,
 		docCitation("agents/duet-dispatch.md"),
-		readDue(),
+		buildDueReads(),
 	);
 	if (action.kind === "close") return closeOpen(action.reason);
 	const filed = fileOrRefresh({

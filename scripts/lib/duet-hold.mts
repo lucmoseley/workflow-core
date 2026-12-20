@@ -4,7 +4,6 @@ import { eligibleTickets, type Ticket, type Tree } from "./duet-dispatch.mts";
 import {
 	isCreditOver,
 	isSentToday,
-	keptLocalOf,
 	type MapComment,
 	runRecordsOf,
 } from "./duet-dispatch-due.mts";
@@ -21,7 +20,7 @@ import { refillPath } from "./refill-dir.js";
 import { writeJson } from "./refill-json.js";
 import { URGENT_LABEL } from "./urgent-label.js";
 
-// one dispatch cycle, #8314
+// guess, #8314
 const HOLD_LIMIT_MS = 24 * 3_600_000;
 
 export interface HoldRow {
@@ -34,7 +33,7 @@ export interface HoldRow {
 
 type HeldSince = Record<string, number>;
 
-export interface HoldReads {
+export interface HoldPorts {
 	readonly now: () => number;
 	readonly isCore: (root: string) => boolean;
 	readonly comments: (root: string) => Promise<MapComment[]>;
@@ -60,7 +59,7 @@ function readHeldSince(): HeldSince {
 	);
 }
 
-const READS: HoldReads = {
+export const PORTS: HoldPorts = {
 	now: clockNow,
 	isCore: isCoreHost,
 	comments: readMapCommentsAsync,
@@ -79,39 +78,43 @@ const isHoldable = (row: HoldRow): boolean =>
 async function readHeld(
 	root: string,
 	rows: readonly HoldRow[],
-	reads: HoldReads,
+	ports: HoldPorts,
 ): Promise<ReadonlySet<number>> {
-	const nowMs = reads.now();
+	const nowMs = ports.now();
 	const holdable = new Set(rows.filter(isHoldable).map((r) => r.number));
-	if (holdable.size === 0 || isCreditOver(nowMs) || !reads.isCore(root))
+	if (holdable.size === 0 || isCreditOver(nowMs) || !ports.isCore(root))
 		return new Set();
-	const records = runRecordsOf(await reads.comments(root));
+	const records = runRecordsOf(await ports.comments(root));
 	if (isSentToday(records, nowMs)) return new Set();
 	const eligible = eligibleTickets(
-		(await reads.tickets(root)).filter((t) => holdable.has(t.number)),
-		reads.tree(root),
-		keptLocalOf(records),
+		(await ports.tickets(root)).filter((t) => holdable.has(t.number)),
+		ports.tree(root),
+		records.keptLocal,
 	);
-	const before = reads.heldSince();
+	const before = ports.heldSince();
 	const fresh = eligible.filter((n) => before[n] === undefined);
 	const since = {
 		...before,
 		...Object.fromEntries(fresh.map((n) => [n, nowMs])),
 	};
-	if (fresh.length > 0) reads.writeHeldSince(since);
+	if (fresh.length > 0) ports.writeHeldSince(since);
 	return new Set(
 		eligible.filter((n) => nowMs - (since[n] ?? 0) < HOLD_LIMIT_MS),
 	);
 }
 
+export type DuetHold =
+	| { ok: true; held: ReadonlySet<number> }
+	| { ok: false; error: string };
+
 export async function readDuetHold(
 	root: string,
 	rows: readonly HoldRow[],
-	reads: HoldReads = READS,
-): Promise<{ held: ReadonlySet<number>; error: string | null }> {
+	ports: HoldPorts = PORTS,
+): Promise<DuetHold> {
 	try {
-		return { held: await readHeld(root, rows, reads), error: null };
+		return { ok: true, held: await readHeld(root, rows, ports) };
 	} catch (err) {
-		return { held: new Set(), error: caught(err).message };
+		return { ok: false, error: caught(err).message };
 	}
 }
