@@ -34,7 +34,7 @@ if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ] &&
   echo "pre-commit: the shared working tree is on '$branch', not main." >&2
   echo "  The tree is repo-global: committing here lands your work on another session's branch (mantahostels#87)." >&2
   echo "  Return it with 'git checkout main', and do branch work in a throwaway worktree." >&2
-  echo "  Deliberate? The escape is the founder's to set, never an agent's (#916): an agent stops and asks. The founder runs, from their own terminal, WFC_ALLOW_BRANCH=1 git commit -m '…' -- <paths>  — never --no-verify, which also skips gitleaks." >&2
+  echo "  Deliberate? The escape is the founder's to set, never an agent's (#916): an agent stops and asks. The founder runs, as a \`!\` paste in the session, WFC_ALLOW_BRANCH=1 git commit -m '…' -- <paths>  — never --no-verify, which also skips gitleaks." >&2
   exit 1
 fi
 
