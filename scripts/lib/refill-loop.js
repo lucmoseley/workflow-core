@@ -27,7 +27,7 @@ const { isObject, stringMembers } = require("./json-shape.mts");
  * @property {boolean} stopRequested
  * @property {number} [stopRequestedAt]
  * @property {import("./refill-decide.js").Pause} [paused]
- * @property {number} [resumedAt]
+ * @property {{at: number, until: number}} [lastPause]
  * @property {import("./refill-decide.js").LaunchHold} [launchHold]
  * @property {import("./refill-decide.js").AwaySwitch} [away]
  * @property {string[]} seats
@@ -105,6 +105,15 @@ function parsePause(raw) {
 	};
 }
 
+/** @param {unknown} raw @returns {Pick<Control, "lastPause">} */
+function parseLastPause(raw) {
+	if (!isObject(raw)) return {};
+	const { at, until } = raw;
+	return typeof at === "number" && typeof until === "number"
+		? { lastPause: { at, until } }
+		: {};
+}
+
 /**
  * @param {unknown} raw
  * @returns {{launchHold?: import("./refill-decide.js").LaunchHold}}
@@ -137,7 +146,7 @@ function parseControl(raw) {
 			? { stopRequestedAt: raw.stopRequestedAt }
 			: {}),
 		...parsePause(raw.paused),
-		...(typeof raw.resumedAt === "number" ? { resumedAt: raw.resumedAt } : {}),
+		...parseLastPause(raw.lastPause),
 		...parseLaunchHold(raw.launchHold),
 		...parseAway(raw.away),
 		seats: stringMembers(raw.seats),

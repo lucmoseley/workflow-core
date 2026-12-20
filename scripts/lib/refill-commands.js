@@ -411,7 +411,9 @@ function buildResume(control, running, now) {
 	return {
 		write: {
 			...rest,
-			...(paused === undefined ? {} : { resumedAt: now }),
+			...(paused === undefined
+				? {}
+				: { lastPause: { at: paused.at, until: now } }),
 			...(running && stopRequestedAt !== undefined ? { stopRequestedAt } : {}),
 			stopRequested: running && control.stopRequested,
 			...(running ? {} : { runFrom: now }),
