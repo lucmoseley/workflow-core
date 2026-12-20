@@ -22,8 +22,8 @@ A `gh issue comment … && gh issue close` in one call is judged before the
 comment lands: put the line in the close's own `--comment`.
 
 WHAT NOTHING SEES: a close through the GitHub UI, a close through `gh api
---method PATCH … -f state=closed`, and a `--comment` holding a `$` or backtick
-expansion, which the guard cannot read and so allows, recorded. The rule binds
-there too.
+--method PATCH … -f state=closed`, and this line in a `--comment` holding a `$`
+or backtick expansion, which the guard cannot read: it records the line
+unchecked. The rule binds there too.
 
 Rule and full form: docs/agents/issue-tracker.md §"Closing an issue".
