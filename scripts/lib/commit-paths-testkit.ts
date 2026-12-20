@@ -36,7 +36,12 @@ export const write = (rel: string, text = `${rel}\n`) => {
 export const run = (
 	args: string[],
 	{ cwd = sb.repo, stdin }: { cwd?: string; stdin?: string } = {},
-) => runInProcess(SCRIPT, args, { cwd, env: { ...process.env }, stdin });
+) =>
+	runInProcess(SCRIPT, args, {
+		cwd,
+		env: { ...process.env, CLAUDE_CONFIG_DIR: sb.home },
+		stdin,
+	});
 
 export const USAGE_LINE = "\n\nusage: node scripts/commit-paths.js";
 export const readIndex = () => git("ls-files", "--stage");
@@ -45,7 +50,10 @@ export const readCommitted = (ref = "HEAD") =>
 	git("show", "--name-status", "--format=%s", ref).replace("\n\n", "\n").trim();
 
 export const runWith = (args: string[], env: NodeJS.ProcessEnv) =>
-	runInProcess(SCRIPT, args, { cwd: sb.repo, env });
+	runInProcess(SCRIPT, args, {
+		cwd: sb.repo,
+		env: { ...env, CLAUDE_CONFIG_DIR: sb.home },
+	});
 export const readLastRun = () =>
 	readRuns(store.paths.commitRunsDir())
 		.filter((row) => row.kind === "commit-path")

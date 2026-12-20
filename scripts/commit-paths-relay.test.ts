@@ -175,7 +175,11 @@ describe("an adopter's plugin copy", () => {
 		const r = keptSpawn("boundary").spawnSync(
 			"node",
 			[path.join(plugin, "commit-paths.js"), "-m", "plugin", "--", "a.md"],
-			{ cwd: sb.repo, env, encoding: "utf8" },
+			{
+				cwd: sb.repo,
+				env: { ...env, CLAUDE_CONFIG_DIR: sb.home },
+				encoding: "utf8",
+			},
 		);
 		expect(r.stderr).not.toContain("Cannot find module");
 		expect(r.status).toBe(0);
