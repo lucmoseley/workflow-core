@@ -13,11 +13,11 @@ import {
 	outsideDir,
 	quoted,
 	readsOf,
+	SETTINGS_FILE,
 	STRACE,
-	settingsFile,
 	spawns,
 	stubTool,
-	T,
+	TEST_FILE,
 	untraced,
 	write,
 } from "./read-audit-testkit.ts";
@@ -35,12 +35,12 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				readAudits(
 					audited(
 						root,
-						T,
+						TEST_FILE,
 						`globalThis.__wfcReadAudit.settle();\n${body}`,
 						settled,
 					),
 					root,
-				).get(T);
+				).get(TEST_FILE);
 			expect(audit(spawns("grep", ["x", "/dev/null"], cwd))).toHaveProperty(
 				"reads",
 			);
@@ -50,12 +50,12 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			const below = `require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(spawns("grep", ["x", "/dev/null"], cwd, { env: { MINE: root } }))}], { cwd: ${quoted(cwd)} });`;
 			expect(doubtOf(audit(below))).toMatch(/by its environment \(MINE\)/);
 			const unsettled = readAudits(
-				audited(root, T, spawns("grep", ["x", "/dev/null"], cwd), {
+				audited(root, TEST_FILE, spawns("grep", ["x", "/dev/null"], cwd), {
 					...settled,
 					settle: false,
 				}),
 				root,
-			).get(T);
+			).get(TEST_FILE);
 			expect(doubtOf(unsettled)).toMatch(/by its environment \(RULES\)/);
 		});
 
@@ -145,7 +145,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 
 	describe.skipIf(!STRACE)("under the tracer", () => {
 		const traced = (root: string, body: string) =>
-			readAudits(audited(root, T, body), root).get(T);
+			readAudits(audited(root, TEST_FILE, body), root).get(TEST_FILE);
 
 		it("holds the file a stub read by a variable's name, and voids nothing for one it did not", () => {
 			const root = checkout();
@@ -154,7 +154,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				env: { RULES: path.join(root, ".claude") },
 			});
 			const audit = traced(root, body);
-			expect(readsOf(audit).files).toContain(settingsFile);
+			expect(readsOf(audit).files).toContain(SETTINGS_FILE);
 			expect(readsOf(audit).files).not.toContain("scripts/lib/hooks.js");
 		});
 
@@ -163,11 +163,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			write(root, "scripts/hook.sh", '#!/bin/sh\ncat "$RULES/settings.json"\n');
 			fs.chmodSync(path.join(root, "scripts/hook.sh"), 0o755);
 			const body = spawns(path.join(root, "scripts/hook.sh"), [], outsideDir());
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: path.join(root, ".claude") },
 			});
-			expect(readsOf(readAudits(log, root).get(T)).files).toContain(
-				settingsFile,
+			expect(readsOf(readAudits(log, root).get(TEST_FILE)).files).toContain(
+				SETTINGS_FILE,
 			);
 		});
 
@@ -176,7 +176,7 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 			write(
 				root,
 				"scripts/tool",
-				`#!/bin/sh\ncat ${path.join(root, settingsFile)}\n`,
+				`#!/bin/sh\ncat ${path.join(root, SETTINGS_FILE)}\n`,
 			);
 			fs.chmodSync(path.join(root, "scripts/tool"), 0o755);
 			const body = spawns("sh", ["-c", "tool"], outsideDir(), {
@@ -185,24 +185,24 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				},
 			});
 			const files = readsOf(traced(root, body)).files;
-			expect(files).toContain(settingsFile);
+			expect(files).toContain(SETTINGS_FILE);
 			expect(files).toContain("scripts/tool");
 		});
 
 		it("holds the file a shell read off its sync input", () => {
 			const root = checkout();
 			const body = spawns("sh", ["-c", 'cat "$(cat)"'], outsideDir(), {
-				input: path.join(root, settingsFile),
+				input: path.join(root, SETTINGS_FILE),
 			});
-			expect(readsOf(traced(root, body)).files).toContain(settingsFile);
+			expect(readsOf(traced(root, body)).files).toContain(SETTINGS_FILE);
 		});
 
 		it("holds the file a shell read by a relative spelling from outside", () => {
 			const root = checkout();
 			const cwd = outsideDir();
-			const spelt = path.relative(cwd, path.join(root, settingsFile));
+			const spelt = path.relative(cwd, path.join(root, SETTINGS_FILE));
 			const body = spawns("sh", ["-c", `cat ${spelt}`], cwd);
-			expect(readsOf(traced(root, body)).files).toContain(settingsFile);
+			expect(readsOf(traced(root, body)).files).toContain(SETTINGS_FILE);
 		});
 	});
 });

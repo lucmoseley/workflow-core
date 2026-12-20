@@ -1,12 +1,16 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { box, GUARD, round, stop } from "./lib/founder-act-testkit.ts";
+import {
+	BANG_REFUSED,
+	GUARD,
+	round,
+	stop,
+	stopRun,
+} from "./lib/founder-act-testkit.ts";
 import { readStopGuardBlockWithin } from "./lib/stop-guard-testkit.ts";
 
 describe("a write-secret line after `!` (#2554)", () => {
-	const bangRefused =
-		"a secret's line goes in a normal terminal, never after `!`";
 	const bangRoute =
 		"`! cd /srv/host && node /srv/host/scripts/write-secret.js HF_TOKEN`";
 
@@ -34,7 +38,7 @@ describe("a write-secret line after `!` (#2554)", () => {
 		],
 	])("is no route in %s, and the refusal says why", (_l, message) => {
 		const text = stop(message);
-		expect(text).toContain(bangRefused);
+		expect(text).toContain(BANG_REFUSED);
 		expect(text).toMatch(/node \S+write-secret\.js AI_GATEWAY_API_KEY$/m);
 	});
 
@@ -54,7 +58,7 @@ describe("a write-secret line after `!` (#2554)", () => {
 			),
 		);
 		expect(text).toContain("supply a credential in a question option");
-		expect(text).not.toContain(bangRefused);
+		expect(text).not.toContain(BANG_REFUSED);
 	});
 
 	it("blames `!` on an option that points at a sibling's `!` line", () => {
@@ -64,7 +68,7 @@ describe("a write-secret line after `!` (#2554)", () => {
 				`(B) Run ${bangRoute}.`,
 			),
 		);
-		expect(text).toContain(bangRefused);
+		expect(text).toContain(BANG_REFUSED);
 		expect(text).toMatch(
 			/^Q1 \(A\): “[^\n]*” — its `write-secret\.js` line follows `!`$/m,
 		);
@@ -83,8 +87,8 @@ describe("a write-secret line after `!` (#2554)", () => {
 		const message =
 			`Run${" ".repeat(100_000)}! \`cd /srv/host && node /srv/host/scripts/write-secret.js HF_TOKEN\`, then paste the token at its prompt.\n` +
 			`cat ${"-cat ".repeat(20_000)}\n${"<".repeat(100_000)} x`;
-		const block = readStopGuardBlockWithin(GUARD, { ...box, message });
-		expect(block?.reason).toContain(bangRefused);
+		const block = readStopGuardBlockWithin(GUARD, { ...stopRun, message });
+		expect(block?.reason).toContain(BANG_REFUSED);
 	});
 });
 

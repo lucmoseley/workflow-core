@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { coreFile } from "./lib/core-path-testkit.ts";
-import { box, round, stop } from "./lib/founder-act-testkit.ts";
+import { round, stop, stopRun } from "./lib/founder-act-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { escapeRe } from "./lib/regex-group.mts";
 import { failOpenLog } from "./lib/transcript-testkit.ts";
@@ -14,7 +14,7 @@ import { readProgramLibs } from "./lib-closure-fixture.ts";
 const ROOT = path.resolve(__dirname, "..");
 
 const installAsPlugin = (program: string) => {
-	const plugin = path.join(box.dir, "plugin");
+	const plugin = path.join(stopRun.dir, "plugin");
 	fs.mkdirSync(path.join(plugin, "scripts", "lib"), { recursive: true });
 	for (const f of [program, ...readProgramLibs(program).map((l) => `lib/${l}`)])
 		fs.copyFileSync(
@@ -49,7 +49,7 @@ const parseCheckLine = (reason: string) => {
 };
 
 describe("the permission line it prints", () => {
-	const host = () => emptyRepo.instantiate(path.join(box.dir, "host"));
+	const host = () => emptyRepo.instantiate(path.join(stopRun.dir, "host"));
 	const readGranted = (h: string) =>
 		JSON.parse(
 			fs.readFileSync(path.join(h, ".claude", "settings.local.json"), "utf8"),
@@ -91,21 +91,21 @@ describe("the permission line it prints", () => {
 
 describe("the secret line it prints", () => {
 	const host = (name = "host") =>
-		emptyRepo.instantiate(path.join(box.dir, name));
+		emptyRepo.instantiate(path.join(stopRun.dir, name));
 	const buildShellEnv = () => ({
 		...process.env,
-		HOME: path.join(box.dir, "home"),
+		HOME: path.join(stopRun.dir, "home"),
 		XDG_CONFIG_HOME: "",
 		WFC_SECRETS_FILE: "",
 		CLAUDE_PROJECT_DIR: "",
 	});
 	const stored = () =>
 		fs.readFileSync(
-			path.join(box.dir, "home", ".config", "workflow-core", "secrets.env"),
+			path.join(stopRun.dir, "home", ".config", "workflow-core", "secrets.env"),
 			"utf8",
 		);
 	const paste = (line: string) => {
-		const elsewhere = path.join(box.dir, "elsewhere");
+		const elsewhere = path.join(stopRun.dir, "elsewhere");
 		fs.mkdirSync(elsewhere);
 		return execFileSync("bash", ["-c", line], {
 			cwd: elsewhere,
@@ -187,7 +187,7 @@ describe("the refusal", () => {
 	});
 
 	it("points at the rule file where the store will not read (#3189)", () => {
-		const empty = fs.mkdtempSync(path.join(box.dir, "rules-"));
+		const empty = fs.mkdtempSync(path.join(stopRun.dir, "rules-"));
 		const text = stop(round("You run the command above."), {
 			env: { WFC_RULES_DIR: empty },
 		});
@@ -196,7 +196,7 @@ describe("the refusal", () => {
 		expect(text).toContain(
 			`the rule could not be read from ${coreFile("docs/agents/rules/founder-handover.txt")}`,
 		);
-		expect(failOpenLog(path.join(box.dir, "config"))).toContain(
+		expect(failOpenLog(path.join(stopRun.dir, "config"))).toContain(
 			"guard-priced-options founder-hand-over rule-text founder-handover",
 		);
 	});

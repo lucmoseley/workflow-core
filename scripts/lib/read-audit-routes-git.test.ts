@@ -14,7 +14,7 @@ import {
 	git,
 	outsideDir,
 	quoted,
-	T,
+	TEST_FILE,
 	untraced,
 	write,
 } from "./read-audit-testkit.ts";
@@ -130,7 +130,7 @@ describe("the routes still open after #4982 (#4997)", () => {
 		const minting = (root: string) =>
 			`const scratch = require("node:fs").mkdtempSync(${quoted(path.join(root, "tmp-"))});`;
 		const handsOn = (root: string, body: string, word: string) => {
-			const log = audited(root, T, body, { trace: false });
+			const log = audited(root, TEST_FILE, body, { trace: false });
 			return fs
 				.readdirSync(log)
 				.filter((f) => f.endsWith(".jsonl"))

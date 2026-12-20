@@ -19,7 +19,7 @@ import {
 	READS_SETTINGS,
 	readsOf,
 	STRACE,
-	T,
+	TEST_FILE,
 	write,
 } from "./read-audit-testkit.ts";
 
@@ -36,7 +36,7 @@ it.runIf(process.env.CI)(
 describe("what a test file reads, as the audit sees it", () => {
 	it("beats once per owner it judges, so a long read is never silence (#7658)", () => {
 		const root = checkout();
-		const log = audited(root, T, 'require("./lib/hooks.js")();');
+		const log = audited(root, TEST_FILE, 'require("./lib/hooks.js")();');
 		let beats = 0;
 
 		const audits = readAudits(log, root, {
@@ -44,12 +44,14 @@ describe("what a test file reads, as the audit sees it", () => {
 		});
 
 		expect(beats).toBe(1);
-		expect(readsOf(audits.get(T)).files).toContain("scripts/lib/hooks.js");
+		expect(readsOf(audits.get(TEST_FILE)).files).toContain(
+			"scripts/lib/hooks.js",
+		);
 	});
 
 	it("reads no owner once its pace is spent (#7658)", () => {
 		const root = checkout();
-		const log = audited(root, T, 'require("./lib/hooks.js")();');
+		const log = audited(root, TEST_FILE, 'require("./lib/hooks.js")();');
 
 		const audits = readAudits(log, root, {
 			pace: { beat: () => undefined, spent: () => true },
@@ -60,8 +62,8 @@ describe("what a test file reads, as the audit sees it", () => {
 
 	it("holds a file a helper read through its default root", () => {
 		const root = checkout();
-		const log = audited(root, T, 'require("./lib/hooks.js")();');
-		const audit = readAudits(log, root).get(T);
+		const log = audited(root, TEST_FILE, 'require("./lib/hooks.js")();');
+		const audit = readAudits(log, root).get(TEST_FILE);
 		expect(readsOf(audit).files).toEqual(
 			expect.arrayContaining([".claude/settings.json", "scripts/lib/hooks.js"]),
 		);
@@ -71,7 +73,7 @@ describe("what a test file reads, as the audit sees it", () => {
 		const root = checkout();
 		const log = audited(
 			root,
-			T,
+			TEST_FILE,
 			[
 				'const fs = require("node:fs");',
 				'const path = require("node:path");',
@@ -81,7 +83,7 @@ describe("what a test file reads, as the audit sees it", () => {
 				'fs.statSync(path.join(r, ".claude"));',
 			].join("\n"),
 		);
-		const reads = readsOf(readAudits(log, root).get(T));
+		const reads = readsOf(readAudits(log, root).get(TEST_FILE));
 		expect(reads.lists).toEqual({
 			".claude/skills": listingId(["one", "two"]),
 		});
@@ -93,13 +95,13 @@ describe("what a test file reads, as the audit sees it", () => {
 		const root = checkout();
 		const log = audited(
 			root,
-			T,
+			TEST_FILE,
 			[
 				`process.chdir(${JSON.stringify(root)});`,
 				`require(${JSON.stringify(path.join(__dirname, "git-local-env.js"))}).readGitLocalEnvVars();`,
 			].join("\n"),
 		);
-		expect(doubtOf(readAudits(log, root).get(T))).toBeUndefined();
+		expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toBeUndefined();
 	});
 
 	it("charges a Node child's reads to the file that spawned it", () => {
@@ -107,10 +109,10 @@ describe("what a test file reads, as the audit sees it", () => {
 		write(root, "scripts/child.js", 'require("./lib/hooks.js")();\n');
 		const log = audited(
 			root,
-			T,
+			TEST_FILE,
 			`require("node:child_process").execFileSync(process.execPath, [${JSON.stringify(path.join(root, "scripts/child.js"))}]);`,
 		);
-		const reads = readsOf(readAudits(log, root).get(T));
+		const reads = readsOf(readAudits(log, root).get(TEST_FILE));
 		expect(reads.files).toEqual(
 			expect.arrayContaining([".claude/settings.json", "scripts/child.js"]),
 		);
@@ -122,12 +124,14 @@ describe("what a test file reads, as the audit sees it", () => {
 		write(root, "scripts/run.sh", 'cat "$(dirname "$0")/data.txt"\n');
 		const spawn = (cwd: string) =>
 			`require("node:child_process").execFileSync("bash", [${JSON.stringify(path.join(root, "scripts/run.sh"))}], { cwd: ${JSON.stringify(cwd)} });`;
-		const outside = audited(root, T, spawn(os.tmpdir()), { trace: false });
-		expect(doubtOf(readAudits(outside, root).get(T))).toMatch(
+		const outside = audited(root, TEST_FILE, spawn(os.tmpdir()), {
+			trace: false,
+		});
+		expect(doubtOf(readAudits(outside, root).get(TEST_FILE))).toMatch(
 			/a shell child \(bash .*run\.sh\) ran a checkout script that no tracer followed/,
 		);
-		const inside = audited(root, T, spawn(root), { trace: false });
-		expect(doubtOf(readAudits(inside, root).get(T))).toMatch(
+		const inside = audited(root, TEST_FILE, spawn(root), { trace: false });
+		expect(doubtOf(readAudits(inside, root).get(TEST_FILE))).toMatch(
 			/ran in the checkout/,
 		);
 	});
@@ -142,12 +146,12 @@ describe("what a test file reads, as the audit sees it", () => {
 			readAudits(
 				audited(
 					root,
-					T,
+					TEST_FILE,
 					`try { require("node:child_process").execFileSync(${JSON.stringify(program)}, ${JSON.stringify(args)}, { cwd: ${JSON.stringify(root)}, stdio: "ignore" }); } catch {}`,
 					{ env, trace: false },
 				),
 				root,
-			).get(T);
+			).get(TEST_FILE);
 
 		it("keeps the reads of a file that only sleeps, or asks bash its version", () => {
 			const root = checkout();
@@ -198,7 +202,10 @@ describe("what a test file reads, as the audit sees it", () => {
 			const body = `require("node:child_process").execFileSync(process.execPath, ["-e", ${quoted(inner)}], { cwd: ${quoted(os.tmpdir())}, env: { ...process.env, TMPDIR: ${quoted(own)} } });`;
 			expect(
 				doubtOf(
-					readAudits(audited(root, T, body, { trace: false }), root).get(T),
+					readAudits(
+						audited(root, TEST_FILE, body, { trace: false }),
+						root,
+					).get(TEST_FILE),
 				),
 			).toMatch(/a child \(sleep 0\) ran in the checkout/);
 		});
@@ -226,7 +233,7 @@ describe("what a test file reads, as the audit sees it", () => {
 		});
 		audited(
 			root,
-			T,
+			TEST_FILE,
 			`require("node:child_process").execFileSync(${JSON.stringify(stub)});`,
 		);
 	});
@@ -236,11 +243,13 @@ describe("what a test file reads, as the audit sees it", () => {
 		write(root, "scripts/child.js", 'require("./lib/hooks.js")();\n');
 		const log = audited(
 			root,
-			T,
+			TEST_FILE,
 			`require("node:child_process").execFileSync(process.execPath, [${JSON.stringify(path.join(root, "scripts/child.js"))}], { env: { PATH: process.env.PATH } });`,
 			{ trace: false },
 		);
-		expect(doubtOf(readAudits(log, root).get(T))).toMatch(/without the audit/);
+		expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
+			/without the audit/,
+		);
 	});
 });
 

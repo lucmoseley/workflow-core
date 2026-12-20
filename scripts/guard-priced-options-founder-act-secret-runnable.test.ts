@@ -1,14 +1,17 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { box, GUARD, round, stop } from "./lib/founder-act-testkit.ts";
+import {
+	BANG_REFUSED,
+	GUARD,
+	round,
+	SECRET_REFUSED,
+	stop,
+	stopRun,
+} from "./lib/founder-act-testkit.ts";
 import { readStopGuardBlockWithin } from "./lib/stop-guard-testkit.ts";
 
 describe("whether a write-secret line can run as given (#2612)", () => {
-	const bangRefused =
-		"a secret's line goes in a normal terminal, never after `!`";
-	const secretRefused = "supply a credential in a question option";
-
 	it.each([
 		[
 			"a `!` span just before it",
@@ -52,7 +55,7 @@ describe("whether a write-secret line can run as given (#2612)", () => {
 		],
 	])("is no route with %s, and the refusal says why", (_l, message) => {
 		const text = stop(message);
-		expect(text).toContain(bangRefused);
+		expect(text).toContain(BANG_REFUSED);
 		expect(text).toMatch(/node \S+write-secret\.js AI_GATEWAY_API_KEY$/m);
 	});
 
@@ -83,7 +86,7 @@ describe("whether a write-secret line can run as given (#2612)", () => {
 			const text = stop(message);
 			expect(text).toContain("This turn's prose has the founder supply");
 			expect(text).toMatch(/node \S+write-secret\.js AI_GATEWAY_API_KEY$/m);
-			expect(text).not.toContain(bangRefused);
+			expect(text).not.toContain(BANG_REFUSED);
 		},
 	);
 
@@ -98,17 +101,17 @@ describe("whether a write-secret line can run as given (#2612)", () => {
 		"is no route in an option that is not the route command alone: %s",
 		(a) => {
 			const text = stop(round(a));
-			expect(text).toContain(secretRefused);
-			expect(text).not.toContain(bangRefused);
+			expect(text).toContain(SECRET_REFUSED);
+			expect(text).not.toContain(BANG_REFUSED);
 		},
 	);
 
-	it("refuses a route at a long path with a word after the name, promptly", () => {
+	it("refuses a route at a long path with a word after the name, promptly, where one ending at the name is credited below (#8184)", () => {
 		const message = round(
 			"Run `node /home/someone/projects/host/scripts/write-secret.js HF_TOKEN hf_PASTE_HERE`, then paste the token in place of hf_PASTE_HERE.",
 		);
-		const block = readStopGuardBlockWithin(GUARD, { ...box, message });
-		expect(block?.reason).toContain(secretRefused);
+		const block = readStopGuardBlockWithin(GUARD, { ...stopRun, message });
+		expect(block?.reason).toContain(SECRET_REFUSED);
 	});
 
 	it.each([

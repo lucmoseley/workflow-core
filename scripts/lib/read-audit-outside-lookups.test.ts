@@ -13,7 +13,7 @@ import {
 	quoted,
 	spawns,
 	spawnsNode,
-	T,
+	TEST_FILE,
 	untraced,
 } from "./read-audit-testkit.ts";
 
@@ -38,11 +38,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				childLinks(root, link),
 				spawns("cat", [], cwd, { env: { RULES: `${link}/` } }),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: link },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T))).toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
 				/a child \(cat \) was handed a path in the checkout by its environment \(RULES\)/,
 			);
 		});
@@ -58,11 +58,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				childLinks(root, link),
 				spawns("cat", [], cwd, { env: moved }),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: other },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T))).toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
 				/a child \(cat \) was handed a path in the checkout by its environment \(RULES\)/,
 			);
 		});
@@ -77,11 +77,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				childLinks(root, link),
 				spawns("cat", [], cwd, { env: moved }),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: link },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T)) ?? "").not.toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE)) ?? "").not.toMatch(
 				/by its environment \(RULES\)/,
 			);
 		});
@@ -95,11 +95,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				`require("node:fs").symlinkSync(${quoted(root)}, ${quoted(link)});`,
 				spawns("cat", [], cwd),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: link },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T))).toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
 				/a child \(cat \) was handed a path in the checkout by its environment \(RULES\)/,
 			);
 		});
@@ -115,11 +115,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				`require("node:fs").renameSync(${quoted(staged)}, ${quoted(path.join(cwd, "sub"))});`,
 				spawns("cat", [], cwd),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: path.join(cwd, "sub", "in") },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T))).toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
 				/a child \(cat \) was handed a path in the checkout by its environment \(RULES\)/,
 			);
 		});
@@ -135,11 +135,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				`require("node:fs").rmSync(${quoted(apart)}, { recursive: true });`,
 				spawns("cat", [], cwd),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: link },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T)) ?? "").not.toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE)) ?? "").not.toMatch(
 				/by its environment \(RULES\)/,
 			);
 		});
@@ -156,11 +156,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				`require("node:fs").rmSync(${quoted(apart)}, { recursive: true });`,
 				spawns("cat", [], cwd),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: path.join(cwd, "hop", "in") },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T))).toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
 				/a child \(cat \) was handed a path in the checkout by its environment \(RULES\)/,
 			);
 		});
@@ -174,11 +174,11 @@ describe("a child outside the checkout that is handed it (#4982)", () => {
 				childLinks(root, link),
 				spawnsNode(spawns("cat", [], cwd)),
 			].join("\n");
-			const log = audited(root, T, body, {
+			const log = audited(root, TEST_FILE, body, {
 				env: { RULES: link },
 				trace: false,
 			});
-			expect(doubtOf(readAudits(log, root).get(T))).toMatch(
+			expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
 				/a child \(cat \) was handed a path in the checkout by its environment \(RULES\)/,
 			);
 		});

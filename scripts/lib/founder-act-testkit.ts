@@ -2,25 +2,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import { readStopGuardReason } from "./stop-guard-testkit.ts";
+import { readStopGuardReason, type StopRun } from "./stop-guard-testkit.ts";
 
 export const GUARD = path.join(__dirname, "..", "guard-priced-options.js");
 
-export const box = { dir: "", sid: "" };
+export const stopRun: Pick<StopRun, "dir" | "sid"> = { dir: "", sid: "" };
 
 beforeEach(() => {
-	box.dir = fs.mkdtempSync(path.join(os.tmpdir(), "founder-act-"));
-	box.sid = `founder-act-${Math.random().toString(36).slice(2)}`;
+	stopRun.dir = fs.mkdtempSync(path.join(os.tmpdir(), "founder-act-"));
+	stopRun.sid = `founder-act-${Math.random().toString(36).slice(2)}`;
 });
 
 afterEach(() => {
-	fs.rmSync(box.dir, { recursive: true, force: true });
+	fs.rmSync(stopRun.dir, { recursive: true, force: true });
 });
 
 export const stop = (
 	message: string,
 	{ job = false, env }: { job?: boolean; env?: NodeJS.ProcessEnv } = {},
-) => readStopGuardReason(GUARD, { ...box, message, job, env });
+) => readStopGuardReason(GUARD, { ...stopRun, message, job, env });
 
 export const round = (a: string, { n = 1 } = {}) =>
 	`❓ **Q${n}** — How should it land?\n\nRelation: rivals\n\n` +
@@ -29,3 +29,8 @@ export const round = (a: string, { n = 1 } = {}) =>
 
 export const REFUSED =
 	"puts a founder act in a question option without the literal";
+
+export const BANG_REFUSED =
+	"a secret's line goes in a normal terminal, never after `!`";
+
+export const SECRET_REFUSED = "supply a credential in a question option";

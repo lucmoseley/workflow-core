@@ -19,7 +19,7 @@ import {
 	runsTool,
 	STRACE,
 	stubTool,
-	T,
+	TEST_FILE,
 	write,
 } from "./read-audit-testkit.ts";
 
@@ -38,7 +38,7 @@ describe.skipIf(!STRACE)("a child run under the tracer (#4966)", () => {
 			'\tprocess.kill(-c.pid, "SIGKILL");',
 			"}, 5);",
 		].join("\n");
-		const { log, stdout } = runAudited(root, T, body);
+		const { log, stdout } = runAudited(root, TEST_FILE, body);
 		expect(stdout).toBe("exited\n");
 		expect(leftPipes(log)).toEqual([]);
 	});
@@ -114,11 +114,11 @@ describe.skipIf(!STRACE)("a child run under the tracer (#4966)", () => {
 			const dir = quoted(path.join(root, onPath) + path.delimiter);
 			const log = audited(
 				root,
-				T,
+				TEST_FILE,
 				`require("node:child_process").execFileSync(${program(sh)}, { cwd: ${quoted(tmp)}, env: { ...process.env, PATH: ${dir} + process.env.PATH } });`,
 				{ env: { TMPDIR: tmp } },
 			);
-			const audit = readAudits(log, root).get(T);
+			const audit = readAudits(log, root).get(TEST_FILE);
 			expect(doubtOf(audit)).toBeUndefined();
 			expect(readsOf(audit).files).toEqual(
 				expect.arrayContaining(["scripts/data.txt", "scripts/run.sh"]),
@@ -192,10 +192,15 @@ describe.skipIf(!STRACE)("a child run under the tracer (#4966)", () => {
 describe("a stub run in the checkout with no tracer (#4966)", () => {
 	it("doubts the file, whatever the stub reads", () => {
 		const root = checkout();
-		const log = audited(root, T, runsTool(root, stubTool(READS_SETTINGS)), {
-			trace: false,
-		});
-		expect(doubtOf(readAudits(log, root).get(T))).toMatch(
+		const log = audited(
+			root,
+			TEST_FILE,
+			runsTool(root, stubTool(READS_SETTINGS)),
+			{
+				trace: false,
+			},
+		);
+		expect(doubtOf(readAudits(log, root).get(TEST_FILE))).toMatch(
 			/a child \(tool api user\) ran in the checkout/,
 		);
 	});
