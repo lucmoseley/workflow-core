@@ -72,7 +72,7 @@ const staged = (file: string, removed: string, added: string | null) =>
 		message: "Rework the page\n",
 		head: REGISTER,
 		staged: REGISTER,
-		ledgerIds: new Set(),
+		ledgerIds: new Set(["R3", "R4"]),
 		override: new Set(),
 		read: () => "",
 	}).refusals.join("\n");
