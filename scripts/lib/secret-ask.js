@@ -80,7 +80,7 @@ const SECRET_ASK = new RegExp(
 );
 const EXPANDS = "$`\\\\";
 const BARE_CHAR = String.raw`[^\s;&|<>()'"#${EXPANDS}]`;
-const SHELL_WORD = String.raw`(?:${BARE_CHAR}+|'[^'\n]*'|"[^"\n${EXPANDS}]*"|\\')+`;
+const SHELL_WORD = String.raw`(?:${BARE_CHAR}|'[^'\n]*'|"[^"\n${EXPANDS}]*"|\\')+`;
 const ROUTE_COMMAND = new RegExp(
 	String.raw`^(?:cd\s+${SHELL_WORD}\s*&&\s*)?node\s+(?!-)${SHELL_WORD}(?<=(?:^|[\s/]|\s['"])write-secret\.js['"]?)\s+(?:${SHELL_VAR_NAME}|'${SHELL_VAR_NAME}'|"${SHELL_VAR_NAME}")$`,
 );
