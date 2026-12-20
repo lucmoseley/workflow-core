@@ -98,6 +98,8 @@ export const setOffline = (offline: boolean) =>
 export const markerPath = (session: string, root = repo) =>
 	path.join(root, ".claude", "tmp", "markers", `.parked-${session}`);
 
+export const stateFile = () => at(".refill-loop-state.json");
+
 export const readLines = (file: string) =>
 	fs.existsSync(file)
 		? fs.readFileSync(file, "utf8").split("\n").filter(Boolean)
@@ -394,7 +396,7 @@ export const readHeadlessResumes = () =>
 	readHeadlessCalls(at("headless.jsonl"));
 
 export const readLoopState = () =>
-	JSON.parse(fs.readFileSync(at(".refill-loop-state.json"), "utf8"));
+	JSON.parse(fs.readFileSync(stateFile(), "utf8"));
 
 export const launchState = () => readLoopState().launches[0];
 

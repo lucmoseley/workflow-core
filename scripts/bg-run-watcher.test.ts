@@ -347,10 +347,15 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	});
 
 	it("records a kill landing the moment the run publishes, its watcher's fork held late (#2110)", async () => {
+		const gate = join(root, "fork-gate");
 		const { pid } = spawnDetached(
 			["run", "late", "sleep", KILLED_LIFETIME_S],
-			buildEnv({ ...QUICK_BEAT, WFC_BG_WATCH_FORK_DELAY_S: "1" }),
+			buildEnv({ ...QUICK_BEAT, WFC_BG_WATCH_FORK_GATE: gate }),
 		);
+		await waitUntil("late's watcher fork to be held", () =>
+			existsSync(`${gate}.waiting`),
+		);
+		writeFileSync(gate, "");
 		await waitUntil(
 			"late's run to publish",
 			() => runFile("late", "token") !== "",
@@ -371,8 +376,9 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	});
 
 	it("publishes without its watcher once WATCH_READY_S runs out, the run itself unaffected, its launch line watcher_ready false (#2110, #2276)", () => {
+		const gate = join(root, "fork-gate");
 		const got = run(["run", "unready", "true"], {
-			WFC_BG_WATCH_FORK_DELAY_S: "1",
+			WFC_BG_WATCH_FORK_GATE: gate,
 			WFC_BG_WATCH_READY_S: "0.2",
 		});
 		expect(got.status).toBe(0);
@@ -385,6 +391,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		expect(readJsonLines(join(root, "launches.jsonl"))[0].watcher_ready).toBe(
 			false,
 		);
+		writeFileSync(gate, "");
 	});
 });
 

@@ -10,7 +10,6 @@ import {
 	readCalls,
 	readKilled,
 	readState,
-	stateFile,
 	tickWith,
 	writeState,
 } from "./lib/refill-killed-launch-testkit.ts";
@@ -26,6 +25,7 @@ import {
 	requestStop,
 	scripts,
 	seat,
+	stateFile,
 } from "./lib/refill-loop-run-testkit.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";

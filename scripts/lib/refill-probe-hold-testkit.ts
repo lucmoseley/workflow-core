@@ -14,6 +14,7 @@ import {
 	run,
 	scripts,
 	settled,
+	stateFile,
 	stub,
 	updateControl,
 } from "./refill-loop-run-testkit.ts";
@@ -21,8 +22,6 @@ import { LOGGED_OUT } from "./repo-hold-fixture.ts";
 import { runInProcessAsync } from "./run-in-process.js";
 
 export const HOLD_ISSUE = 77;
-
-export const stateFile = () => at(".refill-loop-state.json");
 
 export const dotGit = (name: string) => path.join(repo, ".git", name);
 

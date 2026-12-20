@@ -4,11 +4,11 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ADMISSION_VERDICT } from "./lib/admission-verdict-fake.ts";
 import { FAKE_COPY } from "./lib/bg-resume-fake.ts";
+import { MINUTE_MS } from "./lib/concurrency-tick.mts";
 import { IDLE_PROMPT } from "./lib/loop-prompts.js";
 import { buildMeminfo } from "./lib/meminfo-fake.ts";
 import {
 	IDLE_RUN,
-	MINUTE_MS,
 	RESTARTED_JOB,
 	seedRestarted,
 	workingRow,

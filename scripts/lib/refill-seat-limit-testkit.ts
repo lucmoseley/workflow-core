@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { at, repo, seat } from "./refill-loop-run-testkit.ts";
+import { at, repo, seat, stateFile } from "./refill-loop-run-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 export const LIMIT_HELD_JOB = "job7";
@@ -10,7 +10,10 @@ export const LIMIT_HELD_RUN = "run with a limit-held launch";
 export const jobFile = () =>
 	path.join(seat, "jobs", LIMIT_HELD_JOB, "state.json");
 
-export const seedLimitHeld = (recorded = "s-job7", held = true) => {
+const LIMIT_HELD_SESSION = `s-${LIMIT_HELD_JOB}`;
+
+export const seedLimitHeld = (recorded = LIMIT_HELD_SESSION, held = true) => {
+	const heldAt = Date.now() - 60 * 60 * 1000;
 	fs.writeFileSync(
 		path.join(repo, ".claude", "workflow-core.json"),
 		JSON.stringify({ tracker: "o/r" }),
@@ -21,7 +24,7 @@ export const seedLimitHeld = (recorded = "s-job7", held = true) => {
 		JSON.stringify({ state: "stopped", sessionId: recorded, cwd: repo }),
 	);
 	fs.writeFileSync(
-		at(".refill-loop-state.json"),
+		stateFile(),
 		JSON.stringify({
 			launches: [
 				{
@@ -30,14 +33,14 @@ export const seedLimitHeld = (recorded = "s-job7", held = true) => {
 					prompt: "/implement 7",
 					seat,
 					jobId: LIMIT_HELD_JOB,
-					launchedAt: Date.now() - 60 * 60 * 1000,
+					launchedAt: heldAt,
 					finishedAt: null,
 					parked: true,
-					block: { cause: "LIMIT", since: Date.now() - 60 * 60 * 1000 },
+					block: { cause: "LIMIT", since: heldAt },
 					...(held && {
 						limitHeld: {
-							at: Date.now() - 60 * 60 * 1000,
-							sessionId: "s-job7",
+							at: heldAt,
+							sessionId: LIMIT_HELD_SESSION,
 							cwd: repo,
 							limit: { bar: "weekly", resets: "2026-11-01T00:00:00.000Z" },
 						},

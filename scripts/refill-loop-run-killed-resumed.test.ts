@@ -4,10 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildJobRow, type Row } from "./lib/agents-stop-fake.ts";
+import { MINUTE_MS } from "./lib/concurrency-tick.mts";
 import { IDLE_PROMPT } from "./lib/loop-prompts.js";
 import {
 	buildLaunch,
-	MINUTE_MS,
 	readCalls,
 	readState,
 	tickWith,

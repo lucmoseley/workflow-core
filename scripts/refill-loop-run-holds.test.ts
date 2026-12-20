@@ -19,6 +19,7 @@ import {
 	run,
 	seat,
 	settled,
+	stateFile,
 	stub,
 	writeParkMarker,
 } from "./lib/refill-loop-run-testkit.ts";
@@ -67,7 +68,6 @@ describe("a repo hold on the real tick (#3857)", () => {
 describe("the sessions parked on a cleared repo hold (#3863)", () => {
 	const Hold = "repair main";
 	let gh: string;
-	const stateFile = () => at(".refill-loop-state.json");
 	const readState = () => JSON.parse(fs.readFileSync(stateFile(), "utf8"));
 	const resumeOf = (job: string) => `--bg --resume s-${job} ${HOLD_PROMPT}`;
 	const readCalls = () => readLines(at("calls"));

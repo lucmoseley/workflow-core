@@ -3,10 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { MINUTE_MS } from "./lib/concurrency-tick.mts";
 import {
 	buildLaunch,
 	buildResumeArgs,
-	MINUTE_MS,
 	readCalls,
 	readKilled,
 	readState,

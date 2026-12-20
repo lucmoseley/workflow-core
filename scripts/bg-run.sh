@@ -42,7 +42,6 @@ MONO="${WFC_BG_MONO:-}"
 WATCH_READY_S="${WFC_BG_WATCH_READY_S:-5}"
 # guess, #2110
 WATCH_READY_POLL_S="${WFC_BG_WATCH_READY_POLL_S:-0.05}"
-WATCH_FORK_DELAY_S="${WFC_BG_WATCH_FORK_DELAY_S:-}"
 WATCH_FORK_GATE="${WFC_BG_WATCH_FORK_GATE:-}"
 TOUCHER_KEEPS_TRAP="${WFC_BG_TOUCHER_KEEPS_TRAP:-}"
 
@@ -375,7 +374,6 @@ cmd_run() {
   if command -v setsid >/dev/null 2>&1; then
     local ready="$tmp/.watching-$token"
     (
-      [[ -z "$WATCH_FORK_DELAY_S" ]] || sleep "$WATCH_FORK_DELAY_S"
       [[ -z "$WATCH_FORK_GATE" ]] || hold_at_gate "$WATCH_FORK_GATE"
       exec setsid --fork "$SCRIPT_PATH" __watch "$dir" "$name" "$$" "$token" "$ready"
     ) </dev/null >/dev/null 2>&1 &

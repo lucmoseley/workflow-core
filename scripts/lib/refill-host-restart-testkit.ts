@@ -1,14 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { buildJobRow } from "./agents-stop-fake.ts";
-import { at, repo, seat, stub } from "./refill-loop-run-testkit.ts";
+import { MINUTE_MS } from "./concurrency-tick.mts";
+import { at, repo, seat, stateFile, stub } from "./refill-loop-run-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
 
 export const RESTARTED_JOB = "job7";
 
 export const IDLE_RUN = "run with a resumed-idle launch";
-
-export const MINUTE_MS = 60 * 1000;
 
 export const workingRow = buildJobRow(RESTARTED_JOB, "working");
 
@@ -70,7 +69,7 @@ export const seedRestarted = (
 		}),
 	);
 	fs.writeFileSync(
-		at(".refill-loop-state.json"),
+		stateFile(),
 		JSON.stringify({
 			launches: [
 				{

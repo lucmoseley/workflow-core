@@ -15,6 +15,7 @@ import {
 	runWithout,
 	SCRIPT,
 	spawnDetached,
+	TIGHT_MISSING,
 } from "./lib/bg-run-testkit.ts";
 import { ignoreFailure } from "./lib/caught.js";
 import { closeCodeOf } from "./lib/process-fixture.ts";
@@ -23,9 +24,6 @@ import { WAIT_CEILING_MS, waitUntil } from "./lib/wait-for.ts";
 bgRunRoot();
 
 const DEFAULT_MISSING_POLLS = Math.round(2 / 0.1);
-
-// guess, #8184
-const SHORT_MISSING = { WFC_BG_MISSING_S: "0.5" };
 
 const publishGate = () => join(root, "publish-gate");
 
@@ -38,7 +36,7 @@ const spawnHeld = (name: string, command: string[]) =>
 		}),
 	);
 
-async function readPastMissing(args: string[], env: NodeJS.ProcessEnv) {
+async function readThenPublish(args: string[], env: NodeJS.ProcessEnv) {
 	const child = spawn(SCRIPT, args, { env });
 	let stdout = "";
 	let stderr = "";
@@ -49,12 +47,16 @@ async function readPastMissing(args: string[], env: NodeJS.ProcessEnv) {
 		stderr += d;
 	});
 	const exited = closeCodeOf(child);
-	await waitUntil(
-		"the reader to outlast MISSING_S on a held publish",
-		() => readPolls().held > 0,
-	);
-	writeFileSync(publishGate(), "");
-	return { status: await exited, stdout, stderr };
+	try {
+		await waitUntil(
+			"the reader to outlast MISSING_S on a held publish",
+			() => readPolls().held > 0,
+		);
+		writeFileSync(publishGate(), "");
+		return { status: await exited, stdout, stderr };
+	} finally {
+		child.kill("SIGKILL");
+	}
 }
 
 describe("the run-directory creation race", () => {
@@ -64,7 +66,7 @@ describe("the run-directory creation race", () => {
 			const env: NodeJS.ProcessEnv = buildEnv();
 			delete env.WFC_BG_MISSING_S;
 			delete env.WFC_BG_MISSING_POLL_S;
-			const got = await readPastMissing(["check", "held"], env);
+			const got = await readThenPublish(["check", "held"], env);
 			expect(got.stderr).not.toContain("no run named");
 			expect(got.status).toBe(2);
 		} finally {
@@ -82,9 +84,9 @@ describe("the run-directory creation race", () => {
 			);
 			const elsewhere = join(root, "elsewhere");
 			mkdirSync(elsewhere);
-			const got = await readPastMissing(
+			const got = await readThenPublish(
 				["check", "moved"],
-				buildEnv({ ...SHORT_MISSING, WFC_BG_ROOT: elsewhere }),
+				buildEnv({ ...TIGHT_MISSING, WFC_BG_ROOT: elsewhere }),
 			);
 			expect(got.stderr).not.toContain("no run named");
 			expect(got.status).toBe(2);
@@ -96,9 +98,9 @@ describe("the run-directory creation race", () => {
 	it("gives 'wait' the same held-publish grace (#2688)", async () => {
 		const { pid } = spawnHeld("held-wait", ["sh", "-c", "exit 0"]);
 		try {
-			const got = await readPastMissing(
+			const got = await readThenPublish(
 				["wait", "held-wait", "20"],
-				buildEnv(SHORT_MISSING),
+				buildEnv(TIGHT_MISSING),
 			);
 			expect(got.stderr).not.toContain("no run named");
 			expect(parseFirstLine(got.stdout)).toContain("DONE exit=0");

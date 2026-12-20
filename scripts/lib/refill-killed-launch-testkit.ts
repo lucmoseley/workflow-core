@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { MINUTE_MS } from "./concurrency-tick.mts";
 import { BOOT_PROMPT } from "./loop-prompts.js";
 import { MODEL } from "./refill-decide.js";
 import {
@@ -11,11 +12,8 @@ import {
 	scripts,
 	seat,
 	settled,
+	stateFile,
 } from "./refill-loop-run-testkit.ts";
-
-export const MINUTE_MS = 60 * 1000;
-
-export const stateFile = () => at(".refill-loop-state.json");
 
 export const readState = () => JSON.parse(fs.readFileSync(stateFile(), "utf8"));
 

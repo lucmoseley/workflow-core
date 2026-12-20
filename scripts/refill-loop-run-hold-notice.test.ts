@@ -17,6 +17,7 @@ import {
 	run,
 	scripts,
 	settled,
+	stateFile,
 	stub,
 	updateControl,
 } from "./lib/refill-loop-run-testkit.ts";
@@ -27,7 +28,6 @@ refillSandbox();
 
 describe("a repo hold's phone notice on the real tick (#3871)", () => {
 	const Issue = 77;
-	const stateFile = () => at(".refill-loop-state.json");
 	const breakHead = () =>
 		fs.writeFileSync(path.join(repo, ".git", "HEAD"), "junk\n");
 	const repairHead = () =>

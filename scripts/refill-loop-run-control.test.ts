@@ -20,6 +20,7 @@ import {
 	seat,
 	settled,
 	spawnIdleHolder,
+	stateFile,
 	stub,
 } from "./lib/refill-loop-run-testkit.ts";
 import { buildShortlist, buildShortlistStub } from "./lib/shortlist-fake.ts";
@@ -73,7 +74,6 @@ ${buildShortlistStub(buildShortlist())}`,
 
 describe("a paused loop on the real tick (#3856)", () => {
 	const control = () => at(".refill-loop-control.json");
-	const stateFile = () => at(".refill-loop-state.json");
 	const pauseControl = () =>
 		fs.writeFileSync(
 			control(),

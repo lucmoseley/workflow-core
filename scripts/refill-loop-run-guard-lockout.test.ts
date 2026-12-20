@@ -23,6 +23,7 @@ import {
 	run,
 	seat,
 	settled,
+	stateFile,
 	stub,
 	updateControl,
 } from "./lib/refill-loop-run-testkit.ts";
@@ -33,7 +34,6 @@ import {
 	readFiled,
 	readStatus,
 	serveClose,
-	stateFile,
 	stubFiler,
 	tickOnState,
 	writeConfig,

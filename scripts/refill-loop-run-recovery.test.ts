@@ -2,10 +2,10 @@
 // full-sweep-only: #5528
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
+import { MINUTE_MS } from "./lib/concurrency-tick.mts";
 import { IDLE_PROMPT } from "./lib/loop-prompts.js";
 import {
 	IDLE_RUN,
-	MINUTE_MS,
 	RESTARTED_JOB,
 	seedRestarted,
 	workingRow,
