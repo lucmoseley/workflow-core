@@ -434,7 +434,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 	it.each([
 		[
 			"a change word it does not read",
-			"| 1 | §N1 | switch off | — | A stack it cannot fit | #1 |",
+			"| 1 | §N1 | switched off | `scripts/**` | A stack it cannot fit | #1 |",
 		],
 		[
 			"off in its Reason, not its Operation",
@@ -449,7 +449,9 @@ describe("the gate, on a CommonJS program the range adds", () => {
 			const r = await gate();
 
 			expect(r.status).toBe(1);
-			expect(r.out).toContain(`WARN: read no path from the §N1 row \`${row}\``);
+			expect(r.out).toContain(
+				`WARN: read no change from the §N1 row \`${row}\` in docs/code-standards.md: its Change or Operation cell reads none of`,
+			);
 		},
 	);
 
