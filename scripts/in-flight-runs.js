@@ -12,7 +12,7 @@ const {
 	waitUntilNone,
 } = require("./lib/in-flight-runs.js");
 const { caught } = require("./lib/caught.js");
-const { readWriters } = require("./lib/file-writers.js");
+const { readWriters } = require("./lib/file-writers.mts");
 
 const EXIT = { USAGE: 2, REFUSED: 3, UNREAD: 4, CEILING: 5 };
 

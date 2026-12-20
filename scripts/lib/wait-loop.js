@@ -1,5 +1,5 @@
 const { ruleOrFallback } = require("./guard-verdict.js");
-const { idleDenial } = require("./idle-wait.js");
+const { hasIdleSubject, idleDenial } = require("./idle-wait.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { endRun } = require("./trim-run.mts");
 
@@ -62,7 +62,8 @@ const PARAM_RE = /(?<!\\)(?:\\\\)*\$\{?([A-Za-z_][A-Za-z0-9_]*)/g;
 const ARITH_RE = /\(\(([^()]*)\)\)/g;
 const NAME_RE = /[A-Za-z_][A-Za-z0-9_]*/g;
 const SUB_OPEN_RE = /(?<!\\)(?:\\\\)*(\$\(|`)/;
-const QUOTED_OUTPUT_RE = /(["'])([^"'\s]*\/tasks\/[^"'\s]+\.output)\1/g;
+const QUOTED_OPERAND_RE =
+	/(["'])([^"'\s]*\/tasks\/[^"'\s]+\.output|(?:refs\/remotes\/)?origin\/[\w./-]+|FETCH_HEAD|[0-9a-f]{7,40})\1/g;
 const HEREDOC_RE = new RegExp(
 	`(^|[^<])<<-?[${SP}]*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?`,
 );
@@ -608,14 +609,15 @@ function loadDenial(written, ctx) {
  * @param {WaitContext} ctx
  */
 function idleWait(written, ctx) {
-	const bare = written.replace(QUOTED_OUTPUT_RE, "$2");
+	if (!hasIdleSubject(written)) return null;
+	const bare = written.replace(QUOTED_OPERAND_RE, "$2");
 	const text = mask(bare, { script: SHELL_C_RE, subs: true });
-	return idleDenial(written, text, [...loops(text)], ctx);
+	return idleDenial({ written, text, loops: [...loops(text)] }, ctx);
 }
 
 /**
  * @typedef {import("./core-contract.js").CoreContext &
- *   import("./idle-wait.js").IdleWaitPorts} WaitContext
+ *   import("./idle-wait.mts").IdleWaitPorts} WaitContext
  */
 
 /**

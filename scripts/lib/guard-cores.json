@@ -79,7 +79,7 @@
 			"tools": "Bash",
 			"failure": "closed",
 			"tree": "host",
-			"host": "wait-loop-host.js"
+			"host": "wait-loop-host.mts"
 		},
 		{
 			"name": "guard-suite-background",

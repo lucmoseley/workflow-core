@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../in-flight-runs.js";
-import { readWriters } from "./file-writers.js";
+import { readWriters } from "./file-writers.mts";
 import { mkScratchDir } from "./git-fixture.ts";
 import { readInFlightRuns, recordRun } from "./in-flight-runs.js";
 
@@ -321,6 +321,7 @@ describe("the background-job wait (#5716)", () => {
 			expect(
 				await main(["wait", file], { env, ...s.io, writers: () => null }),
 			).toBe(4);
+			expect(s.err.join("")).toMatch(/^UNREAD: /);
 		});
 
 		it("exits 2 on an absent file, and on a subagent's log, which is a link", async () => {
@@ -329,6 +330,7 @@ describe("the background-job wait (#5716)", () => {
 			fs.symlinkSync(file, link);
 			const s = said();
 			expect(await main(["wait", `${file}.gone`], { env, ...s.io })).toBe(2);
+			expect(s.err.join("")).toContain(`${file}.gone`);
 			expect(await main(["wait", link], { env, ...s.io })).toBe(2);
 			expect(s.err.join("")).toContain("watch-artefact.js --log");
 		});

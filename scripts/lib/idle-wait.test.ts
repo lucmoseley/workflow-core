@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import core from "./arbiter-core.js";
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { buildToolCall, runCore } from "./guard-core-testkit.ts";
+import { buildHostPorts } from "./wait-loop-host.mts";
 
 const SESSION = "5741e77c-2579-46ad-9659-199f8ce47653";
 const OWN = "b6e616da7c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f";
@@ -60,6 +61,22 @@ describe("a background job's poll for its own queued commit is refused (#8307)",
 			'c=b6e616da7c; timeout 500 bash -c "until git merge-base --is-ancestor $c origin/main; do sleep 20; done"',
 		],
 		[
+			"a quoted ref",
+			'for i in $(seq 1 18); do git merge-base --is-ancestor HEAD "origin/main" && break; sleep 30; done',
+		],
+		[
+			"its own HEAD, beside another commit's sha",
+			"for i in $(seq 1 18); do git merge-base --is-ancestor HEAD origin/main && break; sleep 30; done; git log --oneline ca1cc3fe66 -1",
+		],
+		[
+			"the fetched head",
+			"for i in $(seq 1 18); do git fetch -q origin main; git merge-base --is-ancestor HEAD FETCH_HEAD && break; sleep 30; done",
+		],
+		[
+			"the ref's full name",
+			'until git merge-base --is-ancestor "$(git rev-parse HEAD)" refs/remotes/origin/main; do sleep 20; done',
+		],
+		[
 			"a loop over landing-status.js",
 			`for i in $(seq 1 19); do s=$(node scripts/landing-status.js 2>&1 | head -1); case "$s" in landed:*) break;; esac; sleep 30; done`,
 		],
@@ -80,6 +97,29 @@ describe("a background job's poll for its own queued commit is refused (#8307)",
 		expect(reason).toContain('--wait --for "<that step>"');
 	});
 
+	it("names scripts of the guard's own tree, which an older worktree's copies may lack", () => {
+		const [, script = ""] =
+			/node (\S+landing-status\.js) --wait --for/.exec(
+				reasonFor(ANCESTRY) ?? "",
+			) ?? [];
+		expect(path.isAbsolute(script)).toBe(true);
+		expect(fs.existsSync(script)).toBe(true);
+	});
+
+	it("passes a literal sha where the commit ledger will not read, and logs it", () => {
+		const said: string[] = [];
+		const { readOwnCommits } = buildHostPorts({
+			root,
+			log: (what: string) => said.push(what),
+		} as unknown as Parameters<typeof buildHostPorts>[0]);
+		const file = core.paths.commitLedger(SESSION, root);
+		fs.rmSync(file);
+		fs.mkdirSync(file);
+		expect(readOwnCommits(SESSION)).toEqual([]);
+		expect(said.join()).toContain("commit ledger unreadable");
+		expect(reasonFor(ANCESTRY)).toBeNull();
+	});
+
 	it("names its rule", () => {
 		expect(reasonFor(ANCESTRY)).toContain(
 			"A BACKGROUND JOB NEVER ENDS ITS TURN",
@@ -96,6 +136,10 @@ describe("a landing wait that passes", () => {
 		[
 			"another session's commit",
 			"for i in $(seq 1 18); do git merge-base --is-ancestor ce4e232d9 origin/main && break; sleep 30; done",
+		],
+		[
+			"another session's commit, quoted or in a variable",
+			'c="ce4e232d9"; for i in 1 2; do git merge-base --is-ancestor "$c" origin/main && git merge-base --is-ancestor "ce4e232d9" origin/main && break; sleep 30; done; git show b6e616da7c',
 		],
 		["one reading of the status", "node scripts/landing-status.js | tail -4"],
 		[
