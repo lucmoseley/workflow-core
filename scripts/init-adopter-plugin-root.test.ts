@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	adoptWith,
-	buildInitEnv,
+	buildEnvSkippingPypdfProbe,
 	CORE,
 	fakeClaude,
 	init,
@@ -115,7 +115,7 @@ describe("where a url pin's hooks and rules file run from (#736)", () => {
 		const configDir = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-config-"));
 		made.push(configDir);
 		const env: NodeJS.ProcessEnv = {
-			...buildInitEnv(),
+			...buildEnvSkippingPypdfProbe(),
 			CLAUDE_CONFIG_DIR: configDir,
 		};
 		delete env.CLAUDE_PLUGIN_ROOT;

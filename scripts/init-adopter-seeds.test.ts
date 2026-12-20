@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	adoptWith,
-	buildInitEnv,
+	buildEnvSkippingPypdfProbe,
 	CORE,
 	init,
 	initialised,
@@ -151,7 +151,7 @@ describe("a run refused before it writes anything (#743)", () => {
 			["--founder", "A Founder", "--no-tracker", "--no-plugin-install"],
 			{
 				cwd: dir,
-				env: { ...buildInitEnv(), CLAUDE_PROJECT_DIR: dir },
+				env: { ...buildEnvSkippingPypdfProbe(), CLAUDE_PROJECT_DIR: dir },
 			},
 		);
 		expect(r.status).toBe(2);
@@ -235,7 +235,7 @@ describe("the host registries (#1456)", () => {
 					tool_input: { command },
 				}),
 				env: {
-					...buildInitEnv(),
+					...buildEnvSkippingPypdfProbe(),
 					CLAUDE_PROJECT_DIR: dir,
 					CLAUDE_CONFIG_DIR: path.join(dir, ".git", "fixture-config"),
 				},

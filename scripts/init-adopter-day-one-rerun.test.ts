@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	adoptWith,
-	buildInitEnv,
+	buildEnvSkippingPypdfProbe,
 	CORE,
 	init,
 	initialised,
@@ -110,7 +110,7 @@ describe("a complete day-one config (#715)", () => {
 		const edited = readConfig(dir);
 		edited.modules = ["roadmap"];
 		write(dir, ".claude/workflow-core.json", JSON.stringify(edited));
-		const env = { ...buildInitEnv() };
+		const env = { ...buildEnvSkippingPypdfProbe() };
 		delete env.CLAUDE_PROJECT_DIR;
 		const r = spawnSync("bash", ["-c", `${said?.[1]} --no-tracker`], {
 			cwd: dir,
@@ -158,7 +158,7 @@ describe("a complete day-one config (#715)", () => {
 			declareSource({ source: "directory", path: at });
 		const checkout = fs.mkdtempSync(path.join(os.tmpdir(), "checkout-"));
 		made.push(checkout);
-		const env = { ...buildInitEnv() };
+		const env = { ...buildEnvSkippingPypdfProbe() };
 		delete env.CLAUDE_PROJECT_DIR;
 		delete env.CLAUDE_PLUGIN_ROOT;
 		const bare = () =>

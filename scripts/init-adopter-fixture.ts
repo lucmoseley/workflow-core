@@ -143,15 +143,14 @@ const fixtureArgs = (dir: string, args: string[]) => [
 	...args,
 ];
 
-// #8184
-export const buildInitEnv = (): NodeJS.ProcessEnv => ({
+export const buildEnvSkippingPypdfProbe = (): NodeJS.ProcessEnv => ({
 	...process.env,
 	WFC_PYTHON: "true",
 });
 
 // #5
 export const init = (dir: string, ...args: string[]) =>
-	initIn(buildInitEnv(), dir, ...args);
+	initIn(buildEnvSkippingPypdfProbe(), dir, ...args);
 
 export const initIn = (
 	env: NodeJS.ProcessEnv,
@@ -160,7 +159,7 @@ export const initIn = (
 ) => adoptWith(fixtureArgs(dir, args), { cwd: dir, env });
 
 export const initProgram = (dir: string, ...args: string[]) =>
-	initProgramIn(buildInitEnv(), dir, ...args);
+	initProgramIn(buildEnvSkippingPypdfProbe(), dir, ...args);
 
 export const initProgramIn = (
 	env: NodeJS.ProcessEnv,

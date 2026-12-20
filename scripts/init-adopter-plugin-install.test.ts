@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	adoptWith,
-	buildInitEnv,
+	buildEnvSkippingPypdfProbe,
 	CORE,
 	fakeClaude,
 	init,
@@ -36,7 +36,7 @@ describe("init in a fresh repository", () => {
 				{
 					cwd: dir,
 					env: {
-						...buildInitEnv(),
+						...buildEnvSkippingPypdfProbe(),
 						WFC_CLAUDE_BIN: claude,
 					},
 				},
@@ -63,7 +63,7 @@ describe("init in a fresh repository", () => {
 
 		const initMeasuring = (dir: string) => {
 			const bin = fakeClaude({ alwaysOn: "2,273" });
-			const env = { ...buildInitEnv(), WFC_CLAUDE_BIN: bin };
+			const env = { ...buildEnvSkippingPypdfProbe(), WFC_CLAUDE_BIN: bin };
 			const r = runInProcess(
 				SCRIPT,
 				[
@@ -140,7 +140,7 @@ describe("init in a fresh repository", () => {
 				{
 					cwd: dir,
 					env: {
-						...buildInitEnv(),
+						...buildEnvSkippingPypdfProbe(),
 						WFC_CLAUDE_BIN: claude,
 						CLAUDE_CONFIG_DIR: configDir,
 					},
@@ -177,7 +177,7 @@ describe("init in a fresh repository", () => {
 				{
 					cwd: dir,
 					env: {
-						...buildInitEnv(),
+						...buildEnvSkippingPypdfProbe(),
 						WFC_CLAUDE_BIN: claude,
 					},
 				},
@@ -267,7 +267,7 @@ describe("init in a fresh repository", () => {
 					"--no-tracker",
 					"--dry-run",
 				],
-				{ cwd: dir, env: { ...buildInitEnv(), PATH: "" } },
+				{ cwd: dir, env: { ...buildEnvSkippingPypdfProbe(), PATH: "" } },
 			);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toContain(

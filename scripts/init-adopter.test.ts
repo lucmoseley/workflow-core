@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	adoptWith,
-	buildInitEnv,
+	buildEnvSkippingPypdfProbe,
 	CORE,
 	init,
 	initIn,
@@ -100,7 +100,7 @@ describe("init in a fresh repository", () => {
 			{
 				cwd: dir,
 				env: {
-					...buildInitEnv(),
+					...buildEnvSkippingPypdfProbe(),
 					PATH: "",
 					WFC_GITLEAKS: bin,
 					WFC_PYTHON: path.join(stub, "no-python"),
@@ -141,7 +141,7 @@ describe("init in a fresh repository", () => {
 			{
 				cwd: dir,
 				env: {
-					...buildInitEnv(),
+					...buildEnvSkippingPypdfProbe(),
 					PATH: stub,
 					WFC_PYTHON: path.join(stub, "python3"),
 				},
@@ -175,7 +175,7 @@ describe("init in a fresh repository", () => {
 		const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-else-"));
 		made.push(elsewhere);
 		const r = initIn(
-			{ ...buildInitEnv(), CLAUDE_PROJECT_DIR: elsewhere },
+			{ ...buildEnvSkippingPypdfProbe(), CLAUDE_PROJECT_DIR: elsewhere },
 			dir,
 			"--founder",
 			"A",

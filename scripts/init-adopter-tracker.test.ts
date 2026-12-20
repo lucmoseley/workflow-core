@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	buildInitEnv,
+	buildEnvSkippingPypdfProbe,
 	initIn,
 	initProgramIn,
 	repo,
@@ -60,7 +60,7 @@ describe("the tracker step on a brand-new tracker (#716)", () => {
 			{ log },
 		);
 		const r = run(
-			{ ...buildInitEnv(), ...stub.env },
+			{ ...buildEnvSkippingPypdfProbe(), ...stub.env },
 			dir,
 			"--founder",
 			"A Founder",
