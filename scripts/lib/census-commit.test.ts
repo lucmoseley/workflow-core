@@ -4,10 +4,9 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
 	classifyReach,
-	prefetchCommits,
 	readCommitOwes,
 	readReach,
-	settleQuietMoves,
+	settleRows,
 } from "./census-commit.mts";
 import { digestAt, ownDigestAt, readSnapshot } from "./census-digest.js";
 import type { GitCeiling } from "./git-ceiling.js";
@@ -17,7 +16,7 @@ import {
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./git-fixture.ts";
-import { gitIn, writeIn } from "./repo-tree-testkit.ts";
+import { gitIn, openMergeIn, writeIn } from "./repo-tree-testkit.ts";
 
 const GUARD = "scripts/lib/says.js";
 const LIB = "scripts/lib/said.js";
@@ -91,12 +90,10 @@ const owesAtHead = (row: Row, ceiling: GitCeiling = NO_CEILING) =>
 const reachAtHead = (row: Row) =>
 	readReach(dir, buildHeadCommit(), buildCensus(row), NO_CEILING);
 
-const quietAtHead = (row: Row) => {
-	const reach = reachAtHead(row);
-	prefetchCommits([reach]);
-	const rows = [...classifyReach(reach, { [GUARD]: row })];
-	return settleQuietMoves(dir, reach, rows, NO_CEILING);
-};
+const openMerge = (
+	onSide: () => void,
+	onMain = () => commitFile("README.md", "two\n"),
+) => openMergeIn(dir, { onSide, onMain });
 
 describe("readReach", () => {
 	it("names a row through each file that reached it, and apart those its digest leaves out", () => {
@@ -143,6 +140,15 @@ describe("what a commit owes the census", () => {
 		expect(Object.keys(owesAtHead(row).guards)).toEqual([GUARD]);
 	});
 
+	it("replays nothing for a row it moved back to the digest its anchor holds (pair: owes a fresh row whose outcome it moved)", () => {
+		const row = anchorRow();
+		say("two");
+		say("one");
+		const owes = owesAtHead(row);
+		expect(owes.recheckMoved).toEqual({});
+		expect(owes.replayed).toEqual([]);
+	});
+
 	it("owes a row whose guard it deleted, though the file is back on disk", () => {
 		const row = anchorRow();
 		const body = fs.readFileSync(path.join(dir, GUARD), "utf8");
@@ -171,12 +177,8 @@ describe("what a commit owes the census", () => {
 
 	it("owes nothing at a merge for a row a merged branch moved (#8179) (pair: owes a fresh row whose outcome it moved)", () => {
 		const row = anchorRow();
-		const main = gitIn(dir, "branch", "--show-current").trim();
-		gitIn(dir, "checkout", "-q", "-b", "side");
-		say("");
-		gitIn(dir, "checkout", "-q", main);
-		commitFile("README.md", "two\n");
-		gitIn(dir, "merge", "-q", "--no-edit", "side");
+		openMerge(() => say(""));
+		commitAll("merge");
 		const owes = owesAtHead(row);
 		expect(owes.isMerge).toBe(true);
 		expect(owes.guards).toEqual({});
@@ -200,17 +202,46 @@ describe("what a commit owes the census", () => {
 	});
 });
 
-describe("what a commit moved from its parent", () => {
-	it("charges a quiet move to the commit that made it, and not to a later one", () => {
+describe("a row a commit reached only through a file its digest leaves out (#8318)", () => {
+	it("is owed by the commit that moved it, and not by a later one", () => {
 		say("");
 		const row = anchorRow();
 		putWord("!");
-		expect(quietAtHead(row)[GUARD]?.why).toBe("outcome-moved");
+		expect(owesAtHead(row).moved[GUARD]?.why).toBe("outcome-moved");
 		putWord("!", { other: 1 });
-		expect(quietAtHead(row)[GUARD]?.why).toBe("unchanged");
+		const later = owesAtHead(row);
+		expect(later.moved).toEqual({});
+		expect(later.staleBefore).toEqual([]);
 	});
 
-	it("holds a payload fault until the row is settled", () => {
+	it.each([
+		["with payloads", PAYLOADS],
+		["with none to replay", []],
+	])(
+		"is not owed at a merge by a merged branch's change, %s (pair: is owed at a merge that moved it itself, though the guard's library had moved on main alone)",
+		(_what, payloads) => {
+			say("");
+			const row = anchorRow(payloads);
+			openMerge(() => putWord("!"));
+			commitAll("merge");
+			const owes = owesAtHead(row);
+			expect(owes.moved).toEqual({});
+			expect(owes.unchecked).toEqual([]);
+			expect(owes.staleBefore).toEqual([GUARD]);
+		},
+	);
+
+	it("is owed at a merge that moved it itself, though the guard's library had moved on main alone", () => {
+		const row = anchorRow();
+		openMerge(
+			() => commitFile("side.md", "side\n"),
+			() => say(""),
+		);
+		putWord("!");
+		expect(owesAtHead(row).moved[GUARD]?.why).toBe("outcome-moved");
+	});
+
+	it("throws a payload fault only once the row is settled", () => {
 		const row = anchorRow();
 		putWord("!");
 		const reach = reachAtHead(row);
@@ -218,9 +249,8 @@ describe("what a commit moved from its parent", () => {
 		const rows = [...classifyReach(reach, broken)];
 		const faults = rows.map((r) => r.move === "fault" && r.fault);
 		expect(faults).toEqual([expect.any(Error)]);
-		expect(settleQuietMoves(dir, reach, [], NO_CEILING)).toEqual({});
-		expect(() => settleQuietMoves(dir, reach, rows, NO_CEILING)).toThrow(
-			faults[0] || undefined,
-		);
+		expect(() =>
+			settleRows(dir, reach, { rows, passed: null }, NO_CEILING),
+		).toThrow(faults[0] || undefined);
 	});
 });

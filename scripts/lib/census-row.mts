@@ -63,15 +63,6 @@ export function classifyTouchedRow(
 export const isExpired = (row: { digest?: string }, now: string | null) =>
 	now !== row.digest;
 
-// #7775
-export const isReplayAsked = (
-	move: RowMove["move"],
-	now: string | null,
-	row: { digest?: string },
-) =>
-	move === "replay" ||
-	(move === "moved" && now !== null && isExpired(row, now));
-
 type StayWhy = "gone" | "no-payloads" | "no-anchor" | "anchor-absent";
 
 export type MovedWhy = "reworded" | "outcome-moved" | "own-moved";
