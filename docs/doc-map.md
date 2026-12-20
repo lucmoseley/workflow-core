@@ -137,7 +137,15 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts` | New repo copy resume.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy.test.ts` | New repo copy.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-page.test.ts` | New repo page.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-finish-clone.test.ts` | New repo resume finish clone.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-finish-commit.test.ts` | New repo resume finish commit.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-finish-init.test.ts` | New repo resume finish init.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-finish-project.test.ts` | New repo resume finish project.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-finish-push.test.ts` | New repo resume finish push.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-finish-repo.test.ts` | New repo resume finish repo.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume-hook.test.ts` | New repo resume hook.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-index.test.ts` | New repo resume index.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts` | New repo resume stops.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume.test.ts` | New repo resume.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-testkit.ts` | New repo testkit — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo.js` | New repo — skill | `source-of-truth` | Direct | — |
