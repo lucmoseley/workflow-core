@@ -1364,7 +1364,7 @@ function preLockHold(root, env) {
  * #1763 #5288
  * @param {string} root
  * @param {NodeJS.ProcessEnv} env
- * @returns {{text: string, core: string|null, why: null}|{text: null, why: string, noCore?: string}}
+ * @returns {{text: string, hook: string, core: string|null, why: null}|{text: null, why: string, noCore?: string}}
  */
 function readHookGatesText(root, env) {
 	const r = git([
@@ -1426,6 +1426,7 @@ function readHookGatesText(root, env) {
 		};
 	return {
 		text: `${lines.slice(0, end).join("\n")}\n`,
+		hook,
 		core: coreDir,
 		why: null,
 	};
@@ -1465,18 +1466,23 @@ function preLockGates({ root, index, gates, env, slowLabel }) {
 	const { WFC_HOOK_ROUTE, WFC_HOOK_RUN_ID } = hookEnv();
 	const row =
 		commitRun.dir === null ? null : path.join(commitRun.dir, "pre-lock.json");
-	const r = spawnRaw("sh", ["-c", 'sh -e "$1" </dev/null 2>&1', "sh", gates], {
-		cwd: root,
-		env: {
-			...gatesEnv,
-			GIT_INDEX_FILE: index,
-			WFC_HOOK_ROUTE,
-			WFC_HOOK_RUN_ID,
-			...(row === null ? {} : { WFC_HOOK_ROW_INTO: row }),
+	// #8300
+	const r = spawnRaw(
+		"sh",
+		["-ec", 'exec 2>&1; gates=$1; shift; . "$gates"', hook.hook, gates],
+		{
+			cwd: root,
+			env: {
+				...gatesEnv,
+				GIT_INDEX_FILE: index,
+				WFC_HOOK_ROUTE,
+				WFC_HOOK_RUN_ID,
+				...(row === null ? {} : { WFC_HOOK_ROW_INTO: row }),
+			},
+			stdio: ["ignore", "pipe", "inherit"],
+			timeout: NO_TIMEOUT,
 		},
-		stdio: ["ignore", "pipe", "inherit"],
-		timeout: NO_TIMEOUT,
-	});
+	);
 	fs.rmSync(gates, { force: true });
 	commitRun.preLock = readPreLockRow(row);
 	if (r.status === 0) return;

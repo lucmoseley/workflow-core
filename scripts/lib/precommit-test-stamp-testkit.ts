@@ -299,11 +299,13 @@ export function fixture({
 			inherited,
 			unsetCore = false,
 			stepMs,
+			cwd = root,
 		}: {
 			patch?: string;
 			inherited?: string;
 			unsetCore?: boolean;
 			stepMs?: number;
+			cwd?: string;
 		} = {}) {
 			const before = readHead();
 			const readStaged = () => git("ls-files", "--stage");
@@ -315,7 +317,7 @@ export function fixture({
 			}
 			if (stepMs !== undefined) e.WFC_STEP_MS = String(stepMs);
 			const r = runInProcess(COMMIT_PATHS, commitPathsArgs(patch), {
-				cwd: root,
+				cwd,
 				env: e,
 			});
 			const rows = readProjectRuns(configDir);
