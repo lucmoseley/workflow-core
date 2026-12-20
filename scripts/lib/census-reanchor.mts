@@ -7,7 +7,7 @@ import {
 } from "./census-digest.js";
 import type { MovedPayload } from "./census-replay.mts";
 import type { Verdict, Why } from "./census-row.mts";
-import { isExpired, ownMovedAt, replayVerdicts } from "./census-row.mts";
+import { isExpired, replayFromAnchor } from "./census-row.mts";
 import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 
@@ -94,7 +94,7 @@ function stayOf<R extends Row>(
 
 function verdictsAt<R extends Row>(
 	root: string,
-	at: { sha: string; rev: string; tip: Snapshot },
+	tip: Snapshot,
 	{
 		guards,
 		expired,
@@ -108,9 +108,8 @@ function verdictsAt<R extends Row>(
 		if (now === null) gone[rel] = { why: "gone" };
 		else if (row) asked[rel] = row;
 	}
-	const { verdicts, passed } = replayVerdicts(root, at, asked, {
+	const { verdicts, passed } = replayFromAnchor(root, { tip }, asked, {
 		ceiling,
-		ownMoved: (rel) => ownMovedAt(at.tip, rel, guards[rel] ?? {}),
 	});
 	if (passed) throw passed;
 	return { ...gone, ...verdicts };
@@ -182,12 +181,7 @@ export function reanchorReplayed<R extends Row>(
 	if (tip.commit === null) throw new Error(`${root} has no HEAD commit`);
 	const sha = tip.commit;
 	const expired = readExpired(tip, guards);
-	const verdicts = verdictsAt(
-		root,
-		{ sha, rev: sha.slice(0, SHORT_SHA), tip },
-		{ guards, expired },
-		ceiling,
-	);
+	const verdicts = verdictsAt(root, tip, { guards, expired }, ceiling);
 	const next = { ...guards };
 	const reanchored: string[] = [];
 	const reworded: string[] = [];

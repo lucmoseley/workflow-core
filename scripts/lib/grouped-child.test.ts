@@ -3,10 +3,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runGrouped } from "./grouped-child.js";
 import { keptSpawn } from "./kept-spawn.js";
-import { waitUntil } from "./wait-for.ts";
+import { sleepSync } from "./sleep-sync.mts";
+import { WAIT_CEILING_MS, WAIT_POLL_MS, waitUntil } from "./wait-for.ts";
 
 const LIB = path.resolve(__dirname, "grouped-child.js");
 
@@ -19,7 +20,10 @@ let home: string;
 beforeEach(() => {
 	home = fs.mkdtempSync(path.join(os.tmpdir(), "grouped-child-"));
 });
-afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+afterEach(() => {
+	vi.useRealTimers();
+	fs.rmSync(home, { recursive: true, force: true });
+});
 
 const hungStub = (pgidFile: string) => {
 	const stub = path.join(home, "hung.js");
@@ -48,6 +52,15 @@ const untilGroupGone = (pgid: number) =>
 	waitUntil(`group ${pgid} to be reaped`, () => !groupAlive(pgid), {
 		timeoutMs: REAP_WAIT_MS,
 	});
+
+const readPgidOnceWritten = (pgidFile: string) => {
+	for (let left = WAIT_CEILING_MS; left > 0; left -= WAIT_POLL_MS) {
+		if (fs.existsSync(pgidFile) && fs.statSync(pgidFile).size > 0)
+			return Number(fs.readFileSync(pgidFile, "utf8"));
+		sleepSync(WAIT_POLL_MS);
+	}
+	throw new Error("the hung stub never wrote its pgid");
+};
 
 const buildOpts = (over: Record<string, unknown> = {}) => ({
 	cwd: home,
@@ -88,13 +101,19 @@ describe("a grouped child", () => {
 
 	it("past its cap, settles timed out and kills the whole group, the grandchild with it", async () => {
 		const pgidFile = path.join(home, "pgid");
-		const run = await runGrouped(
+		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+		const running = runGrouped(
 			process.execPath,
 			[hungStub(pgidFile)],
 			buildOpts(),
 		);
+		vi.advanceTimersByTime(HUNG_CAP_MS - 1);
+		const pgid = readPgidOnceWritten(pgidFile);
+		vi.advanceTimersByTime(1);
+		const run = await running;
+		vi.useRealTimers();
 		expect(run.killedFor).toBe(`timed out after ${HUNG_CAP_MS / 1000} s`);
-		await untilGroupGone(Number(fs.readFileSync(pgidFile, "utf8")));
+		await untilGroupGone(pgid);
 	});
 
 	it("past its output cap, is killed rather than read on", async () => {

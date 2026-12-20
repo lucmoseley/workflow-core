@@ -127,9 +127,12 @@ function parseEdges(rel, text, opts) {
 		isFile: opts.isFile ?? (() => false),
 		manifest: opts.manifest ?? (() => null),
 	};
+	/** @param {EdgeKind} kind */
+	const isTextOnly = (kind) =>
+		TEXT_ONLY.has(kind) || (kind === "source" && !opts.isFile);
 	return [...new Set(opts.kinds ?? ALL_KINDS)].flatMap((kind) =>
-		(TEXT_ONLY.has(kind) ? readOnce(kind, ctx) : READERS[kind](ctx)).map(
-			(to) => (typeof to === "string" ? { kind, to } : { kind, ...to }),
+		(isTextOnly(kind) ? readOnce(kind, ctx) : READERS[kind](ctx)).map((to) =>
+			typeof to === "string" ? { kind, to } : { kind, ...to },
 		),
 	);
 }
