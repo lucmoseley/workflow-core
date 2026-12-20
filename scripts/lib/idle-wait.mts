@@ -1,5 +1,6 @@
 import path from "node:path";
 import type { CoreContext } from "./core-contract.js";
+import { SHA_SHAPE } from "./git.js";
 import { ruleOrFallback } from "./guard-verdict.js";
 import { isBackgroundJob } from "./job-paths.js";
 import { escapeRe } from "./regex-group.mts";
@@ -15,7 +16,11 @@ const STEP_FLAG_RE = /\s--for[\s=]/;
 const STATUS_RE = /landing-status\.js\b/;
 const ON_MAIN_RE =
 	/--is-ancestor\s([^;|\n]*?)\s["']?(?:(?:refs\/remotes\/)?origin\/\S|FETCH_HEAD\b)/g;
-const SHA_RE = /(?<![\w./-])[0-9a-f]{7,40}(?![\w./-])/g;
+const SHA_RE = new RegExp(`(?<![\\w./-])${SHA_SHAPE}(?![\\w./-])`, "g");
+const QUOTED_OPERAND_RE = new RegExp(
+	`(["'])([^"'\\s]*/tasks/[^"'\\s]+\\.output|(?:refs/remotes/)?origin/[\\w./-]+|FETCH_HEAD|${SHA_SHAPE})\\1`,
+	"g",
+);
 const PARAM_RE = /\$\{?([A-Za-z_]\w*)/g;
 const ASSIGN_RE = /(?:^|[\s;&|(])([A-Za-z_]\w*)=(\S*)/g;
 const SUBJECT_RE = /landing-status\.js|--is-ancestor|\/tasks\//;
@@ -48,6 +53,9 @@ type IdleWaitContext = Pick<
 
 export const hasIdleSubject = (written: string): boolean =>
 	SUBJECT_RE.test(written);
+
+export const unquoteOperands = (written: string): string =>
+	written.replace(QUOTED_OPERAND_RE, "$2");
 
 const excerpt = (text: string): string =>
 	text.trim().replace(/\s+/g, " ").slice(0, EXCERPT_CAP);
@@ -124,13 +132,20 @@ function taskPoll(
 }
 
 function landingReason(poll: string, ctx: IdleWaitContext): string {
+	const rule = ruleOrFallback(
+		ctx,
+		"job-holds-turn",
+		"A background job never ends its turn on `waiting:`: it holds the turn " +
+			"until what it launched reports, waiting in the foreground only once " +
+			"no other work is left",
+	);
 	return `This background job waits for its own queued commits to reach \`main\` — \`${excerpt(poll)}\`.
 
 Instead: go on with work that does not need them there, then end the job as the rule's "queued commits" line says; a drop goes to the lander's own ticket.
 Where your next step needs them on \`main\`: \`timeout 540 node ${SCRIPTS}/landing-status.js --wait --for "<that step>"\` in the foreground, re-run until it reports.
 Another session's commit: name its sha literally in the loop and it passes.
 
-${ruleOrFallback(ctx, "job-holds-turn", "A background job does not wait for its queued commits to land: it ends on `result:`, naming them queued for the lander")}`;
+${rule}`;
 }
 
 function taskReason(poll: string, ctx: IdleWaitContext): string {
@@ -138,7 +153,7 @@ function taskReason(poll: string, ctx: IdleWaitContext): string {
 		ctx.agent || isBackgroundJob(ctx.env)
 			? `keep working while work independent of it remains; once idle, \`node ${SCRIPTS}/in-flight-runs.js wait <its output file>\` in the foreground with \`timeout: 600000\`, which returns the moment the task exits`
 			: `keep working or end the turn: ${PARENT_WAIT}`;
-	return `This sleeps on a background task's output file — \`${excerpt(poll)}\` — and the task's own exit is what reports it.
+	return `This sleeps on a background task's output file — \`${excerpt(poll)}\`.
 
 Instead: ${route}. Then read the file, with no sleep. A server's readiness: poll its port.`;
 }
