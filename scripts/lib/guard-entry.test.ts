@@ -618,8 +618,9 @@ describe("a PostToolUse guard (#2785)", () => {
 			{ ...post, env: { WFC_NODE: node } },
 		);
 		expect(r.status).toBe(0);
-		await waitUntil("the stub to run", () => fs.existsSync(done));
-		expect(fs.readFileSync(done, "utf8")).toBe(`${script}\n`);
+		await waitUntil("the stub to write its arguments", () =>
+			expect(fs.readFileSync(done, "utf8")).toBe(`${script}\n`),
+		);
 	});
 
 	it("starts no launch whose script is no absolute path, logging it as the guard's throw (#4790)", () => {

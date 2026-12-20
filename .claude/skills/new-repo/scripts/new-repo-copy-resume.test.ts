@@ -2,29 +2,20 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 import {
-	cleanRun,
 	newRepoSuite,
-	type readEndState,
 	resumeFinishes,
 	SET_ASIDE_HOOK,
 	sandbox,
-	worlds,
+	useWorlds,
 } from "./new-repo-testkit.ts";
 
 newRepoSuite();
 
 describe("new-repo.js --resume after a part-way copy", () => {
-	let goldenEnd: ReturnType<typeof readEndState>;
-	let world: ReturnType<typeof worlds>;
-	beforeAll(() => {
-		const clean = cleanRun(true, { hooks: false });
-		goldenEnd = clean.goldenEnd;
-		world = worlds(clean.golden, true);
-	}, 340_000);
-	afterAll(() => world?.drop());
+	const held = useWorlds(true);
 
 	it.each([
 		"clone",
@@ -37,7 +28,7 @@ describe("new-repo.js --resume after a part-way copy", () => {
 	])(
 		"finishes from the world as left after %s, reaching a clean copy's end state, as its dry run foretold",
 		(step) => {
-			resumeFinishes(world.at(step), step, goldenEnd, true);
+			resumeFinishes(held.world.at(step), step, held.goldenEnd, true);
 		},
 		170_000,
 	);
@@ -83,7 +74,7 @@ describe("new-repo.js --resume after a part-way copy", () => {
 	}, 170_000);
 
 	it("keeps the lowest reconcile ticket, links it under the map where a failed run left it unlinked, and closes every other", () => {
-		const s = world.at("push");
+		const s = held.world.at("push");
 		const gh = s.readState();
 		const [map] = gh.issues;
 		const ticket = {

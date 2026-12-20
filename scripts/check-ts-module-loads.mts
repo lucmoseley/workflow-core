@@ -60,8 +60,11 @@ interface Columns {
 	readonly path: number;
 }
 
-const cellsAt = (cells: string[], column: number) =>
-	column < 0 ? cells : [cells[column] ?? ""];
+function cellsAt(cells: string[], column: number): string[] {
+	if (column < 0) return cells;
+	const cell = cells[column];
+	return cell === undefined ? [] : [cell];
+}
 
 const SWITCH_OFF = /^(?:off|switch-off)$/i;
 
@@ -109,19 +112,19 @@ const NONE: N1Changes = { switchedOff: false, exceptions: [] };
 
 const BACKTICKED = /`([^`]+)`/g;
 
-type N1Row = N1Changes | { readonly unread: string };
+type N1Row = N1Changes | { readonly unread: "change" | "path" };
 
 const GLOB_LIST_GLUE = /\s|[,;.]|<br\s*\/?>|\b(?:and|or)\b/gi;
 
-function parseN1Row(line: string, cells: string[], columns: Columns): N1Row {
+function parseN1Row(cells: string[], columns: Columns): N1Row {
 	if (!cellsAt(cells, columns.rule).some((c) => /§N1(?![0-9])/.test(c)))
 		return NONE;
 	const change = cellsAt(cells, columns.change);
 	const off = change.some((c) => SWITCH_OFF.test(c));
 	if (!off && !change.some((c) => EXCEPTION.test(c)))
-		return { unread: line.trim() };
+		return { unread: "change" };
 	const scope = cells[columns.path];
-	if (scope === undefined) return { unread: line.trim() };
+	if (scope === undefined) return { unread: "path" };
 	const exceptions = [...scope.matchAll(BACKTICKED)].map((m) =>
 		requiredGroup(m, 1, BACKTICKED),
 	);
@@ -130,8 +133,14 @@ function parseN1Row(line: string, cells: string[], columns: Columns): N1Row {
 		return { switchedOff: false, exceptions };
 	if (off && exceptions.length === 0 && WHOLE_REPO.test(scope.trim()))
 		return { switchedOff: true, exceptions: [] };
-	return { unread: line.trim() };
+	return { unread: "path" };
 }
+
+const UNREAD_WHY = {
+	change:
+		"its Change or Operation cell (any cell, in a table with neither) reads none of off, switch-off, exception, excepted or except paths",
+	path: 'a row spares only the backticked globs its Scope or Paths cell holds and nothing else, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo"',
+};
 
 function warnUnread(ctx: Ctx, message: string) {
 	ctx.say(`WARN: ${message}`);
@@ -167,11 +176,11 @@ function readN1Changes(ctx: Ctx): N1Changes {
 			};
 			continue;
 		}
-		const row = parseN1Row(line, cells, columns);
+		const row = parseN1Row(cells, columns);
 		if ("unread" in row) {
 			warnUnread(
 				ctx,
-				`read no path from the §N1 row \`${row.unread}\` in ${LOCAL_REL}: a row spares only the backticked globs its Scope or Paths cell holds and nothing else, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo", so the paths it means are judged.`,
+				`read no ${row.unread} from the §N1 row \`${line.trim()}\` in ${LOCAL_REL}: ${UNREAD_WHY[row.unread]}, so the paths it means are judged.`,
 			);
 			continue;
 		}

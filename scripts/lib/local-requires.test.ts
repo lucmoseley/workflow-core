@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { localRequires } from "./local-requires.js";
+import { localRequires, runtimeStatementLoads } from "./local-requires.js";
 
 describe("localRequires", () => {
 	it("reads a relative require and import in code", () => {
@@ -30,5 +30,19 @@ describe("localRequires", () => {
 	it("reads a require inside a template substitution, which runs as code", () => {
 		const src = ["const s = `$", '{require("./y.js").name}`;'].join("");
 		expect(localRequires(src)).toEqual(["./y.js"]);
+	});
+});
+
+describe("runtimeStatementLoads", () => {
+	it("reads an import beside a type-only one, and skips an import written in a template string's text: #8171 (the text was read as a load)", () => {
+		const src = [
+			'import type { T } from "./t.ts";',
+			'import { a } from "./a.js";',
+			"const SCRIPT = `",
+			'import "./child.js";',
+			"`;",
+			'export * from "./b.mts";',
+		].join("\n");
+		expect(runtimeStatementLoads(src)).toEqual(["./a.js", "./b.mts"]);
 	});
 });

@@ -42,7 +42,7 @@ const refuseDeletedLines = (label, deleted) =>
 		"  That is not apparatus missing: the file is a gate's own input, so removing it is the fault, not a reason to skip.",
 		"  Keep it: leave the path out of the commit's pathspec, or restore it with 'git checkout HEAD -- <path>' — safe here, a deleted file holding no parallel session's edit.",
 		"  Renaming it? git reports a rename as a deletion here, so this fires on one too — move the gate's path list in the same commit, behind the escape.",
-		"  Retiring it deliberately? The escape is the founder's to set, never an agent's (#916): an agent stops and asks. The founder runs, from their own terminal, WFC_ALLOW_GATE_INPUT_DELETE=1 git commit -m '…' -- <paths>, retiring the gate reading it in the same commit.",
+		"  Retiring it deliberately? The escape is the founder's to set, never an agent's (#916): an agent stops and asks. The founder runs, as a `!` paste in the session, WFC_ALLOW_GATE_INPUT_DELETE=1 git commit -m '…' -- <paths>, retiring the gate reading it in the same commit.",
 	]);
 
 /** @param {string[]} deleted */

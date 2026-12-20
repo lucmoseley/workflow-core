@@ -219,10 +219,11 @@ async function hookSignalled(id: string, signal: NodeJS.Signals) {
 		(resolve) => sh.on("exit", (code, sig) => resolve({ code, signal: sig })),
 	);
 	const ready = path.join(root, "ready");
-	await waitUntil("the dispatcher to be ready", () =>
-		expect(fs.existsSync(ready)).toBe(true),
-	);
-	const dispatcher = Number(fs.readFileSync(ready, "utf8"));
+	const dispatcher = await waitUntil("the dispatcher to be ready", () => {
+		const pid = fs.readFileSync(ready, "utf8");
+		expect(pid).toMatch(/^\d+\n$/);
+		return Number(pid);
+	});
 	process.kill(-(sh.pid ?? 0), signal);
 	const shell = await ended;
 	await waitUntil("the dispatcher to die", () =>
