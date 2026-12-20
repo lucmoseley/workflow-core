@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #8300
 
 import fs from "node:fs";
 import path from "node:path";
@@ -42,7 +41,7 @@ function linkedWorktree(gate: string) {
 	return { f, worktree };
 }
 
-it("kills a pre-lock gate that outlives the hook limit in a linked worktree, naming it, so the commit is refused and never hangs", () => {
+it("kills a pre-lock gate that outlives the hook limit in a linked worktree, naming it, so the commit is refused and never hangs (#8300)", () => {
 	const { f, worktree } = linkedWorktree("node stub-hang.js");
 	fs.writeFileSync(
 		path.join(worktree, "stub-hang.js"),
@@ -58,7 +57,7 @@ it("kills a pre-lock gate that outlives the hook limit in a linked worktree, nam
 	expect(r.runs).toEqual([]);
 });
 
-it("hands a pre-lock gate in a linked worktree the project directory the gate gets in the lock", () => {
+it("hands a pre-lock gate in a linked worktree the project directory the gate gets in the lock (#8300)", () => {
 	const { f, worktree } = linkedWorktree(
 		`echo "dir=\${CLAUDE_PROJECT_DIR-unset} args=$*" >> stub-dir.log`,
 	);

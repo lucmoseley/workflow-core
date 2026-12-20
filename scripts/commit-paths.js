@@ -1364,7 +1364,7 @@ function preLockHold(root, env) {
  * #1763 #5288
  * @param {string} root
  * @param {NodeJS.ProcessEnv} env
- * @returns {{text: string, hook: string, core: string|null, why: null}|{text: null, why: string, noCore?: string}}
+ * @returns {{text: string, hookPath: string, core: string|null, why: null}|{text: null, why: string, noCore?: string}}
  */
 function readHookGatesText(root, env) {
 	const r = git([
@@ -1426,7 +1426,7 @@ function readHookGatesText(root, env) {
 		};
 	return {
 		text: `${lines.slice(0, end).join("\n")}\n`,
-		hook,
+		hookPath: hook,
 		core: coreDir,
 		why: null,
 	};
@@ -1469,7 +1469,7 @@ function preLockGates({ root, index, gates, env, slowLabel }) {
 	// #8300
 	const r = spawnRaw(
 		"sh",
-		["-ec", 'exec 2>&1; gates=$1; shift; . "$gates"', hook.hook, gates],
+		["-ec", 'exec 2>&1; gates=$1; shift; . "$gates"', hook.hookPath, gates],
 		{
 			cwd: root,
 			env: {
