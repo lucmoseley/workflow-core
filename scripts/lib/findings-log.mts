@@ -364,49 +364,58 @@ const repeatKey = (s: Sighting) =>
 		? JSON.stringify([s.session, fileOf(s.fingerprint), s.title.trim()])
 		: null;
 
+const later = (a: Sighting | undefined, b: Sighting) =>
+	a && at(a) > at(b) ? a : b;
+
 function latestRepeats(events: LogEvent[]) {
 	const latest = new Map<string, Sighting>();
 	for (const e of events) {
-		if (!isSighting(e)) continue;
-		const k = repeatKey(e);
-		const prev = k === null ? undefined : latest.get(k);
-		if (k !== null && (!prev || at(e) >= at(prev))) latest.set(k, e);
+		const k = isSighting(e) ? repeatKey(e) : null;
+		if (k !== null && isSighting(e)) latest.set(k, later(latest.get(k), e));
 	}
 	return latest;
 }
 
-function supersededSightings(events: LogEvent[]) {
+const isSuperseded = (latest: Map<string, Sighting>, e: Sighting) => {
+	const k = repeatKey(e);
+	return k !== null && latest.get(k) !== e;
+};
+
+type Uncounted = (e: Sighting) => boolean;
+
+function uncountedOf(events: LogEvent[]): Uncounted {
 	const latest = latestRepeats(events);
-	return new Set(
-		events.filter((e): e is Sighting => {
-			if (!isSighting(e)) return false;
-			const k = repeatKey(e);
-			return k !== null && latest.get(k) !== e;
-		}),
-	);
+	const released = notAClassTickets(events);
+	return (e) =>
+		isSuperseded(latest, e) ||
+		(e.postedOn !== undefined && !released.has(e.postedOn));
 }
 
-function countedSightings(events: LogEvent[], fingerprint: string): Sighting[] {
+function countedSightings(
+	events: LogEvent[],
+	fingerprint: string,
+	uncounted: Uncounted = uncountedOf(events),
+): Sighting[] {
 	const close = lastCloseOf(events, printKey(fingerprint));
 	const from = close ? at(close) : Number.NEGATIVE_INFINITY;
-	const released = notAClassTickets(events);
-	const superseded = supersededSightings(events);
 	return events.filter(
 		(e): e is Sighting =>
 			isSighting(e) &&
 			e.fingerprint === fingerprint &&
-			(e.postedOn === undefined || released.has(e.postedOn)) &&
 			at(e) > from &&
-			!superseded.has(e),
+			!uncounted(e),
 	);
 }
 
-const isRepeat = (events: LogEvent[], s: Sighting) => {
+function isLoggedAgain(events: LogEvent[], s: Sighting) {
 	const k = repeatKey(s);
+	const prior = k === null ? undefined : latestRepeats(events).get(k);
+	const close = lastCloseOf(events, printKey(s.fingerprint));
 	return (
-		k !== null && latestRepeats(events).get(k)?.fingerprint === s.fingerprint
+		prior?.fingerprint === s.fingerprint &&
+		(close === null || at(prior) > at(close))
 	);
-};
+}
 
 function regressionDue(events: LogEvent[], fingerprint: string): number | null {
 	const close = lastCloseOf(events, printKey(fingerprint));
@@ -424,6 +433,7 @@ function regressionDue(events: LogEvent[], fingerprint: string): number | null {
 function clusterOf(events: LogEvent[], subsystem: string, now: number) {
 	const classClose = lastCloseOf(events, classKey(subsystem));
 	const from = classClose ? at(classClose) : Number.NEGATIVE_INFINITY;
+	const uncounted = uncountedOf(events);
 	const byPrint = new Map<string, Sighting[]>();
 	for (const e of events)
 		if (
@@ -433,7 +443,7 @@ function clusterOf(events: LogEvent[], subsystem: string, now: number) {
 			at(e) > from &&
 			openTicketOf(events, printKey(e.fingerprint)) === null &&
 			!inFlight(events, printKey(e.fingerprint), now) &&
-			countedSightings(events, e.fingerprint).includes(e)
+			countedSightings(events, e.fingerprint, uncounted).includes(e)
 		)
 			byPrint.set(e.fingerprint, [...(byPrint.get(e.fingerprint) ?? []), e]);
 	return byPrint;
@@ -922,20 +932,20 @@ const tally = (
 	now: number,
 ) => {
 	const file = fileOf(s.fingerprint);
-	const superseded = supersededSightings(events);
+	const repeats = latestRepeats(events);
 	const sameFile = new Map<string, { n: number; latest: Sighting }>();
 	for (const e of events)
 		if (
 			isSighting(e) &&
 			inWindow(e, now) &&
-			!superseded.has(e) &&
+			!isSuperseded(repeats, e) &&
 			e.fingerprint !== s.fingerprint &&
 			fileOf(e.fingerprint) === file
 		) {
 			const seen = sameFile.get(e.fingerprint);
 			sameFile.set(e.fingerprint, {
 				n: (seen?.n ?? 0) + 1,
-				latest: seen && at(seen.latest) > at(e) ? seen.latest : e,
+				latest: later(seen?.latest, e),
 			});
 		}
 	const others = [...sameFile]
@@ -957,7 +967,7 @@ interface Recorded {
 	sighting: number;
 }
 
-const repeated = (s: Sighting) =>
+const alreadyLogged = (s: Sighting) =>
 	`Already logged: this session logged \`${s.fingerprint}\` as "${s.title.trim()}" before, so nothing was appended or posted. No ticket filed.\n`;
 
 export function dueDraft(
@@ -965,7 +975,7 @@ export function dueDraft(
 	s: Sighting,
 	now: number,
 ): Draft | null {
-	return isRepeat(events, s)
+	return isLoggedAgain(events, s)
 		? null
 		: draftFor(actionFor([...events, s], s, now));
 }
@@ -973,9 +983,9 @@ export function dueDraft(
 export function recordSighting(ports: LogPorts, s: Sighting): Recorded {
 	const now = ports.now();
 	const step = ports.store.transact(now, (events, append, held) => {
-		if (isRepeat(events, s))
+		if (isLoggedAgain(events, s))
 			return {
-				said: repeated(s),
+				said: alreadyLogged(s),
 				sighting: countedSightings(events, s.fingerprint).length,
 				due: null,
 				claim: null,

@@ -25,8 +25,10 @@ beforeEach(() => {
 	setUp();
 });
 
+type Print = [string, string, string];
+
 const finding = (
-	print: [string, string, string] | null,
+	print: Print | null,
 	{
 		title = "shell-parse drops a cwd",
 		origin = "found-in-passing",
@@ -58,7 +60,7 @@ const finding = (
 ];
 
 const log = (
-	print: [string, string, string],
+	print: Print,
 	{
 		daysAgo = 0,
 		title = "shell-parse drops a cwd",
@@ -92,7 +94,7 @@ const close = (
 const comments = () =>
 	fs.existsSync(at("comments")) ? fs.readFileSync(at("comments"), "utf8") : "";
 
-const DROPS: [string, string, string] = [SHELL, "readCwd", "defect"];
+const DROPS: Print = [SHELL, "readCwd", "defect"];
 
 describe("logging a finding", () => {
 	it("appends a sighting and creates no issue, with GitHub unreachable", () => {
@@ -454,6 +456,15 @@ describe("after a close", () => {
 		expect(readBodySeen()).toContain("A FAULT BELIEVED FIXED MAY BE BACK");
 	});
 
+	it("logs a session's same title again once its fingerprint has closed (#8325)", () => {
+		const session = "5e551011-0000-4000-8000-000000000003";
+		log(DROPS, { daysAgo: 10, session });
+		close(Printed, 77, "completed", { daysAgo: 5 });
+		expect(log(DROPS, { session }).stdout).toContain(
+			"regression of #77 promoted",
+		);
+	});
+
 	it("counts three fresh sightings after a not-planned close", () => {
 		log(DROPS, { daysAgo: 10 });
 		log(DROPS, { daysAgo: 9 });
@@ -553,9 +564,9 @@ describe("cluster promotion", () => {
 describe("one session's repeats count once (#8325)", () => {
 	const Me = "5e551011-0000-4000-8000-000000000001";
 	const You = "5e551011-0000-4000-8000-000000000002";
-	const A: [string, string, string] = [SHELL, "a", "defect"];
-	const B: [string, string, string] = [SHELL, "b", "defect"];
-	const counted = (print: [string, string, string]) =>
+	const A: Print = [SHELL, "a", "defect"];
+	const B: Print = [SHELL, "b", "defect"];
+	const counted = (print: Print) =>
 		showSightings(findings.events, print.join(" ")).match(
 			/(\d+) counted toward promotion/,
 		)?.[1];
@@ -608,7 +619,7 @@ describe("one session's repeats count once (#8325)", () => {
 
 describe("sightings posted on a class ticket closed as not a class (#8325)", () => {
 	const five = ["a", "b", "c", "d", "e"];
-	const F: [string, string, string] = [SHELL, "f", "defect"];
+	const F: Print = [SHELL, "f", "defect"];
 	const postedThenClosed = (reason: CloseReason, notAClass: boolean) => {
 		for (const c of five) log([SHELL, c, "defect"], { daysAgo: 6 });
 		log(F, { daysAgo: 5 });
