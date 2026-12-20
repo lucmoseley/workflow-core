@@ -260,6 +260,11 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			return repo;
 		}
 
+		const registeredLeftovers = (pid: number) =>
+			readLeftovers(`dm-${pid}-`).filter((b) =>
+				fs.existsSync(path.join(leftoverRoot(), b, ".git")),
+			);
+
 		async function killOnceWorktreeExists(
 			child: ReturnType<typeof spawn>,
 			pid: number,
@@ -267,7 +272,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			const exited = () => child.exitCode !== null || child.signalCode !== null;
 			await waitUntil(
 				"the worktree to exist or the child to exit",
-				() => readLeftovers(`dm-${pid}-`).length > 0 || exited(),
+				() => registeredLeftovers(pid).length > 0 || exited(),
 				{ intervalMs: WorktreePollMs },
 			);
 			if (exited()) return false;
@@ -293,7 +298,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 				const pid = child.pid as number;
 				const killed = await killOnceWorktreeExists(child, pid);
 				await exitCodeOf(child);
-				if (killed && readLeftovers(`dm-${pid}-`).length > 0) return pid;
+				if (killed && registeredLeftovers(pid).length > 0) return pid;
 			}
 			throw new Error("no attempt landed a SIGKILL while the worktree existed");
 		}
@@ -319,6 +324,10 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 
 			expect(readRegistered(repo).length).toBeGreaterThan(0);
 			expect(readLeftovers(`tree-${pid}-`).length).toBe(2);
+			for (const base of readLeftovers(`dm-${pid}-`))
+				expect(fs.statSync(path.join(leftoverRoot(), base)).mode & 0o777).toBe(
+					0o700,
+				);
 
 			sweepOnly(repo.root);
 
@@ -388,22 +397,68 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			repo.git("worktree", "remove", "--force", elsewhere);
 		}, 30_000);
 
-		it("leaves a dead run's worktree DIRECTORY to git, even when the worktree sweep cannot run", () => {
+		function orphanFolder(pid: number, gitFile?: string) {
+			const dir = path.join(leftoverRoot(), `dm-${pid}-orphan`);
+			fs.mkdirSync(path.join(dir, "photos"), { recursive: true });
+			fs.writeFileSync(path.join(dir, "photos", "a.jpg"), "x");
+			if (gitFile !== undefined)
+				fs.writeFileSync(path.join(dir, ".git"), gitFile);
+			return dir;
+		}
+
+		it("removes a dead run's dm- folder that git no longer registers, even when the worktree sweep cannot run (#8330)", () => {
 			const notARepo = fs.mkdtempSync(path.join(os.tmpdir(), "report-no-git-"));
 			temps.push(notARepo);
 			const gone = deadPid();
 			const staleTree = path.join(leftoverRoot(), `tree-${gone}-x`);
-			const staleWorktree = path.join(leftoverRoot(), `dm-${gone}-x`);
 			fs.mkdirSync(staleTree, { recursive: true });
-			fs.mkdirSync(staleWorktree, { recursive: true });
+			const orphan = orphanFolder(gone);
 
 			const { code, err } = run("HEAD", { checkers: {}, cwd: notARepo });
 
 			expect(code).toBe(2);
 			expect(err.join("\n")).toContain("does not resolve to a commit");
 			expect(fs.existsSync(staleTree)).toBe(false);
-			expect(fs.existsSync(staleWorktree)).toBe(true);
+			expect(fs.existsSync(orphan)).toBe(false);
 		});
+
+		it("removes a dead run's dm- folder whose .git names an admin entry that is gone (#8330)", () => {
+			const repo = buildTempRepo("report-new-shared-faults-orphan-", temps);
+			const orphan = orphanFolder(
+				deadPid(),
+				`gitdir: ${path.join(repo.root, ".git", "worktrees", "dm-gone")}\n`,
+			);
+
+			sweepOnly(repo.root);
+
+			expect(fs.existsSync(orphan)).toBe(false);
+		}, 30_000);
+
+		it("leaves a live, fresh dm- folder alone whether or not git registers it (#8330)", () => {
+			const repo = buildTempRepo(
+				"report-new-shared-faults-live-orphan-",
+				temps,
+			);
+			const orphan = orphanFolder(process.pid);
+
+			sweepOnly(repo.root);
+
+			expect(fs.existsSync(orphan)).toBe(true);
+		}, 30_000);
+
+		it("leaves a dead run's dm- folder another repo still registers to that repo's own sweep (#8330)", () => {
+			const repo = buildTempRepo("report-new-shared-faults-sweeper-", temps);
+			const other = docMapRepo("report-new-shared-faults-other-");
+			const head = other.git("rev-parse", "HEAD").toString().trim();
+			const theirs = path.join(leftoverRoot(), `dm-${deadPid()}-theirs`);
+			other.git("worktree", "add", "--detach", "--quiet", theirs, head);
+
+			sweepOnly(repo.root);
+
+			expect(fs.existsSync(theirs)).toBe(true);
+			expect(readRegistered(other)).toEqual([theirs]);
+			other.git("worktree", "remove", "--force", theirs);
+		}, 30_000);
 
 		it("sweeps a leftover older than the age backstop even though its pid is live", () => {
 			const repo = buildTempRepo("report-new-shared-faults-aged-", temps);

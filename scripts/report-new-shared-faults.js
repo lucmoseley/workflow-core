@@ -85,14 +85,26 @@ function isStale(
 	return !pidAlive(parsed.pid) || Date.now() - mtimeMs > STALE_MS;
 }
 
-function sweepTrees() {
+const GITDIR_LINE = /^gitdir:\s*(.+)$/m;
+
+/** A dm- folder no repo's admin entry still names: its `.git` file is gone, or names an entry that is. */
+function unregistered(/** @type {string} */ dir) {
+	const dotGit = path.join(dir, ".git");
+	if (!fs.existsSync(dotGit)) return true;
+	const m = GITDIR_LINE.exec(fs.readFileSync(dotGit, "utf8"));
+	if (m === null) return true;
+	return !fs.existsSync(path.resolve(dir, requiredGroup(m, 1, GITDIR_LINE)));
+}
+
+function sweepFolders() {
 	const root = leftoverRoot();
 	for (const base of fs.readdirSync(root)) {
 		const dir = path.join(root, base);
 		ignoreFailure(() => {
 			const parsed = parseLeftover(base);
-			if (parsed?.kind !== "tree") return;
+			if (parsed === null) return;
 			if (!isStale(parsed, fs.statSync(dir).mtimeMs)) return;
+			if (parsed.kind === "dm" && !unregistered(dir)) return;
 			fs.rmSync(dir, { recursive: true, force: true });
 		});
 	}
@@ -129,7 +141,7 @@ function sweepWorktrees(/** @type {string} */ cwd) {
 function sweepLeftovers(/** @type {string} */ cwd) {
 	fs.mkdirSync(leftoverRoot(), { recursive: true });
 	ignoreFailure(() => sweepWorktrees(cwd));
-	ignoreFailure(sweepTrees);
+	ignoreFailure(sweepFolders);
 }
 
 /** @returns {{ sha: string, parents: string[] }} */
@@ -191,10 +203,7 @@ function readDocMapEnvelope(
 	/** @type {string} */ sha,
 	/** @type {string} */ cwd,
 ) {
-	const dir = path.join(
-		leftoverRoot(),
-		`${leftoverStem("dm")}${Date.now()}-${Math.random().toString(36).slice(2)}`,
-	);
+	const dir = fs.mkdtempSync(path.join(leftoverRoot(), leftoverStem("dm")));
 	execGit(["worktree", "add", "--detach", "--quiet", dir, sha], {
 		cwd,
 	});
