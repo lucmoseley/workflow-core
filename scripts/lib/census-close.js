@@ -40,7 +40,7 @@ const commitLib = () => require("./census-commit.mts");
  * @typedef {{ rows: ExpiredRow[], reads: ReadsDrift | null, reworded: RewordedAt[] }} CensusExpiry
  * @typedef {import("./census-commit.mts").CommitReach} CommitReach
  * @typedef {import("./census-commit.mts").CommitRow<AnchorRow>} CommitRow
- * @typedef {{ commit: CommitReach, quiet: CommitRow[] }} QuietCommit
+ * @typedef {{ commit: CommitReach, rows: CommitRow[] }} CommitMoves
  */
 
 /** @returns {CensusExpiry} */
@@ -93,6 +93,7 @@ function readExpiryByTicket(
 		"--format=%x00%H %P",
 		"--name-only",
 		"--no-renames",
+		"--diff-merges=first-parent",
 		...shas,
 	]);
 	/** @type {Snapshot | undefined} */
@@ -116,7 +117,12 @@ function readExpiryByTicket(
 	if (commits.length === 0) return { rows: [], reads: drift, reworded: [] };
 	const reached = [...new Set(commits.flatMap((c) => c.rels))];
 	commitLib().prefetchCommits(commits, [[headSnap(), reached]]);
-	const { changed, quiet } = splitByDigest(commits, guards);
+	const moves = readMoves(commits, guards);
+	const changed = new Set(
+		moves
+			.flatMap((of) => of.rows)
+			.flatMap(({ rel, move }) => (move === "moved" ? [rel] : [])),
+	);
 	const expired = rels.filter(
 		(rel) =>
 			changed.has(rel) &&
@@ -124,13 +130,13 @@ function readExpiryByTicket(
 	);
 	const { unanchored, digestMoved } = settleExpired(
 		root,
-		{ head: headSnap(), guards, changed },
+		{ head: headSnap(), guards, moves },
 		expired,
 		ceiling,
 	);
 	/** @type {Set<string>} */
 	const reworded = new Set();
-	const moved = readRowsMovedOrNone(root, guards, quiet, {
+	const moved = readRowsMovedOrNone(root, guards, moves, {
 		skip: new Set(digestMoved),
 		refusing: unanchored.size > 0,
 		ceiling,
@@ -153,18 +159,18 @@ function readExpiryByTicket(
 	return {
 		rows,
 		reads: drift,
-		reworded: rewordedAt(commits, reworded),
+		reworded: rewordedAt(moves, reworded),
 	};
 }
 
 /**
- * @param {CommitReach[]} commits
+ * @param {CommitMoves[]} moves
  * @param {Set<string>} reworded
  * @returns {RewordedAt[]}
  */
-function rewordedAt(commits, reworded) {
-	return commits.flatMap(({ rev: sha, rels, through }) => {
-		const rows = rels.filter((rel) => reworded.has(rel));
+function rewordedAt(moves, reworded) {
+	return moves.flatMap(({ commit: { rev: sha, through }, rows: moved }) => {
+		const rows = moved.flatMap(({ rel }) => (reworded.has(rel) ? [rel] : []));
 		if (rows.length === 0) return [];
 		const libraries = [
 			...new Set(rows.flatMap((rel) => through.get(rel) ?? [])),
@@ -210,13 +216,13 @@ function stillUnanchored(root, { head, guards }, rels, ceiling) {
 
 /**
  * @param {string} root
- * @param {{ head: Snapshot, guards: Record<string, AnchorRow>, changed: Map<string, CommitReach[]> }} at
+ * @param {{ head: Snapshot, guards: Record<string, AnchorRow>, moves: CommitMoves[] }} at
  * @param {string[]} expired
  * @param {import("./git-ceiling.js").GitCeiling} ceiling
  */
-function settleExpired(root, { head, guards, changed }, expired, ceiling) {
+function settleExpired(root, { head, guards, moves }, expired, ceiling) {
 	const unanchored = stillUnanchored(root, { head, guards }, expired, ceiling);
-	const leftOwed = readRowsLeftOwed(root, changed, unanchored, ceiling);
+	const leftOwed = readRowsLeftOwed(root, moves, unanchored, ceiling);
 	for (const rel of leftOwed) unanchored.delete(rel);
 	return {
 		unanchored,
@@ -226,51 +232,53 @@ function settleExpired(root, { head, guards, changed }, expired, ceiling) {
 
 /**
  * @param {string} root
- * @param {Map<string, CommitReach[]>} changed
+ * @param {CommitMoves[]} moves
  * @param {Map<string, MovedClass | "reworded" | null>} unanchored
  * @param {import("./git-ceiling.js").GitCeiling} ceiling
  * @returns {Set<string>}
  */
-function readRowsLeftOwed(root, changed, unanchored, ceiling) {
-	/** @param {MovedClass["why"]} why */
-	const movedBy = (why) =>
+function readRowsLeftOwed(root, moves, unanchored, ceiling) {
+	const left = new Set(
 		[...unanchored].flatMap(([rel, at]) =>
-			at !== null && at !== "reworded" && at.why === why ? [rel] : [],
+			at !== null && at !== "reworded" ? [rel] : [],
+		),
+	);
+	for (const { commit, rows } of moves) {
+		const asked = rows.filter(
+			({ rel, move }) => move === "moved" && left.has(rel),
 		);
-	const { readMovedNone, readLeftOwed } = commitLib();
-	return new Set([
-		...keptByEveryMover(changed, movedBy("outcome-moved"), (commit, rows) =>
-			readMovedNone(root, commit, rows, { ceiling }),
-		),
-		...keptByEveryMover(changed, movedBy("own-moved"), (commit, rows) =>
-			readLeftOwed(root, commit, rows, ceiling),
-		),
-	]);
+		if (asked.length === 0) continue;
+		const was = readAnchorRowsAt(commit.before) ?? {};
+		const anchored = asked.flatMap((row) => {
+			const anchor = was[row.rel];
+			return anchor ? [{ ...row, anchor }] : [];
+		});
+		const free = readRowsNotOwed(root, commit, anchored, ceiling);
+		for (const { rel } of asked) if (!free.has(rel)) left.delete(rel);
+	}
+	return left;
 }
 
 /**
- * @param {Map<string, CommitReach[]>} changed
- * @param {string[]} rels
- * @param {(commit: CommitReach, rows: Record<string, AnchorRow>) => { rels: Set<string> }} keep
+ * @param {string} root
+ * @param {CommitReach} commit
+ * @param {CommitRow[]} rows
+ * @param {import("./git-ceiling.js").GitCeiling} ceiling
  * @returns {Set<string>}
  */
-function keptByEveryMover(changed, rels, keep) {
-	const left = new Set(rels);
-	const movers = new Set(rels.flatMap((rel) => changed.get(rel) ?? []));
-	for (const commit of movers) {
-		const moved = [...left].filter((rel) => changed.get(rel)?.includes(commit));
-		if (moved.length === 0) continue;
-		const was = readAnchorRowsAt(commit.before) ?? {};
-		const rows = Object.fromEntries(
-			moved.flatMap((rel) => {
-				const row = was[rel];
-				return row ? [[rel, row]] : [];
-			}),
+function readRowsNotOwed(root, commit, rows, ceiling) {
+	try {
+		const { owed } = commitLib().settleRows(
+			root,
+			commit,
+			{ rows, passed: null },
+			ceiling,
 		);
-		const kept = keep(commit, rows).rels;
-		for (const rel of moved) if (!kept.has(rel)) left.delete(rel);
+		return new Set(rows.flatMap(({ rel }) => (owed.has(rel) ? [] : [rel])));
+	} catch (e) {
+		if (!(e instanceof replayLib().PayloadFault)) throw e;
+		return new Set();
 	}
-	return left;
 }
 
 /**
@@ -301,37 +309,28 @@ function readCommitsReaching(root, log, census, ceiling) {
 /**
  * @param {CommitReach[]} commits
  * @param {Record<string, AnchorRow>} guards
- * @returns {{ changed: Map<string, CommitReach[]>, quiet: QuietCommit[] }}
+ * @returns {CommitMoves[]}
  */
-function splitByDigest(commits, guards) {
-	/** @type {Map<string, CommitReach[]>} */
-	const changed = new Map();
-	/** @type {QuietCommit[]} */
-	const quiet = [];
-	for (const commit of commits) {
-		/** @type {CommitRow[]} */
-		const rows = [];
-		for (const row of commitLib().classifyReach(commit, guards)) {
-			if (row.move === "moved")
-				changed.set(row.rel, [...(changed.get(row.rel) ?? []), commit]);
-			else if (row.move !== "still") rows.push(row);
-		}
-		if (rows.length > 0) quiet.push({ commit, quiet: rows });
-	}
-	return { changed, quiet };
+function readMoves(commits, guards) {
+	return commits.flatMap((commit) => {
+		const rows = [...commitLib().classifyReach(commit, guards)].filter(
+			({ move, staleBefore }) => move !== "still" && !staleBefore,
+		);
+		return rows.length > 0 ? [{ commit, rows }] : [];
+	});
 }
 
 /**
  * #7997
  * @param {string} root
  * @param {Record<string, AnchorRow>} guards
- * @param {QuietCommit[]} commits
+ * @param {CommitMoves[]} moves
  * @param {{ skip: Set<string>, refusing: boolean, ceiling: import("./git-ceiling.js").GitCeiling, reworded: Set<string> }} opts
  * @returns {Map<string, QuietAt>}
  */
-function readRowsMovedOrNone(root, guards, commits, opts) {
+function readRowsMovedOrNone(root, guards, moves, opts) {
 	try {
-		return readRowsMoved(root, guards, commits, opts);
+		return readRowsMoved(root, guards, moves, opts);
 	} catch (e) {
 		if (!opts.refusing || !(e instanceof replayLib().PayloadFault)) throw e;
 		return new Map();
@@ -341,26 +340,32 @@ function readRowsMovedOrNone(root, guards, commits, opts) {
 /**
  * @param {string} root
  * @param {Record<string, AnchorRow>} guards
- * @param {QuietCommit[]} commits
+ * @param {CommitMoves[]} moves
  * @param {{ skip: Set<string>, ceiling: import("./git-ceiling.js").GitCeiling, reworded: Set<string> }} opts
  * @returns {Map<string, QuietAt>}
  */
-function readRowsMoved(root, guards, commits, { skip, ceiling, reworded }) {
+function readRowsMoved(root, guards, moves, { skip, ceiling, reworded }) {
 	/** @type {Map<string, QuietAt>} */
 	const moved = new Map();
-	for (const { commit, quiet } of commits) {
+	for (const { commit, rows } of moves) {
 		const was = readAnchorRowsAt(commit.before);
-		const open = quiet.filter(
-			({ rel }) =>
+		const open = rows.filter(
+			({ rel, move }) =>
+				move !== "moved" &&
 				!skip.has(rel) &&
 				!moved.has(rel) &&
 				!isVerdictRewritten(was, guards, rel),
 		);
-		const verdicts = commitLib().settleQuietMoves(root, commit, open, ceiling);
+		const { verdicts, owed, passed } = commitLib().settleRows(
+			root,
+			commit,
+			{ rows: open, passed: null },
+			ceiling,
+		);
+		if (passed) throw passed;
 		for (const [rel, verdict] of Object.entries(verdicts)) {
 			if (verdict.why === "reworded") reworded.add(rel);
-			const at = quietAtOf(commit.rev, verdict);
-			if (at) moved.set(rel, at);
+			if (owed.has(rel)) moved.set(rel, quietAtOf(commit.rev, verdict));
 		}
 	}
 	return moved;
@@ -378,10 +383,9 @@ const isVerdictRewritten = (was, guards, rel) =>
 /**
  * @param {string} sha
  * @param {import("./census-row.mts").Verdict} verdict
- * @returns {QuietAt | null}
+ * @returns {QuietAt}
  */
 function quietAtOf(sha, verdict) {
-	if (verdict.why === "unchanged" || verdict.why === "reworded") return null;
 	if (rowLib().isMoved(verdict))
 		return { kind: "moved", sha, why: verdict.why, moved: verdict.moved };
 	return { kind: "unchecked", sha };
@@ -475,9 +479,10 @@ function parseAnchorGuards(raw) {
 
 /**
  * @param {MovedClass} at
+ * @param {"anchor" | "parent"} since
  * @returns {string}
  */
-function sayClass({ why, moved }) {
+function sayClass({ why, moved }, since) {
 	const { outcomeText } = replayLib();
 	return `${why}: ${moved
 		.map(({ name, was, now }) => {
@@ -485,7 +490,7 @@ function sayClass({ why, moved }) {
 			const b = outcomeText(now);
 			return a === b
 				? `${name} still ${a}, wording moved`
-				: `${name} ${a} at its anchor, ${b} now`;
+				: `${name} ${a} at its ${since}, ${b} now`;
 		})
 		.join("; ")}`;
 }
@@ -496,7 +501,7 @@ function sayClass({ why, moved }) {
  */
 function buildUnanchoredPart(n, unanchored) {
 	const one = unanchored.length === 1;
-	return `#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r.rel}${r.class ? `: ${sayClass(r.class)}` : ""}`).join("\n")}\n${rowLib().remedyOf(
+	return `#${n}'s commits changed what ${unanchored.length} guard${one ? "" : "s"} the instruction-surface census measured print${one ? "s" : ""}, and ${one ? "its row is" : "their rows are"} not re-anchored:\n${unanchored.map((r) => `  ${r.rel}${r.class ? `: ${sayClass(r.class, "anchor")}` : ""}`).join("\n")}\n${rowLib().remedyOf(
 		"re-anchor",
 		unanchored.map(({ rel }) => rel),
 		{ anchors: SURFACE_ANCHORS, pointer: true },
@@ -509,7 +514,7 @@ function buildUnanchoredPart(n, unanchored) {
  */
 function buildMovedPart(n, moved) {
 	const one = moved.length === 1;
-	return `#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map((m) => `  ${m.rel} at ${m.sha.slice(0, SHORT_SHA)}: ${sayClass(m)}`).join("\n")}\n${rowLib().remedyOf(
+	return `#${n}'s commits changed what ${moved.length} census row${one ? "'s" : "s'"} payloads print through a file the digest leaves out, and ${one ? "its verdict was" : "their verdicts were"} not rewritten since:\n${moved.map((m) => `  ${m.rel} at ${m.sha.slice(0, SHORT_SHA)}: ${sayClass(m, "parent")}`).join("\n")}\n${rowLib().remedyOf(
 		"verdict",
 		moved.map(({ rel }) => rel),
 		{ anchors: SURFACE_ANCHORS, pointer: true },

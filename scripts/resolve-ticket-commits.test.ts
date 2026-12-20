@@ -11,6 +11,7 @@ import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { hexShaCommit } from "./lib/hex-sha-fixture.ts";
 import { hostRoot } from "./lib/host-root.js";
 import { readJsonl } from "./lib/jsonl.js";
+import { openMergeIn } from "./lib/repo-tree-testkit.ts";
 import {
 	COMMENT,
 	resolveTicketSandbox,
@@ -529,11 +530,55 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${jsGuard} at `);
 			expect(r.stderr).toContain(
-				"outcome-moved: word exit 0, stdout at its anchor, exit 0, no stdout now",
+				"outcome-moved: word exit 0, stdout at its parent, exit 0, no stdout now",
 			);
 			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
 			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
 			untouched();
+		});
+
+		describe("at a merge that cites the ticket (#8318)", () => {
+			const closeAtMerge = (
+				rel: string,
+				{ merged, resolved = merged }: { merged: string; resolved?: string },
+			) => {
+				setUp({ parentLabels: null });
+				anchoredWords();
+				openMergeIn(sb.repo, {
+					onSide: () => {
+						write(rel, merged);
+						commitAll(sb, "Change the side (#77)");
+					},
+					onMain: () => {
+						write("README.md", "two\n");
+						commitAll(sb, "Move main on (#77)");
+					},
+				});
+				write(rel, resolved);
+				commitAll(sb, "Merge the side (#534)");
+				return run([]);
+			};
+			const silent = '{ "word": "", "unread": 1 }\n';
+
+			it.each([
+				["through a file the digest leaves out", words, silent],
+				["through its own code", jsGuard, 'process.stdout.write("");\n'],
+			])(
+				"passes one that brought in a merged branch's move %s",
+				(_how, rel, merged) => {
+					const r = closeAtMerge(rel, { merged });
+					expect(r.status, r.stderr).toBe(0);
+				},
+			);
+
+			it("refuses one that moved the row itself (pair: passes one that brought in a merged branch's move)", () => {
+				const r = closeAtMerge(words, {
+					merged: '{ "word": "one", "unread": 2 }\n',
+					resolved: silent,
+				});
+				expect(r.status).toBe(2);
+				expect(r.stderr).toContain("outcome-moved: word exit 0, stdout");
+			});
 		});
 
 		it("refuses a close whose commit reached a row with no payloads only through such a file, naming it unchecked (#7746)", () => {
@@ -821,7 +866,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(`  ${jsGuard} at `);
 			expect(r.stderr).toContain(
-				"outcome-moved: word exit 0, stdout at its anchor, exit 3, no stdout now",
+				"outcome-moved: word exit 0, stdout at its parent, exit 3, no stdout now",
 			);
 			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
 			untouched();
