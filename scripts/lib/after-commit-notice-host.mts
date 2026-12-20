@@ -18,9 +18,12 @@ const NOTICE_CAP = 8000;
 // guess, #6219
 const SORTABLE_STAMP_DIGITS = 15;
 
+const recordPathAt = (canonical: string, sid: string): string =>
+	path.join(markersDir(canonical), `${PREFIX}${sid}`);
+
 function recordPath(root: string, sid: string): string | null {
 	const canonical = repoRoot(root);
-	return canonical ? path.join(markersDir(canonical), `${PREFIX}${sid}`) : null;
+	return canonical ? recordPathAt(canonical, sid) : null;
 }
 
 export const TYPECHECK_ROW = "typecheck";
@@ -133,8 +136,16 @@ export function takeRed(
 	sid: string,
 	log: (what: string) => void,
 ): RedTry | null {
-	const file = recordPath(root, sid);
-	if (!file) return null;
+	return takeRedAt(repoRoot(root), sid, log);
+}
+
+function takeRedAt(
+	canonical: string | null,
+	sid: string,
+	log: (what: string) => void,
+): RedTry | null {
+	if (!canonical) return null;
+	const file = recordPathAt(canonical, sid);
 	const taken = `${file}.${process.pid}`;
 	try {
 		fs.renameSync(file, taken);
@@ -151,10 +162,15 @@ export function takeRed(
 }
 
 export function buildHostPorts({ root, log }: HostEnv) {
+	let found: { canonical: string | null } | undefined;
+	const canonicalOnce = () => {
+		found ??= { canonical: repoRoot(root) };
+		return found.canonical;
+	};
 	return {
-		takeRed: (sid: string) => takeRed(root, sid, log),
+		takeRed: (sid: string) => takeRedAt(canonicalOnce(), sid, log),
 		takeNotices: (sid: string) => {
-			const canonical = repoRoot(root);
+			const canonical = canonicalOnce();
 			return canonical
 				? [
 						...reapDead(canonical, sid, log),
