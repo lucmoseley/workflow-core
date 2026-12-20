@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
+import { stampFile, writeStamp } from "./commit-key.js";
 import { writeFaultyGit } from "./git-fault-fake.ts";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { readGuardErrorsLog } from "./guard-errors-log-testkit.ts";
@@ -12,6 +13,8 @@ import {
 	HOOK,
 	ROOT,
 } from "./precommit-gate-testkit.ts";
+import { runInProcess } from "./run-in-process.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const WIRING = `  ${coreCall("command node", "scripts/mutation-hold-gate.js")} || exit "$?"`;
 export const HOLD_BLOCK = cutHookBlock('mh_why=""', "fi");
@@ -320,6 +323,67 @@ export const expectHeld = (r: ReturnType<typeof commit>) => {
 	expect(r.status).toBe(1);
 	expect(commitCount()).toBe(1);
 };
+
+export const commitPaths = (
+	paths: string[],
+	extra: Record<string, string | undefined> = {},
+) => {
+	git("config", "core.hooksPath", hooks);
+	return runInProcess(COMMIT_PATHS, ["-m", "land", "--", ...paths], {
+		cwd: repo,
+		env: env(extra),
+	});
+};
+export const writeGateStamp = (gate: string) => {
+	const r = runInProcess(COMMIT_KEY, ["key", gate], {
+		cwd: repo,
+		env: env(),
+	});
+	expect(r.status, r.stderr).toBe(0);
+	const at = stampFile(gate, path.join(repo, ".git"), "fixture");
+	writeStamp(at, r.stdout.trim());
+	return at;
+};
+export const countLogLines = (name: string) => {
+	const log = path.join(stubDir, name);
+	return fs.existsSync(log)
+		? fs.readFileSync(log, "utf8").split("\n").filter(Boolean).length
+		: 0;
+};
+export const declareTest = () => {
+	fs.writeFileSync(
+		path.join(stubDir, "test.sh"),
+		`echo run >> ${shellQuote(`${stubDir}/test.log`)}\n`,
+	);
+	write(
+		".claude/workflow-core.json",
+		JSON.stringify({
+			modules: ["mutation"],
+			commands: { test: `sh ${shellQuote(`${stubDir}/test.sh`)}` },
+			sensitivePaths: [
+				{
+					name: "money",
+					description: "what a guest pays",
+					globs: ["lib/**"],
+				},
+			],
+		}),
+	);
+	writeHook({ testGate: true });
+};
+export const MOVED_SOURCE = SEED.replace("amount > 100", "amount > 99");
+export const PRE_LOCK_LINE = "running the mutation hold before";
+export const IN_LOCK_LINE =
+	"running the mutation hold in the lock — no pre-lock green stands it down";
+
+export const disableAbove = (comment: string) =>
+	write(
+		MONEY,
+		SEED.replace("  if (amount > 100)", `  ${comment}\n  if (amount > 100)`),
+	);
+
+export const changeTax = (t: string) =>
+	t.replace("amount * 0.2", "amount * 0.25");
 
 const placeAt = (root: string) => {
 	scratch = root;

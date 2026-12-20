@@ -91,6 +91,7 @@ export interface DispatchFixture {
 	stubPath: () => string;
 	buildBaseEnv: (extra?: Record<string, string>) => NodeJS.ProcessEnv;
 	launchArgv: () => string | undefined;
+	readLaunches: () => string[];
 	launchCwds: () => string[];
 	readArgvLines: (f?: string) => string[];
 	readFakeCalls: () => HeadlessCall[];
@@ -156,6 +157,7 @@ export function dispatchFixture(): DispatchFixture {
 		stubPath,
 		buildBaseEnv,
 		launchArgv,
+		readLaunches,
 		launchCwds,
 		readArgvLines,
 		readFakeCalls,
@@ -313,7 +315,11 @@ export function dispatchFixture(): DispatchFixture {
 	}
 
 	function launchArgv(): string | undefined {
-		return readArgvLines().find((l) => l.includes("--bg"));
+		return readLaunches()[0];
+	}
+
+	function readLaunches(): string[] {
+		return readArgvLines().filter((l) => l.includes("--bg"));
 	}
 
 	function launchCwds(): string[] {

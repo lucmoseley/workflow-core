@@ -406,6 +406,7 @@ export function sandbox({
 		CLAUDE_CONFIG_DIR: path.join(home, ".claude2"),
 		TMPDIR: path.join(sb, "tmp"),
 		CLAUDE_CODE_SESSION_ID: "new-repo-test-session",
+		WFC_PYTHON: "true",
 	};
 	setHooks(env, hooks);
 	for (const k of [
@@ -910,6 +911,28 @@ const FINISH_GROUPS = {
 	push: ["push"],
 };
 
+const COPY_FINISH_STEPS = [
+	"clone",
+	"source repo",
+	"set aside",
+	"init-adopter",
+	"gitignore",
+	"source docs",
+	"push",
+] as const;
+
+const readFinishCalls = (files: RegExp, call: RegExp) =>
+	fs
+		.readdirSync(import.meta.dirname)
+		.filter((f) => files.test(f))
+		.map((f) =>
+			fs
+				.readFileSync(path.join(import.meta.dirname, f), "utf8")
+				.match(call)
+				?.at(1),
+		)
+		.sort();
+
 export const describeFinishGroups = () =>
 	describe("the groups the --resume cases run in", () => {
 		it("hold every step exactly once, in step order", () => {
@@ -919,16 +942,24 @@ export const describeFinishGroups = () =>
 		});
 
 		it("each run in a test file of their own", () => {
-			const calls = fs
-				.readdirSync(import.meta.dirname)
-				.filter((f) => /^new-repo-resume-finish-.+\.test\.ts$/.test(f))
-				.map((f) =>
-					fs
-						.readFileSync(path.join(import.meta.dirname, f), "utf8")
-						.match(/^describeFinishes\("(.+)"\);$/m)
-						?.at(1),
-				);
-			expect(calls.sort()).toEqual(Object.keys(FINISH_GROUPS).sort());
+			expect(
+				readFinishCalls(
+					/^new-repo-resume-finish-.+\.test\.ts$/,
+					/^describeFinishes\("(.+)"\);$/m,
+				),
+			).toEqual(Object.keys(FINISH_GROUPS).sort());
+		});
+	});
+
+export const describeCopyFinishSteps = () =>
+	describe("the steps the copy's --resume cases stop after", () => {
+		it("each run in a test file of their own", () => {
+			expect(
+				readFinishCalls(
+					/^new-repo-copy-resume-finish-.+\.test\.ts$/,
+					/^describeCopyFinish\("(.+)"\);$/m,
+				),
+			).toEqual([...COPY_FINISH_STEPS].sort());
 		});
 	});
 
@@ -951,6 +982,14 @@ export const describeFinishes = (group: keyof typeof FINISH_GROUPS) =>
 			},
 			170_000,
 		);
+	});
+
+export const describeCopyFinish = (step: (typeof COPY_FINISH_STEPS)[number]) =>
+	describe("new-repo.js --resume after a part-way copy", () => {
+		const held = useWorlds(true);
+		it(`finishes from the world as left after ${step}, reaching a clean copy's end state, as its dry run foretold`, () => {
+			resumeFinishes(held.world.at(step), step, held.goldenEnd, true);
+		}, 170_000);
 	});
 
 export const readScratchLeft = (s: Sandbox) =>
