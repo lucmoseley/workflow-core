@@ -697,8 +697,12 @@ export function builtThrough(
 	return s;
 }
 
+const ZONE_A_DAY_AHEAD = "Pacific/Kiritimati";
+const ZONE_A_DAY_BEHIND = "Etc/GMT+12";
+
 function worlds(golden: Golden, copy: boolean) {
 	const s = sandbox(copy ? { source: SOURCE_IGNORE } : {});
+	s.env.TZ = ZONE_A_DAY_BEHIND;
 	const snaps = fs.mkdtempSync(path.join(os.tmpdir(), "new-repo-worlds-"));
 	const drop = () => fs.rmSync(snaps, { recursive: true, force: true });
 	const cp = {
@@ -753,14 +757,18 @@ const readGolden = (s: Sandbox): Golden => ({
 
 const LS_FILES_LINE = /^(\d{6}) \S+ \d\t(.+)$/;
 
+const DOC_MAP_DATE = /^(v1\.0 · )\d{1,2} [A-Z][a-z]+ \d{4}$/m;
+
 function readMaskedTree(s: Sandbox) {
 	const quotedHome = shellQuote(s.home).replace(/^'|'$/g, "");
 	const readBody = (rel: string, mode: string) => {
 		const at = path.join(s.clone, rel);
 		if (mode === "120000") return fs.readlinkSync(at);
 		const text = fs.readFileSync(at, "utf8");
-		return rel === ".claude/guard-registry-anchors.json"
-			? Object.keys(JSON.parse(text)).join()
+		if (rel === ".claude/guard-registry-anchors.json")
+			return Object.keys(JSON.parse(text)).join();
+		return rel === "docs/doc-map.md"
+			? text.replace(DOC_MAP_DATE, "$1<DATE>")
 			: text;
 	};
 	const files = s
@@ -809,6 +817,7 @@ export function readEndState(s: Sandbox) {
 
 export function cleanRun(copy: boolean, { hooks = true }) {
 	const s = sandbox({ ...(copy && { source: SOURCE_IGNORE }), hooks });
+	s.env.TZ = ZONE_A_DAY_AHEAD;
 	const r = s.run();
 	expect(r.status, r.stdout).toBe(0);
 	return { golden: readGolden(s), goldenEnd: readEndState(s) };
@@ -879,12 +888,13 @@ export function resumeFinishes(
 
 export function useWorlds(copy: boolean) {
 	const held = {} as {
+		golden: Golden;
 		goldenEnd: ReturnType<typeof readEndState>;
 		world: ReturnType<typeof worlds>;
 	};
 	beforeAll(() => {
 		const { golden, goldenEnd } = cleanRun(copy, { hooks: false });
-		Object.assign(held, { goldenEnd, world: worlds(golden, copy) });
+		Object.assign(held, { golden, goldenEnd, world: worlds(golden, copy) });
 	}, 340_000);
 	afterAll(() => held.world?.drop());
 	return held;
