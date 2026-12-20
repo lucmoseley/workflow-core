@@ -15,6 +15,10 @@ const RATES: Record<string, { input: number; output: number }> = {
 	[READER_MODEL]: { input: 5500, output: 36_400 },
 	[TIE_MODEL]: { input: 31_818, output: 68_182 },
 };
+// measured: GLM's thinking spent all 6000 output tokens on a 7-entry batch and left no answer, #8275
+const REQUEST: Record<string, object> = {
+	[READER_MODEL]: { chat_template_kwargs: { enable_thinking: false } },
+};
 // https://developers.cloudflare.com/workers-ai/platform/pricing/ (2026-12-14)
 const DAILY_NEURONS = 10_000;
 // guess, #8275: room for other callers on the account and the estimate's error
@@ -80,6 +84,7 @@ export function cloudflareSend(
 					messages: [{ role: "user", content: prompt }],
 					response_format: { type: "json_schema", json_schema: schema },
 					max_tokens: MAX_OUTPUT_TOKENS,
+					...REQUEST[model],
 				}),
 				signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
 			});
