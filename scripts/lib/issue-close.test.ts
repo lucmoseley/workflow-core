@@ -563,8 +563,9 @@ describe("the Outstanding line it reads", () => {
 				comment,
 			).toBe("allow");
 			expect(faults, comment).toEqual([
+				"could not read the --comment of a gh issue close on #12 — TICKETED tags and cited limits unchecked",
 				"could not read the --comment of a gh issue close on #12 — Outstanding line unchecked",
-				"could not read the --comment of a gh issue close on #12 for an Unlanded line — landing unchecked",
+				"could not read the --comment of a gh issue close on #12 — landing unchecked",
 			]);
 		}
 		expect(verdict('gh issue close 12 --comment "Closing now."', done)).toBe(

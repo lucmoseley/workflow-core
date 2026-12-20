@@ -157,8 +157,10 @@ function judgeClose(run, close) {
 		);
 
 	if (!notPlanned && !elsewhere(run, close)) judgeCard(run, close);
-	judgeTicketedTags(run, close);
-	judgeCitedLimits(run, close);
+	if (!skipsHiddenComment(run, close, "TICKETED tags and cited limits")) {
+		judgeTicketedTags(run, close);
+		judgeCitedLimits(run, close);
+	}
 	judgeChildren(run, close, notPlanned);
 	if (notPlanned) return;
 	const criteriaRead = judgeCriteria(run, close);
@@ -519,9 +521,21 @@ ${refusal}`,
 /**
  * @param {Run} run
  * @param {Close} close
+ * @param {string} subject
+ */
+function skipsHiddenComment(run, close, subject) {
+	if (close.commentHidden)
+		run.ctx.log(
+			`could not read the --comment of a gh issue close on ${close.repo}#${close.issue} — ${subject} unchecked`,
+		);
+	return close.commentHidden;
+}
+
+/**
+ * @param {Run} run
+ * @param {Close} close
  */
 function judgeTicketedTags(run, close) {
-	if (close.commentHidden) return;
 	const { ticketedRefusal } = require("./ticketed-tags.js");
 	const refusal = ticketedRefusal(close.comment);
 	if (refusal)
@@ -539,7 +553,6 @@ ${refusal}`,
  * @param {Close} close
  */
 function judgeCitedLimits(run, close) {
-	if (close.commentHidden) return;
 	const { citedLimitDenial } = require("./cited-limits.mts");
 	const cited = citedLimitDenial(close.comment, {
 		tree: () => run.ctx.tree(),
@@ -556,12 +569,7 @@ function judgeCitedLimits(run, close) {
  */
 function judgeOutstanding(run, close) {
 	const at = `${close.repo}#${close.issue}`;
-	if (close.commentHidden) {
-		run.ctx.log(
-			`could not read the --comment of a gh issue close on ${at} — Outstanding line unchecked`,
-		);
-		return;
-	}
+	if (skipsHiddenComment(run, close, "Outstanding line")) return;
 	const {
 		buildRefusalText,
 		hasOutstandingLine,
@@ -618,7 +626,7 @@ In one call, with the comment checked before anything is written: node ${run.ctx
 /**
  * @typedef {object} RefusalRule
  * @property {string} reader
- * @property {string} unchecked
+ * @property {string} subject
  * @property {(at: string) => string} reading
  * @property {{ line: string, hasLine: (text: string) => boolean }} [escape]
  * @property {(ctx: CloseContext, n: number, timeoutMs: number,
@@ -632,7 +640,7 @@ In one call, with the comment checked before anything is written: node ${run.ctx
 /** @type {RefusalRule} */
 const CENSUS_RULE = {
 	reader: "the census reader",
-	unchecked: "census rows unchecked",
+	subject: "census rows",
 	reading: (at) => `${at}'s census rows`,
 	read: (ctx, n, ms, { issue }) =>
 		ctx.census(n, field(issue?.createdAt), ms, ctx.tree().root),
@@ -645,7 +653,7 @@ const CENSUS_RULE = {
 /** @type {RefusalRule} */
 const LANDING_RULE = {
 	reader: "the landing reader",
-	unchecked: "landing unchecked",
+	subject: "landing",
 	reading: (at) => `whether ${at}'s commits landed`,
 	escape: {
 		line: "an Unlanded line",
@@ -687,12 +695,7 @@ function holdPassStep(run, { onPass }) {
 function judgeRefusalRule(run, close, rule) {
 	const at = `${close.repo}#${close.issue}`;
 	if (elsewhere(run, close)) return;
-	if (close.commentHidden && rule.escape) {
-		run.ctx.log(
-			`could not read the --comment of a gh issue close on ${at} for ${rule.escape.line} — ${rule.unchecked}`,
-		);
-		return;
-	}
+	if (rule.escape && skipsHiddenComment(run, close, rule.subject)) return;
 	const issue = fetchIssue(run, close);
 	const newest = issue?.data ? newestComment(issue.data) : "";
 	const left = callBudget(run, rule.capMs);
@@ -705,7 +708,7 @@ function judgeRefusalRule(run, close, rule) {
 	/** @param {string} why */
 	const noVerdict = (why) =>
 		run.ctx.log(
-			`${rule.reader} gave no verdict on ${at} — ${rule.unchecked}`,
+			`${rule.reader} gave no verdict on ${at} — ${rule.subject} unchecked`,
 			why,
 		);
 	const n = Number(close.issue);
@@ -714,7 +717,7 @@ function judgeRefusalRule(run, close, rule) {
 	if (rule.escape?.hasLine(said)) return;
 	const unread = () =>
 		run.ctx.log(
-			`could not read ${at}'s ${rule.escape ? `newest comment for ${rule.escape.line}` : "issue"} — ${rule.unchecked}`,
+			`could not read ${at}'s ${rule.escape ? `newest comment for ${rule.escape.line}` : "issue"} — ${rule.subject} unchecked`,
 		);
 	if (!issue && rule.readsIssue) return unread();
 	/** @type {RefusalRead} */
@@ -729,7 +732,7 @@ function judgeRefusalRule(run, close, rule) {
 	}
 	if ("outOfBudget" in read) {
 		run.ctx.log(
-			`${rule.reader} ran out of the guard's time budget on ${at} — ${rule.unchecked}`,
+			`${rule.reader} ran out of the guard's time budget on ${at} — ${rule.subject} unchecked`,
 		);
 		return;
 	}
