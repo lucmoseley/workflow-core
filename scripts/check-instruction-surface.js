@@ -1438,7 +1438,7 @@ function runTouched(ctx, root, file, baseline) {
 			readEveryPayload(baseline.guards);
 		rows = commitLib().readCommitOwes(
 			root,
-			{ rev, files: touched.keys() },
+			{ rev, files: touched.keys(), parents: undefined },
 			{ guards: baseline.guards, reads: baseline.reachReads },
 			ceiling,
 		);

@@ -178,6 +178,9 @@ export const isMoved = (
 export const isOwedWhy = (why: Why | undefined): why is MovedWhy =>
 	why !== undefined && (OWED as readonly string[]).includes(why);
 
+export const isReanchoredWhy = (why: Why | undefined) =>
+	why === "unchanged" || why === "reworded";
+
 type OwnMoved = (rel: string) => boolean;
 
 function settlePlan(
