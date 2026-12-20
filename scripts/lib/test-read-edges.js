@@ -497,9 +497,7 @@ function readImportedConstants(code, self, tracked, read) {
 	/** @type {Map<string, string>} */
 	const out = new Map();
 	const loads = namedLoads(code);
-	let rest = code;
-	for (const { at, end, list, spec } of loads) {
-		rest = rest.slice(0, at) + " ".repeat(end - at) + rest.slice(end);
+	for (const { list, spec } of loads) {
 		const module = resolveImport(self, spec, tracked);
 		if (module === null) continue;
 		for (const { name, local } of bindingsOf(list)) {
@@ -508,6 +506,9 @@ function readImportedConstants(code, self, tracked, read) {
 		}
 	}
 	if (out.size === 0) return out;
+	let rest = code;
+	for (const { at, end } of loads)
+		rest = rest.slice(0, at) + " ".repeat(end - at) + rest.slice(end);
 	const bound = boundNames(rest, [...out.keys()]);
 	for (const local of out.keys())
 		if (isRebound(rest, local, bound)) out.delete(local);

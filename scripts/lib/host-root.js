@@ -217,6 +217,25 @@ const isHostKnownWithoutGit = (cwd, host) =>
 	(isOwnGitRoot(cwd, host) || isOutsideAnyRepo(cwd));
 
 /**
+ * #8310
+ * @param {string} cwd
+ * @param {string} host
+ * @returns {string | null}
+ */
+function treeWithoutGit(cwd, host) {
+	if (isHostKnownWithoutGit(cwd, host)) return host;
+	if (isAnyEnvSet(GIT_LOCATORS) || !hasGitFile(cwd)) return null;
+	return orFallback(() => {
+		if (!isSelfRootedGitFile(cwd) || !isOwnGitRoot(host, host)) return null;
+		const own = readGitDirs(cwd);
+		const hosts = readGitDirs(host);
+		if (!own || !hosts) return null;
+		const isSameRepo = deref(own.commonDir) === deref(hosts.commonDir);
+		return isSameRepo ? deref(cwd) : host;
+	}, null);
+}
+
+/**
  * @param {string} [cwd]
  * @param {{ timeoutMs?: number, onTimeout?: () => void, env?: NodeJS.ProcessEnv }} [opts]
  * @returns {string}
@@ -317,7 +336,8 @@ function worktreeRoot(
 		}
 	}
 	const host = given ? deref(stripSlash(given)) : hostRoot(cwd);
-	if (isHostKnownWithoutGit(cwd, host)) return keep(host);
+	const known = treeWithoutGit(cwd, host);
+	if (known !== null) return keep(known);
 	try {
 		const bound = { timeout: timeoutMs };
 		const [rawTop = "", common = ""] = revParseWithCommonDirOrThrow(
