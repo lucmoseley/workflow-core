@@ -12,6 +12,7 @@ const {
 const { now } = require("./clock.js");
 const { isReviewArtefactPath } = require("./review-artefact.mts");
 const {
+	REVIEWER_TYPE,
 	isReviewer,
 	tierDeparture,
 	untrackedSearch,
@@ -65,8 +66,6 @@ const buildRouteLine = (call, { burn, inherited }, target) =>
 		[agentTypeOf(call), String(call.description ?? "").trim(), burn, inherited],
 		target,
 	);
-
-const REVIEWER_TYPE = "code-reviewer";
 
 /**
  * @param {boolean} burn

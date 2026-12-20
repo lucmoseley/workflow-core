@@ -27,12 +27,16 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
+const routesFile = () =>
+	path.join(project, ".claude/tmp/markers/.dispatch-routes-s1");
+
 const route = (env: Record<string, string> = {}, args: string[] = []) =>
 	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...args], {
 		cwd: project,
 		encoding: "utf8",
 		env: {
 			...process.env,
+			CLAUDE_CONFIG_DIR: path.join(dir, "config"),
 			CLAUDE_PROJECT_DIR: project,
 			CLAUDE_CODE_SESSION_ID: "s1",
 			WFC_BURN_MARKER: marker,
@@ -109,20 +113,39 @@ describe("a review's route, recorded before its first sends (#8313)", () => {
 	});
 
 	it("prints nothing in a session on an overflow seat, which burn mode leaves alone", () => {
-		expect(route({ WFC_OVERFLOW_SESSION: "s1" }).stdout).toBe("");
+		const r = route({ WFC_OVERFLOW_SESSION: "s1" });
+		expect([r.stderr, r.stdout, r.status]).toEqual(["", "", 0]);
 	});
 
 	it("keeps one record however often it runs", () => {
 		route();
 		expect(route().stdout).toBe(BURN_FIELDS);
-		const file = path.join(project, ".claude/tmp/markers/.dispatch-routes-s1");
-		expect(fs.readFileSync(file, "utf8").trim().split("\n")).toHaveLength(1);
+		expect(
+			fs.readFileSync(routesFile(), "utf8").trim().split("\n"),
+		).toHaveLength(1);
 	});
 
 	it("records nothing and says so with no session id, and refuses an argument", () => {
 		const r = route({ CLAUDE_CODE_SESSION_ID: "" });
 		expect([r.stdout, r.status]).toEqual(["", 1]);
 		expect(r.stderr).toContain("no route was recorded");
-		expect(route({}, ["extra"]).status).toBe(2);
+		const refused = route({}, ["extra"]);
+		expect([refused.stdout, refused.status]).toEqual(["", 2]);
+		expect(refused.stderr).toContain("unexpected argument: extra");
+	});
+
+	it("fails, saying why, where the routing file cannot be read", () => {
+		const r = route({ WFC_MODEL_ROUTING: path.join(dir, "absent.json") });
+		expect([r.stdout, r.status]).toEqual(["", 1]);
+		expect(r.stderr).toContain("lib/model-table.js unreadable");
+	});
+
+	it("fails, naming no fields, where the route cannot be recorded", () => {
+		route();
+		fs.writeFileSync(routesFile(), "");
+		fs.chmodSync(routesFile(), 0o444);
+		const r = route();
+		expect([r.stdout, r.status]).toEqual(["", 1]);
+		expect(r.stderr).toContain("routed-target record not written");
 	});
 });

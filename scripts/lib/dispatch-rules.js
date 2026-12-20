@@ -1,6 +1,7 @@
 const { agentTypeOf } = require("./dispatch-artefact.js");
 const { docPath } = require("./script-path.js");
 
+const REVIEWER_TYPE = "code-reviewer";
 const REVIEWER = /^(?:[\w-]+:)?code-reviewer$/;
 
 const GUIDE = `${docPath("effort-guide.md")} §Which model each subagent dispatch runs on`;
@@ -43,4 +44,4 @@ function untrackedSearch(call) {
 	return "This prompt asks for a search of the repo and names no tracker.";
 }
 
-module.exports = { isReviewer, tierDeparture, untrackedSearch };
+module.exports = { REVIEWER_TYPE, isReviewer, tierDeparture, untrackedSearch };

@@ -10,9 +10,12 @@ import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = `usage: node ${scriptPath("review-route.mts")}`;
 
-const log = (what: string) => writeFd(2, `review-route: ${what}\n`);
-
 function main(): number {
+	let code = 0;
+	const log = (what: string) => {
+		code = 1;
+		writeFd(2, `review-route: ${what}\n`);
+	};
 	const parsed = parseOrCode(process.argv.slice(2), {
 		usage: USAGE,
 		flags: {},
@@ -22,7 +25,7 @@ function main(): number {
 	const session = fromEnv();
 	if (!session) {
 		log("CLAUDE_CODE_SESSION_ID is not set, so no route was recorded");
-		return 1;
+		return code;
 	}
 	const root = hostRoot();
 	const fields = recordReviewerRoute({
@@ -32,7 +35,7 @@ function main(): number {
 		session,
 	});
 	if (fields.length > 0) writeFd(1, `${fields.join("\n")}\n`);
-	return 0;
+	return code;
 }
 
 process.exitCode = main();
