@@ -93,7 +93,7 @@ function readExpiryByTicket(
 		"--format=%x00%H %P",
 		"--name-only",
 		"--no-renames",
-		"--diff-merges=first-parent",
+		"--diff-merges=first-parent", // ruling:R8318-1
 		...shas,
 	]);
 	/** @type {Snapshot | undefined} */
