@@ -374,12 +374,22 @@ function rankFrontier(enriched) {
 		.sort((a, b) => compareLevels(a, b) || a.number - b.number);
 }
 
+/**
+ * @param {Issue[]} enriched
+ */
+function readResumeOnly(enriched) {
+	return enriched.filter(
+		(i) => i.exclusionCategory === "gated" && i.labels.includes(PARKED_LABEL), // ruling:R8276-1
+	);
+}
+
 module.exports = {
 	EXCLUSION_CATEGORIES,
 	enrichAll,
 	kindSetsOf,
 	proseBlockedOf,
 	rankFrontier,
+	readResumeOnly,
 	tiersOf,
 	WAITING_STALL_DAYS,
 	waitCell,

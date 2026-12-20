@@ -14,6 +14,8 @@ export const buildShortlistRow = (over: Record<string, unknown> = {}) => ({
 
 export const buildShortlist = (over: Record<string, unknown> = {}) => ({
 	frontier: [],
+	resumeOnly: [],
+	resumeOnlyGraph: { candidates: [], inFlight: [] },
 	retroBundles: [],
 	pulledIn: [],
 	pulledInUnread: [],

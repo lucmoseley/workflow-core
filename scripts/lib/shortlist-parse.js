@@ -36,9 +36,11 @@ function withWriteSets(rows, graph) {
 }
 
 /**
- * @typedef {Omit<import("./refill-frontier.js").Shortlist, "rows"> & {
+ * @typedef {Omit<import("./refill-frontier.js").Shortlist, "rows" | "resumeOnly"> & {
  *   frontier: ShortlistRow[],
- *   conflictGraph: Parameters<typeof withWriteSets>[1]}} ShortlistJson
+ *   resumeOnly: ShortlistRow[],
+ *   conflictGraph: Parameters<typeof withWriteSets>[1],
+ *   resumeOnlyGraph: Parameters<typeof withWriteSets>[1]}} ShortlistJson
  */
 
 /** @param {unknown} value */
@@ -51,20 +53,28 @@ function isShortlistRow(value) {
 	);
 }
 
+/** @param {unknown} value */
+const isRowList = (value) =>
+	Array.isArray(value) && value.every(isShortlistRow);
+
+/** @param {unknown} value */
+function isGraph(value) {
+	const graph = asObject(value);
+	return Array.isArray(graph?.candidates) && Array.isArray(graph.inFlight);
+}
+
 /**
  * @param {unknown} value
  * @returns {value is ShortlistJson}
  */
 function isShortlistJson(value) {
 	const out = asObject(value);
-	const graph = asObject(out?.conflictGraph);
 	return (
-		Array.isArray(out?.frontier) &&
-		out.frontier.every(isShortlistRow) &&
+		out !== null &&
+		isRowList(out.frontier) &&
 		Array.isArray(out.pulledIn) &&
 		Array.isArray(out.pulledInUnread) &&
-		Array.isArray(graph?.candidates) &&
-		Array.isArray(graph.inFlight)
+		isGraph(out.conflictGraph)
 	);
 }
 
@@ -82,15 +92,17 @@ function parseShortlist(stdout) {
 			!Array.isArray(fields.pulledInUnread)
 		)
 			throw new Error("no pulledIn or pulledInUnread list");
-		const graph = asObject(fields.conflictGraph);
-		if (!Array.isArray(graph?.candidates) || !Array.isArray(graph.inFlight))
+		if (!isGraph(fields.conflictGraph))
 			throw new Error("no conflictGraph candidates or inFlight list");
+		if (!isRowList(fields.resumeOnly) || !isGraph(fields.resumeOnlyGraph))
+			throw new Error("no resumeOnly rows or resumeOnlyGraph lists");
 		if (!isShortlistJson(out))
 			throw new Error(
 				"no frontier list, or a row without number, takes or labels",
 			);
 		return {
 			rows: withWriteSets(out.frontier, out.conflictGraph),
+			resumeOnly: withWriteSets(out.resumeOnly, out.resumeOnlyGraph),
 			retroBundles: out.retroBundles,
 			pulledIn: out.pulledIn,
 			pulledInUnread: out.pulledInUnread,

@@ -8,6 +8,7 @@ import {
 	proseBlockedOf,
 	type RawIssue,
 	rankFrontier,
+	readResumeOnly,
 	waitCell,
 } from "./pick-next-verdict.js";
 
@@ -171,6 +172,7 @@ async function verdictOf(fx: Fx) {
 	return {
 		of,
 		frontier,
+		resumeOnly: readResumeOnly(enriched),
 		order: frontier.map((i: { number: number }) => i.number),
 	};
 }
@@ -387,6 +389,28 @@ describe("why an issue is held out of the frontier", () => {
 			timeline: { 1215: [{ label: "waiting:external", days: 5 }] },
 		});
 		expect(v.of(1215).excluded).toBe(`gated on ${GATE_CONDITION}`);
+	});
+
+	it("keeps a gated park out of the frontier and reports it resume-only until the park clears (#8276)", async () => {
+		const until = "**Gated until:** 2099-01-01 — waiting on Bunkward";
+		const v = await verdictOf({
+			issues: [
+				{ number: 1 },
+				{ number: 2, body: GATE_ON, labels: ["parked"] },
+				{ number: 3, body: until, labels: ["parked"] },
+				{ number: 4, body: GATE_ON },
+				{ number: 5, body: GATE_ON, labels: ["parked"] },
+				{ number: 6, body: GATE_ON, labels: ["parked"] },
+				{ number: 7, body: GATE_ON, labels: ["parked"] },
+				{ number: 8, body: GATE_ON, labels: ["parked"] },
+				{ number: 9, labels: ["parked"], parent: 8 },
+			],
+			deps: { 5: [{ number: 1, state: "open" }] },
+			claims: { 6: "self" },
+			dispatched: { 7: [buildLedgerEntry(7)] },
+		});
+		expect(v.order).toEqual([9, 1]);
+		expect(v.resumeOnly.map((i) => i.number)).toEqual([2, 3]);
 	});
 
 	it("holds a conditioned goal-set member out of the frontier (#3102)", async () => {

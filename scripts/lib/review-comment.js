@@ -64,7 +64,7 @@ function judgeComment(run, call, spans, ctx) {
 	const { segment } = run;
 	if (call.body.fault || call.body.hidden) {
 		ctx.log(
-			`${call.body.fault || "body hidden"} — comment's TICKETED lines and cited rulings unchecked`,
+			`${call.body.fault || "body hidden"} — comment's TICKETED lines, founder steps and cited rulings unchecked`,
 		);
 		return;
 	}
@@ -75,6 +75,14 @@ function judgeComment(run, call, spans, ctx) {
 			ctx,
 			{ segment, spans },
 			`This posts a whole-spec review that tickets a finding naming no exception: @CMD@\n\n${refusal}`,
+		);
+	const { scratchStepRefusal } = require("./scratch-step.mts");
+	const scratch = scratchStepRefusal(call.body.text);
+	if (scratch)
+		deny(
+			ctx,
+			{ segment, spans },
+			`This posts a comment the founder cannot act on once the sweep runs: @CMD@\n\nIt carries ${scratch}`,
 		);
 	const { citedLimitDenial } = require("./cited-limits.mts");
 	const cited = citedLimitDenial(call.body.text, {

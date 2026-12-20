@@ -67,6 +67,8 @@ const ISSUES = [
 const ENVELOPES: Record<string, unknown> = {
 	"pick-next.js": {
 		frontier: [],
+		resumeOnly: [],
+		resumeOnlyGraph: { candidates: [], inFlight: [] },
 		pulledIn: [],
 		pulledInUnread: [],
 		conflictGraph: { candidates: [], inFlight: [] },

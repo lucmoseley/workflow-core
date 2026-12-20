@@ -1114,6 +1114,18 @@
 					"text": "This posts a whole-spec review that tickets a finding naming no exception"
 				},
 				{
+					"id": "comment-scratch-step",
+					"core": "guard-review-comment",
+					"kind": "deny",
+					"text": "This posts a comment the founder cannot act on once the sweep runs"
+				},
+				{
+					"id": "issue-scratch-step",
+					"core": "guard-issue-create-label",
+					"kind": "deny",
+					"text": "This files an issue the founder cannot act on once the sweep runs"
+				},
+				{
 					"id": "no-ignore-scripts",
 					"core": "guard-npm-install",
 					"kind": "deny",

@@ -681,7 +681,7 @@ describe("the parked label", () => {
 		expect(r.out).toMatch(/^PARKED — /m);
 		expect(r.out).toMatch(/#1\s+3d, since \S+/);
 		expect(r.out).toMatch(
-			/Choosable here\. An away-mode refill loop skips it; a normal-mode one resumes\n {2}it ahead of new work, oldest park first\./,
+			/Choosable here unless marked\. An away-mode refill loop skips them all; a\n {2}normal-mode one resumes each not marked held ahead of new work, oldest park first\./,
 		);
 		expect(r.out).toMatch(/open tally +2 open, 2 frontier/);
 	});
@@ -697,6 +697,36 @@ describe("the parked label", () => {
 		const j = r.json();
 		expect(j.frontier.map((x: { number: number }) => x.number)).toContain(1);
 		expect(j.parked.map((x: { number: number }) => x.number)).toEqual([1]);
+	});
+
+	it("puts a gated parked ticket on the resume-only list, off the frontier, and says so under PARKED (#8276)", async () => {
+		const fx = {
+			issues: [
+				{
+					number: 1,
+					labels: ["parked", "takes:implement"],
+					body: "**Gated until:** 2099-01-01 — waiting on Bunkward",
+				},
+				{ number: 2 },
+				{ number: 3, labels: ["parked"], assignees: ["owner"] },
+			],
+			claims: { 3: "self" },
+			timeline: { ...buildParked(1, 3), ...buildParked(3, 2) },
+		};
+		const j = (await run(fx, ["--json"])).json();
+		expect(j.frontier.map((x: { number: number }) => x.number)).toEqual([2]);
+		expect(j.resumeOnly).toEqual([
+			expect.objectContaining({
+				number: 1,
+				labels: ["parked", "takes:implement"],
+				parkedAt: expect.any(String),
+			}),
+		]);
+		const { out } = await run(fx);
+		expect(out).toMatch(
+			/#1 .*\n {4}not choosable: gated until 2099-01-01 .* — a normal-mode loop still resumes its session/,
+		);
+		expect(out).toMatch(/#3 .*\n {4}held: claimed by/);
 	});
 
 	it("lists a parked ticket another limb excludes, oldest park first", async () => {
