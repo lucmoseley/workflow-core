@@ -64,7 +64,7 @@
 	"scripts/guard-lost-deny.js": "81a823d9f4070276:8fa250e04fdd7611",
 	"scripts/guard-lost-verdict.js": "cde69ee09c1306b0:0f980c9b50202f56",
 	"scripts/guard-main-checkout-job.js": "0e5cc99f8f9ee5ce:6f55157539bc51c9",
-	"scripts/guard-paste-self-match.js": "f6263561c2a130c5:1cbbf82ef3e9a362",
+	"scripts/guard-paste-self-match.js": "06799da672ce41b7:6a1cfbe4af993611",
 	"scripts/guard-plugin-gap.js": "99b2ec28d5d17965:a96686bdf2f571f9",
 	"scripts/guard-priced-options.js": "7f412b89a83795ee:55a8fad588f126a4",
 	"scripts/guard-selection-sum.js": "1fd8292599b832db:b12d17a82f10026c",
