@@ -15,13 +15,13 @@ import type {
 	RowMove,
 	SettledVerdicts,
 	Verdict,
+	Why,
 } from "./census-row.mts";
 import {
 	classifyTouchedRow,
 	isExpired,
 	isMoved,
 	isOwedWhy,
-	isReplayAsked,
 	isUnchecked,
 	replayFromAnchor,
 	replayVerdicts,
@@ -202,8 +202,9 @@ export function* classifyReach<R extends MeasuredRow>(
 			now,
 			...moveOf(rel, { was, now, unhashed }, anchor.payloads),
 			staleBefore:
+				now !== null &&
 				otherParents.length > 0 &&
-				((was !== null && isExpired(anchor, was)) ||
+				((was !== now && was !== null && isExpired(anchor, was)) ||
 					hasMovedOnOtherParent(rel, was, reach)),
 		};
 	}
@@ -236,24 +237,6 @@ function replayFromParent(
 const rowsOf = <R extends MeasuredRow>(rows: CommitRow<R>[]) =>
 	Object.fromEntries(rows.map(({ rel, anchor }) => [rel, anchor]));
 
-export function settleQuietMoves<R extends MeasuredRow>(
-	root: string,
-	sides: Sides,
-	rows: CommitRow<R>[],
-	ceiling: GitCeiling,
-): Record<string, Verdict> {
-	throwFault(rows);
-	const asked = rowsOf(rows.filter(({ move }) => move === "replay"));
-	const { verdicts, passed } = replayFromParent(root, sides, asked, {
-		ceiling,
-	});
-	if (passed) throw passed;
-	const unchecked = rows
-		.filter(({ move }) => move === "unchecked")
-		.map(({ rel }): [string, Verdict] => [rel, { why: "no-payloads" }]);
-	return { ...verdicts, ...Object.fromEntries(unchecked) };
-}
-
 interface KeptRows {
 	rels: Set<string>;
 	passed: SettledVerdicts["passed"];
@@ -270,7 +253,7 @@ function orNoRowsOnFault(read: () => KeptRows): KeptRows {
 	}
 }
 
-export function readMovedNone(
+function readMovedNone(
 	root: string,
 	sides: Sides,
 	rows: Record<string, MeasuredRow>,
@@ -293,7 +276,7 @@ export function readMovedNone(
 }
 
 // #8297
-export function readLeftOwed(
+function readLeftOwed(
 	root: string,
 	sides: Sides,
 	rows: Record<string, MeasuredRow>,
@@ -325,10 +308,18 @@ export function readLeftOwed(
 
 export type MovedVerdict = Extract<Verdict, { why: MovedWhy }>;
 
-interface ReadRows<R extends MeasuredRow> {
+interface ClassifiedRows<R extends MeasuredRow> {
 	rows: CommitRow<R>[];
-	liveReads: string[] | null;
 	passed: SettledVerdicts["passed"];
+}
+
+interface ReadRows<R extends MeasuredRow> extends ClassifiedRows<R> {
+	liveReads: string[] | null;
+}
+
+export interface SettledRows extends SettledVerdicts {
+	owed: Set<string>;
+	staleBefore: string[];
 }
 
 // #7886
@@ -348,39 +339,66 @@ function readRowsUntilPassed<R extends MeasuredRow>(
 	}
 }
 
-function settleRows<R extends MeasuredRow>(
+const relsOf = (rows: CommitRow<MeasuredRow>[]) => rows.map(({ rel }) => rel);
+
+const isDue = ({ move }: CommitRow<MeasuredRow>, why: Why | undefined) =>
+	move === "moved"
+		? why !== "unchanged" && why !== "reworded"
+		: isOwedWhy(why) || isUnchecked(why);
+
+export function settleRows<R extends MeasuredRow>(
 	root: string,
 	reach: CommitReach,
-	{ rows, passed }: ReadRows<R>,
+	{ rows, passed }: ClassifiedRows<R>,
 	ceiling: GitCeiling,
-): SettledVerdicts & { leftOwed: Set<string> } {
-	const asked = rows.filter(
-		({ move, now, anchor }) =>
-			move !== "fault" && isReplayAsked(move, now, anchor),
-	);
-	if (asked.length === 0) return { verdicts: {}, passed, leftOwed: new Set() };
-	const settled = replayFromAnchor(
+): SettledRows {
+	if (rows.length === 0)
+		return { verdicts: {}, passed, owed: new Set(), staleBefore: [] };
+	throwFault(rows);
+	const changed = replayFromAnchor(
 		root,
 		{ tip: reach.after, rev: reach.rev },
-		rowsOf(asked),
+		rowsOf(
+			rows.filter(
+				({ move, now, anchor }) =>
+					move === "moved" && now !== null && isExpired(anchor, now),
+			),
+		),
 		{ ceiling, passed, refuseFault: true },
 	);
-	if (settled.passed !== null || reach.otherParents.length > 0)
-		return { ...settled, leftOwed: new Set() };
-	const left = readLeftOwed(
+	const left =
+		changed.passed !== null || reach.otherParents.length > 0
+			? { rels: new Set<string>(), passed: changed.passed }
+			: readLeftOwed(
+					root,
+					reach,
+					rowsOf(
+						rows.filter(({ rel }) => isOwedWhy(changed.verdicts[rel]?.why)),
+					),
+					ceiling,
+				);
+	const quiet = replayFromParent(
 		root,
 		reach,
-		rowsOf(asked.filter(({ rel }) => isOwedWhy(settled.verdicts[rel]?.why))),
-		ceiling,
+		rowsOf(rows.filter(({ move }) => move === "replay")),
+		{ ceiling, passed: left.passed },
 	);
+	const verdicts: Record<string, Verdict> = {
+		...changed.verdicts,
+		...quiet.verdicts,
+	};
+	for (const { rel, move } of rows)
+		if (move === "unchecked") verdicts[rel] = { why: "no-payloads" };
+	const due = rows.filter((row) => isDue(row, verdicts[row.rel]?.why));
+	const isStale = ({ rel, staleBefore }: CommitRow<R>) =>
+		staleBefore || left.rels.has(rel);
 	return {
-		verdicts: settled.verdicts,
-		passed: left.passed,
-		leftOwed: left.rels,
+		verdicts,
+		passed: quiet.passed,
+		owed: new Set(relsOf(due.filter((row) => !isStale(row)))),
+		staleBefore: relsOf(due.filter(isStale)),
 	};
 }
-
-const relsOf = (rows: CommitRow<MeasuredRow>[]) => rows.map(({ rel }) => rel);
 
 export function readCommitOwes<R extends MeasuredRow>(
 	root: string,
@@ -391,8 +409,12 @@ export function readCommitOwes<R extends MeasuredRow>(
 	const reach = readReach(root, commit, census, ceiling);
 	const read = readRowsUntilPassed(reach, census.guards);
 	const { rows, liveReads } = read;
-	throwFault(rows);
-	const { verdicts, passed, leftOwed } = settleRows(root, reach, read, ceiling);
+	const { verdicts, passed, owed, staleBefore } = settleRows(
+		root,
+		reach,
+		read,
+		ceiling,
+	);
 	const classified = new Set(relsOf(rows));
 	const whyOf = ({ rel }: CommitRow<R>) => verdicts[rel]?.why;
 	const movedOf = (of: CommitRow<R>[], keep: (why: MovedWhy) => boolean) => {
@@ -405,37 +427,28 @@ export function readCommitOwes<R extends MeasuredRow>(
 	};
 	const digestMoved = rows.filter(({ move }) => move === "moved");
 	const quiet = rows.filter(({ move }) => move === "replay");
-	const expired = digestMoved.filter((r) => {
-		const why = whyOf(r);
-		return why !== "unchanged" && why !== "reworded";
-	});
-	const isOwedHere = (r: CommitRow<R>) =>
-		r.now === null || !(r.staleBefore || leftOwed.has(r.rel));
-	const quietOwed = quiet.filter((r) => isOwedWhy(whyOf(r)));
+	const owedHere = rows.filter(({ rel }) => owed.has(rel));
 	return {
 		through: reach.through,
 		throughUnhashed: reach.throughUnhashed,
 		liveReads,
 		readsUnchecked: read.passed !== null && reach.built(),
 		unclassified: reach.rels.filter((rel) => !classified.has(rel)),
-		guards: rowsOf(expired.filter(isOwedHere)),
+		guards: rowsOf(owedHere.filter(({ move }) => move === "moved")),
 		before: Object.fromEntries(rows.map(({ rel, was }) => [rel, was])),
 		digests: Object.fromEntries(digestMoved.map(({ rel, now }) => [rel, now])),
-		moved: movedOf(quietOwed.filter(isOwedHere), isOwedWhy),
-		recheckMoved: movedOf(digestMoved, isOwedWhy),
-		staleBefore: relsOf(
-			[...expired, ...quietOwed].filter((r) => !isOwedHere(r)),
+		moved: movedOf(
+			owedHere.filter(({ move }) => move === "replay"),
+			isOwedWhy,
 		),
+		recheckMoved: movedOf(digestMoved, isOwedWhy),
+		staleBefore,
 		isMerge: rows.length > 0 && reach.otherParents.length > 0,
 		reworded: movedOf([...digestMoved, ...quiet], (why) => why === "reworded"),
 		replayed: relsOf(digestMoved.filter((r) => whyOf(r) === "unchanged")),
 		unreplayed: relsOf(quiet.filter((r) => whyOf(r) === "unreplayed")),
 		unchecked: relsOf(
-			rows.filter(
-				(r) =>
-					r.move === "unchecked" ||
-					(r.move === "replay" && isUnchecked(whyOf(r))),
-			),
+			owedHere.filter((r) => r.move !== "moved" && isUnchecked(whyOf(r))),
 		),
 		passed,
 	};

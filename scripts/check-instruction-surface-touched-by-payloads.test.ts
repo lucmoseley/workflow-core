@@ -47,7 +47,7 @@ describe("reading git rather than the working tree", () => {
 					/GUARD-OUTPUT-MOVED\s+scripts\/lib\/issue-create-label\.js/,
 				);
 				expect(r.out).toMatch(
-					/payload word prints differently at HEAD than at its anchor [0-9a-f]{9}, an outcome among them: word from exit 0, stdout to exit 0, no stdout, through scripts\/lib\/words\.json\./,
+					/payload word prints differently at HEAD than at its parent, an outcome among them: word from exit 0, stdout to exit 0, no stdout, through scripts\/lib\/words\.json\./,
 				);
 				expect(r.out).not.toMatch(/GUARD-CHANGED/);
 				expect(r.out).toContain(
@@ -76,7 +76,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/ \(through scripts\/lib\/run-kit\.js\): census payload ran prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
+					/ \(through scripts\/lib\/run-kit\.js\): census payload ran prints differently at HEAD than at its parent, each with the outcome it had\./,
 				);
 			});
 
@@ -89,7 +89,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.out).toMatch(/GUARD-CHANGED\s+scripts\/guard-one\.sh/);
 				expect(r.out).toContain(
-					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads, or no anchor commit, to replay`,
+					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads to replay`,
 				);
 			});
 
@@ -124,7 +124,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/ \(through scripts\/lib\/shell-parse\.js\): census payload parsed prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
+					/ \(through scripts\/lib\/shell-parse\.js\): census payload parsed prints differently at HEAD than at its parent, each with the outcome it had\./,
 				);
 			});
 
@@ -212,7 +212,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toContain(
-					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads, or no anchor commit, to replay, so whether its output moved through ${WORDS} went unchecked.`,
+					`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE} carries no payloads to replay, so whether its output moved through ${WORDS} went unchecked.`,
 				);
 				expect(r.out).toContain(`Give ${LIB_CORE} payloads in ${BASELINE}`);
 				expect(r.out).not.toContain(

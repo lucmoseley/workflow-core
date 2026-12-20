@@ -3,12 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	classifyTouchedRow,
-	isReplayAsked,
-	remedyOf,
-	replayVerdicts,
-} from "./census-row.mts";
+import { classifyTouchedRow, remedyOf, replayVerdicts } from "./census-row.mts";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed, NO_CEILING } from "./git-ceiling.js";
 import { identityRepoTemplate } from "./git-fixture.ts";
@@ -106,17 +101,6 @@ describe("replayVerdicts' unreplayable rows (#7996)", () => {
 				refuseFault: true,
 			}),
 		).toThrow("scripts/fault.js's payloads is not a list");
-	});
-});
-
-describe("isReplayAsked (#7775)", () => {
-	it("asks a replay of a quiet row, and of a moved row whose digest is not its anchor's", () => {
-		const row = { digest: "a" };
-		expect(isReplayAsked("replay", "a", row)).toBe(true);
-		expect(isReplayAsked("moved", "b", row)).toBe(true);
-		expect(isReplayAsked("moved", "a", row)).toBe(false);
-		expect(isReplayAsked("moved", null, row)).toBe(false);
-		expect(isReplayAsked("still", "b", row)).toBe(false);
 	});
 });
 

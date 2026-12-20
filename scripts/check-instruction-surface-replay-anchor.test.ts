@@ -97,7 +97,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 		);
 	});
 
-	it("tells a reached row with payloads but no anchor commit to re-anchor, not to gain payloads", () => {
+	it("replays a row with payloads but no anchor commit from the commit's parent", () => {
 		startFrom(libCoreRepo);
 		anchorPayloads(TRIED_PAYLOADS);
 		const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
@@ -108,11 +108,8 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 		commit("change the data");
 		const r = run("--touched-by", "HEAD");
 		expect(r.status).toBe(0);
-		expect(r.out).toContain(`GUARD-OUTPUT-UNCHECKED  ${LIB_CORE}`);
-		expect(r.out).toContain(
-			`re-anchor that row alone with  node scripts/check-instruction-surface.js --rebaseline --only ${LIB_CORE}  and commit`,
-		);
-		expect(r.out).not.toContain(`Give ${LIB_CORE} payloads`);
+		expect(r.out).toContain("prints differently at HEAD than at its parent");
+		expect(r.out).not.toContain("GUARD-OUTPUT-UNCHECKED");
 	});
 
 	it("refuses a ticket's close when the replay passes the close's ceiling", () => {

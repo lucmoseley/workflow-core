@@ -46,7 +46,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/ \(through package\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
+					/ \(through package\.json\): census payload named prints differently at HEAD than at its parent, each with the outcome it had\./,
 				);
 			});
 
@@ -71,7 +71,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its parent, each with the outcome it had\./,
 				);
 			});
 
@@ -89,7 +89,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its parent, each with the outcome it had\./,
 				);
 			});
 
@@ -108,7 +108,7 @@ describe("reading git rather than the working tree", () => {
 				const r = run("--touched-by", "HEAD");
 				expect(r.status).toBe(0);
 				expect(r.out).toMatch(
-					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its anchor [0-9a-f]{9}, each with the outcome it had\./,
+					/ \(through \.claude-plugin\/plugin\.json\): census payload named prints differently at HEAD than at its parent, each with the outcome it had\./,
 				);
 			});
 
