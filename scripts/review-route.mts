@@ -35,6 +35,7 @@ function main(): number {
 		session,
 	});
 	if (fields.length > 0) writeFd(1, `${fields.join("\n")}\n`);
+	else if (code !== 0) log("no route was recorded");
 	return code;
 }
 

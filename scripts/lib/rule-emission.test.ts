@@ -60,6 +60,7 @@ import { HOOK_PERSIST_CHARS, RULE_CAP } from "./hook-limits.js";
 const temps: string[] = [];
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	for (const t of temps.splice(0))
 		fs.rmSync(t, { recursive: true, force: true });
 });
@@ -689,6 +690,30 @@ describe("the default wiring", () => {
 		});
 		expect(Object.keys(out.tools)).toEqual(["Bash", "Edit"]);
 		expect(out.ratchet.ids).toEqual(["alpha", "beta"]);
+	});
+});
+
+describe("a library two wired guards load", () => {
+	it("is read from disk once, and its rule counts for each guard (#8184)", () => {
+		const root = fs.mkdtempSync(path.join(os.tmpdir(), "rule-emission-tree-"));
+		temps.push(root);
+		const lib = path.join(root, "scripts/lib/shared.js");
+		fs.mkdirSync(path.dirname(lib), { recursive: true });
+		fs.writeFileSync(lib, guard(["alpha"]));
+		const guards = ["scripts/guard-a.js", "scripts/guard-b.js"];
+		for (const rel of guards)
+			fs.writeFileSync(path.join(root, rel), 'require("./lib/shared.js");\n');
+		const reads = vi.spyOn(fs, "readFileSync");
+		const out: Figures = reachableByTool({
+			root,
+			settings: buildSettings({ Bash: guards }),
+			rulesDir: store({ alpha: "a" }),
+			capFile: CAP_FILE,
+		});
+		const libReads = reads.mock.calls.filter(([file]) => file === lib);
+		// #8184
+		expect(libReads).toHaveLength(1);
+		expect(out.tools.Bash?.guards.map((g) => g.file)).toEqual(guards);
 	});
 });
 

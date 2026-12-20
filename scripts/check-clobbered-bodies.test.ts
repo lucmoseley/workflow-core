@@ -689,11 +689,12 @@ describe("fetching (#1628)", () => {
 	});
 
 	it("splits a call whose estimated response passes 4 MB", () => {
-		const big = "x".repeat(1_100_000);
+		const overHalfABatch = "x".repeat(110_000);
 		const stub = stubGh(
-			cleanIssues(3, 100, "2026-08-01").map((i) => ({
+			cleanIssues(3, 100, "2026-08-01").map(({ revisions, ...i }) => ({
 				...i,
-				current: big,
+				revisions: Array.from({ length: 20 }, () => revisions[0]),
+				current: overHalfABatch,
 			})),
 		);
 		const r = run([], stub);

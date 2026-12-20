@@ -145,17 +145,27 @@ describe("a review's route, recorded before its first sends (#8313)", () => {
 	});
 
 	it("fails, saying why, where the routing file cannot be read", () => {
-		const r = route({ WFC_MODEL_ROUTING: path.join(dir, "absent.json") });
+		const absent = path.join(dir, "absent.json");
+		const r = route({ WFC_MODEL_ROUTING: absent });
 		expect([r.stdout, r.status]).toEqual(["", 1]);
-		expect(r.stderr).toContain("lib/model-table.js unreadable");
+		expect(r.stderr).toContain(absent);
+		expect(r.stderr).toContain("no route was recorded");
 	});
 
 	it("fails, naming no fields, where the route cannot be recorded", () => {
-		route();
-		fs.writeFileSync(routesFile(), "");
-		fs.chmodSync(routesFile(), 0o444);
+		fs.mkdirSync(path.dirname(routesFile()), { recursive: true });
+		fs.symlinkSync(path.join(dir, "absent", "routes"), routesFile());
 		const r = route();
 		expect([r.stdout, r.status]).toEqual(["", 1]);
 		expect(r.stderr).toContain("routed-target record not written");
+		expect(r.stderr).toContain("no route was recorded");
+	});
+
+	it("names the fields and fails where the record cannot be read, when the gate passes them", () => {
+		fs.mkdirSync(routesFile(), { recursive: true });
+		const r = route();
+		expect([r.stdout, r.status]).toEqual([BURN_FIELDS, 1]);
+		expect(r.stderr).toContain("routed-target record unread");
+		expect(isRefused(BURN_ROUTE)).toBe(false);
 	});
 });

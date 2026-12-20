@@ -39,7 +39,7 @@ function standardsText(state, standardsBase) {
 		return (
 			"This repo has neither the standards base `" +
 			standardsBase +
-			"` nor a local `docs/code-standards.md`: hand the Standards axis neither. Tell it in its prompt to review against the smell baseline and any other standards source the skill's step 3 found, its report opening `No standards base or local file: " +
+			"` nor a local `docs/code-standards.md`: hand the Standards axis neither. Tell it in its prompt to review against the smell baseline and any other standards source the skill's step 4 found, its report opening `No standards base or local file: " +
 			standardsBase +
 			" and docs/code-standards.md are absent.`"
 		);
