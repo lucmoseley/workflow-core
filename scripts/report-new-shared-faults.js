@@ -4,6 +4,7 @@ const { execGit, gitCommonDirOrThrow, spawnGitSync } = require("./lib/git.js");
 const fs = require("node:fs");
 const { asObject, stringRecord } = require("./lib/json-shape.mts");
 const { writeFd } = require("./lib/write-fd.js");
+const { readText } = require("./lib/file-read.js");
 const os = require("node:os");
 const path = require("node:path");
 const { PROFILES } = require("./lib/fault-profiles.js");
@@ -85,12 +86,13 @@ function isStale(
 	return !pidAlive(parsed.pid) || Date.now() - mtimeMs > STALE_MS;
 }
 
-const GITDIR_LINE = /^gitdir:\s*(.+)$/m;
+const GITDIR_LINE = /^gitdir: (.+)$/m;
 
-function noAdminEntryNames(/** @type {string} */ dir) {
-	const dotGit = path.join(dir, ".git");
-	if (!fs.existsSync(dotGit)) return true;
-	const m = GITDIR_LINE.exec(fs.readFileSync(dotGit, "utf8"));
+function isUnregistered(/** @type {string} */ dir) {
+	const dotGit = readText(path.join(dir, ".git"));
+	if (dotGit.state === "absent") return true;
+	if (dotGit.state === "unreadable") throw new Error(dotGit.message);
+	const m = GITDIR_LINE.exec(dotGit.data);
 	if (m === null) return true;
 	return !fs.existsSync(path.resolve(dir, requiredGroup(m, 1, GITDIR_LINE)));
 }
@@ -103,7 +105,7 @@ function sweepFolders() {
 			const parsed = parseLeftover(base);
 			if (parsed === null) return;
 			if (!isStale(parsed, fs.statSync(dir).mtimeMs)) return;
-			if (parsed.kind === "dm" && !noAdminEntryNames(dir)) return;
+			if (parsed.kind === "dm" && !isUnregistered(dir)) return;
 			fs.rmSync(dir, { recursive: true, force: true });
 		});
 	}
@@ -203,9 +205,12 @@ function readDocMapEnvelope(
 	/** @type {string} */ cwd,
 ) {
 	const dir = fs.mkdtempSync(path.join(leftoverRoot(), leftoverStem("dm")));
-	execGit(["worktree", "add", "--detach", "--quiet", dir, sha], {
-		cwd,
-	});
+	try {
+		execGit(["worktree", "add", "--detach", "--quiet", dir, sha], { cwd });
+	} catch (e) {
+		fs.rmSync(dir, { recursive: true, force: true });
+		throw e;
+	}
 	try {
 		const envelope = parseEnvelope(
 			spawnRaw(

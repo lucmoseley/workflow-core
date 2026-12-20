@@ -234,6 +234,8 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 	describe("what a SIGKILL leaves, and the next run's sweep", () => {
 		// guess: the worktree lives only milliseconds before the run removes it, #7389
 		const WorktreePollMs = 2;
+		// guess: each case builds a temp repo and runs the script once, #8330
+		const SweepCaseMs = 30_000;
 
 		beforeEach(() => {
 			const root = fs.mkdtempSync(path.join(os.tmpdir(), "report-leftovers-"));
@@ -260,7 +262,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			return repo;
 		}
 
-		const registeredLeftovers = (pid: number) =>
+		const readRegisteredLeftovers = (pid: number) =>
 			readLeftovers(`dm-${pid}-`).filter((b) =>
 				fs.existsSync(path.join(leftoverRoot(), b, ".git")),
 			);
@@ -272,7 +274,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			const exited = () => child.exitCode !== null || child.signalCode !== null;
 			await waitUntil(
 				"the worktree to exist or the child to exit",
-				() => registeredLeftovers(pid).length > 0 || exited(),
+				() => readRegisteredLeftovers(pid).length > 0 || exited(),
 				{ intervalMs: WorktreePollMs },
 			);
 			if (exited()) return false;
@@ -298,7 +300,7 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 				const pid = child.pid as number;
 				const killed = await killOnceWorktreeExists(child, pid);
 				await exitCodeOf(child);
-				if (killed && registeredLeftovers(pid).length > 0) return pid;
+				if (killed && readRegisteredLeftovers(pid).length > 0) return pid;
 			}
 			throw new Error("no attempt landed a SIGKILL while the worktree existed");
 		}
@@ -336,66 +338,81 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			expect(readLeftovers(`tree-${pid}-`)).toEqual([]);
 		}, 60_000);
 
-		it("removes a dead run's worktree git left locked mid-add, as it removes an unlocked one (#8153)", () => {
-			const repo = docMapRepo("report-new-shared-faults-locked-");
-			const head = repo.git("rev-parse", "HEAD").toString().trim();
-			const locked = path.join(leftoverRoot(), `dm-${deadPid()}-x`);
-			repo.git("worktree", "add", "--detach", "--quiet", locked, head);
-			repo.git("worktree", "lock", "--reason", "initializing", locked);
+		it(
+			"removes a dead run's worktree git left locked mid-add, as it removes an unlocked one (#8153)",
+			() => {
+				const repo = docMapRepo("report-new-shared-faults-locked-");
+				const head = repo.git("rev-parse", "HEAD").toString().trim();
+				const locked = path.join(leftoverRoot(), `dm-${deadPid()}-x`);
+				repo.git("worktree", "add", "--detach", "--quiet", locked, head);
+				repo.git("worktree", "lock", "--reason", "initializing", locked);
 
-			const { code, err } = run("no-such-ref", {
-				checkers: {},
-				cwd: repo.root,
-			});
+				const { code, err } = run("no-such-ref", {
+					checkers: {},
+					cwd: repo.root,
+				});
 
-			expect(code).toBe(2);
-			expect(err.join("\n")).not.toContain("locked working tree");
-			expect(readRegistered(repo)).toEqual([]);
-			expect(fs.existsSync(locked)).toBe(false);
-		}, 30_000);
+				expect(code).toBe(2);
+				expect(err.join("\n")).not.toContain("locked working tree");
+				expect(readRegistered(repo)).toEqual([]);
+				expect(fs.existsSync(locked)).toBe(false);
+			},
+			SweepCaseMs,
+		);
 
-		it("leaves a live run's worktree and trees alone, so two concurrent runs cannot sweep each other", () => {
-			const repo = docMapRepo("report-new-shared-faults-concurrent-");
-			const head = repo.git("rev-parse", "HEAD").toString().trim();
+		it(
+			"leaves a live run's worktree and trees alone, so two concurrent runs cannot sweep each other",
+			() => {
+				const repo = docMapRepo("report-new-shared-faults-concurrent-");
+				const head = repo.git("rev-parse", "HEAD").toString().trim();
 
-			const liveTree = path.join(leftoverRoot(), `tree-${process.pid}-live`);
-			const liveWorktree = path.join(leftoverRoot(), `dm-${process.pid}-live`);
-			fs.mkdirSync(leftoverRoot(), { recursive: true });
-			fs.mkdirSync(liveTree, { recursive: true });
-			temps.push(liveTree);
-			repo.git("worktree", "add", "--detach", "--quiet", liveWorktree, head);
+				const liveTree = path.join(leftoverRoot(), `tree-${process.pid}-live`);
+				const liveWorktree = path.join(
+					leftoverRoot(),
+					`dm-${process.pid}-live`,
+				);
+				fs.mkdirSync(leftoverRoot(), { recursive: true });
+				fs.mkdirSync(liveTree, { recursive: true });
+				temps.push(liveTree);
+				repo.git("worktree", "add", "--detach", "--quiet", liveWorktree, head);
 
-			run(head, { checkers: {}, cwd: repo.root });
+				run(head, { checkers: {}, cwd: repo.root });
 
-			expect(fs.existsSync(liveTree)).toBe(true);
-			expect(readRegistered(repo)).toEqual([liveWorktree]);
-			repo.git("worktree", "remove", "--force", liveWorktree);
-		}, 30_000);
+				expect(fs.existsSync(liveTree)).toBe(true);
+				expect(readRegistered(repo)).toEqual([liveWorktree]);
+				repo.git("worktree", "remove", "--force", liveWorktree);
+			},
+			SweepCaseMs,
+		);
 
-		it("removes nothing it did not name itself — a foreign temp dir, and a worktree outside its own directory", () => {
-			const repo = docMapRepo("report-new-shared-faults-foreign-");
-			const head = repo.git("rev-parse", "HEAD").toString().trim();
-			const gone = deadPid();
+		it(
+			"removes nothing it did not name itself — a foreign temp dir, and a worktree outside its own directory",
+			() => {
+				const repo = docMapRepo("report-new-shared-faults-foreign-");
+				const head = repo.git("rev-parse", "HEAD").toString().trim();
+				const gone = deadPid();
 
-			const foreign = path.join(leftoverRoot(), `somebody-elses-${gone}-dir`);
-			fs.mkdirSync(foreign, { recursive: true });
-			temps.push(foreign);
+				const foreign = path.join(leftoverRoot(), `somebody-elses-${gone}-dir`);
+				fs.mkdirSync(foreign, { recursive: true });
+				temps.push(foreign);
 
-			const outside = fs.mkdtempSync(
-				path.join(os.tmpdir(), "report-not-ours-"),
-			);
-			temps.push(outside);
-			const elsewhere = path.join(outside, `dm-${gone}-x`);
-			repo.git("worktree", "add", "--detach", "--quiet", elsewhere, head);
+				const outside = fs.mkdtempSync(
+					path.join(os.tmpdir(), "report-not-ours-"),
+				);
+				temps.push(outside);
+				const elsewhere = path.join(outside, `dm-${gone}-x`);
+				repo.git("worktree", "add", "--detach", "--quiet", elsewhere, head);
 
-			sweepOnly(repo.root);
+				sweepOnly(repo.root);
 
-			expect(fs.existsSync(foreign)).toBe(true);
-			expect(repo.git("worktree", "list", "--porcelain").toString()).toContain(
-				elsewhere,
-			);
-			repo.git("worktree", "remove", "--force", elsewhere);
-		}, 30_000);
+				expect(fs.existsSync(foreign)).toBe(true);
+				expect(
+					repo.git("worktree", "list", "--porcelain").toString(),
+				).toContain(elsewhere);
+				repo.git("worktree", "remove", "--force", elsewhere);
+			},
+			SweepCaseMs,
+		);
 
 		function orphanFolder(pid: number, gitFile?: string) {
 			const dir = path.join(leftoverRoot(), `dm-${pid}-orphan`);
@@ -422,56 +439,72 @@ describe("check-doc-map.js's pointer-count fault, sha vs parent", () => {
 			expect(fs.existsSync(orphan)).toBe(false);
 		});
 
-		it("removes a dead run's dm- folder whose .git names an admin entry that is gone (#8330)", () => {
-			const repo = buildTempRepo("report-new-shared-faults-orphan-", temps);
-			const orphan = orphanFolder(
-				deadPid(),
-				`gitdir: ${path.join(repo.root, ".git", "worktrees", "dm-gone")}\n`,
-			);
+		it(
+			"removes a dead run's dm- folder whose .git names an admin entry that is gone (#8330)",
+			() => {
+				const repo = buildTempRepo("report-new-shared-faults-orphan-", temps);
+				const orphan = orphanFolder(
+					deadPid(),
+					`gitdir: ${path.join(repo.root, ".git", "worktrees", "dm-gone")}\n`,
+				);
 
-			sweepOnly(repo.root);
+				sweepOnly(repo.root);
 
-			expect(fs.existsSync(orphan)).toBe(false);
-		}, 30_000);
+				expect(fs.existsSync(orphan)).toBe(false);
+			},
+			SweepCaseMs,
+		);
 
-		it("leaves a live, fresh dm- folder alone whether or not git registers it (#8330)", () => {
-			const repo = buildTempRepo(
-				"report-new-shared-faults-live-orphan-",
-				temps,
-			);
-			const orphan = orphanFolder(process.pid);
+		it(
+			"leaves a live, fresh dm- folder alone whether or not git registers it (#8330)",
+			() => {
+				const repo = buildTempRepo(
+					"report-new-shared-faults-live-orphan-",
+					temps,
+				);
+				const orphan = orphanFolder(process.pid);
 
-			sweepOnly(repo.root);
+				sweepOnly(repo.root);
 
-			expect(fs.existsSync(orphan)).toBe(true);
-		}, 30_000);
+				expect(fs.existsSync(orphan)).toBe(true);
+			},
+			SweepCaseMs,
+		);
 
-		it("leaves a dead run's dm- folder another repo still registers to that repo's own sweep (#8330)", () => {
-			const repo = buildTempRepo("report-new-shared-faults-sweeper-", temps);
-			const other = docMapRepo("report-new-shared-faults-other-");
-			const head = other.git("rev-parse", "HEAD").toString().trim();
-			const theirs = path.join(leftoverRoot(), `dm-${deadPid()}-theirs`);
-			other.git("worktree", "add", "--detach", "--quiet", theirs, head);
+		it(
+			"leaves a dead run's dm- folder another repo still registers to that repo's own sweep (#8330)",
+			() => {
+				const repo = buildTempRepo("report-new-shared-faults-sweeper-", temps);
+				const other = docMapRepo("report-new-shared-faults-other-");
+				const head = other.git("rev-parse", "HEAD").toString().trim();
+				const theirs = path.join(leftoverRoot(), `dm-${deadPid()}-theirs`);
+				other.git("worktree", "add", "--detach", "--quiet", theirs, head);
 
-			sweepOnly(repo.root);
+				sweepOnly(repo.root);
 
-			expect(fs.existsSync(theirs)).toBe(true);
-			expect(readRegistered(other)).toEqual([theirs]);
-			other.git("worktree", "remove", "--force", theirs);
-		}, 30_000);
+				expect(fs.existsSync(theirs)).toBe(true);
+				expect(readRegistered(other)).toEqual([theirs]);
+				other.git("worktree", "remove", "--force", theirs);
+			},
+			SweepCaseMs,
+		);
 
-		it("sweeps a leftover older than the age backstop even though its pid is live", () => {
-			const repo = buildTempRepo("report-new-shared-faults-aged-", temps);
+		it(
+			"sweeps a leftover older than the age backstop even though its pid is live",
+			() => {
+				const repo = buildTempRepo("report-new-shared-faults-aged-", temps);
 
-			const aged = path.join(leftoverRoot(), `tree-${process.pid}-aged`);
-			fs.mkdirSync(aged, { recursive: true });
-			const longAgo = Date.now() / 1000 - 25 * 60 * 60;
-			fs.utimesSync(aged, longAgo, longAgo);
+				const aged = path.join(leftoverRoot(), `tree-${process.pid}-aged`);
+				fs.mkdirSync(aged, { recursive: true });
+				const longAgo = Date.now() / 1000 - 25 * 60 * 60;
+				fs.utimesSync(aged, longAgo, longAgo);
 
-			sweepOnly(repo.root);
+				sweepOnly(repo.root);
 
-			expect(fs.existsSync(aged)).toBe(false);
-		}, 30_000);
+				expect(fs.existsSync(aged)).toBe(false);
+			},
+			SweepCaseMs,
+		);
 
 		it("lists only its own leftover root, never os.tmpdir(), over a populated directory (mantahostels#1883)", () => {
 			const repo = docMapRepo("report-new-shared-faults-sweep-reads-");
