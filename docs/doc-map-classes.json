@@ -591,7 +591,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-finish-clone.test.ts": {
@@ -599,7 +599,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-finish-commit.test.ts": {
@@ -607,7 +607,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-finish-init.test.ts": {
@@ -615,7 +615,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-finish-project.test.ts": {
@@ -623,7 +623,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-finish-push.test.ts": {
@@ -631,7 +631,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-finish-repo.test.ts": {
@@ -639,7 +639,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-hook.test.ts": {
@@ -655,7 +655,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts": {
@@ -663,7 +663,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
-		"route": "Direct; extend as above",
+		"route": "Direct",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume.test.ts": {
