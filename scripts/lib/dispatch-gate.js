@@ -76,12 +76,11 @@ const buildReviewerLine = (burn, target) =>
 
 /**
  * @param {Record<string, unknown>} call
- * @param {{burn: boolean, inherited: string}} at
+ * @param {boolean} burn
  * @param {RouteRecord} routes
  */
-const isRoutedCall = (call, at, routes) =>
-	routes.isRouted(buildRouteLine(call, at, call)) ||
-	(isReviewer(call) && routes.isRouted(buildReviewerLine(at.burn, call)));
+const isRoutedReviewer = (call, burn, routes) =>
+	isReviewer(call) && routes.isRouted(buildReviewerLine(burn, call));
 
 /**
  * @param {Record<string, unknown>} target
@@ -175,12 +174,15 @@ function gate(
 	const rules = [];
 
 	const refusal = buildRefusal(asked, file);
-	const tier = tierDeparture(asked);
 	const remapped = table ? table.remapModel(asked, burn, inherited) : null;
+	const onReviewRoute =
+		remapped !== null && isRoutedReviewer(asked, burn, routes);
+	const tier = onReviewRoute ? null : tierDeparture(asked);
 	const at = { burn, inherited };
 	if (
 		remapped &&
-		!isRoutedCall(asked, at, routes) &&
+		!onReviewRoute &&
+		!routes.isRouted(buildRouteLine(asked, at, asked)) &&
 		routes.record(buildRouteLine(asked, at, remapped.input))
 	) {
 		const reason = tier ? `${remapped.note} ${tier}` : remapped.note;

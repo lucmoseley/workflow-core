@@ -45,7 +45,7 @@ const route = (env: Record<string, string> = {}, args: string[] = []) =>
 		},
 	});
 
-const isRefused = (call: Record<string, string>, session = "s1") => {
+const dispatchOutput = (call: Record<string, string>, session = "s1") => {
 	const { output } = runCore(
 		"guard-dispatch-gate",
 		{
@@ -60,8 +60,11 @@ const isRefused = (call: Record<string, string>, session = "s1") => {
 		},
 		{ root: project, env: { WFC_BURN_MARKER: marker } },
 	);
-	return JSON.stringify(output).includes('"permissionDecision":"deny"');
+	return JSON.stringify(output);
 };
+
+const isRefused = (call: Record<string, string>, session?: string) =>
+	dispatchOutput(call, session).includes('"permissionDecision":"deny"');
 
 describe("a review's route, recorded before its first sends (#8313)", () => {
 	it("prints burn mode's fields, and every reviewer's first send naming them passes", () => {
@@ -77,6 +80,13 @@ describe("a review's route, recorded before its first sends (#8313)", () => {
 				subagent_type: "workflow-core:code-reviewer",
 			}),
 		).toBe(false);
+	});
+
+	it("calls a send on the recorded route no departure from the effort guide", () => {
+		route();
+		const out = dispatchOutput(BURN_ROUTE);
+		expect(out).toContain("names its artefact");
+		expect(out).not.toContain("a departure from");
 	});
 
 	it("leaves a first send refused where no route is recorded", () => {
