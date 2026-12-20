@@ -13,21 +13,19 @@ const {
 	digestAt,
 	entriesIn,
 	parseReachReads,
-	prefetchReach,
 	readAt,
 	readReachReads,
 	readSnapshot,
 	reachReadsDrift,
-	readersAt,
 } = require("./census-digest.js");
 
 const replayLib = () => require("./census-replay.mts");
 const rowLib = () => require("./census-row.mts");
+const commitLib = () => require("./census-commit.mts");
 
 /**
  * @typedef {import("./census-digest.js").Snapshot} Snapshot
  * @typedef {import("./census-digest.js").CensusReadOpts} CensusReadOpts
- * @typedef {import("./census-digest.js").EntriesOf} EntriesOf
  * @typedef {import("./census-digest.js").ReadsDrift} ReadsDrift
  */
 
@@ -40,11 +38,9 @@ const rowLib = () => require("./census-row.mts");
  * @typedef {{ rel: string, kind: "unanchored", class?: MovedClass } | ({ rel: string } & QuietAt)} ExpiredRow
  * @typedef {{ sha: string, rows: string[], libraries: string[] }} RewordedAt
  * @typedef {{ rows: ExpiredRow[], reads: ReadsDrift | null, reworded: RewordedAt[] }} CensusExpiry
- * @typedef {import("./census-row.mts").RowMove} RowMove
- * @typedef {Exclude<RowMove, { move: "moved" } | { move: "still" }>} QuietMove
- * @typedef {{ move: "fault", fault: unknown }} FaultMove
- * @typedef {{ rel: string } & (QuietMove | FaultMove)} QuietRow
- * @typedef {{ sha: string, before: Snapshot, quiet: QuietRow[] }} QuietCommit
+ * @typedef {import("./census-commit.mts").CommitReach} CommitReach
+ * @typedef {import("./census-commit.mts").CommitRow<AnchorRow>} CommitRow
+ * @typedef {{ commit: CommitReach, quiet: CommitRow[] }} QuietCommit
  */
 
 /** @returns {CensusExpiry} */
@@ -94,7 +90,7 @@ function readExpiryByTicket(
 	const log = git([
 		"log",
 		"--no-walk=unsorted",
-		"--format=%x00%H",
+		"--format=%x00%H %P",
 		"--name-only",
 		...shas,
 	]);
@@ -104,28 +100,21 @@ function readExpiryByTicket(
 		head ??= readSnapshot(root, "HEAD", { ceiling });
 		return head;
 	};
-	const entriesOf = entriesIn(guards);
 	const { commits, reachBuilt } = readCommitsReaching(
 		root,
 		log,
-		{ rels, entriesOf, reads },
+		{ guards, reads },
 		ceiling,
 	);
 	// #7726 #7820
 	const live =
 		reachBuilt || commits.length > 0
-			? readReachReads(headSnap(), rels, entriesOf)
+			? readReachReads(headSnap(), rels, entriesIn(guards))
 			: null;
 	const drift = live === null ? null : reachReadsDrift(live, reads);
 	if (commits.length === 0) return { rows: [], reads: drift, reworded: [] };
-	const reached = [...new Set(commits.flatMap((c) => c.touched))];
-	prefetchReach([
-		...commits.flatMap(({ touched, before, after }) => [
-			/** @type {[Snapshot, string[]]} */ ([before, touched]),
-			/** @type {[Snapshot, string[]]} */ ([after, touched]),
-		]),
-		[headSnap(), reached],
-	]);
+	const reached = [...new Set(commits.flatMap((c) => c.rels))];
+	commitLib().prefetchCommits(commits, [[headSnap(), reached]]);
 	const { changed, quiet } = splitByDigest(commits, guards);
 	const expired = rels.filter(
 		(rel) =>
@@ -168,16 +157,16 @@ function readExpiryByTicket(
 }
 
 /**
- * @param {ReachingCommit[]} commits
+ * @param {CommitReach[]} commits
  * @param {Set<string>} reworded
  * @returns {RewordedAt[]}
  */
 function rewordedAt(commits, reworded) {
-	return commits.flatMap(({ sha, touched, via }) => {
-		const rows = touched.filter((rel) => reworded.has(rel));
+	return commits.flatMap(({ rev: sha, rels, through }) => {
+		const rows = rels.filter((rel) => reworded.has(rel));
 		if (rows.length === 0) return [];
 		const libraries = [
-			...new Set(rows.flatMap((rel) => via.get(rel) ?? [])),
+			...new Set(rows.flatMap((rel) => through.get(rel) ?? [])),
 		].sort(byCodeUnit);
 		return [{ sha, rows, libraries }];
 	});
@@ -197,15 +186,11 @@ function stillUnanchored(root, { head, guards }, rels, ceiling) {
 	if (rels.length === 0 || head.commit === null) return left;
 	const live = rels.filter((rel) => digestAt(head, rel) !== null);
 	try {
-		const { verdicts, passed } = rowLib().replayVerdicts(
+		const { verdicts, passed } = rowLib().replayFromAnchor(
 			root,
-			{ sha: head.commit, rev: "HEAD" },
+			{ tip: head, rev: "HEAD" },
 			Object.fromEntries(live.map((rel) => [rel, guards[rel] ?? {}])),
-			{
-				ceiling,
-				refuseFault: true,
-				ownMoved: (rel) => rowLib().ownMovedAt(head, rel, guards[rel] ?? {}),
-			},
+			{ ceiling, refuseFault: true },
 		);
 		if (passed) return left;
 		for (const rel of rels) {
@@ -224,7 +209,7 @@ function stillUnanchored(root, { head, guards }, rels, ceiling) {
 
 /**
  * @param {string} root
- * @param {{ head: Snapshot, guards: Record<string, AnchorRow>, changed: Map<string, ReachingCommit[]> }} at
+ * @param {{ head: Snapshot, guards: Record<string, AnchorRow>, changed: Map<string, CommitReach[]> }} at
  * @param {string[]} expired
  * @param {import("./git-ceiling.js").GitCeiling} ceiling
  */
@@ -240,7 +225,7 @@ function settleExpired(root, { head, guards, changed }, expired, ceiling) {
 
 /**
  * @param {string} root
- * @param {Map<string, ReachingCommit[]>} changed
+ * @param {Map<string, CommitReach[]>} changed
  * @param {Map<string, MovedClass | "reworded" | null>} unanchored
  * @param {import("./git-ceiling.js").GitCeiling} ceiling
  * @returns {Set<string>}
@@ -251,7 +236,7 @@ function readRowsLeftOwed(root, changed, unanchored, ceiling) {
 		[...unanchored].flatMap(([rel, at]) =>
 			at !== null && at !== "reworded" && at.why === why ? [rel] : [],
 		);
-	const { readMovedNone, readLeftOwed } = rowLib();
+	const { readMovedNone, readLeftOwed } = commitLib();
 	return new Set([
 		...keptByEveryMover(changed, movedBy("outcome-moved"), (commit, rows) =>
 			readMovedNone(root, commit, rows, { ceiling }),
@@ -263,9 +248,9 @@ function readRowsLeftOwed(root, changed, unanchored, ceiling) {
 }
 
 /**
- * @param {Map<string, ReachingCommit[]>} changed
+ * @param {Map<string, CommitReach[]>} changed
  * @param {string[]} rels
- * @param {(commit: ReachingCommit, rows: Record<string, AnchorRow>) => { rels: Set<string> }} keep
+ * @param {(commit: CommitReach, rows: Record<string, AnchorRow>) => { rels: Set<string> }} keep
  * @returns {Set<string>}
  */
 function keptByEveryMover(changed, rels, keep) {
@@ -288,111 +273,54 @@ function keptByEveryMover(changed, rels, keep) {
 }
 
 /**
- * @typedef {{ sha: string, touched: string[], unhashed: Set<string>, via: Map<string, string[]>, before: Snapshot, after: Snapshot }} ReachingCommit
- */
-
-/**
  * #7813
  * @param {string} root
  * @param {string} log
- * @param {{ rels: string[], entriesOf: EntriesOf, reads: Iterable<string> }} index
+ * @param {import("./census-commit.mts").Census<AnchorRow>} census
  * @param {import("./git-ceiling.js").GitCeiling} ceiling
- * @returns {{ commits: ReachingCommit[], reachBuilt: boolean }}
+ * @returns {{ commits: CommitReach[], reachBuilt: boolean }}
  */
-function readCommitsReaching(root, log, { rels, entriesOf, reads }, ceiling) {
-	let reachBuilt = false;
-	const commits = log
+function readCommitsReaching(root, log, census, ceiling) {
+	const reaches = log
 		.split("\0")
 		.slice(1)
-		.flatMap((entry) => {
-			const [sha, ...files] = entry.split("\n").filter(Boolean);
-			if (sha === undefined) return [];
-			/** @type {Snapshot | undefined} */
-			let before;
-			/** @type {Snapshot | undefined} */
-			let after;
-			const beforeOf = () => {
-				before ??= readSnapshot(root, `${sha}^`, { disk: false, ceiling });
-				return before;
-			};
-			const afterOf = () => {
-				after ??= readSnapshot(root, sha, { ceiling });
-				return after;
-			};
-			const reach = readersAt(afterOf, rels, {
-				entriesOf,
-				reads,
-				priorOf: beforeOf,
-			});
-			/** @type {Map<string, string[]>} */
-			const via = new Map();
-			const readers = files.flatMap((file) =>
-				reach.readersOf(file).map((r) => {
-					via.set(r.rel, [...(via.get(r.rel) ?? []), file]);
-					return r;
-				}),
+		.map((entry) => {
+			const [ids = "", ...files] = entry.split("\n").filter(Boolean);
+			const [rev = "", ...parents] = ids.split(" ").filter(Boolean);
+			return commitLib().readReach(
+				root,
+				{ rev, files, parents },
+				census,
+				ceiling,
 			);
-			reachBuilt ||= reach.built();
-			if (readers.length === 0) return [];
-			return [
-				{
-					sha,
-					touched: [...new Set(readers.map(({ rel }) => rel))],
-					unhashed: new Set(
-						readers.filter((r) => r.unhashed).map(({ rel }) => rel),
-					),
-					via,
-					before: beforeOf(),
-					after: afterOf(),
-				},
-			];
 		});
-	return { commits, reachBuilt };
+	return {
+		commits: reaches.filter(({ rels }) => rels.length > 0),
+		reachBuilt: reaches.some(({ built }) => built()),
+	};
 }
 
 /**
- * @param {ReachingCommit[]} commits
+ * @param {CommitReach[]} commits
  * @param {Record<string, AnchorRow>} guards
- * @returns {{ changed: Map<string, ReachingCommit[]>, quiet: QuietCommit[] }}
+ * @returns {{ changed: Map<string, CommitReach[]>, quiet: QuietCommit[] }}
  */
 function splitByDigest(commits, guards) {
-	/** @type {Map<string, ReachingCommit[]>} */
+	/** @type {Map<string, CommitReach[]>} */
 	const changed = new Map();
 	/** @type {QuietCommit[]} */
 	const quiet = [];
 	for (const commit of commits) {
-		/** @type {QuietRow[]} */
+		/** @type {CommitRow[]} */
 		const rows = [];
-		for (const rel of commit.touched) {
-			const row = classifyAtCommit(commit, rel, guards[rel]?.payloads);
+		for (const row of commitLib().classifyReach(commit, guards)) {
 			if (row.move === "moved")
-				changed.set(rel, [...(changed.get(rel) ?? []), commit]);
-			else if (row.move !== "still") rows.push({ rel, ...row });
+				changed.set(row.rel, [...(changed.get(row.rel) ?? []), commit]);
+			else if (row.move !== "still") rows.push(row);
 		}
-		if (rows.length > 0)
-			quiet.push({ sha: commit.sha, before: commit.before, quiet: rows });
+		if (rows.length > 0) quiet.push({ commit, quiet: rows });
 	}
 	return { changed, quiet };
-}
-
-/**
- * @param {ReachingCommit} commit
- * @param {string} rel
- * @param {unknown} payloads
- * @returns {RowMove | FaultMove}
- */
-function classifyAtCommit({ unhashed, before, after }, rel, payloads) {
-	const at = {
-		was: digestAt(before, rel),
-		now: digestAt(after, rel),
-		unhashed: unhashed.has(rel),
-	};
-	try {
-		return rowLib().classifyTouchedRow(rel, at, payloads);
-	} catch (e) {
-		if (!(e instanceof replayLib().PayloadFault)) throw e;
-		return { move: "fault", fault: e };
-	}
 }
 
 /**
@@ -422,30 +350,18 @@ function readRowsMovedOrNone(root, guards, commits, opts) {
 function readRowsMoved(root, guards, commits, { skip, ceiling, reworded }) {
 	/** @type {Map<string, QuietAt>} */
 	const moved = new Map();
-	for (const { sha, before, quiet } of commits) {
-		const was = readAnchorRowsAt(before);
-		/** @type {Record<string, import("./census-row.mts").AnchoredRow>} */
-		const rows = {};
+	for (const { commit, quiet } of commits) {
+		const was = readAnchorRowsAt(commit.before);
 		const open = quiet.filter(
 			({ rel }) =>
 				!skip.has(rel) &&
 				!moved.has(rel) &&
-				// #7477 #7998
-				(was === null || was[rel]?.verdictKey === guards[rel]?.verdictKey),
+				!isVerdictRewritten(was, guards, rel),
 		);
-		for (const rel of splitReplayed(sha, open, guards, rows))
-			moved.set(rel, { kind: "unchecked", sha });
-		if (Object.keys(rows).length === 0) continue;
-		const { verdicts, passed } = rowLib().replayVerdicts(
-			root,
-			{ sha, rev: sha.slice(0, SHORT_SHA) },
-			rows,
-			{ ceiling, ownMoved: () => false },
-		);
-		if (passed) throw passed;
+		const verdicts = commitLib().settleQuietMoves(root, commit, open, ceiling);
 		for (const [rel, verdict] of Object.entries(verdicts)) {
 			if (verdict.why === "reworded") reworded.add(rel);
-			const at = quietAtOf(sha, verdict);
+			const at = quietAtOf(commit.rev, verdict);
 			if (at) moved.set(rel, at);
 		}
 	}
@@ -453,26 +369,13 @@ function readRowsMoved(root, guards, commits, { skip, ceiling, reworded }) {
 }
 
 /**
- * @param {string} sha
- * @param {QuietRow[]} open
+ * #7477 #7998
+ * @param {Record<string, AnchorRow> | null} was
  * @param {Record<string, AnchorRow>} guards
- * @param {Record<string, import("./census-row.mts").AnchoredRow>} rows
- * @returns {string[]}
+ * @param {string} rel
  */
-function splitReplayed(sha, open, guards, rows) {
-	/** @type {string[]} */
-	const unchecked = [];
-	for (const row of open) {
-		if (row.move === "fault") throw row.fault;
-		if (row.move === "replay")
-			rows[row.rel] = {
-				anchoredAt: `${sha}^`,
-				payloads: guards[row.rel]?.payloads,
-			};
-		else unchecked.push(row.rel);
-	}
-	return unchecked;
-}
+const isVerdictRewritten = (was, guards, rel) =>
+	was !== null && was[rel]?.verdictKey !== guards[rel]?.verdictKey;
 
 /**
  * @param {string} sha

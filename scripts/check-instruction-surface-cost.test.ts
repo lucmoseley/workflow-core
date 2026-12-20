@@ -157,7 +157,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 			"git -C",
 			"node lib/spawn-all.js",
 		];
-		const once = [...new Array(14).fill("git -C"), ...replay];
+		const once = [...new Array(13).fill("git -C"), ...replay];
 		expect(fresh.children).toEqual(once);
 		const stale = commitAndMeasure(
 			LIB,
@@ -182,7 +182,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		expect(r.stderr).toMatch(/GUARD-OUTPUT-MOVED/);
 		expect(r.modules).toContain("lib/census-replay.mts");
 		expect(r.children).toEqual([
-			...new Array(13).fill("git -C"),
+			...new Array(12).fill("git -C"),
 			"node lib/spawn-all.js",
 			"git -C",
 			"git -C",

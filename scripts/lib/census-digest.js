@@ -666,7 +666,7 @@ function ownDigestAt(snap, rel) {
 /**
  * @typedef {(rel: string) => string[]} EntriesOf
  * @typedef {{ entriesOf?: EntriesOf, reads: Iterable<string>, priorOf?: () => Snapshot, gated?: boolean }} ReachIndex
- * @typedef {{ rev: string } | "working-tree" | "index"} PriorSource
+ * @typedef {"working-tree" | "index"} PriorSource
  * @typedef {{ readersOf: (file: string) => Reader[], built: () => boolean, liveReads: () => string[] | null }} ChangedBy
  */
 
@@ -674,7 +674,7 @@ function ownDigestAt(snap, rel) {
  * @param {string} root
  * @param {string[]} rels
  * @param {string} rev
- * @param {CensusReadOpts & { entriesOf: EntriesOf, reads: Iterable<string>, prior?: PriorSource }} opts
+ * @param {CensusReadOpts & { entriesOf: EntriesOf, reads: Iterable<string>, prior: PriorSource }} opts
  * @returns {ChangedBy}
  */
 function guardsChangedBy(
@@ -683,23 +683,15 @@ function guardsChangedBy(
 	rev,
 	{ entriesOf, reads, prior, ...opts },
 ) {
-	const snapOf = () => readSnapshot(root, rev, opts);
-	if (prior === undefined) return readersAt(snapOf, rels, { entriesOf, reads });
-	if (prior === "working-tree" || prior === "index")
-		// #7814 #7985
-		return readersAt(snapOf, rels, {
-			entriesOf,
-			reads,
-			priorOf: () =>
-				prior === "index"
-					? indexSnapshot(root, opts)
-					: commitlessSnapshot(root, { ...opts, disk: true }),
-			gated: false,
-		});
-	return readersAt(snapOf, rels, {
+	// #7814 #7985
+	return readersAt(() => readSnapshot(root, rev, opts), rels, {
 		entriesOf,
 		reads,
-		priorOf: () => readSnapshot(root, prior.rev, { ...opts, disk: false }),
+		priorOf: () =>
+			prior === "index"
+				? indexSnapshot(root, opts)
+				: commitlessSnapshot(root, { ...opts, disk: true }),
+		gated: false,
 	});
 }
 

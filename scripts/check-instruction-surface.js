@@ -53,6 +53,7 @@ const { buildHookCommandLine } = require("./lib/rule-emission");
 const replayLib = () => require("./lib/census-replay.mts");
 const reanchorLib = () => require("./lib/census-reanchor.mts");
 const rowLib = () => require("./lib/census-row.mts");
+const commitLib = () => require("./lib/census-commit.mts");
 
 const CENSUS_FINGERPRINT = `${SURFACE_ANCHORS} check-instruction-surface bookkeeping`;
 
@@ -85,7 +86,7 @@ const CENSUS_FINGERPRINT = `${SURFACE_ANCHORS} check-instruction-surface bookkee
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
 /**
- * @typedef {ReturnType<typeof rowsTouched> & ReturnType<typeof settleTouched>} Touched
+ * @typedef {ReturnType<typeof import("./lib/census-commit.mts").readCommitOwes<GuardAnchor>>} Touched
  */
 
 const REACH_READS_TAG = "REACH-READS-MOVED";
@@ -1183,9 +1184,9 @@ function labelStale(tree, baseline, digests) {
 		`owed: the ticket whose commits moved it re-measures it, then runs  ${rowLib().rebaselineCommand([rel])}; on main, no later session owes it, and it is a findings-log sighting under ${CENSUS_FINGERPRINT}`;
 	let settled;
 	try {
-		settled = rowLib().replayVerdicts(
+		settled = rowLib().replayFromAnchor(
 			tree.root,
-			{ sha: head.commit, rev: "HEAD" },
+			{ tip: head, rev: "HEAD" },
 			stale,
 			{
 				ceiling: buildGitCeiling({
@@ -1195,7 +1196,6 @@ function labelStale(tree, baseline, digests) {
 						REANCHOR_REPLAY_CEILING_MS,
 					),
 				}),
-				ownMoved: (rel) => rowLib().ownMovedAt(head, rel, stale[rel] ?? {}),
 			},
 		);
 	} catch (e) {
@@ -1323,34 +1323,7 @@ function sayFindings(ctx, against, counted, lines) {
 	);
 }
 
-/**
- * @param {Map<string, string>} touched
- * @param {(file: string) => import("./lib/census-digest").Reader[]} guardsOf
- */
-function readReached(touched, guardsOf) {
-	/** @type {Set<string>} */
-	const reached = new Set();
-	/** @type {Map<string, string[]>} */
-	const through = new Map();
-	/** @type {Map<string, string[]>} */
-	const throughUnhashed = new Map();
-	for (const changed of touched.keys())
-		for (const { rel, unhashed } of guardsOf(changed)) {
-			reached.add(rel);
-			if (rel === changed) continue;
-			through.set(rel, [...(through.get(rel) ?? []), changed]);
-			if (unhashed)
-				throughUnhashed.set(rel, [
-					...(throughUnhashed.get(rel) ?? []),
-					changed,
-				]);
-		}
-	return { reached, through, throughUnhashed };
-}
-
-/**
- * @typedef {Extract<import("./lib/census-row.mts").Verdict, { why: import("./lib/census-row.mts").MovedWhy }>} MovedVerdict
- */
+/** @typedef {import("./lib/census-commit.mts").MovedVerdict} MovedVerdict */
 
 /**
  * @param {import("./lib/check").Ctx} ctx
@@ -1377,8 +1350,8 @@ function warnMoved(ctx, rev, moved, { through, anchored }) {
  * @param {string} rel
  */
 function sayThrough(through, rel) {
-	const via = through.get(rel);
-	return via ? ` (through ${via.join(", ")})` : "";
+	const via = (through.get(rel) ?? []).filter((file) => file !== rel);
+	return via.length > 0 ? ` (through ${via.join(", ")})` : "";
 }
 
 /**
@@ -1433,271 +1406,6 @@ function warnUnchecked(ctx, unchecked, through) {
 }
 
 /**
- * @param {string} rel
- * @param {{ was: string | null, through: string[] }} row
- * @param {{ at: Snapshot, others: Snapshot[] }} sides
- */
-const hasMovedOnOtherParent = (rel, { was, through }, { at, others }) =>
-	others.some(
-		(other) =>
-			digestAt(other, rel) !== was ||
-			through.some((file) => {
-				const blob = at.tree?.get(file);
-				return blob !== undefined && blob === other.tree?.get(file);
-			}),
-	);
-
-/**
- * @param {string} rel
- * @param {GuardAnchor} anchor
- * @param {{ touched: Map<string, string>, throughUnhashed: Map<string, string[]> }} reach
- * @param {{ at: Snapshot, parent: Snapshot, others: Snapshot[] }} sides
- */
-function classifyRow(
-	rel,
-	anchor,
-	{ touched, throughUnhashed },
-	{ at, parent, others },
-) {
-	const now = touched.get(rel) === "D" ? null : digestAt(at, rel);
-	const was = digestAt(parent, rel);
-	const staleBefore =
-		others.length > 0 &&
-		((was !== null && was !== anchor.digest) ||
-			hasMovedOnOtherParent(
-				rel,
-				{ was, through: throughUnhashed.get(rel) ?? [] },
-				{ at, others },
-			));
-	const { move } = rowLib().classifyTouchedRow(
-		rel,
-		{ was, now, unhashed: throughUnhashed.has(rel) },
-		anchor.payloads,
-	);
-	const ownMoved =
-		move === "still" || move === "unchecked" || now === null
-			? true
-			: rowLib().ownMovedAt(at, rel, anchor);
-	return { rel, anchor, now, was, move, ownMoved, staleBefore };
-}
-
-/**
- * @param {string} root
- * @param {string} rev
- * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
- * @returns {Snapshot[]}
- */
-function readOtherParents(root, rev, ceiling) {
-	const parents = String(
-		ceiling.git(
-			["-C", root, "rev-parse", `${rev}^@`],
-			{ encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-			`git rev-parse ${rev}^@`,
-		),
-	)
-		.split("\n")
-		.filter(Boolean);
-	return parents
-		.slice(1)
-		.map((sha) => readSnapshot(root, sha, { ceiling, disk: false }));
-}
-
-/** @typedef {ReturnType<typeof classifyRow>} ClassifiedRow */
-
-/**
- * @param {string} root
- * @param {string} rev
- * @param {Map<string, string>} touched
- * @param {object} from
- * @param {Record<string, GuardAnchor>} from.anchored
- * @param {string[]} from.reads
- * @param {import("./lib/git-ceiling.js").GitCeiling} from.ceiling
- */
-function rowsTouched(root, rev, touched, { anchored, reads, ceiling }) {
-	const { readersOf, liveReads, built } = guardsChangedBy(
-		root,
-		Object.keys(anchored),
-		rev,
-		{
-			ceiling,
-			entriesOf: entriesIn(anchored),
-			reads,
-			prior: { rev: `${rev}^` },
-		},
-	);
-	const { reached, through, throughUnhashed } = readReached(touched, readersOf);
-	const reachedRows = Object.entries(anchored).filter(([rel]) =>
-		reached.has(rel),
-	);
-	/** @type {ClassifiedRow[]} */
-	const rows = [];
-	/** @type {{ before: Snapshot, after: Snapshot, isMerge: boolean } | null} */
-	let sides = null;
-	/** @type {string[] | null} */
-	let readsNow = null;
-	/** @type {InstanceType<typeof CeilingPassed> | null} */
-	let passed = null;
-	// #7886
-	try {
-		if (reachedRows.length > 0) {
-			const at = readSnapshot(root, rev, { ceiling });
-			const parent = readSnapshot(root, `${rev}^`, { ceiling, disk: false });
-			const others = readOtherParents(root, rev, ceiling);
-			prefetchReach(
-				[at, parent, ...others].map((snap) => [snap, [...reached]]),
-			);
-			sides = { before: parent, after: at, isMerge: others.length > 0 };
-			for (const [rel, anchor] of reachedRows)
-				rows.push(
-					classifyRow(
-						rel,
-						anchor,
-						{ touched, throughUnhashed },
-						{ at, parent, others },
-					),
-				);
-		}
-		readsNow = liveReads();
-	} catch (e) {
-		if (!(e instanceof CeilingPassed)) throw e;
-		passed = e;
-	}
-	const classified = new Set(rows.map((r) => r.rel));
-	return {
-		rows,
-		through,
-		throughUnhashed,
-		unclassified: reachedRows
-			.map(([rel]) => rel)
-			.filter((rel) => !classified.has(rel)),
-		passed,
-		readsUnchecked: passed !== null && built(),
-		sides,
-		liveReads: readsNow,
-	};
-}
-
-/**
- * @param {string} root
- * @param {string} rev
- * @param {ReturnType<typeof rowsTouched>} rows
- * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
- * @returns {import("./lib/census-row.mts").SettledVerdicts}
- */
-function replayRows(root, rev, { rows, sides, passed }, ceiling) {
-	const sha = sides?.after.commit ?? null;
-	const asked = rows.filter((r) =>
-		rowLib().isReplayAsked(r.move, r.now, r.anchor),
-	);
-	const ownMoved = new Map(asked.map((r) => [r.rel, r.ownMoved]));
-	return rowLib().replayVerdicts(
-		root,
-		sha === null ? null : { sha, rev },
-		Object.fromEntries(asked.map((r) => [r.rel, r.anchor])),
-		{
-			ceiling,
-			passed,
-			refuseFault: true,
-			ownMoved: (rel) => ownMoved.get(rel) ?? true,
-		},
-	);
-}
-
-/**
- * @param {string} root
- * @param {ReturnType<typeof rowsTouched>} touched
- * @param {import("./lib/census-row.mts").SettledVerdicts} settled
- * @param {import("./lib/git-ceiling.js").GitCeiling} ceiling
- * @returns {import("./lib/census-row.mts").SettledVerdicts & { leftOwed: Set<string> }}
- */
-function settleLeftOwed(root, { rows, sides }, { verdicts, passed }, ceiling) {
-	if (sides === null || sides.isMerge || passed !== null)
-		return { verdicts, passed, leftOwed: new Set() };
-	const left = rowLib().readLeftOwed(
-		root,
-		sides,
-		Object.fromEntries(
-			rows
-				.filter((r) => rowLib().isOwedWhy(verdicts[r.rel]?.why))
-				.map((r) => [r.rel, r.anchor]),
-		),
-		ceiling,
-	);
-	return { verdicts, passed: left.passed, leftOwed: left.rels };
-}
-
-/**
- * @param {ReturnType<typeof rowsTouched>} touched
- * @param {ReturnType<typeof settleLeftOwed>} settled
- */
-function settleTouched({ rows, sides }, { verdicts, passed, leftOwed }) {
-	/** @param {ClassifiedRow} r */
-	const why = (r) => verdicts[r.rel]?.why;
-	const digestMoved = rows.filter((r) => r.move === "moved");
-	const quiet = rows.filter((r) => r.move === "replay");
-	const settledBy = (/** @type {import("./lib/census-row.mts").Why} */ w) =>
-		digestMoved.filter((r) => why(r) === w).map((r) => r.rel);
-	const replayed = settledBy("unchanged");
-	/**
-	 * @template T
-	 * @param {ClassifiedRow[]} of
-	 * @param {(r: ClassifiedRow) => T} pick
-	 * @returns {Record<string, T>}
-	 */
-	const byRel = (of, pick) =>
-		Object.fromEntries(of.map((r) => [r.rel, pick(r)]));
-	/**
-	 * @param {ClassifiedRow[]} of
-	 * @param {(v: MovedVerdict) => boolean} keep
-	 * @returns {Record<string, MovedVerdict>}
-	 */
-	const movedOf = (of, keep) =>
-		Object.fromEntries(
-			of.flatMap((r) => {
-				const verdict = verdicts[r.rel];
-				return rowLib().isMoved(verdict) && keep(verdict)
-					? [[r.rel, verdict]]
-					: [];
-			}),
-		);
-	const owed = (/** @type {MovedVerdict} */ v) => rowLib().isOwedWhy(v.why);
-	const reworded = {
-		...movedOf(digestMoved, (v) => v.why === "reworded"),
-		...movedOf(quiet, (v) => v.why === "reworded"),
-	};
-	const expired = digestMoved.filter(
-		(r) => !replayed.includes(r.rel) && !(r.rel in reworded),
-	);
-	/** @param {ClassifiedRow} r */
-	const isOwedHere = (r) =>
-		r.now === null || !(r.staleBefore || leftOwed.has(r.rel));
-	const quietOwed = movedOf(quiet, owed);
-	return {
-		guards: byRel(expired.filter(isOwedHere), (r) => r.anchor),
-		before: byRel(rows, (r) => r.was),
-		digests: byRel(digestMoved, (r) => r.now),
-		moved: movedOf(quiet.filter(isOwedHere), owed),
-		recheckMoved: movedOf(digestMoved, owed),
-		staleBefore: [
-			...expired.filter((r) => !isOwedHere(r)),
-			...quiet.filter((r) => !isOwedHere(r) && r.rel in quietOwed),
-		].map((r) => r.rel),
-		isMerge: sides?.isMerge ?? false,
-		reworded,
-		replayed,
-		unreplayed: quiet.filter((r) => why(r) === "unreplayed").map((r) => r.rel),
-		unchecked: rows
-			.filter(
-				(r) =>
-					r.move === "unchecked" ||
-					(r.move === "replay" && rowLib().isUnchecked(why(r))),
-			)
-			.map((r) => r.rel),
-		passed,
-	};
-}
-
-/**
  * #7884
  * @param {Record<string, GuardAnchor>} guards
  */
@@ -1725,19 +1433,13 @@ function runTouched(ctx, root, file, baseline) {
 		);
 	}
 	let rows;
-	let settled;
 	try {
 		if (touched.has(path.relative(root, file)))
 			readEveryPayload(baseline.guards);
-		rows = rowsTouched(root, rev, touched, {
-			anchored: baseline.guards,
-			reads: baseline.reachReads,
-			ceiling,
-		});
-		settled = settleLeftOwed(
+		rows = commitLib().readCommitOwes(
 			root,
-			rows,
-			replayRows(root, rev, rows, ceiling),
+			{ rev, files: touched.keys() },
+			{ guards: baseline.guards, reads: baseline.reachReads },
 			ceiling,
 		);
 	} catch (e) {
@@ -1750,7 +1452,7 @@ function runTouched(ctx, root, file, baseline) {
 		ctx,
 		{ rev, anchors: path.relative(root, file) },
 		baseline,
-		{ ...rows, ...settleTouched(rows, settled) },
+		rows,
 	);
 }
 
