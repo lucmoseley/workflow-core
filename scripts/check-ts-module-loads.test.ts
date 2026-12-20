@@ -450,7 +450,7 @@ describe("the gate, on a CommonJS program the range adds", () => {
 
 			expect(r.status).toBe(1);
 			expect(r.out).toContain(
-				`WARN: read no change from the §N1 row \`${row}\` in docs/code-standards.md: its Change or Operation cell reads none of`,
+				`WARN: read no change from the §N1 row \`${row}\` in docs/code-standards.md: its Change or Operation cell (any cell, in a table with neither) reads none of`,
 			);
 		},
 	);
