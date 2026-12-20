@@ -9,8 +9,8 @@ import { markersDir } from "./marker-root.js";
 import { sleepSync } from "./sleep-sync.mts";
 import { powershellBin, toWin } from "./windows-host.js";
 
-// guess: the relay's measured 3.0 s worst round trip plus a direct read's 0.75 s, doubled, #8190
-const READ_TIMEOUT_MS = 8000;
+// guess: the relay's measured 5.3 s on a paging machine, near fourfold; a hook's own budget cuts it shorter, #8302
+const READ_TIMEOUT_MS = 20_000;
 // measured: 13 processes gone 2 s after each window's WM_CLOSE, #8188
 const QUIT_WAIT_MS = 10_000;
 // guess: twice a second, #8188
@@ -27,6 +27,7 @@ const PREFIX = ".chrome-windows-";
 interface ChromeWindow {
 	hwnd: number;
 	title: string;
+	app?: string;
 }
 interface ChromeState {
 	processes: number;
@@ -63,7 +64,7 @@ interface Closed {
 	notes: string[];
 }
 
-function runPowershell(args: string[]): string {
+export function runChromeScript(args: string[]): string {
 	if (process.env.VITEST && !process.env.WFC_POWERSHELL)
 		throw new Error("no powershell.exe under test");
 	const timeout = budgetMs(READ_TIMEOUT_MS);
@@ -101,7 +102,7 @@ const isWindow = (v: unknown): v is ChromeWindow => {
 
 function callScript(
 	args: string[],
-	{ run = runPowershell }: Deps = {},
+	{ run = runChromeScript }: Deps = {},
 ): ChromeState | Why {
 	let out: Record<string, unknown> | null;
 	try {
@@ -115,9 +116,11 @@ function callScript(
 		};
 	return {
 		processes: out.processes,
-		windows: out.windows
-			.filter(isWindow)
-			.map(({ hwnd, title }) => ({ hwnd, title })),
+		windows: out.windows.filter(isWindow).map(({ hwnd, title, app }) => ({
+			hwnd,
+			title,
+			...(typeof app === "string" ? { app } : {}),
+		})),
 	};
 }
 
@@ -151,26 +154,76 @@ function closeWindows(
 	}
 }
 
-export function windowsSince(
-	before: ChromeState,
-	after: ChromeState,
-): ChromeWindow[] {
+function windowsSince(before: ChromeState, after: ChromeState): ChromeWindow[] {
 	const had = new Set(before.windows.map((w) => w.hwnd));
 	return after.windows.filter((w) => !had.has(w.hwnd));
 }
 
+// measured on Chrome 158: Default's windows read "Chrome", Profile 1's "Chrome.UserData.Profile1", #8302
+const profileApp = (profile: string) =>
+	profile === "Default"
+		? "Chrome"
+		: `Chrome.UserData.${profile.replaceAll(" ", "")}`;
+
+const isBlank = (w: ChromeWindow) => /^New tab\b/i.test(w.title);
+
+export function childWindowsSince(
+	before: ChromeState,
+	after: ChromeState,
+	profile: string | null,
+): ChromeWindow[] {
+	const opened = windowsSince(before, after);
+	if (before.processes === 0) return opened;
+	return profile === null
+		? []
+		: opened.filter((w) => w.app === profileApp(profile));
+}
+
+const unread = ({ why }: Why): Closed => ({
+	closed: [],
+	notes: [`${why}, so no window was closed.`],
+});
+
+export function closeChildWindows(
+	before: ChromeState | Why,
+	profile: string | null,
+	deps: Deps = {},
+): Closed {
+	if ("why" in before) return unread(before);
+	const now = readChromeState(deps);
+	if ("why" in now) return unread(now);
+	return closeChildOwned(
+		childWindowsSince(before, now, profile),
+		before.processes === 0,
+		now,
+		deps,
+	);
+}
+
+function closeChildOwned(
+	windows: ChromeWindow[],
+	startedChrome: boolean,
+	now: ChromeState,
+	deps: Deps,
+): Closed {
+	// #8302: in a Chrome that already ran, a page open in the window may be someone's
+	const mine = startedChrome ? windows : windows.filter(isBlank);
+	return closeOwned(
+		mine.map((w) => w.hwnd),
+		startedChrome,
+		now,
+		deps,
+	);
+}
+
 export function closeOpenedSince(
 	before: ChromeState | Why,
-	{ only, ...deps }: Deps & { only?: Set<number> } = {},
+	{ only, ...deps }: Deps & { only: Set<number> },
 ): Closed {
-	if ("why" in before || (!only && before.processes > 0))
-		return { closed: [], notes: [] };
+	if ("why" in before) return unread(before);
 	const now = readChromeState(deps);
-	if ("why" in now)
-		return { closed: [], notes: [`${now.why}, so no window was closed.`] };
-	const opened = windowsSince(before, now).filter(
-		(w) => !only || only.has(w.hwnd),
-	);
+	if ("why" in now) return unread(now);
+	const opened = windowsSince(before, now).filter((w) => only.has(w.hwnd));
 	return closeOwned(
 		opened.map((w) => w.hwnd),
 		before.processes === 0,
@@ -185,9 +238,14 @@ export function closeKept(
 	deps: Deps = {},
 ): Closed {
 	const now = readChromeState(deps);
-	if ("why" in now)
-		return { closed: [], notes: [`${now.why}, so no window was closed.`] };
-	return closeOwned(hwnds, startedChrome, now, deps);
+	if ("why" in now) return unread(now);
+	const kept = new Set(hwnds);
+	return closeChildOwned(
+		now.windows.filter((w) => kept.has(w.hwnd)),
+		startedChrome,
+		now,
+		deps,
+	);
 }
 
 function closeOwned(

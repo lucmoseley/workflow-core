@@ -2,7 +2,9 @@ param(
 	[Parameter(Position = 0)][string]$Mode,
 	[Parameter(Position = 1, ValueFromRemainingArguments = $true)][long[]]$Hwnds = @(),
 	[string]$Out,
-	[int]$RelayMs
+	[int]$RelayMs,
+	[string]$Exe,
+	[string]$ProfileDirectory
 )
 $Started = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Stop'
@@ -43,10 +45,37 @@ public static class ChromeWindows {
 		return IsChrome(pid);
 	}
 
+	[StructLayout(LayoutKind.Sequential, Pack = 4)] struct PropertyKey { public Guid Format; public uint Id; }
+	[StructLayout(LayoutKind.Sequential)] struct PropVariant { public ushort Type, R1, R2, R3; public IntPtr Value, Rest; }
+	[ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+	interface IPropertyStore {
+		[PreserveSig] int GetCount(out uint count);
+		[PreserveSig] int GetAt(uint index, out PropertyKey key);
+		[PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
+	}
+	[DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropertyStore store);
+	[DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant value);
+	const ushort VT_LPWSTR = 31;
+
+	// System.AppUserModel.ID, which Chrome sets to the window's profile (#8302)
+	static string AppId(IntPtr h) {
+		var iid = new Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99");
+		IPropertyStore store;
+		if (SHGetPropertyStoreForWindow(h, ref iid, out store) != 0) return "";
+		try {
+			var key = new PropertyKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };
+			PropVariant value;
+			if (store.GetValue(ref key, out value) != 0) return "";
+			var id = value.Type == VT_LPWSTR ? Marshal.PtrToStringUni(value.Value) : "";
+			PropVariantClear(ref value);
+			return id;
+		} finally { Marshal.ReleaseComObject(store); }
+	}
+
 	public static List<object> List() {
 		var list = new List<object>();
 		EnumWindows((h, l) => {
-			if (IsBrowserWindow(h)) list.Add(new Dictionary<string, object> { { "hwnd", (long)h }, { "title", Title(h) } });
+			if (IsBrowserWindow(h)) list.Add(new Dictionary<string, object> { { "hwnd", (long)h }, { "title", Title(h) }, { "app", AppId(h) } });
 			return true;
 		}, IntPtr.Zero);
 		return list;
@@ -69,6 +98,11 @@ $PollMs = 50
 # guess: twice the longest hook budget a relay gives up within (PreToolUse's 30 s), #8190
 $StaleMs = 60000
 $Prefix = 'wfc-chrome-windows-'
+# apart from $Prefix: Clear-Stale stops a task, which would kill the Chrome it started
+$WakePrefix = 'wfc-chrome-wake-'
+# SCHED_S_TASK_HAS_NOT_RUN and SCHED_S_TASK_RUNNING, learn.microsoft.com Task Scheduler constants
+$NotRun = 267011
+$Running = 267009
 
 function Clear-Stale {
 	$cutoff = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $StaleMs
@@ -83,6 +117,28 @@ function Clear-Stale {
 		Remove-Item -Force -ErrorAction SilentlyContinue
 }
 
+function Register-DesktopTask($Name, $Action, [TimeSpan]$Limit) {
+	$principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
+	$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit $Limit
+	Register-ScheduledTask -TaskName $Name -Action $Action -Principal $principal -Settings $settings | Out-Null
+}
+
+function Start-ChromeProfile {
+	$name = $WakePrefix + [guid]::NewGuid().ToString('N')
+	$action = New-ScheduledTaskAction -Execute $Exe -Argument "--profile-directory=`"$ProfileDirectory`" --no-startup-window"
+	Register-DesktopTask $name $action ([TimeSpan]::Zero)
+	try {
+		Start-ScheduledTask -TaskName $name
+		while (($result = (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult) -eq $NotRun) {
+			if ($Started.ElapsedMilliseconds -gt $RelayMs) { throw "the desktop's session did not start Chrome in $RelayMs ms" }
+			Start-Sleep -Milliseconds $PollMs
+		}
+	} finally {
+		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
+	}
+	if ($result -ne 0 -and $result -ne $Running) { throw "Chrome's launcher ended with $result" }
+}
+
 function Invoke-InDesktop {
 	if ($RelayMs -le 0) { throw "outside the desktop's session the relay needs -RelayMs" }
 	Clear-Stale
@@ -90,9 +146,7 @@ function Invoke-InDesktop {
 	$file = Join-Path $env:TEMP "$name.json"
 	$argv = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", $Mode) + @($Hwnds | ForEach-Object { "$_" }) + @('-Out', "`"$file`"")
 	$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ("--headless powershell.exe " + ($argv -join ' '))
-	$principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
-	$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::FromMilliseconds($StaleMs))
-	Register-ScheduledTask -TaskName $name -Action $action -Principal $principal -Settings $settings | Out-Null
+	Register-DesktopTask $name $action ([TimeSpan]::FromMilliseconds($StaleMs))
 	try {
 		Start-ScheduledTask -TaskName $name
 		while (-not (Test-Path $file)) {
@@ -122,7 +176,8 @@ function Invoke-ChromeWindows {
 	return $reply | ConvertTo-Json -Compress -Depth 4
 }
 
-if ($Mode -ne 'list' -and $Mode -ne 'close') { throw "usage: chrome-windows.ps1 list | close <hwnd>... -RelayMs <ms>" }
+if ($Mode -eq 'wake') { return Start-ChromeProfile }
+if ($Mode -ne 'list' -and $Mode -ne 'close') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir>, each with -RelayMs <ms>" }
 if (-not $Out) { return Invoke-ChromeWindows }
 try { $json = Invoke-ChromeWindows } catch { $json = @{ error = $_.Exception.Message } | ConvertTo-Json -Compress }
 [IO.File]::WriteAllText("$Out.part", $json, (New-Object System.Text.UTF8Encoding $false))

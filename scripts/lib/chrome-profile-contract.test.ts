@@ -3,17 +3,15 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readChromeLaunches, writeFakeChrome } from "./chrome-fake.ts";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { wakeChromeProfile } from "./chrome-profile.mts";
-import { exitCodeOf } from "./process-fixture.ts";
+import { writeFakeBin } from "./fake-bin.ts";
 
 const GUARD = path.resolve(__dirname, "../browser-profile-guard.sh");
 
 let dir = "";
 
 beforeEach(() => {
-	vi.stubEnv("WFC_USER_MANAGER", "no");
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "chrome-profile-contract-"));
 });
 
@@ -42,21 +40,23 @@ const libProfile = async (
 	users: string,
 	seat: string,
 ): Promise<string | null> => {
+	const launches: string[] = [];
 	const why = await wakeChromeProfile(seat, {
 		usersDir: users,
-		chromeExe: writeFakeChrome(dir, 3),
-		pairWait: exitCodeOf,
+		chromeExe: writeFakeBin(dir, "chrome", ""),
+		launch: (_exe, profile) => {
+			launches.push(profile);
+		},
+		pairWait: () => Promise.resolve(),
 	});
-	const [launch, ...more] = readChromeLaunches(dir);
+	const [launch, ...more] = launches;
 	if (launch === undefined) {
 		expect(why).toMatch(/Chrome profiles are signed in to/);
 		return null;
 	}
-	expect(why).toBe("Chrome's launcher exited 3");
+	expect(why).toBeNull();
 	expect(more).toEqual([]);
-	return (
-		launch.match(/^--profile-directory=(.+) --no-startup-window$/)?.[1] ?? null
-	);
+	return launch;
 };
 
 const guardProfile = (users: string, seat: string): string | null => {

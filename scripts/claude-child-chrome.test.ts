@@ -25,6 +25,7 @@ import {
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
+import { writeFakeBin } from "./lib/fake-bin.ts";
 import {
 	buildHeadlessBranch,
 	buildResultRow,
@@ -108,6 +109,51 @@ describe("chrome", () => {
 		expect(isStdinClosed()).toBe(true);
 		expect(readSignals()).toEqual([]);
 		expect(readRecords()).toEqual([]);
+	});
+
+	it("closes the blank window the child left in its seat's profile of a running Chrome", () => {
+		writeTurns([[OPEN_8, CLOSED_ROW, buildResultRow()]]);
+		fs.writeFileSync(
+			path.join(seat, ".claude.json"),
+			JSON.stringify({ oauthAccount: { emailAddress: "seat@example.com" } }),
+		);
+		const users = path.join(dir, "Users");
+		const chromeData = path.join(
+			users,
+			"me/AppData/Local/Google/Chrome/User Data",
+		);
+		fs.mkdirSync(chromeData, { recursive: true });
+		fs.writeFileSync(
+			path.join(chromeData, "Local State"),
+			JSON.stringify({
+				profile: {
+					info_cache: { "Profile 1": { user_name: "seat@example.com" } },
+				},
+			}),
+		);
+		const shown = (windows: object[]) =>
+			`echo '${JSON.stringify({ processes: 2, windows })}'`;
+		const blank = {
+			hwnd: 4,
+			title: "New tab - Google Chrome",
+			app: "Chrome.UserData.Profile1",
+		};
+		const launched = path.join(dir, "launched");
+		const closed = path.join(dir, "closed");
+		const powershell = writeFakeBin(
+			dir,
+			"powershell",
+			`case " $* " in
+*" close 4 "*) touch ${closed}; ${shown([])};;
+*) if [ -e ${launched} ]; then ${shown([blank])}; else touch ${launched}; ${shown([])}; fi;;
+esac`,
+		);
+		const r = chrome({
+			WFC_POWERSHELL: powershell,
+			BROWSER_GUARD_WINDOWS_USERS: users,
+		});
+		expect(oneLine(r).notes).toEqual([]);
+		expect(fs.existsSync(closed)).toBe(true);
 	});
 
 	it("on SIGTERM stops the child, keeps the record, starts an outliving closer and still prints its line", async () => {

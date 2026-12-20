@@ -45,12 +45,14 @@ const {
 	sweep,
 } = require("./lib/chrome-close.js");
 const {
+	childWindowsSince,
+	closeChildWindows,
 	closeOpenedSince,
 	readChromeState,
-	windowsSince,
 } = require("./lib/chrome-windows.mts");
 const {
 	readChromeProfiles,
+	seatProfile,
 	wakeChromeProfile,
 } = require("./lib/chrome-profile.mts");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
@@ -385,6 +387,7 @@ function chromeChild({
 }) {
 	const sessionId = crypto.randomUUID();
 	const said = [...notes];
+	const profile = seatProfile(seat);
 	const tally = createTabTally();
 	/** @type {ChildRecord | undefined} */
 	let record;
@@ -441,11 +444,13 @@ function chromeChild({
 	};
 
 	const keepWindows = () => {
-		if ("why" in chromeBefore || chromeBefore.processes > 0) return;
+		if ("why" in chromeBefore) return;
 		const after = readChromeState();
 		if ("why" in after) return;
-		const windows = windowsSince(chromeBefore, after).map((w) => w.hwnd);
-		keep({ windows, startedChrome: true });
+		const windows = childWindowsSince(chromeBefore, after, profile).map(
+			(w) => w.hwnd,
+		);
+		keep({ windows, startedChrome: chromeBefore.processes === 0 });
 	};
 
 	const keepForCloser = () => {
@@ -491,7 +496,8 @@ function chromeChild({
 				(ending.kind === "ended" &&
 					ending.left.length === 0 &&
 					ending.held.length === 0);
-			if (tabsGone) said.push(...closeOpenedSince(chromeBefore).notes);
+			if (tabsGone)
+				said.push(...closeChildWindows(chromeBefore, profile).notes);
 			else keepWindows();
 			const { left, held } =
 				ending.kind === "ended"

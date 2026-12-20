@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { buildTabContext, buildToolResultRow } from "./chrome-rows-fake.ts";
 import { writeClaudeStub } from "./claude-stub.ts";
+import { writeFakeBin } from "./fake-bin.ts";
 import {
 	buildHeadlessBranch,
 	readHeadlessCalls,
@@ -44,6 +45,19 @@ export const childDirFixture = () => {
 	});
 };
 
+const buildQuietDesktop = () => ({
+	WFC_POWERSHELL: writeFakeBin(
+		path.join(dir, "quiet-desktop"),
+		"powershell",
+		`echo '{"processes":2,"windows":[]}'`,
+	),
+	WFC_WSLPATH: writeFakeBin(
+		path.join(dir, "quiet-desktop"),
+		"wslpath",
+		'echo "$2"',
+	),
+});
+
 export const buildRunEnv = (extra: Record<string, string>) => ({
 	...process.env,
 	CLAUDE_CONFIG_DIR: seat,
@@ -54,6 +68,7 @@ export const buildRunEnv = (extra: Record<string, string>) => ({
 	WFC_CLAUDE_BIN: path.join(dir, "claude"),
 	WFC_USER_MANAGER: "no",
 	WFC_CHROME_EXE: path.join(dir, "absent-browser"),
+	...buildQuietDesktop(),
 	...extra,
 });
 

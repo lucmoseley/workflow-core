@@ -8,6 +8,7 @@ const {
 } = require("./lib/child-spawn.js");
 const {
 	appendConsoleRow,
+	NOT_CONNECTED,
 	parseConsoleRead,
 } = require("./lib/console-credit.js");
 const { readSeatAccount } = require("./lib/seat-account.mts");
@@ -18,17 +19,20 @@ const {
 const { orFallback } = require("./lib/caught.js");
 const { clipToSentence } = require("./lib/clip-sentence.mts");
 const { scriptPath } = require("./lib/script-path.js");
+const { sleepSync } = require("./lib/sleep-sync.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 // #4071 guess
 const CHILD_TIMEOUT_MS = CHROME_TIMEOUT_MS_A_PAGE + 30_000;
+// measured: the extension connected 8 s after the child gave up on it, #8302; guess: over three times that
+const RECONNECT_WAIT_MS = 30_000;
 const PROMPT_FILE = path.join(__dirname, "lib", "console-credit-prompt.txt");
 // guess, #7149: the panel line for a logged-out ~/.claude2 measured 330 chars
 const FAILURE_CHARS = 400;
 
 /**
  * @typedef {{status: number|null, stdout: string, stderr: string}} ChildRun
- * @typedef {{runChild: (planDir: string) => ChildRun}} Deps
+ * @typedef {{runChild: (planDir: string) => ChildRun, sleep: (ms: number) => void}} Deps
  */
 
 /** @param {string} planDir */
@@ -64,14 +68,25 @@ function parseChildRun(child, planDir) {
 }
 
 /** @type {Deps} */
-const DEFAULT_DEPS = { runChild: runChromeChild };
+const DEFAULT_DEPS = { runChild: runChromeChild, sleep: sleepSync };
+
+/**
+ * @param {string} planDir
+ * @param {Deps} deps
+ */
+function readConsole(planDir, { runChild, sleep }) {
+	const read = parseChildRun(runChild(planDir), planDir);
+	if (!("why" in read) || read.why !== NOT_CONNECTED) return read;
+	sleep(RECONNECT_WAIT_MS);
+	return parseChildRun(runChild(planDir), planDir);
+}
 
 /**
  * @param {string[]} args
- * @param {Deps} [deps]
+ * @param {Partial<Deps>} [over]
  * @returns {number}
  */
-function main(args, deps = DEFAULT_DEPS) {
+function main(args, over = {}) {
 	/** @type {string[]} */
 	const positionals = orFallback(
 		() => parseArgs({ args, allowPositionals: true }).positionals,
@@ -95,7 +110,7 @@ function main(args, deps = DEFAULT_DEPS) {
 		return 2;
 	}
 	const at = Date.now();
-	const read = parseChildRun(deps.runChild(seat.dir), seat.dir);
+	const read = readConsole(seat.dir, { ...DEFAULT_DEPS, ...over });
 	appendConsoleRow(seat, { at, ...read });
 	if ("why" in read) {
 		writeFd(2, `${seat.dir}: ${read.why}\n`);
