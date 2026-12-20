@@ -17,7 +17,7 @@
 	"scripts/check-digest-version.js": "6cfc5ea4d5d8a1e2:b3d3724345c7fdba",
 	"scripts/check-doc-map.js": "765061d45afb839f:2c566520b38d3e40",
 	"scripts/check-gate-switches.js": "1da9dc52a7245e26:aab941236919ed64",
-	"scripts/check-guard-registry.js": "26ea263325007ecf:a451680eb8ff6a9d",
+	"scripts/check-guard-registry.js": "b6d6035497057a45:1f3d8209b5e65c34",
 	"scripts/check-harness-canary.js": "f180c2d9233ac2c3:ad910aed0f803b81",
 	"scripts/check-idle-efforts.js": "ddc273183dc09825:c346607040860944",
 	"scripts/check-interop-latency.js": "2e91bf1197fad7df:c61ce931c04b1407",
