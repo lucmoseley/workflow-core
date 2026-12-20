@@ -4,15 +4,29 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import { noop } from "./noop.js";
 import { loadRegister } from "./rulings.mts";
 import { scriptStage } from "./rulings-cut.mts";
 import {
 	agreement,
+	cohenKappa,
+	type EvidenceOrder,
+	JUDGE_PROMPT,
+	KAPPA_FLOOR,
+	READER_PROMPT,
 	resolvePairs,
 	sourceRef,
 	sourceRound,
+	type Verdict,
 	validationPasses,
 } from "./rulings-cut-judge.mts";
+import {
+	type CallPorts,
+	cloudflareSend,
+	guardedCall,
+	readerLabels,
+	settleVerdicts,
+} from "./rulings-cut-reader.mts";
 import { applyCut, runScriptStage } from "./rulings-cut-run.mts";
 
 const FIXTURE = fs.readFileSync(
@@ -209,6 +223,7 @@ describe("the cut's judge outcome", () => {
 						id: "R9-1",
 						keep: false,
 						pick: "recommended",
+						point: "",
 						reason: "no house decision",
 					},
 				],
@@ -218,6 +233,7 @@ describe("the cut's judge outcome", () => {
 						id: "R10-1",
 						keep: true,
 						pick: "deliberate",
+						point: "Landing waits for the full suite.",
 						reason: "he chose against advice",
 					},
 				],
@@ -227,6 +243,7 @@ describe("the cut's judge outcome", () => {
 		expect(entry("R9-1")).toBeUndefined();
 		expect(entry("R7-1")).toBeUndefined();
 		expect(entry("R10-1")?.pick).toBe("deliberate");
+		expect(entry("R10-1")?.statement).toBe("Landing waits for the full suite.");
 		expect(entry("R12-1")?.supersedes).toEqual(["R7-1"]);
 		expect(read("docs/notes.md")).toBe("Run them on landing (R12-1).\n");
 		expect(loadRegister(dir).faults).toEqual([]);
@@ -278,13 +295,24 @@ describe("the cut's judge outcome", () => {
 });
 
 describe("the cut's validation verdict", () => {
-	const removals = ["R1-1", "R2-1", "R3-1"];
-	const keeps = ["R4-1", "R5-1"];
+	const ids = (prefix: string, n: number) =>
+		Array.from({ length: n }, (_, i) => `R${prefix}${i}-1`);
+	const removals = ids("1", 100);
+	const keeps = ids("2", 100);
+	const judged = (backKeep: number, backRemove: number) =>
+		agreement(
+			removals,
+			keeps,
+			new Map([
+				...removals.map((id, i): [string, boolean] => [id, i < backKeep]),
+				...keeps.map((id, i): [string, boolean] => [id, i >= backRemove]),
+			]),
+		);
 
 	it("counts a sampled entry the reader never judged apart, and fails on it", () => {
 		const a = agreement(
-			removals,
-			keeps,
+			["R1-1", "R2-1", "R3-1"],
+			["R4-1", "R5-1"],
 			new Map([
 				["R1-1", false],
 				["R2-1", false],
@@ -296,22 +324,215 @@ describe("the cut's validation verdict", () => {
 		expect(validationPasses(a, [])).toBe(false);
 	});
 
-	it("fails past two removals coming back as keeps, or on a load-bearing removal", () => {
-		const judged = (keepIds: string[]) =>
-			agreement(
-				removals,
-				keeps,
-				new Map([
-					...removals.map((id): [string, boolean] => [
-						id,
-						keepIds.includes(id),
-					]),
-					...keeps.map((id): [string, boolean] => [id, true]),
-				]),
-			);
-		expect(validationPasses(judged(["R1-1", "R2-1"]), [])).toBe(true);
-		expect(validationPasses(judged(removals), [])).toBe(false);
-		expect(validationPasses(judged([]), ["R1-1"])).toBe(false);
+	it("passes where kappa's 95% low end reaches the floor, and fails just under it", () => {
+		const above = judged(2, 22);
+		const below = judged(2, 23);
+		expect(above.kappa.low).toBeGreaterThanOrEqual(KAPPA_FLOOR);
+		expect(below.kappa.low).toBeLessThan(KAPPA_FLOOR);
+		expect(validationPasses(above, [])).toBe(true);
+		expect(validationPasses(below, [])).toBe(false);
+	});
+
+	it("fails past four removals coming back as keeps, or on a load-bearing removal", () => {
+		expect(validationPasses(judged(4, 0), [])).toBe(true);
+		expect(validationPasses(judged(5, 0), [])).toBe(false);
+		expect(validationPasses(judged(0, 0), ["R10-1"])).toBe(false);
+	});
+
+	it("gives Fleiss, Cohen and Everitt's interval", () => {
+		const pairs = [
+			...Array.from({ length: 90 }, (): [boolean, boolean] => [true, true]),
+			...Array.from({ length: 10 }, (): [boolean, boolean] => [true, false]),
+			...Array.from({ length: 10 }, (): [boolean, boolean] => [false, true]),
+			...Array.from({ length: 90 }, (): [boolean, boolean] => [false, false]),
+		];
+		const k = cohenKappa(pairs);
+		expect(k.kappa).toBeCloseTo(0.8, 10);
+		expect(k.low).toBeCloseTo(0.8 - 1.959_964 * Math.sqrt(0.0018), 6);
+	});
+});
+
+type Label =
+	Parameters<typeof settleVerdicts>[1] extends ReadonlyMap<string, infer L>
+		? L
+		: never;
+
+describe("the re-judge's two readers (#8275)", () => {
+	it("states one bar and one keep test to judge and reader, with no doubt clause", () => {
+		const keepTest = JUDGE_PROMPT.split("\n").find((l) =>
+			l.startsWith("- keep:"),
+		);
+		expect(keepTest).toBeDefined();
+		for (const prompt of [JUDGE_PROMPT, READER_PROMPT]) {
+			expect(prompt).toContain(keepTest);
+			expect(prompt).toContain("takes a point on a trade-off the round states");
+			expect(prompt).not.toMatch(/doubt/i);
+		}
+	});
+
+	const ports = (
+		sweep: CallPorts["sweep"],
+		spent = 0,
+	): CallPorts & { sent: string[] } => {
+		const sent: string[] = [];
+		return {
+			sent,
+			sweep,
+			send: async (_model, prompt) => {
+				sent.push(prompt);
+				return { ok: true, output: { verdicts: [] }, neurons: 1 };
+			},
+			meter: { spent: () => spent, add: noop },
+		};
+	};
+
+	it("sends nothing where gitleaks finds a secret or cannot sweep, and retries only the unswept", async () => {
+		for (const [refusal, blocked] of [
+			["finding", "gitleaks"],
+			["unswept", "failed"],
+		] as const) {
+			const p = ports(() => refusal);
+			const r = await guardedCall(p, "@cf/openai/gpt-oss-120b", "text", {});
+			expect(r).toMatchObject({ sent: false, blocked });
+			expect(p.sent).toEqual([]);
+		}
+		const clean = ports(() => null);
+		await guardedCall(clean, "@cf/openai/gpt-oss-120b", "text", {});
+		expect(clean.sent).toEqual(["text"]);
+	});
+
+	it("sends nothing once the call would pass today's free allocation", async () => {
+		const p = ports(() => null, 9400);
+		const r = await guardedCall(p, "@cf/openai/gpt-oss-120b", "text", {});
+		expect(r).toMatchObject({ sent: false, blocked: "budget" });
+		expect(p.sent).toEqual([]);
+	});
+
+	const env = { CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" };
+	const reply = (status: number, body: object) => async () =>
+		new Response(JSON.stringify(body), { status });
+
+	it("reads a Workers AI reply's content and neurons, and meters a timeout or server error but not a refusal", async () => {
+		const ok = cloudflareSend(
+			env,
+			reply(200, {
+				result: {
+					choices: [{ message: { content: '{"verdicts":[]}' } }],
+					usage: { neurons: 12.5 },
+				},
+			}),
+		);
+		expect(await ok("m", "p", {})).toEqual({
+			ok: true,
+			output: { verdicts: [] },
+			neurons: 12.5,
+		});
+		const server = cloudflareSend(env, reply(503, { errors: [] }));
+		expect(await server("m", "p", {})).toMatchObject({
+			ok: false,
+			spent: true,
+		});
+		const refused = cloudflareSend(env, reply(400, { errors: [] }));
+		expect(await refused("m", "p", {})).toMatchObject({
+			ok: false,
+			spent: false,
+		});
+		const timeout = cloudflareSend(env, async () => {
+			throw new Error("aborted");
+		});
+		expect(await timeout("m", "p", {})).toMatchObject({
+			ok: false,
+			spent: true,
+		});
+	});
+
+	it("counts a reading only where both evidence orders agree", () => {
+		const buildRow = (order: EvidenceOrder, keep: boolean) => ({
+			id: "R1-1",
+			order,
+			keep,
+			reason: order,
+		});
+		expect(
+			readerLabels([
+				buildRow("statement-first", true),
+				buildRow("round-first", true),
+			]).get("R1-1"),
+		).toMatchObject({ kind: "stable", keep: true });
+		expect(
+			readerLabels([
+				buildRow("statement-first", true),
+				buildRow("round-first", false),
+			]).get("R1-1"),
+		).toMatchObject({ kind: "unstable" });
+		expect(
+			readerLabels([buildRow("statement-first", true)]).get("R1-1"),
+		).toEqual({
+			kind: "pending",
+		});
+	});
+
+	it("settles a split by the third reading with its point, keeps an undecided one as disputed, and lets the judge stand on a Claude-only entry", () => {
+		const v = (id: string, keep: boolean): [string, Verdict] => [
+			id,
+			{
+				id,
+				keep,
+				pick: "recommended",
+				point: keep ? "a point" : "",
+				reason: "j",
+			},
+		];
+		const buildStable = (keep: boolean) => ({
+			kind: "stable" as const,
+			keep,
+			reason: "r",
+		});
+		const s = settleVerdicts(
+			new Map([
+				v("R1-1", true),
+				v("R2-1", false),
+				v("R3-1", false),
+				v("R4-1", false),
+				v("R5-1", true),
+				v("R6-1", false),
+			]),
+			new Map<string, Label>([
+				["R1-1", buildStable(true)],
+				["R2-1", buildStable(true)],
+				["R3-1", buildStable(true)],
+				["R4-1", { kind: "claude-only" as const, why: "gitleaks: finding" }],
+				["R6-1", buildStable(true)],
+				[
+					"R5-1",
+					{
+						kind: "unstable" as const,
+						sides: [
+							{ keep: true, reason: "a" },
+							{ keep: false, reason: "b" },
+						],
+					},
+				],
+			]),
+			new Map([
+				["R2-1", { decision: "keep" as const, point: "He took speed." }],
+				["R3-1", { decision: "undecided" as const, point: "" }],
+				["R5-1", { decision: "remove" as const, point: "" }],
+				["R6-1", { decision: "claude-only" as const, point: "" }],
+			]),
+		);
+		expect(s.pending).toEqual([]);
+		expect(s.splits).toEqual(["R2-1", "R3-1", "R5-1", "R6-1"]);
+		expect(s.disputed).toEqual(["R3-1"]);
+		expect(s.claudeOnly).toEqual(["R4-1", "R6-1"]);
+		expect([...s.verdicts].map(([id, x]) => [id, x.keep, x.point])).toEqual([
+			["R1-1", true, "a point"],
+			["R2-1", true, "He took speed."],
+			["R3-1", true, ""],
+			["R4-1", false, ""],
+			["R5-1", false, ""],
+			["R6-1", false, ""],
+		]);
 	});
 });
 

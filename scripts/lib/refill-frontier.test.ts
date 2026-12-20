@@ -93,6 +93,7 @@ const shortlists = (by: Record<string, ListAnswer>) => {
 		return "error" in answer
 			? answer
 			: {
+					resumeOnly: [],
 					pulledInUnread: [],
 					ownRepo: null,
 					goalSet: null,
@@ -123,6 +124,7 @@ const launchesOf = (frontier: object[]) =>
 
 const buildList = (numbers: number[]) => ({
 	rows: numbers.map((n) => buildRow(n)),
+	resumeOnly: [],
 	retroBundles: [],
 	pulledIn: [],
 	pulledInUnread: [],
@@ -427,6 +429,23 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 			goal: true,
 			depth: 3,
 		});
+	});
+
+	it("is carried as resume-only, not held, where its repo reports it parked and gated (#8276)", async () => {
+		const s = shortlists({
+			[served]: { rows: [], retroBundles: [], pulledIn: [buildPulled(20)] },
+			[other]: {
+				rows: [],
+				resumeOnly: [buildRow(20), buildRow(21)],
+				retroBundles: [],
+				pulledIn: [],
+				pulledInUnread: [],
+			},
+		});
+		const m = await refillFrontier([served], null, s.fn);
+		expect(m.frontier).toEqual([]);
+		expect(m.resumeOnly.map((r) => r.number)).toEqual([20]);
+		expect(m.held).toEqual([]);
 	});
 
 	it("is held, not launched, where its own shortlist leaves it out (#3285)", async () => {

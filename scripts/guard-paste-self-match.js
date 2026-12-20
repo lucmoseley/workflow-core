@@ -3,94 +3,18 @@
 const hookBlock = require("./lib/hook-block");
 const { readRuleParagraph } = require("./lib/rule-text");
 const stopGuard = require("./lib/stop-guard");
-const { fenceRun, isFenceClose } = require("./lib/markdown-fence.mts");
+const { parsePastes } = require("./lib/paste-parse.mts");
 
 const PARAGRAPH_HEAD = "A PROCESS KILL IN A `!` PASTE";
 
 const MENTIONS = /\bp(?:kill|grep)\b/;
 
 /**
- * @typedef {{text: string, opening: string}} Paste
+ * @typedef {import("./lib/paste-parse.mts").Paste} Paste
  * @typedef {{verdict: "kill" | "read", segment: string, pattern: string,
  *   relation: "matches" | "misses", against: "paste" | "name",
  *   opening: string}} Finding
  */
-
-/**
- * @param {string} body
- * @returns {Paste | null}
- */
-function asPaste(body) {
-	const lead = body.match(/^\s*!/);
-	if (!lead) return null;
-	const text = body.slice(lead[0].length);
-	return { text, opening: `!${text.trim().split("\n")[0]}` };
-}
-
-/**
- * @param {string} message
- * @returns {Paste[]}
- */
-function parsePastes(message) {
-	const { pastes, prose } = fencedPastes(message);
-	return [...pastes, ...spanPastes(prose)];
-}
-
-/**
- * @param {string} message
- * @returns {{pastes: Paste[], prose: string}}
- */
-function fencedPastes(message) {
-	/** @type {Paste[]} */
-	const out = [];
-	const rest = [];
-	/** @type {{fence: string, body: string[]} | null} */
-	let block = null;
-	/** @param {{fence: string, body: string[]}} b */
-	const shut = (b) => {
-		const paste = asPaste(b.body.join("\n"));
-		if (paste) out.push(paste);
-		rest.push("");
-	};
-	for (const line of message.split("\n")) {
-		if (block) {
-			if (isFenceClose(block.fence, line)) {
-				shut(block);
-				block = null;
-			} else block.body.push(line);
-			continue;
-		}
-		const open = fenceRun(line);
-		if (open) block = { fence: open, body: [] };
-		else rest.push(line);
-	}
-	if (block) shut(block);
-	return { pastes: out, prose: rest.join("\n") };
-}
-
-/**
- * @param {string} prose
- * @returns {Paste[]}
- */
-function spanPastes(prose) {
-	/** @type {Paste[]} */
-	const out = [];
-	const run = /`+/g;
-	for (let m = run.exec(prose); m; m = run.exec(prose)) {
-		const ticks = m[0];
-		const start = m.index + ticks.length;
-		const closer = new RegExp(`(?<!\`)${ticks}(?!\`)`, "g");
-		closer.lastIndex = start;
-		const end = closer.exec(prose);
-		if (!end) continue;
-		let body = prose.slice(start, end.index).replace(/\n/g, " ");
-		if (/^ +[^ ].* $/s.test(body)) body = body.slice(1, -1);
-		const paste = asPaste(body);
-		if (paste) out.push(paste);
-		run.lastIndex = end.index + ticks.length;
-	}
-	return out;
-}
 
 /**
  * @param {Paste} paste

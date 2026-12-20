@@ -325,6 +325,36 @@ describe("each exit path", () => {
 				expect(out.permissionDecisionReason).toContain("fix that module");
 			},
 		);
+
+		it("runs a passing core's steps, logging one that throws and running the next (#8280)", () => {
+			const at = plantKit({
+				"guard-cores.json": JSON.stringify({
+					PreToolUse: [
+						{
+							name: "steps-core",
+							core: "steps.js",
+							tools: "Bash",
+							failure: "open",
+						},
+					],
+				}),
+				"steps.js": `module.exports = { field: "command", noun: "command",
+					decide: () => ({ passSteps: [
+						() => { throw new Error("step broke"); },
+						() => require("node:fs").writeFileSync("stepped", ""),
+					] }) };`,
+			});
+			const r = runNodeGuard(
+				path.join(at, "scripts", "guard-dispatch.js"),
+				buildBash({ command: "ls" }),
+				{ project: at, config, cwd: at },
+			);
+			expect([r.status, r.stdout]).toEqual([0, ""]);
+			expect(fs.existsSync(path.join(at, "stepped"))).toBe(true);
+			const log = readFailOpenLog(config, at);
+			expect(log).toContain("steps-core");
+			expect(log).toContain("step broke");
+		});
 	});
 });
 
