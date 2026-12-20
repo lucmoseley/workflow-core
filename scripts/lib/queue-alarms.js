@@ -3,6 +3,7 @@ const path = require("node:path");
 const { objectsOrThrow } = require("./json-shape.mts");
 
 const QUIET_NAME = "Landing quiet 14h";
+// guess, #3964
 const QUIET_MS = 14 * 60 * 60 * 1000;
 
 const ALARMS = /** @type {const} */ ([
@@ -17,6 +18,7 @@ const RUN_LIMIT = 24;
  * @typedef {{databaseId: number, conclusion: string|null, createdAt: string,
  *   headSha: string}} AlarmRun
  * @typedef {{name: string, run: number, at: number, count: number}} FiringAlarm
+ * @typedef {Pick<import("./refill-loop.js").Control, "paused"|"lastPause">|null} LoopPause
  */
 
 const ALARM_RUN_FIELDS = /** @type {const} */ ({
@@ -54,13 +56,20 @@ function firingAlarm(name, runs, main) {
 
 /**
  * @param {FiringAlarm} a
- * @param {{paused?: unknown, resumedAt?: number}|null} loop
+ * @param {LoopPause} loop
  */
 const isPauseQuiet = (a, loop) =>
 	a.name === QUIET_NAME &&
 	loop !== null &&
-	(loop.paused !== undefined ||
-		(loop.resumedAt !== undefined && a.at - loop.resumedAt < QUIET_MS));
+	(loop.paused !== undefined || isInGrace(a.at, loop.lastPause));
+
+/**
+ * @param {number} at
+ * @param {import("./refill-loop.js").Control["lastPause"]} pause
+ */
+const isInGrace = (at, pause) =>
+	pause !== undefined &&
+	at - pause.until < Math.min(QUIET_MS, pause.until - pause.at);
 
 /**
  * @param {FiringAlarm} a
@@ -127,7 +136,6 @@ const ALARM_NAMES = ALARMS.map((a) => a.name);
 module.exports = {
 	ALARMS,
 	ALARM_NAMES,
-	QUIET_MS,
 	buildAlarmLine,
 	isPauseQuiet,
 	readFiringAlarms,

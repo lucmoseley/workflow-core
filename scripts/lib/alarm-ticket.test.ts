@@ -52,3 +52,45 @@ it("ticks the criterion before closing the ticket once main moves", () => {
 		"- [x] The cause is fixed, and `main` moves again or the alarm passes.",
 	);
 });
+
+const HOUR = 3600 * 1000;
+
+it.each([
+	["a three-day pause ended 13 h before", 72, 13, false],
+	["a three-day pause ended 15 h before", 72, 15, true],
+	["a one-hour pause ended 2 h before", 1, 2, true],
+])(
+	"a red Landing quiet 14h run after %s (#8287)",
+	(_name, length, since, isFiled) => {
+		const filed: string[] = [];
+		const tend = alarmTicketTender(
+			{
+				openIssue: () => null,
+				fileIssue: (_args, input) => {
+					filed.push(input);
+					return { status: 0, stdout: "Filed #3: https://x/3\n", stderr: "" };
+				},
+				refresh: () => "refreshed",
+				addLabels: noop,
+				close: noop,
+			},
+			markers,
+		);
+		const until = 100 * HOUR;
+
+		tend({
+			main: A,
+			alarms: [
+				{
+					name: "Landing quiet 14h",
+					run: 1,
+					at: until + since * HOUR,
+					count: 1,
+				},
+			],
+			loop: { lastPause: { at: until - length * HOUR, until } },
+		});
+
+		expect(filed).toHaveLength(isFiled ? 1 : 0);
+	},
+);

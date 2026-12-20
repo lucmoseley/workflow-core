@@ -9,6 +9,7 @@ const { readQueue, supervision } = require("./lib/landing-stall.js");
 const { markersDir } = require("./lib/marker-root.js");
 const { queueAlertTender } = require("./lib/queue-alert.js");
 const { queueCrossings } = require("./lib/queue-gauge.js");
+const { noop } = require("./lib/noop.js");
 const { readFiringAlarms } = require("./lib/queue-alarms.js");
 const { liveQueueDeps } = require("./lib/queue-issue.js");
 const { readControlFile } = require("./lib/refill-files.js");
@@ -74,7 +75,8 @@ function tendAlarms(root, deps) {
 		return false;
 	}
 	const tend = alarmTicketTender(deps, markersDir(root));
-	for (const line of tend({ ...alarms, loop: readControlFile(say) })) say(line);
+	for (const line of tend({ ...alarms, loop: readControlFile(noop) }))
+		say(line);
 	return true;
 }
 

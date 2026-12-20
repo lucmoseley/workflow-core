@@ -866,7 +866,10 @@ describe("set (#3856)", () => {
 		const r = await runAt(AT, "set", "--resume");
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("not paused");
-		expect(readControl()).toEqual({ ...plainControl, resumedAt: AT_MS });
+		expect(readControl()).toEqual({
+			...plainControl,
+			lastPause: { at: paused.at, until: AT_MS },
+		});
 		expect(r.stdout).not.toContain("refill loop started");
 		expect(fs.readFileSync(path.join(dir, ".refill-loop.pid"), "utf8")).toBe(
 			String(fakeLoop?.pid),
