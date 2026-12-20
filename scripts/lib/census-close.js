@@ -92,6 +92,7 @@ function readExpiryByTicket(
 		"--no-walk=unsorted",
 		"--format=%x00%H %P",
 		"--name-only",
+		"--no-renames",
 		...shas,
 	]);
 	/** @type {Snapshot | undefined} */

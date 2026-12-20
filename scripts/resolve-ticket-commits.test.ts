@@ -63,6 +63,20 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		untouched();
 	});
 
+	it("refuses a close whose commit renamed a measured guard and left its row behind (#8299)", () => {
+		setUp({ parentLabels: null });
+		anchored();
+		fs.renameSync(
+			path.join(sb.repo, guardRel),
+			path.join(sb.repo, "scripts/guard-renamed.sh"),
+		);
+		commitAll(sb, "Rename the guard (#534)");
+		const r = run([]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(`  ${guardRel}\n`);
+		untouched();
+	});
+
 	it("passes where the session's worktree holds the re-anchor the host checkout lacks (#5965; pair: refuses a close whose commit changed what a measured guard prints)", () => {
 		setUp({ parentLabels: null });
 		anchored();
