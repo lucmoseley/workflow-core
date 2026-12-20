@@ -78,7 +78,8 @@
 			"core": "wait-loop.js",
 			"tools": "Bash",
 			"failure": "closed",
-			"tree": "host"
+			"tree": "host",
+			"host": "wait-loop-host.js"
 		},
 		{
 			"name": "guard-suite-background",

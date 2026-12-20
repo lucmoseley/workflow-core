@@ -1,4 +1,5 @@
 const { ruleOrFallback } = require("./guard-verdict.js");
+const { idleDenial } = require("./idle-wait.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { endRun } = require("./trim-run.mts");
 
@@ -61,6 +62,7 @@ const PARAM_RE = /(?<!\\)(?:\\\\)*\$\{?([A-Za-z_][A-Za-z0-9_]*)/g;
 const ARITH_RE = /\(\(([^()]*)\)\)/g;
 const NAME_RE = /[A-Za-z_][A-Za-z0-9_]*/g;
 const SUB_OPEN_RE = /(?<!\\)(?:\\\\)*(\$\(|`)/;
+const QUOTED_OUTPUT_RE = /(["'])([^"'\s]*\/tasks\/[^"'\s]+\.output)\1/g;
 const HEREDOC_RE = new RegExp(
 	`(^|[^<])<<-?[${SP}]*['"]?([A-Za-z_][A-Za-z0-9_]*)['"]?`,
 );
@@ -602,8 +604,23 @@ function loadDenial(written, ctx) {
 }
 
 /**
+ * @param {string} written
+ * @param {WaitContext} ctx
+ */
+function idleWait(written, ctx) {
+	const bare = written.replace(QUOTED_OUTPUT_RE, "$2");
+	const text = mask(bare, { script: SHELL_C_RE, subs: true });
+	return idleDenial(written, text, [...loops(text)], ctx);
+}
+
+/**
+ * @typedef {import("./core-contract.js").CoreContext &
+ *   import("./idle-wait.js").IdleWaitPorts} WaitContext
+ */
+
+/**
  * @param {string} command
- * @param {import("./core-contract.js").CoreContext} ctx
+ * @param {WaitContext} ctx
  * @returns {import("./core-contract.js").CoreDecision | null}
  */
 function decide(command, ctx) {
@@ -613,6 +630,8 @@ function decide(command, ctx) {
 	const waits = mask(written);
 	const deny = denial(waits, ctx);
 	if (deny) return deny;
+	const idle = idleWait(written, ctx);
+	if (idle) return idle;
 	const warn = warning(waits);
 	return warn === null ? null : { context: ctx.corePaths(warn) };
 }

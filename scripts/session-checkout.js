@@ -169,7 +169,7 @@ function reportChanges(cwd, r) {
 function renderLandHandOff(env) {
 	const wait = `\`node ${scriptPath("landing-status.js")} --wait\``;
 	return isBackgroundJob(env)
-		? `In a background job, end on \`result:\`, naming these commits as queued for the lander, not on main; a drop goes to the lander's own \`Fix queue/<name>\` ticket. Wait with ${wait} only where your next step needs them on main.`
+		? `In a background job, end on \`result:\`, naming these commits as queued for the lander, not on main; a drop goes to the lander's own \`Fix queue/<name>\` ticket. Only where your next step needs them on main, wait with \`node ${scriptPath("landing-status.js")} --wait --for "<that step>"\`.`
 		: `Wait on its outcome with ${wait}, run in the background (\`run_in_background\`): it exits the moment the lander lands or drops it, so no timer is guessed.`;
 }
 

@@ -359,3 +359,19 @@ it("--wait exits at once where nothing is queued, the reading then its wait line
 		"wait: nothing of this session's is queued, so there is nothing to wait for.",
 	]);
 });
+
+it("refuses --for with no step, and --for without --wait (#8307)", () => {
+	const blank = runStatus(["--session", SESSION, "--wait", "--for", " "]);
+	expect(blank.status).toBe(2);
+	expect(blank.stderr).toContain("--for names no step");
+	const alone = runStatus(["--session", SESSION, "--for", "cut the release"]);
+	expect(alone.status).toBe(2);
+	expect(alone.stderr).toContain("--for goes with --wait");
+});
+
+it("waits as --wait does where --for names the step (#8307)", () => {
+	ledger();
+	const r = runStatus(["--session", SESSION, "--wait", "--for", "cut it"]);
+	expect(r.status, r.stderr).toBe(0);
+	expect(r.stdout).toContain("wait: nothing of this session's is queued");
+});

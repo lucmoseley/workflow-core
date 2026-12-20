@@ -218,6 +218,18 @@
 					"text": ["This waits ", " and the limit is 15 minutes."]
 				},
 				{
+					"id": "own-landing-poll",
+					"core": "guard-wait-loop",
+					"kind": "deny",
+					"text": "This background job waits for its own queued commits to reach"
+				},
+				{
+					"id": "task-output-sleep",
+					"core": "guard-wait-loop",
+					"kind": "deny",
+					"text": "This sleeps on a background task's output file"
+				},
+				{
 					"id": "load-wait",
 					"core": "guard-wait-loop",
 					"kind": "deny",
