@@ -5,6 +5,7 @@ import { readSecretKeepingIgnore } from "./env-file.js";
 import { dataOrThrow, readJson } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import type { EvidenceOrder, Side, Verdict } from "./rulings-cut-judge.mts";
+import { scriptPath } from "./script-path.js";
 
 export const READER_MODEL = "@cf/zai-org/glm-4.7-flash"; // ruling:R8275-1
 export const TIE_MODEL = "@cf/openai/gpt-oss-120b"; // ruling:R8207-2
@@ -64,7 +65,7 @@ export function cloudflareSend(
 	const token = secret("CLOUDFLARE_API_TOKEN", env);
 	if (!account || !token)
 		throw new Error(
-			"CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN must be set (node scripts/write-secret.js <name>)",
+			`CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN must be set (node ${scriptPath("write-secret.js")} <name>)`,
 		);
 	return async (model, prompt, schema) => {
 		let res: Response;
