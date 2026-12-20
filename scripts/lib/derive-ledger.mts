@@ -41,7 +41,7 @@ export function listSpec(v: unknown): ListSpec {
 	throw new Error(`a listing reads ${JSON.stringify(v)}`);
 }
 
-export const newFrame = (): Frame => ({
+const newFrame = (): Frame => ({
 	files: new Set(),
 	has: new Map(),
 	lists: new Map(),
