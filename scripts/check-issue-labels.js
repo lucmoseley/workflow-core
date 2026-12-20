@@ -68,8 +68,8 @@ const {
 	OUTSIDE_MARKER,
 	TRIED_MIN,
 	TRIED_MIN_ROUTES,
+	COMMAND_STEP_FAULT,
 	outsideLineFault,
-	hasRefusedOutsideAct,
 	takesLabel,
 	UNTRIED_FAULTS,
 } = require("./lib/takes-label");
@@ -92,6 +92,10 @@ const HUMAN_FAULTS = {
 	"REPO-FILE-ACT": [
 		"takes:human whose outside act produces a file in this repository",
 		"an agent writes the file and the founder reviews it — relabel takes:implement, or takes:wayfinder for the review",
+	],
+	"COMMAND-STEP": [
+		"takes:human whose only founder step is a command run in Claude Code — a `! ` paste, or a command the Outside line tells him to run",
+		COMMAND_STEP_FAULT.fix,
 	],
 	"SURFACE-UNTRIED": [
 		`takes:human whose Outside line names a screen a session can drive, and whose body lists no ${TRIED_MIN_ROUTES} routes tried`,
@@ -466,22 +470,6 @@ function checkHumanIdle(iss, own, raise) {
 		);
 }
 
-/** @param {Issue} iss @param {string[]} own @param {Raise} raise */
-function checkAgentStep(iss, own, raise) {
-	const body = String(iss.body ?? "");
-	if (
-		own.includes(HUMAN_LABEL) &&
-		body.includes("! gh ") &&
-		!hasRefusedOutsideAct(body)
-	)
-		raise(
-			"WARN",
-			"AGENT-STEP",
-			"takes:human whose steps include a `! gh ` line a session can run, and whose Outside line names no refused act",
-			`run the step and record it with its date, or move it to a blocking ticket; the body's steps are founder acts only (${scriptPath("lib/rule-text.sh")} founder-deliverable)`,
-		);
-}
-
 /** @param {Issue} iss @param {Raise} raise */
 function checkStaleContainer(iss, raise) {
 	/** @type {Record<string, unknown>[] | null} */
@@ -567,7 +555,6 @@ function checkTakesFaults(iss, own, counts, raise) {
 	checkShippedGate(iss, raise, counts.shipped);
 	checkJudgeOverride(iss, raise);
 	checkHumanIdle(iss, own, raise);
-	checkAgentStep(iss, own, raise);
 	checkContainer(iss, own, children, raise);
 	checkSpeccedBrief(iss, own, counts.openSpecs.get(iss.number) || 0, raise);
 }

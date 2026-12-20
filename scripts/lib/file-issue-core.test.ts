@@ -270,6 +270,7 @@ const REFUSAL_PHRASE: Record<string, string> = {
 	"BARRED-NOT-IMPOSSIBLE": "names a prohibition rather than an act",
 	"REPO-FILE-ACT": "produces a file in this repository",
 	"NOT-A-FOUNDER-ACT": "names none of the founder's own acts",
+	"COMMAND-STEP": "hands the founder only a command to run in Claude Code",
 	"SURFACE-UNTRIED": "names a screen a session can drive",
 	"REFUSED-UNTRIED":
 		"names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
