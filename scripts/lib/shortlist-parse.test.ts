@@ -11,15 +11,9 @@ const rowsOf = (stdout: string) => {
 describe("parseShortlist's write-sets (#4355)", () => {
 	const shortlist = (conflictGraph: unknown) =>
 		JSON.stringify({
-			frontier: [1, 2, 3].map((number) => buildShortlistRow({ number })),
-			resumeOnly: [],
-			resumeOnlyGraph: { candidates: [], inFlight: [] },
-			retroBundles: [],
-			pulledIn: [],
-			pulledInUnread: [],
-			ownRepo: "o/r",
-			goalSet: null,
-			running: [],
+			...buildShortlist({
+				frontier: [1, 2, 3].map((number) => buildShortlistRow({ number })),
+			}),
 			conflictGraph,
 		});
 

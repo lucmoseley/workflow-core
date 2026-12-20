@@ -20,7 +20,7 @@ A `takes:human` BODY, in this order (modelled on mmm-infra#32):
 
   1. **Outside Claude Code:** <the act>
   2. Why the work exists and the facts it rests on, each dated.
-  3. The deliverable verbatim in a fenced block — or each step with its surface, its literal text and what the founder should see. Every step is a founder act: a prerequisite an agent can run is done before filing, sits on a blocking ticket, or is named as the opening session's step, with a dated line once run. A script he runs is given in full here, never as a path under `.claude/tmp/`, which the scratch sweep empties. **Enforced** (#8276) on an issue body and a comment.
+  3. The deliverable verbatim in a fenced block — or each step with its surface, its literal text and what the founder should see. Every step is a founder act: a prerequisite an agent can run is done before filing, sits on a blocking ticket, or is named as the opening session's step, with a dated line once run. {rule:scratch-step}
   4. {rule:close-when-line}
 
 THE ISSUE BODY IS THE HAND-OVER'S SOURCE for later sessions, never what the founder is sent to read: the final message asking for the act carries every step in full (`rule:founder-handover`).

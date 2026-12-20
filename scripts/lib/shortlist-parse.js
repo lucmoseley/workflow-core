@@ -72,6 +72,8 @@ function isShortlistJson(value) {
 	return (
 		out !== null &&
 		isRowList(out.frontier) &&
+		isRowList(out.resumeOnly) &&
+		isGraph(out.resumeOnlyGraph) &&
 		Array.isArray(out.pulledIn) &&
 		Array.isArray(out.pulledInUnread) &&
 		isGraph(out.conflictGraph)

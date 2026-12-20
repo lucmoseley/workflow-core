@@ -377,7 +377,7 @@ function rankFrontier(enriched) {
 /**
  * @param {Issue[]} enriched
  */
-function readResumeOnly(enriched) {
+function resumeOnlyOf(enriched) {
 	return enriched.filter(
 		(i) => i.exclusionCategory === "gated" && i.labels.includes(PARKED_LABEL), // ruling:R8276-1
 	);
@@ -389,7 +389,7 @@ module.exports = {
 	kindSetsOf,
 	proseBlockedOf,
 	rankFrontier,
-	readResumeOnly,
+	resumeOnlyOf,
 	tiersOf,
 	WAITING_STALL_DAYS,
 	waitCell,

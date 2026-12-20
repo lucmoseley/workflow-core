@@ -8,7 +8,7 @@ import {
 	proseBlockedOf,
 	type RawIssue,
 	rankFrontier,
-	readResumeOnly,
+	resumeOnlyOf,
 	waitCell,
 } from "./pick-next-verdict.js";
 
@@ -172,7 +172,7 @@ async function verdictOf(fx: Fx) {
 	return {
 		of,
 		frontier,
-		resumeOnly: readResumeOnly(enriched),
+		resumeOnly: resumeOnlyOf(enriched),
 		order: frontier.map((i: { number: number }) => i.number),
 	};
 }

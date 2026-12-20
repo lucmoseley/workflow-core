@@ -709,19 +709,30 @@ describe("the parked label", () => {
 				},
 				{ number: 2 },
 				{ number: 3, labels: ["parked"], assignees: ["owner"] },
+				{
+					number: 4,
+					labels: ["parked", "takes:implement"],
+					body: "**Gated on:** the first booking lands — abandon if: the booking page is retired",
+				},
 			],
 			claims: { 3: "self" },
-			timeline: { ...buildParked(1, 3), ...buildParked(3, 2) },
+			timeline: {
+				...buildParked(1, 3),
+				...buildParked(3, 2),
+				...buildParked(4, 1),
+			},
 		};
 		const j = (await run(fx, ["--json"])).json();
 		expect(j.frontier.map((x: { number: number }) => x.number)).toEqual([2]);
-		expect(j.resumeOnly).toEqual([
-			expect.objectContaining({
-				number: 1,
-				labels: ["parked", "takes:implement"],
-				parkedAt: expect.any(String),
-			}),
-		]);
+		expect(j.resumeOnly).toEqual(
+			[1, 4].map((number) =>
+				expect.objectContaining({
+					number,
+					labels: ["parked", "takes:implement"],
+					parkedAt: expect.any(String),
+				}),
+			),
+		);
 		const { out } = await run(fx);
 		expect(out).toMatch(
 			/#1 .*\n {4}not choosable: gated until 2099-01-01 .* — a normal-mode loop still resumes its session/,

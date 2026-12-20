@@ -15,6 +15,7 @@ import {
 import { mkScratchDir } from "./lib/git-fixture.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
+import { buildShortlist } from "./lib/shortlist-fake.ts";
 
 const SCRIPT = path.join(__dirname, "stale-ticket-run.js");
 const DAY_MS = 86_400_000;
@@ -65,14 +66,7 @@ const ISSUES = [
 ];
 
 const ENVELOPES: Record<string, unknown> = {
-	"pick-next.js": {
-		frontier: [],
-		resumeOnly: [],
-		resumeOnlyGraph: { candidates: [], inFlight: [] },
-		pulledIn: [],
-		pulledInUnread: [],
-		conflictGraph: { candidates: [], inFlight: [] },
-	},
+	"pick-next.js": buildShortlist(),
 	"check-gates.js": {
 		rows: [{ number: 4, state: "NO-OUTPUT", reading: "", closed: false }],
 	},

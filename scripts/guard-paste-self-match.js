@@ -3,14 +3,14 @@
 const hookBlock = require("./lib/hook-block");
 const { readRuleParagraph } = require("./lib/rule-text");
 const stopGuard = require("./lib/stop-guard");
-const { parsePastes } = require("./lib/paste-parse.js");
+const { parsePastes } = require("./lib/paste-parse.mts");
 
 const PARAGRAPH_HEAD = "A PROCESS KILL IN A `!` PASTE";
 
 const MENTIONS = /\bp(?:kill|grep)\b/;
 
 /**
- * @typedef {import("./lib/paste-parse.js").Paste} Paste
+ * @typedef {import("./lib/paste-parse.mts").Paste} Paste
  * @typedef {{verdict: "kill" | "read", segment: string, pattern: string,
  *   relation: "matches" | "misses", against: "paste" | "name",
  *   opening: string}} Finding

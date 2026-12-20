@@ -115,7 +115,7 @@ const {
 	kindSetsOf,
 	proseBlockedOf,
 	rankFrontier,
-	readResumeOnly,
+	resumeOnlyOf,
 	tiersOf,
 	WAITING_STALL_DAYS,
 	waitCell,
@@ -2295,7 +2295,7 @@ async function main() {
 		listed,
 		cacheState,
 	);
-	const resumeOnly = annotatePaths(readResumeOnly(enriched), tracked);
+	const resumeOnly = annotatePaths(resumeOnlyOf(enriched), tracked);
 	const resumeOnlyGraph = buildHeldGraph(
 		resumeOnly,
 		readWriteSets(resumeOnly, tracked, cacheUsable),
