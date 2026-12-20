@@ -4,6 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, expect, vi } from "vitest";
 import { CI_WORKFLOW } from "./lib/ci-workflow.js";
+import {
+	type PluginFake,
+	writeClaudePluginFake,
+} from "./lib/claude-plugin-fake.ts";
 import { skeletonPaths } from "./lib/core-owned-files.js";
 import { defineTemplate, mkDirOutsideRepo } from "./lib/git-fixture.ts";
 import { adopt } from "./lib/init-adopter-core.js";
@@ -25,6 +29,23 @@ export const made: string[] = [];
 afterAll(() => {
 	for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
 });
+
+export function fakeClaude(fake: PluginFake) {
+	const stub = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-claude-"));
+	made.push(stub);
+	return writeClaudePluginFake(stub, fake);
+}
+
+export const configPath = (dir: string) =>
+	path.join(dir, ".claude/workflow-core.json");
+export const readConfig = (dir: string) =>
+	JSON.parse(fs.readFileSync(configPath(dir), "utf8"));
+export const readSettings = (dir: string) =>
+	JSON.parse(fs.readFileSync(path.join(dir, ".claude/settings.json"), "utf8"));
+export const write = (dir: string, rel: string, body: string) => {
+	fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+	fs.writeFileSync(path.join(dir, rel), body);
+};
 
 // #2875
 const emptyRepo = defineTemplate((dir) => {
@@ -122,9 +143,15 @@ const fixtureArgs = (dir: string, args: string[]) => [
 	...args,
 ];
 
+// #8184
+export const buildInitEnv = (): NodeJS.ProcessEnv => ({
+	...process.env,
+	WFC_PYTHON: "true",
+});
+
 // #5
 export const init = (dir: string, ...args: string[]) =>
-	initIn(process.env, dir, ...args);
+	initIn(buildInitEnv(), dir, ...args);
 
 export const initIn = (
 	env: NodeJS.ProcessEnv,
@@ -133,7 +160,7 @@ export const initIn = (
 ) => adoptWith(fixtureArgs(dir, args), { cwd: dir, env });
 
 export const initProgram = (dir: string, ...args: string[]) =>
-	initProgramIn(process.env, dir, ...args);
+	initProgramIn(buildInitEnv(), dir, ...args);
 
 export const initProgramIn = (
 	env: NodeJS.ProcessEnv,
