@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, expect } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { withIgnoreBlock } from "../../../../scripts/lib/adopter-skeleton.js";
 import { ignoreFailure } from "../../../../scripts/lib/caught.js";
 import { commandPath } from "../../../../scripts/lib/command-path-testkit.ts";
@@ -677,8 +677,8 @@ const steps = (copy: boolean): Step[] => [
 			),
 	],
 ];
-export const STEPS = steps(false);
-export const stepIndex = (step: string, copy = false) =>
+const STEPS = steps(false);
+const stepIndex = (step: string, copy = false) =>
 	steps(copy).findIndex(([n]) => n === step);
 export const reported = (copy: boolean) => [
 	...steps(copy).map(([step]) => step),
@@ -688,10 +688,10 @@ export const reported = (copy: boolean) => [
 export function builtThrough(
 	step: string,
 	copy = false,
-	opts: Parameters<typeof sandbox>[0] = { source: SOURCE_IGNORE },
+	opts: Parameters<typeof sandbox>[0] = copy ? { source: SOURCE_IGNORE } : {},
 	golden?: Golden,
 ) {
-	const s = sandbox(copy ? opts : {});
+	const s = sandbox(opts);
 	for (const [, build] of steps(copy).slice(0, stepIndex(step, copy) + 1))
 		build(s, golden as Golden);
 	return s;
@@ -700,7 +700,7 @@ export function builtThrough(
 const ZONE_A_DAY_AHEAD = "Pacific/Kiritimati";
 const ZONE_A_DAY_BEHIND = "Etc/GMT+12";
 
-export function worlds(golden: Golden, copy: boolean) {
+function worlds(golden: Golden, copy: boolean) {
 	const s = sandbox(copy ? { source: SOURCE_IGNORE } : {});
 	s.env.TZ = ZONE_A_DAY_BEHIND;
 	const snaps = fs.mkdtempSync(path.join(os.tmpdir(), "new-repo-worlds-"));
@@ -710,20 +710,28 @@ export function worlds(golden: Golden, copy: boolean) {
 		verbatimSymlinks: true,
 		preserveTimestamps: true,
 	};
-	try {
-		steps(copy).forEach(([, build], i) => {
+	const snapOf = (i: number) => path.join(snaps, String(i));
+	const restore = (i: number) => {
+		fs.rmSync(s.sb, { recursive: true, force: true });
+		fs.cpSync(snapOf(i), s.sb, cp);
+		made.push(s.sb);
+	};
+	let built = 0;
+	const buildTo = (last: number) => {
+		if (built > last) return;
+		if (built > 0) restore(built - 1);
+		setHooks(s.env, true);
+		for (const [, build] of steps(copy).slice(built, last + 1)) {
 			build(s, golden);
-			fs.cpSync(s.sb, path.join(snaps, String(i)), cp);
-		});
-	} catch (e) {
-		drop();
-		throw e;
-	}
+			fs.cpSync(s.sb, snapOf(built), cp);
+			built++;
+		}
+	};
 	return {
 		at(step: string, { hooks = false } = {}) {
-			fs.rmSync(s.sb, { recursive: true, force: true });
-			fs.cpSync(path.join(snaps, String(stepIndex(step, copy))), s.sb, cp);
-			made.push(s.sb);
+			const i = stepIndex(step, copy);
+			buildTo(i);
+			restore(i);
 			setHooks(s.env, hooks);
 			return s;
 		},
@@ -877,6 +885,60 @@ export function resumeFinishes(
 	expect(readEndState(s)).toEqual(goldenEnd);
 	return { s, r, past };
 }
+
+export function useWorlds(copy: boolean) {
+	const held = {} as {
+		golden: Golden;
+		goldenEnd: ReturnType<typeof readEndState>;
+		world: ReturnType<typeof worlds>;
+	};
+	beforeAll(() => {
+		const { golden, goldenEnd } = cleanRun(copy, { hooks: false });
+		Object.assign(held, { golden, goldenEnd, world: worlds(golden, copy) });
+	}, 340_000);
+	afterAll(() => held.world?.drop());
+	return held;
+}
+
+// #8184
+const FINISH_GROUPS = {
+	repo: ["github repo"],
+	clone: ["clone", "bashrc"],
+	init: ["init-adopter", "first map"],
+	project: ["project", "plugin reads"],
+	commit: ["commit"],
+	push: ["push"],
+};
+
+export const describeFinishGroups = () =>
+	describe("the groups the --resume cases run in", () => {
+		it("hold every step exactly once, in step order", () => {
+			expect(Object.values(FINISH_GROUPS).flat()).toEqual(
+				STEPS.map(([step]) => step),
+			);
+		});
+	});
+
+export const describeFinishes = (group: keyof typeof FINISH_GROUPS) =>
+	describe("new-repo.js --resume after a part-way stop", () => {
+		const held = useWorlds(false);
+		it.each(FINISH_GROUPS[group])(
+			"finishes from the world as left after %s, reaching a clean run's end state, as its dry run foretold",
+			(step) => {
+				const { s, r, past } = resumeFinishes(
+					held.world.at(step),
+					step,
+					held.goldenEnd,
+					false,
+				);
+				expect(r.stdout).toContain("Open a new terminal tab and run: td2\n");
+				expect(s.readBackups()).toHaveLength(
+					past >= stepIndex("bashrc") ? 0 : 1,
+				);
+			},
+			170_000,
+		);
+	});
 
 export const readScratchLeft = (s: Sandbox) =>
 	fs

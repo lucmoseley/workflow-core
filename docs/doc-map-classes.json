@@ -586,12 +586,84 @@
 		"route": "Direct; extend as above",
 		"consumes": null
 	},
+	".claude/skills/new-repo/scripts/new-repo-resume-end-state.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-finish-clone.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-finish-commit.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-finish-init.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-finish-project.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-finish-push.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-finish-repo.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
 	".claude/skills/new-repo/scripts/new-repo-resume-hook.test.ts": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": null,
 		"route": null,
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-index.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-resume-stops.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct; extend as above",
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-resume.test.ts": {
