@@ -157,6 +157,23 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(deleted.out).toContain("governed by R1");
 	});
 
+	it("passes deleting an anchor no register or ledger holds, and refuses one the ledger holds (#8326)", () => {
+		seedDose();
+		write("fixture.txt", `<!-- ${anchor("R7-1")} -->\n`);
+		expect(commit("Add a fixture").status).toBe(0);
+		fs.rmSync(path.join(dir, "fixture.txt"));
+		expect(commit("Delete the fixture").status).toBe(0);
+		expect(logged()).toEqual([]);
+		write(
+			".claude/tmp/markers/delegated-decisions.jsonl",
+			`${JSON.stringify({ id: "R7-2", issue: 7 })}\n`,
+		);
+		write("fixture.txt", `<!-- ${anchor("R7-2")} -->\n`);
+		expect(commit("Add a decided fixture").status).toBe(0);
+		fs.rmSync(path.join(dir, "fixture.txt"));
+		expect(commit("Delete the decided fixture").status).toBe(1);
+	});
+
 	it("passes a supersession with its trailer and staged register, and logs it", () => {
 		seedDose();
 		writeRegister(dir, [buildEntry("R2", { supersedes: ["R1"] })], {});

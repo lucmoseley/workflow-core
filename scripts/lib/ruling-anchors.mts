@@ -409,7 +409,11 @@ function supersessionWhy(
 		: `${old} is a delegated decision's id, and neither the delegated-decision ledger nor the staged ${REGISTER_REL} holds a ${next} naming it`;
 }
 
-function resolve(ctx: Context, id: string, kind: Broken["kind"]): Resolved {
+function resolve(
+	ctx: Context,
+	id: string,
+	kind: Broken["kind"],
+): Resolved | null {
 	const { inputs } = ctx;
 	if (inputs.override.has(id)) return { outcome: "override" };
 	const next = ctx.supersedes.get(id);
@@ -423,6 +427,7 @@ function resolve(ctx: Context, id: string, kind: Broken["kind"]): Resolved {
 				};
 	}
 	const entry = byId(inputs.head, id);
+	if (!entry && !inputs.ledgerIds.has(id)) return null;
 	if (entry?.pick === "recommended" && isDeparted(inputs.message, id))
 		return { outcome: "departed" };
 	return { outcome: "refused" };
@@ -436,6 +441,7 @@ function judge(
 	const whys: string[] = [];
 	for (const id of b.ids) {
 		const r = resolve(ctx, id, b.kind);
+		if (!r) continue;
 		byOutcome.set(r.outcome, [...(byOutcome.get(r.outcome) ?? []), id]);
 		if (r.why) whys.push(r.why);
 	}
