@@ -62,3 +62,4 @@
 {"source":"ask 4d21bf744a41","why":"R8207-2","session":"890f0719-47a9-4b19-85c4-e8e7bc412ade","issue":8207,"check":"round","at":"2026-12-17T02:25:21.867Z"}
 {"source":"ask 0636b7eb0887","why":"R8207-3","session":"890f0719-47a9-4b19-85c4-e8e7bc412ade","issue":8207,"check":"round","at":"2026-12-17T02:25:25.559Z"}
 {"source":"ask 4c5210bc6043","why":"R8207-4","session":"890f0719-47a9-4b19-85c4-e8e7bc412ade","issue":8207,"check":"round","at":"2026-12-17T02:25:28.602Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8302","why":"He asked for a defect fixed and asked why a window was left open; R8188-1 already holds the rule that a session closes every Chrome window it opened","session":"424922eb-39d5-47b6-97d2-7d16e9f95f28","issue":8302,"at":"2026-12-20T11:36:31.648Z"}
