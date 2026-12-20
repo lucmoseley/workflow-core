@@ -83,7 +83,7 @@ on:
     # GitHub names the top of the hour as its high-load window and moving off it
     # as the only documented mitigation for scheduled-run delay — but the slot
     # minute is modelled in scripts/lib/sweep-ledger.js and pinned as `HH:00`
-    # across ~40 fixtures in check-ci-status.test.ts, so the move costs that
+    # across ~40 fixtures in the check-ci-status test files, so the move costs that
     # migration, for a mitigation two 2026 community reports measured as doing
     # nothing.
     - cron: "0 3,9,15,21 * * *"
