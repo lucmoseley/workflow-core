@@ -80,7 +80,7 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		const prep = {
 			renderS: 1.234,
 			deriveCache: "partial",
-			rowsDerived: 7,
+			filesParsed: 7,
 			snapshotS: 0.5,
 		};
 		const scope = { modulesRun: 3, modulesTotal: 300, tests: 9, skipped: 0 };
@@ -93,7 +93,7 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		for (const field of [
 			"renderS",
 			"deriveCache",
-			"rowsDerived",
+			"filesParsed",
 			"renderInWaitS",
 			"renders",
 			"snapshotS",

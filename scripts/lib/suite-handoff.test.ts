@@ -34,7 +34,7 @@ const LAUNCH = {
 	prep: {
 		renderS: 2.5,
 		deriveCache: "miss" as const,
-		rowsDerived: 40,
+		filesParsed: 40,
 		renderInWaitS: 2.5,
 		renders: 1,
 		snapshotS: 0.75,
@@ -110,7 +110,7 @@ describe("the launch record", () => {
 		["base", 42],
 		["base", "   "],
 		["prep", "fast"],
-		["prep", { renderS: -1, deriveCache: "warm", rowsDerived: 1.5 }],
+		["prep", { renderS: -1, deriveCache: "warm", filesParsed: 1.5 }],
 	])(
 		"reads a forged %s (%j) as absent and leaves the rest standing",
 		(field, value) => {

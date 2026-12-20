@@ -64,8 +64,8 @@ describe("the in-wait render child (#7977)", () => {
 		it("hands back its own render's spend, and none an earlier render in the process spent (#7925)", async () => {
 			const said: unknown[] = [];
 			const taken = [
-				[{ ms: 9000, derived: 1, tests: 1 }],
-				[{ ms: 1500, derived: 2, tests: 10 }],
+				[{ ms: 9000, parsed: 1, files: 1 }],
+				[{ ms: 1500, parsed: 2, files: 10 }],
 			];
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
@@ -79,7 +79,7 @@ describe("the in-wait render child (#7977)", () => {
 				err: "",
 				rewrite: null,
 				edges: EDGES,
-				renders: [{ ms: 1500, derived: 2, tests: 10 }],
+				renders: [{ ms: 1500, parsed: 2, files: 10 }],
 			});
 		});
 
@@ -228,14 +228,14 @@ setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: 
 				).settle();
 			expect(
 				await settled(
-					'[{ ms: 1500, derived: 2, tests: 10 }, { ms: "fast", derived: 2, tests: 10 }]',
+					'[{ ms: 1500, parsed: 2, files: 10 }, { ms: "fast", parsed: 2, files: 10 }]',
 				),
 			).toEqual({
 				state: "rendered",
 				err: "",
 				rewrite: null,
 				edges: EDGES,
-				renders: [{ ms: 1500, derived: 2, tests: 10 }],
+				renders: [{ ms: 1500, parsed: 2, files: 10 }],
 			});
 			expect(await settled('"fast"')).toEqual({
 				state: "rendered",
@@ -283,11 +283,11 @@ setInterval(() => {}, 1000);`);
 			const render = startWaitRender(
 				{ dir: "/snap", home: "/home", session: null },
 				buildChildScript(
-					`say({ state: "rendered", err: "", rewrite: null, edges: { "a.js": ["a.test.ts"] }, renders: [{ ms: 800, derived: 0, tests: 4 }] });`,
+					`say({ state: "rendered", err: "", rewrite: null, edges: { "a.js": ["a.test.ts"] }, renders: [{ ms: 800, parsed: 0, files: 4 }] });`,
 				),
 			);
 			await render.settle();
-			expect(render.discard()).toEqual([{ ms: 800, derived: 0, tests: 4 }]);
+			expect(render.discard()).toEqual([{ ms: 800, parsed: 0, files: 4 }]);
 		});
 	});
 });

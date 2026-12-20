@@ -1,6 +1,5 @@
 // #5855
 
-const { localRequires } = require("./local-requires.js");
 const { isNodePath } = require("./test-kind.mts");
 
 const SIBLING = /^\.\/([^/]+)$/;
@@ -12,7 +11,7 @@ const READ_BY_PATH = {
 };
 
 /**
- * @typedef {{ read: (rel: string) => string, exists: (rel: string) => boolean }} ScriptsDir
+ * @typedef {{ requires: (rel: string) => string[], exists: (rel: string) => boolean }} ScriptsDir
  */
 
 /**
@@ -21,9 +20,10 @@ const READ_BY_PATH = {
  * @returns {string[]}
  */
 function programLibs(program, dir) {
-	/** @param {RegExp} pattern @param {string} text */
-	const libsNamed = (pattern, text) =>
-		localRequires(text)
+	/** @param {RegExp} pattern @param {string} rel */
+	const libsNamed = (pattern, rel) =>
+		dir
+			.requires(rel)
 			.flatMap((req) => {
 				const name = pattern.exec(req)?.[1];
 				if (name === undefined) return [];
@@ -33,11 +33,11 @@ function programLibs(program, dir) {
 			})
 			.filter((lib) => dir.exists(`lib/${lib}`));
 	const out = new Set();
-	const queue = libsNamed(PROGRAM_LIB, dir.read(program));
+	const queue = libsNamed(PROGRAM_LIB, program);
 	for (let lib = queue.shift(); lib !== undefined; lib = queue.shift()) {
 		if (out.has(lib)) continue;
 		out.add(lib);
-		queue.push(...libsNamed(SIBLING, dir.read(`lib/${lib}`)));
+		queue.push(...libsNamed(SIBLING, `lib/${lib}`));
 	}
 	return [...out, ...[...out].flatMap((lib) => READ_BY_PATH[lib] ?? [])];
 }

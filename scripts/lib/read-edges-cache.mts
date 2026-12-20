@@ -4,17 +4,23 @@ import path from "node:path";
 import { pidAlive } from "./arbiter-proc.js";
 import { sweepDeadAsides, writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
-import type { ListFilter } from "./derive-ledger.mts";
-import { listSpec, newFrame } from "./derive-ledger.mts";
+import type {
+	Entry,
+	Frame,
+	ListFilter,
+	Lists,
+	ParseStore,
+} from "./derive-ledger.mts";
+import { listSpec } from "./derive-ledger.mts";
 import { readText } from "./file-read.js";
 import { GIT_TIMEOUT_MS, gitCommonDir } from "./git.js";
 import { objectOrThrow } from "./json-shape.mts";
 import { entryAt } from "./list-entry.mts";
 import { loadedSources } from "./loaded-graph.mts";
 import { coreRoot } from "./script-path.js";
-import type { DeriveCache } from "./test-read-edges.js";
+import type { ParseCache } from "./test-read-edges.js";
 
-const FORMAT = 1;
+const FORMAT = 2;
 
 // guess, #6740: one version file per deriver code change; four cover worktrees on neighbouring bases
 const KEPT_VERSIONS = 4;
@@ -24,22 +30,19 @@ const VERSION_HEX_CHARS = 16;
 
 const DERIVER = path.join(import.meta.dirname, "test-read-edges.js");
 
-type PathState = string | 0 | 1;
-interface Entry {
-	found: string[];
-	depths: [string, number][];
-	reads: string[];
-	checks: string[];
-	warnings: string[];
-	lists: [string, string][];
-}
+type PathState = string | 0;
 interface Row {
-	found: number[];
-	depths: [number, number][];
-	reads: number[];
-	checks: number[];
-	warnings: string[];
-	lists: [string, string][];
+	value: number[][];
+	files: number[];
+	checks: [number[], number[]];
+	warnings: number[];
+	lists: [number, string][];
+	literals: [number, number, number][];
+}
+interface Table {
+	strings: string[];
+	states: PathState[];
+	parses: Map<string, Map<string, Row>>;
 }
 
 const sha1 = (text: string): string =>
@@ -68,145 +71,133 @@ function readCacheDir(root: string): string | null {
 	return path.join(path.resolve(root, common), "workflow-core", "read-edges");
 }
 
-const packIds = (ids: number[]): string => {
-	let last = 0;
-	return [...ids]
-		.sort((x, y) => x - y)
-		.map((i) => {
-			const step = i - last;
-			last = i;
-			return step.toString(36);
-		})
-		.join(",");
-};
-
-const unpackIds = (packed: string): number[] => {
-	if (packed === "") return [];
-	let last = 0;
-	return packed.split(",").map((step) => {
-		last += Number.parseInt(step, 36);
-		return last;
-	});
-};
-
-function asText(v: unknown, what: string): string {
-	if (typeof v !== "string") throw new Error(`${what} is no string`);
-	return v;
-}
+const NO_LITERAL = -1;
 
 function list(v: unknown, what: string): unknown[] {
 	if (!Array.isArray(v)) throw new Error(`${what} is no array`);
 	return v;
 }
 
+function asText(v: unknown, what: string): string {
+	if (typeof v !== "string") throw new Error(`${what} is no string`);
+	return v;
+}
+
 function pathState(v: unknown): PathState {
-	if (v === 0 || v === 1 || typeof v === "string") return v;
+	if (v === 0 || typeof v === "string") return v;
 	throw new Error(`a path state reads ${JSON.stringify(v)}`);
 }
 
-function decode(raw: unknown): {
-	paths: string[];
-	states: PathState[];
-	rows: Map<string, Row>;
-} {
+function decodeRow(raw: unknown, what: string, strings: string[]): Row {
+	const id = (v: unknown): number => {
+		if (typeof v !== "number" || strings[v] === undefined)
+			throw new Error(`${what} names no string at ${JSON.stringify(v)}`);
+		return v;
+	};
+	const ids = (v: unknown): number[] => list(v, what).map(id);
+	const [value, files, checks, warnings, lists, literals] = list(raw, what);
+	const [present, absent] = list(checks, what);
+	return {
+		value: list(value, what).map(ids),
+		files: ids(files),
+		checks: [ids(present), ids(absent)],
+		warnings: ids(warnings),
+		lists: list(lists, what).map((l) => {
+			const [key, sha] = list(l, what);
+			const at = id(key);
+			listSpec(JSON.parse(entryAt(strings, at, what)));
+			return [at, asText(sha, what)];
+		}),
+		literals: list(literals, what).map((l) => {
+			const [module, name, literal] = list(l, what);
+			return [
+				id(module),
+				id(name),
+				literal === NO_LITERAL ? NO_LITERAL : id(literal),
+			];
+		}),
+	};
+}
+
+function decode(raw: unknown): Table {
 	const stored = objectOrThrow(raw, "its stored table");
-	const paths = list(stored.paths, "its path table").map((p) =>
-		asText(p, "a path"),
+	const strings = list(stored.strings, "its string table").map((p) =>
+		asText(p, "a string"),
 	);
 	const states = list(stored.states, "its state table").map(pathState);
-	const tests = objectOrThrow(stored.tests, "its tests map");
-	if (paths.length !== states.length)
-		throw new Error("its path and state tables differ in length");
-	const known = (i: number): number => {
-		if (!(i >= 0 && i < paths.length)) throw new Error(`no path at index ${i}`);
-		return i;
-	};
-	const ids = (v: unknown, what: string): number[] =>
-		unpackIds(asText(v, what)).map(known);
-	const rows = new Map<string, Row>();
-	for (const [t, row] of Object.entries(tests)) {
-		const [found, depthIds, depthsAt, reads, checks, warnings, lists] = list(
-			row,
-			`${t}'s row`,
-		);
-		const at = asText(depthsAt, `${t}'s depths`)
-			.split(",")
-			.filter(Boolean)
-			.map((d) => {
-				const n = Number(d);
-				if (!Number.isInteger(n)) throw new Error(`${t}'s depth reads ${d}`);
-				return n;
-			});
-		const depthPaths = ids(depthIds, `${t}'s depth paths`);
-		if (depthPaths.length !== at.length)
-			throw new Error(`${t}'s depths do not pair with their paths`);
-		const depths = depthPaths.flatMap((i, n): [number, number][] => {
-			const d = at[n];
-			return d === undefined ? [] : [[i, d]];
-		});
-		rows.set(t, {
-			found: ids(found, `${t}'s readers`),
-			depths,
-			reads: ids(reads, `${t}'s reads`),
-			checks: ids(checks, `${t}'s checks`),
-			warnings: list(warnings, `${t}'s warnings`).map((w) =>
-				asText(w, "a warning"),
-			),
-			lists: list(lists, `${t}'s listings`).map((l) => {
-				const [key, sha] = list(l, "a listing");
-				const text = asText(key, "a listing key");
-				listSpec(JSON.parse(text));
-				return [text, asText(sha, "a listing sha")] as [string, string];
-			}),
-		});
-	}
-	return { paths, states, rows };
+	if (strings.length !== states.length)
+		throw new Error("its string and state tables differ in length");
+	const parses = new Map(
+		Object.entries(objectOrThrow(stored.parses, "its parses")).map(
+			([kind, rows]): [string, Map<string, Row>] => [
+				kind,
+				new Map(
+					Object.entries(objectOrThrow(rows, `its ${kind} parses`)).map(
+						([p, row]): [string, Row] => [
+							p,
+							decodeRow(row, `${p}'s ${kind} parse`, strings),
+						],
+					),
+				),
+			],
+		),
+	);
+	return { strings, states, parses };
 }
 
 function encode(
-	entries: Map<string, Entry>,
-	stateOf: (p: string) => PathState,
+	{ strings, parses }: Pick<Table, "strings" | "parses">,
+	shaOf: (p: string) => string,
 ) {
-	const all = new Set<string>();
-	for (const e of entries.values()) {
-		for (const p of e.found) all.add(p);
-		for (const [p] of e.depths) all.add(p);
-		for (const p of e.reads) all.add(p);
-		for (const p of e.checks) all.add(p);
-	}
-	const paths = [...all].sort();
-	const index = new Map(paths.map((p, i) => [p, i]));
-	const id = (p: string): number => {
-		const i = index.get(p);
-		if (i === undefined)
-			throw new Error(`derive cache: ${p} is in no path table`);
-		return i;
+	const kept: string[] = [];
+	const at = new Map<number, number>();
+	const read = new Set<number>();
+	const id = (i: number): number => {
+		let to = at.get(i);
+		if (to === undefined) {
+			to = kept.push(entryAt(strings, i, "derive cache string")) - 1;
+			at.set(i, to);
+		}
+		return to;
 	};
-	const tests: Record<string, unknown[]> = {};
-	for (const [t, e] of entries) {
-		const depths = e.depths
-			.map(([p, d]): [number, number] => [id(p), d])
-			.sort(([x], [y]) => x - y);
-		tests[t] = [
-			packIds(e.found.map(id)),
-			packIds(depths.map(([i]) => i)),
-			depths.map(([, d]) => d).join(","),
-			packIds(e.reads.map(id)),
-			packIds(e.checks.map(id)),
-			e.warnings,
-			e.lists,
-		];
-	}
-	return { paths, states: paths.map(stateOf), tests };
+	const readId = (i: number): number => {
+		const to = id(i);
+		read.add(to);
+		return to;
+	};
+	const encodeRow = (r: Row) => [
+		r.value.map((v) => v.map(id)),
+		r.files.map(readId),
+		r.checks.map((c) => c.map(id)),
+		r.warnings.map(id),
+		r.lists.map(([key, sha]) => [id(key), sha]),
+		r.literals.map(([module, name, literal]) => [
+			readId(module),
+			id(name),
+			literal === NO_LITERAL ? NO_LITERAL : id(literal),
+		]),
+	];
+	const encoded = Object.fromEntries(
+		[...parses].map(([kind, rows]) => [
+			kind,
+			Object.fromEntries([...rows].map(([p, r]) => [p, encodeRow(r)])),
+		]),
+	);
+	return {
+		strings: kept,
+		states: kept.map((p, i): PathState => (read.has(i) ? shaOf(p) : 0)),
+		parses: encoded,
+	};
 }
 
-function load(file: string): {
-	paths: string[];
-	states: PathState[];
-	rows: Map<string, Row>;
-	why: string | null;
-} {
-	const none = { paths: [], states: [], rows: new Map() };
+const emptyTable = (): Table => ({
+	strings: [],
+	states: [],
+	parses: new Map(),
+});
+
+function load(file: string): Table & { why: string | null } {
+	const none = emptyTable();
 	const got = readText(file);
 	if (got.state === "absent")
 		return { ...none, why: `no derive cache at ${file} yet` };
@@ -246,28 +237,25 @@ export function openDeriveCache(
 		tracked,
 		read,
 		filterOf,
+		literalIn,
 		say,
 		dir = readCacheDir(root),
 	}: {
 		tracked: Set<string>;
 		read: (p: string) => string;
 		filterOf: ListFilter;
+		literalIn: (text: string, name: string) => string | null;
 		say: (line: string) => void;
 		dir?: string | null | undefined;
 	},
-): { cache: DeriveCache; save: () => void } {
+): { cache: ParseCache; save: () => void } {
 	const file = dir && path.join(dir, `${codeVersion()}.json`);
 	const loaded: ReturnType<typeof load> = file
 		? load(file)
-		: {
-				paths: [],
-				states: [],
-				rows: new Map(),
-				why: `git names no common dir at ${root}`,
-			};
-	if (loaded.why) say(`${loaded.why}, so this render derives every test`);
-	const { paths, states } = loaded;
-	const fresh = new Map<string, Entry>();
+		: { ...emptyTable(), why: `git names no common dir at ${root}` };
+	if (loaded.why) say(`${loaded.why}, so this render parses every file`);
+	const { strings, states } = loaded;
+	const fresh = new Map<string, Map<string, Row>>();
 	let changed = loaded.why !== null;
 
 	const shas = new Map<string, string>();
@@ -289,85 +277,133 @@ export function openDeriveCache(
 		return s;
 	};
 
-	const pathAt = (i: number): string => entryAt(paths, i, "derive cache path");
-	const checked = new Int8Array(paths.length);
-	const holdsAt = (i: number): boolean => {
-		if (checked[i] === 0) {
-			const p = pathAt(i);
-			const state = states[i];
-			const ok =
-				typeof state === "string"
-					? tracked.has(p) && shaOf(p) === state
-					: tracked.has(p) === (state === 1);
-			checked[i] = ok ? 1 : -1;
+	let ids: Map<string, number> | undefined;
+	const idOf = (text: string): number => {
+		ids ??= new Map(strings.map((s, at) => [s, at]));
+		let i = ids.get(text);
+		if (i === undefined) {
+			i = strings.push(text) - 1;
+			ids.set(text, i);
 		}
-		return checked[i] === 1;
+		return i;
 	};
+	const stringAt = (i: number): string =>
+		entryAt(strings, i, "derive cache string");
+
+	const unchanged = new Map<number, boolean>();
+	const isUnchanged = (i: number): boolean => {
+		let same = unchanged.get(i);
+		if (same === undefined) {
+			const p = stringAt(i);
+			same = tracked.has(p) && shaOf(p) === states[i];
+			unchanged.set(i, same);
+		}
+		return same;
+	};
+	const isTracked = (i: number): boolean => tracked.has(stringAt(i));
+	const literalAt = (i: number): string | null =>
+		i === NO_LITERAL ? null : stringAt(i);
 	const holds = (row: Row): boolean =>
-		row.reads.every(holdsAt) &&
-		row.checks.every(holdsAt) &&
-		row.lists.every(([key, s]) => listShaOf(key) === s);
+		row.files.every(isUnchanged) &&
+		row.checks[0].every(isTracked) &&
+		!row.checks[1].some(isTracked) &&
+		row.lists.every(([key, s]) => listShaOf(stringAt(key)) === s) &&
+		row.literals.every(
+			([module, name, literal]) =>
+				isUnchanged(module) ||
+				(isTracked(module) &&
+					literalIn(read(stringAt(module)), stringAt(name)) ===
+						literalAt(literal)),
+		);
 
-	const cache: DeriveCache = {
-		recall(t) {
-			const row = loaded.rows.get(t);
-			if (row === undefined || !holds(row)) return null;
-			const found = row.found.map(pathAt);
-			const depths = row.depths.map(([i, d]): [string, number] => [
-				pathAt(i),
-				d,
-			]);
-			fresh.set(t, {
-				found,
-				depths,
-				reads: row.reads.map(pathAt),
-				checks: row.checks.map(pathAt),
-				warnings: row.warnings,
-				lists: row.lists,
-			});
-			return {
-				found: new Set(found),
-				depths: new Map(depths),
-				sites: [],
-				frame: { ...newFrame(), warnings: new Set(row.warnings) },
-			};
-		},
-		keep(t, d) {
-			changed = true;
-			const { files, has, lists, warnings } = d.frame;
-			fresh.set(t, {
-				found: [...d.found],
-				depths: [...d.depths],
-				reads: [...files],
-				checks: [...has.keys()].filter((p) => !files.has(p)),
-				warnings: [...warnings],
-				lists: [...lists.keys()].sort().map((k) => [k, listShaOf(k)]),
-			});
-		},
+	const frameOf = (row: Row): Frame => ({
+		files: new Set(row.files.map(stringAt)),
+		has: new Map([
+			...row.files.map((i): [string, boolean] => [stringAt(i), true]),
+			...row.checks[0].map((i): [string, boolean] => [stringAt(i), true]),
+			...row.checks[1].map((i): [string, boolean] => [stringAt(i), false]),
+		]),
+		lists: new Map(
+			row.lists.map(([key]) => [
+				stringAt(key),
+				listSpec(JSON.parse(stringAt(key))),
+			]),
+		),
+		literals: new Map(
+			row.literals.map(([m, n, literal]) => {
+				const [module, name] = [stringAt(m), stringAt(n)];
+				return [
+					`${module}\0${name}`,
+					{ module, name, value: literalAt(literal) },
+				];
+			}),
+		),
+		warnings: new Set(row.warnings.map(stringAt)),
+	});
+	const entryOf = (row: Row): Entry<Lists> => ({
+		value: row.value.map((v) => v.map(stringAt)),
+		warnings: row.warnings.map(stringAt),
+		frame: () => frameOf(row),
+	});
+	const rowOf = (value: Lists, frame: Frame): Row => {
+		const answered = (want: boolean) =>
+			[...frame.has].flatMap(([p, answer]) =>
+				answer === want && !frame.files.has(p) ? [idOf(p)] : [],
+			);
+		return {
+			value: value.map((v) => v.map(idOf)),
+			files: [...frame.files].map(idOf),
+			checks: [answered(true), answered(false)],
+			warnings: [...frame.warnings].map(idOf),
+			lists: [...frame.lists.keys()].map((k) => [idOf(k), listShaOf(k)]),
+			literals: [...frame.literals.values()].map((l) => [
+				idOf(l.module),
+				idOf(l.name),
+				l.value === null ? NO_LITERAL : idOf(l.value),
+			]),
+		};
 	};
 
-	let readAny = new Set<string>();
-	const stateOf = (p: string): PathState => {
-		if (readAny.has(p)) return shaOf(p);
-		return tracked.has(p) ? 1 : 0;
+	const storeOf = (kind: string): ParseStore => {
+		const held = loaded.parses.get(kind);
+		const rows = new Map<string, Row>();
+		fresh.set(kind, rows);
+		return {
+			recall(p) {
+				const row = held?.get(p);
+				if (row === undefined || !holds(row)) return null;
+				rows.set(p, row);
+				return entryOf(row);
+			},
+			keep(p, value, frame) {
+				changed = true;
+				rows.set(p, rowOf(value, frame));
+			},
+		};
 	};
+
+	const hasDropped = () =>
+		[...loaded.parses].some(
+			([kind, rows]) => rows.size !== fresh.get(kind)?.size,
+		);
 
 	const save = () => {
 		if (!dir || !file) return;
-		if (!changed && fresh.size === loaded.rows.size) return;
-		readAny = new Set([...fresh.values()].flatMap((e) => e.reads));
+		if (!changed && !hasDropped()) return;
 		try {
-			writeFileAtomic(file, JSON.stringify(encode(fresh, stateOf)), {
-				mkdir: true,
-			});
+			writeFileAtomic(
+				file,
+				JSON.stringify(encode({ strings, parses: fresh }, shaOf)),
+				{ mkdir: true },
+			);
 		} catch (err) {
 			say(
-				`the derive cache at ${file} could not be written (${caught(err).message}), so the next render derives every test again`,
+				`the derive cache at ${file} could not be written (${caught(err).message}), so the next render parses every file again`,
 			);
 			return;
 		}
 		prune(dir, path.basename(file));
 	};
 
-	return { cache, save };
+	return { cache: { of: storeOf }, save };
 }
