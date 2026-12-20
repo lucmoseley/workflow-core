@@ -117,15 +117,15 @@ function run(
 }
 
 describe("a passing core's steps (#8280)", () => {
-	const steps = () => {
+	const step = () => {
 		throw new Error("ran in the dispatch");
 	};
-	const passing = buildCore("p", () => ({ steps: [steps] }));
+	const passing = buildCore("p", () => ({ passSteps: [step] }));
 
 	it("hands them back unrun, with no output", () => {
 		const r = dispatchAdmitted([passing], buildEnv(buildPayload()));
 		expect(r.output).toBeNull();
-		expect(r.stepSets.map((s) => s.steps)).toEqual([[steps]]);
+		expect(r.stepSets.map((s) => s.passSteps)).toEqual([[step]]);
 		expect(logs).toEqual([]);
 	});
 

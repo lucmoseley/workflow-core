@@ -102038,7 +102038,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/shadow-log.js": [
+		"scripts/lib/shadow-log.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",

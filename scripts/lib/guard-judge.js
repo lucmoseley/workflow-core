@@ -61,10 +61,11 @@ function merge(parts) {
  * @typedef {{ latches: Latch[], log: (what: string) => void }} LatchSet
  * @typedef {{ decision: Decision, name: string,
  *   env: import("./kit-context.js").PortEnv }} Answer
- * @typedef {{ steps: (() => void)[], log: (what: string) => void }} StepSet
+ * @typedef {import("./core-contract.js").PassSteps
+ *   & { log: (what: string) => void }} PassStepSet
  * @typedef {{ output: Output | null, latches: LatchSet[],
- *   stepSets: StepSet[] }} Dispatched
- * @typedef {{ part?: Part, answer?: Answer, stepSet?: StepSet }} Judgement
+ *   stepSets: PassStepSet[] }} Dispatched
+ * @typedef {{ part?: Part, answer?: Answer, stepSet?: PassStepSet }} Judgement
  * @typedef {{ part?: Part, latchSet?: LatchSet, droppedText?: string }} Outcome
  * @typedef {{ name: string, text: string }} Dropped
  * @typedef {{ parts: Part[], latches: LatchSet[], dropped: Dropped[] }} Fitted
@@ -347,7 +348,7 @@ function runCore(core, { payload, root, adapters, logFor }, tree) {
 		return { part: thrown(core, caught(e).message, log) };
 	}
 	if (!decision) return {};
-	if ("steps" in decision) return { stepSet: { steps: decision.steps, log } };
+	if ("passSteps" in decision) return { stepSet: { ...decision, log } };
 	return { answer: { decision, name: core.name, env: { payload, root, log } } };
 }
 

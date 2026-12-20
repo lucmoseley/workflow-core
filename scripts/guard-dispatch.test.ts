@@ -339,7 +339,7 @@ describe("each exit path", () => {
 					],
 				}),
 				"steps.js": `module.exports = { field: "command", noun: "command",
-					decide: () => ({ steps: [
+					decide: () => ({ passSteps: [
 						() => { throw new Error("step broke"); },
 						() => require("node:fs").writeFileSync("stepped", ""),
 					] }) };`,

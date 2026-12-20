@@ -63,7 +63,6 @@ const {
 const { readStaleAtHead } = require("./lib/stale-at-head.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { ownQueueRef } = require("./lib/landing-refs.js");
-const { appendShadowRows } = require("./lib/shadow-log.js");
 
 let root = worktreeRoot();
 
@@ -3712,6 +3711,7 @@ function sayExpired(ctx, { expired, gone }, anchors) {
  * @param {{ moved: { w: Warning, via: string[] }[], owed: Warning[] }} rows
  */
 function appendShadowRow(ctx, rev, { moved, owed }) {
+	const { appendShadowRows } = require("./lib/shadow-log.mts");
 	appendShadowRows(
 		root,
 		{

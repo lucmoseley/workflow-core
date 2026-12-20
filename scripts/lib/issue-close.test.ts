@@ -152,7 +152,7 @@ const decideOn = (
 
 const run = (...args: Parameters<typeof decideOn>) => {
 	const d = decideOn(...args);
-	return d && "steps" in d ? null : d;
+	return d && "passSteps" in d ? null : d;
 };
 
 const verdict = (
@@ -1227,8 +1227,8 @@ describe("the census rows it reads", () => {
 		expect(Object.keys(refused ?? {})).toEqual(["deny"]);
 		const allowed = decideWith("");
 		expect(passed).toEqual([]);
-		if (!allowed || !("steps" in allowed)) throw new Error("no steps");
-		for (const step of allowed.steps) step();
+		if (!allowed || !("passSteps" in allowed)) throw new Error("no pass steps");
+		for (const step of allowed.passSteps) step();
 		expect(passed).toEqual([12]);
 	});
 

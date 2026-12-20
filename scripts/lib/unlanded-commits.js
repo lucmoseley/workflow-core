@@ -159,8 +159,6 @@ function readUnlandedRefusal(tree, n, comment, opts) {
 module.exports = {
 	hasUnlandedLine,
 	readNamedCommits,
-	readUnlandedCommits,
 	readUnlandedRefusal,
 	unlandedOf,
-	unlandedRefusal,
 };

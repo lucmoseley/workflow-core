@@ -206,4 +206,15 @@ function writeLatches({ root, payload, log }, latches) {
 	}
 }
 
-module.exports = { hasOwnText, render, writeLatches };
+/** @param {import("./guard-judge.js").PassStepSet} set */
+function runPassSteps({ passSteps, log }) {
+	for (const step of passSteps) {
+		try {
+			step();
+		} catch (e) {
+			log(`a step after the pass threw: ${caught(e).message}`);
+		}
+	}
+}
+
+module.exports = { hasOwnText, render, runPassSteps, writeLatches };

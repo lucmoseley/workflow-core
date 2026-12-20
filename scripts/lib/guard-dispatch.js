@@ -4,7 +4,7 @@ const { withGitReadMemo } = require("./git-read-memo.js");
 const { startEntryClock } = require("./hook-deadline.js");
 const { guardDisabled } = require("./workflow-core-config.js");
 const { emit, guardFile } = require("./guard-entry.js");
-const { writeLatches } = require("./guard-render.js");
+const { runPassSteps, writeLatches } = require("./guard-render.js");
 const { logger, readPayload } = require("./entry-input.js");
 const { hostRoot } = require("./host-root.js");
 const { isAdmittedTo, readDispatchRows } = require("./guard-cores.js");
@@ -53,18 +53,7 @@ function runEntry(only) {
 		emit(/** @type {import("./guard-entry.js").HookEvent} */ (event), output);
 	for (const { latches: l, log } of latches)
 		writeLatches({ root, payload, log }, l);
-	for (const set of stepSets) runSteps(set);
-}
-
-/** @param {import("./guard-judge.js").StepSet} set */
-function runSteps({ steps, log }) {
-	for (const step of steps) {
-		try {
-			step();
-		} catch (e) {
-			log(`a step after the pass threw: ${caught(e).message}`);
-		}
-	}
+	for (const set of stepSets) runPassSteps(set);
 }
 
 /**

@@ -1,7 +1,5 @@
 const { SHORT_SHA } = require("./git.js");
-const { noop } = require("./noop.js");
 const { byCodeUnit } = require("./by-code-unit.js");
-const { appendShadowRows } = require("./shadow-log.js");
 const { CeilingPassed, NO_CEILING } = require("./git-ceiling.js");
 const { asObject } = require("./json-shape.mts");
 const { writeFd } = require("./write-fd.js");
@@ -600,7 +598,7 @@ const isUnfinished = (e) =>
 /** @param {string} sha @param {string} rel */
 const rewordedKey = (sha, rel) => `${sha}\0${rel}`;
 
-/** @type {import("./shadow-log.js").ShadowLog} */
+/** @type {import("./shadow-log.mts").ShadowLog} */
 const REWORDED_LOG = {
 	file: "census-reworded-shadow.jsonl",
 	keysOf: ({ sha, rows }) =>
@@ -618,6 +616,7 @@ const REWORDED_LOG = {
  */
 function logReworded(root, n, reworded) {
 	if (reworded.length === 0) return;
+	const { appendShadowRows } = require("./shadow-log.mts");
 	appendShadowRows(root, REWORDED_LOG, (seen) =>
 		reworded.flatMap(({ sha, rows, libraries }) => {
 			const fresh = rows.filter((rel) => !seen.has(rewordedKey(sha, rel)));
@@ -639,15 +638,13 @@ function readCensusRefusal(root, n, opts) {
 	try {
 		const expiry = readCensusExpiry(root, n, opts);
 		const refusal = censusRefusal(n, expiry);
-		return {
-			refusal,
-			onPass: refusal ? noop : () => logReworded(root, n, expiry.reworded),
-		};
+		return refusal
+			? { refusal }
+			: { refusal, onPass: () => logReworded(root, n, expiry.reworded) };
 	} catch (e) {
 		if (!(e instanceof AnchorsFault || isContentFault(e))) throw e;
 		return {
 			refusal: `#${n}'s census check cannot run, so whether its commits expired a census row is unknown: ${e.message}\nFix it and commit the fix.`,
-			onPass: noop,
 		};
 	}
 }

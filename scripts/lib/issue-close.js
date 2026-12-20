@@ -68,7 +68,7 @@ const CRITERIA_HEADING_RE = new RegExp(
  * @property {number} start
  * @property {string} fetched
  * @property {Issue | null} issue
- * @property {(() => void)[]} steps
+ * @property {(() => void)[]} passSteps
  * @typedef {object} Close
  * @property {Echoed} echoed
  * @property {string} issue
@@ -94,7 +94,7 @@ function decide(command, ctx) {
 		start: ctx.now(),
 		fetched: "",
 		issue: null,
-		steps: [],
+		passSteps: [],
 	};
 	const verdict =
 		walkVerdict(run.parsed, (cmd) => judge(run, cmd), {
@@ -105,8 +105,8 @@ function decide(command, ctx) {
 				),
 		}) ?? null;
 	// #8253
-	return verdict === null && run.steps.length > 0
-		? { steps: run.steps }
+	return verdict === null && run.passSteps.length > 0
+		? { passSteps: run.passSteps }
 		: verdict;
 }
 
@@ -676,7 +676,7 @@ const judgeLanding = (run, close) => judgeRefusalRule(run, close, LANDING_RULE);
  * @param {Refusal} read
  */
 function holdPassStep(run, { onPass }) {
-	if (onPass) run.steps.push(onPass);
+	if (onPass) run.passSteps.push(onPass);
 }
 
 /**
