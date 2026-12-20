@@ -93,7 +93,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			err: "",
 			rewrite: { given: "stale\n", text: IN_WAIT },
 			edges: freshening.renderEdges(),
-			renders: [{ ms: 2500, derived: 3, tests: 10 }],
+			renders: [{ ms: 2500, parsed: 3, files: 10 }],
 		});
 		const { code, seen } = await runSeeing(dir, ["--queue", "--changed"], {
 			pid: 7925,
@@ -110,7 +110,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			renderInWaitS: 2.5,
 			renders: 1,
 			deriveCache: "partial",
-			rowsDerived: 3,
+			filesParsed: 3,
 			snapshotS: expect.any(Number),
 			snapshotInWaitS: expect.any(Number),
 		});

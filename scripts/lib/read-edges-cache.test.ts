@@ -18,6 +18,7 @@ const ONE = "scripts/one.test.ts";
 const TWO = "scripts/two.test.ts";
 const THREE = "scripts/three.test.ts";
 const LISTER = "scripts/lister.test.ts";
+const ALL = [LISTER, ONE, HELPER, THREE, TWO];
 
 const tree = defineTemplate((root) => {
 	gitIn(root, "init", "-q");
@@ -36,6 +37,11 @@ const tree = defineTemplate((root) => {
 	);
 	gitIn(root, "add", "-A");
 });
+
+interface Spoilt {
+	row: unknown[];
+	strings: string[];
+}
 
 let dir: string;
 let said: string[];
@@ -62,15 +68,15 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("the read-edges render's derive cache (#6740)", () => {
-	it("derives every test on its first render, saying so once, and none on a second of the same tree", () => {
+	it("parses every file on its first render, saying so once, and none on a second of the same tree", () => {
 		const first = rendered();
-		expect(first.derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(first.parsed).toEqual(ALL);
 		expect(said).toHaveLength(1);
 		expect(said[0]).toMatch(
-			/no derive cache at .* yet, so this render derives every test/,
+			/no derive cache at .* yet, so this render parses every file/,
 		);
 		const second = rendered();
-		expect(second.derived).toEqual([]);
+		expect(second.parsed).toEqual([]);
 		expect(second.text).toBe(first.text);
 		expect(said).toHaveLength(1);
 	});
@@ -89,15 +95,15 @@ describe("the read-edges render's derive cache (#6740)", () => {
 			renderS: expect.any(Number),
 			renders: 1,
 			deriveCache: "miss",
-			rowsDerived: 4,
+			filesParsed: 5,
 		});
 		renderedNative();
-		expect(takePrep()).toMatchObject({ deriveCache: "hit", rowsDerived: 0 });
+		expect(takePrep()).toMatchObject({ deriveCache: "hit", filesParsed: 0 });
 		writeIn(dir, HELPER, 'process.cwd(); read("docs/b.md");\n');
 		renderedNative();
 		expect(takePrep()).toMatchObject({
 			deriveCache: "partial",
-			rowsDerived: 2,
+			filesParsed: 1,
 		});
 		expect(takePrep()).toBeNull();
 	});
@@ -110,35 +116,88 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		expect(again.edges["docs/list/x.md"]).toEqual([LISTER]);
 	});
 
-	it("re-derives exactly the tests whose closure holds an edited helper", () => {
+	it("parses an edited helper alone, and moves the edges of every test that loads it (#8317)", () => {
 		rendered();
 		writeIn(dir, HELPER, 'process.cwd(); read("docs/b.md");\n');
 		const after = rendered();
-		expect(after.derived).toEqual([ONE, TWO]);
+		expect(after.parsed).toEqual([HELPER]);
 		expect(after.text).toBe(uncached());
 		expect(after.edges["docs/b.md"]).toEqual([ONE, THREE, TWO]);
 	});
 
-	it("re-derives every test importing a path constant once its module changes (#7928)", () => {
+	describe("a module whose path constant two tests import", () => {
+		const Consts = "scripts/consts.js";
 		const importer =
 			'import { DOC } from "./consts.js";\nconst root = path.resolve(import.meta.dirname, "..");\nfs.readFileSync(path.join(root, DOC));\n';
-		writeIn(dir, "scripts/consts.js", 'export const DOC = "docs/a.md";\n');
-		writeIn(dir, ONE, importer);
-		writeIn(dir, TWO, importer);
-		gitIn(dir, "add", "-A");
-		rendered();
-		writeIn(dir, "scripts/consts.js", 'export const DOC = "docs/b.md";\n');
-		const after = rendered();
-		expect(after.derived).toEqual([ONE, TWO]);
-		expect(after.edges["docs/b.md"]).toEqual([ONE, THREE, TWO]);
+		beforeEach(() => {
+			writeIn(dir, Consts, 'export const DOC = "docs/a.md";\n');
+			writeIn(dir, ONE, importer);
+			writeIn(dir, TWO, importer);
+			gitIn(dir, "add", "-A");
+			rendered();
+		});
+
+		it("parses both tests again once the constant's value changes (#7928)", () => {
+			writeIn(dir, Consts, 'export const DOC = "docs/b.md";\n');
+			const after = rendered();
+			expect(after.parsed).toEqual([Consts, ONE, TWO]);
+			expect(after.edges["docs/b.md"]).toEqual([ONE, THREE, TWO]);
+			expect(after.text).toBe(uncached());
+		});
+
+		it("keeps both tests' parses where the module changes and the constant does not (#8317)", () => {
+			const edited = 'export const DOC = "docs/a.md";\nexport const N = 1;\n';
+			writeIn(dir, Consts, edited);
+			const after = rendered();
+			expect(after.parsed).toEqual([Consts]);
+			expect(after.text).toBe(uncached());
+			writeIn(dir, Consts, edited.replace("a.md", "b.md"));
+			expect(rendered().parsed).toEqual([Consts, ONE, TWO]);
+		});
+
+		it("parses both tests again once the module is gone", () => {
+			gitIn(dir, "rm", "-qf", Consts);
+			const after = rendered();
+			expect(after.parsed).toEqual([ONE, TWO]);
+			expect(after.text).toBe(uncached());
+		});
 	});
 
-	it("re-derives the tests that list a directory once an entry is added to it", () => {
+	it("parses nothing for an edited document no test's parse reads", () => {
+		const before = rendered();
+		writeIn(dir, "docs/a.md", "edited\n");
+		const after = rendered();
+		expect(after.parsed).toEqual([]);
+		expect(after.text).toBe(before.text);
+	});
+
+	it("drops a removed test's parses from the store", () => {
+		rendered();
+		gitIn(dir, "rm", "-qf", ONE);
+		const after = rendered();
+		expect(after.parsed).toEqual([]);
+		expect(after.text).toBe(uncached());
+		const [file = ""] = cacheFiles();
+		expect(fs.readFileSync(file, "utf8")).not.toContain(ONE);
+	});
+
+	it("repeats a stored parse's warning on a warm render", () => {
+		writeIn(dir, THREE, "// code-edges loads: ./gone.js\n");
+		const cold = rendered();
+		const warm = rendered();
+		expect(cold.warnings).toEqual([
+			`${THREE}: code-edges loads: scripts/gone.js names no tracked file`,
+		]);
+		expect(warm.parsed).toEqual([]);
+		expect(warm.warnings).toEqual(cold.warnings);
+	});
+
+	it("parses again the tests that list a directory once an entry is added to it", () => {
 		rendered();
 		writeIn(dir, "docs/list/y.md", "y\n");
 		gitIn(dir, "add", "docs/list/y.md");
 		const after = rendered();
-		expect(after.derived).toEqual([LISTER]);
+		expect(after.parsed).toEqual([LISTER]);
 		expect(after.edges["docs/list/y.md"]).toEqual([LISTER]);
 		expect(after.text).toBe(uncached());
 	});
@@ -147,22 +206,34 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		["removed", () => gitIn(dir, "rm", "-qf", "docs/list/x.md")],
 		["renamed", () => gitIn(dir, "mv", "docs/list/x.md", "docs/list/z.md")],
 	])(
-		"re-derives the tests that list a directory once an entry is %s",
+		"parses again the tests that list a directory once an entry is %s",
 		(_, change) => {
 			rendered();
 			change();
 			const after = rendered();
-			expect(after.derived).toEqual([LISTER]);
+			expect(after.parsed).toEqual([LISTER]);
 			expect(after.text).toBe(uncached());
 		},
 	);
 
-	it("re-derives a test once a path it found missing is added", () => {
+	it("parses a test again once a path it found missing is added", () => {
+		writeIn(dir, THREE, 'process.cwd(); read("docs/late.md");\n');
+		rendered();
+		writeIn(dir, "docs/late.md", "late\n");
+		gitIn(dir, "add", "docs/late.md");
+		const after = rendered();
+		expect(after.parsed).toEqual([THREE]);
+		expect(after.edges["docs/late.md"]).toEqual([THREE]);
+		expect(after.text).toBe(uncached());
+	});
+
+	it("finds a test's own module once it is added, with nothing parsed again", () => {
 		rendered();
 		writeIn(dir, "scripts/one.ts", "export {};\n");
 		gitIn(dir, "add", "scripts/one.ts");
 		const after = rendered();
-		expect(after.derived).toContain(ONE);
+		expect(after.parsed).toEqual([]);
+		expect(after.edges["scripts/one.ts"]).toEqual([ONE]);
 		expect(after.text).toBe(uncached());
 	});
 
@@ -171,40 +242,42 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		for (const f of cacheFiles()) fs.writeFileSync(f, "{not json");
 		said = [];
 		const after = rendered();
-		expect(after.derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(after.parsed).toEqual(ALL);
 		expect(after.text).toBe(uncached());
 		expect(said).toHaveLength(1);
 		expect(said[0]).toMatch(
-			/would not read .*, so this render derives every test/,
+			/would not read .*, so this render parses every file/,
 		);
-		expect(rendered().derived).toEqual([]);
+		expect(rendered().parsed).toEqual([]);
 	});
 
 	it.each([
 		[
 			"a listing key that is no listing",
-			(row: unknown[]) => {
-				row[6] = [["{}", "0"]];
+			({ row, strings }: Spoilt) => {
+				strings.push("{}");
+				row[4] = [[strings.length - 1, "0"]];
 			},
 		],
 		[
 			"a listing key that is no JSON",
-			(row: unknown[]) => {
-				row[6] = [["{bad", "0"]];
+			({ row, strings }: Spoilt) => {
+				strings.push("{bad");
+				row[4] = [[strings.length - 1, "0"]];
 			},
 		],
 		[
-			"a depth that is no whole number",
-			(row: unknown[]) => {
-				row[2] = "x";
-				row[1] = "0";
+			"a string id past its table",
+			({ row, strings }: Spoilt) => {
+				row[1] = [strings.length];
 			},
 		],
 	])("falls back to a full render on a cache holding %s", (_, spoil) => {
 		rendered();
 		for (const f of cacheFiles()) {
 			const stored = JSON.parse(fs.readFileSync(f, "utf8"));
-			spoil(stored.tests[LISTER]);
+			spoil({ row: stored.parses.test[LISTER], strings: stored.strings });
+			stored.states = stored.strings.map(() => 0);
 			fs.writeFileSync(f, JSON.stringify(stored));
 		}
 		said = [];
@@ -212,7 +285,7 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		expect(after.text).toBe(uncached());
 		expect(said).toHaveLength(1);
 		expect(said[0]).toMatch(
-			/would not read .*, so this render derives every test/,
+			/would not read .*, so this render parses every file/,
 		);
 	});
 
@@ -220,7 +293,7 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		rendered();
 		for (const f of cacheFiles()) fs.rmSync(f);
 		said = [];
-		expect(rendered().derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(rendered().parsed).toEqual(ALL);
 		expect(said).toHaveLength(1);
 	});
 
@@ -230,14 +303,14 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		const first = rendered();
 		expect(first.text).toBe(uncached());
 		expect(said.at(-1)).toMatch(
-			/could not be written .*, so the next render derives every test again/,
+			/could not be written .*, so the next render parses every file again/,
 		);
-		expect(rendered().derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(rendered().parsed).toEqual(ALL);
 	});
 
 	it("leaves a render listing unseen sites uncached", () => {
 		const sites = render(dir, { sites: true, say: (l) => said.push(l) });
-		expect(sites.derived).toEqual([LISTER, ONE, THREE, TWO]);
+		expect(sites.parsed).toEqual(ALL);
 		expect(said).toEqual([]);
 	});
 });

@@ -8,7 +8,23 @@ export interface Frame {
 	files: Set<string>;
 	has: Map<string, boolean>;
 	lists: Map<string, ListSpec>;
+	literals: Map<string, Literal>;
 	warnings: Set<string>;
+}
+export interface Literal {
+	module: string;
+	name: string;
+	value: string | null;
+}
+export interface Entry<T> {
+	value: T;
+	warnings: Iterable<string>;
+	frame: () => Frame;
+}
+export type Lists = string[][];
+export interface ParseStore {
+	recall: (p: string) => Entry<Lists> | null;
+	keep: (p: string, value: Lists, frame: Frame) => void;
 }
 export type ListFilter = (spec: ListSpec) => (p: string) => boolean;
 
@@ -29,6 +45,7 @@ export const newFrame = (): Frame => ({
 	files: new Set(),
 	has: new Map(),
 	lists: new Map(),
+	literals: new Map(),
 	warnings: new Set(),
 });
 
@@ -38,12 +55,19 @@ export interface ReadLedger {
 	file: (p: string) => void;
 	has: (p: string, answer: boolean) => void;
 	list: (spec: ListSpec) => void;
-	warn: (said: string[]) => void;
-	merge: (frame: Frame) => void;
+	literal: (read: Literal) => void;
+	warn: (said: Iterable<string>) => void;
+	merge: (entry: Entry<unknown>) => void;
+	warnings: () => string[];
 }
 
 export function newLedger(): ReadLedger {
 	const stack: Frame[] = [];
+	const said = new Set<string>();
+	const warn = (lines: Iterable<string>) => {
+		const heard = stack.at(-1)?.warnings ?? said;
+		for (const w of lines) heard.add(w);
+	};
 	return {
 		open: () => {
 			stack.push(newFrame());
@@ -62,18 +86,21 @@ export function newLedger(): ReadLedger {
 		list: (spec) => {
 			stack.at(-1)?.lists.set(JSON.stringify(spec), spec);
 		},
-		warn: (said) => {
-			const top = stack.at(-1);
-			if (top) for (const w of said) top.warnings.add(w);
+		literal: (read) => {
+			stack.at(-1)?.literals.set(`${read.module}\0${read.name}`, read);
 		},
-		merge: (frame) => {
+		warn,
+		merge: (entry) => {
+			warn(entry.warnings);
 			const top = stack.at(-1);
 			if (!top) return;
+			const frame = entry.frame();
 			for (const p of frame.files) top.files.add(p);
 			for (const [p, a] of frame.has) top.has.set(p, a);
 			for (const [k, s] of frame.lists) top.lists.set(k, s);
-			for (const w of frame.warnings) top.warnings.add(w);
+			for (const [k, l] of frame.literals) top.literals.set(k, l);
 		},
+		warnings: () => [...said],
 	};
 }
 
@@ -119,26 +146,49 @@ export const listTracked = (
 		? tracked.list(spec)
 		: [...tracked].filter(filterOf(spec));
 
+function deriveEntry<T>(
+	ledger: ReadLedger,
+	fn: (p: string) => T,
+	p: string,
+): Entry<T> {
+	ledger.open();
+	let value: T;
+	try {
+		value = fn(p);
+	} catch (err) {
+		ledger.close();
+		throw err;
+	}
+	const frame = ledger.close();
+	return { value, warnings: frame.warnings, frame: () => frame };
+}
+
 export function traced<T>(
 	ledger: ReadLedger,
 	fn: (p: string) => T,
+	entryOf = (p: string) => deriveEntry(ledger, fn, p),
 ): (p: string) => T {
-	const kept = new Map<string, { value: T; frame: Frame }>();
+	const kept = new Map<string, Entry<T>>();
 	return (p) => {
 		let entry = kept.get(p);
 		if (entry === undefined) {
-			ledger.open();
-			let value: T;
-			try {
-				value = fn(p);
-			} catch (err) {
-				ledger.close();
-				throw err;
-			}
-			entry = { value, frame: ledger.close() };
+			entry = entryOf(p);
 			kept.set(p, entry);
 		}
-		ledger.merge(entry.frame);
+		ledger.merge(entry);
 		return entry.value;
 	};
 }
+
+export const tracedParse = (
+	ledger: ReadLedger,
+	fn: (p: string) => Lists,
+	store: ParseStore,
+): ((p: string) => Lists) =>
+	traced(ledger, fn, (p) => {
+		const held = store.recall(p);
+		if (held !== null) return held;
+		const entry = deriveEntry(ledger, fn, p);
+		store.keep(p, entry.value, entry.frame());
+		return entry;
+	});

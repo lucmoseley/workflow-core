@@ -5,8 +5,8 @@ type DeriveCache = "hit" | "partial" | "miss";
 
 export interface RenderSpend {
 	ms: number;
-	derived: number;
-	tests: number;
+	parsed: number;
+	files: number;
 }
 
 export interface RunPrep {
@@ -14,7 +14,7 @@ export interface RunPrep {
 	renderInWaitS?: number;
 	renders?: number;
 	deriveCache?: DeriveCache;
-	rowsDerived?: number;
+	filesParsed?: number;
 	snapshotS?: number;
 	snapshotInWaitS?: number;
 }
@@ -39,10 +39,10 @@ function heldOrFresh(): Held {
 }
 
 export function noteRender(
-	{ ms, derived, tests }: RenderSpend,
+	{ ms, parsed, files }: RenderSpend,
 	{ inWait = false }: InWait = {},
 ): void {
-	heldOrFresh().renders.push({ ms, derived, tests, inWait });
+	heldOrFresh().renders.push({ ms, parsed, files, inWait });
 }
 
 function noteSnapshot(ms: number, { inWait = false }: InWait): void {
@@ -62,19 +62,19 @@ export function timedSnapshot<T>(make: () => T, at: InWait = {}): T {
 
 const seconds = (ms: number) => Math.round(ms) / 1000;
 
-function cacheOutcome({ derived, tests }: RenderSpend): DeriveCache {
-	if (derived === 0) return "hit";
-	return derived >= tests ? "miss" : "partial";
+function cacheOutcome({ parsed, files }: RenderSpend): DeriveCache {
+	if (parsed === 0) return "hit";
+	return parsed >= files ? "miss" : "partial";
 }
 
 const sumOf = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 export function takeRenders(): RenderSpend[] {
 	if (!held) return [];
-	const renders = held.renders.map(({ ms, derived, tests }) => ({
+	const renders = held.renders.map(({ ms, parsed, files }) => ({
 		ms,
-		derived,
-		tests,
+		parsed,
+		files,
 	}));
 	held.renders = [];
 	return renders;
@@ -91,7 +91,7 @@ function renderFields(renders: Held["renders"]): RunPrep {
 			: {}),
 		renders: renders.length,
 		deriveCache: cacheOutcome(first),
-		rowsDerived: sumOf(renders.map((r) => r.derived)),
+		filesParsed: sumOf(renders.map((r) => r.parsed)),
 	};
 }
 
@@ -123,7 +123,7 @@ export function validPrep(raw: unknown): RunPrep | null {
 		...(isCount(o.renderInWaitS) ? { renderInWaitS: o.renderInWaitS } : {}),
 		...(isWhole(o.renders) ? { renders: o.renders } : {}),
 		...(cache ? { deriveCache: cache } : {}),
-		...(isWhole(o.rowsDerived) ? { rowsDerived: o.rowsDerived } : {}),
+		...(isWhole(o.filesParsed) ? { filesParsed: o.filesParsed } : {}),
 		...(isCount(o.snapshotS) ? { snapshotS: o.snapshotS } : {}),
 		...(isCount(o.snapshotInWaitS)
 			? { snapshotInWaitS: o.snapshotInWaitS }
@@ -133,9 +133,9 @@ export function validPrep(raw: unknown): RunPrep | null {
 }
 
 export function validRenders(raw: unknown): RenderSpend[] {
-	return objectsIn(raw).flatMap(({ ms, derived, tests }) =>
-		isCount(ms) && isCount(derived) && isCount(tests)
-			? [{ ms, derived, tests }]
+	return objectsIn(raw).flatMap(({ ms, parsed, files }) =>
+		isCount(ms) && isCount(parsed) && isCount(files)
+			? [{ ms, parsed, files }]
 			: [],
 	);
 }

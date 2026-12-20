@@ -1,10 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import { localRequires } from "./lib/local-requires.js";
 import { programLibs } from "./lib/program-libs.js";
 
 export const readProgramLibs = (program: string): string[] =>
 	programLibs(program, {
-		read: (rel) => fs.readFileSync(path.resolve(__dirname, rel), "utf8"),
+		requires: (rel) =>
+			localRequires(fs.readFileSync(path.resolve(__dirname, rel), "utf8")),
 		exists: (rel) => fs.existsSync(path.resolve(__dirname, rel)),
 	});
 
