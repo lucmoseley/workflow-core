@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+	costReport,
 	gateLines,
 	implementTickets,
 	isDroppedBranchOf,
+	isDuetGated,
 	pickReport,
 	type Reading,
 	statusReport,
@@ -20,8 +22,9 @@ const buildTree = (reached: string[] = []) => ({
 	isFile: (rel: string) => !rel.endsWith("/"),
 	isReached: (rel: string) => reached.includes(rel),
 });
+const NONE: ReadonlySet<number> = new Set();
 const skipLine = (body: string, reached: string[] = []) =>
-	pickReport([buildTicket(body)], buildTree(reached), 10)
+	pickReport([buildTicket(body)], buildTree(reached), 10, NONE)
 		.split("\n")
 		.find((l) => l.startsWith("  #7830"));
 
@@ -35,6 +38,7 @@ describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
 			],
 			buildTree(),
 			10,
+			NONE,
 		);
 		expect(text).toContain(
 			"ELIGIBLE (1; taking 1, the cap is 10 a day per account)",
@@ -54,6 +58,7 @@ describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
 			],
 			buildTree(),
 			1,
+			NONE,
 		);
 		expect(text).toContain(
 			"ELIGIBLE (2; taking 1, the cap is 1 a day per account)",
@@ -82,6 +87,19 @@ describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
 		);
 	});
 
+	it("skips a ticket an earlier run kept for a local session", () => {
+		const text = pickReport(
+			[buildTicket("Paths: scripts/a.js")],
+			buildTree(),
+			10,
+			new Set([7830]),
+		);
+		expect(text).toContain("ELIGIBLE (0;");
+		expect(text).toContain(
+			"  #7830  an earlier run record keeps it for a local session",
+		);
+	});
+
 	it("skips a data file under scripts/, such as an anchors file", () => {
 		expect(skipLine("Paths: scripts/instruction-surface-anchors.json")).toBe(
 			"  #7830  not code: scripts/instruction-surface-anchors.json",
@@ -93,6 +111,7 @@ describe("pickReport — which tickets a Duet thread may take (#7891)", () => {
 			[buildTicket("Paths: scripts/lib/queue-log.js, scripts/lib/other.js")],
 			buildTree(["scripts/lib/queue-log.js"]),
 			10,
+			NONE,
 		);
 		expect(text).toContain(
 			"  #7830  Mark a baseline unmeasurable\n      scripts/lib/queue-log.js, scripts/lib/other.js\n      re-anchor owed: it changes the guard scripts/lib/queue-log.js\n",
@@ -241,5 +260,29 @@ describe("statusReport — where each thread's ref stands", () => {
 		expect(r.text).toBe(
 			"unmet: queue/duet-7830 not pushed\nunmet: queue/duet-7819 unread — git ls-remote origin failed: gone\n",
 		);
+	});
+});
+
+describe("isDuetGated — whose gates only the dispatch settles (#8314)", () => {
+	it("knows the gate line gateLines writes", () => {
+		expect(isDuetGated(`Fix a.\n\n${gateLines(7830, "x.mts")}`)).toBe(true);
+	});
+
+	it.each([
+		["another gate", "**Gated on:** 5 runs — check: `x` — abandon if: never"],
+		["a ref named outside the gate line", "See queue/duet-7830."],
+	])("is false for %s", (_what, body) => {
+		expect(isDuetGated(body)).toBe(false);
+	});
+});
+
+describe("costReport", () => {
+	it("prices each transcript and the total", () => {
+		expect(
+			costReport([
+				["a.jsonl", 1.25],
+				["b.jsonl", 2],
+			]),
+		).toBe("$1.25  a.jsonl\n$2.00  b.jsonl\n$3.25  total, at list price\n");
 	});
 });

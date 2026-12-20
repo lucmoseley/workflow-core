@@ -30,13 +30,19 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
 
 type FrontierArgs = Parameters<typeof buildFrontier>;
+type Reads = NonNullable<FrontierArgs[2]>;
 const noBumps = async () => [];
+const noHold = async () => ({ held: new Set<number>(), error: null });
 const refillFrontier = (
 	roots: FrontierArgs[0],
 	goal: FrontierArgs[1],
-	readList: FrontierArgs[2],
-	readBumps: FrontierArgs[3] = noBumps,
-) => buildFrontier(roots, goal, readList, readBumps);
+	readList: Reads["readList"],
+	readBumps: Reads["readBumps"] = noBumps,
+) => buildFrontier(roots, goal, { readList, readBumps, readHold: noHold });
+const refillHolding = (
+	readList: Reads["readList"],
+	readHold: Reads["readHold"],
+) => buildFrontier([served], null, { readList, readBumps: noBumps, readHold });
 
 const isMergedRow = (row: object): row is MergedRow =>
 	"takes" in row &&
@@ -105,22 +111,23 @@ const shortlists = (by: Record<string, ListAnswer>) => {
 };
 
 const NOW = Date.parse("2026-10-22T12:00:00Z");
+const buildTickInput = (frontier: object[]) => ({
+	now: NOW,
+	mode: "away" as const,
+	runFrom: NOW - 3_600_000,
+	stopRequested: false,
+	frontier: mergedRows(frontier),
+	retroBundles: [],
+	running: [],
+	freeSlots: 3,
+	seats: [buildSizedSeat("~/.claude2", 10, 10)],
+	history: [],
+	lastActAt: {},
+});
 const launchesOf = (frontier: object[]) =>
-	ticked(
-		decideTick({
-			now: NOW,
-			mode: "away",
-			runFrom: NOW - 3_600_000,
-			stopRequested: false,
-			frontier: mergedRows(frontier),
-			retroBundles: [],
-			running: [],
-			freeSlots: 3,
-			seats: [buildSizedSeat("~/.claude2", 10, 10)],
-			history: [],
-			lastActAt: {},
-		}),
-	).launches.map((l) => `${path.basename(l.root)}#${l.issues.join("+")}`);
+	ticked(decideTick(buildTickInput(frontier))).launches.map(
+		(l) => `${path.basename(l.root)}#${l.issues.join("+")}`,
+	);
 
 const buildList = (numbers: number[]) => ({
 	rows: numbers.map((n) => buildRow(n)),
@@ -638,7 +645,7 @@ describe("the unserved adopters' bump read (#5847)", () => {
 			[root]: buildList([2]),
 			[bumped]: { ...buildList([]), rows: [buildRow(20), buildRow(21)] },
 		});
-		const m = await buildFrontier([root], null, s.fn);
+		const m = await buildFrontier([root], null, { readList: s.fn });
 		expect(asked()).toEqual([
 			"issue list -R o/bumped --state open --label origin:release-bump --json number",
 		]);
@@ -658,7 +665,7 @@ describe("the unserved adopters' bump read (#5847)", () => {
 		const bumped = adopter("bumped", { tracker: "o/bumped" });
 		ghAnswering("", 1);
 		const s = shortlists({ [root]: buildList([2]) });
-		const m = await buildFrontier([root], null, s.fn);
+		const m = await buildFrontier([root], null, { readList: s.fn });
 		expect(m.bumpsUnread).toEqual([
 			{ root: bumped, error: expect.any(String) },
 		]);
@@ -877,5 +884,45 @@ describe("a checkout whose shortlist fails (#2561)", () => {
 			`process.stderr.write(${JSON.stringify(stderr)}); process.exit(1);`,
 		);
 		expect(await readShortlist(home, null, script)).toEqual({ error });
+	});
+});
+
+describe("a ticket held for the day's Duet dispatch (#8314)", () => {
+	it("is skipped naming Duet, while the next one launches", async () => {
+		const s = shortlists({ [served]: buildList([1, 2]) });
+		const m = await refillHolding(s.fn, async () => ({
+			held: new Set([1]),
+			error: null,
+		}));
+		const { launches, skipped } = ticked(
+			decideTick(buildTickInput(m.frontier)),
+		);
+		expect(launches.map((l) => l.issues)).toEqual([[2]]);
+		expect(skipped).toEqual([
+			{ root: served, number: 1, why: "held for today's Duet dispatch" },
+		]);
+	});
+
+	it("is judged with the reach another repo's tickets add", async () => {
+		const reaches: number[] = [];
+		const s = shortlists({
+			[served]: { ...buildList([]), pulledIn: [buildPulled(20)] },
+			[other]: buildList([20]),
+		});
+		await refillHolding(s.fn, async (_root, rows) => {
+			reaches.push(...rows.map((r) => r.reach));
+			return { held: new Set(), error: null };
+		});
+		expect(reaches).toEqual([1]);
+	});
+
+	it("launches, the fault reported, where the hold cannot be read", async () => {
+		const s = shortlists({ [served]: buildList([1]) });
+		const m = await refillHolding(s.fn, async () => ({
+			held: new Set(),
+			error: "HTTP 502",
+		}));
+		expect(m.duetUnread).toEqual([{ root: served, error: "HTTP 502" }]);
+		expect(launchesOf(m.frontier)).toEqual(["served#1"]);
 	});
 });

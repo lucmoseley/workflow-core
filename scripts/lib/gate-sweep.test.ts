@@ -67,6 +67,20 @@ async function sweepOnce(stdout: string, now = NOW) {
 }
 
 describe("which readings queue a judgement", () => {
+	it("queues none on a met gate naming a Duet thread's ref, which the dispatch settles (#8314)", async () => {
+		const buildMetRow = (number: number, condition: string) => ({
+			...buildRow(number, "met: landed"),
+			condition,
+		});
+		const { store } = await sweepOnce(
+			envelope([
+				buildMetRow(1, "the Duet thread's ref queue/duet-1 lands on main"),
+				buildMetRow(2, "the ref queue/implement-2 lands on main"),
+			]),
+		);
+		expect(store.pending.map((j) => j.number)).toEqual([2]);
+	});
+
 	it("queues exactly one /triage <n> on a reading that differs from the stored one", async () => {
 		seed({ readings: { [`${WFC}#2046`]: "3 of 4 runs ended" } });
 		const { store, lines } = await sweepOnce(

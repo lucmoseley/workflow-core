@@ -4,6 +4,7 @@ const { PARKED_LABEL } = require("./parked.js");
 const { buildLineRe } = require("./marker-line.js");
 const { takesLabel } = require("./takes-label.js");
 const { URGENT_LABEL } = require("./urgent-label.js");
+const { isDuetGated } = require("./duet-dispatch.mts");
 const { NOT_STATED, RUNS_BY_DUE, parseVerdict } = require("./gate-check.js");
 const {
 	BOUND_DAYS,
@@ -510,7 +511,9 @@ function overFloor(ctx, iss) {
 function planMetGate(rc, g) {
 	if (g.state !== "READING" || parseVerdict(g.reading) !== "met") return false;
 	gateSince(rc, g);
-	discharge(rc, g, rc.byNumber.get(g.number)?.body ?? "");
+	const body = rc.byNumber.get(g.number)?.body ?? "";
+	if (isDuetGated(body)) rc.excluded.add(g.number);
+	else discharge(rc, g, body);
 	return true;
 }
 
