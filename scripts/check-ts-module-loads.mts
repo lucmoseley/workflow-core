@@ -138,7 +138,7 @@ function parseN1Row(cells: string[], columns: Columns): N1Row {
 
 const UNREAD_WHY = {
 	change:
-		"its Change or Operation cell reads none of off, switch-off, exception, excepted or except paths",
+		"its Change or Operation cell (any cell, in a table with neither) reads none of off, switch-off, exception, excepted or except paths",
 	path: 'a row spares only the backticked globs its Scope or Paths cell holds and nothing else, and an off row spares the whole repo only where that cell is empty, a dash or "the whole repo"',
 };
 
