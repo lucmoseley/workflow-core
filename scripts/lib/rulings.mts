@@ -141,7 +141,7 @@ type Row = Record<string, unknown>;
 
 const fileOf = (spec: string) => spec.trim().split("#")[0] ?? "";
 
-const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec));
+const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec)); // ruling:R8375-2
 
 export const opensPath = (spec: string) =>
 	isPathForm(spec) && /[./]/.test(fileOf(spec));

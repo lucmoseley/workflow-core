@@ -31,3 +31,5 @@
 {"id":"R8352-2","issue":8352,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8352#issuecomment-7909801529","governs":["scripts/cut-rulings-register.mts"]}
 {"id":"R8353-1","issue":8353,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8353#issuecomment-7908319856","governs":["scripts/lib/rulings-cut-judge.mts"]}
 {"id":"R8364-1","issue":8364,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8364#issuecomment-7914217304","governs":["scripts/lib/delegated-decision.js","scripts/lib/ruling-anchors.mts","scripts/lib/rulings-mint.mts",".claude/rulings/delegated.jsonl"]}
+{"id":"R8375-1","issue":8375,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8375#issuecomment-7920383996","governs":["scripts/lib/rulings-cli.mts"]}
+{"id":"R8375-2","issue":8375,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8375#issuecomment-7920387614","governs":["scripts/lib/rulings.mts"]}
