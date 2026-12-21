@@ -137,6 +137,7 @@ describe("a segment that owes a repair", () => {
 	it("kills what the command spawned, not just the shell", async () => {
 		const pgidFile = path.join(dir, "pgid");
 		const r = run(
+			// guess, #8184
 			["--timeout", "2"],
 			stubGh([
 				{
