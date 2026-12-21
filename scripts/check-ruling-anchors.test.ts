@@ -120,6 +120,22 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		]);
 	});
 
+	it("hands a ruling change over as a round the session lands, the escape only as the founder's override (#8349)", () => {
+		seedDose();
+		write("a.js", `const A = 1;\n${DOSE(10)}const B = 2;\n`);
+		const { status, out } = commit("Halve the dose");
+		expect(status).toBe(1);
+		const route = out.indexOf(
+			"record-ruling <n> --question <q> --source <his answer's comment link> --supersedes <old>",
+		);
+		expect(route).toBeGreaterThan(-1);
+		expect(route).toBeLessThan(out.indexOf("WFC_RULING_EDIT"));
+		expect(out).toContain("options are rulings, never commands");
+		expect(out).toContain(
+			"WFC_RULING_EDIT=<id>[,<id>…] is the founder's own override",
+		);
+	});
+
 	it("passes a second anchor added to an anchored line, and refuses only the id a line drops (#8250)", () => {
 		seedDose([buildEntry("R1"), buildEntry("R2")]);
 		const both = `const DOSE = 20; // ${anchor("R1")} ${anchor("R2")}\n`;
