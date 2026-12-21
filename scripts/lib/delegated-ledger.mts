@@ -14,7 +14,7 @@ export interface DelegatedRow {
 	supersedes?: string[];
 }
 
-export interface Delegated {
+interface Delegated {
 	rows: DelegatedRow[];
 	faults: string[];
 }
@@ -102,7 +102,7 @@ export function duplicateIds(
 	return [...twice];
 }
 
-export interface Found {
+interface Found {
 	rows: DelegatedRow[];
 	unresolved: string[];
 }
