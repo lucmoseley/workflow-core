@@ -221,6 +221,7 @@ const emptyPipeline = () => ({
 	search: null,
 	depth: DEPTH_START,
 	owedAhead: [],
+	deferredFirst: [],
 });
 
 /**
@@ -286,6 +287,15 @@ const retakesMoved = (b) => b.phase === "merging";
 const byPushOrder = (a, b) =>
 	a.pushedAt - b.pushedAt || Number(a.name > b.name) - Number(a.name < b.name);
 
+/**
+ * A member a stack conflict deferred stacks ahead of the peer it lost to (#8359).
+ * @param {readonly string[]} first
+ * @returns {(a: Member, b: Member) => number}
+ */
+const byPrecedence = (first) => (a, b) =>
+	Number(first.includes(b.name)) - Number(first.includes(a.name)) ||
+	byPushOrder(a, b);
+
 /** @param {QueueRef} r @returns {Member} */
 const memberOf = ({ name, sha, pushedAt }) => ({ name, sha, pushedAt });
 
@@ -324,7 +334,7 @@ function takeBatch({ waiting, queued }, onto, ahead, p) {
 	const first = waiting.filter((r) => ahead.includes(r.name));
 	const members = (first.length > 0 ? first : waiting)
 		.map(memberOf)
-		.sort(byPushOrder);
+		.sort(byPrecedence(p.deferredFirst));
 	/** @type {Batch} */
 	const batch = {
 		slot: freeSlot(p),
@@ -348,7 +358,15 @@ function takeBatch({ waiting, queued }, onto, ahead, p) {
 	return {
 		kind: "take-batch",
 		batch,
-		pipeline: { ...p, search, line, owedAhead: owed },
+		pipeline: {
+			...p,
+			search,
+			line,
+			owedAhead: owed,
+			deferredFirst: p.deferredFirst.filter((n) =>
+				queued.some((r) => r.name === n),
+			),
+		},
 	};
 }
 
@@ -1133,6 +1151,7 @@ function detachAction(s, { line, search }, red) {
 			search: head,
 			depth,
 			owedAhead: aheadOf(undefined, search, s.pipeline.owedAhead),
+			deferredFirst: s.pipeline.deferredFirst,
 		},
 	};
 }
@@ -2946,7 +2965,9 @@ async function act(deps, action, run) {
 			const b = batchOf(run);
 			const batch = remerged({
 				...b,
-				members: [...b.members, ...action.members].sort(byPushOrder),
+				members: [...b.members, ...action.members].sort(
+					byPrecedence(run.pipeline.deferredFirst),
+				),
 			});
 			record.write(batch);
 			for (const m of action.members) deps.logQueue("take", m);
@@ -3192,14 +3213,44 @@ async function actOn(deps, action, run, slot) {
 	};
 	const out = await act(focused, action, { ...run, pipeline, acting: was });
 	if (out.acting) pipeline = withBatch(pipeline, out.acting);
-	if (out.acting?.phase === "landed" && was?.phase !== "landed") {
+	const deferredFirst = owedAfter(action, run, out, was);
+	const landed = out.acting?.phase === "landed" && was?.phase !== "landed";
+	if (landed || deferredFirst !== pipeline.deferredFirst) {
 		pipeline = {
 			...pipeline,
-			depth: Math.min(DEPTH_CEILING, pipeline.depth + 1),
+			depth: landed
+				? Math.min(DEPTH_CEILING, pipeline.depth + 1)
+				: pipeline.depth,
+			deferredFirst,
 		};
 		deps.record.write(pipeline);
 	}
 	return { ...out, pipeline, acting: null };
+}
+
+/**
+ * The members owed the head of their next take: those a stack conflict
+ * deferred, kept through a take until they land, drop or leave the queue.
+ * @param {Exclude<QueueAction, QueueEnd | {kind: PipelineKind}>} action
+ * @param {QueueRun} run
+ * @param {QueueRun} out
+ * @param {Batch|null} was
+ * @returns {readonly string[]}
+ */
+function owedAfter(action, run, out, was) {
+	const owed = run.pipeline.deferredFirst;
+	const added = out.deferrals
+		.filter((d) => !run.deferrals.includes(d) && !owed.includes(d.name))
+		.map((d) => d.name);
+	const landedBefore = was ? landedOf(was).map((m) => m.name) : [];
+	const landed = out.acting ? landedOf(out.acting).map((m) => m.name) : [];
+	const gone = [
+		...(action.kind === "drop-member" ? [action.drop.name] : []),
+		...(action.kind === "leave-withdrawn" ? [action.name] : []),
+		...landed.filter((n) => !landedBefore.includes(n)),
+	].filter((n) => owed.includes(n));
+	if (added.length === 0 && gone.length === 0) return owed;
+	return [...owed.filter((n) => !gone.includes(n)), ...added];
 }
 
 /**

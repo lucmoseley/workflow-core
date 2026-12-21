@@ -111,6 +111,7 @@ describe("a run", () => {
 			search: null,
 			depth: 2,
 			owedAhead: [],
+			deferredFirst: [],
 		});
 
 		const r = await runLander(stubTester(0));
