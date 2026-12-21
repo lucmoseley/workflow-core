@@ -7183,6 +7183,9 @@
 		"migrations/v4.8.0.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
+		"migrations/v4.9.0.md": [
+			"scripts/lib/migration-note.test.ts"
+		],
 		"package-lock.json": [
 			".claude/skills/new-repo/scripts/new-repo-bashrc-kept.test.ts",
 			".claude/skills/new-repo/scripts/new-repo-bashrc.test.ts",
