@@ -20207,7 +20207,8 @@
 			"scripts/review-tier-trailer-hold.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-pinned-guards.test.ts",
-			"scripts/run-vitest-isolated-refusal.test.ts"
+			"scripts/run-vitest-isolated-refusal.test.ts",
+			"scripts/watch-artefact-poll-guard.test.ts"
 		],
 		"scripts/guard-dispatch.test.ts": [
 			"scripts/checker-registrations.test.ts",
@@ -184744,6 +184745,15 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/watch-artefact-log.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/watch-artefact-poll-guard.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
