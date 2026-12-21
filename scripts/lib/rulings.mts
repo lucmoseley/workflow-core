@@ -137,12 +137,12 @@ const keysOf = (row: Record<string, unknown>) =>
 
 type Row = Record<string, unknown>;
 
-const PATH_FORM = /^[\w.@+-]+(\/[\w.@+-]+)*\/?$/;
+const fileOf = (spec: string) => spec.trim().split("#")[0] ?? "";
 
-export const isPathForm = (spec: string) => {
-	const file = spec.trim().split("#")[0] ?? "";
-	return PATH_FORM.test(file) && /[./]/.test(file);
-};
+export const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec));
+
+export const opensPath = (spec: string) =>
+	isPathForm(spec) && /[./]/.test(fileOf(spec));
 
 const pathless = (governs: readonly string[]) =>
 	governs.filter((g) => !isPathForm(g));
@@ -313,7 +313,7 @@ function inForce(
 		if (by === undefined) entries.push(entry);
 		else
 			faults.push(
-				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted`,
+				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted: in workflow-core, merge origin/main, which deletes it; elsewhere run scripts/cut-rulings-register.mts script`,
 			);
 	}
 	return entries;
