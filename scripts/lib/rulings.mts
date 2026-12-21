@@ -137,6 +137,16 @@ const keysOf = (row: Record<string, unknown>) =>
 
 type Row = Record<string, unknown>;
 
+const PATH_FORM = /^[\w.@+-]+(\/[\w.@+-]+)*\/?$/;
+
+export const isPathForm = (spec: string) => {
+	const file = spec.trim().split("#")[0] ?? "";
+	return PATH_FORM.test(file) && /[./]/.test(file);
+};
+
+const pathless = (governs: readonly string[]) =>
+	governs.filter((g) => !isPathForm(g));
+
 type Rule = [(row: Row) => boolean, string | ((row: Row) => string)];
 
 const removedIn = (r: Row) => REMOVED_FIELDS.filter((f) => f in r);
@@ -153,6 +163,13 @@ const DRAFT_RULES: Rule[] = [
 	[(r) => isText(r.source), "source must be non-empty text"],
 	[(r) => isMatching(r.date, DATE), "date must be YYYY-MM-DD"],
 	[(r) => isWords(r.governs), "governs must be a list of paths"],
+	[
+		(r) => !isWords(r.governs) || pathless(r.governs).length === 0,
+		(r) =>
+			pathless(r.governs as string[])
+				.map((g) => `governs element ${JSON.stringify(g)} names no path`)
+				.join("; "),
+	],
 	[(r) => isWords(r.keys), "keys must be a list of keys"],
 	[
 		(r) => WORDS_KINDS.includes(String(r.wordsKind)),
@@ -265,7 +282,7 @@ export function parseRegister(
 	const { keys, faults } = keysText
 		? parseKeys(keysText)
 		: { keys: {}, faults: [] };
-	const entries: Entry[] = [];
+	const held: { entry: Entry; line: number }[] = [];
 	let watermark = NOTHING_SWEPT;
 	const seen = new Set<unknown>();
 	const read = parseJsonl(registerText);
@@ -277,10 +294,29 @@ export function parseRegister(
 		else if ("watermark" in parsed) watermark = parsed.watermark;
 		else {
 			seen.add(parsed.entry.id);
-			entries.push(parsed.entry);
+			held.push({ entry: parsed.entry, line });
 		}
 	}
-	return { entries, keys, watermark, faults };
+	return { entries: inForce(held, faults), keys, watermark, faults };
+}
+
+function inForce(
+	held: readonly { entry: Entry; line: number }[],
+	faults: string[],
+): Entry[] {
+	const overturnedBy = new Map<string, string>();
+	for (const { entry } of held)
+		for (const id of entry.supersedes ?? []) overturnedBy.set(id, entry.id);
+	const entries: Entry[] = [];
+	for (const { entry, line } of held) {
+		const by = overturnedBy.get(entry.id);
+		if (by === undefined) entries.push(entry);
+		else
+			faults.push(
+				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted`,
+			);
+	}
+	return entries;
 }
 
 function readFileOr(root: string, rel: string, faults: string[]): string {

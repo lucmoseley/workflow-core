@@ -45,11 +45,11 @@ function cutRemovals(
 	current: string,
 	cut: string,
 ): Row[] {
-	const present = new Set(
-		[...rowsOf(after, cut), ...rowsOf(current, "HEAD's tree")]
-			.map(idOf)
-			.filter(Boolean),
-	);
+	const held = [...rowsOf(after, cut), ...rowsOf(current, "HEAD's tree")];
+	const present = new Set([
+		...held.map(idOf).filter(Boolean),
+		...held.flatMap((r) => strings(r.supersedes)),
+	]);
 	return rowsOf(before, `${cut}^`)
 		.filter(
 			(r) =>

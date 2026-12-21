@@ -46,6 +46,31 @@ describe("loading the register", () => {
 		);
 	});
 
+	it("reads a governs element naming a file, a directory or a pointer into one", () => {
+		expect(
+			reg([
+				buildEntry("R1", {
+					governs: [
+						"CLAUDE.md",
+						"scripts/lib/",
+						"docs/plan.md#Step 1 (about 19 Dec, in London)",
+						".claude/workflow-core.json#/modules",
+					],
+				}),
+			]).faults,
+		).toEqual([]);
+	});
+
+	it("refuses an in-force entry another in-force entry supersedes, and holds only the later in force", () => {
+		const r = reg([buildEntry("R1"), buildEntry("R2", { supersedes: ["R1"] })]);
+		expect(ids(r.entries)).toEqual(["R2"]);
+		expect(r.faults).toEqual([
+			expect.stringContaining(
+				"register.jsonl:1: R1 is superseded by R2 and must be deleted",
+			),
+		]);
+	});
+
 	it("reads the register and key list from their fixed paths", () => {
 		const r = reg([buildEntry("R1", { keys: ["dose"] })]);
 		expect(r.faults).toEqual([]);
@@ -85,6 +110,18 @@ describe("loading the register", () => {
 			"a bad date",
 			buildEntry("R1", { date: "1 Dec" }),
 			"date must be YYYY-MM-DD",
+		],
+		[
+			"a governs element naming no path",
+			buildEntry("R1", {
+				governs: ["docs/plan.md#Step 1", "in London at the dumbbell entries"],
+			}),
+			'governs element "in London at the dumbbell entries" names no path',
+		],
+		[
+			"a governs pointer with no path before it",
+			buildEntry("R1", { governs: ["#/limits/max"] }),
+			'governs element "#/limits/max" names no path',
 		],
 	])("refuses an entry with %s", (_name, row, fault) => {
 		const r = reg([row]);

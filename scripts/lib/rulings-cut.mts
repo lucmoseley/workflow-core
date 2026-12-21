@@ -1,6 +1,6 @@
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
-import { headingSlug, REMOVED_FIELDS } from "./rulings.mts";
+import { headingSlug, isPathForm, REMOVED_FIELDS } from "./rulings.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { isJsTestFile } from "./test-kind.mts";
 
@@ -98,6 +98,9 @@ export function scriptStage(registerText: string): ScriptCut {
 				idOf(row),
 			]);
 	}
+	for (const row of rows.filter((r) => idOf(r) && !removed.has(idOf(r))))
+		for (const id of strings(row.supersedes))
+			if (byId.has(id) && !removed.has(id)) removed.set(id, idOf(row));
 	const kept = rows
 		.filter((r) => !idOf(r) || !removed.has(idOf(r)))
 		.map((r) => {
@@ -295,15 +298,11 @@ export interface PathPorts {
 	renamed: (rel: string) => string | null;
 }
 
-const looksLikePath = (s: string) =>
-	/^[\w.@-]+(\/[\w.@-]+)*\.\w+(#|$)/.test(s) ||
-	/\//.test(s.split("#")[0] ?? "");
-
 function joinSplitHeadings(governs: readonly string[]): string[] {
 	const out: string[] = [];
 	for (const g of governs) {
 		const prev = out.at(-1);
-		if (prev?.includes("#") && !looksLikePath(g))
+		if (prev?.includes("#") && !isPathForm(g))
 			out[out.length - 1] = `${prev}, ${g.trim()}`;
 		else out.push(g);
 	}
