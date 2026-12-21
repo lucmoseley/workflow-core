@@ -495,6 +495,33 @@ describe("how hard an accepted option binds (#8143)", () => {
 	});
 });
 
+describe("an uncut register (#8367)", () => {
+	const old = reg([
+		...[1, 2, 3].map((n) =>
+			buildEntry(`R${n}`, { kind: "binding", wordsKind: "old-kind" }),
+		),
+		"{oops",
+	]);
+	const touch = [{ path: "notes.txt", headings: null }];
+
+	it("folds every fault of an entry carrying removed fields into one line naming the upgrade step, keeping other faults", () => {
+		const { refusals } = commitVerdict(old, touch, "Edit\n");
+		expect(refusals).toEqual([
+			expect.stringContaining("3 entries carry fields it no longer holds"),
+			expect.stringContaining("register.jsonl:4 is not a JSON object"),
+		]);
+		expect(refusals[0]).toContain("rulingsCut");
+		expect(refusals[0]).toContain("scripts/rulings-review.mts");
+	});
+
+	it("folds them the same way in the filing read's advisories", () => {
+		expect(filingRead(old, "Body.").advisories).toEqual([
+			expect.stringContaining("3 entries carry fields it no longer holds"),
+			expect.stringContaining("register.jsonl:4 is not a JSON object"),
+		]);
+	});
+});
+
 describe("the commit verdict", () => {
 	const r = reg([
 		buildEntry("R1", {
