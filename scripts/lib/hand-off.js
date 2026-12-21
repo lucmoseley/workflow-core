@@ -277,7 +277,6 @@ function readAt(sorted, i, question) {
 }
 
 /**
- * The hand-off a given comment of the thread carries, read with the parts posted after it.
  * @template {ThreadComment} C
  * @param {C[]} thread
  * @param {C} comment
@@ -290,7 +289,6 @@ function handOffIn(thread, comment, question) {
 }
 
 /**
- * The thread's newest hand-off, well-formed or not, and its newest well-formed one.
  * @template {ThreadComment} C
  * @param {C[]} thread
  * @param {string} [question]
