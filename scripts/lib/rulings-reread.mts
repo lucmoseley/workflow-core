@@ -608,32 +608,53 @@ function judgeRound(
 	};
 }
 
-interface ReadRepo {
+export interface RepoRegister {
 	name: string;
 	tracker: string | null;
 	binding: readonly Binding[];
-	elsewhere?: readonly Omit<ReadRepo, "elsewhere">[];
 }
 
-const namesRepo = (text: string, name: string) =>
-	new RegExp(`(?<![\\w.-])${escapeRe(name)}(?!\\w)`).test(text);
+export interface UnreadRegister {
+	name: string;
+	tracker: string | null;
+	fault: string;
+}
 
-function bindingFor(row: PaidRow, repo: ReadRepo): Binding[] {
+interface ReadRepo extends RepoRegister {
+	elsewhere: readonly (RepoRegister | UnreadRegister)[];
+}
+
+const hasWholeName = (text: string, name: string) =>
+	new RegExp(`(?<![\\w.-])${escapeRe(name)}(?![\\w-])`).test(text);
+
+function bindingFor(
+	row: PaidRow,
+	repo: ReadRepo,
+): { binding: Binding[] } | { fault: string } {
 	const onIssue = commentRef(row.source)?.repo;
 	const own = new Set(repo.binding.map((e) => e.id));
-	const named = (repo.elsewhere ?? []).filter(
+	const named = repo.elsewhere.filter(
 		(o) =>
-			namesRepo(row.why, o.name) ||
 			(o.tracker !== null &&
-				(onIssue === o.tracker || namesRepo(row.why, o.tracker))) ||
-			o.binding.some((e) => !own.has(e.id) && namesRepo(row.why, e.id)),
+				(onIssue === o.tracker || hasWholeName(row.why, o.tracker))) ||
+			("binding" in o &&
+				o.binding.some((e) => !own.has(e.id) && hasWholeName(row.why, e.id))),
 	);
-	return [
-		...repo.binding,
-		...named.flatMap((o) =>
-			o.binding.map((e) => ({ ...e, id: `${o.name}:${e.id}` })),
-		),
-	];
+	const unread = named.find((o) => "fault" in o);
+	if (unread && "fault" in unread)
+		return {
+			fault: `the payment names ${unread.name}, whose register could not be read: ${unread.fault}`,
+		};
+	return {
+		binding: [
+			...repo.binding,
+			...named.flatMap((o) =>
+				"binding" in o
+					? o.binding.map((e) => ({ ...e, id: `${o.name}:${e.id}` }))
+					: [],
+			),
+		],
+	};
 }
 
 interface Pass {
@@ -666,9 +687,12 @@ function rereadOne(row: PaidRow, { repo, rows, answers, ports }: Pass): LogRow {
 				outcome: "covered",
 				detail: `the same answer to it was judged for the payment at ${twin}`,
 			};
+		const held = bindingFor(row, repo);
+		if ("fault" in held)
+			return { ...base, outcome: "failed", detail: held.fault };
 		return judgeRound(
 			base,
-			{ row, round: resolved.round, binding: bindingFor(row, repo) },
+			{ row, round: resolved.round, binding: held.binding },
 			ports,
 		);
 	} catch (e) {
