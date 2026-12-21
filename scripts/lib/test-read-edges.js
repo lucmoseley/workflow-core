@@ -3141,6 +3141,9 @@ function buildDeriver(tracked, given, ledger, parse) {
 	]);
 	const coreEdges = buildCoreEdges(tracked, read, { once, parse });
 	const helperLoadsRules = once((h) => loadsRuleText(read(h), tracked, h));
+	/** @param {string} source @param {string[]} helpers */
+	const helperRuleEdges = (source, helpers) =>
+		helpers.some(helperLoadsRules) ? ruleEdgesFor(source, tracked) : [];
 	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
 	const derive = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
@@ -3153,12 +3156,11 @@ function buildDeriver(tracked, given, ledger, parse) {
 			...own,
 			...programReadsOf(t),
 			...helpers.flatMap((h) => helperScan(h).reads).filter((p) => p !== t),
+			...helperRuleEdges(source, helpers),
 		]);
 		for (const p of readPatchTargets(found, tracked, read))
 			if (p !== t) found.add(p);
 		for (const p of coreEdges(source, found, imports)) found.add(p);
-		if (helpers.some(helperLoadsRules))
-			for (const p of ruleEdgesFor(source, tracked)) found.add(p);
 		addLaunches(found, t, (sh) =>
 			launchesOf(sh).flatMap((to) => [to, ...loadsOf(to)]),
 		);
