@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #7725
 
 import fs from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";

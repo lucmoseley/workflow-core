@@ -2,8 +2,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { here } from "./lib/pick-next-output-testkit.ts";
 import {
-	type Fixture,
 	installPickNextHarness,
 	kit,
 	restCalls,
@@ -106,9 +106,6 @@ describe("--dump-bodies", () => {
 });
 
 describe("the selection marker that arms guard-selection-sum.js (mantahostels#844)", () => {
-	const here = (fx: Fixture, args: string[] = []) =>
-		run(fx, args, { ownRepo: true });
-
 	const marker = () =>
 		readSelectionMarker(present(kit.repoRoot), kit.oracleSelfId);
 

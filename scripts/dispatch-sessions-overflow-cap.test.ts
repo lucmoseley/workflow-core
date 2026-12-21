@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	overflowFixture,
-	prompts,
+	PROMPTS,
 } from "./lib/dispatch-sessions-overflow-testkit.ts";
 import { SCRIPT } from "./lib/dispatch-sessions-testkit.ts";
 import { dispatchCall } from "./lib/refill-batch.js";
@@ -28,7 +28,7 @@ describe("an overflow seat (#2610)", () => {
 		const r = throughLoop(3, { ...overflowEnv(25), WFC_PROC: "/proc" });
 		const capped = `CAPPED: launching 2 of 3 on the overflow budget of ${label()} (headroom $25.00, $10.00 a session).`;
 		expect(r.out).toContain(capped);
-		expect(r.launched.map((l) => l.prompt)).toEqual(prompts.slice(0, 2));
+		expect(r.launched.map((l) => l.prompt)).toEqual(PROMPTS.slice(0, 2));
 		expect(r.refused).toEqual([{ launch: expect.anything(), reason: capped }]);
 		expect(readAllowances()).toEqual([25, 15]);
 		expect(budgetsOf(await readHeadlessLaunches(2))).toEqual(["25", "15"]);

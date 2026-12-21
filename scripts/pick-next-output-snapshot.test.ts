@@ -2,18 +2,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-	type Fixture,
-	installPickNextHarness,
-	kit,
-	run,
-} from "./lib/pick-next-testkit.ts";
+import { here } from "./lib/pick-next-output-testkit.ts";
+import { installPickNextHarness, kit } from "./lib/pick-next-testkit.ts";
 
 installPickNextHarness();
 
 describe("the full-JSON snapshot every run leaves on disk", () => {
-	const here = (fx: Fixture, args: string[] = []) =>
-		run(fx, args, { ownRepo: true });
 	const snapshotPath = () =>
 		path.join(
 			String(kit.repoRoot),

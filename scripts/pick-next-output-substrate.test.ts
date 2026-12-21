@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { here } from "./lib/pick-next-output-testkit.ts";
 import {
-	type Fixture,
 	installPickNextHarness,
 	kit,
 	run,
@@ -13,9 +13,6 @@ import { bodyHash, writeEntry } from "./lib/write-set-cache.js";
 installPickNextHarness();
 
 describe("the substrate-conflict graph (mantahostels#1002)", () => {
-	const here = (fx: Fixture, args: string[] = []) =>
-		run(fx, args, { ownRepo: true });
-
 	const warm = (
 		number: number,
 		body: string,

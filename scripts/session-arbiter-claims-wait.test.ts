@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #7725
 
 import fs from "node:fs";
 import path from "node:path";

@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #7725
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";

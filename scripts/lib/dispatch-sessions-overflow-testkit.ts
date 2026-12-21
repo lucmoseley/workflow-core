@@ -16,7 +16,7 @@ export const KEY_VAR = "WFC_TEST_OVERFLOW_KEY";
 const JOB = "0a0b0c0d";
 const SCRIPTS_DIR = path.resolve(__dirname, "..");
 
-export const prompts = ["/implement 341", "/implement 353", "/wayfinder 1114"];
+export const PROMPTS = ["/implement 341", "/implement 353", "/wayfinder 1114"];
 
 const copyScripts = (root: string) =>
 	fs.cpSync(SCRIPTS_DIR, path.join(root, "scripts"), {
@@ -70,7 +70,7 @@ export function overflowFixture() {
 	}
 
 	function batchOf(n: number) {
-		return prompts.slice(0, n).map((prompt) => ({
+		return PROMPTS.slice(0, n).map((prompt) => ({
 			root: fx.dir,
 			issues: [],
 			prompt,
