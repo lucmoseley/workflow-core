@@ -558,8 +558,14 @@ function bodyOf(drop: Drop, held: readonly DroppedRef[]) {
 const seed = (disk: Disk, b: Omit<Batch, "slot">) => {
 	const batch = { slot: 0, ...b };
 	disk.pipeline = ["merging", "testing", "landed"].includes(b.phase)
-		? { line: [batch], search: null, depth: 2, owedAhead: [] }
-		: { line: [], search: batch, depth: 1, owedAhead: [] };
+		? {
+				line: [batch],
+				search: null,
+				depth: 2,
+				owedAhead: [],
+				deferredFirst: [],
+			}
+		: { line: [], search: batch, depth: 1, owedAhead: [], deferredFirst: [] };
 };
 
 const seedRequeued = (disk: Disk, members: readonly Member[]) =>
@@ -768,6 +774,7 @@ describe("the green path", () => {
 			},
 			depth: 2,
 			owedAhead: [],
+			deferredFirst: [],
 		};
 
 		const { actions } = await land(remote, disk, {
@@ -1776,6 +1783,116 @@ describe("drop and defer", () => {
 			"land b@b1",
 			"land d@d1",
 		]);
+	});
+
+	describe("a member a stack conflict deferred stacks ahead of the peer it lost to in its next take (#8359)", () => {
+		const stacked = (actions: QueueAction[]) =>
+			actions.flatMap((a) =>
+				a.kind === "merge-members" ? [a.members.map((m) => m.name)] : [],
+			);
+
+		it("takes the deferred member first once both re-push, deferring the earlier-pushed peer instead", async () => {
+			const remote = buildRemoteOf("m0", {
+				p: { sha: "p1", pushedAt: 1, conflicts: ["m"] },
+				m: { sha: "m1", pushedAt: 2, conflicts: ["p"] },
+			});
+			const disk = buildFreshDisk();
+			const owedAtAsk: (readonly string[] | undefined)[] = [];
+
+			const { end, actions, said } = await land(remote, disk, {
+				onAsk: (sha, r) => {
+					owedAtAsk.push(disk.pipeline?.deferredFirst);
+					if (sha !== "merge(m0;p1)") return;
+					r.refs.set("p", { sha: "p2", pushedAt: 1, conflicts: ["m"] });
+					r.refs.set("m", { sha: "m2", pushedAt: 2, conflicts: ["p"] });
+				},
+			});
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(owedAtAsk[0]).toEqual(["m"]);
+			expect(stacked(actions).slice(0, 2)).toEqual([
+				["p", "m"],
+				["m", "p"],
+			]);
+			expect(
+				said.flatMap((l) => l.match(/^queue\/(\w) deferred:/)?.[1] ?? []),
+			).toEqual(["m", "p"]);
+			expect(disk.log.filter((l) => l.startsWith("take")).slice(0, 4)).toEqual([
+				"take p@p1",
+				"take m@m1",
+				"take m@m2",
+				"take p@p2",
+			]);
+			expect(remote.main).toBe("merge(merge(merge(m0;p1);m2);p2)");
+			expect(disk.pipeline?.deferredFirst).toEqual([]);
+		});
+
+		it("keeps the precedence through a re-push and a fresh lander run reading the persisted record", async () => {
+			const remote = buildRemoteOf("m0", {
+				p: { sha: "p2", pushedAt: 1, conflicts: ["m"] },
+				m: { sha: "m2", pushedAt: 2, conflicts: ["p"] },
+			});
+			const disk = buildFreshDisk();
+			disk.pipeline = {
+				line: [],
+				search: null,
+				depth: 2,
+				owedAhead: [],
+				deferredFirst: ["m"],
+			};
+
+			const { end, actions, said } = await land(remote, disk);
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(taken(actions)[0]).toEqual(["m@m2", "p@p2"]);
+			expect(said).toEqual([
+				"queue/p deferred: it does not merge on the stack onto m0, and merges alone onto m0",
+			]);
+			expect(remote.main).toBe("merge(merge(m0;m2);p2)");
+		});
+
+		it("sorts two owed members by push order between themselves, both ahead of one not owed", async () => {
+			const remote = buildRemoteOf("m0", {
+				p: { sha: "p1", pushedAt: 1 },
+				m: { sha: "m1", pushedAt: 2 },
+				n: { sha: "n1", pushedAt: 3 },
+			});
+			const disk = buildFreshDisk();
+			disk.pipeline = {
+				line: [],
+				search: null,
+				depth: 2,
+				owedAhead: [],
+				deferredFirst: ["n", "m"],
+			};
+
+			const { end, actions } = await land(remote, disk);
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(taken(actions)).toEqual([["m@m1", "n@n1", "p@p1"]]);
+			expect(disk.pipeline?.deferredFirst).toEqual([]);
+		});
+
+		it("clears the precedence of an owed member that drops, and of one gone from the queue", async () => {
+			const remote = buildRemoteOf("m0", {
+				p: { sha: "p1", pushedAt: 1, onMain: true },
+				m: { sha: "m1", pushedAt: 2, conflicts: ["main"] },
+			});
+			const disk = buildFreshDisk();
+			disk.pipeline = {
+				line: [],
+				search: null,
+				depth: 2,
+				owedAhead: [],
+				deferredFirst: ["gone", "m"],
+			};
+
+			const { end, actions } = await land(remote, disk);
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(dropsOf(actions).map((d) => d.name)).toEqual(["m"]);
+			expect(disk.pipeline?.deferredFirst).toEqual([]);
+		});
 	});
 
 	it("drops a member failing alone too from the pass that defers an earlier one, merging it alone no second time (#7080)", async () => {
@@ -5438,7 +5555,13 @@ describe("the pipeline (#4556)", () => {
 		it("holds the deferred member untaken, through a later take, while the tip it was taken onto is in the line", async () => {
 			const remote = buildRemoteOf("m0", { a: { sha: "a1", pushedAt: 1 } });
 			const disk = buildFreshDisk();
-			disk.pipeline = { line: [], search: null, depth: 3, owedAhead: [] };
+			disk.pipeline = {
+				line: [],
+				search: null,
+				depth: 3,
+				owedAhead: [],
+				deferredFirst: [],
+			};
 			const merge = conflictWithA(remote);
 
 			const { end, actions } = await land(remote, disk, {
@@ -5556,6 +5679,7 @@ describe("the pipeline (#4556)", () => {
 			},
 			depth: 1,
 			owedAhead: [],
+			deferredFirst: [],
 		};
 		if (green)
 			disk.verdicts.set(verdictKey(C, [], 1), { kind: "green", run: 1 });
@@ -5609,6 +5733,7 @@ describe("the pipeline (#4556)", () => {
 			search: null,
 			depth: 2,
 			owedAhead: [],
+			deferredFirst: [],
 		};
 		disk.verdicts.set(verdictKey(A, [], 1), { kind: "red", files: [RedA] });
 
@@ -6039,6 +6164,7 @@ describe("a base holding gating guard-registry faults (#4807)", () => {
 			},
 			depth: 2,
 			owedAhead: [],
+			deferredFirst: [],
 		};
 
 		const { end, actions } = await land(remote, disk, {
