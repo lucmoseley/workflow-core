@@ -8,6 +8,7 @@ import {
 	git,
 	logged,
 	NO_VERIFY,
+	newFile,
 	readDenyReason,
 	run,
 	scratch,
@@ -110,11 +111,6 @@ describe("the untracked-path warn spells the commit script where it is installed
 });
 
 describe("a pathspec commit warns when it names a path git does not track", () => {
-	const newFile = (rel: string, text = "new\n") => {
-		fs.mkdirSync(path.dirname(path.join(shared, rel)), { recursive: true });
-		fs.writeFileSync(path.join(shared, rel), text);
-	};
-
 	it("names the untracked path and hands back the commit script, then the add -N escape (#587)", () => {
 		writes();
 		newFile("new.md");
@@ -217,11 +213,6 @@ describe("a pathspec commit warns when it names a path git does not track", () =
 });
 
 describe("a pathspec commit warns when a directory word leaves a new file behind", () => {
-	const newFile = (rel: string, text = "new\n") => {
-		fs.mkdirSync(path.dirname(path.join(shared, rel)), { recursive: true });
-		fs.writeFileSync(path.join(shared, rel), text);
-	};
-
 	const mixedDir = () => {
 		fs.mkdirSync(path.join(shared, "docs"), { recursive: true });
 		fs.writeFileSync(path.join(shared, "docs", "old.md"), "old\n");
