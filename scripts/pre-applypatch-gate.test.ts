@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { commandPath } from "./lib/command-path-testkit.ts";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
+import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 import { huskyHooks, installHuskyShim } from "./lib/husky-testkit.ts";
 import {
 	buildTempRepo,
@@ -27,17 +28,6 @@ const temps = registerTempCleanup();
 const LOG = "fired.log";
 
 const SECRET = `AKIA${"2QQ7WZ4KKPFXJ3RN"}`;
-
-const HAS_GITLEAKS = (() => {
-	try {
-		execFileSync(process.env.WFC_GITLEAKS || "gitleaks", ["version"], {
-			stdio: "ignore",
-		});
-		return true;
-	} catch {
-		return false;
-	}
-})();
 
 interface Probe {
 	root: string;
