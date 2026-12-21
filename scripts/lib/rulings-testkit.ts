@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { mkScratchDir } from "./git-fixture.ts";
 import { loadRegister, type Register } from "./rulings.mts";
+import { DELEGATED_REL } from "./rulings-paths.mts";
 
 export type Row = Record<string, unknown>;
 
@@ -42,9 +43,9 @@ export const buildDelegatedRow = (id: string, supersedes?: string[]): string =>
 	});
 
 export function writeDelegated(root: string, rows: readonly string[]): void {
-	const dir = path.join(root, ".claude", "rulings");
-	fs.mkdirSync(dir, { recursive: true });
-	fs.writeFileSync(path.join(dir, "delegated.jsonl"), `${rows.join("\n")}\n`);
+	const at = path.join(root, DELEGATED_REL);
+	fs.mkdirSync(path.dirname(at), { recursive: true });
+	fs.writeFileSync(at, `${rows.join("\n")}\n`);
 }
 
 export function buildRegister(
