@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
 	FIXTURE_DRAW,
@@ -10,7 +11,7 @@ import {
 
 installPickNextHarness();
 
-describe("admission", () => {
+describe("admission: the ceilings", () => {
 	it("reports the measured headroom and the live session count", async () => {
 		kit.oracleSessions = ["self", "a@601", "b@602"];
 		kit.procPssKb = { "601": WORKING_PAIR_KB, "602": WORKING_PAIR_KB };

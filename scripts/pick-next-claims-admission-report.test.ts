@@ -1,3 +1,4 @@
+// @vitest-environment node
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -14,7 +15,7 @@ import { runInProcess } from "./lib/run-in-process.js";
 
 installPickNextHarness();
 
-describe("admission", () => {
+describe("admission: the reclaimable pool and its report", () => {
 	it("names the finished-but-resident pool, and the run that frees it now", async () => {
 		kit.oracleSessions = ["self", "a", "b"];
 		kit.oracleFinished = ["a", "b"];

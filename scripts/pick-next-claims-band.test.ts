@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { installPickNextHarness, kit, run } from "./lib/pick-next-testkit.ts";
 import { present } from "./lib/present-testkit.ts";
