@@ -31,7 +31,7 @@ const ROOT = path.resolve(__dirname, "..");
 
 const RATCHET_CAP = 57_000;
 
-const tools = () => run("--json").json().session.tools;
+const readTools = () => run("--json").json().session.tools;
 const readRatchetFindings = () => readFindings("OVER-RATCHET");
 
 const RATCHET_TOOLS = ["Bash", "Write", "Edit", "NotebookEdit", "Read"];
@@ -67,7 +67,7 @@ function ratchetTotal(total: number) {
 	return total;
 }
 
-function direction(staged: unknown, baseline: unknown) {
+function readDirection(staged: unknown, baseline: unknown) {
 	const at = fs.mkdtempSync(path.join(os.tmpdir(), "ctxbudget-direction-"));
 	const file = (name: string, body: unknown) => {
 		const abs = path.join(at, name);
@@ -103,7 +103,7 @@ describe("the per-session rule-emission cap", () => {
 
 	it("carries the per-tool figures in --json", () => {
 		settings({ Bash: group("Bash", 2, 1000) });
-		const t = tools();
+		const t = readTools();
 		expect(t.Bash.bytes).toBe(2000);
 		expect(t.Bash.guards.map((g: { file: string }) => g.file)).toEqual([
 			"scripts/guard-bash-0.js",
@@ -149,7 +149,7 @@ describe("the per-session rule-emission cap", () => {
 	it("reports a matcher group with no emitters as zero, not as absent", () => {
 		write("scripts/guard-silent.js", "module.exports = () => ({});\n");
 		settings({ Bash: group("Bash", 1, 1000), Read: ["guard-silent.js"] });
-		const t = tools();
+		const t = readTools();
 		expect(Object.keys(t).sort()).toEqual(["Bash", "Read"]);
 		expect(t.Read).toEqual({ bytes: 0, ids: [], guards: [] });
 	});
@@ -157,17 +157,17 @@ describe("the per-session rule-emission cap", () => {
 	it("reads a core tree's wiring from its self-plugin file, then its settings (#2445, #2572)", () => {
 		settings({ Bash: group("Write", 1, 100) });
 		selfPlugin({ Bash: group("Bash", 2, 300) });
-		expect(tools().Bash.bytes).toBe(700);
+		expect(readTools().Bash.bytes).toBe(700);
 	});
 
 	it("picks up a wholly new matcher group without any list being edited", () => {
 		settings({ Bash: group("Bash", 1, 1000) });
-		expect(Object.keys(tools())).toEqual(["Bash"]);
+		expect(Object.keys(readTools())).toEqual(["Bash"]);
 		settings({
 			Bash: group("Bash", 1, 1000),
 			NotebookEdit: group("NotebookEdit", 1, 1000),
 		});
-		expect(Object.keys(tools()).sort()).toEqual(["Bash", "NotebookEdit"]);
+		expect(Object.keys(readTools()).sort()).toEqual(["Bash", "NotebookEdit"]);
 	});
 
 	it("stays silent under --notify while every cap holds", () => {
@@ -184,10 +184,7 @@ describe("the per-session rule-emission cap", () => {
 });
 
 describe("a rule fragment over RULE_CAP on its own", () => {
-	const fragmentFindings = () =>
-		run("--json")
-			.json()
-			.findings.filter((f: { tag: string }) => f.tag === "OVER-FRAGMENT");
+	const readFragmentFindings = () => readFindings("OVER-FRAGMENT");
 
 	it("warns, and only warns, rather than going BROKEN, recording the fragment, its total and the cap, and naming the guard", () => {
 		fragment("rule-whale", RULE_CAP + 1);
@@ -195,7 +192,7 @@ describe("a rule fragment over RULE_CAP on its own", () => {
 		settings({ Bash: ["guard-whale.js"] });
 		const r = run("--json");
 		expect(r.json().outcome).toBe("WARN");
-		const [finding] = fragmentFindings();
+		const [finding] = readFragmentFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("fragment:rule-whale");
 		expect(finding.total).toBe(RULE_CAP + 1);
@@ -208,7 +205,7 @@ describe("a rule fragment over RULE_CAP on its own", () => {
 		fragment("rule-minnow", 10);
 		guard("guard-whale.js", ["rule-whale", "rule-minnow"]);
 		settings({ Bash: ["guard-whale.js"] });
-		const t = tools();
+		const t = readTools();
 		expect(t.Bash.bytes).toBe(10);
 		expect(t.Bash.ids).toEqual(["rule-minnow"]);
 	});
@@ -218,9 +215,9 @@ describe("a rule fragment over RULE_CAP on its own", () => {
 		guard("guard-a.js", ["rule-whale"]);
 		guard("guard-b.js", ["rule-whale"]);
 		settings({ Bash: ["guard-a.js"], Write: ["guard-b.js"] });
-		expect(fragmentFindings()).toHaveLength(1);
-		expect(fragmentFindings()[0].message).toContain("guard-a.js");
-		expect(fragmentFindings()[0].message).toContain("guard-b.js");
+		expect(readFragmentFindings()).toHaveLength(1);
+		expect(readFragmentFindings()[0].message).toContain("guard-a.js");
+		expect(readFragmentFindings()[0].message).toContain("guard-b.js");
 	});
 
 	it("speaks under --notify", () => {
@@ -298,7 +295,7 @@ describe("the direction gate over an over-cap group", () => {
 	it("refuses a commit that raises an already-over-cap group, naming the group", () => {
 		const baseline = envelope(OVER_TOTAL);
 		const staged = envelope(OVER_TOTAL + 5000);
-		const r = direction(staged, baseline);
+		const r = readDirection(staged, baseline);
 		expect(r.code).toBe(1);
 		expect(r.out).toContain("PreToolUse Bash");
 	});
@@ -306,13 +303,13 @@ describe("the direction gate over an over-cap group", () => {
 	it("passes an over-cap group this commit did not raise", () => {
 		const baseline = envelope(OVER_TOTAL);
 		const staged = envelope(OVER_TOTAL);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 
 	it("passes a commit that sheds from an over-cap group", () => {
 		const baseline = envelope(OVER_TOTAL + 5000);
 		const staged = envelope(OVER_TOTAL);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 });
 
@@ -327,7 +324,7 @@ describe("the direction gate over an over-cap fragment", () => {
 	it("refuses a commit that grows an already-over-cap fragment, naming the fragment", () => {
 		const baseline = envelope(RULE_CAP + 100);
 		const staged = envelope(RULE_CAP + 200);
-		const r = direction(staged, baseline);
+		const r = readDirection(staged, baseline);
 		expect(r.code).toBe(1);
 		expect(r.out).toContain('"rule-whale"');
 	});
@@ -335,13 +332,13 @@ describe("the direction gate over an over-cap fragment", () => {
 	it("passes an over-cap fragment this commit did not grow", () => {
 		const baseline = envelope(RULE_CAP + 100);
 		const staged = envelope(RULE_CAP + 100);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 
 	it("passes a commit that shrinks an over-cap fragment", () => {
 		const baseline = envelope(RULE_CAP + 200);
 		const staged = envelope(RULE_CAP + 100);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 });
 
@@ -483,7 +480,7 @@ describe("the direction gate over the shared ratchet", () => {
 	it("refuses a commit that raises an already-over-ratchet total, naming it as the total unioned across every tool", () => {
 		const baseline = ratchetEnvelope(over);
 		const staged = ratchetEnvelope(higher);
-		const r = direction(staged, baseline);
+		const r = readDirection(staged, baseline);
 		expect(r.code).toBe(1);
 		expect(r.out).toContain("unioned across every tool");
 	});
@@ -491,13 +488,13 @@ describe("the direction gate over the shared ratchet", () => {
 	it("passes an over-ratchet total this commit did not raise", () => {
 		const baseline = ratchetEnvelope(over);
 		const staged = ratchetEnvelope(over);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 
 	it("passes a commit that sheds from an over-ratchet total", () => {
 		const baseline = ratchetEnvelope(higher);
 		const staged = ratchetEnvelope(over);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 });
 

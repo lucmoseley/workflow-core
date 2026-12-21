@@ -80,9 +80,9 @@ export const run = (
 
 export const AGAINST_SPEC = `against: { profile: "guard-test-isolation", materialise: "tree" },`;
 
-export const rootLog = () => path.join(dir, "roots.log");
+export const buildRootLogPath = () => path.join(dir, "roots.log");
 
-export const gitRepo = (prefix: string) => {
+export const buildGitRepo = (prefix: string) => {
 	const root = identityRepo.instantiate(
 		fs.mkdtempSync(path.join(dir, prefix)),
 		"configured",
@@ -93,7 +93,7 @@ export const gitRepo = (prefix: string) => {
 };
 
 export const buildFaultsRepo = (head: string) => {
-	const { root, git } = gitRepo("repo-");
+	const { root, git } = buildGitRepo("repo-");
 	fs.writeFileSync(
 		path.join(root, "fixture-check.js"),
 		`const fs = require("node:fs");
@@ -106,7 +106,7 @@ runCheck({
   against: { profile: "guard-test-isolation", materialise: "tree" },
   run(ctx) {
     const root = ctx.value("--root", process.cwd());
-    fs.appendFileSync(${JSON.stringify(rootLog())}, root + "\\n");
+    fs.appendFileSync(${JSON.stringify(buildRootLogPath())}, root + "\\n");
     ctx.say("THE-CHECKER'S-OWN-REPORT");
     if (fs.existsSync(p.join(root, "broken.txt"))) ctx.broken("apparatus gone.");
     let text = "";
@@ -137,7 +137,7 @@ export const gate = (
 		env?: Record<string, string>;
 	} = {},
 ) => {
-	fs.rmSync(rootLog(), { force: true });
+	fs.rmSync(buildRootLogPath(), { force: true });
 	const { root, git } = buildFaultsRepo(head);
 	if (staged !== undefined) {
 		fs.writeFileSync(path.join(root, "faults.txt"), staged);
@@ -160,6 +160,6 @@ export const gate = (
 		status: r.status ?? -1,
 		stdout: r.stdout ?? "",
 		out: `${r.stdout ?? ""}${r.stderr ?? ""}`,
-		roots: dataOrThrow(readText(rootLog()))?.trim().split("\n") ?? [],
+		roots: dataOrThrow(readText(buildRootLogPath()))?.trim().split("\n") ?? [],
 	};
 };

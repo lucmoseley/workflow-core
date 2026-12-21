@@ -73,7 +73,7 @@ export const guard = (name: string, ids: string[]) =>
 		`module.exports = () => ({ injectRules: [${ids.map((id) => `"${id}"`).join(", ")}] });\n`,
 	);
 
-const wiringJson = (wiring: Record<string, string[]>) =>
+const buildWiringJson = (wiring: Record<string, string[]>) =>
 	JSON.stringify({
 		hooks: {
 			PreToolUse: Object.entries(wiring).map(([matcher, guards]) => ({
@@ -86,11 +86,11 @@ const wiringJson = (wiring: Record<string, string[]>) =>
 	});
 
 export function settings(wiring: Record<string, string[]>, raw?: string) {
-	write(".claude/settings.json", raw ?? wiringJson(wiring));
+	write(".claude/settings.json", raw ?? buildWiringJson(wiring));
 }
 
 export function selfPlugin(wiring: Record<string, string[]>) {
-	write("self-plugin/hooks/hooks.json", wiringJson(wiring));
+	write("self-plugin/hooks/hooks.json", buildWiringJson(wiring));
 }
 
 export function group(matcher: string, n: number, bytes: number) {
