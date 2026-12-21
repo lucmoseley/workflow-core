@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { caught } from "./lib/caught.js";
+import { caught, orFallback } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
+import { CORE_DOCS } from "./lib/core-docs.js";
 import { ledgerPath, readLedgerLines } from "./lib/delegated-decision.js";
 import {
 	appendDelegated,
@@ -9,6 +10,7 @@ import {
 	rowFromComments,
 } from "./lib/delegated-ledger.mts";
 import { gitOutcome } from "./lib/git.js";
+import { INDEX_REV, readBlobText } from "./lib/git-blob-text.mts";
 import { worktreeRoot } from "./lib/host-root.js";
 import { objectsIn } from "./lib/json-shape.mts";
 import { anchorIdsIn } from "./lib/ruling-anchor-token.mts";
@@ -21,12 +23,26 @@ import { readOwnComments, scriptIo } from "./lib/tracker-ops.js";
 const USAGE = `usage: node ${scriptPath("backfill-delegated-ids.mts")} [--write]: gives every ruling:<id> anchor in the tree that the register does not hold its ${DELEGATED_REL} row, from the machine-local delegated-decision ledger, else from the issue comment carrying its \`- Id:\` line; it lists any id resolving in neither.`;
 
 function readAnchoredIds(root: string): string[] {
-	const r = gitOutcome(["grep", "-h", "-I", "-E", "ruling:R[1-9]"], [1], root);
+	const r = gitOutcome(
+		[
+			"grep",
+			"-h",
+			"-I",
+			"-E",
+			"ruling:R[1-9]",
+			"--",
+			".",
+			...CORE_DOCS.map((f: string) => `:!${f}`),
+		],
+		[1],
+		root,
+	);
 	if (!r.ok) throw new Error(`git grep failed: ${r.why}`);
-	const ties = gitOutcome(["show", `:${ANCHORS_REL}`], [128], root);
 	return [
 		...r.out.split("\n").flatMap(anchorIdsIn),
-		...parseTies(ties.ok ? ties.out : "").rows.flatMap((t) => t.ids),
+		...parseTies(readBlobText(INDEX_REV, ANCHORS_REL)).rows.flatMap(
+			(t) => t.ids,
+		),
 	];
 }
 
@@ -51,7 +67,11 @@ function main(): number {
 		held,
 		markers: objectsIn(readLedgerLines(ledgerPath()).lines),
 		comment: (id, issue) => {
-			if (!read.has(issue)) read.set(issue, readOwnComments(repo, issue));
+			if (!read.has(issue))
+				read.set(
+					issue,
+					orFallback(() => readOwnComments(repo, issue), []),
+				);
 			return rowFromComments(read.get(issue) ?? [], id, issue);
 		},
 	});

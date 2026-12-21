@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { entryIds, governsList } = require("./rulings-cli.mts");
+const { entryIds, governsList, parseGoverns } = require("./rulings-cli.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
@@ -111,26 +111,27 @@ const SUPERSEDES_LINE = /^- Supersedes: (.+?)\r?$/m;
 const dropIdLine = (body) => body.replace(/^- Id: \S+\r?\n/m, "");
 
 /** @param {string} body */
-const idsIn = (body) =>
+const parseIds = (body) =>
 	[...body.matchAll(ID_LINES)].map((m) => requiredGroup(m, 1, ID_LINES));
 
 /** @param {string} body */
-const idIn = (body) => idsIn(body)[0] ?? null;
+const idIn = (body) => parseIds(body)[0] ?? null;
 
 /**
  * @param {string} body
  * @param {RegExp} re
+ * @param {(text: string) => string[]} split
  */
-const listIn = (body, re) => {
+const parseList = (body, re, split) => {
 	const m = re.exec(body);
 	const v = m ? requiredGroup(m, 1, re).trim() : "none";
-	return v === "none" ? [] : v.split(/,\s*/);
+	return v === "none" ? [] : split(v);
 };
 
 /** @param {string} body */
-const listsIn = (body) => ({
-	governs: listIn(body, GOVERNS_LINE),
-	supersedes: listIn(body, SUPERSEDES_LINE),
+const parseLists = (body) => ({
+	governs: parseList(body, GOVERNS_LINE, parseGoverns),
+	supersedes: parseList(body, SUPERSEDES_LINE, (v) => v.split(/,\s*/)),
 });
 
 /** @param {Entry} e */
@@ -216,8 +217,8 @@ module.exports = {
 	entryFrom,
 	hasEntry,
 	idIn,
-	idsIn,
-	listsIn,
+	parseIds,
+	parseLists,
 	ledgerPath,
 	readLedger,
 	readLedgerLines,

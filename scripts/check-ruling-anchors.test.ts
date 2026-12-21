@@ -209,6 +209,16 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(decided.out).toContain("governed by R7-2");
 	});
 
+	it("passes re-indenting a line whose anchor resolves nowhere", () => {
+		seedDose();
+		write("fixture.txt", `<!-- ${anchor("R7-1")} -->\n`);
+		expect(commit("Add a fixture", { WFC_RULING_EDIT: "R7-1" }).status).toBe(0);
+		write("fixture.txt", `\t<!-- ${anchor("R7-1")} -->\n`);
+		const moved = commit("Re-indent the fixture");
+		expect(moved.out).toContain("OK: every anchored line staged keeps a twin");
+		expect(moved.status).toBe(0);
+	});
+
 	it("passes an anchor in a copy the plugin renders, which governs the plugin's line (#8369)", () => {
 		seedDose();
 		write(

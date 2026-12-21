@@ -36,7 +36,7 @@ function postedOrMinted(repo, n, entry) {
 			1,
 		);
 	}
-	const posted = comments.flatMap((c) => decision.idsIn(c.body));
+	const posted = comments.flatMap((c) => decision.parseIds(c.body));
 	const found = findIn(
 		comments,
 		decision.renderComment(entry),

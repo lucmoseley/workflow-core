@@ -6,7 +6,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { identityRepoTemplate, mkScratchDir } from "./git-fixture.ts";
 import { byId, citedIds, parseRegister } from "./rulings.mts";
 import { settleRulingsConflicts } from "./rulings-merge.mts";
-import { KEYS_REL, PAID_REL, REGISTER_REL } from "./rulings-paths.mts";
+import {
+	DELEGATED_REL,
+	KEYS_REL,
+	PAID_REL,
+	REGISTER_REL,
+} from "./rulings-paths.mts";
 import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 import {
 	type Draft,
@@ -340,6 +345,35 @@ describe("settleRulingsConflicts on a real merge", () => {
 			);
 		},
 	);
+
+	it("keeps both sessions' appended delegated-ledger rows", () => {
+		const buildRow = (id: string) => ({
+			id,
+			issue: 9,
+			comment: `https://example.test/9#${id}`,
+			governs: ["docs/a.md#Rules, with a comma"],
+		});
+		const write = (branch: string, rows: readonly Row[]) => {
+			git(["checkout", "-q", branch]);
+			fs.mkdirSync(path.join(dir, path.dirname(DELEGATED_REL)), {
+				recursive: true,
+			});
+			fs.writeFileSync(path.join(dir, DELEGATED_REL), jsonl(rows));
+			git(["add", "--", DELEGATED_REL]);
+			git(["commit", "-qm", "record a delegated decision"]);
+		};
+		startRepo();
+		write("main", [buildRow("R9-1")]);
+		git(["branch", "-f", "side", "main"]);
+		write("side", [buildRow("R9-1"), buildRow("R9-3")]);
+		write("main", [buildRow("R9-1"), buildRow("R9-2")]);
+		const conflicted = mergeInto("main", "side");
+		expect(conflicted).toEqual([DELEGATED_REL]);
+		expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual([]);
+		expect(fs.readFileSync(path.join(dir, DELEGATED_REL), "utf8")).toBe(
+			jsonl([buildRow("R9-1"), buildRow("R9-2"), buildRow("R9-3")]),
+		);
+	});
 
 	it("settles a register and a paid conflict in one merge", () => {
 		startRepo();

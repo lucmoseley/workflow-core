@@ -474,9 +474,14 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		...ledger.head.map((r) => r.id),
 	]);
 	const headRowIds = new Set(head.flatMap((r) => r.ids));
+	const movedIds = new Set(
+		files.flatMap((f) => f.removed.flatMap((l) => [...lineIds(l)])),
+	);
 	const unknownAdded = [
 		...new Set([
-			...files.flatMap((f) => f.added.flatMap((a) => [...lineIds(a)])),
+			...files
+				.flatMap((f) => f.added.flatMap((a) => [...lineIds(a)]))
+				.filter((id) => !movedIds.has(id)),
 			...staged.rows.flatMap((r) => r.ids).filter((id) => !headRowIds.has(id)),
 		]),
 	].filter((id) => !stagedIds.has(id) && !inputs.override.has(id));

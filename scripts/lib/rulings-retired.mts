@@ -1,4 +1,5 @@
 import path from "node:path";
+import { orFallback } from "./caught.js";
 import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
@@ -67,13 +68,8 @@ export function retireVanished(
 		: renderRetired(next);
 }
 
-function parseOrNull(text: string): Retired | null {
-	try {
-		return parseRetired(text);
-	} catch {
-		return null;
-	}
-}
+const parseOrNull = (text: string): Retired | null =>
+	orFallback(() => parseRetired(text), null);
 
 export function mergeRetiredText(
 	_base: string,
