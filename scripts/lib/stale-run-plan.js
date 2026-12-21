@@ -16,7 +16,12 @@ const {
 	parseCounts,
 	project,
 } = require("./gate-projection.js");
-const { BASIS_LABEL, gateRefsOf, resolveGate } = require("./issue-gate.js");
+const {
+	BASIS_LABEL,
+	ON_LABEL,
+	gateRefsOf,
+	resolveGate,
+} = require("./issue-gate.js");
 const { refKey } = require("./issue-ref.mts");
 const { isTagRef, sameRelease } = require("./plugin-state.js");
 const { DAY_MS } = require("./retained-jsonl.js");
@@ -227,7 +232,11 @@ function labelledAt(timeline, label) {
 	return at.at(-1) ?? null;
 }
 
-const GATE_ON_OR_BASIS = buildLineRe(`(?:Gated on|${BASIS_LABEL})`, "", "im");
+const GATE_ON_OR_BASIS = buildLineRe(
+	`(?:${ON_LABEL}|${BASIS_LABEL})`,
+	"",
+	"im",
+);
 const WAITING_ON = buildLineRe("Waiting on", "(.+)");
 
 /**

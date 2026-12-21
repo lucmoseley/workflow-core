@@ -110,6 +110,11 @@ const MAPPED: [string, string[], string][] = [
 		"a comment carrying a **Gated until: line (#8380)",
 	],
 	[
+		"gh issue comment 1099 --body-file - <<'EOF'\nThe shape is:\n\n```\n**Gated on:** the menu ships.\n```\nEOF",
+		["citation-number-first"],
+		"a comment quoting a gate line inside a code fence",
+	],
+	[
 		'gh issue comment 1099 --body "Gated on nothing; building it now."',
 		["citation-number-first"],
 		"a comment naming a gate in prose, with no gate line",
