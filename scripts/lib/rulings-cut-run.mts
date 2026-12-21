@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
+import { caught } from "./caught.js";
 import { gitOutcome } from "./git.js";
+import { relativeUnder } from "./is-under.mts";
 import { parseJsonl } from "./jsonl.js";
 import { headingsAt } from "./rulings.mts";
 import {
@@ -21,11 +23,13 @@ import { REGISTER_REL } from "./rulings-paths.mts";
 
 export type CutRow = Record<string, unknown>;
 
+const SYMLINK_MODE = "120000";
+
 function readOr(file: string): string | null {
 	try {
 		return fs.readFileSync(file, "utf8");
 	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+		if (caught(e).code === "ENOENT") return null;
 		throw e;
 	}
 }
@@ -45,9 +49,38 @@ function renameMap(at: string): Map<string, string> {
 	return map;
 }
 
+function trackedFiles(at: string): string[] {
+	const r = gitOutcome(["ls-files", "-s", "-z"], [], at);
+	if (!r.ok) throw new Error(`git ls-files failed: ${r.why}`);
+	return r.out
+		.split("\0")
+		.filter((row) => row !== "" && !row.startsWith(`${SYMLINK_MODE} `))
+		.map((row) => row.slice(row.indexOf("\t") + 1));
+}
+
+function presentIn(files: readonly string[]): (rel: string) => boolean {
+	const held = new Set(files);
+	for (const f of files)
+		for (let i = f.indexOf("/"); i > 0; i = f.indexOf("/", i + 1))
+			held.add(f.slice(0, i));
+	return (rel) => held.has(rel.endsWith("/") ? rel.slice(0, -1) : rel);
+}
+
+function linkTarget(at: string, rel: string): string | null {
+	try {
+		return relativeUnder(
+			fs.realpathSync(at),
+			fs.realpathSync(path.join(at, rel)),
+		);
+	} catch (e) {
+		if (caught(e).code === "ENOENT") return null;
+		throw e;
+	}
+}
+
 export function pathPorts(at: string): PathPorts {
 	let renames: Map<string, string> | null = null;
-	const exists = (rel: string) => fs.existsSync(path.join(at, rel));
+	const exists = presentIn(trackedFiles(at));
 	return {
 		exists,
 		headings: (rel) => {
@@ -64,7 +97,9 @@ export function pathPorts(at: string): PathPorts {
 				seen.add(next);
 				next = renames.get(next);
 			}
-			return next && exists(next) ? next : null;
+			if (next && exists(next)) return next;
+			const target = linkTarget(at, rel);
+			return target !== null && exists(target) ? target : null;
 		},
 	};
 }
@@ -99,12 +134,6 @@ function rewriteTree(
 }
 
 const registerFile = (at: string) => path.join(at, REGISTER_REL);
-
-function trackedFiles(at: string): string[] {
-	const r = gitOutcome(["ls-files", "-z"], [], at);
-	if (!r.ok) throw new Error(`git ls-files failed: ${r.why}`);
-	return r.out.split("\0").filter(Boolean);
-}
 
 export function runScriptStage(at: string): string[] {
 	const text = readOr(registerFile(at));

@@ -47,6 +47,15 @@ const KEYS = fs.readFileSync(
 	"utf8",
 );
 
+const LIVE = {
+	statement: "Cap the retries at three.",
+	wordsKind: "founder-words",
+	source: "workflow-core-tracker#1 Q1",
+	date: "2026-12-01",
+	governs: [],
+	keys: [],
+};
+
 let dir: string;
 let hooks: string;
 
@@ -142,6 +151,43 @@ describe("the cut's script stage", () => {
 			"scripts/land.js",
 		]);
 		expect(said.join("\n")).toContain("R7-1: governs repaired");
+	});
+
+	it("deletes an in-force entry a kept entry supersedes, re-pointing its citations to the superseder", () => {
+		write(
+			".claude/rulings/register.jsonl",
+			[
+				{ ...LIVE, id: "R1-1" },
+				{ ...LIVE, id: "R2-1", supersedes: ["R1-1"] },
+			]
+				.map((r) => JSON.stringify(r))
+				.join("\n"),
+		);
+		write("docs/guide.md", "Cap it (R1-1).\n");
+		commitAll("seed");
+		runScriptStage(dir);
+		expect(entries().map((e) => e.id)).toEqual(["R2-1"]);
+		expect(read("docs/guide.md")).toBe("Cap it (R2-1).\n");
+	});
+
+	it("re-points a governed path reached through a tracked symlink at the file it names", () => {
+		write(".agents/skills/land/SKILL.md", "# Land\n");
+		fs.mkdirSync(path.join(dir, ".claude/skills"), { recursive: true });
+		fs.symlinkSync(
+			"../../.agents/skills/land",
+			path.join(dir, ".claude/skills/land"),
+		);
+		write(
+			".claude/rulings/register.jsonl",
+			JSON.stringify({
+				...LIVE,
+				id: "R1-1",
+				governs: [".claude/skills/land/SKILL.md"],
+			}),
+		);
+		commitAll("seed");
+		runScriptStage(dir);
+		expect(entry("R1-1")?.governs).toEqual([".agents/skills/land/SKILL.md"]);
 	});
 
 	it("says so and writes nothing where the tree holds no register", () => {
