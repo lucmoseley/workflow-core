@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #8184
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -9,12 +10,12 @@ import {
 	COMMIT_BUDGET_MS,
 	CORE,
 	commitThroughHooks,
-	HAS_GITLEAKS,
 	initialised,
 	made,
 	rangeRunThroughHook,
 	upgradeAfterInit,
 } from "./init-adopter-fixture.ts";
+import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 import { allRegistrations, buildCommandLine } from "./lib/registrations.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";

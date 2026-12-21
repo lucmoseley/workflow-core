@@ -5,12 +5,12 @@ import {
 	COMMIT_BUDGET_MS,
 	CORE,
 	commitThroughHooks,
-	HAS_GITLEAKS,
 	initialised,
 	initProgram,
 	repo,
 	SKELETON_PATHS,
 } from "./init-adopter-fixture.ts";
+import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 
 describe("the skeleton's first commit", () => {
 	it.skipIf(!HAS_GITLEAKS)(
