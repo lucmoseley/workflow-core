@@ -87,6 +87,124 @@ export function bothReadersClear(
 	);
 }
 
+const GRADES = ["clear", "borderline", "no"] as const;
+type Grade = (typeof GRADES)[number];
+
+const isGrade = (g: unknown): g is Grade =>
+	(GRADES as readonly unknown[]).includes(g);
+
+export function gradeRefusal(rows: readonly Row[]): string | null {
+	const bad = rows.filter(
+		(g) =>
+			typeof g.id !== "string" ||
+			typeof g.reader !== "string" ||
+			!isGrade(g.grade),
+	);
+	if (bad.length === 0) return null;
+	return `${bad.length} grade row(s) are not {id, reader, grade} with a grade of ${GRADES.join(", ")} (${bad
+		.slice(0, SHOWN_IDS)
+		.map((g) => JSON.stringify(g))
+		.join(", ")})`;
+}
+
+export interface KeyRow {
+	sid: string;
+	id: string;
+}
+
+// guess, #8358
+const TAG_HEX = 4;
+
+export function blindKey(ids: readonly string[], prefix: string): KeyRow[] {
+	const tag = digestOf(ids.join("\n")).slice(0, TAG_HEX);
+	return ids.map((id, i) => ({ sid: `${prefix}${i + 1}-${tag}`, id }));
+}
+
+// ruling:R8209-1 ruling:R8353-1
+export const readerBrief = (prefix: string) =>
+	`You grade entries of a project's rulings register. Read the entry file named in your prompt in full (in parts with offset/limit). Each entry block starts \`--- Entry ${prefix}<n>-<tag> (<date>) ---\`, gives the entry's Statement and Source, then the round (the issue thread where the founder was asked a question and said yes to an option). Read nothing else: open no other file in that directory.
+
+The test (the clause, then its reading):
+- Clause: "A yes to an option that takes a point on a trade-off the round states in terms the founder can observe (cost, time, alerts, risk, what users see) earns a rulings-register entry, written as the point he took with no code in it; a yes to a mechanism whose round shows no such trade-off earns none."
+- Reading: an entry passes only where the round states an observable cost or gain (cost, time, alerts, risk, what users see) for the option he chose AND for at least one rival. A bare "risk" or "simpler" with no concrete other side fails. So does a trade-off the reader has to infer.
+
+Grade each: \`clear\` (the round plainly states an observable stake on both the chosen option and a rival), \`borderline\` (arguable: one side thin, vague or inferred), or \`no\` (no stated observable trade-off; a mechanism choice). Append one line per entry to your Artefact as you go: \`${prefix}<n>-<tag> | clear|borderline|no | one-sentence reason\`, the id written as its entry's header gives it. End with \`clear <n> / borderline <n> / no <n>\`. Edit nothing else. Return the tally line only.
+`;
+
+const SID = /^[A-Z]+\d+(?:-[0-9a-f]+)?$/;
+
+function gradeLine(line: string): { sid: string; grade: string } | null {
+	const [sid = "", grade, reason] = line.split("|").map((p) => p.trim());
+	return SID.test(sid) && grade !== undefined && reason !== undefined
+		? { sid, grade }
+		: null;
+}
+
+interface Artefact {
+	reader: string;
+	file: string;
+	text: string;
+}
+
+export interface GradeRow {
+	id: string;
+	reader: string;
+	grade: Grade;
+}
+
+function gradeLines(
+	ids: ReadonlyMap<string, string>,
+	{ file, text }: Artefact,
+): { problems: string[]; grades: [string, Grade][] } {
+	const problems: string[] = [];
+	const grades: [string, Grade][] = [];
+	for (const line of text.split("\n")) {
+		const parsed = gradeLine(line);
+		if (!parsed) continue;
+		const { sid, grade } = parsed;
+		if (!ids.has(sid)) problems.push(`${file}: ${sid} is not in the key`);
+		else if (isGrade(grade)) grades.push([sid, grade]);
+		else
+			problems.push(
+				`${file}: ${sid} is graded "${grade}", not ${GRADES.join(", ")}`,
+			);
+	}
+	return { problems, grades };
+}
+
+export function parseGrades(
+	key: readonly KeyRow[],
+	artefacts: readonly Artefact[],
+	least = 2,
+): GradeRow[] {
+	const ids = new Map(key.map((k) => [k.sid, k.id]));
+	const graded = new Map<string, Map<string, Grade>>();
+	const problems: string[] = [];
+	for (const a of artefacts) {
+		const mine = graded.get(a.reader) ?? new Map<string, Grade>();
+		graded.set(a.reader, mine);
+		const read = gradeLines(ids, a);
+		problems.push(...read.problems);
+		for (const [sid, grade] of read.grades)
+			if (mine.has(sid))
+				problems.push(`${a.file}: reader ${a.reader} grades ${sid} twice`);
+			else mine.set(sid, grade);
+	}
+	if (graded.size < least)
+		problems.push(`${graded.size} reader(s) named: this needs ${least}`);
+	for (const [reader, mine] of graded) {
+		const missing = key.filter((k) => !mine.has(k.sid)).map((k) => k.sid);
+		if (missing.length > 0)
+			problems.push(
+				`reader ${reader} grades no ${missing.length} key id(s) (${missing.slice(0, SHOWN_IDS).join(", ")})`,
+			);
+	}
+	if (problems.length > 0) throw new Error(problems.join("\n"));
+	return [...graded].flatMap(([reader, mine]) =>
+		key.map((k) => ({ id: k.id, reader, grade: mine.get(k.sid) as Grade })),
+	);
+}
+
 export function restoreVerdicts(rows: readonly Row[]): {
 	verdicts: Map<string, Verdict>;
 	foreign: string[];

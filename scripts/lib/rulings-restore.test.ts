@@ -14,9 +14,12 @@ import {
 	type Verdict,
 } from "./rulings-cut-judge.mts";
 import {
+	blindKey,
 	bothReadersClear,
 	candidatesAt,
+	gradeRefusal,
 	pairsComplete,
+	parseGrades,
 	planRestore,
 	readPairs,
 	removedAt,
@@ -207,6 +210,84 @@ describe("the restore's reader filter", () => {
 			"R1-1",
 		]);
 		expect(kept.size).toBe(3);
+	});
+});
+
+describe("the readers' grades", () => {
+	const key = [
+		{ sid: "T1", id: "R1-1" },
+		{ sid: "T2", id: "R2-1" },
+	];
+
+	it("tags a key's ids by its id list, so artefacts read against another key are refused", () => {
+		const [first] = blindKey(["R1-1", "R2-1"], "T");
+		const [other] = blindKey(["R1-1", "R3-1"], "T");
+		expect(first?.sid).toMatch(/^T1-[0-9a-f]{4}$/);
+		expect(other?.sid).not.toBe(first?.sid);
+		const tagged = blindKey(["R1-1", "R3-1"], "T");
+		expect(() =>
+			parseGrades(tagged, [
+				buildArtefact("x", `${first?.sid} | clear | ok\n`),
+				buildArtefact("y", `${first?.sid} | clear | ok\n`),
+			]),
+		).toThrow(/is not in the key/);
+	});
+
+	const buildArtefact = (reader: string, text: string) => ({
+		reader,
+		file: `${reader}.md`,
+		text,
+	});
+
+	it("turns each reader's lines into one row per key id, across a reader's files", () => {
+		const rows = parseGrades(key, [
+			buildArtefact("x", "T1 | clear | both sides stated\n"),
+			buildArtefact(
+				"x",
+				"T2 | no | a mechanism\nclear 1 / borderline 0 / no 1\n",
+			),
+			buildArtefact("y", "T1 | clear | ok\nT2 | borderline | thin\n"),
+		]);
+		expect(rows).toEqual([
+			{ id: "R1-1", reader: "x", grade: "clear" },
+			{ id: "R2-1", reader: "x", grade: "no" },
+			{ id: "R1-1", reader: "y", grade: "clear" },
+			{ id: "R2-1", reader: "y", grade: "borderline" },
+		]);
+	});
+
+	it("refuses an ungraded id, a grade outside the three, an id the key lacks and a lone reader", () => {
+		const parse =
+			(...a: ReturnType<typeof buildArtefact>[]) =>
+			() =>
+				parseGrades(key, a);
+		const y = buildArtefact("y", "T1 | clear | ok\nT2 | clear | ok\n");
+		expect(parse(buildArtefact("x", "T1 | clear | ok\n"), y)).toThrow(
+			/reader x grades no 1 key id\(s\) \(T2\)/,
+		);
+		expect(
+			parse(buildArtefact("x", "T1 | Clear | ok\nT2 | clear | ok\n"), y),
+		).toThrow(/T1 is graded "Clear"/);
+		expect(
+			parse(
+				buildArtefact(
+					"x",
+					"T1 | clear | ok\nT2 | clear | ok\nS9 | clear | ok\n",
+				),
+				y,
+			),
+		).toThrow(/S9 is not in the key/);
+		expect(parse(y)).toThrow(/1 reader\(s\) named/);
+		expect(parseGrades(key, [y], 1)).toHaveLength(2);
+	});
+
+	it("leaves the restore refusing a grade row outside the three", () => {
+		expect(
+			gradeRefusal([{ id: "R1-1", reader: "x", grade: "clear" }]),
+		).toBeNull();
+		expect(gradeRefusal([{ id: "R1-1", reader: "x", grade: "Clear" }])).toMatch(
+			/1 grade row/,
+		);
 	});
 });
 
