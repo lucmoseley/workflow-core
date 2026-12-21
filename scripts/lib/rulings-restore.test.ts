@@ -215,7 +215,7 @@ describe("the restore's reader filter", () => {
 
 describe("the readers' grades", () => {
 	const key = blindKey(["R1-1", "R2-1"], "T");
-	const artefact = (reader: string, text: string) => ({
+	const buildArtefact = (reader: string, text: string) => ({
 		reader,
 		file: `${reader}.md`,
 		text,
@@ -223,9 +223,12 @@ describe("the readers' grades", () => {
 
 	it("turns each reader's lines into one row per key id, across a reader's files", () => {
 		const rows = parseGrades(key, [
-			artefact("x", "T1 | clear | both sides stated\n"),
-			artefact("x", "T2 | no | a mechanism\nclear 1 / borderline 0 / no 1\n"),
-			artefact("y", "T1 | clear | ok\nT2 | borderline | thin\n"),
+			buildArtefact("x", "T1 | clear | both sides stated\n"),
+			buildArtefact(
+				"x",
+				"T2 | no | a mechanism\nclear 1 / borderline 0 / no 1\n",
+			),
+			buildArtefact("y", "T1 | clear | ok\nT2 | borderline | thin\n"),
 		]);
 		expect(rows).toEqual([
 			{ id: "R1-1", reader: "x", grade: "clear" },
@@ -237,19 +240,22 @@ describe("the readers' grades", () => {
 
 	it("refuses an ungraded id, a grade outside the three, an id the key lacks and a lone reader", () => {
 		const parse =
-			(...a: ReturnType<typeof artefact>[]) =>
+			(...a: ReturnType<typeof buildArtefact>[]) =>
 			() =>
 				parseGrades(key, a);
-		const y = artefact("y", "T1 | clear | ok\nT2 | clear | ok\n");
-		expect(parse(artefact("x", "T1 | clear | ok\n"), y)).toThrow(
+		const y = buildArtefact("y", "T1 | clear | ok\nT2 | clear | ok\n");
+		expect(parse(buildArtefact("x", "T1 | clear | ok\n"), y)).toThrow(
 			/reader x grades no 1 key id\(s\) \(T2\)/,
 		);
 		expect(
-			parse(artefact("x", "T1 | Clear | ok\nT2 | clear | ok\n"), y),
+			parse(buildArtefact("x", "T1 | Clear | ok\nT2 | clear | ok\n"), y),
 		).toThrow(/T1 is graded "Clear"/);
 		expect(
 			parse(
-				artefact("x", "T1 | clear | ok\nT2 | clear | ok\nS9 | clear | ok\n"),
+				buildArtefact(
+					"x",
+					"T1 | clear | ok\nT2 | clear | ok\nS9 | clear | ok\n",
+				),
 				y,
 			),
 		).toThrow(/S9 is not in the key/);
