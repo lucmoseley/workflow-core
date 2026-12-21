@@ -38,6 +38,7 @@ export interface Verdict {
 	pick: "recommended" | "deliberate";
 	point: string;
 	reason: string;
+	stakes?: Stakes;
 }
 
 export interface Pair {
@@ -54,6 +55,11 @@ export function asPair(v: unknown): Pair | null {
 		: null;
 }
 
+const withStakes = (raw: unknown) => {
+	const stakes = asStakes(raw);
+	return stakes ? { stakes } : {};
+};
+
 export function asVerdict(row: Record<string, unknown>): Verdict | null {
 	const { id, keep, pick, point, reason } = row;
 	if (typeof id !== "string" || typeof keep !== "boolean") return null;
@@ -64,6 +70,7 @@ export function asVerdict(row: Record<string, unknown>): Verdict | null {
 		pick,
 		point: typeof point === "string" ? point : "",
 		reason: typeof reason === "string" ? reason : "",
+		...withStakes(row.stakes),
 	};
 }
 
@@ -294,7 +301,7 @@ export const VERDICT_SCHEMA = {
 	},
 };
 
-export interface Stakes {
+interface Stakes {
 	chosen: string;
 	rival: string;
 }
@@ -327,11 +334,13 @@ export const RESTORE_SCHEMA = {
 	},
 };
 
-// guess, #8352: a quote under three words is a bare label such as "risk" or "simpler", which R8353-1 fails
+// guess, #8352
 const MIN_STAKE_WORDS = 3;
 
 const quoteForm = (s: string) =>
 	s
+		.replace(/\]\([^()\s]*\)/g, "")
+		.replace(/[[\]]/g, "")
 		.replace(/[*`_]/g, "")
 		.replace(/[\u2018\u2019]/g, "'")
 		.replace(/[\u201c\u201d]/g, '"')
@@ -339,7 +348,7 @@ const quoteForm = (s: string) =>
 		.trim()
 		.toLowerCase();
 
-export function asStakes(v: unknown): Stakes | null {
+function asStakes(v: unknown): Stakes | null {
 	if (!isObject(v)) return null;
 	const { chosen, rival } = v;
 	return typeof chosen === "string" && typeof rival === "string"
@@ -347,27 +356,24 @@ export function asStakes(v: unknown): Stakes | null {
 		: null;
 }
 
-export function stakesHold(stakes: Stakes | null, round: string): boolean {
+function stakesHold(stakes: Stakes | undefined, round: string): boolean {
 	if (!stakes) return false;
 	const text = quoteForm(round);
 	const [chosen, rival] = [quoteForm(stakes.chosen), quoteForm(stakes.rival)];
 	const quoted = (q: string) =>
-		q.split(" ").length >= MIN_STAKE_WORDS && text.includes(q);
+		(q.split(" ").length >= MIN_STAKE_WORDS || /\d/.test(q)) &&
+		text.includes(q);
+	if (chosen.includes(rival) || rival.includes(chosen)) return false;
 	return quoted(chosen) && quoted(rival) && chosen !== rival; // ruling:R8352-1
 }
 
 export function quoteChecked(
-	reply: unknown,
 	verdicts: readonly Verdict[],
 	rounds: ReadonlyMap<string, string>,
-): (Verdict & { judgeKeep: boolean; stakes: Stakes | null })[] {
-	const rows =
-		isObject(reply) && Array.isArray(reply.verdicts) ? reply.verdicts : [];
+): (Verdict & { judgeKeep: boolean })[] {
 	return verdicts.map((v) => {
-		const raw = rows.find((r) => isObject(r) && r.id === v.id);
-		const stakes = isObject(raw) ? asStakes(raw.stakes) : null;
-		const held = stakesHold(stakes, rounds.get(v.id) ?? "");
-		return { ...v, keep: v.keep && held, judgeKeep: v.keep, stakes };
+		const held = stakesHold(v.stakes, rounds.get(v.id) ?? "");
+		return { ...v, keep: v.keep && held, judgeKeep: v.keep };
 	});
 }
 
@@ -494,6 +500,7 @@ export function parseVerdicts(
 			pick: r.pick === "recommended" ? "recommended" : "deliberate",
 			point: typeof r.point === "string" ? r.point : "",
 			reason: String(r.reason ?? ""),
+			...withStakes(r.stakes),
 		});
 	}
 	return {
