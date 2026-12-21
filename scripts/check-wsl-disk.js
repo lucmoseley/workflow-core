@@ -2,6 +2,7 @@
 
 const { now, runCheck } = require("./lib/check");
 const { judgeDisk } = require("./lib/wsl-disk.js");
+const { isWslKernel } = require("./lib/wsl-version.js");
 const host = require("./lib/wsl-disk-host.js");
 
 runCheck({
@@ -9,7 +10,7 @@ runCheck({
 	usage: "node check-wsl-disk.js [--json]",
 	run(ctx) {
 		const kernel = host.readKernelRelease();
-		if (typeof kernel === "string" && !/microsoft/i.test(kernel))
+		if (typeof kernel === "string" && !isWslKernel(kernel))
 			ctx.skip("the kernel release carries no `microsoft`: not WSL.");
 		/** @type {{tag: string, line: string}[]} */
 		const unread =
