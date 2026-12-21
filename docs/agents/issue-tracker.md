@@ -78,7 +78,7 @@ Fourteen days governs dated gates alone — a judgement, not a measurement. A da
 **One gate line per issue.** An issue carrying both gates nothing and is reported. Migrating a dated ticket to a condition deletes the date line rather than adding beside it.
 
 <!-- rule:blocked-ticket-gate:begin -->
-**A ticket you find not ready gets its gate written before you end** (#2309): a blocked-by edge (`node scripts/link-blocker.js <n> <blocker>`, filing the blocker unassigned if missing), else a `**Gated on:**` line with its `**Gate basis:**`. A `**Blocked` or `**Refused attempt` comment, or `waiting:external`, gates nothing.
+**A ticket you find not ready gets its gate written before you end** (#2309): a blocked-by edge (`node scripts/link-blocker.js <n> <blocker>`, filing the blocker unassigned if missing), else one `**Gated on:**` line with its `**Gate basis:**` in the issue body (`node scripts/issue-body.js append <n>`), never beside a `**Gated until:**`. A gate line in a comment, a `**Blocked` or `**Refused attempt` comment, or `waiting:external`, gates nothing.
 <!-- rule:blocked-ticket-gate:end -->
 
 `scripts/check-issue-labels.js` reports an open issue whose latest comment opens `**Blocked` or `**Refused attempt` and that has no open blocker and no gate line as PROSE-BLOCKED (#2309, ruled at #2212; #3111).

@@ -30,9 +30,16 @@ const EDGE = "[^ \\t\\n\\r\\u2028\\u2029]";
 const TAIL = `${EDGE}(?:.*${EDGE})?`;
 const PAST_BLANKS = "(?![ \\t])";
 const BASIS_LABEL = "Gate basis";
+const UNTIL_LABEL = "Gated until";
+const ON_LABEL = "Gated on";
+
+const GATE_LINE_RE = buildLineRe(`(?:${UNTIL_LABEL}|${ON_LABEL})`, "", "im");
+
+/** @param {string} body */
+const hasGateLine = (body) => GATE_LINE_RE.test(body);
 
 const GATE_RE = buildLineRe(
-	"Gated until",
+	UNTIL_LABEL,
 	`${PAST_BLANKS}(${TAIL}|(?<=[ \\t]))[ \\t]*$`,
 	"gim",
 );
@@ -77,7 +84,7 @@ function gateOf(body, at = Date.now()) {
 }
 
 const GATE_ON_RE = buildLineRe(
-	"Gated on",
+	ON_LABEL,
 	`${PAST_BLANKS}((?:${TAIL})?)[ \\t]*$`,
 	"gim",
 );
@@ -1550,6 +1557,7 @@ module.exports = {
 	gateOf,
 	gateLineOf,
 	gateOnOf,
+	hasGateLine,
 	isRunsByDue,
 	waivedCheckLines,
 	gateRefsOf,
