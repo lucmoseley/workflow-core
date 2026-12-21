@@ -60,7 +60,8 @@ def parse(argv):
         prog="browse.py",
         description="Render one URL with a real browser and print or capture it, "
         "or fetch a PDF and print its text page by page.",
-        epilog="exits: 0 rendered, 2 bad arguments, 3 Playwright, its browser or "
+        epilog="exits: 0 rendered, 2 bad arguments or an --out that cannot be "
+        "written, 3 Playwright, its browser or "
         "pypdf missing, 4 the page did not render in time, 5 the browser refused "
         "the page, 6 --tiles rendered but the page does not show at real size, "
         "7 `pdf` fetched something that is not a PDF, 8 `pdf` left pages unread.",
@@ -107,7 +108,8 @@ def parse(argv):
 
     if at.mode == "shot" and not at.out:
         p.error("shot needs --out PATH")
-    if at.mode == "shot" and mimetypes.guess_type(at.out)[0] not in SHOT_TYPES:
+    first_written = tile_paths(at.out, 1)[0] if at.tiles else at.out
+    if at.mode == "shot" and mimetypes.guess_type(first_written)[0] not in SHOT_TYPES:
         p.error(f"shot needs --out to end .png, .jpg or .jpeg — got {at.out!r}")
     if at.save and at.mode != "pdf":
         p.error("--save is for pdf only")
