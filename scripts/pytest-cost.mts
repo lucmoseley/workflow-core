@@ -5,9 +5,8 @@
  *   node scripts/lib/resolve-core.js scripts/pytest-cost.mts <command> [args...]
  * e.g. `... scripts/pytest-cost.mts python3 -m pytest -q -n 2 tests`.
  *
- * Runs the command with `pytest_pass_plugin` loaded into every pytest it
- * starts, then prints the per-file test-cost report (R7738-605) for the
- * files that run timed. Exits as the command did.
+ * Runs the command, then prints the per-file test-cost report for the files
+ * that run timed. Exits as the command did.
  */
 
 import { spawn } from "node:child_process";
