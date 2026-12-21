@@ -13729,7 +13729,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/check-issue-labels-blocked.test.ts": [
+		"scripts/check-issue-labels-blocked-shipped.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -13747,7 +13747,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/check-issue-labels-human-table.test.ts": [
+		"scripts/check-issue-labels-takes-human-table.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -13767,9 +13767,9 @@
 		],
 		"scripts/check-issue-labels.js": [
 			"scripts/check-hook-liveness.test.ts",
-			"scripts/check-issue-labels-blocked.test.ts",
+			"scripts/check-issue-labels-blocked-shipped.test.ts",
 			"scripts/check-issue-labels-gates.test.ts",
-			"scripts/check-issue-labels-human-table.test.ts",
+			"scripts/check-issue-labels-takes-human-table.test.ts",
 			"scripts/check-issue-labels-takes-human.test.ts",
 			"scripts/check-issue-labels.test.ts",
 			"scripts/checker-registrations.test.ts",
@@ -16459,7 +16459,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/check-ruling-anchors.mts": [
-			"scripts/check-issue-labels-human-table.test.ts",
+			"scripts/check-issue-labels-takes-human-table.test.ts",
 			"scripts/check-ruling-anchors.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
@@ -41545,7 +41545,7 @@
 			"scripts/check-guard-registry-stale-sole-writer.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
-			"scripts/check-issue-labels-human-table.test.ts",
+			"scripts/check-issue-labels-takes-human-table.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths-relay.test.ts",
@@ -41763,7 +41763,7 @@
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
 			"scripts/check-instruction-surface-cost.test.ts",
-			"scripts/check-issue-labels-human-table.test.ts",
+			"scripts/check-issue-labels-takes-human-table.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths-relay.test.ts",
@@ -41885,7 +41885,7 @@
 			"scripts/check-guard-registry-stale-sole-writer.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
-			"scripts/check-issue-labels-human-table.test.ts",
+			"scripts/check-issue-labels-takes-human-table.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths-relay.test.ts",
@@ -72112,9 +72112,9 @@
 			"scripts/check-issue-card-drift.test.ts",
 			"scripts/check-issue-citations.test.ts",
 			"scripts/check-issue-cycles.test.ts",
-			"scripts/check-issue-labels-blocked.test.ts",
+			"scripts/check-issue-labels-blocked-shipped.test.ts",
 			"scripts/check-issue-labels-gates.test.ts",
-			"scripts/check-issue-labels-human-table.test.ts",
+			"scripts/check-issue-labels-takes-human-table.test.ts",
 			"scripts/check-issue-labels-takes-human.test.ts",
 			"scripts/check-issue-labels.test.ts",
 			"scripts/check-issue-orphans.test.ts",

@@ -12,10 +12,10 @@ import {
 	THERE,
 } from "./lib/gh-stub.ts";
 import {
+	buildRow,
 	dir,
 	type Issue,
 	NO_EDGES,
-	rowOf,
 	run,
 	stubGh,
 } from "./lib/issue-labels-testkit.ts";
@@ -40,7 +40,7 @@ describe("children of a wayfinder map", () => {
 	it("stays silent on a labelled child", async () => {
 		const r = await run(
 			[],
-			stubGh([{ number: 136, parent: 96, labels: ["wayfinder:task"] }]),
+			stubGh([MAP, { number: 136, parent: 96, labels: ["wayfinder:task"] }]),
 		);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK");
@@ -532,7 +532,7 @@ describe("reporting discipline", () => {
 
 describe("what it asks GitHub for", () => {
 	const stubByState = (issues: Issue[]) => {
-		const rows = issues.map(rowOf);
+		const rows = issues.map(buildRow);
 		const closedWith = (label: string) =>
 			buildPage(
 				"issuesPage",
