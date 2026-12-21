@@ -2,6 +2,7 @@ const { SPACE, bodyFlag, newBody } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
 const { fallbackDeny } = require("./guard-verdict.js");
 const { expandHome } = require("./home-path.js");
+const { hasGateLine } = require("./issue-gate.js");
 const { NOT_READY_OPENING } = require("./prose-blockers.js");
 const { isJobDir } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
@@ -78,7 +79,7 @@ const dependencyEndpoint = (words, { parsed }) => {
 const jobDirPath = (_words, { jobDirSeen }) => jobDirSeen;
 
 /** @type {Predicate} */
-const opensNotReady = (words, { parsed, ctx, cmd }) => {
+const writesNotReadyOrGate = (words, { parsed, ctx, cmd }) => {
 	const body = newBody();
 	const env = {
 		spans: parsed.spans,
@@ -99,7 +100,7 @@ const opensNotReady = (words, { parsed, ctx, cmd }) => {
 	if (body.fault)
 		ctx.log(`${body.fault} — rule:blocked-ticket-gate not judged`);
 	if (!body.given || body.hidden) return false;
-	return NOT_READY_OPENING.test(body.text);
+	return NOT_READY_OPENING.test(body.text) || hasGateLine(body.text);
 };
 
 const CHECK_RUNS = /statusCheckRollup|\/check-runs/;
@@ -184,7 +185,7 @@ const TRIGGERS = [
 	[["issue", "edit"], writesBody, ["issue-body-raw-write"]],
 	[["issue", "edit"], addsAssignee, ["issue-claim-scope"]],
 	[["issue", "comment"], null, ["citation-number-first"]],
-	[["issue", "comment"], opensNotReady, ["blocked-ticket-gate"]],
+	[["issue", "comment"], writesNotReadyOrGate, ["blocked-ticket-gate"]],
 	[["api"], dependencyEndpoint, ["dependency-edge-false-success"]],
 	...JOB_DIR_WRITES.map(
 		/** @returns {TriggerRow} */

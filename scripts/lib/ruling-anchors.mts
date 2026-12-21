@@ -4,6 +4,7 @@ import { CORE_DOCS } from "./core-docs.js";
 import { type DelegatedRow, parseDelegated } from "./delegated-ledger.mts";
 import { escapeRe } from "./regex-group.mts";
 import {
+	ANCHOR_HTML_COMMENTS,
 	anchorFor,
 	anchorIdsIn,
 	withoutAnchors,
@@ -44,12 +45,14 @@ interface FileDiff {
 	file: string;
 	removed: string[];
 	added: string[];
+	addedHunk: number[];
+	hunks: number;
 }
 
 interface Broken {
 	where: string;
 	ids: string[];
-	kind: "line" | "row";
+	kind: "line" | "split" | "row";
 }
 
 interface Resolved {
@@ -80,7 +83,15 @@ function headerPath(line: string, cur: FileDiff, oldPath: string): string {
 
 function addBodyLine(line: string, cur: FileDiff): void {
 	if (line.startsWith("-")) cur.removed.push(line.slice(1));
-	else if (line.startsWith("+")) cur.added.push(line.slice(1));
+	else if (line.startsWith("+")) {
+		cur.added.push(line.slice(1));
+		cur.addedHunk.push(cur.hunks);
+	}
+}
+
+function openHunk(cur: FileDiff | null): boolean {
+	if (cur) cur.hunks++;
+	return cur !== null;
 }
 
 function parseStagedDiff(diff: string): FileDiff[] {
@@ -90,11 +101,11 @@ function parseStagedDiff(diff: string): FileDiff[] {
 	let oldPath = "";
 	for (const line of diff.split("\n")) {
 		if (DIFF_HEAD.test(line)) {
-			cur = { file: "", removed: [], added: [] };
+			cur = { file: "", removed: [], added: [], addedHunk: [], hunks: 0 };
 			files.push(cur);
 			inHunk = false;
 			oldPath = "";
-		} else if (!cur || HUNK.test(line)) inHunk = cur !== null;
+		} else if (!cur || HUNK.test(line)) inHunk = openHunk(cur);
 		else if (inHunk) addBodyLine(line, cur);
 		else oldPath = headerPath(line, cur, oldPath);
 	}
@@ -150,11 +161,28 @@ const lineIds = (line: string) =>
 
 const unanchored = (line: string) => normalise(withoutAnchors(line));
 
+const splitText = (line: string) =>
+	unanchored(line.replace(ANCHOR_HTML_COMMENTS, ""));
+
+interface AddedLine {
+	ids: ReadonlySet<string>;
+	splitText: string;
+	hunk: number;
+	claimed: boolean;
+}
+
+interface Match {
+	kind: "line" | "split";
+	lost: string[];
+}
+
 interface RemovedLine {
 	where: string;
 	key: string;
+	splitText: string;
+	added: AddedLine[];
 	ids: string[];
-	lost: string[] | null;
+	match: Match | null;
 }
 
 type Score = (twin: ReadonlySet<string>, ids: readonly string[]) => number;
@@ -168,48 +196,111 @@ const PASSES: readonly Score[] = [
 	shared,
 ];
 
-function bestTwin(
-	pool: readonly ReadonlySet<string>[],
-	line: RemovedLine,
-	score: Score,
-) {
+function bestTwin(pool: readonly AddedLine[], line: RemovedLine, score: Score) {
 	let best = -1;
 	let top = -1;
 	pool.forEach((t, i) => {
-		const s = score(t, line.ids);
+		const s = score(t.ids, line.ids);
 		if (s > top) [best, top] = [i, s];
 	});
 	return best;
 }
 
-function brokenLines(files: readonly FileDiff[]): Broken[] {
-	const unclaimed = new Map<string, Set<string>[]>();
-	for (const a of files.flatMap((f) => f.added)) {
-		const k = unanchored(a);
-		unclaimed.set(k, [...(unclaimed.get(k) ?? []), lineIds(a)]);
+function runFrom(
+	lines: readonly AddedLine[],
+	start: number,
+	want: string,
+): AddedLine[] {
+	let joined = "";
+	const hunk = lines[start]?.hunk;
+	for (let j = start; j < lines.length; j++) {
+		const line = lines[j];
+		if (!line || line.claimed || line.hunk !== hunk || line.splitText === "")
+			break;
+		joined = joined ? `${joined} ${line.splitText}` : line.splitText;
+		if (j > start && joined === want) return lines.slice(start, j + 1); // ruling:R8374-1
+		if (!want.startsWith(`${joined} `)) break;
 	}
-	const removed: RemovedLine[] = files.flatMap((f) =>
+	return [];
+}
+
+function splitRun(lines: readonly AddedLine[], want: string): AddedLine[] {
+	for (let i = 0; i < lines.length; i++) {
+		const run = runFrom(lines, i, want);
+		if (run.length > 0) return run;
+	}
+	return [];
+}
+
+function matchTwins(
+	removed: readonly RemovedLine[],
+	unclaimed: ReadonlyMap<string, AddedLine[]>,
+): void {
+	for (const score of PASSES)
+		for (const r of removed) {
+			const pool = unclaimed.get(r.key);
+			if (r.match || !pool) continue;
+			const at = bestTwin(pool, r, score);
+			const [twin] = at < 0 ? [] : pool.splice(at, 1);
+			if (!twin) continue;
+			twin.claimed = true;
+			r.match = { kind: "line", lost: r.ids.filter((id) => !twin.ids.has(id)) };
+		}
+}
+
+// ruling:R8374-1
+function splitMatch(r: RemovedLine): Match | null {
+	const run = splitRun(r.added, r.splitText);
+	if (run.length === 0) return null;
+	for (const a of run) a.claimed = true;
+	const lost = r.ids.filter((id) => !run.some((a) => a.ids.has(id))); // ruling:R8374-1
+	return { kind: "split", lost };
+}
+
+function brokenLines(files: readonly FileDiff[]): {
+	broken: Broken[];
+	splits: string[][];
+} {
+	const unclaimed = new Map<string, AddedLine[]>();
+	const added = files.map((f) =>
+		f.added.map((a, i) => {
+			const line = {
+				ids: lineIds(a),
+				splitText: splitText(a),
+				hunk: f.addedHunk[i] ?? 0,
+				claimed: false,
+			};
+			const k = unanchored(a);
+			unclaimed.set(k, [...(unclaimed.get(k) ?? []), line]);
+			return line;
+		}),
+	);
+	const removed: RemovedLine[] = files.flatMap((f, n) =>
 		f.removed
 			.map((r) => ({
 				where: `${f.file}: \`${normalise(r)}\``,
 				key: unanchored(r),
+				splitText: splitText(r),
+				added: added[n] ?? [],
 				ids: [...lineIds(r)],
-				lost: null,
+				match: null,
 			}))
 			.filter((r) => r.ids.length > 0),
 	);
-	for (const score of PASSES)
-		for (const r of removed) {
-			const pool = unclaimed.get(r.key);
-			if (r.lost || !pool) continue;
-			const at = bestTwin(pool, r, score);
-			const [twin] = at < 0 ? [] : pool.splice(at, 1);
-			if (twin) r.lost = r.ids.filter((id) => !twin.has(id));
-		}
-	return removed.flatMap(({ where, ids, lost }) => {
-		const gone = lost ?? ids;
-		return gone.length > 0 ? [{ where, ids: gone, kind: "line" as const }] : [];
-	});
+	matchTwins(removed, unclaimed);
+	for (const r of removed) r.match ??= splitMatch(r);
+	return {
+		broken: removed.flatMap(({ where, ids, match }) => {
+			const gone = match?.lost ?? ids;
+			const kind = match?.kind ?? "line";
+			return gone.length > 0 ? [{ where, ids: gone, kind }] : [];
+		}),
+		splits: removed.flatMap(({ ids, match }) => {
+			if (match?.kind !== "split") return [];
+			const kept = ids.filter((id) => !match.lost.includes(id));
+			return kept.length > 0 ? [kept] : [];
+		}),
+	};
 }
 
 const malformed = (files: readonly FileDiff[]) =>
@@ -373,7 +464,7 @@ function supersessionWhy(
 	next: string,
 	kind: Broken["kind"],
 ): string | null {
-	if (kind === "line" && !ctx.addedIds.has(next))
+	if (kind !== "row" && !ctx.addedIds.has(next))
 		return `no staged added line carries ${anchorFor(next)}`;
 	if (kind === "row" && !ctx.rowIds.has(next))
 		return `no staged ${ANCHORS_REL} row carries ${next}`;
@@ -413,6 +504,14 @@ function resolve(
 	return { outcome: "refused" };
 }
 
+function brokenWhat(b: Broken) {
+	if (b.kind === "split")
+		return "it was split into lines of unchanged text, none of which carries that anchor";
+	return b.kind === "line"
+		? "it has no unchanged twin among the staged added lines: its value changed, its anchor dropped, or it was deleted"
+		: "no staged row ties its ids to that unchanged line or value: the line or value changed, the row changed or was dropped, or the line left the row's path";
+}
+
 function judge(
 	ctx: Context,
 	b: Broken,
@@ -428,10 +527,7 @@ function judge(
 	const nonPasses = [...byOutcome].map(([outcome, ids]) => ({ ids, outcome }));
 	const refused = byOutcome.get("refused");
 	if (!refused) return { nonPasses, refusal: null };
-	const what =
-		b.kind === "line"
-			? "it has no unchanged twin among the staged added lines: its value changed, its anchor dropped, or it was deleted"
-			: "no staged row ties its ids to that unchanged line or value: the line or value changed, the row changed or was dropped, or the line left the row's path";
+	const what = brokenWhat(b);
 	const extra = whys.length > 0 ? `; ${whys.join("; ")}` : "";
 	return {
 		nonPasses,
@@ -530,8 +626,12 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		ledger: ledger.staged.rows,
 		known: (id) => knownIds.has(id),
 	};
-	let checked = 0;
-	for (const b of [...brokenLines(files), ...rows.broken]) {
+	const lines = brokenLines(files);
+	nonPasses.push(
+		...lines.splits.map((ids) => ({ ids, outcome: "split" as const })),
+	);
+	let checked = lines.splits.length;
+	for (const b of [...lines.broken, ...rows.broken]) {
 		const judged = judge(ctx, b);
 		if (judged.nonPasses.length > 0) checked++;
 		nonPasses.push(...judged.nonPasses);

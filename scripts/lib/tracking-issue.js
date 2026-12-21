@@ -203,7 +203,29 @@ function fileOrRefresh({ title, label, labels, takes, body, repo }) {
 	return { number: parseIssueNumberFromUrl(url), text: `Filed ${url}` };
 }
 
+/**
+ * @param {{ title: string, label?: string, repo?: string }} spec
+ * @param {string} none
+ * @param {boolean} dryRun
+ * @returns {string}
+ */
+function closeCleared(spec, none, dryRun) {
+	const open = openTrackingIssue(spec);
+	if (open === null) return `${none}: nothing filed.`;
+	if (dryRun) return `${none}: a filing run would close #${open.number}.`;
+	gh([
+		"issue",
+		"close",
+		String(open.number),
+		...(spec.repo ? ["--repo", spec.repo] : []),
+		"--comment",
+		`**Cleared:** ${none}.`,
+	]);
+	return `${none}: closed #${open.number}.`;
+}
+
 module.exports = {
+	closeCleared,
 	createIssue,
 	parseIssueNumberFromUrl,
 	findTrackingIssue,

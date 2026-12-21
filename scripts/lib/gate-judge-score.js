@@ -9,6 +9,8 @@ const {
 } = require("./gate-judge.js");
 const {
 	BASIS_LABEL,
+	ON_LABEL,
+	UNTIL_LABEL,
 	basisFaults,
 	gateFacts,
 	otherIssueRefs,
@@ -49,7 +51,7 @@ function judgeRow(body, own, row) {
 }
 
 const GATE_OR_BASIS_LINE = buildLineRe(
-	`(?:Gated until|Gated on|${BASIS_LABEL})`,
+	`(?:${UNTIL_LABEL}|${ON_LABEL}|${BASIS_LABEL})`,
 	".*$",
 	"gim",
 );

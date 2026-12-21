@@ -87,6 +87,15 @@ export function bothReadersClear(
 	);
 }
 
+export const gateBar = (
+	sampled: number,
+	fullBar: number,
+	fullSample: number,
+) =>
+	sampled >= fullSample
+		? fullBar
+		: Math.max(1, Math.ceil((fullBar * sampled) / fullSample));
+
 const GRADES = ["clear", "borderline", "no"] as const;
 type Grade = (typeof GRADES)[number];
 
@@ -395,6 +404,7 @@ export function planRestore(input: {
 	removed: readonly Row[];
 	verdicts: ReadonlyMap<string, Verdict>;
 	foreign: readonly string[];
+	judgeKeeps: number;
 	candidates: readonly Row[];
 	notes: readonly string[];
 	current: readonly Row[];
@@ -410,7 +420,8 @@ export function planRestore(input: {
 	);
 	const by = (k: Dropped["by"]) => dropped.filter((d) => d.by === k).length;
 	const lines = [
-		`Judged ${input.removed.length} removed entr(ies): ${input.candidates.length} take a stated trade-off point.`,
+		`Judged ${input.removed.length} removed entr(ies): the judge kept ${input.judgeKeeps} with a stated trade-off point, both sides quoted from the round.`,
+		`${input.candidates.length} graded clear by both readers; ${input.judgeKeeps - input.candidates.length} left out.`,
 		...dropped.map((d) => `${d.id} dropped by the ${d.by} check: ${d.why}`),
 		`Dropped by the contradiction check: ${by("contradiction")}; by the twin check: ${by("twin")}.`,
 	];

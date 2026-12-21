@@ -9,7 +9,12 @@ import { resolveKey } from "./workflow-core-config.js";
 export const RULING_CHECK_LOG = "ruling-checks.jsonl";
 
 export type RulingCheck = "anchor" | "trailer";
-export type RulingOutcome = "refused" | "superseded" | "departed" | "override";
+export type RulingOutcome =
+	| "refused"
+	| "superseded"
+	| "departed"
+	| "override"
+	| "split";
 
 export interface NonPass {
 	ids: string[];

@@ -18,6 +18,7 @@ import {
 	blindKey,
 	bothReadersClear,
 	candidatesAt,
+	gateBar,
 	gradeRefusal,
 	pairsComplete,
 	parseGrades,
@@ -62,6 +63,7 @@ describe("the restore's screen", () => {
 			removed: [],
 			verdicts: new Map(),
 			foreign: [],
+			judgeKeeps: candidates.length,
 			candidates,
 			notes: [],
 			current: inForce,
@@ -313,6 +315,19 @@ describe("the readers' grades", () => {
 	});
 });
 
+describe("the third reader's gate", () => {
+	it("holds a full or larger sample to the fixed bar and scales it to a smaller one (#8386)", () => {
+		expect(gateBar(40, 30, 40)).toBe(30);
+		expect(gateBar(41, 30, 40)).toBe(30);
+		expect(gateBar(12, 30, 40)).toBe(9);
+		expect(gateBar(13, 30, 40)).toBe(10);
+	});
+
+	it("fails an empty sample", () => {
+		expect(gateBar(0, 30, 40)).toBe(1);
+	});
+});
+
 describe("the restore plan", () => {
 	const removed = [buildOption("R1-1"), buildOption("R2-1")];
 	const yes = buildYes("R1-1", "Landing waits up to an hour.");
@@ -325,6 +340,7 @@ describe("the restore plan", () => {
 		removed,
 		verdicts,
 		foreign: [],
+		judgeKeeps: 1,
 		candidates: [buildOption("R1-1", { statement: yes.point })],
 		notes: [],
 		current: [],
@@ -336,6 +352,14 @@ describe("the restore plan", () => {
 		const plan = planRestore(base);
 		expect(plan.refusal).toBeNull();
 		expect(plan.write?.map((r) => r.id)).toEqual(["R1-1"]);
+	});
+
+	it("counts the judge's keeps apart from the keeps both readers graded clear", () => {
+		const plan = planRestore({ ...base, judgeKeeps: 2 });
+		expect(plan.lines.slice(0, 2)).toEqual([
+			"Judged 2 removed entr(ies): the judge kept 2 with a stated trade-off point, both sides quoted from the round.",
+			"1 graded clear by both readers; 1 left out.",
+		]);
 	});
 
 	it.each([

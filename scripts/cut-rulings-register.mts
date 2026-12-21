@@ -84,6 +84,7 @@ import {
 	bothReadersClear,
 	candidatesAt,
 	currentRows,
+	gateBar,
 	gradeRefusal,
 	type KeyRow,
 	pairsComplete,
@@ -133,7 +134,7 @@ Cuts this repo's rulings register to binding founder rulings.
   apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder
   restore-judge   judge each accepted-option entry the cut commit <sha> removed against its source round on the trade-off clause alone, keeping it only where the judge's quotes of both sides' stakes appear in the round, appending verdicts
   restore-read    write each judge keep's statement, source and source round, blind to its verdict, into reader files of --per entries, with key.jsonl and the readers' brief.md; --gate writes instead a seeded ${GATE_SAMPLE} of the keeps --gate's grades leave both-clear, as gate.md, gate-key.jsonl and gate-brief.md
-  restore-grades  parse each reader's artefacts against the key into --grades rows; repeat --reader for a reader's other files; --gate takes one reader of gate-key.jsonl and exits 1 under ${GATE_CLEAR} clear
+  restore-grades  parse each reader's artefacts against the key into --grades rows; repeat --reader for a reader's other files; --gate takes one reader of gate-key.jsonl and exits 1 under ${GATE_CLEAR} clear, or that share of a smaller sample
   --grades        blind readers' grades, one {id, reader, grade} row each; a judge keep is restored only where at least two readers graded it "clear" and none graded it otherwise
   restore-contradictions  read each key and governed-file group holding a restore, with the in-force register, and list contradicting pairs; --written reads the register as restored
   restore         refuse unless every removed entry has a restore-prompt verdict and --pairs holds a finished restore-contradictions run, drop each restore a pair or an identical in-force statement rules out, stop past --ceiling, then append the rest as the point he took`;
@@ -384,18 +385,16 @@ function restoreSet(flags: Record<string, string | true>) {
 		);
 	const verdicts = bothReadersClear(judged.verdicts, grades.rows);
 	const { foreign } = judged;
-	const unread = restoreIds(judged.verdicts).size - restoreIds(verdicts).size;
 	const { rows, notes } = candidatesAt(at, removed, verdicts);
+	const kept = restoreIds(judged.verdicts);
 	return {
 		at,
 		removed,
 		verdicts,
 		foreign,
+		judgeKeeps: removed.filter((r) => kept.has(String(r.id))).length,
 		rows,
-		notes: [
-			`${unread} judge keep(s) not graded clear by two readers; left out`,
-			...notes,
-		],
+		notes,
 	};
 }
 
@@ -526,8 +525,9 @@ function runRestoreGrades(
 		`${grades.length} grade(s) for ${rows.length} entr(ies) written to ${out}; ${clear} graded clear by every reader.`,
 	);
 	if (!gate) return 0;
-	say(1, `Gate: ${clear} of ${rows.length} clear; it passes at ${GATE_CLEAR}.`);
-	return clear >= GATE_CLEAR ? 0 : 1;
+	const bar = gateBar(rows.length, GATE_CLEAR, GATE_SAMPLE);
+	say(1, `Gate: ${clear} of ${rows.length} clear; it passes at ${bar}.`);
+	return clear >= bar ? 0 : 1;
 }
 
 function pairGroups(

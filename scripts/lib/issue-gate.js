@@ -30,9 +30,11 @@ const EDGE = "[^ \\t\\n\\r\\u2028\\u2029]";
 const TAIL = `${EDGE}(?:.*${EDGE})?`;
 const PAST_BLANKS = "(?![ \\t])";
 const BASIS_LABEL = "Gate basis";
+const UNTIL_LABEL = "Gated until";
+const ON_LABEL = "Gated on";
 
 const GATE_RE = buildLineRe(
-	"Gated until",
+	UNTIL_LABEL,
 	`${PAST_BLANKS}(${TAIL}|(?<=[ \\t]))[ \\t]*$`,
 	"gim",
 );
@@ -77,7 +79,7 @@ function gateOf(body, at = Date.now()) {
 }
 
 const GATE_ON_RE = buildLineRe(
-	"Gated on",
+	ON_LABEL,
 	`${PAST_BLANKS}((?:${TAIL})?)[ \\t]*$`,
 	"gim",
 );
@@ -207,6 +209,10 @@ function gateLineOf(body, kind) {
 	);
 	return m ? m[0].trim() : null;
 }
+
+/** @param {string} body */
+const hasGateLine = (body) =>
+	gateLineOf(body, "until") !== null || gateLineOf(body, "on") !== null;
 
 /**
  * @template {string|null} S
@@ -1546,10 +1552,13 @@ function secondMapVerdict(labels, readMaps) {
 module.exports = {
 	BASIS_LABEL,
 	MISMATCH_FIX,
+	ON_LABEL,
+	UNTIL_LABEL,
 	basisOf,
 	gateOf,
 	gateLineOf,
 	gateOnOf,
+	hasGateLine,
 	isRunsByDue,
 	waivedCheckLines,
 	gateRefsOf,
