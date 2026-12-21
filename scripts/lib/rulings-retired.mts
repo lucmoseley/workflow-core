@@ -53,7 +53,6 @@ export function raise(marks: Retired, ids: Iterable<string>): Retired {
 	return out;
 }
 
-/** The retired-ids text after a register write: every minted id `before` names and `after` does not raises its ticket's mark. */
 export function retireVanished(
 	retiredText: string,
 	before: string,
