@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// cli-args-exempt: #8388
 /*
  * Usage, from an adopter's own test script:
  *   node scripts/lib/resolve-core.js scripts/pytest-cost.mts <command> [args...]
