@@ -572,6 +572,23 @@ const GATES = [
 		floor: true,
 	},
 	{
+		id: "desktop-launches",
+		script: "scripts/check-desktop-launches.js",
+		lander: "batch",
+		args: ["--index"],
+		arm: { pattern: /^scripts\/.+\.[cm]?[jt]s$/ },
+		policy: "gate",
+		kind: "checker",
+		staged: "scripts/a.js",
+		refusals: ["outside the desktop-session relay"],
+		notice: {
+			scope: "every Windows GUI launch off lib/desktop-session.js",
+			cite: "(#8347)",
+			cost: "refuses every other session's commit staging a scripts/ program until that launch goes through inDesktopSession",
+		},
+		floor: true,
+	},
+	{
 		id: "session-id-reads",
 		script: "scripts/check-session-id-reads.mts",
 		lander: "batch",

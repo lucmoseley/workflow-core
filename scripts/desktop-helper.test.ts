@@ -32,7 +32,14 @@ function helper(args: string[], env: Record<string, string> = {}) {
 			const child = keptSpawn("boundary").spawn(
 				process.execPath,
 				[SCRIPT, ...args],
-				{ env: { ...inherited, WFC_POWERSHELL: fake.bin, ...env } },
+				{
+					env: {
+						...inherited,
+						WFC_POWERSHELL: fake.bin,
+						WFC_WSLPATH: fake.wslpath,
+						...env,
+					},
+				},
 			);
 			let out = "";
 			child.stdout.setEncoding("utf8");

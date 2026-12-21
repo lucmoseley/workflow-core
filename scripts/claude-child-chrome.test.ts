@@ -143,8 +143,9 @@ describe("chrome", () => {
 		const powershell = writeFakeBin(
 			dir,
 			"powershell",
-			`case " $* " in
-*" close 4 "*) touch ${closed}; ${shown([])};;
+			`relayed=$(while [ $# -gt 1 ]; do [ "$1" = -Argv ] && printf %s "$2" | base64 -d; shift; done)
+case "$relayed" in
+*'"close","4"'*) touch ${closed}; ${shown([])};;
 *) if [ -e ${launched} ]; then ${shown([blank])}; else touch ${launched}; ${shown([])}; fi;;
 esac`,
 		);

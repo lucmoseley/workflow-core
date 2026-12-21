@@ -1,12 +1,9 @@
 param(
 	[Parameter(Position = 0)][string]$Mode,
 	[Parameter(Position = 1, ValueFromRemainingArguments = $true)][long[]]$Hwnds = @(),
-	[string]$Out,
-	[int]$RelayMs,
 	[string]$Exe,
 	[string]$ProfileDirectory
 )
-$Started = [Diagnostics.Stopwatch]::StartNew()
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 
@@ -26,7 +23,6 @@ public static class ChromeWindows {
 	[DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
 	[DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
 	[DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-	[DllImport("kernel32.dll")] public static extern uint WTSGetActiveConsoleSessionId();
 	const uint WM_CLOSE = 0x10;
 
 	static bool IsChrome(uint pid) {
@@ -92,103 +88,13 @@ public static class ChromeWindows {
 }
 '@
 
-# guess: a fiftieth of the relay's measured 2.3-3.0 s round trip, #8190
-$PollMs = 50
-# guess: twice the longest hook budget a relay gives up within (PreToolUse's 30 s), #8190
-$StaleMs = 60000
-$Prefix = 'wfc-chrome-windows-'
-$WakePrefix = 'wfc-chrome-wake-'
-$SchedTaskHasNotRun = 267011
-$SchedTaskRunning = 267009
-
-function New-TaskName($TaskPrefix) {
-	return $TaskPrefix + [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + '-' + [guid]::NewGuid().ToString('N')
+if ($Mode -eq 'wake') {
+	Start-Process -FilePath $Exe -ArgumentList "--profile-directory=`"$ProfileDirectory`"", '--no-startup-window'
+	return
 }
-
-function Get-StaleTaskName($TaskPrefix) {
-	$cutoff = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $StaleMs
-	foreach ($task in @(Get-ScheduledTask -TaskName "$TaskPrefix*" -ErrorAction SilentlyContinue)) {
-		$born = 0
-		if ([long]::TryParse(($task.TaskName.Substring($TaskPrefix.Length) -split '-')[0], [ref]$born) -and $born -le $cutoff) { $task.TaskName }
-	}
-}
-
-function Clear-Stale {
-	foreach ($name in @(Get-StaleTaskName $Prefix)) {
-		Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
-	}
-	foreach ($name in @(Get-StaleTaskName $WakePrefix)) {
-		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
-	}
-	Get-ChildItem -Path $env:TEMP -Filter "$Prefix*" -ErrorAction SilentlyContinue |
-		Where-Object { $_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddMilliseconds(-$StaleMs) } |
-		Remove-Item -Force -ErrorAction SilentlyContinue
-}
-
-function Register-DesktopTask($Name, $Action, [TimeSpan]$Limit) {
-	$principal = New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive
-	$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit $Limit
-	Register-ScheduledTask -TaskName $Name -Action $Action -Principal $principal -Settings $settings | Out-Null
-}
-
-function Start-ChromeProfile {
-	if ($RelayMs -le 0) { throw "wake needs -RelayMs" }
-	$name = New-TaskName $WakePrefix
-	$action = New-ScheduledTaskAction -Execute $Exe -Argument "--profile-directory=`"$ProfileDirectory`" --no-startup-window"
-	Register-DesktopTask $name $action ([TimeSpan]::Zero)
-	try {
-		Start-ScheduledTask -TaskName $name
-		while (($result = (Get-ScheduledTaskInfo -TaskName $name).LastTaskResult) -eq $SchedTaskHasNotRun) {
-			if ($Started.ElapsedMilliseconds -gt $RelayMs) { throw "the desktop's session did not start Chrome in $RelayMs ms" }
-			Start-Sleep -Milliseconds $PollMs
-		}
-	} finally {
-		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
-	}
-	if ($result -ne 0 -and $result -ne $SchedTaskRunning) { throw "Chrome's launcher ended with $result" }
-}
-
-function Invoke-InDesktop {
-	if ($RelayMs -le 0) { throw "outside the desktop's session the relay needs -RelayMs" }
-	Clear-Stale
-	$name = New-TaskName $Prefix
-	$file = Join-Path $env:TEMP "$name.json"
-	$argv = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", $Mode) + @($Hwnds | ForEach-Object { "$_" }) + @('-Out', "`"$file`"")
-	$action = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument ("--headless powershell.exe " + ($argv -join ' '))
-	Register-DesktopTask $name $action ([TimeSpan]::FromMilliseconds($StaleMs))
-	try {
-		Start-ScheduledTask -TaskName $name
-		while (-not (Test-Path $file)) {
-			if ($Started.ElapsedMilliseconds -gt $RelayMs) { throw "the desktop-session task wrote nothing in $RelayMs ms" }
-			Start-Sleep -Milliseconds $PollMs
-		}
-		$text = [IO.File]::ReadAllText($file)
-	} finally {
-		Stop-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
-		Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue
-		Remove-Item -Force -ErrorAction SilentlyContinue $file, "$file.part"
-	}
-	$reply = $text | ConvertFrom-Json
-	if ($reply.error) { throw "in the desktop's session: $($reply.error)" }
-	return $text
-}
-
-function Invoke-ChromeWindows {
-	if ((Get-Process -Id $PID).SessionId -ne [Wfc.ChromeWindows]::WTSGetActiveConsoleSessionId()) {
-		if ($Out) { throw "the task ran outside the desktop's session too" }
-		return Invoke-InDesktop
-	}
-	$reply = @{}
-	if ($Mode -eq 'close') { $reply.posted = @([Wfc.ChromeWindows]::Close($Hwnds)) }
-	$reply.processes = @(Get-Process chrome -ErrorAction SilentlyContinue).Count
-	$reply.windows = @([Wfc.ChromeWindows]::List())
-	return $reply | ConvertTo-Json -Compress -Depth 4
-}
-
-if ($Mode -eq 'wake') { return Start-ChromeProfile }
-if ($Mode -ne 'list' -and $Mode -ne 'close') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir>, each with -RelayMs <ms>" }
-if (-not $Out) { return Invoke-ChromeWindows }
-try { $json = Invoke-ChromeWindows } catch { $json = @{ error = $_.Exception.Message } | ConvertTo-Json -Compress }
-[IO.File]::WriteAllText("$Out.part", $json, (New-Object System.Text.UTF8Encoding $false))
-Move-Item -Force "$Out.part" $Out
+if ($Mode -ne 'list' -and $Mode -ne 'close') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir>" }
+$reply = @{}
+if ($Mode -eq 'close') { $reply.posted = @([Wfc.ChromeWindows]::Close($Hwnds)) }
+$reply.processes = @(Get-Process chrome -ErrorAction SilentlyContinue).Count
+$reply.windows = @([Wfc.ChromeWindows]::List())
+$reply | ConvertTo-Json -Compress -Depth 4

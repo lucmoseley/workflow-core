@@ -45,8 +45,10 @@ const FAKE = `
 const fs = require("node:fs");
 const readline = require("node:readline");
 const [scenarioFile, requestsFile, ...argv] = process.argv.slice(2);
-const want = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"];
-if (JSON.stringify(argv) !== JSON.stringify(want)) {
+const want = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"];
+const at = argv.indexOf("-Argv");
+const relayed = at === -1 ? null : JSON.parse(Buffer.from(argv[at + 1], "base64").toString("utf8"));
+if (JSON.stringify(relayed) !== JSON.stringify(want)) {
 	process.stderr.write("fake powershell.exe: unexpected argv " + JSON.stringify(argv) + "\\n");
 	process.exit(64);
 }
@@ -81,9 +83,10 @@ export function writeDesktopPowershell(dir: string, scenario: DesktopScenario) {
 		"powershell.exe",
 		`exec node ${shellQuote(program)} ${shellQuote(scenarioFile)} ${shellQuote(requests)} "$@"`,
 	);
+	const wslpath = writeFakeBin(dir, "wslpath", 'echo "$2"');
 	const readRequests = (): Record<string, unknown>[] =>
 		readJsonl(requests)?.rows ?? [];
-	return { bin, readRequests };
+	return { bin, wslpath, readRequests };
 }
 
 export function fakeDesktopExecutor(

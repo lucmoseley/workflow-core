@@ -7,7 +7,8 @@ import { budgetMs } from "./hook-deadline.js";
 import { asObject, isStringOrNull } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
 import { sleepSync } from "./sleep-sync.mts";
-import { powershellBin, toWin } from "./windows-host.js";
+import { inDesktopSession } from "./desktop-session.js";
+import { toWin } from "./windows-host.js";
 
 // guess: the relay's measured 5.3 s on a paging machine, near fourfold, #8302
 const READ_TIMEOUT_MS = 20_000;
@@ -68,9 +69,9 @@ export function runChromeScript(args: string[]): string {
 	if (process.env.VITEST && !process.env.WFC_POWERSHELL)
 		throw new Error("no powershell.exe under test");
 	const timeout = budgetMs(READ_TIMEOUT_MS);
-	const res = spawnRaw(
-		powershellBin(),
+	const launch = inDesktopSession(
 		[
+			"powershell.exe",
 			"-NoProfile",
 			"-NonInteractive",
 			"-ExecutionPolicy",
@@ -78,15 +79,14 @@ export function runChromeScript(args: string[]): string {
 			"-File",
 			toWin(SCRIPT),
 			...args,
-			"-RelayMs",
-			String(Math.max(1, timeout - READ_RESERVE_MS)),
 		],
-		{
-			timeout,
-			killSignal: "SIGKILL",
-			stdio: ["ignore", "pipe", "pipe"],
-		},
+		{ relayMs: Math.max(1, timeout - READ_RESERVE_MS) },
 	);
+	const res = spawnRaw(launch.bin, launch.args, {
+		timeout,
+		killSignal: "SIGKILL",
+		stdio: ["ignore", "pipe", "pipe"],
+	});
 	if (res.error) throw new Error(`powershell: ${res.error.message}`);
 	if (res.status !== 0)
 		throw new Error(`powershell exited ${res.status}: ${res.stderr.trim()}`);
