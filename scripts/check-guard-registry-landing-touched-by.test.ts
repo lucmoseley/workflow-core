@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	anchoredRepo,
 	mergeLibraryFromSide,
-	touched,
+	runTouchedBy,
 } from "./lib/guard-registry-landing-testkit.ts";
 import {
 	ANCHORS,
@@ -19,7 +19,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	it("names a guard whose library the commit changed as LIBRARY-MOVED, through it, with its rule and the lander's re-anchor (#8136)", () => {
 		const { root, commit } = anchoredRepo();
 		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
-		const r = touched(root);
+		const r = runTouchedBy(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
 			["LIBRARY-MOVED", "scripts/guard-branch.sh"],
@@ -58,7 +58,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		git("checkout", "-q", "-");
 		commit("scripts/lib/deny.sh", "deny() { exit 0; }\n");
 		git("merge", "--no-ff", "-qm", "merge side", "side");
-		const r = touched(root);
+		const r = runTouchedBy(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings).toEqual([]);
 	});
@@ -71,7 +71,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		);
 		reviewIn(root, ["scripts/guard-amend.sh"], buildOwnClaimsEnv(root));
 		commit("scripts/guard-amend.sh", "#!/bin/sh\nexit 1\n", [ANCHORS]);
-		const r = touched(root);
+		const r = runTouchedBy(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings).toEqual([]);
 	});
@@ -83,7 +83,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 			"CLAUDE.md",
 			`${fs.readFileSync(path.join(root, "CLAUDE.md"), "utf8")}\n`,
 		);
-		expect(touched(root).json.warnings).toEqual([]);
+		expect(runTouchedBy(root).json.warnings).toEqual([]);
 		expect(run(root).json.warnings.map((w) => w.guard)).toEqual([
 			"scripts/guard-amend.sh",
 		]);

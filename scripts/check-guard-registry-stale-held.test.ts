@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	buildEnv,
-	dirty,
+	dirtyGuard,
 	mint,
 	SELF,
 	twoGuards,
@@ -25,8 +25,8 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = fs.readFileSync(path.join(root, ANCHORS), "utf8");
-		dirty(root, "guard-a.sh");
-		dirty(root, "guard-b.sh");
+		dirtyGuard(root, "guard-a.sh");
+		dirtyGuard(root, "guard-b.sh");
 		reviewIn(root, ["scripts/guard-a.sh"], buildEnv(ownLocks(root, SELF)));
 		const after = fs.readFileSync(path.join(root, ANCHORS), "utf8");
 		expect(after).not.toBe(before);
@@ -51,7 +51,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
@@ -68,8 +68,8 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
-		dirty(root, "guard-b.sh");
+		dirtyGuard(root, "guard-a.sh");
+		dirtyGuard(root, "guard-b.sh");
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
@@ -88,7 +88,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	it("tells a reader a GONE holder will never release", () => {
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh"],
@@ -103,7 +103,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		reviewIn(root, [], buildEnv([buildLock("scripts/guard-a.sh")]));
 		expect(readAnchors(root)["scripts/guard-a.sh"]).toBe(
 			before["scripts/guard-a.sh"],

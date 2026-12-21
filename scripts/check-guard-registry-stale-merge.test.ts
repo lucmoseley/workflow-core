@@ -6,11 +6,11 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import {
 	build,
 	buildEnv,
-	dirty,
+	dirtyGuard,
 	mint,
 	SELF,
 	twoGuards,
-	write,
+	writeFile,
 } from "./lib/guard-registry-stale-testkit.ts";
 import {
 	ANCHORS,
@@ -46,11 +46,19 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 					(r) => reviewIn(r, [], { WFC_ANCHOR_LOCKS: "[]" }),
 				);
 				git(root, "checkout", "-qb", "theirs");
-				write(root, "scripts/lib/deny.sh", base.replace("exit 0", "exit 1"));
-				write(root, "scripts/lib/extra.sh", "extra() { exit 1; }\n");
+				writeFile(
+					root,
+					"scripts/lib/deny.sh",
+					base.replace("exit 0", "exit 1"),
+				);
+				writeFile(root, "scripts/lib/extra.sh", "extra() { exit 1; }\n");
 				git(root, "commit", "-qam", "theirs");
 				git(root, "checkout", "-q", "-");
-				write(root, "scripts/lib/deny.sh", base.replace("exit 2", "exit 3"));
+				writeFile(
+					root,
+					"scripts/lib/deny.sh",
+					base.replace("exit 2", "exit 3"),
+				);
 				git(root, "commit", "-qam", "ours");
 				git(root, "merge", "-q", "--no-commit", "--no-ff", "theirs");
 			},
@@ -81,7 +89,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			(_, staged) => {
 				const root = midMerge.instantiate(mint("repo-"));
 				const before = readAnchors(root);
-				write(root, "scripts/lib/extra.sh", "extra() { exit 4; }\n");
+				writeFile(root, "scripts/lib/extra.sh", "extra() { exit 4; }\n");
 				if (staged) git(root, "add", "scripts/lib/extra.sh");
 				expect(review(root)).toContain(
 					"scripts/lib/extra.sh is dirty and not claimed by this session",
@@ -94,7 +102,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 			const root = midMerge.instantiate(mint("repo-"));
 			git(root, "reset", "-q", "--hard");
 			const before = readAnchors(root);
-			write(root, "scripts/lib/extra.sh", "extra() { exit 5; }\n");
+			writeFile(root, "scripts/lib/extra.sh", "extra() { exit 5; }\n");
 			git(root, "commit", "-qam", "ours again");
 			const r = spawnSync("git", ["merge", "-q", "--no-commit", "theirs"], {
 				cwd: root,
@@ -114,7 +122,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const aged = {
 			...buildLock("scripts/guard-a.sh", { alive: false }),
 			claimedAt: "2000-01-01T00:00:00.000Z",

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildEnv,
 	committedRepo,
-	dirty,
+	dirtyGuard,
 	mint,
 	twoGuards,
 } from "./lib/guard-registry-stale-testkit.ts";
@@ -26,7 +26,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const r = runInProcess(
 			path.join(root, "scripts", "check-guard-registry.js"),
 			["--review", "scripts/guard-a.sh", "--own", "scripts/guard-a.sh"],
@@ -60,7 +60,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const soleWriter = (claimsEnv: Record<string, string>) =>
 			runInProcess(
 				path.join(root, "scripts", "check-guard-registry.js"),
@@ -92,7 +92,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(root, ["--sole-writer"], {
 			CLAUDE_CODE_SESSION_ID: "",
 			WFC_ANCHOR_LOCKS: "[]",

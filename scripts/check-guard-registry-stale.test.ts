@@ -6,7 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	committedRepo,
-	guardFixture,
+	GUARD_FIXTURE,
 	guardRepo,
 	mint,
 } from "./lib/guard-registry-stale-testkit.ts";
@@ -38,7 +38,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	});
 
 	it("--review inside a linked worktree hashes and writes that worktree, not CLAUDE_PROJECT_DIR's tree (#3386)", () => {
-		const shared = committedRepo(guardFixture);
+		const shared = committedRepo(GUARD_FIXTURE);
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: shared, encoding: "utf8" });
 		const tree = mint("wt-");
@@ -66,8 +66,8 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 	describe("a non-git export nested in the checkout (#3450)", () => {
 		function nestedExport() {
 			const shared = committedRepo({
-				...guardFixture,
-				files: { ...guardFixture.files, ".gitignore": ".claude/tmp/\n" },
+				...GUARD_FIXTURE,
+				files: { ...GUARD_FIXTURE.files, ".gitignore": ".claude/tmp/\n" },
 			});
 			const exportDir = path.join(shared, ".claude", "tmp", "export");
 			fs.mkdirSync(exportDir, { recursive: true });

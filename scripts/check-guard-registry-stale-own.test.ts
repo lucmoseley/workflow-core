@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildEnv,
-	dirty,
+	dirtyGuard,
 	mint,
 	SELF,
 	twoGuards,
@@ -20,7 +20,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(root, [], { CLAUDE_CODE_SESSION_ID: "" });
 		expect(out).toContain("claim check skipped — this session is unidentified");
 		expect(out).toContain(
@@ -34,7 +34,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(root, [], buildEnv([]));
 		expect(out).toContain(
 			"not anchored scripts/guard-a.sh — scripts/guard-a.sh is dirty and not claimed by this session",
@@ -52,7 +52,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const elsewhere = {
 			...buildLock("scripts/guard-a.sh"),
 			tree: "/elsewhere/worktree",
@@ -73,7 +73,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(root, ["--sole-writer"], buildEnv([]));
 		expect(out).toContain("anchored scripts/guard-a.sh @");
 		expect(readAnchors(root)["scripts/guard-a.sh"]).not.toBe(
@@ -85,7 +85,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh", "--own", "scripts/guard-a.sh"],
@@ -104,7 +104,7 @@ describe("stale prose — has the guard moved since anyone confirmed the sentenc
 		const root = twoGuards.instantiate(mint("repo-"));
 		reviewIn(root);
 		const before = readAnchors(root);
-		dirty(root, "guard-a.sh");
+		dirtyGuard(root, "guard-a.sh");
 		const out = reviewIn(
 			root,
 			["scripts/guard-a.sh", "--own", "scripts/guard-a.sh"],

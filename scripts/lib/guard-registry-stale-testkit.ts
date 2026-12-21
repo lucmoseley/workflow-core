@@ -12,6 +12,7 @@ import {
 	region,
 	reviewIn,
 	SELF_PLUGIN_HOOKS,
+	SOURCES_DENY,
 	TWO_GUARDS,
 } from "./guard-registry-testkit.ts";
 
@@ -19,7 +20,7 @@ export const { build, committedRepo, mint } = perCaseRoots(
 	"guard-registry-stale-",
 );
 
-export const guardFixture: Fixture = {
+export const GUARD_FIXTURE: Fixture = {
 	claude: region(
 		"- Stay on `main`. **Enforced** (#110): `scripts/guard-branch.sh` denies the checkout.",
 	),
@@ -30,7 +31,7 @@ export const guardFixture: Fixture = {
 };
 
 export function guardRepo(): string {
-	return build(guardFixture);
+	return build(GUARD_FIXTURE);
 }
 
 export const twoGuards = defineTemplate((root) =>
@@ -59,7 +60,7 @@ export function buildEnv(locks: unknown[]): Record<string, string> {
 	};
 }
 
-export function dirty(root: string, guard: string): void {
+export function dirtyGuard(root: string, guard: string): void {
 	fs.writeFileSync(path.join(root, "scripts", guard), "#!/bin/sh\nexit 1\n");
 }
 
@@ -68,7 +69,7 @@ export interface Repo {
 	git: (...a: string[]) => string;
 }
 
-export function anchoredRepo({ oneDigest = true } = {}): Repo {
+export function anchoredTwoGuards({ oneDigest = true } = {}): Repo {
 	const root = committedRepo(TWO_GUARDS);
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -79,22 +80,18 @@ export function anchoredRepo({ oneDigest = true } = {}): Repo {
 	return { root, git };
 }
 
-export const write = (root: string, rel: string, text: string) =>
+export const writeFile = (root: string, rel: string, text: string) =>
 	fs.writeFileSync(path.join(root, rel), text);
 
 export function staleAtHead(): Repo {
-	const repo = anchoredRepo();
-	write(repo.root, "scripts/lib/deny.sh", "deny() { exit 3; }\n");
+	const repo = anchoredTwoGuards();
+	writeFile(repo.root, "scripts/lib/deny.sh", "deny() { exit 3; }\n");
 	repo.git("commit", "-qam", "change the library unread");
 	return repo;
 }
 
 export function reviewBranch(root: string): string {
-	write(
-		root,
-		"scripts/guard-branch.sh",
-		'#!/bin/sh\nsource "$(dirname "$0")/lib/deny.sh"\nexit 1\n',
-	);
+	writeFile(root, "scripts/guard-branch.sh", `${SOURCES_DENY}exit 1\n`);
 	return reviewIn(
 		root,
 		["scripts/guard-branch.sh", "--own", "scripts/guard-branch.sh"],
@@ -105,5 +102,5 @@ export function reviewBranch(root: string): string {
 export const readAnchorsAt = (git: Repo["git"], rev: string) =>
 	JSON.parse(git("show", `${rev}:${ANCHORS}`)) as Record<string, string>;
 
-export const short = (git: Repo["git"], rev: string) =>
+export const shortSha = (git: Repo["git"], rev: string) =>
 	git("rev-parse", "--short=9", rev).trim();

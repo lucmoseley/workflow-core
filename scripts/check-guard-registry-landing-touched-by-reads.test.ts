@@ -8,9 +8,8 @@ import {
 	anchoredRepo,
 	committedRepo,
 	mint,
+	runTouchedBy,
 	sharedLibRepo,
-	sourcesDeny,
-	touched,
 } from "./lib/guard-registry-landing-testkit.ts";
 import {
 	ANCHORS,
@@ -19,12 +18,13 @@ import {
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
+	SOURCES_DENY,
 } from "./lib/guard-registry-testkit.ts";
 
 describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	it("names a guard stale before the commit where the commit rewrote its anchor to a wrong digest (#6326)", () => {
 		const { root, commit } = anchoredRepo(sharedLibRepo);
-		commit("scripts/guard-amend.sh", `${sourcesDeny}exit 1\n`);
+		commit("scripts/guard-amend.sh", `${SOURCES_DENY}exit 1\n`);
 		const anchors = JSON.parse(
 			fs.readFileSync(path.join(root, ANCHORS), "utf8"),
 		);
@@ -34,7 +34,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 			`${JSON.stringify({ ...anchors, "scripts/guard-amend.sh": "0000000000000000" })}\n`,
 			["scripts/lib/deny.sh"],
 		);
-		const r = touched(root);
+		const r = runTouchedBy(root);
 		expect(r.json.warnings.map((w) => w.guard)).toEqual([
 			"scripts/guard-amend.sh",
 			"scripts/guard-branch.sh",
@@ -64,7 +64,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		const { root, commit } = anchoredRepo(sharedLibRepo);
 		const big = `deny() { exit 0; }\n${"#".repeat(9 * 1024 * 1024)}\n`;
 		commit("scripts/lib/deny.sh", big);
-		const r = touched(root);
+		const r = runTouchedBy(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => w.guard)).toEqual([
 			"scripts/guard-amend.sh",
@@ -88,7 +88,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 	it("is BROKEN where the anchors the commit carries are not a JSON object", () => {
 		const { root, commit } = anchoredRepo();
 		commit(ANCHORS, "[]\n");
-		const r = touched(root);
+		const r = runTouchedBy(root);
 		expect(r.code).toBe(2);
 		expect(JSON.stringify(r.json)).toContain(
 			`${ANCHORS} at HEAD is not a JSON object of digests; restore it, re-anchor with  node scripts/check-guard-registry.js --review`,
@@ -117,7 +117,7 @@ describe("--touched-by <rev>, the post-commit notice (#2375)", () => {
 		fs.appendFileSync(path.join(root, lib), "\n// changed\n");
 		git("commit", "-qm", "change the lib", "--", lib);
 
-		const r = touched(root);
+		const r = runTouchedBy(root);
 		expect(r.code).toBe(0);
 		expect(r.json.warnings.map((w) => [w.kind, w.guard])).toEqual([
 			["LIBRARY-MOVED", guard],

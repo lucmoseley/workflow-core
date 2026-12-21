@@ -9,6 +9,7 @@ import {
 	perCaseRoots,
 	reviewIn,
 	run,
+	SOURCES_DENY,
 	TWO_GUARDS,
 } from "./guard-registry-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
@@ -34,12 +35,11 @@ const gateRepo = defineTemplate(
 	{ outsideRepo: true },
 );
 
-export const sourcesDeny = '#!/bin/sh\nsource "$(dirname "$0")/lib/deny.sh"\n';
-const SharedLib: typeof TWO_GUARDS = {
+const SHARED_LIB: typeof TWO_GUARDS = {
 	...TWO_GUARDS,
 	files: {
 		...TWO_GUARDS.files,
-		"scripts/guard-amend.sh": `${sourcesDeny}exit 2\n`,
+		"scripts/guard-amend.sh": `${SOURCES_DENY}exit 2\n`,
 	},
 };
 
@@ -48,7 +48,7 @@ const twoGuardsRepo = defineTemplate(
 	{ outsideRepo: true },
 );
 export const sharedLibRepo = defineTemplate(
-	(root) => commitInto(root, SharedLib, (r) => reviewIn(r)),
+	(root) => commitInto(root, SHARED_LIB, (r) => reviewIn(r)),
 	{ outsideRepo: true },
 );
 
@@ -65,7 +65,7 @@ export function anchoredRepo(template: TemplateHandle = twoGuardsRepo) {
 	return { root, git, commit };
 }
 
-export const touched = (root: string) =>
+export const runTouchedBy = (root: string) =>
 	run(root, ["--touched-by", "HEAD", "--root", root]);
 
 export const mergeLibraryFromSide = ({ oneDigest }: { oneDigest: boolean }) => {
@@ -80,7 +80,7 @@ export const mergeLibraryFromSide = ({ oneDigest }: { oneDigest: boolean }) => {
 	fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 	commit("docs/note.md", "unrelated\n");
 	git("merge", "--no-ff", "-qm", "merge side", "side");
-	return touched(root);
+	return runTouchedBy(root);
 };
 
 export function gateClone() {
@@ -125,10 +125,10 @@ export const pushOnto = (
 		},
 	);
 };
-export const preCommit = (root: string) =>
+export const runPreCommit = (root: string) =>
 	run(root, ["--against", "HEAD"], { env: CLAIMS });
 
-export const Zero = "0".repeat(40);
+export const ZERO_SHA = "0".repeat(40);
 
 export function staleOnTip({ main = true } = {}) {
 	const root = gateRepo.instantiate(mint("repo-"));

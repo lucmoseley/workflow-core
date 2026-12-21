@@ -6,7 +6,7 @@ import {
 	buildGateEnv,
 	pushLine,
 	staleOnTip,
-	Zero,
+	ZERO_SHA,
 } from "./lib/guard-registry-landing-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { closeCodeOf } from "./lib/process-fixture.ts";
@@ -14,7 +14,7 @@ import { closeCodeOf } from "./lib/process-fixture.ts";
 describe("scripts/landing-registry-gate.js judges a push to a queue ref on main's tree (#4458)", () => {
 	it("refuses a push creating a queue ref whose tree expires a row fresh on origin/main's tip, naming main", () => {
 		const { root, tip, sha } = staleOnTip();
-		const r = pushLine(root, `HEAD ${sha} refs/heads/queue/wt-a ${Zero}`);
+		const r = pushLine(root, `HEAD ${sha} refs/heads/queue/wt-a ${ZERO_SHA}`);
 		expect(r.status, r.stderr).toBe(2);
 		expect(r.stderr).toContain("STALE-PROSE  scripts/guard-amend.sh");
 		expect(r.stderr).toContain(
@@ -35,12 +35,12 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 		);
 		const status = closeCodeOf(child);
 		child.stderr.destroy();
-		child.stdin.end(`HEAD ${sha} refs/heads/queue/wt-a ${Zero}\n`);
+		child.stdin.end(`HEAD ${sha} refs/heads/queue/wt-a ${ZERO_SHA}\n`);
 		expect(await status).toBe(2);
 	});
 	it("passes, printed, a queue push in a clone holding no origin/main", () => {
 		const { root, sha } = staleOnTip({ main: false });
-		const r = pushLine(root, `HEAD ${sha} refs/heads/queue/wt-a ${Zero}`);
+		const r = pushLine(root, `HEAD ${sha} refs/heads/queue/wt-a ${ZERO_SHA}`);
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stderr).toContain("holds no origin/main to judge queue/wt-a");
 	});
@@ -51,14 +51,17 @@ describe("scripts/landing-registry-gate.js judges a push to a queue ref on main'
 		"refs/heads/queue",
 	])("leaves a push to %s unjudged", (ref) => {
 		const { root, sha } = staleOnTip();
-		const r = pushLine(root, `HEAD ${sha} ${ref} ${Zero}`);
+		const r = pushLine(root, `HEAD ${sha} ${ref} ${ZERO_SHA}`);
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stderr).toBe("");
 	});
 
 	it("leaves a queue ref's deletion unjudged", () => {
 		const { root, sha } = staleOnTip();
-		const r = pushLine(root, `(delete) ${Zero} refs/heads/queue/wt-a ${sha}`);
+		const r = pushLine(
+			root,
+			`(delete) ${ZERO_SHA} refs/heads/queue/wt-a ${sha}`,
+		);
 		expect(r.status, r.stderr).toBe(0);
 		expect(r.stderr).toBe("");
 	});

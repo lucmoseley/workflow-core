@@ -313,14 +313,15 @@ export function buildEventWiring(event: string, ...scripts: string[]): string {
 	});
 }
 
+export const SOURCES_DENY = '#!/bin/sh\nsource "$(dirname "$0")/lib/deny.sh"\n';
+
 export const TWO_GUARDS: Fixture = {
 	claude: region(
 		"- Stay on `main`. **Enforced** (#110): `scripts/guard-branch.sh` denies the checkout.",
 		"- Never amend. **Enforced** (#111): `scripts/guard-amend.sh` denies it.",
 	),
 	files: {
-		"scripts/guard-branch.sh":
-			'#!/bin/sh\nsource "$(dirname "$0")/lib/deny.sh"\nexit 2\n',
+		"scripts/guard-branch.sh": `${SOURCES_DENY}exit 2\n`,
 		"scripts/guard-amend.sh": "#!/bin/sh\nexit 2\n",
 		"scripts/lib/deny.sh": "deny() { exit 2; }\n",
 		[SELF_PLUGIN_HOOKS]: hooksWiring(

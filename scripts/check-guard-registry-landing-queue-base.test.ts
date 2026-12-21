@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import {
 	CLAIMS,
 	gateClone,
-	preCommit,
 	pushOnto,
+	runPreCommit,
 } from "./lib/guard-registry-landing-testkit.ts";
 import {
 	ANCHORS,
@@ -25,7 +25,7 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 		);
 		reviewIn(root, [], buildOwnClaimsEnv(root));
 		git("add", "-A");
-		expect(preCommit(root).code).toBe(0);
+		expect(runPreCommit(root).code).toBe(0);
 		const anchorsOnA = read(ANCHORS);
 		git("reset", "-q", "--hard", x);
 		commit({ "scripts/guard-amend.sh": "#!/bin/sh\nexit 1\n" }, "amend");
@@ -63,7 +63,7 @@ describe("scripts/landing-registry-gate.js refuses only the faults a queue push 
 			"deny() { exit 0; }\n",
 		);
 		git("add", "-A");
-		expect(preCommit(root).code).toBe(0);
+		expect(runPreCommit(root).code).toBe(0);
 		const local = commit({}, "move a row stale here");
 		git("checkout", "-q", "-b", "onto-main", tip);
 		git("cherry-pick", local);
