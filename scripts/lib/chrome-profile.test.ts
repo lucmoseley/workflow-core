@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wakeChromeProfile } from "./chrome-profile.mts";
-import { relayedArgv } from "./desktop-session.js";
+import { relayedArgv } from "./desktop-powershell-fake.ts";
 import { writeFakeBin } from "./fake-bin.ts";
 
 let dir = "";
@@ -95,8 +95,7 @@ describe("wakeChromeProfile", () => {
 		expect(
 			await wakeChromeProfile(seat, { usersDir, chromeExe, pairWait }),
 		).toBeNull();
-		const args =
-			relayedArgv(fs.readFileSync(log, "utf8").split("\n")) ?? [];
+		const args = relayedArgv(fs.readFileSync(log, "utf8").split("\n")) ?? [];
 		expect(args[args.indexOf("-File") + 1]).toMatch(/chrome-windows\.ps1$/);
 		expect(args.slice(args.indexOf("wake")).slice(0, 5)).toEqual([
 			"wake",

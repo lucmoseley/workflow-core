@@ -21,8 +21,8 @@ public static class DesktopSession {
 		}
 		return b.Append('\\', slashes * 2).Append('"').ToString();
 	}
-	public static async System.Threading.Tasks.Task Pump(System.IO.Stream from, System.IO.Stream to) {
-		var buffer = new byte[4096];
+	public static async System.Threading.Tasks.Task Pump(System.IO.Stream from, System.IO.Stream to, int size) {
+		var buffer = new byte[size];
 		int n;
 		while ((n = await from.ReadAsync(buffer, 0, buffer.Length)) > 0) {
 			await to.WriteAsync(buffer, 0, n);
@@ -111,10 +111,10 @@ function Invoke-InDesktop([string[]]$Command) {
 	try {
 		Start-DesktopTask $name $Command
 		try { Wait-Connected $server.Values } finally { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction SilentlyContinue }
-		$stdin = [Wfc.DesktopSession]::Pump([Console]::OpenStandardInput(), $server.in)
+		$stdin = [Wfc.DesktopSession]::Pump([Console]::OpenStandardInput(), $server.in, $BufferBytes)
 		$copies = @(
-			[Wfc.DesktopSession]::Pump($server.out, [Console]::OpenStandardOutput()),
-			[Wfc.DesktopSession]::Pump($server.err, [Console]::OpenStandardError())
+			[Wfc.DesktopSession]::Pump($server.out, [Console]::OpenStandardOutput(), $BufferBytes),
+			[Wfc.DesktopSession]::Pump($server.err, [Console]::OpenStandardError(), $BufferBytes)
 		)
 		$inOpen = $true
 		while (@($copies | Where-Object { -not $_.IsCompleted }).Count -gt 0) {
@@ -143,10 +143,10 @@ function Invoke-ForRelay($Request) {
 	$info.RedirectStandardError = $true
 	$info.CreateNoWindow = $true
 	$p = [Diagnostics.Process]::Start($info)
-	$feed = [Wfc.DesktopSession]::Pump($client.in, $p.StandardInput.BaseStream)
+	$feed = [Wfc.DesktopSession]::Pump($client.in, $p.StandardInput.BaseStream, $BufferBytes)
 	$copies = @(
-		[Wfc.DesktopSession]::Pump($p.StandardOutput.BaseStream, $client.out),
-		[Wfc.DesktopSession]::Pump($p.StandardError.BaseStream, $client.err)
+		[Wfc.DesktopSession]::Pump($p.StandardOutput.BaseStream, $client.out, $BufferBytes),
+		[Wfc.DesktopSession]::Pump($p.StandardError.BaseStream, $client.err, $BufferBytes)
 	)
 	$fed = $false
 	while (-not $p.HasExited) {
@@ -155,7 +155,7 @@ function Invoke-ForRelay($Request) {
 		Start-Sleep -Milliseconds $PollMs
 	}
 	$p.WaitForExit()
-	foreach ($c in $copies) { try { $c.Wait() } catch { } }
+	foreach ($c in $copies) { try { $c.Wait() } catch { [Console]::Error.WriteLine("desktop-session: a stream copy failed: $($_.Exception.InnerException.Message)") } }
 	foreach ($c in 'in', 'out', 'err') { $client[$c].Dispose() }
 	$bytes = [Text.Encoding]::ASCII.GetBytes([string]$p.ExitCode)
 	$client.exit.Write($bytes, 0, $bytes.Length)

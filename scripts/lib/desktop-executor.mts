@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { TreeElement, WindowFacts } from "./desktop-rules.mts";
+import { inDesktopSession } from "./desktop-session.mts";
 import { objectOrThrow, objectsOrThrow } from "./json-shape.mts";
 import { parseJsonlRow } from "./jsonl.js";
 import { noop } from "./noop.js";
 import { malformedAnswerError } from "./outcome-error.js";
-import { inDesktopSession } from "./desktop-session.js";
 
 const SENTINEL = "@@wfc-desktop-end@@";
 const LOAD_FAILED = "@@wfc-desktop-load-failed@@";
@@ -18,7 +18,7 @@ const EXIT_WAIT_MS = 2000;
 // guess: the last lines of a PowerShell error, enough to name it, #6308
 const STDERR_TAIL = 4000;
 
-export const EXECUTOR_ARGV = [
+const EXECUTOR_ARGV = [
 	"powershell.exe",
 	"-NoProfile",
 	"-NonInteractive",

@@ -2,9 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Executor } from "./desktop-executor.mts";
 import { writeFakeBin } from "./fake-bin.ts";
+import { isStrings } from "./json-shape.mts";
 import { readJsonl } from "./jsonl.js";
 import { noop } from "./noop.js";
 import { shellQuote } from "./sh-quote.mts";
+import { writeWslpath } from "./wslpath-fake.ts";
 
 type Reply = Record<string, unknown>;
 type ExecutorReply = Awaited<ReturnType<Executor["call"]>>;
@@ -83,7 +85,7 @@ export function writeDesktopPowershell(dir: string, scenario: DesktopScenario) {
 		"powershell.exe",
 		`exec node ${shellQuote(program)} ${shellQuote(scenarioFile)} ${shellQuote(requests)} "$@"`,
 	);
-	const wslpath = writeFakeBin(dir, "wslpath", 'echo "$2"');
+	const wslpath = writeWslpath(dir);
 	const readRequests = (): Record<string, unknown>[] =>
 		readJsonl(requests)?.rows ?? [];
 	return { bin, wslpath, readRequests };
@@ -104,4 +106,14 @@ export function fakeDesktopExecutor(
 		close: noop,
 	};
 	return { requests, executor };
+}
+
+export function relayedArgv(args: string[]): string[] | null {
+	const at = args.indexOf("-Argv");
+	const encoded = at === -1 ? undefined : args[at + 1];
+	if (encoded === undefined) return null;
+	const argv: unknown = JSON.parse(
+		Buffer.from(encoded, "base64").toString("utf8"),
+	);
+	return isStrings(argv) ? argv : null;
 }

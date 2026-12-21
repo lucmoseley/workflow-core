@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-const fs = require("node:fs");
-const path = require("node:path");
-const { runCheck } = require("./lib/check");
-const { heresySpec, listTreeFiles } = require("./lib/heresy-scan.js");
-const { blankComments } = require("./lib/strip-comments.js");
-const { isTestKind } = require("./lib/test-kind.mts");
+import fs from "node:fs";
+import path from "node:path";
+import { type CheckSpec, runCheck } from "./lib/check.js";
+import { heresySpec, listTreeFiles } from "./lib/heresy-scan.js";
+import { blankComments } from "./lib/strip-comments.js";
+import { isTestKind } from "./lib/test-kind.mts";
 
-const RELAY = "scripts/lib/desktop-session.js";
+const RELAY = "scripts/lib/desktop-session.mts";
 const HOST = "scripts/lib/windows-host.js";
 const LAUNCH =
 	/(?<![\w$.])(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|spawnRaw|runCommand|spawnOutliving)\s*\(/g;
@@ -35,27 +35,19 @@ const DESKTOP_MARKER =
 	/UIAutomation|System\.Windows\.Automation|System\.Windows\.Forms|user32|Shell\.Application|Start-Process/;
 // guess: the longest launch call in scripts/ is under 1,000 characters, #8347
 const CALL_CHARS = 2000;
+// guess: the deepest chain in scripts/ is a launch through `launch` to `inDesktopSession`, two hops; twice that, #8347
 const DEPTH = 4;
 
-const FIX = `build the launch with inDesktopSession from ${RELAY}, as scripts/lib/desktop-executor.mts does, so it runs in the desktop's session; a console-only program goes on CONSOLE in scripts/check-desktop-launches.js (#8347).`;
+const FIX = `build the launch with inDesktopSession from ${RELAY}, as scripts/lib/desktop-executor.mts does, so it runs in the desktop's session; a console-only program goes on CONSOLE in scripts/check-desktop-launches.mts (#8347).`;
 
-/**
- * @param {string} code
- * @returns {Map<string, string>}
- */
-function readBindings(code) {
-	/** @type {Map<string, string>} */
-	const bound = new Map();
+function parseBindings(code: string): Map<string, string> {
+	const bound = new Map<string, string>();
 	for (const m of code.matchAll(BINDING))
 		if (m[1] && m[2] !== undefined) bound.set(m[1], m[2]);
 	return bound;
 }
 
-/**
- * @param {string} code
- * @param {number} open
- */
-function readCallArgs(code, open) {
+function parseCallArgs(code: string, open: number) {
 	let depth = 0;
 	const end = Math.min(code.length, open + CALL_CHARS);
 	for (let i = open; i < end; i++) {
@@ -65,16 +57,12 @@ function readCallArgs(code, open) {
 	return code.slice(open, end);
 }
 
-/**
- * @param {string} text
- * @param {(name: string) => string | undefined} lookup
- */
-function expand(text, lookup) {
-	const seen = new Set();
+function expand(text: string, lookup: (name: string) => string | undefined) {
+	const seen = new Set<string>();
 	let all = text;
 	let frontier = text;
 	for (let i = 0; i < DEPTH && frontier; i++) {
-		const next = [];
+		const next: string[] = [];
 		for (const [name] of frontier.matchAll(IDENT)) {
 			const rhs = lookup(name);
 			if (seen.has(name) || rhs === undefined) continue;
@@ -87,55 +75,44 @@ function expand(text, lookup) {
 	return all;
 }
 
-/**
- * @param {string} root
- * @param {string} code
- * @param {Map<string, string>} scripts
- */
-const readsDesktopScript = (root, code, scripts) =>
-	[...code.matchAll(PS1)].some(([name]) => {
-		const rel = scripts.get(name);
-		return (
-			rel !== undefined &&
-			DESKTOP_MARKER.test(fs.readFileSync(path.join(root, rel), "utf8"))
-		);
-	});
+const hasDesktopScript = (code: string, desktopScripts: Set<string>) =>
+	[...code.matchAll(PS1)].some(([name]) => desktopScripts.has(name));
 
-/** @type {Map<string, Map<string, string>>} */
-const scriptsByRoot = new Map();
-/** @param {string} root */
-function windowsScripts(root) {
-	let found = scriptsByRoot.get(root);
+const desktopScriptsByRoot = new Map<string, Set<string>>();
+function readDesktopScripts(root: string) {
+	let found = desktopScriptsByRoot.get(root);
 	if (!found) {
-		found = new Map(
+		found = new Set(
 			listTreeFiles(root, ["scripts"])
-				.filter((rel) => rel.endsWith(".ps1"))
-				.map((rel) => [path.basename(rel), rel]),
+				.filter(
+					(rel) =>
+						rel.endsWith(".ps1") &&
+						DESKTOP_MARKER.test(fs.readFileSync(path.join(root, rel), "utf8")),
+				)
+				.map((rel) => path.basename(rel)),
 		);
-		scriptsByRoot.set(root, found);
+		desktopScriptsByRoot.set(root, found);
 	}
 	return found;
 }
 
-/** @type {import("./lib/check").CheckSpec} */
-const SPEC = heresySpec({
+export const SPEC: CheckSpec = heresySpec({
 	name: "desktop-launches",
 	include: (rel) => !isTestKind(rel) && rel !== RELAY,
 	reads: {
 		paths: [HOST],
-		parse: (texts) => readBindings(blankComments(texts.get(HOST) ?? "")),
+		parse: (texts) => parseBindings(blankComments(texts.get(HOST) ?? "")),
 	},
 	breaches: [
 		{
 			tag: "DESKTOP-LAUNCH",
 			sites({ code, root }, _rel, host) {
-				const local = readBindings(code);
-				/** @param {string} name */
-				const lookup = (name) => local.get(name) ?? host?.get(name);
+				const local = parseBindings(code);
+				const lookup = (name: string) => local.get(name) ?? host?.get(name);
 				const sites = [];
 				for (const m of code.matchAll(LAUNCH)) {
 					const open = m.index + m[0].length - 1;
-					const call = expand(readCallArgs(code, open), lookup);
+					const call = expand(parseCallArgs(code, open), lookup);
 					if (/\binDesktopSession\b/.test(call)) continue;
 					const programs = [...call.matchAll(EXE)].map(([, n]) =>
 						String(n).toLowerCase(),
@@ -144,7 +121,7 @@ const SPEC = heresySpec({
 					const desktopShell =
 						programs.some((p) => SHELLS.has(p)) &&
 						(DESKTOP_MARKER.test(call) ||
-							readsDesktopScript(root, code, windowsScripts(root)));
+							hasDesktopScript(code, readDesktopScripts(root)));
 					if (gui === undefined && !desktopShell) continue;
 					sites.push({
 						line: code.slice(0, m.index).split("\n").length,
@@ -166,5 +143,4 @@ const SPEC = heresySpec({
 	},
 });
 
-module.exports = { SPEC };
-if (require.main === module) runCheck(SPEC);
+if (import.meta.main) runCheck(SPEC);

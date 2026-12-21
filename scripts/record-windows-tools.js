@@ -9,7 +9,7 @@ const { readSize } = require("./lib/file-size.js");
 const scan = require("./lib/pfn-scan.js");
 const { diagDir, fetchSymbols, spawnCdb } = require("./lib/pfn-scan-host.js");
 const { callExecutor, startExecutor } = require("./lib/desktop-executor.mts");
-const { inDesktopSession } = require("./lib/desktop-session.js");
+const { inDesktopSession } = require("./lib/desktop-session.mts");
 const { pollUntil } = require("./lib/desktop-helper.mts");
 const {
 	ADDRESS_BOX_ID,

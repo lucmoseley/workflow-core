@@ -3,10 +3,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runInProcess } from "./lib/run-in-process.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SPEC } from "./check-desktop-launches.mts";
+import { checkInProcess } from "./lib/check.js";
 
-const SCRIPT = path.resolve(__dirname, "check-desktop-launches.js");
+const SCRIPT = path.resolve(__dirname, "check-desktop-launches.mts");
 const HOST = `const powershellBin = () =>
 	process.env.WFC_POWERSHELL ||
 	"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
@@ -23,12 +24,11 @@ const write = (rel: string, body: string) => {
 	fs.writeFileSync(at, body);
 };
 
-const run = () => {
-	const r = runInProcess(SCRIPT, [], {
-		cwd: root,
-		env: { ...process.env, GITHUB_ACTIONS: "", CLAUDE_PROJECT_DIR: root },
-	});
-	return { status: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+const run = async () => {
+	vi.stubEnv("CLAUDE_PROJECT_DIR", root);
+	vi.stubEnv("GITHUB_ACTIONS", "");
+	const r = await checkInProcess(SPEC, ["--root", root], { script: SCRIPT });
+	return { status: r.exit, out: `${r.stdout}${r.stderr}` };
 };
 
 beforeEach(() => {
@@ -45,16 +45,16 @@ afterEach(() => {
 });
 
 describe("check-desktop-launches", () => {
-	it("FAILs a direct Chrome spawn, naming file, line and the relay", () => {
+	it("FAILs a direct Chrome spawn, naming file, line and the relay", async () => {
 		write(
 			"scripts/open.js",
 			'"use strict";\nspawn("/mnt/c/Program Files/Google/Chrome/Application/chrome.exe", ["--new-window"]);\n',
 		);
-		const r = run();
+		const r = await run();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("scripts/open.js:2");
 		expect(r.out).toContain(
-			"build the launch with inDesktopSession from scripts/lib/desktop-session.js",
+			"build the launch with inDesktopSession from scripts/lib/desktop-session.mts",
 		);
 	});
 
@@ -75,9 +75,14 @@ describe("check-desktop-launches", () => {
 			"PowerShell whose command opens a Windows dialog",
 			'spawnSync(powershellBin(), ["-Command", "(New-Object -ComObject Shell.Application).FileRun()"]);\n',
 		],
-	])("FAILs %s", (_, body) => {
+	])("FAILs %s", async (_, body) => {
 		write("scripts/launch.js", body);
-		expect(run().status).toBe(1);
+		const r = await run();
+		expect(r.status).toBe(1);
+		expect(r.out).toMatch(
+			/launch a Windows GUI program directly: scripts\/launch\.js:\d+\./,
+		);
+		expect(r.out).toContain("inDesktopSession");
 	});
 
 	it.each([
@@ -94,18 +99,22 @@ describe("check-desktop-launches", () => {
 			"Chrome named outside a launch",
 			'const isChrome = (w) => w.process === "chrome.exe";\n',
 		],
-	])("passes %s", (_, body) => {
+	])("passes %s", async (_, body) => {
 		write("scripts/launch.js", body);
-		const r = run();
+		const r = await run();
 		expect(r.out).toContain(
 			"every Windows GUI launch through the desktop-session relay",
 		);
 		expect(r.status).toBe(0);
 	});
 
-	it("leaves tests and the relay itself alone", () => {
+	it("leaves tests and the relay itself alone", async () => {
 		write("scripts/a.test.ts", 'spawn("chrome.exe", []);\n');
-		write("scripts/lib/desktop-session.js", 'spawn("chrome.exe", []);\n');
-		expect(run().status).toBe(0);
+		write("scripts/lib/desktop-session.mts", 'spawn("chrome.exe", []);\n');
+		const r = await run();
+		expect(r.out).toContain(
+			"every Windows GUI launch through the desktop-session relay",
+		);
+		expect(r.status).toBe(0);
 	});
 });

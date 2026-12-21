@@ -7,7 +7,7 @@ import { budgetMs } from "./hook-deadline.js";
 import { asObject, isStringOrNull } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
 import { sleepSync } from "./sleep-sync.mts";
-import { inDesktopSession } from "./desktop-session.js";
+import { inDesktopSession } from "./desktop-session.mts";
 import { toWin } from "./windows-host.js";
 
 // guess: the relay's measured 5.3 s on a paging machine, near fourfold, #8302
