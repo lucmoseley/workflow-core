@@ -11,7 +11,7 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { isDead } from "./lib/process-fixture.ts";
 import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
-import { hasPytest } from "./lib/pytest-testkit.ts";
+import { pytestRunsWith } from "./lib/pytest-testkit.ts";
 import { pythonSpawnRemedy } from "./lib/python-bin.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -745,7 +745,7 @@ describe("what it says out loud", () => {
 		expect(said).not.toContain("-t -k");
 	});
 
-	it.skipIf(!hasPytest())(
+	it.skipIf(!pytestRunsWith("-n", "0"))(
 		"runs as a script, passing its arguments through to a real pytest",
 		() => {
 			const checkout = path.join(__dirname, "..");

@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
 
-export function hasPytest(): boolean {
+export function pytestRunsWith(...flags: string[]): boolean {
 	return (
-		spawnSync("python3", ["-m", "pytest", "-n", "0", "--version"], {
+		spawnSync("python3", ["-m", "pytest", ...flags, "--version"], {
 			encoding: "utf8",
 		}).status === 0
 	);

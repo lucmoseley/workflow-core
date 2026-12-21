@@ -7,10 +7,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { hasPytest } from "./lib/pytest-testkit.ts";
+import { pytestRunsWith } from "./lib/pytest-testkit.ts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "pytest-cost.mts");
+const HAS_PYTEST = pytestRunsWith();
 
 const adopterRepo = defineTemplate((at) => {
 	for (const args of [
@@ -56,7 +57,7 @@ function run(command: string[], extraEnv: NodeJS.ProcessEnv = {}) {
 }
 
 describe("a pytest run its adopter's own script starts", () => {
-	it.skipIf(!hasPytest())(
+	it.skipIf(!HAS_PYTEST)(
 		"loads the plugin and prints the per-file report for the files it timed",
 		() => {
 			const out = run(["sh", "test.sh"]);
@@ -67,7 +68,7 @@ describe("a pytest run its adopter's own script starts", () => {
 		},
 	);
 
-	it.skipIf(!hasPytest())("exits as a failing command did", () => {
+	it.skipIf(!HAS_PYTEST)("exits as a failing command did", () => {
 		fs.writeFileSync(
 			path.join(dir, "tests", "test_new.py"),
 			"def test_it():\n    assert False\n",
