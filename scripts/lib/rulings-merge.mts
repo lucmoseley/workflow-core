@@ -6,7 +6,7 @@ import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { parseRegister } from "./rulings.mts";
-import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import { KEYS_REL, PAID_REL, REGISTER_REL } from "./rulings-paths.mts";
 import { writeFd } from "./write-fd.js";
 
 type Fields = Record<string, unknown>;
@@ -126,9 +126,45 @@ function mergeKeysText(
 	return merged === CONFLICT ? null : `${JSON.stringify(merged, null, "\t")}\n`;
 }
 
+function parseRows(text: string): Fields[] | null {
+	const read = parseJsonl(text);
+	return read.bad.length > 0 ? null : read.rows;
+}
+
+function countRows(rows: readonly Fields[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const row of rows) {
+		const key = canonicalJson(row, true);
+		counts.set(key, (counts.get(key) ?? 0) + 1);
+	}
+	return counts;
+}
+
+function mergeAppendedText(
+	base: string,
+	trunk: string,
+	branch: string,
+): string | null {
+	const [b, t, o] = [parseRows(base), parseRows(trunk), parseRows(branch)];
+	if (!b || !t || !o) return null;
+	const inTrunk = countRows(t);
+	const inBranch = countRows(o);
+	for (const [key, n] of countRows(b))
+		if ((inTrunk.get(key) ?? 0) < n || (inBranch.get(key) ?? 0) < n)
+			return null;
+	const appended = o.filter((row) => {
+		const key = canonicalJson(row, true);
+		const left = inTrunk.get(key) ?? 0;
+		inTrunk.set(key, left - 1);
+		return left <= 0;
+	});
+	return `${[...t, ...appended].map((r) => JSON.stringify(r)).join("\n")}\n`;
+}
+
 const MERGERS = new Map([
 	[REGISTER_REL, mergeRegisterText],
 	[KEYS_REL, mergeKeysText],
+	[PAID_REL, mergeAppendedText],
 ]);
 
 type Trunk = "ours" | "theirs";

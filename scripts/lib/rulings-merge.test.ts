@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { identityRepoTemplate, mkScratchDir } from "./git-fixture.ts";
 import { byId, citedIds, parseRegister } from "./rulings.mts";
 import { settleRulingsConflicts } from "./rulings-merge.mts";
-import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import { KEYS_REL, PAID_REL, REGISTER_REL } from "./rulings-paths.mts";
 import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 import {
 	type Draft,
@@ -297,6 +297,81 @@ describe("settleRulingsConflicts on a real merge", () => {
 		]);
 		expect(git(["diff", "--name-only", "--diff-filter=U"]).trim()).toBe("a.md");
 	});
+
+	const paidRow = (session: string) => ({
+		source: "acme/widgets#10 Q1",
+		session,
+		at: "2026-12-20T10:00:00.000Z",
+	});
+
+	function writePaid(branch: string, rows: readonly Row[]) {
+		git(["checkout", "-q", branch]);
+		fs.mkdirSync(path.join(dir, path.dirname(PAID_REL)), { recursive: true });
+		fs.writeFileSync(path.join(dir, PAID_REL), jsonl(rows));
+		git(["add", "--", PAID_REL]);
+		git(["commit", "-qm", "record a paid round"]);
+	}
+
+	const paidText = () => fs.readFileSync(path.join(dir, PAID_REL), "utf8");
+
+	it.each([
+		["main", "side", "ours"],
+		["side", "main", "theirs"],
+	] as const)(
+		"keeps both appended paid rows, main's first, merging %s from %s as %s trunk",
+		(into, from, trunk) => {
+			startRepo();
+			writePaid("main", [paidRow("base")]);
+			git(["branch", "-f", "side", "main"]);
+			writePaid("side", [paidRow("base"), paidRow("side")]);
+			writePaid("main", [paidRow("base"), paidRow("main")]);
+			const conflicted = mergeInto(into, from);
+			expect(conflicted).toEqual([PAID_REL]);
+			expect(settleRulingsConflicts(buildTree(), conflicted, trunk)).toEqual(
+				[],
+			);
+			expect(paidText()).toBe(
+				jsonl([paidRow("base"), paidRow("main"), paidRow("side")]),
+			);
+		},
+	);
+
+	it("settles a register and a paid conflict in one merge", () => {
+		startRepo();
+		record("side", 10, "the side branch's ruling");
+		writePaid("side", [paidRow("side")]);
+		record("main", 11, "main's ruling");
+		writePaid("main", [paidRow("main")]);
+		const conflicted = mergeInto("main", "side");
+		expect(conflicted).toContain(PAID_REL);
+		expect(conflicted).toContain(REGISTER_REL);
+		expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual([]);
+		expect(ids().entries.map((e) => e.id)).toEqual(["R1", "R11-1", "R10-1"]);
+		expect(paidText()).toBe(jsonl([paidRow("main"), paidRow("side")]));
+	});
+
+	it.each([
+		["changed", [{ ...paidRow("base"), at: "2026-12-21T00:00:00.000Z" }]],
+		["removed", []],
+	] as const)(
+		"leaves every conflicted file for a hand merge where one side's paid row is %s",
+		(_name, edited) => {
+			startRepo();
+			writePaid("main", [paidRow("base")]);
+			git(["branch", "-f", "side", "main"]);
+			record("side", 10, "the side branch's ruling");
+			writePaid("side", [...edited, paidRow("side")]);
+			record("main", 11, "main's ruling");
+			writePaid("main", [paidRow("base"), paidRow("main")]);
+			const conflicted = mergeInto("main", "side");
+			expect(conflicted).toContain(PAID_REL);
+			const before = paidText();
+			expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(
+				conflicted,
+			);
+			expect(paidText()).toBe(before);
+		},
+	);
 
 	it("leaves the conflict, writing nothing, where one side edits an entry the other deleted", () => {
 		startRepo();
