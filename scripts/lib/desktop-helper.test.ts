@@ -3,7 +3,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { startExecutor } from "./desktop-executor.mts";
 import { createHelper } from "./desktop-helper.mts";
 import {
@@ -597,6 +597,7 @@ describe("the executor's stdin", () => {
 			captureUnaware: {},
 			captureAware: {},
 		});
+		vi.stubEnv("WFC_WSLPATH", fake.wslpath);
 		const ex = await startExecutor({ bin: fake.bin, script: "Write-Host 1" });
 		const text = `'; Remove-Item C:\\ -Recurse; $env:X "\`$(whoami)`;
 		const reply = await ex.call({ op: "echo", text });
