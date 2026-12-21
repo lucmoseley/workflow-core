@@ -1,5 +1,5 @@
 {
-	".husky/commit-msg": "63fb66273931b668:2fa044b5ff9d6d43",
+	".husky/commit-msg": "eb3233f64d387c77:f37f57a2dee2f3df",
 	".husky/post-checkout": "515d0313cd3d433f:4b3992912a2e7a08",
 	".husky/post-commit": "304638681f3b5866:99b40c6e27c90ced",
 	".husky/post-merge": "d7dbad26ec148adf:e19af5677c14fd86",
@@ -49,7 +49,7 @@
 	"scripts/claim-issue.js": "41d76bd6fd0e6545:3b1bc3643e983030",
 	"scripts/clear-rule-latch.sh": "485368044deac09b:b339477770dd64e9",
 	"scripts/commit-msg-dispatch.js": "1dac26e040887a39:e7f8da0c636f5223",
-	"scripts/commit-paths.js": "0b49627a48f1fd2f:e4b0689df6cde44e",
+	"scripts/commit-paths.js": "343506a32c01938d:b17c22d087dabfab",
 	"scripts/concision-backstop.sh": "540ff07b38f2034c:532f8e9d964f149b",
 	"scripts/cutover-main-checkout.js": "6b38b051bb16ab21:9b7dd5fa8461da02",
 	"scripts/export-compile-cache.sh": "c49bc7f3d6455f65:c49bc7f3d6455f65",
