@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
 import { gitOutcome } from "./lib/git.js";
-import { anchorVerdict, parseTies, type Side } from "./lib/ruling-anchors.mts";
+import type { anchorVerdict, Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
+import { parseTies } from "./lib/ruling-ties.mts";
 import { EFFECTS, parseRegister } from "./lib/rulings.mts";
 import {
 	ANCHORS_REL,
@@ -16,6 +18,12 @@ import {
 	KEYS_REL,
 	REGISTER_REL,
 } from "./lib/rulings-paths.mts";
+
+const require = createRequire(import.meta.url);
+const verdictOf: typeof anchorVerdict = (inputs) =>
+	(
+		require("./lib/ruling-anchors.mts") as typeof import("./lib/ruling-anchors.mts")
+	).anchorVerdict(inputs);
 
 const REV: Record<Side, string> = { head: "HEAD", index: "" };
 const ABSENT =
@@ -128,7 +136,7 @@ export const SPEC: CheckSpec = {
 		}
 		let verdict: ReturnType<typeof anchorVerdict>;
 		try {
-			verdict = anchorVerdict({
+			verdict = verdictOf({
 				diff,
 				message,
 				head: registerAt("head"),

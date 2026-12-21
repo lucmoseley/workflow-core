@@ -12,7 +12,7 @@ import { gitOutcome } from "./lib/git.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { objectsIn } from "./lib/json-shape.mts";
 import { anchorIdsIn } from "./lib/ruling-anchor-token.mts";
-import { parseTies } from "./lib/ruling-anchors.mts";
+import { parseTies } from "./lib/ruling-ties.mts";
 import { loadRegister } from "./lib/rulings.mts";
 import { ANCHORS_REL, DELEGATED_REL } from "./lib/rulings-paths.mts";
 import { scriptPath } from "./lib/script-path.js";
