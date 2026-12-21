@@ -20,10 +20,9 @@ import {
 	reviewIn,
 	run,
 	SELF_PLUGIN_HOOKS,
+	SOURCES_DENY,
 } from "./lib/guard-registry-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
-
-const sourcesDeny = '#!/bin/sh\nsource "$(dirname "$0")/lib/deny.sh"\n';
 
 const LIBRARY_AND_OWN: Fixture = {
 	claude: region(
@@ -31,7 +30,7 @@ const LIBRARY_AND_OWN: Fixture = {
 		"- Never amend. **Enforced** (#111): `scripts/guard-amend.sh` denies it.",
 	),
 	files: {
-		"scripts/guard-branch.sh": `${sourcesDeny}exit 2\n`,
+		"scripts/guard-branch.sh": `${SOURCES_DENY}exit 2\n`,
 		"scripts/guard-amend.sh": "#!/bin/sh\nexit 2\n",
 		"scripts/act.sh": "#!/bin/sh\nexit 0\n",
 		"scripts/lib/deny.sh": "deny() { exit 2; }\n",
