@@ -486,19 +486,20 @@ describe("the commit verdict", () => {
 		]);
 	});
 
-	it("names a delegated decision's id on the trailer as the ledger's, not unknown", () => {
-		const refusals = commitVerdict(
-			r,
-			touch("docs/practice/video.md"),
-			"Edit\n\nRulings: R1, R1242-1\n",
-			new Set(["R1242-1"]),
-		).refusals;
-		expect(refusals).toEqual([
+	it("names a delegated decision's id on the trailer as the ledger's, and any other unknown id as not in the register (#8360)", () => {
+		expect(
+			commitVerdict(
+				r,
+				touch("docs/practice/video.md"),
+				"Edit\n\nRulings: R1, R1242-1, R9\n",
+				new Set(["R1242-1"]),
+			).refusals,
+		).toEqual([
 			expect.stringContaining(
 				"R1242-1 is a delegated decision, held by the delegated-decision ledger",
 			),
+			"R9 is not in the register",
 		]);
-		expect(refusals.join()).not.toContain("not in the register");
 	});
 
 	it("passes a governed commit naming each governing entry", () => {

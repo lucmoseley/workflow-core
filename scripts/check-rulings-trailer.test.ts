@@ -111,6 +111,21 @@ describe("the governed-path commit-msg row (#7736)", () => {
 		);
 	});
 
+	it("names an id the delegated-decision ledger holds as a delegated decision (#8360)", () => {
+		register([buildEntry("R1", { governs: ["a.md"] })]);
+		const ledger = path.join(
+			dir,
+			".claude/tmp/markers/delegated-decisions.jsonl",
+		);
+		fs.mkdirSync(path.dirname(ledger), { recursive: true });
+		fs.writeFileSync(ledger, `${JSON.stringify({ id: "R7-2", issue: 7 })}\n`);
+		const r = commit("Edit a\n\nRulings: R1, R7-2\n");
+		expect(r.status).toBe(1);
+		expect(r.out).toContain(
+			"R7-2 is a delegated decision, held by the delegated-decision ledger",
+		);
+	});
+
 	it("reads a governed heading from the section the change falls in", () => {
 		expect(editDoc(Doc, "Add doc").status).toBe(0);
 		register([buildEntry("R1", { governs: ["doc.md#Gate"] })]);
