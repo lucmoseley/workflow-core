@@ -63,7 +63,7 @@ function presentIn(files: readonly string[]): (rel: string) => boolean {
 	for (const f of files)
 		for (let i = f.indexOf("/"); i > 0; i = f.indexOf("/", i + 1))
 			held.add(f.slice(0, i));
-	return (rel) => held.has(rel.replace(/\/+$/, ""));
+	return (rel) => held.has(rel.endsWith("/") ? rel.slice(0, -1) : rel);
 }
 
 function linkTarget(at: string, rel: string): string | null {
