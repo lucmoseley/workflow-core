@@ -38,6 +38,41 @@ def test_refuses_a_shot_with_nowhere_to_write_it():
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize(
+    "out", [".claude/tmp/shots/gym-1", "s.webp", "s.png/", "d/.png"]
+)
+def test_refuses_a_shot_out_playwright_cannot_type_before_loading(capsys, out):
+    with pytest.raises(SystemExit) as exc:
+        browse.main(
+            ["shot", "file:///page.html", "--tiles", "--out", out],
+            render=_raise(AssertionError("rendered")),
+        )
+    assert exc.value.code == 2
+    assert "shot needs --out to end .png, .jpg or .jpeg" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("out", ["s.png", "s.PNG", "s.jpg", "s.jpeg"])
+def test_takes_a_shot_out_with_an_image_extension(out):
+    assert browse.parse(["shot", "https://x.test", "--out", out]).out == out
+
+
+def test_an_unwritable_out_exits_2_without_blaming_the_network(capsys):
+    class Page:
+        def screenshot(self, **kwargs):
+            raise PermissionError(13, "Permission denied", kwargs["path"])
+
+    assert (
+        browse.main(
+            ["shot", "https://x.test", "--out", "/ro/s.png"],
+            render=lambda at: browse.screenshot(Page(), at.out),
+        )
+        == 2
+    )
+    err = capsys.readouterr().err
+    assert "--out could not be written: /ro/s.png: Permission denied" in err
+    assert "browser-ladder" not in err
+
+
 def test_text_and_html_need_no_out():
     at = browse.parse(["text", "https://x.test"])
     assert at.out is None
