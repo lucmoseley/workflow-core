@@ -10,6 +10,7 @@ import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { GH_FAILING_SCRIPT, stubGhScript } from "./lib/gh-stub.ts";
 import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
+import { buildHandOffComment } from "./lib/hand-off.js";
 import { INVENTORY } from "./lib/inventory-format.js";
 import { parkedPromptOf } from "./lib/loop-prompts.js";
 import {
@@ -707,6 +708,71 @@ describe("the hand-off on a park that asks no round (#2849)", () => {
 				},
 			});
 			expect(run(handoverPark, { transcript: transcript() })).toBe("");
+		});
+
+		describe("a hand-off whose diff runs on in a continuation comment (#8336)", () => {
+			const files = ["a.js", "b.js"];
+			const [first = "", second = ""] = buildHandOffComment({
+				head: "Parked.",
+				narration: "",
+				base: "abc1234",
+				done: "none",
+				left: "finish it",
+				blockedOn: "the deploy",
+				files,
+				diff: files
+					.map((f) =>
+						[
+							`diff --git a/${f} b/${f}`,
+							"@@ -1,2500 +1,2500 @@",
+							...Array.from({ length: 2500 }, (_, i) => `-old ${i}\n+new ${i}`),
+							"",
+						].join("\n"),
+					)
+					.join(""),
+			});
+			const posted = (...comments: [string, string][]) =>
+				serve({
+					r0: {
+						n31: buildIssue(
+							"OPEN",
+							comments.map(([body, at]) => buildComment(body, at)),
+						),
+					},
+				});
+
+			it("passes it fresh, its continuation read as part of it", () => {
+				expect(second).toMatch(/^\*\*Hand-off diff, part 2\/2:\*\*/);
+				posted(
+					[first, "2026-10-09T12:10:00Z"],
+					[second, "2026-10-09T12:10:01Z"],
+				);
+				expect(run(handoverPark, { transcript: transcript() })).toBe("");
+			});
+
+			it("refuses it stale, though its continuation was posted since", () => {
+				posted(
+					[first, "2026-10-08T09:00:00Z"],
+					[second, "2026-10-09T12:10:01Z"],
+				);
+				expect(run(handoverPark, { transcript: transcript() })).toContain(
+					"posted at 2026-10-08T09:00:00Z, before this session began",
+				);
+			});
+
+			it("refuses it missing its continuation, naming the part", () => {
+				posted([first, "2026-10-09T12:10:00Z"]);
+				expect(run(handoverPark, { transcript: transcript() })).toContain(
+					"its diff part 2/2 is missing",
+				);
+			});
+
+			it("reads a continuation alone as no hand-off", () => {
+				posted([second, "2026-10-09T12:10:01Z"]);
+				expect(run(handoverPark, { transcript: transcript() })).toContain(
+					"park leaves no well-formed hand-off on its ticket",
+				);
+			});
 		});
 
 		const handOffAt = (createdAt: string) =>

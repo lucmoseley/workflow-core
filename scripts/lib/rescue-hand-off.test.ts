@@ -91,14 +91,15 @@ describe("hand-off (#2659)", () => {
 		);
 	});
 
-	it("carries the same step where the diff is too long for a block (#3980)", async () => {
+	it("carries the same step where the diff runs into continuation comments (#3980, #8336)", async () => {
 		stoppedSession();
 		fs.writeFileSync(path.join(sb.repo, "x.js"), "new\n".repeat(20_000));
 		await handOff();
-		const body = posted();
-		expect(parseHandOff(body)).toBeNull();
-		expect(body).toContain(
-			"from the newest lines of the snapshot's narration, unless they end on a question",
+		const [first = "", ...rest] = comments().map(({ input }) => input ?? "");
+		expect(rest.length).toBeGreaterThan(0);
+		expect(handOffFaults(first, undefined, rest)).toEqual([]);
+		expect(parseHandOff(first, rest)?.fields.Left).toContain(
+			"from the narration's newest lines above, unless they end on a question",
 		);
 	});
 

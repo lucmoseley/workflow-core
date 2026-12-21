@@ -1,3 +1,5 @@
+const { trimEndRun } = require("./trim-run.mts");
+
 /** @param {string[]} lines */
 const text = (lines) => lines.map((l) => `${l}\n`).join("");
 
@@ -10,12 +12,6 @@ const prefixed = (body, prefix) =>
 		.replace(/\n$/, "")
 		.split("\n")
 		.map((l) => `${prefix}${l}`);
-
-function substituted(/** @type {string} */ out) {
-	let end = out.length;
-	while (end > 0 && out[end - 1] === "\n") end--;
-	return out.slice(0, end);
-}
 
 /**
  * @param {string} label
@@ -88,7 +84,7 @@ const diagnostics = (noun, stderr) =>
  * @returns {{ pass: boolean, text: string }}
  */
 function directionVerdict(noun, ticket, run) {
-	const found = substituted(run.stdout);
+	const found = trimEndRun(run.stdout, "\n");
 	if (run.status === 0)
 		return {
 			pass: true,
@@ -119,5 +115,4 @@ module.exports = {
 	noBaselineLine,
 	refuseDeletedLines,
 	skipLine,
-	substituted,
 };
