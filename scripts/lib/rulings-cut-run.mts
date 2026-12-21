@@ -19,7 +19,14 @@ import {
 	union,
 } from "./rulings-cut.mts";
 import type { Resolved, Verdict } from "./rulings-cut-judge.mts";
-import { REGISTER_REL } from "./rulings-paths.mts";
+import { REGISTER_REL, RETIRED_REL } from "./rulings-paths.mts";
+import {
+	namedIds,
+	parseRetired,
+	raise,
+	renderRetired,
+	retireVanished,
+} from "./rulings-retired.mts";
 
 export type CutRow = Record<string, unknown>;
 
@@ -134,13 +141,50 @@ function rewriteTree(
 }
 
 const registerFile = (at: string) => path.join(at, REGISTER_REL);
+const retiredFile = (at: string) => path.join(at, RETIRED_REL);
+
+function writeRegister(at: string, before: string, after: string): void {
+	const was = readOr(retiredFile(at)) ?? "";
+	const retired = retireVanished(was, before, after);
+	writeFileAtomic(registerFile(at), after);
+	if (retired !== was)
+		writeFileAtomic(retiredFile(at), retired, { mkdir: true });
+}
+
+function historyIds(at: string): string[] {
+	const r = gitOutcome(
+		["log", "-p", "--format=", "--no-renames", "--", REGISTER_REL],
+		[],
+		at,
+	);
+	if (!r.ok) throw new Error(`reading the register's history failed: ${r.why}`);
+	const added = r.out
+		.split("\n")
+		.filter((l) => l.startsWith("+") && !l.startsWith("+++"))
+		.map((l) => l.slice(1))
+		.join("\n");
+	return [...namedIds(added)];
+}
+
+export function seedRetired(at: string): string[] {
+	const was = readOr(retiredFile(at)) ?? "";
+	const kept = namedIds(readOr(registerFile(at)) ?? "");
+	const gone = historyIds(at).filter((id) => !kept.has(id));
+	const marks = raise(parseRetired(was), gone);
+	const text = renderRetired(marks);
+	if (text === was) return [`${RETIRED_REL} already covers every retired id.`];
+	writeFileAtomic(retiredFile(at), text, { mkdir: true });
+	return [
+		`${RETIRED_REL}: ${Object.keys(marks).length} ticket(s) marked from ${gone.length} id(s) the register's history named and it no longer does.`,
+	];
+}
 
 export function runScriptStage(at: string): string[] {
 	const text = readOr(registerFile(at));
 	if (text === null) return ["No rulings register here: nothing to cut."];
 	const cut = scriptStage(text);
 	const { rows, repairs } = repairGoverns(cut.rows, pathPorts(at));
-	writeFileAtomic(registerFile(at), renderRows(rows));
+	writeRegister(at, text, renderRows(rows));
 	const kept = rows.filter((r) => typeof r.id === "string").length;
 	return [
 		`Kept ${kept} entr(ies); removed ${cut.removed.size}; ${cut.judge.length} accepted-option entr(ies) await the judge stage.`,
@@ -192,7 +236,7 @@ export function applyCut(
 			if (named) out.supersedes = union(r.supersedes, named);
 			return out;
 		});
-	writeFileAtomic(registerFile(at), renderRows(kept));
+	writeRegister(at, text, renderRows(kept));
 	const entries = kept.filter((r) => typeof r.id === "string").length;
 	return [
 		`Kept ${entries} entr(ies); the judge removed ${[...verdicts.values()].filter((v) => !v.keep).length}; ${resolved.overturned.length} overturned by a later entry.`,

@@ -6,7 +6,13 @@ import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { parseRegister } from "./rulings.mts";
-import { KEYS_REL, PAID_REL, REGISTER_REL } from "./rulings-paths.mts";
+import {
+	KEYS_REL,
+	PAID_REL,
+	REGISTER_REL,
+	RETIRED_REL,
+} from "./rulings-paths.mts";
+import { mergeRetiredText } from "./rulings-retired.mts";
 import { writeFd } from "./write-fd.js";
 
 type Fields = Record<string, unknown>;
@@ -170,6 +176,7 @@ const MERGERS = new Map([
 	[REGISTER_REL, mergeRegisterText],
 	[KEYS_REL, mergeKeysText],
 	[PAID_REL, mergeAppendedText],
+	[RETIRED_REL, mergeRetiredText],
 ]);
 
 type Trunk = "ours" | "theirs";

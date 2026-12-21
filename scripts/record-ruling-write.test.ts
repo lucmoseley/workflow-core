@@ -98,6 +98,18 @@ describe("writing an answered question (#7737)", () => {
 		expect(readEntries().map((e) => e.id)).toEqual(["R12-1", "R12-2"]);
 	});
 
+	it("mints above a retired id the register no longer names (#8365)", () => {
+		fs.mkdirSync(path.join(dir, ".claude/rulings"), { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, ".claude/rulings/retired.json"),
+			'{\n\t"12": 3\n}\n',
+		);
+		seed([buildEntry("R12-1")]);
+		const r = run(RULING);
+		expect(r.stderr).toBe("");
+		expect(readEntries().map((e) => e.id)).toEqual(["R12-1", "R12-4"]);
+	});
+
 	it("refuses, writing nothing, where the mint ledger cannot be written", () => {
 		fs.mkdirSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"), {
 			recursive: true,
