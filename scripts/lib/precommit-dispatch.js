@@ -135,17 +135,19 @@ const crashLine = (voice, row, at, e) =>
 
 /**
  * @template {Row} R
- * @param {{ rows: R[], gates: GateSet, ports: Ports<R>, voice?: Voice }} input
+ * @param {{ rows: R[], gates: GateSet, ports: Ports<R>, voice?: Voice,
+ *   every?: boolean }} input
  * @returns {Promise<number>}
  */
-async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
+async function dispatch({ rows, gates, ports, voice = PRE_COMMIT, every }) {
 	for (const { when } of rows)
 		for (const name of [...(when?.routes ?? []), ...(when?.unlessRoutes ?? [])])
 			checkRouteSetName(name);
 	const inSet = rows.filter((row) => isInGateSet(row, gates));
-	if (!inSet.some(armsOnPaths)) return runRows(inSet, [], ports, voice);
+	const mode = { voice, every: every === true };
+	if (!inSet.some(armsOnPaths)) return runRows(inSet, [], ports, mode);
 	const read = await readStagedOrRefuse(ports, voice);
-	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, voice);
+	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, mode);
 }
 
 /**
@@ -153,10 +155,10 @@ async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
  * @param {R[]} rows
  * @param {StagedEntry[]} staged
  * @param {Ports<R>} ports
- * @param {Voice} voice
+ * @param {{ voice: Voice, every: boolean }} mode
  * @returns {Promise<number>}
  */
-async function runRows(rows, staged, ports, voice) {
+async function runRows(rows, staged, ports, { voice, every }) {
 	const stopped = async () => {
 		const code = await ports.interrupted();
 		if (code !== null) ports.write(2, stoppedLine(voice.hook, voice.noun));
@@ -174,8 +176,8 @@ async function runRows(rows, staged, ports, voice) {
 		const step = await stepRow(row, at);
 		if ("stop" in step) return step.stop;
 		if (step.exit === 0) continue;
-		refused = step.exit;
-		break;
+		refused ||= step.exit;
+		if (!every) break;
 	}
 	const code = await stopped();
 	if (code !== null) return code;

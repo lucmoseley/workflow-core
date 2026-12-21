@@ -29,15 +29,27 @@ async function main() {
 		require("node:fs").writeFileSync(routeFile, `${route}\n`);
 	}
 	const interrupted = catchSignals();
+	const checkRows = process.env.WFC_CHECK_ROWS || null;
+	/** @type {((row: (typeof ROWS)[number], ms: number, exit: number) => void) | undefined} */
+	const ran =
+		checkRows === null
+			? undefined
+			: (row, _ms, exit) =>
+					require("node:fs").appendFileSync(
+						checkRows,
+						`${row.id} ${exit === 0 || row.policy === "warn" ? "passed" : "refused"}\n`,
+					);
 	return dispatch({
 		rows: ROWS,
 		gates: "all",
 		voice: { hook: "commit-msg", noun: "check" },
+		every: checkRows !== null,
 		ports: {
 			load: (row) => () => row.run(file),
 			write: writeFd,
 			interrupted,
 			route: () => route,
+			ran,
 		},
 	});
 }
