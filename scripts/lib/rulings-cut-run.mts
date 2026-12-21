@@ -21,7 +21,7 @@ import { REGISTER_REL } from "./rulings-paths.mts";
 
 export type CutRow = Record<string, unknown>;
 
-function readOr(file: string): string | null {
+export function readOr(file: string): string | null {
 	try {
 		return fs.readFileSync(file, "utf8");
 	} catch (e) {
@@ -45,7 +45,7 @@ function renameMap(at: string): Map<string, string> {
 	return map;
 }
 
-function pathPorts(at: string): PathPorts {
+export function pathPorts(at: string): PathPorts {
 	let renames: Map<string, string> | null = null;
 	const exists = (rel: string) => fs.existsSync(path.join(at, rel));
 	return {

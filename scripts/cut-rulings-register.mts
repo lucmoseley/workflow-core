@@ -33,6 +33,7 @@ import {
 	promptDigest,
 	READER_PROMPT,
 	READER_SCHEMA,
+	RESTORE_PROMPT,
 	resolvePairs,
 	SAMPLE_EACH,
 	type Side,
@@ -71,6 +72,15 @@ import {
 	withPick,
 } from "./lib/rulings-cut-run.mts";
 import { REGISTER_REL } from "./lib/rulings-paths.mts";
+import {
+	candidatesAt,
+	currentRows,
+	removedAt,
+	restoreGroups,
+	restores,
+	screenRestores,
+	writeRestores,
+} from "./lib/rulings-restore.mts";
 import { parseJudgeReply } from "./lib/rulings-reread.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
@@ -84,6 +94,9 @@ const USAGE = `usage:
   node ${SELF} settle --verdicts <f>[,<f>…] --reader <reader.jsonl> --out <ties.jsonl> [--cache <dir>]
   node ${SELF} contradictions --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> --out <pairs.jsonl>
   node ${SELF} apply --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> [--pairs <pairs.jsonl>] [--load-bearing <ids.json>]
+  node ${SELF} restore-judge --cut <sha> --out <verdicts.jsonl> [--cache <dir>] [--shard <i>/<n>]
+  node ${SELF} restore-contradictions --cut <sha> --verdicts <f> --out <pairs.jsonl> [--written]
+  node ${SELF} restore --cut <sha> --verdicts <f> --pairs <pairs.jsonl> [--ceiling <n>]
 
 Cuts this repo's rulings register to binding founder rulings.
   script          remove every delegated, superseded or reversed entry, merge exact duplicates of his own words, drop the removed schema fields, repair governed paths and rewrite tracked citations of removed ids
@@ -92,7 +105,10 @@ Cuts this repo's rulings register to binding founder rulings.
   validate        gate judge-reader kappa over ${SAMPLE_EACH} removals and ${SAMPLE_EACH} keeps, and check the load-bearing floor
   settle          send each split to ${TIE_MODEL} for a third reading; exit 3 when it is spent
   contradictions  read the kept set grouped by key and governed file and list contradicting pairs
-  apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder`;
+  apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder
+  restore-judge   judge each accepted-option entry the cut commit <sha> removed against its source round on the trade-off clause alone, appending verdicts
+  restore-contradictions  read each key and governed-file group holding a restore, with the in-force register, and list contradicting pairs; --written reads the register as restored
+  restore         refuse unless every removed entry has a verdict, drop each restore a pair or an identical in-force statement rules out, stop past --ceiling, then append the rest as the point he took`;
 
 // guess, #8176: a ten-entry batch of rounds took under two minutes in the trial run
 const JUDGE_BOUND_MS = 300_000;
@@ -241,20 +257,22 @@ function callPorts(): CallPorts {
 	};
 }
 
-function runJudge(flags: Record<string, string | true>) {
+function judgeInto(
+	flags: Record<string, string | true>,
+	accepted: readonly CutRow[],
+	prompt: string,
+	tally: (verdicts: readonly Verdict[]) => string,
+) {
 	const at = hostRoot();
 	const out = required(flags, "--out");
 	const [shard, of] = shardOf(flags["--shard"]);
 	const done = readVerdicts([out]);
-	const accepted = registerRows(at).filter(
-		(r) => r.wordsKind === "accepted-option",
-	);
 	const mine = shardEntries(accepted, new Set(done.keys()), shard, of);
 	say(1, `Judging ${mine.length} accepted-option entr(ies).`);
 	let failed = 0;
 	for (const batch of batches(roundsFor(mine, at, cacheOf(flags)))) {
 		const ids = batch.map((b) => String(b.entry.id));
-		const reply = judge(batchPrompt(JUDGE_PROMPT, batch), VERDICT_SCHEMA);
+		const reply = judge(batchPrompt(prompt, batch), VERDICT_SCHEMA);
 		if ("why" in reply) {
 			say(2, `${ids.join(", ")}: ${reply.why}`);
 			failed++;
@@ -264,17 +282,130 @@ function runJudge(flags: Record<string, string | true>) {
 		for (const v of verdicts)
 			append(out, {
 				...v,
-				prompt: promptDigest(JUDGE_PROMPT),
+				prompt: promptDigest(prompt),
 				model: MODEL,
 			});
 		if (missing.length > 0)
 			say(2, `no verdict for ${missing.join(", ")}; rerun to retry them`);
-		say(
-			1,
-			`${ids.length} judged: ${verdicts.filter((v) => !v.keep).length} removed`,
-		);
+		say(1, `${ids.length} judged: ${tally(verdicts)}`);
 	}
 	return failed > 0 ? 1 : 0;
+}
+
+const runJudge = (flags: Record<string, string | true>) =>
+	judgeInto(
+		flags,
+		registerRows(hostRoot()).filter((r) => r.wordsKind === "accepted-option"),
+		JUDGE_PROMPT,
+		(vs) => `${vs.filter((v) => !v.keep).length} removed`,
+	);
+
+const runRestoreJudge = (flags: Record<string, string | true>) =>
+	judgeInto(
+		flags,
+		removedAt(hostRoot(), required(flags, "--cut")),
+		RESTORE_PROMPT,
+		(vs) => `${vs.filter((v) => v.keep).length} take a stated trade-off point`,
+	);
+
+function restoreSet(flags: Record<string, string | true>) {
+	const at = hostRoot();
+	const removed = removedAt(at, required(flags, "--cut"));
+	const verdicts = readVerdicts([required(flags, "--verdicts")]);
+	return { at, removed, verdicts, ...candidatesAt(at, removed, verdicts) };
+}
+
+const inForce = (at: string) =>
+	currentRows(at).filter((r) => typeof r.id === "string");
+
+function runRestoreContradictions(flags: Record<string, string | true>) {
+	const { at, verdicts, rows: candidates } = restoreSet(flags);
+	const current = inForce(at);
+	const held = new Set(current.map((r) => String(r.id)));
+	const rows = flags["--written"]
+		? current
+		: [...current, ...candidates.filter((r) => !held.has(String(r.id)))];
+	const focus = restores(verdicts);
+	const byId = new Map(rows.map((r) => [String(r.id), r]));
+	const out = required(flags, "--out");
+	let failed = 0;
+	let found = 0;
+	for (const g of restoreGroups(rows, focus)) {
+		const group = g.ids
+			.map((id) => byId.get(id))
+			.filter((r): r is CutRow => !!r);
+		const reply = judge(groupPrompt(group, g.subject), PAIRS_SCHEMA);
+		if ("why" in reply) {
+			say(2, `${g.subject}: ${reply.why}`);
+			failed++;
+			continue;
+		}
+		const output = reply.output as { pairs?: unknown };
+		const pairs = (Array.isArray(output.pairs) ? output.pairs : [])
+			.flatMap((p) => asPair(p) ?? [])
+			.filter((p) => focus.has(p.a) || focus.has(p.b));
+		for (const p of pairs) append(out, { ...p, subject: g.subject });
+		found += pairs.length;
+		say(
+			1,
+			`${g.subject}: ${g.ids.length} entries, ${pairs.length} pair(s) with a restore`,
+		);
+	}
+	say(1, `${found} contradicting pair(s) with a restore.`);
+	return failed > 0 ? 1 : 0;
+}
+
+function ceilingOf(flag: string | true | undefined): number {
+	if (flag === undefined) return Number.POSITIVE_INFINITY;
+	const n = Number(flag);
+	if (typeof flag !== "string" || !Number.isInteger(n) || n < 0)
+		throw new Error(`--ceiling takes a whole number, not ${String(flag)}`);
+	return n;
+}
+
+function runRestore(flags: Record<string, string | true>) {
+	const { at, removed, verdicts, rows, notes } = restoreSet(flags);
+	const ceiling = ceilingOf(flags["--ceiling"]);
+	const unjudged = removed
+		.map((r) => String(r.id))
+		.filter((id) => !verdicts.has(id));
+	if (unjudged.length > 0) {
+		say(
+			2,
+			`${unjudged.length} removed entr(ies) have no verdict (${unjudged.slice(0, 10).join(", ")}…): run restore-judge. Nothing written.`,
+		);
+		return 1;
+	}
+	const pairs = (readJsonl(required(flags, "--pairs"))?.rows ?? []).flatMap(
+		(p) => asPair(p) ?? [],
+	);
+	const { restored, dropped } = screenRestores(rows, inForce(at), pairs);
+	const by = (k: "contradiction" | "twin") =>
+		dropped.filter((d) => d.by === k).length;
+	say(
+		1,
+		`Judged ${removed.length} removed entr(ies): ${rows.length} take a stated trade-off point.`,
+	);
+	for (const d of dropped)
+		say(1, `${d.id} dropped by the ${d.by} check: ${d.why}`);
+	say(
+		1,
+		`Dropped by the contradiction check: ${by("contradiction")}; by the twin check: ${by("twin")}.`,
+	);
+	if (restored.length > ceiling) {
+		say(
+			2,
+			`${restored.length} restores pass the ceiling of ${ceiling}. Nothing written.`,
+		);
+		return 1;
+	}
+	for (const n of notes) say(1, n);
+	writeRestores(at, restored);
+	say(
+		1,
+		`Restored ${restored.length}: ${restored.map((r) => String(r.id)).join(", ") || "none"}.`,
+	);
+	return 0;
 }
 
 function judgedRows(at: string, verdicts: ReadonlyMap<string, Verdict>) {
@@ -660,6 +791,33 @@ async function main(): Promise<number> {
 				usage: USAGE,
 				flags: { ...read, "--pairs": "value", "--load-bearing": "value" },
 			},
+			"restore-judge": {
+				usage: USAGE,
+				flags: {
+					"--cut": "value",
+					"--out": "value",
+					"--cache": "value",
+					"--shard": "value",
+				},
+			},
+			"restore-contradictions": {
+				usage: USAGE,
+				flags: {
+					"--cut": "value",
+					"--verdicts": "value",
+					"--out": "value",
+					"--written": "boolean",
+				},
+			},
+			restore: {
+				usage: USAGE,
+				flags: {
+					"--cut": "value",
+					"--verdicts": "value",
+					"--pairs": "value",
+					"--ceiling": "value",
+				},
+			},
 		},
 	});
 	if (args.command === "script") return runScript();
@@ -668,6 +826,10 @@ async function main(): Promise<number> {
 	if (args.command === "validate") return runValidate(args.flags);
 	if (args.command === "settle") return runSettle(args.flags);
 	if (args.command === "contradictions") return runContradictions(args.flags);
+	if (args.command === "restore-judge") return runRestoreJudge(args.flags);
+	if (args.command === "restore-contradictions")
+		return runRestoreContradictions(args.flags);
+	if (args.command === "restore") return runRestore(args.flags);
 	return runApply(args.flags);
 }
 
