@@ -34,6 +34,7 @@ import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
 import { shellQuote } from "./sh-quote.mts";
 import { CLOSE_WHEN_LINE, outsideLineFault } from "./takes-label.js";
+import { WSL_KERNEL, writeOsrelease } from "./wsl-fake.ts";
 
 const judgeFake = installJudgeFake();
 
@@ -2347,6 +2348,28 @@ describe("the founder-act limb (#1097)", () => {
 				if (tag === want) expect(reason).toContain(phrase);
 				else expect(reason).not.toContain(phrase);
 		}
+	});
+
+	it("sends a WSL claude.ai settings page to the desktop child (#8345)", () => {
+		vi.stubEnv(
+			"WFC_PROC",
+			writeOsrelease(
+				fs.mkdtempSync(path.join(os.tmpdir(), "issue-create-label-proc-")),
+				WSL_KERNEL,
+			),
+		);
+		const body = [
+			"**Outside Claude Code:** add a domain at claude.ai/code, a website job a session could not reach.",
+			"**Tried:**",
+			"- WebFetch: login wall",
+			"- browse.py text: login wall",
+			"- Playwright headed: login wall",
+			"**Close when:** done",
+		].join("\n");
+		const reason = readDenyReason(create(body));
+		expect(reason).toContain("names no desktop child run");
+		expect(reason).toContain(`${scriptPath("claude-child.js")} desktop`);
+		expect(reason).toContain("the nuances block (#8345)");
 	});
 
 	it("quotes the act list and names both ways out", () => {
