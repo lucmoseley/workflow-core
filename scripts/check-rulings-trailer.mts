@@ -6,6 +6,7 @@ import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
 import { decisionIds } from "./lib/delegated-decision.js";
+import { escapeRe } from "./lib/regex-group.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
 import {
 	commitVerdict,
@@ -39,7 +40,7 @@ function sayRefusals(ctx: Ctx, verdict: Verdict, mark: string | null): void {
 }
 
 const namedIn = (id: string, text: string) =>
-	new RegExp(`(?<![\\w-])${id}(?![\\w-])`).test(text);
+	new RegExp(`(?<![\\w-])${escapeRe(id)}(?![\\w-])`).test(text);
 
 function refusedIds(
 	governing: readonly { id: string }[],

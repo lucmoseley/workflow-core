@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { entryIds, flagList } = require("./rulings-cli.mts");
+const { entryIds, governsList } = require("./rulings-cli.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
@@ -75,7 +75,7 @@ function entryFrom(flags) {
 	const still = text("--still-caught");
 	if (still !== "yes" && still !== "no")
 		faults.push("--still-caught must be yes or no");
-	const governs = flagList(flags, "--governs");
+	const governs = governsList(flags);
 	const supersedes = entryIds(flags, "--supersedes", faults);
 	if (governs.includes("none") && governs.length > 1)
 		faults.push("--governs is none, or the paths the decision sets, not both");
