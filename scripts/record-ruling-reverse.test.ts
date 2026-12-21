@@ -31,13 +31,11 @@ describe("superseding and reversing", () => {
 		expect(readEntries()).toHaveLength(1);
 	});
 
-	it("supersedes a delegated decision's id from the ledger, deleting nothing", () => {
+	it("supersedes a delegated decision's id from the tracked ledger, deleting nothing", () => {
 		seed([buildOld()]);
-		const markers = path.join(dir, ".claude", "tmp", "markers");
-		fs.mkdirSync(markers, { recursive: true });
 		fs.writeFileSync(
-			path.join(markers, "delegated-decisions.jsonl"),
-			`${JSON.stringify({ id: "R9-2", issue: 9, comment: "x" })}\n`,
+			path.join(dir, ".claude", "rulings", "delegated.jsonl"),
+			`${JSON.stringify({ id: "R9-2", issue: 9, comment: "https://x/9", governs: [] })}\n`,
 		);
 		const r = run([
 			...answered(),

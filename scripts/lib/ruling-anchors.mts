@@ -1,5 +1,6 @@
 import { canonicalJson } from "./canonical-json.js";
 import { orFallback } from "./caught.js";
+import { CORE_DOCS } from "./core-docs.js";
 import {
 	type DelegatedRow,
 	duplicateIds,
@@ -23,6 +24,7 @@ import {
 	ID_SOURCE,
 	REGISTER_REL,
 } from "./rulings-paths.mts";
+import { scriptPath } from "./script-path.js";
 
 export type Side = "head" | "index";
 type Read = (side: Side, file: string) => string;
@@ -442,7 +444,7 @@ function supersessionWhy(
 }
 
 const unresolved = (id: string) =>
-	`${id} resolves in neither ${REGISTER_REL} nor ${DELEGATED_REL}: run backfill-delegated-ids.mts --write to give it its row, or, where it names no decision, ask the founder for WFC_RULING_EDIT=${id}`;
+	`${id} resolves in neither ${REGISTER_REL} nor ${DELEGATED_REL}: run \`node ${scriptPath("backfill-delegated-ids.mts")} --write\` to give it its row, or, where it names no decision, ask the founder for WFC_RULING_EDIT=${id}`;
 
 function resolve(
 	ctx: Context,
@@ -508,7 +510,9 @@ function memo(read: Read): Read {
 
 export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	const read = memo(inputs.read);
-	const files = parseStagedDiff(inputs.diff);
+	const files = parseStagedDiff(inputs.diff).filter(
+		(f) => !CORE_DOCS.includes(f.file),
+	);
 	const bad = malformed(files);
 	const head = parseTies(read("head", ANCHORS_REL)).rows;
 	const staged = parseTies(read("index", ANCHORS_REL));
@@ -526,10 +530,11 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		...inputs.head.entries.map((e) => e.id),
 		...ledger.head.map((r) => r.id),
 	]);
+	const headRowIds = new Set(head.flatMap((r) => r.ids));
 	const unknownAdded = [
 		...new Set([
 			...files.flatMap((f) => f.added.flatMap((a) => [...lineIds(a)])),
-			...staged.rows.flatMap((r) => r.ids),
+			...staged.rows.flatMap((r) => r.ids).filter((id) => !headRowIds.has(id)),
 		]),
 	].filter((id) => !stagedIds.has(id) && !inputs.override.has(id));
 	const dupes = duplicateIds(

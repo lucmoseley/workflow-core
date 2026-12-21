@@ -570,7 +570,7 @@ describe("the commit verdict", () => {
 			).refusals,
 		).toEqual([
 			expect.stringContaining(
-				"R1242-1 is a delegated decision, held by the delegated-decision ledger",
+				"R1242-1 is a delegated decision, held by .claude/rulings/delegated.jsonl",
 			),
 			"R9 is not in the register",
 		]);

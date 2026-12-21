@@ -223,7 +223,16 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(commit("Track a decision").status).toBe(0);
 	});
 
-	it("refuses a malformed tracked ledger row", () => {
+	it("passes an anchor in a copy the plugin renders, which governs the plugin's line (#8369)", () => {
+		seedDose();
+		write(
+			".claude/workflow-core.doc-map.md",
+			`Pooled bytes. <!-- ${anchor("R8222-1")} -->\n`,
+		);
+		expect(commit("Bump the plugin's copies").status).toBe(0);
+	});
+
+	it("refuses a malformed tracked ledger row, naming its line and field", () => {
 		seedDose();
 		write(LEDGER, `${JSON.stringify({ id: "R7-2", issue: 7 })}\n`);
 		const r = commit("Track a decision");
@@ -338,6 +347,19 @@ describe("the ruling-anchor sidecar's trigger (#8219)", () => {
 		write(".claude/rulings/anchors.jsonl", `${JSON.stringify(row)}\n`);
 		seed([buildEntry("R1")], { "rules.md": `# Rules\n\n${line}\n` });
 	};
+
+	it("judges only the rows a commit adds, so a register edit passes beside an untouched row (#8369)", () => {
+		write(
+			".claude/rulings/anchors.jsonl",
+			`${JSON.stringify({ ...row, ids: ["R5-1"] })}\n`,
+		);
+		seed([buildEntry("R1"), buildEntry("R5-1")], {
+			"rules.md": `# Rules\n\n${line}\n`,
+		});
+		writeRegister(dir, [buildEntry("R1")], {});
+		const r = commit("Drop an entry");
+		expect([r.status, r.out]).toEqual([0, expect.not.stringContaining("R5-1")]);
+	});
 
 	it("reads a commit staging only a tied path, and passes a rename whose row follows", () => {
 		seedTie();

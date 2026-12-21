@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit.ts";
+import { readDelegated } from "./lib/delegated-ledger.mts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -79,16 +80,7 @@ const readLedger = () =>
 				.map((l) => JSON.parse(l))
 		: [];
 
-const readTracked = (): Record<string, unknown>[] => {
-	const file = path.join(sb.repo, ".claude", "rulings", "delegated.jsonl");
-	return fs.existsSync(file)
-		? fs
-				.readFileSync(file, "utf8")
-				.split("\n")
-				.filter(Boolean)
-				.map((l) => JSON.parse(l))
-		: [];
-};
+const readTracked = () => readDelegated(sb.repo).rows;
 
 const COMMENT = `**Delegated decision:**
 

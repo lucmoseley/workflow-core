@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { idIn, listsIn } from "./delegated-decision.js";
 import { readText } from "./file-read.js";
-import { isStrings } from "./json-shape.mts";
+import { isStrings, stringMembers } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { DELEGATED_REL, ID, ID_FORM } from "./rulings-paths.mts";
 
@@ -63,7 +64,7 @@ export function readDelegated(root: string): Delegated {
 	return parseDelegated(r.state === "read" ? r.data : "");
 }
 
-export const delegatedIds = (root: string): Set<string> =>
+export const readDelegatedIds = (root: string): Set<string> =>
 	new Set(readDelegated(root).rows.map((r) => r.id));
 
 export const delegatedRow = (r: {
@@ -71,7 +72,7 @@ export const delegatedRow = (r: {
 	issue: number;
 	comment: string;
 	governs: readonly string[];
-	supersedes?: readonly string[] | undefined;
+	supersedes: readonly string[] | undefined;
 }): DelegatedRow => ({
 	id: r.id,
 	issue: r.issue,
@@ -99,4 +100,64 @@ export function duplicateIds(
 		seen.add(id);
 	}
 	return [...twice];
+}
+
+export interface Found {
+	rows: DelegatedRow[];
+	unresolved: string[];
+}
+
+interface Sources {
+	anchored: readonly string[];
+	held: ReadonlySet<string>;
+	markers: readonly Record<string, unknown>[];
+	comment: (id: string, issue: number) => DelegatedRow | null;
+}
+
+function fromMarkers(
+	markers: Sources["markers"],
+	id: string,
+): DelegatedRow | null {
+	const m = markers.findLast((r) => r.id === id);
+	if (!m || typeof m.comment !== "string" || typeof m.issue !== "number")
+		return null;
+	return delegatedRow({
+		id,
+		issue: m.issue,
+		comment: m.comment,
+		governs: stringMembers(m.governs),
+		supersedes: stringMembers(m.supersedes),
+	});
+}
+
+const issueOf = (id: string) => Number(/^R(\d+)-/.exec(id)?.[1] ?? Number.NaN);
+
+export function findRows(src: Sources): Found {
+	const rows: DelegatedRow[] = [];
+	const unresolved: string[] = [];
+	const wanted = [...new Set(src.anchored)]
+		.filter((id) => ID.test(id) && !src.held.has(id))
+		.sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+	for (const id of wanted) {
+		const issue = issueOf(id);
+		const row =
+			fromMarkers(src.markers, id) ??
+			(Number.isInteger(issue) ? src.comment(id, issue) : null);
+		if (row) rows.push(row);
+		else unresolved.push(id);
+	}
+	return { rows, unresolved };
+}
+
+export function rowFromComments(
+	comments: readonly { body: string; html_url: string }[],
+	id: string,
+	issue: number,
+): DelegatedRow | null {
+	const c = comments.find(
+		(x) => x.body.includes("**Delegated decision:**") && idIn(x.body) === id,
+	);
+	return c
+		? delegatedRow({ id, issue, comment: c.html_url, ...listsIn(c.body) })
+		: null;
 }

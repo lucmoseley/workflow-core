@@ -4,7 +4,7 @@ import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
-import { delegatedIds } from "./lib/delegated-ledger.mts";
+import { readDelegatedIds } from "./lib/delegated-ledger.mts";
 import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
 import { gh, ghIssueListAll, parseErrLine } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
@@ -214,7 +214,8 @@ function buildWrite(
 						retire: {
 							...retire,
 							byFounder,
-							isDelegated: (id: string) => delegatedIds(worktreeRoot()).has(id),
+							isDelegated: (id: string) =>
+								readDelegatedIds(worktreeRoot()).has(id),
 						},
 					}
 				: {}),

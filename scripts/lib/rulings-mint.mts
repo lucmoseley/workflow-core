@@ -28,7 +28,7 @@ function readMinted(file: string): Record<string, number> {
 	return rows as Record<string, number>;
 }
 
-const delegatedTaken = (root: string): string[] =>
+const readDelegatedTaken = (root: string): string[] =>
 	readDelegated(root).rows.flatMap((r) => [r.id, ...(r.supersedes ?? [])]);
 
 export const reserveIds =
@@ -36,7 +36,7 @@ export const reserveIds =
 	(next, count) => {
 		const floor = Math.max(
 			next,
-			nextAfter([...delegatedTaken(root), ...posted], issue),
+			nextAfter([...readDelegatedTaken(root), ...posted], issue),
 		);
 		const file = mintedFile(root);
 		return withDirLock(`${file}.dlock`, (held) => {

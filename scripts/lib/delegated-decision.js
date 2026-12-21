@@ -5,6 +5,7 @@ const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
 const { repoRoot } = require("./git.js");
+const { requiredGroup } = require("./regex-group.mts");
 
 const LEDGER = "delegated-decisions.jsonl";
 
@@ -102,17 +103,35 @@ function entryFrom(flags) {
 	};
 }
 
-const ID_LINE = /^- Id: (\S+)$/m;
 const ID_LINES = /^- Id: (\S+)\r?$/gm;
+const GOVERNS_LINE = /^- Governs: (.+?)\r?$/m;
+const SUPERSEDES_LINE = /^- Supersedes: (.+?)\r?$/m;
 
 /** @param {string} body */
 const dropIdLine = (body) => body.replace(/^- Id: \S+\r?\n/m, "");
 
 /** @param {string} body */
-const idIn = (body) => ID_LINE.exec(body)?.[1] ?? null;
+const idsIn = (body) =>
+	[...body.matchAll(ID_LINES)].map((m) => requiredGroup(m, 1, ID_LINES));
 
 /** @param {string} body */
-const idsIn = (body) => [...body.matchAll(ID_LINES)].map((m) => m[1] ?? "");
+const idIn = (body) => idsIn(body)[0] ?? null;
+
+/**
+ * @param {string} body
+ * @param {RegExp} re
+ */
+const listIn = (body, re) => {
+	const m = re.exec(body);
+	const v = m ? requiredGroup(m, 1, re).trim() : "none";
+	return v === "none" ? [] : v.split(/,\s*/);
+};
+
+/** @param {string} body */
+const listsIn = (body) => ({
+	governs: listIn(body, GOVERNS_LINE),
+	supersedes: listIn(body, SUPERSEDES_LINE),
+});
 
 /** @param {Entry} e */
 const renderComment = (e) =>
@@ -198,6 +217,7 @@ module.exports = {
 	hasEntry,
 	idIn,
 	idsIn,
+	listsIn,
 	ledgerPath,
 	readLedger,
 	readLedgerLines,

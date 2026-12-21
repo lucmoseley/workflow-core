@@ -138,7 +138,7 @@ function main() {
 			1,
 		);
 	}
-	track(n, entry, url);
+	appendTrackedRow(n, entry, url);
 	io.out(
 		`#${n}: decision ${entry.id}. Anchor each line it governs with a trailing \`ruling:${entry.id}\` comment, and commit ${DELEGATED_REL} with the anchors.\n`,
 	);
@@ -150,7 +150,7 @@ function main() {
  * @param {import("./lib/delegated-decision.js").Entry & {id: string}} entry
  * @param {string} url
  */
-function track(n, entry, url) {
+function appendTrackedRow(n, entry, url) {
 	const root = worktreeRoot();
 	try {
 		const added = appendDelegated(
