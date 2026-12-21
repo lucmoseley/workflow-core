@@ -1,0 +1,112 @@
+// @vitest-environment node
+
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { installRulingsTrailerHook } from "./lib/commit-msg-testkit.ts";
+import { lastCommitMessage, mkScratchDir } from "./lib/git-fixture.ts";
+import {
+	dir,
+	entries,
+	hooks,
+	keys,
+	lastCommit,
+	RULING,
+	run,
+	seed,
+} from "./lib/record-ruling-testkit.ts";
+import { buildEntry } from "./lib/rulings-testkit.ts";
+
+describe("writing an answered question (#7737)", () => {
+	it.each([
+		[
+			"an accepted option with no --pick",
+			RULING.filter((a) => a !== "--pick" && a !== "recommended"),
+			"--words accepted-option takes --pick recommended|deliberate",
+		],
+		[
+			"a --pick on his own words",
+			RULING.map((a) => (a === "accepted-option" ? "founder-words" : a)),
+			"--pick goes only with --words accepted-option",
+		],
+	])("refuses %s (#8143)", (_name, args, said) => {
+		const r = run(args);
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain(said);
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+
+	it("writes one binding entry on an empty register, adding its new key, in one commit citing the ticket", () => {
+		const r = run([
+			...RULING,
+			"--keys",
+			"form-video",
+			"--new-key",
+			"form-video=narrated|voiceover",
+			"--governs",
+			"guides/move.html",
+		]);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(entries()).toEqual([
+			expect.objectContaining({
+				id: "R12-1",
+				wordsKind: "accepted-option",
+				pick: "recommended",
+				keys: ["form-video"],
+				governs: ["guides/move.html"],
+			}),
+		]);
+		expect(keys()).toEqual({ "form-video": ["narrated", "voiceover"] });
+		const commit = lastCommit();
+		expect(commit).toContain("Record R12-1 in the rulings register (#12)");
+		expect(commit).toContain(".claude/rulings/register.jsonl");
+		expect(commit).toContain(".claude/rulings/keys.json");
+	});
+
+	it("commits through the rulings commit row where entries govern the register, naming them on its trailer (#7914)", () => {
+		seed([
+			buildEntry("R1-1", { governs: [".claude/rulings/register.jsonl"] }),
+			buildEntry("R1-2", { governs: [".claude/rulings/keys.json"] }),
+			buildEntry("R1-3", { governs: ["guides/other.html"] }),
+		]);
+		installRulingsTrailerHook(hooks);
+		const r = run([...RULING, "--governs", ".claude/rulings/register.jsonl"]);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(lastCommitMessage(dir)).toMatch(/^Rulings: R1-1, R1-2, R12-1$/m);
+	});
+
+	it("gives a session in another worktree, recording against the same ticket from the same register state, the next id (#7823)", () => {
+		const other = path.join(mkScratchDir("record-ruling-wt-"), "wt");
+		execFileSync("git", ["worktree", "add", "-q", other], { cwd: dir });
+		expect(run(RULING, "s1").status).toBe(0);
+		const r = run(RULING, "s2", other);
+		expect(r.stderr).toBe("");
+		expect(entries().map((e) => e.id)).toEqual(["R12-1"]);
+		expect(entries(other).map((e) => e.id)).toEqual(["R12-2"]);
+		fs.rmSync(path.dirname(other), { recursive: true, force: true });
+	});
+
+	it("mints past the branch's own ids where the machine's mint ledger is missing", () => {
+		expect(run(RULING).status).toBe(0);
+		fs.rmSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"));
+		expect(run(RULING).status).toBe(0);
+		expect(entries().map((e) => e.id)).toEqual(["R12-1", "R12-2"]);
+	});
+
+	it("refuses, writing nothing, where the mint ledger cannot be written", () => {
+		fs.mkdirSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"), {
+			recursive: true,
+		});
+		const r = run(RULING);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("no id was reserved");
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+});
