@@ -122,9 +122,9 @@ export function blindKey(ids: readonly string[], prefix: string): KeyRow[] {
 
 // ruling:R8209-1 ruling:R8353-1
 export const readerBrief = (prefix: string) =>
-	`You grade entries of a project's rulings register. Read the entry file named in your prompt in full (in parts with offset/limit). Each entry block starts \`--- Entry ${prefix}<n>-<tag> (<date>) ---\`, gives the entry's Statement and Source, then the round (the issue thread where the founder was asked a question and said yes to an option). Read nothing else: open no other file in that directory.
+	`You grade entries of a project's rulings register. Read the entry file named in your prompt in full. Each entry block starts \`--- Entry ${prefix}<n>-<tag> (<date>) ---\`, gives the entry's Statement and Source, then the round (the issue thread where the founder was asked a question and said yes to an option). Read nothing else: open no other file in that directory.
 
-The test (the clause, then its reading):
+The test:
 - Clause: "A yes to an option that takes a point on a trade-off the round states in terms the founder can observe (cost, time, alerts, risk, what users see) earns a rulings-register entry, written as the point he took with no code in it; a yes to a mechanism whose round shows no such trade-off earns none."
 - Reading: an entry passes only where the round states an observable cost or gain (cost, time, alerts, risk, what users see) for the option he chose AND for at least one rival. A bare "risk" or "simpler" with no concrete other side fails. So does a trade-off the reader has to infer.
 
@@ -146,7 +146,7 @@ interface Artefact {
 	text: string;
 }
 
-export interface GradeRow {
+interface GradeRow {
 	id: string;
 	reader: string;
 	grade: Grade;
