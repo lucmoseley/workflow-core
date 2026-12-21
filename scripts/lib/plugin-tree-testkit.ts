@@ -49,7 +49,6 @@ const setWriteBit = (root: string, writable: boolean) => {
 	}
 };
 export let coreTreeDir: string;
-/** Renders the core into a read-only coreTreeDir once for the calling file. */
 export const renderCoreTree = () => {
 	beforeAll(() => {
 		coreTreeDir = path.join(
