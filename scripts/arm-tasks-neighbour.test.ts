@@ -4,9 +4,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { git, ROOT, run, tmp } from "./lib/arm-tasks-testkit.ts";
+import { ROOT, run, tmp } from "./lib/arm-tasks-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
+import { gitTrimmedIn as git } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 // #7700

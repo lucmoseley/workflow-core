@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { readJsonl } from "./jsonl.js";
+import { entryAt } from "./list-entry.mts";
 import { markersDir } from "./marker-root.js";
 import {
 	CLOSE_CHECK_LOG,
@@ -23,8 +24,9 @@ const GUARD = path.join(__dirname, "..", "guard-priced-options.js");
 export const closeLog = (root: string): string =>
 	logPath(root, CLOSE_CHECK_LOG);
 
+const records = transcriptRecords("2026-09-27T10:00:00Z");
+const { reset } = records;
 export const {
-	reset,
 	stampAfter,
 	founder,
 	toolResult,
@@ -32,7 +34,7 @@ export const {
 	stopFeedback,
 	buildSiblingBlock,
 	buildSkillBody,
-} = transcriptRecords("2026-09-27T10:00:00Z");
+} = records;
 
 export let dir: string;
 export let file: string;
@@ -78,7 +80,7 @@ export function round(
 		.join("\n\n");
 	return (
 		`❓ **Q${n}** — Which?\n\nRelation: ${relation}\n\n${body}\n\n` +
-		`➡ (${opts[0]?.[0]}).${extra ? `\n\n${extra}` : ""}`
+		`➡ (${entryAt(opts, 0, "the round's first option")[0]}).${extra ? `\n\n${extra}` : ""}`
 	);
 }
 export const withMarker = (m: string) =>

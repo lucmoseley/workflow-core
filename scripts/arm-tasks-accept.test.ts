@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { build, commit, env } from "./lib/arm-tasks-accept-testkit.ts";
-import { git, run, tmp } from "./lib/arm-tasks-testkit.ts";
+import { run, tmp } from "./lib/arm-tasks-testkit.ts";
+import { gitTrimmedIn as git } from "./lib/repo-tree-testkit.ts";
 
 describe("accept: work done against work not done", () => {
 	it("passes the known-good sandbox and fails the reverted one, naming the hidden test", () => {

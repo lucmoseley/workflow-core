@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, expect } from "vitest";
-import { git, NODE_MODULES, run, tmp } from "./arm-tasks-testkit.ts";
+import { NODE_MODULES, run, tmp } from "./arm-tasks-testkit.ts";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { gitTrimmedIn as git } from "./repo-tree-testkit.ts";
 
 const LANDED_TEST = `import { expect, it } from "vitest";
 const { add } = require("./lib.js");

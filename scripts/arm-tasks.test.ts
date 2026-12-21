@@ -5,9 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { git, NODE_MODULES, ROOT, run, tmp } from "./lib/arm-tasks-testkit.ts";
+import { NODE_MODULES, ROOT, run, tmp } from "./lib/arm-tasks-testkit.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
+import { gitTrimmedIn as git } from "./lib/repo-tree-testkit.ts";
 
 const taskPatch = (name: string) => path.join(ROOT, "scripts/arm-tasks", name);
 

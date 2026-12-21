@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,10 +19,12 @@ afterEach(() => {
 export const run = (args: string[], env: NodeJS.ProcessEnv = {}) => {
 	const r = runInProcess(CLI, args, {
 		cwd: ROOT,
-		env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT, ...env },
+		env: {
+			...process.env,
+			CLAUDE_PROJECT_DIR: ROOT,
+			CLAUDE_CONFIG_DIR: path.join(tmp, "claude-config"),
+			...env,
+		},
 	});
 	return { out: r.stdout, err: r.stderr, code: r.status };
 };
-
-export const git = (cwd: string, ...args: string[]) =>
-	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
