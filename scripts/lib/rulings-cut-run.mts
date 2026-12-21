@@ -21,7 +21,7 @@ import { REGISTER_REL } from "./rulings-paths.mts";
 
 export type CutRow = Record<string, unknown>;
 
-export function readOr(file: string): string | null {
+function readOr(file: string): string | null {
 	try {
 		return fs.readFileSync(file, "utf8");
 	} catch (e) {
