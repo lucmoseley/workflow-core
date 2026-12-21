@@ -22,7 +22,7 @@ const CANARY_FILES = [
 ];
 export const HOUR = 3_600_000;
 
-export interface LevelSandbox {
+interface LevelSandbox {
 	tmp: string;
 	main: string;
 	worktree: string;

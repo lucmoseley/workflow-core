@@ -11,6 +11,7 @@ import {
 	hostEnv,
 	probeRun,
 	ROOTED_DESCRIBE,
+	ROOTED_SHARDS,
 	rootedScripts,
 } from "./lib/host-root-plugin-cache-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -158,6 +159,19 @@ describe("the findings the seam closes", () => {
 describe(ROOTED_DESCRIBE, () => {
 	it("finds at least the scripts the conversion touched", () => {
 		expect(rootedScripts().length).toBeGreaterThan(20);
+	});
+
+	it("has one shard file for each of the ROOTED_SHARDS shards, so no rooted script goes untested", () => {
+		const shards = fs
+			.readdirSync(__dirname)
+			.filter((f) => /^host-root-plugin-cache-rooted-\d+\.test\.ts$/.test(f))
+			.sort();
+		expect(shards).toEqual(
+			Array.from(
+				{ length: ROOTED_SHARDS },
+				(_, i) => `host-root-plugin-cache-rooted-${i}.test.ts`,
+			).sort(),
+		);
 	});
 
 	it("catches a git aimed at the cache, by cwd or by -C", () => {
