@@ -6,8 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
-import { hasPytest } from "./lib/has-pytest.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { hasPytest } from "./lib/pytest-testkit.ts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "pytest-cost.mts");
