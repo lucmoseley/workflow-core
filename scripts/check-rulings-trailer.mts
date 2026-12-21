@@ -79,7 +79,7 @@ export const SPEC: CheckSpec = {
 			reg,
 			touched,
 			recordedLines(message).join("\n"),
-			decisionIds(),
+			decisionIds(process.cwd()),
 		);
 		const governing = verdict.match?.required ?? [];
 		const mark = verdict.match?.watermark ?? null;
