@@ -267,7 +267,7 @@ describe("the paths a decision governs (#7737)", () => {
 			governs: ["docs/guide.md#Cache key"],
 		});
 		expect(readRegister()).toEqual([]);
-		expect(r.stdout).toContain("`ruling:R534-1`");
+		expect(r.stdout).toContain(`\`${["ruling", "R534-1"].join(":")}\``);
 	});
 
 	it("keeps a heading holding commas whole beside a second path (health-and-fitness#1191)", () => {

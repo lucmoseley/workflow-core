@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { anchorVerdict, type Side } from "./ruling-anchors.mts";
 import { buildEntry, buildRegister, type Row } from "./rulings-testkit.ts";
 
+const anchor = (id: string) => ["ruling", id].join(":");
+
 const TIES = ".claude/rulings/anchors.jsonl";
 const LINE = "Dose is **20** a day.";
 const RULES = `# Rules\n\n${LINE}\n`;
@@ -258,8 +260,8 @@ describe("the ruling-anchor sidecar (#8219)", () => {
 			"--- a/rules.md",
 			"+++ b/rules.md",
 			"@@ -3 +3 @@",
-			"-Dose is **20** a day. ruling:R1",
-			"+Dose is **10** a day. ruling:R1",
+			`-Dose is **20** a day. ${anchor("R1")}`,
+			`+Dose is **10** a day. ${anchor("R1")}`,
 			"",
 		].join("\n");
 		const depart = (effect: string) =>
