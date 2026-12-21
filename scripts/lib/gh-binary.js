@@ -17,12 +17,14 @@ const ghBinary = () => process.env.WFC_GH || "gh";
  */
 function ghUnrouted(args, opts) {
 	const posted = foldPostedCall(args, opts);
-	return spawnOrThrow(ghBinary(), posted.args, {
+	const out = spawnOrThrow(ghBinary(), posted.args, {
 		stdio: ["ignore", "pipe", "pipe"],
 		maxBuffer: MAX_BUFFER,
 		...posted.opts,
 		timeout: spawnTimeout(opts.timeout ?? GH_TIMEOUT_MS),
 	});
+	require("./posted-comments.mts").ledgerCommentFrom(args, String(out));
+	return out;
 }
 
 const readGhLogin = () =>

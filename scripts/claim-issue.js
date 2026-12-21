@@ -123,12 +123,10 @@ function oweGithubAnswer(n, comments) {
 	const owed = require("./lib/rulings-owed.mts");
 	const { loadRegister } = require("./lib/rulings.mts");
 	const { worktreeRoot } = require("./lib/host-root.js");
-	const debt = owed.githubDebt(
-		n,
-		comments,
-		loadRegister(worktreeRoot()),
-		owed.paidAt(),
-	);
+	const debt = owed.githubDebt(n, comments, loadRegister(worktreeRoot()), {
+		paid: owed.paidAt(),
+		posted: require("./lib/posted-comments.mts").readPostedComments(),
+	});
 	if (!debt) return "";
 	owed.addDebt(sid, debt);
 	return `\n#${n} holds a round answered on GitHub (${debt.source}), and no rulings-register entry records it. Read the answer, and record it before this turn ends: \`node ${scriptPath("record-ruling.mts")} ${n} --question <q> …\`, or \`--none "<why>"\` where it rules nothing.\n`;

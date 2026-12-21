@@ -13,6 +13,7 @@ import { parseIssueNumber } from "./lib/issue-number.js";
 import { objectsIn } from "./lib/json-shape.mts";
 import { entryAt } from "./lib/list-entry.mts";
 import { localDate } from "./lib/local-date.js";
+import { readPostedComments } from "./lib/posted-comments.mts";
 import { requiredGroup } from "./lib/regex-group.mts";
 import {
 	BINDING_BAR,
@@ -174,6 +175,7 @@ function sourceRoundFault(link: RegExpExecArray, question: string) {
 			id,
 			readIssueComments(`${owner}/${repo}`, Number(n)),
 			question,
+			readPostedComments(),
 		);
 	} catch (e) {
 		return `${owner}/${repo}#${n}'s comments were not read (${parseErrLine(e)})`;

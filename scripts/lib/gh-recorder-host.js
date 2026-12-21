@@ -26,6 +26,13 @@ function buildHostPorts() {
 		releaseIssue: (n, sessionId) => {
 			issueClaims().releaseIssue(n, { sessionId });
 		},
+		recordComment: (id) => {
+			try {
+				require("./posted-comments.mts").recordPostedComment(id);
+			} catch (e) {
+				require("./arbiter-core.js").logError("record posted comment", e);
+			}
+		},
 		recordAct: (act, sessionId) => {
 			try {
 				require("./arbiter-ledger.js").recordAct(act, sessionId);

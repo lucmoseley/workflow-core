@@ -8,7 +8,7 @@ import { requiredGroup } from "./regex-group.mts";
 import { isUserPrompt } from "./rescue-probe.js";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import type { Entry } from "./rulings.mts";
-import { askOf, type PaidRow } from "./rulings-owed.mts";
+import { askOf, type PaidRow, replyAfter } from "./rulings-owed.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { parseContentText } from "./transcript.js";
 
@@ -275,6 +275,7 @@ type JudgeReply =
 export interface Ports {
 	comments: (repo: string, issue: number) => IssueComment[];
 	transcript: (session: string) => string | null;
+	posted: () => ReadonlySet<number>;
 	judge: (prompt: string, schema: object) => JudgeReply;
 	file: (row: PaidRow, title: string, body: string) => string;
 	now: () => string;
@@ -301,7 +302,7 @@ function resolveComment(
 		: null;
 	return reply
 		? buildChatRound(question, reply)
-		: issueReply(round, comments[at + 1], question);
+		: issueReply(round, replyAfter(comments, at, ports.posted()), question);
 }
 
 function resolveAsk(
@@ -323,7 +324,11 @@ function resolveAsk(
 		const block = comments[at];
 		const question = block ? blockAsking(block.body, digest) : null;
 		if (block && question !== null)
-			return issueReply(block, comments[at + 1], question);
+			return issueReply(
+				block,
+				replyAfter(comments, at, ports.posted()),
+				question,
+			);
 	}
 	return {
 		unresolved: `${why}; no comment on ${tracker}#${row.issue} asks it`,

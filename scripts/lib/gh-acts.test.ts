@@ -9,6 +9,7 @@ import { decide } from "./gh-acts.js";
 import { buildHostPorts } from "./gh-recorder-host.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { readPostedComments } from "./posted-comments.mts";
 
 const SID = "sess-acts";
 const ROUND =
@@ -40,7 +41,12 @@ beforeEach(() => {
 
 const run = (
 	command: string,
-	{ sessionId = SID as string | null, stderr = "", tool = "Bash" } = {},
+	{
+		sessionId = SID as string | null,
+		stderr = "",
+		stdout = "",
+		tool = "Bash",
+	} = {},
 ) => {
 	const log = (what: string) => logged.push(what);
 	const ports = buildHostPorts();
@@ -56,7 +62,7 @@ const run = (
 			root: sb.repo,
 			session: sessionId ?? "",
 			env: {},
-			response: { stdout: "", stderr },
+			response: { stdout, stderr },
 			tool,
 			cwd: sb.repo,
 			fallbackCwd: sb.repo,
@@ -313,5 +319,22 @@ describe("the repo a line names", () => {
 		fs.mkdirSync(bare);
 		run(`cd ${bare} && gh issue close 4`);
 		expect(readActs()).toEqual([]);
+	});
+});
+
+describe("posted comments (#8339)", () => {
+	it("ledgers the comment a raw gh issue comment posts, and no comment a read prints", () => {
+		run("gh issue comment 7 --body 'Done.'", {
+			stdout: "https://github.com/owner/repo/issues/7#issuecomment-8339101\n",
+		});
+		run("gh api repos/owner/repo/issues/7/comments", {
+			stdout:
+				'[{"html_url":"https://github.com/owner/repo/issues/7#issuecomment-8339102"}]',
+		});
+		const posted = readPostedComments();
+		expect([posted.has(8_339_101), posted.has(8_339_102)]).toEqual([
+			true,
+			false,
+		]);
 	});
 });

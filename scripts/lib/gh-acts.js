@@ -1,4 +1,5 @@
 const { sessionOf } = require("./gh-issue-ref.js");
+const { postedCommentId } = require("./posted-comments.mts");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
 /** @param {unknown} response */
@@ -25,9 +26,12 @@ function decide(subject, ctx) {
 	walkCommands(
 		parsed,
 		(cmd) => {
-			for (const call of ghRuns(cmd))
+			for (const call of ghRuns(cmd)) {
 				for (const act of require("./gh-call-acts.js").recordedActs(call, at))
 					ctx.recordAct(act, sessionId);
+				const id = postedCommentId(call.gh.args, parsed.spans, output);
+				if (id !== null) ctx.recordComment(id);
+			}
 		},
 		{ ...ctx, judged: null },
 	);

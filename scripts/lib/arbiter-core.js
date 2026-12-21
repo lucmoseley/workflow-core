@@ -2,7 +2,11 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { createFileExclusive, writeFileAtomic } = require("./atomic-write.js");
 const path = require("node:path");
-const { configDir } = require("./config-dir.js");
+const {
+	configDir,
+	seatCandidates,
+	storeConfigDir,
+} = require("./config-dir.js");
 const { gitAnswer } = require("./git.js");
 const regions = require("./doc-map-regions.js");
 const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
@@ -20,9 +24,6 @@ const { dataOrNull, dataOrThrow, readText } = require("./file-read.js");
 /** @typedef {import("./arbiter-records.js").SessionEntry} SessionEntry */
 /** @typedef {import("./arbiter-records.js").UnreadableRecord} UnreadableRecord */
 
-/** @type {readonly [string, string, string]} */
-const DEFAULT_CONFIG_DIR_NAMES = [".claude", ".claude2", ".claude3"];
-
 function sessionDirs() {
 	const out = [];
 	const seen = new Set();
@@ -33,22 +34,6 @@ function sessionDirs() {
 		out.push(dir);
 	}
 	return out;
-}
-
-/** @returns {[string, string, string]} */
-function seatCandidates() {
-	const parent = path.dirname(configDir());
-	const [a, b, c] = DEFAULT_CONFIG_DIR_NAMES;
-	return [
-		process.env.WFC_CLAUDE_CONFIG_A || path.join(parent, a),
-		process.env.WFC_CLAUDE_CONFIG_B || path.join(parent, b),
-		process.env.WFC_CLAUDE_CONFIG_C || path.join(parent, c),
-	];
-}
-
-function storeConfigDir() {
-	const dir = configDir();
-	return isSeat(dir) ? seatCandidates()[0] : dir;
 }
 
 function repoRoot() {
@@ -71,10 +56,6 @@ const stateDirFor = (root) =>
 
 /** @param {string | undefined} root */
 const stateDirOf = (root) => (root ? stateDirFor(root) : stateDir());
-
-/** @param {string} dir */
-const isSeat = (dir) =>
-	seatCandidates().some((s) => realKey(s) === realKey(dir));
 
 const KEY_HEX = 16;
 
@@ -987,7 +968,6 @@ module.exports = {
 	splitSubject,
 	stateDir,
 	stateDirFor,
-	storeConfigDir,
 	subjectDirty,
 	subjectFor,
 	subjectPath,
