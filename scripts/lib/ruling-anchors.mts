@@ -554,7 +554,7 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		),
 		...dupes.map(
 			(id) =>
-				`${id} is minted twice across ${REGISTER_REL} and ${DELEGATED_REL}: re-record the later one, which mints the next free id`,
+				`${id} is minted twice across ${REGISTER_REL} and ${DELEGATED_REL}: re-record the later one`,
 		),
 		...rows.stale.map(
 			(r) =>

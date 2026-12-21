@@ -18,7 +18,7 @@ import { ANCHORS_REL, DELEGATED_REL } from "./lib/rulings-paths.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { readOwnComments, scriptIo } from "./lib/tracker-ops.js";
 
-const USAGE = `usage: node ${scriptPath("backfill-delegated-ids.mts")} [--write]: gives every ruling:<id> anchor in the tree that the register does not hold its ${DELEGATED_REL} row, from the machine-local delegated-decision ledger, else from the issue comment carrying its \`- Id:\` line; it lists any id resolving in neither. Without --write it only prints.`;
+const USAGE = `usage: node ${scriptPath("backfill-delegated-ids.mts")} [--write]: gives every ruling:<id> anchor in the tree that the register does not hold its ${DELEGATED_REL} row, from the machine-local delegated-decision ledger, else from the issue comment carrying its \`- Id:\` line; it lists any id resolving in neither.`;
 
 function readAnchoredIds(root: string): string[] {
 	const r = gitOutcome(["grep", "-h", "-I", "-E", "ruling:R[1-9]"], [1], root);
