@@ -3,6 +3,7 @@
 import argparse
 import io
 import logging
+import mimetypes
 import os
 import struct
 import sys
@@ -39,6 +40,8 @@ REFUSED_HINT = (
     "Check the URL and that this machine is online; if both hold, the "
     "host refuses this route — the browser-ladder skill names the next route."
 )
+
+SHOT_TYPES = ("image/png", "image/jpeg")
 
 SHOWN_CHARS = 120  # guess, #8234
 
@@ -104,6 +107,8 @@ def parse(argv):
 
     if at.mode == "shot" and not at.out:
         p.error("shot needs --out PATH")
+    if at.mode == "shot" and mimetypes.guess_type(at.out)[0] not in SHOT_TYPES:
+        p.error(f"shot needs --out to end .png, .jpg or .jpeg — got {at.out!r}")
     if at.save and at.mode != "pdf":
         p.error("--save is for pdf only")
     try:
@@ -174,6 +179,17 @@ class RefusedError(Exception):
     pass
 
 
+class UnwritableOutError(Exception):
+    pass
+
+
+def screenshot(page, path, **kwargs):
+    try:
+        page.screenshot(path=path, **kwargs)
+    except OSError as exc:
+        raise UnwritableOutError(f"{path}: {exc.strerror or exc}") from exc
+
+
 def render(at):
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -197,13 +213,13 @@ def render(at):
 
                 if at.mode == "shot":
                     if not at.tiles:
-                        page.screenshot(path=at.out, full_page=at.full_page)
+                        screenshot(page, at.out, full_page=at.full_page)
                         return Shot([at.out], [])
                     page_height = page.evaluate("document.documentElement.scrollHeight")
                     clips = tile_clips(page_height, at.viewport_size)
                     paths = tile_paths(at.out, len(clips))
                     for path, clip in zip(paths, clips, strict=True):
-                        page.screenshot(path=path, full_page=True, clip=clip)
+                        screenshot(page, path, full_page=True, clip=clip)
                     faults = real_size_faults(
                         page.evaluate("document.documentElement.scrollWidth"),
                         at.viewport_size["width"],
@@ -384,6 +400,9 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
             file=sys.stderr,
         )
         return 4
+    except UnwritableOutError as exc:
+        print(f"the page loaded but --out could not be written: {exc}", file=sys.stderr)
+        return 2
 
     if isinstance(body, Shot):
         for path in body.paths:
