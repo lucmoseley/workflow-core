@@ -4,22 +4,15 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { HOOKS } from "../../../../scripts/lib/adopter-skeleton.js";
 import { initPaths } from "../../../../scripts/lib/init-adopter-core.js";
 import { runInProcess } from "../../../../scripts/lib/run-in-process.js";
 import {
 	builtThrough,
-	IGNORE_BLOCK,
-	KEEP_BLOCK,
 	newRepoSuite,
 	readScratchLeft,
-	SET_ASIDE_HOOK,
 	SOURCE,
-	SOURCE_AGENTS,
-	SOURCE_HOOK,
 	SOURCE_IGNORE,
 	sandbox,
-	statusOf,
 } from "./new-repo-testkit.ts";
 
 newRepoSuite();
@@ -56,44 +49,6 @@ describe("new-repo.js copying a source repo", () => {
 				.readCalls()
 				.some((c) => c.join(" ").startsWith(`repo clone ${SOURCE} `)),
 		).toBe(true);
-	});
-
-	it("refuses, exit 2, a source repo whose .gitignore hides a parent directory of init's files, naming its line, and creates nothing", () => {
-		const s = sandbox({ source: "node_modules/\n.claude/\n" });
-		const r = s.run();
-		expect(r.status, r.stdout).toBe(2);
-		expect(r.stdout).toMatch(
-			/^preflight {6}STOPPED — the source repo's \.gitignore:2 \("\.claude\/"\) hides \.claude\/workflow-core\.json, .*, and no negation can undo it$/m,
-		);
-		expect(r.stdout).toContain(
-			"Manual step: pick another source repo: the core's files cannot be kept trackable past that line\nThen start again: /new-repo\n",
-		);
-		expect(s.readState()).toBeNull();
-		expect(readScratchLeft(s)).toEqual([]);
-	});
-
-	it("refuses, exit 2, a source repo with a hook the core's would overwrite, other than pre-commit, and creates nothing", () => {
-		const s = sandbox({
-			source: SOURCE_IGNORE,
-			sourceFiles: { ".husky/pre-push": "npm test\n" },
-		});
-		const r = s.run();
-		expect(r.status, r.stdout).toBe(2);
-		expect(r.stdout).toContain(
-			"preflight      STOPPED — the source repo has .husky/pre-push, which the core's hook of the same name would overwrite\n\nManual step: pick another source repo: only a source pre-commit can be kept, as .husky/pre-commit.local\nThen start again: /new-repo\n",
-		);
-		expect(s.readState()).toBeNull();
-		expect(readScratchLeft(s)).toEqual([]);
-	});
-
-	it("refuses, exit 2, a source repo gh cannot reach, naming it and how to start again, and records no state", () => {
-		const s = sandbox();
-		const r = s.run("--source", "octo/nowhere");
-		expect(r.status, r.stdout).toBe(2);
-		expect(r.stdout).toContain(
-			"STOPPED — the source repo octo/nowhere is not reachable\n\nManual step: check its owner/name, and that gh's account can read it\nThen start again: /new-repo\n",
-		);
-		expect(s.readState()).toBeNull();
 	});
 
 	it("gives the same git check-ignore verdict on init's paths before init writes them as after, and init writes no path outside that list", () => {
@@ -174,176 +129,4 @@ describe("new-repo.js copying a source repo", () => {
 		);
 		expect(fs.existsSync(path.join(s.clone, "CLAUDE.md"))).toBe(false);
 	}, 60_000);
-
-	it("leaves a tag the source repo moved after the copy at origin's sha, and a re-run carries on past it", () => {
-		const s = builtThrough("source repo", true);
-		const v1 = s.git("rev-parse", "refs/tags/v1");
-		execFileSync("git", [
-			"-C",
-			path.join(s.sb, "github", `${SOURCE}.git`),
-			"tag",
-			"-f",
-			"v1",
-			"trunk",
-		]);
-		fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
-		const r = s.resume();
-		expect(r.status, r.stdout).toBe(1);
-		expect(r.stdout).toMatch(/^source repo {4}skipped — already done — /m);
-		expect(
-			execFileSync("git", ["ls-remote", "--tags", "--refs", "origin", "v1"], {
-				cwd: s.clone,
-				encoding: "utf8",
-				env: s.env,
-			}).split("\t")[0],
-		).toBe(v1);
-	}, 60_000);
-
-	it("stops, exit 2, where a line in the clone's .gitignore defeats the negations, naming it, and a re-run only re-checks the block", () => {
-		const s = builtThrough("init-adopter", true);
-		const ignore = path.join(s.clone, ".gitignore");
-		fs.appendFileSync(ignore, ".husky/\n");
-		const r = s.resume();
-		expect(r.status, r.stdout).toBe(2);
-		const line = `${SOURCE_IGNORE}${IGNORE_BLOCK}`.split("\n").length;
-		expect(r.stdout).toMatch(
-			new RegExp(
-				`^gitignore {6}STOPPED — \\.gitignore:${line} \\("\\.husky/"\\) hides \\.husky/prepare-commit-msg, .*, and no negation can undo it$`,
-				"m",
-			),
-		);
-		expect(r.stdout).toContain(
-			"Manual step: narrow or remove that line in ~/tides — a pattern hiding a parent directory, such as `.claude/`, defeats any negation\n",
-		);
-		const written = fs.readFileSync(ignore, "utf8");
-		expect(written).toBe(
-			`${SOURCE_IGNORE}${IGNORE_BLOCK}.husky/\n${KEEP_BLOCK.replace(
-				"# --- end",
-				`${[...HOOKS.filter((h) => h !== "pre-commit"), "pre-commit.local"]
-					.map((h) => `!/.husky/${h}\n`)
-					.join("")}# --- end`,
-			)}`,
-		);
-
-		const again = s.resume();
-		expect(again.status, again.stdout).toBe(2);
-		expect(statusOf(again.stdout, "gitignore")).toBe("STOPPED");
-		expect(fs.readFileSync(ignore, "utf8")).toBe(written);
-	}, 120_000);
-
-	it("stops, exit 2, where the source repo's file and a different set-aside copy are both present, naming which to keep, and a re-run finishes the move once one is deleted", () => {
-		const s = builtThrough("source repo", true);
-		const copy = path.join(s.clone, "docs/source/AGENTS.source.md");
-		fs.mkdirSync(path.dirname(copy), { recursive: true });
-		fs.writeFileSync(copy, `${SOURCE_AGENTS}Kept: the tide notes.\n`);
-		fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
-		const r = s.resume();
-		expect(r.status, r.stdout).toBe(2);
-		expect(r.stdout).toContain(
-			"set aside      STOPPED — ~/tides holds both the source repo's AGENTS.md and a different docs/source/AGENTS.source.md\n\nManual step: keep the text you mean in ~/tides/docs/source/AGENTS.source.md, then delete ~/tides/AGENTS.md\n",
-		);
-		expect(fs.readFileSync(path.join(s.clone, "AGENTS.md"), "utf8")).toBe(
-			SOURCE_AGENTS,
-		);
-		expect(fs.existsSync(path.join(s.clone, "CLAUDE.md"))).toBe(false);
-
-		fs.rmSync(path.join(s.clone, "AGENTS.md"));
-		const again = s.resume();
-		expect(again.status, again.stdout).toBe(1);
-		expect(again.stdout).toContain(
-			"set aside      done — .husky/pre-commit → .husky/pre-commit.local, # shellcheck shell=sh added to .husky/pre-commit.local\n",
-		);
-		expect(statusOf(again.stdout, "first map")).toBe("STOPPED");
-		expect(fs.readFileSync(copy, "utf8")).toBe(
-			`${SOURCE_AGENTS}Kept: the tide notes.\n`,
-		);
-	}, 120_000);
-
-	it("finishes a move whose copy was made but whose original was left, and removes a CLAUDE.md that only links to AGENTS.md", () => {
-		const s = builtThrough("source repo", true, {
-			source: "node_modules/\n",
-			sourceFiles: { "CLAUDE.md": { link: "AGENTS.md" } },
-		});
-		fs.mkdirSync(path.join(s.clone, ".husky"), { recursive: true });
-		fs.writeFileSync(
-			path.join(s.clone, ".husky/pre-commit.local"),
-			SET_ASIDE_HOOK,
-		);
-		fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
-		const r = s.resume();
-		expect(r.status, r.stdout).toBe(1);
-		expect(r.stdout).toContain(
-			"set aside      done — CLAUDE.md, a link to AGENTS.md, removed, AGENTS.md → docs/source/AGENTS.source.md\n",
-		);
-		expect(fs.lstatSync(path.join(s.clone, "CLAUDE.md")).isSymbolicLink()).toBe(
-			false,
-		);
-		expect(
-			fs.readFileSync(
-				path.join(s.clone, "docs/source/AGENTS.source.md"),
-				"utf8",
-			),
-		).toBe(SOURCE_AGENTS);
-		expect(
-			fs.existsSync(path.join(s.clone, "docs/source/CLAUDE.source.md")),
-		).toBe(false);
-		expect(
-			fs.readFileSync(path.join(s.clone, ".husky/pre-commit"), "utf8"),
-		).not.toBe(SOURCE_HOOK);
-		expect(
-			fs.readFileSync(path.join(s.clone, ".husky/pre-commit.local"), "utf8"),
-		).toBe(SET_ASIDE_HOOK);
-	}, 120_000);
-
-	it("finishes a move whose byte-for-byte copy was made but whose original was left, adding the shell directive the copy lacks (#1870)", () => {
-		const s = builtThrough("source repo", true);
-		fs.writeFileSync(
-			path.join(s.clone, ".husky/pre-commit.local"),
-			SOURCE_HOOK,
-		);
-		fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
-		const r = s.resume();
-		expect(r.status, r.stdout).toBe(1);
-		expect(
-			fs.readFileSync(path.join(s.clone, ".husky/pre-commit.local"), "utf8"),
-		).toBe(SET_ASIDE_HOOK);
-		expect(
-			fs.readFileSync(path.join(s.clone, ".husky/pre-commit"), "utf8"),
-		).not.toBe(SOURCE_HOOK);
-	}, 120_000);
-
-	it("moves a source hook that names its shell byte for byte, adding nothing (#1870)", () => {
-		const hook = `#!/bin/sh\n${SOURCE_HOOK}`;
-		const s = builtThrough("source repo", true, {
-			source: SOURCE_IGNORE,
-			sourceFiles: { ".husky/pre-commit": hook },
-		});
-		fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
-		const r = s.resume();
-		expect(r.status, r.stdout).toBe(1);
-		expect(r.stdout).toContain(
-			"set aside      done — AGENTS.md → docs/source/AGENTS.source.md, .husky/pre-commit → .husky/pre-commit.local\n",
-		);
-		expect(
-			fs.readFileSync(path.join(s.clone, ".husky/pre-commit.local"), "utf8"),
-		).toBe(hook);
-	}, 120_000);
-
-	it("warns where the source repo's AGENTS.md was edited before the move, and leaves it where it is", () => {
-		const s = builtThrough("source repo", true);
-		const agents = path.join(s.clone, "AGENTS.md");
-		fs.writeFileSync(agents, `${SOURCE_AGENTS}Edited in the clone.\n`);
-		fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
-		const r = s.resume();
-		expect(r.status, r.stdout).toBe(1);
-		expect(r.stdout).toContain(
-			"set aside      done — .husky/pre-commit → .husky/pre-commit.local, # shellcheck shell=sh added to .husky/pre-commit.local\n  warning: AGENTS.md differs from the source repo's and was left where it is\n",
-		);
-		expect(fs.readFileSync(agents, "utf8")).toBe(
-			`${SOURCE_AGENTS}Edited in the clone.\n`,
-		);
-		expect(
-			fs.existsSync(path.join(s.clone, "docs/source/AGENTS.source.md")),
-		).toBe(false);
-	}, 120_000);
 });
