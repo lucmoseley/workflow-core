@@ -93,7 +93,7 @@
 	"scripts/reap-finished-sessions.js": "16f7a8f84164d895:a39e7482b4341786",
 	"scripts/reap-orphan-hooks.js": "7cd37afd0e451d48:4a0f722393d8e443",
 	"scripts/reconcile-plugin.js": "03581b5dc999e8a4:fb88f0c2cb59c072",
-	"scripts/record-delegated-decision.js": "c920b0e1a7b9c8b7:a99efe23d3cfa5ae",
+	"scripts/record-delegated-decision.js": "efd3e946351c9f4e:f8e3b70e568ed90e",
 	"scripts/record-divergence.js": "c85394902aceb455:53ce2c07ab05ec95",
 	"scripts/refill-wake.sh": "765e7860f2146e34:765e7860f2146e34",
 	"scripts/register-doc.js": "760a8c6bf63c73ff:daf875bca168fb45",
