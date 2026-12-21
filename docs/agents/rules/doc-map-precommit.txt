@@ -1,0 +1,4 @@
+THIS COMMIT TOUCHES THE MAPPED SCOPE, SO LAND'S RANGE RUN RUNS
+`scripts/check-doc-map.js` ON IT (mantahostels#390, #8106): read each edited
+document's authority class in `docs/doc-map.md` §A first. RUN BY HAND
+MID-MERGE IT SKIPs, PRINTING NOTHING: re-run once the merge commits.

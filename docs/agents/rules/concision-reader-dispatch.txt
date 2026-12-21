@@ -1,0 +1,1 @@
+dispatching its own fresh readers: spawn a `concision-reader` agent per file (`workflow-core:concision-reader` in an adopter) — the review axes' own type is code review's alone (mantahostels#2614).
