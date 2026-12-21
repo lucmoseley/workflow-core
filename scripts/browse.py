@@ -107,7 +107,6 @@ def parse(argv):
 
     if at.mode == "shot" and not at.out:
         p.error("shot needs --out PATH")
-    # Playwright picks the image type with this same call, after the page loads.
     if at.mode == "shot" and mimetypes.guess_type(at.out)[0] not in SHOT_TYPES:
         p.error(f"shot needs --out to end .png, .jpg or .jpeg — got {at.out!r}")
     if at.save and at.mode != "pdf":
