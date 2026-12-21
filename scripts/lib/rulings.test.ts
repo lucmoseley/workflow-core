@@ -62,10 +62,7 @@ describe("loading the register", () => {
 	});
 
 	it("refuses an in-force entry another in-force entry supersedes, and holds only the later in force", () => {
-		const r = reg([
-			buildEntry("R1"),
-			buildEntry("R2", { supersedes: ["R1"] }),
-		]);
+		const r = reg([buildEntry("R1"), buildEntry("R2", { supersedes: ["R1"] })]);
 		expect(ids(r.entries)).toEqual(["R2"]);
 		expect(r.faults).toEqual([
 			expect.stringContaining(

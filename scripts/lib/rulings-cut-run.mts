@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
+import { caught } from "./caught.js";
 import { gitOutcome } from "./git.js";
+import { relativeUnder } from "./is-under.mts";
 import { parseJsonl } from "./jsonl.js";
 import { headingsAt } from "./rulings.mts";
 import {
@@ -21,11 +23,13 @@ import { REGISTER_REL } from "./rulings-paths.mts";
 
 export type CutRow = Record<string, unknown>;
 
+const SYMLINK_MODE = "120000";
+
 function readOr(file: string): string | null {
 	try {
 		return fs.readFileSync(file, "utf8");
 	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+		if (caught(e).code === "ENOENT") return null;
 		throw e;
 	}
 }
@@ -50,7 +54,7 @@ function trackedFiles(at: string): string[] {
 	if (!r.ok) throw new Error(`git ls-files failed: ${r.why}`);
 	return r.out
 		.split("\0")
-		.filter((row) => row !== "" && !row.startsWith("120000 "))
+		.filter((row) => row !== "" && !row.startsWith(`${SYMLINK_MODE} `))
 		.map((row) => row.slice(row.indexOf("\t") + 1));
 }
 
@@ -64,13 +68,12 @@ function presentIn(files: readonly string[]): (rel: string) => boolean {
 
 function linkTarget(at: string, rel: string): string | null {
 	try {
-		const real = path.relative(
+		return relativeUnder(
 			fs.realpathSync(at),
 			fs.realpathSync(path.join(at, rel)),
 		);
-		return real.startsWith("..") || path.isAbsolute(real) ? null : real;
 	} catch (e) {
-		if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+		if (caught(e).code === "ENOENT") return null;
 		throw e;
 	}
 }

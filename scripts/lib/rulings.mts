@@ -297,6 +297,13 @@ export function parseRegister(
 			held.push({ entry: parsed.entry, line });
 		}
 	}
+	return { entries: inForce(held, faults), keys, watermark, faults };
+}
+
+function inForce(
+	held: readonly { entry: Entry; line: number }[],
+	faults: string[],
+): Entry[] {
 	const overturnedBy = new Map<string, string>();
 	for (const { entry } of held)
 		for (const id of entry.supersedes ?? []) overturnedBy.set(id, entry.id);
@@ -309,7 +316,7 @@ export function parseRegister(
 				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted`,
 			);
 	}
-	return { entries, keys, watermark, faults };
+	return entries;
 }
 
 function readFileOr(root: string, rel: string, faults: string[]): string {
