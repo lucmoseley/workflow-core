@@ -221,3 +221,18 @@ export function upgradeAfterInit(
 	}
 	return lines;
 }
+
+// #224
+export const HAS_GITLEAKS = (() => {
+	try {
+		execFileSync(process.env.WFC_GITLEAKS || "gitleaks", ["version"], {
+			stdio: "ignore",
+		});
+		return true;
+	} catch {
+		return false;
+	}
+})();
+
+// guess: an init and a commit through every gate, #4296
+export const COMMIT_BUDGET_MS = 180_000;

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect } from "vitest";
 import { renderHookShim } from "./adopter-skeleton.js";
+import { ignoreFailure } from "./caught.js";
 import { writeStamp } from "./commit-key.js";
 import { readProjectRuns } from "./commit-runs-testkit.ts";
 import { defineTemplate } from "./git-fixture.ts";
@@ -24,6 +25,7 @@ import {
 } from "./require-closure-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+import { waitUntil } from "./wait-for.ts";
 
 export const temps = registerTempCleanup();
 
@@ -394,4 +396,72 @@ export const recordStaged = (f: ReturnType<typeof fixture>) => {
 export function writeUnsavedEdits(f: ReturnType<typeof fixture>) {
 	fs.writeFileSync(path.join(f.root, "b.txt"), "broken\n");
 	fs.writeFileSync(path.join(f.root, "stray.txt"), "theirs\n");
+}
+
+const UNTIL_MS = 5000; // guess: a bound on a hold starting and its leftovers clearing (#5574)
+export const waitLeftCleared = (readLeft: () => string[]) =>
+	waitUntil(
+		"the git directory to clear",
+		() => expect(readLeft()).toEqual([]),
+		{ timeoutMs: UNTIL_MS },
+	);
+
+function readProcessTree(pid: number): number[] {
+	const parentOf = new Map<number, number>();
+	for (const d of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name)))
+		ignoreFailure(() => {
+			const stat = fs.readFileSync(`/proc/${d}/stat`, "utf8");
+			parentOf.set(
+				Number(d),
+				Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]),
+			);
+		});
+	const tree = [pid];
+	for (let i = 0; i < tree.length; i++)
+		for (const [child, ppid] of parentOf)
+			if (ppid === tree[i]) tree.push(child);
+	return tree;
+}
+
+function signalIfAlive(pid: number, signal: NodeJS.Signals) {
+	try {
+		process.kill(pid, signal);
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code !== "ESRCH") throw e;
+	}
+}
+
+export async function checkSignalLeavesNoFile(
+	signal: NodeJS.Signals,
+	to: "group" | "process" | "process tree",
+	_during: string,
+	hold: "stub-mid.sh" | "stub-in-hook.sh",
+) {
+	const f = fixture();
+	f.edit("a.txt", "changed\n");
+	fs.writeFileSync(
+		path.join(f.root, hold),
+		`touch held\nsleep ${(2 * UNTIL_MS) / 1000}\n`,
+	);
+	const run = f.spawnCommitPaths();
+	try {
+		await waitUntil(
+			"the hold to start",
+			() => fs.existsSync(path.join(f.root, "held")),
+			{ timeoutMs: UNTIL_MS },
+		);
+		const mine = `commit-paths-${run.pid}`;
+		expect(f.readLeftInGitDir()).toEqual(
+			hold === "stub-in-hook.sh"
+				? [`${mine}.index`, `${mine}.test-stamp`]
+				: [`${mine}.index`],
+		);
+		if (to === "group") process.kill(-run.pid, signal);
+		else if (to === "process") process.kill(run.pid, signal);
+		else for (const p of readProcessTree(run.pid)) signalIfAlive(p, signal);
+		expect(await run.exited).toEqual({ code: null, signal });
+		await waitLeftCleared(() => f.readLeftInGitDir());
+	} finally {
+		ignoreFailure(() => process.kill(-run.pid, "SIGKILL"));
+	}
 }
