@@ -7,11 +7,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { pytestRunsWith } from "./lib/pytest-testkit.ts";
+import { hasPytestWith } from "./lib/pytest-testkit.ts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "pytest-cost.mts");
-const HAS_PYTEST = pytestRunsWith();
+const HAS_PYTEST = hasPytestWith();
 
 const adopterRepo = defineTemplate((at) => {
 	for (const args of [
@@ -137,7 +137,7 @@ describe("where it cannot run or report", () => {
 		const out = run([]);
 		expect(out.status).toBe(2);
 		expect(out.stderr).toMatch(
-			/^usage: node \S*\/scripts\/pytest-cost\.mts <command>/,
+			/^usage: node .*\/scripts\/pytest-cost\.mts'? <command>/,
 		);
 	});
 
