@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,68 +6,22 @@ import { describe, expect, it } from "vitest";
 import { failOpenLogPath } from "./guard-log-fixture.ts";
 import {
 	COMMIT_BUDGET_MS,
-	CORE,
-	commitThroughHooks,
 	HAS_GITLEAKS,
-	initialised,
 	made,
 	rangeRunThroughHook,
 	upgradeAfterInit,
 } from "./init-adopter-fixture.ts";
+import {
+	changedPaths,
+	OWN_CHECKER,
+	OWN_GUARD,
+	UPGRADE_MESSAGE,
+	unseededAdopter,
+} from "./lib/init-adopter-unseeded-testkit.ts";
 import { allRegistrations, buildCommandLine } from "./lib/registrations.js";
 import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.mts";
 
 describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
-	const ownGuard = "scripts/guard-own.sh";
-	const ownChecker = "scripts/check-own.js";
-
-	function unseededAdopter() {
-		const { dir, git } = initialised("A");
-		for (const rel of [
-			".claude/registrations.json",
-			".claude/guard-fire-needles.json",
-		])
-			fs.rmSync(path.join(dir, rel));
-		// #1839
-		fs.writeFileSync(
-			path.join(dir, ".husky/pre-commit"),
-			`#!/usr/bin/env sh\nWFC_PLUGIN_ROOT=${shellQuote(CORE)}\nexport WFC_PLUGIN_ROOT\n`,
-		);
-		const at = path.join(dir, ".claude/settings.json");
-		const settings = JSON.parse(fs.readFileSync(at, "utf8"));
-		delete settings.env.CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP;
-		settings.hooks = {
-			PreToolUse: [
-				{
-					matcher: "Bash",
-					hooks: [
-						{
-							type: "command",
-							command: `bash "$CLAUDE_PROJECT_DIR"/${ownGuard}`,
-						},
-					],
-				},
-			],
-		};
-		fs.writeFileSync(at, `${JSON.stringify(settings, null, "\t")}\n`);
-		fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
-		fs.writeFileSync(path.join(dir, ownGuard), "#!/usr/bin/env bash\n", {
-			mode: 0o755,
-		});
-		fs.writeFileSync(path.join(dir, ownChecker), "runCheck(SPEC);\n");
-		git("add", "-A");
-		git("-c", "core.hooksPath=/dev/null", "commit", "-qm", "before upgrade");
-		const tree = `${dir}-session`;
-		made.push(tree);
-		git("worktree", "add", "-q", "--detach", tree);
-		return {
-			dir: tree,
-			git: (...args: string[]) =>
-				execFileSync("git", args, { cwd: tree, encoding: "utf8" }),
-		};
-	}
-
 	const readHookLines = (dir: string) =>
 		allRegistrations(
 			JSON.parse(
@@ -77,7 +30,7 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 		).map(buildCommandLine);
 
 	it.skipIf(!HAS_GITLEAKS)(
-		"lands the whole change set through the registry guard, the range run and the husky stack (#8106)",
+		"lands the whole change set through the registry guard and the range run (#8106)",
 		() => {
 			const { dir, git } = unseededAdopter();
 			const hooksBefore = readHookLines(dir);
@@ -85,10 +38,7 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 			// #1671
 			expect(readHookLines(dir)).toEqual(hooksBefore);
 
-			const changed = git("status", "--porcelain", "-uall")
-				.split("\n")
-				.filter(Boolean)
-				.map((l) => l.slice(3));
+			const changed = changedPaths(git);
 			expect(changed).toEqual(
 				expect.arrayContaining([
 					".claude/settings.json",
@@ -97,7 +47,6 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 					".husky/pre-commit",
 				]),
 			);
-			const message = "Upgrade workflow-core";
 			const config = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-config-"));
 			made.push(config);
 			const env = {
@@ -118,7 +67,7 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 							session_id: "upgrader",
 							tool_name: "Bash",
 							tool_input: {
-								command: `git commit -m "${message}" -- ${paths.join(" ")}`,
+								command: `git commit -m "${UPGRADE_MESSAGE}" -- ${paths.join(" ")}`,
 							},
 						}),
 					},
@@ -141,14 +90,9 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 			const rangeOutput = `${range.stdout}\n${range.stderr}`;
 			expect(rangeOutput).not.toMatch(/^(FAIL|BROKEN):/m);
 			expect(range.status).toBe(0);
-			expect(rangeOutput).toContain(`${ownGuard} has no sibling test`);
-			expect(rangeOutput).toContain(`${ownChecker} is run by no husky hook`);
+			expect(rangeOutput).toContain(`${OWN_GUARD} has no sibling test`);
+			expect(rangeOutput).toContain(`${OWN_CHECKER} is run by no husky hook`);
 			expect(rangeOutput).toMatch(/inherited fault/);
-			const commit = commitThroughHooks(dir, message, changed, env);
-			expect(`${commit.stdout}\n${commit.stderr}`).not.toMatch(
-				/^(FAIL|BROKEN):/m,
-			);
-			expect(commit.status).toBe(0);
 		},
 		COMMIT_BUDGET_MS,
 	);
