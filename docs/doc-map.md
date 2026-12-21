@@ -132,6 +132,8 @@ npm run gen:doc-map-section-a
 | `.claude/skills/machinery-rescore/SKILL.md` | Machinery rescore — skill | `source-of-truth` | Direct | `scripts/rescore-machinery.mts` (§3 and §5: the judge it runs) · `docs/data/machinery-units.json` (§1: the registry it updates) · `scripts/report-machinery-rescore-due.mts` (the reporter that files its due issue) · #8065 (the spec it shipped under) |
 | `.claude/skills/manual-sync/SKILL.md` | Manual sync — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/SKILL.md` | New repo — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-bashrc-kept.test.ts` | New repo bashrc kept.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-bashrc.test.ts` | New repo bashrc.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts` | New repo copy mirror.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-clone.test.ts` | New repo copy resume finish clone.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-gitignore.test.ts` | New repo copy resume finish gitignore.test — skill | `source-of-truth` | Direct | — |
@@ -144,7 +146,10 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-reconcile.test.ts` | New repo copy resume reconcile.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts` | New repo copy resume.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy.test.ts` | New repo copy.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-empty-project.test.ts` | New repo empty project.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-page.test.ts` | New repo page.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-part-way.test.ts` | New repo part way.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-rerun.test.ts` | New repo rerun.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume-end-state.test.ts` | New repo resume end state.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume-finish-clone.test.ts` | New repo resume finish clone.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-resume-finish-commit.test.ts` | New repo resume finish commit.test — skill | `source-of-truth` | Direct | — |

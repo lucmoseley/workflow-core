@@ -3,13 +3,21 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+	afterAll,
+	beforeAll,
+	describe,
+	expect,
+	it,
+	onTestFinished,
+	vi,
+} from "vitest";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "session-start-sweeps.sh");
-// guess: a sweep the launcher reaches logs well inside it, #7389
+// guess: a detached sweep the launcher reaches logs well inside it, #7389
 const REACH_WAIT_MS = 3000;
 
 const quietThrottleState = () => {
@@ -85,9 +93,12 @@ describe("the SessionStart housekeeping launcher", () => {
 		fs.rmSync(file, { force: true });
 	});
 
-	const launcherReach = (env: Record<string, string | undefined>) => {
+	const launcherReach = (
+		env: Record<string, string | undefined>,
+		cleanUp: (fn: () => void) => void,
+	) => {
 		const bin = fs.mkdtempSync(path.join(os.tmpdir(), "fake-node-"));
-		onTestFinished(() =>
+		cleanUp(() =>
 			fs.rmSync(bin, {
 				recursive: true,
 				force: true,
@@ -113,41 +124,23 @@ describe("the SessionStart housekeeping launcher", () => {
 				PATH: `${bin}${path.delimiter}${process.env.PATH}`,
 			},
 		});
-		return { log };
+		return log;
 	};
 
 	const reaches = (log: string, script: string) =>
 		waitUntil(`the launcher to reach ${script}`, () =>
 			expect(fs.readFileSync(log, "utf8")).toContain(script),
 		);
-	const neverReaches = async (log: string, script: string) => {
-		await new Promise((r) => setTimeout(r, REACH_WAIT_MS));
-		expect(fs.readFileSync(log, "utf8")).not.toContain(script);
-	};
 
-	it("launches the stale-container sweep, the piggyback mantahostels#1632 ruled", async () => {
-		const { log } = launcherReach({ VITEST: undefined });
-		await reaches(log, "retire-stale-containers.js");
-	});
-
-	it("launches the scratch reaper, the piggyback mantahostels#2214 added", async () => {
-		const { log } = launcherReach({ VITEST: undefined });
-		await reaches(log, "sweep-scratch.js");
-	});
-
-	it("never reaches the scratch reaper under VITEST, which deletes real files", async () => {
-		const { log } = launcherReach({ VITEST: "1" });
-		await reaches(log, "check-self-throttling.js");
-		await neverReaches(log, "sweep-scratch.js");
-	});
-
-	it("never reaches the tracker-writing sweep under VITEST", async () => {
-		const { log } = launcherReach({ VITEST: "1" });
-		await reaches(log, "check-self-throttling.js");
-		await neverReaches(log, "retire-stale-containers.js");
-	});
-
-	it.each([
+	const Gated = [
+		[
+			"the stale-container sweep, the piggyback mantahostels#1632 ruled",
+			"retire-stale-containers.js",
+		],
+		[
+			"the scratch reaper, the piggyback mantahostels#2214 added",
+			"sweep-scratch.js",
+		],
 		["the queue-wait alarm (#1219)", "report-suite-queue-wait.js"],
 		["the tracker inflow alarm (#7298)", "report-tracker-inflow.mts"],
 		["the architecture-scan counter (#1378)", "report-arch-scan-due.js"],
@@ -155,29 +148,51 @@ describe("the SessionStart housekeeping launcher", () => {
 		["the Duet dispatch filer (#8004)", "report-duet-dispatch-due.mts"],
 		["the lander starter (#2405)", "start-lander.js"],
 		["the landing stall check (#2406)", "check-landing-stall.js"],
-	])("launches %s, and never under VITEST", async (_what, job) => {
-		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, job);
-		const test = launcherReach({ VITEST: "1" });
-		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, job);
+		["the daily repo checks (#1555)", "repo-checks.js"],
+	];
+
+	describe("outside VITEST", () => {
+		let log: string;
+		beforeAll(() => {
+			log = launcherReach({ VITEST: undefined }, afterAll);
+		});
+
+		it.each(Gated.filter(([, job]) => job !== "repo-checks.js"))(
+			"launches %s",
+			async (_what, job) => {
+				await reaches(log, job);
+			},
+		);
+
+		it("launches the daily repo checks in a session of its own (#1555)", async () => {
+			await reaches(log, "repo-checks.js");
+			const ours = execFileSync(
+				"ps",
+				["-o", "sid=", "-p", String(process.pid)],
+				{
+					encoding: "utf8",
+				},
+			).trim();
+			const line = fs
+				.readFileSync(log, "utf8")
+				.split("\n")
+				.find((l) => l.includes("repo-checks.js"));
+			expect(line).toMatch(/ sid=\d+$/);
+			expect(line?.endsWith(` sid=${ours}`)).toBe(false);
+		});
 	});
 
-	it("launches the daily repo checks in a session of its own, and never under VITEST (#1555)", async () => {
-		const live = launcherReach({ VITEST: undefined });
-		await reaches(live.log, "repo-checks.js");
-		const ours = execFileSync("ps", ["-o", "sid=", "-p", String(process.pid)], {
-			encoding: "utf8",
-		}).trim();
-		const line = fs
-			.readFileSync(live.log, "utf8")
-			.split("\n")
-			.find((l) => l.includes("repo-checks.js"));
-		expect(line).toMatch(/ sid=\d+$/);
-		expect(line?.endsWith(` sid=${ours}`)).toBe(false);
-		const test = launcherReach({ VITEST: "1" });
-		await reaches(test.log, "check-self-throttling.js");
-		await neverReaches(test.log, "repo-checks.js");
+	describe("under VITEST, where each job would write real files or the tracker", () => {
+		let log: string;
+		beforeAll(async () => {
+			log = launcherReach({ VITEST: "1" }, afterAll);
+			await reaches(log, "check-self-throttling.js");
+			await new Promise((r) => setTimeout(r, REACH_WAIT_MS));
+		});
+
+		it.each(Gated)("never reaches %s", (_what, job) => {
+			expect(fs.readFileSync(log, "utf8")).not.toContain(job);
+		});
 	});
 
 	const Outliving = [
