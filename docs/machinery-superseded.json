@@ -1877,7 +1877,7 @@
 				]
 			},
 			{
-				"path": "scripts/check-context-budget-session-cap.test.ts",
+				"path": "scripts/check-context-budget-session-cap-latch.test.ts",
 				"anchors": [
 					{
 						"anchor": "and 400 B paid on every firing across 1. Uncapped.",
