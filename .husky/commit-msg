@@ -32,17 +32,55 @@ if [ -f .husky/commit-msg.local ]; then
     echo "  Refusing every commit until TMPDIR (${TMPDIR:-/tmp}) is writable." >&2
     exit 1
   }
-  node "$dispatcher" --route-file "$route_file" "$1"
+fi
+
+# #8350: under commit-paths --check, every row runs and appends its verdict to $WFC_CHECK_ROWS.
+check_row() {
+  cr_row=$1
+  shift
+  set +e
+  (
+    set -e
+    "$@"
+  )
+  cr_rc=$?
+  set -e
+  if [ "$cr_rc" -eq 0 ]; then
+    echo "$cr_row passed" >>"$WFC_CHECK_ROWS"
+  else
+    echo "$cr_row refused" >>"$WFC_CHECK_ROWS"
+    check_rc=1
+  fi
+}
+check_rc=0
+
+dispatch() {
+  if [ -n "$route_file" ]; then
+    node "$dispatcher" --route-file "$route_file" "$1"
+  else
+    node "$dispatcher" "$1"
+  fi
+}
+if [ -n "${WFC_CHECK_ROWS:-}" ]; then
+  check_row dispatch dispatch "$1"
 else
-  node "$dispatcher" "$1"
+  dispatch "$1"
 fi
 
 if [ -n "$route_file" ]; then
-  IFS= read -r route <"$route_file"
+  IFS= read -r route <"$route_file" || :
   : "$route"
   rm -f "$route_file"
-  wfc_local_hook_refuse_missing .husky/commit-msg.local \
-    "commit-msg: .husky/commit-msg.local calls a script this repo does not have:"
-  # shellcheck source=/dev/null
-  . ./.husky/commit-msg.local
+  run_local() {
+    wfc_local_hook_refuse_missing .husky/commit-msg.local \
+      "commit-msg: .husky/commit-msg.local calls a script this repo does not have:"
+    # shellcheck source=/dev/null
+    . ./.husky/commit-msg.local
+  }
+  if [ -n "${WFC_CHECK_ROWS:-}" ]; then
+    check_row local run_local "$1"
+  else
+    run_local "$1"
+  fi
 fi
+exit "$check_rc"

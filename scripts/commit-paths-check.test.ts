@@ -109,6 +109,42 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		expect(git("log", "--format=%s", "-1")).not.toContain("a short subject");
 	});
 
+	it("runs every gate past a refusal and names each refusing one, where a real commit stops at the first (#8350)", () => {
+		write("a.md", "edited\n");
+		write("gate-refuses");
+		fs.mkdirSync(path.join(sb.repo, ".husky"), { recursive: true });
+		fs.writeFileSync(
+			path.join(sb.repo, ".husky", "commit-msg.local"),
+			'echo "local: refused $(wc -c <"$1")" >&2\nexit 1\n',
+		);
+		const long = "x".repeat(73);
+		const r = check(["-m", long, "--", "a.md"]);
+		expect(r.stderr).toContain("lint: a.md:1 unused widget");
+		expect(r.stderr).toMatch(/72/);
+		expect(r.stderr).toContain("local: refused 74");
+		expect(r.stdout).toContain(
+			[
+				"commit-paths: gate pre-commit: refused",
+				"commit-paths: gate prepare-commit-msg: passed",
+				"commit-paths: gate commit-msg/dispatch: refused",
+				"commit-paths: gate commit-msg/local: refused",
+			].join("\n"),
+		);
+		expect(r.stderr).toContain(
+			"refused by pre-commit, commit-msg/dispatch, commit-msg/local",
+		);
+		expect(r.status).toBe(3);
+
+		const atPreCommit = run(["-m", long, "--", "a.md"]);
+		expect(atPreCommit.stderr).toContain("lint: a.md:1 unused widget");
+		expect(atPreCommit.stderr).not.toMatch(/72/);
+		fs.rmSync(path.join(sb.repo, "gate-refuses"));
+		const atDispatch = run(["-m", long, "--", "a.md"]);
+		expect(atDispatch.stderr).toMatch(/72/);
+		expect(atDispatch.stderr).not.toContain("local: refused");
+		expect(atDispatch.status).toBe(3);
+	});
+
 	it("judges a --patch's index, not the whole file", () => {
 		hookScript(
 			"pre-commit",
