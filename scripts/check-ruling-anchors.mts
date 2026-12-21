@@ -7,7 +7,7 @@ import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
 import { gitOutcome } from "./lib/git.js";
-import { readBlobText } from "./lib/git-blob-text.mts";
+import { INDEX_REV, readBlobText } from "./lib/git-blob-text.mts";
 import type { anchorVerdict, Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
 import { parseTies } from "./lib/ruling-ties.mts";
@@ -24,7 +24,7 @@ const require = createRequire(import.meta.url);
 const anchorsLib = (): typeof import("./lib/ruling-anchors.mts") =>
 	require("./lib/ruling-anchors.mts");
 
-const REV: Record<Side, string> = { head: "HEAD", index: "" };
+const REV: Record<Side, string> = { head: "HEAD", index: INDEX_REV };
 
 const show = (side: Side, rel: string): string => readBlobText(REV[side], rel);
 

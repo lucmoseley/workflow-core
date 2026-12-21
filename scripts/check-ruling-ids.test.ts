@@ -3,14 +3,19 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { inProcess } from "./lib/check-in-process-testkit.ts";
 import {
 	defineTemplate,
 	initGitRepo,
 	mkScratchDir,
 } from "./lib/git-fixture.ts";
-import { keptSpawn } from "./lib/kept-spawn.js";
 import { GATES } from "./lib/precommit-gates.js";
-import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
+import {
+	buildDelegatedRow,
+	buildEntry,
+	writeDelegated,
+	writeRegister,
+} from "./lib/rulings-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const CHECK = path.join(__dirname, "check-ruling-ids.mts");
@@ -48,28 +53,12 @@ const git = (...args: string[]) => {
 	});
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
-const check = () => {
-	const r = keptSpawn("boundary").spawnSync(process.execPath, [CHECK], {
-		cwd: dir,
-		encoding: "utf8",
-		env: buildEnv(),
-	});
-	return { status: r.status, out: `${r.stdout}${r.stderr}` };
-};
-const ledgerRow = (id: string) =>
-	JSON.stringify({
-		id,
-		issue: 7,
-		comment: `https://github.com/acme/widgets/issues/7#issuecomment-${id}`,
-		governs: ["a.js"],
-	});
-const ledger = (...ids: string[]) => {
-	fs.mkdirSync(path.join(dir, ".claude/rulings"), { recursive: true });
-	fs.writeFileSync(
-		path.join(dir, LEDGER),
-		`${ids.map(ledgerRow).join("\n")}\n`,
+const check = () => inProcess(CHECK, [], dir);
+const ledger = (...ids: string[]) =>
+	writeDelegated(
+		dir,
+		ids.map((id) => buildDelegatedRow(id)),
 	);
-};
 const commit = (message: string) => {
 	git("add", "-A");
 	return git("commit", "-q", "-m", message);
@@ -89,7 +78,7 @@ describe("check-ruling-ids (#8371)", () => {
 		expect(commit("Track a decision").status).toBe(0);
 	});
 
-	it("refuses the merged tree of two branches that each minted one id, where each passed alone", () => {
+	it("refuses the merged tree of two branches that each minted one id, where each passed alone", async () => {
 		writeRegister(dir, [buildEntry("R1")], {});
 		expect(commit("Seed").status).toBe(0);
 		git("checkout", "-q", "-b", "a");
@@ -99,9 +88,11 @@ describe("check-ruling-ids (#8371)", () => {
 		ledger("R7-3");
 		expect(commit("Track R7-3").status).toBe(0);
 		expect(git("merge", "--no-ff", "--no-commit", "a").status).toBe(0);
-		const merged = check();
-		expect(merged.status).toBe(1);
-		expect(merged.out).toContain("R7-3 is minted twice");
+		const merged = await check();
+		expect(merged.exit).toBe(1);
+		expect(`${merged.stdout}${merged.stderr}`).toContain(
+			"R7-3 is minted twice",
+		);
 	});
 
 	it("runs on the lander's merge gates, and only where a commit stages either file", () => {

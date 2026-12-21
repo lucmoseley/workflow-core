@@ -4,12 +4,12 @@ import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { duplicateIds } from "./lib/delegated-ledger.mts";
-import { readBlobText } from "./lib/git-blob-text.mts";
+import { INDEX_REV, readBlobText } from "./lib/git-blob-text.mts";
 import { parseJsonl } from "./lib/jsonl.js";
 import { DELEGATED_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 
 const readStagedIds = (rel: string): string[] =>
-	parseJsonl(readBlobText("", rel)).entries.flatMap(({ row }) =>
+	parseJsonl(readBlobText(INDEX_REV, rel)).entries.flatMap(({ row }) =>
 		typeof row.id === "string" ? [row.id] : [],
 	);
 

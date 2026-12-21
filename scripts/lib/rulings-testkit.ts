@@ -32,6 +32,21 @@ export function writeRegister(
 	if (keys) fs.writeFileSync(path.join(dir, "keys.json"), JSON.stringify(keys));
 }
 
+export const buildDelegatedRow = (id: string, supersedes?: string[]): string =>
+	JSON.stringify({
+		id,
+		issue: Number(id.slice(1).split("-")[0]),
+		comment: `https://github.com/acme/widgets/issues/1#issuecomment-${id}`,
+		governs: ["a.js"],
+		...(supersedes ? { supersedes } : {}),
+	});
+
+export function writeDelegated(root: string, rows: readonly string[]): void {
+	const dir = path.join(root, ".claude", "rulings");
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(path.join(dir, "delegated.jsonl"), `${rows.join("\n")}\n`);
+}
+
 export function buildRegister(
 	rows: readonly (Row | string)[],
 	keys: object,
