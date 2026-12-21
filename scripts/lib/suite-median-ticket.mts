@@ -38,7 +38,7 @@ export function buildBody(
 		[
 			"Filed automatically by `report-whole-suite-median.mts`, from the daily repo checks. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 			"",
-			`The median of this repo's last ${RUNS} green whole-suite lander runs is **${secs(m)}** per shard, against the ${secs(TARGET_S)} target every suite aims under (R7738-699, R7738-814). It ${crossing.since ? "was already over on" : "crossed it on"} ${day(crossing.at)}${crossing.since ? ", the earliest date the record can judge" : ""}.`,
+			`The median of this repo's last ${RUNS} green whole-suite lander runs is **${secs(m)}** per shard, against the ${secs(TARGET_S)} target (R7738-699, R7738-814). It ${crossing.since ? "was already over on" : "crossed it on"} ${day(crossing.at)}${crossing.since ? ", the earliest date the record can judge" : ""}.`,
 			"",
 			"A run's time is its suite step's seconds divided by its shards: an Actions run records the sum over its shard jobs, a local run is one shard.",
 			"",
@@ -55,7 +55,7 @@ export function buildBody(
 			"",
 			"## What to do",
 			"",
-			`Cut the slowest test files by measured cost, profiled first, until the median is back under ${secs(TARGET_S)}. Re-read with \`${scriptCommand("report-whole-suite-median.mts")} --dry-run\`. The daily reading closes this issue once the median is at or under the target.`,
+			`Cut the slowest test files by measured cost, profiled first. Re-read with \`${scriptCommand("report-whole-suite-median.mts")} --dry-run\`. The daily reading closes this issue once the median is at or under the target.`,
 			"",
 			buildStandaloneLine(
 				"workflow-core's whole-suite time target, read in every adopter (workflow-core#8389).",

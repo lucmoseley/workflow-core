@@ -33,7 +33,7 @@ function slowestFiles(ctx: Ctx, root: string): string[] {
 		!gitOrNull(["ls-files", "--", CI_WORKFLOW], { cwd: root })?.trim()
 	)
 		return [
-			`No per-file cost record is readable here: this repo runs no \`${CI_WORKFLOW}\` sweep, so no slowest files are listed.`,
+			`No per-file cost record is readable here: this repo runs no \`${CI_WORKFLOW}\` sweep.`,
 		];
 	let verdict: ReturnType<typeof judge>;
 	try {
