@@ -1,6 +1,6 @@
 /**
  * @typedef {{ modules?: string[], input?: string, tracked?: string,
- *   tracker?: true, config?: string, core?: true }} Gate
+ *   tracker?: true, config?: string, core?: true, adopter?: true }} Gate
  * @typedef {{ id: string, script: string, args?: string[],
  *   kind: "check" | "reporter", since?: true, rescan?: true,
  *   ceilingScale?: number, settled?: string[],
@@ -173,6 +173,12 @@ const REPO_CHECKS = [
 		gate: { tracked: CI_WORKFLOW },
 	},
 	{
+		id: "whole-suite-median",
+		script: "report-whole-suite-median.mts",
+		kind: "reporter",
+		gate: { adopter: true, ...TRACKER },
+	},
+	{
 		id: "drift",
 		script: "check-issue-card-drift.js",
 		kind: "check",
@@ -301,6 +307,8 @@ function gateFault({ gate }, host) {
 	if (gate.tracker && !host.tracker())
 		return `no tracker resolves from ${host.file} or the origin remote`;
 	if (gate.core && !host.core) return "this repo is not workflow-core itself";
+	if (gate.adopter && host.core)
+		return "this repo is workflow-core itself, whose suite check-suite-budget.js judges";
 	return null;
 }
 

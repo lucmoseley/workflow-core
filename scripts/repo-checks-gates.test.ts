@@ -13,16 +13,19 @@ import {
 	job,
 	ROADMAP_ONLY,
 	run,
+	TRACKED,
 	temps,
 } from "./lib/repo-checks-testkit.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 describe("repo-checks: gates and order", () => {
-	it("launches every entry once, one at a time in the registry's order, a check asked for its --json envelope and a reporter for nothing", () => {
+	it("launches every entry but the adopter-only ones once in workflow-core, one at a time in the registry's order, a check asked for its --json envelope and a reporter for nothing", () => {
 		const f = fixture({ config: ALL });
 		const r = run(f, { launch: "spawned" });
 		expect(r.status).toBe(0);
-		expect(ids(f.launched())).toEqual(REPO_CHECKS.map((e) => e.id));
+		expect(ids(f.launched())).toEqual(
+			REPO_CHECKS.filter((e) => !e.gate.adopter).map((e) => e.id),
+		);
 		expect(f.result().jobs.map((j: { job: string }) => j.job)).toEqual(
 			REPO_CHECKS.map((e) => e.id),
 		);
@@ -65,6 +68,20 @@ describe("repo-checks: gates and order", () => {
 		const core = fixture({ config: ROADMAP_ONLY, core: true });
 		run(core);
 		expect(ids(core.launched())).toContain("remeasure");
+	});
+
+	it("runs the whole-suite median reporter in a tracked adopter and SKIPs it in workflow-core (#8389)", () => {
+		const adopter = fixture({ config: TRACKED, core: false });
+		run(adopter);
+		expect(ids(adopter.launched())).toContain("whole-suite-median");
+		const core = fixture({ config: ALL });
+		run(core);
+		expect(ids(core.launched())).not.toContain("whole-suite-median");
+		expect(job(core, "whole-suite-median")).toMatchObject({
+			outcome: "SKIP",
+			summary:
+				"SKIP: this repo is workflow-core itself, whose suite check-suite-budget.js judges",
+		});
 	});
 
 	it("runs the suite-size drift check in workflow-core and SKIPs it in an adopter", () => {
