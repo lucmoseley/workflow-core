@@ -20207,8 +20207,7 @@
 			"scripts/review-tier-trailer-hold.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-pinned-guards.test.ts",
-			"scripts/run-vitest-isolated-refusal.test.ts",
-			"scripts/watch-artefact.test.ts"
+			"scripts/run-vitest-isolated-refusal.test.ts"
 		],
 		"scripts/guard-dispatch.test.ts": [
 			"scripts/checker-registrations.test.ts",

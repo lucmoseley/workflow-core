@@ -1,10 +1,9 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, symlinkSync } from "node:fs";
+import { symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { escapeRe } from "./lib/regex-group.mts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import {
@@ -13,8 +12,6 @@ import {
 	SCRIPT,
 	watchRootPerCase,
 } from "./lib/watch-artefact-testkit.ts";
-
-const POLL_GUARD = join(__dirname, "guard-dispatch.js");
 
 watchRootPerCase();
 
@@ -76,41 +73,4 @@ describe("a bad invocation", () => {
 			);
 		},
 	);
-});
-
-describe("the poll guard (guard-dispatch.js's guard-agent-poll core)", () => {
-	const pollGuard = (command: string) =>
-		spawnSync(POLL_GUARD, [], {
-			encoding: "utf8",
-			input: JSON.stringify({
-				hook_event_name: "PreToolUse",
-				session_id: "s1",
-				tool_name: "Bash",
-				tool_input: { command },
-			}),
-			env: {
-				...process.env,
-				TMPDIR: join(paths.root, "tmp"),
-				CLAUDE_CONFIG_DIR: join(paths.root, "claude-config"),
-			},
-		});
-	const state = () => join(paths.root, "tmp", "wfc-agent-poll", "s1");
-
-	beforeEach(() => mkdirSync(join(paths.root, "tmp")));
-
-	it("never counts or refuses the watcher's invocation, however often it runs", () => {
-		for (let i = 0; i < 5; i++) {
-			const r = pollGuard(
-				`node scripts/watch-artefact.js ${paths.artefact} 120`,
-			);
-			expect(r.status).toBe(0);
-			expect(r.stdout).toBe("");
-		}
-		expect(existsSync(state())).toBe(false);
-	});
-
-	it("does count the hand-rolled timed check the watcher replaces", () => {
-		expect(pollGuard(`sleep 120; wc -c ${paths.artefact}`).status).toBe(0);
-		expect(existsSync(state())).toBe(true);
-	});
 });

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Over the 10 s file budget: its one case commits through the new repo's real hook stack, one such case to a file (#4297).
+// #4297
 
 import fs from "node:fs";
 import path from "node:path";

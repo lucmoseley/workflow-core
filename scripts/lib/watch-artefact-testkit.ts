@@ -11,6 +11,7 @@ export const EXIT = { USAGE: 2, STALLED: 3, MISSING: 4, CEILING: 5, DONE: 6 };
 // guess: so a check and a write do not race, #539
 export const INTERVAL_S = 0.5;
 export const CHUNK = "0123456789";
+// guess: past the two idle checks a stall needs, so CEILING shows none came first, #5421
 export const CEILING_S = 4.5 * INTERVAL_S;
 
 export const paths = { root: "", artefact: "", log: "" };
