@@ -1633,7 +1633,7 @@
 		],
 		"allowlist": [
 			{
-				"path": "scripts/guard-priced-options-endings.test.ts",
+				"path": "scripts/guard-priced-options-endings-recommendation.test.ts",
 				"anchors": [
 					"(B) Run it four times a day."
 				]
