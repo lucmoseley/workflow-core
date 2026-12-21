@@ -127,7 +127,11 @@ export function gate(...args: string[]) {
 		{
 			cwd: dir,
 			encoding: "utf8",
-			env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+			env: {
+				...process.env,
+				CLAUDE_CONFIG_DIR: path.join(dir, "config"),
+				CLAUDE_PROJECT_DIR: dir,
+			},
 		},
 	);
 	return { ...r, json: () => JSON.parse(r.stdout) };
