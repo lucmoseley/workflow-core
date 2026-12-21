@@ -1,5 +1,6 @@
 const { compareVersions } = require("./compare-versions.js");
 const { scriptPath } = require("./script-path.js");
+const { isWslKernel } = require("./wsl-version.js");
 
 const RELEASE_READS = {
 	latest: ["api", "repos/microsoft/WSL/releases/latest", "--jq", "{tag_name}"],
@@ -66,7 +67,7 @@ const isFailed = (answer) =>
 function judgeCurrency(ports) {
 	const kernel = ports.readKernelRelease();
 	if (isFailed(kernel)) return buildUnread(`the kernel release: ${kernel.why}`);
-	if (!/microsoft/i.test(kernel))
+	if (!isWslKernel(kernel))
 		return {
 			state: "NOT_WSL",
 			lines: ["the kernel release carries no `microsoft`, so this is not WSL."],

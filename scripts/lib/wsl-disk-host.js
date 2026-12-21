@@ -8,6 +8,7 @@ const { hostRoot } = require("./host-root.js");
 const { runCommand } = require("./run-command.js");
 const { systemctl } = require("./systemd-bins.js");
 const { buildScriptFilerArgv } = require("./script-filer-argv.js");
+const { readKernelRelease } = require("./wsl-version.js");
 
 const LOG_NAME = "wsl-compact.log";
 const USERS_DIR = "/mnt/c/Users";
@@ -18,14 +19,6 @@ const SPARSE_ORIGIN = /** @type {const} */ ("disk-watch-script");
  * @typedef {{state: "absent"} | {state: "read", path: string, text: string}
  *   | {state: "unreadable", why: string}} LogRead
  */
-
-/** @returns {string | {why: string}} */
-function readKernelRelease() {
-	const r = readText(path.join(procRoot(), "sys/kernel/osrelease"));
-	if (r.state === "absent") return "";
-	if (r.state === "unreadable") return { why: r.message };
-	return r.data;
-}
 
 /** @returns {LogRead} */
 function readCompactLog() {

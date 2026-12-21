@@ -1,26 +1,18 @@
 #!/usr/bin/env node
 
-const path = require("node:path");
-const { dataOrNull, readText } = require("./lib/file-read.js");
 const { runCheck } = require("./lib/check");
 const { ghJson, parseErrLine } = require("./lib/gh");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
-const { procRoot } = require("./lib/proc-root.mts");
 const { RELEASE_READS, judgeCurrency } = require("./lib/wsl-currency.js");
 const {
 	WSL_BUDGET_MS,
 	readInstalled,
+	readKernelRelease,
 	wslBin,
 } = require("./lib/wsl-version.js");
 
 // #4082 guess
 const GH_BUDGET_MS = 80_000;
-
-function readKernelRelease() {
-	const got = readText(path.join(procRoot(), "sys/kernel/osrelease"));
-	if (got.state === "unreadable") return { why: got.message };
-	return dataOrNull(got) ?? "";
-}
 
 /**
  * @template T

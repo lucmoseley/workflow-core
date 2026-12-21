@@ -42,6 +42,7 @@ const {
 	TRIED_MIN,
 	TRIED_WAY,
 	COMMAND_STEP_FAULT,
+	isUntriedFault,
 	outsideLineFault,
 	UNTRIED_FAULTS,
 } = require("./takes-label.js");
@@ -714,7 +715,7 @@ ${COMMAND_STEP_FAULT.fix}
 
 Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#8278).`,
 		);
-	if (found?.fault === "SURFACE-UNTRIED" || found?.fault === "REFUSED-UNTRIED")
+	if (found && isUntriedFault(found.fault))
 		deny(
 			run.ctx,
 			echoed,
@@ -724,7 +725,7 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#8278).`,
 
 ${UNTRIED_FAULTS[found.fault].fix}
 
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#4142, ruled on #3720).`,
+Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block ${UNTRIED_FAULTS[found.fault].cite}.`,
 		);
 	if (found?.fault === "OBSERVE-ONLY")
 		deny(
