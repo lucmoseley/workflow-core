@@ -10,6 +10,7 @@ import {
 	promptDigest,
 	quoteChecked,
 	RESTORE_PROMPT,
+	RESTORE_SCHEMA,
 	type Verdict,
 } from "./rulings-cut-judge.mts";
 import {
@@ -114,38 +115,60 @@ describe("the restore prompt", () => {
 
 describe("the restore's quote check", () => {
 	const round =
-		"(A) Land now: **users see the fix today** but CI may page twice.\n(B) Wait a week: no alerts, though the bug stays live for 7 days.";
-	const buildReply = (chosen: string, rival: string) => ({
-		verdicts: [{ id: "R1-1", stakes: { chosen, rival } }],
-	});
-	const check = (out: object) =>
+		"(A) Land now: **users see the fix today**, it [costs $40](https://x.test) a month, but CI may page twice.\n(B) Wait a week: no alerts, though the bug stays live for 7 days.";
+	const check = (stakes?: { chosen: string; rival: string }) =>
 		quoteChecked(
-			out,
-			[buildYes("R1-1", "Ship the fix now.")],
+			[
+				{
+					...buildYes("R1-1", "Ship the fix now."),
+					...(stakes ? { stakes } : {}),
+				},
+			],
 			new Map([["R1-1", round]]),
 		)[0];
 
-	it("keeps a yes whose two quotes both appear in the round and differ", () => {
-		const v = check(
-			buildReply("users see the fix today", "the bug stays live for 7 days"),
+	it("asks the judge for both stakes on every verdict", () => {
+		expect(RESTORE_SCHEMA.properties.verdicts.items.required).toContain(
+			"stakes",
 		);
-		expect(v?.keep).toBe(true);
-		expect(v?.judgeKeep).toBe(true);
 	});
 
 	it.each([
 		[
+			"prose quotes",
+			"users see the fix today",
+			"the bug stays live for 7 days",
+		],
+		["a short figure and a linked quote", "costs $40", "7 days"],
+	])(
+		"keeps a yes whose two quotes both appear in the round apart: %s",
+		(_, chosen, rival) => {
+			const v = check({ chosen, rival });
+			expect(v?.keep).toBe(true);
+			expect(v?.judgeKeep).toBe(true);
+		},
+	);
+
+	it.each([
+		[
 			"a paraphrased side",
-			buildReply("users get the fix today", "the bug stays live for 7 days"),
+			{
+				chosen: "users get the fix today",
+				rival: "the bug stays live for 7 days",
+			},
 		],
 		[
 			"one side only, repeated",
-			buildReply("users see the fix today", "users see the fix today"),
+			{ chosen: "users see the fix today", rival: "users see the fix today" },
 		],
-		["a bare label", buildReply("users see the fix today", "no alerts")],
-		["no stakes at all", { verdicts: [{ id: "R1-1" }] }],
-	])("removes a yes on %s", (_, out) => {
-		const v = check(out);
+		[
+			"one quote inside the other",
+			{ chosen: "users see the fix today", rival: "the fix today" },
+		],
+		["a bare label", { chosen: "users see the fix today", rival: "no alerts" }],
+		["no stakes at all", undefined],
+	])("removes a yes on %s", (_, stakes) => {
+		const v = check(stakes);
 		expect(v?.keep).toBe(false);
 		expect(v?.judgeKeep).toBe(true);
 	});

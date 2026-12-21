@@ -187,10 +187,14 @@ const listFlag = (v: string | true | undefined) =>
 				.filter(Boolean)
 		: [];
 
-function readVerdicts(files: readonly string[]): Map<string, Verdict> {
+function readVerdicts(
+	files: readonly string[],
+	prompt?: string,
+): Map<string, Verdict> {
 	const out = new Map<string, Verdict>();
 	for (const f of files)
 		for (const row of readJsonl(f)?.rows ?? []) {
+			if (prompt && row.prompt !== promptDigest(prompt)) continue;
 			const v = asVerdict(row);
 			if (v) out.set(v.id, v);
 		}
@@ -266,27 +270,28 @@ function callPorts(): CallPorts {
 interface Judging {
 	prompt: string;
 	tally: (verdicts: readonly Verdict[]) => string;
-	quoted?: boolean;
+	schema: object;
+	check: (
+		verdicts: readonly Verdict[],
+		rounds: ReadonlyMap<string, string>,
+	) => readonly Verdict[];
 }
 
 function judgeInto(
 	flags: Record<string, string | true>,
 	accepted: readonly CutRow[],
-	{ prompt, tally, quoted = false }: Judging,
+	{ prompt, tally, schema, check }: Judging,
 ) {
 	const at = hostRoot();
 	const out = required(flags, "--out");
 	const [shard, of] = shardOf(flags["--shard"]);
-	const done = readVerdicts([out]);
+	const done = readVerdicts([out], prompt);
 	const mine = shardEntries(accepted, new Set(done.keys()), shard, of);
 	say(1, `Judging ${mine.length} accepted-option entr(ies).`);
 	let failed = 0;
 	for (const batch of batches(roundsFor(mine, at, cacheOf(flags)))) {
 		const ids = batch.map((b) => String(b.entry.id));
-		const reply = judge(
-			batchPrompt(prompt, batch),
-			quoted ? RESTORE_SCHEMA : VERDICT_SCHEMA,
-		);
+		const reply = judge(batchPrompt(prompt, batch), schema);
 		if ("why" in reply) {
 			say(2, `${ids.join(", ")}: ${reply.why}`);
 			failed++;
@@ -294,13 +299,10 @@ function judgeInto(
 		}
 		const parsed = parseVerdicts(reply.output, ids);
 		const { missing } = parsed;
-		const verdicts = quoted
-			? quoteChecked(
-					reply.output,
-					parsed.verdicts,
-					new Map(batch.map((b) => [String(b.entry.id), b.round])),
-				)
-			: parsed.verdicts;
+		const verdicts = check(
+			parsed.verdicts,
+			new Map(batch.map((b) => [String(b.entry.id), b.round])),
+		);
 		for (const v of verdicts)
 			append(out, {
 				...v,
@@ -321,6 +323,8 @@ const runJudge = (flags: Record<string, string | true>) =>
 		{
 			prompt: JUDGE_PROMPT,
 			tally: (vs) => `${vs.filter((v) => !v.keep).length} removed`,
+			schema: VERDICT_SCHEMA,
+			check: (vs) => vs,
 		},
 	);
 
@@ -329,7 +333,8 @@ const runRestoreJudge = (flags: Record<string, string | true>) =>
 		prompt: RESTORE_PROMPT,
 		tally: (vs) =>
 			`${vs.filter((v) => v.keep).length} take a stated trade-off point, both sides quoted from the round`,
-		quoted: true,
+		schema: RESTORE_SCHEMA,
+		check: quoteChecked,
 	});
 
 function restoreSet(flags: Record<string, string | true>) {
