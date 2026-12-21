@@ -295,13 +295,17 @@ const isHeavySteps = (v) =>
 	v.every(
 		(x) =>
 			isObject(x) &&
-			Object.keys(x).every((k) => ["name", "command", "peakMb"].includes(k)) &&
+			Object.keys(x).every((k) =>
+				["name", "command", "peakMb", "group"].includes(k),
+			) &&
 			typeof x.name === "string" &&
 			x.name.trim() !== "" &&
 			typeof x.command === "string" &&
 			x.command !== "" &&
 			compiles(x.command) &&
-			isPositiveInt(x.peakMb),
+			isPositiveInt(x.peakMb) &&
+			(x.group === undefined ||
+				(typeof x.group === "string" && x.group.trim() !== "")),
 	);
 
 /** @param {unknown} v @returns {v is string[]} */
@@ -939,7 +943,7 @@ function readConfig({
 		cfg,
 		"heavySteps",
 		isHeavySteps,
-		'an array of {"name", "command" (a regular expression a running process\'s args match), "peakMb" (a positive integer)}',
+		'an array of {"name", "command" (a regular expression a running process\'s args match), "peakMb" (a positive integer), and an optional "group" (a non-empty string naming the steps that serialise on one lock)}',
 	);
 	const gateSeatMb = readKey(
 		cfg,

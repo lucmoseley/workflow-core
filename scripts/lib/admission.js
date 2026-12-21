@@ -61,7 +61,7 @@ const {
 	heldFields,
 } = require("./admission-figures.js");
 const { descendantsPssKb } = require("./descendants-pss-kb.js");
-const { heavyStepChargeMb, runningHeavySteps } = require("./heavy-steps.mts");
+const { heavyStepHolds, runningHeavySteps } = require("./heavy-steps.mts");
 const { fromEnv } = require("./session-id.js");
 
 /**
@@ -838,24 +838,26 @@ function precommitHeldMb(precommits, { pssKbOf, children }) {
  * @param {HeldTree} tree
  */
 function heavyStepsHeld(running, { pssKbOf, children, sessionPids }) {
-	const charged = running.map((step) => ({
-		step,
-		mb: heavyStepChargeMb(step, {
-			pssKbOf,
-			children,
-			stopPids: sessionPids,
-		}),
-	}));
+	const holds = heavyStepHolds(running, {
+		pssKbOf,
+		children,
+		stopPids: sessionPids,
+	});
+	/** @param {import("./heavy-steps.mts").RunningStep} step */
+	const named = (step) =>
+		`${step.name} (pid ${step.pid}${step.drawn ? ", its tree credited through its session's PSS" : ""})`;
 	return {
-		mb: charged.reduce((sum, { mb }) => sum + mb, 0),
+		mb: holds.reduce((sum, { mb }) => sum + mb, 0),
 		holding: `the heavy steps running: ${
-			charged.length === 0
+			holds.length === 0
 				? "none"
-				: charged
-						.map(
-							({ step, mb }) =>
-								`${step.name} (pid ${step.pid}${step.drawn ? ", its tree credited through its session's PSS" : ""}) ${mb} MB`,
-						)
+				: holds
+						.map(({ group, steps, mb }) => {
+							const matches = steps.map(named).join(", ");
+							return group === undefined
+								? `${matches} ${mb} MB`
+								: `group "${group}" ${mb} MB, shared by ${matches}`;
+						})
 						.join("; ")
 		}`,
 	};
