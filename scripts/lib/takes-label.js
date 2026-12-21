@@ -297,7 +297,7 @@ const UNTRIED_FAULTS = {
 	},
 	"DESKTOP-UNTRIED": {
 		says: "names a website job the desktop child serves on WSL — a claude.ai page, or one no Chrome child reached the profile for — and its **Tried:** list names no desktop child run",
-		fix: "Run `node scripts/claude-child.js desktop --browser-profile <profile>` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its `stopReason`.",
+		fix: `Run \`node ${scriptPath("claude-child.js")} desktop --browser-profile <profile>\` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its \`stopReason\`.`,
 	},
 };
 
