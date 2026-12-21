@@ -1057,7 +1057,7 @@ describe("buildManifest over a rule id read through readRuleText (#1296)", () =>
 		const kit = "scripts/lib/r-testkit.ts";
 		const text: Record<string, string> = {
 			[R]: `import { carries } from "./lib/r-testkit.ts";\ncarries("x", "a clause");\n`,
-			[kit]: `import { readRuleText } from "./rule-text.js";\nexport ${CARRIES}`,
+			[kit]: `import { readRuleText } from "${["./rule-text", "js"].join(".")}";\nexport ${CARRIES}`,
 		};
 		expect(
 			buildManifest(
