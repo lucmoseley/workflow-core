@@ -3369,6 +3369,7 @@
 		".claude/rulings/keys.json",
 		".claude/rulings/paid.jsonl",
 		".claude/rulings/register.jsonl",
+		".claude/rulings/retired.json",
 		".claude/settings.json",
 		".claude/settings.local.json",
 		".claude/skills/code-review",
