@@ -77,6 +77,7 @@ import {
 import { REGISTER_REL } from "./lib/rulings-paths.mts";
 import { parseJudgeReply } from "./lib/rulings-reread.mts";
 import {
+	bothReadersClear,
 	candidatesAt,
 	currentRows,
 	pairsComplete,
@@ -101,8 +102,8 @@ const USAGE = `usage:
   node ${SELF} contradictions --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> --out <pairs.jsonl>
   node ${SELF} apply --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> [--pairs <pairs.jsonl>] [--load-bearing <ids.json>]
   node ${SELF} restore-judge --cut <sha> --out <verdicts.jsonl> [--cache <dir>] [--shard <i>/<n>]
-  node ${SELF} restore-contradictions --cut <sha> --verdicts <f> --out <pairs.jsonl> [--written]
-  node ${SELF} restore --cut <sha> --verdicts <f> --pairs <pairs.jsonl> [--ceiling <n>]
+  node ${SELF} restore-contradictions --cut <sha> --verdicts <f> --grades <f> --out <pairs.jsonl> [--written]
+  node ${SELF} restore --cut <sha> --verdicts <f> --grades <f> --pairs <pairs.jsonl> [--ceiling <n>]
 
 Cuts this repo's rulings register to binding founder rulings.
   script          remove every delegated, superseded or reversed entry, merge exact duplicates of his own words, drop the removed schema fields, repair governed paths and rewrite tracked citations of removed ids
@@ -113,6 +114,7 @@ Cuts this repo's rulings register to binding founder rulings.
   contradictions  read the kept set grouped by key and governed file and list contradicting pairs
   apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder
   restore-judge   judge each accepted-option entry the cut commit <sha> removed against its source round on the trade-off clause alone, keeping it only where the judge's quotes of both sides' stakes appear in the round, appending verdicts
+  --grades        blind readers' grades, one {id, reader, grade} row each; a judge keep is restored only where at least two readers graded it "clear" and none graded it otherwise
   restore-contradictions  read each key and governed-file group holding a restore, with the in-force register, and list contradicting pairs; --written reads the register as restored
   restore         refuse unless every removed entry has a restore-prompt verdict and --pairs holds a finished restore-contradictions run, drop each restore a pair or an identical in-force statement rules out, stop past --ceiling, then append the rest as the point he took`;
 
@@ -340,9 +342,14 @@ const runRestoreJudge = (flags: Record<string, string | true>) =>
 function restoreSet(flags: Record<string, string | true>) {
 	const at = hostRoot();
 	const removed = removedAt(at, required(flags, "--cut"));
-	const { verdicts, foreign } = restoreVerdicts(
+	const judged = restoreVerdicts(
 		readJsonl(required(flags, "--verdicts"))?.rows ?? [],
 	);
+	const verdicts = bothReadersClear(
+		judged.verdicts,
+		readJsonl(required(flags, "--grades"))?.rows ?? [],
+	);
+	const { foreign } = judged;
 	return {
 		at,
 		removed,
@@ -815,6 +822,7 @@ async function main(): Promise<number> {
 				flags: {
 					"--cut": "value",
 					"--verdicts": "value",
+					"--grades": "value",
 					"--out": "value",
 					"--written": "boolean",
 				},
@@ -824,6 +832,7 @@ async function main(): Promise<number> {
 				flags: {
 					"--cut": "value",
 					"--verdicts": "value",
+					"--grades": "value",
 					"--pairs": "value",
 					"--ceiling": "value",
 				},

@@ -67,6 +67,26 @@ const takesPoint = (v: Verdict | undefined): v is Verdict =>
 export const restoreIds = (verdicts: ReadonlyMap<string, Verdict>) =>
 	new Set([...verdicts.values()].filter(takesPoint).map((v) => v.id));
 
+export function bothReadersClear(
+	verdicts: ReadonlyMap<string, Verdict>,
+	grades: readonly Row[],
+): Map<string, Verdict> {
+	const byId = new Map<string, Map<string, unknown>>();
+	for (const g of grades) {
+		if (typeof g.id !== "string" || typeof g.reader !== "string") continue;
+		const seen = byId.get(g.id) ?? new Map<string, unknown>();
+		seen.set(g.reader, g.grade);
+		byId.set(g.id, seen);
+	}
+	const agreed = (id: string) => {
+		const seen = [...(byId.get(id)?.values() ?? [])];
+		return seen.length >= 2 && seen.every((g) => g === "clear"); // ruling:R8352-2
+	};
+	return new Map(
+		[...verdicts].map(([id, v]) => [id, { ...v, keep: v.keep && agreed(id) }]),
+	);
+}
+
 export function restoreVerdicts(rows: readonly Row[]): {
 	verdicts: Map<string, Verdict>;
 	foreign: string[];
