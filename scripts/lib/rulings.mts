@@ -403,16 +403,26 @@ function headingText(raw: string): string {
 }
 
 const HEADING = /^#{1,6}\s(.*)$/;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
-export function headingsAt(text: string, lines: readonly number[]): string[] {
-	const rows = text.split("\n");
+function sectionOfEachRow(rows: readonly string[]): (string | null)[] {
 	const section: (string | null)[] = [];
 	let current: string | null = null;
+	let fence: string | null = null;
 	for (const row of rows) {
-		const m = HEADING.exec(row);
+		const open = FENCE.exec(row)?.[1];
+		if (open && (fence === null || open.startsWith(fence)))
+			fence = fence === null ? open : null;
+		const m = fence === null ? HEADING.exec(row) : null;
 		if (m) current = headingText(requiredGroup(m, 1, HEADING));
 		section.push(current);
 	}
+	return section;
+}
+
+export function headingsAt(text: string, lines: readonly number[]): string[] {
+	const rows = text.split("\n");
+	const section = sectionOfEachRow(rows);
 	const out = new Set<string>();
 	for (const n of lines) {
 		const h = section[Math.min(Math.max(n, 1), rows.length) - 1];

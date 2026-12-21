@@ -1,6 +1,11 @@
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
-import { headingSlug, opensPath, REMOVED_FIELDS } from "./rulings.mts";
+import {
+	hasHeading,
+	opensPath,
+	REMOVED_FIELDS,
+	splitPath,
+} from "./rulings.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { isJsTestFile } from "./test-kind.mts";
 
@@ -298,11 +303,18 @@ export interface PathPorts {
 	renamed: (rel: string) => string | null;
 }
 
-function joinSplitHeadings(governs: readonly string[]): string[] {
+function joinSplitHeadings(
+	governs: readonly string[],
+	ports: PathPorts,
+): string[] {
 	const out: string[] = [];
 	for (const g of governs) {
 		const prev = out.at(-1);
-		if (prev?.includes("#") && !opensPath(g))
+		if (
+			prev?.includes("#") &&
+			!opensPath(g) &&
+			!ports.exists(splitPath(g).file)
+		)
 			out[out.length - 1] = `${prev}, ${g.trim()}`;
 		else out.push(g);
 	}
@@ -329,8 +341,7 @@ function repairOne(
 		return { to: `${live}${rest}`, unresolved: false };
 	const heading = rest.slice(1);
 	const found = ports.headings(live) ?? [];
-	const same = found.find((h) => headingSlug(h) === headingSlug(heading));
-	if (same !== undefined)
+	if (hasHeading(found, heading))
 		return { to: `${live}#${heading}`, unresolved: false };
 	return { to: `${live}#${heading}`, unresolved: true };
 }
@@ -344,7 +355,7 @@ export function repairGoverns(
 		if (!Array.isArray(row.governs)) return row;
 		const from = strings(row.governs);
 		const unresolved: string[] = [];
-		const to = joinSplitHeadings(from).map((g) => {
+		const to = joinSplitHeadings(from, ports).map((g) => {
 			const r = repairOne(g, ports);
 			if (r.unresolved) unresolved.push(g);
 			return r.to;

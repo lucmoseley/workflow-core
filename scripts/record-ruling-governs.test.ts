@@ -71,7 +71,7 @@ describe("a governs list split and checked on the work tree (#8377)", () => {
 		expect(r.stderr).toContain("--governs reads LICENSE two ways");
 	});
 
-	it("refuses superseding an entry whose governed file is gone, naming it", () => {
+	it("supersedes an entry whose governed file is gone", () => {
 		seed([buildOld({ governs: ["guides/gone.html"] })]);
 		execFileSync("git", ["rm", "-q", "guides/gone.html"], { cwd: dir });
 		writeFile("guides/move.html");
@@ -82,9 +82,7 @@ describe("a governs list split and checked on the work tree (#8377)", () => {
 			"--governs",
 			"guides/move.html",
 		]);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(
-			"R1 governs guides/gone.html, but guides/gone.html is not a file in the work tree",
-		);
+		expect(r.stderr).toBe("");
+		expect(readEntries().map((e) => e.supersedes)).toEqual([["R1"]]);
 	});
 });

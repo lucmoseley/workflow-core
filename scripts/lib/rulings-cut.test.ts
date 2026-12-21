@@ -189,6 +189,22 @@ describe("the cut's script stage", () => {
 		]);
 	});
 
+	it("keeps a tracked file with no dot or slash after a heading as its own governs element", () => {
+		write("docs/guide.md", "# Guide\n\n## Rules\n");
+		write("LICENSE", "MIT\n");
+		write(
+			".claude/rulings/register.jsonl",
+			JSON.stringify({
+				...LIVE,
+				id: "R1-1",
+				governs: ["docs/guide.md#Rules", "LICENSE"],
+			}),
+		);
+		commitAll("seed");
+		runScriptStage(dir);
+		expect(entry("R1-1")?.governs).toEqual(["docs/guide.md#Rules", "LICENSE"]);
+	});
+
 	it("re-points a governed path reached through a tracked symlink at the file it names", () => {
 		write(".agents/skills/land/SKILL.md", "# Land\n");
 		fs.mkdirSync(path.join(dir, ".claude/skills"), { recursive: true });

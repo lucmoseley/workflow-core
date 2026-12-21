@@ -136,9 +136,12 @@ const parseList = (body, re, split) => {
 	return v === "none" ? [] : split(v);
 };
 
-/** @param {string} body */
-const parseLists = (body) => ({
-	governs: parseList(body, GOVERNS_LINE, parseGoverns),
+/**
+ * @param {string} body
+ * @param {(piece: string) => boolean} startsElement
+ */
+const parseLists = (body, startsElement) => ({
+	governs: parseList(body, GOVERNS_LINE, (v) => parseGoverns(v, startsElement)),
 	supersedes: parseList(body, SUPERSEDES_LINE, (v) => v.split(/,\s*/)),
 });
 

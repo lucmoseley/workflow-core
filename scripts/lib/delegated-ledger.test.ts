@@ -8,13 +8,15 @@ const BODY = [
 	"",
 	"- Id: R7-2",
 	"- Question: Which key?",
-	"- Governs: a.js, docs/b.md#Cache, warm",
+	"- Governs: a.js, docs/b.md#Cache, warm, LICENSE",
 	"- Supersedes: R7-1",
 	"",
 ].join("\n");
+const TREE = new Set(["a.js", "docs/b.md", "LICENSE"]);
+const inTree = (piece: string) => TREE.has(piece.split("#")[0] ?? "");
 
 describe("the delegated-id backfill (#8369)", () => {
-	it("takes a row from the markers ledger, else the issue comment, and lists the rest", () => {
+	it("takes a row from the markers ledger, else the issue comment split on the work tree, and lists the rest", () => {
 		const asked: string[] = [];
 		const found = findRows({
 			anchored: ["R1", "R3-1", "R7-2", "R9-1", "R3-1"],
@@ -24,7 +26,12 @@ describe("the delegated-id backfill (#8369)", () => {
 			],
 			comment: (id, issue) => {
 				asked.push(id);
-				return rowFromComments([{ body: BODY, html_url: URL }], id, issue);
+				return rowFromComments(
+					[{ body: BODY, html_url: URL }],
+					id,
+					issue,
+					inTree,
+				);
 			},
 		});
 		expect(found).toEqual({
@@ -34,7 +41,7 @@ describe("the delegated-id backfill (#8369)", () => {
 					id: "R7-2",
 					issue: 7,
 					comment: URL,
-					governs: ["a.js", "docs/b.md#Cache, warm"],
+					governs: ["a.js", "docs/b.md#Cache, warm", "LICENSE"],
 					supersedes: ["R7-1"],
 				},
 			],

@@ -630,4 +630,9 @@ describe("the sections a change falls in", () => {
 	])("maps lines %j to %j", (lines, want) => {
 		expect(headingsAt(doc, lines)).toEqual(want);
 	});
+
+	it("reads no heading inside a fenced code block", () => {
+		const fenced = "# Gate\n```sh\n# not a heading\n```\nline a\n";
+		expect(headingsAt(fenced, [3, 5])).toEqual(["Gate"]);
+	});
 });
