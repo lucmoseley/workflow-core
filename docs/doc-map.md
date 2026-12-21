@@ -1,6 +1,6 @@
 # workflow-core document map
 
-v1.26 · 17 December 2026
+v1.27 · 21 December 2026
 
 > Three things live here. **Section A** says what each document is and who may edit it, rendered from `docs/doc-map-classes.json` by `npm run gen:doc-map-section-a`. **Section B** is the figure registry: a number or claim restated in more than one place, with its owner. **Section C** routes a question to the document that answers it. `scripts/check-doc-map.js` gates all three, and refuses a `docs/doc-map.md §<name>` reference that names no section here, outside binary assets and tests. **§The propagation pass** carries a settled fact to every copy of it; **§Capture and placement**, last, says where a settled fact goes and caps what every session loads.
 
@@ -545,7 +545,7 @@ That residual is capped at **22,113 B** — **a shared pool, not a per-member bu
 
 **Three things move the pool's value; a fourth reason is a new question, not a reopening.** **Cite a trigger by name, never by ordinal: striking one renumbers the rest** (mantahostels#1245). **(i) the scope trigger** — the pool's scope changing bumps or cuts the value by exactly the bytes folded in or out, so the change is always scope-neutral (mantahostels#1235, mantahostels#1284); **(ii) the price trigger** — the price moving by more than ~2×; **(iii) the unpayable-correction trigger** — a correction to a false rule that can name no shed (mantahostels#1221, below). <!-- citation-exempt: #803 -->
 
-**Restated in:** `scripts/check-context-budget.js`'s `CAP_BYTES`, `INJECTION_CAP_BYTES`, `SESSION_CAP_BYTES` and `RATCHET_CAP_BYTES` and its header; `scripts/check-context-budget.test.ts` and the gate in `.husky/pre-commit` read them live. Re-measure at the time of use rather than trusting any figure written here — `node scripts/check-context-budget.js` prints every surface.
+**Restated in:** `scripts/check-context-budget.js`'s `CAP_BYTES`, `INJECTION_CAP_BYTES`, `SESSION_CAP_BYTES` and `RATCHET_CAP_BYTES` and its header; `scripts/lib/context-budget-tree-testkit.ts` (for the `check-context-budget` test files) and the gate in `.husky/pre-commit` read them live. Re-measure at the time of use rather than trusting any figure written here — `node scripts/check-context-budget.js` prints every surface.
 
 The cheapest shed is a rule whose **full body already exists** behind a live trigger, so relocating it to a pointer rewrites nothing and creates no document. The accepted cost is that a session reaching that rule by another route meets the guard's denial without the escape route in front of it.
 
