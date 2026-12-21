@@ -138,7 +138,7 @@ const parseList = (body, re, split) => {
 
 /**
  * @param {string} body
- * @param {(piece: string) => boolean} startsElement
+ * @param {(piece: string, prev: string) => boolean} startsElement
  */
 const parseLists = (body, startsElement) => ({
 	governs: parseList(body, GOVERNS_LINE, (v) => parseGoverns(v, startsElement)),

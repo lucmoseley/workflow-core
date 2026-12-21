@@ -3,7 +3,7 @@ import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { flagValue } from "./cli-args.js";
 import { readText } from "./file-read.js";
 import { gitOutcome } from "./git.js";
-import { lastEntry } from "./list-entry.mts";
+import { entryAt, lastEntry } from "./list-entry.mts";
 import {
 	governingEntries,
 	hasHeading,
@@ -32,10 +32,11 @@ export const flagList = (flags: Flags, name: string) =>
 
 export const parseGoverns = (
 	text: string,
-	startsElement: (piece: string) => boolean = opensPath,
+	startsElement: (piece: string, prev: string) => boolean,
 ) =>
 	commaList(text).reduce<string[]>((out, part) => {
-		if (out.length > 0 && out.at(-1)?.includes("#") && !startsElement(part))
+		const prev = out.at(-1);
+		if (prev?.includes("#") && !startsElement(part, prev))
 			out[out.length - 1] += `, ${part}`;
 		else out.push(part);
 		return out;
@@ -75,13 +76,20 @@ export function readWorkTree(root: string): WorkTree | string {
 	};
 }
 
-export const inTree = (tree: WorkTree) => (piece: string) =>
+const inTree = (tree: WorkTree) => (piece: string) =>
 	tree.has(splitPath(piece).file);
 
 const isHeadingIn = (tree: WorkTree, file: string, heading: string | null) =>
 	heading !== null &&
 	isMarkdown(file) &&
 	hasHeading(tree.headings(file), heading);
+
+export const readsAsElement =
+	(tree: WorkTree) => (piece: string, prev: string) => {
+		if (inTree(tree)(piece)) return true;
+		const { file, heading } = splitPath(`${prev}, ${piece}`);
+		return opensPath(piece) && !isHeadingIn(tree, file, heading);
+	};
 
 function unwrittenPiece(heading: string): string {
 	const last = lastEntry(heading.split(","), "a split's last piece").trim();
@@ -107,22 +115,18 @@ const governsFaults = (
 ) => elements.flatMap((e) => elementFault(tree, e, who) ?? []);
 
 function splitOnTree(tree: WorkTree, text: string, faults: string[]) {
-	const out: string[] = [];
-	for (const piece of commaList(text)) {
-		const prev = out.at(-1);
-		const joined = `${prev}, ${piece}`;
-		if (prev?.includes("#") && !inTree(tree)(piece)) {
-			out[out.length - 1] = joined;
-			continue;
-		}
-		const { file, heading } = splitPath(joined);
-		if (prev?.includes("#") && isHeadingIn(tree, file, heading))
+	const governs = parseGoverns(text, inTree(tree));
+	governs.forEach((element, i) => {
+		const prev = governs[i - 1];
+		if (!prev?.includes("#")) return;
+		const piece = entryAt(commaList(element), 0, "an element's first piece");
+		const { file, heading } = splitPath(`${prev}, ${piece}`);
+		if (isHeadingIn(tree, file, heading))
 			faults.push(
 				`--governs reads ${piece} two ways: as a file of its own, or as the end of ${file}'s heading "${heading}". List the path element first.`,
 			);
-		out.push(piece);
-	}
-	return out;
+	});
+	return governs;
 }
 
 export function governsList(

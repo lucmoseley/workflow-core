@@ -149,7 +149,7 @@ export function rowFromComments(
 	comments: readonly { body: string; html_url: string }[],
 	id: string,
 	issue: number,
-	startsElement: (piece: string) => boolean,
+	startsElement: (piece: string, prev: string) => boolean,
 ): DelegatedRow | null {
 	const c = comments.find(
 		(x) => hasLine(x.body, "Delegated decision", "") && idIn(x.body) === id,

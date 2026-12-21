@@ -16,7 +16,7 @@ import { objectsIn } from "./lib/json-shape.mts";
 import { anchorIdsIn } from "./lib/ruling-anchor-token.mts";
 import { parseTies } from "./lib/ruling-ties.mts";
 import { loadRegister } from "./lib/rulings.mts";
-import { inTree, readWorkTree } from "./lib/rulings-cli.mts";
+import { readsAsElement, readWorkTree } from "./lib/rulings-cli.mts";
 import { ANCHORS_REL, DELEGATED_REL } from "./lib/rulings-paths.mts";
 import { scriptPath } from "./lib/script-path.js";
 import {
@@ -67,7 +67,7 @@ function main(): number {
 	]);
 	const tree = readWorkTree(root);
 	if (typeof tree === "string") throw new Error(tree);
-	const startsElement = inTree(tree);
+	const startsElement = readsAsElement(tree);
 	const repo = io.trackerOrFail();
 	const read = new Map<number, ReturnType<typeof readOwnComments>>();
 	const found = findRows({
