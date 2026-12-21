@@ -110,6 +110,7 @@ const SIDE_GROUPS = {
 		"gh-route",
 		"arbiter-commands",
 		"clock-copies",
+		"desktop-launches",
 		"session-id-reads",
 	],
 	programs: [

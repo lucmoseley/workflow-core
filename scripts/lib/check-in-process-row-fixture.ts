@@ -204,6 +204,14 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 			added: { "scripts/c.js": 'const at = env["WFC_NOW"];\n' },
 		},
 	},
+	"desktop-launches": {
+		fault: {
+			inherited: {
+				"scripts/b.js": 'spawn("/mnt/c/Windows/notepad.exe", []);\n',
+			},
+			added: { "scripts/c.js": 'spawnSync("chrome.exe", ["--new-window"]);\n' },
+		},
+	},
 	"session-id-reads": {
 		fault: {
 			inherited: {

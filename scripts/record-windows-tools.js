@@ -9,6 +9,7 @@ const { readSize } = require("./lib/file-size.js");
 const scan = require("./lib/pfn-scan.js");
 const { diagDir, fetchSymbols, spawnCdb } = require("./lib/pfn-scan-host.js");
 const { callExecutor, startExecutor } = require("./lib/desktop-executor.mts");
+const { inDesktopSession } = require("./lib/desktop-session.mts");
 const { pollUntil } = require("./lib/desktop-helper.mts");
 const {
 	ADDRESS_BOX_ID,
@@ -205,6 +206,12 @@ async function readFactsAt(ex, hwnd, automationId) {
 	return ask(ex, { op: "facts", hwnd, path: el.path });
 }
 
+/** @param {string[]} argv */
+function runOnDesktop(argv) {
+	const launch = inDesktopSession(argv);
+	spawnSync(launch.bin, launch.args, { stdio: "ignore" });
+}
+
 async function recordDesktopHelper() {
 	const ex = await startExecutor();
 	/** @type {number[]} */
@@ -223,24 +230,19 @@ async function recordDesktopHelper() {
 		const before = new Set(
 			all.map((/** @type {{hwnd: number}} */ w) => w.hwnd),
 		);
-		spawnSync(
-			powershellBin(),
-			[
-				"-NoProfile",
-				"-Command",
-				"(New-Object -ComObject Shell.Application).FileRun()",
-			],
-			{ stdio: "ignore" },
-		);
+		runOnDesktop([
+			"powershell.exe",
+			"-NoProfile",
+			"-Command",
+			"(New-Object -ComObject Shell.Application).FileRun()",
+		]);
 		const run = await readNewWindow(
 			ex,
 			(w) => w.className === "#32770",
 			before,
 		);
 		mine.push(run.hwnd);
-		spawnSync("/mnt/c/Windows/explorer.exe", ["C:\\Windows"], {
-			stdio: "ignore",
-		});
+		runOnDesktop(["explorer.exe", "C:\\Windows"]);
 		const explorer = await readNewWindow(
 			ex,
 			(w) => w.className === "CabinetWClass",

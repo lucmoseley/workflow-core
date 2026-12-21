@@ -12,7 +12,7 @@ import {
 	ledger,
 } from "./lib/arbiter-testkit.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
-import { handOffFaults, parseHandOff } from "./lib/hand-off.js";
+import { handOffFaults, parseHandOff, readThread } from "./lib/hand-off.js";
 import {
 	rescueKit,
 	SCRIPT,
@@ -142,8 +142,11 @@ describe("hand-off past the comment limit (#8336)", () => {
 		expect(rest.length).toBeGreaterThan(0);
 		for (const b of [first, ...rest])
 			expect(b.length).toBeLessThanOrEqual(65_536);
-		expect(handOffFaults(first, undefined, rest)).toEqual([]);
-		const h = parseHandOff(first, rest);
+		const { newest } = readThread(
+			[first, ...rest].map((body) => ({ body, createdAt: "" })),
+		);
+		expect(newest?.faults).toEqual([]);
+		const h = newest?.handOff;
 		expect(h?.uncommitted.sort()).toEqual(["x.js", "y.js"]);
 		expect(h?.diff).toContain("+y line 3999 of the session's work");
 	});

@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { TreeElement, WindowFacts } from "./desktop-rules.mts";
+import { inDesktopSession } from "./desktop-session.mts";
 import { objectOrThrow, objectsOrThrow } from "./json-shape.mts";
 import { parseJsonlRow } from "./jsonl.js";
 import { noop } from "./noop.js";
 import { malformedAnswerError } from "./outcome-error.js";
-import { powershellBin } from "./windows-host.js";
 
 const SENTINEL = "@@wfc-desktop-end@@";
 const LOAD_FAILED = "@@wfc-desktop-load-failed@@";
@@ -17,6 +17,16 @@ const CALL_TIMEOUT_MS = 30_000;
 const EXIT_WAIT_MS = 2000;
 // guess: the last lines of a PowerShell error, enough to name it, #6308
 const STDERR_TAIL = 4000;
+
+const EXECUTOR_ARGV = [
+	"powershell.exe",
+	"-NoProfile",
+	"-NonInteractive",
+	"-ExecutionPolicy",
+	"Bypass",
+	"-Command",
+	"-",
+];
 
 const armour = (text: string) => Buffer.from(text, "utf8").toString("base64");
 
@@ -184,20 +194,12 @@ function parseReply(block: string): Reply {
 export async function startExecutor(
 	opts: { bin?: string; script?: string; timeoutMs?: number } = {},
 ): Promise<Executor> {
-	const bin = opts.bin ?? powershellBin();
+	const launch = inDesktopSession(EXECUTOR_ARGV);
 	const timeoutMs = opts.timeoutMs ?? CALL_TIMEOUT_MS;
-	const child = spawn(
-		bin,
-		[
-			"-NoProfile",
-			"-NonInteractive",
-			"-ExecutionPolicy",
-			"Bypass",
-			"-Command",
-			"-",
-		],
-		{ stdio: ["pipe", "pipe", "pipe"], windowsHide: true },
-	);
+	const child = spawn(opts.bin ?? launch.bin, launch.args, {
+		stdio: ["pipe", "pipe", "pipe"],
+		windowsHide: true,
+	});
 	let buffered = "";
 	let stderr = "";
 	const waiting: ((block: string | Error) => void)[] = [];

@@ -2,9 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Executor } from "./desktop-executor.mts";
 import { writeFakeBin } from "./fake-bin.ts";
+import { isStrings } from "./json-shape.mts";
 import { readJsonl } from "./jsonl.js";
 import { noop } from "./noop.js";
 import { shellQuote } from "./sh-quote.mts";
+import { writeWslpath } from "./wslpath-fake.ts";
 
 type Reply = Record<string, unknown>;
 type ExecutorReply = Awaited<ReturnType<Executor["call"]>>;
@@ -45,8 +47,10 @@ const FAKE = `
 const fs = require("node:fs");
 const readline = require("node:readline");
 const [scenarioFile, requestsFile, ...argv] = process.argv.slice(2);
-const want = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"];
-if (JSON.stringify(argv) !== JSON.stringify(want)) {
+const want = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "-"];
+const at = argv.indexOf("-Argv");
+const relayed = at === -1 ? null : JSON.parse(Buffer.from(argv[at + 1], "base64").toString("utf8"));
+if (JSON.stringify(relayed) !== JSON.stringify(want)) {
 	process.stderr.write("fake powershell.exe: unexpected argv " + JSON.stringify(argv) + "\\n");
 	process.exit(64);
 }
@@ -81,9 +85,10 @@ export function writeDesktopPowershell(dir: string, scenario: DesktopScenario) {
 		"powershell.exe",
 		`exec node ${shellQuote(program)} ${shellQuote(scenarioFile)} ${shellQuote(requests)} "$@"`,
 	);
+	const wslpath = writeWslpath(dir);
 	const readRequests = (): Record<string, unknown>[] =>
 		readJsonl(requests)?.rows ?? [];
-	return { bin, readRequests };
+	return { bin, wslpath, readRequests };
 }
 
 export function fakeDesktopExecutor(
@@ -101,4 +106,14 @@ export function fakeDesktopExecutor(
 		close: noop,
 	};
 	return { requests, executor };
+}
+
+export function relayedArgv(args: string[]): string[] | null {
+	const at = args.indexOf("-Argv");
+	const encoded = at === -1 ? undefined : args[at + 1];
+	if (encoded === undefined) return null;
+	const argv: unknown = JSON.parse(
+		Buffer.from(encoded, "base64").toString("utf8"),
+	);
+	return isStrings(argv) ? argv : null;
 }

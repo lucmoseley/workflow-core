@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	callExecutor,
 	type Executor,
@@ -191,8 +191,13 @@ const SCENARIO: DesktopScenario = {
 describe("the fake powershell.exe", () => {
 	const got: { answers?: Answers } = {};
 	beforeAll(async () => {
-		const { bin } = writeDesktopPowershell(path.join(dir, "fake"), SCENARIO);
+		const { bin, wslpath } = writeDesktopPowershell(
+			path.join(dir, "fake"),
+			SCENARIO,
+		);
+		vi.stubEnv("WFC_WSLPATH", wslpath);
 		got.answers = await answersFrom(await startExecutor({ bin }));
+		vi.unstubAllEnvs();
 	});
 	for (const c of CASES) it(c.name, () => c.check(got.answers as Answers));
 });
