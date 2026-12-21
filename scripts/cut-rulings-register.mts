@@ -386,12 +386,13 @@ function restoreSet(flags: Record<string, string | true>) {
 	const verdicts = bothReadersClear(judged.verdicts, grades.rows);
 	const { foreign } = judged;
 	const { rows, notes } = candidatesAt(at, removed, verdicts);
+	const kept = restoreIds(judged.verdicts);
 	return {
 		at,
 		removed,
 		verdicts,
 		foreign,
-		judgeKeeps: restoreIds(judged.verdicts).size,
+		judgeKeeps: removed.filter((r) => kept.has(String(r.id))).length,
 		rows,
 		notes,
 	};
