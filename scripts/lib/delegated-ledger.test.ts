@@ -8,7 +8,7 @@ const BODY = [
 	"",
 	"- Id: R7-2",
 	"- Question: Which key?",
-	"- Governs: a.js, docs/b.md#Cache",
+	"- Governs: a.js, docs/b.md#Cache, warm",
 	"- Supersedes: R7-1",
 	"",
 ].join("\n");
@@ -34,7 +34,7 @@ describe("the delegated-id backfill (#8369)", () => {
 					id: "R7-2",
 					issue: 7,
 					comment: URL,
-					governs: ["a.js", "docs/b.md#Cache"],
+					governs: ["a.js", "docs/b.md#Cache, warm"],
 					supersedes: ["R7-1"],
 				},
 			],

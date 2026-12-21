@@ -9,19 +9,25 @@ export type Flags = Record<string, string | true>;
 export const flagText = (flags: Flags, name: string) =>
 	(flagValue(flags, name) ?? "").trim();
 
-export const flagList = (flags: Flags, name: string) =>
-	flagText(flags, name)
+const commaList = (text: string) =>
+	text
 		.split(",")
 		.map((s) => s.trim())
 		.filter(Boolean);
 
-export const governsList = (flags: Flags) =>
-	flagList(flags, "--governs").reduce<string[]>((out, part) => {
+export const flagList = (flags: Flags, name: string) =>
+	commaList(flagText(flags, name));
+
+export const parseGoverns = (text: string) =>
+	commaList(text).reduce<string[]>((out, part) => {
 		if (out.length > 0 && out.at(-1)?.includes("#") && !opensPath(part))
 			out[out.length - 1] += `, ${part}`;
 		else out.push(part);
 		return out;
 	}, []);
+
+export const governsList = (flags: Flags) =>
+	parseGoverns(flagText(flags, "--governs"));
 
 export function entryIds(flags: Flags, name: string, faults: string[]) {
 	const ids = [...new Set(flagList(flags, name))];

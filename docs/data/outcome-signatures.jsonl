@@ -225,3 +225,4 @@
 {"issue":"lucmoseley/workflow-core-tracker#8366","filedAt":"2026-12-21T13:23:02.178Z","signature":null,"why":"The fault is register content, not a session output line; the parser reports 0 faults on it."}
 {"issue":"lucmoseley/workflow-core-tracker#8367","filedAt":"2026-12-21T13:23:33.418Z","signature":null,"why":"Surfaces only in worktrees predating 726e5fd17a, none of which exist on this machine now; the probe rebuilds it."}
 {"issue":"lucmoseley/workflow-core-tracker#8368","filedAt":"2026-12-21T13:23:46.958Z","signature":null,"why":"The fault is in a release note an adopter session follows; the refusal it causes would be read as the script's, not the note's."}
+{"issue":"lucmoseley/workflow-core-tracker#8375","filedAt":"2026-12-21T16:46:38.716Z","signature":null,"why":"The fault is register and ledger content: a governs element split or glued at write time, which the parser passes with 0 faults, so no session output line carries it."}

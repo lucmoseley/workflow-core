@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { parseErrLine, gh, ghApiSlurp, ghJson } = require("./gh.js");
+const { parseErrLine, gh, ghApiSlurp, ghJson, isNotFound } = require("./gh.js");
 const { requireKey } = require("./workflow-core-config.js");
 const { listedSessionIds } = require("./agent-liveness.js");
 const { buildArbiterCommand } = require("./build-arbiter-command.js");
@@ -185,6 +185,16 @@ function alreadyCommented(repo, n, comment) {
  * @typedef {{body: string, html_url: string, created_at: string}} Comment
  */
 
+/** @template C @param {() => C[]} read @returns {C[]} */
+function commentsOrNoneIfGone(read) {
+	try {
+		return read();
+	} catch (e) {
+		if (isNotFound(e)) return [];
+		throw e;
+	}
+}
+
 /** @param {string} repo @param {number} n @returns {Comment[]} */
 function readOwnComments(repo, n) {
 	const login = asObject(ghJson(["api", "user"]))?.login;
@@ -311,6 +321,7 @@ module.exports = {
 	bufferedIo,
 	collectIo,
 	claimIfFree,
+	commentsOrNoneIfGone,
 	isCardOwnIssue,
 	findIn,
 	readOwnComments,

@@ -10,7 +10,7 @@
 {"id":"R8213-1","issue":8213,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8213#issuecomment-7780775265","governs":["scripts/generate-rule-fragments.js"]}
 {"id":"R8216-1","issue":8216,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8216#issuecomment-7780373444","governs":["scripts/lib/workflow-core-config.test.ts"]}
 {"id":"R8218-1","issue":8218,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8218#issuecomment-7780701948","governs":["scripts/lib/rulings-cut-judge.mts"]}
-{"id":"R8222-1","issue":8222,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8222#issuecomment-7780492139","governs":["scripts/check-context-budget.js","docs/doc-map.md#4. The always-loaded budget binds trigger lines","not facts (mantahostels#639","mantahostels#666)"]}
+{"id":"R8222-1","issue":8222,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8222#issuecomment-7780492139","governs":["scripts/check-context-budget.js","docs/doc-map.md#4. The always-loaded budget binds trigger lines, not facts (mantahostels#639, mantahostels#666)"]}
 {"id":"R8232-3","issue":8232,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8232#issuecomment-7786287113","governs":[".claude/skills/code-review/SKILL.md"],"supersedes":["R8232-2"]}
 {"id":"R8233-1","issue":8233,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8233#issuecomment-7785448853","governs":["scripts/concision-backstop.sh",".claude/skills/prototype/SKILL.md"]}
 {"id":"R8234-2","issue":8234,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8234#issuecomment-7786660734","governs":[".claude/skills/research/SKILL.md"],"supersedes":["R8234-1"]}

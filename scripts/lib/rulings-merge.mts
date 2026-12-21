@@ -7,6 +7,7 @@ import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { parseRegister } from "./rulings.mts";
 import {
+	DELEGATED_REL,
 	KEYS_REL,
 	PAID_REL,
 	REGISTER_REL,
@@ -176,6 +177,7 @@ const MERGERS = new Map([
 	[REGISTER_REL, mergeRegisterText],
 	[KEYS_REL, mergeKeysText],
 	[PAID_REL, mergeAppendedText],
+	[DELEGATED_REL, mergeAppendedText],
 	[RETIRED_REL, mergeRetiredText],
 ]);
 

@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
-import { idIn, listsIn } from "./delegated-decision.js";
+import { idIn, parseLists } from "./delegated-decision.js";
 import { readText } from "./file-read.js";
 import { isStrings, stringMembers } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
-import { DELEGATED_REL, ID, ID_FORM } from "./rulings-paths.mts";
+import { hasLine } from "./marker-line.js";
+import { DELEGATED_REL, ID, ID_FORM, parseMintedId } from "./rulings-paths.mts";
 
 export interface DelegatedRow {
 	id: string;
@@ -127,8 +128,6 @@ function fromMarkers(
 	});
 }
 
-const issueOf = (id: string) => Number(/^R(\d+)-/.exec(id)?.[1] ?? Number.NaN);
-
 export function findRows(src: Sources): Found {
 	const rows: DelegatedRow[] = [];
 	const unresolved: string[] = [];
@@ -136,10 +135,10 @@ export function findRows(src: Sources): Found {
 		.filter((id) => ID.test(id) && !src.held.has(id))
 		.sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 	for (const id of wanted) {
-		const issue = issueOf(id);
+		const minted = parseMintedId(id);
 		const row =
 			fromMarkers(src.markers, id) ??
-			(Number.isInteger(issue) ? src.comment(id, issue) : null);
+			(minted ? src.comment(id, Number(minted.issue)) : null);
 		if (row) rows.push(row);
 		else unresolved.push(id);
 	}
@@ -152,9 +151,9 @@ export function rowFromComments(
 	issue: number,
 ): DelegatedRow | null {
 	const c = comments.find(
-		(x) => x.body.includes("**Delegated decision:**") && idIn(x.body) === id,
+		(x) => hasLine(x.body, "Delegated decision", "") && idIn(x.body) === id,
 	);
 	return c
-		? delegatedRow({ id, issue, comment: c.html_url, ...listsIn(c.body) })
+		? delegatedRow({ id, issue, comment: c.html_url, ...parseLists(c.body) })
 		: null;
 }

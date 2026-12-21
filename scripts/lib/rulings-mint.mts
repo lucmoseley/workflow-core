@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
-import { idsIn } from "./delegated-decision.js";
+import { parseIds } from "./delegated-decision.js";
 import { readDelegated } from "./delegated-ledger.mts";
 import { withDirLock } from "./dir-lock.js";
 import { parseErrLine } from "./gh.js";
@@ -31,7 +31,7 @@ const readDelegatedTaken = (root: string): string[] =>
 
 function readPostedIds(repo: string, issue: number): string[] {
 	try {
-		return readIssueComments(repo, issue).flatMap((c) => idsIn(c.body));
+		return readIssueComments(repo, issue).flatMap((c) => parseIds(c.body));
 	} catch (e) {
 		throw new Error(
 			`#${issue}'s posted ids were not read (${parseErrLine(e)}); re-run`,

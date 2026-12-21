@@ -153,8 +153,7 @@ type Rule = [(row: Row) => boolean, string | ((row: Row) => string)];
 
 const removedIn = (r: Row) => REMOVED_FIELDS.filter((f) => f in r);
 
-const UNCUT =
-	"which the register no longer holds: every entry is an in-force binding ruling and an overturned one is deleted (#8173); cut it with scripts/cut-rulings-register.mts";
+const UNCUT = `which the register no longer holds: every entry is an in-force binding ruling and an overturned one is deleted (#8173); cut it with node ${scriptPath("cut-rulings-register.mts")}`;
 
 const DRAFT_RULES: Rule[] = [
 	[
@@ -322,7 +321,7 @@ function inForce(
 		if (by === undefined) entries.push(entry);
 		else
 			faults.push(
-				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted: in workflow-core, merge origin/main; elsewhere run scripts/cut-rulings-register.mts script`,
+				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted: in workflow-core, merge origin/main; elsewhere run node ${scriptPath("cut-rulings-register.mts")} script`,
 			);
 	}
 	return entries;
