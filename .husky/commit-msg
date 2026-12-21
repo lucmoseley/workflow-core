@@ -38,11 +38,6 @@ fi
 check_row() {
   cr_row=$1
   shift
-  if [ -z "${WFC_CHECK_ROWS:-}" ]; then
-    "$@"
-    check_rc=$?
-    return
-  fi
   set +e
   (
     set -e
@@ -59,7 +54,6 @@ check_row() {
 }
 check_rc=0
 
-# shellcheck disable=SC2329 # check_row runs it
 dispatch() {
   if [ -n "$route_file" ]; then
     node "$dispatcher" --route-file "$route_file" "$1"
@@ -67,19 +61,27 @@ dispatch() {
     node "$dispatcher" "$1"
   fi
 }
-check_row "" dispatch "$1"
+if [ -n "${WFC_CHECK_ROWS:-}" ]; then
+  check_row "" dispatch "$1"
+else
+  dispatch "$1"
+fi
 
 if [ -n "$route_file" ]; then
   IFS= read -r route <"$route_file" || [ -n "${WFC_CHECK_ROWS:-}" ]
   : "$route"
   rm -f "$route_file"
-  # shellcheck disable=SC2329 # check_row runs it
   run_local() {
     wfc_local_hook_refuse_missing .husky/commit-msg.local \
       "commit-msg: .husky/commit-msg.local calls a script this repo does not have:"
     # shellcheck source=/dev/null
     . ./.husky/commit-msg.local
   }
-  check_row local run_local "$1"
+  if [ -n "${WFC_CHECK_ROWS:-}" ]; then
+    check_row local run_local "$1"
+  else
+    run_local "$1"
+    check_rc=$?
+  fi
 fi
 exit "$check_rc"
