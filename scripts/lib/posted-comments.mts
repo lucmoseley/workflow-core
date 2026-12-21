@@ -6,7 +6,6 @@ import { apiPath, defaultsToPost, scanApi } from "./gh-api-call.js";
 import { ISSUE_VALUE_FLAGS, issueWord } from "./gh-issue-ref.js";
 import { literal, scanFlags } from "./shell-words.js";
 
-// #8339
 const LEDGER_NAME = "posted-comments";
 
 export const NO_POST = new Set([
