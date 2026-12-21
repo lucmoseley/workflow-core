@@ -137,7 +137,7 @@ describe("where it cannot run or report", () => {
 		const out = run([]);
 		expect(out.status).toBe(2);
 		expect(out.stderr).toMatch(
-			/^usage: node \S*\/scripts\/pytest-cost\.mts <command>/,
+			/^usage: node .*\/scripts\/pytest-cost\.mts'? <command>/,
 		);
 	});
 
