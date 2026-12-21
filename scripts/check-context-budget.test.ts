@@ -556,6 +556,7 @@ describe("an adopter's rendered tracker payload (#1956)", () => {
 			].join("\n"),
 		);
 		fs.rmSync(path.join(dir, TEXT_MODULE));
+		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
 		vi.stubEnv("WFC_TRACKER_TEXT_FILE", text);
 		vi.stubEnv("WFC_INJECTOR_ENTRY", entry);
 		return entry;
