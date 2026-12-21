@@ -1,11 +1,7 @@
 import { canonicalJson } from "./canonical-json.js";
 import { orFallback } from "./caught.js";
 import { CORE_DOCS } from "./core-docs.js";
-import {
-	type DelegatedRow,
-	duplicateIds,
-	parseDelegated,
-} from "./delegated-ledger.mts";
+import { type DelegatedRow, parseDelegated } from "./delegated-ledger.mts";
 import { isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
@@ -537,10 +533,6 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 			...staged.rows.flatMap((r) => r.ids).filter((id) => !headRowIds.has(id)),
 		]),
 	].filter((id) => !stagedIds.has(id) && !inputs.override.has(id));
-	const dupes = duplicateIds(
-		inputs.staged.entries.map((e) => e.id),
-		ledger.staged.rows,
-	);
 	const refusals = [
 		...bad.map(
 			({ id, file }) =>
@@ -551,10 +543,6 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		...unknownAdded.map(
 			(id) =>
 				`\`${anchorFor(id)}\` is added, and the staged ${REGISTER_REL} and ${DELEGATED_REL} hold no ${id}: record the ruling or delegated decision first, and commit its row with the anchor`,
-		),
-		...dupes.map(
-			(id) =>
-				`${id} is minted twice across ${REGISTER_REL} and ${DELEGATED_REL}: re-record the later one, which mints the next free id`,
 		),
 		...rows.stale.map(
 			(r) =>

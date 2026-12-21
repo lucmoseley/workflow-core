@@ -207,6 +207,9 @@ if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7") say({ html_url: "i
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/7/comments") say([[
 	{ html_url: "u7", user: { login: "luc" }, body: "From now on, ask first." },
 ]]);
+if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/8/comments") say([[
+	{ html_url: "u8", user: { login: "bot" }, body: "**Delegated decision:** x\\n- Id: R8-3\\n" },
+]]);
 if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/9") { err("gh: Not Found (HTTP 404)\\n"); exit(1); }
 err("gh stub: unsupported: " + a.join(" ") + "\\n");
 exit(1);
@@ -353,6 +356,22 @@ exit(1);
 				encoding: "utf8",
 			}).trim(),
 		).toBe("Back-fill the rulings register: 14 entries (#7)");
+	});
+
+	it("mints past the sweep ticket's posted delegated ids (#8371)", () => {
+		fs.writeFileSync(drafts(), jsonl([ruling({ statement: "plain" })]));
+		const r = run([
+			"apply",
+			drafts(),
+			"--issue",
+			"8",
+			"--issues-mark",
+			"complete",
+		]);
+		expect(r.stderr).toBe("");
+		expect(JSON.parse(register().split("\n")[0] ?? "")).toMatchObject({
+			id: "R8-4",
+		});
 	});
 
 	it("commits through the rulings commit row where entries govern the register, naming them on its trailer (#7914)", () => {

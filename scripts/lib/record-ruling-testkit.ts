@@ -20,6 +20,7 @@ if (a[0] === "issue" && a[1] === "list" && (a[a.indexOf("--search") + 1] ?? "").
 if (a[0] === "issue" && a[1] === "comment") { log({ comment: a[2], body: stdin }); say("https://github.com/acme/widgets/issues/" + a[2] + "#issuecomment-1\\n"); }
 if (a[0] === "api" && a[1] === "repos/acme/widgets/labels") say([[{ name: "takes:implement" }, { name: "origin:founder" }]]);
 if (a[0] === "api" && a[1] === "user") say({ login: "me" });
+if (a[0] === "api" && a[1] === "repos/acme/widgets/issues/12/comments") say([fs.existsSync(f("posted.json")) ? JSON.parse(fs.readFileSync(f("posted.json"), "utf8")) : []]);
 if (a[0] === "api" && a[1].startsWith("repos/") && a[1].endsWith("/comments")) {
 	log({ read: a[1] });
 	if (fs.existsSync(f("comments.json"))) say([JSON.parse(fs.readFileSync(f("comments.json"), "utf8"))]);

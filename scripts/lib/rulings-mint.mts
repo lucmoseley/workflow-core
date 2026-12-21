@@ -1,8 +1,11 @@
 import fs from "node:fs";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
+import { idsIn } from "./delegated-decision.js";
 import { readDelegated } from "./delegated-ledger.mts";
 import { withDirLock } from "./dir-lock.js";
+import { parseErrLine } from "./gh.js";
+import { readIssueComments } from "./issue-comments.mts";
 import { asObject } from "./json-shape.mts";
 import { loadRegister } from "./rulings.mts";
 import { mintedFile, mintedId } from "./rulings-paths.mts";
@@ -25,6 +28,17 @@ function readMinted(file: string): Record<string, number> {
 
 const readDelegatedTaken = (root: string): string[] =>
 	readDelegated(root).rows.flatMap((r) => [r.id, ...(r.supersedes ?? [])]);
+
+function readPostedIds(repo: string, issue: number): string[] {
+	try {
+		return readIssueComments(repo, issue).flatMap((c) => idsIn(c.body));
+	} catch (e) {
+		throw new Error(
+			`#${issue}'s posted ids were not read (${parseErrLine(e)}); re-run`,
+			{ cause: e },
+		);
+	}
+}
 
 export const reserveIds =
 	(issue: number, root: string, posted: readonly string[] = []): Reserve =>
@@ -61,3 +75,8 @@ export const mintOne = (
 			posted,
 		)(nextNumber(loadRegister(root), readRetired(root), issue), 1),
 	);
+
+export const reserveRegisterIds =
+	(issue: number, root: string, repo: string): Reserve =>
+	(next, count) =>
+		reserveIds(issue, root, readPostedIds(repo, issue))(next, count);
