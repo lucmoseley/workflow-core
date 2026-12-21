@@ -214,7 +214,25 @@ describe("the restore's reader filter", () => {
 });
 
 describe("the readers' grades", () => {
-	const key = blindKey(["R1-1", "R2-1"], "T");
+	const key = [
+		{ sid: "T1", id: "R1-1" },
+		{ sid: "T2", id: "R2-1" },
+	];
+
+	it("tags a key's ids by its id list, so artefacts read against another key are refused", () => {
+		const [first] = blindKey(["R1-1", "R2-1"], "T");
+		const [other] = blindKey(["R1-1", "R3-1"], "T");
+		expect(first?.sid).toMatch(/^T1-[0-9a-f]{4}$/);
+		expect(other?.sid).not.toBe(first?.sid);
+		const tagged = blindKey(["R1-1", "R3-1"], "T");
+		expect(() =>
+			parseGrades(tagged, [
+				buildArtefact("x", `${first?.sid} | clear | ok\n`),
+				buildArtefact("y", `${first?.sid} | clear | ok\n`),
+			]),
+		).toThrow(/is not in the key/);
+	});
+
 	const buildArtefact = (reader: string, text: string) => ({
 		reader,
 		file: `${reader}.md`,
@@ -260,6 +278,7 @@ describe("the readers' grades", () => {
 			),
 		).toThrow(/S9 is not in the key/);
 		expect(parse(y)).toThrow(/1 reader\(s\) named/);
+		expect(parseGrades(key, [y], 1)).toHaveLength(2);
 	});
 
 	it("leaves the restore refusing a grade row outside the three", () => {
