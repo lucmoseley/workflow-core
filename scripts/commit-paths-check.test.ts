@@ -123,16 +123,19 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		expect(r.stderr).toContain("lint: a.md:1 unused widget");
 		expect(r.stderr).toContain("over the 72-character limit");
 		expect(r.stderr).toContain("local: refused");
-		expect(r.stdout).toContain(
-			[
-				"commit-paths: gate pre-commit: refused",
-				"commit-paths: gate prepare-commit-msg: passed",
-				"commit-paths: gate commit-msg/dispatch: refused",
-				"commit-paths: gate commit-msg/local: refused",
-			].join("\n"),
-		);
+		expect(r.stdout.split("\n").filter(Boolean)).toEqual([
+			"commit-paths: gate pre-commit: refused",
+			"commit-paths: gate prepare-commit-msg: passed",
+			"commit-paths: gate commit-msg/closing-keyword: passed",
+			"commit-paths: gate commit-msg/subject: refused",
+			"commit-paths: gate commit-msg/weakens-line: passed",
+			"commit-paths: gate commit-msg/rulings-trailer: passed",
+			"commit-paths: gate commit-msg/ruling-anchors: passed",
+			"commit-paths: gate commit-msg/machinery-assessment: passed",
+			"commit-paths: gate commit-msg/local: refused",
+		]);
 		expect(r.stderr).toContain(
-			"refused by pre-commit, commit-msg/dispatch, commit-msg/local",
+			"refused by pre-commit, commit-msg/subject, commit-msg/local",
 		);
 		expect(r.status).toBe(3);
 
