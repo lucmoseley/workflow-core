@@ -16,7 +16,7 @@ const DIFF = [
 	"",
 ].join("\n");
 
-const comment = (over = {}) =>
+const comments = (over = {}) =>
 	buildHandOffComment({
 		head: "**Refill loop:** stopped job1.",
 		narration: "USER: /implement 7\nA: Reading the ticket.",
@@ -28,10 +28,15 @@ const comment = (over = {}) =>
 		diff: DIFF,
 		...over,
 	});
+const comment = (over = {}) => {
+	const [body, ...rest] = comments(over);
+	expect(rest).toEqual([]);
+	return body ?? "";
+};
 
 describe("buildHandOffComment (#2659)", () => {
 	it("ends in a block read-hand-off reads as well formed, with its diff", () => {
-		const body = comment() ?? "";
+		const body = comment();
 		expect(handOffFaults(body)).toEqual([]);
 		expect(parseHandOff(body)).toMatchObject({
 			uncommitted: ["scripts/x.js"],
@@ -58,11 +63,11 @@ describe("buildHandOffComment (#2659)", () => {
 
 	it("reads a diff past a context line that is a fence", () => {
 		const diff = DIFF.replace("-old", " ```\n-old");
-		expect(parseHandOff(comment({ diff }) ?? "")).toMatchObject({ diff });
+		expect(parseHandOff(comment({ diff }))).toMatchObject({ diff });
 	});
 
 	it("writes `Uncommitted: none` and no diff where no file is uncommitted", () => {
-		const body = comment({ files: [], diff: "" }) ?? "";
+		const body = comment({ files: [], diff: "" });
 		expect(handOffFaults(body)).toEqual([]);
 		expect(parseHandOff(body)).toMatchObject({ uncommitted: [], diff: null });
 	});
@@ -72,7 +77,7 @@ describe("buildHandOffComment (#2659)", () => {
 			{ length: 8000 },
 			(_, i) => `A: line ${i}`,
 		).join("\n");
-		const body = comment({ narration }) ?? "";
+		const body = comment({ narration });
 		expect(body.length).toBeLessThanOrEqual(65_536);
 		expect(body).toContain("A: line 7999");
 		expect(body).not.toContain("A: line 0\n");
@@ -82,11 +87,100 @@ describe("buildHandOffComment (#2659)", () => {
 	it("fences a narration that quotes a fence past its own", () => {
 		const body = comment({ narration: "A: ran ```diff\nA: and ````x````" });
 		expect(body).toContain("`````text");
-		expect(handOffFaults(body ?? "")).toEqual([]);
+		expect(handOffFaults(body)).toEqual([]);
 	});
 
-	it("is null where the diff alone runs past the limit", () => {
-		const diff = `${DIFF}${"+x\n".repeat(30_000)}`;
-		expect(comment({ diff })).toBeNull();
+	it("reads a part label or header inside the diff as diff", () => {
+		const diff = DIFF.replace(
+			"+new\n",
+			"+new\n **Hand-off diff, part 2/3:**\n **Hand-off:**\n",
+		);
+		const body = comment({ diff });
+		expect(handOffFaults(body)).toEqual([]);
+		expect(parseHandOff(body)?.diff).toBe(diff);
+	});
+
+	it("keeps a diff whose last line is a blank context line", () => {
+		const diff = DIFF.replace("+new\n", "+new\n \n");
+		expect(parseHandOff(comment({ diff }))?.diff).toBe(diff);
+	});
+});
+
+describe("buildHandOffComment past the comment limit (#8336)", () => {
+	const section = (f: string, lines: number) =>
+		[
+			`diff --git a/${f} b/${f}`,
+			`--- a/${f}`,
+			`+++ b/${f}`,
+			`@@ -1,${lines} +1,${lines} @@`,
+			...Array.from({ length: lines }, (_, i) => `-old ${i}\n+new ${i}`),
+			"",
+		].join("\n");
+	const files = ["a.js", "b.js", "c.js", "d.js"];
+	const bigDiff = files.map((f) => section(f, 2500)).join("");
+	const split = (over = {}) => comments({ files, diff: bigDiff, ...over });
+
+	it("posts the hand-off and numbered continuation comments, each under the limit, that rejoin to the diff", () => {
+		const posted = split();
+		expect(bigDiff.length).toBeGreaterThan(150_000);
+		expect(posted.length).toBeGreaterThan(2);
+		for (const b of posted) expect(b.length).toBeLessThanOrEqual(65_536);
+		const [first = "", ...rest] = posted;
+		expect(first).toContain(`**Hand-off diff, part 1/${posted.length}:**`);
+		expect(rest.map((b) => b.split("\n", 1)[0])).toEqual(
+			rest.map((_, i) => `**Hand-off diff, part ${i + 2}/${posted.length}:**`),
+		);
+		expect(handOffFaults(first, undefined, rest)).toEqual([]);
+		expect(parseHandOff(first, rest)?.diff).toBe(bigDiff);
+		for (const b of rest) expect(parseHandOff(b)).toBeNull();
+	});
+
+	it("names a missing part, and reads no part past a newer hand-off", () => {
+		const [first = "", second = "", ...rest] = split();
+		expect(handOffFaults(first, undefined, rest)).toContain(
+			`its diff part 2/${rest.length + 2} is missing: no comment after it opens \`**Hand-off diff, part 2/${rest.length + 2}:**\``,
+		);
+		expect(
+			handOffFaults(first, undefined, [comment(), second, ...rest]),
+		).toEqual(expect.arrayContaining([expect.stringContaining("part 2/")]));
+	});
+
+	it("names a part posted twice, and one outside its count", () => {
+		const posted = split();
+		const [first = "", second = "", ...rest] = posted;
+		expect(
+			handOffFaults(first, undefined, [second, second, ...rest]),
+		).toContain(`its diff part 2/${posted.length} is posted more than once`);
+		const stray = second.replace(/part 2\/\d+/, "part 2/9");
+		expect(
+			handOffFaults(first, undefined, [second, stray, ...rest]).join(),
+		).toContain("carries diff part 2/9, outside its");
+	});
+
+	it("passes comments between the parts that carry none", () => {
+		const [first = "", ...rest] = split();
+		expect(handOffFaults(first, undefined, ["Reading it.", ...rest])).toEqual(
+			[],
+		);
+	});
+
+	it("splits a file too long for one comment at its hunks", () => {
+		const hunks = Array.from(
+			{ length: 400 },
+			(_, h) =>
+				`@@ -${h * 10 + 1},3 +${h * 10 + 1},3 @@\n ctx\n-old ${"o".repeat(150)}\n+new ${"n".repeat(150)}\n`,
+		).join("");
+		const diff = `diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n${hunks}`;
+		const posted = comments({ files: ["a.js"], diff });
+		expect(posted.length).toBeGreaterThan(1);
+		for (const b of posted.slice(1)) expect(b).toMatch(/```diff\n@@ /);
+		expect(parseHandOff(posted[0] ?? "", posted.slice(1))?.diff).toBe(diff);
+	});
+
+	it("throws on a diff line longer than a comment holds", () => {
+		const diff = `diff --git a/a.js b/a.js\n@@ -1 +1 @@\n+${"x".repeat(70_000)}\n`;
+		expect(() => comments({ files: ["a.js"], diff })).toThrow(
+			"runs past a comment's limit",
+		);
 	});
 });

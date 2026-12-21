@@ -2,7 +2,7 @@ const {
 	REPLAY_MARKERS,
 	UNTRACKED_BLOCKS,
 } = require("./doc-map-gate-markers.js");
-const { substituted } = require("./precommit-gate-verdicts.js");
+const { trimEndRun } = require("./trim-run.mts");
 
 /**
  * @param {string} report
@@ -14,7 +14,7 @@ function sliceBlock(report, marker) {
 	if (start === -1) return "";
 	const blank = lines.findIndex((l, i) => i >= start && l === "");
 	const end = blank === -1 ? lines.length : blank + 2;
-	return substituted(lines.slice(start, end).join("\n"));
+	return trimEndRun(lines.slice(start, end).join("\n"), "\n");
 }
 
 /** @param {string} block */

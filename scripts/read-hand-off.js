@@ -116,12 +116,21 @@ function main() {
 	} catch (e) {
 		io.fail(`could not read #${String(n)}'s comments (${parseErrLine(e)})`, 1);
 	}
-	const comment = comments.findLast(
-		(c) => handOffFaults(c.body ?? "").length === 0,
+	const later = (/** @type {number} */ i) =>
+		comments.slice(i + 1).map((c) => c.body);
+	const at = comments.findLastIndex(
+		(c, i) => handOffFaults(c.body, undefined, later(i)).length === 0,
 	);
-	const h = comment && parseHandOff(comment.body ?? "");
+	const comment = comments[at];
+	const h = comment && parseHandOff(comment.body, later(at));
+	const newest = comments.findLastIndex((c) => parseHandOff(c.body) !== null);
+	const newer = newest > at ? comments[newest] : undefined;
+	if (newer)
+		io.out(
+			`The newest hand-off on #${String(n)} (${String(newer.html_url ?? "comment")}) is malformed: ${handOffFaults(newer.body, undefined, later(newest)).join("; ")}.\n`,
+		);
 	if (!comment || !h) {
-		const quoted = comments.some((c) => (c.body ?? "").includes(HEADER));
+		const quoted = comments.some((c) => c.body.includes(HEADER));
 		io.out(
 			`No ${quoted ? "well-formed " : ""}hand-off on #${String(n)}: start from the ticket.\n`,
 		);
