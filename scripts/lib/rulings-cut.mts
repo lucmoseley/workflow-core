@@ -4,7 +4,7 @@ import { headingSlug, REMOVED_FIELDS } from "./rulings.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { isJsTestFile } from "./test-kind.mts";
 
-type Row = Record<string, unknown>;
+export type Row = Record<string, unknown>;
 
 const DROPPED_FIELDS = [...REMOVED_FIELDS, "confirmed"];
 const RETIRED = new Set(["superseded", "reversed"]);
@@ -16,7 +16,7 @@ interface ScriptCut {
 	judge: string[];
 }
 
-const idOf = (row: Row) => (typeof row.id === "string" ? row.id : "");
+export const idOf = (row: Row) => (typeof row.id === "string" ? row.id : "");
 const isDelegated = (row: Row) => row.kind === "delegated";
 const isRetired = (row: Row) => RETIRED.has(String(row.status));
 export const isCut = (row: Row) => isDelegated(row) || isRetired(row);
