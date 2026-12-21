@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
+import { hasPytest } from "./lib/has-pytest.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { waitUntil } from "./lib/wait-for.ts";
 
@@ -55,15 +56,18 @@ function run(command: string[], extraEnv: NodeJS.ProcessEnv = {}) {
 }
 
 describe("a pytest run its adopter's own script starts", () => {
-	it("loads the plugin and prints the per-file report for the files it timed", () => {
-		const out = run(["sh", "test.sh"]);
-		expect(out.status).toBe(0);
-		expect(out.stdout).toMatch(
-			/^RUN COST: 0 of 1 new or changed test file\(s\) over the 10 s budget/m,
-		);
-	});
+	it.skipIf(!hasPytest())(
+		"loads the plugin and prints the per-file report for the files it timed",
+		() => {
+			const out = run(["sh", "test.sh"]);
+			expect(out.status).toBe(0);
+			expect(out.stdout).toMatch(
+				/^RUN COST: 0 of 1 new or changed test file\(s\) over the 10 s budget/m,
+			);
+		},
+	);
 
-	it("exits as a failing command did", () => {
+	it.skipIf(!hasPytest())("exits as a failing command did", () => {
 		fs.writeFileSync(
 			path.join(dir, "tests", "test_new.py"),
 			"def test_it():\n    assert False\n",
@@ -131,7 +135,9 @@ describe("where it cannot run or report", () => {
 	it("exits 2 with its usage where no command is given", () => {
 		const out = run([]);
 		expect(out.status).toBe(2);
-		expect(out.stderr).toMatch(/^usage: node scripts\/pytest-cost\.mts/);
+		expect(out.stderr).toMatch(
+			/^usage: node \S*\/scripts\/pytest-cost\.mts <command>/,
+		);
 	});
 
 	it("exits 127, naming the command, where the command does not start", () => {

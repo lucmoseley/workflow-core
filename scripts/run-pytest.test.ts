@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { tmpRootWithMarkers } from "./lib/admission-testkit.ts";
 import { freshSandbox, ledger } from "./lib/arbiter-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
+import { hasPytest } from "./lib/has-pytest.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { isDead } from "./lib/process-fixture.ts";
 import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
@@ -31,14 +32,6 @@ const POLL_MS = 50;
 const POLL_TRIES = 100;
 // #3520 guess: half the 10 s test timeout
 const GONE_WAIT_MS = 5000;
-
-function hasPytest(): boolean {
-	return (
-		spawnSync("python3", ["-m", "pytest", "-n", "0", "--version"], {
-			encoding: "utf8",
-		}).status === 0
-	);
-}
 
 const rootedRepo = defineTemplate((dir) => {
 	for (const args of [

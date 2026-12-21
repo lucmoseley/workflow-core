@@ -15,6 +15,7 @@ import path from "node:path";
 import { worktreeRoot } from "./lib/host-root.js";
 import { makeHandOff, takeHandOff } from "./lib/pytest-hand-off.mts";
 import { reportForRun } from "./lib/run-cost-report.js";
+import { scriptPath } from "./lib/script-path.js";
 import { childStatus } from "./lib/signal-status.js";
 import { killGroup } from "./lib/suite-ceiling.js";
 import { writeFd } from "./lib/write-fd.js";
@@ -64,7 +65,10 @@ function report(root: string, handOff: string | null): void {
 function main(argv: string[], root: string): Promise<number> {
 	const [command, ...args] = argv;
 	if (command === undefined) {
-		writeFd(2, "usage: node scripts/pytest-cost.mts <command> [args...]\n");
+		writeFd(
+			2,
+			`usage: node ${scriptPath("pytest-cost.mts")} <command> [args...]\n`,
+		);
 		return Promise.resolve(2);
 	}
 	const handOff = makeHandOff();
