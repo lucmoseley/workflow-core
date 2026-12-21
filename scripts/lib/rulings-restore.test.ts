@@ -11,7 +11,6 @@ import {
 } from "./rulings-cut-judge.mts";
 import {
 	candidatesAt,
-	cutRemovals,
 	removedAt,
 	screenRestores,
 	writeRestores,
@@ -35,28 +34,6 @@ const buildYes = (id: string, point: string): Verdict => ({
 	pick: "deliberate",
 	point,
 	reason: "he took a point",
-});
-
-describe("the restore's input set", () => {
-	it("takes live accepted options the cut removed and the register still lacks, in the cut schema", () => {
-		const before = [
-			buildOption("R1-1", { kind: "ruling", class: "evidence" }),
-			buildOption("R2-1"),
-			buildOption("R3-1", { kind: "delegated" }),
-			buildOption("R4-1", { status: "superseded" }),
-			buildOption("R5-1"),
-			buildOption("R6-1"),
-			{ ...buildOption("R7-1"), wordsKind: "founder-words" },
-		]
-			.map(line)
-			.join("");
-		const after = line(buildOption("R2-1"));
-		const current = line(buildOption("R6-1"));
-		const out = cutRemovals(before, after, current);
-		expect(out.map((r) => r.id)).toEqual(["R1-1", "R5-1"]);
-		expect(out[0]).not.toHaveProperty("class");
-		expect(out[0]).not.toHaveProperty("kind");
-	});
 });
 
 describe("the restore's screen", () => {
@@ -110,7 +87,7 @@ describe("the restore prompt", () => {
 	});
 });
 
-describe("the restore write", () => {
+describe("the restore's input set and write", () => {
 	let dir: string;
 	let hooks: string;
 	beforeEach(() => {
@@ -133,6 +110,31 @@ describe("the restore write", () => {
 		git("commit", "-qm", m);
 		return git("rev-parse", "HEAD").trim();
 	};
+
+	it("takes live accepted options the cut removed and the register still lacks, in the cut schema", () => {
+		const before = [
+			buildOption("R1-1", { kind: "ruling", class: "evidence" }),
+			buildOption("R2-1"),
+			buildOption("R3-1", { kind: "delegated" }),
+			buildOption("R4-1", { status: "superseded" }),
+			buildOption("R5-1"),
+			buildOption("R6-1"),
+			{ ...buildOption("R7-1"), wordsKind: "founder-words" },
+		]
+			.map(line)
+			.join("");
+		const after = line(buildOption("R2-1"));
+		const current = line(buildOption("R6-1"));
+		write(".claude/rulings/register.jsonl", before);
+		commit("before");
+		write(".claude/rulings/register.jsonl", after);
+		const cut = commit("cut");
+		write(".claude/rulings/register.jsonl", current);
+		const out = removedAt(dir, cut);
+		expect(out.map((r) => r.id)).toEqual(["R1-1", "R5-1"]);
+		expect(out[0]).not.toHaveProperty("class");
+		expect(out[0]).not.toHaveProperty("kind");
+	});
 
 	it("appends each restore as the point he took, under its original id, source, date and kept keys", () => {
 		write(".claude/rulings/keys.json", '{"landing":[]}\n');

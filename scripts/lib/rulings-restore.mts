@@ -24,11 +24,7 @@ type Row = Record<string, unknown>;
 const idOf = (r: Row) => (typeof r.id === "string" ? r.id : "");
 const rowsOf = (text: string): Row[] => parseJsonl(text).rows;
 
-export function cutRemovals(
-	before: string,
-	after: string,
-	current: string,
-): Row[] {
+function cutRemovals(before: string, after: string, current: string): Row[] {
 	const present = new Set(
 		[...rowsOf(after), ...rowsOf(current)].map(idOf).filter(Boolean),
 	);
@@ -50,7 +46,7 @@ export const restores = (verdicts: ReadonlyMap<string, Verdict>) =>
 			.map((v) => v.id),
 	);
 
-export function restoreRow(
+function restoreRow(
 	entry: Row,
 	v: Verdict,
 	keys: Readonly<Record<string, unknown>>,
