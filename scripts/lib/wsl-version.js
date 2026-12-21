@@ -1,6 +1,9 @@
 const { spawnSync } = require("node:child_process");
+const path = require("node:path");
 const { caught } = require("./caught.js");
 const { CHILD_MAX_BUFFER } = require("./child-buffer.mts");
+const { readText } = require("./file-read.js");
+const { procRoot } = require("./proc-root.mts");
 
 const WSL_EXE = "/mnt/c/Windows/System32/wsl.exe";
 
@@ -65,4 +68,18 @@ function readOnce(bin, budgetMs) {
 /** @param {string} kernelRelease */
 const isWslKernel = (kernelRelease) => /microsoft/i.test(kernelRelease);
 
-module.exports = { WSL_BUDGET_MS, isWslKernel, readInstalled, wslBin };
+/** @returns {string | {why: string}} */
+function readKernelRelease() {
+	const r = readText(path.join(procRoot(), "sys/kernel/osrelease"));
+	if (r.state === "absent") return "";
+	if (r.state === "unreadable") return { why: r.message };
+	return r.data;
+}
+
+module.exports = {
+	WSL_BUDGET_MS,
+	isWslKernel,
+	readInstalled,
+	readKernelRelease,
+	wslBin,
+};

@@ -725,7 +725,7 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#8278).`,
 
 ${UNTRIED_FAULTS[found.fault].fix}
 
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (${found.fault === "DESKTOP-UNTRIED" ? "#8345" : "#4142, ruled on #3720"}).`,
+Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (${UNTRIED_FAULTS[found.fault].cite}).`,
 		);
 	if (found?.fault === "OBSERVE-ONLY")
 		deny(

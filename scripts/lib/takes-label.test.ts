@@ -10,6 +10,7 @@ import {
 	takesRefusal,
 	takesValue,
 } from "./takes-label.js";
+import { WSL_KERNEL, writeOsrelease } from "./wsl-fake.ts";
 
 describe("a takes: value a script names", () => {
 	it("builds the label for one of the seven", () => {
@@ -68,6 +69,14 @@ describe("takesRefusal's quote of the Outside line (#4665)", () => {
 });
 
 describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
+	const onKernel = (release: string) =>
+		vi.stubEnv(
+			"WFC_PROC",
+			writeOsrelease(
+				fs.mkdtempSync(path.join(os.tmpdir(), "takes-label-proc-")),
+				release,
+			),
+		);
 	const body = (outside: string, tried: string[]) =>
 		[
 			`**Outside Claude Code:** ${outside}`,
@@ -95,7 +104,7 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 		'`claude-child.js desktop --browser-profile "Profile 1"`: stopReason failed_twice at step 1';
 
 	it("refuses a Chrome child that never reached the profile", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(outsideLineFault(body(dashboard, unreached))?.fault).toBe(
 			"DESKTOP-UNTRIED",
 		);
@@ -105,14 +114,14 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	});
 
 	it("refuses a claude.ai page with no Chrome child run", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(outsideLineFault(body(settings, elsewhere))?.fault).toBe(
 			"DESKTOP-UNTRIED",
 		);
 	});
 
 	it("refuses a settings page named without claude.ai, in a named Chrome profile", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(
 			outsideLineFault(
 				body(
@@ -124,7 +133,7 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	});
 
 	it("refuses a Chrome child out of usage", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(
 			outsideLineFault(
 				body(dashboard, [
@@ -136,7 +145,7 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	});
 
 	it("passes a claude.ai page that is no settings page", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(
 			outsideLineFault(
 				body("rename the project at claude.ai/project/abc.", elsewhere),
@@ -145,19 +154,19 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	});
 
 	it("passes once the list names a desktop child run", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(
 			outsideLineFault(body(settings, [...unreached, desktop])),
 		).toBeNull();
 	});
 
 	it("passes off WSL, where there is no desktop child", () => {
-		vi.stubEnv("WFC_WSL", "0");
+		onKernel("6.8.0-45-generic");
 		expect(outsideLineFault(body(settings, unreached))).toBeNull();
 	});
 
 	it("leaves a founder act's list alone", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(
 			outsideLineFault(
 				body("pay the invoice at the supplier's portal.", unreached),
@@ -166,7 +175,7 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	});
 
 	it("passes a bot wall a Chrome child met", () => {
-		vi.stubEnv("WFC_WSL", "1");
+		onKernel(WSL_KERNEL);
 		expect(
 			outsideLineFault(
 				body("look up the dorm prices on the Bunkward site.", [
