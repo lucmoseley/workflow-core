@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// #8389
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { CI_WORKFLOW } from "./lib/ci-workflow.js";
