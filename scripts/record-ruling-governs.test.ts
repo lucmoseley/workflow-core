@@ -36,6 +36,15 @@ describe("a governs list split and checked on the work tree (#8377)", () => {
 		expect(fs.existsSync(registerFile())).toBe(false);
 	});
 
+	it("names a path piece the tree lacks, which joined the heading before it", () => {
+		writeFile("docs/x.md", "## Rules\n");
+		const r = governing("docs/x.md#Rules, docs/new.md");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			"if docs/new.md is a path, it is not a file in the work tree",
+		);
+	});
+
 	it("starts a new element at a piece naming a tracked file", () => {
 		writeFile("docs/x.md", "## Rules\n");
 		writeFile("LICENSE", "MIT\n");

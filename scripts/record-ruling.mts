@@ -24,6 +24,7 @@ import {
 	PICK_RULE,
 	PICKS,
 	parseRegister,
+	type Register,
 	requiredFor,
 	WORDS_KINDS,
 	WORDS_RULE,
@@ -38,6 +39,7 @@ import {
 	governsList,
 	halfDone,
 	flagText as text,
+	workTree,
 } from "./lib/rulings-cli.mts";
 import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
@@ -413,6 +415,14 @@ function followThrough({ flags, issue, root, written }: FollowThrough): void {
 	}
 }
 
+function retiredGovernsFaults(reg: Register, retire: Retire): string[] {
+	const tree = workTree(worktreeRoot());
+	if (typeof tree === "string") return [tree];
+	return retire.ids.flatMap((id) =>
+		governsFaults(tree, byId(reg, id)?.governs ?? [], `${id} governs`),
+	);
+}
+
 function buildFaults(flags: Flags, texts: Texts, built: Built) {
 	const { retire } = built;
 	const faults: string[] = [];
@@ -428,14 +438,7 @@ function buildFaults(flags: Flags, texts: Texts, built: Built) {
 		faults.push(`--build-ticket ${ticket} is not an issue number`);
 	if (!retire) return faults;
 	const reg = parseRegister(texts.register, texts.keys);
-	for (const id of retire.ids)
-		faults.push(
-			...governsFaults(
-				worktreeRoot(),
-				byId(reg, id)?.governs ?? [],
-				`${id} governs`,
-			),
-		);
+	faults.push(...retiredGovernsFaults(reg, retire));
 	if (noBuild) {
 		const governs = [
 			...retire.ids.flatMap((id) => byId(reg, id)?.governs ?? []),

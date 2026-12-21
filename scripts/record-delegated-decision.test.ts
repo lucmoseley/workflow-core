@@ -7,12 +7,15 @@ import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit.ts";
 import { readDelegated } from "./lib/delegated-ledger.mts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "record-delegated-decision.js");
 
+const repos = defineTemplate(emptyRepoTemplate);
+
 const sb = freshSandbox((s) => {
-	execFileSync("git", ["init", "-q"], { cwd: s.repo });
+	repos.instantiate(s.repo);
 	fs.mkdirSync(path.join(s.repo, ".claude"), { recursive: true });
 	fs.writeFileSync(
 		path.join(s.repo, ".claude", "workflow-core.json"),
