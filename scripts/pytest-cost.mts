@@ -17,6 +17,7 @@ import { worktreeRoot } from "./lib/host-root.js";
 import { makeHandOff, takeHandOff } from "./lib/pytest-hand-off.mts";
 import { reportForRun } from "./lib/run-cost-report.js";
 import { childStatus } from "./lib/signal-status.js";
+import { killGroup } from "./lib/suite-ceiling.js";
 import { writeFd } from "./lib/write-fd.js";
 
 const FORWARDED = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
@@ -69,12 +70,19 @@ function main(argv: string[], root: string): Promise<number> {
 	}
 	const handOff = makeHandOff();
 	return new Promise((resolve) => {
+		// #8388
 		const child = spawn(command, args, {
 			stdio: "inherit",
+			detached: true,
 			env: pluginEnv(handOff),
 		});
 		const forward = (signal: NodeJS.Signals) => {
-			child.kill(signal);
+			const unreached = child.pid ? killGroup(child.pid, signal) : null;
+			if (unreached)
+				writeFd(
+					2,
+					`pytest-cost: ${signal} did not reach ${command}: ${unreached}\n`,
+				);
 		};
 		for (const signal of FORWARDED) process.on(signal, forward);
 		const settle = (status: number) => {

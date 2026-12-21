@@ -194,6 +194,7 @@ describe("the helper-surface commands", () => {
 				"scripts/lib/formatters.js",
 				"scripts/lib/run-cost-report.js",
 				"scripts/mutation-hold-gate.js",
+				"scripts/pytest-cost.mts",
 				"scripts/register-doc.js",
 				"scripts/run-pytest.js",
 				"scripts/run-vitest.js",
@@ -296,6 +297,32 @@ describe("the helper-surface commands", () => {
 		},
 		TEST_TIMEOUT_MS,
 	);
+
+	it("scripts/pytest-cost.mts hands its argv to the command, and keeps its exit codes", () => {
+		const cmd = manifest.commands["scripts/pytest-cost.mts"];
+		expect(cmd.positionals.map((p) => p.name)).toEqual(["command"]);
+		expect(cmd.flags).toEqual([]);
+		expect(Object.keys(cmd.exit).sort()).toEqual(["*", "127", "2"]);
+		const dir = committedRepo.instantiate(tmp());
+		try {
+			const launch = (argv: string[]) =>
+				keptSpawn("boundary").spawnSync(
+					process.execPath,
+					[path.join(ROOT, "scripts/pytest-cost.mts"), ...argv],
+					{
+						cwd: dir,
+						encoding: "utf8",
+						env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+					},
+				);
+			expect(launch([]).status).toBe(2);
+			expect(launch(["no-such-command-8388"]).status).toBe(127);
+			for (const code of [0, 1, 5])
+				expect(launch(["sh", "-c", `exit ${code}`]).status).toBe(code);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
 
 	it("scripts/biome-staged.js hands its argv to biome check, and keeps its exit codes", async () => {
 		const cmd = manifest.commands["scripts/biome-staged.js"];

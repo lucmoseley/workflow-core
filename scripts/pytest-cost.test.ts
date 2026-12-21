@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const SCRIPT = path.join(__dirname, "pytest-cost.mts");
 
@@ -79,6 +80,37 @@ describe("a pytest run its adopter's own script starts", () => {
 		expect(out.status).toBe(0);
 		expect(out.stdout).toBe("");
 		expect(out.stderr).toBe("");
+	});
+});
+
+describe("a signal sent to its process group", () => {
+	it("reaches the command once, as a terminal's Ctrl-C would", async () => {
+		const seen = path.join(dir, "seen");
+		const ready = path.join(dir, "ready");
+		const script = [
+			"import signal, time",
+			`signal.signal(signal.SIGINT, lambda *_: open(${JSON.stringify(seen)}, "a").write("INT\\n"))`,
+			`open(${JSON.stringify(ready)}, "w").close()`,
+			"time.sleep(1)",
+		].join("\n");
+		const { WFC_PYTEST_SCOPE_OUT: _, ...env } = process.env;
+		const wrapper = keptSpawn("signal").spawn(
+			process.execPath,
+			[SCRIPT, "python3", "-c", script],
+			{
+				cwd: dir,
+				detached: true,
+				stdio: "ignore",
+				env: { ...env, CLAUDE_PROJECT_DIR: dir },
+			},
+		);
+		const exited = new Promise<number | null>((resolve) =>
+			wrapper.on("close", (code) => resolve(code)),
+		);
+		await waitUntil("the command to trap SIGINT", () => fs.existsSync(ready));
+		process.kill(-(wrapper.pid as number), "SIGINT");
+		expect(await exited).toBe(0);
+		expect(fs.readFileSync(seen, "utf8")).toBe("INT\n");
 	});
 });
 
