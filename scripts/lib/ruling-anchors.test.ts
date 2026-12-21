@@ -247,4 +247,79 @@ describe("the ruling-anchor sidecar (#8219)", () => {
 			expect.stringContaining(`a new ${TIES} row whose line does not occur`),
 		]);
 	});
+
+	it("passes a departure only with an effect the trailer parser takes (#8334)", () => {
+		const head = buildRegister(
+			[buildEntry("R1", { wordsKind: "accepted-option", pick: "recommended" })],
+			{},
+		);
+		const diff = [
+			"diff --git a/rules.md b/rules.md",
+			"--- a/rules.md",
+			"+++ b/rules.md",
+			"@@ -3 +3 @@",
+			"-Dose is **20** a day. ruling:R1",
+			"+Dose is **10** a day. ruling:R1",
+			"",
+		].join("\n");
+		const depart = (effect: string) =>
+			anchorVerdict({
+				diff,
+				message: `Halve the dose\n\nRulings: R1 departed from its means — ${effect}: keeps the goal\n`,
+				head,
+				staged: head,
+				ledgerIds: new Set(),
+				override: new Set(),
+				read: () => "",
+			}).nonPasses;
+		expect(depart("none")).toEqual([{ ids: ["R1"], outcome: "refused" }]);
+		for (const effect of ["superseded", "modified", "distinguished"])
+			expect(depart(effect)).toEqual([{ ids: ["R1"], outcome: "departed" }]);
+	});
+
+	it("refuses an overridden line change whose row keeps the old text, and passes it re-anchored (#8334)", () => {
+		const body = "Dose is **10** a day.\n";
+		const left = verdict(buildSeeded(), buildSeeded(undefined, body), {
+			override: ["R1"],
+		});
+		expect(left.refusals).toEqual([
+			expect.stringMatching(/governed by R1.*set the row's text/),
+		]);
+		const moved = verdict(
+			buildSeeded(),
+			buildSeeded([buildTie({ text: "Dose is **10** a day." })], body),
+			{ override: ["R1"] },
+		);
+		expect(moved.refusals).toEqual([]);
+	});
+
+	it("reports a row already stale at HEAD without refusing, and lets a commit re-tie it (#8334)", () => {
+		const body = "# Rules\n\nDose is **10** a day.\n";
+		const head = buildSeeded(undefined, body);
+		const touched = verdict(head, buildSeeded(undefined, `${body}More.\n`));
+		expect([touched.refusals, touched.reports]).toEqual([
+			[],
+			[expect.stringContaining(`rules.md: \`${LINE}\``)],
+		]);
+		const retied = verdict(
+			head,
+			buildSeeded([buildTie({ text: "Dose is **10** a day." })], body),
+		);
+		expect([retied.refusals, retied.reports, retied.nonPasses]).toEqual([
+			[],
+			[],
+			[],
+		]);
+		expect(
+			verdict(
+				buildSeeded([buildTie(), buildTie({ text: "# Rules" })], body),
+				buildSeeded([buildTie({ text: "# Rules" })], body),
+			).refusals,
+		).toEqual([expect.stringContaining("governed by R1")]);
+		expect(
+			verdict(head, buildSeeded([buildTie({ text: "Gone." })], body)).refusals,
+		).toEqual([
+			expect.stringContaining(`a new ${TIES} row whose line does not occur`),
+		]);
+	});
 });

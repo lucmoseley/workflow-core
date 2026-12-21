@@ -50,8 +50,12 @@ export const isPick = (v: unknown): v is Pick => PICK_SET.has(v);
 
 export const PICK_RULE =
 	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully."; // ruling:R8133-2 ruling:R8133-5
-const EFFECTS = ["superseded", "modified", "distinguished"];
-const DASH = "(?:—|–|--?)";
+export const EFFECTS: readonly string[] = [
+	"superseded",
+	"modified",
+	"distinguished",
+];
+export const DASH = "(?:—|–|--?)";
 
 export interface Entry {
 	id: string;
