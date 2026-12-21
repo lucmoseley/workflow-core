@@ -313,7 +313,7 @@ function inForce(
 		if (by === undefined) entries.push(entry);
 		else
 			faults.push(
-				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted: in workflow-core, merge origin/main, which deletes it; elsewhere run scripts/cut-rulings-register.mts script`,
+				`${REGISTER_REL}:${line}: ${entry.id} is superseded by ${by} and must be deleted: in workflow-core, merge origin/main; elsewhere run scripts/cut-rulings-register.mts script`,
 			);
 	}
 	return entries;
