@@ -80,6 +80,11 @@ const HELD = {
 	statement: "Every filing owes a record or a none.",
 };
 const REPO = { name: "widgets", tracker: "acme/tracker", binding: [HELD] };
+const ELSEWHERE = {
+	name: "workflow-core",
+	tracker: "acme/core-tracker",
+	binding: [{ id: "R8315-1", statement: "Every filing owes a record." }],
+};
 const NOT_HELD = { entry: "", reason: "no entry states it" };
 const HELD_BY = { entry: HELD.id, reason: "R614-1 states the same rule" };
 
@@ -116,7 +121,7 @@ function run(
 	rows: PaidRow[],
 	over: Partial<Ports> = {},
 	history: History = NO_HISTORY,
-	repo = REPO,
+	repo: Parameters<typeof rereadPaid>[0] = REPO,
 ): { read: LogRow[]; seen: Seen } {
 	const seen: Seen = { prompts: [], filed: [] };
 	return {
@@ -317,6 +322,45 @@ describe("rereadPaid", () => {
 			outcome: "missed",
 			usage: { costUsd: 0.02 },
 		});
+	});
+
+	it("logs held a ruling another adopter's register holds, where the payment names that repo (#8342)", () => {
+		const { read, seen } = run(
+			[buildPaid({ source: URL, why: "recorded in workflow-core's register" })],
+			{
+				judge: judgeHolder({ entry: "workflow-core:R8315-1", reason: "same" }),
+			},
+			NO_HISTORY,
+			{ ...REPO, elsewhere: [ELSEWHERE] },
+		);
+		expect(read[0]).toMatchObject({
+			outcome: "held",
+			entry: "workflow-core:R8315-1",
+		});
+		expect(seen.filed).toEqual([]);
+	});
+
+	it("hands the holder check another register's entries, qualified, only where the payment names its repo, tracker or one of its ids (#8342)", () => {
+		const repo = { ...REPO, elsewhere: [ELSEWHERE] };
+		const named = run(
+			[buildPaid({ source: URL, why: "see acme/core-tracker#8315 Q1" })],
+			{},
+			NO_HISTORY,
+			repo,
+		);
+		expect(named.seen.prompts[1]).toContain(
+			"workflow-core:R8315-1 — Every filing owes a record.",
+		);
+		expect(named.seen.prompts[1]).toContain(`${HELD.id} — ${HELD.statement}`);
+		const byId = run(
+			[buildPaid({ source: URL, why: "held as R8315-1" })],
+			{},
+			NO_HISTORY,
+			repo,
+		);
+		expect(byId.seen.prompts[1]).toContain("workflow-core:R8315-1");
+		const unnamed = run([buildPaid({ source: URL })], {}, NO_HISTORY, repo);
+		expect(unnamed.seen.prompts[1]).not.toContain("R8315-1");
 	});
 
 	it("asks no holder check where the repo holds no binding entry", () => {
