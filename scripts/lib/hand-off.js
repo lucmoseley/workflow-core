@@ -1,6 +1,7 @@
 const { fenceFor } = require("./md-fence.mts");
 const { fenceOpen, isFenceClose } = require("./markdown-fence.mts");
 const { entryAt, lastEntry } = require("./list-entry.mts");
+const { trimEndRun } = require("./trim-run.mts");
 const { buildLineRe } = require("./marker-line.js");
 const { SHA_RE, SHA_SHAPE } = require("./git.js");
 
@@ -288,15 +289,8 @@ function packDiff(diff, room) {
 	return parts;
 }
 
-/** @param {string} text */
-function trimNewlines(text) {
-	let end = text.length;
-	while (end > 0 && text[end - 1] === "\n") end--;
-	return text.slice(0, end);
-}
-
 /** @param {string} diff */
-const fenced = (diff) => ["```diff", trimNewlines(diff), "```"];
+const fenced = (diff) => ["```diff", trimEndRun(diff, "\n"), "```"];
 
 /**
  * @param {string} label
@@ -349,7 +343,8 @@ function buildHandOffComment(parts) {
 		"Blocked on": parts.blockedOn,
 		Uncommitted: parts.files.map((f) => `\`${f}\``).join(", ") || "none",
 	};
-	const diff = parts.files.length > 0 ? `${trimNewlines(parts.diff)}\n` : null;
+	const diff =
+		parts.files.length > 0 ? `${trimEndRun(parts.diff, "\n")}\n` : null;
 	const headRoom = COMMENT_LIMIT - parts.head.length - 2;
 	const whole = renderBlock(values, null, diff);
 	/** @type {string[]} */

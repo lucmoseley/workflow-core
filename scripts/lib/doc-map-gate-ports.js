@@ -4,7 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { spawnGitSync } = require("./git.js");
-const { substituted } = require("./precommit-gate-verdicts.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { childStatus, signalStatus } = require("./signal-status.js");
 
 const HOOK_SIGNALS = new Set(["SIGHUP", "SIGINT", "SIGTERM"]);
@@ -153,7 +153,7 @@ function realPorts(scripts, made, { cwd, env }) {
 		},
 		readHeadMap: () => {
 			const run = git(["cat-file", "-p", "HEAD:docs/doc-map.md"]);
-			return run.status === 0 ? substituted(run.stdout.toString()) : "";
+			return run.status === 0 ? trimEndRun(run.stdout.toString(), "\n") : "";
 		},
 	};
 }

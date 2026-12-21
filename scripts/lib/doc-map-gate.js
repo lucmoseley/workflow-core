@@ -6,8 +6,8 @@ const {
 	noBaselineLine,
 	refuseDeletedLines,
 	skipLine,
-	substituted,
 } = require("./precommit-gate-verdicts.js");
+const { trimEndRun } = require("./trim-run.mts");
 const { greenReport, hasUntrackedBlock } = require("./doc-map-gate-report.js");
 
 const MAP = "docs/doc-map.md";
@@ -95,7 +95,7 @@ function runDocMapGate(ports, env) {
 	const dirty = ports.mapDiffStatus() === 1 ? ["--map-dirty"] : [];
 	const held = `${dir}/report.txt`;
 	const status = ports.check(["--root", tree, ...dirty], held);
-	const report = substituted(ports.read(held));
+	const report = trimEndRun(ports.read(held), "\n");
 
 	if (status !== 0) {
 		stderr += `${report}\n  Those paths are inside a throwaway extraction of this commit's index.\n`;
