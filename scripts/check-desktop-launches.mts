@@ -12,8 +12,8 @@ const LAUNCH =
 	/(?<![\w$.])(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|spawnRaw|runCommand|spawnOutliving)\s*\(/g;
 const BINDING = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*)/g;
 const IDENT = /[A-Za-z_$][\w$]*/g;
-const EXE = /([\w-]+)\.exe\b/gi;
-const PS1 = /[\w-]+\.ps1\b/g;
+const EXE = /(?<![\w-])([\w-]+)\.exe\b/gi;
+const PS1 = /(?<![\w-])[\w-]+\.ps1\b/g;
 const CONSOLE = new Set([
 	"cdb",
 	"cdbarm64",
