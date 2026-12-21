@@ -33,3 +33,4 @@
 {"id":"R8364-1","issue":8364,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8364#issuecomment-7914217304","governs":["scripts/lib/delegated-decision.js","scripts/lib/ruling-anchors.mts","scripts/lib/rulings-mint.mts",".claude/rulings/delegated.jsonl"]}
 {"id":"R8375-1","issue":8375,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8375#issuecomment-7920383996","governs":["scripts/lib/rulings-cli.mts"]}
 {"id":"R8375-2","issue":8375,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8375#issuecomment-7920387614","governs":["scripts/lib/rulings.mts"]}
+{"id":"R8374-1","issue":8374,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8374#issuecomment-7924145812","governs":["scripts/lib/ruling-anchors.mts","scripts/check-ruling-anchors.mts"]}
