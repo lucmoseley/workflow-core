@@ -2,13 +2,13 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	CHECKER_ENV,
 	ROOT,
 	run,
-	tempDir,
 	tempsPerCase,
 } from "./lib/checker-new-faults-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
@@ -36,9 +36,10 @@ const envelopeOf = (extra: string[]): Promise<string> =>
 
 describe("the profiles against the real checkers", () => {
 	const raw = { live: "", head: "" };
+	let dir = "";
 
 	beforeAll(async () => {
-		const dir = tempDir("head-tree-");
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "head-tree-"));
 		const tar = path.join(dir, "head.tar");
 		spawnSync("git", ["archive", "--format=tar", "-o", tar, "HEAD"], {
 			cwd: ROOT,
@@ -50,6 +51,10 @@ describe("the profiles against the real checkers", () => {
 			envelopeOf(["--root", dir]),
 		]);
 	}, 60_000);
+
+	afterAll(() => {
+		fs.rmSync(dir, { recursive: true, force: true });
+	});
 
 	it("read check-guard-registry.js's envelope: a tree against itself is empty", () => {
 		expect(

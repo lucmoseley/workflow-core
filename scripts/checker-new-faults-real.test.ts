@@ -24,19 +24,19 @@ describe("the profiles against the real checkers", () => {
 		return r.stdout;
 	};
 
-	it("read check-guard-test-isolation.js's envelope the same way", () => {
+	it("read check-guard-test-isolation.js's envelope: a tree against itself is empty", () => {
 		const live = envelope("check-guard-test-isolation.js");
 
 		expect(run("guard-test-isolation", live, live).code).toBe(0);
 	});
 
-	it("read check-doc-map.js's envelope the same way", () => {
+	it("read check-doc-map.js's envelope: a tree against itself is empty", () => {
 		const live = envelope("check-doc-map.js");
 
 		expect(run("doc-map", live, live).code).toBe(0);
 	});
 
-	it("read check-website-copy.js's envelope the same way", () => {
+	it("read check-website-copy.js's envelope: a tree against itself is empty", () => {
 		const live = envelope("check-website-copy.js");
 
 		expect(run("website-copy", live, live).code).toBe(0);

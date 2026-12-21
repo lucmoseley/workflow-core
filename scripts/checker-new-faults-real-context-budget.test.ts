@@ -34,7 +34,7 @@ describe("the profiles against the real checkers", () => {
 		return raw;
 	};
 
-	it("read check-context-budget.js's envelope the same way", () => {
+	it("read check-context-budget.js's envelope: a tree against itself is empty", () => {
 		const live = envelope();
 
 		expect(run("context-budget", live, live).code).toBe(0);
