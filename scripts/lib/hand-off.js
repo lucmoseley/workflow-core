@@ -238,15 +238,6 @@ function faultsOf(h, question) {
 	return faults;
 }
 
-/** @param {string} body */
-const parseHandOff = (body) => parse(body, []);
-
-/**
- * @param {string} body
- * @param {string} [question]
- */
-const handOffFaults = (body, question) => faultsOf(parse(body, []), question);
-
 /** @typedef {{body: string, createdAt: string}} ThreadComment */
 /**
  * @template {ThreadComment} C
@@ -268,7 +259,7 @@ const ordered = (thread) =>
  * @returns {Reading<C>}
  */
 function readAt(sorted, i, question) {
-	const comment = /** @type {C} */ (sorted[i]);
+	const comment = entryAt(sorted, i, "thread comment");
 	const handOff = parse(
 		comment.body,
 		sorted.slice(i + 1).map((c) => c.body),
@@ -280,7 +271,7 @@ function readAt(sorted, i, question) {
  * @template {ThreadComment} C
  * @param {C[]} thread
  * @param {C} comment
- * @param {string} [question]
+ * @param {string|undefined} question
  * @returns {Reading<C>}
  */
 function handOffIn(thread, comment, question) {
@@ -459,8 +450,6 @@ module.exports = {
 	NO_HAND_OFF,
 	doneShas,
 	buildHandOffComment,
-	handOffFaults,
 	handOffIn,
-	parseHandOff,
 	readThread,
 };

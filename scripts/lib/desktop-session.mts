@@ -3,7 +3,7 @@ import { powershellBin, toWin } from "./windows-host.js";
 
 const RELAY = path.join(import.meta.dirname, "desktop-session.ps1");
 // guess: the interactive task's measured 5.3 s start on a paging machine, near threefold, #8302
-const RELAY_MS = 15_000;
+const RELAY_MS = 15_000; // ruling:R8347-1
 
 export function inDesktopSession(
 	windowsArgv: string[],
