@@ -157,8 +157,8 @@ describe("the heavy-step reserve (#8192)", () => {
 	});
 
 	describe("steps sharing a group, which serialise on one lock (#8340)", () => {
-		const Model = "python3 scripts/suspects.py";
-		const Calibrate = "python3 scripts/suspects_calibrate.py";
+		const modelCommand = "python3 scripts/suspects.py";
+		const calibrateCommand = "python3 scripts/suspects_calibrate.py";
 		const buildGrouped = (group?: string) => ({
 			...HOST_DRAW,
 			heavySteps: [
@@ -171,7 +171,7 @@ describe("the heavy-step reserve (#8192)", () => {
 				},
 			],
 		});
-		const twoSessions = (first: string, second: string, group?: string) =>
+		const buildTwoSessions = (first: string, second: string, group?: string) =>
 			buildMachine({
 				hostConfig: buildGrouped(group),
 				sessions: [SELF, GROWN, "third@702"],
@@ -186,7 +186,9 @@ describe("the heavy-step reserve (#8192)", () => {
 			});
 
 		it("holds two drawn matches of one grouped step one peak between them, naming both as sharing it", () => {
-			const { json } = run(twoSessions(Model, Model, "model"));
+			const { json } = run(
+				buildTwoSessions(modelCommand, modelCommand, "model"),
+			);
 			expect(json.heavyStepMb).toBe(3600);
 			expect(json.reason).toMatch(
 				/the heavy steps running: group "model" 3600 MB, shared by model run \(pid 9200[^)]*\), model run \(pid 9300[^)]*\)/,
@@ -194,12 +196,14 @@ describe("the heavy-step reserve (#8192)", () => {
 		});
 
 		it("holds two steps of one group at the larger peak", () => {
-			const { json } = run(twoSessions(Calibrate, Model, "model"));
+			const { json } = run(
+				buildTwoSessions(calibrateCommand, modelCommand, "model"),
+			);
 			expect(json.heavyStepMb).toBe(3600);
 		});
 
 		it("still holds two ungrouped matches a peak each", () => {
-			const { json } = run(twoSessions(Model, Model));
+			const { json } = run(buildTwoSessions(modelCommand, modelCommand));
 			expect(json.heavyStepMb).toBe(7200);
 		});
 
@@ -211,14 +215,43 @@ describe("the heavy-step reserve (#8192)", () => {
 					psLines: [
 						"600 1000 claude",
 						"701 1000 claude",
-						`9100 1000 ${Model}`,
-						`9200 1000 ${Model}`,
+						`9100 1000 ${modelCommand}`,
+						`9200 1000 ${modelCommand}`,
 					],
 					pss: { ...GROWN_PSS, "9100": mbKb(3000) },
 					parents: { "9100": "600", "9200": "701" },
 				}),
 			);
 			expect(json.heavyStepMb).toBe(600);
+		});
+
+		it("holds one peak for a group two repos both declare", () => {
+			const other = path.join(dir, "other-repo");
+			fs.mkdirSync(path.join(other, ".git"), { recursive: true });
+			fs.mkdirSync(path.join(other, ".claude"), { recursive: true });
+			fs.writeFileSync(
+				path.join(other, ".claude", "workflow-core.json"),
+				JSON.stringify(buildGrouped("model")),
+			);
+			const { json } = run(
+				buildMachine({
+					hostConfig: buildGrouped("model"),
+					agentsRaw: JSON.stringify([
+						{ sessionId: SELF, cwd: path.join(dir, "host") },
+						{ sessionId: "other", pid: 701, cwd: path.join(dir, "host") },
+						{ sessionId: "third", pid: 702, cwd: other },
+					]),
+					psLines: [
+						"701 1000 claude",
+						"702 1000 claude",
+						`9200 1000 ${modelCommand}`,
+						`9300 1000 ${modelCommand}`,
+					],
+					pss: { ...GROWN_PSS, "702": mbKb(640) },
+					parents: { "9200": "701", "9300": "702" },
+				}),
+			);
+			expect(json.heavyStepMb).toBe(3600);
 		});
 	});
 

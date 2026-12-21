@@ -15,7 +15,7 @@ export interface RunningStep {
 	drawn: boolean;
 }
 
-export interface HeavyStepHold {
+interface HeavyStepHold {
 	group?: string;
 	steps: RunningStep[];
 	mb: number;
@@ -56,7 +56,7 @@ export function runningHeavySteps(
 				pid: p,
 				name: step.name,
 				peakMb: step.peakMb,
-				...(step.group === undefined ? {} : { group: step.group }),
+				group: step.group,
 				drawn,
 			});
 	}
@@ -84,7 +84,7 @@ function topmostMatches<S extends { re: RegExp }>(
 	return matches;
 }
 
-interface Tree {
+interface PssTree {
 	pssKbOf: (pid: string) => number | null;
 	children: Map<string, string[]>;
 	stopPids: Set<string>;
@@ -92,7 +92,7 @@ interface Tree {
 
 export function heavyStepHolds(
 	running: RunningStep[],
-	tree: Tree,
+	tree: PssTree,
 ): HeavyStepHold[] {
 	const holds: { group?: string; steps: RunningStep[] }[] = [];
 	const byGroup = new Map<string, RunningStep[]>();
@@ -110,7 +110,7 @@ export function heavyStepHolds(
 		}
 	}
 	return holds.map(({ group, steps }) => ({
-		...(group === undefined ? {} : { group }),
+		group,
 		steps,
 		mb: Math.max(
 			0,
@@ -120,7 +120,7 @@ export function heavyStepHolds(
 	}));
 }
 
-function undrawnTreeMb(step: RunningStep, tree: Tree): number {
+function undrawnTreeMb(step: RunningStep, tree: PssTree): number {
 	if (step.drawn) return 0;
 	const treeKb =
 		(tree.pssKbOf(step.pid) ?? 0) + descendantsPssKb(step.pid, tree, []);
