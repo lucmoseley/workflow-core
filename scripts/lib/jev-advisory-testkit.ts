@@ -5,6 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
+import { entryAt } from "./list-entry.mts";
 import { noop } from "./noop.js";
 import { runInProcessAsync } from "./run-in-process.js";
 
@@ -212,7 +213,7 @@ export async function outcomeOf(
 	await run(text, env);
 	const lines = readLogLines();
 	expect(lines).toHaveLength(1);
-	return lines[0].outcome;
+	return entryAt(lines, 0, "the advisory log line").outcome;
 }
 
 export function configWithDisabled(entries: string[]) {
