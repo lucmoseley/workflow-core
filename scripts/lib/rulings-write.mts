@@ -7,14 +7,13 @@ import { byId, type Entry, parseRegister, type Register } from "./rulings.mts";
 import {
 	KEYS_REL,
 	mintedId,
-	mintPrefix,
 	REGISTER_REL,
 	RETIRED_REL,
 } from "./rulings-paths.mts";
 import {
 	parseRetired,
 	type Retired,
-	retiredFloor,
+	raiseMarks,
 	retireVanished,
 } from "./rulings-retired.mts";
 
@@ -55,15 +54,8 @@ export function nextNumber(
 	retired: Retired,
 	issue: number,
 ): number {
-	const prefix = mintPrefix(issue);
-	const taken = reg.entries
-		.filter((e) => e.id.startsWith(prefix))
-		.map((e) => Number(e.id.slice(prefix.length)));
-	const named = reg.entries
-		.flatMap((e) => e.supersedes ?? [])
-		.filter((id) => id.startsWith(prefix))
-		.map((id) => Number(id.slice(prefix.length)));
-	return Math.max(retiredFloor(retired, issue), ...taken, ...named) + 1;
+	const named = reg.entries.flatMap((e) => [e.id, ...(e.supersedes ?? [])]);
+	return (raiseMarks(retired, named)[String(issue)] ?? 0) + 1;
 }
 
 export function readTexts(root: string): Texts {
