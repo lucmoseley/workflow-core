@@ -1,6 +1,6 @@
 import { NO_TIMEOUT, spawnRaw } from "./child-spawn.js";
 import { flagValue } from "./cli-args.js";
-import { governingEntries, loadRegister } from "./rulings.mts";
+import { governingEntries, loadRegister, opensPath } from "./rulings.mts";
 import { ID, ID_FORM } from "./rulings-paths.mts";
 import { coreRoot } from "./script-path.js";
 
@@ -15,11 +15,9 @@ export const flagList = (flags: Flags, name: string) =>
 		.map((s) => s.trim())
 		.filter(Boolean);
 
-const PATH_START = /^[\w@-][\w./@-]*[./][\w@-]*(#|$)/;
-
 export const governsList = (flags: Flags) =>
 	flagList(flags, "--governs").reduce<string[]>((out, part) => {
-		if (out.length > 0 && out.at(-1)?.includes("#") && !PATH_START.test(part))
+		if (out.length > 0 && out.at(-1)?.includes("#") && !opensPath(part))
 			out[out.length - 1] += `, ${part}`;
 		else out.push(part);
 		return out;

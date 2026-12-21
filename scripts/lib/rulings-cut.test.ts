@@ -170,6 +170,25 @@ describe("the cut's script stage", () => {
 		expect(read("docs/guide.md")).toBe("Cap it (R2-1).\n");
 	});
 
+	it("keeps a bracketed path after a heading as its own governs element", () => {
+		write("docs/guide.md", "# Guide\n\n## Links\n");
+		write("app/[place]/page.tsx", "page();\n");
+		write(
+			".claude/rulings/register.jsonl",
+			JSON.stringify({
+				...LIVE,
+				id: "R1-1",
+				governs: ["docs/guide.md#Links", "app/[place]/page.tsx"],
+			}),
+		);
+		commitAll("seed");
+		runScriptStage(dir);
+		expect(entry("R1-1")?.governs).toEqual([
+			"docs/guide.md#Links",
+			"app/[place]/page.tsx",
+		]);
+	});
+
 	it("re-points a governed path reached through a tracked symlink at the file it names", () => {
 		write(".agents/skills/land/SKILL.md", "# Land\n");
 		fs.mkdirSync(path.join(dir, ".claude/skills"), { recursive: true });

@@ -274,13 +274,14 @@ describe("the paths a decision governs (#7737)", () => {
 		const r = run({
 			...FIELDS,
 			"--governs":
-				"plan/upper-back.md#Rules,plan/routine.md#Step 1 (about 19 Dec, in London; Rule 12), docs/a.md",
+				"plan/upper-back.md#Rules,plan/routine.md#Step 1 (about 19 Dec, in London; Rule 12), docs/a.md,.claude/rulings/keys.json",
 		});
 		expect(r.status).toBe(0);
 		expect(readLedger()[0].governs).toEqual([
 			"plan/upper-back.md#Rules",
 			"plan/routine.md#Step 1 (about 19 Dec, in London; Rule 12)",
 			"docs/a.md",
+			".claude/rulings/keys.json",
 		]);
 	});
 

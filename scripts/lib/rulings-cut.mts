@@ -1,6 +1,6 @@
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
-import { headingSlug, isPathForm, REMOVED_FIELDS } from "./rulings.mts";
+import { headingSlug, opensPath, REMOVED_FIELDS } from "./rulings.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { isJsTestFile } from "./test-kind.mts";
 
@@ -302,7 +302,7 @@ function joinSplitHeadings(governs: readonly string[]): string[] {
 	const out: string[] = [];
 	for (const g of governs) {
 		const prev = out.at(-1);
-		if (prev?.includes("#") && !isPathForm(g))
+		if (prev?.includes("#") && !opensPath(g))
 			out[out.length - 1] = `${prev}, ${g.trim()}`;
 		else out.push(g);
 	}

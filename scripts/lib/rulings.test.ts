@@ -52,6 +52,8 @@ describe("loading the register", () => {
 				buildEntry("R1", {
 					governs: [
 						"CLAUDE.md",
+						"LICENSE",
+						"app/best-hostels-in/[place]/page.tsx",
 						"scripts/lib/",
 						"docs/plan.md#Step 1 (about 19 Dec, in London)",
 						".claude/workflow-core.json#/modules",
@@ -66,7 +68,7 @@ describe("loading the register", () => {
 		expect(ids(r.entries)).toEqual(["R2"]);
 		expect(r.faults).toEqual([
 			expect.stringContaining(
-				"register.jsonl:1: R1 is superseded by R2 and must be deleted",
+				"register.jsonl:1: R1 is superseded by R2 and must be deleted: in workflow-core, merge origin/main",
 			),
 		]);
 	});
