@@ -288,8 +288,15 @@ function packDiff(diff, room) {
 	return parts;
 }
 
+/** @param {string} text */
+function trimNewlines(text) {
+	let end = text.length;
+	while (end > 0 && text[end - 1] === "\n") end--;
+	return text.slice(0, end);
+}
+
 /** @param {string} diff */
-const fenced = (diff) => ["```diff", diff.replace(/\n+$/, ""), "```"];
+const fenced = (diff) => ["```diff", trimNewlines(diff), "```"];
 
 /**
  * @param {string} label
@@ -342,7 +349,7 @@ function buildHandOffComment(parts) {
 		"Blocked on": parts.blockedOn,
 		Uncommitted: parts.files.map((f) => `\`${f}\``).join(", ") || "none",
 	};
-	const diff = parts.files.length > 0 ? parts.diff.replace(/\n*$/, "\n") : null;
+	const diff = parts.files.length > 0 ? `${trimNewlines(parts.diff)}\n` : null;
 	const headRoom = COMMENT_LIMIT - parts.head.length - 2;
 	const whole = renderBlock(values, null, diff);
 	/** @type {string[]} */
