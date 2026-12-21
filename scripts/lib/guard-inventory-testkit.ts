@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
+import { dataOrThrow, readText } from "./file-read.js";
 import { stubGhScript } from "./gh-stub.ts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
@@ -47,10 +48,8 @@ export function serve(data: unknown, script?: string) {
 	).gh;
 }
 
-export const readCalls = () => {
-	const at = path.join(dir, "calls");
-	return fs.existsSync(at) ? fs.readFileSync(at, "utf8").trim() : "";
-};
+export const readCalls = () =>
+	(dataOrThrow(readText(path.join(dir, "calls"))) ?? "").trim();
 
 export const buildIssue = (state: string, comments?: unknown[]) => ({
 	__typename: "Issue",

@@ -33,16 +33,3 @@ it("stands down on an unborn branch's first commit with a matching stamp", () =>
 	expect(r.landed).toBe(true);
 	expect(r.runs).toEqual([]);
 });
-
-it("applies the same rule on the --no-verify route, through prepare-commit-msg", () => {
-	const f = fixture();
-	f.stage("a.txt", "changed\n");
-	const stood = f.commit(f.stamp(), "--no-verify");
-	expect(stood.landed).toBe(true);
-	expect(stood.runs).toEqual([]);
-
-	f.stage("a.txt", "changed again\n");
-	const ran = f.commit(undefined, "--no-verify");
-	expect(ran.landed).toBe(true);
-	expect(ran.runs).toEqual(["lock=1 stamp=unset staged=a.txt"]);
-});

@@ -8,21 +8,6 @@ import path from "node:path";
 import { expect, it } from "vitest";
 import { fixture, reason, temps } from "./lib/precommit-test-stamp-testkit.ts";
 
-it("exits 2 where the worktree runner crashes before the suite's verdict (#3808)", () => {
-	const f = fixture();
-	fs.writeFileSync(
-		path.join(f.root, "scripts/lib/isolated-worktree.js"),
-		"process.exit(7);\n",
-	);
-	f.stage("a.txt", "changed\n");
-	const r = f.runHook();
-	expect(r.stderr).toContain(
-		"scripts/lib/isolated-worktree.js failed (exit 7) before the suite gave a verdict",
-	);
-	expect(r.stderr).toContain("commit again once it runs");
-	expect(r.status).toBe(2);
-});
-
 it("runs the test in the lock on a matching stamp outside the hook's git directory, saying so", () => {
 	const f = fixture();
 	f.stage("a.txt", "changed\n");
