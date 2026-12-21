@@ -72,6 +72,7 @@ import {
 	withPick,
 } from "./lib/rulings-cut-run.mts";
 import { REGISTER_REL } from "./lib/rulings-paths.mts";
+import { parseJudgeReply } from "./lib/rulings-reread.mts";
 import {
 	candidatesAt,
 	currentRows,
@@ -81,7 +82,6 @@ import {
 	screenRestores,
 	writeRestores,
 } from "./lib/rulings-restore.mts";
-import { parseJudgeReply } from "./lib/rulings-reread.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 

@@ -18,7 +18,7 @@ import {
 } from "./rulings-restore.mts";
 
 const line = (r: object) => `${JSON.stringify(r)}\n`;
-const option = (id: string, extra: object = {}) => ({
+const buildOption = (id: string, extra: object = {}) => ({
 	id,
 	wordsKind: "accepted-option",
 	pick: "recommended",
@@ -29,7 +29,7 @@ const option = (id: string, extra: object = {}) => ({
 	statement: `Statement of ${id}`,
 	...extra,
 });
-const yes = (id: string, point: string): Verdict => ({
+const buildYes = (id: string, point: string): Verdict => ({
 	id,
 	keep: true,
 	pick: "deliberate",
@@ -40,18 +40,18 @@ const yes = (id: string, point: string): Verdict => ({
 describe("the restore's input set", () => {
 	it("takes live accepted options the cut removed and the register still lacks, in the cut schema", () => {
 		const before = [
-			option("R1-1", { kind: "ruling", class: "evidence" }),
-			option("R2-1"),
-			option("R3-1", { kind: "delegated" }),
-			option("R4-1", { status: "superseded" }),
-			option("R5-1"),
-			option("R6-1"),
-			{ ...option("R7-1"), wordsKind: "founder-words" },
+			buildOption("R1-1", { kind: "ruling", class: "evidence" }),
+			buildOption("R2-1"),
+			buildOption("R3-1", { kind: "delegated" }),
+			buildOption("R4-1", { status: "superseded" }),
+			buildOption("R5-1"),
+			buildOption("R6-1"),
+			{ ...buildOption("R7-1"), wordsKind: "founder-words" },
 		]
 			.map(line)
 			.join("");
-		const after = line(option("R2-1"));
-		const current = line(option("R6-1"));
+		const after = line(buildOption("R2-1"));
+		const current = line(buildOption("R6-1"));
 		const out = cutRemovals(before, after, current);
 		expect(out.map((r) => r.id)).toEqual(["R1-1", "R5-1"]);
 		expect(out[0]).not.toHaveProperty("class");
@@ -60,13 +60,15 @@ describe("the restore's input set", () => {
 });
 
 describe("the restore's screen", () => {
-	const current = [option("R10-1", { statement: "Landing waits for CI." })];
+	const current = [
+		buildOption("R10-1", { statement: "Landing waits for CI." }),
+	];
 
 	it("drops a restore a pair ties to an in-force entry, and the earlier of two restores that clash", () => {
 		const candidates = [
-			option("R1-1", { statement: "a" }),
-			option("R2-1", { statement: "b" }),
-			option("R3-1", { statement: "c", date: "2026-12-02" }),
+			buildOption("R1-1", { statement: "a" }),
+			buildOption("R2-1", { statement: "b" }),
+			buildOption("R3-1", { statement: "c", date: "2026-12-02" }),
 		];
 		const { restored, dropped } = screenRestores(candidates, current, [
 			{ a: "R10-1", b: "R1-1", reason: "they clash" },
@@ -81,9 +83,12 @@ describe("the restore's screen", () => {
 
 	it("drops a restore whose point an in-force entry or a later restore already states", () => {
 		const candidates = [
-			option("R1-1", { statement: "landing  waits for CI." }),
-			option("R2-1", { statement: "Nights batch rounds." }),
-			option("R3-1", { statement: "Nights batch rounds.", date: "2026-12-05" }),
+			buildOption("R1-1", { statement: "landing  waits for CI." }),
+			buildOption("R2-1", { statement: "Nights batch rounds." }),
+			buildOption("R3-1", {
+				statement: "Nights batch rounds.",
+				date: "2026-12-05",
+			}),
 		];
 		const { restored, dropped } = screenRestores(candidates, current, []);
 		expect(restored.map((r) => r.id)).toEqual(["R3-1"]);
@@ -132,8 +137,8 @@ describe("the restore write", () => {
 	it("appends each restore as the point he took, under its original id, source, date and kept keys", () => {
 		write(".claude/rulings/keys.json", '{"landing":[]}\n');
 		write("docs/old.md", "# Old\n");
-		const kept = option("R1-1", { pick: "deliberate" });
-		const gone = option("R2-1", {
+		const kept = buildOption("R1-1", { pick: "deliberate" });
+		const gone = buildOption("R2-1", {
 			class: "evidence",
 			keys: ["landing", "retired-key"],
 			governs: ["docs/old.md"],
@@ -148,7 +153,7 @@ describe("the restore write", () => {
 		const { rows, notes } = candidatesAt(
 			dir,
 			removed,
-			new Map([["R2-1", yes("R2-1", "Landing waits up to an hour.")]]),
+			new Map([["R2-1", buildYes("R2-1", "Landing waits up to an hour.")]]),
 		);
 		expect(notes).toEqual([
 			"R2-1: key retired-key is no longer in .claude/rulings/keys.json; left off",

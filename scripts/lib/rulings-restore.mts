@@ -87,50 +87,59 @@ interface Dropped {
 const sameText = (s: unknown) =>
 	String(s).trim().replace(/\s+/g, " ").toLowerCase();
 
+function pairDrops(
+	mine: ReadonlyMap<string, Row>,
+	inForce: ReadonlySet<string>,
+	pairs: readonly Pair[],
+): Dropped[] {
+	return pairs.flatMap((p): Dropped[] => {
+		const [a, b] = [mine.get(p.a), mine.get(p.b)];
+		if (a && b) {
+			const [later, earlier] = isLater(a, b) ? [a, b] : [b, a];
+			const why = `a later restore, ${idOf(later)}, overturns it: ${p.reason}`;
+			return [{ id: idOf(earlier), by: "contradiction", why }];
+		}
+		const candidate = a ?? b;
+		const other = a ? p.b : p.a;
+		if (!candidate || !inForce.has(other)) return [];
+		const why = `it contradicts ${other}, in force: ${p.reason}`;
+		return [{ id: idOf(candidate), by: "contradiction", why }];
+	});
+}
+
+const latestFirst = (x: Row, y: Row) => {
+	if (isLater(x, y)) return -1;
+	return isLater(y, x) ? 1 : 0;
+};
+
+function twinDrops(
+	candidates: readonly Row[],
+	current: readonly Row[],
+	gone: ReadonlySet<string>,
+): Dropped[] {
+	const said = new Map(current.map((r) => [sameText(r.statement), idOf(r)]));
+	const out: Dropped[] = [];
+	for (const r of [...candidates].sort(latestFirst)) {
+		if (gone.has(idOf(r))) continue;
+		const twin = said.get(sameText(r.statement));
+		if (twin)
+			out.push({ id: idOf(r), by: "twin", why: `${twin} already states it` });
+		else said.set(sameText(r.statement), idOf(r));
+	}
+	return out;
+}
+
 export function screenRestores(
 	candidates: readonly Row[],
 	current: readonly Row[],
 	pairs: readonly Pair[],
 ): { restored: Row[]; dropped: Dropped[] } {
 	const mine = new Map(candidates.map((r) => [idOf(r), r]));
-	const inForce = new Map(current.map((r) => [idOf(r), r]));
 	const dropped = new Map<string, Dropped>();
-	const drop = (d: Dropped) => {
+	for (const d of pairDrops(mine, new Set(current.map(idOf)), pairs))
 		if (!dropped.has(d.id)) dropped.set(d.id, d);
-	};
-	for (const p of pairs) {
-		const [a, b] = [mine.get(p.a), mine.get(p.b)];
-		if (a && b) {
-			const [later, earlier] = isLater(a, b) ? [a, b] : [b, a];
-			drop({
-				id: idOf(earlier),
-				by: "contradiction",
-				why: `a later restore, ${idOf(later)}, overturns it: ${p.reason}`,
-			});
-			continue;
-		}
-		const candidate = a ?? b;
-		const other = a ? p.b : p.a;
-		if (candidate && inForce.has(other))
-			drop({
-				id: idOf(candidate),
-				by: "contradiction",
-				why: `it contradicts ${other}, in force: ${p.reason}`,
-			});
-	}
-	const said = new Map(current.map((r) => [sameText(r.statement), idOf(r)]));
-	const latestFirst = [...candidates].sort((x, y) =>
-		isLater(x, y) ? -1 : isLater(y, x) ? 1 : 0,
-	);
-	for (const r of latestFirst) {
-		if (dropped.has(idOf(r))) continue;
-		const twin = said.get(sameText(r.statement));
-		if (twin) {
-			drop({ id: idOf(r), by: "twin", why: `${twin} already states it` });
-			continue;
-		}
-		said.set(sameText(r.statement), idOf(r));
-	}
+	for (const d of twinDrops(candidates, current, new Set(dropped.keys())))
+		dropped.set(d.id, d);
 	return {
 		restored: candidates.filter((r) => !dropped.has(idOf(r))),
 		dropped: [...dropped.values()],
