@@ -274,8 +274,10 @@ function readJsonFile(file: string): unknown {
 	return dataOrThrow(readJson(file));
 }
 
-const append = (file: string, row: object) =>
+function append(file: string, row: object) {
+	fs.mkdirSync(path.dirname(file), { recursive: true });
 	fs.appendFileSync(file, `${JSON.stringify(row)}\n`);
+}
 
 function callPorts(): CallPorts {
 	return {
@@ -612,19 +614,22 @@ function sweptItems(
 	items: readonly Item[],
 	ports: CallPorts,
 	note: (row: ReaderRow) => void,
-): Item[] {
-	return items.filter((item) => {
+): { swept: Item[]; unswept: number } {
+	let unswept = 0;
+	const swept = items.filter((item) => {
 		const refusal = ports.sweep(entryBlock(item.entry, item.round));
 		if (!refusal) return true;
 		const id = String(item.entry.id);
 		if (refusal === "unswept") {
 			say(2, `${id}: gitleaks could not sweep it; rerun to retry it`);
+			unswept++;
 			return false;
 		}
 		note({ id, claudeOnly: `gitleaks: ${refusal}` });
 		say(1, `${id}: gitleaks ${refusal}; read by Claude only`);
 		return false;
 	});
+	return { swept, unswept };
 }
 
 async function readBatch(
@@ -680,7 +685,9 @@ async function runRead(flags: Record<string, string | true>) {
 			(r) => !has(String(r.id), order),
 		);
 		const items = roundsFor(todo, at, cacheOf(flags));
-		for (const batch of batches(sweptItems(items, ports, note))) {
+		const { swept, unswept } = sweptItems(items, ports, note);
+		failed += unswept;
+		for (const batch of batches(swept)) {
 			const outcome = await readBatch(batch, order, ports, note);
 			if (outcome === "spent") return BUDGET_SPENT;
 			if (outcome === "failed") failed++;
