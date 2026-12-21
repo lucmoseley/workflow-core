@@ -34,6 +34,7 @@ import {
 	entryIds,
 	type Flags,
 	flagList,
+	governsList,
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
@@ -147,7 +148,7 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 			...(isPick(pick) ? { pick } : {}),
 			source: text(flags, "--source"),
 			date: today,
-			governs: flagList(flags, "--governs"),
+			governs: governsList(flags),
 			keys: flagList(flags, "--keys"),
 			statement: text(flags, "--statement"),
 		},
@@ -411,7 +412,7 @@ function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
 		const reg = parseRegister(texts.register, texts.keys);
 		const governs = [
 			...retire.ids.flatMap((id) => byId(reg, id)?.governs ?? []),
-			...flagList(flags, "--governs"),
+			...governsList(flags),
 		];
 		if (governs.length > 0)
 			faults.push(

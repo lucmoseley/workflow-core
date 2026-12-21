@@ -15,6 +15,16 @@ export const flagList = (flags: Flags, name: string) =>
 		.map((s) => s.trim())
 		.filter(Boolean);
 
+const PATH_START = /^[\w@-][\w./@-]*[./][\w@-]*(#|$)/;
+
+export const governsList = (flags: Flags) =>
+	flagList(flags, "--governs").reduce<string[]>((out, part) => {
+		if (out.length > 0 && out.at(-1)?.includes("#") && !PATH_START.test(part))
+			out[out.length - 1] += `, ${part}`;
+		else out.push(part);
+		return out;
+	}, []);
+
 export function entryIds(flags: Flags, name: string, faults: string[]) {
 	const ids = [...new Set(flagList(flags, name))];
 	if (flagText(flags, name) && ids.length === 0)

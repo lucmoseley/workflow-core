@@ -138,7 +138,6 @@ Cuts this repo's rulings register to binding founder rulings.
 // guess, #8176: a ten-entry batch of rounds took under two minutes in the trial run
 const JUDGE_BOUND_MS = 300_000;
 const MODEL = "sonnet"; // ruling:R8176-2
-// guess, #8176
 const SEED = 8176;
 // guess, #8275: gitleaks over a 60k-character batch, generous
 const SWEEP_MS = 20_000;

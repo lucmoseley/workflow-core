@@ -270,6 +270,20 @@ describe("the paths a decision governs (#7737)", () => {
 		expect(r.stdout).toContain("`ruling:R534-1`");
 	});
 
+	it("keeps a heading holding commas whole beside a second path (health-and-fitness#1191)", () => {
+		const r = run({
+			...FIELDS,
+			"--governs":
+				"plan/upper-back.md#Rules,plan/routine.md#Step 1 (about 19 Dec, in London; Rule 12), docs/a.md",
+		});
+		expect(r.status).toBe(0);
+		expect(readLedger()[0].governs).toEqual([
+			"plan/upper-back.md#Rules",
+			"plan/routine.md#Step 1 (about 19 Dec, in London; Rule 12)",
+			"docs/a.md",
+		]);
+	});
+
 	it("records the ids a decision replaces on its comment and ledger row", () => {
 		const r = run({
 			...FIELDS,
