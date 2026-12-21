@@ -45,13 +45,14 @@ interface FileDiff {
 	file: string;
 	removed: string[];
 	added: string[];
+	addedHunk: number[];
+	hunks: number;
 }
 
 interface Broken {
 	where: string;
 	ids: string[];
-	kind: "line" | "row";
-	split?: true;
+	kind: "line" | "split" | "row";
 }
 
 interface Resolved {
@@ -82,7 +83,15 @@ function headerPath(line: string, cur: FileDiff, oldPath: string): string {
 
 function addBodyLine(line: string, cur: FileDiff): void {
 	if (line.startsWith("-")) cur.removed.push(line.slice(1));
-	else if (line.startsWith("+")) cur.added.push(line.slice(1));
+	else if (line.startsWith("+")) {
+		cur.added.push(line.slice(1));
+		cur.addedHunk.push(cur.hunks);
+	}
+}
+
+function openHunk(cur: FileDiff | null): boolean {
+	if (cur) cur.hunks++;
+	return cur !== null;
 }
 
 function parseStagedDiff(diff: string): FileDiff[] {
@@ -92,11 +101,11 @@ function parseStagedDiff(diff: string): FileDiff[] {
 	let oldPath = "";
 	for (const line of diff.split("\n")) {
 		if (DIFF_HEAD.test(line)) {
-			cur = { file: "", removed: [], added: [] };
+			cur = { file: "", removed: [], added: [], addedHunk: [], hunks: 0 };
 			files.push(cur);
 			inHunk = false;
 			oldPath = "";
-		} else if (!cur || HUNK.test(line)) inHunk = cur !== null;
+		} else if (!cur || HUNK.test(line)) inHunk = openHunk(cur);
 		else if (inHunk) addBodyLine(line, cur);
 		else oldPath = headerPath(line, cur, oldPath);
 	}
@@ -152,23 +161,28 @@ const lineIds = (line: string) =>
 
 const unanchored = (line: string) => normalise(withoutAnchors(line));
 
-const spoken = (line: string) =>
+const splitText = (line: string) =>
 	unanchored(line.replace(ANCHOR_HTML_COMMENTS, ""));
 
 interface AddedLine {
 	ids: ReadonlySet<string>;
-	spoken: string;
+	splitText: string;
+	hunk: number;
 	claimed: boolean;
+}
+
+interface Match {
+	kind: "line" | "split";
+	lost: string[];
 }
 
 interface RemovedLine {
 	where: string;
 	key: string;
-	spoken: string;
+	splitText: string;
 	added: AddedLine[];
 	ids: string[];
-	lost: string[] | null;
-	split: boolean;
+	match: Match | null;
 }
 
 type Score = (twin: ReadonlySet<string>, ids: readonly string[]) => number;
@@ -198,11 +212,13 @@ function runFrom(
 	want: string,
 ): AddedLine[] {
 	let joined = "";
+	const hunk = lines[start]?.hunk;
 	for (let j = start; j < lines.length; j++) {
 		const line = lines[j];
-		if (!line || line.claimed || line.spoken === "") break;
-		joined = joined ? `${joined} ${line.spoken}` : line.spoken;
-		if (j > start && joined === want) return lines.slice(start, j + 1);
+		if (!line || line.claimed || line.hunk !== hunk || line.splitText === "")
+			break;
+		joined = joined ? `${joined} ${line.splitText}` : line.splitText;
+		if (j > start && joined === want) return lines.slice(start, j + 1); // ruling:R8374-1
 		if (!want.startsWith(`${joined} `)) break;
 	}
 	return [];
@@ -223,22 +239,22 @@ function matchTwins(
 	for (const score of PASSES)
 		for (const r of removed) {
 			const pool = unclaimed.get(r.key);
-			if (r.lost || !pool) continue;
+			if (r.match || !pool) continue;
 			const at = bestTwin(pool, r, score);
 			const [twin] = at < 0 ? [] : pool.splice(at, 1);
 			if (!twin) continue;
 			twin.claimed = true;
-			r.lost = r.ids.filter((id) => !twin.ids.has(id));
+			r.match = { kind: "line", lost: r.ids.filter((id) => !twin.ids.has(id)) };
 		}
 }
 
 // ruling:R8374-1
-function trySplit(r: RemovedLine): void {
-	const run = splitRun(r.added, r.spoken);
-	if (run.length === 0) return;
+function splitMatch(r: RemovedLine): Match | null {
+	const run = splitRun(r.added, r.splitText);
+	if (run.length === 0) return null;
 	for (const a of run) a.claimed = true;
-	r.lost = r.ids.filter((id) => !run.some((a) => a.ids.has(id)));
-	r.split = true;
+	const lost = r.ids.filter((id) => !run.some((a) => a.ids.has(id))); // ruling:R8374-1
+	return { kind: "split", lost };
 }
 
 function brokenLines(files: readonly FileDiff[]): {
@@ -247,8 +263,13 @@ function brokenLines(files: readonly FileDiff[]): {
 } {
 	const unclaimed = new Map<string, AddedLine[]>();
 	const added = files.map((f) =>
-		f.added.map((a) => {
-			const line = { ids: lineIds(a), spoken: spoken(a), claimed: false };
+		f.added.map((a, i) => {
+			const line = {
+				ids: lineIds(a),
+				splitText: splitText(a),
+				hunk: f.addedHunk[i] ?? 0,
+				claimed: false,
+			};
 			const k = unanchored(a);
 			unclaimed.set(k, [...(unclaimed.get(k) ?? []), line]);
 			return line;
@@ -259,26 +280,26 @@ function brokenLines(files: readonly FileDiff[]): {
 			.map((r) => ({
 				where: `${f.file}: \`${normalise(r)}\``,
 				key: unanchored(r),
-				spoken: spoken(r),
+				splitText: splitText(r),
 				added: added[n] ?? [],
 				ids: [...lineIds(r)],
-				lost: null,
-				split: false,
+				match: null,
 			}))
 			.filter((r) => r.ids.length > 0),
 	);
 	matchTwins(removed, unclaimed);
-	for (const r of removed) if (!r.lost) trySplit(r);
+	for (const r of removed) r.match ??= splitMatch(r);
 	return {
-		broken: removed.flatMap(({ where, ids, lost, split }) => {
-			const gone = lost ?? ids;
-			if (gone.length === 0) return [];
-			const b: Broken = { where, ids: gone, kind: "line" };
-			return [split ? { ...b, split } : b];
+		broken: removed.flatMap(({ where, ids, match }) => {
+			const gone = match?.lost ?? ids;
+			const kind = match?.kind ?? "line";
+			return gone.length > 0 ? [{ where, ids: gone, kind }] : [];
 		}),
-		splits: removed
-			.filter((r) => r.split && r.lost?.length === 0)
-			.map((r) => r.ids),
+		splits: removed.flatMap(({ ids, match }) => {
+			if (match?.kind !== "split") return [];
+			const kept = ids.filter((id) => !match.lost.includes(id));
+			return kept.length > 0 ? [kept] : [];
+		}),
 	};
 }
 
@@ -443,7 +464,7 @@ function supersessionWhy(
 	next: string,
 	kind: Broken["kind"],
 ): string | null {
-	if (kind === "line" && !ctx.addedIds.has(next))
+	if (kind !== "row" && !ctx.addedIds.has(next))
 		return `no staged added line carries ${anchorFor(next)}`;
 	if (kind === "row" && !ctx.rowIds.has(next))
 		return `no staged ${ANCHORS_REL} row carries ${next}`;
@@ -484,7 +505,7 @@ function resolve(
 }
 
 function brokenWhat(b: Broken) {
-	if (b.split)
+	if (b.kind === "split")
 		return "it was split into lines of unchanged text, none of which carries that anchor";
 	return b.kind === "line"
 		? "it has no unchanged twin among the staged added lines: its value changed, its anchor dropped, or it was deleted"
