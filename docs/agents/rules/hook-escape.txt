@@ -11,10 +11,8 @@ restore it, rewrite the edit — wherever one fits. Where none does, stop and as
 the founder: which gate refused, why the commit is right anyway, and the exact
 commit, escape included, for the founder to run as a `!` paste in this session.
 
-A ruling-anchor refusal is the exception: hand over the decision, never the
-commit. Ask a round whose options are rulings; once he answers, record it with
-`record-ruling --supersedes`, anchor the new line, add the `Supersedes:`
-trailer, and commit and land it yourself. `WFC_RULING_EDIT` stays his own
-override, for a change he wants with no ruling recorded.
+A ruling-anchor refusal is the exception: hand over the decision as a round,
+never the commit, and land his recorded answer yourself by the route the
+refusal prints. `WFC_RULING_EDIT` is never a round option's act.
 
 A mention — a grep, a quoted string — is not refused.
