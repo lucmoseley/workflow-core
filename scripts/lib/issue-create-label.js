@@ -725,7 +725,7 @@ Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#8278).`,
 
 ${UNTRIED_FAULTS[found.fault].fix}
 
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (${UNTRIED_FAULTS[found.fault].cite}).`,
+Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block ${UNTRIED_FAULTS[found.fault].cite}.`,
 		);
 	if (found?.fault === "OBSERVE-ONLY")
 		deny(

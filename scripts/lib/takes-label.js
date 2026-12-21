@@ -291,17 +291,17 @@ const UNTRIED_FAULTS = {
 	"SURFACE-UNTRIED": {
 		says: "names a screen a session can drive — a terminal, the agents view, a session or a desktop app — and no act a session cannot do there", // ruling:R7944-8
 		fix: `Run the browser-ladder skill's routes for that screen; where they fail, add ${TRIED_LIST}, one per route and what it showed (\`rule:takes-label-nuances\`).`,
-		cite: "#4142, ruled on #3720",
+		cite: "(#4142, ruled on #3720)",
 	},
 	"REFUSED-UNTRIED": {
 		says: "names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
 		fix: `Add ${TRIED_LIST}, one per call and what the permission check said (\`rule:founder-handover\`, its auto-mode paragraph).`,
-		cite: "#4142, ruled on #3720",
+		cite: "(#4142, ruled on #3720)",
 	},
 	"DESKTOP-UNTRIED": {
 		says: "names a website job the desktop child serves on WSL — a claude.ai settings page, or one no Chrome child reached the profile for — and its **Tried:** list names no desktop child run",
 		fix: `Run \`node ${scriptPath("claude-child.js")} desktop --browser-profile <profile>\` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its \`stopReason\`.`,
-		cite: "#8345",
+		cite: "(#8345)",
 	},
 };
 
