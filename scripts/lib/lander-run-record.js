@@ -72,7 +72,6 @@ function readWholeRuns(root) {
 }
 
 /**
- * Oldest first.
  * @param {string} file
  * @returns {{at: string, sha: string, tester: TesterKind, suiteSeconds: number}[]}
  */

@@ -22,7 +22,7 @@ export const TITLE = "Whole suite's lander median is over its time target";
 const ORIGIN = originLabel("repo-checks-script");
 // guess, R8385-2 on #8385
 export const RUNS = 10;
-// guess
+// guess, #8389
 const SLOWEST = 10;
 const TARGET_S = TARGET_MS / 1000;
 
@@ -32,7 +32,6 @@ const secs = (s: number) => `${Math.round(s)} s`;
 const day = (at: string) => at.slice(0, 10);
 const medianOf = (runs: Run[]) => median(runs.map((r) => r.suiteSeconds));
 
-/** The run whose landing took the median of its last RUNS over the target, in the streak still running. */
 export function firstCrossing(runs: Run[]): { at: string; since: boolean } {
 	let at = "";
 	for (let i = runs.length - 1; i >= RUNS - 1; i--) {
