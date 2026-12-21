@@ -19,9 +19,9 @@ interface ScriptCut {
 const idOf = (row: Row) => (typeof row.id === "string" ? row.id : "");
 const isDelegated = (row: Row) => row.kind === "delegated";
 const isRetired = (row: Row) => RETIRED.has(String(row.status));
-const isCut = (row: Row) => isDelegated(row) || isRetired(row);
+export const isCut = (row: Row) => isDelegated(row) || isRetired(row);
 
-function migrateRow(row: Row): Row {
+export function migrateRow(row: Row): Row {
 	if ("watermark" in row) {
 		const w = row.watermark;
 		const issues =
