@@ -21,6 +21,8 @@ export const MAX_SCREENS = 6;
 const TURNS_A_SCREEN = 10;
 // ruled, #1045 Q4
 const SPARE_TURNS = 5;
+// guess, #8345: the run that read claude.ai's settings page allowed three looks and needed no more
+const BLANK_PAGE_LOOKS = 3;
 
 export const desktopLimits = (screens: number) => ({
 	maxTurns: TURNS_A_SCREEN * screens + SPARE_TURNS,
@@ -47,7 +49,7 @@ const STANDING_LINES = [
 
 const BROWSER_LINES = [
 	"Open a browser window only with `browser [--url <https://…>]`, which opens the Chrome profile this run names.",
-	"A page still blank after it opens is loading, not a failed try: wait about 10 s and look again, up to 3 times, before judging it.",
+	`A page still blank after it opens is loading, not a failed try: read its tree again, up to ${BLANK_PAGE_LOOKS} times, before judging it.`,
 	NO_FORM_LINE,
 	NO_FILE_URL_LINE,
 ];

@@ -189,6 +189,7 @@ describe("desktop", () => {
 		const lines = readSeen().argv.find((a) => a.includes("Screen text"));
 		expect(lines).toContain("Never navigate to a file:// URL.");
 		expect(lines).toContain("Never type into, submit or send a form");
+		expect(lines).toContain("A page still blank after it opens is loading");
 	});
 
 	it.each([
