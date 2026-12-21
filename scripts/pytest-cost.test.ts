@@ -23,7 +23,6 @@ const adopterRepo = defineTemplate((at) => {
 		path.join(at, "tests", "test_new.py"),
 		"def test_it():\n    assert True\n",
 	);
-	// the adopter's own script, which starts pytest itself (#8388)
 	fs.writeFileSync(
 		path.join(at, "test.sh"),
 		"python3 -m pytest -q -p no:cacheprovider tests\n",
