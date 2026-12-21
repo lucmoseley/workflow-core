@@ -15,11 +15,11 @@ import {
 	writeTranscript,
 } from "./transcript-testkit.ts";
 
-export const GUARD = path.join(__dirname, "..", "guard-priced-options.js");
+const GUARD = path.join(__dirname, "..", "guard-priced-options.js");
 
-export const { reset, founder } = transcriptRecords("2026-09-27T10:00:00Z");
+const { reset, founder } = transcriptRecords("2026-09-27T10:00:00Z");
 
-export const CORPUS = ["acme/core", "acme/inherited"];
+const CORPUS = ["acme/core", "acme/inherited"];
 export const CLOSE = "so the recommendation could flip";
 export const RUNG = {
 	rulings: "rung 1, past rulings",
@@ -96,7 +96,7 @@ export const closeLog = () =>
 	readJsonl(logPath(dir, CLOSE_CHECK_LOG))?.rows ?? [];
 export const { counter, seed } = sessionCounters(() => ({ dir, sid }));
 
-export const others = (rung: Rung) =>
+export const otherQualifying = (rung: Rung) =>
 	(Object.keys(QUALIFYING) as Rung[])
 		.filter((r) => r !== rung)
 		.map((r) => QUALIFYING[r]);

@@ -6,7 +6,7 @@ import {
 	bash,
 	CLOSE_ROUND,
 	call,
-	others,
+	otherQualifying,
 	RUNG,
 	refuseOnce,
 	stop,
@@ -46,14 +46,14 @@ describe("qualifying calls", () => {
 		],
 	])("does not count %s for past rulings", (_name, command) => {
 		refuseOnce();
-		append(...others("rulings"), bash(command));
+		append(...otherQualifying("rulings"), bash(command));
 		expect(stop(CLOSE_ROUND)).toContain(RUNG.rulings);
 	});
 
 	it("does not count a local read of vendor code for the web", () => {
 		refuseOnce();
 		append(
-			...others("web"),
+			...otherQualifying("web"),
 			call("Read", { file_path: "/x/node_modules/vitest/README.md" }),
 			bash("cat node_modules/vitest/dist/index.js"),
 		);

@@ -6,6 +6,7 @@ import {
 	fileBumps,
 	withBumpStub,
 } from "./lib/release-plugin-bump-testkit.ts";
+import "./lib/release-plugin-testkit.ts";
 
 describe("release-plugin", () => {
 	it("files one bump issue per adopter tracker, labelled for /pick-next, urgent and its origin", () =>
