@@ -2970,7 +2970,10 @@ async function act(deps, action, run) {
 				),
 			});
 			record.write(batch);
-			for (const m of action.members) deps.logQueue("take", m);
+			for (const m of [...action.members].sort(
+				byPrecedence(run.pipeline.deferredFirst),
+			))
+				deps.logQueue("take", m);
 			return { ...run, acting: batch, unmerged: null, alone: null };
 		}
 		case "defer-member": {
@@ -3201,6 +3204,8 @@ function writePipeline(deps, run, pipeline) {
 async function actOn(deps, action, run, slot) {
 	let { pipeline } = run;
 	const was = batchesOf(pipeline).find((b) => b.slot === slot) ?? null;
+	/** @type {string[]} */
+	const settled = [];
 	/** @type {BatchDeps} */
 	const focused = {
 		...deps,
@@ -3210,18 +3215,22 @@ async function actOn(deps, action, run, slot) {
 				deps.record.write(pipeline);
 			},
 		},
+		logQueue(event, m) {
+			if (event === "land" || event === "drop") settled.push(m.name);
+			deps.logQueue(event, m);
+		},
 	};
 	const out = await act(focused, action, { ...run, pipeline, acting: was });
 	if (out.acting) pipeline = withBatch(pipeline, out.acting);
-	const deferredFirst = owedAfter(action, run, out, was);
+	const deferredFirst = deferredFirstAfter(run, out, settled);
 	const landed = out.acting?.phase === "landed" && was?.phase !== "landed";
-	if (landed || deferredFirst !== pipeline.deferredFirst) {
+	if (landed || deferredFirst !== null) {
 		pipeline = {
 			...pipeline,
 			depth: landed
 				? Math.min(DEPTH_CEILING, pipeline.depth + 1)
 				: pipeline.depth,
-			deferredFirst,
+			deferredFirst: deferredFirst ?? pipeline.deferredFirst,
 		};
 		deps.record.write(pipeline);
 	}
@@ -3229,26 +3238,19 @@ async function actOn(deps, action, run, slot) {
 }
 
 /**
- * @param {Exclude<QueueAction, QueueEnd | {kind: PipelineKind}>} action
  * @param {QueueRun} run
  * @param {QueueRun} out
- * @param {Batch|null} was
- * @returns {readonly string[]}
+ * @param {readonly string[]} settled
+ * @returns {readonly string[]|null}
  */
-function owedAfter(action, run, out, was) {
-	const owed = run.pipeline.deferredFirst;
+function deferredFirstAfter(run, out, settled) {
+	const first = run.pipeline.deferredFirst;
 	const added = out.deferrals
-		.filter((d) => !run.deferrals.includes(d) && !owed.includes(d.name))
+		.filter((d) => !run.deferrals.includes(d) && !first.includes(d.name))
 		.map((d) => d.name);
-	const landedBefore = was ? landedOf(was).map((m) => m.name) : [];
-	const landed = out.acting ? landedOf(out.acting).map((m) => m.name) : [];
-	const gone = [
-		...(action.kind === "drop-member" ? [action.drop.name] : []),
-		...(action.kind === "leave-withdrawn" ? [action.name] : []),
-		...landed.filter((n) => !landedBefore.includes(n)),
-	].filter((n) => owed.includes(n));
-	if (added.length === 0 && gone.length === 0) return owed;
-	return [...owed.filter((n) => !gone.includes(n)), ...added];
+	const gone = first.filter((n) => settled.includes(n));
+	if (added.length === 0 && gone.length === 0) return null;
+	return [...first.filter((n) => !gone.includes(n)), ...added];
 }
 
 /**

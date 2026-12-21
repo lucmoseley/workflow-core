@@ -1827,7 +1827,7 @@ describe("drop and defer", () => {
 			expect(disk.pipeline?.deferredFirst).toEqual([]);
 		});
 
-		it("keeps the precedence through a re-push and a fresh lander run reading the persisted record", async () => {
+		it("stacks an owed member first in a fresh lander run reading the persisted record, its ref at a sha other than the one deferred", async () => {
 			const remote = buildRemoteOf("m0", {
 				p: { sha: "p2", pushedAt: 1, conflicts: ["m"] },
 				m: { sha: "m2", pushedAt: 2, conflicts: ["p"] },
@@ -1871,6 +1871,34 @@ describe("drop and defer", () => {
 			expect(end).toEqual(NO_QUEUE);
 			expect(taken(actions)).toEqual([["m@m1", "n@n1", "p@p1"]]);
 			expect(disk.pipeline?.deferredFirst).toEqual([]);
+		});
+
+		it("keeps the precedence of an owed member whose drop finds it pushed again", async () => {
+			const remote = buildRemoteOf("m0", {
+				m: { sha: "m1", pushedAt: 2, conflicts: ["main"] },
+			});
+			const disk = buildFreshDisk();
+			disk.pipeline = {
+				line: [],
+				search: null,
+				depth: 2,
+				owedAhead: [],
+				deferredFirst: ["m"],
+			};
+			const owedAtAsk: (readonly string[] | undefined)[] = [];
+
+			const { end, said } = await land(remote, disk, {
+				beforeDelete: (branch, r) => {
+					if (branch === "queue/m" && r.refs.get("m")?.sha === "m1")
+						r.refs.set("m", { sha: "m2", pushedAt: 3 });
+				},
+				onAsk: () => owedAtAsk.push(disk.pipeline?.deferredFirst),
+			});
+
+			expect(end).toEqual(NO_QUEUE);
+			expect(said).toEqual(["m@m1 not dropped: queue/m was pushed again"]);
+			expect(owedAtAsk[0]).toEqual(["m"]);
+			expect(remote.main).toBe("merge(m0;m2)");
 		});
 
 		it("clears the precedence of an owed member that drops, and of one gone from the queue", async () => {
