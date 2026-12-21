@@ -7,6 +7,7 @@ import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { loadRegister } from "./rulings.mts";
 import {
 	JUDGE_PROMPT,
+	type Pair,
 	promptDigest,
 	quoteChecked,
 	RESTORE_PROMPT,
@@ -51,10 +52,11 @@ describe("the restore's screen", () => {
 	const current = [
 		buildOption("R10-1", { statement: "Landing waits for CI." }),
 	];
+	type Option = ReturnType<typeof buildOption>;
 	const screen = (
-		candidates: ReturnType<typeof buildOption>[],
-		inForce: ReturnType<typeof buildOption>[],
-		pairs: { a: string; b: string; reason: string }[],
+		candidates: Option[],
+		inForce: Option[],
+		pairs: readonly Pair[],
 	) => {
 		const plan = planRestore({
 			removed: [],
@@ -66,6 +68,7 @@ describe("the restore's screen", () => {
 			pairs,
 			ceiling: Number.POSITIVE_INFINITY,
 		});
+		expect(plan.refusal).toBeNull();
 		return {
 			restored: plan.write?.map((r) => r.id),
 			dropped: plan.lines.filter((l) => / dropped by the /.test(l)),
