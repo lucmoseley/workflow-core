@@ -116,6 +116,7 @@ describe("the pre-commit gate sets", () => {
 
 const REPEATED_BY: Record<string, string | null> = {
 	"scripts/check-guard-registry.js": null,
+	"scripts/check-ruling-ids.mts": null,
 	"scripts/biome-staged.js": "biome ci .",
 	"scripts/check-guard-test-isolation.js": "check-guard-test-isolation.js",
 	"scripts/check-git-fixture-identity.js": "check-git-fixture-identity.js",

@@ -15,6 +15,7 @@ import {
 	readLastCommit,
 	run,
 	seed,
+	stubs,
 } from "./lib/record-ruling-testkit.ts";
 import { buildEntry } from "./lib/rulings-testkit.ts";
 
@@ -96,6 +97,31 @@ describe("writing an answered question (#7737)", () => {
 		fs.rmSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"));
 		expect(run(RULING).status).toBe(0);
 		expect(readEntries().map((e) => e.id)).toEqual(["R12-1", "R12-2"]);
+	});
+
+	it("mints past the ticket's posted delegated ids where the machine's mint ledger is missing (#8371)", () => {
+		fs.writeFileSync(
+			path.join(stubs, "posted.json"),
+			JSON.stringify([
+				{
+					user: { login: "me" },
+					body: "**Delegated decision:** x\n- Id: R12-3\n",
+				},
+			]),
+		);
+		const r = run(RULING);
+		expect(r.stderr).toBe("");
+		expect(readEntries().map((e) => e.id)).toEqual(["R12-4"]);
+	});
+
+	it("refuses, writing nothing, where the ticket's posted ids cannot be read (#8371)", () => {
+		fs.writeFileSync(path.join(stubs, "posted.json"), "{");
+		const r = run(RULING);
+		expect(r.status).not.toBe(0);
+		expect(r.stderr).toContain("#12's posted ids were not read");
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
 	});
 
 	it("mints above a retired id the register no longer names (#8365)", () => {

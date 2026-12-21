@@ -28,7 +28,7 @@ import {
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
-import { reserveIds } from "./lib/rulings-mint.mts";
+import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
 	planWrite,
 	readTexts,
@@ -271,7 +271,12 @@ function apply(arg: string, flags: Flags): number {
 	const refused = readHomeRefusal(root);
 	if (refused !== null) io.fail(refused, 2);
 	const plan = backfillPlan(rows, { issues: mark });
-	const w = planWrite(readTexts(root), plan, issue, reserveIds(issue, root));
+	const w = planWrite(
+		readTexts(root),
+		plan,
+		issue,
+		reservePastPostedIds(issue, root, io.trackerOrFail),
+	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
 	writeTexts(root, w.texts);

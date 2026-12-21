@@ -227,6 +227,7 @@ const GATE_SOURCES: Record<string, string[]> = {
 	"citation-tracker": ["scripts/check-citation-tracker.js"],
 	"gate-switches": ["scripts/check-gate-switches.js"],
 	"lockfile-sync": ["scripts/check-lockfile-sync.js"],
+	"ruling-ids": ["scripts/check-ruling-ids.mts"],
 	"research-added": ["scripts/check-research-added.js"],
 	"main-checkout-commit": ["scripts/check-main-checkout-commit.js"],
 	"digest-version": [

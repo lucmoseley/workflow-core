@@ -140,6 +140,15 @@ const GATES = [
 		kind: "checker",
 	},
 	{
+		id: "ruling-ids",
+		script: "scripts/check-ruling-ids.mts",
+		lander: "merge",
+		args: [],
+		arm: { pattern: /^\.claude\/rulings\/(register|delegated)\.jsonl$/ },
+		policy: "gate",
+		kind: "checker",
+	},
+	{
 		id: "research-added",
 		script: "scripts/check-research-added.js",
 		lander: "batch",

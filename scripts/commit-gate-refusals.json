@@ -66,6 +66,10 @@
 			"lines": ["lockfile disagreement(s)"]
 		},
 		{
+			"id": "ruling-ids",
+			"lines": ["id(s) held twice"]
+		},
+		{
 			"id": "research-added",
 			"lines": ["added research file(s)"]
 		},

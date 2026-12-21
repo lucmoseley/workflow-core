@@ -211,18 +211,6 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(decided.out).toContain("governed by R7-2");
 	});
 
-	it("refuses an id minted twice across the register and the tracked ledger (#8369)", () => {
-		seedDose();
-		ledger(ledgerRow("R1"));
-		const r = commit("Track a decision");
-		expect(r.status).toBe(1);
-		expect(r.out).toContain("R1 is minted twice");
-		ledger(ledgerRow("R7-2"), ledgerRow("R7-2"));
-		expect(commit("Track a decision").out).toContain("R7-2 is minted twice");
-		ledger(ledgerRow("R7-2"));
-		expect(commit("Track a decision").status).toBe(0);
-	});
-
 	it("passes an anchor in a copy the plugin renders, which governs the plugin's line (#8369)", () => {
 		seedDose();
 		write(

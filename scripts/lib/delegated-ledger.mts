@@ -89,13 +89,10 @@ export function appendDelegated(root: string, row: DelegatedRow): boolean {
 	return true;
 }
 
-export function duplicateIds(
-	registerIds: readonly string[],
-	rows: readonly DelegatedRow[],
-): string[] {
+export function duplicateIds(ids: readonly string[]): string[] {
 	const seen = new Set<string>();
 	const twice = new Set<string>();
-	for (const id of [...registerIds, ...rows.map((r) => r.id)]) {
+	for (const id of ids) {
 		if (seen.has(id)) twice.add(id);
 		seen.add(id);
 	}

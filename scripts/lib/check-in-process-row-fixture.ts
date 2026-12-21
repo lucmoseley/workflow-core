@@ -73,6 +73,7 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 	"citation-tracker": { path: "README.md" },
 	"gate-switches": { path: "README.md" },
 	"lockfile-sync": { path: "package.json" },
+	"ruling-ids": { path: ".claude/rulings/delegated.jsonl" },
 	"research-added": { path: "docs/research/notes.md" },
 	"vendored-skills": { path: ".agents/skills/s/SKILL.md" },
 	"hook-liveness": { path: "scripts/guard-x.sh" },
