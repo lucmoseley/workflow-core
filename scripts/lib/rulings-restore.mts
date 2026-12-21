@@ -343,7 +343,7 @@ function twinDrops(
 	return out;
 }
 
-export function screenRestores(
+function screenRestores(
 	candidates: readonly Row[],
 	current: readonly Row[],
 	pairs: readonly Pair[],
