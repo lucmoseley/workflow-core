@@ -19616,6 +19616,7 @@
 		],
 		"scripts/host-root-plugin-cache-rooted-0.test.ts": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/host-root-plugin-cache-seam.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
@@ -19625,6 +19626,7 @@
 		],
 		"scripts/host-root-plugin-cache-rooted-1.test.ts": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/host-root-plugin-cache-seam.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
@@ -19634,6 +19636,7 @@
 		],
 		"scripts/host-root-plugin-cache-rooted-2.test.ts": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/host-root-plugin-cache-seam.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
@@ -19643,6 +19646,7 @@
 		],
 		"scripts/host-root-plugin-cache-rooted-3.test.ts": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/host-root-plugin-cache-seam.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
@@ -19652,6 +19656,7 @@
 		],
 		"scripts/host-root-plugin-cache-rooted-4.test.ts": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/host-root-plugin-cache-seam.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
@@ -19661,6 +19666,7 @@
 		],
 		"scripts/host-root-plugin-cache-rooted-5.test.ts": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/host-root-plugin-cache-seam.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
@@ -19670,6 +19676,7 @@
 		],
 		"scripts/host-root-plugin-cache-rooted-6.test.ts": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/host-root-plugin-cache-seam.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
