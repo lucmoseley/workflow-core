@@ -55,11 +55,19 @@ interface Side {
 	watermark: Fields | undefined;
 }
 
-function parseSide(text: string): Side | null {
+function parseRows(text: string): Fields[] | null {
 	const read = parseJsonl(text);
-	if (read.bad.length > 0) return null;
+	return read.bad.length > 0 ? null : read.rows;
+}
+
+const serialiseRows = (rows: readonly Fields[]) =>
+	`${rows.map((r) => JSON.stringify(r)).join("\n")}\n`;
+
+function parseSide(text: string): Side | null {
+	const rows = parseRows(text);
+	if (!rows) return null;
 	const side: Side = { rows: [], byId: new Map(), watermark: undefined };
-	for (const { row } of read.entries) {
+	for (const row of rows) {
 		side.rows.push(row);
 		if ("watermark" in row) side.watermark = row;
 		else if (typeof row.id !== "string" || side.byId.has(row.id)) return null;
@@ -102,7 +110,7 @@ function mergeRegisterText(
 		}),
 		...(mark && !same(mark, t.watermark) ? [mark] : []),
 	];
-	return `${rows.map((r) => JSON.stringify(r)).join("\n")}\n`;
+	return serialiseRows(rows);
 }
 
 function parseKeyMap(text: string): Fields | null {
@@ -126,11 +134,6 @@ function mergeKeysText(
 	return merged === CONFLICT ? null : `${JSON.stringify(merged, null, "\t")}\n`;
 }
 
-function parseRows(text: string): Fields[] | null {
-	const read = parseJsonl(text);
-	return read.bad.length > 0 ? null : read.rows;
-}
-
 function countRows(rows: readonly Fields[]): Map<string, number> {
 	const counts = new Map<string, number>();
 	for (const row of rows) {
@@ -152,13 +155,15 @@ function mergeAppendedText(
 	for (const [key, n] of countRows(b))
 		if ((inTrunk.get(key) ?? 0) < n || (inBranch.get(key) ?? 0) < n)
 			return null;
-	const appended = o.filter((row) => {
+	const unmatched = new Map(inTrunk);
+	const appended: Fields[] = [];
+	for (const row of o) {
 		const key = canonicalJson(row, true);
-		const left = inTrunk.get(key) ?? 0;
-		inTrunk.set(key, left - 1);
-		return left <= 0;
-	});
-	return `${[...t, ...appended].map((r) => JSON.stringify(r)).join("\n")}\n`;
+		const left = unmatched.get(key) ?? 0;
+		if (left > 0) unmatched.set(key, left - 1);
+		else appended.push(row);
+	}
+	return serialiseRows([...t, ...appended]);
 }
 
 const MERGERS = new Map([
