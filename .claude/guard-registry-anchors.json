@@ -38,7 +38,7 @@
 	"scripts/check-roadmap-valid.js": "42b35abddf8d67ba:56a17630177df046",
 	"scripts/check-ruling-anchors.mts": "5a52673230f54314:777b631d16f54f6f",
 	"scripts/check-ruling-ids.mts": "2a80b68517a59c1c:5e91b7e0380368b4",
-	"scripts/check-rulings-trailer.mts": "95149de4ff80a280:5b539c30b231ecc5",
+	"scripts/check-rulings-trailer.mts": "f552975b06c5d38f:5b539c30b231ecc5",
 	"scripts/check-seat-utilisation.js": "0e7be90e05656f95:159510dadea27c25",
 	"scripts/check-stray-scratch.js": "1db870c31ee21f25:1f30e665234a1bbd",
 	"scripts/check-superseded-values.js": "585cd1c75d1ccea6:03aefe8330a9c153",
