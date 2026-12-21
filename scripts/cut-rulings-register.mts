@@ -32,9 +32,11 @@ import {
 	type Pair,
 	parseVerdicts,
 	promptDigest,
+	quoteChecked,
 	READER_PROMPT,
 	READER_SCHEMA,
 	RESTORE_PROMPT,
+	RESTORE_SCHEMA,
 	resolvePairs,
 	SAMPLE_EACH,
 	type Side,
@@ -110,7 +112,7 @@ Cuts this repo's rulings register to binding founder rulings.
   settle          send each split to ${TIE_MODEL} for a third reading; exit 3 when it is spent
   contradictions  read the kept set grouped by key and governed file and list contradicting pairs
   apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder
-  restore-judge   judge each accepted-option entry the cut commit <sha> removed against its source round on the trade-off clause alone, appending verdicts
+  restore-judge   judge each accepted-option entry the cut commit <sha> removed against its source round on the trade-off clause alone, keeping it only where the judge's quotes of both sides' stakes appear in the round, appending verdicts
   restore-contradictions  read each key and governed-file group holding a restore, with the in-force register, and list contradicting pairs; --written reads the register as restored
   restore         refuse unless every removed entry has a restore-prompt verdict and --pairs holds a finished restore-contradictions run, drop each restore a pair or an identical in-force statement rules out, stop past --ceiling, then append the rest as the point he took`;
 
@@ -261,11 +263,16 @@ function callPorts(): CallPorts {
 	};
 }
 
+interface Judging {
+	prompt: string;
+	tally: (verdicts: readonly Verdict[]) => string;
+	quoted?: boolean;
+}
+
 function judgeInto(
 	flags: Record<string, string | true>,
 	accepted: readonly CutRow[],
-	prompt: string,
-	tally: (verdicts: readonly Verdict[]) => string,
+	{ prompt, tally, quoted = false }: Judging,
 ) {
 	const at = hostRoot();
 	const out = required(flags, "--out");
@@ -276,13 +283,24 @@ function judgeInto(
 	let failed = 0;
 	for (const batch of batches(roundsFor(mine, at, cacheOf(flags)))) {
 		const ids = batch.map((b) => String(b.entry.id));
-		const reply = judge(batchPrompt(prompt, batch), VERDICT_SCHEMA);
+		const reply = judge(
+			batchPrompt(prompt, batch),
+			quoted ? RESTORE_SCHEMA : VERDICT_SCHEMA,
+		);
 		if ("why" in reply) {
 			say(2, `${ids.join(", ")}: ${reply.why}`);
 			failed++;
 			continue;
 		}
-		const { verdicts, missing } = parseVerdicts(reply.output, ids);
+		const parsed = parseVerdicts(reply.output, ids);
+		const { missing } = parsed;
+		const verdicts = quoted
+			? quoteChecked(
+					reply.output,
+					parsed.verdicts,
+					new Map(batch.map((b) => [String(b.entry.id), b.round])),
+				)
+			: parsed.verdicts;
 		for (const v of verdicts)
 			append(out, {
 				...v,
@@ -300,17 +318,19 @@ const runJudge = (flags: Record<string, string | true>) =>
 	judgeInto(
 		flags,
 		registerRows(hostRoot()).filter((r) => r.wordsKind === "accepted-option"),
-		JUDGE_PROMPT,
-		(vs) => `${vs.filter((v) => !v.keep).length} removed`,
+		{
+			prompt: JUDGE_PROMPT,
+			tally: (vs) => `${vs.filter((v) => !v.keep).length} removed`,
+		},
 	);
 
 const runRestoreJudge = (flags: Record<string, string | true>) =>
-	judgeInto(
-		flags,
-		removedAt(hostRoot(), required(flags, "--cut")),
-		RESTORE_PROMPT,
-		(vs) => `${vs.filter((v) => v.keep).length} take a stated trade-off point`,
-	);
+	judgeInto(flags, removedAt(hostRoot(), required(flags, "--cut")), {
+		prompt: RESTORE_PROMPT,
+		tally: (vs) =>
+			`${vs.filter((v) => v.keep).length} take a stated trade-off point, both sides quoted from the round`,
+		quoted: true,
+	});
 
 function restoreSet(flags: Record<string, string | true>) {
 	const at = hostRoot();

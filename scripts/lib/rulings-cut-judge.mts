@@ -202,6 +202,8 @@ Answer for every entry id given, and for no other.`; // ruling:R8207-1
 
 const RESTORE_KEEP_TEST = `keep: true only where the round states an observable cost or gain (cost, time, alerts, risk, what users see) for the option he chose and for at least one rival; false where it states a stake on one side only, a bare "risk" or "simpler" with no concrete other side, or a trade-off you would have to infer.`; // ruling:R8353-1
 
+const RESTORE_STAKES = `stakes: where keep is true, two quotes copied word for word from the round, never paraphrased or joined from separate places: chosen, the words stating the observable cost or gain of the option he chose; rival, the words stating it for a rival option. Otherwise both "".`; // ruling:R8352-1
+
 export const RESTORE_PROMPT = `You re-read entries an earlier cut removed from a project's rulings register, one by one, each with the round it was recorded from and the replies after it. Each records an option the founder said yes to.
 
 ${TRADE_OFF}
@@ -210,6 +212,7 @@ For each entry:
 - ${RESTORE_KEEP_TEST}
 - ${PICK_TEST}
 - point: where keep is true, the point he took, in plain words with no code, file or identifier in it; otherwise "".
+- ${RESTORE_STAKES}
 - reason: one sentence naming the trade-off and the point he took, or saying the round states none.
 
 Answer for every entry id given, and for no other.`; // ruling:R8348-1
@@ -290,6 +293,83 @@ export const VERDICT_SCHEMA = {
 		},
 	},
 };
+
+export interface Stakes {
+	chosen: string;
+	rival: string;
+}
+
+export const RESTORE_SCHEMA = {
+	...VERDICT_SCHEMA,
+	properties: {
+		verdicts: {
+			type: "array",
+			items: {
+				...VERDICT_SCHEMA.properties.verdicts.items,
+				required: [
+					...VERDICT_SCHEMA.properties.verdicts.items.required,
+					"stakes",
+				],
+				properties: {
+					...VERDICT_SCHEMA.properties.verdicts.items.properties,
+					stakes: {
+						type: "object",
+						additionalProperties: false,
+						required: ["chosen", "rival"],
+						properties: {
+							chosen: { type: "string" },
+							rival: { type: "string" },
+						},
+					},
+				},
+			},
+		},
+	},
+};
+
+// guess, #8352: a quote under three words is a bare label such as "risk" or "simpler", which R8353-1 fails
+const MIN_STAKE_WORDS = 3;
+
+const quoteForm = (s: string) =>
+	s
+		.replace(/[*`_]/g, "")
+		.replace(/[\u2018\u2019]/g, "'")
+		.replace(/[\u201c\u201d]/g, '"')
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase();
+
+export function asStakes(v: unknown): Stakes | null {
+	if (!isObject(v)) return null;
+	const { chosen, rival } = v;
+	return typeof chosen === "string" && typeof rival === "string"
+		? { chosen, rival }
+		: null;
+}
+
+export function stakesHold(stakes: Stakes | null, round: string): boolean {
+	if (!stakes) return false;
+	const text = quoteForm(round);
+	const [chosen, rival] = [quoteForm(stakes.chosen), quoteForm(stakes.rival)];
+	const quoted = (q: string) =>
+		q.split(" ").length >= MIN_STAKE_WORDS && text.includes(q);
+	return quoted(chosen) && quoted(rival) && chosen !== rival; // ruling:R8352-1
+}
+
+export function quoteChecked(
+	reply: unknown,
+	verdicts: readonly Verdict[],
+	rounds: ReadonlyMap<string, string>,
+): (Verdict & { judgeKeep: boolean; stakes: Stakes | null })[] {
+	const rows =
+		isObject(reply) && Array.isArray(reply.verdicts) ? reply.verdicts : [];
+	return verdicts.map((v) => {
+		const raw = rows.find((r) => isObject(r) && r.id === v.id);
+		const stakes = isObject(raw) ? asStakes(raw.stakes) : null;
+		const held = stakesHold(stakes, rounds.get(v.id) ?? "");
+		return { ...v, keep: v.keep && held, judgeKeep: v.keep, stakes };
+	});
+}
 
 export const READER_SCHEMA = {
 	type: "object",
