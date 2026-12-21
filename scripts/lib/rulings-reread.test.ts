@@ -8,7 +8,9 @@ import {
 	type Ports,
 	parseHistory,
 	parseJudgeReply,
+	type RepoRegister,
 	rereadPaid,
+	type UnreadRegister,
 } from "./rulings-reread.mts";
 
 const ROUND = [
@@ -79,7 +81,17 @@ const HELD = {
 	id: "R614-1",
 	statement: "Every filing owes a record or a none.",
 };
-const REPO = { name: "widgets", tracker: "acme/tracker", binding: [HELD] };
+const REPO = {
+	name: "widgets",
+	tracker: "acme/tracker",
+	binding: [HELD],
+	elsewhere: [] as (RepoRegister | UnreadRegister)[],
+};
+const ELSEWHERE = {
+	name: "workflow-core",
+	tracker: "acme/core-tracker",
+	binding: [{ id: "R8315-1", statement: "Every filing owes a record." }],
+};
 const NOT_HELD = { entry: "", reason: "no entry states it" };
 const HELD_BY = { entry: HELD.id, reason: "R614-1 states the same rule" };
 
@@ -116,7 +128,7 @@ function run(
 	rows: PaidRow[],
 	over: Partial<Ports> = {},
 	history: History = NO_HISTORY,
-	repo = REPO,
+	repo: typeof REPO = REPO,
 ): { read: LogRow[]; seen: Seen } {
 	const seen: Seen = { prompts: [], filed: [] };
 	return {
@@ -317,6 +329,106 @@ describe("rereadPaid", () => {
 			outcome: "missed",
 			usage: { costUsd: 0.02 },
 		});
+	});
+
+	it("logs held a ruling another adopter's register holds, where the payment names one of its ids (#8342)", () => {
+		const { read, seen } = run(
+			[
+				buildPaid({
+					source: URL,
+					why: "recorded in workflow-core's register as R8315-1",
+				}),
+			],
+			{
+				judge: judgeHolder({ entry: "workflow-core:R8315-1", reason: "same" }),
+			},
+			NO_HISTORY,
+			{ ...REPO, elsewhere: [ELSEWHERE] },
+		);
+		expect(read[0]).toMatchObject({
+			outcome: "held",
+			entry: "workflow-core:R8315-1",
+		});
+		expect(seen.filed).toEqual([]);
+	});
+
+	it("hands the holder check another register's entries, qualified, only where the payment names its tracker or one of its ids, or its round sits on that tracker (#8342)", () => {
+		const repo = { ...REPO, elsewhere: [ELSEWHERE] };
+		const named = run(
+			[buildPaid({ source: URL, why: "see acme/core-tracker#8315 Q1" })],
+			{},
+			NO_HISTORY,
+			repo,
+		);
+		expect(named.seen.prompts[1]).toContain(
+			"workflow-core:R8315-1 — Every filing owes a record.",
+		);
+		expect(named.seen.prompts[1]).toContain(`${HELD.id} — ${HELD.statement}`);
+		const byId = run(
+			[buildPaid({ source: URL, why: "held as R8315-1" })],
+			{},
+			NO_HISTORY,
+			repo,
+		);
+		expect(byId.seen.prompts[1]).toContain("workflow-core:R8315-1");
+		const onItsTracker = run(
+			[
+				buildPaid({
+					source:
+						"https://github.com/acme/core-tracker/issues/7#issuecomment-1",
+				}),
+			],
+			{
+				comments: () => [
+					{
+						...buildComment(1, ROUND),
+						html_url:
+							"https://github.com/acme/core-tracker/issues/7#issuecomment-1",
+					},
+					buildComment(2, "Do (A), and always C."),
+				],
+			},
+			NO_HISTORY,
+			repo,
+		);
+		expect(onItsTracker.seen.prompts[1]).toContain("workflow-core:R8315-1");
+		const sharedId = run(
+			[buildPaid({ source: URL, why: "held as R8315-1" })],
+			{},
+			NO_HISTORY,
+			{ ...repo, binding: [{ ...HELD, id: "R8315-1" }] },
+		);
+		expect(sharedId.seen.prompts[1]).not.toContain("workflow-core:");
+		const nameOnly = run(
+			[buildPaid({ source: URL, why: "workflow-core's scripts settle it" })],
+			{},
+			NO_HISTORY,
+			repo,
+		);
+		expect(nameOnly.seen.prompts[1]).not.toContain("workflow-core:");
+		const unnamed = run([buildPaid({ source: URL })], {}, NO_HISTORY, repo);
+		expect(unnamed.seen.prompts[1]).not.toContain("R8315-1");
+	});
+
+	it("logs failed, filing nothing, a payment naming a register that could not be read (#8342)", () => {
+		const { read, seen } = run(
+			[buildPaid({ source: URL, why: "see acme/core-tracker#8315" })],
+			{},
+			NO_HISTORY,
+			{
+				...REPO,
+				elsewhere: [
+					{
+						name: "workflow-core",
+						tracker: "acme/core-tracker",
+						fault: "fetch failed",
+					},
+				],
+			},
+		);
+		expect(read[0]).toMatchObject({ outcome: "failed" });
+		expect(read[0]?.detail).toContain("workflow-core");
+		expect(seen.filed).toEqual([]);
 	});
 
 	it("asks no holder check where the repo holds no binding entry", () => {

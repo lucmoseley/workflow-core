@@ -26,8 +26,10 @@ import {
 	type Ports,
 	parseHistory,
 	parseJudgeReply,
+	type RepoRegister,
 	rereadPaid,
 	sumUsage,
+	type UnreadRegister,
 } from "./lib/rulings-reread.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { takesLabel } from "./lib/takes-label.js";
@@ -132,16 +134,18 @@ const buildPorts = (tracker: string | null, labelled: Set<string>): Ports => ({
 	now: () => new Date(now()).toISOString(),
 });
 
-function rereadRepo(
-	root: string,
-	history: History,
-	labelled: Set<string>,
-): { rows: LogRow[]; fault: boolean } {
+interface PushedRepo extends RepoRegister {
+	paid: string;
+	malformed: boolean;
+}
+
+function readRepo(root: string): PushedRepo | UnreadRegister {
 	const name = path.basename(root);
+	const { tracker } = readTracker(root);
 	const read = readOnMain(root);
 	if ("fault" in read) {
 		say(2, `${name}: ${read.fault}`);
-		return { rows: [], fault: true };
+		return { name, tracker, fault: read.fault };
 	}
 	const reg = parseRegister(read.register, read.keys);
 	const malformed = reg.faults.length > 0;
@@ -150,10 +154,20 @@ function rereadRepo(
 			2,
 			`${name}: its register on origin/main is malformed, so only its well-formed entries are checked: ${reg.faults.join("; ")}`,
 		);
-	const { tracker } = readTracker(root);
+	return { name, tracker, paid: read.paid, binding: reg.entries, malformed };
+}
+
+function rereadRepo(
+	repo: PushedRepo,
+	all: readonly (PushedRepo | UnreadRegister)[],
+	history: History,
+	labelled: Set<string>,
+): LogRow[] {
+	const { name, tracker, binding } = repo;
+	const elsewhere = all.filter((o) => o !== repo);
 	const rows = rereadPaid(
-		{ name, tracker, binding: reg.entries },
-		parsePaidRows(read.paid),
+		{ name, tracker, binding, elsewhere },
+		parsePaidRows(repo.paid),
 		history,
 		buildPorts(tracker, labelled),
 	);
@@ -164,17 +178,17 @@ function rereadRepo(
 			`${row.repo} ${row.source}: ${row.outcome}${row.outcome === "missed" ? ` → ${row.filed}` : ""}${row.outcome === "held" ? ` by ${row.entry}` : ""} — ${row.detail}`,
 		);
 	}
-	return { rows, fault: malformed };
+	return rows;
 }
 
 function main(): 0 | 1 {
 	parseOrExit(process.argv.slice(2), { usage: USAGE, flags: {} });
 	const history = readHistory();
 	const labelled = new Set<string>();
-	const runs = readAdopterCheckouts(homeDir()).included.map((root) =>
-		rereadRepo(root, history, labelled),
+	const repos = readAdopterCheckouts(homeDir()).included.map(readRepo);
+	const read = repos.flatMap((r) =>
+		"fault" in r ? [] : rereadRepo(r, repos, history, labelled),
 	);
-	const read = runs.flatMap((r) => r.rows);
 	const counts = OUTCOMES.map(
 		(o) => `${read.filter((r) => r.outcome === o).length} ${o}`,
 	).join(", ");
@@ -185,7 +199,10 @@ function main(): 0 | 1 {
 		1,
 		`Read ${read.length} "none" payment(s): ${counts}. Judge tokens: ${total.inputTokens} in, ${total.cacheWriteTokens} cache write, ${total.cacheReadTokens} cache read, ${total.outputTokens} out; $${total.costUsd.toFixed(4)}. Log: ${logFile()}`,
 	);
-	if (runs.some((r) => r.fault) || read.some((r) => r.outcome === "failed"))
+	if (
+		repos.some((r) => "fault" in r || r.malformed) ||
+		read.some((r) => r.outcome === "failed")
+	)
 		return 1;
 	stampRun();
 	return 0;
