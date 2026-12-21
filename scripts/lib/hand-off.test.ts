@@ -3,8 +3,18 @@ import { describe, expect, it } from "vitest";
 import {
 	buildHandOffComment,
 	handOffFaults,
+	handOffIn,
 	parseHandOff,
+	readThread,
 } from "./hand-off.js";
+
+const leading = (bodies: string[]) => {
+	const thread = bodies.map((body, i) => ({
+		body,
+		createdAt: String(i).padStart(4, "0"),
+	}));
+	return handOffIn(thread, thread[0] as (typeof thread)[number]);
+};
 
 const DIFF = [
 	"diff --git a/scripts/x.js b/scripts/x.js",
@@ -106,6 +116,40 @@ describe("buildHandOffComment (#2659)", () => {
 	});
 });
 
+describe("readThread (#8354)", () => {
+	const thread = (bodies: string[]) =>
+		bodies.map((body, i) => ({ body, createdAt: `2026-12-2${String(i)}` }));
+
+	it("names a malformed newest hand-off beside the newest well-formed one", () => {
+		const good = comment();
+		const bad = comment({ base: "not-a-sha" });
+		const { newest, wellFormed } = readThread(thread([good, "Noted.", bad]));
+		expect(newest?.comment.body).toBe(bad);
+		expect(newest?.faults).toEqual([
+			"its `Base:` is `not-a-sha`, not a commit sha",
+		]);
+		expect(wellFormed?.comment.body).toBe(good);
+	});
+
+	it("finds no hand-off in a thread that carries none", () => {
+		expect(readThread(thread(["Reading it."]))).toEqual({
+			newest: null,
+			wellFormed: null,
+		});
+	});
+
+	it("checks the round's question against Blocked on", () => {
+		const { newest, wellFormed } = readThread(
+			thread([comment({ blockedOn: "Q2" })]),
+			"3",
+		);
+		expect(newest?.faults).toEqual([
+			"its `Blocked on:` does not name the round's Q3",
+		]);
+		expect(wellFormed).toBeNull();
+	});
+});
+
 describe("buildHandOffComment past the comment limit (#8336)", () => {
 	const section = (f: string, lines: number) =>
 		[
@@ -130,38 +174,60 @@ describe("buildHandOffComment past the comment limit (#8336)", () => {
 		expect(rest.map((b) => b.split("\n", 1)[0])).toEqual(
 			rest.map((_, i) => `**Hand-off diff, part ${i + 2}/${posted.length}:**`),
 		);
-		expect(handOffFaults(first, undefined, rest)).toEqual([]);
-		expect(parseHandOff(first, rest)?.diff).toBe(bigDiff);
+		expect(leading([first, ...rest]).faults).toEqual([]);
+		expect(leading([first, ...rest]).handOff?.diff).toBe(bigDiff);
 		for (const b of rest) expect(parseHandOff(b)).toBeNull();
 	});
 
 	it("names a missing part, and reads no part past a newer hand-off", () => {
 		const [first = "", second = "", ...rest] = split();
-		expect(handOffFaults(first, undefined, rest)).toContain(
+		expect(leading([first, ...rest]).faults).toContain(
 			`its diff part 2/${rest.length + 2} is missing: no comment after it opens \`**Hand-off diff, part 2/${rest.length + 2}:**\``,
 		);
-		expect(
-			handOffFaults(first, undefined, [comment(), second, ...rest]),
-		).toEqual(expect.arrayContaining([expect.stringContaining("part 2/")]));
+		expect(leading([first, comment(), second, ...rest]).faults).toEqual(
+			expect.arrayContaining([expect.stringContaining("part 2/")]),
+		);
 	});
 
 	it("names a part posted twice, and one outside its count", () => {
 		const posted = split();
 		const [first = "", second = "", ...rest] = posted;
-		expect(
-			handOffFaults(first, undefined, [second, second, ...rest]),
-		).toContain(`its diff part 2/${posted.length} is posted more than once`);
+		expect(leading([first, second, second, ...rest]).faults).toContain(
+			`its diff part 2/${posted.length} is posted more than once`,
+		);
 		const stray = second.replace(/part 2\/\d+/, "part 2/9");
-		expect(
-			handOffFaults(first, undefined, [second, stray, ...rest]).join(),
-		).toContain("carries diff part 2/9, outside its");
+		expect(leading([first, second, stray, ...rest]).faults.join()).toContain(
+			"carries diff part 2/9, outside its",
+		);
+	});
+
+	it("reads the parts by when they were posted, whatever order the thread arrives in", () => {
+		const posted = split();
+		const thread = posted.map((body, i) => ({
+			body,
+			createdAt: String(i).padStart(4, "0"),
+		}));
+		const { wellFormed } = readThread([...thread].reverse());
+		expect(wellFormed?.comment).toBe(thread[0]);
+		expect(wellFormed?.handOff?.diff).toBe(bigDiff);
+	});
+
+	it("takes a newer hand-off posted among the parts as the thread's, cutting the parts off", () => {
+		const [first = "", second = "", ...rest] = split();
+		const newer = comment();
+		const { newest, wellFormed } = readThread(
+			[first, newer, second, ...rest].map((body, i) => ({
+				body,
+				createdAt: String(i).padStart(4, "0"),
+			})),
+		);
+		expect(newest?.comment.body).toBe(newer);
+		expect(wellFormed).toBe(newest);
 	});
 
 	it("passes comments between the parts that carry none", () => {
 		const [first = "", ...rest] = split();
-		expect(handOffFaults(first, undefined, ["Reading it.", ...rest])).toEqual(
-			[],
-		);
+		expect(leading([first, "Reading it.", ...rest]).faults).toEqual([]);
 	});
 
 	it("splits a file too long for one comment at its hunks", () => {
@@ -174,7 +240,9 @@ describe("buildHandOffComment past the comment limit (#8336)", () => {
 		const posted = comments({ files: ["a.js"], diff });
 		expect(posted.length).toBeGreaterThan(1);
 		for (const b of posted.slice(1)) expect(b).toMatch(/```diff\n@@ /);
-		expect(parseHandOff(posted[0] ?? "", posted.slice(1))?.diff).toBe(diff);
+		expect(leading([posted[0] ?? "", ...posted.slice(1)]).handOff?.diff).toBe(
+			diff,
+		);
 	});
 
 	it("throws on a diff line longer than a comment holds", () => {

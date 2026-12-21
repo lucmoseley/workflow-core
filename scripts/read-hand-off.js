@@ -5,12 +5,7 @@ const path = require("node:path");
 const { parseErrLine, ghApiSlurp } = require("./lib/gh.js");
 const { objectsOrThrow } = require("./lib/json-shape.mts");
 const { spawnGitSync } = require("./lib/git.js");
-const {
-	HEADER,
-	doneShas,
-	handOffFaults,
-	parseHandOff,
-} = require("./lib/hand-off.js");
+const { HEADER, doneShas, readThread } = require("./lib/hand-off.js");
 const { parseOrExit } = require("./lib/cli-args");
 const { parseIssueNumber } = require("./lib/issue-number.js");
 const { repoRoot } = require("./lib/hook-block");
@@ -103,7 +98,7 @@ function main() {
 	if (n === null) io.fail(USAGE, 2);
 	const repo = io.trackerOrFail();
 
-	/** @type {{body: string, html_url: unknown}[]} */
+	/** @type {{body: string, createdAt: string, html_url: unknown}[]} */
 	let comments = [];
 	try {
 		comments = objectsOrThrow(
@@ -111,32 +106,28 @@ function main() {
 			`#${String(n)}'s comments`,
 		).map((c) => ({
 			body: typeof c.body === "string" ? c.body : "",
+			createdAt: typeof c.created_at === "string" ? c.created_at : "",
 			html_url: c.html_url,
 		}));
 	} catch (e) {
 		io.fail(`could not read #${String(n)}'s comments (${parseErrLine(e)})`, 1);
 	}
-	const later = (/** @type {number} */ i) =>
-		comments.slice(i + 1).map((c) => c.body);
-	const at = comments.findLastIndex(
-		(c, i) => handOffFaults(c.body, undefined, later(i)).length === 0,
-	);
-	const comment = comments[at];
-	const h = comment && parseHandOff(comment.body, later(at));
-	const newest = comments.findLastIndex((c) => parseHandOff(c.body) !== null);
-	const newer = newest > at ? comments[newest] : undefined;
-	if (newer)
+	const { newest, wellFormed } = readThread(comments);
+	if (newest && newest !== wellFormed)
 		io.out(
-			`The newest hand-off on #${String(n)} (${String(newer.html_url ?? "comment")}) is malformed: ${handOffFaults(newer.body, undefined, later(newest)).join("; ")}.\n`,
+			`The newest hand-off on #${String(n)} (${String(newest.comment.html_url ?? "comment")}) is malformed: ${newest.faults.join("; ")}.\n`,
 		);
-	if (!comment || !h) {
+	const h = wellFormed?.handOff;
+	if (!wellFormed || !h) {
 		const quoted = comments.some((c) => c.body.includes(HEADER));
 		io.out(
 			`No ${quoted ? "well-formed " : ""}hand-off on #${String(n)}: start from the ticket.\n`,
 		);
 		return;
 	}
-	io.out(`Hand-off on #${String(n)} (${comment.html_url ?? "comment"}):\n\n`);
+	io.out(
+		`Hand-off on #${String(n)} (${String(wellFormed.comment.html_url ?? "comment")}):\n\n`,
+	);
 	io.out(`${h.block.replace(/<details>[\s\S]*$/, "").trim()}\n\n`);
 	const diffFile = h.diff === null ? null : writeDiff(n, h.diff);
 	if (diffFile) io.out(`Its diff: ${diffFile}\n`);

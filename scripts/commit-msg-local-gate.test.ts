@@ -80,6 +80,11 @@ describe(".husky/commit-msg's commit-msg.local seam (#5142)", () => {
 		expect(r.out).not.toContain("after");
 	});
 
+	it("refuses on the file's last status where it turns `set -e` off (#8350)", () => {
+		writeLocal("set +e\nfalse\n");
+		expect(commit("Add a line").status).toBe(1);
+	});
+
 	it("runs only after the core's own refusals pass", () => {
 		writeLocal('echo "local ran" >&2\n');
 		const r = commit(`Add ${"x".repeat(80)}`);

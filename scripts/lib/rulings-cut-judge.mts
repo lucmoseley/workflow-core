@@ -177,7 +177,12 @@ export function sourceRound(thread: Thread, ref: SourceRef): string {
 
 const BAR = `The register keeps only binding founder rulings. An entry is binding where it records his own words, or an option he accepted that settles a house decision. A house decision is a choice research cannot make because it turns on something only the founder holds: the business's goals and limits, a fact about his world, his own preference, or which point to take on a curve research has measured. A choice of code structure, mechanism, file layout, check wiring or an implementation value is the session's own, so his yes to such an option settles no house decision, even when the round put it to him. A yes to an option that takes a point on a trade-off the round states in terms the founder can observe (cost, time, alerts, risk, what users see) settles a house decision and earns an entry, written as the point he took with no code in it; a yes to a mechanism whose round shows no such trade-off settles none.`; // ruling:R8209-1
 
-const TRADE_OFF = BAR.slice(BAR.indexOf("A yes to an option"));
+const TRADE_OFF = (() => {
+	const at = BAR.indexOf("A yes to an option");
+	if (at < 0)
+		throw new Error("BAR no longer holds R8209-1's trade-off sentence");
+	return BAR.slice(at);
+})();
 
 const KEEP_TEST = `keep: true where the option he chose settles a house decision (a goal, limit, preference or fact of his, or a point he took on a trade-off the round states); false where it is a stock acceptance of an agent's recommendation on a mechanism or an implementation value.`;
 

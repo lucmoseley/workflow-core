@@ -143,9 +143,9 @@ const SLOW_GATES = /** @type {const} */ (["test", "mutation"]);
 
 const GATES_END = ": end of the gates commit-paths runs before its suite";
 
-/** @typedef {{index: string, messageFile: string, stamps: Record<SlowGate, string>, gates: string}} RunFiles */
+/** @typedef {{index: string, messageFile: string, stamps: Record<SlowGate, string>, gates: string, rows: string}} RunFiles */
 
-/** @typedef {{ms: number}|{why: string}} SlowRun */
+/** @typedef {{ms: number}|{why: string}|{refused: true}} SlowRun */
 
 /** @typedef {{gate: SlowGate, label: string, run: () => SlowRun}} DueGate */
 
@@ -157,6 +157,17 @@ let runFiles = null;
 let commitsNothing = false;
 
 let checkOnly = false;
+
+let preLockRefused = false;
+
+/**
+ * @param {string} text
+ */
+function refuseBeforeLock(text) {
+	if (!checkOnly) fail(text, 3);
+	err(`${NAME}: ${text}\n`);
+	preLockRefused = true;
+}
 
 /**
  * @type {{index: string, gitDir: string}|null}
@@ -207,6 +218,7 @@ function removeRunFiles() {
 	for (const stamp of Object.values(runFiles.stamps))
 		fs.rmSync(stamp, { force: true });
 	fs.rmSync(runFiles.gates, { force: true });
+	fs.rmSync(runFiles.rows, { force: true });
 	runFiles.sweeper.stdin?.destroy();
 }
 
@@ -758,13 +770,24 @@ function stdoutOrRefuse(r) {
  * @param {string} message
  * @returns {{tree: string, cleaned: string}}
  */
-function runCommitHooks({ index, messageFile }, base, stampEnv, message) {
+function runCommitHooks({ index, messageFile, rows }, base, stampEnv, message) {
 	const run = inIndex(index, stampEnv);
-	const runHook = inIndex(index, { ...stampEnv, ...hookEnv() });
-	const hook = (/** @type {string[]} */ ...args) => {
-		const r = runHook(["hook", "run", "--ignore-missing", ...args]);
+	const runHook = inIndex(index, {
+		...stampEnv,
+		...hookEnv(),
+		...(checkOnly ? { WFC_CHECK_ROWS: rows } : {}),
+	});
+	const verdicts = checkOnly ? buildGateVerdicts(rows) : null;
+	/** @param {string} name @param {string[]} args */
+	const gate = (name, ...args) => {
+		const r = runHook(["hook", "run", "--ignore-missing", name, ...args]);
 		err(r.stderr);
-		return { ...r, stderr: "" };
+		if (verdicts === null) {
+			stdoutOrRefuse({ ...r, stderr: "" });
+			return;
+		}
+		if (r.status !== 0) out(r.stdout);
+		verdicts.record(name, r.status === 0);
 	};
 	const cleanup = run(["config", "--get", "commit.cleanup"]).stdout.trim();
 	/** @param {string} text */
@@ -780,7 +803,8 @@ function runCommitHooks({ index, messageFile }, base, stampEnv, message) {
 					),
 				);
 
-	stdoutOrRefuse(hook("pre-commit"));
+	if (preLockRefused) verdicts?.record("pre-commit", false);
+	else gate("pre-commit");
 	const tree = stdoutOrRefuse(run(["write-tree"])).trim();
 	if (
 		base !== null &&
@@ -790,11 +814,15 @@ function runCommitHooks({ index, messageFile }, base, stampEnv, message) {
 			"the pre-commit hook left the index matching HEAD, so there is nothing to commit. Read what the hook printed above for what it unstaged. Nothing written.",
 			3,
 		);
-	if (message === "") return { tree, cleaned: "" };
+	if (message === "") {
+		verdicts?.settle();
+		return { tree, cleaned: "" };
+	}
 
 	fs.writeFileSync(messageFile, clean(message));
-	stdoutOrRefuse(hook("prepare-commit-msg", "--", messageFile, "message"));
-	stdoutOrRefuse(hook("commit-msg", "--", messageFile));
+	gate("prepare-commit-msg", "--", messageFile, "message");
+	gate("commit-msg", "--", messageFile);
+	verdicts?.settle();
 	const cleaned = clean(fs.readFileSync(messageFile, "utf8"));
 	if (!cleaned.trim())
 		fail(
@@ -802,6 +830,46 @@ function runCommitHooks({ index, messageFile }, base, stampEnv, message) {
 			3,
 		);
 	return { tree, cleaned };
+}
+
+// #8350
+/** @param {string} rowsFile */
+function buildGateVerdicts(rowsFile) {
+	/** @type {string[]} */
+	const refused = [];
+	/** @param {string} name @param {boolean} passed */
+	const print = (name, passed) => {
+		out(`${NAME}: gate ${name}: ${passed ? "passed" : "refused"}\n`);
+		if (!passed) refused.push(name);
+	};
+	return {
+		/** @param {string} hook @param {boolean} passed */
+		record(hook, passed) {
+			const read = readText(rowsFile);
+			if (read.state === "unreadable")
+				fail(
+					`could not read ${hook}'s gate verdicts from ${rowsFile} (${read.message}). Nothing written.`,
+					2,
+				);
+			fs.rmSync(rowsFile, { force: true });
+			const rows = (read.state === "read" ? read.data : "")
+				.split("\n")
+				.filter(Boolean)
+				.map((line) => line.split(" "));
+			for (const [row, verdict] of rows)
+				print(`${hook}/${row}`, verdict === "passed");
+			if (rows.length === 0) print(hook, passed);
+			else if (!passed && !rows.some(([, verdict]) => verdict !== "passed"))
+				print(hook, false);
+		},
+		settle() {
+			if (refused.length === 0) return;
+			fail(
+				`refused by ${refused.join(", ")}, so a commit of these paths would be refused; the output above is the work. Nothing written.`,
+				3,
+			);
+		},
+	};
 }
 
 // #3565
@@ -1103,6 +1171,7 @@ function sweptRunFiles() {
 		)
 	);
 	const gates = named("gates");
+	const rows = named("rows");
 	// #1680
 	const sweeper = spawn(
 		"sh",
@@ -1114,6 +1183,7 @@ function sweptRunFiles() {
 			messageFile,
 			...Object.values(stamps),
 			gates,
+			rows,
 		],
 		{ detached: true, stdio: ["pipe", "ignore", "ignore"] },
 	);
@@ -1123,8 +1193,8 @@ function sweptRunFiles() {
 		);
 	sweeper.on("error", noop);
 	sweeper.unref();
-	runFiles = { index, messageFile, stamps, gates, sweeper };
-	return { index, messageFile, stamps, gates };
+	runFiles = { index, messageFile, stamps, gates, rows, sweeper };
+	return { index, messageFile, stamps, gates, rows };
 }
 
 const MUTATION_HOLD = path.join(__dirname, "mutation-hold-gate.js");
@@ -1221,6 +1291,7 @@ function preLockRun(runFilesNow, build, named) {
 		env: runEnv,
 		slowLabel: due.map((d) => d.label).join(" and "),
 	});
+	if (preLockRefused) return;
 	const keyEnv = { ...process.env, GIT_INDEX_FILE: index };
 	/** @type {NodeJS.ProcessEnv} */
 	const stampEnv = {};
@@ -1260,6 +1331,7 @@ function stampedRun({ gate, label, run }, { stamp, index, keyEnv, build }) {
 	const keyBefore = keyNow();
 	if (keyBefore === null) return null;
 	const r = run();
+	if ("refused" in r) return null;
 	if ("why" in r) return deferToHook(r.why);
 
 	// #1652
@@ -1322,12 +1394,12 @@ function preLockTest(root, index, command, env) {
 	if (r.status !== 0) {
 		err(r.output);
 		if (r.spawnError) err(`${r.spawnError.message}\n`);
-		fail(
+		refuseBeforeLock(
 			`the declared test command is RED — '${command}' — so this commit is refused. Nothing written.
   It ran on HEAD plus this commit's own paths, so no unsaved edit outside them reached it (#1760): the red is in HEAD, in this commit, or in a gitignored file the suite needs that its worktree lacks.
   Fix the failing test and commit again. Where the red is a gitignored file the worktree lacks, name it in \`worktreeLinks\` in .claude/workflow-core.json, and the worktree links it in (#1767).`,
-			3,
 		);
+		return { refused: true };
 	}
 	return { ms };
 }
@@ -1347,11 +1419,12 @@ function preLockHold(root, env) {
 	countPreLockMs(ms);
 	err(`${r.stdout ?? ""}${r.stderr ?? ""}`);
 	if (r.status === 0) return { ms };
-	if (r.status === 1)
-		fail(
+	if (r.status === 1) {
+		refuseBeforeLock(
 			"the mutation hold refused this commit before it took the index lock, as the commit's hook would. Nothing written.",
-			3,
 		);
+		return { refused: true };
+	}
 	return {
 		why:
 			r.status === 3
@@ -1492,10 +1565,9 @@ function preLockGates({ root, index, gates, env, slowLabel }) {
 			`the run did not finish (${r.error?.message ?? `killed by ${r.signal}`})`,
 		);
 	commitRun.refusingHook = "pre-lock";
-	fail(
+	refuseBeforeLock(
 		`a pre-commit gate refused this commit (exit ${r.status}), so ${slowLabel} never started. Nothing written.
   The gates ran on what the commit would carry, in this worktree, as the hook runs them in the lock, so it would refuse the same. A gate reading the working tree rather than the commit, as tsc and ESLint do, may be red on an unsaved edit this commit does not carry (mantahostels#273). Fix the finding above, or set that edit aside, and commit again.`,
-		3,
 	);
 }
 

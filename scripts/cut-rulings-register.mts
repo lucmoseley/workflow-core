@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { writeFileAtomic } from "./lib/atomic-write.js";
-import { parseOrExit } from "./lib/cli-args.js";
+import { parseOrExit, usageRefusal } from "./lib/cli-args.js";
 import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { spawnJudge } from "./lib/gate-judge-mode.js";
 import { ghJson } from "./lib/gh.js";
@@ -29,6 +29,7 @@ import {
 	KAPPA_FLOOR,
 	type Kappa,
 	PAIRS_SCHEMA,
+	type Pair,
 	parseVerdicts,
 	promptDigest,
 	READER_PROMPT,
@@ -76,10 +77,13 @@ import { parseJudgeReply } from "./lib/rulings-reread.mts";
 import {
 	candidatesAt,
 	currentRows,
+	pairsComplete,
+	planRestore,
+	readPairs,
 	removedAt,
 	restoreGroups,
-	restores,
-	screenRestores,
+	restoreIds,
+	restoreVerdicts,
 	writeRestores,
 } from "./lib/rulings-restore.mts";
 import { scriptPath } from "./lib/script-path.js";
@@ -108,7 +112,7 @@ Cuts this repo's rulings register to binding founder rulings.
   apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder
   restore-judge   judge each accepted-option entry the cut commit <sha> removed against its source round on the trade-off clause alone, appending verdicts
   restore-contradictions  read each key and governed-file group holding a restore, with the in-force register, and list contradicting pairs; --written reads the register as restored
-  restore         refuse unless every removed entry has a verdict, drop each restore a pair or an identical in-force statement rules out, stop past --ceiling, then append the rest as the point he took`;
+  restore         refuse unless every removed entry has a restore-prompt verdict and --pairs holds a finished restore-contradictions run, drop each restore a pair or an identical in-force statement rules out, stop past --ceiling, then append the rest as the point he took`;
 
 // guess, #8176: a ten-entry batch of rounds took under two minutes in the trial run
 const JUDGE_BOUND_MS = 300_000;
@@ -311,26 +315,28 @@ const runRestoreJudge = (flags: Record<string, string | true>) =>
 function restoreSet(flags: Record<string, string | true>) {
 	const at = hostRoot();
 	const removed = removedAt(at, required(flags, "--cut"));
-	const verdicts = readVerdicts([required(flags, "--verdicts")]);
-	return { at, removed, verdicts, ...candidatesAt(at, removed, verdicts) };
+	const { verdicts, foreign } = restoreVerdicts(
+		readJsonl(required(flags, "--verdicts"))?.rows ?? [],
+	);
+	return {
+		at,
+		removed,
+		verdicts,
+		foreign,
+		...candidatesAt(at, removed, verdicts),
+	};
 }
 
-const inForce = (at: string) =>
-	currentRows(at).filter((r) => typeof r.id === "string");
-
-function runRestoreContradictions(flags: Record<string, string | true>) {
-	const { at, verdicts, rows: candidates } = restoreSet(flags);
-	const current = inForce(at);
-	const held = new Set(current.map((r) => String(r.id)));
-	const rows = flags["--written"]
-		? current
-		: [...current, ...candidates.filter((r) => !held.has(String(r.id)))];
-	const focus = restores(verdicts);
+function pairGroups(
+	rows: readonly CutRow[],
+	groups: readonly { subject: string; ids: string[] }[],
+	out: string,
+	keep: (p: Pair) => boolean = () => true,
+): { failed: number; found: number } {
 	const byId = new Map(rows.map((r) => [String(r.id), r]));
-	const out = required(flags, "--out");
 	let failed = 0;
 	let found = 0;
-	for (const g of restoreGroups(rows, focus)) {
+	for (const g of groups) {
 		const group = g.ids
 			.map((id) => byId.get(id))
 			.filter((r): r is CutRow => !!r);
@@ -343,68 +349,66 @@ function runRestoreContradictions(flags: Record<string, string | true>) {
 		const output = reply.output as { pairs?: unknown };
 		const pairs = (Array.isArray(output.pairs) ? output.pairs : [])
 			.flatMap((p) => asPair(p) ?? [])
-			.filter((p) => focus.has(p.a) || focus.has(p.b));
+			.filter(keep);
 		for (const p of pairs) append(out, { ...p, subject: g.subject });
 		found += pairs.length;
 		say(
 			1,
-			`${g.subject}: ${g.ids.length} entries, ${pairs.length} pair(s) with a restore`,
+			`${g.subject}: ${g.ids.length} entries, ${pairs.length} contradicting pair(s)`,
 		);
 	}
+	return { failed, found };
+}
+
+function runRestoreContradictions(flags: Record<string, string | true>) {
+	const { at, verdicts, rows: candidates } = restoreSet(flags);
+	const current = currentRows(at);
+	const held = new Set(current.map((r) => String(r.id)));
+	const rows = flags["--written"]
+		? current
+		: [...current, ...candidates.filter((r) => !held.has(String(r.id)))];
+	const focus = restoreIds(verdicts);
+	const out = required(flags, "--out");
+	const groups = restoreGroups(rows, focus);
+	const { failed, found } = pairGroups(
+		rows,
+		groups,
+		out,
+		(p) => focus.has(p.a) || focus.has(p.b),
+	);
 	say(1, `${found} contradicting pair(s) with a restore.`);
-	return failed > 0 ? 1 : 0;
+	if (failed > 0) return 1;
+	append(out, pairsComplete(focus, groups.length));
+	return 0;
 }
 
 function ceilingOf(flag: string | true | undefined): number {
 	if (flag === undefined) return Number.POSITIVE_INFINITY;
 	const n = Number(flag);
 	if (typeof flag !== "string" || !Number.isInteger(n) || n < 0)
-		throw new Error(`--ceiling takes a whole number, not ${String(flag)}`);
+		throw usageRefusal(
+			USAGE,
+			`--ceiling takes a whole number, not ${String(flag)}`,
+		);
 	return n;
 }
 
 function runRestore(flags: Record<string, string | true>) {
-	const { at, removed, verdicts, rows, notes } = restoreSet(flags);
-	const ceiling = ceilingOf(flags["--ceiling"]);
-	const unjudged = removed
-		.map((r) => String(r.id))
-		.filter((id) => !verdicts.has(id));
-	if (unjudged.length > 0) {
-		say(
-			2,
-			`${unjudged.length} removed entr(ies) have no verdict (${unjudged.slice(0, 10).join(", ")}…): run restore-judge. Nothing written.`,
-		);
-		return 1;
-	}
-	const pairs = (readJsonl(required(flags, "--pairs"))?.rows ?? []).flatMap(
-		(p) => asPair(p) ?? [],
-	);
-	const { restored, dropped } = screenRestores(rows, inForce(at), pairs);
-	const by = (k: "contradiction" | "twin") =>
-		dropped.filter((d) => d.by === k).length;
-	say(
-		1,
-		`Judged ${removed.length} removed entr(ies): ${rows.length} take a stated trade-off point.`,
-	);
-	for (const d of dropped)
-		say(1, `${d.id} dropped by the ${d.by} check: ${d.why}`);
-	say(
-		1,
-		`Dropped by the contradiction check: ${by("contradiction")}; by the twin check: ${by("twin")}.`,
-	);
-	if (restored.length > ceiling) {
-		say(
-			2,
-			`${restored.length} restores pass the ceiling of ${ceiling}. Nothing written.`,
-		);
-		return 1;
-	}
-	for (const n of notes) say(1, n);
-	writeRestores(at, restored);
-	say(
-		1,
-		`Restored ${restored.length}: ${restored.map((r) => String(r.id)).join(", ") || "none"}.`,
-	);
+	const set = restoreSet(flags);
+	const pairsFile = readJsonl(required(flags, "--pairs"));
+	const plan = planRestore({
+		...set,
+		candidates: set.rows,
+		current: currentRows(set.at),
+		pairs: pairsFile
+			? readPairs(pairsFile.rows, restoreIds(set.verdicts))
+			: null,
+		ceiling: ceilingOf(flags["--ceiling"]),
+	});
+	for (const line of plan.lines) say(1, line);
+	if (plan.refusal) say(2, plan.refusal);
+	if (!plan.write) return 1;
+	writeRestores(set.at, plan.write);
 	return 0;
 }
 
@@ -659,31 +663,12 @@ function keptRows(
 }
 
 function runContradictions(flags: Record<string, string | true>) {
-	const at = hostRoot();
-	const rows = keptRows(at, settled(flags).verdicts);
-	const byId = new Map(rows.map((r) => [String(r.id), r]));
-	const out = required(flags, "--out");
-	let failed = 0;
-	for (const g of subjectGroups(rows)) {
-		const group = g.ids
-			.map((id) => byId.get(id))
-			.filter((r): r is CutRow => !!r);
-		const reply = judge(groupPrompt(group, g.subject), PAIRS_SCHEMA);
-		if ("why" in reply) {
-			say(2, `${g.subject}: ${reply.why}`);
-			failed++;
-			continue;
-		}
-		const output = reply.output as { pairs?: unknown };
-		const pairs = Array.isArray(output.pairs)
-			? output.pairs.flatMap((p) => asPair(p) ?? [])
-			: [];
-		for (const p of pairs) append(out, { ...p, subject: g.subject });
-		say(
-			1,
-			`${g.subject}: ${g.ids.length} entries, ${pairs.length} contradicting pair(s)`,
-		);
-	}
+	const rows = keptRows(hostRoot(), settled(flags).verdicts);
+	const { failed } = pairGroups(
+		rows,
+		subjectGroups(rows),
+		required(flags, "--out"),
+	);
 	return failed > 0 ? 1 : 0;
 }
 
