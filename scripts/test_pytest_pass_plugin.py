@@ -298,6 +298,21 @@ def test_sums_each_files_setup_call_and_teardown_into_the_hand_off(
     }
 
 
+@pytest.mark.parametrize(
+    ("numprocesses", "unit"), [(2, "worker-seconds"), (0, "seconds"), (None, "seconds")]
+)
+def test_names_the_unit_its_seconds_are_in(tmp_path, monkeypatch, numprocesses, unit):
+    out = tmp_path / "scope.json"
+    monkeypatch.setenv("WFC_PYTEST_SCOPE_OUT", str(out))
+    config = fake_config(corpus(tmp_path))
+    if numprocesses is not None:
+        config.option.numprocesses = numprocesses
+
+    plugin.pytest_terminal_summary(FakeTerminalReporter({}), 0, config)
+
+    assert json.loads(out.read_text())["unit"] == unit
+
+
 def test_a_report_it_cannot_time_never_raises_and_times_nothing(
     tmp_path, monkeypatch, capsys
 ):
