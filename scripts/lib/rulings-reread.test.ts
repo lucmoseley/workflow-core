@@ -331,7 +331,7 @@ describe("rereadPaid", () => {
 		});
 	});
 
-	it("logs held a ruling another adopter's register holds, where the payment names that repo (#8342)", () => {
+	it("logs held a ruling another adopter's register holds, where the payment names one of its ids (#8342)", () => {
 		const { read, seen } = run(
 			[
 				buildPaid({
@@ -352,7 +352,7 @@ describe("rereadPaid", () => {
 		expect(seen.filed).toEqual([]);
 	});
 
-	it("hands the holder check another register's entries, qualified, only where the payment names its repo, tracker or one of its ids (#8342)", () => {
+	it("hands the holder check another register's entries, qualified, only where the payment names its tracker or one of its ids, or its round sits on that tracker (#8342)", () => {
 		const repo = { ...REPO, elsewhere: [ELSEWHERE] };
 		const named = run(
 			[buildPaid({ source: URL, why: "see acme/core-tracker#8315 Q1" })],
