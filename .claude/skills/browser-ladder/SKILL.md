@@ -207,9 +207,10 @@ three cases only (#6205, #8345):
 3. claude.ai's own settings pages, which Claude in Chrome refuses. They
    enter here, with no Chrome child run first.
 
-On WSL, a website job handed to the founder after a Chrome child names a
-desktop child run under `Tried:`; `scripts/lib/takes-label.js` refuses the
-`takes:human` ticket otherwise.
+On WSL, a `takes:human` website job whose Outside line names a claude.ai
+settings page, or whose `Tried:` list shows a Chrome child that never
+reached the profile (case 1), names a desktop child run on that list;
+`scripts/lib/takes-label.js` refuses it otherwise.
 
 A file upload through a dialog stays founder-only. <!-- ruling:R7738-355 -->
 

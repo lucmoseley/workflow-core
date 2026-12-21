@@ -62,4 +62,7 @@ function readOnce(bin, budgetMs) {
 		: { version };
 }
 
-module.exports = { WSL_BUDGET_MS, readInstalled, wslBin };
+/** @param {string} kernelRelease */
+const isWslKernel = (kernelRelease) => /microsoft/i.test(kernelRelease);
+
+module.exports = { WSL_BUDGET_MS, isWslKernel, readInstalled, wslBin };

@@ -1,5 +1,6 @@
 const os = require("node:os");
 const { requiredGroup } = require("./regex-group.mts");
+const { isWslKernel } = require("./wsl-version.js");
 const { docPath, scriptPath } = require("./script-path");
 
 const TAKES_VALUES = [
@@ -173,26 +174,27 @@ function triedItems(body) {
 	return best;
 }
 
-/** @param {NodeJS.ProcessEnv} [env] */
-const runsOnWsl = (env = process.env) =>
-	env.WFC_WSL ? env.WFC_WSL === "1" : /microsoft/i.test(os.release());
+const runsOnWsl = () =>
+	process.env.WFC_WSL ? process.env.WFC_WSL === "1" : isWslKernel(os.release());
 
 const CHROME_CHILD_ITEM = /Chrome child|claude-child(?:\.js)? chrome\b/i;
 const PROFILE_UNREACHED =
-	/not connected|no (?:connected )?browsers?(?: listed| connected)?\b/i;
-const CLAUDE_SETTINGS = /claude\.ai\b[^\s,;]*/i;
+	/not connected|no (?:connected )?browsers?\b|out of usage|no launchable seat/i;
+const CLAUDE_SETTINGS_PAGE =
+	/claude\.ai\/(?:settings|code)\b|\bcloud environments?\b|claude\.ai\b[^\n]*\b(?:settings|billing)\b/i;
+const CHROME_PROFILE_NAME = /\bChrome profile\b|\bprofile \d+\b/gi;
 const DESKTOP_CHILD_ITEM = /desktop child|claude-child(?:\.js)? desktop\b/i;
 
+// #8345
 /**
- * The browser-ladder skill's desktop-child cases a hand-back can show: no Chrome child reached the profile, or a claude.ai page Claude in Chrome refuses (#8345).
  * @param {string} act
  * @param {string[]} items
  * @returns {boolean}
  */
 const desktopUntried = (act, items) =>
 	runsOnWsl() &&
-	founderActWords(act).length === 0 &&
-	(CLAUDE_SETTINGS.test(act) ||
+	founderActWords(act.replace(CHROME_PROFILE_NAME, " ")).length === 0 &&
+	(CLAUDE_SETTINGS_PAGE.test(act) ||
 		items.some(
 			(i) => CHROME_CHILD_ITEM.test(i) && PROFILE_UNREACHED.test(i),
 		)) &&
@@ -300,6 +302,12 @@ const UNTRIED_FAULTS = {
 };
 
 /**
+ * @param {string} fault
+ * @returns {fault is keyof typeof UNTRIED_FAULTS}
+ */
+const isUntriedFault = (fault) => Object.hasOwn(UNTRIED_FAULTS, fault);
+
+/**
  * @param {string[]} labels
  * @param {string} body
  * @returns {string|null}
@@ -328,11 +336,7 @@ function takesRefusal(labels, body) {
 		return `takes:human, but the body names no act performed outside Claude Code. Add it on its own line — **${OUTSIDE_MARKER}** <the act, in plain words>, one of the founder's own acts this message closes on. Or, ${triedWayOut}. If you can honestly write neither, the label is wrong. ${rule} The founder's own acts (#1077): ${acts}`;
 	if (found.fault === "NOT-A-FOUNDER-ACT")
 		return `takes:human, but the Outside line names none of the founder's own acts: "${found.line}". Two ways out: name the act from that list, which this message closes on, on the Outside line, or, ${triedWayOut}. Neither true means an agent can do it, and the label is wrong. ${rule} The acts are (#1077): ${acts}`;
-	if (
-		found.fault === "SURFACE-UNTRIED" ||
-		found.fault === "REFUSED-UNTRIED" ||
-		found.fault === "DESKTOP-UNTRIED"
-	) {
+	if (isUntriedFault(found.fault)) {
 		const { says, fix } = UNTRIED_FAULTS[found.fault];
 		return `takes:human, but the Outside line ${says}: "${found.line}". ${fix} ${rule}`;
 	}
@@ -363,5 +367,6 @@ module.exports = {
 	takesOf,
 	takesRefusal,
 	takesValue,
+	isUntriedFault,
 	UNTRIED_FAULTS,
 };

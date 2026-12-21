@@ -68,80 +68,113 @@ describe("takesRefusal's quote of the Outside line (#4665)", () => {
 });
 
 describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
-	const body = (tried: string[]) =>
+	const body = (outside: string, tried: string[]) =>
 		[
-			"**Outside Claude Code:** add `nirvanalife.com` to the `food-log` environment's allowed domains at claude.ai/code, a website job a session could not reach.",
+			`**Outside Claude Code:** ${outside}`,
 			"",
 			"**Tried:**",
 			...tried.map((t) => `- ${t}`),
 			"",
 			"**Close when:** both accounts list it.",
 		].join("\n");
-	const chromeOnly = [
+	const settings =
+		"add `nirvanalife.com` to the `food-log` environment's allowed domains at claude.ai/code, a website job a session could not reach.";
+	const dashboard =
+		"change the alert threshold on the supplier's dashboard, a website job a session could not reach.";
+	const unreached = [
 		'Chrome child, `~/.claude3`: "Browser extension is not connected", twice',
 		"Chrome child, `~/.claude2`: the same; no connected browsers listed",
 		"Chrome launched by a one-off `schtasks /IT` task: stayed `Queued`",
 	];
+	const elsewhere = [
+		"WebFetch: login wall",
+		"browse.py text: login wall",
+		"Playwright headed: login wall",
+	];
+	const desktop =
+		'`claude-child.js desktop --browser-profile "Profile 1"`: stopReason failed_twice at step 1';
 
-	it("is refused on WSL when the list names a Chrome child and no desktop child", () => {
+	it("refuses a Chrome child that never reached the profile", () => {
 		vi.stubEnv("WFC_WSL", "1");
-		try {
-			expect(outsideLineFault(body(chromeOnly))?.fault).toBe("DESKTOP-UNTRIED");
-			expect(takesRefusal(["takes:human"], body(chromeOnly))).toContain(
-				"claude-child.js desktop",
-			);
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		expect(outsideLineFault(body(dashboard, unreached))?.fault).toBe(
+			"DESKTOP-UNTRIED",
+		);
+		expect(takesRefusal(["takes:human"], body(dashboard, unreached))).toContain(
+			"claude-child.js desktop",
+		);
+	});
+
+	it("refuses a claude.ai page with no Chrome child run", () => {
+		vi.stubEnv("WFC_WSL", "1");
+		expect(outsideLineFault(body(settings, elsewhere))?.fault).toBe(
+			"DESKTOP-UNTRIED",
+		);
+	});
+
+	it("refuses a settings page named without claude.ai, in a named Chrome profile", () => {
+		vi.stubEnv("WFC_WSL", "1");
+		expect(
+			outsideLineFault(
+				body(
+					"add a domain under Settings › Code › Cloud environments in Chrome Profile 1, a website job a session could not reach.",
+					elsewhere,
+				),
+			)?.fault,
+		).toBe("DESKTOP-UNTRIED");
+	});
+
+	it("refuses a Chrome child out of usage", () => {
+		vi.stubEnv("WFC_WSL", "1");
+		expect(
+			outsideLineFault(
+				body(dashboard, [
+					"Chrome child: out of usage on every seat",
+					...elsewhere.slice(1),
+				]),
+			)?.fault,
+		).toBe("DESKTOP-UNTRIED");
+	});
+
+	it("passes a claude.ai page that is no settings page", () => {
+		vi.stubEnv("WFC_WSL", "1");
+		expect(
+			outsideLineFault(
+				body("rename the project at claude.ai/project/abc.", elsewhere),
+			),
+		).toBeNull();
 	});
 
 	it("passes once the list names a desktop child run", () => {
 		vi.stubEnv("WFC_WSL", "1");
-		try {
-			const tried = [
-				...chromeOnly,
-				'`claude-child.js desktop --browser-profile "Profile 1"`: stopReason failed_twice at step 1',
-			];
-			expect(outsideLineFault(body(tried))).toBeNull();
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		expect(
+			outsideLineFault(body(settings, [...unreached, desktop])),
+		).toBeNull();
 	});
 
 	it("passes off WSL, where there is no desktop child", () => {
 		vi.stubEnv("WFC_WSL", "0");
-		try {
-			expect(outsideLineFault(body(chromeOnly))).toBeNull();
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		expect(outsideLineFault(body(settings, unreached))).toBeNull();
 	});
 
 	it("leaves a founder act's list alone", () => {
 		vi.stubEnv("WFC_WSL", "1");
-		try {
-			const pay = body(chromeOnly).replace(
-				/add `nirvanalife.com`[^\n]*/,
-				"pay the invoice at the supplier's portal.",
-			);
-			expect(outsideLineFault(pay)).toBeNull();
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		expect(
+			outsideLineFault(
+				body("pay the invoice at the supplier's portal.", unreached),
+			),
+		).toBeNull();
 	});
-});
 
-describe("a WSL hand-back the desktop child does not serve (#8345)", () => {
 	it("passes a bot wall a Chrome child met", () => {
 		vi.stubEnv("WFC_WSL", "1");
-		try {
-			expect(
-				outsideLineFault(
-					"**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403\n- browse.py text: Cloudflare challenge\n- Chrome child, 15 turns: Turnstile did not clear\n",
-				),
-			).toBeNull();
-		} finally {
-			vi.unstubAllEnvs();
-		}
+		expect(
+			outsideLineFault(
+				body("look up the dorm prices on the Bunkward site.", [
+					"WebFetch: 403",
+					"browse.py text: Cloudflare challenge",
+					"Chrome child, 15 turns: Turnstile did not clear",
+				]),
+			),
+		).toBeNull();
 	});
 });
