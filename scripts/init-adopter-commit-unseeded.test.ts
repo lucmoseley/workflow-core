@@ -6,11 +6,11 @@ import { describe, expect, it } from "vitest";
 import { failOpenLogPath } from "./guard-log-fixture.ts";
 import {
 	COMMIT_BUDGET_MS,
-	HAS_GITLEAKS,
 	made,
 	rangeRunThroughHook,
 	upgradeAfterInit,
 } from "./init-adopter-fixture.ts";
+import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 import {
 	changedPaths,
 	OWN_CHECKER,

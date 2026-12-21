@@ -431,10 +431,9 @@ function signalIfAlive(pid: number, signal: NodeJS.Signals) {
 	}
 }
 
-export async function checkSignalLeavesNoFile(
+export async function expectSignalLeavesNoFile(
 	signal: NodeJS.Signals,
 	to: "group" | "process" | "process tree",
-	_during: string,
 	hold: "stub-mid.sh" | "stub-in-hook.sh",
 ) {
 	const f = fixture();

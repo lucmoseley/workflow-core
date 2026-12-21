@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
+import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 import { huskyHooks, installHuskyShim } from "./lib/husky-testkit.ts";
 import { registerTempCleanup } from "./lib/precommit-gate-harness.js";
 import { ROOT } from "./lib/precommit-gate-testkit.ts";
@@ -23,17 +24,6 @@ const REFUSAL = "the per-commit gates above refused this merge";
 const SECRET = `AKIA${"2QQ7WZ4KKPFXJ3RN"}`;
 
 const SCAN = `"\${WFC_GITLEAKS:-gitleaks}" git --staged --redact`;
-
-const HAS_GITLEAKS = (() => {
-	try {
-		execFileSync(process.env.WFC_GITLEAKS || "gitleaks", ["version"], {
-			stdio: "ignore",
-		});
-		return true;
-	} catch {
-		return false;
-	}
-})();
 
 interface Probe {
 	root: string;
