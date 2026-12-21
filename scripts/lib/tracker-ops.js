@@ -185,7 +185,7 @@ function alreadyCommented(repo, n, comment) {
  * @typedef {{body: string, html_url: string, created_at: string}} Comment
  */
 
-/** @template C @param {() => C[]} read @returns {C[]} */
+/** @param {() => Comment[]} read @returns {Comment[]} */
 function commentsOrNoneIfGone(read) {
 	try {
 		return read();
