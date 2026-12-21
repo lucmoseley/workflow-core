@@ -64,6 +64,14 @@
 		"route": "Direct, by the session placing a tie",
 		"consumes": null
 	},
+	".claude/rulings/delegated.jsonl": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The tracked delegated-decision ids: one JSON row per minted id — its `id`, `issue`, decision `comment` URL, `governs` and any `supersedes`; `scripts/check-ruling-anchors.mts` resolves an anchor against it and the register at commit, and the mint reads it",
+		"route": "Appended by `scripts/record-delegated-decision.js` in the worktree and committed with the anchors; `scripts/backfill-delegated-ids.mts` gives an older anchor its row; never hand-edited",
+		"consumes": null
+	},
 	".claude/rulings/keys.json": {
 		"section": "Evidence & data",
 		"class": "source-of-truth",
