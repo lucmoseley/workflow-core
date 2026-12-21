@@ -67,7 +67,7 @@ function ratchetTotal(total: number) {
 	return total;
 }
 
-function direction(staged: unknown, baseline: unknown) {
+function readDirection(staged: unknown, baseline: unknown) {
 	const at = fs.mkdtempSync(path.join(os.tmpdir(), "ctxbudget-direction-"));
 	const file = (name: string, body: unknown) => {
 		const abs = path.join(at, name);
@@ -295,7 +295,7 @@ describe("the direction gate over an over-cap group", () => {
 	it("refuses a commit that raises an already-over-cap group, naming the group", () => {
 		const baseline = envelope(OVER_TOTAL);
 		const staged = envelope(OVER_TOTAL + 5000);
-		const r = direction(staged, baseline);
+		const r = readDirection(staged, baseline);
 		expect(r.code).toBe(1);
 		expect(r.out).toContain("PreToolUse Bash");
 	});
@@ -303,13 +303,13 @@ describe("the direction gate over an over-cap group", () => {
 	it("passes an over-cap group this commit did not raise", () => {
 		const baseline = envelope(OVER_TOTAL);
 		const staged = envelope(OVER_TOTAL);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 
 	it("passes a commit that sheds from an over-cap group", () => {
 		const baseline = envelope(OVER_TOTAL + 5000);
 		const staged = envelope(OVER_TOTAL);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 });
 
@@ -324,7 +324,7 @@ describe("the direction gate over an over-cap fragment", () => {
 	it("refuses a commit that grows an already-over-cap fragment, naming the fragment", () => {
 		const baseline = envelope(RULE_CAP + 100);
 		const staged = envelope(RULE_CAP + 200);
-		const r = direction(staged, baseline);
+		const r = readDirection(staged, baseline);
 		expect(r.code).toBe(1);
 		expect(r.out).toContain('"rule-whale"');
 	});
@@ -332,13 +332,13 @@ describe("the direction gate over an over-cap fragment", () => {
 	it("passes an over-cap fragment this commit did not grow", () => {
 		const baseline = envelope(RULE_CAP + 100);
 		const staged = envelope(RULE_CAP + 100);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 
 	it("passes a commit that shrinks an over-cap fragment", () => {
 		const baseline = envelope(RULE_CAP + 200);
 		const staged = envelope(RULE_CAP + 100);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 });
 
@@ -480,7 +480,7 @@ describe("the direction gate over the shared ratchet", () => {
 	it("refuses a commit that raises an already-over-ratchet total, naming it as the total unioned across every tool", () => {
 		const baseline = ratchetEnvelope(over);
 		const staged = ratchetEnvelope(higher);
-		const r = direction(staged, baseline);
+		const r = readDirection(staged, baseline);
 		expect(r.code).toBe(1);
 		expect(r.out).toContain("unioned across every tool");
 	});
@@ -488,13 +488,13 @@ describe("the direction gate over the shared ratchet", () => {
 	it("passes an over-ratchet total this commit did not raise", () => {
 		const baseline = ratchetEnvelope(over);
 		const staged = ratchetEnvelope(over);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 
 	it("passes a commit that sheds from an over-ratchet total", () => {
 		const baseline = ratchetEnvelope(higher);
 		const staged = ratchetEnvelope(over);
-		expect(direction(staged, baseline).code).toBe(0);
+		expect(readDirection(staged, baseline).code).toBe(0);
 	});
 });
 
