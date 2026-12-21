@@ -204,8 +204,8 @@ three cases only (#6205, #8345):
    Chrome's menus or profile picker, a PWA install. One a Chrome child's run
    raised takes that run as `Tried:`; any other enters at the native-app
    row.
-3. claude.ai's own settings pages, which Claude in Chrome refuses. They
-   enter here, with no Chrome child run first.
+3. claude.ai's own settings pages (§Where each task enters). They enter
+   here, with no Chrome child run first.
 
 On WSL, a `takes:human` website job whose Outside line names a claude.ai
 settings page, or whose `Tried:` list shows a Chrome child that never
