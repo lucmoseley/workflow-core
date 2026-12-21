@@ -22,7 +22,7 @@
 	"scripts/check-idle-efforts.js": "af2814c68c582102:c346607040860944",
 	"scripts/check-interop-latency.js": "2a5fd21b9c9e4ed0:c61ce931c04b1407",
 	"scripts/check-issue-cycles.js": "039ac392b6e58c1b:b63e5411e54e38c1",
-	"scripts/check-issue-labels.js": "58407b56df050247:a525780f32bf1f6c",
+	"scripts/check-issue-labels.js": "122b755c948b6e82:87eef47047bad541",
 	"scripts/check-jev-flags.js": "3ef82d46299d90c3:0e7e83f7a295e479",
 	"scripts/check-kernel-stall.js": "417193324b1f5540:302310aa65d6d0c5",
 	"scripts/check-lockfile-sync.js": "30d86712b460c745:9f0a305c2dbfbb4c",
