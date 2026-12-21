@@ -7,7 +7,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	AGAINST_SPEC,
-	checker,
+	buildChecker,
 	dir,
 	identityRepo,
 	LIB,
@@ -29,14 +29,14 @@ registerScratchDir();
 
 describe("the five outcomes and their exit codes", () => {
 	it("OK exits 0 and prints the checker's own OK line", () => {
-		const c = checker(`return { okLine: "nothing to report here." };`);
+		const c = buildChecker(`return { okLine: "nothing to report here." };`);
 		const r = run(c);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("OK: nothing to report here.");
 	});
 
 	it("a FAIL finding exits 1, printing the FAIL count with its noun", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("TAG", "a thing went wrong"); return { noun: "things" };`,
 		);
 		const r = run(c);
@@ -45,7 +45,7 @@ describe("the five outcomes and their exit codes", () => {
 	});
 
 	it("a WARN finding exits 0 — real, deliberately not gating", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.warn("TAG", "a thing is off"); return { noun: "things" };`,
 		);
 		const r = run(c);
@@ -54,21 +54,21 @@ describe("the five outcomes and their exit codes", () => {
 	});
 
 	it("SKIP exits 0 — could not run, and not the repo's fault", () => {
-		const c = checker(`ctx.skip("GitHub is unreachable.");`);
+		const c = buildChecker(`ctx.skip("GitHub is unreachable.");`);
 		const r = run(c);
 		expect(r.status).toBe(0);
 		expect(r.out).toContain("SKIP: GitHub is unreachable.");
 	});
 
 	it("BROKEN exits 2, printing its reason — the checker itself cannot do its job", () => {
-		const c = checker(`ctx.broken("the roadmap will not parse.");`);
+		const c = buildChecker(`ctx.broken("the roadmap will not parse.");`);
 		const r = run(c);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("BROKEN: the roadmap will not parse.");
 	});
 
 	it("takes the worst severity present as the outcome", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.warn("W", "minor"); ctx.fail("F", "major"); ctx.warn("W", "minor2"); return { noun: "problems" };`,
 		);
 		const r = run(c);
@@ -79,7 +79,7 @@ describe("the five outcomes and their exit codes", () => {
 
 describe("--warn, the caller-side cap", () => {
 	it("demotes a FAIL outcome to WARN and stops it gating", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("TAG", "a thing went wrong"); return { noun: "things" };`,
 		);
 		expect(run(c).status).toBe(1);
@@ -89,21 +89,23 @@ describe("--warn, the caller-side cap", () => {
 	});
 
 	it("leaves the finding's own severity alone", () => {
-		const c = checker(`ctx.fail("TAG", "bad"); return { noun: "things" };`);
+		const c = buildChecker(
+			`ctx.fail("TAG", "bad"); return { noun: "things" };`,
+		);
 		const j = JSON.parse(run(c, ["--warn", "--json"]).stdout);
 		expect(j.outcome).toBe("WARN");
 		expect(j.findings[0].severity).toBe("FAIL");
 	});
 
 	it("cannot cap BROKEN", () => {
-		const c = checker(`ctx.broken("unreadable input");`);
+		const c = buildChecker(`ctx.broken("unreadable input");`);
 		const r = run(c, ["--warn"]);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("BROKEN");
 	});
 
 	it("leaves an OK run alone", () => {
-		const c = checker(`return { okLine: "clean." };`);
+		const c = buildChecker(`return { okLine: "clean." };`);
 		expect(run(c, ["--warn"]).status).toBe(0);
 	});
 });
@@ -111,16 +113,16 @@ describe("--warn, the caller-side cap", () => {
 describe("--notify", () => {
 	it("exits 0 on every outcome, BROKEN included", () => {
 		expect(
-			run(checker(`ctx.fail("T","x"); return {};`), ["--notify"]).status,
+			run(buildChecker(`ctx.fail("T","x"); return {};`), ["--notify"]).status,
 		).toBe(0);
-		expect(run(checker(`ctx.broken("bad usage");`), ["--notify"]).status).toBe(
-			0,
-		);
-		expect(run(checker(`ctx.skip("nope");`), ["--notify"]).status).toBe(0);
+		expect(
+			run(buildChecker(`ctx.broken("bad usage");`), ["--notify"]).status,
+		).toBe(0);
+		expect(run(buildChecker(`ctx.skip("nope");`), ["--notify"]).status).toBe(0);
 	});
 
 	it("still prints the report when it swallows the exit code", () => {
-		const r = run(checker(`ctx.broken("bad usage");`), ["--notify"]);
+		const r = run(buildChecker(`ctx.broken("bad usage");`), ["--notify"]);
 		expect(r.stdout).toContain("BROKEN: bad usage");
 	});
 
@@ -129,14 +131,14 @@ describe("--notify", () => {
 			`return { okLine: "clean." };`,
 			`ctx.skip("no net");`,
 		]) {
-			const r = run(checker(body), ["--notify"]);
+			const r = run(buildChecker(body), ["--notify"]);
 			expect(r.stdout).toBe("");
 			expect(r.stderr).toBe("");
 		}
 	});
 
 	it("still reports a WARN under --notify", () => {
-		const r = run(checker(`ctx.warn("T","iffy"); return { noun: "n" };`), [
+		const r = run(buildChecker(`ctx.warn("T","iffy"); return { noun: "n" };`), [
 			"--notify",
 		]);
 		expect(r.status).toBe(0);
@@ -145,7 +147,7 @@ describe("--notify", () => {
 	});
 
 	it("moves the report to stdout", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("detail line"); ctx.fail("T","x"); return { noun: "n" };`,
 		);
 		const plain = run(c);
@@ -164,7 +166,7 @@ describe("a screen notice (#3776)", () => {
 	const said = `ctx.say("for the model"); ctx.sayNotice("for him"); ctx.warn("T","x"); return { noun: "n" };`;
 
 	it("goes out as one JSON document: the notice on the screen, everything in context", () => {
-		const r = run(checker(said, Buffering), ["--notify"]);
+		const r = run(buildChecker(said, Buffering), ["--notify"]);
 		expect(r.status).toBe(0);
 		expect(JSON.parse(r.stdout)).toEqual({
 			systemMessage: "for him",
@@ -176,21 +178,22 @@ describe("a screen notice (#3776)", () => {
 	});
 
 	it("leaves a run with no notice plain text", () => {
-		const r = run(checker(`ctx.say("for the model"); return {};`, Buffering), [
-			"--notify",
-		]);
+		const r = run(
+			buildChecker(`ctx.say("for the model"); return {};`, Buffering),
+			["--notify"],
+		);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toBe("for the model\n");
 	});
 
 	it("prints nothing where there is nothing to say", () => {
-		const r = run(checker("return {};", Buffering), ["--notify"]);
+		const r = run(buildChecker("return {};", Buffering), ["--notify"]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toBe("");
 	});
 
 	it("is plain text off --notify", () => {
-		const r = run(checker(said, Buffering));
+		const r = run(buildChecker(said, Buffering));
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("for him");
 		expect(r.stdout).toBe("");
@@ -199,7 +202,7 @@ describe("a screen notice (#3776)", () => {
 	it("runs afterReport under --notify, and not under --json", () => {
 		const mark = path.join(dir, "after");
 		const body = `ctx.sayNotice("for him"); return { afterReport: () => require("node:fs").writeFileSync(${JSON.stringify(mark)}, "x") };`;
-		const file = checker(body, Buffering);
+		const file = buildChecker(body, Buffering);
 		expect(run(file, ["--notify", "--json"]).status).toBe(0);
 		expect(fs.existsSync(mark)).toBe(false);
 		expect(run(file, ["--notify"]).status).toBe(0);
@@ -208,7 +211,7 @@ describe("a screen notice (#3776)", () => {
 
 	it("keeps the document whole when afterReport throws, naming it on stderr", () => {
 		const body = `ctx.sayNotice("for him"); return { afterReport() { throw new Error("no stamp"); } };`;
-		const r = run(checker(body, Buffering), ["--notify"]);
+		const r = run(buildChecker(body, Buffering), ["--notify"]);
 		expect(r.status).toBe(0);
 		expect(JSON.parse(r.stdout).systemMessage).toBe("for him");
 		expect(r.stderr).toContain("no stamp");
@@ -217,7 +220,7 @@ describe("a screen notice (#3776)", () => {
 
 describe("stream discipline", () => {
 	it("puts human-readable output on stderr by default", () => {
-		const c = checker(`ctx.say("a detail"); return { okLine: "clean." };`);
+		const c = buildChecker(`ctx.say("a detail"); return { okLine: "clean." };`);
 		const r = run(c);
 		expect(r.stderr).toContain("a detail");
 		expect(r.stderr).toContain("OK: clean.");
@@ -225,7 +228,7 @@ describe("stream discipline", () => {
 	});
 
 	it("suppresses human output under --json so stdout stays parseable", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("a detail"); ctx.fail("T","x"); return { noun: "n", data: { extra: 1 } };`,
 		);
 		const r = run(c, ["--json"]);
@@ -235,7 +238,9 @@ describe("stream discipline", () => {
 	});
 
 	it("carries human output as `text` under --json-text, and only then", () => {
-		const c = checker(`ctx.say("a detail"); ctx.fail("T","x"); return {};`);
+		const c = buildChecker(
+			`ctx.say("a detail"); ctx.fail("T","x"); return {};`,
+		);
 		expect(JSON.parse(run(c, ["--json"]).stdout).text).toBeUndefined();
 		const r = run(c, ["--json", "--json-text"]);
 		expect(() => JSON.parse(r.stdout)).not.toThrow();
@@ -245,7 +250,7 @@ describe("stream discipline", () => {
 
 describe("the --json envelope", () => {
 	it("carries the name, outcome, exit code, count and findings", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("TAG", "a thing"); return { noun: "things", data: { mine: [1, 2] } };`,
 		);
 		const r = run(c, ["--json"]);
@@ -264,21 +269,21 @@ describe("the --json envelope", () => {
 
 	it("reports SKIP and BROKEN in the envelope too", () => {
 		const skipped = JSON.parse(
-			run(checker(`ctx.skip("no net");`), ["--json"]).stdout,
+			run(buildChecker(`ctx.skip("no net");`), ["--json"]).stdout,
 		);
 		expect(skipped.outcome).toBe("SKIP");
 		expect(skipped.exit).toBe(0);
 		expect(skipped.summary).toContain("no net");
 
 		const broken = JSON.parse(
-			run(checker(`ctx.broken("bad file");`), ["--json"]).stdout,
+			run(buildChecker(`ctx.broken("bad file");`), ["--json"]).stdout,
 		);
 		expect(broken.outcome).toBe("BROKEN");
 		expect(broken.exit).toBe(2);
 	});
 
 	it("does not let the checker's payload clobber the envelope", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.warn("T", "a real finding");
 			 return { noun: "n", data: { findings: [], count: 99, checker: "wrong" } };`,
 		);
@@ -290,7 +295,7 @@ describe("the --json envelope", () => {
 	});
 
 	it("carries a finding's extra data through", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("TAG", "a thing", { number: 42, url: "u" }); return {};`,
 		);
 		const j = JSON.parse(run(c, ["--json"]).stdout);
@@ -299,7 +304,7 @@ describe("the --json envelope", () => {
 	});
 
 	it("carries no key outside ENVELOPE_FRAME_KEYS when the checker adds no data", () => {
-		const c = checker(`ctx.fail("TAG", "a thing"); return {};`);
+		const c = buildChecker(`ctx.fail("TAG", "a thing"); return {};`);
 		const j = JSON.parse(run(c, ["--json", "--json-text"]).stdout);
 		for (const key of Object.keys(j))
 			expect(ENVELOPE_FRAME_KEYS, `unexpected envelope key "${key}"`).toContain(
@@ -312,21 +317,23 @@ describe("annotations", () => {
 	const inCi = { GITHUB_ACTIONS: "true" };
 
 	it("emits nothing outside Actions", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T", "a thing"); ctx.warn("T", "iffy"); return {};`,
 		);
 		expect(run(c).stdout).not.toContain("::");
 	});
 
 	it("emits ::error:: for FAIL and ::warning:: for WARN, on stdout", () => {
-		const c = checker(`ctx.fail("T","bad"); ctx.warn("T","iffy"); return {};`);
+		const c = buildChecker(
+			`ctx.fail("T","bad"); ctx.warn("T","iffy"); return {};`,
+		);
 		const r = run(c, [], inCi);
 		expect(r.stdout).toContain("::error::bad");
 		expect(r.stdout).toContain("::warning::iffy");
 	});
 
 	it("demotes the annotation with the exit code under --warn", () => {
-		const c = checker(`ctx.fail("T","bad"); return {};`);
+		const c = buildChecker(`ctx.fail("T","bad"); return {};`);
 		const r = run(c, ["--warn"], inCi);
 		expect(r.status).toBe(0);
 		expect(r.stdout).not.toContain("::error::");
@@ -334,17 +341,17 @@ describe("annotations", () => {
 	});
 
 	it("annotates BROKEN as an error", () => {
-		const r = run(checker(`ctx.broken("cannot parse");`), [], inCi);
+		const r = run(buildChecker(`ctx.broken("cannot parse");`), [], inCi);
 		expect(r.stdout).toContain("::error::cannot parse");
 	});
 
 	it("emits none on a clean run", () => {
-		const r = run(checker(`return { okLine: "clean." };`), [], inCi);
+		const r = run(buildChecker(`return { okLine: "clean." };`), [], inCi);
 		expect(r.stdout).not.toContain("::");
 	});
 
 	it("flattens a multi-line message onto one line", () => {
-		const c = checker(
+		const c = buildChecker(
 			"ctx.fail('T', 'first line\\n        second line'); return {};",
 		);
 		const r = run(c, [], inCi);
@@ -352,7 +359,7 @@ describe("annotations", () => {
 	});
 
 	it("suppresses annotations under --json so stdout stays parseable", () => {
-		const c = checker(`ctx.fail("T","bad"); return {};`);
+		const c = buildChecker(`ctx.fail("T","bad"); return {};`);
 		const r = run(c, ["--json"], inCi);
 		expect(r.stdout).not.toContain("::error::");
 		expect(() => JSON.parse(r.stdout)).not.toThrow();
@@ -361,14 +368,14 @@ describe("annotations", () => {
 
 describe("argv", () => {
 	it("exposes bare arguments in order", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("args=" + ctx.args.join(",")); return { okLine: "x" };`,
 		);
 		expect(run(c, ["one", "--warn", "two"]).stderr).toContain("args=one,two");
 	});
 
 	it("keeps a declared flag's value out of the positionals", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("ref=" + ctx.value("--ref", "main") + " args=" + ctx.args.join(","));
 			 return { okLine: "x" };`,
 			`valueFlags: ["--ref"],`,
@@ -378,7 +385,7 @@ describe("argv", () => {
 	});
 
 	it("falls back when a declared flag is absent", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("ref=" + ctx.value("--ref", "main")); return { okLine: "x" };`,
 			`valueFlags: ["--ref"],`,
 		);
@@ -386,7 +393,7 @@ describe("argv", () => {
 	});
 
 	it("treats a value-less flag as BROKEN, naming the flag and its usage, not as a finding", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.value("--ref"); return { okLine: "x" };`,
 			`valueFlags: ["--ref"],`,
 		);
@@ -399,7 +406,7 @@ describe("argv", () => {
 	it.each(["--help", "-h"])(
 		"answers %s with the usage and exit 0, running nothing",
 		(flag) => {
-			const c = checker(`ctx.say("RAN"); return { okLine: "x" };`);
+			const c = buildChecker(`ctx.say("RAN"); return { okLine: "x" };`);
 			const r = run(c, ["--json", flag]);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toBe("usage: node fixture-check.js [--warn] [--json]\n");
@@ -416,7 +423,7 @@ describe("argv", () => {
 		])(
 			"refuses %s as BROKEN before run(), naming the flag with usage",
 			(_, flag) => {
-				const r = run(checker(ran), [flag]);
+				const r = run(buildChecker(ran), [flag]);
 				expect(r.status).toBe(2);
 				expect(r.out).toContain(
 					"unknown flag: --bogus\nusage: node fixture-check.js",
@@ -426,7 +433,7 @@ describe("argv", () => {
 		);
 
 		it("carries the refusal in the --json envelope", () => {
-			const r = run(checker(ran), ["--json", "--bogus"]);
+			const r = run(buildChecker(ran), ["--json", "--bogus"]);
 			expect(JSON.parse(r.stdout)).toMatchObject({
 				outcome: "BROKEN",
 				exit: 2,
@@ -435,13 +442,13 @@ describe("argv", () => {
 		});
 
 		it("refuses a declared flag spelled --name=value, which has() never sees", () => {
-			const r = run(checker(ran, `flags: ["--all"],`), ["--all=1"]);
+			const r = run(buildChecker(ran, `flags: ["--all"],`), ["--all=1"]);
 			expect(r.status).toBe(2);
 			expect(r.out).toContain("--all takes its value as the next argument");
 		});
 
 		it("accepts a declared boolean", () => {
-			const c = checker(
+			const c = buildChecker(
 				`ctx.say("all=" + ctx.has("--all")); return { okLine: "x" };`,
 				`flags: ["--all"],`,
 			);
@@ -451,7 +458,7 @@ describe("argv", () => {
 		});
 
 		it("accepts a declared value flag", () => {
-			const c = checker(
+			const c = buildChecker(
 				`ctx.say("ref=" + ctx.value("--ref")); return { okLine: "x" };`,
 				`valueFlags: ["--ref"],`,
 			);
@@ -459,7 +466,7 @@ describe("argv", () => {
 		});
 
 		it("skips a declared value flag's value, even one starting --", () => {
-			const c = checker(
+			const c = buildChecker(
 				`ctx.say("RAN"); return { okLine: "x" };`,
 				`valueFlags: ["--why"],`,
 			);
@@ -469,13 +476,13 @@ describe("argv", () => {
 		});
 
 		it("accepts the library's own flags undeclared", () => {
-			const r = run(checker(ran), ["--warn", "--json-text"]);
+			const r = run(buildChecker(ran), ["--warn", "--json-text"]);
 			expect(r.status).toBe(0);
 			expect(r.out).toContain("RAN");
 		});
 
 		it("accepts --root undeclared on a direction-gating checker", () => {
-			const c = checker(
+			const c = buildChecker(
 				`ctx.say("args=" + ctx.args.join(",")); return { okLine: "x" };`,
 				`against: { profile: "cli-args", materialise: "tree" },`,
 			);
@@ -485,7 +492,7 @@ describe("argv", () => {
 		});
 
 		it("does not refuse a token after --", () => {
-			const c = checker(
+			const c = buildChecker(
 				`ctx.say("args=" + ctx.args.join(",")); return { okLine: "x" };`,
 			);
 			const r = run(c, ["--", "--bogus"]);
@@ -493,21 +500,23 @@ describe("argv", () => {
 		});
 
 		it("refuses before --against or the module gate run, naming the unknown flag", () => {
-			const c = checker(ran, `module: "no-such-module",`);
+			const c = buildChecker(ran, `module: "no-such-module",`);
 			const r = run(c, ["--bogus", "--against", "HEAD"]);
 			expect(r.status).toBe(2);
 			expect(r.out).toContain("unknown flag: --bogus");
 		});
 
 		it("loses to --help", () => {
-			const r = run(checker(ran), ["--bogus", "--help"]);
+			const r = run(buildChecker(ran), ["--bogus", "--help"]);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toBe("usage: node fixture-check.js [--warn] [--json]\n");
 		});
 	});
 
 	it("usageError is BROKEN and prints the usage line", () => {
-		const c = checker(`ctx.usageError("--days must be a positive number.");`);
+		const c = buildChecker(
+			`ctx.usageError("--days must be a positive number.");`,
+		);
 		const r = run(c);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("--days must be a positive number.");
@@ -516,7 +525,7 @@ describe("argv", () => {
 
 	describe("numberValue", () => {
 		const numberChecker = (bound: string) =>
-			checker(
+			buildChecker(
 				`ctx.say("n=" + ctx.numberValue("--n", 5, "${bound}")); return { okLine: "x" };`,
 				`valueFlags: ["--n"],`,
 			);
@@ -550,7 +559,9 @@ describe("argv", () => {
 
 describe("an unexpected throw", () => {
 	it("is BROKEN, not a finding, and carries the stack", () => {
-		const c = checker(`throw new TypeError("undefined is not a function");`);
+		const c = buildChecker(
+			`throw new TypeError("undefined is not a function");`,
+		);
 		const r = run(c);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("BROKEN");
@@ -574,7 +585,7 @@ const spawnRun = (
 
 describe("an async run() (#1586)", () => {
 	const spawned = (body: string, spec = "", args: string[] = []) =>
-		spawnRun(checker(body, spec, "async"), args);
+		spawnRun(buildChecker(body, spec, "async"), args);
 
 	it("is awaited, its resolved value read as the result", () => {
 		const r = spawned(`return { okLine: "awaited and clean." };`);
@@ -636,7 +647,7 @@ describe("an async run() (#1586)", () => {
 	});
 
 	it("is refused as BROKEN where a plain run() returns a Promise on an against spec", () => {
-		const file = checker(
+		const file = buildChecker(
 			`return Promise.reject(new Error("never seen"));`,
 			AGAINST_SPEC,
 		);
@@ -653,7 +664,10 @@ describe("an async run() (#1586)", () => {
 		);
 		const git = (...a: string[]) => spawnSync("git", a, { cwd: root });
 		const file = path.join(root, "fixture-check.js");
-		fs.copyFileSync(checker("return Promise.resolve({});", AGAINST_SPEC), file);
+		fs.copyFileSync(
+			buildChecker("return Promise.resolve({});", AGAINST_SPEC),
+			file,
+		);
 		git("add", "--", "fixture-check.js");
 		const r = runInProcess(file, ["--against", "HEAD"], {
 			cwd: root,
@@ -693,21 +707,21 @@ describe("an async run() (#1586)", () => {
 
 describe("the summary line", () => {
 	it("is <SEVERITY>: <count> <the checker's own noun>", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T","a"); ctx.fail("T","b"); ctx.fail("T","c"); return { noun: "unplaced issues" };`,
 		);
 		expect(run(c).stderr).toContain("FAIL: 3 unplaced issues");
 	});
 
 	it("honours an explicit count over the finding total", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T","one surface"); return { noun: "citations", count: 17 };`,
 		);
 		expect(run(c).stderr).toContain("FAIL: 17 citations");
 	});
 
 	it("counts WARN findings when they are what drove the outcome", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.warn("T","a"); ctx.warn("T","b"); return { noun: "stale entries" };`,
 		);
 		expect(run(c).stderr).toContain("WARN: 2 stale entries");
@@ -716,7 +730,7 @@ describe("the summary line", () => {
 
 describe("dirtied() — the clean-but-changed-a-tracked-file channel (mantahostels#2665)", () => {
 	it("prints the note after the OK summary, as the new last line", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.dirtied("data/x.json needs committing."); return { okLine: "clean." };`,
 		);
 		const lines = run(c).stderr.trim().split("\n");
@@ -728,12 +742,12 @@ describe("dirtied() — the clean-but-changed-a-tracked-file channel (mantahoste
 	});
 
 	it("prints nothing extra when a run never calls it", () => {
-		const c = checker(`return { okLine: "clean." };`);
+		const c = buildChecker(`return { okLine: "clean." };`);
 		expect(run(c).stderr.trim()).toBe("OK: clean.");
 	});
 
 	it("prints after the summary on SKIP too", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.dirtied("data/x.json needs committing."); ctx.skip("nothing to check here.");`,
 		);
 		const lines = run(c).stderr.trim().split("\n");
@@ -741,7 +755,7 @@ describe("dirtied() — the clean-but-changed-a-tracked-file channel (mantahoste
 	});
 
 	it("is suppressed under --notify, matching --notify's own OK/SKIP silence", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.dirtied("data/x.json needs committing."); return { okLine: "clean." };`,
 		);
 		const r = run(c, ["--notify"]);
@@ -750,7 +764,7 @@ describe("dirtied() — the clean-but-changed-a-tracked-file channel (mantahoste
 	});
 
 	it("carries no --json envelope key — say() only, nothing reads it yet", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.dirtied("data/x.json needs committing."); return { okLine: "clean." };`,
 		);
 		const r = run(c, ["--json"]);
@@ -758,7 +772,7 @@ describe("dirtied() — the clean-but-changed-a-tracked-file channel (mantahoste
 	});
 
 	it("makes the note read as non-clean under status-report.js's own OK:/SKIP: regexes", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.dirtied("data/x.json needs committing."); return { okLine: "clean." };`,
 		);
 		const lastLine = run(c).stderr.trim().split("\n").at(-1) ?? "";
@@ -769,7 +783,7 @@ describe("dirtied() — the clean-but-changed-a-tracked-file channel (mantahoste
 
 describe("gaps a review pass found", () => {
 	it("rejects a flag whose value is the next flag, naming the flag that needs a value", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("days=" + ctx.value("--days")); return { okLine: "x" };`,
 			`valueFlags: ["--days"],`,
 		);
@@ -779,7 +793,7 @@ describe("gaps a review pass found", () => {
 	});
 
 	it("counts nothing on a run that did not complete", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T", "found before the wheels came off"); ctx.skip("GitHub unreachable.");`,
 		);
 		const r = run(c, ["--json"]);
@@ -791,7 +805,7 @@ describe("gaps a review pass found", () => {
 	});
 
 	it("does the same for a run that broke", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T", "found first"); ctx.broken("the roadmap will not parse.");`,
 		);
 		const j = JSON.parse(run(c, ["--json"]).stdout);
@@ -800,7 +814,7 @@ describe("gaps a review pass found", () => {
 	});
 
 	it("--notify --json keeps exit 0 and still emits the envelope", () => {
-		const c = checker(`ctx.broken("cannot reach the API.");`);
+		const c = buildChecker(`ctx.broken("cannot reach the API.");`);
 		const r = run(c, ["--notify", "--json"]);
 		expect(r.status).toBe(0);
 		const j = JSON.parse(r.stdout);
@@ -809,7 +823,7 @@ describe("gaps a review pass found", () => {
 	});
 
 	it("writes an envelope past the pipe buffer without truncating it", () => {
-		const c = checker(
+		const c = buildChecker(
 			`for (let i = 0; i < 4000; i++) ctx.fail("T", "finding number " + i + " with enough text to matter");
 			 return { noun: "things" };`,
 		);
@@ -907,7 +921,7 @@ describe("persist mode", () => {
 	};
 
 	it("writes the report to a file and nothing to stdout", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("detail line"); ctx.fail("T","x"); return { noun: "n" };`,
 		);
 		const r = run(c, ["--notify"], persistEnv);
@@ -945,7 +959,7 @@ if (require.main === module) main();
 	});
 
 	it("carries the checker's delivery stamp into the report", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T","x"); return { noun: "n", stamp: "sig-1" };`,
 		);
 		run(c, ["--notify"], persistEnv);
@@ -954,14 +968,14 @@ if (require.main === module) main();
 	});
 
 	it("stamps the report with the session it ran in", () => {
-		const c = checker(`ctx.fail("T","x"); return { noun: "n" };`);
+		const c = buildChecker(`ctx.fail("T","x"); return { noun: "n" };`);
 		run(c, ["--notify"], { ...persistEnv, CLAUDE_CODE_SESSION_ID: "s-own" });
 		expect(readReport("fixture").owner).toBe("s-own");
 	});
 
 	it("carries no stamp where the checker returned none", () => {
 		run(
-			checker(`ctx.fail("T","x"); return { noun: "n" };`),
+			buildChecker(`ctx.fail("T","x"); return { noun: "n" };`),
 			["--notify"],
 			persistEnv,
 		);
@@ -970,7 +984,7 @@ if (require.main === module) main();
 	});
 
 	it("carries the checker's whole stamps map into the report", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T","x"); return { noun: "n", stamps: { "fixture-a": "sig-a", "fixture-b": "sig-b" } };`,
 		);
 		run(c, ["--notify"], persistEnv);
@@ -983,7 +997,7 @@ if (require.main === module) main();
 
 	it("carries an empty stamps map where the checker returned none", () => {
 		run(
-			checker(`ctx.fail("T","x"); return { noun: "n" };`),
+			buildChecker(`ctx.fail("T","x"); return { noun: "n" };`),
 			["--notify"],
 			persistEnv,
 		);
@@ -993,30 +1007,30 @@ if (require.main === module) main();
 
 	it("persists exactly what --notify would have printed", () => {
 		const body = `ctx.say("first"); ctx.say(""); ctx.say("second"); ctx.warn("T","x"); return { noun: "n" };`;
-		const printed = run(checker(body), ["--notify"]).stdout;
+		const printed = run(buildChecker(body), ["--notify"]).stdout;
 		expect(printed).toBe("first\n\nsecond\nWARN: 1 n\n");
-		run(checker(body), ["--notify"], persistEnv);
+		run(buildChecker(body), ["--notify"], persistEnv);
 		expect(readReport("fixture").text).toBe(printed);
 	});
 
 	it("writes a file with empty text for an OK run", () => {
-		run(checker(`return { okLine: "clean." };`), ["--notify"], persistEnv);
+		run(buildChecker(`return { okLine: "clean." };`), ["--notify"], persistEnv);
 		const report = readReport("fixture");
 		expect(report.outcome).toBe("OK");
 		expect(report.text).toBe("");
 	});
 
 	it("records the outcome of a SKIP and a BROKEN run too", () => {
-		run(checker(`ctx.skip("no net");`), ["--notify"], persistEnv);
+		run(buildChecker(`ctx.skip("no net");`), ["--notify"], persistEnv);
 		expect(readReport("fixture").outcome).toBe("SKIP");
-		run(checker(`ctx.broken("bad usage");`), ["--notify"], persistEnv);
+		run(buildChecker(`ctx.broken("bad usage");`), ["--notify"], persistEnv);
 		const broken = readReport("fixture");
 		expect(broken.outcome).toBe("BROKEN");
 		expect(broken.text).toBe("BROKEN: bad usage\n");
 	});
 
 	it("wraps the run in an open record and closes it at the end", () => {
-		const c = checker(
+		const c = buildChecker(
 			`const fs = require("node:fs");
        ctx.say("open while running: " + fs.existsSync(${JSON.stringify("RUNFILE")}));
        return { okLine: "clean." };`,
@@ -1042,7 +1056,7 @@ if (require.main === module) main();
 		fixtureGlobals.advanceClock = (ms) => vi.advanceTimersByTime(ms);
 		try {
 			run(
-				checker(`advanceClock(250); return { okLine: "clean." };`),
+				buildChecker(`advanceClock(250); return { okLine: "clean." };`),
 				["--notify"],
 				{ ...persistEnv, WFC_NOW: "2026-01-01T00:00:00Z" },
 			);
@@ -1054,7 +1068,11 @@ if (require.main === module) main();
 	});
 
 	it("persists an async run's report through the same finish() (#1586)", () => {
-		const c = checker(`ctx.fail("T","x"); return { noun: "n" };`, "", "async");
+		const c = buildChecker(
+			`ctx.fail("T","x"); return { noun: "n" };`,
+			"",
+			"async",
+		);
 		const r = spawnRun(c, ["--notify"], persistEnv);
 
 		expect(r.stdout).toBe("");
@@ -1095,7 +1113,9 @@ require("./no-such-module-at-all.js");
 	});
 
 	it("leaves --notify on stdout when the variable is absent", () => {
-		const c = checker(`ctx.say("detail line"); ctx.fail("T","x"); return {};`);
+		const c = buildChecker(
+			`ctx.say("detail line"); ctx.fail("T","x"); return {};`,
+		);
 		const { WFC_NOTIFY_PERSIST: _unset, ...withoutIt } = persistEnv;
 		const r = run(c, ["--notify"], withoutIt);
 		expect(r.stdout).toContain("detail line");
@@ -1103,7 +1123,9 @@ require("./no-such-module-at-all.js");
 	});
 
 	it("ignores a value that is not exactly 1", () => {
-		const c = checker(`ctx.say("detail line"); ctx.fail("T","x"); return {};`);
+		const c = buildChecker(
+			`ctx.say("detail line"); ctx.fail("T","x"); return {};`,
+		);
 		for (const value of ["0", "true", "yes"]) {
 			const r = run(c, ["--notify"], {
 				...persistEnv,
@@ -1115,7 +1137,9 @@ require("./no-such-module-at-all.js");
 	});
 
 	it("leaves a hand run on stderr with the variable set", () => {
-		const c = checker(`ctx.say("detail line"); ctx.fail("T","x"); return {};`);
+		const c = buildChecker(
+			`ctx.say("detail line"); ctx.fail("T","x"); return {};`,
+		);
 		const r = run(c, [], persistEnv);
 		expect(r.stderr).toContain("detail line");
 		expect(r.stdout).toBe("");
@@ -1124,7 +1148,9 @@ require("./no-such-module-at-all.js");
 	});
 
 	it("leaves the --json envelope and its exit code alone", () => {
-		const c = checker(`ctx.say("detail line"); ctx.fail("T","x"); return {};`);
+		const c = buildChecker(
+			`ctx.say("detail line"); ctx.fail("T","x"); return {};`,
+		);
 		const r = run(c, ["--json", "--notify"], persistEnv);
 		const j = JSON.parse(r.stdout);
 		expect(j.checker).toBe("fixture");
@@ -1134,7 +1160,9 @@ require("./no-such-module-at-all.js");
 	});
 
 	it("falls back to stdout when the write cannot land", () => {
-		const c = checker(`ctx.say("detail line"); ctx.fail("T","x"); return {};`);
+		const c = buildChecker(
+			`ctx.say("detail line"); ctx.fail("T","x"); return {};`,
+		);
 		const blocked = path.join(dir, "blocked");
 		fs.writeFileSync(blocked, "not a directory");
 		const under = path.join(blocked, "claude");
@@ -1214,7 +1242,7 @@ runCheck({ name: "closure", usage: "node closure-check.js", run() { return { okL
 
 describe("the --json envelope's per-finding keys", () => {
 	it("uses each finding's explicit key", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T", "message that moves", {}, "T\\t#7"); return {};`,
 		);
 		expect(JSON.parse(run(c, ["--json"]).stdout).keys).toEqual(["T\t#7"]);
@@ -1223,13 +1251,17 @@ describe("the --json envelope's per-finding keys", () => {
 	it("is unchanged when only the finding's message moves", () => {
 		const before = JSON.parse(
 			run(
-				checker(`ctx.fail("T", "3 of 9 unticked", {}, "T\\t#7"); return {};`),
+				buildChecker(
+					`ctx.fail("T", "3 of 9 unticked", {}, "T\\t#7"); return {};`,
+				),
 				["--json"],
 			).stdout,
 		).keys;
 		const after = JSON.parse(
 			run(
-				checker(`ctx.fail("T", "2 of 9 unticked", {}, "T\\t#7"); return {};`),
+				buildChecker(
+					`ctx.fail("T", "2 of 9 unticked", {}, "T\\t#7"); return {};`,
+				),
 				["--json"],
 			).stdout,
 		).keys;
@@ -1237,26 +1269,28 @@ describe("the --json envelope's per-finding keys", () => {
 	});
 
 	it("falls back to tag and message where a checker keys nothing", () => {
-		const c = checker(`ctx.warn("T", "a thing"); return {};`);
+		const c = buildChecker(`ctx.warn("T", "a thing"); return {};`);
 		expect(JSON.parse(run(c, ["--json"]).stdout).keys).toEqual(["T\ta thing"]);
 	});
 
 	it("sorts and deduplicates, so two runs of one finding set match byte for byte", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("B","x",{},"k2"); ctx.fail("A","y",{},"k1"); ctx.warn("C","z",{},"k1"); return {};`,
 		);
 		expect(JSON.parse(run(c, ["--json"]).stdout).keys).toEqual(["k1", "k2"]);
 	});
 
 	it("prefers the explicit key argument over one in the finding's data", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.fail("T","x",{ key: "from-data" },"explicit"); return {};`,
 		);
 		expect(JSON.parse(run(c, ["--json"]).stdout).keys).toEqual(["explicit"]);
 	});
 
 	it("is empty on a SKIP, even where findings were raised first", () => {
-		const c = checker(`ctx.fail("T","x",{},"k1"); ctx.skip("github is down");`);
+		const c = buildChecker(
+			`ctx.fail("T","x",{},"k1"); ctx.skip("github is down");`,
+		);
 		const j = JSON.parse(run(c, ["--json"]).stdout);
 		expect(j.outcome).toBe("SKIP");
 		expect(j.keys).toEqual([]);
@@ -1264,7 +1298,9 @@ describe("the --json envelope's per-finding keys", () => {
 	});
 
 	it("is empty on a BROKEN", () => {
-		const c = checker(`ctx.fail("T","x",{},"k1"); ctx.broken("cannot run");`);
+		const c = buildChecker(
+			`ctx.fail("T","x",{},"k1"); ctx.broken("cannot run");`,
+		);
 		const j = JSON.parse(run(c, ["--json"]).stdout);
 		expect(j.outcome).toBe("BROKEN");
 		expect(j.keys).toEqual([]);

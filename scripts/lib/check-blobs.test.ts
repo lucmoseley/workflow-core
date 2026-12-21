@@ -1,16 +1,10 @@
 // @vitest-environment node
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-	dir,
-	identityRepo,
-	LIB,
-	REPO,
-	registerScratchDir,
-} from "./check-testkit.ts";
+import { gitRepo, LIB, REPO, registerScratchDir } from "./check-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { copyRequireClosure } from "./require-closure-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -18,16 +12,6 @@ import { runInProcess } from "./run-in-process.js";
 registerScratchDir();
 
 describe("--against with the blobs materialisation", () => {
-	const gitRepo = (prefix: string) => {
-		const root = identityRepo.instantiate(
-			fs.mkdtempSync(path.join(dir, prefix)),
-			"configured",
-		);
-		const git = (...args: string[]) =>
-			spawnSync("git", args, { cwd: root, encoding: "utf8" });
-		return { root, git };
-	};
-
 	const blobRepo = (spec: string) => {
 		const { root, git } = gitRepo("blobrepo-");
 		fs.writeFileSync(

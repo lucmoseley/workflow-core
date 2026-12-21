@@ -5,11 +5,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	AGAINST_SPEC,
-	checker,
+	buildChecker,
+	buildFaultsRepo,
 	dir,
 	gate,
 	registerScratchDir,
-	repo,
 	run,
 } from "./check-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -19,7 +19,7 @@ registerScratchDir();
 describe("--against <rev>", () => {
 	describe("a merge in flight (#4582)", () => {
 		const merging = (head: string, landed: string) => {
-			const { root, git } = repo(head);
+			const { root, git } = buildFaultsRepo(head);
 			git("branch", "-M", "main");
 			git("checkout", "-q", "-b", "topic");
 			fs.writeFileSync(path.join(root, "other.txt"), "x\n");
@@ -128,7 +128,7 @@ describe("--against <rev>", () => {
 		});
 
 		it("judges the private index a pathspec commit hands its hooks", () => {
-			const { root, git } = repo("");
+			const { root, git } = buildFaultsRepo("");
 			fs.writeFileSync(path.join(root, "faults.txt"), "b\n");
 			git("add", "--", "faults.txt");
 			const r = runInProcess(path.join(root, "fixture-check.js"), ["--index"], {
@@ -143,7 +143,7 @@ describe("--against <rev>", () => {
 		});
 
 		it("carries a BROKEN index side, naming the checker's reason", () => {
-			const { root, git } = repo("");
+			const { root, git } = buildFaultsRepo("");
 			fs.writeFileSync(path.join(root, "broken.txt"), "");
 			git("add", "--", "broken.txt");
 			const r = runInProcess(path.join(root, "fixture-check.js"), ["--index"], {
@@ -161,13 +161,13 @@ describe("--against <rev>", () => {
 		});
 
 		it("refuses --index on a checker that declares no materialisation", () => {
-			const r = run(checker("return {};"), ["--index"]);
+			const r = run(buildChecker("return {};"), ["--index"]);
 			expect(r.status).toBe(2);
 			expect(r.out).toContain("takes no --index");
 		});
 
 		it("refuses --index together with --root or --against", () => {
-			const c = checker("return {};", AGAINST_SPEC);
+			const c = buildChecker("return {};", AGAINST_SPEC);
 			for (const [extra, says] of [
 				[["--root", dir], "cannot be combined with --root"],
 				[["--against", "HEAD"], "--index judges the index alone"],
@@ -179,7 +179,7 @@ describe("--against <rev>", () => {
 		});
 
 		it("runs the spec's refuse() before reading the index", () => {
-			const c = checker(
+			const c = buildChecker(
 				"return {};",
 				`against: { profile: "guard-test-isolation", materialise: "tree", refuse: (ctx) => ctx.usageError("NOT-WITH-THIS") },`,
 			);

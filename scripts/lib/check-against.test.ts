@@ -5,11 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	checker,
+	buildChecker,
+	buildFaultsRepo,
 	dir,
 	gate,
 	registerScratchDir,
-	repo,
 	run,
 } from "./check-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
@@ -40,7 +40,7 @@ describe("--against <rev>", () => {
 	});
 
 	it("honours GIT_INDEX_FILE, which `git commit -- <paths>` sets for its hooks", () => {
-		const { root, git } = repo("a\n");
+		const { root, git } = buildFaultsRepo("a\n");
 		fs.writeFileSync(path.join(root, "faults.txt"), "a\nb\n");
 		const alt = path.join(dir, "alt-index");
 		git("add", "--", "faults.txt");
@@ -83,12 +83,12 @@ describe("--against <rev>", () => {
 	});
 
 	it("passes an index side that SKIPs, rather than refusing the commit", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.skip("the corpus is absent.");`,
 			`
   against: { profile: "guard-test-isolation", materialise: "tree" },`,
 		);
-		const { root, git } = repo("");
+		const { root, git } = buildFaultsRepo("");
 		fs.copyFileSync(c, path.join(root, "skip-check.js"));
 		git("add", "--", "skip-check.js");
 		git("commit", "-qm", "add");
@@ -111,7 +111,7 @@ describe("--against <rev>", () => {
 	});
 
 	it("fails closed when the BASELINE side is BROKEN, which cannot mean inherited", () => {
-		const { root, git } = repo("a\n");
+		const { root, git } = buildFaultsRepo("a\n");
 		fs.writeFileSync(path.join(root, "broken.txt"), "x\n");
 		git("add", "--", "broken.txt");
 		git("commit", "-qm", "break HEAD");
@@ -131,12 +131,12 @@ describe("--against <rev>", () => {
 	});
 
 	it("fails closed when the index side is BROKEN, rather than reading it as inherited, naming the reason the checker gave", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.broken("cannot read the corpus.");`,
 			`
   against: { profile: "guard-test-isolation", materialise: "tree" },`,
 		);
-		const { root, git } = repo("");
+		const { root, git } = buildFaultsRepo("");
 		fs.copyFileSync(c, path.join(root, "broken-check.js"));
 		git("add", "--", "broken-check.js");
 		git("commit", "-qm", "add");
@@ -153,14 +153,14 @@ describe("--against <rev>", () => {
 	});
 
 	it("refuses --against on a checker that does not direction-gate", () => {
-		const c = checker("return {};");
+		const c = buildChecker("return {};");
 		const r = run(c, ["--against", "HEAD"]);
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("does not direction-gate");
 	});
 
 	it("refuses --against together with --root, which answers the same question", () => {
-		const c = checker(
+		const c = buildChecker(
 			"return {};",
 			`
   against: { profile: "guard-test-isolation", materialise: "tree" },`,
@@ -171,7 +171,7 @@ describe("--against <rev>", () => {
 	});
 
 	it("refuses --head with no --against, whose judged side it names (#3074)", () => {
-		const c = checker(
+		const c = buildChecker(
 			"return {};",
 			`
   against: { profile: "guard-test-isolation", materialise: "tree" },`,
@@ -182,7 +182,7 @@ describe("--against <rev>", () => {
 	});
 
 	it("refuses a profile lib/fault-profiles.js does not carry", () => {
-		const c = checker(
+		const c = buildChecker(
 			"return {};",
 			`
   against: { profile: "no-such-profile", materialise: "tree" },`,
@@ -193,7 +193,7 @@ describe("--against <rev>", () => {
 	});
 
 	it("refuses a materialisation the library does not have, naming it and the ones it does have", () => {
-		const c = checker(
+		const c = buildChecker(
 			"return {};",
 			`
   against: { profile: "guard-test-isolation", materialise: "photocopy" },`,
@@ -206,7 +206,7 @@ describe("--against <rev>", () => {
 	});
 
 	it("lets a spec refuse a flag pair of its own, with its own message", () => {
-		const c = checker(
+		const c = buildChecker(
 			"return {};",
 			`
   flags: ["--review"],
@@ -224,7 +224,7 @@ describe("--against <rev>", () => {
 	it.each([["--against", "HEAD"], ["--index"]])(
 		"ends a %s run on the result refuse() returns, its findings standing and neither side read",
 		(...args) => {
-			const c = checker(
+			const c = buildChecker(
 				`ctx.say("SIDE-READ"); return {};`,
 				`
   against: {
@@ -241,18 +241,18 @@ describe("--against <rev>", () => {
 	);
 
 	it("does not swallow the rev into ctx.args as a positional", () => {
-		const c = checker(
+		const c = buildChecker(
 			`ctx.say("args=" + JSON.stringify(ctx.args)); return {};`,
 		);
 		const r = run(c, ["HEAD"]);
 		expect(r.out).toContain('args=["HEAD"]');
-		const bad = checker(
+		const bad = buildChecker(
 			`ctx.say("args=" + JSON.stringify(ctx.args)); return {};`,
 			`
   valueFlags: ["--root"], // declared so reread()'s own "--root <dir>" doesn't land in ctx.args and mask the assertion below
   against: { profile: "guard-test-isolation", materialise: "tree" },`,
 		);
-		const { root, git } = repo("");
+		const { root, git } = buildFaultsRepo("");
 		fs.copyFileSync(bad, path.join(root, "against-check.js"));
 		git("add", "--", "against-check.js");
 		git("commit", "-qm", "add");

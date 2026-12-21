@@ -6,16 +6,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
 	dir,
 	fragment,
+	readFindings,
 	run,
 	settings,
 	write,
 } from "./lib/context-budget-session-cap-testkit.ts";
 
 describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
-	const latchFindings = () =>
-		run("--json")
-			.json()
-			.findings.filter((f: { tag: string }) => f.tag === "DEAD-LATCH");
+	const readLatchFindings = () => readFindings("DEAD-LATCH");
 
 	const buildSplicerBody = (id: string, latch: string, mark = true) =>
 		`\tconst text = ctx.ruleText("${id}");\n\tif (!ctx.told("${latch}")) return { context: text${mark ? `, latchAfter: "${latch}"` : ""} };\n`;
@@ -29,7 +27,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		settings({ Bash: ["guard-typo.js"] });
 		const r = run("--json");
 		expect(r.json().outcome).toBe("WARN");
-		const [finding] = latchFindings();
+		const [finding] = readLatchFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("latch:scripts/guard-typo.js:rule-reel");
 		expect(finding.message).toContain("no fragment answers to that id");
@@ -44,7 +42,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		settings({ Bash: ["guard-unmarked.js"] });
 		const r = run("--json");
 		expect(r.json().outcome).toBe("WARN");
-		const [finding] = latchFindings();
+		const [finding] = readLatchFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("latch:scripts/guard-unmarked.js:rule-real");
 		expect(finding.message).not.toContain(
@@ -66,7 +64,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		fragment("rule-real", 40);
 		splicer("guard-clean.js", "rule-real", "rule-real");
 		settings({ Bash: ["guard-clean.js"] });
-		expect(latchFindings()).toEqual([]);
+		expect(readLatchFindings()).toEqual([]);
 		expect(run("--json").json().session.direct.fragments[0].latched).toBe(
 			"bounded",
 		);
@@ -81,7 +79,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 			),
 		);
 		settings({ Bash: ["guard-two-paths.js"] });
-		expect(latchFindings()).toEqual([]);
+		expect(readLatchFindings()).toEqual([]);
 		expect(run("--json").json().session.direct.fragments[0].latched).toBe(
 			"ambiguous",
 		);
@@ -96,14 +94,14 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 	it("says nothing where the guard composes the text it latches (mantahostels#2446)", () => {
 		selfComposer("guard-self.js", "self-rule", "self-rule");
 		settings({ Bash: ["guard-self.js"] });
-		expect(latchFindings()).toEqual([]);
+		expect(readLatchFindings()).toEqual([]);
 	});
 
 	it("still catches a typo between the latch and its mark when self-composing (mantahostels#2446)", () => {
 		selfComposer("guard-self-typo.js", "self-rule", "self-rlue");
 		settings({ Bash: ["guard-self-typo.js"] });
 		expect(run("--json").json().outcome).toBe("WARN");
-		const [finding] = latchFindings();
+		const [finding] = readLatchFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("latch:scripts/guard-self-typo.js:self-rule");
 		expect(finding.message).not.toContain("no fragment answers to that id");
@@ -128,7 +126,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		);
 		settings({ Bash: ["guard-mixed.js"] });
 		expect(run("--json").json().outcome).toBe("WARN");
-		const [finding] = latchFindings();
+		const [finding] = readLatchFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("latch:scripts/guard-mixed.js:rule-reel");
 		expect(finding.message).toContain("no fragment answers to that id");
@@ -144,7 +142,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		);
 		settings({ Bash: ["guard-preemptive.js"] });
 		expect(run("--json").json().outcome).toBe("WARN");
-		const [finding] = latchFindings();
+		const [finding] = readLatchFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("latch:scripts/guard-preemptive.js:rule-reel");
 		expect(finding.message).toContain("no fragment answers to that id");
@@ -155,7 +153,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		selfComposer("guard-forgot.js", "self-rule", "self-rule");
 		settings({ Bash: ["guard-forgot.js"] });
 		expect(run("--json").json().outcome).toBe("WARN");
-		const [finding] = latchFindings();
+		const [finding] = readLatchFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("latch:scripts/guard-forgot.js:self-rule");
 		expect(finding.message).toContain(
@@ -172,7 +170,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 			),
 		);
 		settings({ Bash: ["guard-both.js"] });
-		expect(latchFindings()).toEqual([]);
+		expect(readLatchFindings()).toEqual([]);
 	});
 
 	it("misses a typo'd latch where the guard latches everything it splices (mantahostels#2470)", () => {
@@ -185,7 +183,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 			),
 		);
 		settings({ Bash: ["guard-gap.js"] });
-		expect(latchFindings()).toEqual([]);
+		expect(readLatchFindings()).toEqual([]);
 	});
 
 	const libSplicer = (id: string) =>
@@ -204,7 +202,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		libSplicer("rule-real");
 		libCaller("rule-reel");
 		settings({ Bash: ["guard-sourced.js"] });
-		const [finding] = latchFindings();
+		const [finding] = readLatchFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("latch:scripts/guard-sourced.js:rule-reel");
 	});
@@ -214,7 +212,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		libSplicer("rule-real");
 		libCaller("rule-real");
 		settings({ Bash: ["guard-sourced.js"] });
-		expect(latchFindings()).toEqual([]);
+		expect(readLatchFindings()).toEqual([]);
 	});
 
 	it("still misses the typo where the lib takes its id as an argument (mantahostels#2488)", () => {
@@ -225,7 +223,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		);
 		libCaller("rule-reel");
 		settings({ Bash: ["guard-sourced.js"] });
-		expect(latchFindings()).toEqual([]);
+		expect(readLatchFindings()).toEqual([]);
 	});
 
 	it("never opens a lib path that escapes the repo root (mantahostels#2488)", () => {
@@ -238,7 +236,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		try {
 			libCaller("rule-reel", `../../outside-${path.basename(dir)}.js`);
 			settings({ Bash: ["guard-sourced.js"] });
-			expect(latchFindings()).toEqual([]);
+			expect(readLatchFindings()).toEqual([]);
 		} finally {
 			fs.rmSync(outside, { force: true });
 		}
@@ -256,7 +254,7 @@ describe("a ctx.told that bounds nothing (mantahostels#2283)", () => {
 		);
 		libCaller("rule-reel");
 		settings({ Bash: ["guard-sourced.js"] });
-		expect(latchFindings()[0].surface).toBe(
+		expect(readLatchFindings()[0].surface).toBe(
 			"latch:scripts/guard-sourced.js:rule-reel",
 		);
 	});
