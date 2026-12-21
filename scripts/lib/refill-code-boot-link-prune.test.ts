@@ -74,6 +74,7 @@ describe("the boot link (#3891)", () => {
 			[lander, "run"],
 			{
 				stdio: "ignore",
+				env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
 			},
 		);
 		try {
