@@ -17,6 +17,7 @@ tempsPerCase();
 
 const GUARD_REGISTRY = path.join(__dirname, "check-guard-registry.js");
 
+// isolation-exempt: #160
 const envelopeOf = (extra: string[]): Promise<string> =>
 	new Promise((resolve, reject) => {
 		const child = keptSpawn("concurrent").spawn(
