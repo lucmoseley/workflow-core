@@ -1052,6 +1052,20 @@ describe("buildManifest over a rule id read through readRuleText (#1296)", () =>
 			fragmentReaders(`${CARRIES}carries("x", "a clause");`),
 		).toBeUndefined();
 	});
+
+	it("selects the fragment a test names where a testkit it imports loads rule-text", () => {
+		const kit = "scripts/lib/r-testkit.ts";
+		const text: Record<string, string> = {
+			[R]: `import { carries } from "./lib/r-testkit.ts";\ncarries("x", "a clause");\n`,
+			[kit]: `import { readRuleText } from "./rule-text.js";\nexport ${CARRIES}`,
+		};
+		expect(
+			buildManifest(
+				new Set([R, kit, RULE_TEXT, FRAGMENT]),
+				(p) => text[p] ?? "",
+			).edges[FRAGMENT],
+		).toEqual([R]);
+	});
 });
 
 const GUARD_MANIFEST = ["scripts/lib", "guard-cores.json"].join("/");

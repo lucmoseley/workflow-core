@@ -1148,15 +1148,21 @@ const RULE_ID = /["'`](?:rule:)?([a-z0-9][a-z0-9-]*)["'`]/g;
  * @param {string} source
  * @param {TrackedPaths} tracked
  * @param {string} self
- * @returns {string[]}
+ * @returns {boolean}
  */
-function ruleEdgesFor(source, tracked, self) {
-	const loads = [...source.matchAll(SPECIFIER)].some(
+const loadsRuleText = (source, tracked, self) =>
+	[...source.matchAll(SPECIFIER)].some(
 		(m) =>
 			resolveImport(self, requiredGroup(m, 1, SPECIFIER), tracked) ===
 			RULE_TEXT_MODULE,
 	);
-	if (!loads) return [];
+
+/**
+ * @param {string} source
+ * @param {TrackedPaths} tracked
+ * @returns {string[]}
+ */
+function ruleEdgesFor(source, tracked) {
 	const found = new Set();
 	for (const m of source.matchAll(RULE_ID)) {
 		const p = `${RULES_DIR}${m[1]}.txt`;
@@ -3122,7 +3128,9 @@ function buildDeriver(tracked, given, ledger, parse) {
 		return [
 			[
 				...edgesFor(source, tracked, t, constsOf(t).values()),
-				...ruleEdgesFor(source, tracked, t),
+				...(loadsRuleText(source, tracked, t)
+					? ruleEdgesFor(source, tracked)
+					: []),
 			],
 			[...importedHelpers(source, t, tracked)],
 			[...directImports(source, t, tracked)],
@@ -3132,6 +3140,7 @@ function buildDeriver(tracked, given, ledger, parse) {
 		...vitestImports(read(p), p, tracked),
 	]);
 	const coreEdges = buildCoreEdges(tracked, read, { once, parse });
+	const helperLoadsRules = once((h) => loadsRuleText(read(h), tracked, h));
 	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
 	const derive = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
@@ -3148,6 +3157,8 @@ function buildDeriver(tracked, given, ledger, parse) {
 		for (const p of readPatchTargets(found, tracked, read))
 			if (p !== t) found.add(p);
 		for (const p of coreEdges(source, found, imports)) found.add(p);
+		if (helpers.some(helperLoadsRules))
+			for (const p of ruleEdgesFor(source, tracked)) found.add(p);
 		addLaunches(found, t, (sh) =>
 			launchesOf(sh).flatMap((to) => [to, ...loadsOf(to)]),
 		);
