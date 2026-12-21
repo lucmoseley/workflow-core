@@ -72,6 +72,7 @@ export const run = (args: string[], sid = "s1", cwd = dir) =>
 			...process.env,
 			...serveGh(stubs).env,
 			STUB_DIR: stubs,
+			CLAUDE_CONFIG_DIR: path.join(stubs, "config"),
 			CLAUDE_PROJECT_DIR: cwd,
 			WFC_REPO_ROOT: cwd,
 			CLAUDE_CODE_SESSION_ID: sid,
