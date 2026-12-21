@@ -603,15 +603,23 @@ function lineRefusals(
 function verdictBeforeMatch(reg: Register): Verdict | null {
 	if (isInert(reg)) return { refusals: [], advisories: [], match: null };
 	if (reg.faults.length === 0) return null;
-	const uncut = reg.faults.filter((f) => f.endsWith(UNCUT)).length;
-	const refusals = reg.faults
-		.filter((f) => !f.endsWith(UNCUT))
-		.map((f) => `the register is malformed: ${f}`);
-	if (uncut > 0)
-		refusals.unshift(
-			`the register predates its cut to binding rulings (#8176): ${uncut} entr(ies) carry fields it no longer holds. In workflow-core, merge origin/main, which carries the cut register; in an adopter, run the v4.7.0 upgrade walk, whose rulingsCut step cuts it`,
-		);
-	return { refusals, advisories: [], match: null };
+	return {
+		refusals: foldedFaults(reg, "the register is malformed"),
+		advisories: [],
+		match: null,
+	};
+}
+
+function foldedFaults(reg: Register, malformed: string): string[] {
+	const uncut = reg.faults.filter((f) => f.includes(UNCUT)).length;
+	const rest = reg.faults
+		.filter((f) => !f.includes(UNCUT))
+		.map((f) => `${malformed}: ${f}`);
+	if (uncut === 0) return rest;
+	return [
+		`the register predates its cut to binding rulings (#8176): ${uncut} ${uncut === 1 ? "entry carries" : "entries carry"} fields it no longer holds. In workflow-core, merge origin/main, which carries the cut register; in an adopter, run the v4.7.0 upgrade walk, whose rulingsCut step cuts it. scripts/rulings-review.mts lists each entry's faults`,
+		...rest,
+	];
 }
 
 function describeIds({ key, entries }: Advisory): string {
@@ -641,7 +649,7 @@ export function filingRead(reg: Register, body: string): FilingRead {
 	const { artefact } = parseArtefact(body);
 	const m = matchEntries(reg, artefact);
 	const advisories = [
-		...reg.faults.map((f) => `the rulings register is malformed: ${f}`),
+		...foldedFaults(reg, "the rulings register is malformed"),
 		...m.advisories.map(
 			(a) =>
 				`the body says ${a.hits.map((h) => `"${h}"`).join(", ")} but declares no key ${a.key}; if it is on that subject, declare it and read ${describeIds(a)}`,
