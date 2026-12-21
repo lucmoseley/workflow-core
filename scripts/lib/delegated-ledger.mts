@@ -2,7 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { idIn, parseLists } from "./delegated-decision.js";
 import { readText } from "./file-read.js";
-import { isNotFound } from "./gh.js";
 import { isStrings, stringMembers } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { hasLine } from "./marker-line.js";
@@ -144,22 +143,6 @@ export function findRows(src: Sources): Found {
 		else unresolved.push(id);
 	}
 	return { rows, unresolved };
-}
-
-interface PostedComment {
-	body: string;
-	html_url: string;
-}
-
-export function commentsOrNoneIfGone<C extends PostedComment>(
-	read: () => C[],
-): C[] {
-	try {
-		return read();
-	} catch (e) {
-		if (isNotFound(e)) return [];
-		throw e;
-	}
 }
 
 export function rowFromComments(

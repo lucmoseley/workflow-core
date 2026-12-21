@@ -1,10 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-	commentsOrNoneIfGone,
-	findRows,
-	rowFromComments,
-} from "./delegated-ledger.mts";
+import { findRows, rowFromComments } from "./delegated-ledger.mts";
 
 const URL = "https://github.com/acme/widgets/issues/7#issuecomment-9";
 const BODY = [
@@ -45,15 +41,5 @@ describe("the delegated-id backfill (#8369)", () => {
 			unresolved: ["R9-1"],
 		});
 		expect(asked).toEqual(["R7-2", "R9-1"]);
-	});
-
-	it("reads a gone issue's comments as none, and throws any other failure", () => {
-		const fail = (stderr: string) => () => {
-			throw Object.assign(new Error("gh failed"), { stderr });
-		};
-		expect(commentsOrNoneIfGone(fail("gh: Not Found (HTTP 404)"))).toEqual([]);
-		expect(() =>
-			commentsOrNoneIfGone(fail("gh: Bad credentials (HTTP 401)")),
-		).toThrow("gh failed");
 	});
 });
