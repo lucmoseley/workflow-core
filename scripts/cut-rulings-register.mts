@@ -99,7 +99,6 @@ import {
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
-// guess, #8353
 // ruling:R8353-1
 const GATE_SAMPLE = 40;
 // guess, #8353
