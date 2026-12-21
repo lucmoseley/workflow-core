@@ -279,20 +279,20 @@ const holdsRound = (comment, title) =>
 	hasRoundMarker(comment.body) && squash(comment.body).includes(squash(title));
 
 /**
- * @param {string} body
+ * @param {{body: string, later: string[]}} handOff the comment and the bodies posted after it
  * @param {string|undefined} question
  * @param {string} sessionId
  * @param {string|null} tree
  * @returns {string}
  */
-function handOffFault(body, question, sessionId, tree) {
-	const faults = handOffFaults(body, question);
+function handOffFault({ body, later }, question, sessionId, tree) {
+	const faults = handOffFaults(body, question, later);
 	const remedy = question
 		? "Edit the round comment to end"
 		: "Post a comment on the issue the park waits on, ending";
 	if (faults.length > 0)
 		return `this \`needs input:\` park leaves no well-formed hand-off on its ticket (#2391): ${faults.join("; ")}. ${remedy} with the block a fresh session picks up from:\n\n${HAND_OFF_SHAPE}`;
-	const named = new Set(parseHandOff(body)?.uncommitted ?? []);
+	const named = new Set(parseHandOff(body, later)?.uncommitted ?? []);
 	const stranded = tree === null ? [] : readStrandedFiles(sessionId, tree);
 	if (stranded.length === 0) return "";
 	const list = (/** @type {string[]} */ ps) =>
@@ -385,6 +385,24 @@ const newestHandOff = (verdict, items) =>
 	newestComment(verdict, items, (c) => parseHandOff(c.body) !== null);
 
 /**
+ * A hand-off comment with the bodies posted after it on its issue, where its
+ * diff's continuation parts sit.
+ * @param {import("./lib/outstanding-line").Verdict} verdict
+ * @param {import("./lib/outstanding-line").Verdict["items"]} items
+ * @param {import("./lib/outstanding-line").Comment|undefined} comment
+ */
+function withLater(verdict, items, comment) {
+	if (!comment) return { body: "", later: [] };
+	const thread = [
+		...(items
+			.map((item) => verdict.comments[item.ref] ?? [])
+			.find((cs) => cs.includes(comment)) ?? []),
+	].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+	const later = thread.slice(thread.indexOf(comment) + 1).map((c) => c.body);
+	return { body: comment.body, later };
+}
+
+/**
  * @param {string} file
  * @param {number} start
  * @returns {number|null}
@@ -427,7 +445,7 @@ function parkFault(verdict, pointed, sessionId, payload) {
 	return (
 		staleHandOffFault(newest, sessionId, payload) ||
 		handOffFault(
-			newest?.body ?? "",
+			withLater(verdict, verdict.items, newest),
 			pointed,
 			sessionId,
 			sessionTree(payload ?? {}),
@@ -483,8 +501,11 @@ function roundFault(verdict, question, sessionId, payload) {
 					payload,
 				) ||
 				handOffFault(
-					newestComment(verdict, holders, (c) => holdsRound(c, title))?.body ??
-						"",
+					withLater(
+						verdict,
+						holders,
+						newestComment(verdict, holders, (c) => holdsRound(c, title)),
+					),
 					number,
 					sessionId,
 					sessionTree(payload ?? {}),

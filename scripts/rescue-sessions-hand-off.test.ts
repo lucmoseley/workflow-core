@@ -109,6 +109,51 @@ describe("hand-off (#2659)", () => {
 	});
 });
 
+describe("hand-off past the comment limit (#8336)", () => {
+	it("posts the hand-off, then its diff's continuation comments, in order", async () => {
+		stoppedSession();
+		const big = (tag: string) =>
+			Array.from(
+				{ length: 4000 },
+				(_, i) => `${tag} line ${i} of the session's work\n`,
+			).join("");
+		fs.writeFileSync(path.join(sb.repo, "x.js"), big("x"));
+		fs.writeFileSync(path.join(sb.repo, "y.js"), big("y"));
+		const posted = path.join(sb.dir, "posted");
+		fs.mkdirSync(posted);
+		const { env } = stubGhScript(
+			sb.dir,
+			`#!/bin/sh\n[ "$1 $2" = "issue comment" ] && cat > ${shellQuote(posted)}/$(ls ${shellQuote(posted)} | wc -l).md\nexit 0\n`,
+		);
+		const r = await runInProcessAsync(
+			SCRIPT,
+			["hand-off", "--from", plan(), "--job", SHORT, "--issue", `${N}`],
+			{
+				cwd: sb.repo,
+				env: { ...process.env, ...env, CLAUDE_PROJECT_DIR: sb.repo },
+			},
+		);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		const [first = "", ...rest] = fs
+			.readdirSync(posted)
+			.sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
+			.map((f) => fs.readFileSync(path.join(posted, f), "utf8"));
+		expect(rest.length).toBeGreaterThan(0);
+		for (const b of [first, ...rest])
+			expect(b.length).toBeLessThanOrEqual(65_536);
+		expect(handOffFaults(first, undefined, rest)).toEqual([]);
+		const h = parseHandOff(first, rest);
+		expect(h?.uncommitted.sort()).toEqual(["x.js", "y.js"]);
+		expect(h?.diff).toContain("+y line 3999 of the session's work");
+		expect(
+			fs.readdirSync(
+				path.join(sb.repo, ".claude", "tmp", "rescue", `${N}-${SHORT}`),
+			),
+		).not.toContain("uncommitted.diff");
+	});
+});
+
 describe("hand-off: a malformed command line", () => {
 	it("refuses a non-positive --issue with exit 2 and the hand-off usage", async () => {
 		const r = await handOff([], [0]);

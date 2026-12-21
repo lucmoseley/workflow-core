@@ -619,11 +619,11 @@ function buildTakeoverComment(t) {
 /**
  * @param {BufferedIo} io
  * @param {GhRun} gh
- * @param {{repo: string, n: number, out: string}} ticket
+ * @param {{repo: string, n: number, out: string, file?: string}} ticket
  * @param {string} comment
  * @returns {boolean}
  */
-function postComment(io, gh, { repo, n, out }, comment) {
+function postComment(io, gh, { repo, n, out, file = "COMMENT.md" }, comment) {
 	const { parseErrLine } = require("./gh.js");
 	try {
 		gh(["issue", "comment", String(n), "--repo", repo, "--body-file", "-"], {
@@ -633,12 +633,36 @@ function postComment(io, gh, { repo, n, out }, comment) {
 		io.out(`commented: #${n}\n`);
 		return true;
 	} catch (e) {
-		writeFileAtomic(path.join(out, "COMMENT.md"), `${comment}\n`);
+		writeFileAtomic(path.join(out, file), `${comment}\n`);
 		io.warn(
-			`commenting on #${n} failed (${parseErrLine(e)}) — post ${path.join(out, "COMMENT.md")} by hand.`,
+			`commenting on #${n} failed (${parseErrLine(e)}) — post ${path.join(out, file)} by hand.`,
 		);
 		return false;
 	}
+}
+
+/**
+ * Posts a hand-off's comments in order, stopping at the first that fails so
+ * none lands out of order.
+ * @param {BufferedIo} io
+ * @param {GhRun} gh
+ * @param {{repo: string, n: number, out: string}} where
+ * @param {string[]} bodies
+ */
+function postComments(io, gh, where, bodies) {
+	const file = (/** @type {number} */ i) =>
+		bodies.length === 1 ? "COMMENT.md" : `COMMENT-${String(i + 1)}.md`;
+	const failedAt = bodies.findIndex(
+		(body, i) => !postComment(io, gh, { ...where, file: file(i) }, body),
+	);
+	if (failedAt < 0) return true;
+	const rest = bodies.slice(failedAt + 1).map((body, j) => {
+		const to = path.join(where.out, file(failedAt + 1 + j));
+		writeFileAtomic(to, `${body}\n`);
+		return to;
+	});
+	if (rest.length > 0) io.warn(`then post, in order: ${rest.join(", ")}`);
+	return false;
 }
 
 const GUESSED_CWD =
@@ -708,17 +732,21 @@ function handOffJob(io, args, ports) {
 		);
 	const out = rescueDir(first, short);
 	const sessionId = found ? found.sessionId : launchSession;
-	const comment = found
+	const bodies = found
 		? writeSnapshotBody(io, dir, out, found)
-		: writeHandOffBody(io, { sessionId, ticket: "the ticket" }, out, {
-				head: buildRecordlessHead(short, sessionId),
-				done: "unread: its job record is gone",
-				blockedOn:
-					"nothing the loop could read: its job record is gone, and it may have been waiting on the founder",
-			});
+		: buildHandOffBodies(
+				io,
+				{ sessionId, ticket: "the ticket" },
+				{
+					head: buildRecordlessHead(short, sessionId),
+					done: "unread: its job record is gone",
+					blockedOn:
+						"nothing the loop could read: its job record is gone, and it may have been waiting on the founder",
+				},
+			);
 	let failed = false;
 	for (const n of issues) {
-		if (!postComment(io, ports.gh, { repo, n, out }, comment)) failed = true;
+		if (!postComments(io, ports.gh, { repo, n, out }, bodies)) failed = true;
 		if (found || sessionId) {
 			if (!releaseHandedOff(io, n, sessionId)) failed = true;
 		} else io.out(`left: any claim on #${n}, its session id being unknown\n`);
@@ -801,10 +829,9 @@ function writeSnapshotBody(io, dir, out, found) {
 		`${JSON.stringify([job], null, 2)}\n`,
 	);
 	io.out(`snapshot: ${out}\n`);
-	return writeHandOffBody(
+	return buildHandOffBodies(
 		io,
 		{ sessionId: job.sessionId, ticket: job.intent || "the ticket" },
-		out,
 		{
 			head: [
 				`${HANDED_OFF_HEAD} Session ${job.sessionId}${job.name ? ` (${job.name})` : ""} was resumed by its host and took no turn, nor after the loop's resume (#2659). The loop stopped it and released its claim; a ${FRESH_PICK_UP}`,
@@ -819,15 +846,15 @@ function writeSnapshotBody(io, dir, out, found) {
 }
 
 /**
+ * The hand-off comment, then any continuation comments its diff runs on into.
  * @param {BufferedIo} io
  * @param {{sessionId: string, ticket: string}} session
- * @param {string} out
  * @param {{head: string, done: string, blockedOn: string, narrationFile?: string}} parts
+ * @returns {string[]}
  */
-function writeHandOffBody(
+function buildHandOffBodies(
 	io,
 	{ sessionId, ticket },
-	out,
 	{ head, done, blockedOn, narrationFile },
 ) {
 	const core = require("./arbiter-core");
@@ -842,23 +869,26 @@ function writeHandOffBody(
 	const narration =
 		(narrationFile && dataOrThrow(readText(narrationFile))) || "";
 	const hasNarration = narration.trim() !== "";
-	const body = buildHandOffComment({
-		head,
-		narration,
-		base,
-		done,
-		left: buildHandOffLeft(
-			ticket,
-			hasNarration ? "the narration's newest lines above" : null,
-		),
-		blockedOn,
-		files,
-		diff,
-	});
-	if (body !== null) return body;
-	const diffFile = path.join(out, "uncommitted.diff");
-	writeFileAtomic(diffFile, diff);
-	return `${head}\n\nIts uncommitted diff runs past GitHub's comment limit, so no hand-off block is posted: the diff is at ${path.relative(core.repoRoot(), diffFile)}, and the files are ${files.map((f) => `\`${f}\``).join(", ")}. Left: ${buildHandOffLeft(ticket, hasNarration ? "the newest lines of the snapshot's narration" : null)}.`;
+	try {
+		return buildHandOffComment({
+			head,
+			narration,
+			base,
+			done,
+			left: buildHandOffLeft(
+				ticket,
+				hasNarration ? "the narration's newest lines above" : null,
+			),
+			blockedOn,
+			files,
+			diff,
+		});
+	} catch (e) {
+		return io.fail(
+			`${e instanceof Error ? e.message : String(e)}. Nothing posted.`,
+			1,
+		);
+	}
 }
 
 /**
