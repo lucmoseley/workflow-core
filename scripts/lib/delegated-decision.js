@@ -129,10 +129,9 @@ const renderComment = (e) =>
 		"",
 	].join("\n");
 
-const ledgerPath = () => {
-	const host = hostRoot();
-	return path.join(markersDir(repoRoot(host) ?? host), LEDGER);
-};
+/** @param {string} [host] */
+const ledgerPath = (host = hostRoot()) =>
+	path.join(markersDir(repoRoot(host) ?? host), LEDGER);
 
 /**
  * @typedef {Entry & {at: string, repo: string, issue: number, comment: string,
@@ -180,10 +179,13 @@ const readLedger = (root) =>
 const hasEntry = (file, commentUrl) =>
 	readLedgerLines(file).lines.some((line) => line.comment === commentUrl);
 
-/** @returns {Set<string>} */
-const decisionIds = () =>
+/**
+ * @param {string} [host]
+ * @returns {Set<string>}
+ */
+const decisionIds = (host) =>
 	new Set(
-		readLedgerLines(ledgerPath()).lines.flatMap((line) =>
+		readLedgerLines(ledgerPath(host)).lines.flatMap((line) =>
 			typeof line.id === "string" ? [line.id] : [],
 		),
 	);
