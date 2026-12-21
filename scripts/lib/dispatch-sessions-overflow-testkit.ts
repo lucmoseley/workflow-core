@@ -24,8 +24,7 @@ const copyScripts = (root: string) =>
 		filter: (src) => !isTestKind(path.relative(SCRIPTS_DIR, src)),
 	});
 
-// Registers the dispatch fixture and then the teardown that stops every run a
-// case launched, so the teardown runs before the fixture removes its dir.
+// #5014
 export function overflowFixture() {
 	const fx = dispatchFixture();
 	const { stubClaude, buildBaseEnv, readArgvLines, readFakeCalls } = fx;
