@@ -10,7 +10,6 @@ import {
 	rangeRunThroughHook,
 	upgradeAfterInit,
 } from "./init-adopter-fixture.ts";
-import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 import {
 	changedPaths,
 	OWN_CHECKER,
@@ -29,7 +28,7 @@ describe("an unseeded adopter's first commit after upgrade (#1671)", () => {
 			),
 		).map(buildCommandLine);
 
-	it.skipIf(!HAS_GITLEAKS)(
+	it(
 		"lands the whole change set through the registry guard and the range run (#8106)",
 		() => {
 			const { dir, git } = unseededAdopter();
