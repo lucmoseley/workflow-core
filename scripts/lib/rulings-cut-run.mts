@@ -45,9 +45,39 @@ function renameMap(at: string): Map<string, string> {
 	return map;
 }
 
+function trackedFiles(at: string): string[] {
+	const r = gitOutcome(["ls-files", "-s", "-z"], [], at);
+	if (!r.ok) throw new Error(`git ls-files failed: ${r.why}`);
+	return r.out
+		.split("\0")
+		.filter((row) => row !== "" && !row.startsWith("120000 "))
+		.map((row) => row.slice(row.indexOf("\t") + 1));
+}
+
+function presentIn(files: readonly string[]): (rel: string) => boolean {
+	const held = new Set(files);
+	for (const f of files)
+		for (let i = f.indexOf("/"); i > 0; i = f.indexOf("/", i + 1))
+			held.add(f.slice(0, i));
+	return (rel) => held.has(rel.replace(/\/+$/, ""));
+}
+
+function linkTarget(at: string, rel: string): string | null {
+	try {
+		const real = path.relative(
+			fs.realpathSync(at),
+			fs.realpathSync(path.join(at, rel)),
+		);
+		return real.startsWith("..") || path.isAbsolute(real) ? null : real;
+	} catch (e) {
+		if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
+		throw e;
+	}
+}
+
 export function pathPorts(at: string): PathPorts {
 	let renames: Map<string, string> | null = null;
-	const exists = (rel: string) => fs.existsSync(path.join(at, rel));
+	const exists = presentIn(trackedFiles(at));
 	return {
 		exists,
 		headings: (rel) => {
@@ -64,7 +94,9 @@ export function pathPorts(at: string): PathPorts {
 				seen.add(next);
 				next = renames.get(next);
 			}
-			return next && exists(next) ? next : null;
+			if (next && exists(next)) return next;
+			const target = linkTarget(at, rel);
+			return target !== null && exists(target) ? target : null;
 		},
 	};
 }
@@ -99,12 +131,6 @@ function rewriteTree(
 }
 
 const registerFile = (at: string) => path.join(at, REGISTER_REL);
-
-function trackedFiles(at: string): string[] {
-	const r = gitOutcome(["ls-files", "-z"], [], at);
-	if (!r.ok) throw new Error(`git ls-files failed: ${r.why}`);
-	return r.out.split("\0").filter(Boolean);
-}
 
 export function runScriptStage(at: string): string[] {
 	const text = readOr(registerFile(at));

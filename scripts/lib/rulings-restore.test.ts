@@ -436,6 +436,21 @@ describe("the restore's input set and write", () => {
 		expect(out[0]).not.toHaveProperty("kind");
 	});
 
+	it("takes no removed entry a current entry names in supersedes", () => {
+		write(
+			".claude/rulings/register.jsonl",
+			[buildOption("R1-1"), buildOption("R2-1")].map(line).join(""),
+		);
+		commit("before");
+		write(".claude/rulings/register.jsonl", "");
+		const cut = commit("cut");
+		write(
+			".claude/rulings/register.jsonl",
+			line(buildOption("R3-1", { supersedes: ["R1-1"] })),
+		);
+		expect(removedAt(dir, cut).map((r) => r.id)).toEqual(["R2-1"]);
+	});
+
 	it("appends each restore as the point he took, under its original id, source, date and kept keys", () => {
 		write(".claude/rulings/keys.json", '{"landing":[]}\n');
 		write("docs/old.md", "# Old\n");
