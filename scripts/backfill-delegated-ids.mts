@@ -16,6 +16,7 @@ import { objectsIn } from "./lib/json-shape.mts";
 import { anchorIdsIn } from "./lib/ruling-anchor-token.mts";
 import { parseTies } from "./lib/ruling-ties.mts";
 import { loadRegister } from "./lib/rulings.mts";
+import { readsAsElement, readWorkTree } from "./lib/rulings-cli.mts";
 import { ANCHORS_REL, DELEGATED_REL } from "./lib/rulings-paths.mts";
 import { scriptPath } from "./lib/script-path.js";
 import {
@@ -64,6 +65,9 @@ function main(): number {
 		...loadRegister(root).entries.map((e) => e.id),
 		...readDelegated(root).rows.map((r) => r.id),
 	]);
+	const tree = readWorkTree(root);
+	if (typeof tree === "string") throw new Error(tree);
+	const startsElement = readsAsElement(tree);
 	const repo = io.trackerOrFail();
 	const read = new Map<number, ReturnType<typeof readOwnComments>>();
 	const found = findRows({
@@ -76,7 +80,7 @@ function main(): number {
 					issue,
 					commentsOrNoneIfGone(() => readOwnComments(repo, issue)),
 				);
-			return rowFromComments(read.get(issue) ?? [], id, issue);
+			return rowFromComments(read.get(issue) ?? [], id, issue, startsElement);
 		},
 	});
 	for (const row of found.rows) io.out(`${JSON.stringify(row)}\n`);

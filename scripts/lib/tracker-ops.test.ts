@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { commentsOrNoneIfGone } from "./tracker-ops.js";
 
-describe("commentsOrNoneIfGone", () => {
+describe("reading the comments of an issue that may be gone (#8376)", () => {
 	it("reads a gone issue's comments as none, and throws any other failure", () => {
 		const fail = (stderr: string) => () => {
 			throw Object.assign(new Error("gh failed"), { stderr });
