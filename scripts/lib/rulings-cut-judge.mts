@@ -339,7 +339,8 @@ const MIN_STAKE_WORDS = 3;
 
 const quoteForm = (s: string) =>
 	s
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/\]\([^()\s]*\)/g, "")
+		.replace(/[[\]]/g, "")
 		.replace(/[*`_]/g, "")
 		.replace(/[\u2018\u2019]/g, "'")
 		.replace(/[\u201c\u201d]/g, '"')
@@ -347,7 +348,7 @@ const quoteForm = (s: string) =>
 		.trim()
 		.toLowerCase();
 
-export function asStakes(v: unknown): Stakes | null {
+function asStakes(v: unknown): Stakes | null {
 	if (!isObject(v)) return null;
 	const { chosen, rival } = v;
 	return typeof chosen === "string" && typeof rival === "string"
