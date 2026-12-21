@@ -17,8 +17,9 @@ const { requiredGroup } = require("./lib/regex-group.mts");
 const { trimRun } = require("./lib/trim-run.mts");
 const {
 	HAND_OFF_SHAPE,
-	handOffFaults,
-	parseHandOff,
+	NO_HAND_OFF,
+	handOffIn,
+	readThread,
 } = require("./lib/hand-off");
 const { heldIssues, listIssueClaims } = require("./lib/arbiter-store");
 const { listedSessionIds } = require("./lib/agent-liveness");
@@ -278,21 +279,23 @@ const roundHolders = (verdict, { title }) =>
 const holdsRound = (comment, title) =>
 	hasRoundMarker(comment.body) && squash(comment.body).includes(squash(title));
 
+/** @typedef {import("./lib/hand-off.js").Reading<import("./lib/outstanding-line").Comment>} Reading */
+
 /**
- * @param {{body: string, later: string[]}} handOff
+ * @param {Reading|undefined} reading
  * @param {string|undefined} question
  * @param {string} sessionId
  * @param {string|null} tree
  * @returns {string}
  */
-function handOffFault({ body, later }, question, sessionId, tree) {
-	const faults = handOffFaults(body, question, later);
+function handOffFault(reading, question, sessionId, tree) {
+	const faults = reading?.faults ?? [NO_HAND_OFF];
 	const remedy = question
 		? "Edit the round comment to end"
 		: "Post a comment on the issue the park waits on, ending";
 	if (faults.length > 0)
 		return `this \`needs input:\` park leaves no well-formed hand-off on its ticket (#2391): ${faults.join("; ")}. ${remedy} with the block a fresh session picks up from:\n\n${HAND_OFF_SHAPE}`;
-	const named = new Set(parseHandOff(body, later)?.uncommitted ?? []);
+	const named = new Set(reading?.handOff?.uncommitted ?? []);
 	const stranded = tree === null ? [] : readStrandedFiles(sessionId, tree);
 	if (stranded.length === 0) return "";
 	const list = (/** @type {string[]} */ ps) =>
@@ -380,24 +383,30 @@ function holdClaimFault(unclaimed) {
 /**
  * @param {import("./lib/outstanding-line").Verdict} verdict
  * @param {import("./lib/outstanding-line").Verdict["items"]} items
+ * @param {string|undefined} question
+ * @returns {Reading|undefined}
  */
-const newestHandOff = (verdict, items) =>
-	newestComment(verdict, items, (c) => parseHandOff(c.body) !== null);
+const newestHandOff = (verdict, items, question) =>
+	items
+		.map(
+			(item) => readThread(verdict.comments[item.ref] ?? [], question).newest,
+		)
+		.filter((r) => r !== null)
+		.sort((a, b) => a.comment.createdAt.localeCompare(b.comment.createdAt))
+		.at(-1);
 
 /**
  * @param {import("./lib/outstanding-line").Verdict} verdict
  * @param {import("./lib/outstanding-line").Verdict["items"]} items
  * @param {import("./lib/outstanding-line").Comment|undefined} comment
+ * @param {string} question
+ * @returns {Reading|undefined}
  */
-function withLater(verdict, items, comment) {
-	if (!comment) return { body: "", later: [] };
-	const thread = [
-		...(items
-			.map((item) => verdict.comments[item.ref] ?? [])
-			.find((cs) => cs.includes(comment)) ?? []),
-	].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-	const later = thread.slice(thread.indexOf(comment) + 1).map((c) => c.body);
-	return { body: comment.body, later };
+function roundHandOff(verdict, items, comment, question) {
+	const thread = items
+		.map((item) => verdict.comments[item.ref] ?? [])
+		.find((cs) => comment !== undefined && cs.includes(comment));
+	return comment && thread && handOffIn(thread, comment, question);
 }
 
 /**
@@ -414,13 +423,14 @@ function readToolCallCountSince(file, start) {
 }
 
 /**
- * @param {ReturnType<typeof newestHandOff>} newest
+ * @param {Reading|undefined} reading
  * @param {string} sessionId
  * @param {import("./lib/stop-guard").StopPayload|null} payload
  * @returns {string}
  */
-function staleHandOffFault(newest, sessionId, payload) {
-	if (!newest) return "";
+function staleHandOffFault(reading, sessionId, payload) {
+	if (!reading) return "";
+	const newest = reading.comment;
 	const file = sessionTranscript.resolve(payload ?? {}, sessionId);
 	const start = readSessionStart(file, sessionId);
 	if (start === null || Date.parse(newest.createdAt) >= start) return "";
@@ -438,16 +448,11 @@ function staleHandOffFault(newest, sessionId, payload) {
 function parkFault(verdict, pointed, sessionId, payload) {
 	if (verdict.items.length === 0)
 		return `this \`needs input:\` park cites no issue, so no hand-off can sit on its ticket (#2391) — list the issue the park waits on, and post the hand-off there:\n\n${HAND_OFF_SHAPE}`;
-	const newest = newestHandOff(verdict, verdict.items);
+	const newest = newestHandOff(verdict, verdict.items, pointed);
 	if (!newest && hasUnchecked(verdict)) return "";
 	return (
 		staleHandOffFault(newest, sessionId, payload) ||
-		handOffFault(
-			withLater(verdict, verdict.items, newest),
-			pointed,
-			sessionId,
-			sessionTree(payload ?? {}),
-		)
+		handOffFault(newest, pointed, sessionId, sessionTree(payload ?? {}))
 	);
 }
 
@@ -494,15 +499,16 @@ function roundFault(verdict, question, sessionId, payload) {
 		if (unclaimed.length === 0) {
 			const reason =
 				staleHandOffFault(
-					newestHandOff(verdict, holders),
+					newestHandOff(verdict, holders, number),
 					sessionId,
 					payload,
 				) ||
 				handOffFault(
-					withLater(
+					roundHandOff(
 						verdict,
 						holders,
 						newestComment(verdict, holders, (c) => holdsRound(c, title)),
+						number,
 					),
 					number,
 					sessionId,
