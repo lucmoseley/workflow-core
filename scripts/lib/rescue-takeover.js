@@ -642,8 +642,6 @@ function postComment(io, gh, { repo, n, out, file = "COMMENT.md" }, comment) {
 }
 
 /**
- * Posts a hand-off's comments in order, stopping at the first that fails so
- * none lands out of order.
  * @param {BufferedIo} io
  * @param {GhRun} gh
  * @param {{repo: string, n: number, out: string}} where
@@ -846,7 +844,6 @@ function writeSnapshotBody(io, dir, out, found) {
 }
 
 /**
- * The hand-off comment, then any continuation comments its diff runs on into.
  * @param {BufferedIo} io
  * @param {{sessionId: string, ticket: string}} session
  * @param {{head: string, done: string, blockedOn: string, narrationFile?: string}} parts
@@ -884,10 +881,8 @@ function buildHandOffBodies(
 			diff,
 		});
 	} catch (e) {
-		return io.fail(
-			`${e instanceof Error ? e.message : String(e)}. Nothing posted.`,
-			1,
-		);
+		if (!(e instanceof RangeError)) throw e;
+		return io.fail(`${e.message}. Nothing posted.`, 1);
 	}
 }
 

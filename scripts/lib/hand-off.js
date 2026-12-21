@@ -1,5 +1,6 @@
 const { fenceFor } = require("./md-fence.mts");
 const { fenceOpen, isFenceClose } = require("./markdown-fence.mts");
+const { entryAt, lastEntry } = require("./list-entry.mts");
 const { buildLineRe } = require("./marker-line.js");
 const { SHA_RE, SHA_SHAPE } = require("./git.js");
 
@@ -18,7 +19,7 @@ const FIELD_RE = new RegExp(
 	String.raw`^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(${FIELDS.join("|")}):(?:\*\*)?(.*)$`,
 );
 const HEADER_LINE_RE = buildLineRe("Hand-off", "", "gm");
-const HEADER_ANY_RE = buildLineRe("Hand-off", "");
+const HEADER_TEST_RE = buildLineRe("Hand-off", "");
 const PART_LINE_RE = buildLineRe(
 	String.raw`Hand-off diff, part (\d+)/(\d+)`,
 	"",
@@ -81,17 +82,23 @@ function scan(lines) {
 	return { fields, diff };
 }
 
+/** @param {string} body */
+function beforeDiff(body) {
+	const lines = body.split("\n");
+	const at = lines.findIndex((l) => fenceOpen(l)?.info === "diff");
+	return at < 0 ? body : lines.slice(0, at).join("\n");
+}
+
 /**
  * @param {string} body
  * @returns {{k: number, total: number}|null}
  */
 function partOf(body) {
-	const m = PART_LINE_RE.exec(body);
+	const m = PART_LINE_RE.exec(beforeDiff(body));
 	return m ? { k: Number(m[1]), total: Number(m[2]) } : null;
 }
 
 /**
- * The continuation parts in the comments after a hand-off, up to the next one.
  * @param {number} total
  * @param {string[]} later
  */
@@ -101,7 +108,7 @@ function collectParts(total, later) {
 	/** @type {string[]} */
 	const faults = [];
 	for (const body of later) {
-		if (HEADER_ANY_RE.test(body)) break;
+		if (HEADER_TEST_RE.test(beforeDiff(body))) break;
 		const part = partOf(body);
 		if (!part) continue;
 		const name = `${String(part.k)}/${String(part.total)}`;
@@ -121,7 +128,6 @@ function collectParts(total, later) {
 }
 
 /**
- * A hand-off's whole diff: its own part, then the parts the comments after it carry.
  * @param {string|null} first
  * @param {number} total
  * @param {string[]} later
@@ -150,11 +156,11 @@ function joinParts(first, total, later) {
 
 /**
  * @param {string} body
- * @param {string[]} [later] the bodies of the comments posted after it, oldest first
+ * @param {string[]} [later]
  * @returns {HandOff|null}
  */
 function parseHandOff(body, later = []) {
-	const at = [...body.matchAll(HEADER_LINE_RE)].at(-1)?.index;
+	const at = [...beforeDiff(body).matchAll(HEADER_LINE_RE)].at(-1)?.index;
 	if (at === undefined) return null;
 	const block = body.slice(at);
 	const scanned = scan(block.split(/\r?\n/));
@@ -210,7 +216,7 @@ function diffFaults(h) {
 /**
  * @param {string} body
  * @param {string} [question]
- * @param {string[]} [later] the bodies of the comments posted after it, oldest first
+ * @param {string[]} [later]
  * @returns {string[]}
  */
 function handOffFaults(body, question, later = []) {
@@ -234,24 +240,24 @@ function handOffFaults(body, question, later = []) {
 
 /**
  * @param {string} text
- * @param {RegExp} at a line that opens a new piece
+ * @param {RegExp} pieceStart
  * @returns {string[]}
  */
-const splitBefore = (text, at) =>
+const splitBefore = (text, pieceStart) =>
 	text.split(/(?<=\n)/).reduce((/** @type {string[]} */ pieces, line) => {
-		if (pieces.length === 0 || at.test(line)) pieces.push(line);
+		if (pieces.length === 0 || pieceStart.test(line)) pieces.push(line);
 		else pieces[pieces.length - 1] += line;
 		return pieces;
 	}, []);
 
-const SPLITS = [/^diff --git /, /^@@ /, /^/];
+// guess, #8336: four digits outrun any diff a hand-off carries (650 MB)
+const LABEL_MAX_PARTS = 9999;
+const FILE_START = /^diff --git /;
+const SPLITS = [FILE_START, /^@@ /, /^/];
 
 /**
- * Packs a diff into parts no longer than each part's room: whole file
- * sections, a file too long for an empty part in whole hunks, and a hunk too
- * long for one in lines.
  * @param {string} diff
- * @param {(k: number) => number} room the characters part k (from 0) holds
+ * @param {(k: number) => number} room
  * @returns {string[]}
  */
 function packDiff(diff, room) {
@@ -262,7 +268,7 @@ function packDiff(diff, room) {
 	 */
 	const place = (piece, depth) => {
 		const k = parts.length - 1;
-		const current = parts[k] ?? "";
+		const current = lastEntry(parts, "diff part");
 		if (current.length + piece.length <= room(k)) {
 			parts[k] = current + piece;
 			return;
@@ -273,12 +279,12 @@ function packDiff(diff, room) {
 		}
 		const finer = SPLITS[depth + 1];
 		if (!finer)
-			throw new Error(
+			throw new RangeError(
 				`a diff line of ${String(piece.length)} characters runs past a comment's limit, so no hand-off can carry it`,
 			);
 		for (const p of splitBefore(piece, finer)) place(p, depth + 1);
 	};
-	for (const section of splitBefore(diff, /^diff --git /)) place(section, 0);
+	for (const section of splitBefore(diff, FILE_START)) place(section, 0);
 	return parts;
 }
 
@@ -323,8 +329,6 @@ const renderBlock = (values, label, diff) =>
 	].join("\n");
 
 /**
- * The hand-off comment, then a comment for each further part of a diff too
- * long for it, to be posted in order.
  * @param {{head: string, narration: string, base: string, done: string,
  *   left: string, blockedOn: string, files: string[], diff: string}} parts
  * @returns {string[]}
@@ -345,12 +349,16 @@ function buildHandOffComment(parts) {
 	let pieces = [];
 	let block = whole;
 	if (diff !== null && whole.length > headRoom) {
-		const widest = partLabel(9999, 9999);
+		const widest = partLabel(LABEL_MAX_PARTS, LABEL_MAX_PARTS);
 		const firstRoom = headRoom - renderBlock(values, widest, "").length;
 		const laterRoom = COMMENT_LIMIT - continuation(widest, "").length;
 		pieces = packDiff(diff, (k) => (k === 0 ? firstRoom : laterRoom));
 		const total = pieces.length;
-		block = renderBlock(values, partLabel(1, total), pieces[0] ?? "");
+		block = renderBlock(
+			values,
+			partLabel(1, total),
+			entryAt(pieces, 0, "diff part"),
+		);
 		pieces = pieces
 			.slice(1)
 			.map((p, i) => continuation(partLabel(i + 2, total), p));

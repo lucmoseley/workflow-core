@@ -279,7 +279,7 @@ const holdsRound = (comment, title) =>
 	hasRoundMarker(comment.body) && squash(comment.body).includes(squash(title));
 
 /**
- * @param {{body: string, later: string[]}} handOff the comment and the bodies posted after it
+ * @param {{body: string, later: string[]}} handOff
  * @param {string|undefined} question
  * @param {string} sessionId
  * @param {string|null} tree
@@ -385,8 +385,6 @@ const newestHandOff = (verdict, items) =>
 	newestComment(verdict, items, (c) => parseHandOff(c.body) !== null);
 
 /**
- * A hand-off comment with the bodies posted after it on its issue, where its
- * diff's continuation parts sit.
  * @param {import("./lib/outstanding-line").Verdict} verdict
  * @param {import("./lib/outstanding-line").Verdict["items"]} items
  * @param {import("./lib/outstanding-line").Comment|undefined} comment

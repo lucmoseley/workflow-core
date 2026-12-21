@@ -90,6 +90,16 @@ describe("buildHandOffComment (#2659)", () => {
 		expect(handOffFaults(body)).toEqual([]);
 	});
 
+	it("reads a part label or header inside the diff as diff", () => {
+		const diff = DIFF.replace(
+			"+new\n",
+			"+new\n **Hand-off diff, part 2/3:**\n **Hand-off:**\n",
+		);
+		const body = comment({ diff });
+		expect(handOffFaults(body)).toEqual([]);
+		expect(parseHandOff(body)?.diff).toBe(diff);
+	});
+
 	it("keeps a diff whose last line is a blank context line", () => {
 		const diff = DIFF.replace("+new\n", "+new\n \n");
 		expect(parseHandOff(comment({ diff }))?.diff).toBe(diff);
@@ -106,13 +116,13 @@ describe("buildHandOffComment past the comment limit (#8336)", () => {
 			...Array.from({ length: lines }, (_, i) => `-old ${i}\n+new ${i}`),
 			"",
 		].join("\n");
-	const Files = ["a.js", "b.js", "c.js", "d.js"];
-	const Big = Files.map((f) => section(f, 2500)).join("");
-	const split = (over = {}) => comments({ files: Files, diff: Big, ...over });
+	const files = ["a.js", "b.js", "c.js", "d.js"];
+	const bigDiff = files.map((f) => section(f, 2500)).join("");
+	const split = (over = {}) => comments({ files, diff: bigDiff, ...over });
 
 	it("posts the hand-off and numbered continuation comments, each under the limit, that rejoin to the diff", () => {
 		const posted = split();
-		expect(Big.length).toBeGreaterThan(150_000);
+		expect(bigDiff.length).toBeGreaterThan(150_000);
 		expect(posted.length).toBeGreaterThan(2);
 		for (const b of posted) expect(b.length).toBeLessThanOrEqual(65_536);
 		const [first = "", ...rest] = posted;
@@ -121,7 +131,7 @@ describe("buildHandOffComment past the comment limit (#8336)", () => {
 			rest.map((_, i) => `**Hand-off diff, part ${i + 2}/${posted.length}:**`),
 		);
 		expect(handOffFaults(first, undefined, rest)).toEqual([]);
-		expect(parseHandOff(first, rest)?.diff).toBe(Big);
+		expect(parseHandOff(first, rest)?.diff).toBe(bigDiff);
 		for (const b of rest) expect(parseHandOff(b)).toBeNull();
 	});
 

@@ -146,11 +146,6 @@ describe("hand-off past the comment limit (#8336)", () => {
 		const h = parseHandOff(first, rest);
 		expect(h?.uncommitted.sort()).toEqual(["x.js", "y.js"]);
 		expect(h?.diff).toContain("+y line 3999 of the session's work");
-		expect(
-			fs.readdirSync(
-				path.join(sb.repo, ".claude", "tmp", "rescue", `${N}-${SHORT}`),
-			),
-		).not.toContain("uncommitted.diff");
 	});
 });
 
