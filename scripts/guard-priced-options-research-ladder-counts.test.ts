@@ -6,7 +6,7 @@ import {
 	bash,
 	CLOSE_ROUND,
 	call,
-	others,
+	otherQualifying,
 	type Rung,
 	refuseOnce,
 	stop,
@@ -120,7 +120,7 @@ describe("qualifying calls", () => {
 		],
 	])("counts %s", (_name, rung, command) => {
 		refuseOnce();
-		append(...others(rung as Rung), bash(command));
+		append(...otherQualifying(rung as Rung), bash(command));
 		expect(stop(CLOSE_ROUND)).toBe("");
 	});
 
@@ -133,7 +133,7 @@ describe("qualifying calls", () => {
 		],
 	])("counts %s", (_name, rung, line) => {
 		refuseOnce();
-		append(...others(rung as Rung), line);
+		append(...otherQualifying(rung as Rung), line);
 		expect(stop(CLOSE_ROUND)).toBe("");
 	});
 });

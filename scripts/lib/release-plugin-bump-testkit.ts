@@ -24,7 +24,7 @@ out(JSON.stringify([posted]));
 `,
 );
 
-export const bumpStub = (stubDir: string, record: string, listed = "[]") => {
+const bumpStub = (stubDir: string, record: string, listed = "[]") => {
 	const reads = path.join(stubDir, "link-reads");
 	fs.writeFileSync(reads, linkReads().script, { mode: 0o755 });
 	return stubGhScript(
@@ -33,7 +33,7 @@ export const bumpStub = (stubDir: string, record: string, listed = "[]") => {
 	);
 };
 
-export const adopterHome = (repos: (string | null)[]) => {
+const adopterHome = (repos: (string | null)[]) => {
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), "bump-home-"));
 	repos.forEach((tracker, i) => {
 		const root = path.join(home, `a${i}`);
