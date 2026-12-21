@@ -79,7 +79,7 @@ const dependencyEndpoint = (words, { parsed }) => {
 const jobDirPath = (_words, { jobDirSeen }) => jobDirSeen;
 
 /** @type {Predicate} */
-const opensNotReady = (words, { parsed, ctx, cmd }) => {
+const writesNotReadyOrGate = (words, { parsed, ctx, cmd }) => {
 	const body = newBody();
 	const env = {
 		spans: parsed.spans,
@@ -185,7 +185,7 @@ const TRIGGERS = [
 	[["issue", "edit"], writesBody, ["issue-body-raw-write"]],
 	[["issue", "edit"], addsAssignee, ["issue-claim-scope"]],
 	[["issue", "comment"], null, ["citation-number-first"]],
-	[["issue", "comment"], opensNotReady, ["blocked-ticket-gate"]],
+	[["issue", "comment"], writesNotReadyOrGate, ["blocked-ticket-gate"]],
 	[["api"], dependencyEndpoint, ["dependency-edge-false-success"]],
 	...JOB_DIR_WRITES.map(
 		/** @returns {TriggerRow} */
