@@ -9,6 +9,7 @@ const {
 	parseGhFailureReason,
 	raiseGhFailure,
 } = require("./lib/gh");
+const { isArchiveContainerTitle } = require("./lib/issue-tree");
 const { takesLabel } = require("./lib/takes-label");
 const { objectsOrThrow, stringOrUndefined } = require("./lib/json-shape.mts");
 
@@ -181,7 +182,10 @@ function recordMapFindings(m, kids, findings) {
 
 	const closed = kids.filter((k) => k.state === "closed" && !k.pull_request);
 	for (const child of closed) {
-		if (!hasPointer(m.body || "", child.number))
+		if (
+			!isArchiveContainerTitle(child.title, m.number) &&
+			!hasPointer(m.body || "", child.number)
+		)
 			findings.missingPointers.push({
 				map: m.number,
 				mapTitle: m.title,

@@ -13,6 +13,7 @@ let dir: string;
 
 interface SubIssue {
 	number: number;
+	title?: string;
 	state: "open" | "closed";
 	pull_request?: object;
 }
@@ -415,6 +416,56 @@ ${extra}
 		expect(j.missingPointersCount).toBe(1);
 		expect(j.missingPointers[0].child).toBe(9);
 		expect(j.missingPointers[0].map).toBe(8);
+	});
+
+	it("skips the map's own archival containers (#8338)", () => {
+		const fx: Fixture = {
+			maps: [
+				{
+					number: 8,
+					body: "## Decisions so far\n",
+					children: [
+						{
+							number: 30,
+							title: "Archive: closed children of #8",
+							state: "closed",
+						},
+						{
+							number: 31,
+							title: "Archive 2: closed children of #8",
+							state: "closed",
+						},
+					],
+				},
+			],
+		};
+		const text = run(fx);
+		expect(text.status).toBe(0);
+		expect(text.out).not.toContain("MISSING-DECISION");
+		const json = run(fx, ["--json"]);
+		expect(json.status).toBe(0);
+		expect(json.json().missingPointersCount).toBe(0);
+	});
+
+	it("still reports a closed child titled as another map's archival container (#8338)", () => {
+		const r = run({
+			maps: [
+				{
+					number: 8,
+					body: "## Decisions so far\n",
+					children: [
+						{
+							number: 30,
+							title: "Archive: closed children of #7",
+							state: "closed",
+						},
+					],
+				},
+			],
+		});
+		expect(r.out).toContain("MISSING-DECISION");
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("#30");
 	});
 });
 
