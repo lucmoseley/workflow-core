@@ -146,7 +146,7 @@ interface Artefact {
 	text: string;
 }
 
-export interface GradeRow {
+interface GradeRow {
 	id: string;
 	reader: string;
 	grade: Grade;
