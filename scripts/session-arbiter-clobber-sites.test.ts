@@ -4,12 +4,11 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	buildArbiterCli,
 	commitAll,
 	freshSandbox,
-	gitRepo,
 	readBreakAt,
 	readLockAt,
 	readLockedPaths,
@@ -20,6 +19,7 @@ import { writeFaultyGit } from "./lib/git-fault-fake.ts";
 import {
 	buildClobberWriters,
 	buildRepoReaders,
+	useClobberRepo,
 } from "./lib/session-arbiter-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -31,13 +31,9 @@ const { readRefs } = buildRepoReaders(sb);
 describe("the clobber report — a write by a route no hook watches (mantahostels#295)", () => {
 	const auditScript = "scripts/evidence-audit.py";
 
-	beforeEach(() => {
-		gitRepo(sb);
-		fs.mkdirSync(path.join(sb.repo, "scripts"), { recursive: true });
-		registerSession(sb, "alice", process.pid);
-	});
+	useClobberRepo(sb);
 
-	const { write, notes, aliceWrites } = buildClobberWriters(sb);
+	const { write, parseNotes, aliceWrites } = buildClobberWriters(sb);
 
 	describe("the second reporting site — release (mantahostels#332)", () => {
 		const commit = () => commitAll(sb);
@@ -197,7 +193,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 			write(auditScript, "bob's replacement\n");
 
 			registerSession(sb, "alice", process.pid);
-			const seen = notes(out(["check", inRepo(auditScript), "alice"]));
+			const seen = parseNotes(out(["check", inRepo(auditScript), "alice"]));
 			expect(seen.additionalContext).toContain("was broken at");
 			expect(seen.additionalContext).toContain("bob");
 
@@ -225,7 +221,9 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 			out(["check", inRepo("docs/doc-map.md"), "bob"]);
 
 			registerSession(sb, "alice", process.pid);
-			const seen = notes(out(["check", inRepo("docs/doc-map.md"), "alice"]));
+			const seen = parseNotes(
+				out(["check", inRepo("docs/doc-map.md"), "alice"]),
+			);
 			expect(seen.permissionDecision).toBeUndefined();
 			expect(seen.additionalContext).toContain("was broken at");
 			expect(seen.additionalContext).toContain("git cat-file -p");

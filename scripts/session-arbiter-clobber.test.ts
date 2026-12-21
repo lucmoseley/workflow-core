@@ -2,13 +2,11 @@
 // #7725
 
 import fs from "node:fs";
-import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	buildArbiterCli,
 	commitAll,
 	freshSandbox,
-	gitRepo,
 	readLockedPaths,
 	registerSession,
 	store,
@@ -16,6 +14,7 @@ import {
 import {
 	buildClobberWriters,
 	buildRepoReaders,
+	useClobberRepo,
 } from "./lib/session-arbiter-testkit.ts";
 
 const sb = freshSandbox();
@@ -26,20 +25,16 @@ const { readRecoveredBlob, readRefs } = buildRepoReaders(sb);
 describe("the clobber report — a write by a route no hook watches (mantahostels#295)", () => {
 	const auditScript = "scripts/evidence-audit.py";
 
-	beforeEach(() => {
-		gitRepo(sb);
-		fs.mkdirSync(path.join(sb.repo, "scripts"), { recursive: true });
-		registerSession(sb, "alice", process.pid);
-	});
+	useClobberRepo(sb);
 
-	const { write, notes, aliceWrites } = buildClobberWriters(sb);
+	const { write, parseNotes, aliceWrites } = buildClobberWriters(sb);
 
 	it("warns and names the recovery command, and never denies", () => {
 		aliceWrites(auditScript, "alice's uncommitted work\n");
 
 		write(auditScript, "restored from a backup\n");
 
-		const seen = notes(out(["check", inRepo(auditScript), "alice"]));
+		const seen = parseNotes(out(["check", inRepo(auditScript), "alice"]));
 		expect(seen.permissionDecision).toBeUndefined();
 		expect(seen.additionalContext).toContain("has changed since this session");
 		expect(readRecoveredBlob(seen.additionalContext)).toBe(
@@ -71,7 +66,8 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 		write("docs/bob.md", "clobbered\n");
 		out(["refresh", "alice"]);
 		expect(
-			notes(out(["check", inRepo("docs/bob.md"), "bob"])).additionalContext,
+			parseNotes(out(["check", inRepo("docs/bob.md"), "bob"]))
+				.additionalContext,
 		).toContain("has changed since this session");
 	});
 
@@ -79,7 +75,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 		aliceWrites(auditScript, "alice's\n");
 		registerSession(sb, "bob", process.pid);
 		expect(
-			notes(out(["check", inRepo(auditScript), "bob"])).permissionDecision,
+			parseNotes(out(["check", inRepo(auditScript), "bob"])).permissionDecision,
 		).toBeUndefined();
 
 		expect(readLockedPaths().includes(auditScript)).toBe(true);
@@ -88,7 +84,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 	it("warns of the held file on the guarded tier, never denying (#4249)", () => {
 		aliceWrites("docs/doc-map.md", "alice's\n");
 		registerSession(sb, "bob", process.pid);
-		const seen = notes(out(["check", inRepo("docs/doc-map.md"), "bob"]));
+		const seen = parseNotes(out(["check", inRepo("docs/doc-map.md"), "bob"]));
 		expect(seen.permissionDecision).toBeUndefined();
 		expect(seen.additionalContext).toContain("also held by session");
 	});
@@ -99,7 +95,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 
 		write("docs/doc-map.md", "uncommitted, unclaimed\n");
 		expect(
-			notes(out(["check", inRepo("docs/doc-map.md"), "alice"]))
+			parseNotes(out(["check", inRepo("docs/doc-map.md"), "alice"]))
 				.additionalContext,
 		).toContain("uncommitted changes that no live session claims");
 	});
@@ -144,13 +140,13 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 		});
 
 		it("reports the clobber to the second writer, naming ITS bytes to recover", () => {
-			expect(notes(bobWrites(auditScript, "bob's uncommitted work\n"))).toEqual(
-				{},
-			);
+			expect(
+				parseNotes(bobWrites(auditScript, "bob's uncommitted work\n")),
+			).toEqual({});
 
 			write(auditScript, "restored from a backup\n");
 
-			const seen = notes(out(["check", inRepo(auditScript), "bob"]));
+			const seen = parseNotes(out(["check", inRepo(auditScript), "bob"]));
 			expect(seen.permissionDecision).toBeUndefined();
 			expect(seen.additionalContext).toContain(
 				"has changed since this session",
@@ -162,7 +158,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 
 		it("leaves the holder's report naming the holder's own bytes", () => {
 			bobWrites(auditScript, "bob's uncommitted work\n");
-			const seen = notes(out(["check", inRepo(auditScript), "alice"]));
+			const seen = parseNotes(out(["check", inRepo(auditScript), "alice"]));
 			expect(seen.additionalContext).toContain(
 				"has changed since this session",
 			);
@@ -211,7 +207,7 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 
 			write(auditScript, "restored from a backup\n");
 
-			const seen = notes(out(["check", inRepo(auditScript), "alice"]));
+			const seen = parseNotes(out(["check", inRepo(auditScript), "alice"]));
 			expect(seen.permissionDecision).toBeUndefined();
 			expect(seen.additionalContext).toContain(
 				"has changed since this session",
@@ -229,7 +225,8 @@ describe("the clobber report — a write by a route no hook watches (mantahostel
 
 			write(auditScript, "restored from a backup\n");
 			expect(
-				notes(out(["check", inRepo(auditScript), "alice"])).additionalContext,
+				parseNotes(out(["check", inRepo(auditScript), "alice"]))
+					.additionalContext,
 			).toContain("has changed since this session");
 		});
 

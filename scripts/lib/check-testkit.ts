@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
+import { dataOrThrow, readText } from "./file-read.js";
 import { defineTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { runInProcess } from "./run-in-process.js";
@@ -37,7 +38,7 @@ export const registerScratchDir = () => {
 	});
 };
 
-export const checker = (
+export const buildChecker = (
 	body: string,
 	spec = "",
 	kind: "sync" | "async" = "sync",
@@ -81,13 +82,18 @@ export const AGAINST_SPEC = `against: { profile: "guard-test-isolation", materia
 
 export const rootLog = () => path.join(dir, "roots.log");
 
-export const repo = (head: string) => {
+export const gitRepo = (prefix: string) => {
 	const root = identityRepo.instantiate(
-		fs.mkdtempSync(path.join(dir, "repo-")),
+		fs.mkdtempSync(path.join(dir, prefix)),
 		"configured",
 	);
 	const git = (...args: string[]) =>
 		spawnSync("git", args, { cwd: root, encoding: "utf8" });
+	return { root, git };
+};
+
+export const buildFaultsRepo = (head: string) => {
+	const { root, git } = gitRepo("repo-");
 	fs.writeFileSync(
 		path.join(root, "fixture-check.js"),
 		`const fs = require("node:fs");
@@ -132,7 +138,7 @@ export const gate = (
 	} = {},
 ) => {
 	fs.rmSync(rootLog(), { force: true });
-	const { root, git } = repo(head);
+	const { root, git } = buildFaultsRepo(head);
 	if (staged !== undefined) {
 		fs.writeFileSync(path.join(root, "faults.txt"), staged);
 		git("add", "--", "faults.txt");
@@ -154,8 +160,6 @@ export const gate = (
 		status: r.status ?? -1,
 		stdout: r.stdout ?? "",
 		out: `${r.stdout ?? ""}${r.stderr ?? ""}`,
-		roots: fs.existsSync(rootLog())
-			? fs.readFileSync(rootLog(), "utf8").trim().split("\n")
-			: [],
+		roots: dataOrThrow(readText(rootLog()))?.trim().split("\n") ?? [],
 	};
 };

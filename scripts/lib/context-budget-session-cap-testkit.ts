@@ -109,10 +109,12 @@ export function run(...args: string[]) {
 	return { ...r, json: () => JSON.parse(r.stdout) };
 }
 
-export const sessionFindings = () =>
+export const readFindings = (tag: string) =>
 	run("--json")
 		.json()
-		.findings.filter((f: { tag: string }) => f.tag === "OVER-SESSION");
+		.findings.filter((f: { tag: string }) => f.tag === tag);
+
+export const readSessionFindings = () => readFindings("OVER-SESSION");
 
 export function git(...args: string[]) {
 	const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });

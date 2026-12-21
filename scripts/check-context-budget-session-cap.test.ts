@@ -13,12 +13,13 @@ import {
 	OVER_N,
 	OVER_TOTAL,
 	RULE_CAP,
+	readFindings,
+	readSessionFindings,
 	ruleCap,
 	run,
 	SCRIPT,
 	SESSION_CAP,
 	selfPlugin,
-	sessionFindings,
 	settings,
 	write,
 } from "./lib/context-budget-session-cap-testkit.ts";
@@ -31,10 +32,7 @@ const ROOT = path.resolve(__dirname, "..");
 const RATCHET_CAP = 57_000;
 
 const tools = () => run("--json").json().session.tools;
-const ratchetFindings = () =>
-	run("--json")
-		.json()
-		.findings.filter((f: { tag: string }) => f.tag === "OVER-RATCHET");
+const readRatchetFindings = () => readFindings("OVER-RATCHET");
 
 const RATCHET_TOOLS = ["Bash", "Write", "Edit", "NotebookEdit", "Read"];
 
@@ -116,7 +114,7 @@ describe("the per-session rule-emission cap", () => {
 
 	it("warns, and only warns, on a group at or over the cap, recording the surface, its total and the cap", () => {
 		settings({ Bash: group("Bash", OVER_N, OVER_EACH) });
-		const [finding] = sessionFindings();
+		const [finding] = readSessionFindings();
 		expect(finding.severity).toBe("WARN");
 		expect(finding.surface).toBe("session:Bash");
 		expect(finding.total).toBe(OVER_TOTAL);
@@ -133,7 +131,7 @@ describe("the per-session rule-emission cap", () => {
 		expect(r.stdout).toContain("PreToolUse BASH AT CAP");
 		expect(r.stdout).toContain("landing exactly on it");
 		expect(r.stdout).not.toContain("PreToolUse BASH OVER CAP");
-		expect(sessionFindings()[0].over).toBe(0);
+		expect(readSessionFindings()[0].over).toBe(0);
 	});
 
 	it("raises one finding per over-cap tool, not one for the worst", () => {
@@ -142,7 +140,7 @@ describe("the per-session rule-emission cap", () => {
 			Write: group("Write", OVER_N, OVER_EACH),
 		});
 		expect(
-			sessionFindings()
+			readSessionFindings()
 				.map((f: { surface: string }) => f.surface)
 				.sort(),
 		).toEqual(["session:Bash", "session:Write"]);
@@ -361,7 +359,7 @@ describe("the profile's measurement of a session surface", () => {
 	it("reads the tool's bytes out of the envelope", () => {
 		settings({ Bash: group("Bash", OVER_N, OVER_EACH) });
 		const envelope = run("--json").json();
-		const [finding] = sessionFindings();
+		const [finding] = readSessionFindings();
 		expect(contextBudgetMeasure(finding, "findings", envelope)).toBe(
 			OVER_TOTAL,
 		);
@@ -436,7 +434,7 @@ describe("the profile's measurement of a session surface", () => {
 describe("the shared rule-emission ratchet", () => {
 	it("passes and reports the cap and the summed total while under cap", () => {
 		const total = ratchetTotal(RATCHET_CAP - 1);
-		expect(ratchetFindings()).toEqual([]);
+		expect(readRatchetFindings()).toEqual([]);
 		expect(run("--json").json().session.ratchet).toEqual({
 			cap: RATCHET_CAP,
 			total,
@@ -445,8 +443,8 @@ describe("the shared rule-emission ratchet", () => {
 
 	it("warns on the union across tools even though no single tool is over SESSION_CAP, recording the ratchet, its total and the cap", () => {
 		const total = ratchetTotal(RATCHET_CAP + 2);
-		expect(sessionFindings()).toEqual([]);
-		const [finding] = ratchetFindings();
+		expect(readSessionFindings()).toEqual([]);
+		const [finding] = readRatchetFindings();
 		expect(finding.surface).toBe("rule-ratchet");
 		expect(finding.total).toBe(total);
 		expect(finding.cap).toBe(RATCHET_CAP);
@@ -461,7 +459,7 @@ describe("the shared rule-emission ratchet", () => {
 
 	it("raises exactly one finding for the ratchet, not one per tool", () => {
 		ratchetTotal(RATCHET_CAP + 2);
-		expect(ratchetFindings()).toHaveLength(1);
+		expect(readRatchetFindings()).toHaveLength(1);
 	});
 
 	it("headlines a ratchet exactly on the cap as AT CAP, not OVER CAP", () => {
@@ -470,7 +468,7 @@ describe("the shared rule-emission ratchet", () => {
 		expect(r.stdout).toContain("RULE-EMISSION RATCHET AT CAP");
 		expect(r.stdout).toContain("landing exactly on it");
 		expect(r.stdout).not.toContain("RATCHET OVER CAP");
-		expect(ratchetFindings()[0].over).toBe(0);
+		expect(readRatchetFindings()[0].over).toBe(0);
 	});
 });
 

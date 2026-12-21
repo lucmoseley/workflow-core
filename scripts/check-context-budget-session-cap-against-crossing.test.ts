@@ -8,8 +8,8 @@ import {
 	group,
 	guard,
 	RULE_CAP,
+	readSessionFindings,
 	SESSION_CAP,
-	sessionFindings,
 	settings,
 	stageFragment,
 	useMainRepo,
@@ -77,7 +77,7 @@ describe("--against HEAD over a guard's own bytes", () => {
 	it("refuses a crossing whose bytes include a module-gated id, naming the group, its size at HEAD and the bytes added", () => {
 		const base = gatedCrossing(["site"]);
 		expect(
-			sessionFindings().map((f: { total: number }) => f.total),
+			readSessionFindings().map((f: { total: number }) => f.total),
 			"the level run must see the crossing",
 		).toEqual([base + 26]);
 		const r = gate("--json");
@@ -90,7 +90,7 @@ describe("--against HEAD over a guard's own bytes", () => {
 
 	it("passes the same commit where the config has the module off", () => {
 		gatedCrossing([]);
-		expect(sessionFindings()).toEqual([]);
+		expect(readSessionFindings()).toEqual([]);
 		const r = gate("--json");
 		expect(r.json().added).toEqual([]);
 		expect(r.status).toBe(0);

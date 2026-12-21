@@ -1,7 +1,13 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { expect } from "vitest";
-import { buildArbiterCli, type Sandbox } from "./arbiter-testkit.ts";
+import path from "node:path";
+import { beforeEach, expect } from "vitest";
+import {
+	buildArbiterCli,
+	gitRepo,
+	registerSession,
+	type Sandbox,
+} from "./arbiter-testkit.ts";
 
 export const buildRepoReaders = (sb: Sandbox) => {
 	const readRecoveredBlob = (context: string, prune = false) => {
@@ -30,12 +36,20 @@ export const buildRepoReaders = (sb: Sandbox) => {
 	return { readRecoveredBlob, readRefs };
 };
 
+export const useClobberRepo = (sb: Sandbox) => {
+	beforeEach(() => {
+		gitRepo(sb);
+		fs.mkdirSync(path.join(sb.repo, "scripts"), { recursive: true });
+		registerSession(sb, "alice", process.pid);
+	});
+};
+
 export const buildClobberWriters = (sb: Sandbox) => {
 	const { readListing: out, inRepo } = buildArbiterCli(sb);
 
 	const write = (rel: string, text: string) =>
 		fs.writeFileSync(inRepo(rel), text);
-	const notes = (stdout: string) =>
+	const parseNotes = (stdout: string) =>
 		stdout ? JSON.parse(stdout).hookSpecificOutput : {};
 
 	const aliceWrites = (rel: string, text: string) => {
@@ -45,5 +59,5 @@ export const buildClobberWriters = (sb: Sandbox) => {
 		return pre;
 	};
 
-	return { write, notes, aliceWrites };
+	return { write, parseNotes, aliceWrites };
 };
