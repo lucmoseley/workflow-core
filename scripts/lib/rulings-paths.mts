@@ -18,6 +18,11 @@ export const ID_FORM = "R<ticket>-<k> or R<n>";
 export const mintPrefix = (issue: number) => `R${issue}-`;
 export const mintedId = (issue: number, k: number) =>
 	`${mintPrefix(issue)}${k}`;
+const MINTED_ID = /^R([1-9]\d*)-([1-9]\d*)$/;
+export function parseMintedId(id: string): { issue: string; k: number } | null {
+	const m = MINTED_ID.exec(id);
+	return m?.[1] && m[2] ? { issue: m[1], k: Number(m[2]) } : null;
+}
 export const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function owedStore(root?: string): string {

@@ -1,10 +1,11 @@
+import path from "node:path";
+import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { strings } from "./rulings-cut.mts";
+import { parseMintedId, RETIRED_REL } from "./rulings-paths.mts";
 
 export type Retired = Record<string, number>;
-
-const MINTED = /^R([1-9]\d*)-([1-9]\d*)$/;
 
 export function parseRetired(text: string): Retired {
 	if (!text.trim()) return {};
@@ -30,10 +31,10 @@ export const renderRetired = (marks: Retired): string =>
 		"\t",
 	)}\n`;
 
-export const retiredFloor = (marks: Retired, issue: number): number =>
-	marks[String(issue)] ?? 0;
+export const readRetired = (root: string): Retired =>
+	parseRetired(dataOrThrow(readText(path.join(root, RETIRED_REL))) ?? "");
 
-export function namedIds(registerText: string): Set<string> {
+export function parseNamedIds(registerText: string): Set<string> {
 	const ids = new Set<string>();
 	for (const row of parseJsonl(registerText).rows) {
 		if (typeof row.id === "string") ids.add(row.id);
@@ -42,13 +43,11 @@ export function namedIds(registerText: string): Set<string> {
 	return ids;
 }
 
-export function raise(marks: Retired, ids: Iterable<string>): Retired {
+export function raiseMarks(marks: Retired, ids: Iterable<string>): Retired {
 	const out = { ...marks };
 	for (const id of ids) {
-		const m = MINTED.exec(id);
-		if (!m) continue;
-		const [, issue = "", k = ""] = m;
-		out[issue] = Math.max(out[issue] ?? 0, Number(k));
+		const m = parseMintedId(id);
+		if (m) out[m.issue] = Math.max(out[m.issue] ?? 0, m.k);
 	}
 	return out;
 }
@@ -58,14 +57,22 @@ export function retireVanished(
 	before: string,
 	after: string,
 ): string {
-	const kept = namedIds(after);
-	const gone = [...namedIds(before)].filter((id) => !kept.has(id));
+	const kept = parseNamedIds(after);
+	const gone = [...parseNamedIds(before)].filter((id) => !kept.has(id));
 	if (gone.length === 0) return retiredText;
 	const marks = parseRetired(retiredText);
-	const next = raise(marks, gone);
+	const next = raiseMarks(marks, gone);
 	return JSON.stringify(next) === JSON.stringify(marks)
 		? retiredText
 		: renderRetired(next);
+}
+
+function parseOrNull(text: string): Retired | null {
+	try {
+		return parseRetired(text);
+	} catch {
+		return null;
+	}
 }
 
 export function mergeRetiredText(
@@ -73,13 +80,10 @@ export function mergeRetiredText(
 	trunk: string,
 	branch: string,
 ): string | null {
-	try {
-		const t = parseRetired(trunk);
-		const merged = { ...t };
-		for (const [k, n] of Object.entries(parseRetired(branch)))
-			merged[k] = Math.max(merged[k] ?? 0, n);
-		return renderRetired(merged);
-	} catch {
-		return null;
-	}
+	const [t, b] = [trunk, branch].map(parseOrNull);
+	if (!t || !b) return null;
+	const merged = { ...t };
+	for (const [k, n] of Object.entries(b))
+		merged[k] = Math.max(merged[k] ?? 0, n);
+	return renderRetired(merged);
 }

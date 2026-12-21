@@ -21,9 +21,9 @@ import {
 import type { Resolved, Verdict } from "./rulings-cut-judge.mts";
 import { REGISTER_REL, RETIRED_REL } from "./rulings-paths.mts";
 import {
-	namedIds,
+	parseNamedIds,
 	parseRetired,
-	raise,
+	raiseMarks,
 	renderRetired,
 	retireVanished,
 } from "./rulings-retired.mts";
@@ -151,7 +151,7 @@ function writeRegister(at: string, before: string, after: string): void {
 		writeFileAtomic(retiredFile(at), retired, { mkdir: true });
 }
 
-function historyIds(at: string): string[] {
+function readHistoryIds(at: string): string[] {
 	const r = gitOutcome(
 		["log", "-p", "--format=", "--no-renames", "--", REGISTER_REL],
 		[],
@@ -163,14 +163,14 @@ function historyIds(at: string): string[] {
 		.filter((l) => l.startsWith("+") && !l.startsWith("+++"))
 		.map((l) => l.slice(1))
 		.join("\n");
-	return [...namedIds(added)];
+	return [...parseNamedIds(added)];
 }
 
 export function seedRetired(at: string): string[] {
 	const was = readOr(retiredFile(at)) ?? "";
-	const kept = namedIds(readOr(registerFile(at)) ?? "");
-	const gone = historyIds(at).filter((id) => !kept.has(id));
-	const marks = raise(parseRetired(was), gone);
+	const kept = parseNamedIds(readOr(registerFile(at)) ?? "");
+	const gone = readHistoryIds(at).filter((id) => !kept.has(id));
+	const marks = raiseMarks(parseRetired(was), gone);
 	const text = renderRetired(marks);
 	if (text === was) return [`${RETIRED_REL} already covers every retired id.`];
 	writeFileAtomic(retiredFile(at), text, { mkdir: true });
