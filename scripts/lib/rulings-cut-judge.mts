@@ -200,12 +200,14 @@ For each entry:
 
 Answer for every entry id given, and for no other.`; // ruling:R8207-1
 
+const RESTORE_KEEP_TEST = `keep: true only where the round states an observable cost or gain (cost, time, alerts, risk, what users see) for the option he chose and for at least one rival; false where it states a stake on one side only, a bare "risk" or "simpler" with no concrete other side, or a trade-off you would have to infer.`; // ruling:R8353-1
+
 export const RESTORE_PROMPT = `You re-read entries an earlier cut removed from a project's rulings register, one by one, each with the round it was recorded from and the replies after it. Each records an option the founder said yes to.
 
 ${TRADE_OFF}
 
 For each entry:
-- keep: true where the option he chose takes a point on a trade-off the round states in terms he can observe (cost, time, alerts, risk, what users see); false where the round states no such trade-off.
+- ${RESTORE_KEEP_TEST}
 - ${PICK_TEST}
 - point: where keep is true, the point he took, in plain words with no code, file or identifier in it; otherwise "".
 - reason: one sentence naming the trade-off and the point he took, or saying the round states none.

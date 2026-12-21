@@ -105,6 +105,7 @@ describe("the restore prompt", () => {
 			"A yes to an option that takes a point on a trade-off the round states";
 		expect(RESTORE_PROMPT).toContain(clause);
 		expect(JUDGE_PROMPT).toContain(clause);
+		expect(RESTORE_PROMPT).toContain("for at least one rival");
 		expect(RESTORE_PROMPT).not.toContain("binding founder rulings");
 		expect(RESTORE_PROMPT).not.toContain("code structure, mechanism");
 	});
