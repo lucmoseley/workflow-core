@@ -446,7 +446,7 @@ export function batchPrompt(
 }
 
 // guess, #8176: ten entries keep one call near 30k characters of rounds
-export const BATCH_ENTRIES = 10;
+const BATCH_ENTRIES = 10;
 // guess, #8176
 const BATCH_CHARS = 60_000;
 
