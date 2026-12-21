@@ -37,6 +37,7 @@ beforeEach(() => {
 		JSON.stringify({ name: "workflow-core", version: "1.0.0" }),
 	);
 	write(pluginRoot, HELPER, PLUGIN_HELPER);
+	fs.chmodSync(path.join(pluginRoot, HELPER), 0o755);
 	seedAdopter(root);
 });
 afterEach(() => {
@@ -106,6 +107,37 @@ describe("the helpers (#1453)", () => {
 		upgrade({ root, pluginRoot, dryRun: true, out: (l) => lines.push(l) });
 		expect(lines).toContain(`would   write ${HELPER}`);
 		expect(fs.existsSync(path.join(root, HELPER))).toBe(false);
+	});
+});
+
+describe("a helper takes the plugin copy's own mode (#8331)", () => {
+	const MODULE = "scripts/lib/fail_open.py";
+	const PLUGIN_MODULE = "import sys\n";
+	const modeOf = (rel: string) =>
+		fs.statSync(path.join(root, rel)).mode & 0o777;
+	beforeEach(() => {
+		write(pluginRoot, MODULE, PLUGIN_MODULE);
+		fs.chmodSync(path.join(pluginRoot, MODULE), 0o644);
+	});
+
+	it("writes an import-only module 0644 beside an executable helper 0755", () => {
+		run();
+		expect(modeOf(MODULE)).toBe(0o644);
+		expect(modeOf(HELPER)).toBe(0o755);
+	});
+
+	it("takes the exec bit off a module an earlier walk marked executable", () => {
+		write(root, MODULE, PLUGIN_MODULE);
+		fs.chmodSync(path.join(root, MODULE), 0o755);
+		expect(run()).toContain(`repaired ${MODULE}'s exec bit`);
+		expect(modeOf(MODULE)).toBe(0o644);
+	});
+
+	it("says nothing of helpers already at the plugin's modes", () => {
+		run();
+		expect(
+			run().filter((l) => l.includes(MODULE) || l.includes(HELPER)),
+		).toEqual([]);
 	});
 });
 

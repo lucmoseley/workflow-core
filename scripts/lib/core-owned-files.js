@@ -156,10 +156,11 @@ function bringHooks(ctx) {
 /**
  * @param {Context} ctx
  * @param {string} rel
- * @param {{mode?: number}} [how]
+ * @param {{keepMode?: boolean}} [how]
  */
-function bringPluginCopy(ctx, rel, { mode } = {}) {
-	const body = readIfPresent(path.join(ctx.pluginRoot, rel));
+function bringPluginCopy(ctx, rel, { keepMode = false } = {}) {
+	const from = path.join(ctx.pluginRoot, rel);
+	const body = readIfPresent(from);
 	if (body === null) {
 		ctx.out(`MISSING ${rel} — the plugin root carries no copy`);
 		return [];
@@ -167,14 +168,14 @@ function bringPluginCopy(ctx, rel, { mode } = {}) {
 	return bringFile(ctx, {
 		rel,
 		body,
-		mode,
+		mode: keepMode ? fs.statSync(from).mode & 0o777 : undefined,
 		lost: "it differed from the plugin's copy, so any local edit to it is gone",
 	});
 }
 
 /** @param {Context} ctx */
 const bringHelpers = (ctx) =>
-	HELPERS.flatMap((rel) => bringPluginCopy(ctx, rel, { mode: 0o755 }));
+	HELPERS.flatMap((rel) => bringPluginCopy(ctx, rel, { keepMode: true }));
 
 /** @param {Context} ctx */
 const bringCopiesIfHeld = (ctx) =>
