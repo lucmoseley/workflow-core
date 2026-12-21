@@ -12,7 +12,7 @@ import {
 	ledger,
 } from "./lib/arbiter-testkit.ts";
 import { stubGhScript } from "./lib/gh-stub.ts";
-import { handOffFaults, parseHandOff, readThread } from "./lib/hand-off.js";
+import { readFirstHandOff } from "./lib/hand-off-fixture.ts";
 import {
 	rescueKit,
 	SCRIPT,
@@ -80,8 +80,8 @@ describe("hand-off (#2659)", () => {
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
 		const body = fs.readFileSync(commentFile(), "utf8");
-		expect(handOffFaults(body)).toEqual([]);
-		const h = parseHandOff(body);
+		expect(readFirstHandOff(body).faults).toEqual([]);
+		const h = readFirstHandOff(body).handOff;
 		expect(h?.fields.Base).toBe(
 			execFileSync("git", ["rev-parse", "HEAD"], { cwd: sb.repo })
 				.toString()
@@ -142,9 +142,7 @@ describe("hand-off past the comment limit (#8336)", () => {
 		expect(rest.length).toBeGreaterThan(0);
 		for (const b of [first, ...rest])
 			expect(b.length).toBeLessThanOrEqual(65_536);
-		const { newest } = readThread(
-			[first, ...rest].map((body) => ({ body, createdAt: "" })),
-		);
+		const newest = readFirstHandOff(first, ...rest);
 		expect(newest?.faults).toEqual([]);
 		const h = newest?.handOff;
 		expect(h?.uncommitted.sort()).toEqual(["x.js", "y.js"]);
