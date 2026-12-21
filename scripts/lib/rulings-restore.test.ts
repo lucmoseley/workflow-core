@@ -63,6 +63,7 @@ describe("the restore's screen", () => {
 			removed: [],
 			verdicts: new Map(),
 			foreign: [],
+			judgeKeeps: candidates.length,
 			candidates,
 			notes: [],
 			current: inForce,
@@ -339,6 +340,7 @@ describe("the restore plan", () => {
 		removed,
 		verdicts,
 		foreign: [],
+		judgeKeeps: 1,
 		candidates: [buildOption("R1-1", { statement: yes.point })],
 		notes: [],
 		current: [],
@@ -350,6 +352,14 @@ describe("the restore plan", () => {
 		const plan = planRestore(base);
 		expect(plan.refusal).toBeNull();
 		expect(plan.write?.map((r) => r.id)).toEqual(["R1-1"]);
+	});
+
+	it("counts the judge's keeps apart from the keeps both readers graded clear", () => {
+		const plan = planRestore({ ...base, judgeKeeps: 2 });
+		expect(plan.lines.slice(0, 2)).toEqual([
+			"Judged 2 removed entr(ies): the judge kept 2 with a stated trade-off point, both sides quoted from the round.",
+			"1 graded clear by both readers; 1 left out.",
+		]);
 	});
 
 	it.each([

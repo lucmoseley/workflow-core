@@ -385,18 +385,16 @@ function restoreSet(flags: Record<string, string | true>) {
 		);
 	const verdicts = bothReadersClear(judged.verdicts, grades.rows);
 	const { foreign } = judged;
-	const unread = restoreIds(judged.verdicts).size - restoreIds(verdicts).size;
 	const { rows, notes } = candidatesAt(at, removed, verdicts);
+	const kept = restoreIds(judged.verdicts);
 	return {
 		at,
 		removed,
 		verdicts,
 		foreign,
+		judgeKeeps: removed.filter((r) => kept.has(String(r.id))).length,
 		rows,
-		notes: [
-			`${unread} judge keep(s) not graded clear by two readers; left out`,
-			...notes,
-		],
+		notes,
 	};
 }
 
