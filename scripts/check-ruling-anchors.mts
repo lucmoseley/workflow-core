@@ -6,6 +6,7 @@ import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
 import { gitOutcome } from "./lib/git.js";
+import { readBlobText } from "./lib/git-blob-text.mts";
 import { anchorVerdict, parseTies, type Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
 import { EFFECTS, parseRegister } from "./lib/rulings.mts";
@@ -18,15 +19,8 @@ import {
 } from "./lib/rulings-paths.mts";
 
 const REV: Record<Side, string> = { head: "HEAD", index: "" };
-const ABSENT =
-	/path '[^']*' (?:does not exist|exists on disk, but not in)|invalid object name 'HEAD'|ambiguous argument ':[^']*': unknown revision or path not in the working tree/;
 
-function show(side: Side, rel: string): string {
-	const r = gitOutcome(["show", `${REV[side]}:${rel}`], []);
-	if (r.ok) return r.out;
-	if (!r.isUnrun && ABSENT.test(r.why)) return "";
-	throw new Error(`reading ${rel} at ${side} failed: ${r.why}`);
-}
+const show = (side: Side, rel: string): string => readBlobText(REV[side], rel);
 
 const registerAt = (side: Side) =>
 	parseRegister(show(side, REGISTER_REL), show(side, KEYS_REL));

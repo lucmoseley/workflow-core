@@ -28,7 +28,7 @@ import {
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
-import { reserveRegisterIds } from "./lib/rulings-mint.mts";
+import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
 	planWrite,
 	readTexts,
@@ -275,7 +275,7 @@ function apply(arg: string, flags: Flags): number {
 		readTexts(root),
 		plan,
 		issue,
-		reserveRegisterIds(issue, root, io.trackerOrFail()),
+		reservePastPostedIds(issue, root, io.trackerOrFail()),
 	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);

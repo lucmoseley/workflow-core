@@ -38,7 +38,7 @@ import {
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
-import { reserveRegisterIds } from "./lib/rulings-mint.mts";
+import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
 	addDebt,
 	answeredRoundFault,
@@ -553,7 +553,7 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 		texts,
 		built.plan,
 		issue,
-		reserveRegisterIds(issue, worktreeRoot(), io.trackerOrFail()),
+		reservePastPostedIds(issue, worktreeRoot(), io.trackerOrFail()),
 	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);

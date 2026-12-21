@@ -3,7 +3,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import {
+	defineTemplate,
+	initGitRepo,
+	mkScratchDir,
+} from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { GATES } from "./lib/precommit-gates.js";
 import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -11,31 +16,43 @@ import { shellQuote } from "./lib/sh-quote.mts";
 const CHECK = path.join(__dirname, "check-ruling-ids.mts");
 const LEDGER = ".claude/rulings/delegated.jsonl";
 
-let dir: string;
-let hooks: string;
-
-beforeEach(() => {
-	dir = mkScratchDir("ruling-ids-");
-	hooks = mkScratchDir("ruling-ids-hooks-");
-	initGitRepo(dir, hooks);
+const repo = defineTemplate((root) => {
+	const hooks = path.join(root, ".hooks");
+	fs.mkdirSync(hooks);
 	fs.writeFileSync(
 		path.join(hooks, "pre-commit"),
 		`#!/bin/sh\nexec ${shellQuote(process.execPath)} ${shellQuote(CHECK)}\n`,
 		{ mode: 0o755 },
 	);
-});
-afterEach(() => {
-	for (const d of [dir, hooks]) fs.rmSync(d, { recursive: true, force: true });
+	initGitRepo(root, hooks);
+	fs.writeFileSync(path.join(root, ".git", "info", "exclude"), ".hooks/\n");
 });
 
+let scratch: string;
+let dir: string;
+
+beforeEach(() => {
+	scratch = mkScratchDir("ruling-ids-");
+	dir = repo.instantiate(path.join(scratch, "repo"));
+});
+afterEach(() => {
+	fs.rmSync(scratch, { recursive: true, force: true });
+});
+
+const buildEnv = () => ({ ...process.env, CLAUDE_PROJECT_DIR: dir });
 const git = (...args: string[]) => {
-	const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+	const r = spawnSync("git", args, {
+		cwd: dir,
+		encoding: "utf8",
+		env: buildEnv(),
+	});
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
 const check = () => {
-	const r = spawnSync(process.execPath, [CHECK], {
+	const r = keptSpawn("boundary").spawnSync(process.execPath, [CHECK], {
 		cwd: dir,
 		encoding: "utf8",
+		env: buildEnv(),
 	});
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };

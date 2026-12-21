@@ -4,22 +4,12 @@ import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { duplicateIds } from "./lib/delegated-ledger.mts";
-import { gitOutcome } from "./lib/git.js";
+import { readBlobText } from "./lib/git-blob-text.mts";
 import { parseJsonl } from "./lib/jsonl.js";
 import { DELEGATED_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 
-const ABSENT =
-	/path '[^']*' (?:does not exist|exists on disk, but not in)|ambiguous argument ':[^']*': unknown revision or path not in the working tree/;
-
-function staged(rel: string): string {
-	const r = gitOutcome(["show", `:${rel}`], []);
-	if (r.ok) return r.out;
-	if (!r.isUnrun && ABSENT.test(r.why)) return "";
-	throw new Error(`reading the staged ${rel} failed: ${r.why}`);
-}
-
-const idsIn = (rel: string): string[] =>
-	parseJsonl(staged(rel)).entries.flatMap(({ row }) =>
+const readStagedIds = (rel: string): string[] =>
+	parseJsonl(readBlobText("", rel)).entries.flatMap(({ row }) =>
 		typeof row.id === "string" ? [row.id] : [],
 	);
 
@@ -29,7 +19,10 @@ export const SPEC: CheckSpec = {
 	run(ctx) {
 		let twice: string[];
 		try {
-			twice = duplicateIds([...idsIn(REGISTER_REL), ...idsIn(DELEGATED_REL)]);
+			twice = duplicateIds([
+				...readStagedIds(REGISTER_REL),
+				...readStagedIds(DELEGATED_REL),
+			]);
 		} catch (e) {
 			return ctx.broken(caught(e).message);
 		}

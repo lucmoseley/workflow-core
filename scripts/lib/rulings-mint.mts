@@ -40,8 +40,8 @@ function readPostedIds(repo: string, issue: number): string[] {
 	}
 }
 
-export const reserveIds =
-	(issue: number, root: string, posted: readonly string[] = []): Reserve =>
+const reserveIds =
+	(issue: number, root: string, posted: readonly string[]): Reserve =>
 	(next, count) => {
 		const taken = raiseMarks({}, [...readDelegatedTaken(root), ...posted]);
 		const floor = Math.max(next, (taken[String(issue)] ?? 0) + 1);
@@ -65,7 +65,7 @@ export const reserveIds =
 export const mintOne = (
 	issue: number,
 	root: string,
-	posted: readonly string[] = [],
+	posted: readonly string[],
 ): string =>
 	mintedId(
 		issue,
@@ -76,7 +76,7 @@ export const mintOne = (
 		)(nextNumber(loadRegister(root), readRetired(root), issue), 1),
 	);
 
-export const reserveRegisterIds =
+export const reservePastPostedIds =
 	(issue: number, root: string, repo: string): Reserve =>
 	(next, count) =>
 		reserveIds(issue, root, readPostedIds(repo, issue))(next, count);
