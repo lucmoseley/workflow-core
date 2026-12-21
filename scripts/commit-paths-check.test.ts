@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #8184
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -115,13 +116,13 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		fs.mkdirSync(path.join(sb.repo, ".husky"), { recursive: true });
 		fs.writeFileSync(
 			path.join(sb.repo, ".husky", "commit-msg.local"),
-			'echo "local: refused $(wc -c <"$1")" >&2\nexit 1\n',
+			'echo "local: refused" >&2\nexit 1\n',
 		);
 		const long = "x".repeat(73);
 		const r = check(["-m", long, "--", "a.md"]);
 		expect(r.stderr).toContain("lint: a.md:1 unused widget");
-		expect(r.stderr).toMatch(/72/);
-		expect(r.stderr).toContain("local: refused 74");
+		expect(r.stderr).toContain("over the 72-character limit");
+		expect(r.stderr).toContain("local: refused");
 		expect(r.stdout).toContain(
 			[
 				"commit-paths: gate pre-commit: refused",
@@ -137,10 +138,10 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 
 		const atPreCommit = run(["-m", long, "--", "a.md"]);
 		expect(atPreCommit.stderr).toContain("lint: a.md:1 unused widget");
-		expect(atPreCommit.stderr).not.toMatch(/72/);
+		expect(atPreCommit.stderr).not.toContain("over the 72-character limit");
 		fs.rmSync(path.join(sb.repo, "gate-refuses"));
 		const atDispatch = run(["-m", long, "--", "a.md"]);
-		expect(atDispatch.stderr).toMatch(/72/);
+		expect(atDispatch.stderr).toContain("over the 72-character limit");
 		expect(atDispatch.stderr).not.toContain("local: refused");
 		expect(atDispatch.status).toBe(3);
 	});

@@ -38,6 +38,10 @@ fi
 check_row() {
   cr_row=$1
   shift
+  if [ -z "${WFC_CHECK_ROWS:-}" ]; then
+    "$@"
+    return
+  fi
   set +e
   (
     set -e
@@ -61,14 +65,10 @@ dispatch() {
     node "$dispatcher" "$1"
   fi
 }
-if [ -n "${WFC_CHECK_ROWS:-}" ]; then
-  check_row dispatch dispatch "$1"
-else
-  dispatch "$1"
-fi
+check_row dispatch dispatch "$1"
 
 if [ -n "$route_file" ]; then
-  IFS= read -r route <"$route_file" || :
+  IFS= read -r route <"$route_file" || [ -n "${WFC_CHECK_ROWS:-}" ]
   : "$route"
   rm -f "$route_file"
   run_local() {
@@ -77,10 +77,6 @@ if [ -n "$route_file" ]; then
     # shellcheck source=/dev/null
     . ./.husky/commit-msg.local
   }
-  if [ -n "${WFC_CHECK_ROWS:-}" ]; then
-    check_row local run_local "$1"
-  else
-    run_local "$1"
-  fi
+  check_row local run_local "$1"
 fi
 exit "$check_rc"

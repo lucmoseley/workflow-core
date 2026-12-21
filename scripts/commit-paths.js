@@ -759,24 +759,22 @@ function stdoutOrRefuse(r) {
  * @param {string} message
  * @returns {{tree: string, cleaned: string}}
  */
-function runCommitHooks(
-	{ index, messageFile, rows },
-	base,
-	stampEnv,
-	message,
-) {
+function runCommitHooks({ index, messageFile, rows }, base, stampEnv, message) {
 	const run = inIndex(index, stampEnv);
 	const runHook = inIndex(index, {
 		...stampEnv,
 		...hookEnv(),
 		...(checkOnly ? { WFC_CHECK_ROWS: rows } : {}),
 	});
-	const verdicts = checkOnly ? checkVerdicts(rows) : null;
+	const verdicts = checkOnly ? buildGateVerdicts(rows) : null;
 	/** @param {string[]} args */
 	const gate = (...args) => {
 		const r = runHook(["hook", "run", "--ignore-missing", ...args]);
 		err(r.stderr);
-		if (verdicts === null) return void stdoutOrRefuse({ ...r, stderr: "" });
+		if (verdicts === null) {
+			stdoutOrRefuse({ ...r, stderr: "" });
+			return;
+		}
 		if (r.status !== 0) out(r.stdout);
 		verdicts.record(args[0], r.status === 0);
 	};
@@ -824,7 +822,7 @@ function runCommitHooks(
 
 // #8350
 /** @param {string} rowsFile */
-function checkVerdicts(rowsFile) {
+function buildGateVerdicts(rowsFile) {
 	/** @type {string[]} */
 	const refused = [];
 	/** @param {string} name @param {boolean} passed */
