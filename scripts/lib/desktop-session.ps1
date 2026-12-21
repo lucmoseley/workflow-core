@@ -38,9 +38,9 @@ $PollMs = 50
 # guess: twice the longest hook budget a relay gives up within (PreToolUse's 30 s), #8190
 $StaleMs = 60000
 # guess: a desktop task that started its command has connected well inside this, #8347
-$ConnectMs = 10000
+$ConnectMs = 10000 # ruling:R8347-1
 # guess: a finished command's last output crosses a local pipe in milliseconds; a window it left open holds the copy for good, #8347
-$DrainMs = 1000
+$DrainMs = 1000 # ruling:R8347-1
 $Prefix = 'wfc-desktop-session-'
 $NoConsole = [uint32]::MaxValue
 $Pipes = 'in', 'out', 'err', 'exit'
