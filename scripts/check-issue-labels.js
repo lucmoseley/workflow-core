@@ -106,7 +106,7 @@ const HUMAN_FAULTS = {
 		UNTRIED_FAULTS["REFUSED-UNTRIED"].fix,
 	],
 	"DESKTOP-UNTRIED": [
-		"takes:human on WSL for a claude.ai page, or a website job no Chrome child reached the profile for, whose **Tried:** list names no desktop child run",
+		"takes:human on WSL for a claude.ai settings page, or a website job no Chrome child reached the profile for, whose **Tried:** list names no desktop child run",
 		UNTRIED_FAULTS["DESKTOP-UNTRIED"].fix,
 	],
 	"NOT-A-FOUNDER-ACT": [

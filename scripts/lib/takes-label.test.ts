@@ -144,6 +144,27 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 		).toBe("DESKTOP-UNTRIED");
 	});
 
+	it("refuses a settings page named before claude.ai", () => {
+		onKernel(WSL_KERNEL);
+		expect(
+			outsideLineFault(
+				body("check the plan under Billing on claude.ai.", elsewhere),
+			)?.fault,
+		).toBe("DESKTOP-UNTRIED");
+	});
+
+	it("passes a cloud session page under claude.ai/code", () => {
+		onKernel(WSL_KERNEL);
+		expect(
+			outsideLineFault(
+				body(
+					"review and merge the diff in the cloud session at claude.ai/code/session_01abc.",
+					elsewhere,
+				),
+			),
+		).toBeNull();
+	});
+
 	it("passes a claude.ai page that is no settings page", () => {
 		onKernel(WSL_KERNEL);
 		expect(

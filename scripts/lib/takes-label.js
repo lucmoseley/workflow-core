@@ -182,7 +182,7 @@ const CHROME_CHILD_ITEM = /Chrome child|claude-child(?:\.js)? chrome\b/i;
 const PROFILE_UNREACHED =
 	/not connected|no (?:connected )?browsers?\b|out of usage|no launchable seat/i;
 const CLAUDE_SETTINGS_PAGE =
-	/claude\.ai\/(?:settings|code)\b|\bcloud environments?\b|claude\.ai\b[^\n]*\b(?:settings|billing)\b/i;
+	/claude\.ai\/(?:settings\b|code\b(?!\/\w))|\bcloud environments?\b|claude\.ai\b[^\n]*\b(?:settings|billing)\b|\b(?:settings|billing)\b[^\n]*\bclaude\.ai\b/i;
 const CHROME_PROFILE_NAME = /\bChrome profile\b|\bprofile \d+\b/gi;
 const DESKTOP_CHILD_ITEM = /desktop child|claude-child(?:\.js)? desktop\b/i;
 
@@ -299,7 +299,7 @@ const UNTRIED_FAULTS = {
 		cite: "#4142, ruled on #3720",
 	},
 	"DESKTOP-UNTRIED": {
-		says: "names a website job the desktop child serves on WSL — a claude.ai page, or one no Chrome child reached the profile for — and its **Tried:** list names no desktop child run",
+		says: "names a website job the desktop child serves on WSL — a claude.ai settings page, or one no Chrome child reached the profile for — and its **Tried:** list names no desktop child run",
 		fix: `Run \`node ${scriptPath("claude-child.js")} desktop --browser-profile <profile>\` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its \`stopReason\`.`,
 		cite: "#8345",
 	},
