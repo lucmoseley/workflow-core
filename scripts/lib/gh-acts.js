@@ -1,5 +1,5 @@
 const { sessionOf } = require("./gh-issue-ref.js");
-const { postedCommentId } = require("./posted-comments.js");
+const { postedCommentId } = require("./posted-comments.mts");
 const { ghRuns, parseCommand, walkCommands } = require("./shell-parse.js");
 
 /** @param {unknown} response */

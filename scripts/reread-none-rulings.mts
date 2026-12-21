@@ -13,6 +13,7 @@ import { originLabel } from "./lib/issue-origin.js";
 import { readJsonl } from "./lib/jsonl.js";
 import { machineMarkerPath } from "./lib/machine-marker.js";
 import { stampRun } from "./lib/none-reread-stamp.mts";
+import { readPostedComments } from "./lib/posted-comments.mts";
 import { readAdopterCheckouts } from "./lib/refill-repos.js";
 import { ensureOriginLabel, readTracker } from "./lib/repo-tracker.mts";
 import { parseRegister } from "./lib/rulings.mts";
@@ -125,6 +126,7 @@ const buildPorts = (tracker: string | null, labelled: Set<string>): Ports => ({
 		const found = findNewestTranscript(store.configDirs(), session);
 		return found ? fs.readFileSync(found.file, "utf8") : null;
 	},
+	posted: readPostedComments,
 	judge,
 	file: buildFiler(tracker, labelled),
 	now: () => new Date(now()).toISOString(),

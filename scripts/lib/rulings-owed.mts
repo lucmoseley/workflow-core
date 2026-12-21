@@ -326,6 +326,15 @@ export const reversalDebt = (prompt: string): Omit<Debt, "at"> => ({
 	questions: [],
 });
 
+export const replyAfter = (
+	comments: readonly IssueComment[],
+	at: number,
+	posted: ReadonlySet<number>,
+): IssueComment | undefined =>
+	comments
+		.slice(at + 1)
+		.find((c) => hasRoundMarker(c.body) || !posted.has(c.id));
+
 export function answeredRoundFault(
 	commentId: string,
 	comments: readonly IssueComment[],
@@ -339,12 +348,10 @@ export function answeredRoundFault(
 	const round = comments[at];
 	if (!round) return `${link} is not a comment on its issue`;
 	if (!hasRoundMarker(round.body)) return `${link} carries no round marker`;
-	const reply = comments
-		.slice(at + 1)
-		.find((c) => hasRoundMarker(c.body) || !posted.has(c.id));
+	const reply = replyAfter(comments, at, posted);
 	if (!reply) return `no reply follows ${link}`;
 	if (hasRoundMarker(reply.body))
-		return `the next comment after ${link} no session posted is another round, not a reply`;
+		return `the first comment after ${link} that no session posted is another round, not a reply`;
 	if (
 		question &&
 		!splitQuestions(round.body).some((b) => b.number === question)

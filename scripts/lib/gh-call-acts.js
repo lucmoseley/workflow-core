@@ -7,6 +7,7 @@ const {
 const { bodyFlag, newBody } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS, issueWord, repoOf } = require("./gh-issue-ref.js");
 const { buildAct } = require("./act-line.js");
+const { NO_POST } = require("./posted-comments.mts");
 const { hasRoundMarker } = require("./round-marker.js");
 const { literal, scanFlags } = require("./shell-words.js");
 
@@ -22,15 +23,6 @@ const { literal, scanFlags } = require("./shell-words.js");
  * @typedef {import("./kit-context.js").KitContext & ActsPorts} ActsContext
  * @typedef {Pick<import("./shell-parse.js").GhRun, "gh" | "cwd">} GhCallSite
  */
-
-const NO_POST = new Set([
-	"--edit-last",
-	"--delete-last",
-	"-e",
-	"--editor",
-	"-w",
-	"--web",
-]);
 
 const BLOCKED_BY =
 	/^repos\/([^/]+)\/([^/]+)\/issues\/([0-9]+)\/dependencies\/blocked_by$/;

@@ -23,7 +23,7 @@ function ghUnrouted(args, opts) {
 		...posted.opts,
 		timeout: spawnTimeout(opts.timeout ?? GH_TIMEOUT_MS),
 	});
-	require("./posted-comments.js").notePostedComment(args, String(out));
+	require("./posted-comments.mts").ledgerCommentFrom(args, String(out));
 	return out;
 }
 

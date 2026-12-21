@@ -28,7 +28,7 @@ function buildHostPorts() {
 		},
 		recordComment: (id) => {
 			try {
-				require("./posted-comments.js").recordPostedComment(id);
+				require("./posted-comments.mts").recordPostedComment(id);
 			} catch (e) {
 				require("./arbiter-core.js").logError("record posted comment", e);
 			}

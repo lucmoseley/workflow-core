@@ -107,7 +107,7 @@ async function ghAsync(args, opts = {}) {
 	if (input !== undefined) running.child.stdin?.end(input);
 	const { stdout } = await running;
 	const out = /** @type {string} */ (/** @type {unknown} */ (stdout));
-	require("./posted-comments.js").notePostedComment(args, out);
+	require("./posted-comments.mts").ledgerCommentFrom(args, out);
 	return out;
 }
 

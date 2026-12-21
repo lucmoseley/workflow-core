@@ -125,7 +125,7 @@ function oweGithubAnswer(n, comments) {
 	const { worktreeRoot } = require("./lib/host-root.js");
 	const debt = owed.githubDebt(n, comments, loadRegister(worktreeRoot()), {
 		paid: owed.paidAt(),
-		posted: require("./lib/posted-comments.js").readPostedComments(),
+		posted: require("./lib/posted-comments.mts").readPostedComments(),
 	});
 	if (!debt) return "";
 	owed.addDebt(sid, debt);

@@ -99,6 +99,7 @@ const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
 		buildComment(2, "Do (A), and always C."),
 	],
 	transcript: () => null,
+	posted: () => new Set(),
 	judge: (prompt, schema) => {
 		seen.prompts.push(prompt);
 		return judgeHolder(NOT_HELD)(prompt, schema);
@@ -148,6 +149,20 @@ describe("rereadPaid", () => {
 			read: { answer: "Do (A), and always C." },
 		});
 		expect(seen.filed[0]).toContain("> Do (A), and always C.");
+	});
+
+	it("reads past the comments a session posted to his answer (#8339)", () => {
+		const { read } = run([buildPaid({ source: URL })], {
+			comments: () => [
+				buildComment(1, ROUND),
+				buildComment(2, "**Delegated decision:** x"),
+				buildComment(3, "Do (A), and always C."),
+			],
+			posted: () => new Set([2]),
+		});
+		expect(read[0]).toMatchObject({
+			read: { answer: "Do (A), and always C." },
+		});
 	});
 
 	it("hands the judge the round to its hand-off and the answer, never the payer's why", () => {

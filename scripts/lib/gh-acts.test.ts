@@ -9,7 +9,7 @@ import { decide } from "./gh-acts.js";
 import { buildHostPorts } from "./gh-recorder-host.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
-import { readPostedComments } from "./posted-comments.js";
+import { readPostedComments } from "./posted-comments.mts";
 
 const SID = "sess-acts";
 const ROUND =
