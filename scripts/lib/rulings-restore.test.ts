@@ -355,10 +355,10 @@ describe("the restore plan", () => {
 	});
 
 	it("counts the judge's keeps apart from the keeps both readers graded clear", () => {
-		const plan = planRestore({ ...base, judgeKeeps: 17, ceiling: 26 });
+		const plan = planRestore({ ...base, judgeKeeps: 2 });
 		expect(plan.lines.slice(0, 2)).toEqual([
-			"Judged 2 removed entr(ies): the judge kept 17 with a stated trade-off point.",
-			"1 graded clear by both readers; 16 left out.",
+			"Judged 2 removed entr(ies): the judge kept 2 with a stated trade-off point, both sides quoted from the round.",
+			"1 graded clear by both readers; 1 left out.",
 		]);
 	});
 
