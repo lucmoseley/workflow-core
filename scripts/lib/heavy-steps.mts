@@ -4,13 +4,21 @@ export interface HeavyStep {
 	name: string;
 	command: string;
 	peakMb: number;
+	group?: string;
 }
 
 export interface RunningStep {
 	pid: string;
 	name: string;
 	peakMb: number;
+	group?: string;
 	drawn: boolean;
+}
+
+export interface HeavyStepHold {
+	group?: string;
+	steps: RunningStep[];
+	mb: number;
 }
 
 interface Listed {
@@ -44,7 +52,13 @@ export function runningHeavySteps(
 			children,
 			stopPids,
 		}))
-			running.push({ pid: p, name: step.name, peakMb: step.peakMb, drawn });
+			running.push({
+				pid: p,
+				name: step.name,
+				peakMb: step.peakMb,
+				...(step.group === undefined ? {} : { group: step.group }),
+				drawn,
+			});
 	}
 	return running;
 }
@@ -70,21 +84,45 @@ function topmostMatches<S extends { re: RegExp }>(
 	return matches;
 }
 
-export function heavyStepChargeMb(
-	step: RunningStep,
-	{
-		pssKbOf,
-		children,
-		stopPids,
-	}: {
-		pssKbOf: (pid: string) => number | null;
-		children: Map<string, string[]>;
-		stopPids: Set<string>;
-	},
-): number {
-	if (step.drawn) return step.peakMb;
+interface Tree {
+	pssKbOf: (pid: string) => number | null;
+	children: Map<string, string[]>;
+	stopPids: Set<string>;
+}
+
+export function heavyStepHolds(
+	running: RunningStep[],
+	tree: Tree,
+): HeavyStepHold[] {
+	const holds: { group?: string; steps: RunningStep[] }[] = [];
+	const byGroup = new Map<string, RunningStep[]>();
+	for (const step of running) {
+		if (step.group === undefined) {
+			holds.push({ steps: [step] });
+			continue;
+		}
+		const shared = byGroup.get(step.group);
+		if (shared) shared.push(step);
+		else {
+			const steps = [step];
+			byGroup.set(step.group, steps);
+			holds.push({ group: step.group, steps });
+		}
+	}
+	return holds.map(({ group, steps }) => ({
+		...(group === undefined ? {} : { group }),
+		steps,
+		mb: Math.max(
+			0,
+			Math.max(...steps.map((s) => s.peakMb)) -
+				steps.reduce((sum, s) => sum + undrawnTreeMb(s, tree), 0),
+		), // ruling:R8340-1
+	}));
+}
+
+function undrawnTreeMb(step: RunningStep, tree: Tree): number {
+	if (step.drawn) return 0;
 	const treeKb =
-		(pssKbOf(step.pid) ?? 0) +
-		descendantsPssKb(step.pid, { children, stopPids, pssKbOf }, []);
-	return Math.max(0, step.peakMb - Math.floor(treeKb / 1024));
+		(tree.pssKbOf(step.pid) ?? 0) + descendantsPssKb(step.pid, tree, []);
+	return Math.floor(treeKb / 1024);
 }

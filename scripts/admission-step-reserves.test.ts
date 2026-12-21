@@ -156,6 +156,72 @@ describe("the heavy-step reserve (#8192)", () => {
 		expect(json.heavyStepMb).toBe(0);
 	});
 
+	describe("steps sharing a group, which serialise on one lock (#8340)", () => {
+		const Model = "python3 scripts/suspects.py";
+		const Calibrate = "python3 scripts/suspects_calibrate.py";
+		const buildGrouped = (group?: string) => ({
+			...HOST_DRAW,
+			heavySteps: [
+				{ name: "model run", command: "suspects\\.py", peakMb: 3600, group },
+				{
+					name: "calibration",
+					command: "suspects_calibrate\\.py",
+					peakMb: 1500,
+					group,
+				},
+			],
+		});
+		const twoSessions = (first: string, second: string, group?: string) =>
+			buildMachine({
+				hostConfig: buildGrouped(group),
+				sessions: [SELF, GROWN, "third@702"],
+				psLines: [
+					"701 1000 claude",
+					"702 1000 claude",
+					`9200 1000 ${first}`,
+					`9300 1000 ${second}`,
+				],
+				pss: { ...GROWN_PSS, "702": mbKb(640), "9300": mbKb(77) },
+				parents: { "9200": "701", "9300": "702" },
+			});
+
+		it("holds two drawn matches of one grouped step one peak between them, naming both as sharing it", () => {
+			const { json } = run(twoSessions(Model, Model, "model"));
+			expect(json.heavyStepMb).toBe(3600);
+			expect(json.reason).toMatch(
+				/the heavy steps running: group "model" 3600 MB, shared by model run \(pid 9200[^)]*\), model run \(pid 9300[^)]*\)/,
+			);
+		});
+
+		it("holds two steps of one group at the larger peak", () => {
+			const { json } = run(twoSessions(Calibrate, Model, "model"));
+			expect(json.heavyStepMb).toBe(3600);
+		});
+
+		it("still holds two ungrouped matches a peak each", () => {
+			const { json } = run(twoSessions(Model, Model));
+			expect(json.heavyStepMb).toBe(7200);
+		});
+
+		it("credits a grouped match's tree PSS where no draw credits it against the group's one peak", () => {
+			const { json } = run(
+				buildMachine({
+					hostConfig: buildGrouped("model"),
+					sessions: [`${SELF}@600`, GROWN],
+					psLines: [
+						"600 1000 claude",
+						"701 1000 claude",
+						`9100 1000 ${Model}`,
+						`9200 1000 ${Model}`,
+					],
+					pss: { ...GROWN_PSS, "9100": mbKb(3000) },
+					parents: { "9100": "600", "9200": "701" },
+				}),
+			);
+			expect(json.heavyStepMb).toBe(600);
+		});
+	});
+
 	it("holds the largest declared peak, and says why, where `ps` will not list", () => {
 		const { json } = run(
 			buildMachine({ sessions: [SELF, GROWN], pss: GROWN_PSS, psFails: true }),
