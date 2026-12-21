@@ -15,8 +15,8 @@ import {
 	checkerWhoseReanchor,
 	GUARD,
 	gateCommits,
-	landed,
-	registryAt,
+	isLanded,
+	readRegistryWarnings,
 	SUBJECT,
 	seed,
 } from "./lib/queue-lander-library-moved-testkit.ts";
@@ -33,7 +33,7 @@ it("leaves the merged anchors file as it stands when the library re-anchor fails
 
 	expect(r.status, r.stderr).toBe(0);
 	const main = git(remote, "rev-parse", "main");
-	expect(landed(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
+	expect(isLanded(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
 	expect(r.stderr).toMatch(
 		/guard-registry library re-anchor at [0-9a-f]{9}: .*re-anchor broke midway, so no row is re-anchored/,
 	);
@@ -41,5 +41,5 @@ it("leaves the merged anchors file as it stands when the library re-anchor fails
 	expect(git(remote, "diff", "--name-only", base, main, "--", ANCHORS)).toBe(
 		"",
 	);
-	expect(registryAt(main)).toEqual([["LIBRARY-MOVED", GUARD]]);
+	expect(readRegistryWarnings(main)).toEqual([["LIBRARY-MOVED", GUARD]]);
 });

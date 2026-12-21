@@ -10,10 +10,9 @@ import {
 	reviewFixture,
 } from "./lib/push-review-fixture.ts";
 
-const { f, commitBy, writeMarker, owed } = reviewFixture();
+const { commitBy, writeMarker, owed, markers } = reviewFixture();
 
 describe("a review in flight (#6220)", () => {
-	const markersOf = () => path.join(f.shared, ".claude", "tmp", "markers");
 	const FixedNow = "2026-12-01T12:00:00Z";
 	const nowS = () => Math.floor(Date.parse(FixedNow) / 1000);
 	beforeEach(() => {
@@ -23,7 +22,7 @@ describe("a review in flight (#6220)", () => {
 		vi.unstubAllEnvs();
 	});
 	const inFlight = (sid: string, at: number) => {
-		const file = path.join(markersOf(), `.codereview-inflight-${sid}`);
+		const file = path.join(markers(), `.codereview-inflight-${sid}`);
 		fs.writeFileSync(file, `${at}\n`);
 		return file;
 	};

@@ -14,8 +14,8 @@ import {
 	bystander,
 	GUARD,
 	gateCommits,
-	landed,
-	registryAt,
+	isLanded,
+	readRegistryWarnings,
 	SUBJECT,
 	seed,
 	write,
@@ -33,8 +33,8 @@ it("rewrites a fresh one-digest row in the two-digest form as it lands a batch (
 
 	expect(r.status, r.stderr).toBe(0);
 	const main = git(remote, "rev-parse", "main");
-	expect(landed(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
+	expect(isLanded(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
 	expect(git(remote, "log", "-1", "--format=%s", main)).toMatch(SUBJECT);
-	expect(registryAt(main)).toEqual([]);
+	expect(readRegistryWarnings(main)).toEqual([]);
 	expect(readAnchors(work)[GUARD]).toMatch(/^[0-9a-f]{16}:[0-9a-f]{16}$/);
 });

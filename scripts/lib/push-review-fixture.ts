@@ -98,6 +98,7 @@ export function reviewFixture() {
 		},
 		recordLedgerHead: (sid: string, tree = f.shared) =>
 			recordLedgerHead(tree, buildArbiterEnv(sid)),
+		markers,
 		startFile,
 		startAt: (sha: string) => fs.writeFileSync(startFile(), sha),
 		writeMarker: (body: string) =>

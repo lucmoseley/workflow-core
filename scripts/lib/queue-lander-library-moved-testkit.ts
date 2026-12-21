@@ -57,11 +57,11 @@ export const bystander = (base: string) =>
 export const write = (rel: string, body: string) => () =>
 	fs.writeFileSync(path.join(work, rel), body);
 
-export const landed = (ref: string, main: string) =>
+export const isLanded = (ref: string, main: string) =>
 	spawnSync("git", ["merge-base", "--is-ancestor", ref, main], { cwd: remote })
 		.status === 0;
 
-export const registryAt = (main: string) => {
+export const readRegistryWarnings = (main: string) => {
 	git(work, "checkout", "-q", "--detach", main);
 	return runRegistry(work).json.warnings.map((w) => [w.kind, w.guard]);
 };

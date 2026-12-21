@@ -12,8 +12,8 @@ import {
 	bystander,
 	GUARD,
 	gateCommits,
-	landed,
-	registryAt,
+	isLanded,
+	readRegistryWarnings,
 	seed,
 	write,
 } from "./lib/queue-lander-library-moved-testkit.ts";
@@ -33,8 +33,8 @@ it("refuses a member that changed a guard's own file unread, re-anchoring nothin
 	const r = await runLander(stubTester(0));
 
 	const main = git(remote, "rev-parse", "main");
-	expect(landed(ref, main), `${r.stdout}\n${r.stderr}`).toBe(false);
-	expect(landed(other, main)).toBe(true);
+	expect(isLanded(ref, main), `${r.stdout}\n${r.stderr}`).toBe(false);
+	expect(isLanded(other, main)).toBe(true);
 	expect(r.stdout).toContain("drop-member queue/a@");
-	expect(registryAt(main)).toEqual([]);
+	expect(readRegistryWarnings(main)).toEqual([]);
 });

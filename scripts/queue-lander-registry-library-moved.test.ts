@@ -12,9 +12,9 @@ import {
 import {
 	bystander,
 	gateCommits,
+	isLanded,
 	LIB,
-	landed,
-	registryAt,
+	readRegistryWarnings,
 	SUBJECT,
 	seed,
 	write,
@@ -32,9 +32,9 @@ it("lands a library-only member and re-anchors its row in the batch, leaving mai
 
 	expect(r.status, r.stderr).toBe(0);
 	const main = git(remote, "rev-parse", "main");
-	expect(landed(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
+	expect(isLanded(ref, main), `${r.stdout}\n${r.stderr}`).toBe(true);
 	expect(git(remote, "log", "-1", "--format=%s", main)).toMatch(SUBJECT);
 	expect(git(remote, "diff", "--name-only", `${main}^`, main)).toBe(ANCHORS);
 	expect(git(remote, "log", "-1", "--format=%s", `${main}^`)).toMatch(/^Merge/);
-	expect(registryAt(main)).toEqual([]);
+	expect(readRegistryWarnings(main)).toEqual([]);
 });
