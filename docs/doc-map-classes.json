@@ -562,7 +562,23 @@
 		"route": null,
 		"consumes": null
 	},
+	".claude/skills/new-repo/scripts/new-repo-copy-gitignore.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
 	".claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-copy-refuses.test.ts": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",
 		"classQualifier": null,
@@ -648,6 +664,54 @@
 		"classQualifier": null,
 		"role": null,
 		"route": "Direct; extend as above",
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-copy-set-aside-edited.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-copy-set-aside-finish-shell.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-copy-set-aside-finish.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-copy-set-aside-shell.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-copy-set-aside.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/new-repo/scripts/new-repo-copy-tag.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
 		"consumes": null
 	},
 	".claude/skills/new-repo/scripts/new-repo-copy.test.ts": {

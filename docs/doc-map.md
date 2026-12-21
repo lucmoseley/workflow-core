@@ -134,7 +134,9 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/SKILL.md` | New repo — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-bashrc-kept.test.ts` | New repo bashrc kept.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-bashrc.test.ts` | New repo bashrc.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-gitignore.test.ts` | New repo copy gitignore.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts` | New repo copy mirror.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-refuses.test.ts` | New repo copy refuses.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-clone.test.ts` | New repo copy resume finish clone.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-gitignore.test.ts` | New repo copy resume finish gitignore.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-init-adopter.test.ts` | New repo copy resume finish init adopter.test — skill | `source-of-truth` | Direct | — |
@@ -145,6 +147,12 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-hook.test.ts` | New repo copy resume hook.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-reconcile.test.ts` | New repo copy resume reconcile.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume.test.ts` | New repo copy resume.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-set-aside-edited.test.ts` | New repo copy set aside edited.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-set-aside-finish-shell.test.ts` | New repo copy set aside finish shell.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-set-aside-finish.test.ts` | New repo copy set aside finish.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-set-aside-shell.test.ts` | New repo copy set aside shell.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-set-aside.test.ts` | New repo copy set aside.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-tag.test.ts` | New repo copy tag.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy.test.ts` | New repo copy.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-empty-project.test.ts` | New repo empty project.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-page.test.ts` | New repo page.test — skill | `source-of-truth` | Direct; extend as above | — |
