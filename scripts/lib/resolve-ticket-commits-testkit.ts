@@ -15,7 +15,6 @@ export const {
 
 export const { sb, setUp, run, untouched } = resolveTicketSandbox();
 
-// The census rows a measured guard and its anchors file make (#1876).
 export const guardRel = "scripts/guard-one.sh";
 export const writeGuard = (body: string) => {
 	fs.mkdirSync(path.join(sb.repo, "scripts"), { recursive: true });
@@ -42,7 +41,6 @@ export const anchored = () => {
 };
 export const anchorsRel = "scripts/instruction-surface-anchors.json";
 
-// The payload-replay repos and their rows (#7477).
 export const jsGuard = "scripts/guard-words.js";
 export const words = "scripts/lib/words.json";
 export const write = (rel: string, body: string, root = sb.repo) => {
@@ -230,7 +228,6 @@ export const faultBesideSteady = () => {
 	commitAll(sb, "Restate the steady guard and change the word (#534)");
 };
 
-// A close after the commits given, over a row another ticket left owed (#8297).
 export const closeAfter = (
 	commits: { rel?: string; body: string; message: string }[],
 ) => {

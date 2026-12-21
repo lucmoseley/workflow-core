@@ -21,7 +21,6 @@ export const { transcriptWith, run, runInJob } = pricedGuard(() => ({
 	sid,
 }));
 
-// The turns the bucket-deciding checks spend their budgets on (mantahostels#2544).
 export const unpriced = `${GOOD.replace(`${GOOD_B} `, "")}\n\nneeds input: the expiry period.`;
 export const noMarker =
 	"Both commits are in, #2532 is closed. Nothing else ran.";
