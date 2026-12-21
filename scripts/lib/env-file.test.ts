@@ -1,26 +1,12 @@
 // @vitest-environment node
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readEnvFileValue, readStoredSecrets } from "./env-file.js";
-
-const LONG_RUN = 500_000;
+import { dir, file, useSecretsFile } from "./env-file-testkit.ts";
 
 describe("the secrets file's stored names and values (#3821)", () => {
-	let dir: string;
-	let file: string;
-
-	beforeEach(() => {
-		dir = fs.mkdtempSync(path.join(os.tmpdir(), "env-file-"));
-		file = path.join(dir, "secrets.env");
-		vi.stubEnv("WFC_SECRETS_FILE", file);
-	});
-
-	afterEach(() => {
-		vi.unstubAllEnvs();
-		fs.rmSync(dir, { recursive: true, force: true });
-	});
+	useSecretsFile();
 
 	it("reads none where there is no file", () => {
 		expect(readStoredSecrets()).toEqual({ names: [], values: [] });
@@ -221,48 +207,6 @@ describe("the secrets file's stored names and values (#3821)", () => {
 		expect(values).toEqual(expect.arrayContaining(["second", "L=second"]));
 	});
 
-	it.each([
-		["openers", 'K="abcdefgh\n'.repeat(LONG_RUN), ["K"], "abcdefgh"],
-		[
-			"an unclosed opener's lines",
-			`K="abcdefgh\n${"ijklmnop\n".repeat(LONG_RUN)}`,
-			["K"],
-			"abcdefgh",
-		],
-		[
-			"lines inside a value that closes",
-			`K="abcdefgh\n${"ijklmnop\n".repeat(LONG_RUN)}"`,
-			["K"],
-			"ijklmnop",
-		],
-		[
-			"escaped quotes on their own lines",
-			`K="abcdefgh\n${'\\"\n'.repeat(LONG_RUN)}`,
-			["K"],
-			"abcdefgh",
-		],
-		["separators", `K=abcdefgh${"\u2028".repeat(LONG_RUN)}`, ["K"], "abcdefgh"],
-	])(
-		"reads a long run of %s within the test's timeout (#3917)",
-		(_name, text, names, value) => {
-			fs.writeFileSync(file, text);
-			const read = readStoredSecrets();
-			expect(read.names).toEqual(names);
-			expect(read.values).toContain(value);
-		},
-	);
-
-	it.each([
-		["name characters", "a".repeat(LONG_RUN)],
-		["comment marks", "#".repeat(LONG_RUN)],
-	])(
-		"reads nothing off a long run of %s within the test's timeout (#3917)",
-		(_name, text) => {
-			fs.writeFileSync(file, text);
-			expect(readStoredSecrets()).toEqual({ names: [], values: [] });
-		},
-	);
-
 	it("leaves readEnvFileValue on the writer's grammar (#3917)", () => {
 		fs.writeFileSync(
 			file,
@@ -272,19 +216,6 @@ describe("the secrets file's stored names and values (#3821)", () => {
 			expect(readEnvFileValue(file, name)).toBeNull();
 		}
 		expect(readEnvFileValue(file, "K")).toBe("abcdefgh");
-	});
-
-	it("reads an unclosed quote of 9M characters without overflowing the stack", () => {
-		fs.writeFileSync(file, `K="${"a".repeat(9_000_000)}`);
-		expect(readStoredSecrets().values).toHaveLength(1);
-	});
-
-	it("reads a long run of spaces inside a value in linear time", () => {
-		fs.writeFileSync(file, `K=abcd${" ".repeat(2_000_000)}efgh`);
-		const started = Date.now();
-		expect(readStoredSecrets().names).toEqual(["K"]);
-		// 11 ms measured, #5529
-		expect(Date.now() - started).toBeLessThan(2000);
 	});
 
 	it("refuses a symlink whose target is gone, not reading it as no store", () => {

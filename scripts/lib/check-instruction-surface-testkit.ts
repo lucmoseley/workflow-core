@@ -327,33 +327,39 @@ export const buildPrinting = (expr: string) => ({
 export const NAMES_IF_MANIFEST =
 	'const fs = require("node:fs");\nconst path = require("node:path");\nconst root = process.cwd();\nmodule.exports = { parseCommand: (c) => c, name: () => (fs.existsSync(path.join(root, ".claude-plugin", "plugin.json")) ? "named" : "none") };\n';
 
-export const anchorPayloads = (payloads: unknown) => {
-	write(
+export const anchorPayloadsIn = (at: string, payloads: unknown) => {
+	writeIn(
+		at,
 		TAKES_LABEL,
 		'const { word } = require("./words.json");\nmodule.exports = { TRIED_WAY: "List what you tried, " + word };\n',
 	);
-	write(WORDS, '{ "word": "one" }\n');
-	commit("feed the row");
-	expect(run("--rebaseline", "--no-claim").status).toBe(0);
-	editAnchors((live) => {
+	writeIn(at, WORDS, '{ "word": "one" }\n');
+	commitIn(at, "feed the row");
+	expect(runIn(at, "--rebaseline", "--no-claim").status).toBe(0);
+	editAnchorsIn(at, (live) => {
 		live.guards[LIB_CORE] = { ...live.guards[LIB_CORE], payloads };
 	});
-	commit("anchor");
+	commitIn(at, "anchor");
 };
+export const anchorPayloads = (payloads: unknown) =>
+	anchorPayloadsIn(dir, payloads);
 
 interface Anchors {
 	guards: Record<string, Record<string, unknown>>;
 	reachReads: string[];
 }
 
-export const readAnchors = (): Anchors =>
-	JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
+const readAnchorsIn = (at: string): Anchors =>
+	JSON.parse(fs.readFileSync(path.join(at, BASELINE), "utf8"));
+export const readAnchors = () => readAnchorsIn(dir);
 
-export const editAnchors = (edit: (live: Anchors) => void) => {
-	const live = readAnchors();
+const editAnchorsIn = (at: string, edit: (live: Anchors) => void) => {
+	const live = readAnchorsIn(at);
 	edit(live);
-	write(BASELINE, JSON.stringify(live, null, "\t"));
+	writeIn(at, BASELINE, JSON.stringify(live, null, "\t"));
 };
+export const editAnchors = (edit: (live: Anchors) => void) =>
+	editAnchorsIn(dir, edit);
 
 export const readLibCoreRow = () => readAnchors().guards[LIB_CORE];
 export const TRIED_PAYLOADS = [
