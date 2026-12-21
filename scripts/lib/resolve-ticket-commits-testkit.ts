@@ -15,18 +15,18 @@ export const {
 
 export const { sb, setUp, run, untouched } = resolveTicketSandbox();
 
-export const guardRel = "scripts/guard-one.sh";
+export const GUARD_REL = "scripts/guard-one.sh";
 export const writeGuard = (body: string) => {
 	fs.mkdirSync(path.join(sb.repo, "scripts"), { recursive: true });
-	fs.writeFileSync(path.join(sb.repo, guardRel), body);
+	fs.writeFileSync(path.join(sb.repo, GUARD_REL), body);
 };
 export const writeAnchors = (root = sb.repo) =>
 	fs.writeFileSync(
 		path.join(root, "scripts/instruction-surface-anchors.json"),
 		JSON.stringify({
 			guards: {
-				[guardRel]: {
-					digest: digestAt(readSnapshot(root, "HEAD"), guardRel),
+				[GUARD_REL]: {
+					digest: digestAt(readSnapshot(root, "HEAD"), GUARD_REL),
 					verdict: "v",
 				},
 			},
@@ -39,15 +39,15 @@ export const anchored = () => {
 	writeAnchors();
 	commitAll(sb, "anchor");
 };
-export const anchorsRel = "scripts/instruction-surface-anchors.json";
+export const ANCHORS_REL = "scripts/instruction-surface-anchors.json";
 
-export const jsGuard = "scripts/guard-words.js";
-export const words = "scripts/lib/words.json";
+export const JS_GUARD = "scripts/guard-words.js";
+export const WORDS = "scripts/lib/words.json";
 export const write = (rel: string, body: string, root = sb.repo) => {
 	fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 	fs.writeFileSync(path.join(root, rel), body);
 };
-const printsWord = [
+const PRINTS_WORD = [
 	"node",
 	"-e",
 	'process.stdout.write(require("./scripts/lib/words.json").word)',
@@ -55,14 +55,14 @@ const printsWord = [
 export const writeRow = (
 	verdict: string,
 	root: string,
-	argv: string[] | null = printsWord,
+	argv: string[] | null = PRINTS_WORD,
 ) =>
 	write(
-		anchorsRel,
+		ANCHORS_REL,
 		JSON.stringify({
 			guards: {
-				[jsGuard]: {
-					digest: digestAt(readSnapshot(root, "HEAD"), jsGuard),
+				[JS_GUARD]: {
+					digest: digestAt(readSnapshot(root, "HEAD"), JS_GUARD),
 					verdict,
 					...(argv && { payloads: [{ name: "word", argv, stdin: "" }] }),
 				},
@@ -70,17 +70,17 @@ export const writeRow = (
 		}),
 		root,
 	);
-export const wordsGuard =
+export const WORDS_GUARD =
 	'const { word } = require("./lib/words.json");\nprocess.stdout.write(word);\n';
-export const core = "scripts/lib/says.js";
-const say = "scripts/lib/say.js";
+export const CORE = "scripts/lib/says.js";
+const SAY = "scripts/lib/say.js";
 export const saying = (expr: string) =>
 	`const { word } = require("./words.json");\nmodule.exports = { say: () => ${expr} };\n`;
 export const printing = (expr: string) =>
 	`const { say } = require("./say.js");\nprocess.stdout.write(${expr});\n`;
-export const printer = "scripts/print-word.js";
-const dying = "scripts/die.js";
-export const steady = "scripts/guard-steady.js";
+export const PRINTER = "scripts/print-word.js";
+const DYING = "scripts/die.js";
+export const STEADY = "scripts/guard-steady.js";
 const seeded = (repo: string, files: Record<string, string>) => {
 	identityRepoTemplate(repo);
 	writeConfig(repo);
@@ -88,35 +88,35 @@ const seeded = (repo: string, files: Record<string, string>) => {
 	commitAll({ repo }, "seed");
 };
 const buildFaultingRow = (snap: ReturnType<typeof readSnapshot>) => ({
-	digest: digestAt(snap, jsGuard),
+	digest: digestAt(snap, JS_GUARD),
 	verdict: "v",
 	payloads: {},
 });
 export const repos = defineTemplate({
 	words: (repo) => {
 		seeded(repo, {
-			[jsGuard]: wordsGuard,
-			[words]: '{ "word": "one", "unread": 1 }\n',
+			[JS_GUARD]: WORDS_GUARD,
+			[WORDS]: '{ "word": "one", "unread": 1 }\n',
 		});
 		writeRow("prints one", repo);
 		commitAll({ repo }, "anchor");
 	},
 	ownWords: (repo) => {
 		seeded(repo, {
-			[jsGuard]: wordsGuard,
-			[words]: '{ "word": "one", "unread": 1 }\n',
+			[JS_GUARD]: WORDS_GUARD,
+			[WORDS]: '{ "word": "one", "unread": 1 }\n',
 		});
 		const snap = readSnapshot(repo, "HEAD");
 		write(
-			anchorsRel,
+			ANCHORS_REL,
 			JSON.stringify({
 				guards: {
-					[jsGuard]: {
-						digest: digestAt(snap, jsGuard),
-						ownDigest: ownDigestAt(snap, jsGuard),
+					[JS_GUARD]: {
+						digest: digestAt(snap, JS_GUARD),
+						ownDigest: ownDigestAt(snap, JS_GUARD),
 						verdict: "prints one",
 						anchoredAt: snap.commit,
-						payloads: [{ name: "word", argv: ["node", jsGuard], stdin: "" }],
+						payloads: [{ name: "word", argv: ["node", JS_GUARD], stdin: "" }],
 					},
 				},
 			}),
@@ -126,21 +126,21 @@ export const repos = defineTemplate({
 	},
 	saidThroughLib: (repo) => {
 		seeded(repo, {
-			[core]: printing("say()"),
-			[say]: saying("word"),
-			[words]: '{ "word": "one" }\n',
+			[CORE]: printing("say()"),
+			[SAY]: saying("word"),
+			[WORDS]: '{ "word": "one" }\n',
 		});
 		const snap = readSnapshot(repo, "HEAD");
 		write(
-			anchorsRel,
+			ANCHORS_REL,
 			JSON.stringify({
 				guards: {
-					[core]: {
-						digest: digestAt(snap, core),
-						ownDigest: ownDigestAt(snap, core),
+					[CORE]: {
+						digest: digestAt(snap, CORE),
+						ownDigest: ownDigestAt(snap, CORE),
 						verdict: "prints one",
 						anchoredAt: snap.commit,
-						payloads: [{ name: "word", argv: ["node", core], stdin: "" }],
+						payloads: [{ name: "word", argv: ["node", CORE], stdin: "" }],
 					},
 				},
 			}),
@@ -150,25 +150,25 @@ export const repos = defineTemplate({
 	},
 	unpaid: (repo) => {
 		seeded(repo, {
-			[jsGuard]: wordsGuard,
-			[words]: '{ "word": "one", "unread": 1 }\n',
+			[JS_GUARD]: WORDS_GUARD,
+			[WORDS]: '{ "word": "one", "unread": 1 }\n',
 		});
 		writeRow("prints one", repo, null);
 		commitAll({ repo }, "anchor");
 	},
 	faultingReplay: (repo) => {
 		seeded(repo, {
-			[guardRel]: "#!/bin/sh\necho rule one\n",
-			[jsGuard]: wordsGuard,
-			[words]: '{ "word": "one" }\n',
+			[GUARD_REL]: "#!/bin/sh\necho rule one\n",
+			[JS_GUARD]: WORDS_GUARD,
+			[WORDS]: '{ "word": "one" }\n',
 		});
 		const snap = readSnapshot(repo, "HEAD");
 		write(
-			anchorsRel,
+			ANCHORS_REL,
 			JSON.stringify({
 				guards: {
-					[guardRel]: { digest: digestAt(snap, guardRel), verdict: "v" },
-					[jsGuard]: buildFaultingRow(snap),
+					[GUARD_REL]: { digest: digestAt(snap, GUARD_REL), verdict: "v" },
+					[JS_GUARD]: buildFaultingRow(snap),
 				},
 			}),
 			repo,
@@ -177,22 +177,22 @@ export const repos = defineTemplate({
 	},
 	faultBesideSteady: (repo) => {
 		seeded(repo, {
-			[steady]: 'process.stdout.write("steady");\n',
-			[jsGuard]: wordsGuard,
-			[words]: '{ "word": "one" }\n',
+			[STEADY]: 'process.stdout.write("steady");\n',
+			[JS_GUARD]: WORDS_GUARD,
+			[WORDS]: '{ "word": "one" }\n',
 		});
 		const snap = readSnapshot(repo, "HEAD");
 		write(
-			anchorsRel,
+			ANCHORS_REL,
 			JSON.stringify({
 				guards: {
-					[steady]: {
-						digest: digestAt(snap, steady),
+					[STEADY]: {
+						digest: digestAt(snap, STEADY),
 						verdict: "prints steady",
 						anchoredAt: snap.commit,
-						payloads: [{ name: "out", argv: ["node", steady], stdin: "" }],
+						payloads: [{ name: "out", argv: ["node", STEADY], stdin: "" }],
 					},
-					[jsGuard]: buildFaultingRow(snap),
+					[JS_GUARD]: buildFaultingRow(snap),
 				},
 			}),
 			repo,
@@ -201,30 +201,30 @@ export const repos = defineTemplate({
 	},
 	dying: (repo) => {
 		seeded(repo, {
-			[jsGuard]: wordsGuard,
-			[words]: '{ "word": "one" }\n',
-			[dying]: 'process.kill(process.pid, "SIGKILL");\n',
+			[JS_GUARD]: WORDS_GUARD,
+			[WORDS]: '{ "word": "one" }\n',
+			[DYING]: 'process.kill(process.pid, "SIGKILL");\n',
 		});
-		writeRow("prints one", repo, ["node", dying]);
+		writeRow("prints one", repo, ["node", DYING]);
 		commitAll({ repo }, "anchor");
 	},
 	printer: (repo) => {
 		seeded(repo, {
-			[jsGuard]: 'process.stdout.write("guard");\n',
-			[printer]: 'process.stdout.write("one");\n',
+			[JS_GUARD]: 'process.stdout.write("guard");\n',
+			[PRINTER]: 'process.stdout.write("one");\n',
 		});
-		writeRow("prints one", repo, ["node", printer]);
+		writeRow("prints one", repo, ["node", PRINTER]);
 		commitAll({ repo }, "anchor");
 	},
 });
 export const anchoredWords = () => repos.instantiate(sb.repo, "words");
 export const shadowLog = () =>
 	path.join(stateDirFor(hostRoot(sb.repo)), "census-reworded-shadow.jsonl");
-export const shadowRows = () => readJsonl(shadowLog())?.rows ?? [];
+export const readShadowRows = () => readJsonl(shadowLog())?.rows ?? [];
 export const faultBesideSteady = () => {
 	repos.instantiate(sb.repo, "faultBesideSteady");
-	write(steady, 'process.stdout.write("st" + "eady");\n');
-	write(words, '{ "word": "two" }\n');
+	write(STEADY, 'process.stdout.write("st" + "eady");\n');
+	write(WORDS, '{ "word": "two" }\n');
 	commitAll(sb, "Restate the steady guard and change the word (#534)");
 };
 
@@ -233,14 +233,14 @@ export const closeAfter = (
 ) => {
 	setUp({ parentLabels: null });
 	repos.instantiate(sb.repo, "saidThroughLib");
-	for (const { rel = say, body, message } of commits) {
+	for (const { rel = SAY, body, message } of commits) {
 		write(rel, body);
 		commitAll(sb, message);
 	}
 	return run([]);
 };
-export const silenced = { body: saying('""'), message: "Silence it (#77)" };
-export const tidied = {
+export const SILENCED = { body: saying('""'), message: "Silence it (#77)" };
+export const TIDIED = {
 	body: saying('"".trim()'),
 	message: "Tidy the library (#534)",
 };

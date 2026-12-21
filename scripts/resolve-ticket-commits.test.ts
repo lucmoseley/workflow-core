@@ -9,7 +9,7 @@ import { commitAll, gitRepo } from "./lib/arbiter-testkit.ts";
 import {
 	anchored,
 	digestAt,
-	guardRel,
+	GUARD_REL,
 	readSnapshot,
 	run,
 	sb,
@@ -28,8 +28,8 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		commitAll(sb, "Reword the guard (#534)");
 		const r = run([]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(`  ${guardRel}\n`);
-		expect(r.stderr).toContain(`--rebaseline --only ${guardRel}`);
+		expect(r.stderr).toContain(`  ${GUARD_REL}\n`);
+		expect(r.stderr).toContain(`--rebaseline --only ${GUARD_REL}`);
 		untouched();
 	});
 
@@ -37,13 +37,13 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		setUp({ parentLabels: null });
 		anchored();
 		fs.renameSync(
-			path.join(sb.repo, guardRel),
+			path.join(sb.repo, GUARD_REL),
 			path.join(sb.repo, "scripts/guard-renamed.sh"),
 		);
 		commitAll(sb, "Rename the guard (#534)");
 		const r = run([]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(`  ${guardRel}\n`);
+		expect(r.stderr).toContain(`  ${GUARD_REL}\n`);
 		untouched();
 	});
 
@@ -126,8 +126,8 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			path.join(sb.repo, "scripts/instruction-surface-anchors.json"),
 			JSON.stringify({
 				guards: {
-					[guardRel]: {
-						digest: digestAt(readSnapshot(sb.repo, "HEAD"), guardRel),
+					[GUARD_REL]: {
+						digest: digestAt(readSnapshot(sb.repo, "HEAD"), GUARD_REL),
 						verdict: "v",
 					},
 				},
@@ -138,7 +138,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		commitAll(sb, "Reword the rule (#534)");
 		const r = run([]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(`  ${guardRel}\n`);
+		expect(r.stderr).toContain(`  ${GUARD_REL}\n`);
 		untouched();
 	});
 });

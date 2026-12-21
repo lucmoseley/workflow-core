@@ -8,11 +8,11 @@ import { installRulingsTrailerHook } from "./lib/commit-msg-testkit.ts";
 import { lastCommitMessage, mkScratchDir } from "./lib/git-fixture.ts";
 import {
 	dir,
-	entries,
 	hooks,
-	keys,
-	lastCommit,
 	RULING,
+	readEntries,
+	readKeys,
+	readLastCommit,
 	run,
 	seed,
 } from "./lib/record-ruling-testkit.ts";
@@ -51,7 +51,7 @@ describe("writing an answered question (#7737)", () => {
 		]);
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
-		expect(entries()).toEqual([
+		expect(readEntries()).toEqual([
 			expect.objectContaining({
 				id: "R12-1",
 				wordsKind: "accepted-option",
@@ -60,8 +60,8 @@ describe("writing an answered question (#7737)", () => {
 				governs: ["guides/move.html"],
 			}),
 		]);
-		expect(keys()).toEqual({ "form-video": ["narrated", "voiceover"] });
-		const commit = lastCommit();
+		expect(readKeys()).toEqual({ "form-video": ["narrated", "voiceover"] });
+		const commit = readLastCommit();
 		expect(commit).toContain("Record R12-1 in the rulings register (#12)");
 		expect(commit).toContain(".claude/rulings/register.jsonl");
 		expect(commit).toContain(".claude/rulings/keys.json");
@@ -86,8 +86,8 @@ describe("writing an answered question (#7737)", () => {
 		expect(run(RULING, "s1").status).toBe(0);
 		const r = run(RULING, "s2", other);
 		expect(r.stderr).toBe("");
-		expect(entries().map((e) => e.id)).toEqual(["R12-1"]);
-		expect(entries(other).map((e) => e.id)).toEqual(["R12-2"]);
+		expect(readEntries().map((e) => e.id)).toEqual(["R12-1"]);
+		expect(readEntries(other).map((e) => e.id)).toEqual(["R12-2"]);
 		fs.rmSync(path.dirname(other), { recursive: true, force: true });
 	});
 
@@ -95,7 +95,7 @@ describe("writing an answered question (#7737)", () => {
 		expect(run(RULING).status).toBe(0);
 		fs.rmSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"));
 		expect(run(RULING).status).toBe(0);
-		expect(entries().map((e) => e.id)).toEqual(["R12-1", "R12-2"]);
+		expect(readEntries().map((e) => e.id)).toEqual(["R12-1", "R12-2"]);
 	});
 
 	it("refuses, writing nothing, where the mint ledger cannot be written", () => {

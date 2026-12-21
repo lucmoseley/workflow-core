@@ -6,11 +6,11 @@ import { commitAll } from "./lib/arbiter-testkit.ts";
 import { openMergeIn } from "./lib/repo-tree-testkit.ts";
 import {
 	anchoredWords,
-	jsGuard,
+	JS_GUARD,
 	run,
 	sb,
 	setUp,
-	words,
+	WORDS,
 	write,
 } from "./lib/resolve-ticket-commits-testkit.ts";
 
@@ -40,8 +40,8 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			const silent = '{ "word": "", "unread": 1 }\n';
 
 			it.each([
-				["through a file the digest leaves out", words, silent],
-				["through its own code", jsGuard, 'process.stdout.write("");\n'],
+				["through a file the digest leaves out", WORDS, silent],
+				["through its own code", JS_GUARD, 'process.stdout.write("");\n'],
 			])(
 				"passes one that brought in a merged branch's move %s",
 				(_how, rel, merged) => {
@@ -51,7 +51,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			);
 
 			it("refuses one that moved the row itself (pair: passes one that brought in a merged branch's move)", () => {
-				const r = closeAtMerge(words, {
+				const r = closeAtMerge(WORDS, {
 					merged: '{ "word": "one", "unread": 2 }\n',
 					resolved: silent,
 				});

@@ -6,11 +6,11 @@ import { describe, expect, it } from "vitest";
 import {
 	answered,
 	buildOld,
-	calls,
 	dir,
-	entries,
-	lastCommit,
 	RULING,
+	readCalls,
+	readEntries,
+	readLastCommit,
 	run,
 	seed,
 	stubs,
@@ -52,16 +52,16 @@ describe("superseding and reversing", () => {
 			"guides/move.html",
 		]);
 		expect(r.status).toBe(0);
-		expect(entries()).toEqual([
+		expect(readEntries()).toEqual([
 			expect.objectContaining({
 				id: "R12-1",
 				supersedes: ["R1"],
 			}),
 		]);
-		expect(lastCommit()).toContain(
+		expect(readLastCommit()).toContain(
 			"Record R12-1 in the rulings register (#12)",
 		);
-		const said = calls();
+		const said = readCalls();
 		expect(said.filter((c) => c.comment).map((c) => c.comment)).toEqual(["40"]);
 		expect(String(said.find((c) => c.comment)?.body)).toContain(
 			"cites R1, which is now superseded and deleted from the register. Its successor is R12-1",

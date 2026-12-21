@@ -7,10 +7,10 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { commitAll, gitRepo } from "./lib/arbiter-testkit.ts";
 import {
+	ANCHORS_REL,
 	anchored,
-	anchorsRel,
 	digestAt,
-	guardRel,
+	GUARD_REL,
 	readSnapshot,
 	run,
 	sb,
@@ -59,7 +59,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			"scripts/instruction-surface-anchors.json",
 			JSON.stringify({
 				guards: Object.fromEntries(
-					[guardRel, core].map((rel) => [
+					[GUARD_REL, core].map((rel) => [
 						rel,
 						{
 							digest: digestAt(readSnapshot(sb.repo, "HEAD"), rel),
@@ -76,7 +76,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		commitAll(sb, "Reword the deep rule (#534)");
 		const r = run([]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(`  ${guardRel}\n`);
+		expect(r.stderr).toContain(`  ${GUARD_REL}\n`);
 		expect(r.stderr).toContain(`  ${core}\n`);
 		untouched();
 	});
@@ -145,7 +145,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 	});
 
 	const rewordAndReanchor = () => {
-		const stale = fs.readFileSync(path.join(sb.repo, anchorsRel), "utf8");
+		const stale = fs.readFileSync(path.join(sb.repo, ANCHORS_REL), "utf8");
 		writeGuard("#!/bin/sh\necho rule one, reworded\n");
 		commitAll(sb, "Reword the guard (#534)");
 		writeAnchors();
@@ -157,7 +157,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		anchored();
 		const stale = rewordAndReanchor();
 		commitAll(sb, "Re-anchor the guard (#534)");
-		fs.writeFileSync(path.join(sb.repo, anchorsRel), stale);
+		fs.writeFileSync(path.join(sb.repo, ANCHORS_REL), stale);
 		expect(run([]).status).toBe(0);
 	});
 
@@ -167,7 +167,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		rewordAndReanchor();
 		const r = run([]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(`  ${guardRel}\n`);
+		expect(r.stderr).toContain(`  ${GUARD_REL}\n`);
 		untouched();
 	});
 

@@ -8,8 +8,8 @@ import { lastCommitMessage } from "./lib/git-fixture.ts";
 import {
 	dir,
 	hooks,
-	lastCommit,
 	RULING,
+	readLastCommit,
 	run,
 	seed,
 } from "./lib/record-ruling-testkit.ts";
@@ -31,7 +31,7 @@ describe("paying with --none", () => {
 		expect(r.stdout).toContain(
 			"Committed: Record that #12's round rules nothing (#12)",
 		);
-		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
+		expect(readLastCommit()).toContain(".claude/rulings/paid.jsonl");
 		expect([...paidAt(dir).keys()]).toEqual([url]);
 	});
 
@@ -51,7 +51,7 @@ describe("paying with --none", () => {
 		if (!debt) throw new Error("no round");
 		addDebt("s1", debt, dir);
 		expect(run(["--question", "1", "--none", "asked back"]).status).toBe(0);
-		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
+		expect(readLastCommit()).toContain(".claude/rulings/paid.jsonl");
 		expect([...paidAt(dir).keys()]).toEqual([
 			askSource(debt.asks?.["1"] ?? ""),
 		]);

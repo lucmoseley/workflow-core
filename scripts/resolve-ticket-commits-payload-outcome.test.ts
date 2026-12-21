@@ -6,17 +6,17 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { commitAll } from "./lib/arbiter-testkit.ts";
 import {
+	ANCHORS_REL,
 	anchoredWords,
-	anchorsRel,
-	jsGuard,
+	JS_GUARD,
+	readShadowRows,
 	repos,
 	run,
 	sb,
 	setUp,
 	shadowLog,
-	shadowRows,
 	untouched,
-	words,
+	WORDS,
 	write,
 	writeRow,
 } from "./lib/resolve-ticket-commits-testkit.ts";
@@ -26,29 +26,29 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		it("refuses a close whose commit moved a payload's outcome, naming the row, the class, the payload and the verdict to rewrite (#8179)", () => {
 			setUp({ parentLabels: null });
 			anchoredWords();
-			write(words, '{ "word": "", "unread": 1 }\n');
+			write(WORDS, '{ "word": "", "unread": 1 }\n');
 			commitAll(sb, "Change the word (#534)");
 			const r = run([]);
 			expect(r.status).toBe(2);
-			expect(r.stderr).toContain(`  ${jsGuard} at `);
+			expect(r.stderr).toContain(`  ${JS_GUARD} at `);
 			expect(r.stderr).toContain(
 				"outcome-moved: word exit 0, stdout at its parent, exit 0, no stdout now",
 			);
-			expect(r.stderr).toContain(`rewrite its verdict in ${anchorsRel}`);
-			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
+			expect(r.stderr).toContain(`rewrite its verdict in ${ANCHORS_REL}`);
+			expect(r.stderr).toContain(`--rebaseline --only ${JS_GUARD}`);
 			untouched();
 		});
 
 		it("refuses a close whose commit reached a row with no payloads only through such a file, naming it unchecked (#7746)", () => {
 			setUp({ parentLabels: null });
 			repos.instantiate(sb.repo, "unpaid");
-			write(words, '{ "word": "one", "unread": 2 }\n');
+			write(WORDS, '{ "word": "one", "unread": 2 }\n');
 			commitAll(sb, "Change the unread key (#534)");
 			const r = run([]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("so whether its output moved went unchecked");
-			expect(r.stderr).toContain(`  ${jsGuard} at `);
-			expect(r.stderr).toContain(`Give ${jsGuard} payloads in ${anchorsRel}`);
+			expect(r.stderr).toContain(`  ${JS_GUARD} at `);
+			expect(r.stderr).toContain(`Give ${JS_GUARD} payloads in ${ANCHORS_REL}`);
 			expect(r.stderr).not.toContain("--rebaseline --only");
 			untouched();
 		});
@@ -56,7 +56,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		it("passes once a later commit gives the row payloads its output held through (pair: refuses a close whose commit reached a row with no payloads)", () => {
 			setUp({ parentLabels: null });
 			repos.instantiate(sb.repo, "unpaid");
-			write(words, '{ "word": "one", "unread": 2 }\n');
+			write(WORDS, '{ "word": "one", "unread": 2 }\n');
 			commitAll(sb, "Change the unread key (#534)");
 			writeRow("prints one", sb.repo);
 			commitAll(sb, "Give the row payloads (#534)");
@@ -67,7 +67,7 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 		it("passes a close whose commit only reworded a payload's output, writing one shadow row (#8179) (pair: refuses a close whose commit moved a payload's outcome)", () => {
 			setUp({ parentLabels: null });
 			anchoredWords();
-			write(words, '{ "word": "two", "unread": 1 }\n');
+			write(WORDS, '{ "word": "two", "unread": 1 }\n');
 			commitAll(sb, "Change the word (#534)");
 			const sha = execFileSync("git", ["rev-parse", "HEAD"], {
 				cwd: sb.repo,
@@ -75,23 +75,23 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			}).trim();
 			const r = run([]);
 			expect(r.status).toBe(0);
-			const rows = shadowRows().filter((row) => row.sha === sha);
+			const rows = readShadowRows().filter((row) => row.sha === sha);
 			expect(rows).toEqual([
 				expect.objectContaining({
 					sha,
 					ticket: 534,
-					rows: [jsGuard],
-					libraries: [words],
+					rows: [JS_GUARD],
+					libraries: [WORDS],
 				}),
 			]);
 			expect(run([]).status).toBe(0);
-			expect(shadowRows().filter((row) => row.sha === sha)).toHaveLength(1);
+			expect(readShadowRows().filter((row) => row.sha === sha)).toHaveLength(1);
 		});
 
 		it("passes a close whose shadow row it cannot write, saying so (#8179) (pair: passes a close whose commit only reworded a payload's output)", () => {
 			setUp({ parentLabels: null });
 			anchoredWords();
-			write(words, '{ "word": "two", "unread": 1 }\n');
+			write(WORDS, '{ "word": "two", "unread": 1 }\n');
 			commitAll(sb, "Change the word (#534)");
 			fs.mkdirSync(shadowLog(), { recursive: true });
 			const r = run([]);
@@ -103,15 +103,15 @@ describe("census rows the ticket's commits expired (#1876)", () => {
 			setUp({ parentLabels: null });
 			repos.instantiate(sb.repo, "ownWords");
 			write(
-				jsGuard,
+				JS_GUARD,
 				'const { word } = require("./lib/words.json");\nprocess.stdout.write(word + "!");\n',
 			);
 			commitAll(sb, "Reword the guard (#534)");
 			const r = run([]);
 			expect(r.status).toBe(2);
-			expect(r.stderr).toContain(`  ${jsGuard}`);
+			expect(r.stderr).toContain(`  ${JS_GUARD}`);
 			expect(r.stderr).toContain("own-moved: word still exit 0, stdout");
-			expect(r.stderr).toContain(`--rebaseline --only ${jsGuard}`);
+			expect(r.stderr).toContain(`--rebaseline --only ${JS_GUARD}`);
 			untouched();
 		});
 	});

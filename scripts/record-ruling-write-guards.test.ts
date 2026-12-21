@@ -4,7 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { setCutOver } from "./lib/git-fixture.ts";
-import { dir, lastCommit, RULING, run } from "./lib/record-ruling-testkit.ts";
+import {
+	dir,
+	RULING,
+	readLastCommit,
+	run,
+} from "./lib/record-ruling-testkit.ts";
 import { addDebt, paidAt, readOwed } from "./lib/rulings-owed.mts";
 
 describe("writing an answered question (#7737)", () => {
@@ -33,8 +38,8 @@ describe("writing an answered question (#7737)", () => {
 		const url = "https://github.com/acme/widgets/issues/12#issuecomment-3";
 		addDebt("s1", { cause: "github", source: url, questions: ["1"] }, dir);
 		expect(run([...RULING, "--question", "1"]).status).toBe(0);
-		expect(lastCommit()).toContain(".claude/rulings/paid.jsonl");
-		expect(lastCommit()).toContain(".claude/rulings/register.jsonl");
+		expect(readLastCommit()).toContain(".claude/rulings/paid.jsonl");
+		expect(readLastCommit()).toContain(".claude/rulings/register.jsonl");
 		expect([...paidAt(dir).keys()]).toEqual([url]);
 		const row = JSON.parse(
 			fs.readFileSync(path.join(dir, ".claude/rulings/paid.jsonl"), "utf8"),

@@ -5,8 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	buildOld,
-	calls,
-	entries,
+	readCalls,
+	readEntries,
 	run,
 	seed,
 	stubs,
@@ -51,10 +51,10 @@ describe("superseding and reversing", () => {
 			const r = run(linked());
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);
-			expect(entries().map((e) => [e.id, e.supersedes])).toEqual([
+			expect(readEntries().map((e) => [e.id, e.supersedes])).toEqual([
 				["R12-1", ["R1"]],
 			]);
-			expect(calls().find((c) => c.read)?.read).toBe(
+			expect(readCalls().find((c) => c.read)?.read).toBe(
 				"repos/acme/gadgets/issues/7/comments",
 			);
 		});
@@ -83,7 +83,7 @@ describe("superseding and reversing", () => {
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(why);
 			expect(r.stderr).toContain("R1 is a binding ruling");
-			expect(entries().map((e) => e.id)).toEqual(["R1"]);
+			expect(readEntries().map((e) => e.id)).toEqual(["R1"]);
 		});
 
 		it("reads a round on a pull request, its owner in any case", () => {
@@ -95,7 +95,7 @@ describe("superseding and reversing", () => {
 				),
 			);
 			expect(r.status).toBe(0);
-			expect(entries().map((e) => e.id)).toEqual(["R12-1"]);
+			expect(readEntries().map((e) => e.id)).toEqual(["R12-1"]);
 		});
 
 		it("says nothing of --source where it holds no comment link", () => {
@@ -103,7 +103,7 @@ describe("superseding and reversing", () => {
 			const r = run(linked("acme/gadgets#7 Q3 (A)"));
 			expect(r.status).toBe(2);
 			expect(r.stderr).not.toContain("--source backs no answered round");
-			expect(calls().some((c) => c.read)).toBe(false);
+			expect(readCalls().some((c) => c.read)).toBe(false);
 		});
 
 		it("refuses a link outside the tracker's owner, reading nothing", () => {
@@ -115,7 +115,7 @@ describe("superseding and reversing", () => {
 			);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("other/gadgets is not a acme tracker");
-			expect(calls().some((c) => c.read)).toBe(false);
+			expect(readCalls().some((c) => c.read)).toBe(false);
 		});
 
 		it("refuses where the comments cannot be read", () => {

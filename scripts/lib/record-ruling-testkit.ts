@@ -80,22 +80,22 @@ export const run = (args: string[], sid = "s1", cwd = dir) =>
 		},
 	});
 
-export const entries = (root = dir): Row[] =>
+export const readEntries = (root = dir): Row[] =>
 	fs
 		.readFileSync(path.join(root, ".claude/rulings/register.jsonl"), "utf8")
 		.split("\n")
 		.filter(Boolean)
 		.map((l) => JSON.parse(l));
-export const keys = () =>
+export const readKeys = () =>
 	JSON.parse(
 		fs.readFileSync(path.join(dir, ".claude/rulings/keys.json"), "utf8"),
 	);
-export const lastCommit = () =>
+export const readLastCommit = () =>
 	execFileSync("git", ["log", "-1", "--format=%s", "--name-only"], {
 		cwd: dir,
 		encoding: "utf8",
 	});
-export const calls = (): Record<string, unknown>[] => {
+export const readCalls = (): Record<string, unknown>[] => {
 	const file = path.join(stubs, "calls.jsonl");
 	return fs.existsSync(file)
 		? fs

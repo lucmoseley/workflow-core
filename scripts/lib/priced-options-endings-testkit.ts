@@ -21,8 +21,8 @@ export const { transcriptWith, run, runInJob } = pricedGuard(() => ({
 	sid,
 }));
 
-export const unpriced = `${GOOD.replace(`${GOOD_B} `, "")}\n\nneeds input: the expiry period.`;
-export const noMarker =
+export const UNPRICED = `${GOOD.replace(`${GOOD_B} `, "")}\n\nneeds input: the expiry period.`;
+export const NO_MARKER =
 	"Both commits are in, #2532 is closed. Nothing else ran.";
 
 export function spendShared(text: string) {
@@ -31,7 +31,7 @@ export function spendShared(text: string) {
 	expect(runInJob(transcript)).toBeNull();
 }
 
-export const bucket: [string, string, string][] = [
+export const BUCKET: [string, string, string][] = [
 	[
 		"a result: with the report below it",
 		"result: assessed.\n\nMore report below.",
