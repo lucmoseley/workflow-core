@@ -16,6 +16,7 @@ import {
 	run,
 	seed,
 	stubs,
+	writeFile,
 } from "./lib/record-ruling-testkit.ts";
 import { buildEntry } from "./lib/rulings-testkit.ts";
 
@@ -41,6 +42,7 @@ describe("writing an answered question (#7737)", () => {
 	});
 
 	it("writes one binding entry on an empty register, adding its new key, in one commit citing the ticket", () => {
+		writeFile("guides/move.html");
 		const r = run([
 			...RULING,
 			"--keys",

@@ -24,6 +24,7 @@ import {
 	PICK_RULE,
 	PICKS,
 	parseRegister,
+	type Register,
 	requiredFor,
 	WORDS_KINDS,
 	WORDS_RULE,
@@ -34,9 +35,11 @@ import {
 	entryIds,
 	type Flags,
 	flagList,
+	governsFaults,
 	governsList,
 	halfDone,
 	flagText as text,
+	workTree,
 } from "./lib/rulings-cli.mts";
 import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
@@ -129,9 +132,15 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 interface Built {
 	plan: Plan;
 	retire: Retire | null;
+	governs: string[];
 }
 
-function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
+function rulingDrafts(
+	flags: Flags,
+	faults: string[],
+	today: string,
+	governs: string[],
+): Draft[] {
 	const words = text(flags, "--words");
 	if (!WORDS_KINDS.includes(words))
 		faults.push(`--words must be one of ${WORDS_KINDS.join(", ")}`);
@@ -148,7 +157,7 @@ function rulingDrafts(flags: Flags, faults: string[], today: string): Draft[] {
 			...(isPick(pick) ? { pick } : {}),
 			source: text(flags, "--source"),
 			date: today,
-			governs: governsList(flags),
+			governs,
 			keys: flagList(flags, "--keys"),
 			statement: text(flags, "--statement"),
 		},
@@ -201,7 +210,8 @@ function buildWrite(
 	today: string,
 ): Built {
 	const retire = retireOf(flags, faults);
-	const draft = rulingDrafts(flags, faults, today);
+	const governs = governsList(flags, worktreeRoot(), faults);
+	const draft = rulingDrafts(flags, faults, today, governs);
 	for (const f of ["--statement", "--source"])
 		if (!text(flags, f)) faults.push(`${f} is missing or empty`);
 	const byFounder = () => isFounderOwed(flags) || isSourceRoundAnswered(flags);
@@ -221,6 +231,7 @@ function buildWrite(
 				: {}),
 		},
 		retire,
+		governs,
 	};
 }
 
@@ -404,7 +415,16 @@ function followThrough({ flags, issue, root, written }: FollowThrough): void {
 	}
 }
 
-function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
+function retiredGovernsFaults(reg: Register, retire: Retire): string[] {
+	const tree = workTree(worktreeRoot());
+	if (typeof tree === "string") return [tree];
+	return retire.ids.flatMap((id) =>
+		governsFaults(tree, byId(reg, id)?.governs ?? [], `${id} governs`),
+	);
+}
+
+function buildFaults(flags: Flags, texts: Texts, built: Built) {
+	const { retire } = built;
 	const faults: string[] = [];
 	const noBuild = text(flags, "--no-build");
 	const ticket = text(flags, "--build-ticket");
@@ -416,11 +436,13 @@ function buildFaults(flags: Flags, texts: Texts, retire: Retire | null) {
 		faults.push("give --no-build or --build-ticket, not both");
 	if (ticket && parseIssueNumber(ticket) === null)
 		faults.push(`--build-ticket ${ticket} is not an issue number`);
-	if (noBuild && retire) {
-		const reg = parseRegister(texts.register, texts.keys);
+	if (!retire) return faults;
+	const reg = parseRegister(texts.register, texts.keys);
+	faults.push(...retiredGovernsFaults(reg, retire));
+	if (noBuild) {
 		const governs = [
 			...retire.ids.flatMap((id) => byId(reg, id)?.governs ?? []),
-			...governsList(flags),
+			...built.governs,
 		];
 		if (governs.length > 0)
 			faults.push(
@@ -546,7 +568,7 @@ function runNone(flags: Flags, issue: number): number {
 function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	const faults: string[] = [];
 	const built = buildWrite(flags, newKeys, faults, localDate(new Date(now())));
-	faults.push(...buildFaults(flags, texts, built.retire));
+	faults.push(...buildFaults(flags, texts, built));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);
 	const w = planWrite(

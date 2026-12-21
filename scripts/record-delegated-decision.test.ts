@@ -1,16 +1,21 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { freshSandbox } from "./lib/arbiter-testkit.ts";
 import { readDelegated } from "./lib/delegated-ledger.mts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
+import { defineTemplate, emptyRepoTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "record-delegated-decision.js");
 
+const repos = defineTemplate(emptyRepoTemplate);
+
 const sb = freshSandbox((s) => {
+	repos.instantiate(s.repo);
 	fs.mkdirSync(path.join(s.repo, ".claude"), { recursive: true });
 	fs.writeFileSync(
 		path.join(s.repo, ".claude", "workflow-core.json"),
@@ -266,6 +271,11 @@ describe("a failed write", () => {
 	});
 });
 
+const writeDoc = (rel: string, text = "") => {
+	fs.mkdirSync(path.dirname(path.join(sb.repo, rel)), { recursive: true });
+	fs.writeFileSync(path.join(sb.repo, rel), text);
+};
+
 describe("the paths a decision governs (#7737)", () => {
 	const register = () =>
 		path.join(sb.repo, ".claude", "rulings", "register.jsonl");
@@ -293,6 +303,7 @@ describe("the paths a decision governs (#7737)", () => {
 	});
 
 	it("writes no register entry for the paths it sets, and prints the id to anchor them with", () => {
+		writeDoc("docs/guide.md", "## Cache key\n");
 		const r = run({ ...FIELDS, "--governs": "docs/guide.md#Cache key" });
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
@@ -309,6 +320,13 @@ describe("the paths a decision governs (#7737)", () => {
 	});
 
 	it("keeps a heading holding commas whole beside a second path (health-and-fitness#1191)", () => {
+		writeDoc("plan/upper-back.md", "## Rules\n");
+		writeDoc(
+			"plan/routine.md",
+			"## Step 1 (about 19 Dec, in London; Rule 12)\n",
+		);
+		writeDoc("docs/a.md");
+		writeDoc(".claude/rulings/keys.json", "{}");
 		const r = run({
 			...FIELDS,
 			"--governs":
@@ -324,6 +342,7 @@ describe("the paths a decision governs (#7737)", () => {
 	});
 
 	it("records the ids a decision replaces on its comment and ledger row", () => {
+		writeDoc("docs/guide.md");
 		const r = run({
 			...FIELDS,
 			"--governs": "docs/guide.md",
@@ -353,5 +372,58 @@ describe("the paths a decision governs (#7737)", () => {
 		const r = run({ ...FIELDS, "--supersedes": "R1" });
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("--supersedes replaces an earlier decision");
+	});
+});
+
+describe("a governs list split and checked on the work tree (#8377)", () => {
+	const governing = (governs: string) =>
+		run({ ...FIELDS, "--governs": governs });
+
+	it("keeps a heading's comma piece that names no file in the heading", () => {
+		writeDoc("plan/routine.md", "## Doses, 2.5kg\n");
+		expect(governing("plan/routine.md#Doses, 2.5kg").status).toBe(0);
+		expect(readLedger()[0].governs).toEqual(["plan/routine.md#Doses, 2.5kg"]);
+	});
+
+	it("refuses a heading the file does not hold, naming it", () => {
+		writeDoc("plan/routine.md", "## Doses\n");
+		const r = governing("plan/routine.md#Doses, 2.5kg");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(
+			'plan/routine.md holds no heading "Doses, 2.5kg"',
+		);
+		expect(readPosted()).toEqual([]);
+	});
+
+	it("starts a new element at a piece naming a tracked file", () => {
+		writeDoc("docs/x.md", "## Rules\n");
+		writeDoc("LICENSE", "MIT\n");
+		execFileSync("git", ["add", "LICENSE"], { cwd: sb.repo });
+		expect(governing("docs/x.md#Rules,LICENSE").status).toBe(0);
+		expect(readLedger()[0].governs).toEqual(["docs/x.md#Rules", "LICENSE"]);
+	});
+
+	it("keeps a heading whose comma piece looks like a path", () => {
+		writeDoc("plan/routine.md", "## Step 1 (19 Dec, 2026)\n");
+		expect(governing("plan/routine.md#Step 1 (19 Dec, 2026)").status).toBe(0);
+		expect(readLedger()[0].governs).toEqual([
+			"plan/routine.md#Step 1 (19 Dec, 2026)",
+		]);
+	});
+
+	it("refuses a piece that reads as a file and as the end of a heading the file holds", () => {
+		writeDoc("docs/x.md", "## Rules, LICENSE\n");
+		writeDoc("LICENSE");
+		const r = governing("docs/x.md#Rules, LICENSE");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--governs reads LICENSE two ways");
+	});
+
+	it("refuses an element whose file is ignored", () => {
+		writeDoc(".gitignore", "out/\n");
+		writeDoc("out/a.md");
+		const r = governing("out/a.md");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("out/a.md is not a file in the work tree");
 	});
 });

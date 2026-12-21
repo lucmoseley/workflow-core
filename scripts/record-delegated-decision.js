@@ -106,7 +106,7 @@ function main() {
 	const n = parseIssueNumber(ticket);
 	if (n === null) io.fail(`'${ticket}' is not an issue number. ${USAGE}`, 2);
 
-	const parsed = decision.entryFrom(flags);
+	const parsed = decision.entryFrom(flags, worktreeRoot());
 	if ("faults" in parsed)
 		io.fail(
 			`refused, nothing written:\n${parsed.faults.map((f) => `  - ${f}`).join("\n")}\n${USAGE}`,

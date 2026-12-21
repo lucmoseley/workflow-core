@@ -373,19 +373,27 @@ export const headingSlug = (s: string) =>
 		.filter(Boolean)
 		.join("-");
 
-function splitPath(spec: string): { file: string; heading: string | null } {
+export function splitPath(spec: string): {
+	file: string;
+	heading: string | null;
+} {
 	const hash = spec.indexOf("#");
 	return hash < 0
 		? { file: spec, heading: null }
 		: { file: spec.slice(0, hash), heading: spec.slice(hash + 1) };
 }
 
+export const isMarkdown = (file: string) => /\.md$/i.test(file);
+
+export const hasHeading = (headings: readonly string[], heading: string) =>
+	headings.some((h) => headingSlug(h) === headingSlug(heading));
+
 function isGoverning(gov: string, touch: Touch): boolean {
 	const { file, heading } = splitPath(gov);
 	if (file !== touch.path) return false;
 	if (heading === null || touch.headings === null) return true;
-	if (!/\.md$/i.test(file)) return true;
-	return touch.headings.some((h) => headingSlug(h) === headingSlug(heading));
+	if (!isMarkdown(file)) return true;
+	return hasHeading(touch.headings, heading);
 }
 
 function headingText(raw: string): string {
