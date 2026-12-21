@@ -82,7 +82,7 @@ export const AGAINST_SPEC = `against: { profile: "guard-test-isolation", materia
 
 export const rootLog = () => path.join(dir, "roots.log");
 
-export const gitRepo = (prefix: string) => {
+export const buildGitRepo = (prefix: string) => {
 	const root = identityRepo.instantiate(
 		fs.mkdtempSync(path.join(dir, prefix)),
 		"configured",
@@ -93,7 +93,7 @@ export const gitRepo = (prefix: string) => {
 };
 
 export const buildFaultsRepo = (head: string) => {
-	const { root, git } = gitRepo("repo-");
+	const { root, git } = buildGitRepo("repo-");
 	fs.writeFileSync(
 		path.join(root, "fixture-check.js"),
 		`const fs = require("node:fs");

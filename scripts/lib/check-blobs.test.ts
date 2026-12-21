@@ -4,7 +4,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { gitRepo, LIB, REPO, registerScratchDir } from "./check-testkit.ts";
+import {
+	buildGitRepo,
+	LIB,
+	REPO,
+	registerScratchDir,
+} from "./check-testkit.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { copyRequireClosure } from "./require-closure-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -13,7 +18,7 @@ registerScratchDir();
 
 describe("--against with the blobs materialisation", () => {
 	const blobRepo = (spec: string) => {
-		const { root, git } = gitRepo("blobrepo-");
+		const { root, git } = buildGitRepo("blobrepo-");
 		fs.writeFileSync(
 			path.join(root, "fixture-check.js"),
 			`const fs = require("node:fs");
@@ -186,7 +191,7 @@ runCheck({
   },`;
 
 	const noteRepo = () => {
-		const { root, git } = gitRepo("noterepo-");
+		const { root, git } = buildGitRepo("noterepo-");
 		fs.writeFileSync(
 			path.join(root, "fixture-check.js"),
 			`const fs = require("node:fs");
@@ -238,7 +243,7 @@ runCheck({
 	});
 
 	const shapeRepo = (baselineCode: string) => {
-		const { root, git } = gitRepo("shaperepo-");
+		const { root, git } = buildGitRepo("shaperepo-");
 		const put = (rel: string, text: string) => {
 			fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
 			fs.writeFileSync(path.join(root, rel), text);
