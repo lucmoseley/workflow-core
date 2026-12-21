@@ -34,7 +34,7 @@ if [ -f .husky/commit-msg.local ]; then
   }
 fi
 
-# #8350: under commit-paths --check, every row runs and appends its verdict to $WFC_CHECK_ROWS.
+# #8350
 check_row() {
   cr_row=$1
   shift

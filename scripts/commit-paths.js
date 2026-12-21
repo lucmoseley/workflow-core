@@ -822,11 +822,8 @@ function runCommitHooks(
 	return { tree, cleaned };
 }
 
-/**
- * #8350: --check runs every hook and prints one line per gate; a hook that
- * reports rows to `rowsFile` is printed row by row.
- * @param {string} rowsFile
- */
+// #8350
+/** @param {string} rowsFile */
 function checkVerdicts(rowsFile) {
 	/** @type {string[]} */
 	const refused = [];
