@@ -17,6 +17,6 @@ Researched: 2026-12-11
 
 ## Form checks and tree checks on a path reference
 
-- Validate in two layers: syntactic (type, format, length) and semantic (the value makes sense in its context). OWASP's Input Validation Cheat Sheet and MDN both name the split; the UK NCSC puts syntax in a strict parser and meaning in a separate schema check (cheatsheetseries.owasp.org Input_Validation_Cheat_Sheet; developer.mozilla.org Web/Security/Defenses/Input_validation; ncsc.gov.uk securing-http-based-apis/4-input-validation) [standard or field body].
+- Validate in two layers: syntactic (type, format, length) and semantic (the value makes sense in its context). OWASP's Input Validation Cheat Sheet, MDN and the UK NCSC all name the split (cheatsheetseries.owasp.org Input_Validation_Cheat_Sheet; developer.mozilla.org Web/Security/Defenses/Input_validation; ncsc.gov.uk securing-http-based-apis/4-input-validation) [standard or field body].
 - A file of path references is parsed for form only; whether each path names a real file is a separate check run where the tree is at hand. GitHub's CODEOWNERS parser skips a line of bad syntax and flags it, and GitLab's does not check patterns against the repository's files, an existence check being asked for as its own validation (docs.github.com about-code-owners; gitlab.com/gitlab-org/gitlab/-/issues/520107) [standard or field body].
 - In this repo: `parseRegister` tests a `governs` element's form only; the rulings writers test each element against the work tree when they write it (#8375).
