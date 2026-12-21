@@ -9,7 +9,7 @@ import { decisionIds } from "./lib/delegated-decision.js";
 import { gitOutcome } from "./lib/git.js";
 import { anchorVerdict, parseTies, type Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
-import { parseRegister } from "./lib/rulings.mts";
+import { EFFECTS, parseRegister } from "./lib/rulings.mts";
 import {
 	ANCHORS_REL,
 	ID_FORM,
@@ -51,9 +51,7 @@ function tiesTouched(diff: string): boolean {
 }
 
 const GUIDE =
-	"An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line `ruling:<new>`, and add the trailer `Supersedes: <old> -> <new>`. From an entry binding only on its goal (a recommended pick), depart from its means as `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Anything else is the founder's decision, asked in a /wayfinder round (takes:wayfinder, never takes:human): he runs the commit himself, WFC_RULING_EDIT=<id>[,<id>…] on the same line, as a `!` paste in the session. An <id> is " +
-	ID_FORM +
-	".";
+	`An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line \`ruling:<new>\`, and add the trailer \`Supersedes: <old> -> <new>\`. From an entry binding only on its goal (a recommended pick), depart from its means as \`<id> departed from its means — <effect>: <reason>\`, the effect one of ${EFFECTS.join(", ")} and the reason naming the goal it keeps. However the line changes, a ${ANCHORS_REL} row naming it follows it in the same commit: its text set to the line's new text. A row already absent at its path before the commit is reported, never refused, and re-tied by setting its text to the line now there, keeping its path and ids. Anything else is the founder's decision, asked in a /wayfinder round (takes:wayfinder, never takes:human): he runs the commit himself, WFC_RULING_EDIT=<id>[,<id>…] on the same line, as a \`!\` paste in the session. An <id> is ${ID_FORM}.`;
 
 export const SPEC: CheckSpec = {
 	name: "ruling-anchors",
@@ -111,6 +109,7 @@ export const SPEC: CheckSpec = {
 			return ctx.broken(caught(e).message);
 		}
 		const unlogged = logNonPasses(process.cwd(), "anchor", verdict.nonPasses);
+		for (const r of verdict.reports) ctx.say(`Stale ruling anchor: ${r}`);
 		if (verdict.refusals.length === 0)
 			return {
 				okLine: `${

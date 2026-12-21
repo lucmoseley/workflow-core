@@ -9,7 +9,7 @@ import {
 	withoutAnchors,
 } from "./ruling-anchor-token.mts";
 import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
-import { byId, type Register } from "./rulings.mts";
+import { byId, DASH, EFFECTS, type Register } from "./rulings.mts";
 import {
 	ANCHORS_REL,
 	ID,
@@ -33,6 +33,7 @@ interface AnchorInputs {
 
 interface AnchorVerdict {
 	refusals: string[];
+	reports: string[];
 	nonPasses: NonPass[];
 	checked: number;
 }
@@ -115,11 +116,11 @@ function supersessions(message: string): Map<string, string> {
 	return out;
 }
 
-const DASH = "(?:—|–|--?)";
+const EFFECT = `(?:${EFFECTS.join("|")})`;
 
 const isDeparted = (message: string, id: string) =>
 	new RegExp(
-		String.raw`(?<![\w-])${escapeRe(id)}\s+departed\s+from\s+its\s+means\s+${DASH}\s+\w+:\s*\S`,
+		String.raw`(?<![\w-])${escapeRe(id)}\s+departed\s+from\s+its\s+means\s+${DASH}\s+${EFFECT}:\s*\S`,
 	).test(message);
 
 const MISSING = Symbol("missing");
@@ -286,7 +287,11 @@ function foundAt(body: string, r: TieRow, wanted: number): number {
 	return countLine(body, r.text);
 }
 
-function absentRows(read: Read, rows: readonly TieRow[]): Set<TieRow> {
+function absentRows(
+	read: Read,
+	side: Side,
+	rows: readonly TieRow[],
+): Set<TieRow> {
 	const groups = new Map<string, TieRow[]>();
 	for (const r of rows) {
 		const k = `${r.path}\n${"pointer" in r ? r.pointer : `\n${r.text}`}`;
@@ -296,7 +301,7 @@ function absentRows(read: Read, rows: readonly TieRow[]): Set<TieRow> {
 	for (const g of groups.values()) {
 		const [r] = g;
 		if (!r) continue;
-		if (foundAt(read("index", r.path), r, g.length) < g.length)
+		if (foundAt(read(side, r.path), r, g.length) < g.length)
 			for (const x of g) out.add(x);
 	}
 	return out;
@@ -350,31 +355,44 @@ function matchTies(
 	return { lost, matched };
 }
 
+interface RowFaults {
+	broken: Broken[];
+	stale: TieRow[];
+	left: TieRow[];
+	headStale: TieRow[];
+}
+
+const sameIds = (a: TieRow, b: TieRow) =>
+	a.ids.length === b.ids.length && a.ids.every((id) => b.ids.includes(id));
+
 function brokenRows(
 	read: Read,
 	head: readonly TieRow[],
 	staged: readonly TieRow[],
-): { broken: Broken[]; stale: TieRow[] } {
-	const broken: Broken[] = [];
-	const done = new Set<string>();
+): RowFaults {
+	const out: RowFaults = { broken: [], stale: [], left: [], headStale: [] };
 	const { lost, matched } = matchTies(read, head, staged);
+	const staleAtHead = absentRows(read, "head", head);
 	for (const [h, ids] of lost) {
-		broken.push({ where: `${rowLabel(h)} (${ANCHORS_REL})`, ids, kind: "row" });
-		for (const id of ids) done.add(id);
-	}
-	const headIds = new Set(head.flatMap((r) => r.ids));
-	const stale: TieRow[] = [];
-	for (const s of absentRows(read, staged)) {
-		if (!matched.has(s) || s.ids.some((id) => !headIds.has(id))) stale.push(s);
-		const ids = s.ids.filter((id) => headIds.has(id) && !done.has(id));
-		if (matched.has(s) && ids.length > 0)
-			broken.push({
-				where: `${rowLabel(s)} (${ANCHORS_REL}; no longer at its path)`,
+		const retied =
+			staleAtHead.has(h) &&
+			staged.some((s) => s.path === h.path && sameIds(s, h));
+		if (!retied)
+			out.broken.push({
+				where: `${rowLabel(h)} (${ANCHORS_REL})`,
 				ids,
 				kind: "row",
 			});
 	}
-	return { broken, stale };
+	const headIds = new Set(head.flatMap((r) => r.ids));
+	const absentBefore = absentRows(read, "head", staged);
+	for (const s of absentRows(read, "index", staged)) {
+		if (!matched.has(s) || s.ids.some((id) => !headIds.has(id)))
+			out.stale.push(s);
+		else if (absentBefore.has(s)) out.headStale.push(s);
+		else out.left.push(s);
+	}
+	return out;
 }
 
 function registerSupersessionWhy(
@@ -489,7 +507,16 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 				`${rowLabel(r)} — a new ${ANCHORS_REL} row whose ${"pointer" in r ? "pointer names no value" : "line does not occur"} at its path`,
 		),
 	];
-	const badIds = [...bad.map((b) => b.id), ...rows.stale.flatMap((r) => r.ids)];
+	refusals.push(
+		...rows.left.map(
+			(r) =>
+				`${rowLabel(r)} (${ANCHORS_REL}; no longer at its path) — governed by ${r.ids.join(", ")}: this commit took its ${"pointer" in r ? "value" : "line"} away, so set the row's ${"pointer" in r ? "pointer" : "text"} to where the ${"pointer" in r ? "value" : "line"} now is, or drop the row, in this commit`,
+		),
+	);
+	const badIds = [
+		...bad.map((b) => b.id),
+		...[...rows.stale, ...rows.left].flatMap((r) => r.ids),
+	];
 	const nonPasses: NonPass[] =
 		badIds.length > 0 ? [{ ids: badIds, outcome: "refused" }] : [];
 	const ctx: Context = {
@@ -505,5 +532,9 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		nonPasses.push(...judged.nonPasses);
 		if (judged.refusal) refusals.push(judged.refusal);
 	}
-	return { refusals, nonPasses, checked };
+	const reports = rows.headStale.map(
+		(r) =>
+			`${rowLabel(r)} (${ANCHORS_REL}) — governed by ${r.ids.join(", ")}, already absent at its path before this commit: set its ${"pointer" in r ? "pointer" : "text"} to the ${"pointer" in r ? "value" : "line"} it anchors`,
+	);
+	return { refusals, reports, nonPasses, checked };
 }
