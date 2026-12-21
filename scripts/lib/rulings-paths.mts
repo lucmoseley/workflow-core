@@ -8,6 +8,7 @@ const MINTED_FILE = "rulings-minted.json";
 export const REGISTER_REL = ".claude/rulings/register.jsonl";
 export const KEYS_REL = ".claude/rulings/keys.json";
 export const PAID_REL = ".claude/rulings/paid.jsonl";
+export const RETIRED_REL = ".claude/rulings/retired.json";
 export const ANCHORS_REL = ".claude/rulings/anchors.jsonl"; // ruling:R8211-1
 export const DELEGATED_REL = ".claude/rulings/delegated.jsonl"; // ruling:R8364-1
 // #7822

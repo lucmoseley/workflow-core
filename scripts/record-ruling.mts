@@ -59,11 +59,11 @@ import {
 	type Draft,
 	type Plan,
 	planWrite,
-	REGISTER_PATHS,
 	readTexts,
 	type Texts,
 	type Written,
 	writeTexts,
+	writtenPaths,
 } from "./lib/rulings-write.mts";
 import { buildScriptFilerArgv } from "./lib/script-filer-argv.js";
 import { scriptPath } from "./lib/script-path.js";
@@ -233,7 +233,8 @@ interface Commit {
 
 function commit({ root, issue, written, what, ledgered }: Commit): void {
 	const subject = `Record ${what} in the rulings register (#${issue})`;
-	const paths = ledgered ? [...REGISTER_PATHS, PAID_REL] : REGISTER_PATHS;
+	const registered = writtenPaths(written.texts);
+	const paths = ledgered ? [...registered, PAID_REL] : registered;
 	const done = commitRulings(root, subject, paths);
 	if (!done.ok)
 		io.fail(

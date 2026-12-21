@@ -9,7 +9,14 @@ import {
 	mintedId,
 	mintPrefix,
 	REGISTER_REL,
+	RETIRED_REL,
 } from "./rulings-paths.mts";
+import {
+	parseRetired,
+	type Retired,
+	retiredFloor,
+	retireVanished,
+} from "./rulings-retired.mts";
 
 type Retirement = "superseded" | "reversed";
 
@@ -34,6 +41,7 @@ export const NO_RESERVE: Reserve = (next) => next;
 export interface Texts {
 	register: string;
 	keys: string;
+	retired: string;
 }
 
 export interface Written {
@@ -51,10 +59,17 @@ export function nextAfter(ids: Iterable<string>, issue: number): number {
 	return Math.max(0, ...taken) + 1;
 }
 
-export const nextNumber = (reg: Register, issue: number): number =>
-	nextAfter(
-		reg.entries.flatMap((e) => [e.id, ...(e.supersedes ?? [])]),
-		issue,
+export const nextNumber = (
+	reg: Register,
+	retired: Retired,
+	issue: number,
+): number =>
+	Math.max(
+		retiredFloor(retired, issue) + 1,
+		nextAfter(
+			reg.entries.flatMap((e) => [e.id, ...(e.supersedes ?? [])]),
+			issue,
+		),
 	);
 
 export function readTexts(root: string): Texts {
@@ -64,7 +79,11 @@ export function readTexts(root: string): Texts {
 			throw new Error(`${rel} could not be read: ${r.message}`);
 		return r.state === "read" ? r.data : "";
 	};
-	return { register: read(REGISTER_REL), keys: read(KEYS_REL) };
+	return {
+		register: read(REGISTER_REL),
+		keys: read(KEYS_REL),
+		retired: read(RETIRED_REL),
+	};
 }
 
 export function writeTexts(root: string, texts: Texts): void {
@@ -72,9 +91,16 @@ export function writeTexts(root: string, texts: Texts): void {
 		mkdir: true,
 	});
 	writeFileAtomic(path.join(root, KEYS_REL), texts.keys, { mkdir: true });
+	if (texts.retired)
+		writeFileAtomic(path.join(root, RETIRED_REL), texts.retired, {
+			mkdir: true,
+		});
 }
 
-export const REGISTER_PATHS = [REGISTER_REL, KEYS_REL];
+const REGISTER_PATHS = [REGISTER_REL, KEYS_REL];
+
+export const writtenPaths = (texts: Texts): string[] =>
+	texts.retired ? [...REGISTER_PATHS, RETIRED_REL] : REGISTER_PATHS;
 
 interface Rewrite {
 	deleted: Set<string>;
@@ -170,11 +196,17 @@ export function planWrite(
 	const faults = planFaults(reg, plan);
 	if (faults.length > 0) return { faults };
 
+	let retired: Retired;
+	try {
+		retired = parseRetired(texts.retired);
+	} catch (e) {
+		return { faults: [`${RETIRED_REL}: ${caught(e).message}`] };
+	}
 	const drafts = plan.drafts ?? [];
 	let k = 0;
 	if (drafts.length > 0)
 		try {
-			k = reserve(nextNumber(reg, issue), drafts.length);
+			k = reserve(nextNumber(reg, retired, issue), drafts.length);
 		} catch (e) {
 			return { faults: [`no id was reserved: ${caught(e).message}`] };
 		}
@@ -184,12 +216,14 @@ export function planWrite(
 	}));
 	const rw: Rewrite = { deleted: new Set(), retired: [] };
 	retireInto(reg, plan, added, rw);
+	const register = render(texts.register, rw, [
+		...added,
+		...watermarkRows(reg, plan),
+	]);
 	const next: Texts = {
-		register: render(texts.register, rw, [
-			...added,
-			...watermarkRows(reg, plan),
-		]),
+		register,
 		keys: `${JSON.stringify({ ...reg.keys, ...plan.newKeys }, null, "\t")}\n`,
+		retired: retireVanished(texts.retired, texts.register, register),
 	};
 	const check = parseRegister(next.register, next.keys);
 	if (check.faults.length > 0) return { faults: check.faults };

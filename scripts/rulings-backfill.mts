@@ -31,10 +31,10 @@ import {
 import { reserveIds } from "./lib/rulings-mint.mts";
 import {
 	planWrite,
-	REGISTER_PATHS,
 	readTexts,
 	type Written,
 	writeTexts,
+	writtenPaths,
 } from "./lib/rulings-write.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { scriptIo } from "./lib/tracker-ops.js";
@@ -231,7 +231,7 @@ function check(arg: string): number {
 
 function commit(root: string, w: Written, issue: number): void {
 	const subject = `Back-fill the rulings register: ${w.ids.length} entries (#${issue})`;
-	const done = commitRulings(root, subject, REGISTER_PATHS);
+	const done = commitRulings(root, subject, writtenPaths(w.texts));
 	if (!done.ok)
 		io.fail(
 			halfDone(

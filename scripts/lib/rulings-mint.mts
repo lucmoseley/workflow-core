@@ -6,7 +6,13 @@ import { withDirLock } from "./dir-lock.js";
 import { asObject } from "./json-shape.mts";
 import { loadRegister } from "./rulings.mts";
 import { mintedFile, mintedId } from "./rulings-paths.mts";
-import { nextAfter, nextNumber, type Reserve } from "./rulings-write.mts";
+import { parseRetired } from "./rulings-retired.mts";
+import {
+	nextAfter,
+	nextNumber,
+	type Reserve,
+	readTexts,
+} from "./rulings-write.mts";
 
 function readMinted(file: string): Record<string, number> {
 	let text: string;
@@ -56,5 +62,16 @@ export const mintOne = (
 ): string =>
 	mintedId(
 		issue,
-		reserveIds(issue, root, posted)(nextNumber(loadRegister(root), issue), 1),
+		reserveIds(
+			issue,
+			root,
+			posted,
+		)(
+			nextNumber(
+				loadRegister(root),
+				parseRetired(readTexts(root).retired),
+				issue,
+			),
+			1,
+		),
 	);

@@ -62,7 +62,7 @@ const settleKeys = (base: string, trunk: string, branch: string) =>
 	settleStages(KEYS_REL, base, trunk, branch);
 
 describe("minting ids (#7822)", () => {
-	const texts = { register: jsonl([R1]), keys: "{}\n" };
+	const texts = { register: jsonl([R1]), keys: "{}\n", retired: "" };
 
 	it("keys each id to the ticket that mints it, so two tickets on one register state never share one", () => {
 		const a = planWrite(
