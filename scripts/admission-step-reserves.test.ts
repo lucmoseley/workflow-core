@@ -20,6 +20,17 @@ import {
 import { SELF, writeProcRoot } from "./lib/admission-testkit.ts";
 import { chargeMb as launchChargeMb } from "./lib/launch-charge.js";
 
+const buildRepo = (name: string, configText: string) => {
+	const root = path.join(dir, name);
+	fs.mkdirSync(path.join(root, ".git"), { recursive: true });
+	fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+	fs.writeFileSync(
+		path.join(root, ".claude", "workflow-core.json"),
+		configText,
+	);
+	return root;
+};
+
 describe("the heavy-step reserve (#8192)", () => {
 	const Peak = 2000;
 	const Suite = "sh scripts/test.sh";
@@ -108,10 +119,7 @@ describe("the heavy-step reserve (#8192)", () => {
 	});
 
 	it("holds nothing for a session whose repo's config will not parse, and says so", () => {
-		const broken = path.join(dir, "broken");
-		fs.mkdirSync(path.join(broken, ".git"), { recursive: true });
-		fs.mkdirSync(path.join(broken, ".claude"), { recursive: true });
-		fs.writeFileSync(path.join(broken, ".claude", "workflow-core.json"), "{");
+		const broken = buildRepo("broken", "{");
 		const { json } = run(
 			buildMachine({
 				agentsRaw: JSON.stringify([
@@ -226,11 +234,8 @@ describe("the heavy-step reserve (#8192)", () => {
 		});
 
 		it("holds one peak for a group two repos both declare", () => {
-			const other = path.join(dir, "other-repo");
-			fs.mkdirSync(path.join(other, ".git"), { recursive: true });
-			fs.mkdirSync(path.join(other, ".claude"), { recursive: true });
-			fs.writeFileSync(
-				path.join(other, ".claude", "workflow-core.json"),
+			const other = buildRepo(
+				"other-repo",
 				JSON.stringify(buildGrouped("model")),
 			);
 			const { json } = run(
