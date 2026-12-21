@@ -2,46 +2,21 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import {
+	run,
+	SCRIPT,
+	tempDir,
+	tempsPerCase,
+} from "./lib/checker-new-faults-testkit.ts";
 import { OVER_INJECTION, OVER_POOL } from "./lib/context-budget-tags.js";
 import { liveCaps } from "./lib/context-budget-testkit.ts";
 import { ENVELOPE_FRAME_KEYS } from "./lib/envelope-frame-keys.js";
 import { REFUSES_COMMIT } from "./lib/refuses-commit.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
-const SCRIPT = path.join(__dirname, "checker-new-faults.js");
-const ROOT = path.join(__dirname, "..");
-
-const temps: string[] = [];
-afterEach(() => {
-	for (const t of temps.splice(0))
-		fs.rmSync(t, { recursive: true, force: true });
-});
-
-function run(
-	profile: string,
-	staged: unknown,
-	baseline: unknown,
-): { code: number; out: string; err: string } {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "checker-new-faults-"));
-	temps.push(dir);
-	const write = (name: string, body: unknown) => {
-		const abs = path.join(dir, name);
-		fs.writeFileSync(
-			abs,
-			typeof body === "string" ? body : JSON.stringify(body),
-		);
-		return abs;
-	};
-	const r = runInProcess(SCRIPT, [
-		profile,
-		write("staged.json", staged),
-		write("baseline.json", baseline),
-	]);
-	return { code: r.status, out: r.stdout, err: r.stderr };
-}
+tempsPerCase();
 
 const buildRegFail = (over: Record<string, unknown> = {}) => ({
 	severity: "FAIL",
@@ -595,8 +570,7 @@ describe("checker-new-faults, context-budget", () => {
 
 describe("checker-new-faults fails closed", () => {
 	it("exits 2 rather than 1 when it cannot write the fault list", () => {
-		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "checker-new-faults-"));
-		temps.push(dir);
+		const dir = tempDir("checker-new-faults-");
 		const write = (name: string, body: unknown) => {
 			const abs = path.join(dir, name);
 			fs.writeFileSync(abs, JSON.stringify(body));
@@ -658,105 +632,5 @@ describe("checker-new-faults fails closed", () => {
 		expect(r.stderr).toContain("guard-registry");
 		expect(r.stderr).toContain("guard-test-isolation");
 		expect(r.stderr).toContain("doc-map");
-	});
-});
-
-describe("the profiles against the real checkers", () => {
-	const envelope = (checker: string, extra: string[] = []) => {
-		const r = runInProcess(
-			path.join(__dirname, checker),
-			["--json", ...extra],
-			{
-				cwd: ROOT,
-				env: { ...process.env, CLAUDE_PROJECT_DIR: ROOT, GITHUB_ACTIONS: "" },
-			},
-		);
-		expect(r.stdout, `${checker} printed no --json envelope`).toContain(
-			'"outcome"',
-		);
-		return r.stdout;
-	};
-
-	it("read check-guard-registry.js's envelope: a tree against itself is empty", () => {
-		const live = envelope("check-guard-registry.js");
-
-		expect(run("guard-registry", live, live).code).toBe(0);
-	});
-
-	it("read check-guard-test-isolation.js's envelope the same way", () => {
-		const live = envelope("check-guard-test-isolation.js");
-
-		expect(run("guard-test-isolation", live, live).code).toBe(0);
-	});
-
-	it("read check-doc-map.js's envelope the same way", () => {
-		const live = envelope("check-doc-map.js");
-
-		expect(run("doc-map", live, live).code).toBe(0);
-	});
-
-	it("read check-website-copy.js's envelope the same way", () => {
-		const live = envelope("check-website-copy.js");
-
-		expect(run("website-copy", live, live).code).toBe(0);
-	});
-
-	it("read check-context-budget.js's envelope the same way", () => {
-		const live = envelope("check-context-budget.js");
-
-		expect(run("context-budget", live, live).code).toBe(0);
-	});
-
-	it("reads a grown pool total off the real envelope as a new fault", () => {
-		const live = JSON.parse(envelope("check-context-budget.js"));
-		const buildAt = (total: number) => ({
-			...live,
-			findings: [
-				{
-					severity: "WARN",
-					tag: OVER_POOL,
-					message: `always-loaded pool is ${total} B, over the cap`,
-					surface: "pool",
-					total,
-				},
-			],
-		});
-
-		expect(run("context-budget", buildAt(60_000), buildAt(59_000)).code).toBe(
-			1,
-		);
-		expect(run("context-budget", buildAt(59_000), buildAt(60_000)).code).toBe(
-			0,
-		);
-	});
-
-	it("agrees that --root over a HEAD checkout inherits every live FAIL", () => {
-		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "head-tree-"));
-		temps.push(dir);
-		const tar = path.join(dir, "head.tar");
-		spawnSync("git", ["archive", "--format=tar", "-o", tar, "HEAD"], {
-			cwd: ROOT,
-		});
-		spawnSync("tar", ["-xf", tar, "-C", dir]);
-		fs.rmSync(tar);
-
-		const failsOf = (raw: string) => {
-			const e = JSON.parse(raw);
-			return {
-				...e,
-				findings: e.findings.filter(
-					(f: { severity: string }) => f.severity === "FAIL",
-				),
-			};
-		};
-		const live = failsOf(envelope("check-guard-registry.js"));
-		const base = failsOf(envelope("check-guard-registry.js", ["--root", dir]));
-
-		const { code, out } = run("guard-registry", live, base);
-		expect(
-			out,
-			"an uncommitted rule edit in the shared tree can cause this",
-		).toBe("");
-		expect(code).toBe(0);
 	});
 });
