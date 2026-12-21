@@ -47,6 +47,7 @@ const STANDING_LINES = [
 
 const BROWSER_LINES = [
 	"Open a browser window only with `browser [--url <https://…>]`, which opens the Chrome profile this run names.",
+	"A page still blank after it opens is loading, not a failed try: wait about 10 s and look again, up to 3 times, before judging it.",
 	NO_FORM_LINE,
 	NO_FILE_URL_LINE,
 ];
