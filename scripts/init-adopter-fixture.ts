@@ -221,3 +221,6 @@ export function upgradeAfterInit(
 	}
 	return lines;
 }
+
+// guess: an init and a commit through every gate, #4296
+export const COMMIT_BUDGET_MS = 180_000;

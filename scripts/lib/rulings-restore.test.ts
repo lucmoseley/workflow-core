@@ -8,6 +8,7 @@ import { loadRegister } from "./rulings.mts";
 import {
 	JUDGE_PROMPT,
 	promptDigest,
+	quoteChecked,
 	RESTORE_PROMPT,
 	type Verdict,
 } from "./rulings-cut-judge.mts";
@@ -105,8 +106,48 @@ describe("the restore prompt", () => {
 			"A yes to an option that takes a point on a trade-off the round states";
 		expect(RESTORE_PROMPT).toContain(clause);
 		expect(JUDGE_PROMPT).toContain(clause);
+		expect(RESTORE_PROMPT).toContain("for at least one rival");
 		expect(RESTORE_PROMPT).not.toContain("binding founder rulings");
 		expect(RESTORE_PROMPT).not.toContain("code structure, mechanism");
+	});
+});
+
+describe("the restore's quote check", () => {
+	const round =
+		"(A) Land now: **users see the fix today** but CI may page twice.\n(B) Wait a week: no alerts, though the bug stays live for 7 days.";
+	const buildReply = (chosen: string, rival: string) => ({
+		verdicts: [{ id: "R1-1", stakes: { chosen, rival } }],
+	});
+	const check = (out: object) =>
+		quoteChecked(
+			out,
+			[buildYes("R1-1", "Ship the fix now.")],
+			new Map([["R1-1", round]]),
+		)[0];
+
+	it("keeps a yes whose two quotes both appear in the round and differ", () => {
+		const v = check(
+			buildReply("users see the fix today", "the bug stays live for 7 days"),
+		);
+		expect(v?.keep).toBe(true);
+		expect(v?.judgeKeep).toBe(true);
+	});
+
+	it.each([
+		[
+			"a paraphrased side",
+			buildReply("users get the fix today", "the bug stays live for 7 days"),
+		],
+		[
+			"one side only, repeated",
+			buildReply("users see the fix today", "users see the fix today"),
+		],
+		["a bare label", buildReply("users see the fix today", "no alerts")],
+		["no stakes at all", { verdicts: [{ id: "R1-1" }] }],
+	])("removes a yes on %s", (_, out) => {
+		const v = check(out);
+		expect(v?.keep).toBe(false);
+		expect(v?.judgeKeep).toBe(true);
 	});
 });
 

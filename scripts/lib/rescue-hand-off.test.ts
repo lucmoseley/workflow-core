@@ -10,12 +10,8 @@ import {
 	issueClaims,
 	ledger,
 } from "./arbiter-testkit.ts";
-import {
-	doneShas,
-	handOffFaults,
-	parseHandOff,
-	readThread,
-} from "./hand-off.js";
+import { doneShas } from "./hand-off.js";
+import { readFirstHandOff } from "./hand-off-fixture.ts";
 import { BOOT_PROMPT, scriptPrompt } from "./loop-prompts.js";
 import { rescueCoreKit } from "./rescue-core-testkit.ts";
 import { SHORT, SID, said, withTracker } from "./rescue-testkit.ts";
@@ -78,7 +74,7 @@ describe("hand-off (#2659)", () => {
 		]);
 		await handOff();
 		const body = posted();
-		expect(parseHandOff(body)?.fields.Left).toContain(
+		expect(readFirstHandOff(body).handOff?.fields.Left).toContain(
 			"unless they end on a question to the founder that this ticket does not show answered",
 		);
 		expect(body).toContain("A: Shall we ship it?");
@@ -91,7 +87,7 @@ describe("hand-off (#2659)", () => {
 		writeTranscript([]);
 		await handOff();
 		const body = posted();
-		expect(parseHandOff(body)?.fields.Left).toContain(
+		expect(readFirstHandOff(body).handOff?.fields.Left).toContain(
 			"so first ask by round anything this ticket leaves open for the founder",
 		);
 	});
@@ -102,9 +98,7 @@ describe("hand-off (#2659)", () => {
 		await handOff();
 		const [first = "", ...rest] = comments().map(({ input }) => input ?? "");
 		expect(rest.length).toBeGreaterThan(0);
-		const { newest } = readThread(
-			[first, ...rest].map((body) => ({ body, createdAt: "" })),
-		);
+		const newest = readFirstHandOff(first, ...rest);
 		expect(newest?.faults).toEqual([]);
 		expect(newest?.handOff?.fields.Left).toContain(
 			"from the narration's newest lines above, unless they end on a question",
@@ -130,8 +124,8 @@ describe("hand-off (#2659)", () => {
 			expect(r.status).toBe(0);
 			expect(commentedOn()).toBe(`${N}\n622\n`);
 			const body = posted();
-			expect(handOffFaults(body)).toEqual([]);
-			const h = parseHandOff(body);
+			expect(readFirstHandOff(body).faults).toEqual([]);
+			const h = readFirstHandOff(body).handOff;
 			expect(h?.fields.Left).toContain(
 				"so first ask by round anything this ticket leaves open for the founder",
 			);
@@ -152,8 +146,8 @@ describe("hand-off (#2659)", () => {
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);
 			const body = posted();
-			expect(handOffFaults(body)).toEqual([]);
-			expect(parseHandOff(body)?.fields.Uncommitted).toBe("none");
+			expect(readFirstHandOff(body).faults).toEqual([]);
+			expect(readFirstHandOff(body).handOff?.fields.Uncommitted).toBe("none");
 			expect(body).not.toContain("released its claim");
 			expect(issueClaims.readIssueClaims(N)).toHaveLength(1);
 			expect(r.stdout).toContain(`left: any claim on #${N}`);
