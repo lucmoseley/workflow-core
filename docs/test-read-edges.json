@@ -7420,6 +7420,9 @@
 		"migrations/v4.1.0.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
+		"migrations/v4.10.0.md": [
+			"scripts/lib/migration-note.test.ts"
+		],
 		"migrations/v4.2.0.md": [
 			"scripts/lib/migration-note.test.ts",
 			"scripts/upgrade.test.ts"
@@ -73306,7 +73309,6 @@
 			"scripts/push-review-owed-start-point.test.ts",
 			"scripts/push-review-owed-whose-code.test.ts",
 			"scripts/push-review-owed.test.ts",
-			"scripts/pytest-cost.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved-guard-unread.test.ts",
 			"scripts/queue-lander-registry-library-moved-older-checker.test.ts",
@@ -94466,7 +94468,6 @@
 			"scripts/precommit-test-stamp.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
 			"scripts/priced-options-copies.test.ts",
-			"scripts/pytest-cost.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved-guard-unread.test.ts",
 			"scripts/queue-lander-registry-library-moved-older-checker.test.ts",
@@ -102906,7 +102907,6 @@
 			"scripts/prepare-commit-msg-gate-stamp.test.ts",
 			"scripts/prepare-commit-msg-gate-whole-stack.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
-			"scripts/pytest-cost.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved-guard-unread.test.ts",
 			"scripts/queue-lander-registry-library-moved-older-checker.test.ts",
@@ -165087,7 +165087,6 @@
 			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
-			"scripts/pytest-cost.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved-guard-unread.test.ts",
 			"scripts/queue-lander-registry-library-moved-older-checker.test.ts",
@@ -202435,7 +202434,6 @@
 			"scripts/push-review-owed-start-point.test.ts",
 			"scripts/push-review-owed-whose-code.test.ts",
 			"scripts/push-review-owed.test.ts",
-			"scripts/pytest-cost.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved-guard-unread.test.ts",
 			"scripts/queue-lander-registry-library-moved-older-checker.test.ts",
@@ -206458,7 +206456,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/pytest-cost.js": [
+		"scripts/pytest-cost.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
