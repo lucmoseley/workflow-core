@@ -9,7 +9,7 @@ import { isTestKind } from "./lib/test-kind.mts";
 const RELAY = "scripts/lib/desktop-session.mts";
 const HOST = "scripts/lib/windows-host.js";
 const LAUNCH =
-	/(?<![\w$.])(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|spawnRaw|runCommand|spawnOutliving)\s*\(/g;
+	/(?<![\w$])(?:spawn|spawnSync|execFile|execFileSync|exec|execSync|spawnRaw|runCommand|spawnOutliving)\s*\(/g;
 const BINDING = /\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*([^;]*)/g;
 const IDENT = /[A-Za-z_$][\w$]*/g;
 const EXE = /(?<![\w-])([\w-]+)\.exe\b/gi;

@@ -64,6 +64,10 @@ describe("check-desktop-launches", () => {
 			'const { CHROME_EXE } = require("./lib/windows-host.js");\nspawnSync(CHROME_EXE, []);\n',
 		],
 		[
+			"Chrome through a member call",
+			'const { CHROME_EXE } = require("./lib/windows-host.js");\nchildProcess.spawn(CHROME_EXE, ["--new-window"]);\n',
+		],
+		[
 			"an unlisted GUI program",
 			'execFile("/mnt/c/Windows/notepad.exe", ["a.txt"]);\n',
 		],

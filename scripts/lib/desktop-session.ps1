@@ -39,6 +39,8 @@ $PollMs = 50
 $StaleMs = 60000
 # guess: a desktop task that started its command has connected well inside this, #8347
 $ConnectMs = 10000
+# guess: a finished command's last output crosses a local pipe in milliseconds; a window it left open holds the copy for good, #8347
+$DrainMs = 1000
 $Prefix = 'wfc-desktop-session-'
 $NoConsole = [uint32]::MaxValue
 $Pipes = 'in', 'out', 'err', 'exit'
@@ -155,7 +157,7 @@ function Invoke-ForRelay($Request) {
 		Start-Sleep -Milliseconds $PollMs
 	}
 	$p.WaitForExit()
-	foreach ($c in $copies) { try { $c.Wait() } catch { [Console]::Error.WriteLine("desktop-session: a stream copy failed: $($_.Exception.InnerException.Message)") } }
+	try { [void][Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]$copies, $DrainMs) } catch { [Console]::Error.WriteLine("desktop-session: a stream copy failed: $($_.Exception.InnerException.Message)") }
 	foreach ($c in 'in', 'out', 'err') { $client[$c].Dispose() }
 	$bytes = [Text.Encoding]::ASCII.GetBytes([string]$p.ExitCode)
 	$client.exit.Write($bytes, 0, $bytes.Length)
