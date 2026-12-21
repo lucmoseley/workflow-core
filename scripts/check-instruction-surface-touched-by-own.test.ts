@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	anchoredRepos,
-	coreSaying,
+	buildCoreSaying,
 	expectOwed,
 	RULE,
 	SAID,
@@ -47,7 +47,7 @@ describe("--touched-by on a row whose own code or rule file moved (#8179)", () =
 
 	it("reads an edit to the guard's own code that rewords its output as own-moved, owed", () => {
 		startFrom(ownRepo);
-		write(LIB_CORE, coreSaying(`"Now: " + ${SAID}`));
+		write(LIB_CORE, buildCoreSaying(`"Now: " + ${SAID}`));
 		commit("reword the guard's own code");
 		expect(expectOwed().out).toMatch(OWN_MOVED);
 		expectLeftByLander();
@@ -65,7 +65,7 @@ describe("--touched-by on a row whose own code or rule file moved (#8179)", () =
 	it("reads an edit to the guard's own code that prints the same as unchanged, which the lander re-anchors and nobody owes", () => {
 		startFrom(ownRepo);
 		const was = readLibCoreRow();
-		write(LIB_CORE, coreSaying(`[${SAID}].join("")`));
+		write(LIB_CORE, buildCoreSaying(`[${SAID}].join("")`));
 		commit("restructure the guard's own code, same output");
 		const r = run("--touched-by", "HEAD");
 		expect(r.status).toBe(0);

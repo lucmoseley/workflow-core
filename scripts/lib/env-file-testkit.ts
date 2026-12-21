@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 
+// guess, #3917: squared, some 2.5e11 steps, far past the timeout a superlinear walk must trip
 export const LONG_RUN = 500_000;
 
 export let dir = "";

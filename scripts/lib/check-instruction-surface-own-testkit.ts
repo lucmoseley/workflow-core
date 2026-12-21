@@ -11,7 +11,7 @@ import { defineTemplate } from "./git-fixture.ts";
 import { writeIn } from "./repo-tree-testkit.ts";
 
 export const RULE = "docs/agents/rules/tried.txt";
-export const coreSaying = (deny: string) =>
+export const buildCoreSaying = (deny: string) =>
 	`const fs = require("node:fs");\nconst { TRIED_WAY } = require("./takes-label.js");\nconst { parseCommand } = require("./shell-parse.js");\nconst readRuleText = (id) => fs.readFileSync("docs/agents/rules/" + id + ".txt", "utf8").trim();\nmodule.exports = { decide: (c) => parseCommand(c) && { deny: ${deny} } };\n`;
 export const SAID = 'TRIED_WAY + " " + readRuleText("tried")';
 const OWN_PAYLOADS = [
@@ -23,7 +23,7 @@ const OWN_PAYLOADS = [
 
 const anchorOwnRowIn = (at: string) => {
 	writeIn(at, RULE, "Rule one.\n");
-	writeIn(at, LIB_CORE, coreSaying(SAID));
+	writeIn(at, LIB_CORE, buildCoreSaying(SAID));
 	anchorPayloadsIn(at, OWN_PAYLOADS);
 };
 
