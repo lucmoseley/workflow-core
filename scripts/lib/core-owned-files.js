@@ -168,10 +168,16 @@ function bringPluginCopy(ctx, rel, { keepMode = false } = {}) {
 	return bringFile(ctx, {
 		rel,
 		body,
-		mode: keepMode ? fs.statSync(from).mode & 0o777 : undefined,
+		mode: keepMode ? gitMode(from) : undefined,
 		lost: "it differed from the plugin's copy, so any local edit to it is gone",
 	});
 }
+
+/**
+ * @param {string} at
+ * @returns {number}
+ */
+const gitMode = (at) => (fs.statSync(at).mode & 0o111 ? 0o755 : 0o644);
 
 /** @param {Context} ctx */
 const bringHelpers = (ctx) =>

@@ -24,6 +24,7 @@ const write = (base: string, rel: string, body: string) => {
 };
 const HELPER = "scripts/browse.py";
 const PLUGIN_HELPER = "#!/usr/bin/env python3\nprint('plugin')\n";
+const modeOf = (rel: string) => fs.statSync(path.join(root, rel)).mode & 0o777;
 
 beforeEach(() => {
 	vi.stubEnv("WFC_MODULES", undefined);
@@ -78,12 +79,11 @@ function run(labels?: Parameters<typeof upgrade>[0]["labels"]) {
 
 describe("the helpers (#1453)", () => {
 	const readHelper = () => fs.readFileSync(path.join(root, HELPER), "utf8");
-	const readMode = () => fs.statSync(path.join(root, HELPER)).mode & 0o777;
 
 	it("writes a missing helper executable, byte-identical to the plugin's", () => {
 		expect(run()).toContain(`wrote   ${HELPER}`);
 		expect(readHelper()).toBe(PLUGIN_HELPER);
-		expect(readMode()).toBe(0o755);
+		expect(modeOf(HELPER)).toBe(0o755);
 	});
 
 	it("rewrites a stale or locally edited helper, saying the edit is gone", () => {
@@ -98,7 +98,7 @@ describe("the helpers (#1453)", () => {
 		write(root, HELPER, PLUGIN_HELPER);
 		fs.chmodSync(path.join(root, HELPER), 0o644);
 		expect(run()).toContain(`repaired ${HELPER}'s exec bit`);
-		expect(readMode()).toBe(0o755);
+		expect(modeOf(HELPER)).toBe(0o755);
 		expect(run().filter((l) => l.includes(HELPER))).toEqual([]);
 	});
 
@@ -111,32 +111,38 @@ describe("the helpers (#1453)", () => {
 });
 
 describe("a helper takes the plugin copy's own mode (#8331)", () => {
-	const MODULE = "scripts/lib/fail_open.py";
-	const PLUGIN_MODULE = "import sys\n";
-	const modeOf = (rel: string) =>
-		fs.statSync(path.join(root, rel)).mode & 0o777;
+	const Module = "scripts/lib/fail_open.py";
+	const pluginModule = "import sys\n";
 	beforeEach(() => {
-		write(pluginRoot, MODULE, PLUGIN_MODULE);
-		fs.chmodSync(path.join(pluginRoot, MODULE), 0o644);
+		write(pluginRoot, Module, pluginModule);
+		fs.chmodSync(path.join(pluginRoot, Module), 0o644);
 	});
 
 	it("writes an import-only module 0644 beside an executable helper 0755", () => {
 		run();
-		expect(modeOf(MODULE)).toBe(0o644);
+		expect(modeOf(Module)).toBe(0o644);
 		expect(modeOf(HELPER)).toBe(0o755);
 	});
 
 	it("takes the exec bit off a module an earlier walk marked executable", () => {
-		write(root, MODULE, PLUGIN_MODULE);
-		fs.chmodSync(path.join(root, MODULE), 0o755);
-		expect(run()).toContain(`repaired ${MODULE}'s exec bit`);
-		expect(modeOf(MODULE)).toBe(0o644);
+		write(root, Module, pluginModule);
+		fs.chmodSync(path.join(root, Module), 0o755);
+		expect(run()).toContain(`repaired ${Module}'s exec bit`);
+		expect(modeOf(Module)).toBe(0o644);
+	});
+
+	it("takes only the exec bit from a plugin copy a loose umask checked out", () => {
+		fs.chmodSync(path.join(pluginRoot, HELPER), 0o775);
+		fs.chmodSync(path.join(pluginRoot, Module), 0o664);
+		run();
+		expect(modeOf(Module)).toBe(0o644);
+		expect(modeOf(HELPER)).toBe(0o755);
 	});
 
 	it("says nothing of helpers already at the plugin's modes", () => {
 		run();
 		expect(
-			run().filter((l) => l.includes(MODULE) || l.includes(HELPER)),
+			run().filter((l) => l.includes(Module) || l.includes(HELPER)),
 		).toEqual([]);
 	});
 });
