@@ -89,7 +89,7 @@ function readGreenWholeRuns(file) {
 			at: String(r.at),
 			sha: typeof r.sha === "string" ? r.sha : "",
 			tester: testerOf(r),
-			perShardSeconds: suiteSecondsOf(r) / Math.max(1, Number(r.shards) || 1),
+			perShardSeconds: suiteSecondsOf(r) / Math.max(1, Number(r.shards) || 1), // ruling:R8389-1
 		}));
 }
 
