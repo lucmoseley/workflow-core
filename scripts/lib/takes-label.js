@@ -205,6 +205,7 @@ const BANG_STEP = /^[ \t]*! \S/m;
 const RUN_COMMAND =
 	/(?<![a-z0-9])(?:run|runs|running|type|types|typing|paste|pastes|pasting|execute|executes|executing)(?![a-z0-9])[^.;]*?`[^`\n]+`/i;
 const CODE_SPAN = /`[^`\n]*`/g;
+const SHELL_COMMAND = /^(?:[A-Z_][A-Z0-9_]*=\S*\s+)*[a-z][\w.-]*\s+\S/;
 const COMMAND_DOABLE = /^(?:delet|refused)/i; // ruling:R8278-1
 
 /**
@@ -217,14 +218,25 @@ const founderActWords = (act) =>
 	);
 
 /**
+ * @param {string} act
+ * @returns {boolean}
+ */
+const namesCommand = (act) =>
+	(act.match(CODE_SPAN) ?? []).some((span) =>
+		SHELL_COMMAND.test(span.slice(1, -1)),
+	);
+
+/**
  * @param {string} body
  * @param {string} line
  * @returns {boolean}
  */
 function isCommandStep(body, line) {
 	if (CLAUDE_CODE_GATE.test(line)) return false;
-	if (!BANG_STEP.test(body) && !RUN_COMMAND.test(line)) return false;
-	return founderActWords(actPart(line).replace(CODE_SPAN, " ")).every((w) =>
+	const act = actPart(line);
+	if (!BANG_STEP.test(body) && !RUN_COMMAND.test(line) && !namesCommand(act))
+		return false;
+	return founderActWords(act.replace(CODE_SPAN, " ")).every((w) =>
 		COMMAND_DOABLE.test(w),
 	);
 }
