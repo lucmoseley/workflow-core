@@ -196,8 +196,10 @@ export async function ask(
 // #174
 export const UNREACHABLE = "http://127.0.0.1:1";
 
+// #174
 export const ABORT_MS = 3000;
 
+// #255
 export const ATTEMPTS = 2;
 
 // #1024 guess

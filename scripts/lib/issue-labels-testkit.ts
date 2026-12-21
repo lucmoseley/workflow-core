@@ -41,7 +41,7 @@ export interface Issue {
 	blockers?: { number: number; state: string }[] | "fail";
 }
 
-export const rowOf = ({
+export const buildRow = ({
 	labels,
 	parent,
 	noTakes,
@@ -105,7 +105,7 @@ export const stubGh = (
 			| undefined,
 	} = {},
 ) => {
-	const rows = issues.map(rowOf);
+	const rows = issues.map(buildRow);
 	const kidsOf: Record<number, SubIssuesAnswer> = {};
 	for (const r of rows)
 		if (
@@ -118,7 +118,7 @@ export const stubGh = (
 			else kidsOf[n] = [r];
 		}
 	for (const [n, kids] of Object.entries(children))
-		kidsOf[Number(n)] = typeof kids === "string" ? kids : kids.map(rowOf);
+		kidsOf[Number(n)] = typeof kids === "string" ? kids : kids.map(buildRow);
 	const routes: Record<string, RouteAnswer> = threadRoutes(issues);
 	for (const [n, a] of Object.entries(kidsOf))
 		routes[`repos/{owner}/{repo}/issues/${n}/sub_issues`] = subIssuesAnswer(a);
