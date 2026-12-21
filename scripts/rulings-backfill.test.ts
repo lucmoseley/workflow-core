@@ -23,7 +23,7 @@ import {
 import { buildEntry, writeRegister } from "./lib/rulings-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "rulings-backfill.mts");
-const EMPTY = { register: "", keys: "" };
+const EMPTY = { register: "", keys: "", retired: "" };
 
 type Row = Record<string, unknown>;
 const ruling = (over: Row = {}): Row => {

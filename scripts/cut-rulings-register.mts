@@ -74,6 +74,7 @@ import {
 	applyCut,
 	type CutRow,
 	runScriptStage,
+	seedRetired,
 	withPick,
 } from "./lib/rulings-cut-run.mts";
 import { REGISTER_REL } from "./lib/rulings-paths.mts";
@@ -108,6 +109,7 @@ const PER_FILE = 22;
 const SELF = scriptPath("cut-rulings-register.mts");
 const USAGE = `usage:
   node ${SELF} script
+  node ${SELF} retired
   node ${SELF} judge --out <verdicts.jsonl> [--cache <dir>] [--shard <i>/<n>]
   node ${SELF} read --verdicts <f>[,<f>…] --out <reader.jsonl> [--cache <dir>]
   node ${SELF} validate --verdicts <f>[,<f>…] --reader <reader.jsonl> [--load-bearing <ids.json>]
@@ -122,6 +124,7 @@ const USAGE = `usage:
 
 Cuts this repo's rulings register to binding founder rulings.
   script          remove every delegated, superseded or reversed entry, merge exact duplicates of his own words, drop the removed schema fields, repair governed paths and rewrite tracked citations of removed ids
+  retired         mark in .claude/rulings/retired.json every id the register's git history named and it no longer does, so no later mint reissues one
   judge           judge each accepted-option entry against its source round under the frozen prompt, appending verdicts
   read            send each judged entry, after gitleaks passes it, to ${READER_MODEL} in two evidence orders, within today's free neuron allocation; exit 3 when it is spent
   validate        gate judge-reader kappa over ${SAMPLE_EACH} removals and ${SAMPLE_EACH} keeps, and check the load-bearing floor
@@ -920,6 +923,11 @@ function runApply(flags: Record<string, string | true>) {
 	return 0;
 }
 
+function runRetired() {
+	for (const line of seedRetired(worktreeRoot())) say(1, line);
+	return 0;
+}
+
 function runScript() {
 	const at = worktreeRoot();
 	for (const line of runScriptStage(at)) say(1, line);
@@ -936,6 +944,7 @@ async function main(): Promise<number> {
 		usage: USAGE,
 		commands: {
 			script: { usage: USAGE, flags: {} },
+			retired: { usage: USAGE, flags: {} },
 			judge: {
 				usage: USAGE,
 				flags: { "--out": "value", "--cache": "value", "--shard": "value" },
@@ -1025,6 +1034,7 @@ async function main(): Promise<number> {
 		},
 	});
 	if (args.command === "script") return runScript();
+	if (args.command === "retired") return runRetired();
 	if (args.command === "judge") return runJudge(args.flags);
 	if (args.command === "read") return runRead(args.flags);
 	if (args.command === "validate") return runValidate(args.flags);
