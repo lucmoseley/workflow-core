@@ -30,6 +30,7 @@ There is no Playwright MCP and no `@playwright/cli` rung: do not install either.
 | Bot-walled public read | Climbing steps 3 and 5. `r.jina.ai` is no route past a Cloudflare managed challenge |
 | A puzzle or "verify you are human" check on a page you are reading | Yours, not the founder's: a Chrome child tries to answer it before any solving tool |
 | Signed-in read, console, dashboard | A Chrome child. The site must already be signed in within the Chrome profile the machine note (the machine-facts file the user-level `CLAUDE.md` names) gives, since a sign-in in another profile does not carry over; signing it in once is a founder act |
+| claude.ai's own settings pages: Settings, Code › Cloud environments, Billing | The desktop child with `--browser-profile` (§The desktop child): Claude in Chrome refuses these pages under any permission setting (#8345) |
 | Anything a person outside reads | You draft it; the founder sends it (the send hand-over, below) |
 | An act on the founder-only list (below), a CAPTCHA guarding an act he is taking included | The founder, by design |
 | An act the auto-mode classifier refused | Never retried through Chrome — "never the same act by another path" (`rule:founder-handover`) |
@@ -194,7 +195,7 @@ node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
   `stopReason` but `done`, goes under `Tried:` and climbs to the founder.
 
 **A browser window through the desktop child** (`--browser-profile`), in
-two cases only (#6205):
+three cases only (#6205, #8345):
 
 1. No Chrome child reaches the profile (no launchable seat, or out of
    usage). `Tried:` names the `claude-child.js chrome` run and its
@@ -203,6 +204,12 @@ two cases only (#6205):
    Chrome's menus or profile picker, a PWA install. One a Chrome child's run
    raised takes that run as `Tried:`; any other enters at the native-app
    row.
+3. claude.ai's own settings pages, which Claude in Chrome refuses. They
+   enter here, with no Chrome child run first.
+
+On WSL, a website job handed to the founder after a Chrome child names a
+desktop child run under `Tried:`; `scripts/lib/takes-label.js` refuses the
+`takes:human` ticket otherwise.
 
 A file upload through a dialog stays founder-only. <!-- ruling:R7738-355 -->
 

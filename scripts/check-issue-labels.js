@@ -105,6 +105,10 @@ const HUMAN_FAULTS = {
 		`takes:human whose Outside line's only founder act is a refused one or a Claude Code consent gate, and whose body lists no ${TRIED_MIN_ROUTES} calls tried`,
 		UNTRIED_FAULTS["REFUSED-UNTRIED"].fix,
 	],
+	"DESKTOP-UNTRIED": [
+		"takes:human on WSL for a claude.ai page, or a website job no Chrome child reached the profile for, whose **Tried:** list names no desktop child run",
+		UNTRIED_FAULTS["DESKTOP-UNTRIED"].fix,
+	],
 	"NOT-A-FOUNDER-ACT": [
 		`takes:human whose Outside line names none of the founder's own acts, and whose body lists no ${TRIED_MIN} methods tried`,
 		`name the act from the list in docs/agents/triage-labels.md §\`takes:\`, or add a \`Tried:\` list of at least ${TRIED_MIN} methods run; neither true, an agent can do it — relabel takes:implement (#1077)`, // ruling:R7738-352
