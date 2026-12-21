@@ -59,7 +59,7 @@
 	"scripts/guard-exhausted-map.js": "8b75c0e06d15ead1:ad6265cb1314cd53",
 	"scripts/guard-failed-call-rules.js": "228eefc7b197b8cd:06ebb1bb62a54f24",
 	"scripts/guard-held-ticket.js": "92ef714ecdeb9b47:3f0505c49cea9429",
-	"scripts/guard-inventory.js": "b22f41f2929560e7:958cdcd9d36831c5",
+	"scripts/guard-inventory.js": "7eef3f5405e15799:1b682bcc4bbe23ca",
 	"scripts/guard-jev-advisory.js": "bba122b224ad0f26:e8972b15aa7c6284",
 	"scripts/guard-lost-deny.js": "b6e60dda517cff2c:8fa250e04fdd7611",
 	"scripts/guard-lost-verdict.js": "141f5a2d37bf9453:0f980c9b50202f56",
