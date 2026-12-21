@@ -10,7 +10,12 @@ import {
 	issueClaims,
 	ledger,
 } from "./arbiter-testkit.ts";
-import { doneShas, handOffFaults, parseHandOff } from "./hand-off.js";
+import {
+	doneShas,
+	handOffFaults,
+	parseHandOff,
+	readThread,
+} from "./hand-off.js";
 import { BOOT_PROMPT, scriptPrompt } from "./loop-prompts.js";
 import { rescueCoreKit } from "./rescue-core-testkit.ts";
 import { SHORT, SID, said, withTracker } from "./rescue-testkit.ts";
@@ -97,8 +102,11 @@ describe("hand-off (#2659)", () => {
 		await handOff();
 		const [first = "", ...rest] = comments().map(({ input }) => input ?? "");
 		expect(rest.length).toBeGreaterThan(0);
-		expect(handOffFaults(first, undefined, rest)).toEqual([]);
-		expect(parseHandOff(first, rest)?.fields.Left).toContain(
+		const { newest } = readThread(
+			[first, ...rest].map((body) => ({ body, createdAt: "" })),
+		);
+		expect(newest?.faults).toEqual([]);
+		expect(newest?.handOff?.fields.Left).toContain(
 			"from the narration's newest lines above, unless they end on a question",
 		);
 	});

@@ -6,6 +6,7 @@ const { buildLineRe } = require("./marker-line.js");
 const { SHA_RE, SHA_SHAPE } = require("./git.js");
 
 const HEADER = "**Hand-off:**";
+const NO_HAND_OFF = `the comment carries no \`${HEADER}\` block`;
 // GitHub refuses a comment body past 65,536 characters: https://github.com/dead-claudia/github-limits
 const COMMENT_LIMIT = 65_536;
 const FIELDS = /** @type {const} */ ([
@@ -157,10 +158,10 @@ function joinParts(first, total, later) {
 
 /**
  * @param {string} body
- * @param {string[]} [later]
+ * @param {string[]} later
  * @returns {HandOff|null}
  */
-function parseHandOff(body, later = []) {
+function parse(body, later) {
 	const at = [...beforeDiff(body).matchAll(HEADER_LINE_RE)].at(-1)?.index;
 	if (at === undefined) return null;
 	const block = body.slice(at);
@@ -215,14 +216,12 @@ function diffFaults(h) {
 }
 
 /**
- * @param {string} body
- * @param {string} [question]
- * @param {string[]} [later]
+ * @param {HandOff|null} h
+ * @param {string|undefined} question
  * @returns {string[]}
  */
-function handOffFaults(body, question, later = []) {
-	const h = parseHandOff(body, later);
-	if (!h) return [`the comment carries no \`${HEADER}\` block`];
+function faultsOf(h, question) {
+	if (!h) return [NO_HAND_OFF];
 	const { Base, "Blocked on": blockedOn } = h.fields;
 	const faults = FIELDS.filter((f) => !h.fields[f]).map(
 		(f) => `its \`${f}:\` line is missing or empty`,
@@ -237,6 +236,77 @@ function handOffFaults(body, question, later = []) {
 		faults.push(`its \`Blocked on:\` does not name the round's Q${question}`);
 	faults.push(...diffFaults(h));
 	return faults;
+}
+
+/** @param {string} body */
+const parseHandOff = (body) => parse(body, []);
+
+/**
+ * @param {string} body
+ * @param {string} [question]
+ */
+const handOffFaults = (body, question) => faultsOf(parse(body, []), question);
+
+/** @typedef {{body: string, createdAt: string}} ThreadComment */
+/**
+ * @template {ThreadComment} C
+ * @typedef {{comment: C, handOff: HandOff|null, faults: string[]}} Reading
+ */
+
+/**
+ * @template {ThreadComment} C
+ * @param {C[]} thread
+ */
+const ordered = (thread) =>
+	[...thread].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
+/**
+ * @template {ThreadComment} C
+ * @param {C[]} sorted
+ * @param {number} i
+ * @param {string|undefined} question
+ * @returns {Reading<C>}
+ */
+function readAt(sorted, i, question) {
+	const comment = /** @type {C} */ (sorted[i]);
+	const handOff = parse(
+		comment.body,
+		sorted.slice(i + 1).map((c) => c.body),
+	);
+	return { comment, handOff, faults: faultsOf(handOff, question) };
+}
+
+/**
+ * The hand-off a given comment of the thread carries, read with the parts posted after it.
+ * @template {ThreadComment} C
+ * @param {C[]} thread
+ * @param {C} comment
+ * @param {string} [question]
+ * @returns {Reading<C>}
+ */
+function handOffIn(thread, comment, question) {
+	const sorted = ordered(thread);
+	return readAt(sorted, sorted.indexOf(comment), question);
+}
+
+/**
+ * The thread's newest hand-off, well-formed or not, and its newest well-formed one.
+ * @template {ThreadComment} C
+ * @param {C[]} thread
+ * @param {string} [question]
+ * @returns {{newest: Reading<C>|null, wellFormed: Reading<C>|null}}
+ */
+function readThread(thread, question) {
+	const sorted = ordered(thread);
+	/** @type {Reading<C>|null} */
+	let newest = null;
+	for (let i = sorted.length - 1; i >= 0; i--) {
+		const reading = readAt(sorted, i, question);
+		if (!reading.handOff) continue;
+		newest ??= reading;
+		if (reading.faults.length === 0) return { newest, wellFormed: reading };
+	}
+	return { newest, wellFormed: null };
 }
 
 /**
@@ -388,8 +458,11 @@ function buildHandOffComment(parts) {
 module.exports = {
 	HAND_OFF_SHAPE,
 	HEADER,
+	NO_HAND_OFF,
 	doneShas,
 	buildHandOffComment,
 	handOffFaults,
+	handOffIn,
 	parseHandOff,
+	readThread,
 };
