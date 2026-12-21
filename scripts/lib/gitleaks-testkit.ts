@@ -1,3 +1,4 @@
+// isolation-exempt: #8184
 import { execFileSync } from "node:child_process";
 
 // #224
