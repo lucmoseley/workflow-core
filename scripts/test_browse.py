@@ -38,13 +38,23 @@ def test_refuses_a_shot_with_nowhere_to_write_it():
     assert exc.value.code == 2
 
 
+# #8335
 @pytest.mark.parametrize(
-    "out", [".claude/tmp/shots/gym-1", "s.webp", "s.png/", "d/.png"]
+    "shape, out",
+    [
+        ("--tiles", ".claude/tmp/shots/gym-1"),
+        ("--tiles", "s.webp"),
+        ("--tiles", "d/.png"),
+        ("--tiles", "t.png.gz"),
+        ("--full-page", ".claude/tmp/shots/gym-1"),
+        ("--full-page", "s.png/"),
+        ("--full-page", "d/.png"),
+    ],
 )
-def test_refuses_a_shot_out_playwright_cannot_type_before_loading(capsys, out):
+def test_refuses_a_shot_out_playwright_cannot_type_before_loading(capsys, shape, out):
     with pytest.raises(SystemExit) as exc:
         browse.main(
-            ["shot", "file:///page.html", "--tiles", "--out", out],
+            ["shot", "file:///page.html", shape, "--out", out],
             render=_raise(AssertionError("rendered")),
         )
     assert exc.value.code == 2
@@ -56,6 +66,7 @@ def test_takes_a_shot_out_with_an_image_extension(out):
     assert browse.parse(["shot", "https://x.test", "--out", out]).out == out
 
 
+# #8335
 def test_an_unwritable_out_exits_2_without_blaming_the_network(capsys):
     class Page:
         def screenshot(self, **kwargs):

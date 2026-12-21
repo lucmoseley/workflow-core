@@ -298,6 +298,29 @@ describe("the ruling-anchor sidecar's trigger (#8219)", () => {
 		expect(commit("Rename the rules").status).toBe(0);
 	});
 
+	it("refuses an override that leaves its row behind, and only reports a row already stale (#8334)", () => {
+		seedTie();
+		write("rules.md", "# Rules\n\nDose is **10** a day.\n");
+		const left = commit("Halve the dose", { WFC_RULING_EDIT: "R1" });
+		expect([left.status, left.out]).toEqual([
+			1,
+			expect.stringContaining("set the row's text"),
+		]);
+		git(["reset", "-q", "--hard"]);
+		write("rules.md", "# Rules\n\nDose is **10** a day.\n");
+		expect(
+			git(["commit", "-qa", "--no-verify", "-m", "Stale the row"]).status,
+		).toBe(0);
+		write("rules.md", "# Rules\n\nDose is **10** a day.\n\nMore.\n");
+		const later = commit("Add more");
+		expect([later.status, later.out]).toEqual([
+			0,
+			expect.stringMatching(
+				/Stale ruling anchor: rules\.md: .*set its text to the line it anchors/,
+			),
+		]);
+	});
+
 	it("leaves a commit touching no tied path unread", () => {
 		seedTie();
 		write("other.md", "Other.\n");

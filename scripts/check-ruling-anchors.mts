@@ -9,7 +9,7 @@ import { decisionIds } from "./lib/delegated-decision.js";
 import { gitOutcome } from "./lib/git.js";
 import { anchorVerdict, parseTies, type Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
-import { parseRegister } from "./lib/rulings.mts";
+import { EFFECTS, parseRegister } from "./lib/rulings.mts";
 import {
 	ANCHORS_REL,
 	ID_FORM,
@@ -50,10 +50,39 @@ function tiesTouched(diff: string): boolean {
 	);
 }
 
-const GUIDE =
-	"An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line `ruling:<new>`, and add the trailer `Supersedes: <old> -> <new>`. From an entry binding only on its goal (a recommended pick), depart from its means as `<id> departed from its means — <effect>: <reason>`, the reason naming the goal it keeps. Anything else is the founder's decision, asked in a /wayfinder round (takes:wayfinder, never takes:human): he runs the commit himself, WFC_RULING_EDIT=<id>[,<id>…] on the same line, as a `!` paste in the session. An <id> is " +
-	ID_FORM +
-	".";
+const GUIDE = `An anchored line passes moved, re-indented or renamed, never changed or deleted. To change the rule it carries, supersede it in this commit: record the new ruling (record-ruling --supersedes <old>, which deletes the old entry and names it in the new one's supersedes, or record-delegated-decision --supersedes for a delegated decision's id), anchor the new line \`ruling:<new>\`, and add the trailer \`Supersedes: <old> -> <new>\`. From an entry binding only on its goal (a recommended pick), depart from its means as \`<id> departed from its means — <effect>: <reason>\`, the effect one of ${EFFECTS.join(", ")} and the reason naming the goal it keeps. Anything else is the founder's decision, asked in a /wayfinder round (takes:wayfinder, never takes:human): he runs the commit himself, WFC_RULING_EDIT=<id>[,<id>…] on the same line, as a \`!\` paste in the session. An <id> is ${ID_FORM}.`;
+
+type Ctx = Parameters<CheckSpec["run"]>[0];
+
+function reportVerdict(ctx: Ctx, verdict: ReturnType<typeof anchorVerdict>) {
+	const unlogged = logNonPasses(process.cwd(), "anchor", verdict.nonPasses);
+	for (const r of verdict.reports) {
+		ctx.warn("STALE-RULING-ANCHOR", r, {}, `STALE-RULING-ANCHOR ${r}`);
+		ctx.say(`Stale ruling anchor: ${r}`);
+	}
+	if (verdict.refusals.length === 0 && verdict.reports.length === 0)
+		return {
+			okLine: `${
+				verdict.checked > 0
+					? `${verdict.checked} changed anchored line(s) or value(s), each superseded, departed from or overridden.`
+					: "every anchored line staged keeps a twin carrying its ids."
+			}${unlogged ? ` ${unlogged}` : ""}`,
+		};
+	if (unlogged) ctx.say(unlogged);
+	if (verdict.refusals.length === 0)
+		return {
+			noun: "stale ruling anchor row(s)",
+			count: verdict.reports.length,
+		};
+	ctx.say("This commit changes a line or value a ruling anchors:");
+	for (const r of verdict.refusals) {
+		ctx.fail("RULING-ANCHOR", r, { key: `RULING-ANCHOR ${r}` });
+		ctx.say(`  - ${r}`);
+	}
+	ctx.say("");
+	ctx.say(GUIDE);
+	return { noun: "ruling anchor fault(s)", count: verdict.refusals.length };
+}
 
 export const SPEC: CheckSpec = {
 	name: "ruling-anchors",
@@ -110,24 +139,7 @@ export const SPEC: CheckSpec = {
 		} catch (e) {
 			return ctx.broken(caught(e).message);
 		}
-		const unlogged = logNonPasses(process.cwd(), "anchor", verdict.nonPasses);
-		if (verdict.refusals.length === 0)
-			return {
-				okLine: `${
-					verdict.checked > 0
-						? `${verdict.checked} changed anchored line(s) or value(s), each superseded, departed from or overridden.`
-						: "every anchored line staged keeps a twin carrying its ids."
-				}${unlogged ? ` ${unlogged}` : ""}`,
-			};
-		if (unlogged) ctx.say(unlogged);
-		ctx.say("This commit changes a line or value a ruling anchors:");
-		for (const r of verdict.refusals) {
-			ctx.fail("RULING-ANCHOR", r, { key: `RULING-ANCHOR ${r}` });
-			ctx.say(`  - ${r}`);
-		}
-		ctx.say("");
-		ctx.say(GUIDE);
-		return { noun: "ruling anchor fault(s)", count: verdict.refusals.length };
+		return reportVerdict(ctx, verdict);
 	},
 };
 
