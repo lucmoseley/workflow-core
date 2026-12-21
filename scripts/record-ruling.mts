@@ -4,7 +4,7 @@ import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
-import { isDecisionId } from "./lib/delegated-decision.js";
+import { delegatedIds } from "./lib/delegated-ledger.mts";
 import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
 import { gh, ghIssueListAll, parseErrLine } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
@@ -210,7 +210,13 @@ function buildWrite(
 			drafts: draft,
 			newKeys: parseNewKeys(newKeys, faults),
 			...(retire
-				? { retire: { ...retire, byFounder, isDelegated: isDecisionId } }
+				? {
+						retire: {
+							...retire,
+							byFounder,
+							isDelegated: (id: string) => delegatedIds(worktreeRoot()).has(id),
+						},
+					}
 				: {}),
 		},
 		retire,

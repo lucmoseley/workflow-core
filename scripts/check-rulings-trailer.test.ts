@@ -111,18 +111,18 @@ describe("the governed-path commit-msg row (#7736)", () => {
 		);
 	});
 
-	it("names an id the delegated-decision ledger holds as a delegated decision (#8360)", () => {
+	it("names an id the tracked delegated ledger holds as a delegated decision (#8360, #8369)", () => {
 		register([buildEntry("R1", { governs: ["a.md"] })]);
-		const ledger = path.join(
-			dir,
-			".claude/tmp/markers/delegated-decisions.jsonl",
-		);
+		const ledger = path.join(dir, ".claude/rulings/delegated.jsonl");
 		fs.mkdirSync(path.dirname(ledger), { recursive: true });
-		fs.writeFileSync(ledger, `${JSON.stringify({ id: "R7-2", issue: 7 })}\n`);
+		fs.writeFileSync(
+			ledger,
+			`${JSON.stringify({ id: "R7-2", issue: 7, comment: "https://github.com/acme/widgets/issues/7#issuecomment-1", governs: [] })}\n`,
+		);
 		const r = commit("Edit a\n\nRulings: R1, R7-2\n");
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
-			"R7-2 is a delegated decision, held by the delegated-decision ledger",
+			"R7-2 is a delegated decision, held by .claude/rulings/delegated.jsonl",
 		);
 	});
 

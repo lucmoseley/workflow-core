@@ -5,12 +5,14 @@ const { scriptPath } = require("./lib/script-path.js");
 const { parseOrExit } = require("./lib/cli-args.js");
 const { caught } = require("./lib/caught.js");
 const { parseIssueNumber } = require("./lib/issue-number.js");
-const { findOwnComment, scriptIo } = require("./lib/tracker-ops.js");
+const { findIn, readOwnComments, scriptIo } = require("./lib/tracker-ops.js");
 const decision = require("./lib/delegated-decision.js");
 const { LOW_TOP } = require("./lib/close-rivals.js");
 const { fromEnv } = require("./lib/session-id.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { mintOne } = require("./lib/rulings-mint.mts");
+const { appendDelegated, delegatedRow } = require("./lib/delegated-ledger.mts");
+const { DELEGATED_REL } = require("./lib/rulings-paths.mts");
 
 const USAGE = `usage: node ${scriptPath("record-delegated-decision.js")} <n> --question "<q>" --taken "<option>" --taken-figure <n>% --runner-up "<option>" --runner-up-figure <n>% --rung-rulings "<fact>|none" --rung-web "<fact>|none" --rung-subagent "<fact>|none" --still-caught yes|no (yes: top two rivals still close, or no option above ${LOW_TOP}%) --reverse "<how>" --governs <path[#heading]>,…|none [--supersedes <id>[,<id>…]] (a decision replacing an earlier one names each id it replaces). It writes no rulings-register entry: it prints the decision's id, R<n>-<k>, for a \`ruling:<id>\` anchor on each line it governs.`;
 
@@ -24,35 +26,39 @@ const io = scriptIo("record-delegated-decision");
  * @returns {{id: string, url: string | null}}
  */
 function postedOrMinted(repo, n, entry) {
+	/** @type {import("./lib/tracker-ops.js").Comment[]} */
+	let comments;
 	try {
-		const found = findOwnComment(
-			repo,
-			n,
-			decision.renderComment(entry),
-			decision.dropIdLine,
-		);
-		if (found) {
-			io.out(
-				`#${n}: this decision's comment is there already — ${found.html_url}\n`,
-			);
-			return {
-				id: decision.idIn(found.body) ?? mint(n),
-				url: found.html_url,
-			};
-		}
+		comments = readOwnComments(repo, n);
 	} catch (e) {
-		io.fail(
+		return io.fail(
 			`could not read #${n}'s comments to rule out a second post (${parseErrLine(e)}). Nothing written — re-run.`,
 			1,
 		);
 	}
-	return { id: mint(n), url: null };
+	const posted = comments.flatMap((c) => decision.idsIn(c.body));
+	const found = findIn(
+		comments,
+		decision.renderComment(entry),
+		decision.dropIdLine,
+	);
+	if (!found) return { id: mint(n, posted), url: null };
+	io.out(
+		`#${n}: this decision's comment is there already — ${found.html_url}\n`,
+	);
+	return {
+		id: decision.idIn(found.body) ?? mint(n, posted),
+		url: found.html_url,
+	};
 }
 
-/** @param {number} n */
-function mint(n) {
+/**
+ * @param {number} n
+ * @param {string[]} posted
+ */
+function mint(n, posted) {
 	try {
-		return mintOne(n, worktreeRoot());
+		return mintOne(n, worktreeRoot(), posted);
 	} catch (e) {
 		return io.fail(
 			`no id was minted for the decision (${caught(e).message}). Nothing written — re-run.`,
@@ -132,10 +138,42 @@ function main() {
 			1,
 		);
 	}
+	track(n, entry, url);
 	io.out(
-		`#${n}: decision ${entry.id}. Anchor each line it governs with a trailing \`ruling:${entry.id}\` comment.\n`,
+		`#${n}: decision ${entry.id}. Anchor each line it governs with a trailing \`ruling:${entry.id}\` comment, and commit ${DELEGATED_REL} with the anchors.\n`,
 	);
 	payYouDecide(n);
+}
+
+/**
+ * @param {number} n
+ * @param {import("./lib/delegated-decision.js").Entry & {id: string}} entry
+ * @param {string} url
+ */
+function track(n, entry, url) {
+	const root = worktreeRoot();
+	try {
+		const added = appendDelegated(
+			root,
+			delegatedRow({
+				id: entry.id,
+				issue: n,
+				comment: url,
+				governs: entry.governs ?? [],
+				supersedes: entry.supersedes,
+			}),
+		);
+		io.out(
+			added
+				? `#${n}: ${entry.id} appended to ${DELEGATED_REL}\n`
+				: `#${n}: ${DELEGATED_REL} holds ${entry.id} already\n`,
+		);
+	} catch (e) {
+		io.fail(
+			`HALF DONE: the comment is on #${n} (${url}), but ${entry.id} was not written to ${DELEGATED_REL} (${caught(e).message}). Re-run the same command once it is writable.`,
+			1,
+		);
+	}
 }
 
 /** @param {number} n */

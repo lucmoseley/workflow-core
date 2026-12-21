@@ -208,11 +208,9 @@ function readOwnComments(repo, n) {
 	});
 }
 
-/** @param {string} repo @param {number} n @param {string} comment @param {(body: string) => string} [fold] @returns {Comment | null} */
-const findOwnComment = (repo, n, comment, fold = (body) => body) =>
-	readOwnComments(repo, n).find(
-		(c) => same(fold(c.body)) === same(fold(comment)),
-	) ?? null;
+/** @param {Comment[]} comments @param {string} comment @param {(body: string) => string} [fold] @returns {Comment | null} */
+const findIn = (comments, comment, fold = (body) => body) =>
+	comments.find((c) => same(fold(c.body)) === same(fold(comment))) ?? null;
 
 /** @param {ScriptIo} io @param {number} n */
 function releaseOwnClaim(io, n) {
@@ -314,7 +312,8 @@ module.exports = {
 	collectIo,
 	claimIfFree,
 	isCardOwnIssue,
-	findOwnComment,
+	findIn,
+	readOwnComments,
 	similarTitles,
 	readIssue,
 	readParent,

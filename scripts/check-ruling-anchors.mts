@@ -5,13 +5,13 @@ import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
-import { decisionIds } from "./lib/delegated-decision.js";
 import { gitOutcome } from "./lib/git.js";
 import { anchorVerdict, parseTies, type Side } from "./lib/ruling-anchors.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
 import { EFFECTS, parseRegister } from "./lib/rulings.mts";
 import {
 	ANCHORS_REL,
+	DELEGATED_REL,
 	ID_FORM,
 	KEYS_REL,
 	REGISTER_REL,
@@ -44,7 +44,8 @@ const DIFF_PATH = /^(?:\+\+\+ b|--- a)\/(.+)$/gm;
 
 function tiesTouched(diff: string): boolean {
 	const touched = new Set([...diff.matchAll(DIFF_PATH)].map((m) => m[1]));
-	if (touched.has(ANCHORS_REL)) return true;
+	if ([ANCHORS_REL, DELEGATED_REL, REGISTER_REL].some((p) => touched.has(p)))
+		return true;
 	return parseTies(show("head", ANCHORS_REL)).rows.some((r) =>
 		touched.has(r.path),
 	);
@@ -115,7 +116,7 @@ export const SPEC: CheckSpec = {
 		}
 		if (!touched)
 			return {
-				okLine: `no anchored line, ${ANCHORS_REL} or path it ties staged.`,
+				okLine: `no anchored line, ${ANCHORS_REL}, ${DELEGATED_REL}, ${REGISTER_REL} or path a row ties staged.`,
 			};
 		let message: string;
 		try {
@@ -132,7 +133,6 @@ export const SPEC: CheckSpec = {
 				message,
 				head: registerAt("head"),
 				staged: registerAt("index"),
-				ledgerIds: decisionIds(process.cwd()),
 				override: overrideIds(),
 				read: show,
 			});

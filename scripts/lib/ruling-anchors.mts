@@ -1,5 +1,10 @@
 import { canonicalJson } from "./canonical-json.js";
 import { orFallback } from "./caught.js";
+import {
+	type DelegatedRow,
+	duplicateIds,
+	parseDelegated,
+} from "./delegated-ledger.mts";
 import { isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
@@ -12,6 +17,7 @@ import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
 import { byId, DASH, EFFECTS, type Register } from "./rulings.mts";
 import {
 	ANCHORS_REL,
+	DELEGATED_REL,
 	ID,
 	ID_FORM,
 	ID_SOURCE,
@@ -26,7 +32,6 @@ interface AnchorInputs {
 	message: string;
 	head: Register;
 	staged: Register;
-	ledgerIds: ReadonlySet<string>;
 	override: ReadonlySet<string>;
 	read: Read;
 }
@@ -60,6 +65,8 @@ interface Context {
 	supersedes: ReadonlyMap<string, string>;
 	addedIds: ReadonlySet<string>;
 	rowIds: ReadonlySet<string>;
+	ledger: readonly DelegatedRow[];
+	known: (id: string) => boolean;
 }
 
 type TieRow = { path: string; ids: string[] } & (
@@ -427,12 +434,15 @@ function supersessionWhy(
 		return `no staged ${ANCHORS_REL} row carries ${next}`;
 	if (byId(ctx.inputs.head, old))
 		return registerSupersessionWhy(ctx.inputs, old, next);
-	if (ctx.inputs.ledgerIds.has(next)) return null;
-	const reversal = byId(ctx.inputs.staged, next);
-	return reversal?.supersedes?.includes(old)
-		? null
-		: `${old} is a delegated decision's id, and neither the delegated-decision ledger nor the staged ${REGISTER_REL} holds a ${next} naming it`;
+	const names = (e: { id: string; supersedes?: string[] } | undefined) =>
+		e?.id === next && (e.supersedes ?? []).includes(old);
+	if (ctx.ledger.some(names) || names(byId(ctx.inputs.staged, next)))
+		return null;
+	return `${old} is a delegated decision's id, and neither the staged ${DELEGATED_REL} nor the staged ${REGISTER_REL} holds a ${next} naming it in supersedes`;
 }
+
+const unresolved = (id: string) =>
+	`${id} resolves in neither ${REGISTER_REL} nor ${DELEGATED_REL}: run backfill-delegated-ids.mts --write to give it its row, or, where it names no decision, ask the founder for WFC_RULING_EDIT=${id}`;
 
 function resolve(
 	ctx: Context,
@@ -451,8 +461,8 @@ function resolve(
 					why: `Supersedes: ${id} -> ${next} does not hold: ${why}`,
 				};
 	}
+	if (!ctx.known(id)) return { outcome: "refused", why: unresolved(id) };
 	const entry = byId(inputs.head, id);
-	if (!entry && !inputs.ledgerIds.has(id)) return null;
 	if (entry?.pick === "recommended" && isDeparted(inputs.message, id))
 		return { outcome: "departed" };
 	return { outcome: "refused" };
@@ -503,12 +513,44 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	const head = parseTies(read("head", ANCHORS_REL)).rows;
 	const staged = parseTies(read("index", ANCHORS_REL));
 	const rows = brokenRows(read, head, staged.rows); // ruling:R8211-1
+	const ledger = {
+		head: parseDelegated(read("head", DELEGATED_REL)).rows,
+		staged: parseDelegated(read("index", DELEGATED_REL)),
+	};
+	const stagedIds = new Set([
+		...inputs.staged.entries.map((e) => e.id),
+		...ledger.staged.rows.map((r) => r.id),
+	]);
+	const knownIds = new Set([
+		...stagedIds,
+		...inputs.head.entries.map((e) => e.id),
+		...ledger.head.map((r) => r.id),
+	]);
+	const unknownAdded = [
+		...new Set([
+			...files.flatMap((f) => f.added.flatMap((a) => [...lineIds(a)])),
+			...staged.rows.flatMap((r) => r.ids),
+		]),
+	].filter((id) => !stagedIds.has(id) && !inputs.override.has(id));
+	const dupes = duplicateIds(
+		inputs.staged.entries.map((e) => e.id),
+		ledger.staged.rows,
+	);
 	const refusals = [
 		...bad.map(
 			({ id, file }) =>
 				`${file}: \`${anchorFor(id)}\` is not an anchor; an anchor is ruling:${ID_FORM}`,
 		),
 		...staged.faults,
+		...ledger.staged.faults,
+		...unknownAdded.map(
+			(id) =>
+				`\`${anchorFor(id)}\` is added, and the staged ${REGISTER_REL} and ${DELEGATED_REL} hold no ${id}: record the ruling or delegated decision first, and commit its row with the anchor`,
+		),
+		...dupes.map(
+			(id) =>
+				`${id} is minted twice across ${REGISTER_REL} and ${DELEGATED_REL}: re-record the later one, which mints the next free id`,
+		),
 		...rows.stale.map(
 			(r) =>
 				`${rowLabel(r)} — a new ${ANCHORS_REL} row whose ${"pointer" in r ? "pointer names no value" : "line does not occur"} at its path`,
@@ -522,6 +564,7 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	);
 	const badIds = [
 		...bad.map((b) => b.id),
+		...unknownAdded,
 		...[...rows.stale, ...rows.left].flatMap((r) => r.ids),
 	];
 	const nonPasses: NonPass[] =
@@ -531,6 +574,8 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		supersedes: supersessions(inputs.message),
 		addedIds: new Set(files.flatMap((f) => f.added.flatMap(anchorIdsIn))),
 		rowIds: new Set(staged.rows.flatMap((r) => r.ids)),
+		ledger: ledger.staged.rows,
+		known: (id) => knownIds.has(id),
 	};
 	let checked = 0;
 	for (const b of [...brokenLines(files), ...rows.broken]) {

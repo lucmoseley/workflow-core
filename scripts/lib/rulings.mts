@@ -15,6 +15,7 @@ import {
 
 import {
 	DATE,
+	DELEGATED_REL,
 	ID,
 	ID_FORM,
 	ID_SOURCE,
@@ -563,7 +564,7 @@ const unknownRefusal = (
 	const by = successorOf(reg, id);
 	if (by) return supersededRefusal(id, by);
 	return ledgerIds.has(id)
-		? `${id} is a delegated decision, held by the delegated-decision ledger and bound by its anchors; drop it from the Rulings: trailer, which names register entries only`
+		? `${id} is a delegated decision, held by ${DELEGATED_REL} and bound by its anchors; drop it from the Rulings: trailer, which names register entries only`
 		: `${id} is not in the register`;
 };
 

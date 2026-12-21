@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { anchorVerdict } from "./ruling-anchors.mts";
 import { commitVerdict, headingsAt, loadRegister } from "./rulings.mts";
 import { checkRulingsFiling } from "./rulings-filing.mts";
+import { DELEGATED_REL } from "./rulings-paths.mts";
 
 // #7507 #7511
 const FIXTURE = path.join(__dirname, "..", "fixtures", "rulings-replay");
@@ -36,6 +37,13 @@ const GUIDE_HTML = fs.readFileSync(
 );
 const GUIDE = "guides/morning-routine-and-step-1.html";
 const NOTE_PATH = "docs/practice/learning-curation.md";
+
+const DELEGATED = ["R3", "R4"]
+	.map(
+		(id) =>
+			`${JSON.stringify({ id, issue: 1, comment: "https://example.test/1#issuecomment-1", governs: [] })}\n`,
+	)
+	.join("");
 
 const lineHolding = (text: string, part: string) => {
 	const line = text.split("\n").find((l) => l.includes(part));
@@ -72,9 +80,8 @@ const staged = (file: string, removed: string, added: string | null) =>
 		message: "Rework the page\n",
 		head: REGISTER,
 		staged: REGISTER,
-		ledgerIds: new Set(["R3", "R4"]),
 		override: new Set(),
-		read: () => "",
+		read: (_side, rel) => (rel === DELEGATED_REL ? DELEGATED : ""),
 	}).refusals.join("\n");
 
 describe("the seven-case replay (#7736) on the cut register", () => {

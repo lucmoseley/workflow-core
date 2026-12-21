@@ -103,12 +103,16 @@ function entryFrom(flags) {
 }
 
 const ID_LINE = /^- Id: (\S+)$/m;
+const ID_LINES = /^- Id: (\S+)\r?$/gm;
 
 /** @param {string} body */
 const dropIdLine = (body) => body.replace(/^- Id: \S+\r?\n/m, "");
 
 /** @param {string} body */
 const idIn = (body) => ID_LINE.exec(body)?.[1] ?? null;
+
+/** @param {string} body */
+const idsIn = (body) => [...body.matchAll(ID_LINES)].map((m) => m[1] ?? "");
 
 /** @param {Entry} e */
 const renderComment = (e) =>
@@ -180,20 +184,6 @@ const hasEntry = (file, commentUrl) =>
 	readLedgerLines(file).lines.some((line) => line.comment === commentUrl);
 
 /**
- * @param {string} [host]
- * @returns {Set<string>}
- */
-const decisionIds = (host) =>
-	new Set(
-		readLedgerLines(ledgerPath(host)).lines.flatMap((line) =>
-			typeof line.id === "string" ? [line.id] : [],
-		),
-	);
-
-/** @param {string} id */
-const isDecisionId = (id) => decisionIds().has(id);
-
-/**
  * @param {string} file
  * @param {object} line
  */
@@ -207,9 +197,9 @@ module.exports = {
 	entryFrom,
 	hasEntry,
 	idIn,
-	decisionIds,
-	isDecisionId,
+	idsIn,
 	ledgerPath,
 	readLedger,
+	readLedgerLines,
 	renderComment,
 };

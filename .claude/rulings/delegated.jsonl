@@ -1,0 +1,33 @@
+{"id":"R7996-1","issue":7996,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/7996#issuecomment-7780143928","governs":["scripts/lib/census-row.mts"]}
+{"id":"R8176-2","issue":8176,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8176#issuecomment-7772914823","governs":["scripts/cut-rulings-register.mts"]}
+{"id":"R8176-5","issue":8176,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8176#issuecomment-7772920642","governs":["scripts/lib/upgrade-walk.js","migrations/v4.7.0.md"]}
+{"id":"R8176-7","issue":8176,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8176#issuecomment-7774817634","governs":["scripts/lib/rulings-cut.mts"]}
+{"id":"R8192-1","issue":8192,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8192#issuecomment-7768978453","governs":["scripts/lib/heavy-steps.mts","scripts/lib/admission.js"]}
+{"id":"R8192-2","issue":8192,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8192#issuecomment-7768980102","governs":["scripts/lib/admission.js"]}
+{"id":"R8204-3","issue":8204,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8204#issuecomment-7885149235","governs":[".agents/skills/code-review/SKILL.md#5. Spawn the sub-agents in parallel","docs/agents/rules/review-dispatch-shape.txt"],"supersedes":["R8204-2"]}
+{"id":"R8207-1","issue":8207,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8207#issuecomment-7792692543","governs":["scripts/lib/rulings-cut-judge.mts"]}
+{"id":"R8211-1","issue":8211,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8211#issuecomment-7780052198","governs":["scripts/lib/ruling-anchors.mts","scripts/check-ruling-anchors.mts"]}
+{"id":"R8213-1","issue":8213,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8213#issuecomment-7780775265","governs":["scripts/generate-rule-fragments.js"]}
+{"id":"R8216-1","issue":8216,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8216#issuecomment-7780373444","governs":["scripts/lib/workflow-core-config.test.ts"]}
+{"id":"R8218-1","issue":8218,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8218#issuecomment-7780701948","governs":["scripts/lib/rulings-cut-judge.mts"]}
+{"id":"R8222-1","issue":8222,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8222#issuecomment-7780492139","governs":["scripts/check-context-budget.js","docs/doc-map.md#4. The always-loaded budget binds trigger lines","not facts (mantahostels#639","mantahostels#666)"]}
+{"id":"R8232-3","issue":8232,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8232#issuecomment-7786287113","governs":[".claude/skills/code-review/SKILL.md"],"supersedes":["R8232-2"]}
+{"id":"R8233-1","issue":8233,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8233#issuecomment-7785448853","governs":["scripts/concision-backstop.sh",".claude/skills/prototype/SKILL.md"]}
+{"id":"R8234-2","issue":8234,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8234#issuecomment-7786660734","governs":[".claude/skills/research/SKILL.md"],"supersedes":["R8234-1"]}
+{"id":"R8239-1","issue":8239,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8239#issuecomment-7789920229","governs":[".github/workflows/warm-caches.yml"]}
+{"id":"R8257-1","issue":8257,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8257#issuecomment-7789283751","governs":[".claude/skills/retro-sweep/SKILL.md#6a. Outcome review — on demand"],"supersedes":["R8243-1"]}
+{"id":"R8275-1","issue":8275,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8275#issuecomment-7793952869","governs":["scripts/lib/rulings-cut-reader.mts"]}
+{"id":"R8276-1","issue":8276,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8276#issuecomment-7884562089","governs":["scripts/pick-next.js","scripts/lib/refill-decide.js"]}
+{"id":"R8278-1","issue":8278,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8278#issuecomment-7793558602","governs":["scripts/lib/takes-label.js"]}
+{"id":"R8299-1","issue":8299,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8299#issuecomment-7888433257","governs":["scripts/lib/census-commit.mts","scripts/lib/census-close.js","scripts/check-instruction-surface.js"]}
+{"id":"R8314-1","issue":8314,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8314#issuecomment-7888455219","governs":["docs/agents/duet-dispatch.md"]}
+{"id":"R8314-2","issue":8314,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8314#issuecomment-7888870360","governs":["docs/agents/duet-dispatch.md"]}
+{"id":"R8314-3","issue":8314,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8314#issuecomment-7888870846","governs":["docs/agents/duet-dispatch.md"]}
+{"id":"R8318-1","issue":8318,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8318#issuecomment-7889135866","governs":["scripts/lib/census-close.js"]}
+{"id":"R8340-1","issue":8340,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8340#issuecomment-7900518079","governs":["scripts/lib/heavy-steps.mts","docs/environment.md"]}
+{"id":"R8347-1","issue":8347,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8347#issuecomment-7908770123","governs":["scripts/lib/desktop-session.mts","scripts/lib/desktop-session.ps1"]}
+{"id":"R8348-1","issue":8348,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8348#issuecomment-7907643604","governs":[]}
+{"id":"R8352-1","issue":8352,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8352#issuecomment-7908634394","governs":["scripts/lib/rulings-cut-judge.mts"]}
+{"id":"R8352-2","issue":8352,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8352#issuecomment-7909801529","governs":["scripts/cut-rulings-register.mts"]}
+{"id":"R8353-1","issue":8353,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8353#issuecomment-7908319856","governs":["scripts/lib/rulings-cut-judge.mts"]}
+{"id":"R8364-1","issue":8364,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8364#issuecomment-7914217304","governs":["scripts/lib/delegated-decision.js","scripts/lib/ruling-anchors.mts","scripts/lib/rulings-mint.mts",".claude/rulings/delegated.jsonl"]}

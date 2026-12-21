@@ -79,6 +79,17 @@ const readLedger = () =>
 				.map((l) => JSON.parse(l))
 		: [];
 
+const readTracked = (): Record<string, unknown>[] => {
+	const file = path.join(sb.repo, ".claude", "rulings", "delegated.jsonl");
+	return fs.existsSync(file)
+		? fs
+				.readFileSync(file, "utf8")
+				.split("\n")
+				.filter(Boolean)
+				.map((l) => JSON.parse(l))
+		: [];
+};
+
 const COMMENT = `**Delegated decision:**
 
 - Id: R534-1
@@ -117,6 +128,41 @@ describe("a recorded decision", () => {
 				reverse: "switch the key to issue alone in pick-next.js",
 			}),
 		]);
+	});
+
+	it("appends the slim row to the tracked ledger once (#8369)", () => {
+		run();
+		run();
+		expect(readTracked()).toEqual([
+			{
+				id: "R534-1",
+				issue: 534,
+				comment: "https://github.com/acme/widgets/issues/534#issuecomment-1",
+				governs: [],
+			},
+		]);
+	});
+
+	it("mints past the issue's posted Id: lines with no local counter (#8369)", () => {
+		fs.mkdirSync(path.join(sb.dir, "gh"), { recursive: true });
+		fs.writeFileSync(
+			stub("comments.json"),
+			JSON.stringify([
+				{
+					user: { login: "me" },
+					body: COMMENT.replace("R534-1", "R534-3").replace(
+						"cache key shape",
+						"retry count",
+					),
+					html_url: "https://github.com/acme/widgets/issues/534#issuecomment-1",
+					created_at: "2026-10-18T00:00:00Z",
+				},
+			]),
+		);
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("decision R534-4");
+		expect(readTracked().map((row) => row.id)).toEqual(["R534-4"]);
 	});
 
 	it("records a clear call too, as still caught: no", () => {

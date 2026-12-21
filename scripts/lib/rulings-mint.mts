@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
+import { readDelegated } from "./delegated-ledger.mts";
 import { withDirLock } from "./dir-lock.js";
 import { asObject } from "./json-shape.mts";
 import { loadRegister } from "./rulings.mts";
 import { mintedFile, mintedId } from "./rulings-paths.mts";
-import { nextNumber, type Reserve } from "./rulings-write.mts";
+import { nextAfter, nextNumber, type Reserve } from "./rulings-write.mts";
 
 function readMinted(file: string): Record<string, number> {
 	let text: string;
@@ -21,9 +22,16 @@ function readMinted(file: string): Record<string, number> {
 	return rows as Record<string, number>;
 }
 
+const delegatedTaken = (root: string): string[] =>
+	readDelegated(root).rows.flatMap((r) => [r.id, ...(r.supersedes ?? [])]);
+
 export const reserveIds =
-	(issue: number, root: string): Reserve =>
+	(issue: number, root: string, posted: readonly string[] = []): Reserve =>
 	(next, count) => {
+		const floor = Math.max(
+			next,
+			nextAfter([...delegatedTaken(root), ...posted], issue),
+		);
 		const file = mintedFile(root);
 		return withDirLock(`${file}.dlock`, (held) => {
 			if (!held)
@@ -32,7 +40,7 @@ export const reserveIds =
 				);
 			const rows = readMinted(file);
 			const key = String(issue);
-			const first = Math.max(next, (rows[key] ?? 0) + 1);
+			const first = Math.max(floor, (rows[key] ?? 0) + 1);
 			rows[key] = first + count - 1;
 			writeFileAtomic(file, `${JSON.stringify(rows, null, "\t")}\n`, {
 				mkdir: true,
@@ -41,8 +49,12 @@ export const reserveIds =
 		});
 	};
 
-export const mintOne = (issue: number, root: string): string =>
+export const mintOne = (
+	issue: number,
+	root: string,
+	posted: readonly string[] = [],
+): string =>
 	mintedId(
 		issue,
-		reserveIds(issue, root)(nextNumber(loadRegister(root), issue), 1),
+		reserveIds(issue, root, posted)(nextNumber(loadRegister(root), issue), 1),
 	);

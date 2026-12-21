@@ -5,7 +5,7 @@ import { caught } from "./lib/caught.js";
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
-import { decisionIds } from "./lib/delegated-decision.js";
+import { delegatedIds } from "./lib/delegated-ledger.mts";
 import { escapeRe } from "./lib/regex-group.mts";
 import { logNonPasses } from "./lib/ruling-check-log.mts";
 import {
@@ -80,7 +80,7 @@ export const SPEC: CheckSpec = {
 			reg,
 			touched,
 			recordedLines(message).join("\n"),
-			decisionIds(process.cwd()),
+			delegatedIds(process.cwd()),
 		);
 		const governing = verdict.match?.required ?? [];
 		const mark = verdict.match?.watermark ?? null;

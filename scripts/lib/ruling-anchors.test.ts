@@ -36,7 +36,6 @@ function verdict(
 		message: opts.message ?? "Rework the rules\n",
 		head: REGISTER,
 		staged: opts.staged ?? REGISTER,
-		ledgerIds: new Set(),
 		override: new Set(opts.override ?? []),
 		read: (side, file) => trees[side][file] ?? "",
 	});
@@ -146,14 +145,14 @@ describe("the ruling-anchor sidecar (#8219)", () => {
 		const head = { "rules.md": RULES };
 		const stale = verdict(
 			head,
-			buildSeeded([buildTie({ text: "Dose is **30** a day.", ids: ["R5-1"] })]),
+			buildSeeded([buildTie({ text: "Dose is **30** a day.", ids: ["R2"] })]),
 		);
 		expect([stale.refusals, stale.nonPasses]).toEqual([
 			[expect.stringContaining(`a new ${TIES} row whose line does not occur`)],
-			[{ ids: ["R5-1"], outcome: "refused" }],
+			[{ ids: ["R2"], outcome: "refused" }],
 		]);
 		expect(
-			verdict(head, buildSeeded([buildTie({ ids: ["R5-1"] })])).refusals,
+			verdict(head, buildSeeded([buildTie({ ids: ["R2"] })])).refusals,
 		).toEqual([]);
 	});
 
@@ -210,7 +209,7 @@ describe("the ruling-anchor sidecar (#8219)", () => {
 		const v = verdict(
 			{ "cfg.json": '{ "dose": 20 }\n' },
 			{
-				[TIES]: jsonl([{ path: "cfg.json", pointer: "/limit", ids: ["R3"] }]),
+				[TIES]: jsonl([{ path: "cfg.json", pointer: "/limit", ids: ["R2"] }]),
 				"cfg.json": '{ "dose": 20 }\n',
 			},
 		);
@@ -270,7 +269,6 @@ describe("the ruling-anchor sidecar (#8219)", () => {
 				message: `Halve the dose\n\nRulings: R1 departed from its means — ${effect}: keeps the goal\n`,
 				head,
 				staged: head,
-				ledgerIds: new Set(),
 				override: new Set(),
 				read: () => "",
 			}).nonPasses;
