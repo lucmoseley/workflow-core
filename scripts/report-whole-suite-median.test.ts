@@ -4,9 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
-import { installGhStubServer } from "./lib/gh-stub.ts";
+import { installGhStubServer, readGhLog } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
-import { firstCrossing, TITLE } from "./report-whole-suite-median.mts";
+import { firstCrossing, TITLE } from "./lib/suite-median-ticket.mts";
 
 const SCRIPT = path.join(__dirname, "report-whole-suite-median.mts");
 const ROOT = hostRoot();
@@ -47,17 +47,17 @@ afterEach(() => {
 const at = (i: number) =>
 	new Date(Date.UTC(2026, 11, 1) + i * 3_600_000).toISOString();
 
-function writeRuns(seconds: number[]) {
+function writeRuns(seconds: number[], shards = 1) {
 	const rows = seconds.flatMap((s, i) => [
 		{
 			at: at(i),
 			sha: `${i}`.padStart(40, "a"),
 			kind: "whole",
 			files: 0,
-			shards: 1,
+			shards,
 			verdict: "green",
-			tester: "local",
-			suiteSeconds: s,
+			tester: shards > 1 ? "actions" : "local",
+			suiteSeconds: s * shards,
 		},
 		{
 			at: at(i),
@@ -116,16 +116,11 @@ const run = async (...flags: string[]) => {
 	return `${r.stdout}${r.stderr}`;
 };
 
-const ghCalls = () => {
-	const log = path.join(dir, "gh.log");
-	return fs.existsSync(log)
-		? fs
-				.readFileSync(log, "utf8")
-				.trim()
-				.split("\n")
-				.map((l) => JSON.parse(l) as string[])
-		: [];
-};
+const ghCalls = () =>
+	readGhLog(path.join(dir, "gh.log"))
+		.split("\n")
+		.filter(Boolean)
+		.map((l) => JSON.parse(l) as string[]);
 
 describe("report-whole-suite-median.mts", () => {
 	it("files the issue when the median of the last 10 green whole runs is over 180 s, naming the median, the runs and the crossing date", async () => {
@@ -135,25 +130,31 @@ describe("report-whole-suite-median.mts", () => {
 		]);
 		const out = await run();
 		expect(out).toContain(
-			"is 300 s, over the 180 s target. Filed https://github.com/o/r/issues/77",
+			"is 300 s per shard, over the 180 s target. Filed https://github.com/o/r/issues/77",
 		);
 		const create =
 			ghCalls().find((a) => a[0] === "issue" && a[1] === "create") ?? [];
 		expect(create[create.indexOf("--title") + 1]).toBe(TITLE);
 		const body = create[create.indexOf("--body") + 1] ?? "";
-		expect(body).toContain("**300 s**");
+		expect(body).toContain("**300 s** per shard");
 		expect(body).toContain(`crossed it on ${at(14).slice(0, 10)}`);
 		expect(body.match(/\| local \| \d+ s \|/g)).toHaveLength(10);
 		expect(body).not.toContain("9999");
 	});
 
 	it("lists the slowest files from the CI sweeps where the repo runs them, and files nothing on a dry run", async () => {
-		writeRuns(Array(10).fill(200));
+		writeRuns(new Array(10).fill(200));
 		for (const id of ["103", "102", "101"]) writeSweep(id, { [SLOW]: 40 });
 		const out = await run("--dry-run");
 		expect(out).toContain(`- 40 s — \`${SLOW}\``);
 		expect(out).toContain(`a filing run would file or refresh "${TITLE}"`);
 		expect(ghCalls().some((a) => a[0] === "issue")).toBe(false);
+	});
+
+	it("judges an Actions run by its summed shard time divided by its shards", async () => {
+		writeRuns(new Array(10).fill(120), 4);
+		const out = await run();
+		expect(out).toContain("is 120 s per shard, at or under the 180 s target");
 	});
 
 	it("closes the open issue once the median is back at or under 180 s", async () => {
@@ -164,7 +165,7 @@ describe("report-whole-suite-median.mts", () => {
 		);
 		const out = await run();
 		expect(out).toContain(
-			"is 100 s, at or under the 180 s target: closed #41.",
+			"is 100 s per shard, at or under the 180 s target: closed #41.",
 		);
 		expect(
 			ghCalls()
@@ -174,14 +175,14 @@ describe("report-whole-suite-median.mts", () => {
 	});
 
 	it("files nothing when the median is under 180 s and no issue is open", async () => {
-		writeRuns(Array(12).fill(120));
+		writeRuns(new Array(12).fill(120));
 		const out = await run();
 		expect(out).toContain("at or under the 180 s target: nothing filed.");
 		expect(ghCalls().some((a) => a[0] === "issue")).toBe(false);
 	});
 
-	it("skips with fewer than 10 green whole runs", async () => {
-		writeRuns(Array(9).fill(400));
+	it("skips with fewer than 10 green whole runs, naming the count it has and the 10 it needs", async () => {
+		writeRuns(new Array(9).fill(400));
 		const out = await run();
 		expect(out).toContain("9 green whole-suite lander run(s)");
 		expect(out).toContain("under the 10 a median needs");
@@ -191,23 +192,29 @@ describe("report-whole-suite-median.mts", () => {
 
 describe("firstCrossing", () => {
 	const runs = (s: number[]) =>
-		s.map((suiteSeconds, i) => ({
+		s.map((perShardSeconds, i) => ({
 			at: at(i),
 			sha: "",
 			tester: "local" as const,
-			suiteSeconds,
+			perShardSeconds,
 		}));
 
 	it("names the run that took the median over in the streak still running", () => {
 		expect(
 			firstCrossing(
-				runs([300, 300, 300, ...Array(8).fill(100), ...Array(6).fill(300)]),
+				runs([
+					300,
+					300,
+					300,
+					...new Array(8).fill(100),
+					...new Array(6).fill(300),
+				]),
 			),
 		).toEqual({ at: at(15), since: false });
 	});
 
 	it("names the first judgeable run when the median was over from the start", () => {
-		expect(firstCrossing(runs(Array(12).fill(300)))).toEqual({
+		expect(firstCrossing(runs(new Array(12).fill(300)))).toEqual({
 			at: at(9),
 			since: true,
 		});

@@ -3,30 +3,14 @@
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { judge, judgedNothing, SWEEPS_JUDGED } from "./lib/file-ci-time.js";
-import { gh } from "./lib/gh.js";
 import { originLabel } from "./lib/issue-origin.js";
 import { BUDGET, buildBody, TITLE } from "./lib/slow-test-ticket.mts";
 import { FILE_BUDGET_MS } from "./lib/suite-ceiling.js";
 import { readSweeps } from "./lib/sweep-reports.js";
 import { takesLabel } from "./lib/takes-label.js";
-import { fileOrRefresh, openTrackingIssue } from "./lib/tracking-issue.js";
+import { closeCleared, fileOrRefresh } from "./lib/tracking-issue.js";
 
 const ORIGIN = originLabel("repo-checks-script");
-
-function closeCleared(ctx: Ctx, none: string): string {
-	const open = openTrackingIssue({ title: TITLE, label: ORIGIN });
-	if (open === null) return `${none}: nothing filed.`;
-	if (ctx.has("--dry-run"))
-		return `${none}: a filing run would close #${open.number}.`;
-	gh([
-		"issue",
-		"close",
-		String(open.number),
-		"--comment",
-		`**Cleared:** ${none}.`,
-	]);
-	return `${none}: closed #${open.number}.`;
-}
 
 export const SPEC: CheckSpec = {
 	name: "slow-test-files",
@@ -41,8 +25,9 @@ export const SPEC: CheckSpec = {
 		if (over.length === 0)
 			return {
 				okLine: closeCleared(
-					ctx,
+					{ title: TITLE, label: ORIGIN },
 					`no test file's median CI time over its last ${SWEEPS_JUDGED} sweeps is over ${BUDGET}`,
+					ctx.has("--dry-run"),
 				),
 			};
 		const found = `${over.length} test file(s) over ${BUDGET}`;

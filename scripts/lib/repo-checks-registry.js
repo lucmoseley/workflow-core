@@ -1,6 +1,6 @@
 /**
  * @typedef {{ modules?: string[], input?: string, tracked?: string,
- *   tracker?: true, config?: string, core?: true, adopter?: true }} Gate
+ *   tracker?: true, config?: string, core?: true }} Gate
  * @typedef {{ id: string, script: string, args?: string[],
  *   kind: "check" | "reporter", since?: true, rescan?: true,
  *   ceilingScale?: number, settled?: string[],
@@ -176,7 +176,7 @@ const REPO_CHECKS = [
 		id: "whole-suite-median",
 		script: "report-whole-suite-median.mts",
 		kind: "reporter",
-		gate: { adopter: true, ...TRACKER },
+		gate: TRACKER,
 	},
 	{
 		id: "drift",
@@ -294,21 +294,34 @@ function readHost(
 function gateFault({ gate }, host) {
 	for (const m of gate.modules ?? [])
 		if (!host.modules.has(m)) return `module "${m}" is off in ${host.file}`;
-	if (
-		gate.input &&
-		!host.core &&
-		!fs.existsSync(path.join(host.root, gate.input))
-	)
+	return pathFault(gate, host) ?? hostFault(gate, host);
+}
+
+/**
+ * @param {Gate} gate
+ * @param {Host} host
+ * @returns {string | null}
+ */
+function pathFault(gate, host) {
+	if (host.core) return null;
+	if (gate.input && !fs.existsSync(path.join(host.root, gate.input)))
 		return `this repo keeps no ${gate.input}`;
-	if (gate.tracked && !host.core && !host.tracked(gate.tracked))
+	if (gate.tracked && !host.tracked(gate.tracked))
 		return `this repo tracks no ${gate.tracked}`;
+	return null;
+}
+
+/**
+ * @param {Gate} gate
+ * @param {Host} host
+ * @returns {string | null}
+ */
+function hostFault(gate, host) {
 	if (gate.config && host.config[gate.config] === undefined)
 		return `${host.file} carries no "${gate.config}" key`;
 	if (gate.tracker && !host.tracker())
 		return `no tracker resolves from ${host.file} or the origin remote`;
 	if (gate.core && !host.core) return "this repo is not workflow-core itself";
-	if (gate.adopter && host.core)
-		return "this repo is workflow-core itself, whose suite check-suite-budget.js judges";
 	return null;
 }
 

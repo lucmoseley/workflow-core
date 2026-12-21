@@ -73,7 +73,7 @@ function readWholeRuns(root) {
 
 /**
  * @param {string} file
- * @returns {{at: string, sha: string, tester: TesterKind, suiteSeconds: number}[]}
+ * @returns {{at: string, sha: string, tester: TesterKind, perShardSeconds: number}[]}
  */
 function readGreenWholeRuns(file) {
 	/** @type {Record<string, unknown>[]} */
@@ -89,7 +89,7 @@ function readGreenWholeRuns(file) {
 			at: String(r.at),
 			sha: typeof r.sha === "string" ? r.sha : "",
 			tester: testerOf(r),
-			suiteSeconds: suiteSecondsOf(r),
+			perShardSeconds: suiteSecondsOf(r) / Math.max(1, Number(r.shards) || 1),
 		}));
 }
 
