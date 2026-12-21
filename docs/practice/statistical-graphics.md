@@ -52,7 +52,7 @@ Research: health-and-fitness#920, its 2026-12-12 research comment (issuecomment-
 
 ## Type size
 
-- Size chart text by the visual angle of its capitals: preferred 20–22 arcmin, minimum 15 arcmin. FAA Human Factors Design Standard (2003), ch. 5 and §5.6.1, citing ANSI 1988 and MIL-STD-1472F [standard or field body]. Convert for the target screen and viewing distance. Worked example, on inputs the research measured for one screen and font, not sourced figures [unverified]: cap height 0.70 em, 0.179 mm per CSS px, 0.5 m away; 15 arcmin is then a 17.4 px font and 20 arcmin 23.2 px.
+- Size chart text by the visual angle of its capitals: preferred 20–22 arcmin, minimum 15 arcmin. FAA Human Factors Design Standard (2003), ch. 5 and §5.6.1, citing ANSI 1988 and MIL-STD-1472F [standard or field body]. Convert for the target screen and viewing distance. Worked example, for Source Sans 3 on a Surface Laptop 13 at 0.5 m: cap height 0.66 em (the font file's OS/2 sCapHeight 660 / unitsPerEm 1000), 0.179 mm per CSS px; 15 arcmin is then an 18.5 px font and 20 arcmin 24.6 px. For another face, rerun with its own sCapHeight.
 - Default chart text is "almost certainly" too small; check figures at their true size. Wilke ch. 24 [named expert]. Two text sizes inside a chart is the research's own inference and sets no default [unverified].
 - No source gives a line weight in px for these roles [unverified].
 
