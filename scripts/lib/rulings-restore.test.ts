@@ -128,6 +128,16 @@ describe("the restore's quote check", () => {
 			new Map([["R1-1", round]]),
 		)[0];
 
+	it("refuses a quote cut from inside a word or a bare number", () => {
+		expect(
+			check({ chosen: "sers see the fix", rival: "no alerts, though the bug" })
+				?.keep,
+		).toBe(false);
+		expect(check({ chosen: "users see the fix today", rival: "7" })?.keep).toBe(
+			false,
+		);
+	});
+
 	it("asks the judge for both stakes on every verdict", () => {
 		expect(RESTORE_SCHEMA.properties.verdicts.items.required).toContain(
 			"stakes",

@@ -356,13 +356,22 @@ function asStakes(v: unknown): Stakes | null {
 		: null;
 }
 
+const isWordChar = (c: string | undefined) => !!c && /[\p{L}\p{N}]/u.test(c);
+
+function inWholeWords(text: string, quote: string): boolean {
+	for (let at = text.indexOf(quote); at >= 0; at = text.indexOf(quote, at + 1))
+		if (!isWordChar(text[at - 1]) && !isWordChar(text[at + quote.length]))
+			return true;
+	return false;
+}
+
 function stakesHold(stakes: Stakes | undefined, round: string): boolean {
 	if (!stakes) return false;
 	const text = quoteForm(round);
 	const [chosen, rival] = [quoteForm(stakes.chosen), quoteForm(stakes.rival)];
 	const quoted = (q: string) =>
-		(q.split(" ").length >= MIN_STAKE_WORDS || /\d/.test(q)) &&
-		text.includes(q);
+		(q.split(" ").length >= MIN_STAKE_WORDS || /\d\D|\D\d/.test(q)) &&
+		inWholeWords(text, q);
 	if (chosen.includes(rival) || rival.includes(chosen)) return false;
 	return quoted(chosen) && quoted(rival) && chosen !== rival; // ruling:R8352-1
 }

@@ -8,7 +8,7 @@ import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { spawnJudge } from "./lib/gate-judge-mode.js";
 import { ghJson } from "./lib/gh.js";
 import { gitleaksRefusal } from "./lib/gitleaks-sweep.mts";
-import { hostRoot } from "./lib/host-root.js";
+import { worktreeRoot } from "./lib/host-root.js";
 import { readIssueComments } from "./lib/issue-comments.mts";
 import { isObject } from "./lib/json-shape.mts";
 import { readJsonl } from "./lib/jsonl.js";
@@ -284,7 +284,7 @@ function judgeInto(
 	accepted: readonly CutRow[],
 	{ prompt, tally, schema, check }: Judging,
 ) {
-	const at = hostRoot();
+	const at = worktreeRoot();
 	const out = required(flags, "--out");
 	const [shard, of] = shardOf(flags["--shard"]);
 	const done = readVerdicts([out], prompt);
@@ -321,7 +321,9 @@ function judgeInto(
 const runJudge = (flags: Record<string, string | true>) =>
 	judgeInto(
 		flags,
-		registerRows(hostRoot()).filter((r) => r.wordsKind === "accepted-option"),
+		registerRows(worktreeRoot()).filter(
+			(r) => r.wordsKind === "accepted-option",
+		),
 		{
 			prompt: JUDGE_PROMPT,
 			tally: (vs) => `${vs.filter((v) => !v.keep).length} removed`,
@@ -331,31 +333,46 @@ const runJudge = (flags: Record<string, string | true>) =>
 	);
 
 const runRestoreJudge = (flags: Record<string, string | true>) =>
-	judgeInto(flags, removedAt(hostRoot(), required(flags, "--cut")), {
+	judgeInto(flags, removedAt(worktreeRoot(), required(flags, "--cut")), {
 		prompt: RESTORE_PROMPT,
 		tally: (vs) =>
-			`${vs.filter((v) => v.keep).length} take a stated trade-off point, both sides quoted from the round`,
+			`${vs.filter((v) => v.keep).length} take a stated trade-off point, both sides quoted from the round; ${vs.filter((v) => "judgeKeep" in v && v.judgeKeep && !v.keep).length} judge keep(s) failed the quote check`,
 		schema: RESTORE_SCHEMA,
 		check: quoteChecked,
 	});
 
 function restoreSet(flags: Record<string, string | true>) {
-	const at = hostRoot();
+	const at = worktreeRoot();
 	const removed = removedAt(at, required(flags, "--cut"));
 	const judged = restoreVerdicts(
 		readJsonl(required(flags, "--verdicts"))?.rows ?? [],
 	);
-	const verdicts = bothReadersClear(
-		judged.verdicts,
-		readJsonl(required(flags, "--grades"))?.rows ?? [],
+	const grades = readJsonl(required(flags, "--grades"));
+	if (!grades) throw new Error(`${required(flags, "--grades")}: no such file`);
+	const graded = new Map<string, number>();
+	for (const g of grades.rows)
+		graded.set(String(g.id), (graded.get(String(g.id)) ?? 0) + 1);
+	const ungraded = [...restoreIds(judged.verdicts)].filter(
+		(id) => (graded.get(id) ?? 0) < 2,
 	);
+	if (ungraded.length > 0)
+		throw new Error(
+			`${ungraded.length} judge keep(s) have fewer than two reader grades (${ungraded.slice(0, 5).join(", ")}): grade them first`,
+		);
+	const verdicts = bothReadersClear(judged.verdicts, grades.rows);
 	const { foreign } = judged;
+	const unread = restoreIds(judged.verdicts).size - restoreIds(verdicts).size;
+	const { rows, notes } = candidatesAt(at, removed, verdicts);
 	return {
 		at,
 		removed,
 		verdicts,
 		foreign,
-		...candidatesAt(at, removed, verdicts),
+		rows,
+		notes: [
+			`${unread} judge keep(s) not graded clear by two readers; left out`,
+			...notes,
+		],
 	};
 }
 
@@ -501,7 +518,7 @@ async function readBatch(
 }
 
 async function runRead(flags: Record<string, string | true>) {
-	const at = hostRoot();
+	const at = worktreeRoot();
 	const out = required(flags, "--out");
 	const verdicts = readVerdicts(listFlag(flags["--verdicts"]));
 	const rows = readReader(out);
@@ -637,7 +654,7 @@ async function settleOne(
 }
 
 async function runSettle(flags: Record<string, string | true>) {
-	const at = hostRoot();
+	const at = worktreeRoot();
 	const out = required(flags, "--out");
 	const verdicts = readVerdicts(listFlag(flags["--verdicts"]));
 	const labels = readerLabels(readReader(required(flags, "--reader")));
@@ -695,7 +712,7 @@ function keptRows(
 }
 
 function runContradictions(flags: Record<string, string | true>) {
-	const rows = keptRows(hostRoot(), settled(flags).verdicts);
+	const rows = keptRows(worktreeRoot(), settled(flags).verdicts);
 	const { failed } = pairGroups(
 		rows,
 		subjectGroups(rows),
@@ -716,7 +733,7 @@ function loadBearingFloor(
 }
 
 function runApply(flags: Record<string, string | true>) {
-	const at = hostRoot();
+	const at = worktreeRoot();
 	const gate = measureGate(flags);
 	if (!validationPasses(gate.agreed, gate.floor)) {
 		say(
@@ -756,7 +773,7 @@ function runApply(flags: Record<string, string | true>) {
 }
 
 function runScript() {
-	const at = hostRoot();
+	const at = worktreeRoot();
 	for (const line of runScriptStage(at)) say(1, line);
 	return 0;
 }
