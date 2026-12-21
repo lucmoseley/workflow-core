@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 // cli-args-exempt: #5540
 
-const fs = require("node:fs");
 const { asObject, stringMembers } = require("./lib/json-shape.mts");
-const os = require("node:os");
 const path = require("node:path");
 
 const {
@@ -32,6 +30,7 @@ const { pythonSpawnRemedy } = require("./lib/python-bin.js");
 const { monotonicMs } = require("./lib/clock.js");
 const { sweepDeadRunRoots } = require("./lib/run-temp-root.js");
 const { runPytest, ceilingKillRow } = require("./lib/pytest-child.js");
+const { makeHandOff, takeHandOff } = require("./lib/pytest-hand-off.mts");
 
 // #2940
 const TREE_ROOT = worktreeRoot();
@@ -60,7 +59,7 @@ async function runAndRecord(plan, root) {
 	const startedAtMono = monotonicMs();
 	const before = readTreeSnapshot(root);
 
-	const handOff = handOffPath();
+	const handOff = makeHandOff();
 	const inflightFile = handOff
 		? path.join(path.dirname(handOff), "inflight.json")
 		: null;
@@ -105,7 +104,7 @@ async function runAndRecord(plan, root) {
 	// #1884
 	if (result?.fileSeconds !== undefined) {
 		const lines = reportForRun(root, result.fileSeconds, {
-			unit: "worker-seconds",
+			unit: result.unit,
 		});
 		if (lines.length > 0) writeFd(1, `${lines.join("\n")}\n`);
 	}
@@ -214,17 +213,6 @@ function pytestPlan(argv, root) {
 	}
 }
 
-function handOffPath() {
-	try {
-		return path.join(
-			fs.mkdtempSync(path.join(os.tmpdir(), "pytest-scope-")),
-			"scope.json",
-		);
-	} catch {
-		return null;
-	}
-}
-
 /**
  * @param {unknown} raw
  * @returns {import("./lib/test-pass-marker.js").Scope | null}
@@ -252,26 +240,12 @@ function parsePytestScope(raw) {
 
 /**
  * @param {string} file
- * @returns {{passed: unknown, scope: import("./lib/test-pass-marker.js").Scope | null, fileSeconds: unknown} | null}
+ * @returns {{passed: unknown, scope: import("./lib/test-pass-marker.js").Scope | null, fileSeconds: unknown, unit: import("./lib/pytest-hand-off.mts").HandOff["unit"]} | null}
  */
 function readHandOff(file) {
-	/** @type {unknown} */
-	let raw;
-	try {
-		raw = JSON.parse(fs.readFileSync(file, "utf8"));
-	} catch {
-		return null;
-	} finally {
-		fs.rmSync(path.dirname(file), { recursive: true, force: true });
-	}
-	const result = asObject(raw);
-	return result === null
-		? null
-		: {
-				passed: result.passed,
-				scope: parsePytestScope(result.scope),
-				fileSeconds: result.fileSeconds,
-			};
+	const read = takeHandOff(file);
+	if (read.state !== "read") return null;
+	return { ...read.handOff, scope: parsePytestScope(read.handOff.scope) };
 }
 
 module.exports = { main };

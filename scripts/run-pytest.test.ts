@@ -11,6 +11,7 @@ import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { isDead } from "./lib/process-fixture.ts";
 import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
+import { pytestRunsWith } from "./lib/pytest-testkit.ts";
 import { pythonSpawnRemedy } from "./lib/python-bin.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -31,14 +32,6 @@ const POLL_MS = 50;
 const POLL_TRIES = 100;
 // #3520 guess: half the 10 s test timeout
 const GONE_WAIT_MS = 5000;
-
-function hasPytest(): boolean {
-	return (
-		spawnSync("python3", ["-m", "pytest", "-n", "0", "--version"], {
-			encoding: "utf8",
-		}).status === 0
-	);
-}
 
 const rootedRepo = defineTemplate((dir) => {
 	for (const args of [
@@ -752,7 +745,7 @@ describe("what it says out loud", () => {
 		expect(said).not.toContain("-t -k");
 	});
 
-	it.skipIf(!hasPytest())(
+	it.skipIf(!pytestRunsWith("-n", "0"))(
 		"runs as a script, passing its arguments through to a real pytest",
 		() => {
 			const checkout = path.join(__dirname, "..");

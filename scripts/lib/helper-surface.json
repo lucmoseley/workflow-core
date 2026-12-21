@@ -198,6 +198,20 @@
 				"2": "no path, a value flag with no value, or an unreadable sidecar"
 			}
 		},
+		"scripts/pytest-cost.mts": {
+			"positionals": [
+				{
+					"name": "command",
+					"meaning": "the command to run and its arguments, each handed unread; every pytest it starts loads `pytest_pass_plugin`"
+				}
+			],
+			"flags": [],
+			"exit": {
+				"2": "no command given",
+				"127": "the command would not start",
+				"*": "otherwise the command's own exit code, 128 plus the signal's number where a signal ended it"
+			}
+		},
 		"scripts/run-pytest.js": {
 			"positionals": [],
 			"flags": [

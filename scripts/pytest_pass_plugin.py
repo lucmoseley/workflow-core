@@ -195,7 +195,14 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         write_line,
         f"VERDICT UNWRITTEN — {out} holds no record of this run",
     ):
-        result = {"passed": int(exitstatus) == 0, "scope": None, "fileSeconds": None}
+        result = {
+            "passed": int(exitstatus) == 0,
+            "scope": None,
+            "fileSeconds": None,
+            "unit": "worker-seconds"
+            if getattr(config.option, "numprocesses", None)
+            else "seconds",
+        }
         with _ReportedAs(
             write_line,
             "SCOPE UNRECORDED (mantahostels#1256) — this run cannot say how much of the "
