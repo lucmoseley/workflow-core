@@ -109,7 +109,15 @@ export const SPEC: CheckSpec = {
 			return ctx.broken(caught(e).message);
 		}
 		const unlogged = logNonPasses(process.cwd(), "anchor", verdict.nonPasses);
-		for (const r of verdict.reports) ctx.say(`Stale ruling anchor: ${r}`);
+		for (const r of verdict.reports) {
+			ctx.warn("STALE-RULING-ANCHOR", r, {}, `STALE-RULING-ANCHOR ${r}`);
+			ctx.say(`Stale ruling anchor: ${r}`);
+		}
+		if (verdict.refusals.length === 0 && verdict.reports.length > 0)
+			return {
+				noun: "stale ruling anchor row(s)",
+				count: verdict.reports.length,
+			};
 		if (verdict.refusals.length === 0)
 			return {
 				okLine: `${

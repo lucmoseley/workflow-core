@@ -315,7 +315,9 @@ describe("the ruling-anchor sidecar's trigger (#8219)", () => {
 		const later = commit("Add more");
 		expect([later.status, later.out]).toEqual([
 			0,
-			expect.stringContaining("Stale ruling anchor: rules.md"),
+			expect.stringMatching(
+				/Stale ruling anchor: rules\.md: .*set its text to the line it anchors/,
+			),
 		]);
 	});
 

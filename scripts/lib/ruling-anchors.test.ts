@@ -311,6 +311,12 @@ describe("the ruling-anchor sidecar (#8219)", () => {
 			[],
 		]);
 		expect(
+			verdict(
+				buildSeeded([buildTie(), buildTie({ text: "# Rules" })], body),
+				buildSeeded([buildTie({ text: "# Rules" })], body),
+			).refusals,
+		).toEqual([expect.stringContaining("governed by R1")]);
+		expect(
 			verdict(head, buildSeeded([buildTie({ text: "Gone." })], body)).refusals,
 		).toEqual([
 			expect.stringContaining(`a new ${TIES} row whose line does not occur`),

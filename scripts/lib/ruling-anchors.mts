@@ -269,6 +269,11 @@ export function parseTies(text: string): { rows: TieRow[]; faults: string[] } {
 	return { rows, faults };
 }
 
+const rowWords = (r: TieRow) =>
+	"pointer" in r
+		? { field: "pointer", thing: "value" }
+		: { field: "text", thing: "line" };
+
 const rowLabel = (r: TieRow) =>
 	"pointer" in r ? `${r.path}#${r.pointer}` : `${r.path}: \`${r.text}\``;
 
@@ -359,10 +364,10 @@ interface RowFaults {
 	broken: Broken[];
 	stale: TieRow[];
 	left: TieRow[];
-	headStale: TieRow[];
+	staleBefore: TieRow[];
 }
 
-const sameIds = (a: TieRow, b: TieRow) =>
+const hasSameIds = (a: TieRow, b: TieRow) =>
 	a.ids.length === b.ids.length && a.ids.every((id) => b.ids.includes(id));
 
 function brokenRows(
@@ -370,13 +375,15 @@ function brokenRows(
 	head: readonly TieRow[],
 	staged: readonly TieRow[],
 ): RowFaults {
-	const out: RowFaults = { broken: [], stale: [], left: [], headStale: [] };
+	const out: RowFaults = { broken: [], stale: [], left: [], staleBefore: [] };
 	const { lost, matched } = matchTies(read, head, staged);
-	const staleAtHead = absentRows(read, "head", head);
+	const headRowsAbsent = absentRows(read, "head", head);
 	for (const [h, ids] of lost) {
 		const retied =
-			staleAtHead.has(h) &&
-			staged.some((s) => s.path === h.path && sameIds(s, h));
+			headRowsAbsent.has(h) &&
+			staged.some(
+				(s) => !matched.has(s) && s.path === h.path && hasSameIds(s, h),
+			);
 		if (!retied)
 			out.broken.push({
 				where: `${rowLabel(h)} (${ANCHORS_REL})`,
@@ -385,11 +392,11 @@ function brokenRows(
 			});
 	}
 	const headIds = new Set(head.flatMap((r) => r.ids));
-	const absentBefore = absentRows(read, "head", staged);
+	const stagedRowsAbsentAtHead = absentRows(read, "head", staged);
 	for (const s of absentRows(read, "index", staged)) {
 		if (!matched.has(s) || s.ids.some((id) => !headIds.has(id)))
 			out.stale.push(s);
-		else if (absentBefore.has(s)) out.headStale.push(s);
+		else if (stagedRowsAbsentAtHead.has(s)) out.staleBefore.push(s);
 		else out.left.push(s);
 	}
 	return out;
@@ -510,7 +517,7 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	refusals.push(
 		...rows.left.map(
 			(r) =>
-				`${rowLabel(r)} (${ANCHORS_REL}; no longer at its path) — governed by ${r.ids.join(", ")}: this commit took its ${"pointer" in r ? "value" : "line"} away, so set the row's ${"pointer" in r ? "pointer" : "text"} to where the ${"pointer" in r ? "value" : "line"} now is, or drop the row, in this commit`,
+				`${rowLabel(r)} (${ANCHORS_REL}; no longer at its path) — governed by ${r.ids.join(", ")}: this commit took its line away, so in this commit set the row's text to the line's new text (or its path to the file the line moved to), or drop the row`,
 		),
 	);
 	const badIds = [
@@ -532,9 +539,9 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		nonPasses.push(...judged.nonPasses);
 		if (judged.refusal) refusals.push(judged.refusal);
 	}
-	const reports = rows.headStale.map(
-		(r) =>
-			`${rowLabel(r)} (${ANCHORS_REL}) — governed by ${r.ids.join(", ")}, already absent at its path before this commit: set its ${"pointer" in r ? "pointer" : "text"} to the ${"pointer" in r ? "value" : "line"} it anchors`,
-	);
+	const reports = rows.staleBefore.map((r) => {
+		const { field, thing } = rowWords(r);
+		return `${rowLabel(r)} (${ANCHORS_REL}) — governed by ${r.ids.join(", ")}, already absent at its path before this commit: set its ${field} to the ${thing} it anchors`;
+	});
 	return { refusals, reports, nonPasses, checked };
 }
