@@ -132,7 +132,7 @@ export const SPEC: CheckSpec = {
 				message,
 				head: registerAt("head"),
 				staged: registerAt("index"),
-				ledgerIds: decisionIds(),
+				ledgerIds: decisionIds(process.cwd()),
 				override: overrideIds(),
 				read: show,
 			});
