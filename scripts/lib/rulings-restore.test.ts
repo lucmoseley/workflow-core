@@ -18,6 +18,7 @@ import {
 	blindKey,
 	bothReadersClear,
 	candidatesAt,
+	gateBar,
 	gradeRefusal,
 	pairsComplete,
 	parseGrades,
@@ -310,6 +311,14 @@ describe("the readers' grades", () => {
 		expect(gradeRefusal([{ id: "R1-1", reader: "x", grade: "Clear" }])).toMatch(
 			/1 grade row/,
 		);
+	});
+});
+
+describe("the third reader's gate", () => {
+	it("holds a full sample to the fixed bar and scales it to a smaller one", () => {
+		expect(gateBar(40, 30, 40)).toBe(30);
+		expect(gateBar(12, 30, 40)).toBe(9);
+		expect(gateBar(13, 30, 40)).toBe(10);
 	});
 });
 

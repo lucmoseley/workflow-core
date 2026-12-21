@@ -87,6 +87,9 @@ export function bothReadersClear(
 	);
 }
 
+export const gateBar = (size: number, clear: number, sample: number) =>
+	size >= sample ? clear : Math.ceil((clear * size) / sample);
+
 const GRADES = ["clear", "borderline", "no"] as const;
 type Grade = (typeof GRADES)[number];
 
