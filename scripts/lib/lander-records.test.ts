@@ -59,6 +59,7 @@ const buildHolding = (x: unknown) => ({
 	search: x,
 	depth: 1,
 	owedAhead: ["c"],
+	deferredFirst: ["d"],
 });
 
 const writeRaw = (value: unknown) =>
@@ -82,6 +83,15 @@ describe("the pipeline record", () => {
 		expect(pipelineRecord(file).read()).toEqual({
 			kind: "read",
 			value: { ...older, owedAhead: [] },
+		});
+	});
+
+	it("reads a pipeline written before deferredFirst as owing no member precedence (#8359)", () => {
+		const { deferredFirst, ...older } = buildHolding(b);
+		writeRaw(older);
+		expect(pipelineRecord(file).read()).toEqual({
+			kind: "read",
+			value: { ...older, deferredFirst: [] },
 		});
 	});
 
