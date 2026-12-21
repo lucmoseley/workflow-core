@@ -5,12 +5,12 @@ import { describe, expect, it } from "vitest";
 import {
 	COMMIT_BUDGET_MS,
 	commitThroughHooks,
-	HAS_GITLEAKS,
 	initProgram,
 	repo,
 	SKELETON_PATHS,
 } from "./init-adopter-fixture.ts";
 import { isCutOver } from "./lib/cutover.js";
+import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 
 describe("a new repo (#2412)", () => {
 	it.skipIf(!HAS_GITLEAKS)(
