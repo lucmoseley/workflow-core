@@ -431,6 +431,28 @@ describe("the re-judge's two readers (#8275)", () => {
 		expect(p.sent).toEqual([]);
 	});
 
+	it("stops and fills today's meter once Cloudflare reports the allocation spent (#8275)", async () => {
+		let spent = 4800;
+		const p: CallPorts = {
+			sweep: () => null,
+			send: async () => ({
+				ok: false,
+				why: "HTTP 429",
+				spent: false,
+				exhausted: true,
+			}),
+			meter: {
+				spent: () => spent,
+				add: (n) => {
+					spent += n;
+				},
+			},
+		};
+		const r = await guardedCall(p, "@cf/openai/gpt-oss-120b", "text", {});
+		expect(r).toMatchObject({ sent: false, blocked: "budget" });
+		expect(spent).toBe(10_000);
+	});
+
 	const env = { CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" };
 	const reply = (status: number, body: object) => async () =>
 		new Response(JSON.stringify(body), { status });
@@ -459,6 +481,16 @@ describe("the re-judge's two readers (#8275)", () => {
 		expect(await refused("m", "p", {})).toMatchObject({
 			ok: false,
 			spent: false,
+			exhausted: false,
+		});
+		const exhausted = cloudflareSend(
+			env,
+			reply(429, { errors: [{ code: 4006, message: "daily allocation" }] }),
+		);
+		expect(await exhausted("m", "p", {})).toMatchObject({
+			ok: false,
+			spent: false,
+			exhausted: true,
 		});
 		const timeout = cloudflareSend(env, async () => {
 			throw new Error("aborted");
