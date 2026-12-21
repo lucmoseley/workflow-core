@@ -258,13 +258,18 @@ function parseOpener(text, escaped) {
 function parseSplitValues(parts, escaped) {
 	/** @type {Map<string, { parts: Part[], commented: boolean, fallback: { count: number, last: Part } | null }>} */
 	const open = new Map();
-	const values = [];
+	/** @type {Set<string>} */
+	const values = new Set();
+	/** @param {string[]} readings */
+	const add = (readings) => {
+		for (const reading of readings) values.add(reading);
+	};
 	for (const { lead, text } of parts) {
 		for (const [quote, value] of open) {
 			const { closing, lastEscaped } = findQuotes(text, quote, 0, escaped);
 			if (closing !== -1) {
 				value.parts.push({ lead, text: text.slice(0, closing) });
-				values.push(readingsOfSplitValue(value.parts, value.commented));
+				add(readingsOfSplitValue(value.parts, value.commented));
 				open.delete(quote);
 				continue;
 			}
@@ -287,7 +292,7 @@ function parseSplitValues(parts, escaped) {
 	}
 	for (const { parts: held, commented, fallback } of open.values()) {
 		if (fallback) {
-			values.push(
+			add(
 				readingsOfSplitValue(
 					[...held.slice(0, fallback.count), fallback.last],
 					commented,
@@ -295,7 +300,7 @@ function parseSplitValues(parts, escaped) {
 			);
 		}
 	}
-	return values.flat();
+	return [...values];
 }
 
 /**
@@ -524,14 +529,15 @@ function readStoredSecrets() {
 	const whole = parts
 		.flatMap((part) => parseDotenvRaw(part.text) ?? [])
 		.flatMap((raw) => [unquoteValue(raw), ...parseHandWrittenValues(raw)]);
-	const values = [
+	const stored = new Set([
 		...whole,
 		...QUOTE_RULES.flatMap((escaped) => parseSplitValues(parts, escaped)),
 		...parseSeparatedValues(text),
-	].flatMap(buildPrintedForms);
+	]);
+	const forms = new Set([...stored].flatMap(buildPrintedForms));
 	return {
 		names: [...new Set(names)],
-		values: [...new Set(values.filter(Boolean))],
+		values: [...forms].filter(Boolean),
 	};
 }
 
