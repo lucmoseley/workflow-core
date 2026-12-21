@@ -1,34 +1,56 @@
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
+import { dataOrThrow, readJson, readText } from "./file-read.js";
 import { gitOutcome } from "./git.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
+import { digestOf } from "./rulings.mts";
 import {
+	idOf,
 	isCut,
 	migrateRow,
+	type Row,
 	renderRows,
 	repairGoverns,
 	strings,
 } from "./rulings-cut.mts";
 import {
+	asPair,
+	asVerdict,
 	isLater,
 	type Pair,
+	promptDigest,
+	RESTORE_PROMPT,
 	subjectGroups,
 	type Verdict,
 } from "./rulings-cut-judge.mts";
-import { pathPorts, readOr } from "./rulings-cut-run.mts";
+import { pathPorts } from "./rulings-cut-run.mts";
 import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
 
-type Row = Record<string, unknown>;
+// guess, #8352: ten ids name a gap without flooding the terminal
+const SHOWN_IDS = 10;
 
-const idOf = (r: Row) => (typeof r.id === "string" ? r.id : "");
-const rowsOf = (text: string): Row[] => parseJsonl(text).rows;
+function rowsOf(text: string, where: string): Row[] {
+	const parsed = parseJsonl(text);
+	if (parsed.bad.length > 0 || parsed.torn)
+		throw new Error(
+			`the register at ${where} has unreadable line(s) ${parsed.bad.join(", ")}: repair it before restoring`,
+		);
+	return parsed.rows;
+}
 
-function cutRemovals(before: string, after: string, current: string): Row[] {
+function cutRemovals(
+	before: string,
+	after: string,
+	current: string,
+	cut: string,
+): Row[] {
 	const present = new Set(
-		[...rowsOf(after), ...rowsOf(current)].map(idOf).filter(Boolean),
+		[...rowsOf(after, cut), ...rowsOf(current, "HEAD's tree")]
+			.map(idOf)
+			.filter(Boolean),
 	);
-	return rowsOf(before)
+	return rowsOf(before, `${cut}^`)
 		.filter(
 			(r) =>
 				idOf(r) &&
@@ -39,12 +61,45 @@ function cutRemovals(before: string, after: string, current: string): Row[] {
 		.map(migrateRow);
 }
 
-export const restores = (verdicts: ReadonlyMap<string, Verdict>) =>
-	new Set(
-		[...verdicts.values()]
-			.filter((v) => v.keep && v.point.trim())
-			.map((v) => v.id),
+const takesPoint = (v: Verdict | undefined): v is Verdict =>
+	!!v?.keep && v.point.trim() !== "";
+
+export const restoreIds = (verdicts: ReadonlyMap<string, Verdict>) =>
+	new Set([...verdicts.values()].filter(takesPoint).map((v) => v.id));
+
+export function restoreVerdicts(rows: readonly Row[]): {
+	verdicts: Map<string, Verdict>;
+	foreign: string[];
+} {
+	const digest = promptDigest(RESTORE_PROMPT);
+	const verdicts = new Map<string, Verdict>();
+	const foreign: string[] = [];
+	for (const row of rows) {
+		const v = asVerdict(row);
+		if (!v) continue;
+		if (row.prompt === digest) verdicts.set(v.id, v);
+		else foreign.push(v.id);
+	}
+	return { verdicts, foreign };
+}
+
+const setDigest = (ids: ReadonlySet<string>) =>
+	digestOf([...ids].sort().join("\n"));
+
+export const pairsComplete = (ids: ReadonlySet<string>, groups: number) => ({
+	complete: { restores: setDigest(ids), groups },
+});
+
+export function readPairs(
+	rows: readonly Row[],
+	ids: ReadonlySet<string>,
+): Pair[] | null {
+	const want = setDigest(ids);
+	const done = rows.some(
+		(r) => isObject(r.complete) && r.complete.restores === want,
 	);
+	return done ? rows.flatMap((r) => asPair(r) ?? []) : null;
+}
 
 function restoreRow(
 	entry: Row,
@@ -80,47 +135,72 @@ interface Dropped {
 	why: string;
 }
 
-const sameText = (s: unknown) =>
+const normalStatement = (s: unknown) =>
 	String(s).trim().replace(/\s+/g, " ").toLowerCase();
-
-function pairDrops(
-	mine: ReadonlyMap<string, Row>,
-	inForce: ReadonlySet<string>,
-	pairs: readonly Pair[],
-): Dropped[] {
-	return pairs.flatMap((p): Dropped[] => {
-		const [a, b] = [mine.get(p.a), mine.get(p.b)];
-		if (a && b) {
-			const [later, earlier] = isLater(a, b) ? [a, b] : [b, a];
-			const why = `a later restore, ${idOf(later)}, overturns it: ${p.reason}`;
-			return [{ id: idOf(earlier), by: "contradiction", why }];
-		}
-		const candidate = a ?? b;
-		const other = a ? p.b : p.a;
-		if (!candidate || !inForce.has(other)) return [];
-		const why = `it contradicts ${other}, in force: ${p.reason}`;
-		return [{ id: idOf(candidate), by: "contradiction", why }];
-	});
-}
 
 const latestFirst = (x: Row, y: Row) => {
 	if (isLater(x, y)) return -1;
 	return isLater(y, x) ? 1 : 0;
 };
 
+function inForceDrops(
+	mine: ReadonlyMap<string, Row>,
+	inForce: ReadonlySet<string>,
+	pairs: readonly Pair[],
+): Map<string, Dropped> {
+	const dropped = new Map<string, Dropped>();
+	for (const p of pairs) {
+		const candidate = mine.get(p.a) ?? mine.get(p.b);
+		const other = mine.has(p.a) ? p.b : p.a;
+		if (!candidate || !inForce.has(other) || dropped.has(idOf(candidate)))
+			continue;
+		const why = `it contradicts ${other}, in force: ${p.reason}`;
+		dropped.set(idOf(candidate), {
+			id: idOf(candidate),
+			by: "contradiction",
+			why,
+		});
+	}
+	return dropped;
+}
+
+function pairDrops(
+	mine: ReadonlyMap<string, Row>,
+	inForce: ReadonlySet<string>,
+	pairs: readonly Pair[],
+): Map<string, Dropped> {
+	const dropped = inForceDrops(mine, inForce, pairs);
+	const between = pairs
+		.flatMap((p) => {
+			const [a, b] = [mine.get(p.a), mine.get(p.b)];
+			if (!a || !b) return [];
+			const [later, earlier] = isLater(a, b) ? [a, b] : [b, a];
+			return [{ later, earlier, reason: p.reason }];
+		})
+		.sort((x, y) => latestFirst(x.later, y.later));
+	for (const { later, earlier, reason } of between) {
+		if (dropped.has(idOf(later)) || dropped.has(idOf(earlier))) continue;
+		const why = `a later restore, ${idOf(later)}, overturns it: ${reason}`;
+		dropped.set(idOf(earlier), { id: idOf(earlier), by: "contradiction", why });
+	}
+	return dropped;
+}
+
 function twinDrops(
 	candidates: readonly Row[],
 	current: readonly Row[],
 	gone: ReadonlySet<string>,
 ): Dropped[] {
-	const said = new Map(current.map((r) => [sameText(r.statement), idOf(r)]));
+	const said = new Map(
+		current.map((r) => [normalStatement(r.statement), idOf(r)]),
+	);
 	const out: Dropped[] = [];
 	for (const r of [...candidates].sort(latestFirst)) {
 		if (gone.has(idOf(r))) continue;
-		const twin = said.get(sameText(r.statement));
+		const twin = said.get(normalStatement(r.statement));
 		if (twin)
 			out.push({ id: idOf(r), by: "twin", why: `${twin} already states it` });
-		else said.set(sameText(r.statement), idOf(r));
+		else said.set(normalStatement(r.statement), idOf(r));
 	}
 	return out;
 }
@@ -131,14 +211,84 @@ export function screenRestores(
 	pairs: readonly Pair[],
 ): { restored: Row[]; dropped: Dropped[] } {
 	const mine = new Map(candidates.map((r) => [idOf(r), r]));
-	const dropped = new Map<string, Dropped>();
-	for (const d of pairDrops(mine, new Set(current.map(idOf)), pairs))
-		if (!dropped.has(d.id)) dropped.set(d.id, d);
+	const dropped = pairDrops(mine, new Set(current.map(idOf)), pairs);
 	for (const d of twinDrops(candidates, current, new Set(dropped.keys())))
 		dropped.set(d.id, d);
 	return {
 		restored: candidates.filter((r) => !dropped.has(idOf(r))),
 		dropped: [...dropped.values()],
+	};
+}
+
+interface RestorePlan {
+	write: Row[] | null;
+	lines: string[];
+	refusal: string | null;
+}
+
+const shown = (ids: readonly string[]) =>
+	`${ids.slice(0, SHOWN_IDS).join(", ")}${ids.length > SHOWN_IDS ? "…" : ""}`;
+
+const refused = (refusal: string, lines: string[] = []): RestorePlan => ({
+	write: null,
+	lines,
+	refusal: `${refusal} Nothing written.`,
+});
+
+function inputRefusal(input: {
+	removed: readonly Row[];
+	verdicts: ReadonlyMap<string, Verdict>;
+	foreign: readonly string[];
+	pairs: readonly Pair[] | null;
+}) {
+	if (input.foreign.length > 0)
+		return `${input.foreign.length} verdict(s) were not judged under the restore prompt (${shown(input.foreign)}): judge them with restore-judge.`;
+	const unjudged = input.removed
+		.map(idOf)
+		.filter((id) => !input.verdicts.has(id));
+	if (unjudged.length > 0)
+		return `${unjudged.length} removed entr(ies) have no verdict (${shown(unjudged)}): run restore-judge.`;
+	if (!input.pairs)
+		return "The pairs file holds no finished restore-contradictions run over these restores: run it until it exits 0.";
+	return null;
+}
+
+export function planRestore(input: {
+	removed: readonly Row[];
+	verdicts: ReadonlyMap<string, Verdict>;
+	foreign: readonly string[];
+	candidates: readonly Row[];
+	notes: readonly string[];
+	current: readonly Row[];
+	pairs: readonly Pair[] | null;
+	ceiling: number;
+}): RestorePlan {
+	const refusal = inputRefusal(input);
+	if (refusal || !input.pairs) return refused(refusal ?? "");
+	const { restored, dropped } = screenRestores(
+		input.candidates,
+		input.current,
+		input.pairs,
+	);
+	const by = (k: Dropped["by"]) => dropped.filter((d) => d.by === k).length;
+	const lines = [
+		`Judged ${input.removed.length} removed entr(ies): ${input.candidates.length} take a stated trade-off point.`,
+		...dropped.map((d) => `${d.id} dropped by the ${d.by} check: ${d.why}`),
+		`Dropped by the contradiction check: ${by("contradiction")}; by the twin check: ${by("twin")}.`,
+	];
+	if (restored.length > input.ceiling)
+		return refused(
+			`${restored.length} restores pass the ceiling of ${input.ceiling}.`,
+			lines,
+		);
+	return {
+		write: restored,
+		lines: [
+			...lines,
+			...input.notes,
+			`Restored ${restored.length}: ${restored.map(idOf).join(", ") || "none"}.`,
+		],
+		refusal: null,
 	};
 }
 
@@ -148,18 +298,17 @@ function showAt(at: string, rev: string): string {
 	return r.out;
 }
 
+const registerText = (at: string) =>
+	dataOrThrow(readText(path.join(at, REGISTER_REL))) ?? "";
+
 export const currentRows = (at: string): Row[] =>
-	rowsOf(readOr(path.join(at, REGISTER_REL)) ?? "");
+	rowsOf(registerText(at), "HEAD's tree").filter((r) => idOf(r));
 
 export const removedAt = (at: string, cut: string): Row[] =>
-	cutRemovals(
-		showAt(at, `${cut}^`),
-		showAt(at, cut),
-		readOr(path.join(at, REGISTER_REL)) ?? "",
-	);
+	cutRemovals(showAt(at, `${cut}^`), showAt(at, cut), registerText(at), cut);
 
 function keysAt(at: string): Record<string, unknown> {
-	const parsed: unknown = JSON.parse(readOr(path.join(at, KEYS_REL)) ?? "{}");
+	const parsed = dataOrThrow(readJson(path.join(at, KEYS_REL)));
 	return isObject(parsed) ? parsed : {};
 }
 
@@ -172,7 +321,7 @@ export function candidatesAt(
 	const notes: string[] = [];
 	const built = removed.flatMap((entry) => {
 		const v = verdicts.get(idOf(entry));
-		if (!v?.keep || !v.point.trim()) return [];
+		if (!takesPoint(v)) return [];
 		const { row, unknownKeys } = restoreRow(entry, v, keys);
 		for (const k of unknownKeys)
 			notes.push(
@@ -190,6 +339,6 @@ export function candidatesAt(
 export function writeRestores(at: string, rows: readonly Row[]): void {
 	writeFileAtomic(
 		path.join(at, REGISTER_REL),
-		renderRows([...currentRows(at), ...rows]),
+		renderRows([...rowsOf(registerText(at), "HEAD's tree"), ...rows]),
 	);
 }

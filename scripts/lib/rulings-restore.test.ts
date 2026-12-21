@@ -1,17 +1,23 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { loadRegister } from "./rulings.mts";
 import {
 	JUDGE_PROMPT,
+	promptDigest,
 	RESTORE_PROMPT,
 	type Verdict,
 } from "./rulings-cut-judge.mts";
 import {
 	candidatesAt,
+	pairsComplete,
+	planRestore,
+	readPairs,
 	removedAt,
+	restoreVerdicts,
 	screenRestores,
 	writeRestores,
 } from "./rulings-restore.mts";
@@ -58,6 +64,23 @@ describe("the restore's screen", () => {
 		]);
 	});
 
+	it("lets a restore stand when the later restore that clashes with it is itself dropped", () => {
+		const candidates = [
+			buildOption("R1-1", { statement: "a" }),
+			buildOption("R2-1", { statement: "b", date: "2026-12-02" }),
+		];
+		const { restored, dropped } = screenRestores(
+			candidates,
+			[buildOption("R9-1")],
+			[
+				{ a: "R2-1", b: "R9-1", reason: "in force wins" },
+				{ a: "R1-1", b: "R2-1", reason: "later wins" },
+			],
+		);
+		expect(restored.map((r) => r.id)).toEqual(["R1-1"]);
+		expect(dropped.map((d) => d.id)).toEqual(["R2-1"]);
+	});
+
 	it("drops a restore whose point an in-force entry or a later restore already states", () => {
 		const candidates = [
 			buildOption("R1-1", { statement: "landing  waits for CI." }),
@@ -87,20 +110,94 @@ describe("the restore prompt", () => {
 	});
 });
 
+describe("the restore plan", () => {
+	const removed = [buildOption("R1-1"), buildOption("R2-1")];
+	const yes = buildYes("R1-1", "Landing waits up to an hour.");
+	const no: Verdict = { ...buildYes("R2-1", ""), keep: false };
+	const verdicts = new Map([
+		["R1-1", yes],
+		["R2-1", no],
+	]);
+	const base = {
+		removed,
+		verdicts,
+		foreign: [],
+		candidates: [buildOption("R1-1", { statement: yes.point })],
+		notes: [],
+		current: [],
+		pairs: [],
+		ceiling: 1,
+	};
+
+	it("writes the screened restores within the ceiling", () => {
+		const plan = planRestore(base);
+		expect(plan.refusal).toBeNull();
+		expect(plan.write?.map((r) => r.id)).toEqual(["R1-1"]);
+	});
+
+	it.each([
+		[
+			"a verdict judged under another prompt",
+			{ foreign: ["R3-1"] },
+			"not judged under the restore prompt",
+		],
+		[
+			"a removed entry with no verdict",
+			{ verdicts: new Map([["R1-1", yes]]) },
+			"1 removed entr(ies) have no verdict (R2-1)",
+		],
+		[
+			"no finished contradiction run",
+			{ pairs: null },
+			"no finished restore-contradictions run",
+		],
+		[
+			"more restores than the ceiling",
+			{ ceiling: 0 },
+			"1 restores pass the ceiling of 0.",
+		],
+	])("writes nothing on %s", (_, change, says) => {
+		const plan = planRestore({ ...base, ...change });
+		expect(plan.write).toBeNull();
+		expect(plan.refusal).toContain(says);
+		expect(plan.refusal).toContain("Nothing written.");
+	});
+
+	it("takes only verdicts the restore prompt judged, and pairs only from a finished run over the same restores", () => {
+		const buildRow = (prompt: string) => ({ ...yes, prompt });
+		const { verdicts: kept, foreign } = restoreVerdicts([
+			buildRow(promptDigest(RESTORE_PROMPT)),
+			{ ...buildRow(promptDigest(JUDGE_PROMPT)), id: "R2-1" },
+		]);
+		expect([...kept.keys()]).toEqual(["R1-1"]);
+		expect(foreign).toEqual(["R2-1"]);
+		const pair = { a: "R1-1", b: "R9-1", reason: "clash" };
+		const ids = new Set(["R1-1"]);
+		expect(readPairs([pair], ids)).toBeNull();
+		expect(
+			readPairs([pair, pairsComplete(new Set(["R2-1"]), 1)], ids),
+		).toBeNull();
+		expect(readPairs([pair, pairsComplete(ids, 1)], ids)).toEqual([pair]);
+	});
+});
+
+const configuredRepo = defineTemplate(identityRepoTemplate);
+
 describe("the restore's input set and write", () => {
 	let dir: string;
-	let hooks: string;
 	beforeEach(() => {
-		dir = mkScratchDir("rulings-restore-");
-		hooks = mkScratchDir("rulings-restore-hooks-");
-		initGitRepo(dir, hooks);
+		dir = configuredRepo.instantiate(
+			fs.mkdtempSync(path.join(os.tmpdir(), "rulings-restore-")),
+		);
 	});
 	afterEach(() => {
-		for (const d of [dir, hooks])
-			fs.rmSync(d, { recursive: true, force: true });
+		fs.rmSync(dir, { recursive: true, force: true });
 	});
 	const git = (...args: string[]) =>
-		execFileSync("git", args, { cwd: dir, encoding: "utf8" });
+		execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
+			cwd: dir,
+			encoding: "utf8",
+		});
 	const write = (rel: string, text: string) => {
 		fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
 		fs.writeFileSync(path.join(dir, rel), text);
@@ -179,5 +276,18 @@ describe("the restore's input set and write", () => {
 			keys: ["landing"],
 			statement: "Landing waits up to an hour.",
 		});
+	});
+
+	it("refuses to write over a register line it cannot read", () => {
+		write(
+			".claude/rulings/register.jsonl",
+			`${line(buildOption("R1-1"))}{torn\n`,
+		);
+		expect(() => writeRestores(dir, [buildOption("R2-1")])).toThrow(
+			/unreadable line/,
+		);
+		expect(
+			fs.readFileSync(path.join(dir, ".claude/rulings/register.jsonl"), "utf8"),
+		).toContain("{torn");
 	});
 });
