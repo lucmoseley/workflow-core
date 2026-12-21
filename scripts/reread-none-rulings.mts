@@ -16,7 +16,7 @@ import { stampRun } from "./lib/none-reread-stamp.mts";
 import { readPostedComments } from "./lib/posted-comments.mts";
 import { readAdopterCheckouts } from "./lib/refill-repos.js";
 import { ensureOriginLabel, readTracker } from "./lib/repo-tracker.mts";
-import { parseRegister } from "./lib/rulings.mts";
+import { foldedFaults, parseRegister } from "./lib/rulings.mts";
 import { parsePaidRows } from "./lib/rulings-owed.mts";
 import { KEYS_REL, PAID_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 import {
@@ -152,7 +152,7 @@ function readRepo(root: string): PushedRepo | UnreadRegister {
 	if (malformed)
 		say(
 			2,
-			`${name}: its register on origin/main is malformed, so only its well-formed entries are checked: ${reg.faults.join("; ")}`,
+			`${name}: its register on origin/main is malformed, so only its well-formed entries are checked: ${foldedFaults(reg, "malformed").join("; ")}`,
 		);
 	return { name, tracker, paid: read.paid, binding: reg.entries, malformed };
 }

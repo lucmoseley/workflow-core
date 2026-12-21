@@ -12,7 +12,6 @@ import {
 	parseLabelled,
 	parseList,
 } from "./rulings-lines.mts";
-
 import {
 	DATE,
 	ID,
@@ -21,6 +20,7 @@ import {
 	KEYS_REL,
 	REGISTER_REL,
 } from "./rulings-paths.mts";
+import { scriptPath } from "./script-path.js";
 
 // guess, #8138
 const MAX_ADVISED_IDS = 10;
@@ -77,6 +77,7 @@ export interface Register {
 	keys: Record<string, string[]>;
 	watermark: Watermark;
 	faults: string[];
+	uncut: string[];
 }
 export interface Touch {
 	path: string;
@@ -139,7 +140,7 @@ type Row = Record<string, unknown>;
 
 const fileOf = (spec: string) => spec.trim().split("#")[0] ?? "";
 
-export const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec));
+const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec));
 
 export const opensPath = (spec: string) =>
 	isPathForm(spec) && /[./]/.test(fileOf(spec));
@@ -252,7 +253,7 @@ function parseWatermark(value: unknown): Watermark | null {
 type ParsedRow =
 	| { entry: Entry }
 	| { watermark: Watermark }
-	| { fault: string };
+	| { fault: string; uncut: boolean };
 
 function parseRow(
 	row: Row,
@@ -266,12 +267,16 @@ function parseRow(
 			? { watermark: w }
 			: {
 					fault: `${at}: the watermark holds only issues, "complete", a YYYY-MM-DD date or null`,
+					uncut: isObject(row.watermark) && "ledger" in row.watermark,
 				};
 	}
 	const bad = entryFaults(row, keys);
 	if (seen.has(row.id)) bad.push(`id ${String(row.id)} is used twice`);
 	if (bad.length > 0 || !isEntry(row, keys))
-		return { fault: `${at}: ${bad.join("; ")}` };
+		return {
+			fault: `${at}: ${bad.join("; ")}`,
+			uncut: removedIn(row).length > 0,
+		};
 	return { entry: row };
 }
 
@@ -285,19 +290,22 @@ export function parseRegister(
 	const held: { entry: Entry; line: number }[] = [];
 	let watermark = NOTHING_SWEPT;
 	const seen = new Set<unknown>();
+	const uncut: string[] = [];
 	const read = parseJsonl(registerText);
 	for (const n of read.bad)
 		faults.push(`${REGISTER_REL}:${n} is not a JSON object`);
 	for (const { row, line } of read.entries) {
 		const parsed = parseRow(row, `${REGISTER_REL}:${line}`, keys, seen);
-		if ("fault" in parsed) faults.push(parsed.fault);
-		else if ("watermark" in parsed) watermark = parsed.watermark;
+		if ("fault" in parsed) {
+			faults.push(parsed.fault);
+			if (parsed.uncut) uncut.push(parsed.fault);
+		} else if ("watermark" in parsed) watermark = parsed.watermark;
 		else {
 			seen.add(parsed.entry.id);
 			held.push({ entry: parsed.entry, line });
 		}
 	}
-	return { entries: inForce(held, faults), keys, watermark, faults };
+	return { entries: inForce(held, faults), keys, watermark, faults, uncut };
 }
 
 function inForce(
@@ -330,7 +338,14 @@ function readFileOr(root: string, rel: string, faults: string[]): string {
 export function loadRegister(root: string): Register {
 	const faults: string[] = [];
 	const text = readFileOr(root, REGISTER_REL, faults);
-	if (!text) return { entries: [], keys: {}, watermark: NOTHING_SWEPT, faults };
+	if (!text)
+		return {
+			entries: [],
+			keys: {},
+			watermark: NOTHING_SWEPT,
+			faults,
+			uncut: [],
+		};
 	const reg = parseRegister(text, readFileOr(root, KEYS_REL, faults));
 	return { ...reg, faults: [...faults, ...reg.faults] };
 }
@@ -609,14 +624,15 @@ function verdictBeforeMatch(reg: Register): Verdict | null {
 	};
 }
 
-function foldedFaults(reg: Register, malformed: string): string[] {
-	const uncut = reg.faults.filter((f) => f.includes(UNCUT)).length;
+export function foldedFaults(reg: Register, heading: string): string[] {
+	const uncut = reg.uncut.length;
+	const folded = new Set(reg.uncut);
 	const rest = reg.faults
-		.filter((f) => !f.includes(UNCUT))
-		.map((f) => `${malformed}: ${f}`);
+		.filter((f) => !folded.has(f))
+		.map((f) => `${heading}: ${f}`);
 	if (uncut === 0) return rest;
 	return [
-		`the register predates its cut to binding rulings (#8176): ${uncut} ${uncut === 1 ? "entry carries" : "entries carry"} fields it no longer holds. In workflow-core, merge origin/main, which carries the cut register; in an adopter, run the v4.7.0 upgrade walk, whose rulingsCut step cuts it. scripts/rulings-review.mts lists each entry's faults`,
+		`the register predates its cut to binding rulings (#8176): ${uncut} ${uncut === 1 ? "row carries" : "rows carry"} fields it no longer holds. In workflow-core, merge origin/main, which carries the cut register; in an adopter, run the v4.7.0 upgrade walk, whose rulingsCut step cuts it. \`node ${scriptPath("rulings-review.mts")} HEAD\` lists each entry's faults`,
 		...rest,
 	];
 }
