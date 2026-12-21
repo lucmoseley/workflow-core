@@ -20,10 +20,8 @@ import {
 } from "./lib/rulings-paths.mts";
 
 const require = createRequire(import.meta.url);
-const verdictOf: typeof anchorVerdict = (inputs) =>
-	(
-		require("./lib/ruling-anchors.mts") as typeof import("./lib/ruling-anchors.mts")
-	).anchorVerdict(inputs);
+const anchorsLib = (): typeof import("./lib/ruling-anchors.mts") =>
+	require("./lib/ruling-anchors.mts");
 
 const REV: Record<Side, string> = { head: "HEAD", index: "" };
 const ABSENT =
@@ -136,7 +134,7 @@ export const SPEC: CheckSpec = {
 		}
 		let verdict: ReturnType<typeof anchorVerdict>;
 		try {
-			verdict = verdictOf({
+			verdict = anchorsLib().anchorVerdict({
 				diff,
 				message,
 				head: registerAt("head"),
