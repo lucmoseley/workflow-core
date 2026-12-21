@@ -33,6 +33,7 @@ export function reviewFixture() {
 	const git = (cwd: string, ...args: string[]) =>
 		execFileSync("git", args, { cwd, encoding: "utf8" });
 	const markers = () => path.join(f.shared, ".claude", "tmp", "markers");
+	const startFile = () => path.join(markers(), `.concision-base-${ME}`);
 
 	beforeEach(() => {
 		f.dir = mkScratchDir("push-review-");
@@ -46,7 +47,7 @@ export function reviewFixture() {
 		vi.stubEnv("CLAUDE_CONFIG_DIR", f.config);
 		f.base = git(f.shared, "rev-parse", "HEAD").trim();
 		fs.mkdirSync(markers(), { recursive: true });
-		fs.writeFileSync(path.join(markers(), `.concision-base-${ME}`), f.base);
+		fs.writeFileSync(startFile(), f.base);
 	});
 
 	afterEach(() => {
@@ -97,6 +98,8 @@ export function reviewFixture() {
 		},
 		recordLedgerHead: (sid: string, tree = f.shared) =>
 			recordLedgerHead(tree, buildArbiterEnv(sid)),
+		startFile,
+		startAt: (sha: string) => fs.writeFileSync(startFile(), sha),
 		writeMarker: (body: string) =>
 			fs.writeFileSync(path.join(markers(), `.codereview-pass-${ME}`), body),
 		declareArea,
