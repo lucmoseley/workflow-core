@@ -6,7 +6,7 @@ import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { parseRegister } from "./rulings.mts";
-import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import { KEYS_REL, PAID_REL, REGISTER_REL } from "./rulings-paths.mts";
 import { writeFd } from "./write-fd.js";
 
 type Fields = Record<string, unknown>;
@@ -55,11 +55,19 @@ interface Side {
 	watermark: Fields | undefined;
 }
 
-function parseSide(text: string): Side | null {
+function parseRows(text: string): Fields[] | null {
 	const read = parseJsonl(text);
-	if (read.bad.length > 0) return null;
+	return read.bad.length > 0 ? null : read.rows;
+}
+
+const serialiseRows = (rows: readonly Fields[]) =>
+	`${rows.map((r) => JSON.stringify(r)).join("\n")}\n`;
+
+function parseSide(text: string): Side | null {
+	const rows = parseRows(text);
+	if (!rows) return null;
 	const side: Side = { rows: [], byId: new Map(), watermark: undefined };
-	for (const { row } of read.entries) {
+	for (const row of rows) {
 		side.rows.push(row);
 		if ("watermark" in row) side.watermark = row;
 		else if (typeof row.id !== "string" || side.byId.has(row.id)) return null;
@@ -102,7 +110,7 @@ function mergeRegisterText(
 		}),
 		...(mark && !same(mark, t.watermark) ? [mark] : []),
 	];
-	return `${rows.map((r) => JSON.stringify(r)).join("\n")}\n`;
+	return serialiseRows(rows);
 }
 
 function parseKeyMap(text: string): Fields | null {
@@ -126,9 +134,42 @@ function mergeKeysText(
 	return merged === CONFLICT ? null : `${JSON.stringify(merged, null, "\t")}\n`;
 }
 
+function countRows(rows: readonly Fields[]): Map<string, number> {
+	const counts = new Map<string, number>();
+	for (const row of rows) {
+		const key = canonicalJson(row, true);
+		counts.set(key, (counts.get(key) ?? 0) + 1);
+	}
+	return counts;
+}
+
+function mergeAppendedText(
+	base: string,
+	trunk: string,
+	branch: string,
+): string | null {
+	const [b, t, o] = [parseRows(base), parseRows(trunk), parseRows(branch)];
+	if (!b || !t || !o) return null;
+	const inTrunk = countRows(t);
+	const inBranch = countRows(o);
+	for (const [key, n] of countRows(b))
+		if ((inTrunk.get(key) ?? 0) < n || (inBranch.get(key) ?? 0) < n)
+			return null;
+	const unmatched = new Map(inTrunk);
+	const appended: Fields[] = [];
+	for (const row of o) {
+		const key = canonicalJson(row, true);
+		const left = unmatched.get(key) ?? 0;
+		if (left > 0) unmatched.set(key, left - 1);
+		else appended.push(row);
+	}
+	return serialiseRows([...t, ...appended]);
+}
+
 const MERGERS = new Map([
 	[REGISTER_REL, mergeRegisterText],
 	[KEYS_REL, mergeKeysText],
+	[PAID_REL, mergeAppendedText],
 ]);
 
 type Trunk = "ours" | "theirs";

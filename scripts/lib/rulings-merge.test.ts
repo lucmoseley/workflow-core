@@ -2,11 +2,11 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { identityRepoTemplate, mkScratchDir } from "./git-fixture.ts";
 import { byId, citedIds, parseRegister } from "./rulings.mts";
 import { settleRulingsConflicts } from "./rulings-merge.mts";
-import { KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import { KEYS_REL, PAID_REL, REGISTER_REL } from "./rulings-paths.mts";
 import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 import {
 	type Draft,
@@ -297,6 +297,103 @@ describe("settleRulingsConflicts on a real merge", () => {
 		]);
 		expect(git(["diff", "--name-only", "--diff-filter=U"]).trim()).toBe("a.md");
 	});
+
+	const buildPaidRow = (session: string) => ({
+		source: "acme/widgets#10 Q1",
+		why: "ledgered",
+		session,
+		at: "2026-12-20T10:00:00.000Z",
+	});
+
+	function writePaid(branch: string, rows: readonly Row[]) {
+		git(["checkout", "-q", branch]);
+		fs.mkdirSync(path.join(dir, path.dirname(PAID_REL)), { recursive: true });
+		fs.writeFileSync(path.join(dir, PAID_REL), jsonl(rows));
+		git(["add", "--", PAID_REL]);
+		git(["commit", "-qm", "record a paid round"]);
+	}
+
+	const paidText = () => fs.readFileSync(path.join(dir, PAID_REL), "utf8");
+
+	it.each([
+		["main", "side", "ours"],
+		["side", "main", "theirs"],
+	] as const)(
+		"keeps both appended paid rows, main's first, merging %s from %s as %s trunk",
+		(into, from, trunk) => {
+			startRepo();
+			writePaid("main", [buildPaidRow("base")]);
+			git(["branch", "-f", "side", "main"]);
+			writePaid("side", [buildPaidRow("base"), buildPaidRow("side")]);
+			writePaid("main", [buildPaidRow("base"), buildPaidRow("main")]);
+			const conflicted = mergeInto(into, from);
+			expect(conflicted).toEqual([PAID_REL]);
+			expect(settleRulingsConflicts(buildTree(), conflicted, trunk)).toEqual(
+				[],
+			);
+			expect(paidText()).toBe(
+				jsonl([
+					buildPaidRow("base"),
+					buildPaidRow("main"),
+					buildPaidRow("side"),
+				]),
+			);
+		},
+	);
+
+	it("settles a register and a paid conflict in one merge", () => {
+		startRepo();
+		record("side", 10, "the side branch's ruling");
+		writePaid("side", [buildPaidRow("side")]);
+		record("main", 11, "main's ruling");
+		writePaid("main", [buildPaidRow("main")]);
+		const conflicted = mergeInto("main", "side");
+		expect(conflicted).toContain(PAID_REL);
+		expect(conflicted).toContain(REGISTER_REL);
+		expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual([]);
+		expect(ids().entries.map((e) => e.id)).toEqual(["R1", "R11-1", "R10-1"]);
+		expect(paidText()).toBe(
+			jsonl([buildPaidRow("main"), buildPaidRow("side")]),
+		);
+	});
+
+	it.each([
+		["changed", [{ ...buildPaidRow("base"), at: "2026-12-21T00:00:00.000Z" }]],
+		["removed", []],
+	] as const)(
+		"leaves every conflicted file for a hand merge where one side's paid row is %s",
+		(_name, edited) => {
+			startRepo();
+			writePaid("main", [buildPaidRow("base")]);
+			git(["branch", "-f", "side", "main"]);
+			record("side", 10, "the side branch's ruling");
+			writePaid("side", [...edited, buildPaidRow("side")]);
+			record("main", 11, "main's ruling");
+			writePaid("main", [buildPaidRow("base"), buildPaidRow("main")]);
+			const conflicted = mergeInto("main", "side");
+			expect(conflicted).toContain(PAID_REL);
+			const before = paidText();
+			const writeSync = fs.writeSync;
+			const stderr = vi
+				.spyOn(fs, "writeSync")
+				.mockImplementation((...args) =>
+					args[0] === 2
+						? String(args[1]).length
+						: Reflect.apply(writeSync, fs, args),
+				);
+			const left = settleRulingsConflicts(buildTree(), conflicted, "ours");
+			const said = stderr.mock.calls
+				.filter(([fd]) => fd === 2)
+				.map(([, bytes]) => String(bytes))
+				.join("");
+			stderr.mockRestore();
+			expect(left).toEqual(conflicted);
+			expect(said).toBe(
+				`${PAID_REL}: a row or key changed both ways, so it is left for a hand merge\n`,
+			);
+			expect(paidText()).toBe(before);
+		},
+	);
 
 	it("leaves the conflict, writing nothing, where one side edits an entry the other deleted", () => {
 		startRepo();
