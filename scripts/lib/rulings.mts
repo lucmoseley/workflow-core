@@ -516,17 +516,26 @@ function noneRefusals(reg: Register, checked: readonly string[]): string[] {
 	return out;
 }
 
-const unknownRefusal = (reg: Register, id: string) => {
+const supersededRefusal = (id: string, by: Entry) =>
+	`${id} was superseded and deleted: name its successor ${describeEntry(by)}`;
+
+const unknownRefusal = (
+	reg: Register,
+	id: string,
+	ledgerIds: ReadonlySet<string>,
+) => {
 	const by = successorOf(reg, id);
-	return by
-		? `${id} was superseded and deleted: name its successor ${describeEntry(by)}`
+	if (by) return supersededRefusal(id, by);
+	return ledgerIds.has(id)
+		? `${id} is a delegated decision, held by the delegated-decision ledger and bound by its anchors; drop it from the Rulings: trailer, which names register entries only`
 		: `${id} is not in the register`;
 };
 
 const supersededRefusals = (reg: Register, m: Match) =>
-	m.unknown
-		.filter((id) => successorOf(reg, id))
-		.map((id) => unknownRefusal(reg, id));
+	m.unknown.flatMap((id) => {
+		const by = successorOf(reg, id);
+		return by ? [supersededRefusal(id, by)] : [];
+	});
 
 function departureRefusal(e: Entry | undefined, d: Departure): string | null {
 	if (!e) return null;
@@ -535,12 +544,17 @@ function departureRefusal(e: Entry | undefined, d: Departure): string | null {
 		: `${d.id} binds fully, means included, so it cannot be departed from: the only route past it is a round asking the founder to reverse it`;
 }
 
-function lineRefusals(reg: Register, line: RulingsLine, m: Match): string[] {
+function lineRefusals(
+	reg: Register,
+	line: RulingsLine,
+	m: Match,
+	ledgerIds: ReadonlySet<string>,
+): string[] {
 	const out = [...line.errors];
 	const named = new Set(citedIn(line));
 	for (const e of m.required.filter((r) => !named.has(r.id)))
 		out.push(`it leaves out ${describeEntry(e)}`);
-	for (const id of m.unknown) out.push(unknownRefusal(reg, id));
+	for (const id of m.unknown) out.push(unknownRefusal(reg, id, ledgerIds));
 	for (const d of line.departed) {
 		const refusal = departureRefusal(byId(reg, d.id), d);
 		if (refusal) out.push(refusal);
@@ -611,6 +625,7 @@ export function commitVerdict(
 	reg: Register,
 	touched: readonly Touch[],
 	message: string,
+	ledgerIds: ReadonlySet<string> = new Set(),
 ): Verdict {
 	const early = verdictBeforeMatch(reg);
 	if (early) return early;
@@ -633,7 +648,11 @@ export function commitVerdict(
 			advisories: [],
 			match: m,
 		};
-	return { refusals: lineRefusals(reg, line, m), advisories: [], match: m };
+	return {
+		refusals: lineRefusals(reg, line, m, ledgerIds),
+		advisories: [],
+		match: m,
+	};
 }
 
 const entriesNamed = (reg: Register, ids: readonly string[]): Entry[] =>
