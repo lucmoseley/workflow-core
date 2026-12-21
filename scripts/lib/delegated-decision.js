@@ -1,5 +1,10 @@
 const fs = require("node:fs");
-const { entryIds, governsList, parseGoverns } = require("./rulings-cli.mts");
+const {
+	entryIds,
+	flagList,
+	governsList,
+	parseGoverns,
+} = require("./rulings-cli.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
@@ -51,9 +56,10 @@ function parseFigure(raw) {
 
 /**
  * @param {Record<string, string | true>} flags
+ * @param {string} root
  * @returns {{entry: Entry} | {faults: string[]}}
  */
-function entryFrom(flags) {
+function entryFrom(flags, root) {
 	/** @param {string} flag */
 	const text = (flag) => {
 		const v = flags[flag];
@@ -76,11 +82,13 @@ function entryFrom(flags) {
 	const still = text("--still-caught");
 	if (still !== "yes" && still !== "no")
 		faults.push("--still-caught must be yes or no");
-	const governs = governsList(flags);
-	const supersedes = entryIds(flags, "--supersedes", faults);
-	if (governs.includes("none") && governs.length > 1)
+	const pieces = flagList(flags, "--governs");
+	const isNone = pieces.includes("none");
+	if (isNone && pieces.length > 1)
 		faults.push("--governs is none, or the paths the decision sets, not both");
-	if (supersedes.length > 0 && governs.includes("none"))
+	const governs = isNone ? [] : governsList(flags, root, faults);
+	const supersedes = entryIds(flags, "--supersedes", faults);
+	if (supersedes.length > 0 && isNone)
 		faults.push(
 			"--supersedes replaces an earlier decision or ruling, so the decision governs the paths it set, not none",
 		);
@@ -97,7 +105,7 @@ function entryFrom(flags) {
 			},
 			stillClose: still === "yes",
 			reverse: text("--reverse"),
-			governs: governs.includes("none") ? [] : governs,
+			governs,
 			...(supersedes.length > 0 ? { supersedes } : {}),
 		},
 	};

@@ -106,8 +106,22 @@ export const readCalls = (): Record<string, unknown>[] => {
 				.map((l) => JSON.parse(l))
 		: [];
 };
+export const writeFile = (rel: string, text = "") => {
+	fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+	fs.writeFileSync(path.join(dir, rel), text);
+};
+
+const governedFiles = (rows: Row[]) =>
+	rows.flatMap((r) =>
+		Array.isArray(r.governs)
+			? r.governs.map((g) => String(g).split("#")[0] ?? "")
+			: [],
+	);
+
 export const seed = (rows: Row[], k: object = {}) => {
 	writeRegister(dir, rows, k);
+	for (const f of governedFiles(rows))
+		if (!fs.existsSync(path.join(dir, f))) writeFile(f);
 	execFileSync("git", ["add", "."], { cwd: dir });
 	execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
 };
