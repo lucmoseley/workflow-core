@@ -49,7 +49,7 @@ const TRIGGERS = {
 		"a `gh api` on an issue's `dependencies/blocked_by` or `sub_issues` endpoint, on the Bash tool",
 	"citation-number-first": "a `gh issue comment` on the Bash tool",
 	"blocked-ticket-gate":
-		"a `gh issue comment` whose body opens `**Blocked` or `**Refused attempt`, on the Bash tool",
+		"a `gh issue comment` whose body opens `**Blocked` or `**Refused attempt`, or carries a `**Gated on:**` or `**Gated until:**` line, on the Bash tool",
 	"citation-inferred-number": "a `gh issue create` on the Bash tool",
 	"issue-body-success-signal":
 		"a writing `scripts/issue-body.js` subcommand on the Bash tool, `node` in front of it or not",

@@ -100,6 +100,21 @@ const MAPPED: [string, string[], string][] = [
 		"a comment opening **Refused attempt (#3111)",
 	],
 	[
+		"gh issue comment 1099 --body-file - <<'EOF'\nStill not ready.\n\n**Gated on:** the menu ships.\n**Gate basis:** #1098 is open.\nEOF",
+		["blocked-ticket-gate", "citation-number-first"],
+		"a comment carrying a **Gated on: line after other text (#8380)",
+	],
+	[
+		"gh issue comment 1099 --body-file - <<'EOF'\nNot before Tuesday.\n**Gated until:** 2026-12-22\nEOF",
+		["blocked-ticket-gate", "citation-number-first"],
+		"a comment carrying a **Gated until: line (#8380)",
+	],
+	[
+		'gh issue comment 1099 --body "Gated on nothing; building it now."',
+		["citation-number-first"],
+		"a comment naming a gate in prose, with no gate line",
+	],
+	[
 		'gh issue comment 2862 --body "**Refused:** the relabel."',
 		["citation-number-first"],
 		"a **Refused comment that records no attempt",
