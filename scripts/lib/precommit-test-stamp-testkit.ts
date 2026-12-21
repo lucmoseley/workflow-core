@@ -225,7 +225,8 @@ export function fixture({
 		git("worktree", "list", "--porcelain")
 			.split("\n")
 			.filter((l) => l.startsWith("worktree ") && l !== `worktree ${root}`);
-	const commitPathsArgs = (patch: string | undefined) => [
+	const commitPathsArgs = (patch: string | undefined, check: boolean) => [
+		...(check ? ["--check"] : []),
 		"-m",
 		"m",
 		...(patch === undefined ? [] : ["--patch", patch]),
@@ -298,12 +299,14 @@ export function fixture({
 		},
 		commitPaths({
 			patch,
+			check = false,
 			inherited,
 			unsetCore = false,
 			stepMs,
 			cwd = root,
 		}: {
 			patch?: string;
+			check?: boolean;
 			inherited?: string;
 			unsetCore?: boolean;
 			stepMs?: number;
@@ -318,7 +321,7 @@ export function fixture({
 				delete e.WORKFLOW_CORE_CHECKOUT;
 			}
 			if (stepMs !== undefined) e.WFC_STEP_MS = String(stepMs);
-			const r = runInProcess(COMMIT_PATHS, commitPathsArgs(patch), {
+			const r = runInProcess(COMMIT_PATHS, commitPathsArgs(patch, check), {
 				cwd,
 				env: e,
 			});
@@ -345,7 +348,7 @@ export function fixture({
 		} = {}) {
 			const child = keptSpawn("signal").spawn(
 				process.execPath,
-				[...nodeArgs, COMMIT_PATHS, ...commitPathsArgs(patch)],
+				[...nodeArgs, COMMIT_PATHS, ...commitPathsArgs(patch, false)],
 				{ cwd: root, env: commitPathsEnv(), detached: true },
 			);
 			let out = "";

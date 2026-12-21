@@ -3,7 +3,7 @@ COMMIT BY PATHSPEC.
   node scripts/commit-paths.js -m "…" -- <paths>   (Bash `timeout: 600000`)
 
 Exits: 0 done, 2 fix the input, 3 git or a hook refused; `--check` gives the
-verdict without committing. By hand: `git commit -m "…" -- <paths>`, after
+verdict without committing, running every gate and naming each that refuses. By hand: `git commit -m "…" -- <paths>`, after
 `git add -N <path>` for an untracked file.
 
 A pathspec takes each path's working-tree copy, a subagent's unfinished edit
