@@ -1,13 +1,17 @@
 // @vitest-environment node
+// full-sweep-only: #1886
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildTree, isShipped } from "./plugin-tree.js";
-import { CORE, PLUGIN_ROOT, SKILL_DIR, tmp } from "./plugin-tree-testkit.ts";
+import { PLUGIN_ROOT, tmp } from "./plugin-tree-testkit.ts";
 import { CITATION_CEILING } from "./qualify-citations.js";
 import { runInProcess } from "./run-in-process.js";
+
+const CORE = path.resolve(__dirname, "../..");
+const SKILL_DIR = ["$", "{CLAUDE_SKILL_DIR}"].join("");
 
 describe("citation qualification (#396)", () => {
 	const qualifiedPrefix = "workflow-core#";

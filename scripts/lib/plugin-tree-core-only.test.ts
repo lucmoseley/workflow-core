@@ -1,4 +1,5 @@
 // @vitest-environment node
+// full-sweep-only: #1886
 
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +9,6 @@ import { keptSpawn } from "./kept-spawn.js";
 import { isLeftBehind, LEFT_BEHIND } from "./left-behind.js";
 import { buildTree, isShipped } from "./plugin-tree.js";
 import {
-	CORE,
 	coreTreeDir,
 	readFiles,
 	renderCoreTree,
@@ -18,6 +18,8 @@ import { buildCitableLineTest } from "./qualify-citations.js";
 import { escapeRe } from "./regex-group.mts";
 import { runInProcess } from "./run-in-process.js";
 import { isCollectedTestOrConftest, stripProgramExt } from "./test-kind.mts";
+
+const CORE = path.resolve(__dirname, "../..");
 
 renderCoreTree();
 

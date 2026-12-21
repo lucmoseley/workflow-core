@@ -1,26 +1,38 @@
 // @vitest-environment node
+// full-sweep-only: #1886
 
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	CORE,
 	coreTreeDir,
-	DELIVERY_CONTRACT,
-	ENTRY,
 	HOST_CONTRACT,
-	LIVENESS_CONTRACT,
-	LIVENESS_MODULE,
 	PLUGIN_ROOT,
-	REPO_RELATIVE_SCRIPT,
-	REPO_RELATIVE_SKILL_SCRIPT,
 	readFiles,
 	renderCoreTree,
-	SHIPPED_MOD_TS,
-	VITEST_LOADED,
 } from "./plugin-tree-testkit.ts";
 import { qualifyCitations } from "./qualify-citations.js";
 import { isCollectedTestOrConftest } from "./test-kind.mts";
+
+const CORE = path.resolve(__dirname, "../..");
+const REPO_RELATIVE_SCRIPT = /(?<![\w./$}-])(?:\.\/)?scripts\/[\w*.-]/;
+const REPO_RELATIVE_SKILL_SCRIPT =
+	/(?<![\w./$}-])\.claude\/skills\/[^\s/`]+\/scripts\//;
+const LIVENESS_MODULE = ".claude/skills/wfc-liveness/hooks/register.tsx";
+const LIVENESS_CONTRACT = ".claude/skills/wfc-liveness/types/index.d.ts";
+const DELIVERY_CONTRACT = ".claude/skills/wfc-delivery/types/index.d.ts";
+const VITEST_LOADED = [
+	"scripts/vitest-pass-reporter.ts",
+	"scripts/vitest-inflight-reporter.ts",
+	"scripts/vitest-tree-watch.ts",
+];
+const ENTRY = "hooks/register.ts";
+const SHIPPED_MOD_TS = [
+	".claude/skills/wfc-delivery/hooks/register.ts",
+	LIVENESS_MODULE,
+	LIVENESS_CONTRACT,
+	DELIVERY_CONTRACT,
+];
 
 renderCoreTree();
 

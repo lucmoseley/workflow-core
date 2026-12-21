@@ -1,10 +1,13 @@
 // @vitest-environment node
+// full-sweep-only: #1886
 
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { buildTree } from "./plugin-tree.js";
-import { CORE, readFiles, tmp } from "./plugin-tree-testkit.ts";
+import { readFiles, tmp } from "./plugin-tree-testkit.ts";
+
+const CORE = path.resolve(__dirname, "../..");
 
 describe("the tree rendered from the core", () => {
 	it("never ships a live pre-commit-gate-harness test fixture", () => {
