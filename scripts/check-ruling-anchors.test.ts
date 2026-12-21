@@ -209,11 +209,16 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		expect(decided.out).toContain("governed by R7-2");
 	});
 
-	it("passes re-indenting a line whose anchor resolves nowhere", () => {
+	it("passes re-indenting a line whose anchor resolves nowhere, but refuses a second copy added beside it, as adding one alone is refused (#8173)", () => {
 		seedDose();
 		write("fixture.txt", `<!-- ${anchor("R7-1")} -->\n`);
 		expect(commit("Add a fixture", { WFC_RULING_EDIT: "R7-1" }).status).toBe(0);
 		write("fixture.txt", `\t<!-- ${anchor("R7-1")} -->\n`);
+		write("other.txt", `beta <!-- ${anchor("R7-1")} -->\n`);
+		const copied = commit("Re-indent and copy the fixture");
+		expect(copied.status).toBe(1);
+		expect(copied.out).toContain(`\`${anchor("R7-1")}\` is added`);
+		fs.rmSync(path.join(dir, "other.txt"));
 		const moved = commit("Re-indent the fixture");
 		expect(moved.out).toContain("OK: every anchored line staged keeps a twin");
 		expect(moved.status).toBe(0);

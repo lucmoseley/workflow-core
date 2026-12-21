@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-import { caught, orFallback } from "./lib/caught.js";
+import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { CORE_DOCS } from "./lib/core-docs.js";
 import { ledgerPath, readLedgerLines } from "./lib/delegated-decision.js";
 import {
 	appendDelegated,
+	commentsOrNoneIfGone,
 	findRows,
 	readDelegated,
 	rowFromComments,
@@ -70,7 +71,7 @@ function main(): number {
 			if (!read.has(issue))
 				read.set(
 					issue,
-					orFallback(() => readOwnComments(repo, issue), []),
+					commentsOrNoneIfGone(() => readOwnComments(repo, issue)),
 				);
 			return rowFromComments(read.get(issue) ?? [], id, issue);
 		},

@@ -451,6 +451,16 @@ function memo(read: Read): Read {
 	};
 }
 
+function unmovedIds(added: string[], removed: string[]): string[] {
+	const left = new Map<string, number>();
+	for (const id of removed) left.set(id, (left.get(id) ?? 0) + 1);
+	return added.filter((id) => {
+		const n = left.get(id) ?? 0;
+		left.set(id, n - 1);
+		return n <= 0;
+	});
+}
+
 export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	const read = memo(inputs.read);
 	const files = parseStagedDiff(inputs.diff).filter(
@@ -474,14 +484,12 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		...ledger.head.map((r) => r.id),
 	]);
 	const headRowIds = new Set(head.flatMap((r) => r.ids));
-	const movedIds = new Set(
-		files.flatMap((f) => f.removed.flatMap((l) => [...lineIds(l)])),
-	);
 	const unknownAdded = [
 		...new Set([
-			...files
-				.flatMap((f) => f.added.flatMap((a) => [...lineIds(a)]))
-				.filter((id) => !movedIds.has(id)),
+			...unmovedIds(
+				files.flatMap((f) => f.added.flatMap((a) => [...lineIds(a)])),
+				files.flatMap((f) => f.removed.flatMap((l) => [...lineIds(l)])),
+			),
 			...staged.rows.flatMap((r) => r.ids).filter((id) => !headRowIds.has(id)),
 		]),
 	].filter((id) => !stagedIds.has(id) && !inputs.override.has(id));

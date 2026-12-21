@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { idIn, parseLists } from "./delegated-decision.js";
 import { readText } from "./file-read.js";
+import { isNotFound } from "./gh.js";
 import { isStrings, stringMembers } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { hasLine } from "./marker-line.js";
@@ -128,8 +129,6 @@ function fromMarkers(
 	});
 }
 
-const issueOf = (id: string) => Number(parseMintedId(id)?.issue ?? Number.NaN);
-
 export function findRows(src: Sources): Found {
 	const rows: DelegatedRow[] = [];
 	const unresolved: string[] = [];
@@ -137,14 +136,30 @@ export function findRows(src: Sources): Found {
 		.filter((id) => ID.test(id) && !src.held.has(id))
 		.sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 	for (const id of wanted) {
-		const issue = issueOf(id);
+		const minted = parseMintedId(id);
 		const row =
 			fromMarkers(src.markers, id) ??
-			(Number.isInteger(issue) ? src.comment(id, issue) : null);
+			(minted ? src.comment(id, Number(minted.issue)) : null);
 		if (row) rows.push(row);
 		else unresolved.push(id);
 	}
 	return { rows, unresolved };
+}
+
+interface PostedComment {
+	body: string;
+	html_url: string;
+}
+
+export function commentsOrNoneIfGone<C extends PostedComment>(
+	read: () => C[],
+): C[] {
+	try {
+		return read();
+	} catch (e) {
+		if (isNotFound(e)) return [];
+		throw e;
+	}
 }
 
 export function rowFromComments(
