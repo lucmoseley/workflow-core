@@ -14,6 +14,7 @@ import {
 	type Verdict,
 } from "./rulings-cut-judge.mts";
 import {
+	bothReadersClear,
 	candidatesAt,
 	pairsComplete,
 	planRestore,
@@ -171,6 +172,31 @@ describe("the restore's quote check", () => {
 		const v = check(stakes);
 		expect(v?.keep).toBe(false);
 		expect(v?.judgeKeep).toBe(true);
+	});
+});
+
+describe("the restore's reader filter", () => {
+	it("keeps a judge keep only where two readers both graded it clear", () => {
+		const verdicts = new Map(
+			["R1-1", "R2-1", "R3-1"].map((id) => [id, buildYes(id, `point ${id}`)]),
+		);
+		const buildGrade = (id: string, reader: string, g: string) => ({
+			id,
+			reader,
+			grade: g,
+		});
+		const kept = bothReadersClear(verdicts, [
+			buildGrade("R1-1", "a", "clear"),
+			buildGrade("R1-1", "c", "clear"),
+			buildGrade("R2-1", "a", "clear"),
+			buildGrade("R2-1", "c", "borderline"),
+			buildGrade("R3-1", "a", "clear"),
+			buildGrade("R3-1", "a", "clear"),
+		]);
+		expect([...kept.values()].filter((v) => v.keep).map((v) => v.id)).toEqual([
+			"R1-1",
+		]);
+		expect(kept.size).toBe(3);
 	});
 });
 
