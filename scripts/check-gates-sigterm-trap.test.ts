@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { gatedOn, run, stubGh } from "./lib/check-gates-testkit.ts";
 
 describe("a segment that owes a repair", () => {
+	// #2656
 	it("holds the budget against a command that traps SIGTERM", () => {
 		const started = Date.now();
 		const r = run(

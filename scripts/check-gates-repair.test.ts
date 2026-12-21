@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import { dir, gatedOn, run, stubGh } from "./lib/check-gates-testkit.ts";
 import { isGroupDead } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { waitUntil } from "./lib/wait-for.ts";
+import { WAIT_CEILING_MS, waitUntil } from "./lib/wait-for.ts";
+
+const OUTLIVES_WAIT_S = (2 * WAIT_CEILING_MS) / 1000;
 
 describe("a segment that owes a repair", () => {
 	it("gives a dead command a state of its own, at WARN", () => {
@@ -135,18 +137,19 @@ describe("a segment that owes a repair", () => {
 	it("kills what the command spawned, not just the shell", async () => {
 		const pgidFile = path.join(dir, "pgid");
 		const r = run(
-			["--timeout", "1"],
+			["--timeout", "2"],
 			stubGh([
 				{
 					number: 2491,
 					body: gatedOn(
-						`echo $$ > ${shellQuote(pgidFile)}; sh -c 'sleep 30' & wait`,
+						`ps -o pgid= -p $$ > ${shellQuote(pgidFile)}; sh -c 'sleep ${OUTLIVES_WAIT_S}' & wait`,
 					),
 				},
 			]),
 		);
 		expect(r.out).toContain("[OVER-BUDGET]");
 		const pgid = Number(fs.readFileSync(pgidFile, "utf8"));
+		expect(pgid).toBeGreaterThan(1);
 		await waitUntil("the check's process group to die", () =>
 			expect(isGroupDead(pgid)).toBe(true),
 		);
