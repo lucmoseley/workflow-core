@@ -36,7 +36,7 @@
 	"scripts/check-research-added.js": "951892c88ac0a930:c783661bdd148096",
 	"scripts/check-roadmap-pair.js": "4aac1f2e6dbb9923:08d4ffa158868e63",
 	"scripts/check-roadmap-valid.js": "33daf17562e4f193:56a17630177df046",
-	"scripts/check-ruling-anchors.mts": "7b6cb6e9475121c6:fdcfcdf2eeb91c8c",
+	"scripts/check-ruling-anchors.mts": "31f284a6714384e8:87034f6e1a282426",
 	"scripts/check-rulings-trailer.mts": "a51624d54b6d39d5:ae81cc1238576bd7",
 	"scripts/check-seat-utilisation.js": "5f81de0946b20292:159510dadea27c25",
 	"scripts/check-stray-scratch.js": "c2d70f8f32f9fe53:1f30e665234a1bbd",
