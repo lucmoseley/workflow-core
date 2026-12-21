@@ -172,6 +172,13 @@ describe(ROOTED_DESCRIBE, () => {
 				(_, i) => `host-root-plugin-cache-rooted-${i}.test.ts`,
 			).sort(),
 		);
+		for (let i = 0; i < ROOTED_SHARDS; i++)
+			expect(
+				fs.readFileSync(
+					path.join(__dirname, `host-root-plugin-cache-rooted-${i}.test.ts`),
+					"utf8",
+				),
+			).toContain(`rootedScriptCases(${i});`);
 	});
 
 	it("catches a git aimed at the cache, by cwd or by -C", () => {
