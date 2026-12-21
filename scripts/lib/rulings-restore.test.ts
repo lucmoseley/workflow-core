@@ -7,6 +7,7 @@ import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { loadRegister } from "./rulings.mts";
 import {
 	JUDGE_PROMPT,
+	type Pair,
 	promptDigest,
 	quoteChecked,
 	RESTORE_PROMPT,
@@ -24,7 +25,6 @@ import {
 	readPairs,
 	removedAt,
 	restoreVerdicts,
-	screenRestores,
 	writeRestores,
 } from "./rulings-restore.mts";
 
@@ -52,6 +52,28 @@ describe("the restore's screen", () => {
 	const current = [
 		buildOption("R10-1", { statement: "Landing waits for CI." }),
 	];
+	type Option = ReturnType<typeof buildOption>;
+	const screen = (
+		candidates: Option[],
+		inForce: Option[],
+		pairs: readonly Pair[],
+	) => {
+		const plan = planRestore({
+			removed: [],
+			verdicts: new Map(),
+			foreign: [],
+			candidates,
+			notes: [],
+			current: inForce,
+			pairs,
+			ceiling: Number.POSITIVE_INFINITY,
+		});
+		expect(plan.refusal).toBeNull();
+		return {
+			restored: plan.write?.map((r) => r.id),
+			dropped: plan.lines.filter((l) => / dropped by the /.test(l)),
+		};
+	};
 
 	it("drops a restore a pair ties to an in-force entry, and the earlier of two restores that clash", () => {
 		const candidates = [
@@ -59,14 +81,14 @@ describe("the restore's screen", () => {
 			buildOption("R2-1", { statement: "b" }),
 			buildOption("R3-1", { statement: "c", date: "2026-12-02" }),
 		];
-		const { restored, dropped } = screenRestores(candidates, current, [
+		const { restored, dropped } = screen(candidates, current, [
 			{ a: "R10-1", b: "R1-1", reason: "they clash" },
 			{ a: "R3-1", b: "R2-1", reason: "later wins" },
 		]);
-		expect(restored.map((r) => r.id)).toEqual(["R3-1"]);
-		expect(dropped.map((d) => [d.id, d.by])).toEqual([
-			["R1-1", "contradiction"],
-			["R2-1", "contradiction"],
+		expect(restored).toEqual(["R3-1"]);
+		expect(dropped).toEqual([
+			expect.stringMatching(/^R1-1 dropped by the contradiction check: /),
+			expect.stringMatching(/^R2-1 dropped by the contradiction check: /),
 		]);
 	});
 
@@ -75,7 +97,7 @@ describe("the restore's screen", () => {
 			buildOption("R1-1", { statement: "a" }),
 			buildOption("R2-1", { statement: "b", date: "2026-12-02" }),
 		];
-		const { restored, dropped } = screenRestores(
+		const { restored, dropped } = screen(
 			candidates,
 			[buildOption("R9-1")],
 			[
@@ -83,8 +105,8 @@ describe("the restore's screen", () => {
 				{ a: "R1-1", b: "R2-1", reason: "later wins" },
 			],
 		);
-		expect(restored.map((r) => r.id)).toEqual(["R1-1"]);
-		expect(dropped.map((d) => d.id)).toEqual(["R2-1"]);
+		expect(restored).toEqual(["R1-1"]);
+		expect(dropped).toEqual([expect.stringMatching(/^R2-1 dropped /)]);
 	});
 
 	it("drops a restore whose point an in-force entry or a later restore already states", () => {
@@ -96,11 +118,11 @@ describe("the restore's screen", () => {
 				date: "2026-12-05",
 			}),
 		];
-		const { restored, dropped } = screenRestores(candidates, current, []);
-		expect(restored.map((r) => r.id)).toEqual(["R3-1"]);
+		const { restored, dropped } = screen(candidates, current, []);
+		expect(restored).toEqual(["R3-1"]);
 		expect(dropped).toEqual([
-			{ id: "R2-1", by: "twin", why: "R3-1 already states it" },
-			{ id: "R1-1", by: "twin", why: "R10-1 already states it" },
+			"R2-1 dropped by the twin check: R3-1 already states it",
+			"R1-1 dropped by the twin check: R10-1 already states it",
 		]);
 	});
 });
