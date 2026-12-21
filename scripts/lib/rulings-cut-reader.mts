@@ -33,7 +33,7 @@ const API = "https://api.cloudflare.com/client/v4/accounts";
 
 type Reply =
 	| { ok: true; output: unknown; neurons: number }
-	| { ok: false; why: string; spent: boolean };
+	| { ok: false; why: string; spent: boolean; exhausted: boolean };
 
 type Send = (model: string, prompt: string, schema: object) => Promise<Reply>;
 
@@ -51,6 +51,14 @@ function contentOf(body: unknown): string | null {
 		? message.content
 		: null;
 }
+
+// https://developers.cloudflare.com/workers-ai/platform/errors/
+const ALLOCATION_SPENT = 4006;
+
+const errorCodes = (body: unknown): unknown[] =>
+	isObject(body) && Array.isArray(body.errors)
+		? body.errors.map((e) => (isObject(e) ? e.code : null))
+		: [];
 
 function neuronsOf(body: unknown): number | null {
 	if (!isObject(body) || !isObject(body.result)) return null;
@@ -88,7 +96,12 @@ export function cloudflareSend(
 				signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
 			});
 		} catch (e) {
-			return { ok: false, why: `${model}: ${String(e)}`, spent: true };
+			return {
+				ok: false,
+				why: `${model}: ${String(e)}`,
+				spent: true,
+				exhausted: false,
+			};
 		}
 		const body: unknown = await res.json().catch(() => null);
 		if (!res.ok) {
@@ -100,6 +113,7 @@ export function cloudflareSend(
 				ok: false,
 				why: `${model}: HTTP ${res.status} ${errors}`.trim(),
 				spent: res.status >= 500,
+				exhausted: errorCodes(body).includes(ALLOCATION_SPENT),
 			};
 		}
 		const neurons = neuronsOf(body) ?? estimateNeurons(model, prompt);
@@ -111,6 +125,7 @@ export function cloudflareSend(
 				ok: false,
 				why: `${model}: the reply is not JSON: ${String(text).slice(0, 200)}`,
 				spent: true,
+				exhausted: false,
 			};
 		}
 	};
@@ -182,6 +197,14 @@ export async function guardedCall(
 	if (reply.ok) {
 		ports.meter.add(reply.neurons);
 		return { sent: true, output: reply.output };
+	}
+	if (reply.exhausted) {
+		ports.meter.add(DAILY_NEURONS - ports.meter.spent());
+		return {
+			sent: false,
+			why: `Cloudflare reports today's free allocation spent: resume after 00:00 UTC`,
+			blocked: "budget",
+		};
 	}
 	if (reply.spent) ports.meter.add(estimate);
 	return { sent: false, why: reply.why, blocked: "failed" };
