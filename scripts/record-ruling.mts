@@ -553,7 +553,7 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 		texts,
 		built.plan,
 		issue,
-		reservePastPostedIds(issue, worktreeRoot(), io.trackerOrFail()),
+		reservePastPostedIds(issue, worktreeRoot(), io.trackerOrFail),
 	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);

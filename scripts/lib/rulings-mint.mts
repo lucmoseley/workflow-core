@@ -77,6 +77,6 @@ export const mintOne = (
 	);
 
 export const reservePastPostedIds =
-	(issue: number, root: string, repo: string): Reserve =>
+	(issue: number, root: string, readRepo: () => string): Reserve =>
 	(next, count) =>
-		reserveIds(issue, root, readPostedIds(repo, issue))(next, count);
+		reserveIds(issue, root, readPostedIds(readRepo(), issue))(next, count);

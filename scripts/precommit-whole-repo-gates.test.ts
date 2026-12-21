@@ -117,6 +117,7 @@ describe.each(PROFILE_GATES)("the pre-commit $id gate", (gate) => {
 });
 
 const HOOK_ERE: Record<string, string> = {
+	"scripts/check-ruling-ids.mts": String.raw`^\.claude/rulings/(register|delegated)\.jsonl$`,
 	"scripts/check-comment-policy.js": String.raw`\.([cm]?js|jsx|[cm]?ts|tsx|py|sh|bash)$|(^|/)[^/.]+$`,
 	"scripts/check-guard-registry.js": String.raw`^(docs/|\.claude/|scripts/|\.husky/|self-plugin/|AGENTS\.md$|CLAUDE\.md$)`,
 	"scripts/check-guard-test-isolation.js": String.raw`^scripts/.*$JS_TEST_ERE|^scripts/.*\.(ts|sh)$`,

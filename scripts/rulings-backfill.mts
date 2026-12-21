@@ -275,7 +275,7 @@ function apply(arg: string, flags: Flags): number {
 		readTexts(root),
 		plan,
 		issue,
-		reservePastPostedIds(issue, root, io.trackerOrFail()),
+		reservePastPostedIds(issue, root, io.trackerOrFail),
 	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
