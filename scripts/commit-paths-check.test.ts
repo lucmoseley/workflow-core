@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #8184
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -107,6 +108,45 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		expect(short.stderr).not.toContain("message checks");
 		expect(short.status).toBe(0);
 		expect(git("log", "--format=%s", "-1")).not.toContain("a short subject");
+	});
+
+	it("runs every gate past a refusal and names each refusing one, where a real commit stops at the first (#8350)", () => {
+		write("a.md", "edited\n");
+		write("gate-refuses");
+		fs.mkdirSync(path.join(sb.repo, ".husky"), { recursive: true });
+		fs.writeFileSync(
+			path.join(sb.repo, ".husky", "commit-msg.local"),
+			'echo "local: refused" >&2\nexit 1\n',
+		);
+		const long = "x".repeat(73);
+		const r = check(["-m", long, "--", "a.md"]);
+		expect(r.stderr).toContain("lint: a.md:1 unused widget");
+		expect(r.stderr).toContain("over the 72-character limit");
+		expect(r.stderr).toContain("local: refused");
+		expect(r.stdout.split("\n").filter(Boolean)).toEqual([
+			"commit-paths: gate pre-commit: refused",
+			"commit-paths: gate prepare-commit-msg: passed",
+			"commit-paths: gate commit-msg/closing-keyword: passed",
+			"commit-paths: gate commit-msg/subject: refused",
+			"commit-paths: gate commit-msg/weakens-line: passed",
+			"commit-paths: gate commit-msg/rulings-trailer: passed",
+			"commit-paths: gate commit-msg/ruling-anchors: passed",
+			"commit-paths: gate commit-msg/machinery-assessment: passed",
+			"commit-paths: gate commit-msg/local: refused",
+		]);
+		expect(r.stderr).toContain(
+			"refused by pre-commit, commit-msg/subject, commit-msg/local",
+		);
+		expect(r.status).toBe(3);
+
+		const atPreCommit = run(["-m", long, "--", "a.md"]);
+		expect(atPreCommit.stderr).toContain("lint: a.md:1 unused widget");
+		expect(atPreCommit.stderr).not.toContain("over the 72-character limit");
+		fs.rmSync(path.join(sb.repo, "gate-refuses"));
+		const atDispatch = run(["-m", long, "--", "a.md"]);
+		expect(atDispatch.stderr).toContain("over the 72-character limit");
+		expect(atDispatch.stderr).not.toContain("local: refused");
+		expect(atDispatch.status).toBe(3);
 	});
 
 	it("judges a --patch's index, not the whole file", () => {
