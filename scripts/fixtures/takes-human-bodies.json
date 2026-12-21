@@ -448,5 +448,25 @@
 		"verdict": "pass",
 		"reason": "passes a Claude Code consent gate behind a run command to the refused-act limb, its Tried: list of two lifting it (#8278 review)",
 		"body": "**Outside Claude Code:** in his terminal, run `claude` in ~/manta and accept the workspace trust prompt.\n\n**Tried:**\n- launching it from tmux: the trust prompt waits on a keypress\n- the agents view: refused\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "COMMAND-STEP",
+		"reason": "refuses health-and-fitness#665 as filed: a delete whose only step is a backticked command with no run verb, its Tried: list lifting nothing (#8361)",
+		"body": "## Problem\n\nAn empty untracked file, `bot/2026-11-25T23:53:36`, sits in the main checkout. The main-checkout guard refuses a session's delete there.\n\n**Outside Claude Code:** delete the file from a terminal at the repo root: `rm bot/2026-11-25T23:53:36`\n\n**Tried:**\n- `rm` from the session: refused by the main-checkout guard\n- `git clean` on the one path: refused the same way\n- a worktree: the file is untracked, so no worktree holds it\n\n**Close when:** `git status --short` in the main checkout no longer lists the file."
+	},
+	{
+		"verdict": "COMMAND-STEP",
+		"reason": "refuses a backticked command with no run verb behind an environment assignment (#8361)",
+		"body": "**Outside Claude Code:** in his own terminal: `WFC_RULING_EDIT=R8089-1 git commit`\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes an act off-screen beside a backticked command-shaped span with no run verb: pay (#8361)",
+		"body": "**Outside Claude Code:** pay the OTA invoice from the bank app, quoting `ref 2041` in the transfer note.\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes a delete whose only backticked span is a name, not a command (#8361)",
+		"body": "**Outside Claude Code:** delete the `old-seat` member from the Slack workspace.\n\n**Close when:** the founder records the outcome here."
 	}
 ]
