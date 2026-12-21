@@ -698,12 +698,21 @@ describe("readConfig — each simple key's valid, malformed and absent value (#1
 			[{ name: "suite", command: "scripts/test\\.sh", peakMb: 0 }],
 			[{ name: "suite", command: "(", peakMb: 2000 }],
 			[{ name: "suite", command: "x", peakMb: 2000, why: "" }],
+			[{ name: "suite", command: "x", peakMb: 2000, group: "" }],
+			[{ name: "suite", command: "x", peakMb: 2000, group: 1 }],
 		].map(
 			(malformed): Row => [
 				"heavySteps",
-				[{ name: "suite", command: "scripts/test\\.sh", peakMb: 2000 }],
+				[
+					{
+						name: "suite",
+						command: "scripts/test\\.sh",
+						peakMb: 2000,
+						group: "suite",
+					},
+				],
 				malformed,
-				'an array of {"name", "command" (a regular expression a running process\'s args match), "peakMb" (a positive integer)}',
+				'an array of {"name", "command" (a regular expression a running process\'s args match), "peakMb" (a positive integer), and an optional "group" (a non-empty string naming the steps that serialise on one lock)}',
 				undefined,
 			],
 		),
