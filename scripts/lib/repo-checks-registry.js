@@ -173,6 +173,12 @@ const REPO_CHECKS = [
 		gate: { tracked: CI_WORKFLOW },
 	},
 	{
+		id: "whole-suite-median",
+		script: "report-whole-suite-median.mts",
+		kind: "reporter",
+		gate: TRACKER,
+	},
+	{
 		id: "drift",
 		script: "check-issue-card-drift.js",
 		kind: "check",
@@ -288,14 +294,29 @@ function readHost(
 function gateFault({ gate }, host) {
 	for (const m of gate.modules ?? [])
 		if (!host.modules.has(m)) return `module "${m}" is off in ${host.file}`;
-	if (
-		gate.input &&
-		!host.core &&
-		!fs.existsSync(path.join(host.root, gate.input))
-	)
+	return pathFault(gate, host) ?? hostFault(gate, host);
+}
+
+/**
+ * @param {Gate} gate
+ * @param {Host} host
+ * @returns {string | null}
+ */
+function pathFault(gate, host) {
+	if (host.core) return null;
+	if (gate.input && !fs.existsSync(path.join(host.root, gate.input)))
 		return `this repo keeps no ${gate.input}`;
-	if (gate.tracked && !host.core && !host.tracked(gate.tracked))
+	if (gate.tracked && !host.tracked(gate.tracked))
 		return `this repo tracks no ${gate.tracked}`;
+	return null;
+}
+
+/**
+ * @param {Gate} gate
+ * @param {Host} host
+ * @returns {string | null}
+ */
+function hostFault(gate, host) {
 	if (gate.config && host.config[gate.config] === undefined)
 		return `${host.file} carries no "${gate.config}" key`;
 	if (gate.tracker && !host.tracker())

@@ -48,6 +48,16 @@ const localSeconds = (samples) => (samples * TREE_PEAK_SAMPLE_MS) / 1000;
 const isJudgedWholeRun = (r) =>
 	r.kind === "whole" && (r.verdict === "green" || r.verdict === "red");
 
+/** @param {Record<string, unknown>} r */
+const testerOf = (r) =>
+	/** @type {TesterKind} */ (r.tester === "actions" ? "actions" : "local");
+
+/** @param {Record<string, unknown>} r */
+const suiteSecondsOf = (r) =>
+	typeof r.suiteSeconds === "number"
+		? r.suiteSeconds
+		: localSeconds(Number(r.samples) || 0);
+
 /**
  * @param {string} root
  * @returns {{tester: TesterKind, suiteSeconds: number}[]}
@@ -57,16 +67,30 @@ function readWholeRuns(root) {
 	const rows = readJsonl(runRecordFile(root))?.rows ?? [];
 	return rows
 		.filter(isJudgedWholeRun)
-		.map((r) => ({
-			tester: /** @type {TesterKind} */ (
-				r.tester === "actions" ? "actions" : "local"
-			),
-			suiteSeconds:
-				typeof r.suiteSeconds === "number"
-					? r.suiteSeconds
-					: localSeconds(Number(r.samples) || 0),
-		}))
+		.map((r) => ({ tester: testerOf(r), suiteSeconds: suiteSecondsOf(r) }))
 		.reverse();
+}
+
+/**
+ * @param {string} file
+ * @returns {{at: string, sha: string, tester: TesterKind, perShardSeconds: number}[]}
+ */
+function readGreenWholeRuns(file) {
+	/** @type {Record<string, unknown>[]} */
+	const rows = readJsonl(file)?.rows ?? [];
+	return rows
+		.filter(
+			(r) =>
+				r.kind === "whole" &&
+				r.verdict === "green" &&
+				!Number.isNaN(Date.parse(String(r.at))),
+		)
+		.map((r) => ({
+			at: String(r.at),
+			sha: typeof r.sha === "string" ? r.sha : "",
+			tester: testerOf(r),
+			perShardSeconds: suiteSecondsOf(r) / Math.max(1, Number(r.shards) || 1),
+		}));
 }
 
 /**
@@ -100,7 +124,9 @@ function readWholePeak(root) {
 module.exports = {
 	RUN_RECORD_RETAIN_MS,
 	localSeconds,
+	readGreenWholeRuns,
 	readWholePeak,
 	readWholeRuns,
 	recordRun,
+	runRecordFile,
 };

@@ -124,6 +124,7 @@ A spec whose tickets are all *closed* is not a container either — nothing open
 - `scripts/repo-checks.js` — `takes:triage`, *Repo checks: standing findings* (#1510).
 - `scripts/report-red-suite.js` — `takes:triage`, *The scheduled full-suite run is red on main*.
 - `scripts/report-slow-test-files.mts` — `takes:implement`, *Test files over their speed budget* (#8096).
+- `scripts/report-whole-suite-median.mts` — `takes:implement`, *Whole suite's lander median is over its time target* (#8389).
 - `scripts/report-manual-staleness.js` — `takes:triage`, *Operating manual is stale against the roadmap*.
 - `scripts/check-orphaned-edits.js` — `takes:triage`, one `Orphaned edit: <path> (blob <sha>)` per main-checkout edit, and one `Orphaned edits: <n> file(s) in <worktree> (state <sha>)` per dead linked worktree (#4439), through `file-issue.js`.
 - `scripts/file-memory-kill-tickets.js` — `takes:triage`, one `Memory kill incident from <minute> UTC` per earlyoom kill incident, through `file-issue.js` (#3094).
