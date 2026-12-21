@@ -210,3 +210,16 @@ export const writes = () => {
 	template.instantiate(copy);
 	useFixture(copy);
 };
+
+export const newFile = (rel: string, text = "new\n") => {
+	fs.mkdirSync(path.dirname(path.join(shared, rel)), { recursive: true });
+	fs.writeFileSync(path.join(shared, rel), text);
+};
+
+export const seedUnsavedDoc = (doc: string) => {
+	writes();
+	newFile(doc, "committed\n");
+	git(shared, "add", "-A");
+	git(shared, "commit", "-qm", "seed");
+	fs.writeFileSync(path.join(shared, doc), "an unsaved edit\n");
+};

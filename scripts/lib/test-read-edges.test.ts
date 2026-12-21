@@ -1053,7 +1053,7 @@ describe("buildManifest over a rule id read through readRuleText (#1296)", () =>
 		).toBeUndefined();
 	});
 
-	it("selects the fragment a test names where a testkit it imports loads rule-text", () => {
+	it("selects the fragment a test names where a testkit it imports loads rule-text (#8184)", () => {
 		const kit = "scripts/lib/r-testkit.ts";
 		const text: Record<string, string> = {
 			[R]: `import { carries } from "./lib/r-testkit.ts";\ncarries("x", "a clause");\n`,

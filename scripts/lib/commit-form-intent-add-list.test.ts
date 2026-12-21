@@ -6,27 +6,17 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
 	git,
 	logged,
+	newFile,
 	run,
+	seedUnsavedDoc,
 	shared,
 	worktree,
-	writes,
 } from "./commit-form-testkit.ts";
 
 describe("the warns a pathspec commit is owed (mantahostels#3280)", () => {
 	const doc = "docs/a.md";
 
-	const newFile = (rel: string, text = "new\n") => {
-		fs.mkdirSync(path.dirname(path.join(shared, rel)), { recursive: true });
-		fs.writeFileSync(path.join(shared, rel), text);
-	};
-
-	beforeEach(() => {
-		writes();
-		newFile(doc, "committed\n");
-		git(shared, "add", "-A");
-		git(shared, "commit", "-qm", "seed");
-		fs.writeFileSync(path.join(shared, doc), "an unsaved edit\n");
-	});
+	beforeEach(() => seedUnsavedDoc(doc));
 
 	describe("D1 — a word an earlier segment intent-adds", () => {
 		const listFile = (

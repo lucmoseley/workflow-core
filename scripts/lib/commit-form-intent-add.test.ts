@@ -4,29 +4,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-	git,
+	newFile,
 	run,
+	seedUnsavedDoc,
 	shared,
 	verdict,
 	worktree,
-	writes,
 } from "./commit-form-testkit.ts";
 
 describe("the warns a pathspec commit is owed (mantahostels#3280)", () => {
 	const doc = "docs/a.md";
 
-	const newFile = (rel: string, text = "new\n") => {
-		fs.mkdirSync(path.dirname(path.join(shared, rel)), { recursive: true });
-		fs.writeFileSync(path.join(shared, rel), text);
-	};
-
-	beforeEach(() => {
-		writes();
-		newFile(doc, "committed\n");
-		git(shared, "add", "-A");
-		git(shared, "commit", "-qm", "seed");
-		fs.writeFileSync(path.join(shared, doc), "an unsaved edit\n");
-	});
+	beforeEach(() => seedUnsavedDoc(doc));
 
 	describe("D1 — a word an earlier segment intent-adds", () => {
 		it("suppresses mantahostels#1612, a false positive there", () => {
