@@ -66,6 +66,29 @@ function configJson() {
 	return configJsonFrom(process.env.CLAUDE_CONFIG_DIR);
 }
 
+/** @type {readonly [string, string, string]} */
+const DEFAULT_CONFIG_DIR_NAMES = [".claude", ".claude2", ".claude3"];
+
+/** @returns {[string, string, string]} */
+function seatCandidates() {
+	const parent = path.dirname(configDir());
+	const [a, b, c] = DEFAULT_CONFIG_DIR_NAMES;
+	return [
+		process.env.WFC_CLAUDE_CONFIG_A || path.join(parent, a),
+		process.env.WFC_CLAUDE_CONFIG_B || path.join(parent, b),
+		process.env.WFC_CLAUDE_CONFIG_C || path.join(parent, c),
+	];
+}
+
+/** @param {string} dir */
+const isSeat = (dir) =>
+	seatCandidates().some((s) => realKey(s) === realKey(dir));
+
+function storeConfigDir() {
+	const dir = configDir();
+	return isSeat(dir) ? seatCandidates()[0] : dir;
+}
+
 module.exports = {
 	configDir,
 	configDirFrom,
@@ -73,5 +96,7 @@ module.exports = {
 	configJsonFrom,
 	seatConfigJsons,
 	seatConfigJsonsNewestFirst,
+	seatCandidates,
 	seatDir,
+	storeConfigDir,
 };

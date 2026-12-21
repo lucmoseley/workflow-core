@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
 import {
 	addDebt,
+	answeredRoundFault,
 	askSource,
 	delegatedSource,
 	githubDebt,
@@ -235,13 +236,14 @@ describe("a round answered on GitHub alone", () => {
 		created_at: `${day}T10:00:00Z`,
 	});
 	const empty = buildRegister([], {});
+	const none = new Set<number>();
 
 	it("owes the last round a later comment answers", () => {
 		const debt = githubDebt(
 			9,
 			[buildComment(1, ROUND), buildComment(2, "A then B")],
 			empty,
-			new Map(),
+			{ paid: new Map(), posted: none },
 		);
 		expect(debt).toEqual({
 			cause: "github",
@@ -293,7 +295,7 @@ describe("a round answered on GitHub alone", () => {
 			new Map([[buildComment(1, "").html_url, "2026-12-02T09:00:00.000Z"]]),
 		],
 	])("owes nothing for %s", (_, comments, reg, paid) => {
-		expect(githubDebt(9, comments, reg, paid)).toBeNull();
+		expect(githubDebt(9, comments, reg, { paid, posted: none })).toBeNull();
 	});
 
 	const asksPaid = (
@@ -314,12 +316,10 @@ describe("a round answered on GitHub alone", () => {
 		"owes nothing for a round answered in chat whose every question was paid %s (#7854)",
 		(_, at) => {
 			expect(
-				githubDebt(
-					9,
-					[buildComment(1, posted), buildComment(2, "A")],
-					empty,
-					asksPaid(ROUND, ["1", "2"], at),
-				),
+				githubDebt(9, [buildComment(1, posted), buildComment(2, "A")], empty, {
+					paid: asksPaid(ROUND, ["1", "2"], at),
+					posted: none,
+				}),
 			).toBeNull();
 		},
 	);
@@ -336,13 +336,59 @@ describe("a round answered on GitHub alone", () => {
 		],
 	])("still owes a round where %s", (_, paid) => {
 		expect(
-			githubDebt(
-				9,
-				[buildComment(1, posted), buildComment(2, "A")],
-				empty,
+			githubDebt(9, [buildComment(1, posted), buildComment(2, "A")], empty, {
 				paid,
-			),
+				posted: none,
+			}),
 		).not.toBeNull();
+	});
+
+	describe("where every session posts under the founder's login (#8339)", () => {
+		const timeline = [
+			buildComment(1, ROUND),
+			buildComment(2, "**Delegated decision:**\n\n- Id: R1056-1"),
+			buildComment(3, "**Review of** abc123: two findings fixed."),
+		];
+
+		it("owes nothing where every comment after the round is the session's own", () => {
+			expect(
+				githubDebt(9, timeline, empty, {
+					paid: new Map(),
+					posted: new Set([1, 2, 3]),
+				}),
+			).toBeNull();
+		});
+
+		it("owes the round where one comment after it no session posted", () => {
+			expect(
+				githubDebt(9, timeline, empty, {
+					paid: new Map(),
+					posted: new Set([1, 3]),
+				}),
+			).toMatchObject({ cause: "github", questions: ["1", "2"] });
+		});
+
+		it("reads the first comment no session posted as the reply", () => {
+			const comments = [...timeline, buildComment(4, "A then B")];
+			expect(
+				answeredRoundFault("1", comments, "1", new Set([1, 2, 3])),
+			).toBeNull();
+			expect(answeredRoundFault("1", timeline, "1", new Set([1, 2, 3]))).toBe(
+				"no reply follows comment 1",
+			);
+		});
+
+		it("still refuses a later round as the reply, though the session posted it", () => {
+			const comments = [
+				buildComment(1, ROUND),
+				buildComment(2, "**Delegated decision:** x"),
+				buildComment(3, ROUND),
+				buildComment(4, "A"),
+			];
+			expect(
+				answeredRoundFault("1", comments, "1", new Set([1, 2, 3])),
+			).toContain("another round, not a reply");
+		});
 	});
 });
 

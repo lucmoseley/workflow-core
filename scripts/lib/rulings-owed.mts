@@ -330,6 +330,7 @@ export function answeredRoundFault(
 	commentId: string,
 	comments: readonly IssueComment[],
 	question: string,
+	posted: ReadonlySet<number>,
 ): string | null {
 	const link = `comment ${commentId}`;
 	const at = comments.findIndex((c) =>
@@ -338,10 +339,12 @@ export function answeredRoundFault(
 	const round = comments[at];
 	if (!round) return `${link} is not a comment on its issue`;
 	if (!hasRoundMarker(round.body)) return `${link} carries no round marker`;
-	const reply = comments[at + 1];
+	const reply = comments
+		.slice(at + 1)
+		.find((c) => hasRoundMarker(c.body) || !posted.has(c.id));
 	if (!reply) return `no reply follows ${link}`;
 	if (hasRoundMarker(reply.body))
-		return `the comment after ${link} is another round, not a reply`;
+		return `the next comment after ${link} no session posted is another round, not a reply`;
 	if (
 		question &&
 		!splitQuestions(round.body).some((b) => b.number === question)
@@ -354,11 +357,15 @@ export function githubDebt(
 	n: number,
 	comments: readonly IssueComment[],
 	reg: Register,
-	paid: ReadonlyMap<string, string>,
+	{
+		paid,
+		posted,
+	}: { paid: ReadonlyMap<string, string>; posted: ReadonlySet<number> },
 ): Omit<Debt, "at"> | null {
 	const at = comments.findLastIndex((c) => hasRoundMarker(c.body));
 	const round = comments[at];
-	if (!round || at === comments.length - 1) return null;
+	if (!round || comments.slice(at + 1).every((c) => posted.has(c.id)))
+		return null;
 	const day = round.created_at.slice(0, 10);
 	const cites = new RegExp(`#${n}\\b`);
 	const recorded = reg.entries.some(

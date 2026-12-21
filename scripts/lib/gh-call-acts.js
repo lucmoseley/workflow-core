@@ -18,6 +18,7 @@ const { literal, scanFlags } = require("./shell-words.js");
  * @property {(dir: string) => string} originUrl
  * @property {(path: string) => string | undefined} readFile
  * @property {(act: string, sessionId: string) => void} recordAct
+ * @property {(commentId: number) => void} recordComment
  * @typedef {import("./kit-context.js").KitContext & ActsPorts} ActsContext
  * @typedef {Pick<import("./shell-parse.js").GhRun, "gh" | "cwd">} GhCallSite
  */
