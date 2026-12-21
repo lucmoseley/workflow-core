@@ -287,8 +287,8 @@ const retakesMoved = (b) => b.phase === "merging";
 const byPushOrder = (a, b) =>
 	a.pushedAt - b.pushedAt || Number(a.name > b.name) - Number(a.name < b.name);
 
+// #8359
 /**
- * A member a stack conflict deferred stacks ahead of the peer it lost to (#8359).
  * @param {readonly string[]} first
  * @returns {(a: Member, b: Member) => number}
  */
@@ -3229,8 +3229,6 @@ async function actOn(deps, action, run, slot) {
 }
 
 /**
- * The members owed the head of their next take: those a stack conflict
- * deferred, kept through a take until they land, drop or leave the queue.
  * @param {Exclude<QueueAction, QueueEnd | {kind: PipelineKind}>} action
  * @param {QueueRun} run
  * @param {QueueRun} out
