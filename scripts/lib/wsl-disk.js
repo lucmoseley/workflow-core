@@ -1,5 +1,6 @@
 const { compareVersions } = require("./compare-versions.js");
 const { docPath, scriptPath } = require("./script-path.js");
+const { isWslKernel } = require("./wsl-version.js");
 
 const DAY_MS = 86_400_000;
 
@@ -383,7 +384,7 @@ function readyLog(ports, force) {
 		ports.say(`the kernel release would not read: ${kernel.why}.`);
 		return 1;
 	}
-	if (!/microsoft/i.test(kernel)) {
+	if (!isWslKernel(kernel)) {
 		ports.say("not WSL; nothing to compact.");
 		return 0;
 	}

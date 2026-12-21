@@ -1,4 +1,6 @@
+const os = require("node:os");
 const { requiredGroup } = require("./regex-group.mts");
+const { isWslKernel } = require("./wsl-version.js");
 const { docPath, scriptPath } = require("./script-path");
 
 const TAKES_VALUES = [
@@ -137,37 +139,66 @@ const TRIED_WAY = `add a **Tried:** line followed directly by at least ${TRIED_M
 
 /**
  * @param {string[]} following
- * @returns {number}
+ * @returns {string[]}
  */
 function topLevelItems(following) {
 	const [first] = following;
 	const head = first === undefined ? null : LIST_ITEM.exec(first);
-	if (!head) return 0;
+	if (!head) return [];
 	const indent = requiredGroup(head, 1, LIST_ITEM).length;
-	let n = 0;
+	/** @type {string[]} */
+	const items = [];
 	for (const next of following) {
 		const item = LIST_ITEM.exec(next);
 		if (!item) break;
 		const depth = requiredGroup(item, 1, LIST_ITEM).length;
 		if (depth < indent) break;
-		if (depth === indent) n++;
+		if (depth === indent) items.push(next);
 	}
-	return n;
+	return items;
 }
 
 /**
  * @param {string} body
- * @returns {number}
+ * @returns {string[]}
  */
-function triedCount(body) {
+function triedItems(body) {
 	const lines = body.split("\n");
-	let best = 0;
+	/** @type {string[]} */
+	let best = [];
 	for (const [i, line] of lines.entries()) {
 		if (!TRIED_LINE.test(line)) continue;
-		best = Math.max(best, topLevelItems(lines.slice(i + 1)));
+		const items = topLevelItems(lines.slice(i + 1));
+		if (items.length > best.length) best = items;
 	}
 	return best;
 }
+
+const runsOnWsl = () =>
+	process.env.WFC_WSL ? process.env.WFC_WSL === "1" : isWslKernel(os.release());
+
+const CHROME_CHILD_ITEM = /Chrome child|claude-child(?:\.js)? chrome\b/i;
+const PROFILE_UNREACHED =
+	/not connected|no (?:connected )?browsers?\b|out of usage|no launchable seat/i;
+const CLAUDE_SETTINGS_PAGE =
+	/claude\.ai\/(?:settings|code)\b|\bcloud environments?\b|claude\.ai\b[^\n]*\b(?:settings|billing)\b/i;
+const CHROME_PROFILE_NAME = /\bChrome profile\b|\bprofile \d+\b/gi;
+const DESKTOP_CHILD_ITEM = /desktop child|claude-child(?:\.js)? desktop\b/i;
+
+// #8345
+/**
+ * @param {string} act
+ * @param {string[]} items
+ * @returns {boolean}
+ */
+const desktopUntried = (act, items) =>
+	runsOnWsl() &&
+	founderActWords(act.replace(CHROME_PROFILE_NAME, " ")).length === 0 &&
+	(CLAUDE_SETTINGS_PAGE.test(act) ||
+		items.some(
+			(i) => CHROME_CHILD_ITEM.test(i) && PROFILE_UNREACHED.test(i),
+		)) &&
+	!items.some((i) => DESKTOP_CHILD_ITEM.test(i));
 
 const BANG_STEP = /^[ \t]*! \S/m;
 const RUN_COMMAND =
@@ -207,7 +238,7 @@ const CLOSE_WHEN_LINE = /Close when:[ \t*]*[^\s*]/;
 
 /**
  * @param {string} body
- * @returns {{fault: "NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"COMMAND-STEP"|"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED", line: string}|null}
+ * @returns {{fault: "NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"COMMAND-STEP"|"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|"DESKTOP-UNTRIED", line: string}|null}
  */
 function outsideLineFault(body) {
 	const line = OUTSIDE_TEXT.exec(body)?.[0] ?? "";
@@ -215,8 +246,11 @@ function outsideLineFault(body) {
 	if (BARRED_ACT.test(line)) return { fault: "BARRED-NOT-IMPOSSIBLE", line };
 	if (REPO_FILE_ACT.test(line)) return { fault: "REPO-FILE-ACT", line };
 	if (isCommandStep(body, line)) return { fault: "COMMAND-STEP", line };
-	const fault = actFault(actPart(line), triedCount(body));
-	return fault ? { fault, line } : null;
+	const act = actPart(line);
+	const items = triedItems(body);
+	const fault = actFault(act, items.length);
+	if (fault) return { fault, line };
+	return desktopUntried(act, items) ? { fault: "DESKTOP-UNTRIED", line } : null;
 }
 
 /**
@@ -261,7 +295,17 @@ const UNTRIED_FAULTS = {
 		says: "names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
 		fix: `Add ${TRIED_LIST}, one per call and what the permission check said (\`rule:founder-handover\`, its auto-mode paragraph).`,
 	},
+	"DESKTOP-UNTRIED": {
+		says: "names a website job the desktop child serves on WSL — a claude.ai page, or one no Chrome child reached the profile for — and its **Tried:** list names no desktop child run",
+		fix: "Run `node scripts/claude-child.js desktop --browser-profile <profile>` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its `stopReason`.",
+	},
 };
+
+/**
+ * @param {string} fault
+ * @returns {fault is keyof typeof UNTRIED_FAULTS}
+ */
+const isUntriedFault = (fault) => Object.hasOwn(UNTRIED_FAULTS, fault);
 
 /**
  * @param {string[]} labels
@@ -292,7 +336,7 @@ function takesRefusal(labels, body) {
 		return `takes:human, but the body names no act performed outside Claude Code. Add it on its own line — **${OUTSIDE_MARKER}** <the act, in plain words>, one of the founder's own acts this message closes on. Or, ${triedWayOut}. If you can honestly write neither, the label is wrong. ${rule} The founder's own acts (#1077): ${acts}`;
 	if (found.fault === "NOT-A-FOUNDER-ACT")
 		return `takes:human, but the Outside line names none of the founder's own acts: "${found.line}". Two ways out: name the act from that list, which this message closes on, on the Outside line, or, ${triedWayOut}. Neither true means an agent can do it, and the label is wrong. ${rule} The acts are (#1077): ${acts}`;
-	if (found.fault === "SURFACE-UNTRIED" || found.fault === "REFUSED-UNTRIED") {
+	if (isUntriedFault(found.fault)) {
 		const { says, fix } = UNTRIED_FAULTS[found.fault];
 		return `takes:human, but the Outside line ${says}: "${found.line}". ${fix} ${rule}`;
 	}
@@ -323,5 +367,6 @@ module.exports = {
 	takesOf,
 	takesRefusal,
 	takesValue,
+	isUntriedFault,
 	UNTRIED_FAULTS,
 };
