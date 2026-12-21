@@ -34,3 +34,4 @@
 {"id":"R8375-1","issue":8375,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8375#issuecomment-7920383996","governs":["scripts/lib/rulings-cli.mts"]}
 {"id":"R8375-2","issue":8375,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8375#issuecomment-7920387614","governs":["scripts/lib/rulings.mts"]}
 {"id":"R8378-1","issue":8378,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8378#issuecomment-7924147677","governs":[]}
+{"id":"R8374-1","issue":8374,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8374#issuecomment-7924145812","governs":["scripts/lib/ruling-anchors.mts","scripts/check-ruling-anchors.mts"]}
