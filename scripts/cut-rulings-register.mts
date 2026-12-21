@@ -77,11 +77,16 @@ import {
 import { REGISTER_REL } from "./lib/rulings-paths.mts";
 import { parseJudgeReply } from "./lib/rulings-reread.mts";
 import {
+	blindKey,
 	bothReadersClear,
 	candidatesAt,
 	currentRows,
+	gradeRefusal,
+	type KeyRow,
 	pairsComplete,
+	parseGrades,
 	planRestore,
+	readerBrief,
 	readPairs,
 	removedAt,
 	restoreGroups,
@@ -92,6 +97,10 @@ import {
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
+// ruling:R8353-1
+const GATE_SAMPLE = 40;
+// guess, #8358: about the 22-entry files #8352's readers each finished in one pass
+const PER_FILE = 22;
 const SELF = scriptPath("cut-rulings-register.mts");
 const USAGE = `usage:
   node ${SELF} script
@@ -102,6 +111,8 @@ const USAGE = `usage:
   node ${SELF} contradictions --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> --out <pairs.jsonl>
   node ${SELF} apply --verdicts <f>[,<f>…] --reader <reader.jsonl> --ties <ties.jsonl> [--pairs <pairs.jsonl>] [--load-bearing <ids.json>]
   node ${SELF} restore-judge --cut <sha> --out <verdicts.jsonl> [--cache <dir>] [--shard <i>/<n>]
+  node ${SELF} restore-read --cut <sha> --verdicts <f> --out <dir> [--per <n>] [--cache <dir>] [--gate <grades.jsonl>]
+  node ${SELF} restore-grades --key <key.jsonl> --reader <name>=<artefact>… --out <grades.jsonl>
   node ${SELF} restore-contradictions --cut <sha> --verdicts <f> --grades <f> --out <pairs.jsonl> [--written]
   node ${SELF} restore --cut <sha> --verdicts <f> --grades <f> --pairs <pairs.jsonl> [--ceiling <n>]
 
@@ -114,6 +125,8 @@ Cuts this repo's rulings register to binding founder rulings.
   contradictions  read the kept set grouped by key and governed file and list contradicting pairs
   apply           refuse unless validate passes, then delete the removals and overturned entries, reword trade-off entries as their point, rewrite tracked citations, and report splits, disputes and pairs owed to the founder
   restore-judge   judge each accepted-option entry the cut commit <sha> removed against its source round on the trade-off clause alone, keeping it only where the judge's quotes of both sides' stakes appear in the round, appending verdicts
+  restore-read    write each judge keep's statement, source and source round, blind to its verdict, into reader files of --per entries, with key.jsonl and the readers' brief.md; --gate writes instead a seeded ${GATE_SAMPLE} of the keeps --gate's grades leave both-clear, as gate.md, gate-key.jsonl and gate-brief.md
+  restore-grades  parse each reader's artefacts against the key into --grades rows; repeat --reader for a reader's other files; refuses an id a reader left ungraded, a grade outside clear, borderline and no, and an id the key lacks
   --grades        blind readers' grades, one {id, reader, grade} row each; a judge keep is restored only where at least two readers graded it "clear" and none graded it otherwise
   restore-contradictions  read each key and governed-file group holding a restore, with the in-force register, and list contradicting pairs; --written reads the register as restored
   restore         refuse unless every removed entry has a restore-prompt verdict and --pairs holds a finished restore-contradictions run, drop each restore a pair or an identical in-force statement rules out, stop past --ceiling, then append the rest as the point he took`;
@@ -349,6 +362,8 @@ function restoreSet(flags: Record<string, string | true>) {
 	);
 	const grades = readJsonl(required(flags, "--grades"));
 	if (!grades) throw new Error(`${required(flags, "--grades")}: no such file`);
+	const refusal = gradeRefusal(grades.rows);
+	if (refusal) throw new Error(refusal);
 	const graded = new Map<string, number>();
 	for (const g of grades.rows)
 		graded.set(String(g.id), (graded.get(String(g.id)) ?? 0) + 1);
@@ -374,6 +389,120 @@ function restoreSet(flags: Record<string, string | true>) {
 			...notes,
 		],
 	};
+}
+
+function perOf(flag: string | true | undefined): number {
+	if (flag === undefined) return PER_FILE;
+	const n = Number(flag);
+	if (typeof flag !== "string" || !Number.isInteger(n) || n < 1)
+		throw usageRefusal(
+			USAGE,
+			`--per takes a whole number above 0, not ${String(flag)}`,
+		);
+	return n;
+}
+
+function writeReaderFiles(
+	out: string,
+	gate: boolean,
+	files: string[][],
+	key: KeyRow[],
+) {
+	const stem = gate ? "gate" : "read";
+	const side = gate ? "gate-" : "";
+	fs.mkdirSync(out, { recursive: true });
+	const written = files.map((blocks, i) => {
+		const file = path.join(
+			out,
+			files.length === 1 ? `${stem}.md` : `${stem}-${i + 1}.md`,
+		);
+		writeFileAtomic(file, `${blocks.join("\n\n")}\n`);
+		return file;
+	});
+	writeFileAtomic(
+		path.join(out, `${side}key.jsonl`),
+		key.map((k) => `${JSON.stringify(k)}\n`).join(""),
+	);
+	writeFileAtomic(
+		path.join(out, `${side}brief.md`),
+		readerBrief(gate ? "G" : "T"),
+	);
+	return written;
+}
+
+function runRestoreRead(flags: Record<string, string | true>) {
+	const at = worktreeRoot();
+	const out = required(flags, "--out");
+	const per = perOf(flags["--per"]);
+	const judged = restoreVerdicts(
+		readJsonl(required(flags, "--verdicts"))?.rows ?? [],
+	);
+	const gate = flags["--gate"];
+	const isGate = typeof gate === "string";
+	let ids = [...restoreIds(judged.verdicts)].sort();
+	if (isGate) {
+		const set = restoreSet({ ...flags, "--grades": gate });
+		ids = sample([...restoreIds(set.verdicts)].sort(), GATE_SAMPLE, SEED);
+	}
+	const removed = new Map(
+		removedAt(at, required(flags, "--cut")).map((r) => [String(r.id), r]),
+	);
+	const absent = ids.filter((id) => !removed.has(id));
+	if (absent.length > 0)
+		throw new Error(
+			`${absent.length} judge keep(s) are not among the cut's removals (${absent.slice(0, 5).join(", ")}): judge against the same --cut`,
+		);
+	const key = blindKey(ids, isGate ? "G" : "T");
+	const rounds = roundsFor(
+		ids.map((id) => removed.get(id) as CutRow),
+		at,
+		cacheOf(flags),
+	);
+	const blocks = rounds.map(({ entry, round }, i) =>
+		entryBlock({ ...entry, id: key[i]?.sid }, round),
+	);
+	const files = isGate
+		? [blocks]
+		: Array.from({ length: Math.ceil(blocks.length / per) }, (_, i) =>
+				blocks.slice(i * per, (i + 1) * per),
+			);
+	const written = writeReaderFiles(out, isGate, files, key);
+	say(
+		1,
+		`${ids.length} entr(ies) in ${written.length} reader file(s) under ${out}; give each reader the brief and every file, and keep the key from them.`,
+	);
+	return 0;
+}
+
+function runRestoreGrades(
+	flags: Record<string, string | true>,
+	lists: Record<string, string[]>,
+) {
+	const keyFile = required(flags, "--key");
+	const key = readJsonl(keyFile);
+	if (!key) throw new Error(`${keyFile}: no such file`);
+	const rows = key.rows.map((r) => ({ sid: String(r.sid), id: String(r.id) }));
+	const artefacts = (lists["--reader"] ?? []).map((spec) => {
+		const m = /^([^=]+)=(.+)$/.exec(spec);
+		if (!m)
+			throw usageRefusal(
+				USAGE,
+				`--reader takes <name>=<artefact>, not ${spec}`,
+			);
+		const [, reader = "", file = ""] = m;
+		return { reader, file, text: fs.readFileSync(file, "utf8") };
+	});
+	const grades = parseGrades(rows, artefacts);
+	const out = required(flags, "--out");
+	writeFileAtomic(out, grades.map((g) => `${JSON.stringify(g)}\n`).join(""));
+	const clear = rows.filter((k) =>
+		grades.every((g) => g.id !== k.id || g.grade === "clear"),
+	).length;
+	say(
+		1,
+		`${grades.length} grade(s) for ${rows.length} entr(ies) written to ${out}; ${clear} graded clear by every reader.`,
+	);
+	return 0;
 }
 
 function pairGroups(
@@ -834,6 +963,21 @@ async function main(): Promise<number> {
 					"--shard": "value",
 				},
 			},
+			"restore-read": {
+				usage: USAGE,
+				flags: {
+					"--cut": "value",
+					"--verdicts": "value",
+					"--out": "value",
+					"--per": "value",
+					"--cache": "value",
+					"--gate": "value",
+				},
+			},
+			"restore-grades": {
+				usage: USAGE,
+				flags: { "--key": "value", "--reader": "list", "--out": "value" },
+			},
 			"restore-contradictions": {
 				usage: USAGE,
 				flags: {
@@ -863,6 +1007,9 @@ async function main(): Promise<number> {
 	if (args.command === "settle") return runSettle(args.flags);
 	if (args.command === "contradictions") return runContradictions(args.flags);
 	if (args.command === "restore-judge") return runRestoreJudge(args.flags);
+	if (args.command === "restore-read") return runRestoreRead(args.flags);
+	if (args.command === "restore-grades")
+		return runRestoreGrades(args.flags, args.lists);
 	if (args.command === "restore-contradictions")
 		return runRestoreContradictions(args.flags);
 	if (args.command === "restore") return runRestore(args.flags);

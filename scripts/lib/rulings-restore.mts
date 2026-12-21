@@ -87,6 +87,92 @@ export function bothReadersClear(
 	);
 }
 
+export const GRADES = ["clear", "borderline", "no"] as const;
+
+const isGrade = (g: unknown) => (GRADES as readonly unknown[]).includes(g);
+
+export function gradeRefusal(rows: readonly Row[]): string | null {
+	const bad = rows.filter(
+		(g) =>
+			typeof g.id !== "string" ||
+			typeof g.reader !== "string" ||
+			!isGrade(g.grade),
+	);
+	if (bad.length === 0) return null;
+	return `${bad.length} grade row(s) are not {id, reader, grade} with a grade of ${GRADES.join(", ")} (${bad
+		.slice(0, SHOWN_IDS)
+		.map((g) => JSON.stringify(g))
+		.join(", ")})`;
+}
+
+export interface KeyRow {
+	sid: string;
+	id: string;
+}
+
+export const blindKey = (ids: readonly string[], prefix: string): KeyRow[] =>
+	ids.map((id, i) => ({ sid: `${prefix}${i + 1}`, id }));
+
+// ruling:R8209-1 ruling:R8353-1
+export const readerBrief = (prefix: string) =>
+	`You grade entries of a project's rulings register. Read the entry file named in your prompt in full (in parts with offset/limit). Each entry block starts \`--- Entry ${prefix}<n> (<date>) ---\`, gives the entry's Statement and Source, then the round (the issue thread where the founder was asked a question and said yes to an option). Read nothing else: open no other file in that directory.
+
+The test (the clause, then its reading):
+- Clause: "A yes to an option that takes a point on a trade-off the round states in terms the founder can observe (cost, time, alerts, risk, what users see) earns a rulings-register entry, written as the point he took with no code in it; a yes to a mechanism whose round shows no such trade-off earns none."
+- Reading: an entry passes only where the round states an observable cost or gain (cost, time, alerts, risk, what users see) for the option he chose AND for at least one rival. A bare "risk" or "simpler" with no concrete other side fails. So does a trade-off the reader has to infer.
+
+Grade each: \`clear\` (the round plainly states an observable stake on both the chosen option and a rival), \`borderline\` (arguable: one side thin, vague or inferred), or \`no\` (no stated observable trade-off; a mechanism choice). Append one line per entry to your Artefact as you go: \`${prefix}<n> | clear|borderline|no | one-sentence reason\`. End with \`clear <n> / borderline <n> / no <n>\`. Edit nothing else. Return the tally line only.
+`;
+
+const GRADE_LINE = /^([A-Z]+\d+)\s*\|\s*([^|]*?)\s*\|/;
+
+function gradeLines(
+	ids: ReadonlyMap<string, string>,
+	{ reader, file, text }: { reader: string; file: string; text: string },
+	mine: Map<string, string>,
+): string[] {
+	const problems: string[] = [];
+	for (const line of text.split("\n")) {
+		const [, sid = "", grade = ""] = GRADE_LINE.exec(line.trim()) ?? [];
+		if (!sid) continue;
+		if (!ids.has(sid)) problems.push(`${file}: ${sid} is not in the key`);
+		else if (!isGrade(grade))
+			problems.push(
+				`${file}: ${sid} is graded "${grade}", not ${GRADES.join(", ")}`,
+			);
+		else if (mine.has(sid))
+			problems.push(`${file}: reader ${reader} grades ${sid} twice`);
+		else mine.set(sid, grade);
+	}
+	return problems;
+}
+
+export function parseGrades(
+	key: readonly KeyRow[],
+	artefacts: readonly { reader: string; file: string; text: string }[],
+): Row[] {
+	const ids = new Map(key.map((k) => [k.sid, k.id]));
+	const graded = new Map<string, Map<string, string>>();
+	const problems = artefacts.flatMap((a) => {
+		const mine = graded.get(a.reader) ?? new Map<string, string>();
+		graded.set(a.reader, mine);
+		return gradeLines(ids, a, mine);
+	});
+	if (graded.size < 2)
+		problems.push(`${graded.size} reader(s) named: a restore needs two`);
+	for (const [reader, mine] of graded) {
+		const missing = key.filter((k) => !mine.has(k.sid)).map((k) => k.sid);
+		if (missing.length > 0)
+			problems.push(
+				`reader ${reader} grades no ${missing.length} key id(s) (${missing.slice(0, SHOWN_IDS).join(", ")})`,
+			);
+	}
+	if (problems.length > 0) throw new Error(problems.join("\n"));
+	return [...graded].flatMap(([reader, mine]) =>
+		key.map((k) => ({ id: k.id, reader, grade: mine.get(k.sid) })),
+	);
+}
+
 export function restoreVerdicts(rows: readonly Row[]): {
 	verdicts: Map<string, Verdict>;
 	foreign: string[];

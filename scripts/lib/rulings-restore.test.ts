@@ -14,9 +14,12 @@ import {
 	type Verdict,
 } from "./rulings-cut-judge.mts";
 import {
+	blindKey,
 	bothReadersClear,
 	candidatesAt,
+	gradeRefusal,
 	pairsComplete,
+	parseGrades,
 	planRestore,
 	readPairs,
 	removedAt,
@@ -207,6 +210,59 @@ describe("the restore's reader filter", () => {
 			"R1-1",
 		]);
 		expect(kept.size).toBe(3);
+	});
+});
+
+describe("the readers' grades", () => {
+	const key = blindKey(["R1-1", "R2-1"], "T");
+	const artefact = (reader: string, text: string) => ({
+		reader,
+		file: `${reader}.md`,
+		text,
+	});
+
+	it("turns each reader's lines into one row per key id, across a reader's files", () => {
+		const rows = parseGrades(key, [
+			artefact("x", "T1 | clear | both sides stated\n"),
+			artefact("x", "T2 | no | a mechanism\nclear 1 / borderline 0 / no 1\n"),
+			artefact("y", "T1 | clear | ok\nT2 | borderline | thin\n"),
+		]);
+		expect(rows).toEqual([
+			{ id: "R1-1", reader: "x", grade: "clear" },
+			{ id: "R2-1", reader: "x", grade: "no" },
+			{ id: "R1-1", reader: "y", grade: "clear" },
+			{ id: "R2-1", reader: "y", grade: "borderline" },
+		]);
+	});
+
+	it("refuses an ungraded id, a grade outside the three, an id the key lacks and a lone reader", () => {
+		const parse =
+			(...a: ReturnType<typeof artefact>[]) =>
+			() =>
+				parseGrades(key, a);
+		const y = artefact("y", "T1 | clear | ok\nT2 | clear | ok\n");
+		expect(parse(artefact("x", "T1 | clear | ok\n"), y)).toThrow(
+			/reader x grades no 1 key id\(s\) \(T2\)/,
+		);
+		expect(
+			parse(artefact("x", "T1 | Clear | ok\nT2 | clear | ok\n"), y),
+		).toThrow(/T1 is graded "Clear"/);
+		expect(
+			parse(
+				artefact("x", "T1 | clear | ok\nT2 | clear | ok\nS9 | clear | ok\n"),
+				y,
+			),
+		).toThrow(/S9 is not in the key/);
+		expect(parse(y)).toThrow(/1 reader\(s\) named/);
+	});
+
+	it("leaves the restore refusing a grade row outside the three", () => {
+		expect(
+			gradeRefusal([{ id: "R1-1", reader: "x", grade: "clear" }]),
+		).toBeNull();
+		expect(gradeRefusal([{ id: "R1-1", reader: "x", grade: "Clear" }])).toMatch(
+			/1 grade row/,
+		);
 	});
 });
 
