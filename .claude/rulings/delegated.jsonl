@@ -53,3 +53,4 @@
 {"id":"R8408-1","issue":8408,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8408#issuecomment-7938050886","governs":["scripts/lib/test-read-edges.js"]}
 {"id":"R8406-1","issue":8406,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8406#issuecomment-7938196410","governs":["scripts/record-decline.mts","scripts/lib/declines.mts"]}
 {"id":"R8405-1","issue":8405,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8405#issuecomment-7938109591","governs":["scripts/lib/suite-launch.js","docs/environment.md"]}
+{"id":"R8409-1","issue":8409,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8409#issuecomment-7940314717","governs":["scripts/report-suite-queue-wait.js"],"supersedes":["R7824-1"]}
