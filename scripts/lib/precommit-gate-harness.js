@@ -245,7 +245,7 @@ function stagedRepo(prefix, temps, committed, staged) {
 	/** @param {Record<string, string>} files */
 	const put = (files) => {
 		writeFiles(repo.root, files);
-		for (const rel of Object.keys(files)) repo.git("add", "--", rel);
+		repo.git("add", "--", ...Object.keys(files));
 	};
 	put({ "seed.txt": "seed\n", ...committed });
 	repo.git("commit", "-qm", "seed");

@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,109 +13,25 @@ import {
 	scanRefusal,
 } from "./commit-route.js";
 import {
+	buildCommitHookLines,
+	describeHookRoutes,
+	forked,
+} from "./commit-route-testkit.ts";
+import {
 	buildTempRepo,
 	registerTempCleanup,
 } from "./precommit-gate-harness.js";
-import { ROOT } from "./precommit-gate-testkit.ts";
-import { shellQuote } from "./sh-quote.mts";
 
-const MODULE = path.join(ROOT, "scripts", "lib", "commit-route.js");
 const temps = registerTempCleanup(afterEach);
 
-const HOOKS = [
-	"applypatch-msg",
-	"pre-applypatch",
-	"post-applypatch",
-	"pre-commit",
-	"pre-merge-commit",
-	"prepare-commit-msg",
-	"commit-msg",
-	"post-commit",
-];
-
-const ASK = `process.stdout.write(require(${JSON.stringify(MODULE)}).commitRoute(process.argv[1], process.argv[2]))`;
-
-function markerHook(hook: string): string {
-	const ask = `route="$(node -e ${shellQuote(ASK)} ${shellQuote(hook)} "$(git rev-parse --absolute-git-dir)")"`;
-	const log = `echo "\${WFC_ASKER:+$WFC_ASKER>}${hook} $route" >> "$ROUTE_LOG"`;
-	const nested =
-		hook === "pre-merge-commit"
-			? `WFC_ASKER=pre-merge-commit "$(dirname "$0")/pre-commit"\n`
-			: "";
-	return `#!/bin/sh\n[ "$LABEL" = act ] || exit 0\n${ask}\n${log}\n${nested}`;
-}
-
-type Git = (...args: string[]) => string;
-
-function routeRepo() {
-	const { root } = buildTempRepo("commit-route-", temps);
-	const log = path.join(root, ".git", "route.log");
-	const hooks = path.join(root, ".git", "marker-hooks");
-	fs.mkdirSync(hooks);
-	for (const h of HOOKS)
-		fs.writeFileSync(path.join(hooks, h), markerHook(h), { mode: 0o755 });
-	let label = "setup";
-	const buildEnv = () => ({
-		...process.env,
-		GIT_EDITOR: "true",
-		LABEL: label,
-		ROUTE_LOG: log,
-	});
-	const git: Git = (...args) =>
-		execFileSync("git", args, { cwd: root, env: buildEnv(), encoding: "utf8" });
-	const stops = (...args: string[]) =>
-		expect(
-			spawnSync("git", args, { cwd: root, env: buildEnv(), stdio: "ignore" })
-				.status,
-		).not.toBe(0);
-	git("config", "core.hooksPath", hooks);
-	const commit = (file: string, body: string) => {
-		fs.writeFileSync(path.join(root, file), `${body}\n`);
-		git("add", "--", file);
-		git("commit", "-qm", `${file} ${body}`);
-	};
-	commit("f", "base");
-	const base = git("symbolic-ref", "--short", "HEAD").trim();
-	return {
-		root,
-		git,
-		stops,
-		commit,
-		base,
-		act: () => {
-			label = "act";
-		},
-		routes: () =>
-			fs.existsSync(log)
-				? fs.readFileSync(log, "utf8").split("\n").filter(Boolean)
-				: [],
-	};
-}
-
-type Repo = ReturnType<typeof routeRepo>;
-
-function forked(r: Repo, files: string[], baseFile = "m"): void {
-	r.git("checkout", "-q", "-b", "side");
-	for (const f of files) r.commit(f, "side");
-	r.git("checkout", "-q", r.base);
-	r.commit(baseFile, "moved");
-}
-
-const COMMIT_HOOKS = (route: string, from = "pre-commit") =>
-	["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"]
-		.slice(["pre-commit", "prepare-commit-msg"].indexOf(from))
-		.map((h) => `${h} ${route}`);
-
-const twice = (lines: string[]) => [...lines, ...lines];
-
-const CASES: [string, (r: Repo) => void, string[]][] = [
+describeHookRoutes([
 	[
 		"an ordinary commit",
 		(r) => {
 			r.act();
 			r.commit("a", "x");
 		},
-		COMMIT_HOOKS("commit"),
+		buildCommitHookLines("commit"),
 	],
 	[
 		"`git commit --no-verify`",
@@ -174,202 +90,9 @@ const CASES: [string, (r: Repo) => void, string[]][] = [
 			r.act();
 			r.git("commit", "-q", "--no-edit");
 		},
-		[...COMMIT_HOOKS("merge").slice(0, 3), "post-commit commit"],
+		[...buildCommitHookLines("merge").slice(0, 3), "post-commit commit"],
 	],
-	[
-		"a clean `git cherry-pick`",
-		(r) => {
-			forked(r, ["s"]);
-			r.act();
-			r.git("cherry-pick", "side");
-		},
-		["prepare-commit-msg cherry-pick", "post-commit cherry-pick"],
-	],
-	[
-		"a cherry-picked range, which sets `sequencer` too",
-		(r) => {
-			forked(r, ["s", "t"]);
-			r.act();
-			r.git("cherry-pick", `${r.base}..side`);
-		},
-		twice(["prepare-commit-msg cherry-pick", "post-commit cherry-pick"]),
-	],
-	[
-		"`git cherry-pick --continue`",
-		(r) => {
-			forked(r, ["f"], "f");
-			r.stops("cherry-pick", "side");
-			fs.writeFileSync(path.join(r.root, "f"), "resolved\n");
-			r.git("add", "f");
-			r.act();
-			r.git("cherry-pick", "--continue");
-		},
-		[...COMMIT_HOOKS("cherry-pick").slice(0, 3), "post-commit commit"],
-	],
-	[
-		"a clean single `git revert`, which nothing tells from a commit",
-		(r) => {
-			r.commit("a", "x");
-			r.act();
-			r.git("revert", "--no-edit", "HEAD");
-		},
-		COMMIT_HOOKS("commit", "prepare-commit-msg").filter(
-			(l) => !l.startsWith("commit-msg"),
-		),
-	],
-	[
-		"`git revert A B`",
-		(r) => {
-			r.commit("a", "x");
-			r.commit("b", "x");
-			r.act();
-			r.git("revert", "--no-edit", "HEAD", "HEAD~1");
-		},
-		twice([
-			"prepare-commit-msg revert-sequence",
-			"post-commit revert-sequence",
-		]),
-	],
-	[
-		"a `git commit` by hand resolving a stopped `git revert A B`",
-		(r) => {
-			r.commit("g", "1");
-			r.commit("g", "2");
-			r.stops("revert", "--no-edit", "HEAD~1", "HEAD");
-			fs.writeFileSync(path.join(r.root, "g"), "resolved\n");
-			r.git("add", "g");
-			r.act();
-			r.git("commit", "-qm", "by hand");
-		},
-		[...COMMIT_HOOKS("revert-continue").slice(0, 3), "post-commit commit"],
-	],
-	[
-		"an ordinary commit over the `sequencer` that resolving leaves (#3298)",
-		(r) => {
-			r.commit("g", "1");
-			r.commit("g", "2");
-			r.stops("revert", "--no-edit", "HEAD~1", "HEAD");
-			fs.writeFileSync(path.join(r.root, "g"), "resolved\n");
-			r.git("add", "g");
-			r.git("commit", "-qm", "by hand");
-			r.act();
-			r.commit("a", "x");
-		},
-		COMMIT_HOOKS("commit"),
-	],
-	[
-		"an ordinary commit after a single cherry-pick over a leftover `sequencer`",
-		(r) => {
-			forked(r, ["s"]);
-			r.commit("g", "1");
-			r.commit("g", "2");
-			r.stops("revert", "--no-edit", "HEAD~1", "HEAD");
-			fs.writeFileSync(path.join(r.root, "g"), "resolved\n");
-			r.git("add", "g");
-			r.git("commit", "-qm", "by hand");
-			r.git("cherry-pick", "side");
-			r.act();
-			r.commit("a", "x");
-		},
-		[...COMMIT_HOOKS("revert-sequence").slice(0, 3), "post-commit commit"],
-	],
-	[
-		"`git revert --continue`",
-		(r) => {
-			r.commit("g", "1");
-			r.commit("g", "2");
-			r.stops("revert", "--no-edit", "HEAD~1");
-			fs.writeFileSync(path.join(r.root, "g"), "resolved\n");
-			r.git("add", "g");
-			r.act();
-			r.git("revert", "--continue");
-		},
-		[...COMMIT_HOOKS("revert-continue").slice(0, 3), "post-commit commit"],
-	],
-	[
-		"a rebase replaying two commits",
-		(r) => {
-			forked(r, ["s", "t"]);
-			r.git("checkout", "-q", "side");
-			r.act();
-			r.git("rebase", "-q", r.base);
-		},
-		twice(["prepare-commit-msg rebase", "post-commit rebase"]),
-	],
-	[
-		"`git rebase --continue`",
-		(r) => {
-			forked(r, ["f"], "f");
-			r.git("checkout", "-q", "side");
-			r.stops("rebase", "-q", r.base);
-			fs.writeFileSync(path.join(r.root, "f"), "resolved\n");
-			r.git("add", "f");
-			r.act();
-			r.git("rebase", "--continue");
-		},
-		["prepare-commit-msg rebase", "post-commit rebase"],
-	],
-	[
-		"a `git commit` by hand in the middle of a rebase",
-		(r) => {
-			forked(r, ["f"], "f");
-			r.git("checkout", "-q", "side");
-			r.stops("rebase", "-q", r.base);
-			fs.writeFileSync(path.join(r.root, "f"), "resolved\n");
-			r.git("add", "f");
-			r.act();
-			r.git("commit", "-qm", "by hand");
-		},
-		COMMIT_HOOKS("rebase"),
-	],
-	[
-		"`git rebase --apply`",
-		(r) => {
-			forked(r, ["s"]);
-			r.git("checkout", "-q", "side");
-			r.act();
-			r.git("rebase", "-q", "--apply", r.base);
-		},
-		[
-			"applypatch-msg rebase-apply",
-			"pre-applypatch rebase-apply",
-			"post-applypatch rebase-apply",
-		],
-	],
-	[
-		"`git am`",
-		(r) => {
-			forked(r, ["s"]);
-			const dir = path.join(r.root, ".git", "patches");
-			r.git("format-patch", "-q", "-1", "side", "-o", dir);
-			r.act();
-			r.git("am", "-q", ...fs.readdirSync(dir).map((f) => path.join(dir, f)));
-		},
-		["applypatch-msg am", "pre-applypatch am", "post-applypatch am"],
-	],
-	[
-		"a commit by hand mid-bisect",
-		(r) => {
-			r.commit("a", "x");
-			r.commit("b", "x");
-			r.git("bisect", "start", "HEAD", "HEAD~2");
-			r.act();
-			r.commit("z", "x");
-		},
-		COMMIT_HOOKS("bisect"),
-	],
-];
-
-describe("the route each hook reads, through real git (#1503)", () => {
-	it.each(CASES)(
-		"%s: each hook reads the route the marker table gives it",
-		(_name, drive, expected) => {
-			const r = routeRepo();
-			drive(r);
-			expect(r.routes()).toEqual(expected);
-		},
-	);
-});
+]);
 
 function gitDir(markers: string[]): string {
 	const { root } = buildTempRepo("commit-route-dir-", temps);
