@@ -53,6 +53,10 @@ Write `$R/measured.json`, one entry per unit that is not pending:
   it prevents (R7947-2); a time-only deny by whether it saves more minutes
   than it costs.
 
+On the quarterly run, also run `npm run report:confidence` and post its tables
+on the due issue: they show whether the confidence figures the question-round
+guards act on still match how the rulings turned out. <!-- ruling:R8423-2 -->
+
 ## 3. Judge
 
 ```

@@ -59,6 +59,7 @@
 		"check:machinery": "node scripts/check-machinery-superseded.js",
 		"report:concision-routes": "node scripts/concision-route-report.js",
 		"report:card-restatements": "node scripts/card-restatement-report.js",
+		"report:confidence": "node scripts/confidence-outcomes-report.mts",
 		"report:divergence": "node scripts/divergence-report.js",
 		"gen:doc-map-section-a": "node scripts/generate-doc-map-section-a.js",
 		"gen:effort-guide-routing": "node scripts/generate-effort-guide-routing.js",

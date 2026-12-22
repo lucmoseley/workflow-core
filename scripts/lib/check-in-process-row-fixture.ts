@@ -8,7 +8,46 @@ export interface RowFixture {
 		names?: string[];
 		scoped?: true;
 	};
+	planted?: Files;
 }
+
+const DOC_MAP = "docs/doc-map.md";
+const CLASSES = "docs/doc-map-classes.json";
+const REGION = "guard-registry";
+
+const EMPTY_SIDECARS = [
+	"admissions",
+	"restatements",
+	"retired-vocabulary",
+	"superseded",
+].map((name) => `docs/doc-map-${name}.json`);
+
+const SHORT_DOC_MAP = [
+	"# Doc map",
+	"v1.0 · 2026-12-22",
+	"## Authority classes",
+	"## Section A — document register",
+	`### Docs\n\n| Path | Role | Class | Update route | Consumes |\n|---|---|---|---|---|\n| \`${DOC_MAP}\` | The map | \`source-of-truth\` | Direct | — |`,
+	"## Section B — load-bearing figure registry",
+	"None registered.",
+	"## The propagation pass",
+	"## Capture and placement — where a settled fact goes",
+	"",
+].join("\n\n");
+
+const inherited = (n: number) => ["mantahostels", n].join("#");
+
+export const PLANTED_BASE: Files = {
+	".claude/workflow-core.json": `${JSON.stringify({ modules: ["roadmap", "site", "comments"] })}\n`,
+	"docs/seed.md": `${inherited(5)}\n`,
+	[DOC_MAP]: SHORT_DOC_MAP,
+	[CLASSES]: `${JSON.stringify({ [DOC_MAP]: { section: "Docs", class: "source-of-truth", classQualifier: null, role: "The map", route: null, consumes: null, reader: "agent" } })}\n`,
+	...Object.fromEntries(EMPTY_SIDECARS.map((rel) => [rel, "{}\n"])),
+	"docs/doc-map-high-water.json": '{ "highWaterMark": 0 }\n',
+};
+
+const RULING = `${JSON.stringify({ id: "R1-1" })}\n`;
+const SKILL = ".agents/skills/s/SKILL.md";
 
 const env = (name: string) => ["process", "env", name].join(".");
 const envKey = (name: string) => `env[${JSON.stringify(name)}]`;
@@ -68,16 +107,73 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 			scoped: true,
 		},
 	},
-	"roadmap-pair": { path: "docs/reference-roadmap.html" },
+	"roadmap-pair": {
+		path: "docs/reference-roadmap.html",
+		planted: {
+			"docs/reference-roadmap.html":
+				'<!doctype html>\n<script>\nconst AREAS = { core: "Core" };\nconst ITEMS = [\n{ "id": "a" }\n];\n</script>\n',
+		},
+	},
 	"roadmap-valid": { path: "docs/reference-roadmap.html" },
-	"citation-tracker": { path: "README.md" },
+	"citation-tracker": {
+		path: "README.md",
+		planted: {
+			"docs/seed.md": `${inherited(5)}\n${inherited(7)}\n`,
+		},
+	},
 	"gate-switches": { path: "README.md" },
-	"lockfile-sync": { path: "package.json" },
-	"ruling-ids": { path: ".claude/rulings/delegated.jsonl" },
-	"research-added": { path: "docs/research/notes.md" },
-	"vendored-skills": { path: ".agents/skills/s/SKILL.md" },
-	"hook-liveness": { path: "scripts/guard-x.sh" },
-	"plugin-hooks": { path: "scripts/guard-x.sh" },
+	"lockfile-sync": {
+		path: "package.json",
+		planted: {
+			"package.json": '{ "dependencies": { "left": "1.0.0" } }\n',
+		},
+	},
+	"ruling-ids": {
+		path: ".claude/rulings/delegated.jsonl",
+		planted: {
+			".claude/rulings/register.jsonl": RULING + RULING,
+		},
+	},
+	"research-added": {
+		path: "docs/research/notes.md",
+		planted: {
+			"docs/research/notes.md": "# notes\n",
+		},
+	},
+	"vendored-skills": {
+		path: ".agents/skills/s/SKILL.md",
+		planted: {
+			[SKILL]: "---\nname: s\ndescription: d\n---\n",
+			".agents/vendored-skill-edits.json": `${JSON.stringify({ vendoredAt: "2026-01-01", vendored: { [SKILL]: "0" }, edits: {} })}\n`,
+			"skills-lock.json":
+				'{ "skills": { "s": { "source": "a/b", "computedHash": "0" } } }\n',
+		},
+	},
+	"hook-liveness": {
+		path: "scripts/guard-x.sh",
+		planted: {
+			"self-plugin/hooks/hooks.json": `${JSON.stringify({
+				hooks: {
+					Stop: [
+						{
+							hooks: [
+								{
+									type: "command",
+									command: `node "\${CLAUDE_PLUGIN_ROOT}/scripts/gone.js"`,
+								},
+							],
+						},
+					],
+				},
+			})}\n`,
+		},
+	},
+	"plugin-hooks": {
+		path: "scripts/guard-x.sh",
+		planted: {
+			"scripts/guard-x.sh": "#!/bin/sh\n",
+		},
+	},
 	"guard-test-isolation": {
 		fault: {
 			inherited: {
@@ -254,16 +350,63 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 			},
 		},
 	},
-	"rule-fragments": { path: "docs/agents/dependabot.md" },
-	"effort-guide-routing": { path: "docs/effort-guide.md" },
-	"core-docs": { path: "GLOSSARY.md" },
-	primitives: { path: "README.md" },
-	"skill-body-size": { path: ".claude/skills/s/SKILL.md" },
-	"adopter-boundary": { path: "README.md" },
-	"workflow-permissions": { path: ".github/workflows/x.yml" },
-	"doc-map": { path: "docs/notes.md" },
+	"rule-fragments": {
+		path: "docs/agents/dependabot.md",
+		planted: {
+			"docs/agents/dependabot.md": "<!-- rule:one:begin -->\ntext\n",
+		},
+	},
+	"effort-guide-routing": {
+		path: "docs/effort-guide.md",
+		planted: {
+			"docs/effort-guide.md":
+				"<!-- routing:begin -->\nold\n<!-- routing:end -->\n",
+		},
+	},
+	"core-docs": {
+		path: "GLOSSARY.md",
+		planted: {
+			"GLOSSARY.md": "# Glossary\n",
+		},
+	},
+	primitives: {
+		path: "README.md",
+		planted: {
+			"docs/code-standards.md":
+				"## Primitives\n\n| Job | Primitive | Exemplar | Rule | Enforcing check |\n|---|---|---|---|---|\n| A job | `x` | `lib/gone.ts` | §LX1 | Standards axis criterion |\n",
+		},
+	},
+	"skill-body-size": {
+		path: ".claude/skills/s/SKILL.md",
+		planted: {
+			".claude/skills/long/SKILL.md":
+				"---\nname: long\ndescription: d\n---\nTakes $1 here.\n",
+		},
+	},
+	"adopter-boundary": {
+		path: "README.md",
+		planted: {
+			"docs/adopter-boundary.md": "## Ships\n\n- `scripts/nowhere.js`\n",
+		},
+	},
+	"workflow-permissions": {
+		path: ".github/workflows/x.yml",
+		planted: {
+			".github/workflows/x.yml":
+				"on: push\npermissions: write-all\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n",
+		},
+	},
+	"doc-map": {
+		path: "docs/notes.md",
+		planted: {
+			"docs/notes.md": "a note no register names\n",
+		},
+	},
 	"context-budget": {
 		path: "CLAUDE.md",
+		planted: {
+			"CLAUDE.md": `<!-- ${REGION}:begin -->\n- First rule.\n<!-- ${REGION}:end -->\n${"x".repeat(30_000)}\n`,
+		},
 		fault: {
 			inherited: { "docs/working-contract.md": `${"x".repeat(40_000)}\n` },
 			added: { "docs/working-contract.md": `${"x".repeat(40_100)}\n` },

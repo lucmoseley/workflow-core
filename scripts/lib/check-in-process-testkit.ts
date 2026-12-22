@@ -47,6 +47,11 @@ export const removeFixtures = () => {
 		fs.rmSync(d, { recursive: true, force: true });
 };
 
+const buildRepoEnv = (repo: string) => ({
+	CLAUDE_PROJECT_DIR: repo,
+	CLAUDE_CONFIG_DIR: path.join(path.dirname(repo), "claude-config"),
+});
+
 export const spawned = (script: string, args: string[], repo: string) => {
 	const r = keptSpawn("boundary").spawnSync(
 		process.execPath,
@@ -54,7 +59,7 @@ export const spawned = (script: string, args: string[], repo: string) => {
 		{
 			cwd: repo,
 			encoding: "utf8",
-			env: { ...process.env, CLAUDE_PROJECT_DIR: repo },
+			env: { ...process.env, ...buildRepoEnv(repo) },
 		},
 	);
 	return { exit: r.status, stdout: r.stdout, stderr: r.stderr };
@@ -63,7 +68,8 @@ export const spawned = (script: string, args: string[], repo: string) => {
 const inRepo = async <T>(repo: string, run: () => T | Promise<T>) => {
 	const was = process.cwd();
 	process.chdir(repo);
-	vi.stubEnv("CLAUDE_PROJECT_DIR", repo);
+	for (const [name, value] of Object.entries(buildRepoEnv(repo)))
+		vi.stubEnv(name, value);
 	try {
 		return await run();
 	} finally {

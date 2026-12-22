@@ -10,6 +10,10 @@ const { armed } = require("./precommit-arm.js");
  *   | { pattern: RegExp, added?: (path: string) => boolean, live?: boolean, computed?: string }
  *   | { computed: string }} Arm
  * @typedef {{ exit: number, stdout: string, stderr: string }} RowResult
+ * @typedef {[fd: number, text: string]} Said
+ * @typedef {{ exit: number, said: Said[], stopped: number | null }} RowRan
+ * @typedef {{ heard: Said[], verdict: RowRan | { fault: string } }} RowApart
+ * @typedef {(fd: number, text: string) => void} Say
  * @typedef {{ routes?: string[], unlessRoutes?: string[], facts?: string[],
  *   unlessFacts?: string[] }} When
  * @typedef {{ id: string, lander?: Lander, arm: Arm, when?: When,
@@ -24,10 +28,11 @@ const { armed } = require("./precommit-arm.js");
  *   computed?: (name: string) => string[],
  *   exists?: (rel: string) => boolean,
  *   load: (row: R) => () => RowResult | Promise<RowResult>,
- *   write: (fd: number, text: string) => void,
+ *   write: Say,
  *   interrupted: () => Promise<number | null>,
  *   route?: () => string | null,
- *   fact?: (name: string) => boolean,
+ *   fact?: (name: string, say: Say) => boolean,
+ *   apart?: { atOnce: number, run: (row: R) => Promise<RowApart> },
  *   timing?: boolean,
  *   ran?: (row: R, ms: number, exit: number) => void,
  * }} Ports
@@ -49,6 +54,10 @@ const pathPort = (port) => /** @type {F} */ (port);
 /** @param {string} hook @param {string} noun */
 const stoppedLine = (hook, noun) =>
 	`${hook}: a signal stopped the run; no ${noun} ran after it.\n`;
+
+/** @param {string[]} ids */
+const signalledLine = (ids) =>
+	`pre-commit: a signal arrived while these gates ran: ${ids.join(", ")}.\n`;
 
 /** @param {Voice} voice @param {string} id @param {string} unmet */
 const notRunLine = ({ hook, noun }, id, unmet) =>
@@ -84,13 +93,14 @@ const armsOnPaths = (row) => !("always" in row.arm);
  * @template {Row} R
  * @param {R} row
  * @param {Ports<R>} ports
- * @param {() => string | null} route
+ * @param {(say: Say) => string | null} route
+ * @param {Say} say
  */
-function whenHolds(row, ports, route) {
+function whenHolds(row, ports, route, say) {
 	const w = row.when;
 	if (!w) return true;
 	if (w.routes || w.unlessRoutes) {
-		const r = route();
+		const r = route(say);
 		if (r === null) return false;
 		if (w.routes && !w.routes.some((name) => inRouteSet(name, r))) return false;
 		if (w.unlessRoutes?.some((name) => inRouteSet(name, r))) return false;
@@ -100,7 +110,7 @@ function whenHolds(row, ports, route) {
 			throw new Error(
 				`row ${row.id} arms on the fact '${name}', and this hook passes no fact port`,
 			);
-		return ports.fact(name);
+		return ports.fact(name, say);
 	};
 	if (w.facts && !w.facts.every(fact)) return false;
 	return !w.unlessFacts?.some(fact);
@@ -110,18 +120,17 @@ function whenHolds(row, ports, route) {
  * @template {Row} R
  * @param {R} row
  * @param {StagedEntry[]} staged
- * @param {Ports<R>} ports
- * @param {Voice} voice
+ * @param {{ ports: Ports<R>, voice: Voice, say: Say }} at
  * @returns {"armed" | "unarmed" | "broken"}
  */
-function armingOf(row, staged, ports, voice) {
+function armingOf(row, staged, { ports, voice, say }) {
 	/** @type {string[]} */
 	let list = [];
 	if ("computed" in row.arm && row.arm.computed !== undefined)
 		try {
 			list = pathPort(ports.computed)(row.arm.computed);
 		} catch (e) {
-			ports.write(2, crashLine(voice, row, "load", e));
+			say(2, crashLine(voice, row, "load", e));
 			return "broken";
 		}
 	return armed(row.arm, staged, list, pathPort(ports.exists))
@@ -153,6 +162,13 @@ async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
 	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, voice);
 }
 
+/** @typedef {"not run" | { ms: number, heard: Said[], ran: RowRan }} SlotEnd */
+
+/**
+ * @template {Row} R
+ * @typedef {{ row: R, said: Said[], end: SlotEnd | null }} Slot
+ */
+
 /**
  * @template {Row} R
  * @param {R[]} rows
@@ -162,79 +178,151 @@ async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
  * @returns {Promise<number>}
  */
 async function runRows(rows, staged, ports, voice) {
-	const stopped = async () => {
-		const code = await ports.interrupted();
-		if (code !== null) ports.write(2, stoppedLine(voice.hook, voice.noun));
-		return code;
+	const atOnce = ports.apart?.atOnce ?? 1;
+	const route = routeReader(ports, voice);
+	/** @type {Set<Promise<void>>} */
+	const inFlight = new Set();
+	const lane = buildReportLane(ports);
+	const room = async (/** @type {number} */ held) => {
+		while (inFlight.size > held) await Promise.race(inFlight);
 	};
+	const signalled = async () => lane.stopped() ?? (await ports.interrupted());
+
+	for (const row of rows) {
+		await room(atOnce - 1);
+		const slot = lane.open(row);
+		const say = (/** @type {number} */ fd, /** @type {string} */ text) => {
+			slot.said.push([fd, text]);
+		};
+		const arming = whenHolds(row, ports, route, say)
+			? armingOf(row, staged, { ports, voice, say })
+			: "unarmed";
+		if (arming === "unarmed") {
+			lane.close(slot, "not run");
+			continue;
+		}
+		if (row.needs) await room(0);
+		if ((await signalled()) !== null) {
+			lane.close(slot, "not run");
+			break;
+		}
+		const unmet = row.needs?.find((id) => lane.refusedIds.has(id));
+		if (unmet !== undefined) {
+			say(2, notRunLine(voice, row.id, unmet));
+			lane.close(slot, "not run");
+			continue;
+		}
+		const began = performance.now();
+		const run =
+			arming === "armed"
+				? runApartOrHere(row, ports, voice)
+				: Promise.resolve({
+						heard: [],
+						ran: { exit: 2, said: [], stopped: null },
+					});
+		const ended = run.then((ran) => {
+			lane.close(slot, { ms: performance.now() - began, ...ran });
+			inFlight.delete(ended);
+		});
+		inFlight.add(ended);
+	}
+	await room(0);
+	const code = await signalled();
+	if (code === null) return lane.refused();
+	ports.write(2, stoppedLine(voice.hook, voice.noun));
+	return code;
+}
+
+/**
+ * @template {Row} R
+ * @param {Ports<R>} ports
+ */
+function buildReportLane(ports) {
+	/** @type {Slot<R>[]} */
+	const slots = [];
 	/** @type {Set<string>} */
 	const refusedIds = new Set();
-	const at = {
-		staged,
-		ports,
-		voice,
-		stopped,
-		refusedIds,
-		route: routeReader(ports, voice),
-	};
 	let refused = 0;
-	for (const row of rows) {
-		const step = await stepRow(row, at);
-		if ("stop" in step) return step.stop;
-		if (step.exit === 0) continue;
-		refused ||= step.exit;
+	/** @type {number | null} */
+	let stopped = null;
+	/** @type {Set<string>} */
+	const warned = new Set();
+	/** @param {string} text */
+	const dropRepeatedWarnings = (text) =>
+		text
+			.split(/(?<=\n)/)
+			.filter((line) => {
+				const repeats = warned.has(line);
+				if (line.startsWith("WARN ")) warned.add(line);
+				return !repeats;
+			})
+			.join("");
+	/** @param {Slot<R>} slot */
+	const report = ({ row, said, end }) => {
+		for (const [fd, text] of said) ports.write(fd, text);
+		if (end === null || end === "not run") return;
+		const { ms, heard, ran } = end;
+		for (const [fd, text] of heard) {
+			const fresh = dropRepeatedWarnings(text);
+			if (fresh) ports.write(fd, fresh);
+		}
+		for (const [fd, text] of ran.said) ports.write(fd, text);
+		ports.ran?.(row, ms, ran.exit);
+		if (row.policy === "warn" || ran.exit === 0) return;
+		refused ||= ran.exit;
 		refusedIds.add(row.id);
-	}
-	const code = await stopped();
-	if (code !== null) return code;
-	return refused;
+	};
+	return {
+		refusedIds,
+		refused: () => refused,
+		stopped: () => stopped,
+		/** @param {R} row */
+		open(row) {
+			/** @type {Slot<R>} */
+			const slot = { row, said: [], end: null };
+			slots.push(slot);
+			return slot;
+		},
+		/** @param {Slot<R>} slot @param {SlotEnd} end */
+		close(slot, end) {
+			if (end !== "not run") stopped ??= end.ran.stopped;
+			slot.end = end;
+			while (slots[0]?.end) report(/** @type {Slot<R>} */ (slots.shift()));
+		},
+	};
 }
 
 /**
  * @template {Row} R
  * @param {R} row
- * @param {{ staged: StagedEntry[], ports: Ports<R>, voice: Voice,
- *   stopped: () => Promise<number | null>, refusedIds: Set<string>,
- *   route: () => string | null }} at
- * @returns {Promise<{ stop: number } | { exit: number }>}
+ * @param {Ports<R>} ports
+ * @param {Voice} voice
+ * @returns {Promise<{ heard: Said[], ran: RowRan }>}
  */
-async function stepRow(
-	row,
-	{ staged, ports, voice, stopped, refusedIds, route },
-) {
-	if (!whenHolds(row, ports, route)) return { exit: 0 };
-	const arming = armingOf(row, staged, ports, voice);
-	if (arming === "unarmed") return { exit: 0 };
-	const before = await stopped();
-	if (before !== null) return { stop: before };
-	const unmet = row.needs?.find((id) => refusedIds.has(id));
-	if (unmet !== undefined) {
-		ports.write(2, notRunLine(voice, row.id, unmet));
-		return { exit: 0 };
-	}
-	const began = performance.now();
-	const result =
-		arming === "armed" ? await runRow(row, ports, voice) : { exit: 2 };
-	ports.ran?.(row, performance.now() - began, result.exit);
-	return { exit: row.policy === "warn" ? 0 : result.exit };
+async function runApartOrHere(row, ports, voice) {
+	if (!ports.apart) return { heard: [], ran: await runRow(row, ports, voice) };
+	const { heard, verdict } = await ports.apart.run(row);
+	if ("exit" in verdict) return { heard, ran: verdict };
+	const line = crashLine(voice, row, "run", new Error(verdict.fault));
+	return { heard, ran: { exit: 2, said: [[2, line]], stopped: null } };
 }
 
 /**
  * @template {Row} R
  * @param {Ports<R>} ports
  * @param {Voice} voice
- * @returns {() => string | null}
+ * @returns {(say: Say) => string | null}
  */
 function routeReader(ports, voice) {
 	/** @type {{ value: string | null } | undefined} */
 	let routeRead;
-	return () => {
+	return (say) => {
 		if (!routeRead) {
 			let value = null;
 			try {
 				value = ports.route?.() ?? null;
 			} catch (e) {
-				ports.write(
+				say(
 					2,
 					`${voice.hook}: the commit route would not read (${caught(e).message.split("\n")[0]}), so every ${voice.noun} that arms on a route stood down.\n`,
 				);
@@ -246,7 +334,7 @@ function routeReader(ports, voice) {
 }
 
 /**
- * @param {Omit<Ports<Row>, "load" | "ran">} ports
+ * @param {Omit<Ports<Row>, "load" | "ran" | "apart">} ports
  * @param {Voice} voice
  * @returns {Promise<{ staged: StagedEntry[] } | { exit: number }>}
  */
@@ -273,39 +361,42 @@ async function readStagedOrRefuse(ports, voice) {
 /**
  * @template {Row} R
  * @param {R} row
- * @param {Ports<R>} ports
- * @param {Voice} voice
- * @returns {Promise<{ exit: number }>}
+ * @param {Pick<Ports<R>, "load" | "timing">} ports
+ * @param {Voice} [voice]
+ * @returns {Promise<RowRan>}
  */
-async function runRow(row, ports, voice) {
+async function runRow(row, ports, voice = PRE_COMMIT) {
+	/** @type {Said[]} */
+	const said = [];
 	/** @type {"load" | "run"} */
 	let at = "load";
 	const started = performance.now();
 	let loaded = started;
+	let exit = 2;
 	try {
 		const run = ports.load(row);
 		at = "run";
 		loaded = performance.now();
-		const { exit, stdout, stderr } = await run();
-		if (row.quietPass && exit === 0 && !/WARN:/.test(stdout + stderr))
-			return { exit };
-		if (stdout) ports.write(1, stdout);
-		if (stderr) ports.write(2, stderr);
-		return { exit };
-	} catch (e) {
-		ports.write(2, crashLine(voice, row, at, e));
-		return { exit: 2 };
-	} finally {
-		if (ports.timing) {
-			const ended = performance.now();
-			const ran = at === "run" ? ended - loaded : 0;
-			const load = (at === "run" ? loaded : ended) - started;
-			ports.write(
-				2,
-				`${voice.hook}: timing ${row.id} — load ${Math.round(load)} ms, run ${Math.round(ran)} ms\n`,
-			);
+		const result = await run();
+		exit = result.exit;
+		const { stdout, stderr } = result;
+		if (!row.quietPass || exit !== 0 || /WARN:/.test(stdout + stderr)) {
+			if (stdout) said.push([1, stdout]);
+			if (stderr) said.push([2, stderr]);
 		}
+	} catch (e) {
+		said.push([2, crashLine(voice, row, at, e)]);
 	}
+	if (ports.timing) {
+		const ended = performance.now();
+		const ran = at === "run" ? ended - loaded : 0;
+		const load = (at === "run" ? loaded : ended) - started;
+		said.push([
+			2,
+			`${voice.hook}: timing ${row.id} — load ${Math.round(load)} ms, run ${Math.round(ran)} ms\n`,
+		]);
+	}
+	return { exit, said, stopped: null };
 }
 
 /** @type {Record<string, GateSet>} */
@@ -334,4 +425,6 @@ module.exports = {
 	dispatch,
 	GATE_SET_NAMES,
 	gateSetOf,
+	runRow,
+	signalledLine,
 };

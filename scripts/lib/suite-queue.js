@@ -402,6 +402,9 @@ const BIOME_BINARY_LINE =
 /** @param {string} args */
 const isDispatcherLine = (args) => DISPATCHER_LINE.test(args);
 /** @param {string} args */
+const isLandingDispatcherLine = (args) =>
+	isDispatcherLine(args) && / --gates=range( |$)/.test(args);
+/** @param {string} args */
 const isBiomeWrapperLine = (args) =>
 	BIOME_WRAPPER_LINES.some((line) => line.test(args));
 /** @param {string} args */
@@ -409,6 +412,10 @@ const isBiomeLine = (args) =>
 	isBiomeWrapperLine(args) || BIOME_BINARY_LINE.test(args);
 
 const PRECOMMIT_STAGES = [
+	{
+		isLine: isLandingDispatcherLine,
+		chargeMb: launchChargeMb({ kind: "precommit-dispatch", landing: true }),
+	},
 	{
 		isLine: isDispatcherLine,
 		chargeMb: launchChargeMb({ kind: "precommit-dispatch" }),

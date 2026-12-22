@@ -7,7 +7,6 @@ const ACTOR_ONLY_PREFIX = ".actor-only-nagged-";
 const RECURRENCE_PREFIX = ".recurrence-nagged-";
 const DECLINED_PREFIX = ".declined-block-nagged-";
 
-const COMPLETED_WHILE_WAITING_PREFIX = ".completed-while-waiting-nagged-";
 const NEEDS_INPUT_UNDERCUT_PREFIX = ".needs-input-undercut-nagged-";
 const NEEDS_INPUT_MISPLACED_PREFIX = ".needs-input-misplaced-nagged-";
 const RESULT_MISPLACED_PREFIX = ".result-misplaced-nagged-";
@@ -36,7 +35,6 @@ const LIMBS = [
 	{ prefix: FOUNDER_ACT_PREFIX, tier: "shape", cap: CAP },
 	{ prefix: ACTOR_ONLY_PREFIX, tier: "shape", cap: CAP },
 	{ prefix: DECLINED_PREFIX, tier: "shape", cap: CAP },
-	{ prefix: COMPLETED_WHILE_WAITING_PREFIX, tier: "filing", cap: CAP },
 	{ prefix: NEEDS_INPUT_UNDERCUT_PREFIX, tier: "filing", cap: CAP },
 	{ prefix: NEEDS_INPUT_MISPLACED_PREFIX, tier: "filing", cap: CAP },
 	{ prefix: RESULT_MISPLACED_PREFIX, tier: "filing", cap: CAP },
@@ -127,7 +125,6 @@ module.exports = {
 	ACTOR_ONLY_PREFIX,
 	RECURRENCE_PREFIX,
 	DECLINED_PREFIX,
-	COMPLETED_WHILE_WAITING_PREFIX,
 	NEEDS_INPUT_UNDERCUT_PREFIX,
 	NEEDS_INPUT_MISPLACED_PREFIX,
 	RESULT_MISPLACED_PREFIX,

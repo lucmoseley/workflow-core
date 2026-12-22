@@ -1,15 +1,17 @@
 const { signalStatus } = require("./signal-status.js");
 
 /**
+ * @param {() => void} [onFirst]
  * @returns {() => Promise<number | null>}
  */
-function catchSignals() {
+function catchSignals(onFirst) {
 	/** @type {number | null} */
 	let code = null;
 	/** @param {NodeJS.Signals} name */
 	const record = (name) => {
 		if (code !== null) process.exit(code);
 		code = signalStatus(name);
+		onFirst?.();
 	};
 	for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(name, record);
 	return () => new Promise((resolve) => setImmediate(() => resolve(code)));
@@ -30,7 +32,8 @@ function readHookGitDir(cwd, env = process.env) {
 	return r.status === 0 && !r.error ? String(r.stdout).trim() : "";
 }
 
-/** @typedef {{ hook: string, said: "threw" | "did not run", exit: number }} Crash */
+/** @typedef {{ hook: string, said: "threw" | "did not run", exit: number,
+ *   inHand?: () => string }} Crash */
 
 // #5207
 /**
@@ -65,6 +68,15 @@ function writeCrashLine(line) {
  * @param {Crash} crash
  */
 function exitWhenSettled(main, crash) {
+	process.once("beforeExit", () => {
+		try {
+			writeCrashLine(
+				`${crash.hook}: ${crash.inHand?.() ?? "the dispatcher"} never finished, so nothing judged what it reads.\n`,
+			);
+		} finally {
+			process.exit(crash.exit);
+		}
+	});
 	main().then(
 		(code) => process.exit(code),
 		(e) => {

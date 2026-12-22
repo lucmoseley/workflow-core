@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	GOOD,
+	GOOD_B,
 	PENDING_LAUNCH,
 	withRound,
 } from "./lib/priced-options-guard-testkit.ts";
@@ -175,10 +176,20 @@ describe("a result: the message then buries (mantahostels#1210)", () => {
 		expect(runInJob(transcriptWith(text))).toBeNull();
 	});
 
-	it("names the misplacement in the same block as the approval-seeking check (mantahostels#2786)", () => {
-		const text = "result: assessed.\n\nSay the word and I'll wire it in.";
-		const reason = runInJob(transcriptWith(text))?.reason ?? "";
-		expect(reason).toContain("say the word");
-		expect(reason).toContain("still running");
+	it("reports every defect in one block, charging each counter (mantahostels#2786)", () => {
+		const text =
+			GOOD.replace(`${GOOD_B} `, "") +
+			"\n\nresult: expiry options priced.\n\nMore report below.";
+		const transcript = transcriptWith(text);
+		const phrases = [
+			"carries no Confidence line",
+			"nothing but a human will wake this session",
+			"and then keeps going",
+		];
+		for (let i = 0; i < 3; i++) {
+			const reason = runInJob(transcript)?.reason ?? "";
+			for (const phrase of phrases) expect(reason).toContain(phrase);
+		}
+		expect(runInJob(transcript)).toBeNull();
 	});
 });

@@ -120,20 +120,16 @@ function hasRunDollar(/** @type {string} */ text) {
 	});
 }
 
-/**
- * @param {string} text
- * @returns {{prefix: string, lead: string, value: string}[]}
- */
-function parseProgramRuns(text) {
-	if (!hasRunDollar(text)) return [];
+/** @param {string} line */
+function programTailsOn(line) {
 	const marks = PROGRAM_EXT_SUFFIXES.map((suffix) => ({
 		suffix,
-		at: lastMarkInRun(text, /[\w./-]/, suffix),
+		at: lastMarkInRun(line, /[\w./-]/, suffix),
 	}));
 	/** @param {number} slash */
 	const tailEnd = (slash) => {
 		const nameStart = slash + "/".length;
-		if (text[slash] !== "/" || !/[\w-]/.test(text[nameStart] ?? "")) return -1;
+		if (line[slash] !== "/" || !/[\w-]/.test(line[nameStart] ?? "")) return -1;
 		const ends = marks
 			.map(({ suffix, at }) => {
 				const last = at[nameStart + 1] ?? -1;
@@ -142,16 +138,46 @@ function parseProgramRuns(text) {
 			.filter((end) => end >= 0);
 		return ends.length > 0 ? Math.max(...ends) : -1;
 	};
-	const nextTail = nextOnLine(text, tailEnd);
+	return { tailEnd, nextTail: nextOnLine(line, tailEnd) };
+}
+
+/**
+ * @param {string} text
+ * @returns {(at: number) => { slash: number, end: number } | null}
+ */
+function programTailReader(text) {
+	let from = 0;
+	let to = -1;
+	/** @type {ReturnType<typeof programTailsOn>} */
+	let tails;
+	return (at) => {
+		if (at < from || at > to) {
+			from = text.lastIndexOf("\n", at - 1) + 1;
+			const newline = text.indexOf("\n", at);
+			to = newline < 0 ? text.length : newline;
+			tails = programTailsOn(text.slice(from, to));
+		}
+		const slash = tails.nextTail[at - from] ?? -1;
+		if (slash < 0) return null;
+		return { slash: from + slash, end: from + tails.tailEnd(slash) };
+	};
+}
+
+/**
+ * @param {string} text
+ * @returns {{prefix: string, lead: string, value: string}[]}
+ */
+function parseProgramRuns(text) {
+	if (!hasRunDollar(text)) return [];
+	const tailFrom = programTailReader(text);
 	return lineHeadMatches(text, /[\s(|;&]/, RUNNERS, (tailStart) => {
 		const pathFrom = afterRunDollar(text, tailStart);
-		const slash = pathFrom < 0 ? -1 : (nextTail[pathFrom] ?? -1);
-		if (slash < 0) return null;
-		const end = tailEnd(slash);
+		const tail = pathFrom < 0 ? null : tailFrom(pathFrom);
+		if (!tail) return null;
 		return {
-			end,
-			lead: text.slice(pathFrom, slash),
-			value: text.slice(slash + "/".length, end),
+			end: tail.end,
+			lead: text.slice(pathFrom, tail.slash),
+			value: text.slice(tail.slash + "/".length, tail.end),
 		};
 	});
 }

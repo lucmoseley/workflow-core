@@ -2254,6 +2254,23 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 					});
 				});
 
+				it("charges a landing's dispatcher for the processes its checks run in (#8309)", () => {
+					const { suiteDir } = queues();
+					vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+					const landing = `${Dispatch} --gates=range`;
+					expect(
+						readLivePrecommits(buildMachine({ 44: landing })).live,
+					).toEqual([
+						{
+							pid: 44,
+							chargeMb: launchChargeMb({
+								kind: "precommit-dispatch",
+								landing: true,
+							}),
+						},
+					]);
+				});
+
 				it("charges nothing for a dispatcher past its peak", () => {
 					const { tscDir } = queues();
 					const m = {
