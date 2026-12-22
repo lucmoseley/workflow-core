@@ -7,3 +7,6 @@
 # Appended by file-issue.js from many sessions at once; a union merge keeps
 # every side's lines (#4796).
 docs/data/outcome-signatures.jsonl merge=union
+# Appended by record-decline.js from many sessions at once; a union merge keeps
+# every side's rows (#8393).
+.claude/declines/register.jsonl merge=union
