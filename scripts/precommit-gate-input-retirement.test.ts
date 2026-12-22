@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	conflictedRepo,
 	DIGEST,
 	fixture,
 	MAP,
@@ -11,40 +12,14 @@ import {
 	runGate,
 	STUB_MARKER,
 	SUPERSEDED_CHECKERS,
+	stubCheckers,
 	supersededGate,
 	temps,
 	VERSION_CHECKERS,
 	versionGate,
 	write,
 } from "./lib/gate-input-deletion-testkit.ts";
-import {
-	buildTempRepo,
-	cutGateScript,
-	type TempRepo,
-} from "./lib/precommit-gate-harness.js";
-
-function conflicted(): TempRepo {
-	const { root, git } = buildTempRepo("gate-input-deletion-merge-", temps);
-	for (const c of VERSION_CHECKERS)
-		write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
-	write(root, ROADMAP, "html\n");
-	write(root, DIGEST, "base\n");
-	git("add", "--", ".");
-	git("commit", "-qm", "seed");
-	git("checkout", "-q", "-b", "other");
-	write(root, DIGEST, "theirs\n");
-	git("commit", "-qm", "theirs", "--", DIGEST);
-	git("checkout", "-q", "-");
-	write(root, DIGEST, "ours\n");
-	git("commit", "-qm", "ours", "--", DIGEST);
-	try {
-		git("merge", "--no-edit", "other");
-		throw new Error("the fixture's merge was expected to conflict");
-	} catch (e) {
-		if ((e as Error).message.includes("expected to conflict")) throw e;
-	}
-	return { root, git };
-}
+import { buildTempRepo, cutGateScript } from "./lib/precommit-gate-harness.js";
 
 describe("a commit retiring the roadmap module (#5405)", () => {
 	const config = ".claude/workflow-core.json";
@@ -156,7 +131,10 @@ describe("apparatus genuinely missing is unchanged", () => {
 	});
 
 	it("skips and passes on an unmerged path mid-conflict", () => {
-		const { root } = conflicted();
+		const { root } = conflictedRepo(DIGEST, {
+			...stubCheckers(VERSION_CHECKERS),
+			[ROADMAP]: "html\n",
+		});
 
 		const { code, output } = runGate(root, versionGate());
 		expect(code).toBe(0);

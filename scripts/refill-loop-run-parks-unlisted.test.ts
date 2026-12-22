@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	fakeClaude,
-	Job,
+	JOB,
 	setUpParkedLaunch,
 	twoTicks,
 } from "./lib/refill-loop-parks-testkit.ts";
@@ -48,7 +48,7 @@ describe("a parked launch (#2699)", () => {
 		const parkedAMinuteAgo = () => {
 			writeMarkerAMinuteOld(
 				markerPath("s-job7"),
-				`seat ${seat}\njob ${Job}\n7\n`,
+				`seat ${seat}\njob ${JOB}\n7\n`,
 			);
 			fs.mkdirSync(path.dirname(transcript()), { recursive: true });
 		};

@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PROGRAM } from "./lib/doc-map-gate-program.js";
 import {
+	conflictedRepo,
 	ESCAPE,
 	fixture,
 	MAP,
@@ -12,6 +13,7 @@ import {
 	runGate,
 	STUB_MARKER,
 	SUPERSEDED_CHECKERS,
+	stubCheckers,
 	supersededGate,
 	temps,
 	write,
@@ -59,27 +61,6 @@ function badBlobMap(): TempRepo {
 		"--cacheinfo",
 		"100644,1111111111111111111111111111111111111111,docs/doc-map.md",
 	);
-	return { root, git };
-}
-function conflictedMap(): TempRepo {
-	const { root, git } = buildTempRepo("gate-input-deletion-map-merge-", temps);
-	for (const c of DOC_MAP_CHECKERS)
-		write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
-	write(root, MAP, "base\n");
-	git("add", "--", ".");
-	git("commit", "-qm", "seed");
-	git("checkout", "-q", "-b", "other");
-	write(root, MAP, "theirs\n");
-	git("commit", "-qm", "theirs", "--", MAP);
-	git("checkout", "-q", "-");
-	write(root, MAP, "ours\n");
-	git("commit", "-qm", "ours", "--", MAP);
-	try {
-		git("merge", "--no-edit", "other");
-		throw new Error("the fixture's merge was expected to conflict");
-	} catch (e) {
-		if ((e as Error).message.includes("expected to conflict")) throw e;
-	}
 	return { root, git };
 }
 
@@ -175,7 +156,7 @@ describe("the doc-map gate, which spells itself out", () => {
 	});
 
 	it("skips and passes on an unmerged map mid-conflict", async () => {
-		const { root } = conflictedMap();
+		const { root } = conflictedRepo(MAP, stubCheckers(DOC_MAP_CHECKERS));
 
 		const { code, output } = await runDocMapRow(root);
 		expect(code).toBe(0);

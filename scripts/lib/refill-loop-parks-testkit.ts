@@ -18,8 +18,8 @@ import {
 } from "./refill-loop-run-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
 
-export const Job = "job7";
-const SeededJob = {
+export const JOB = "job7";
+const SEEDED_JOB = {
 	state: "blocked",
 	detail: "needs your decision",
 	tempo: "blocked",
@@ -28,7 +28,7 @@ const SeededJob = {
 	cliVersion: "2.1.309",
 	sessionId: "s-job7",
 };
-export const job7Dir = () => path.join(seat, "jobs", Job);
+export const job7Dir = () => path.join(seat, "jobs", JOB);
 const jobFile = () => path.join(job7Dir(), "state.json");
 export const fakeClaude = (listing: Row[] | null) =>
 	writeClaudeStub(at("claude"), [
@@ -74,7 +74,7 @@ export function setUpParkedLaunch(): void {
 		fs.mkdirSync(path.dirname(jobFile()), { recursive: true });
 		fs.writeFileSync(
 			jobFile(),
-			JSON.stringify({ ...SeededJob, cwd: repo, linkScanPath: transcript }),
+			JSON.stringify({ ...SEEDED_JOB, cwd: repo, linkScanPath: transcript }),
 		);
 		fs.writeFileSync(
 			at(".refill-loop-state.json"),
@@ -85,7 +85,7 @@ export function setUpParkedLaunch(): void {
 						issues: [7],
 						prompt: "/implement 7",
 						seat,
-						jobId: Job,
+						jobId: JOB,
 						launchedAt: Date.now() - 10 * 60 * 1000,
 						finishedAt: null,
 					},

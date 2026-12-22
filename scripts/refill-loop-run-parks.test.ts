@@ -7,7 +7,7 @@ import { buildJobRow } from "./lib/agents-stop-fake.ts";
 import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import {
 	fakeClaude,
-	Job,
+	JOB,
 	job7Dir,
 	setUpParkedLaunch,
 	twoTicks,
@@ -26,7 +26,7 @@ import {
 import { parseHoldId } from "./lib/repo-hold-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-const blockedRow = buildJobRow(Job, "blocked");
+const BLOCKED_ROW = buildJobRow(JOB, "blocked");
 const parkComment = (cause: string) =>
 	expect.stringMatching(
 		new RegExp(
@@ -50,7 +50,7 @@ describe("a parked launch (#2699)", () => {
 			},
 			{ log: at("gh-calls") },
 		);
-		fakeClaude([LISTED, blockedRow]);
+		fakeClaude([LISTED, BLOCKED_ROW]);
 		const r = await twoTicks(gh);
 		expect(r.status).toBe(0);
 		expect(readLines(at("gh-calls"))).toContain(
@@ -73,18 +73,18 @@ describe("a parked launch (#2699)", () => {
 			},
 			{ log: at("gh-calls") },
 		);
-		fakeClaude([LISTED, blockedRow]);
+		fakeClaude([LISTED, BLOCKED_ROW]);
 		const r = await twoTicks(gh);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("closed parks unread in o/r");
 	});
 
 	it("stops an away question park once, labels its ticket parked and logs it", async () => {
-		fakeClaude([LISTED, blockedRow]);
+		fakeClaude([LISTED, BLOCKED_ROW]);
 		const r = await twoTicks();
 		expect(r.status).toBe(0);
 		expect(readLines(at("ticks")).length).toBeGreaterThanOrEqual(2);
-		expect(readLines(at("stops"))).toEqual([`stop ${Job}`]);
+		expect(readLines(at("stops"))).toEqual([`stop ${JOB}`]);
 		expect(readLines(at("gh-calls"))).toContain(
 			"issue edit 7 --repo o/r --add-label parked",
 		);
@@ -99,7 +99,7 @@ describe("a parked launch (#2699)", () => {
 		expect(launchState().parkStopped).toEqual(expect.any(Number));
 		expect(readLines(markerPath("s-job7"))).toEqual([
 			`seat ${seat}`,
-			`job ${Job}`,
+			`job ${JOB}`,
 			`cwd ${repo}`,
 			"cause QUESTION",
 			"7",
@@ -123,12 +123,12 @@ describe("a parked launch (#2699)", () => {
 		const id = parseHoldId(raised.stdout);
 		const attached = holdCli(["attach", id], job7Dir());
 		expect(attached.status, attached.stderr).toBe(0);
-		fakeClaude([LISTED, blockedRow]);
+		fakeClaude([LISTED, BLOCKED_ROW]);
 
 		const r = await twoTicks();
 
 		expect(r.status).toBe(0);
-		expect(readLines(at("stops"))).toEqual([`stop ${Job}`]);
+		expect(readLines(at("stops"))).toEqual([`stop ${JOB}`]);
 		expect(readLines(at("gh-calls"))).toContain(
 			"issue edit 7 --repo o/r --add-label parked",
 		);
@@ -140,6 +140,6 @@ describe("a parked launch (#2699)", () => {
 			),
 		).toHaveLength(1);
 		const listed = holdCli(["list"], "").stdout;
-		expect(listed).toContain(`sessions: raiser, ${Job}`);
+		expect(listed).toContain(`sessions: raiser, ${JOB}`);
 	});
 });

@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
+	buildTempRepo,
 	cutGateScript,
 	registerTempCleanup,
 	stagedRepo,
@@ -27,6 +28,13 @@ export function write(root: string, rel: string, body: string): void {
 	fs.mkdirSync(path.dirname(abs), { recursive: true });
 	fs.writeFileSync(abs, body);
 }
+export const stubCheckers = (checkers: string[]): Record<string, string> =>
+	Object.fromEntries(
+		checkers.map((c) => [
+			c,
+			`console.log("${STUB_MARKER}");\nprocess.exit(1);\n`,
+		]),
+	);
 export function fixture(opts: {
 	checkers: string[];
 	committed: Record<string, string>;
@@ -34,17 +42,11 @@ export function fixture(opts: {
 	deleted?: string[];
 	retirementLib?: boolean;
 }): TempRepo {
-	const stubs = Object.fromEntries(
-		opts.checkers.map((c) => [
-			c,
-			`console.log("${STUB_MARKER}");\nprocess.exit(1);\n`,
-		]),
-	);
 	const repo = stagedRepo(
 		"gate-input-deletion-",
 		temps,
 		{
-			...stubs,
+			...stubCheckers(opts.checkers),
 			...(opts.retirementLib === false
 				? {}
 				: { [RETIREMENT]: RETIREMENT_SHIM }),
@@ -55,6 +57,29 @@ export function fixture(opts: {
 	for (const rel of opts.deleted ?? [])
 		repo.git("rm", "-q", "--cached", "--", rel);
 	return repo;
+}
+export function conflictedRepo(
+	conflicting: string,
+	committed: Record<string, string>,
+): TempRepo {
+	const { root, git } = buildTempRepo("gate-input-deletion-merge-", temps);
+	for (const [rel, body] of Object.entries(committed)) write(root, rel, body);
+	write(root, conflicting, "base\n");
+	git("add", "--", ".");
+	git("commit", "-qm", "seed");
+	git("checkout", "-q", "-b", "other");
+	write(root, conflicting, "theirs\n");
+	git("commit", "-qm", "theirs", "--", conflicting);
+	git("checkout", "-q", "-");
+	write(root, conflicting, "ours\n");
+	git("commit", "-qm", "ours", "--", conflicting);
+	try {
+		git("merge", "--no-edit", "other");
+		throw new Error("the fixture's merge was expected to conflict");
+	} catch (e) {
+		if ((e as Error).message.includes("expected to conflict")) throw e;
+	}
+	return { root, git };
 }
 export function runGate(
 	cwd: string,

@@ -5,13 +5,13 @@ import { afterEach, beforeEach } from "vitest";
 import { runInProcess } from "./run-in-process.js";
 
 export const ROOT = path.resolve(__dirname, "../..");
-const cliPath = path.join(ROOT, "scripts", "count-guard-fires.js");
+const SCRIPT = path.join(ROOT, "scripts", "count-guard-fires.js");
 export const run = (
 	args: string[],
 	host?: string,
 	extraEnv: Record<string, string> = {},
 ) => {
-	const r = runInProcess(cliPath, args, {
+	const r = runInProcess(SCRIPT, args, {
 		cwd: host ?? ROOT,
 		env: {
 			...process.env,
