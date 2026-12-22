@@ -20,3 +20,9 @@ export const readIssueComments = (repo: string, n: number): IssueComment[] =>
 		html_url: String(c.html_url ?? ""),
 		created_at: String(c.created_at ?? ""),
 	}));
+
+export const commentIndex = (
+	comments: readonly IssueComment[],
+	commentId: string,
+): number =>
+	comments.findIndex((c) => c.html_url.endsWith(`#issuecomment-${commentId}`));

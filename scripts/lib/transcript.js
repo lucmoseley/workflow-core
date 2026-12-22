@@ -191,7 +191,16 @@ function findNewestTranscript(dirs, sessionId) {
 	return newest;
 }
 
+/** @param {TranscriptRecord["attachment"]} a */
+const isPromptQueued = (a) =>
+	a?.type === "queued_command" && a.commandMode === "prompt";
+
+/** @param {string | undefined} kind */
+const isFounderOrigin = (kind) => kind === undefined || kind === "human";
+
 module.exports = {
+	isPromptQueued,
+	isFounderOrigin,
 	findNewestTranscript,
 	standingContext,
 	isSubagentTranscript,

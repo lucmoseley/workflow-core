@@ -6,11 +6,15 @@ import {
 	isOpen,
 } from "./declines.mts";
 import { isMachineWrittenPrompt } from "./founder-typing.js";
-import type { IssueComment } from "./issue-comments.mts";
+import { commentIndex, type IssueComment } from "./issue-comments.mts";
+import { escapeRe } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
+import { askOf } from "./rulings-owed.mts";
 import { scriptPath } from "./script-path.js";
 import { isFounderMessage, textOf } from "./tool-calls-since.js";
 import {
+	isFounderOrigin,
+	isPromptQueued,
 	mainChainRecords,
 	parseContentText,
 	type TranscriptRecord,
@@ -41,12 +45,9 @@ const blockAsking = (text: string, question: string) =>
 
 function founderText(rec: TranscriptRecord): string {
 	const a = rec.attachment;
-	const isQueued =
-		a?.type === "queued_command" &&
-		a.commandMode === "prompt" &&
-		(a.origin?.kind ?? "human") === "human";
+	const isQueued = isPromptQueued(a) && isFounderOrigin(a?.origin?.kind);
 	if (!isQueued && !isFounderMessage(rec)) return "";
-	const text = isQueued ? parseContentText(a.prompt) : textOf(rec);
+	const text = isQueued ? parseContentText(a?.prompt) : textOf(rec);
 	return isMachineWrittenPrompt(text) ? "" : text;
 }
 
@@ -73,9 +74,7 @@ export function askedInComments(
 	question: string,
 	posted: ReadonlySet<number>,
 ): Asked | null {
-	const at = comments.findIndex((c) =>
-		c.html_url.endsWith(`#issuecomment-${commentId}`),
-	);
+	const at = commentIndex(comments, commentId);
 	const block = blockAsking(comments[at]?.body ?? "", question);
 	if (!block) return null;
 	const later = comments.slice(at + 1);
@@ -89,14 +88,20 @@ export function askedInComments(
 	};
 }
 
+export function pickAsked(issue: Asked | null, chat: Asked | null): Asked[] {
+	const isChatTheSame = !issue || (chat && askOf(chat) === askOf(issue));
+	return [issue, isChatTheSame ? chat : null].filter((a) => a !== null);
+}
+
 // #8394
 const Q_RANGE =
 	/\bQ\s?\d+(?:\s*[-–—]\s*Q\s?\d+|[-–—]\d+|\s+(?:to|through)\s+Q?\s?\d+)/gi;
 
 const isNamed = (reply: string, question: string) =>
-	new RegExp(String.raw`\b(?:Q|question)\s?${question}(?!\d)`, "i").test(
-		reply.replace(Q_RANGE, " "),
-	);
+	new RegExp(
+		String.raw`\b(?:Q|question)\s?${escapeRe(question)}(?!\d)`,
+		"i",
+	).test(reply.replace(Q_RANGE, " "));
 
 function rowFaults(
 	rows: readonly DeclineRow[],
@@ -150,17 +155,24 @@ export function acceptFaults({
 	question: string;
 	asked: readonly Asked[];
 }): string[] {
+	if (!question)
+		return [
+			...rowFaults(rows, ids),
+			"--accepts takes --question <q>, the approval's Q number",
+		];
 	const block = asked[0] ? readDeclinedBlock(asked[0].lines) : null;
 	const faults = [
 		...rowFaults(rows, ids),
 		...(block ? blockFaults(block, ids, question) : []),
 	];
-	if (ids.length === 0) return faults;
-	if (!question)
+	if (asked.length === 0)
 		faults.push(
-			"--accepts with decline rows takes --question <q>, the approval's Q number",
+			`Q${question}'s asking was not found in this session's transcript or the round --source links, so its **Declined:** block is unchecked: give --source the link of the comment that asked it`,
 		);
-	else if (!asked.some((a) => a.replies.some((r) => isNamed(r, question))))
+	else if (
+		ids.length > 0 &&
+		!asked.some((a) => a.replies.some((r) => isNamed(r, question)))
+	)
 		faults.push(
 			`no reply of the founder's after Q${question} names Q${question} (read: this session's transcript and the round --source links): a bulk yes does not approve a question that cites declined findings (R8384-1). Ask Q${question} again on its own, saying that his answer must name it, e.g. "Q${question} yes"; until then pay the round with \`node ${scriptPath("record-ruling.mts")} <n> --question ${question} --none "asked again on its own"\``,
 		);

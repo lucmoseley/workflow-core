@@ -6,6 +6,7 @@ import {
 	askedInComments,
 	askedInTranscript,
 	parseAccepts,
+	pickAsked,
 } from "./lib/approval-accepts.mts";
 import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
@@ -53,7 +54,6 @@ import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
 	addDebt,
 	answeredRoundFault,
-	askOf,
 	askSource,
 	type Debt,
 	delegatedSource,
@@ -176,7 +176,7 @@ function rulingDrafts(
 	];
 }
 
-function askedInChat(question: string): Asked | null {
+function readAskedInChat(question: string): Asked | null {
 	const sid = fromEnv();
 	if (!sid) return null;
 	const transcript = readText(transcriptPath(null, sid));
@@ -187,13 +187,13 @@ function askedInChat(question: string): Asked | null {
 		: null;
 }
 
-function askedOnIssue(flags: Flags, question: string): Asked | null {
+function readAskedOnIssue(flags: Flags, question: string): Asked | null {
 	const sid = fromEnv();
 	const owed = sid ? findDebt(readOwed(sid), { question })?.source : undefined;
 	const link =
 		COMMENT_LINK.exec(text(flags, "--source")) ?? COMMENT_LINK.exec(owed ?? "");
 	if (!link) return null;
-	const round = linkedRound(link);
+	const round = readLinkedRound(link);
 	if ("why" in round) {
 		io.warn(`the linked round was not read: ${round.why}`);
 		return null;
@@ -207,10 +207,10 @@ function askedOnIssue(flags: Flags, question: string): Asked | null {
 }
 
 function readAsked(flags: Flags, question: string): Asked[] {
-	const issue = askedOnIssue(flags, question);
-	const chat = askedInChat(question);
-	if (!issue) return chat ? [chat] : [];
-	return chat && askOf(chat) === askOf(issue) ? [issue, chat] : [issue];
+	return pickAsked(
+		readAskedOnIssue(flags, question),
+		readAskedInChat(question),
+	);
 }
 
 function acceptsOf(
@@ -248,7 +248,7 @@ const questionOf = (flags: Flags) =>
 const COMMENT_LINK =
 	/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/(\d+)#issuecomment-(\d+)/i;
 
-function linkedRound(
+function readLinkedRound(
 	link: RegExpExecArray,
 ): { id: string; comments: IssueComment[] } | { why: string } {
 	const group = (g: number) => requiredGroup(link, g, COMMENT_LINK);
@@ -266,7 +266,7 @@ function linkedRound(
 }
 
 function sourceRoundFault(link: RegExpExecArray, question: string) {
-	const round = linkedRound(link);
+	const round = readLinkedRound(link);
 	return "why" in round
 		? round.why
 		: answeredRoundFault(

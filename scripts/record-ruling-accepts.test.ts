@@ -4,6 +4,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import {
+	buildAsk,
+	buildSaid,
+	buildTyped,
+} from "./lib/approval-accepts-testkit.ts";
 import { DECLINES_REL } from "./lib/declines.mts";
 import { transcriptPath as seatTranscriptPath } from "./lib/project-slug.js";
 import {
@@ -16,7 +21,7 @@ import {
 	writeFile,
 } from "./lib/record-ruling-testkit.ts";
 
-const buildRow = (id: string, acceptedBy = "") => ({
+const buildRow = (id: string) => ({
 	id,
 	ticket: Number(id.slice(1).split("-")[0]),
 	paths: ["site/suspects.html"],
@@ -24,7 +29,7 @@ const buildRow = (id: string, acceptedBy = "") => ({
 	finding: `finding ${id}`,
 	disposition: "declined",
 	reason: "costs more than it saves",
-	acceptedBy,
+	acceptedBy: "",
 	date: "2026-12-21",
 });
 
@@ -41,22 +46,6 @@ const readDeclineRows = () =>
 		.filter(Boolean)
 		.map((l) => JSON.parse(l));
 
-const ask = (q: number, ...declined: string[]) =>
-	`❓ **Q${q}** — May page ${q} go live?\n\n**Declined:** \`site/suspects.html\`${
-		declined.length > 0
-			? `\n${declined.map((d) => `- ${d}: too dear`).join("\n")}`
-			: " — none"
-	}\n`;
-
-const buildAsking = (text: string) => ({
-	type: "assistant",
-	message: { content: [{ type: "text", text }] },
-});
-const buildTyped = (content: string) => ({
-	type: "user",
-	origin: { kind: "human" },
-	message: { content },
-});
 const chat = (...rows: object[]) => {
 	const file = seatTranscriptPath(path.join(stubs, "config"), dir, "s1");
 	fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -78,7 +67,7 @@ describe("--accepts on an approval (#8394)", () => {
 		const other = buildRow("D9-1");
 		seedDeclines(buildRow("D12-1"), other, buildRow("D12-2"));
 		chat(
-			buildAsking(ask(3, "D12-1", "D12-2")),
+			buildSaid(buildAsk(3, "D12-1: a", "D12-2: b")),
 			buildTyped("accept all, Q3 too"),
 		);
 		const r = accept("D12-1,D12-2");
@@ -96,29 +85,40 @@ describe("--accepts on an approval (#8394)", () => {
 		expect(readLastCommit()).toContain(DECLINES_REL);
 	});
 
-	it.each([
-		["an unknown id", "D12-7", "", "D12-7 is not a row of"],
-		[
-			"a row already accepted",
-			"D12-1",
-			"R5-1, 2026-12-20",
-			"D12-1 is accepted already, by R5-1, 2026-12-20",
-		],
-	])("refuses %s, writing nothing", (_name, ids, acceptedBy, said) => {
-		const row = buildRow("D12-1", acceptedBy);
+	it("refuses an unknown id, writing nothing", () => {
+		const row = buildRow("D12-1");
 		seedDeclines(row);
-		chat(buildAsking(ask(3, "D12-1")), buildTyped("Q3 yes"));
-		const r = accept(ids);
+		chat(buildSaid(buildAsk(3, "D12-7: a")), buildTyped("Q3 yes"));
+		const r = accept("D12-7");
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(said);
+		expect(r.stderr).toContain("D12-7 is not a row of");
 		expectNothingWritten([row]);
 	});
 
 	it("takes none for an approval whose block said none, on a bulk yes", () => {
-		chat(buildAsking(ask(3)), buildTyped("accept all"));
+		chat(buildSaid(buildAsk(3)), buildTyped("accept all"));
 		const r = accept("none");
 		expect(r.stderr).toBe("");
 		expect(readEntries()).toEqual([expect.objectContaining({ accepts: [] })]);
+	});
+
+	it("refuses none, saying the transcript was not read, where it cannot be", () => {
+		const file = seatTranscriptPath(path.join(stubs, "config"), dir, "s1");
+		fs.mkdirSync(file, { recursive: true });
+		const r = accept("none");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("this session's transcript was not read");
+		expect(r.stderr).toContain("Q3's asking was not found");
+	});
+
+	it("refuses none, saying the linked round was not read, where it cannot be", () => {
+		const r = accept(
+			"none",
+			"https://github.com/elsewhere/x/issues/7#issuecomment-51",
+		);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("the linked round was not read");
+		expect(r.stderr).toContain("Q3's asking was not found");
 	});
 
 	it("refuses --accepts on his own words", () => {
@@ -145,7 +145,7 @@ describe("a bulk yes over declined findings (R8384-1)", () => {
 	it("refuses the row ids, writing nothing", () => {
 		const row = buildRow("D12-1");
 		seedDeclines(row);
-		chat(buildAsking(ask(3, "D12-1")), buildTyped("accept all"));
+		chat(buildSaid(buildAsk(3, "D12-1: a")), buildTyped("accept all"));
 		const r = accept("D12-1");
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(Unnamed);
@@ -171,7 +171,7 @@ describe("a bulk yes over declined findings (R8384-1)", () => {
 
 		it("takes a later comment naming the question", () => {
 			seedDeclines(buildRow("D12-1"));
-			thread(ask(3, "D12-1"), "accept all", "Q3 yes");
+			thread(buildAsk(3, "D12-1: a"), "accept all", "Q3 yes");
 			const r = linked();
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);
@@ -180,8 +180,8 @@ describe("a bulk yes over declined findings (R8384-1)", () => {
 		it("refuses a bulk yes there, whatever another round's Q3 in chat was told", () => {
 			const row = buildRow("D12-1");
 			seedDeclines(row);
-			thread(ask(3, "D12-1"), "accept all");
-			chat(buildAsking("❓ **Q3** — Another matter?"), buildTyped("Q3 yes"));
+			thread(buildAsk(3, "D12-1: a"), "accept all");
+			chat(buildSaid("❓ **Q3** — Another matter?"), buildTyped("Q3 yes"));
 			const r = linked();
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(Unnamed);
