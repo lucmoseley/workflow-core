@@ -67,6 +67,13 @@ def test_a_range_run_refusal_is_its_own_land_outcome():
     assert m.call_class("land", "unknown", "?") == "land_other"
 
 
+def test_a_refusal_naming_no_hook_goes_to_the_gate_whose_line_it_carries():
+    refused = "commit-paths: git or a hook refused the commit (exit 1)"
+    outcome = m.call_outcome("commit", f"STALE-PROSE x.js\n{refused}", False, True)
+    assert outcome == "refused:pre-commit"
+    assert m.call_outcome("commit", refused, False, True) == "refused:unattributed"
+
+
 def test_calls_reads_commit_and_land_rows_from_a_worktree_transcript(tmp_path):
     path = transcript(
         tmp_path,

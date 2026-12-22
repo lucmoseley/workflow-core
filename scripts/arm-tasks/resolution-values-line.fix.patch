@@ -26,18 +26,18 @@ index c1a6cae52775e1a44e6dacd432a37f995ee59c84..9cfa4594fc8721fccafd21e4a881231f
  `resolve-ticket.js` refuses an issue with an unticked criterion: tick each
  the run met with `node scripts/issue-body.js tick <issue> --match "<criterion>"`
 diff --git a/scripts/resolve-ticket.js b/scripts/resolve-ticket.js
-index 3c6bbbcf5960a5069eee0e8202a652ca8d8ea6d9..5fe05abe269bd8a8c6b04b156a7feec58763a009 100644
+index 771d2b3ea0d1701457aca6b3b024e06928886b47..840413df8571fbd3b934e982d40e90ae96b9af9c 100644
 --- a/scripts/resolve-ticket.js
 +++ b/scripts/resolve-ticket.js
-@@ -229,7 +229,7 @@ function checkCommentOrFail(comment, notPlanned) {
+@@ -268,7 +268,7 @@ function checkComment(comment, n, notPlanned) {
  		);
  	if (
  		outstandingLine.hasSha(comment) &&
 -		!/^\s*\*\*Door:\*\*\s*(two|one)-way\b/m.test(comment)
 +		!hasLine(comment, "Door", "(two|one)-way\\b")
  	)
- 		io.fail(
- 			'the comment names a commit sha but has no **Door:** line reading two-way or one-way — "**Door:** two-way — <what undoing it takes>", or "**Door:** one-way — <which entry on the one-way list in docs/agents/issue-tracker.md>; <what undoing it takes, or that it cannot be undone>". Only a --reason "not planned" close is exempt. Nothing written.',
+ 		refuse(
+ 			'the comment names a commit sha but has no **Door:** line reading two-way or one-way — "**Door:** two-way — <what undoing it takes>", or "**Door:** one-way — <which entry on the one-way list in docs/agents/issue-tracker.md>; <what undoing it takes, or that it cannot be undone>". Only a --reason "not planned" close is exempt.',
 diff --git a/scripts/resolve-ticket-refusals.test.ts b/scripts/resolve-ticket-refusals.test.ts
 index 0bdccb28fd23d4cf84052b83ac22e73bb5cf86df..e8408794383b2b3a97539b7b2408d1ac34ea9cb3 100644
 --- a/scripts/resolve-ticket-refusals.test.ts

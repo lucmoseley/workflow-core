@@ -8,6 +8,7 @@ import {
 	readIndex,
 	readLog,
 	run,
+	runShowingHooks,
 	runWith,
 	sb,
 	write,
@@ -50,6 +51,10 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 			...process.env,
 			CLAUDE_CODE_SESSION_ID: Sid,
 		});
+	const checkShowingHooks = (args: string[]) =>
+		runShowingHooks(["--check", ...args], {
+			env: { ...process.env, CLAUDE_CODE_SESSION_ID: Sid },
+		});
 	const snapshot = () => [
 		readLog(),
 		git("log", "--format=%H"),
@@ -62,7 +67,7 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		write("a.md", "edited\n");
 		write("gate-refuses");
 		const before = snapshot();
-		const r = check(["--", "a.md"]);
+		const r = checkShowingHooks(["--", "a.md"]);
 		expect(r.status).toBe(3);
 		expect(r.stderr).toContain("lint: a.md:1 unused widget");
 		expect(r.stderr).toMatch(/a commit of these paths would be refused/);
@@ -100,10 +105,10 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 
 	it("fails a 73-character subject on the message checks, and passes a short one", () => {
 		write("a.md", "edited\n");
-		const long = check(["-m", "x".repeat(73), "--", "a.md"]);
+		const long = checkShowingHooks(["-m", "x".repeat(73), "--", "a.md"]);
 		expect(long.status).toBe(3);
 		expect(long.stderr).toMatch(/72/);
-		const short = check(["-m", "a short subject", "--", "a.md"]);
+		const short = checkShowingHooks(["-m", "a short subject", "--", "a.md"]);
 		expect(short.stderr).not.toContain("message checks");
 		expect(short.status).toBe(0);
 		expect(git("log", "--format=%s", "-1")).not.toContain("a short subject");
@@ -118,7 +123,7 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 			'echo "local: refused" >&2\nexit 1\n',
 		);
 		const long = "x".repeat(73);
-		const r = check(["-m", long, "--", "a.md"]);
+		const r = checkShowingHooks(["-m", long, "--", "a.md"]);
 		expect(r.stderr).toContain("lint: a.md:1 unused widget");
 		expect(r.stderr).toContain("over the 72-character limit");
 		expect(r.stderr).toContain("local: refused");
@@ -138,7 +143,7 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		expect(r.stderr).toContain("commit-paths: not run: prepare-commit-msg — ");
 		expect(r.status).toBe(3);
 
-		const atPreCommit = run(["-m", long, "--", "a.md"]);
+		const atPreCommit = runShowingHooks(["-m", long, "--", "a.md"]);
 		expect(atPreCommit.stderr).toContain("lint: a.md:1 unused widget");
 		expect(atPreCommit.stderr).toContain("over the 72-character limit");
 		expect(atPreCommit.stderr).toContain("local: refused");
@@ -147,7 +152,7 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		);
 		expect(atPreCommit.status).toBe(3);
 		fs.rmSync(path.join(sb.repo, "gate-refuses"));
-		const atDispatch = run(["-m", long, "--", "a.md"]);
+		const atDispatch = runShowingHooks(["-m", long, "--", "a.md"]);
 		expect(atDispatch.stderr).toContain("over the 72-character limit");
 		expect(atDispatch.stderr).toContain("local: refused");
 		expect(atDispatch.status).toBe(3);

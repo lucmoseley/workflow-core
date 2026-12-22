@@ -269,6 +269,7 @@ const ROWS = [
 		script: ".husky/pre-commit",
 		arm: { always: true },
 		when: { unlessRoutes: ["replay"], unlessFacts: ["stamped"] },
+		needs: ["closing-keyword"],
 		policy: "gate",
 		run: inlinePreCommit,
 	},

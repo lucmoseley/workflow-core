@@ -14,6 +14,7 @@ import {
 	readLastRun,
 	readPrivates,
 	run,
+	runShowingHooks,
 	sb,
 	write,
 } from "./lib/commit-paths-testkit.ts";
@@ -31,7 +32,7 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 		write("gate-refuses");
 		const before = readIndex();
 		const tip = readHead();
-		const refused = run(["-m", "gated", "--patch", patch]);
+		const refused = runShowingHooks(["-m", "gated", "--patch", patch]);
 		expect(refused.status).toBe(3);
 		expect(refused.stderr).toMatch(/index=.*\.git\/commit-paths-\d+\.index/);
 		expect(refused.stderr).toMatch(

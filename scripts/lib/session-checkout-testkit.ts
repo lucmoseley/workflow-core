@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 import { coreFile } from "./core-path-testkit.ts";
 import { defineTemplate, mkDirOutsideRepo } from "./git-fixture.ts";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { escapeRe } from "./regex-group.mts";
 import { buildEntry } from "./rulings-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -50,6 +51,12 @@ export const buildEnv = (): NodeJS.ProcessEnv => ({
 
 export const run = (cwd: string, ...args: string[]) =>
 	runInProcess(SCRIPT, args, { cwd, env: buildEnv() });
+
+export const runShowingHooks = (
+	cwd: string,
+	args: string[],
+	stderrTo?: string,
+) => runOnRealFds(SCRIPT, args, { cwd, env: buildEnv(), stderrTo });
 
 export const core = (name: string) => coreFile(`scripts/${name}`);
 

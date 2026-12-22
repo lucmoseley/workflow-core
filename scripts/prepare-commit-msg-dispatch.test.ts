@@ -400,6 +400,17 @@ describe("the rows, in-process", () => {
 		expect(r.ran()).toEqual([]);
 	});
 
+	it("names the inline pre-commit as not run after a closing keyword, so no test starts for a bad message (#8308)", async () => {
+		const r = repo();
+		stage(r, false);
+		const { code, out } = await run(r, "land\n\nFixes #12\n");
+		expect(code).toBe(1);
+		expect(out).toContain(
+			"not run: the inline-pre-commit step, which needs the closing-keyword step above to pass",
+		);
+		expect(r.ran()).toEqual([]);
+	});
+
 	it("lets a closing keyword through on a replay, and with no message file", async () => {
 		const r = repo();
 		stage(r, true);

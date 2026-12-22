@@ -5,7 +5,7 @@ const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const os = require("node:os");
 const { readInProgress } = require("./lib/commit-in-progress.js");
-const { spawnGitSync } = require("./lib/git.js");
+const { gitBinary, gitSpawnOptions, spawnGitSync } = require("./lib/git.js");
 const { childStatus, statusSignal } = require("./lib/signal-status.js");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
@@ -48,6 +48,7 @@ const {
 	buildRefusalReport,
 	describeNotRun,
 } = require("./lib/refusal-report.mts");
+const { spawnShown } = require("./lib/spawn-shown.mts");
 
 const NAME = "commit-paths";
 const USAGE = `usage: node scripts/${NAME}.js (-m <message> | -F <file|->) -- <path>...
@@ -290,6 +291,17 @@ function git(args, index, input, extra) {
 		stderr: r.stderr,
 	};
 }
+
+/**
+ * @param {string[]} args
+ * @param {NodeJS.ProcessEnv} env
+ */
+const spawnGitShown = (args, env) =>
+	spawnShown(
+		gitBinary(),
+		args,
+		gitSpawnOptions({ cwd: process.cwd(), env }, args),
+	);
 
 /** @param {number} ms */
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -782,16 +794,21 @@ function cleanMessage(index, text) {
  * @param {NodeJS.ProcessEnv|undefined} stampEnv
  */
 function buildHookRunner({ index, messageFile, rows }, stampEnv) {
-	const runHook = inIndex(index, {
+	const env = {
+		...process.env,
 		...stampEnv,
 		...hookEnv(),
 		WFC_CHECK_ROWS: rows,
-	});
+		GIT_INDEX_FILE: index,
+	};
 	const verdicts = buildGateVerdicts(rows);
 	/** @param {string} name @param {string[]} args */
 	const gate = (name, ...args) => {
-		const r = runHook(["hook", "run", "--ignore-missing", name, ...args]);
-		err(r.stderr);
+		const r = spawnGitShown(
+			["hook", "run", "--ignore-missing", name, ...args],
+			env,
+		);
+		report.keep(r.stderr);
 		if (r.status !== 0) out(r.stdout);
 		verdicts.record(name, r.status === 0);
 	};
@@ -1266,8 +1283,9 @@ function sweptRunFiles() {
 		);
 	sweeper.on("error", noop);
 	sweeper.unref();
-	runFiles = { index, messageFile, stamps, gates, rows, sweeper };
-	return { index, messageFile, stamps, gates, rows };
+	const files = { index, messageFile, stamps, gates, rows };
+	runFiles = { ...files, sweeper };
+	return files;
 }
 
 const MUTATION_HOLD = path.join(__dirname, "mutation-hold-gate.js");
@@ -1655,9 +1673,9 @@ function preLockGates({ root, index, gates, env, slowLabel }) {
 	const row =
 		commitRun.dir === null ? null : path.join(commitRun.dir, "pre-lock.json");
 	// #8300
-	const r = spawnRaw(
+	const r = spawnShown(
 		"sh",
-		["-ec", 'exec 2>&1; gates=$1; shift; . "$gates"', hook.hookPath, gates],
+		["-ec", 'exec >&2; gates=$1; shift; . "$gates"', hook.hookPath, gates],
 		{
 			cwd: root,
 			env: {
@@ -1667,18 +1685,14 @@ function preLockGates({ root, index, gates, env, slowLabel }) {
 				WFC_HOOK_RUN_ID,
 				...(row === null ? {} : { WFC_HOOK_ROW_INTO: row }),
 			},
-			stdio: ["ignore", "pipe", "inherit"],
-			timeout: NO_TIMEOUT,
 		},
 	);
+	report.keep(r.stderr);
 	fs.rmSync(gates, { force: true });
 	commitRun.preLock = readPreLockRow(row);
 	if (r.status === 0) return "passed";
-	err(r.stdout ?? "");
-	if (r.error || r.status === null)
-		return deferToHook(
-			`the run did not finish (${r.error?.message ?? `killed by ${r.signal}`})`,
-		);
+	if (r.unfinished !== null)
+		return deferToHook(`the run did not finish (${r.unfinished})`);
 	commitRun.refusingHook = "pre-lock";
 	err(
 		`${NAME}: a pre-commit gate refused this commit (exit ${r.status}), so ${slowLabel} never started.
@@ -1925,14 +1939,15 @@ function main() {
 		markTouched();
 	}
 
-	const r = git(
-		["commit", "-m", message, "--", ...specs],
-		undefined,
-		undefined,
-		{ ...stampEnv, ...hookEnv() },
-	);
+	const r = spawnGitShown(["commit", "-m", message, "--", ...specs], {
+		...process.env,
+		...stampEnv,
+		...hookEnv(),
+	});
 	out(r.stdout);
-	err(r.stderr);
+	report.keep(r.stderr);
+	if (r.unfinished !== null)
+		fail(`git commit did not finish (${r.unfinished}).${leftNote}`, 3);
 	if (r.status !== 0) {
 		const alsoRefused = judgeUnreachedMessage(message, build);
 		fail(

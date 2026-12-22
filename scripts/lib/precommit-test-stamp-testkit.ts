@@ -18,6 +18,7 @@ import {
 	hookLine,
 	ROOT,
 } from "./precommit-gate-testkit.ts";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { gitIn } from "./repo-tree-testkit.ts";
 import {
 	copyRequireClosure,
@@ -321,7 +322,7 @@ export function fixture({
 				delete e.WORKFLOW_CORE_CHECKOUT;
 			}
 			if (stepMs !== undefined) e.WFC_STEP_MS = String(stepMs);
-			const r = runInProcess(COMMIT_PATHS, commitPathsArgs(patch, check), {
+			const r = runOnRealFds(COMMIT_PATHS, commitPathsArgs(patch, check), {
 				cwd,
 				env: e,
 			});

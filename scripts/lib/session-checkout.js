@@ -551,8 +551,6 @@ function runRange(dir, run) {
 			WFC_HOOK_ROUTE: "range-run",
 			WFC_HOOK_ROW_INTO: rowFile,
 		});
-		const output = `${r.stdout}${r.stderr}`;
-		if (output) writeFd(2, output);
 		keepRangeHookRow(rowFile, run);
 		if (r.error || r.status === null) {
 			ended("no-verdict");

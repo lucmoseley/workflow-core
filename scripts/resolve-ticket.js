@@ -687,13 +687,34 @@ function reportNamedGates(repo, issue, parent) {
 	}
 }
 
+/**
+ * @param {string} comment
+ * @param {Issue} issue
+ * @param {string} repo
+ * @param {number} n
+ * @returns {() => void}
+ */
+function checkCompletion(comment, issue, repo, n) {
+	const isOpen = issue.state !== "closed";
+	if (comment.trim()) {
+		checkPracticeKind(comment, issue);
+		checkValuesGuesses(comment, issue);
+		checkConditions(comment, issue);
+		if (isOpen) checkOutstanding(comment, repo, n);
+	}
+	checkCompletable(issue, n);
+	const onCensusPass = checkCensus(issue, n);
+	checkLanded(comment, n);
+	if (isOpen) checkWaivedFollowups(issue, repo);
+	return onCensusPass;
+}
+
 function main() {
 	const a = parseArgs(process.argv.slice(2));
 	const { n } = a;
 	const notPlanned = a.reason === "not planned";
 
 	const comment = readComment(a.commentFile);
-	const hasText = comment.trim() !== "";
 	checkComment(comment, n, notPlanned);
 
 	const repo = readTracker();
@@ -706,23 +727,9 @@ function main() {
 		checkNotAClass(comment, issue);
 	}
 
-	/** @type {() => void} */
-	let onCensusPass = noop;
-	if (!notPlanned) {
-		if (hasText) {
-			checkPracticeKind(comment, issue);
-			checkValuesGuesses(comment, issue);
-			checkConditions(comment, issue);
-		}
-		checkCompletable(issue, n);
-		onCensusPass = checkCensus(issue, n);
-		checkLanded(comment, n);
-	}
-
-	if (!notPlanned && issue.state !== "closed") {
-		if (hasText) checkOutstanding(comment, repo, n);
-		checkWaivedFollowups(issue, repo);
-	}
+	const onCensusPass = notPlanned
+		? noop
+		: checkCompletion(comment, issue, repo, n);
 
 	const decision = a.decision && issueBody.decisionGist(n, a.decision);
 	const parent = readParentOrRefuse(issue, n);

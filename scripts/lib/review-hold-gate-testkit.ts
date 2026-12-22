@@ -16,6 +16,7 @@ import { reviewSuffix } from "./review-suffix.js";
 import { reviewTierStamp } from "./review-tier-stamp.js";
 import { runTrailer as trailerCore } from "./review-tier-trailer.js";
 import { buildTrailerPorts } from "./review-tier-trailer-host.js";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import { trimEndRun } from "./trim-run.mts";
@@ -191,7 +192,7 @@ export const halfPatch = () => {
 };
 
 export const commitPatch = (patch: string, whole: string[]) =>
-	runInProcess(
+	runOnRealFds(
 		COMMIT_PATHS,
 		[
 			"-m",

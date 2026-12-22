@@ -31,6 +31,6 @@ export const runRangeHook = (
 	spawnRaw(hook, ["--gates=range"], {
 		cwd: dir,
 		env,
-		stdio: ["ignore", "pipe", "pipe"],
+		stdio: ["ignore", 2, 2],
 		timeout: NO_TIMEOUT,
 	});

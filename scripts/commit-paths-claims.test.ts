@@ -6,7 +6,7 @@ import { live, store } from "./lib/arbiter-testkit.ts";
 import {
 	git,
 	hookPath,
-	runWith,
+	runShowingHooks,
 	sb,
 	write,
 } from "./lib/commit-paths-testkit.ts";
@@ -31,9 +31,8 @@ describe("post-commit's claim release after a commit-paths commit (#3254)", () =
 			store.acquire(rel, alice);
 			write(rel, "alice's edit\n");
 		}
-		return runWith(["-m", "mine", "--", ...held], {
-			...process.env,
-			CLAUDE_CODE_SESSION_ID: "alice",
+		return runShowingHooks(["-m", "mine", "--", ...held], {
+			env: { ...process.env, CLAUDE_CODE_SESSION_ID: "alice" },
 		});
 	};
 
@@ -63,9 +62,8 @@ describe("post-commit's claim release after a commit-paths commit (#3254)", () =
 		fs.writeFileSync(patch, git("diff", "--", ...held));
 		git("reset", "-q", "--", ...held);
 		expectReleased(
-			runWith(["-m", "mine", "--patch", patch], {
-				...process.env,
-				CLAUDE_CODE_SESSION_ID: "alice",
+			runShowingHooks(["-m", "mine", "--patch", patch], {
+				env: { ...process.env, CLAUDE_CODE_SESSION_ID: "alice" },
 			}),
 		);
 	});

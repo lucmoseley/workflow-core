@@ -5,6 +5,7 @@ import { expect } from "vitest";
 import { freshSandbox, store } from "./arbiter-testkit.ts";
 import { readRuns } from "./commit-runs-testkit.ts";
 import { defineTemplate, initGitRepo } from "./git-fixture.ts";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "..", "commit-paths.js");
@@ -46,6 +47,19 @@ export const run = (
 		cwd,
 		env: { ...process.env, CLAUDE_CONFIG_DIR: sb.home },
 		stdin,
+	});
+
+export const runShowingHooks = (
+	args: string[],
+	{
+		env = process.env,
+		stderrTo,
+	}: { env?: NodeJS.ProcessEnv; stderrTo?: string } = {},
+) =>
+	runOnRealFds(SCRIPT, args, {
+		cwd: sb.repo,
+		env: { ...env, CLAUDE_CONFIG_DIR: sb.home },
+		stderrTo,
 	});
 
 export const USAGE_LINE = "\n\nusage: node scripts/commit-paths.js";
