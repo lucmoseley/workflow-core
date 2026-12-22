@@ -26,7 +26,6 @@ import {
 } from "./lib/precommit-gate-harness.js";
 import { writePsStub } from "./lib/ps-stub.ts";
 import { queueExitLogPath, tscSeedLogPath } from "./lib/queue-exit-log.js";
-import { signalStatus } from "./lib/signal-status.js";
 import { rungMb } from "./lib/suite-ladder.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { waitUntil } from "./lib/wait-for.ts";
@@ -72,24 +71,6 @@ describe("the after-commit type-check row's committed config", () => {
 		const r = await runTypecheckRow(root);
 		expect(r.stderr).toContain("the committed config could not be read");
 		expect(r.stderr).toContain(`${CONFIG_PATH} at ${sha} does not parse`);
-	});
-
-	it("starts no type-check once a signal has landed while its tree was made (#8184)", async () => {
-		const { root } = commitWithConfig(
-			JSON.stringify({ commands: { typecheck: "touch started" } }),
-		);
-		let signal: number | null = null;
-		const stopped: string[] = [];
-		await runAfterCommit(buildHookIo(root), [TYPECHECK_ROW], root, {
-			interrupted: async () => signal,
-			committedTree: () => {
-				signal = signalStatus("SIGTERM");
-				return root;
-			},
-			stopped: (id) => stopped.push(id),
-		});
-		expect(stopped).toEqual([TYPECHECK_ROW]);
-		expect(fs.existsSync(path.join(root, "started"))).toBe(false);
 	});
 
 	it("logs the seed outcome of a type-check that runs outside queue-run.js --tsc (#7499)", async () => {

@@ -2,8 +2,8 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+	buildFunction,
 	commitAll,
-	fn,
 	gate,
 	git,
 	put,
@@ -24,12 +24,14 @@ describe("check-jsdoc-any --against <main's merge-base> --head HEAD, as CI runs 
 	};
 
 	beforeEach(() => {
-		put("scripts/held.js", fn("@param {any} a"));
+		put("scripts/held.js", buildFunction("@param {any} a"));
 		commitAll();
 	});
 
 	it("refuses a batch merge whose member adds one, though the merged-in parent carries it", async () => {
-		batch(`${fn("@param {any} a")}${fn("@returns {*}", "g")}`);
+		batch(
+			`${buildFunction("@param {any} a")}${buildFunction("@returns {*}", "g")}`,
+		);
 
 		const r = await ci();
 
@@ -41,7 +43,7 @@ describe("check-jsdoc-any --against <main's merge-base> --head HEAD, as CI runs 
 	});
 
 	it("passes a batch merge whose member adds none to a file already holding one", async () => {
-		batch(`${fn("@param {any} a")}// a later line\n`);
+		batch(`${buildFunction("@param {any} a")}// a later line\n`);
 
 		const r = await ci();
 
@@ -71,7 +73,7 @@ describe("check-jsdoc-any --against HEAD on a repo's first commit", () => {
 	});
 
 	it("refuses a first commit whose .js holds one", async () => {
-		put("scripts/b.js", fn("@param {any} a"));
+		put("scripts/b.js", buildFunction("@param {any} a"));
 		git("add", "-A");
 		const r = await gate();
 		expect(r.out).toContain("scripts/b.js:1");

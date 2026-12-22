@@ -81,6 +81,11 @@ const buildNotice = (text: string): AfterResult => ({
 	stderr: `after-commit: ${text}`,
 });
 
+const buildFaultLines = (faults: string[]) =>
+	faults
+		.map((f) => `after-commit: this type-check's build info ${f}\n`)
+		.join("");
+
 // #6387
 async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 	const { capKilledIn, NO_STORE, seedStoreOf, seedTree, storeTree } =
@@ -100,9 +105,9 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 			tree,
 			seeded.files.map((rel) => path.join(tree, rel)),
 		);
-	// #8184
 	const signalledBeforeStart = (await io.interrupted()) !== null;
-	if (signalledBeforeStart) return { ...SILENT, stopped: true };
+	if (signalledBeforeStart)
+		return { ...SILENT, stopped: true, stderr: buildFaultLines(faults) };
 	const since = Date.now();
 	const markDir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-tsc-seed-"));
 	const mark = path.join(markDir, "logged");
@@ -135,9 +140,7 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 	}
 	return {
 		...r,
-		stderr: `${faults
-			.map((f) => `after-commit: this type-check's build info ${f}\n`)
-			.join("")}${unlogged}`,
+		stderr: `${buildFaultLines(faults)}${unlogged}`,
 	};
 }
 

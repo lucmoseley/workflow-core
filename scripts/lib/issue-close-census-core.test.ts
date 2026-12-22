@@ -3,8 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { digestAt, readSnapshot } from "./census-digest.js";
-import { git, lined, setUpCensus } from "./issue-close-census-testkit.ts";
+import {
+	anchorGuard,
+	git,
+	LINED,
+	setUpCensus,
+} from "./issue-close-census-testkit.ts";
 import {
 	faults,
 	readDenyReason,
@@ -24,16 +28,7 @@ describe("the census rows it reads over a measured core's closure", () => {
 			'const { decide } = require("./lib/three.js");\n',
 		);
 		fs.writeFileSync(core, "module.exports = { decide: () => null };\n");
-		fs.writeFileSync(
-			path.join(shared, "scripts/instruction-surface-anchors.json"),
-			JSON.stringify({
-				guards: {
-					[wrapper]: {
-						digest: digestAt(readSnapshot(shared, "HEAD"), wrapper),
-					},
-				},
-			}),
-		);
+		anchorGuard(wrapper);
 		git("add", "-A");
 		git("commit", "-qm", "anchor the wrapper");
 		fs.writeFileSync(
@@ -42,7 +37,7 @@ describe("the census rows it reads over a measured core's closure", () => {
 		);
 		git("commit", "-qam", "Deny in the core (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		expect(readDenyReason("gh issue close 12", lined)).toContain(
+		expect(readDenyReason("gh issue close 12", LINED)).toContain(
 			`  ${wrapper}\n`,
 		);
 	});
@@ -82,14 +77,7 @@ describe("the census rows it reads over a measured core's closure", () => {
 			path.join(shared, "docs/agents/rules/deep.txt"),
 			"Deep.\n",
 		);
-		fs.writeFileSync(
-			path.join(shared, "scripts/instruction-surface-anchors.json"),
-			JSON.stringify({
-				guards: {
-					[core]: { digest: digestAt(readSnapshot(shared, "HEAD"), core) },
-				},
-			}),
-		);
+		anchorGuard(core);
 		git("add", "-A");
 		git("commit", "-qm", "anchor the core");
 	};
@@ -102,7 +90,7 @@ describe("the census rows it reads over a measured core's closure", () => {
 		);
 		git("commit", "-qam", "Reword the deep rule (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+		expect(readDenyReason("gh issue close 12", LINED)).toContain(`  ${core}\n`);
 	});
 
 	it("denies a close whose commit changed only a module deep in a measured core's closure (#5943)", () => {
@@ -119,7 +107,7 @@ describe("the census rows it reads over a measured core's closure", () => {
 		);
 		git("commit", "-qam", "Print the deeper rule (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+		expect(readDenyReason("gh issue close 12", LINED)).toContain(`  ${core}\n`);
 	});
 
 	it("denies a close whose commit changed only the core manifest a measured core's host comes from (#5943)", () => {
@@ -134,7 +122,7 @@ describe("the census rows it reads over a measured core's closure", () => {
 		);
 		git("commit", "-qam", "Drop the host (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		expect(readDenyReason("gh issue close 12", lined)).toContain(`  ${core}\n`);
+		expect(readDenyReason("gh issue close 12", LINED)).toContain(`  ${core}\n`);
 	});
 
 	it("allows a close whose commit added a module no measured row reaches (#5943)", () => {
@@ -143,7 +131,7 @@ describe("the census rows it reads over a measured core's closure", () => {
 		git("add", "-A");
 		git("commit", "-qm", "Add an unrelated module (#12)");
 		git("update-ref", "refs/remotes/origin/main", "HEAD");
-		expect(verdict("gh issue close 12", lined)).toBe("allow");
+		expect(verdict("gh issue close 12", LINED)).toBe("allow");
 		expect(faults).toEqual([]);
 	});
 });

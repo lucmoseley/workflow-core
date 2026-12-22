@@ -6,8 +6,8 @@ import {
 	MANIFEST,
 	release,
 	V1,
-	version,
 	write,
+	writeVersion,
 } from "./lib/surface-contract-testkit.ts";
 
 describe("check-surface-contract", () => {
@@ -23,7 +23,7 @@ describe("check-surface-contract", () => {
 
 		beforeEach(() => {
 			commands({ [cmd]: X });
-			version("1.0.1");
+			writeVersion("1.0.1");
 			release("v1.0.1");
 		});
 
@@ -40,7 +40,7 @@ describe("check-surface-contract", () => {
 				},
 				"scripts/y.js": { positionals: [], flags: [], exit: {} },
 			});
-			version("1.1.0");
+			writeVersion("1.1.0");
 			expect(check().status).toBe(0);
 		});
 
@@ -52,7 +52,7 @@ describe("check-surface-contract", () => {
 					exit: { 0: "ok" },
 				},
 			});
-			version("1.1.0");
+			writeVersion("1.1.0");
 			const r = check();
 			expect(r.status).toBe(1);
 			expect(r.out).toContain(
@@ -71,7 +71,7 @@ describe("check-surface-contract", () => {
 
 		it("fails a dropped positional value and a dropped command, naming each", () => {
 			commands({});
-			version("1.1.0");
+			writeVersion("1.1.0");
 			const gone = check();
 			expect(gone.status).toBe(1);
 			expect(gone.out).toContain("scripts/x.js is no longer a surface command");
@@ -87,7 +87,7 @@ describe("check-surface-contract", () => {
 
 		it("passes a dropped command on a major cut carrying its migration note", () => {
 			commands({});
-			version("2.0.0");
+			writeVersion("2.0.0");
 			write("migrations/v2.0.0.md", "# v2.0.0\n");
 			expect(check().status).toBe(0);
 		});

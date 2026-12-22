@@ -119,7 +119,6 @@ const IN_PROCESS_AFTER_IDS = [
 export async function runAfterCommit(
 	io: Io,
 	ids: string[] = IN_PROCESS_AFTER_IDS,
-	committedTree = io.cwd,
 	ports: Partial<
 		Pick<
 			Parameters<typeof runAfterDispatcher>[1],
@@ -140,7 +139,7 @@ export async function runAfterCommit(
 		interrupted: async () => null,
 		ran: noop,
 		stopped: noop,
-		committedTree: () => committedTree,
+		committedTree: () => io.cwd,
 		write: (fd: number, text: string) => {
 			out[fd === 1 ? 1 : 2] += text;
 		},

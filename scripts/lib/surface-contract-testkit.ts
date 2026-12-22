@@ -2,7 +2,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import {
+	defineTemplate,
+	identityRepoTemplate,
+	mkScratchDir,
+} from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "../check-surface-contract.js");
@@ -21,10 +25,10 @@ export const write = (rel: string, body: string) => {
 	fs.writeFileSync(path.join(repo, rel), body);
 };
 
-export const surface = (entryPoints: Record<string, string[]>) =>
+export const writeSurface = (entryPoints: Record<string, string[]>) =>
 	write(MANIFEST, JSON.stringify({ entryPoints }));
 
-export const version = (v: string) =>
+export const writeVersion = (v: string) =>
 	write(
 		".claude-plugin/plugin.json",
 		JSON.stringify({ name: "p", version: v }),
@@ -54,14 +58,18 @@ export const V1 = {
 	"scripts/lib/b.sh": ["b_fn"],
 };
 
+const releasedTemplate = defineTemplate((at) => {
+	identityRepoTemplate(at);
+	repo = at;
+	git("config", "core.hooksPath", ".git/no-hooks");
+	writeSurface(V1);
+	writeVersion("1.0.0");
+	release("v1.0.0");
+});
+
 beforeEach(() => {
 	dir = mkScratchDir("surface-contract-test-");
-	repo = path.join(dir, "repo");
-	fs.mkdirSync(path.join(dir, "no-hooks"));
-	initGitRepo(repo, path.join(dir, "no-hooks"));
-	surface(V1);
-	version("1.0.0");
-	release("v1.0.0");
+	repo = releasedTemplate.instantiate(path.join(dir, "repo"));
 });
 
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));

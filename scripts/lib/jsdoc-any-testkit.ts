@@ -36,7 +36,7 @@ export const runIn = async (args: string[]) =>
 
 export const gate = () => runIn(["--against", "HEAD"]);
 
-export const fn = (doc: string, name = "f") =>
+export const buildFunction = (doc: string, name = "f") =>
 	`/** ${doc} */\nfunction ${name}(a) {\n\treturn a;\n}\nmodule.exports = { ${name} };\n`;
 
 export const TSCONFIG = `{
@@ -55,7 +55,7 @@ beforeEach(() => {
 	hooks = fs.mkdtempSync(path.join(os.tmpdir(), "jsdoc-any-hooks-"));
 	git("config", "core.hooksPath", hooks);
 	put("tsconfig.json", TSCONFIG);
-	put("scripts/seed.js", fn("@param {string} a"));
+	put("scripts/seed.js", buildFunction("@param {string} a"));
 	commitAll();
 });
 

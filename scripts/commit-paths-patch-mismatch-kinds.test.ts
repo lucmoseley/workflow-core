@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	commits,
 	cut,
+	expectCommitted,
 	expectNotInTree,
 } from "./lib/commit-paths-patch-testkit.ts";
 import { git, sb } from "./lib/commit-paths-testkit.ts";
@@ -30,7 +30,7 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 		]);
 		fs.rmSync(file);
 		fs.symlinkSync("target", file);
-		commits(patch);
+		expectCommitted(patch);
 		expect(git("ls-tree", "HEAD", "a.md")).toMatch(/^120000 /);
 	});
 
@@ -48,7 +48,7 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 			["-m", "x", "--patch", patch],
 		);
 		fs.writeFileSync(bin, Buffer.from([0, 9, 9, 255]));
-		commits(patch);
+		expectCommitted(patch);
 		expect(git("rev-parse", "HEAD:b.bin").trim()).toBe(post);
 	});
 
@@ -75,14 +75,14 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 			patch,
 		]);
 		subGit("checkout", "-q", next);
-		commits(patch);
+		expectCommitted(patch);
 		expect(git("rev-parse", "HEAD:sub").trim()).toBe(next);
 		subGit("commit", "-q", "--allow-empty", "-m", "three");
 		const third = subGit("rev-parse", "HEAD");
 		const bump = cut("bump.patch", "-U0", "--", "sub");
 		fs.rmSync(sub, { recursive: true });
 		fs.mkdirSync(sub);
-		commits(bump);
+		expectCommitted(bump);
 		expect(git("rev-parse", "HEAD:sub").trim()).toBe(third);
 	});
 });

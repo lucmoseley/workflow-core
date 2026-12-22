@@ -6,8 +6,8 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { spawned } from "./lib/check-in-process-testkit.ts";
 import {
+	buildFunction,
 	buildOutcome,
-	fn,
 	gate,
 	git,
 	hooks,
@@ -35,14 +35,14 @@ describe("typescript's load (#6254)", () => {
 	it("is skipped when no touched JSDoc holds any or *, and made when one does", () => {
 		put(
 			"scripts/plain.js",
-			`${fn("@param {string} a")}/**\n * Many lines.\n * @returns {number}\n */\nfunction g() {\n\treturn 1;\n}\n// {any}\n/* @type {any} */\nconst any = g();\n`,
+			`${buildFunction("@param {string} a")}/**\n * Many lines.\n * @returns {number}\n */\nfunction g() {\n\treturn 1;\n}\n// {any}\n/* @type {any} */\nconst any = g();\n`,
 		);
 		git("add", "-A");
 		const plain = typescriptLoaded(hooks);
 		expect(plain.status, plain.out).toBe(0);
 		expect(plain.loaded).toBe(false);
 
-		put("scripts/plain.js", fn("@param {any} a"));
+		put("scripts/plain.js", buildFunction("@param {any} a"));
 		git("add", "-A");
 		const held = typescriptLoaded(hooks);
 		expect(held.status).toBe(1);
@@ -54,9 +54,12 @@ describe("typescript's load (#6254)", () => {
 			"scripts/glob.js",
 			'const g = "src/**";\nconst y = a */** @type {any} */ (b);\nmodule.exports = { g, y };\n',
 		);
-		put("scripts/escaped.js", fn("@param {\\u0061ny} a"));
-		put("scripts/margin.js", fn("@param {\n *   string\n * } a"));
-		put("scripts/nbsp.js", fn("@param {\u00a0\n *   string\n * } a"));
+		put("scripts/escaped.js", buildFunction("@param {\\u0061ny} a"));
+		put("scripts/margin.js", buildFunction("@param {\n *   string\n * } a"));
+		put(
+			"scripts/nbsp.js",
+			buildFunction("@param {\u00a0\n *   string\n * } a"),
+		);
 		git("add", "-A");
 
 		const r = await gate();
@@ -80,7 +83,7 @@ describe("the shipped copy, in an adopter with no typescript", () => {
 	afterAll(() => fs.rmSync(cache, { recursive: true, force: true }));
 
 	it("says once that it did not run and why, at WARN, and exits 0", async () => {
-		put("scripts/one.js", fn("@param {any} a"));
+		put("scripts/one.js", buildFunction("@param {any} a"));
 		git("add", "-A");
 
 		const r = buildOutcome(

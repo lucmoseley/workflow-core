@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach } from "vitest";
 import { BUDGET_WORDS } from "../report-doc-map-budget.js";
+import { issuesPage } from "./gh-issues-fake.js";
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
@@ -13,6 +14,7 @@ import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { fakeIssueBody } from "./issue-body-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
+// code-edges loads: ../report-doc-map-budget.js
 const SCRIPT = path.join(__dirname, "../report-doc-map-budget.js");
 
 export const OVER = BUDGET_WORDS + 10_000;
@@ -21,8 +23,6 @@ export const TITLE =
 	"doc-map §B — drain the entries over the 300-word prose cap";
 
 export const LABEL = "documentation";
-
-const { issuesPage } = require(path.join(__dirname, "gh-issues-fake.js"));
 
 const temps: string[] = [];
 
@@ -33,7 +33,7 @@ afterEach(() => {
 		fs.rmSync(t, { recursive: true, force: true });
 });
 
-const mapDoc = (words: number) =>
+export const buildDocMap = (sectionB: string[]) =>
 	[
 		"# Doc map",
 		"",
@@ -45,30 +45,25 @@ const mapDoc = (words: number) =>
 		"",
 		"## Section B",
 		"",
-		Array.from({ length: words - 3 }, (_, i) => `w${i}`).join(" "),
-		"",
+		...sectionB,
 		"## Section C — question routes",
 		"",
 		"padding words that must not be counted",
 		"",
 	].join("\n");
 
-export const prose = (n: number) =>
+const mapDoc = (words: number) =>
+	buildDocMap([
+		Array.from({ length: words - 3 }, (_, i) => `w${i}`).join(" "),
+		"",
+	]);
+
+export const buildProse = (n: number) =>
 	Array.from({ length: n }, (_, i) => `p${i}`).join(" ");
 
-export const entryMapDoc = (n: number) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
+export const buildEntryMap = (n: number) =>
+	buildDocMap([
+		buildProse(OVER),
 		"",
 		...Array.from({ length: n }, (_, i) => [
 			`### B${i + 1} · E${i + 1}`,
@@ -78,15 +73,11 @@ export const entryMapDoc = (n: number) =>
 			"body",
 			"",
 		]).flat(),
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
+	]);
 
 export function fixture(opts: {
 	words: number;
-	ghIssueList: unknown;
+	ghIssueList: Parameters<typeof issuesPage>[0];
 	existingBody?: string;
 	mapText?: string;
 	historyCommits?: { mapText: string; daysAgo: number }[];
@@ -171,7 +162,7 @@ export function run(fx: ReturnType<typeof fixture>, ...args: string[]) {
 	return { code: r.status, output: r.stdout + r.stderr };
 }
 
-export const openIssue = (takes: string) => [
+export const buildOpenIssue = (takes: string) => [
 	{
 		number: 42,
 		title: TITLE,

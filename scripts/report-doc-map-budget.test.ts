@@ -4,11 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
+	buildDocMap,
+	buildOpenIssue,
+	buildProse,
 	fixture,
 	LABEL,
 	OVER,
-	openIssue,
-	prose,
 	run,
 	TITLE,
 } from "./lib/doc-map-budget-testkit.ts";
@@ -17,74 +18,46 @@ import { BUDGET_WORDS } from "./report-doc-map-budget.js";
 const UNDER = BUDGET_WORDS - 10_000;
 const commas = (n: number) => n.toLocaleString("en-GB");
 const mapDocWithEntries = (b1Words: number, b2Words: number) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
+	buildDocMap([
+		buildProse(OVER),
 		"",
 		"### B1 · Alpha",
 		"",
 		"- **Owner:** x",
 		"- **Settled at #1**",
 		"",
-		prose(b1Words),
+		buildProse(b1Words),
 		"",
 		"### B2 · Beta",
 		"",
 		"- **Owner:** x",
 		"",
-		prose(b2Words),
+		buildProse(b2Words),
 		"",
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
+	]);
 
 const mapDocWithExemptEntry = (
 	b1Words: number,
 	b2Words: number,
 	ruling: number,
 ) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
+	buildDocMap([
+		buildProse(OVER),
 		"",
 		"### B1 · Alpha",
 		"",
 		"- **Owner:** x",
 		"",
-		prose(b1Words),
+		buildProse(b1Words),
 		"",
 		"### B2 · Beta",
 		"",
 		"- **Owner:** x",
 		`- **Over cap by ruling (#${ruling}):** every claim here is load-bearing.`,
 		"",
-		prose(b2Words),
+		buildProse(b2Words),
 		"",
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
+	]);
 
 const mapDocWithTwoExemptEntries = (
 	b1Words: number,
@@ -92,85 +65,47 @@ const mapDocWithTwoExemptEntries = (
 	ruling1: number,
 	ruling2: number,
 ) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
+	buildDocMap([
+		buildProse(OVER),
 		"",
 		"### B1 · Alpha",
 		"",
 		"- **Owner:** x",
 		`- **Over cap by ruling (#${ruling1}):** every claim here is load-bearing.`,
 		"",
-		prose(b1Words),
+		buildProse(b1Words),
 		"",
 		"### B2 · Beta",
 		"",
 		"- **Owner:** x",
 		`- **Over cap by ruling (#${ruling2}):** every claim here is load-bearing.`,
 		"",
-		prose(b2Words),
+		buildProse(b2Words),
 		"",
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
+	]);
 
 const mapDocWithMalformedMarker = (b1Words: number, b2Words: number) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
+	buildDocMap([
+		buildProse(OVER),
 		"",
 		"### B1 · Alpha",
 		"",
 		"- **Owner:** x",
 		"- Over cap by ruling (#1911): every claim here is load-bearing.",
 		"",
-		prose(b1Words),
+		buildProse(b1Words),
 		"",
 		"### B2 · Beta",
 		"",
 		"- **Owner:** x",
 		"",
-		prose(b2Words),
+		buildProse(b2Words),
 		"",
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
+	]);
 
 const mapDocWithTwoMalformedMarkers = (b1Words: number) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
+	buildDocMap([
+		buildProse(OVER),
 		"",
 		"### B1 · Alpha",
 		"",
@@ -178,13 +113,9 @@ const mapDocWithTwoMalformedMarkers = (b1Words: number) =>
 		"- Over cap by ruling (#1911): every claim here is load-bearing.",
 		"- Over cap by ruling (#1912): a second, contradicting attempt.",
 		"",
-		prose(b1Words),
+		buildProse(b1Words),
 		"",
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
+	]);
 
 const USAGE = "usage: node report-doc-map-budget.js [<doc-map.md>] [--dry-run]";
 
@@ -265,7 +196,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("moves an open issue's takes: label when the queue has emptied under it (lucmoseley/mantahostels#1079)", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:implement"),
+			ghIssueList: buildOpenIssue("takes:implement"),
 			mapText: mapDocWithTwoExemptEntries(400, 380, 1911, 2285),
 			existingBody: "stale body",
 		});
@@ -281,7 +212,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("moves it back when the queue refills", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:wayfinder"),
+			ghIssueList: buildOpenIssue("takes:wayfinder"),
 			mapText: mapDocWithEntries(400, 100),
 			existingBody: "stale body",
 		});
@@ -294,7 +225,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("touches the label not at all when it is already right", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:implement"),
+			ghIssueList: buildOpenIssue("takes:implement"),
 			mapText: mapDocWithEntries(400, 100),
 			existingBody: "stale body",
 		});
@@ -319,7 +250,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("overwrites a hand-set third value rather than respecting it", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:triage"),
+			ghIssueList: buildOpenIssue("takes:triage"),
 			mapText: mapDocWithEntries(400, 100),
 			existingBody: "stale body",
 		});
@@ -370,7 +301,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("keeps the refresh line and exit 0 when the label edit fails", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			mapText: mapDocWithEntries(400, 100),
 			existingBody: "stale body",
 			ghEditExitCode: 1,
@@ -385,7 +316,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("leaves the label alone entirely while §B is under budget", () => {
 		const fx = fixture({
 			words: UNDER,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 		});
 
 		expect(run(fx).output).toContain("Under budget");
@@ -395,7 +326,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("refreshes the open issue rather than filing a second", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 		});
 
@@ -411,7 +342,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("leaves the open issue alone on a second run over the same figure", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 		});
 
@@ -533,7 +464,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("lists over-cap entries in the filed body, largest excess first", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 			mapText: mapDocWithEntries(310, 500),
 		});
@@ -555,7 +486,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("names no over-cap entry once every entry is under cap", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 			mapText: mapDocWithEntries(250, 299),
 		});
@@ -571,7 +502,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("splits an exempted over-cap entry into its own stanza (lucmoseley/mantahostels#2060)", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 			mapText: mapDocWithExemptEntry(310, 500, 1911),
 		});
@@ -600,7 +531,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("does not claim every entry is under cap when the only over-cap entries are exempted (lucmoseley/mantahostels#2060)", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 			mapText: mapDocWithTwoExemptEntries(300, 500, 1911, 1912),
 		});
@@ -630,7 +561,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("annotates a drain-queue entry whose marker is malformed (lucmoseley/mantahostels#2269)", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 			mapText: mapDocWithMalformedMarker(310, 320),
 		});
@@ -656,7 +587,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("names every near-miss line on an entry that carries more than one (lucmoseley/mantahostels#2269)", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 			mapText: mapDocWithTwoMalformedMarkers(310),
 		});
@@ -675,7 +606,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("widens the inline-code fence when the near-miss line itself carries a backtick (lucmoseley/mantahostels#2269)", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 			mapText: mapDocWithMalformedMarker(310, 320).replace(
 				"- Over cap by ruling (#1911): every claim here is load-bearing.",

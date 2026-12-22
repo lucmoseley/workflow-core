@@ -107,7 +107,7 @@ export const blockedBy = (n: number) =>
 
 export const TASK = [{ name: "wayfinder:task" }];
 
-export function mapWith(map: number, children: [number, string][]) {
+export function buildMapRoutes(map: number, children: [number, string][]) {
 	const routes: Record<string, unknown> = {
 		[subIssues(map)]: children.map(([number, state]) => ({
 			number,

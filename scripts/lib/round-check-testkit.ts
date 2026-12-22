@@ -15,6 +15,8 @@ import {
 	transcriptRecords,
 } from "./transcript-testkit.ts";
 
+// code-edges loads: ./jsonl.js
+// code-edges loads: ./priced-options-limbs.js
 // code-edges loads: ./refusal-log.js
 
 export const GUARD = path.join(__dirname, "../guard-priced-options.js");

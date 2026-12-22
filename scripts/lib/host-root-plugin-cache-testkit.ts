@@ -166,7 +166,7 @@ export const rootedScripts = (): string[] => {
 	return out.sort();
 };
 
-// measured: at 7 shards the slowest took 8.2 to 11.9 s on CI, 2.7 s of it building the cache, #8184
+// guess: 10 shards put the slowest near 8 s on CI, from a 9.9 s median at 7, #8184
 export const ROOTED_SHARDS = 10;
 
 const rootedShard = (shard: number): string[] =>

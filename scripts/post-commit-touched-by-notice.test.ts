@@ -69,7 +69,9 @@ describe.each(CHECKERS)(
 			quietPrograms();
 			const check = stubCheck(() => SILENT);
 			const committed = path.join(root, "committed-tree");
-			await runAfterCommit({ cwd: root, env: buildHookEnv() }, [id], committed);
+			await runAfterCommit({ cwd: root, env: buildHookEnv() }, [id], {
+				committedTree: () => committed,
+			});
 			const [spec, argv, opts] = check.mock.calls[0];
 			expect(opts.script).toBe(path.join(SCRIPTS, checker));
 			expect(spec).toBe(load(path.join(SCRIPTS, checker)).SPEC);
