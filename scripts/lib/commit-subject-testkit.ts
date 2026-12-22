@@ -35,7 +35,7 @@ export const stage = () => {
 	git(["add", "a.md"]);
 };
 
-export const viaM = (message: string) => {
+export const commitWithM = (message: string) => {
 	stage();
 	return git(["commit", "-q", "-m", message]);
 };

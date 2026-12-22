@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 import { checkSubject } from "./lib/commit-subject.js";
 import {
 	buildSubject,
+	commitWithM,
 	expectRefused,
 	git,
 	hooks,
 	stage,
-	viaM,
 } from "./lib/commit-subject-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
@@ -35,7 +35,7 @@ const viaEditor = (message: string) => {
 
 describe(".husky/commit-msg refuses a subject over 72 characters (#2332)", () => {
 	it.each([
-		["-m", viaM],
+		["-m", commitWithM],
 		["-F", viaF],
 		["the editor", viaEditor],
 	])(
@@ -51,14 +51,14 @@ describe(".husky/commit-msg refuses a subject over 72 characters (#2332)", () =>
 	);
 
 	it("passes a 72-character subject", () => {
-		expect(viaM(buildSubject(72)).status).toBe(0);
+		expect(commitWithM(buildSubject(72)).status).toBe(0);
 	});
 
 	it("counts characters, not bytes, so a 72-character subject holding em dashes passes", () => {
 		const s = buildSubject(72, "—");
 		expect(Buffer.byteLength(s)).toBeGreaterThan(72);
-		expect(viaM(s).status).toBe(0);
-		expectRefused(viaM(buildSubject(73, "—")), buildSubject(73, "—"));
+		expect(commitWithM(s).status).toBe(0);
+		expectRefused(commitWithM(buildSubject(73, "—")), buildSubject(73, "—"));
 	});
 
 	it("skips leading # comment and blank lines to find the subject", () => {
@@ -76,7 +76,7 @@ describe(".husky/commit-msg refuses a subject over 72 characters (#2332)", () =>
 	});
 
 	it.each([
-		["-m", viaM],
+		["-m", commitWithM],
 		["-F", viaF],
 	])(
 		"measures a subject opening on #N on %s, which git keeps",
@@ -87,7 +87,9 @@ describe(".husky/commit-msg refuses a subject over 72 characters (#2332)", () =>
 	);
 
 	it("measures the subject alone, not a long body line", () => {
-		expect(viaM(`${buildSubject(40)}\n\n${"y".repeat(200)}\n`).status).toBe(0);
+		expect(
+			commitWithM(`${buildSubject(40)}\n\n${"y".repeat(200)}\n`).status,
+		).toBe(0);
 	});
 
 	it("refuses rather than passing a subject when the message file is a directory", () => {

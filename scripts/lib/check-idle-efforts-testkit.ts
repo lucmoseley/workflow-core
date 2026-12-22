@@ -17,7 +17,11 @@ export let home: string;
 export const NOW = Date.parse("2026-10-30T12:00:00Z");
 export const ago = (ms: number) => new Date(NOW - ms).toISOString();
 
-export function checkout(name: string, tracker: string, ledger: object[] = []) {
+export function buildCheckout(
+	name: string,
+	tracker: string,
+	ledger: object[] = [],
+) {
 	const root = path.join(home, name);
 	fs.mkdirSync(path.join(root, ".git"), { recursive: true });
 	fs.mkdirSync(path.join(root, ".claude", "tmp", "markers", ".pick-next"), {
@@ -132,7 +136,7 @@ export const withLiveLoop = async (
 };
 
 export const serveCore = () => {
-	checkout("core", "o/core");
+	buildCheckout("core", "o/core");
 	const refill = path.join(dir, "refill");
 	fs.mkdirSync(refill, { recursive: true });
 	fs.writeFileSync(

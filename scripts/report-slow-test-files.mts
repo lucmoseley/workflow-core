@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 // #8096
-import fs from "node:fs";
-import path from "node:path";
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
+import { readCurrentTimes } from "./lib/current-times.mts";
 import { judge, judgedNothing, SWEEPS_JUDGED } from "./lib/file-ci-time.js";
-import { worktreeRoot } from "./lib/host-root.js";
+import { ghOpenIssuesWithLabel } from "./lib/gh.js";
+import { hostRoot } from "./lib/host-root.js";
 import { readIssueComments } from "./lib/issue-comments.mts";
 import { originLabel } from "./lib/issue-origin.js";
+import { stringOrEmpty } from "./lib/json-shape.mts";
 import {
 	BUDGET,
 	buildBody,
+	parseListed,
 	parseReasons,
 	splitByReason,
 	TITLE,
 } from "./lib/slow-test-ticket.mts";
 import { FILE_BUDGET_MS } from "./lib/suite-ceiling.js";
-import { readSweeps } from "./lib/sweep-reports.js";
 import { takesLabel } from "./lib/takes-label.js";
 import {
 	closeCleared,
@@ -39,6 +40,11 @@ function readStatedReasons(): Map<string, string> {
 	return parseReasons(comments.map((c) => c.body));
 }
 
+function readListedFiles(): string[] {
+	const ticket = ghOpenIssuesWithLabel(ORIGIN).find((i) => i.title === TITLE);
+	return parseListed(stringOrEmpty(ticket?.body));
+}
+
 export const SPEC: CheckSpec = {
 	name: "slow-test-files",
 	usage:
@@ -46,30 +52,32 @@ export const SPEC: CheckSpec = {
 	valueFlags: ["--reports"],
 	flags: ["--dry-run"],
 	run(ctx: Ctx) {
-		const verdict = judge(readSweeps(ctx), FILE_BUDGET_MS);
+		const times = readCurrentTimes(ctx, hostRoot());
+		const verdict = judge(times.sweeps, FILE_BUDGET_MS);
 		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
 		const { over, runs } = verdict;
+		ctx.say(
+			`${times.waiting.length} test file(s) are waiting for ${SWEEPS_JUDGED} readings of their current version, unjudged.`,
+		);
+		const waiting = readListedFiles().filter(times.isWaiting);
 		const close = (why: string) => {
 			const okLine = closeCleared(TICKET, why, ctx.has("--dry-run"));
 			return { okLine };
 		};
-		if (over.length === 0)
+		if (over.length === 0 && waiting.length === 0)
 			return close(
-				`no test file's median CI time over its last ${SWEEPS_JUDGED} sweeps is over ${BUDGET}`,
+				`no test file's median CI time over the last ${SWEEPS_JUDGED} runs of its current version is over ${BUDGET}`,
 			);
-		const root = worktreeRoot();
-		const { toCut, excused } = splitByReason(over, readStatedReasons(), (f) =>
-			fs.existsSync(path.join(root, f)),
-		);
+		const { toCut, excused } = splitByReason(over, readStatedReasons());
 		for (const f of excused)
 			ctx.say(
 				`  ${Math.round(f.medianSeconds)} s  ${f.file}, not to be cut: ${f.reason}`,
 			);
-		if (toCut.length === 0)
+		if (toCut.length === 0 && waiting.length === 0)
 			return close(
 				`each of the ${excused.length} test file(s) over ${BUDGET} has a stated reason`,
 			);
-		const found = `${toCut.length} test file(s) to cut to ${BUDGET}, ${excused.length} more with a stated reason`;
+		const found = `${toCut.length} test file(s) to cut to ${BUDGET}, ${excused.length} more with a stated reason, ${waiting.length} the ticket lists waiting for readings`;
 		if (ctx.has("--dry-run")) {
 			for (const f of toCut)
 				ctx.say(`  ${Math.round(f.medianSeconds)} s  ${f.file}`);
@@ -81,7 +89,13 @@ export const SPEC: CheckSpec = {
 			...TICKET,
 			labels: [ORIGIN],
 			takes: takesLabel("implement"),
-			body: buildBody({ toCut, excused, runs, sweepsJudged: SWEEPS_JUDGED }),
+			body: buildBody({
+				toCut,
+				excused,
+				waiting,
+				runs,
+				sweepsJudged: SWEEPS_JUDGED,
+			}),
 		});
 		return { okLine: `${found}. ${filed.text}` };
 	},

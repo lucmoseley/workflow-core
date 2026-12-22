@@ -27,6 +27,11 @@ interface ExcusedFile extends FileTime {
 	reason: string;
 }
 
+const LISTED_LINE = /^- (?:\d+ s(?: \*\*over \d+ s\*\*)? — )?`([^`\n]+)`/gm;
+
+export const parseListed = (body: string): string[] =>
+	[...body.matchAll(LISTED_LINE)].map((m) => requiredGroup(m, 1, LISTED_LINE));
+
 export const parseReasons = (
 	oldestFirst: readonly string[],
 ): Map<string, string> =>
@@ -45,14 +50,12 @@ export const parseReasons = (
 export function splitByReason(
 	over: readonly FileTime[],
 	reasons: ReadonlyMap<string, string>,
-	isInTree: (file: string) => boolean,
 ): { toCut: FileTime[]; excused: ExcusedFile[] } {
 	const toCut: FileTime[] = [];
 	const excused: ExcusedFile[] = [];
 	for (const f of over) {
 		const reason = reasons.get(f.file);
-		if (reason === undefined || overLimit(f) || !isInTree(f.file))
-			toCut.push(f);
+		if (reason === undefined || overLimit(f)) toCut.push(f);
 		else excused.push({ ...f, reason });
 	}
 	return { toCut, excused };
@@ -61,11 +64,13 @@ export function splitByReason(
 export function buildBody({
 	toCut,
 	excused,
+	waiting,
 	runs,
 	sweepsJudged,
 }: {
 	toCut: FileTime[];
 	excused: ExcusedFile[];
+	waiting: readonly string[];
 	runs: string[];
 	sweepsJudged: number;
 }): string {
@@ -73,9 +78,9 @@ export function buildBody({
 	return [
 		"Filed automatically by `scripts/report-slow-test-files.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
-		`The one ticket for every test file whose median CI time over its last ${sweepsJudged} sweeps (latest ${window}) is over the ${BUDGET} per-file budget (base §X8 (5)).`,
+		`The one ticket for every test file whose median CI time over the last ${sweepsJudged} runs of its current version is over the ${BUDGET} per-file budget (base §X8 (5)). Scheduled sweeps and the lander's batch runs both count (newest read ${window}).`,
 		"",
-		`${toCut.length} file(s) to cut, slowest first; ${toCut.filter(overLimit).length} over the ${LIMIT} per-file limit, which holds the scheduled sweep red (#4293):`,
+		`${toCut.length} file(s) to cut, slowest first; ${toCut.filter(overLimit).length} over the ${LIMIT} per-file limit, which the scheduled sweep judges on its own last ${sweepsJudged} sweeps (#4293):`,
 		"",
 		...toCut.map(
 			(f) =>
@@ -94,6 +99,16 @@ export function buildBody({
 					"",
 				]
 			: []),
+		...(waiting.length > 0
+			? [
+					"## Waiting for readings",
+					"",
+					`Not to be cut yet: \`main\` changed each of these since this ticket listed it, and fewer than ${sweepsJudged} runs have timed the current version. A later reading lists or drops each:`,
+					"",
+					...waiting.map((file) => `- \`${file}\``),
+					"",
+				]
+			: []),
 		"## What to do",
 		"",
 		"Cut the slowest file first, profiled first (#4290), or state in a comment here why it needs the time, one line per file, in exactly this form:",
@@ -102,7 +117,7 @@ export function buildBody({
 		REASON_FORMAT,
 		"```",
 		"",
-		`A file's newest line counts. A file over ${LIMIT} is listed for cutting whatever its reason. Re-read the list with \`${scriptCommand("report-slow-test-files.mts")} --dry-run\`. The next reading closes this issue once every file over ${BUDGET} has a reason.`,
+		`A file's newest line counts. A file over ${LIMIT} is listed for cutting whatever its reason. Re-read the list with \`${scriptCommand("report-slow-test-files.mts")} --dry-run\`. The next reading closes this issue once every file over ${BUDGET} has a reason and none it lists is waiting for readings.`,
 		"",
 		buildStandaloneLine("the per-file test-speed budgets (#1797, #4283)."),
 	].join("\n");
