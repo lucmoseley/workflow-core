@@ -17,7 +17,7 @@ import type { Pace } from "./test-inflight.js";
 import { EDGES_FILE } from "./test-pass-marker.js";
 
 const dirs: string[] = [];
-export const installPassStoreRepos = () =>
+export const removeScratchDirsAfterEach = () =>
 	afterEach(() => {
 		while (dirs.length > 0)
 			fs.rmSync(dirs.pop() as string, { recursive: true, force: true });

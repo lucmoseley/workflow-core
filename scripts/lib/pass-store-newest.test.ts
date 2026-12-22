@@ -10,7 +10,7 @@ import {
 	cachedOf,
 	git,
 	heldAtHead,
-	installPassStoreRepos,
+	removeScratchDirsAfterEach,
 	repo,
 	rewrite,
 	run,
@@ -19,7 +19,7 @@ import {
 } from "./pass-store-repo-testkit.ts";
 import { type Audit, NO_READS } from "./pass-store-testkit.ts";
 
-installPassStoreRepos();
+removeScratchDirsAfterEach();
 
 describe("the newest result on the same content decides", () => {
 	it("a newer fail voids an older pass", () => {

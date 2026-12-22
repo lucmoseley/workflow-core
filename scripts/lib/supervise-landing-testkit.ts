@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./arbiter-proc.js";
-import { installGhStubServer } from "./gh-stub.js";
+import { installGhStubServer } from "./gh-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { OWN_CORE, seedAdopterTree } from "./lander-testkit.ts";
 import { runInProcess } from "./run-in-process.js";

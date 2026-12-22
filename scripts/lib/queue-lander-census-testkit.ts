@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, vi } from "vitest";
+import { afterEach, expect, vi } from "vitest";
 import {
 	BASELINE,
 	buildPrinting,
@@ -72,10 +72,12 @@ const seedCensusIn = (at: string) => {
 	git(at, "commit", "-qm", "anchor the census");
 };
 
-export const installCensusSandbox = () =>
+export const installCensusSandbox = () => {
 	landerSandbox({ coreHost: true, seedClone: seedCensusIn });
+	afterEach(() => vi.restoreAllMocks());
+};
 
-export const seededCensus = () => git(work, "rev-parse", "HEAD");
+export const readSeedSha = () => git(work, "rev-parse", "HEAD");
 
 export const mergeTwo = (
 	seed: string,

@@ -10,7 +10,7 @@ import {
 	B,
 	cachedOf,
 	git,
-	installPassStoreRepos,
+	removeScratchDirsAfterEach,
 	repo,
 	run,
 	VALUES,
@@ -23,7 +23,7 @@ import {
 	watched,
 } from "./pass-store-testkit.ts";
 
-installPassStoreRepos();
+removeScratchDirsAfterEach();
 
 describe("the reads the audit saw", () => {
 	const Skills = ".claude/skills";

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BASELINE } from "./check-instruction-surface-testkit.ts";
 import { commitAt, git, stubHooks, tmp, work } from "./lander-testkit.ts";
 import {
@@ -12,17 +12,15 @@ import {
 	mergeTwo,
 	REAL_CHECKER,
 	ROOT_ARG,
-	seededCensus,
+	readSeedSha,
 } from "./queue-lander-census-testkit.ts";
 import { escapeRe } from "./regex-group.mts";
 
 installCensusSandbox();
 
 describe("the lander's census re-anchor (#7775)", () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it("leaves the anchors file as merged where the census step fails, saying why (#8179)", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const atGate = path.join(tmp, "anchors-at-gate");
 		stubHooks(
 			["pre-commit"],
@@ -52,7 +50,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 	});
 
 	it("restores the anchors file where the re-anchor commit fails, saying why (#8179)", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const atGate = path.join(tmp, "anchors-at-gate");
 		stubHooks(
 			["pre-commit"],
