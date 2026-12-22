@@ -55,7 +55,7 @@ Write `$R/measured.json`, one entry per unit that is not pending:
 
 On the quarterly run, also run `npm run report:confidence` and post its tables
 on the due issue: they show whether the confidence figures the question-round
-guards act on still match how the rulings turned out.
+guards act on still match how the rulings turned out. <!-- ruling:R8423-2 -->
 
 ## 3. Judge
 
