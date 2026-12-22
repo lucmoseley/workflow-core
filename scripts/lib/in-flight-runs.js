@@ -23,9 +23,9 @@ const {
 const RUN_PREFIX = "run-";
 
 /**
- * @typedef {import("./launch-route.js").LaunchRoute["kind"] | "shared" | "isolated"} RunLane
+ * @typedef {import("./launch-route.js").LaunchRoute["kind"] | "shared" | "isolated" | "queued"} RunLane
  * @typedef {{ pid: number, startedAt: number, command: string, lane: RunLane }} InFlightRun
- * @typedef {{ pid: number, at: number, start?: number, session?: string, args?: string[] }} RunRecord
+ * @typedef {{ pid: number, at: number, start?: number, session?: string, args?: string[], command?: string }} RunRecord
  * @typedef {{ queueDir?: string, alive?: (pid: number) => boolean, startTime?: (pid: number) => number }} InFlightOptions
  */
 
@@ -47,12 +47,13 @@ function laneOf(args) {
 const commandOf = (args) => [vitestRunner(), ...args.map(shellQuote)].join(" ");
 
 /**
- * @param {{ session: string, args: string[], queueDir?: string, pid?: number, clock?: () => number, warn?: (s: string) => void }} run
+ * @param {{ session: string, args: string[], command?: string, queueDir?: string, pid?: number, clock?: () => number, warn?: (s: string) => void }} run
  * @returns {() => void}
  */
 function recordRun({
 	session,
 	args,
+	command,
 	queueDir = defaultQueueDir(),
 	pid = process.pid,
 	clock = now,
@@ -69,12 +70,13 @@ function recordRun({
 				start,
 				session,
 				args,
+				...(command === undefined ? {} : { command }),
 			}),
 			{ mkdir: true },
 		);
 	} catch (e) {
 		warn(
-			`run-vitest: could not write this run's record (${caught(e).message}), so a rerun or commit meanwhile is not refused, nor waited on (#5716).\n`,
+			`${command === undefined ? "run-vitest" : "queue-run.js"}: could not write this run's record (${caught(e).message}), so a rerun or commit meanwhile is not refused, nor waited on (#5716).\n`,
 		);
 		return noop;
 	}
@@ -90,13 +92,14 @@ function readRunRecord(file) {
 		const record = asObject(JSON.parse(String(fs.readFileSync(file, "utf8"))));
 		if (typeof record?.pid !== "number" || typeof record.at !== "number")
 			return null;
-		const { start, session, args } = record;
+		const { start, session, args, command } = record;
 		return {
 			pid: record.pid,
 			at: record.at,
 			...(typeof start === "number" ? { start } : {}),
 			...(typeof session === "string" ? { session } : {}),
 			...(Array.isArray(args) ? { args: args.map(String) } : {}),
+			...(typeof command === "string" ? { command } : {}),
 		};
 	} catch {
 		return null;
@@ -150,8 +153,9 @@ function readInFlightRuns(
 		runs.push({
 			pid: record.pid,
 			startedAt: record.at,
-			command: commandOf(args),
-			lane: laneOf(args),
+			...(record.command === undefined
+				? { command: commandOf(args), lane: laneOf(args) }
+				: { command: record.command, lane: /** @type {const} */ ("queued") }),
 		});
 	}
 	return runs.sort((a, b) => a.startedAt - b.startedAt || a.pid - b.pid);
@@ -160,7 +164,13 @@ function readInFlightRuns(
 /** @param {InFlightRun[]} runs */
 const touchedRuns = (runs) => runs.filter((r) => r.lane === "touched");
 
-const WAITED_LANES = new Set(["touched", "named", "changed", "isolated"]);
+const WAITED_LANES = new Set([
+	"touched",
+	"named",
+	"changed",
+	"isolated",
+	"queued",
+]);
 
 /** @param {InFlightRun[]} runs */
 const waitedRuns = (runs) => runs.filter((r) => WAITED_LANES.has(r.lane));

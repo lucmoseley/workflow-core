@@ -1225,7 +1225,11 @@ describe("the manifest", () => {
 			"guard-issue-create-label": ["Bash(*gh *)"],
 			"guard-issue-phase-scope": ["Bash(*gh *)"],
 			"guard-headroom-read": ["Bash(*free *)", "Bash(*/proc/meminfo*)"],
-			"guard-test-timeout": ["Bash(*npm *)", "Bash(*run-vitest.js*)"],
+			"guard-test-timeout": [
+				"Bash(*npm *)",
+				"Bash(*run-vitest.js*)",
+				"Bash(*queue-run.js*)",
+			],
 			"guard-chrome-merge": ["Bash(*claude-child*)"],
 			"guard-suite-concurrency": [
 				"Bash(*npm *)",

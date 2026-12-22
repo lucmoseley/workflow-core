@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { main } from "../in-flight-runs.js";
 import { readWriters } from "./file-writers.mts";
 import { mkScratchDir } from "./git-fixture.ts";
-import { readInFlightRuns, recordRun } from "./in-flight-runs.js";
+import { readInFlightRuns, recordRun, waitForRuns } from "./in-flight-runs.js";
 
 const S = "sess-own";
 const T = "sess-neighbour";
@@ -63,6 +63,27 @@ describe("the session's in-flight test runs, read from the launcher's run record
 			/^run-vitest: could not write this run's record \(.+\), so a rerun or commit meanwhile is not refused, nor waited on \(#5716\)\.\n$/,
 		);
 		expect(read(dir)).toBeNull();
+	});
+
+	it("returns a queued run by its own command, which the wait holds for (#8402)", async () => {
+		const dir = queueDir();
+		const command = "queue-run.js -- pytest tests/test_a.py";
+		const drop = recordRun({
+			session: S,
+			args: ["pytest", "tests/test_a.py"],
+			command,
+			queueDir: dir,
+			pid: 11,
+			clock: () => AT,
+		});
+
+		expect(read(dir)).toEqual([
+			{ pid: 11, startedAt: AT, command, lane: "queued" },
+		]);
+		const held = await waitForRuns(() => read(dir), { ceilingS: 0 });
+		expect(held).toMatchObject({ verdict: "CEILING" });
+		drop();
+		expect(await waitForRuns(() => read(dir))).toEqual({ verdict: "DONE" });
 	});
 
 	it("returns each live run with its pid, start time, command and lane, oldest first", () => {
@@ -210,7 +231,7 @@ describe("the background-job wait (#5716)", () => {
 		expect(code).toBe(0);
 		expect(polls).toBe(2);
 		expect(s.out.join("")).toBe(
-			"DONE: this session holds no live touched, named, changed or isolated test run; read each run's notification for its verdict.\n",
+			"DONE: this session holds no live touched, named, changed, isolated or queued test run; read each run's notification for its verdict.\n",
 		);
 	});
 

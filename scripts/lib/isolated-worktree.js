@@ -310,13 +310,13 @@ function createAt(
 
 const LOCK_SUFFIX = ".lock";
 
-const KEPT_HOLDER = "run-vitest.js";
+const KEPT_HOLDERS = ["run-vitest.js", "queue-run.js"];
 
 // guess, #7967
 const KEPT_SLOTS = 2;
 
 /** @param {string} lock */
-const slotLock = (lock) => pidLock(lock, KEPT_HOLDER);
+const slotLock = (lock) => pidLock(lock, KEPT_HOLDERS);
 
 const MID_OPERATION = [
 	"MERGE_HEAD",
@@ -528,6 +528,7 @@ module.exports = {
 	openKept,
 	linkArtefacts,
 	linkedIgnorePatterns,
+	readLinkedPaths,
 	removeIsolated,
 	runInTree,
 	sweepIsolated,

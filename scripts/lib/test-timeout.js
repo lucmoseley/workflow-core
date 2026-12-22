@@ -4,6 +4,7 @@ const { carriesVar, typedWord } = require("./shell-words.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const {
 	buildCallsWrapperScript,
+	buildLiveReads,
 	isSnapshotLaunch,
 	suiteLaunchKind,
 } = require("./suite-launch.js");
@@ -28,6 +29,7 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
 function snapshotLaunches(command, ctx) {
 	const parsed = parseCommand(command, ctx.vars);
 	const wrapperCheckFor = buildCallsWrapperScript(ctx);
+	const liveReadsFor = buildLiveReads(ctx);
 	/** @param {import("./shell-parse.js").CommandRun} run */
 	const launchOf = (run) => {
 		const callsWrapper = wrapperCheckFor(run);
@@ -47,8 +49,10 @@ function snapshotLaunches(command, ctx) {
 				const { launch, ws, callsWrapper } = launchOf(run);
 				if (!launch) continue;
 				const own =
-					isSnapshotLaunch(launch, ws) &&
-					(launch.kind === "wrapper" || callsWrapper(launch.script)) &&
+					isSnapshotLaunch(launch, ws, liveReadsFor(run)) &&
+					(launch.queued ||
+						launch.kind === "wrapper" ||
+						callsWrapper(launch.script)) &&
 					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, run, cmd.spans);
 				if (own) snapshot = true;
 				else other = true;

@@ -29,6 +29,7 @@ const {
 const {
 	afterSlash,
 	suiteLaunchKind,
+	buildLiveReads,
 	buildRunLaunchPorts,
 	isSnapshotLaunch,
 } = require("./suite-launch.js");
@@ -51,6 +52,7 @@ const {
  * @typedef {object} BackgroundPorts
  * @property {() => string[]} runners
  * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
+ * @property {(words: readonly string[], cwd: string) => boolean} readsLiveTree
  * @typedef {import("./core-contract.js").CoreContext & BackgroundPorts} Ctx
  * @typedef {import("./shell-parse.js").TextEdit} TextEdit
  * @typedef {import("./shell-parse.js").CommandRun} Run
@@ -400,6 +402,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	let foundSuite = false;
 	let escaped = false;
 	let snapshot = true;
+	const liveReadsFor = buildLiveReads(ctx);
 	let detached = false;
 	/** @type {Walked[]} */
 	const observed = [];
@@ -517,7 +520,8 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
 		if (carriesVar("WFC_SUITE_DETACH", leading, run, spans)) escaped = true;
-		if (!isSnapshotLaunch(launch, words.map(typed))) snapshot = false;
+		if (!isSnapshotLaunch(launch, words.map(typed), liveReadsFor(run)))
+			snapshot = false;
 		foundSuite = true;
 		return launch;
 	};

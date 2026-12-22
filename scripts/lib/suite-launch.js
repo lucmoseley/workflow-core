@@ -316,11 +316,34 @@ function isQueueable(words, ports) {
 	return false;
 }
 
+/** @param {string[]} words */
+const queuedWords = (words) => words.slice(words[2] === "--" ? 3 : 2);
+
+/**
+ * @typedef {(words: readonly string[]) => boolean} LiveReads
+ */
+
+/**
+ * @param {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
+ *   & { readsLiveTree: (words: readonly string[], cwd: string) => boolean }} call
+ * @returns {(run: RunDirs) => LiveReads}
+ */
+function buildLiveReads(call) {
+	const { QUOTED } = require("./shell-words.js");
+	const { walkStart } = require("./shell-parse.js");
+	const callCwd = walkStart(call);
+	return (run) => (words) =>
+		words.some((word) => word.includes(QUOTED)) ||
+		run.dirs().some((dir) => call.readsLiveTree(words, dir || callCwd));
+}
+
 /**
  * @param {Launch} launch
  * @param {string[]} words
+ * @param {LiveReads} readsLive
  */
-const isSnapshotLaunch = (launch, words) => {
+const isSnapshotLaunch = (launch, words, readsLive) => {
+	if (launch.queued) return !readsLive(queuedWords(words));
 	const { isSnapshotArgv } = require("./launch-route.js");
 	return (
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&
@@ -442,6 +465,7 @@ function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
 }
 
 module.exports = {
+	buildLiveReads,
 	otherSuiteOf,
 	afterSlash,
 	isOtherRunner,

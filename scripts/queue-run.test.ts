@@ -91,6 +91,7 @@ const fixture = () => {
 		queueLog: log,
 		ledgerRoot: null,
 		sessionId: "s1",
+		worktree: { toplevel: dir, cwd: dir },
 		tscLaunch: buildColdTsc(TSC_PEAK_MB),
 		tscScope: false,
 		gate: (): GateDenial | null => null,

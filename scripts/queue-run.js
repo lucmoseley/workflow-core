@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const { spawn } = require("node:child_process");
+const fs = require("node:fs");
 const path = require("node:path");
 
 const { caught } = require("./lib/caught.js");
@@ -77,6 +78,22 @@ const {
 	wholeRunPeakMb,
 } = require("./lib/gate-seat.js");
 const { withMergeParents } = require("./lib/merge-heads.js");
+const { scrubbedGitEnv } = require("./lib/git.js");
+const {
+	buildSnapshot,
+	fallbackLine,
+	inSnapshot,
+	neighbourLine,
+	openPinned,
+	snapshotLine,
+} = require("./lib/launch-snapshot.mts");
+const {
+	mapPathTokens,
+	readSnapshotRoot,
+} = require("./lib/live-tree-words.mts");
+const { deref } = require("./lib/deref.js");
+const { recordRun } = require("./lib/in-flight-runs.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const {
 	CEILING_CLOSE,
 	armCeiling,
@@ -89,7 +106,9 @@ const LABEL = "queue-run.js";
 const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --gate --tree <sha>] -- <command…>
 Waits for a suite slot in the shared queue, then runs <command>: a node --test,
 pytest or Python test file, npm run test:py, a declared suiteRunners script,
-or an npm test script that does not run run-vitest.js (#1776).
+or an npm test script that does not run run-vitest.js (#1776). A session's
+command runs in a snapshot of the tree as it stood at launch; one naming a
+gitignored path runs on the live tree (#8402).
   --seat  wait once as a part-suite, then run <command>, a driver such as a
           mutation loop, whose \`run-vitest.js <file> --queue\` runs skip the
           queue and wait on the memory rung alone (#2918)
@@ -250,7 +269,11 @@ const suiteRefusedWith = (why) => (words) => {
  *   stdout?: Out,
  *   worktree?: { toplevel: string, cwd: string },
  *   ledgerRoot?: string | null,
+ *   snapshotOwner?: number | null,
  * }} Options
+ *
+ * @typedef {{ root: string, cwd: string, tree: import("./lib/launch-snapshot.mts").PinnedTree, drop: () => void }} Pin
+ * @typedef {{ dir: string, cwd: string, words: string[], teardown: () => void }} Pinned
  */
 
 /** @type {SpawnQueued} */
@@ -306,6 +329,7 @@ const refusedRun = () => SUITE_NOT_RUN_EXIT;
  *   peakFd?: boolean,
  *   settles?: () => boolean,
  *   row?: import("./lib/queued-run-row.mts").QueuedRunRow | null,
+ *   cwd?: string,
  * }} Launch
  */
 
@@ -953,6 +977,8 @@ async function run(words, slot, options, err) {
 
 	const kind = SLOT_KINDS[slot];
 	const held = heldMarker(kind.heldMarkerEnv, options) !== null;
+	const pin =
+		slot === "other" && !held ? pinLaunch(words, session, options, err) : null;
 	const unseated = held || kind.runsAtOnceInSuite(options);
 	const slotted = kind.wait(options, words);
 	const { queue, join, wait, refused, exitExtra, joining } = slotted;
@@ -1000,24 +1026,23 @@ async function run(words, slot, options, err) {
 				...queue,
 				...wait(seat.stamps),
 			});
-	const row =
+	const started =
 		outcome === "refused"
 			? null
-			: openRow(slotted, {
+			: startRun(slotted, {
 					words,
 					launched: kind.argv(words),
-					options,
-					err,
 					session,
 					unseated,
+					held,
+					pin,
+					launch: { seat, options, err, finish },
 				});
-	const launch = { seat, options, err, finish, row };
-	if (outcome === "refused") finish(refused(err));
-	else
-		child = held
-			? spawnCommand(kind.argv(words), { handed: null, ...launch })
-			: slotted.start(words, launch);
+	child = started?.child ?? null;
+	if (started === null) finish(refused(err));
 	const status = await done;
+	started?.teardown();
+	pin?.drop();
 	const again = slotted.retry?.() ?? null;
 	if (again === null) return status;
 	err.write(`${LABEL}: ${again.why}.\n`);
@@ -1026,12 +1051,127 @@ async function run(words, slot, options, err) {
 
 /**
  * @param {SlotWait} slotted
+ * @param {{ words: string[], launched: string[], session: string | null,
+ *   unseated: boolean, held: boolean, pin: Pin | null,
+ *   launch: Omit<Launch, "row" | "cwd"> }} run
+ * @returns {{ child: QueueChild, teardown: () => void }}
+ */
+function startRun(
+	slotted,
+	{ words, launched, session, unseated, held, pin, launch: seated },
+) {
+	const { options, err } = seated;
+	const pinned = pin === null ? null : openPin(pin, words, options, err);
+	const teardown = pinned?.teardown ?? noop;
+	try {
+		const row = openRow(slotted, {
+			words,
+			launched,
+			options,
+			err,
+			session,
+			unseated,
+			tree: pinned?.dir ?? null,
+		});
+		const launch = {
+			...seated,
+			row,
+			...(pinned === null ? {} : { cwd: pinned.cwd }),
+		};
+		const child = held
+			? spawnCommand(launched, { handed: null, ...launch })
+			: slotted.start(pinned?.words ?? words, launch);
+		return { child, teardown };
+	} catch (error) {
+		teardown();
+		throw error;
+	}
+}
+
+/**
+ * #8402
+ * @param {string[]} words
+ * @param {string | null} session
+ * @param {Options} options
+ * @param {Out} err
+ * @returns {Pin | null}
+ */
+function pinLaunch(words, session, options, err) {
+	if (session === null) return null;
+	const cwd = deref(options.worktree?.cwd ?? process.cwd());
+	const root = readSnapshotRoot(words, cwd);
+	if (root === null) return null;
+	const tree = buildSnapshot(root, snapshotOptions(options, err));
+	if (tree.error === null) {
+		const drop = recordLaunch(session, words, options, err);
+		return { root, cwd, tree, drop };
+	}
+	err.write(fallbackLine(LABEL, tree.error));
+	return null;
+}
+
+/**
+ * @param {string} session
+ * @param {string[]} words
+ * @param {Options} options
+ * @param {Out} err
+ */
+const recordLaunch = (session, words, { queueDir }, err) =>
+	recordRun({
+		session,
+		args: words,
+		command: `${LABEL} -- ${words.map(shellQuote).join(" ")}`,
+		...(queueDir === undefined ? {} : { queueDir }),
+		warn: (text) => err.write(text),
+	});
+
+/**
+ * @param {Pin} pin
+ * @param {string[]} words
+ * @param {Options} options
+ * @param {Out} err
+ * @returns {Pinned | null}
+ */
+function openPin({ root, cwd, tree }, words, options, err) {
+	const made = openPinned(root, tree, snapshotOptions(options, err));
+	if (made.error !== null) {
+		err.write(fallbackLine(LABEL, made.error));
+		return null;
+	}
+	const { dir, teardown } = made;
+	const at = inSnapshot(cwd, root, dir);
+	fs.mkdirSync(at, { recursive: true });
+	err.write(snapshotLine(LABEL, root, dir, tree));
+	const theirs = neighbourLine(LABEL, tree);
+	if (theirs !== null) err.write(theirs);
+	return {
+		dir,
+		cwd: at,
+		words: words.map((word) =>
+			mapPathTokens(word, (token) => inSnapshot(token, root, dir)),
+		),
+		teardown,
+	};
+}
+
+/**
+ * @param {Options} options
+ * @param {Out} err
+ */
+const snapshotOptions = ({ sessionId, snapshotOwner }, err) => ({
+	err,
+	...(sessionId ? { sessionId } : {}),
+	...(snapshotOwner === undefined ? {} : { snapshotOwner }),
+});
+
+/**
+ * @param {SlotWait} slotted
  * @param {{ words: string[], launched: string[], options: Options, err: Out,
- *   session: string | null, unseated: boolean }} run
+ *   session: string | null, unseated: boolean, tree: string | null }} run
  */
 function openRow(
 	{ runShape, join },
-	{ words, launched, options, err, session, unseated },
+	{ words, launched, options, err, session, unseated, tree },
 ) {
 	const { ledgerRoot = hostRoot() } = options;
 	if (runShape === undefined || ledgerRoot === null) return null;
@@ -1041,7 +1181,7 @@ function openRow(
 		shape: runShape,
 		wholeSlot: !unseated && (join || undefined)?.weight?.wholeSlot !== false,
 		session,
-		tree: options.worktree?.toplevel ?? worktreeRoot(),
+		tree: tree ?? options.worktree?.toplevel ?? worktreeRoot(),
 		root: ledgerRoot,
 		wall: options.clock ?? Date.now,
 		mono: options.monoClock ?? monotonicMs,
@@ -1292,11 +1432,12 @@ function makeGateSelectionFile(err) {
  *   peakFd?: boolean,
  *   settles?: () => boolean,
  *   row?: Launch["row"],
+ *   cwd?: Launch["cwd"],
  * }} launch
  */
 function spawnCommand(
 	words,
-	{ handed, seat, options, err, finish, capture, peakFd, settles, row },
+	{ handed, seat, options, err, finish, capture, peakFd, settles, row, cwd },
 ) {
 	const [command = "", ...args] = words;
 	/** @type {import("node:child_process").IOType} */
@@ -1310,10 +1451,13 @@ function spawnCommand(
 	];
 	const running = (options.spawnFn ?? spawnQueued)(command, args, {
 		stdio,
-		...(handed || row
+		...(cwd === undefined ? {} : { cwd }),
+		...(handed || row || cwd
 			? {
 					env: {
-						...process.env,
+						...(cwd === undefined
+							? process.env
+							: { ...scrubbedGitEnv(process.env), PWD: cwd }),
 						...(handed ? { [handed]: seat.ticket } : {}),
 						...row?.env,
 					},

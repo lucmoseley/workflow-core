@@ -99,7 +99,7 @@ const {
 	killPid,
 	sweepAtStart,
 } = require("./lib/suite-ceiling.js");
-const { caught, ignoreFailure, orFallback } = require("./lib/caught.js");
+const { caught, ignoreFailure } = require("./lib/caught.js");
 const { noop } = require("./lib/noop.js");
 const readAudit = require("./lib/read-audit.js");
 const {
@@ -130,6 +130,7 @@ const {
 /** @typedef {import("./lib/isolated-worktree.js").WorktreeFs} WorktreeFs */
 /** @typedef {import("./lib/own-selection.js").Ledger} Ledger */
 /** @typedef {import("./lib/launch-route.js").LaunchRoute} LaunchRoute */
+/** @typedef {import("./lib/launch-snapshot.mts").LaunchPin} LaunchPin */
 /** @typedef {import("./lib/part-suite-peak.js").PartAdmission} PartAdmission */
 const { worktreeRoot } = require("./lib/host-root.js");
 const { scriptPath } = require("./lib/script-path.js");
@@ -148,22 +149,20 @@ const {
 } = require("./lib/pass-store.js");
 const { attributeDirty, ownDefaultWork } = require("./lib/own-selection.js");
 const {
-	createIsolated,
-	openKept,
-	removeIsolated,
-	sweepIsolated,
-} = require("./lib/isolated-worktree.js");
-const { launchSnapshotTree } = require("./lib/tree-drift.js");
+	buildSnapshot,
+	fallbackLine,
+	inSnapshot,
+	namedList,
+	neighbourLine,
+	openPinned,
+	openWorktree,
+	readTip,
+	snapshotLine,
+	sweptStatus,
+} = require("./lib/launch-snapshot.mts");
 const { startWaitRender } = require("./lib/wait-render.mts");
-const { readClaimedElsewhere } = require("./lib/neighbour-dirt.js");
-const arbiterStore = require("./lib/arbiter-store.js");
 const { recordRun: recordInFlight } = require("./lib/in-flight-runs.js");
-const {
-	REFUSAL_NAMED_MAX,
-	isLinkedWorktree,
-	readTrackedStatus,
-	readUntrackedFiles,
-} = require("./lib/dirty-tree.js");
+const { REFUSAL_NAMED_MAX, isLinkedWorktree } = require("./lib/dirty-tree.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const { relativeUnder } = require("./lib/is-under.mts");
 const {
@@ -1387,63 +1386,12 @@ function sweepAndAttribute(
 }
 
 /**
- * @param {string} root
- * @param {{ execFn: ExecFn, worktreeFs: WorktreeFs, err: { write: (s: string) => unknown }, alive?: (pid: number) => boolean }} options
+ * @param {import("./lib/launch-snapshot.mts").OpenedWorktree} made
  */
-function sweptStatus(root, { execFn, worktreeFs, err, alive }) {
-	sweepIsolated(root, { execFn, worktreeFs, err, ...(alive ? { alive } : {}) });
-	return {
-		status: readTrackedStatus(root, execFn),
-		untracked: readUntrackedFiles(root, execFn),
-	};
-}
-
-/**
- * @param {{ root?: string, execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, pid?: number, tree?: string, head?: string, owner?: number|null }} options
- * @returns {{ dir: string, teardown: () => void, error: null }|{ dir: null, teardown: null, error: string }}
- */
-function openWorktree({
-	root = TREE_ROOT,
-	execFn = execProgram,
-	worktreeFs = fs,
-	err = process.stderr,
-	pid = process.pid,
-	tree,
-	owner = null,
-	head,
-}) {
-	const kept =
-		tree === undefined || owner === null
-			? null
-			: openKept(root, {
-					owner,
-					tree,
-					...(head === undefined ? {} : { head }),
-					execFn,
-					worktreeFs,
-					err,
-				});
-	if (kept !== null)
-		return { dir: kept.dir, teardown: heldTeardown(kept.release), error: null };
-	const made = createIsolated(root, {
-		execFn,
-		worktreeFs,
-		pid,
-		err,
-		...(tree === undefined ? {} : { tree }),
-		...(head === undefined ? {} : { head }),
-	});
-	if (made.error !== null)
-		return { dir: null, teardown: null, error: made.error };
-	const dir = made.dir;
-	return {
-		dir,
-		teardown: heldTeardown(() =>
-			removeIsolated(root, dir, { execFn, worktreeFs, err }),
-		),
-		error: null,
-	};
-}
+const withHeldTeardown = (made) =>
+	made.error === null
+		? { ...made, teardown: heldTeardown(made.teardown) }
+		: made;
 
 /**
  * @param {() => void} drop
@@ -1498,7 +1446,9 @@ function runIsolated(argv, options) {
 			`--isolated: ${String(theirs.length)} tracked file(s) are uncommitted and not attributable to this session — the frozen worktree carries HEAD's version of each, not theirs: ${namedList(theirs)}\n`,
 		);
 
-	const made = timedSnapshot(() => openWorktree(options));
+	const made = timedSnapshot(() =>
+		withHeldTeardown(openWorktree(root, options)),
+	);
 	if (made.error !== null) {
 		err.write(`--isolated: ${made.error}\n`);
 		return Promise.resolve(1);
@@ -1543,29 +1493,28 @@ function runSnapshot(route, options) {
 	const snapshot = options.pin;
 	if (!snapshot || snapshot.error !== null) return null;
 	const prepared = takePrepared(options);
-	const made = prepared ?? openPinned(snapshot, options);
+	const made = prepared ?? openLaunch(snapshot, options);
 	if (made.error !== null) {
 		err.write(fallbackLine(label, made.error));
 		return null;
 	}
 	const { dir, teardown } = made;
 	const out = options.out ?? process.stdout;
-	out.write(
-		`${label}: running in a detached worktree at ${path.relative(root, dir)}, at ${readHeadSha(dir)}, reading a launch snapshot of this tree that carries ${String(snapshot.carried)} uncommitted file(s).\n`,
-	);
-	if (snapshot.atHead.length > 0)
-		err.write(
-			`${label}: ${String(snapshot.atHead.length)} uncommitted file(s) another live session holds are read at HEAD's version, not theirs: ${namedList(snapshot.atHead)}\n`,
-		);
+	out.write(snapshotLine(label, root, dir, snapshot));
+	const theirs = neighbourLine(label, snapshot);
+	if (theirs !== null) err.write(theirs);
 	return runThenTeardown(
 		() =>
 			renderFirst(prepared, dir, root, options).then((edges) =>
-				runOnce(inSnapshot(route.rest, root), {
-					...withLaunch(options, { isolated: true }),
-					...(edges ? { renderEdges: () => edges } : {}),
-					root: dir,
-					depsRoot: root,
-				}),
+				runOnce(
+					route.rest.map((word) => inSnapshot(word, root, "")),
+					{
+						...withLaunch(options, { isolated: true }),
+						...(edges ? { renderEdges: () => edges } : {}),
+						root: dir,
+						depsRoot: root,
+					},
+				),
 			),
 		teardown,
 	);
@@ -1576,10 +1525,9 @@ function runSnapshot(route, options) {
  * @param {RouteOptions} options
  * @param {import("./lib/run-prep.mts").InWait} [at]
  */
-const openPinned = ({ tree, head }, options, at = {}) =>
+const openLaunch = (pin, options, at = {}) =>
 	timedSnapshot(
-		() =>
-			openWorktree({ ...options, tree, head, owner: snapshotOwner(options) }),
+		() => withHeldTeardown(openPinned(options.root ?? TREE_ROOT, pin, options)),
 		at,
 	);
 
@@ -1630,7 +1578,7 @@ async function renderFirst(prepared, dir, root, options) {
 function prepareInWait(options) {
 	const { pin, waitRender } = options;
 	if (!waitRender || !pin || pin.error !== null) return null;
-	const made = openPinned(pin, options, { inWait: true });
+	const made = openLaunch(pin, options, { inWait: true });
 	if (made.error !== null) return null;
 	const render = waitRender({
 		dir: made.dir,
@@ -1659,35 +1607,12 @@ function prepareInWait(options) {
 /** @param {{ sessionId?: string }} options */
 const sessionOf = (options) => options.sessionId || idSeam.fromEnv() || null;
 
-/**
- * @param {RouteOptions} options
- * @returns {number|null}
- */
-function snapshotOwner(options) {
-	if (options.snapshotOwner !== undefined) return options.snapshotOwner;
-	const sessionId = options.sessionId || idSeam.fromEnv();
-	return sessionId ? arbiterStore.liveSessionPid(sessionId) : null;
-}
-
 /** @param {LaunchRoute} route */
 function snapshotLabel(route) {
 	if (route.kind === "touched") return "touched tests";
 	if (route.source === "retest") return "--retest";
 	return route.kind === "changed" ? "test:changed" : "named tests";
 }
-
-/**
- * @param {string[]} words
- * @param {string} root
- */
-const inSnapshot = (words, root) =>
-	words.map((word) =>
-		path.isAbsolute(word) ? (relativeUnder(root, word) ?? word) : word,
-	);
-
-/**
- * @typedef {{ tree: string, head: string, carried: number, atHead: string[], error: null }|{ error: string }} LaunchPin
- */
 
 /**
  * #5717, #7973
@@ -1706,75 +1631,6 @@ function pinLaunch(route, options) {
 			fallbackLine(snapshotLabel(route), pin.error),
 		);
 	return pin;
-}
-
-/**
- * @param {string} label
- * @param {string} why
- */
-const fallbackLine = (label, why) =>
-	`${label}: ${why} — reading the working tree instead.\n`;
-
-/**
- * @param {string} root
- * @param {RouteOptions & { ledger?: Ledger }} options
- * @returns {LaunchPin}
- */
-function buildSnapshot(root, options) {
-	const {
-		execFn = execProgram,
-		worktreeFs = fs,
-		err = process.stderr,
-	} = options;
-	const head = readTip(root, "HEAD", execFn);
-	if (!head) return { error: "git would not name HEAD" };
-	const { status, untracked } = sweptStatus(root, {
-		execFn,
-		worktreeFs,
-		err,
-		...(options.alive ? { alive: options.alive } : {}),
-	});
-	if (status === null || untracked === null)
-		return { error: "git would not say which files are uncommitted" };
-	const uncommitted = new Set([...status.dirty, ...untracked]);
-	const atHead = neighbourHeld(root, uncommitted, options);
-	try {
-		return {
-			tree: launchSnapshotTree(root, { atHead }),
-			head,
-			carried: uncommitted.size - atHead.length,
-			atHead,
-			error: null,
-		};
-	} catch (error) {
-		return { error: `could not write the launch snapshot: ${error}` };
-	}
-}
-
-/**
- * @param {string} root
- * @param {Set<string>} uncommitted
- * @param {RouteOptions & { ledger?: Ledger }} options
- * @returns {string[]}
- */
-function neighbourHeld(root, uncommitted, options) {
-	const sessionId = options.sessionId || idSeam.fromEnv();
-	if (!sessionId || uncommitted.size === 0) return [];
-	if (isLinkedWorktree(root, options.execFn ?? execProgram)) return [];
-	const held = readClaimedElsewhere(sessionId, {
-		tree: root,
-		...(options.ledger ? { source: options.ledger } : {}),
-	});
-	return [...held].filter((p) => uncommitted.has(p)).sort();
-}
-
-/** @param {string[]} paths */
-function namedList(paths) {
-	const rest = paths.length - REFUSAL_NAMED_MAX;
-	return (
-		paths.slice(0, REFUSAL_NAMED_MAX).join(" ") +
-		(rest > 0 ? ` (and ${String(rest)} more)` : "")
-	);
 }
 
 /**
@@ -1961,35 +1817,6 @@ function probedPlan(route, root, options) {
 		root,
 		err: { write: () => true },
 	});
-}
-
-/**
- * @param {string} root
- * @param {string} ref
- * @param {ExecFn} execFn
- * @returns {string}
- */
-function readTip(root, ref, execFn) {
-	const args = ["rev-parse", "--verify", "--quiet", ref];
-	return orFallback(
-		() =>
-			String(
-				execFn(
-					gitBinary(),
-					args,
-					gitSpawnOptions(
-						{
-							cwd: root,
-							encoding: "utf8",
-							stdio: ["ignore", "pipe", "ignore"],
-							timeout: GIT_TIMEOUT_MS,
-						},
-						args,
-					),
-				) ?? "",
-			).trim(),
-		"",
-	);
 }
 
 const MAY_SELECT =

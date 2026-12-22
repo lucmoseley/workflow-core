@@ -9,6 +9,8 @@ function buildHostPorts({ root, log }) {
 	let runners;
 	return {
 		readAt: readText,
+		readsLiveTree: (words, cwd) =>
+			require("./live-tree-words.mts").readSnapshotRoot(words, cwd) === null,
 		runners: () => {
 			if (runners === undefined) {
 				try {

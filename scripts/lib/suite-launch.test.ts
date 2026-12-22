@@ -193,7 +193,30 @@ describe("suiteLaunchKind", () => {
 		(command, snapshot) => {
 			const words = command.split(" ");
 			const launch = suiteLaunchKind(words, ports);
-			expect(launch && isSnapshotLaunch(launch, words)).toBe(snapshot);
+			expect(launch && isSnapshotLaunch(launch, words, () => true)).toBe(
+				snapshot,
+			);
+		},
+	);
+
+	it.each([
+		["node scripts/queue-run.js -- pytest tests/test_a.py", false, true],
+		["node scripts/queue-run.js pytest tests/test_a.py", false, true],
+		["node scripts/queue-run.js -- pytest tests/test_a.py", true, false],
+	])(
+		"reads %s as a snapshot run only where its command reads no live path: %s (#8402)",
+		(command, live, snapshot) => {
+			const words = command.split(" ");
+			const launch = suiteLaunchKind(words, ports);
+			const asked: string[] = [];
+			expect(
+				launch &&
+					isSnapshotLaunch(launch, words, (queued) => {
+						asked.push(queued.join(" "));
+						return live;
+					}),
+			).toBe(snapshot);
+			expect(asked).toEqual(["pytest tests/test_a.py"]);
 		},
 	);
 

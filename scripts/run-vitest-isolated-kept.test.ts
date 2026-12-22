@@ -21,10 +21,10 @@ afterEach(() => {
 	for (const h of holders.splice(0)) h.kill();
 });
 
-function liveWrapper() {
+function liveWrapper(runner = "run-vitest.js") {
 	const child = keptSpawn("concurrent").spawn(
 		process.execPath,
-		["-e", "setTimeout(() => {}, 60000)", "run-vitest.js"],
+		["-e", "setTimeout(() => {}, 60000)", runner],
 		{ stdio: "ignore" },
 	);
 	holders.push(child);
@@ -144,7 +144,7 @@ describe("a session's kept snapshot worktree (#7967)", () => {
 		expect(next?.dir).toBe(keptAt(dir, 1));
 		next?.release();
 
-		holdSlot(dir, 1, liveWrapper());
+		holdSlot(dir, 1, liveWrapper("queue-run.js"));
 		expect(open(dir, tree)).toBe(null);
 	});
 

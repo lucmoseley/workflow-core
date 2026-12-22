@@ -210,6 +210,37 @@ describe("a command launching no snapshot run, or another suite beside one, keep
 	});
 });
 
+describe("a queued command keeps its timeout only where it runs on the live tree (#8402)", () => {
+	const queued = "node scripts/queue-run.js --";
+
+	beforeEach(() =>
+		fs.writeFileSync(path.join(dir, ".gitignore"), ".claude/tmp/\n"),
+	);
+
+	it.each([
+		"python3 -m pytest tests/test_a.py",
+		"npm run test:py",
+		"timeout 600 python3 -m pytest tests/test_a.py > .claude/tmp/out.txt 2>&1",
+	])("is asked for 15 s: %s", (command) => {
+		expect(refusal(`${queued} ${command}`)).toContain("`timeout: 15000`");
+	});
+
+	it.each([
+		"python3 -m pytest .claude/tmp/test_probe.py",
+		'python3 -m pytest "$T/test_probe.py"',
+		"python3 -m pytest $T/test_probe.py",
+	])("is let through: %s", (command) => {
+		expect(refusal(`${queued} ${command}`)).toBeNull();
+	});
+
+	it("reads the operand from the folder a cd moves to", () => {
+		fs.mkdirSync(path.join(dir, ".claude/tmp"), { recursive: true });
+		expect(
+			refusal(`cd .claude/tmp && ${queued} pytest test_probe.py`),
+		).toBeNull();
+	});
+});
+
 describe("the package.json a run's npm script is read from (#6921)", () => {
 	let fixture: string;
 

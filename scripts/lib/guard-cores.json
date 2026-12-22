@@ -96,7 +96,7 @@
 			"failure": "open",
 			"tree": "session",
 			"host": "suite-background-host.js",
-			"if": ["Bash(*npm *)", "Bash(*run-vitest.js*)"]
+			"if": ["Bash(*npm *)", "Bash(*run-vitest.js*)", "Bash(*queue-run.js*)"]
 		},
 		{
 			"name": "guard-sweep-fire",
