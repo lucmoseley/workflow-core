@@ -12,7 +12,8 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 ## Burn mode — one switch
 
-**`scripts/burn-mode.sh on`** spends allowance on purpose, and only on the two carve-outs off Haiku: every `Agent` dispatch naming `opus` — the code reviewer's and legal and regulatory research's (§Which model each subagent dispatch runs on) — runs on Fable 5.2 at `low` (#5809, #5004). Everything else runs as it does with burn mode off: the session model, the settings efforts, every launch and resume, and every other dispatch. `off` restores the standard rows; `status` reports the mode and any plan departing from the routing file's settings. The `burn-mode` skill wraps the script. <!-- ruling:R7738-956 -->
+**`scripts/burn-mode.sh on`** spends allowance on purpose, and only on the two carve-outs off Haiku:
+every `Agent` dispatch naming `opus` — the code reviewer's and legal and regulatory research's (§Which model each subagent dispatch runs on) — runs on Fable 5.2 at `low` (#5809, #5004). Everything else runs as it does with burn mode off: the session model, the settings efforts, every launch and resume, and every other dispatch. `off` restores the standard rows; `status` reports the mode and any plan departing from the routing file's settings. The `burn-mode` skill wraps the script. <!-- ruling:R7738-956 -->
 
 **One routing file, two sets of dispatch rows** (`scripts/lib/model-routing.json`, read by `scripts/lib/model-table.js`; burn mode's marker, `scripts/lib/burn-mode.js`). The file holds one session model and one set of per-model settings efforts, and each mode a complete `Agent`-dispatch row per alias — the model it runs on and the effort, or none to keep the one asked for; §Routing renders them. The standard rows apply while the marker is absent, the burn rows while it exists.
 
