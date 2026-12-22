@@ -21,11 +21,18 @@ function main(argv = process.argv.slice(2)): number {
 		writeFd(2, `list-touched-tests: no suite named ${suite}\n${USAGE}\n`);
 		return 2;
 	}
-	const { files, banner } = selectOwnTouched(worktreeRoot(), {
+	const { files, banner, fellBack } = selectOwnTouched(worktreeRoot(), {
 		suite,
 		unbounded: args.flags[UNBOUNDED] === true,
 	});
 	writeFd(2, banner);
+	if (fellBack) {
+		writeFd(
+			2,
+			"list-touched-tests: a selection that fell back may miss a touched test, so none is listed\n",
+		);
+		return 1;
+	}
 	writeFd(1, files.map((f) => `${f}\n`).join(""));
 	return 0;
 }

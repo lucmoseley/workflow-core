@@ -13,6 +13,7 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { MARKERS_REL } from "./lib/marker-root.js";
 import { RUN_LEDGER } from "./lib/run-ledger.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
+import { MIN_FILES, MIN_SAMPLES } from "./lib/touched-time-bound.mts";
 
 const SCRIPT = path.join(__dirname, "list-touched-tests.mts");
 
@@ -90,13 +91,13 @@ function writeKilledRuns(dir: string, suite: string) {
 		kind: "touched",
 		suite,
 		verdict: "killed",
-		resolvedFiles: 30,
-		durationMs: 840_000,
+		resolvedFiles: MIN_FILES,
+		durationMs: 1,
 		load1AtStart: 1,
 		startedAt: new Date(Date.now() - 60_000).toISOString(),
 	});
 	fs.mkdirSync(path.dirname(ledgerOf(dir)), { recursive: true });
-	fs.writeFileSync(ledgerOf(dir), `${row}\n`.repeat(10));
+	fs.writeFileSync(ledgerOf(dir), `${row}\n`.repeat(MIN_SAMPLES));
 }
 
 const SUITES = [
@@ -151,11 +152,18 @@ describe("the read-edge manifest", () => {
 		expect(r.stderr).not.toContain("FELL BACK");
 	});
 
-	it("falls back, loudly, where the manifest is malformed", () => {
+	it("selects a deleted document's reader where the repo has no manifest", () => {
+		const dir = repo();
+		fs.rmSync(path.join(dir, "docs/facts.md"));
+		const r = list(dir, "vitest");
+		expect(r.files, r.stderr).toEqual(["bot/facts.test.js"]);
+	});
+
+	it("falls back, loudly, and lists nothing where the manifest is malformed", () => {
 		const dir = repo("docs/facts.md");
 		fs.writeFileSync(path.join(dir, EDGES_FILE), "{");
 		const r = list(dir, "vitest");
-		expect(r.status).toBe(0);
+		expect(r).toMatchObject({ status: 1, stdout: "" });
 		expect(r.stderr).toContain("FELL BACK");
 	});
 });
@@ -169,12 +177,12 @@ describe("a listing that cannot be made", () => {
 		expect(r.stderr).toContain("could not be selected");
 	});
 
-	it.each([[[]], [["pytest", "--no-such-flag"]]])(
-		"exits 2 with nothing on stdout on argv %j",
-		(argv: string[]) => {
-			const r = list(repo(), ...argv);
-			expect(r).toMatchObject({ status: 2, stdout: "" });
-			expect(r.stderr).toContain("usage:");
-		},
-	);
+	it.each([
+		[["jest"], "no suite named jest"],
+		[["pytest", "--no-such-flag"], "--no-such-flag"],
+	])("exits 2 with nothing on stdout on argv %j", (argv, said) => {
+		const r = list(repo(), ...argv);
+		expect(r).toMatchObject({ status: 2, stdout: "" });
+		expect(r.stderr).toContain(said);
+	});
 });

@@ -126,7 +126,7 @@
 			"positionals": [
 				{
 					"name": "suite",
-					"meaning": "which touched test files to list, one repo-relative path a line on stdout, running none of them: pytest for the Python ones, vitest for the JS and TS ones whichever runner the adopter uses; the selection's banner goes to stderr",
+					"meaning": "which touched test files to list, one repo-relative path a line on stdout, running none of them: pytest for the Python ones, vitest for the JS and TS ones whichever runner the adopter uses. Where the root holds that runner's config, a touched file it does not collect is named on stderr alone, beside the selection's banner",
 					"values": ["pytest", "vitest"]
 				}
 			],
@@ -137,8 +137,8 @@
 				}
 			],
 			"exit": {
-				"0": "stdout is the whole answer, empty where no test is touched",
-				"1": "the touched tests could not be selected; stdout is empty and the caller must not read it as no touched test",
+				"0": "stdout is every test file selected, empty where none is",
+				"1": "the touched tests could not be selected, or the read graph failed and the selection fell back; stdout is empty and the caller must not read it as no touched test",
 				"2": "no suite, an unknown suite or an unknown flag; stdout is empty"
 			}
 		},

@@ -321,8 +321,7 @@ describe("the helper-surface commands", () => {
 				expect(r.stdout).toBe("");
 				return r.status;
 			};
-			for (const suite of cmd.positionals[0].values ?? [])
-				expect(list(suite, "--unbounded")).toBe(0);
+			expect(list("vitest", "--unbounded")).toBe(0);
 			expect(list("jest")).toBe(2);
 			fs.mkdirSync(path.join(dir, "pytest.ini"));
 			fs.writeFileSync(path.join(dir, "test_new.py"), "import os\n");

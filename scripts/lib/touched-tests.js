@@ -273,6 +273,21 @@ function lexicalTests(tree, changed, { isTest, edges }) {
 /**
  * @param {string} root
  * @param {string[]} changed
+ * @returns {Record<string, string[]>}
+ */
+function readManifestOrDeletedReaders(root, changed) {
+	try {
+		return readCommittedEdges(root);
+	} catch (error) {
+		if (caught(error).code !== "ENOENT") throw error;
+		const deleted = changed.filter((p) => !isOnDisk(root, p));
+		return deleted.length > 0 ? liveEdges(root, deleted) : {};
+	}
+}
+
+/**
+ * @param {string} root
+ * @param {string[]} changed
  * @param {{ suite?: "vitest"|"pytest", execFn?: ExecFn,
  *  loadEdges?: () => Record<string, string[]>,
  *  renderEdges?: () => Record<string, string[]>,
@@ -287,7 +302,7 @@ function resolveTouched(
 	{
 		suite = "vitest",
 		execFn = execProgram,
-		loadEdges = () => readCommittedEdges(root),
+		loadEdges = () => readManifestOrDeletedReaders(root, changed),
 		renderEdges = () => liveEdges(root),
 		timeBound = () => readTouchedTimeBound(root, suite),
 		unbounded = false,
@@ -472,7 +487,7 @@ function selectTouched(
 		loadEdges,
 		renderEdges,
 		timeBound,
-		unbounded = false,
+		unbounded,
 		from = "merge-base",
 		...options
 	} = {},
@@ -488,7 +503,7 @@ function selectTouched(
 		...(loadEdges ? { loadEdges } : {}),
 		...(renderEdges ? { renderEdges } : {}),
 		...(timeBound ? { timeBound } : {}),
-		unbounded,
+		...(unbounded ? { unbounded } : {}),
 	});
 	return {
 		base,
@@ -496,6 +511,7 @@ function selectTouched(
 		files: resolved.files,
 		leftOut: resolved.leftOut,
 		boundedFrom: resolved.bounded?.from ?? null,
+		fellBack: resolved.fallback !== null,
 		banner: touchedBanner(resolved, scopeWording(base, from, merge)),
 	};
 }

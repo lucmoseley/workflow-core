@@ -20,7 +20,6 @@ const { VERIFIED_REF } = require("./landing-refs.js");
 const { FULL_SHA, commitSha } = require("./commit-sha.js");
 const { vitestList } = require("./vitest-collected.js");
 const { ignoreFailure, orFallback } = require("./caught.js");
-const { dataOrThrow, readText } = require("./file-read.js");
 const { asObject, isStrings } = require("./json-shape.mts");
 const { blankComments } = require("./strip-comments.js");
 const { stripTypeOnly } = require("./local-requires.js");
@@ -30,16 +29,21 @@ class SelectionFailed extends Error {
 	name = "SelectionFailed";
 }
 
-const liveEdges = (/** @type {string} */ root) => renderReadEdges(root).edges;
+/**
+ * @param {string} root
+ * @param {string[]} [deleted]
+ */
+const liveEdges = (root, deleted = []) =>
+	renderReadEdges(root, { deleted }).edges;
 
 /**
  * @param {string} root
  * @returns {Record<string, string[]>}
  */
 function readCommittedEdges(root) {
-	const text = dataOrThrow(readText(path.join(root, EDGES_FILE)));
-	if (text === null) return {};
-	const manifest = asObject(JSON.parse(text));
+	const manifest = asObject(
+		JSON.parse(fs.readFileSync(path.join(root, EDGES_FILE), "utf8")),
+	);
 	const edges = asObject(manifest?.edges ?? {});
 	if (manifest === null || edges === null)
 		throw new Error(`${EDGES_FILE} holds no edges object`);
