@@ -629,7 +629,6 @@ module.exports = {
 	refuseUsage,
 	entry,
 	list: entry(listJobs),
-	modelOf,
 	readJobs,
 	readTranscriptRecords,
 	snapshot: entry(snapshotJobs),

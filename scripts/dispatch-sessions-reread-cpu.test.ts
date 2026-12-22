@@ -19,7 +19,7 @@ describe("a CPU load hold at the re-read (#830, #834)", () => {
 	it("names the load remedy, and neither the memory one nor the roster", async () => {
 		stubClaude({});
 		overloaded();
-		const r = await runCore(["sonnet", "/implement 341"]);
+		const r = await runCore(["/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("A CPU load hold");
@@ -38,7 +38,7 @@ describe("a CPU load hold at the re-read (#830, #834)", () => {
 		stubClaude({ agentsJson: agentsListing(true) });
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
 		overloaded();
-		const r = await runCore(["sonnet", "/implement 341"]);
+		const r = await runCore(["/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("A CPU load hold");
 		expect(r.stderr).toContain("--force-memory overrides a memory one");
@@ -47,7 +47,7 @@ describe("a CPU load hold at the re-read (#830, #834)", () => {
 	it("keeps the CPU limb armed under --force-memory", async () => {
 		stubClaude({});
 		overloaded();
-		const r = await runCore(["--force-memory", "sonnet", "/implement 341"]);
+		const r = await runCore(["--force-memory", "/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("A CPU load hold");
@@ -57,12 +57,7 @@ describe("a CPU load hold at the re-read (#830, #834)", () => {
 	it("--force --force-memory still holds on load", async () => {
 		stubClaude({});
 		overloaded();
-		const r = await runCore([
-			"--force",
-			"--force-memory",
-			"sonnet",
-			"/implement 341",
-		]);
+		const r = await runCore(["--force", "--force-memory", "/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("A CPU load hold");
 		expect(readArgvLines().some((l) => l.includes("--bg"))).toBe(false);
@@ -71,7 +66,7 @@ describe("a CPU load hold at the re-read (#830, #834)", () => {
 	it("warns, and launches, where --force-memory cannot read the load, naming the member and the load as unknown", async () => {
 		stubClaude({});
 		fs.rmSync(fx.loadavg);
-		const r = await runCore(["--force-memory", "sonnet", "/implement 341"]);
+		const r = await runCore(["--force-memory", "/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("WARNING: /implement 341");
 		expect(r.stderr).toMatch(/cpu load\s+unknown/);
@@ -89,7 +84,7 @@ describe("a CPU session hold at the re-read (#2141)", () => {
 
 	it("names the session remedy, and neither the memory one nor the roster", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], buildFull());
+		const r = await runCore(["/implement 341"], buildFull());
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("A CPU session hold");
@@ -102,24 +97,21 @@ describe("a CPU session hold at the re-read (#2141)", () => {
 	it("names both remedies where memory holds as well", async () => {
 		stubClaude({ agentsJson: agentsListing(true) });
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
-		const r = await runCore(["sonnet", "/implement 341"], buildFull());
+		const r = await runCore(["/implement 341"], buildFull());
 		expect(r.stderr).toContain("A CPU session hold");
 		expect(r.stderr).toContain("--force-memory overrides a memory one");
 	});
 
 	it("keeps the session ceiling armed under --force-memory", async () => {
 		stubClaude({});
-		const r = await runCore(
-			["--force-memory", "sonnet", "/implement 341"],
-			buildFull(),
-		);
+		const r = await runCore(["--force-memory", "/implement 341"], buildFull());
 		expect(r.stderr).toContain("A CPU session hold");
 		expect(readArgvLines().some((l) => l.includes("--bg"))).toBe(false);
 	});
 
 	it("warns, and launches, where --force-memory cannot count the sessions", async () => {
 		stubClaude({});
-		const r = await runCore(["--force-memory", "sonnet", "/implement 341"], {
+		const r = await runCore(["--force-memory", "/implement 341"], {
 			WFC_PS: writePsStub(fx.dir, [], { name: "ps-failing", fails: true }),
 		});
 		expect(r.stderr).toContain("WARNING: /implement 341");

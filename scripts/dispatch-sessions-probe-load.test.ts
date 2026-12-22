@@ -31,7 +31,6 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 				"--preserve-symlinks",
 				"--preserve-symlinks-main",
 				path.join(shadow, "dispatch-sessions.js"),
-				"sonnet",
 				"/implement 341",
 			],
 			{

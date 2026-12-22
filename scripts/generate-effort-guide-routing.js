@@ -10,7 +10,11 @@ const {
 	launchSpelling,
 	RAISE,
 	modelId,
+	readDispatch,
+	remapModel,
 	routingPath,
+	rowOf,
+	settingsEffort,
 } = require("./lib/model-table.js");
 const { claimDataFile } = require("./lib/doc-map-generator");
 const { caught } = require("./lib/caught.js");
@@ -23,52 +27,95 @@ const BEGIN =
 const END = "<!-- routing:end -->";
 const code = (/** @type {string} */ s) => `\`${s}\``;
 
-/** @param {string | null} effort */
-function effortText(effort) {
-	if (effort === null) return "as asked";
-	return effort === RAISE ? "one level above the one asked for" : code(effort);
+/** @typedef {{label: string, cell: (burn: boolean) => string}} Job */
+
+/**
+ * @param {string} alias
+ * @param {string} effort
+ */
+const buildCell = (alias, effort) => `${code(modelId(alias))}, ${effort}`;
+
+/** @param {boolean} burn */
+function sessionCell(burn) {
+	const { session } = loadRouting();
+	return buildCell(session, code(settingsEffort(burn, session)));
+}
+
+/**
+ * @param {boolean} burn
+ * @param {string} alias
+ */
+function aliasCell(burn, alias) {
+	const { to, effort } = rowOf(burn, alias);
+	if (effort === RAISE) return buildCell(to, "one level higher than asked");
+	if (effort !== null) return buildCell(to, code(effort));
+	const settled = settingsEffort(burn, to);
+	return buildCell(to, `as asked${settled ? `, else ${code(settled)}` : ""}`);
+}
+
+/**
+ * @param {boolean} burn
+ * @param {string} type
+ */
+function typeCell(burn, type) {
+	const { model, effort } = readDispatch({ subagent_type: type }, burn);
+	return buildCell(model, code(effort));
+}
+
+/** @param {boolean} burn */
+function inheritingCell(burn) {
+	const parent = launchSpelling(loadRouting().session);
+	const moved = remapModel({}, burn, parent);
+	if (!moved) return "its parent's";
+	return buildCell(String(moved.input.model), code(String(moved.input.effort)));
+}
+
+/** @type {Record<string, string>} */
+const ALIAS_WORK = {
+	opus: "legal and regulatory research",
+	sonnet: "the hook gate judge and every other direct call",
+};
+
+/** @returns {Job[]} */
+function readJobs() {
+	const { models, modes } = loadRouting();
+	return [
+		{ label: "every session", cell: sessionCell },
+		{ label: "code review", cell: (burn) => typeCell(burn, "code-reviewer") },
+		{ label: "a subagent naming no model", cell: inheritingCell },
+		...Object.keys(modes.standard.classes).map((type) => ({
+			label: `the ${code(type)} agent type`,
+			cell: (/** @type {boolean} */ burn) => typeCell(burn, type),
+		})),
+		...Object.keys(models).map((alias) => ({
+			label: [ALIAS_WORK[alias], `every ${code(alias)} dispatch`]
+				.filter(Boolean)
+				.join(", "),
+			cell: (/** @type {boolean} */ burn) => aliasCell(burn, alias),
+		})),
+	];
 }
 
 /** @returns {string} */
 function renderBlock() {
-	const { models, session, modes } = loadRouting();
-	const lines = [
+	/** @type {Map<string, string[]>} */
+	const rows = new Map();
+	for (const { label, cell } of readJobs()) {
+		const cells = `${cell(false)} | ${cell(true)}`;
+		rows.set(cells, [...(rows.get(cells) ?? []), label]);
+	}
+	return [
 		BEGIN,
 		"",
-		"| Alias | Model id | Also read as |",
+		"| Job | Burn off | Burn on |",
 		"|---|---|---|",
-		...Object.entries(models).map(
-			([alias, m]) =>
-				`| ${code(alias)} | ${code(m.id)} | ${m.also.length > 0 ? m.also.map(code).join(", ") : "—"} |`,
-		),
-	];
-	lines.push(
+		...[...rows].map(([cells, labels]) => {
+			const job = labels.join(", ");
+			return `| ${job[0]?.toUpperCase()}${job.slice(1)} | ${cells} |`;
+		}),
 		"",
-		`**Both modes.** Session model ${code(launchSpelling(session))}; every launch and resume takes the standard rows.`,
-	);
-	for (const [mode, m] of Object.entries(modes)) {
-		const title = `${mode[0]?.toUpperCase()}${mode.slice(1)} mode`;
-		const efforts = Object.entries(m.modelSettings)
-			.map(([alias, level]) => `${code(modelId(alias))} ${code(level)}`)
-			.join(", ");
-		lines.push(
-			"",
-			`**${title}.** Settings efforts ${efforts}. \`Agent\` dispatches:`,
-			"",
-			"| Asked for | Runs on | At effort |",
-			"|---|---|---|",
-			...Object.entries(m.route).map(
-				([alias, row]) =>
-					`| ${code(alias)} | ${code(row.to)} · ${code(modelId(row.to))} | ${effortText(row.effort)} |`,
-			),
-			...Object.entries(m.classes).map(
-				([type, row]) =>
-					`| the ${code(type)} agent type, whatever it names | ${code(row.to)} · ${code(modelId(row.to))} | ${code(row.effort)} |`,
-			),
-		);
-	}
-	lines.push("", END);
-	return lines.join("\n");
+		END,
+	].join("\n");
 }
 
 /**

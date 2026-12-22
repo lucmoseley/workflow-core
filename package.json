@@ -82,7 +82,6 @@
 		"check:surface-contract": "node scripts/check-surface-contract.js",
 		"status": "node scripts/status-report.js",
 		"check:seats": "node scripts/check-seat-utilisation.js",
-		"check:pick-next-model": "node scripts/check-pick-next-model.js",
 		"check:cost-per-unit": "node scripts/report-cost-per-unit.js --dry-run",
 		"check:queue-wait": "node scripts/report-suite-queue-wait.js --dry-run",
 		"check:suite-size": "node scripts/check-suite-size-drift.js",

@@ -47,7 +47,6 @@ const launch = {
 	root: "/home/u/design-vault",
 	issues: [42],
 	prompt: "/implement 42",
-	model: "opus" as const,
 	seat: "/home/u/.claude3",
 	reason: "soonest reset" as const,
 };
@@ -55,7 +54,6 @@ const launch = {
 const buildEntry = (prompt: string, ts: number, jobId: string) => ({
 	ts: new Date(ts).toISOString(),
 	issues: [],
-	model: "opus",
 	prompt,
 	session: null,
 	jobId,
@@ -98,7 +96,7 @@ describe("the dispatcher call for one batch", () => {
 
 	it("runs the dispatcher with each member's model and prompt, in pick order, as its only arguments", () => {
 		expect(call.file).toBe("/core/scripts/dispatch-sessions.js");
-		expect(call.args).toEqual(["opus", "/implement 42", "opus", "/triage 43"]);
+		expect(call.args).toEqual(["/implement 42", "/triage 43"]);
 	});
 
 	it("runs in the target repo's checkout, as its host root", () => {
@@ -187,7 +185,7 @@ describe("a refused member's reason (#2500)", () => {
 			"Workspace not trusted. Run `claude` in /home/u/design-vault once and accept the trust prompt, then retry.";
 		expect(
 			reasonFor(
-				`opus  ${said}\n${memberRefused(launch.prompt)}\n  ${said}\n  (claude exited 1; not recorded as launched.)`,
+				`${said}\n${memberRefused(launch.prompt)}\n  ${said}\n  (claude exited 1; not recorded as launched.)`,
 			),
 		).toEqual([said]);
 	});
@@ -208,7 +206,7 @@ ledger=.claude/tmp/markers/.pick-next/dispatched.jsonl
 mkdir -p "$(dirname "$ledger")"
 n=0
 while [[ $# -gt 0 ]]; do
-  model=$1 prompt=$2; shift 2; n=$((n + 1))
+  prompt=$1; shift; n=$((n + 1))
   step="\${plan%%,*}"; shift_plan
   case $step in
     die) exit 5 ;;
@@ -228,8 +226,8 @@ while [[ $# -gt 0 ]]; do
       printf '  dropped: %s\\n' "$prompt" >&2
       continue ;;
   esac
-  printf '{"ts":"%s","issues":[],"model":"%s","prompt":"%s","session":null,"jobId":"job%s"}\\n' \\
-    "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$model" "$prompt" "$n" >> "$ledger"
+  printf '{"ts":"%s","issues":[],"prompt":"%s","session":null,"jobId":"job%s"}\\n' \\
+    "$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)" "$prompt" "$n" >> "$ledger"
   sleep 0.05
 done
 `;
@@ -246,7 +244,6 @@ done
 		root: path.join(dir, repo),
 		issues: [n],
 		prompt: `/implement ${n}`,
-		model: "opus" as const,
 		seat: onSeat,
 		reason: "soonest reset" as const,
 	});
@@ -315,8 +312,8 @@ done
 			},
 		);
 		expect(r.calls).toEqual([
-			"opus /implement 1 opus /implement 3 opus /implement 4",
-			"opus /implement 2",
+			"/implement 1 /implement 3 /implement 4",
+			"/implement 2",
 		]);
 		expect(r.launched.map((l) => [l.prompt, l.jobId])).toEqual([
 			["/implement 1", "job1"],
@@ -374,7 +371,7 @@ done
 		const r = settle([buildPick("a", 1, "/s1"), buildPick("a", 2, "/s2")], {
 			a: "launch",
 		});
-		expect(r.calls).toEqual(["opus /implement 1", "opus /implement 2"]);
+		expect(r.calls).toEqual(["/implement 1", "/implement 2"]);
 		expect(r.seats).toEqual(["/s1", "/s2"]);
 	});
 
@@ -447,7 +444,6 @@ describe("launchBatch's records", () => {
 			root: "/home/u/wfc",
 			issues: [n],
 			prompt,
-			model: "opus" as const,
 			seat: "~/.claude3",
 			reason: "soonest reset" as const,
 			...over,
@@ -693,7 +689,6 @@ describe("a parked member resumed in place or launched afresh (#3621)", () => {
 		expect(recorded).toEqual([
 			{
 				issues: [1],
-				model: "opus",
 				prompt: "/implement 1",
 				root: launch.root,
 				jobId: "j-9",

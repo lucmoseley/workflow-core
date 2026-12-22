@@ -29,7 +29,7 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 			].join("\n"),
 			{ mode: 0o755 },
 		);
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_INTEROP_REG: at,
 			CLAUDE_INTEROP_PROBE_TIMEOUT: "1",
 		});
@@ -49,23 +49,16 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 				'for a in "$@"; do',
 				'  if [ "$a" = "--bg" ]; then sleep 600; fi',
 				"done",
-				'log=""',
-				'prev=""',
-				'for a in "$@"; do',
-				'  if [ "$prev" = "--debug-file" ]; then log="$a"; fi',
-				'  prev="$a"',
-				"done",
-				'if [ -n "$log" ]; then',
-				'  printf "[DEBUG] [AdvisorTool] Advisor model: opus\\n" > "$log"',
+				'case " $* " in *" /usage "*)',
 				buildUsageBranch({ session: 12, week: 3 }),
-				"  exit 0",
-				"fi",
+				"  exit 0 ;;",
+				"esac",
 				`if [ "$1" = "agents" ]; then printf '%s\\n' ${shellQuote(agentsListing())}; exit 0; fi`,
 				"printf 'launched\\n'",
 			].join("\n"),
 			{ mode: 0o755 },
 		);
-		const r = run(["sonnet", "/implement 341"], {
+		const r = run(["/implement 341"], {
 			WFC_DISPATCH_LAUNCH_TIMEOUT: "1",
 		});
 		expect(r.code).toBe(5);

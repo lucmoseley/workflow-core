@@ -1087,7 +1087,7 @@ function renderRetroBundles(state) {
 		for (const b of launches)
 			writeFd(
 				1,
-				`  **${b.issues.join(", ")}** - ${RETRO_LABEL} · ${b.model}    → "${b.prompt}"\n`,
+				`  **${b.issues.join(", ")}** - ${RETRO_LABEL}    → "${b.prompt}"\n`,
 			);
 	}
 }

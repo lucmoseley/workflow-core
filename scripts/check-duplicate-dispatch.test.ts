@@ -628,8 +628,6 @@ describe("recording a launch", () => {
 			"--record",
 			"--issues",
 			String(issue),
-			"--model",
-			"opus",
 			"--prompt",
 			`/implement ${issue}`,
 		]);
@@ -752,15 +750,12 @@ describe("the CLI — §N4's outcome alphabet", () => {
 			"--record",
 			"--issues",
 			"341",
-			"--model",
-			"opus",
 			"--prompt",
 			"/implement 341",
 		]);
 		expect(r.status).toBe(0);
 		expect(readLedgerRow()).toMatchObject({
 			issues: [341],
-			model: "opus",
 			prompt: "/implement 341",
 		});
 	});
@@ -773,8 +768,6 @@ describe("the CLI — §N4's outcome alphabet", () => {
 			"--record",
 			"--issues",
 			prompt,
-			"--model",
-			"opus",
 			"--prompt",
 			prompt,
 			"--job-id",
@@ -808,8 +801,6 @@ describe("the CLI — §N4's outcome alphabet", () => {
 			"--record",
 			"--issues",
 			"341",
-			"--model",
-			"opus",
 			"--prompt",
 			"/implement 341",
 			"--job-id",
@@ -820,29 +811,13 @@ describe("the CLI — §N4's outcome alphabet", () => {
 
 	it("--record with no --job-id writes jobId: null, not an absent field", () => {
 		stubOracle(idle);
-		runCli([
-			"--record",
-			"--issues",
-			"341",
-			"--model",
-			"opus",
-			"--prompt",
-			"/implement 341",
-		]);
+		runCli(["--record", "--issues", "341", "--prompt", "/implement 341"]);
 		expect(readLedgerRow().jobId).toBeNull();
 	});
 
 	it("refuses the recorded set on the next run (mantahostels#1337)", () => {
 		stubOracle(idle);
-		runCli([
-			"--record",
-			"--issues",
-			"341",
-			"--model",
-			"opus",
-			"--prompt",
-			"/implement 341",
-		]);
+		runCli(["--record", "--issues", "341", "--prompt", "/implement 341"]);
 		expect(runCli(["--issues", "341"]).status).toBe(1);
 	});
 

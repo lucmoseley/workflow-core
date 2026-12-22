@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { bgLaunchId } = require("./bg-launch-id.js");
+const { readJobRow } = require("./burn-mode.js");
 const { claudeBin } = require("./claude-bin.js");
 const { configDirFrom } = require("./config-dir.js");
 const { readText } = require("./file-read.js");
@@ -16,24 +17,6 @@ const memberRefused = (/** @type {string} */ prompt) =>
 	`REFUSED: ${prompt} ${MEMBER_REFUSED_TAIL}`;
 const memberDropped = (/** @type {string} */ prompt) => `dropped: ${prompt}`;
 const LOOP_BARRED = "the refill loop's control bars it: ";
-
-/** @typedef {{model: string, prompt: string}} Member */
-
-/** @param {string[]} words */
-function membersOf(words) {
-	/** @type {Member[]} */
-	const members = [];
-	/** @type {string | undefined} */
-	let model;
-	for (const w of words) {
-		if (model === undefined) model = w;
-		else {
-			members.push({ model, prompt: w });
-			model = undefined;
-		}
-	}
-	return members;
-}
 
 const SCRIPTS = path.resolve(__dirname, "..");
 
@@ -140,10 +123,7 @@ const SWITCHES = /** @type {const} */ ({
 	"--dry-run": ["dryRun", true],
 	"--force": ["force", true],
 	"--force-memory": ["forceMemory", true],
-	"--no-advisor": ["advisor", false],
 });
-
-const MODEL_TABLE = "lib/model-table.js";
 
 /**
  * @param {string[]} argv
@@ -194,7 +174,6 @@ class Dispatch {
 			e.WFC_DISPATCH_STAGGER_SECONDS || `${DEFAULT_STAGGER_SECONDS}`;
 		this.launchTimeoutSeconds =
 			e.WFC_DISPATCH_LAUNCH_TIMEOUT || `${DEFAULT_LAUNCH_TIMEOUT_SECONDS}`;
-		this.advisorModel = e.WFC_DISPATCH_ADVISOR || "opus";
 		this.seatReason = e.WFC_SEAT_REASON || "own seat";
 		this.seatKey = e.WFC_SEAT_KEY || "";
 		this.noBuild = e.WFC_DISPATCH_NO_BUILD || "";
@@ -212,7 +191,6 @@ class Dispatch {
 		this.dryRun = false;
 		this.force = false;
 		this.forceMemory = false;
-		this.advisor = true;
 		this.into = "";
 
 		this.stdout = "";
@@ -222,9 +200,6 @@ class Dispatch {
 		/** @type {string[]} */
 		this.launchedPrompts = [];
 		this.remedyPrinted = false;
-		this.debugLog = "";
-		this.usage = "";
-		this.probeRan = false;
 	}
 
 	/** @param {string} text */
@@ -276,25 +251,16 @@ class Dispatch {
 
 	/** @param {string[]} argv */
 	async main(argv) {
-		let members = this.parseArgs(argv);
+		let prompts = this.parseArgs(argv);
 		await this.refuseIfInteropWedged();
 		await this.refuseIfKernelUnhealthy();
 		await this.readSeat();
-		members = await this.remap(members);
-		if (this.overflow) await this.admitOverflowModels(members);
-		if (!this.force) members = await this.duplicateGate(members);
-		let wantsAdvisor = await this.warnUnknownModels(members);
-		await this.probeUsage();
-		if (this.overflow) members = await this.overflowBudgetGate(members);
-		if (!this.overflow && !this.force) {
-			const capped = await this.allowanceGate(members);
-			if (capped.length !== members.length)
-				wantsAdvisor = await this.anyWantsAdvisor(capped);
-			members = capped;
-		}
-		if (wantsAdvisor) this.reportAdvisor();
-		for (const [i, { model, prompt }] of members.entries())
-			await this.launchMember(model, prompt, i < members.length - 1);
+		if (!this.force) prompts = await this.duplicateGate(prompts);
+		if (this.overflow) prompts = await this.overflowBudgetGate(prompts);
+		else if (!this.force)
+			prompts = await this.allowanceGate(prompts, await this.probeUsage());
+		for (const [i, prompt] of prompts.entries())
+			await this.launchMember(prompt, i < prompts.length - 1);
 	}
 
 	/** @param {string[]} argv */
@@ -315,29 +281,33 @@ class Dispatch {
 			else break;
 			args = args.slice(1);
 		}
-		return this.membersOrUsage(args);
+		return this.promptsOrUsage(args);
 	}
 
-	/** @param {string[]} words */
-	membersOrUsage(words) {
-		if (words.length === 0 || words.length % 2 !== 0)
+	/** @param {string[]} prompts */
+	promptsOrUsage(prompts) {
+		if (prompts.length === 0)
 			this.exitWith(
 				2,
-				`usage: ${scriptPath("dispatch-sessions.js", this.env)} [--dry-run] [--force] [--force-memory] [--no-advisor] [--into <worktree>] <model> <prompt> [<model> <prompt> ...]\n`,
+				`usage: ${scriptPath("dispatch-sessions.js", this.env)} [--dry-run] [--force] [--force-memory] [--into <worktree>] <prompt> [<prompt> ...]\n`,
 			);
-		const members = membersOf(words);
-		if (this.into !== "" && members.length !== 1)
+		const stray = prompts.find((p) => /^[^/\s]\S*$/.test(p));
+		if (stray !== undefined)
 			this.exitWith(
 				2,
-				`--into starts one session in one worktree; this set has ${members.length} members\n`,
+				`usage: a one-word launch prompt must be a slash command: ${shellQuote(stray)}\n`,
 			);
-		return members;
+		if (this.into !== "" && prompts.length !== 1)
+			this.exitWith(
+				2,
+				`--into starts one session in one worktree; this set has ${prompts.length} members\n`,
+			);
+		return prompts; // ruling:R8430-1
 	}
 
 	/** @param {readonly [string, boolean]} sw */
 	setSwitch([name, on]) {
-		if (name === "advisor") this.advisor = on;
-		else if (name === "dryRun") this.dryRun = on;
+		if (name === "dryRun") this.dryRun = on;
 		else if (name === "force") this.force = on;
 		else this.forceMemory = on;
 	}
@@ -430,44 +400,6 @@ class Dispatch {
 		this.launchEnv = ["env", ...unset.flatMap((v) => ["-u", v])];
 	}
 
-	/** @param {Member[]} members */
-	async remap(members) {
-		/** @type {Member[]} */
-		const remapped = [];
-		for (const { model, prompt } of members)
-			remapped.push({ model: await this.launchModel(model), prompt });
-		return remapped;
-	}
-
-	/** @param {string} m */
-	async launchModel(m) {
-		const to = await this.tableLaunch(["launch", m]);
-		if (to !== m) this.err(`model table: ${m} -> ${to}\n`);
-		return to;
-	}
-
-	/** @param {string[]} args */
-	async tableLaunch(args) {
-		const r = await this.captured(MODEL_TABLE, args);
-		if (r.status !== 0)
-			this.exitWith(
-				1,
-				"REFUSED: the model table cannot read the routing file, so no launch model is known.\n",
-			);
-		return r.text;
-	}
-
-	/** @param {Member[]} members */
-	async admitOverflowModels(members) {
-		for (const { model: m } of members) {
-			if ((await this.relayed(MODEL_TABLE, ["admits", m])) !== 0)
-				this.exitWith(
-					1,
-					`REFUSED: ${this.seatLabel} is an overflow seat, which launches Opus alone (#1920); ${shellQuote(m)} is not.\n`,
-				);
-		}
-	}
-
 	/** @param {string} [admissionText] */
 	async rosterRemedy(admissionText = "") {
 		if (this.remedyPrinted) return;
@@ -550,21 +482,20 @@ class Dispatch {
 
 	/**
 	 * @param {number} n
-	 * @param {Member[]} set
+	 * @param {string[]} set
 	 */
 	keepFirst(n, set) {
-		for (const { prompt } of set.slice(n))
-			this.err(`  ${memberDropped(prompt)}\n`);
+		for (const prompt of set.slice(n)) this.err(`  ${memberDropped(prompt)}\n`);
 		return set.slice(0, n);
 	}
 
-	/** @param {Member[]} members */
+	/** @param {string[]} members */
 	async duplicateGate(members) {
-		const prompts = this.checkedPrompts(members);
+		const lines = this.checkedPrompts(members);
 		const dropFile = this.temp("dispatch-drop");
 		const status = await this.relayed("check-duplicate-dispatch.js", [
 			"--issues",
-			prompts,
+			lines,
 			"--drop-index-out",
 			dropFile,
 		]);
@@ -579,10 +510,10 @@ class Dispatch {
 		return this.dropMembers(members, dropText);
 	}
 
-	/** @param {Member[]} members */
+	/** @param {string[]} members */
 	checkedPrompts(members) {
-		let prompts = "";
-		for (const { prompt: p } of members) {
+		let lines = "";
+		for (const p of members) {
 			if (p.replace(/\s/g, "") === "")
 				this.exitWith(2, "usage: a launch prompt may not be empty.\n");
 			if (p.includes("\n"))
@@ -590,13 +521,13 @@ class Dispatch {
 					2,
 					`usage: a launch prompt may not contain a newline: ${shellQuote(p)}\n`,
 				);
-			prompts += `${p}\n`;
+			lines += `${p}\n`;
 		}
-		return prompts;
+		return lines;
 	}
 
 	/**
-	 * @param {Member[]} members
+	 * @param {string[]} members
 	 * @param {string} dropText
 	 */
 	async dropMembers(members, dropText) {
@@ -606,11 +537,11 @@ class Dispatch {
 				.slice(0, -1)
 				.map((l) => l.trim()),
 		);
-		/** @type {Member[]} */
+		/** @type {string[]} */
 		const keep = [];
-		for (const [i, member] of members.entries()) {
-			if (drop.has(`${i}`)) this.err(`  ${memberDropped(member.prompt)}\n`);
-			else keep.push(member);
+		for (const [i, prompt] of members.entries()) {
+			if (drop.has(`${i}`)) this.err(`  ${memberDropped(prompt)}\n`);
+			else keep.push(prompt);
 		}
 		if (keep.length > 0) {
 			this.out(
@@ -630,64 +561,16 @@ class Dispatch {
 		return at;
 	}
 
-	/** @param {string} model */
-	async advisorClass(model) {
-		const alias = (await this.captured(MODEL_TABLE, ["alias", model])).text;
-		if (alias === "opus" || alias === "fable") return "none";
-		return alias ? "advisor" : "unknown";
-	}
-
-	/** @param {string} model */
-	async wantsAdvisor(model) {
-		return this.advisor && (await this.advisorClass(model)) !== "none";
-	}
-
-	/** @param {Member[]} members */
-	async anyWantsAdvisor(members) {
-		let wants = false;
-		for (const { model } of members)
-			if (await this.wantsAdvisor(model)) wants = true;
-		return wants;
-	}
-
-	/** @param {Member[]} members */
-	async warnUnknownModels(members) {
-		if (!this.advisor) return false;
-		/** @type {string[]} */
-		const unknown = [];
-		let wants = false;
-		for (const { model: m } of members) {
-			const cls = await this.advisorClass(m);
-			if (cls !== "none") wants = true;
-			if (cls === "unknown") unknown.push(m);
-		}
-		if (unknown.length === 0) return wants;
-		this.err(`WARNING: unrecognised model spelling(s): ${unknown.join(" ")}\n`);
-		this.err(
-			"  Treating as Sonnet-equivalent and attaching an advisor. If it names a\n",
-		);
-		this.err(
-			`  known model, add it to that alias's \`also\` list in ${SCRIPTS}/lib/model-routing.json.\n`,
-		);
-		this.err("  The advisor already attaches either way.\n");
-		return wants;
-	}
-
 	async probeUsage() {
-		this.debugLog = this.temp("dispatch-sessions-debug");
-		if (this.overflow || !this.debugLog) return;
+		const { model, effort } = readJobRow(this.env);
 		const r = await this.run("usage-probe.js", [
 			"--",
 			"--model",
-			"haiku",
-			"--advisor",
-			this.advisorModel,
-			"--debug",
-			"--debug-file",
-			this.debugLog,
+			model,
+			"--effort",
+			effort,
 		]);
-		this.usage = chomp(r.stdout);
-		this.probeRan = r.status !== 3;
+		return chomp(r.stdout);
 	}
 
 	/**
@@ -725,7 +608,7 @@ class Dispatch {
 		return `overflow seat ${this.seatLabel} fits no session: headroom $${money(b.headroom)} against $${money(b.qUsd)} a session ($${money(b.reserved)} held by ${b.running} running).`;
 	}
 
-	/** @param {Member[]} members */
+	/** @param {string[]} members */
 	async overflowBudgetGate(members) {
 		const budget = await this.readBudget("the whole set");
 		if (!budget) throw exitAt(3);
@@ -756,8 +639,11 @@ class Dispatch {
 		);
 	}
 
-	/** @param {Member[]} members */
-	async allowanceGate(members) {
+	/**
+	 * @param {string[]} members
+	 * @param {string} usage
+	 */
+	async allowanceGate(members, usage) {
 		const r = await this.run(
 			"allowance.js",
 			[
@@ -769,7 +655,7 @@ class Dispatch {
 				"--week-threshold",
 				this.weekCeiling,
 			],
-			this.usage,
+			usage,
 		);
 		const a = readAllowance(chomp(r.stdout));
 		this.refuseUntrustworthy(a);
@@ -829,43 +715,15 @@ class Dispatch {
 		this.exitWith(3, "  --force to override.\n");
 	}
 
-	reportAdvisor() {
-		const log = readOrEmpty(this.debugLog);
-		const lines = (log.endsWith("\n") ? log.slice(0, -1) : log).split("\n");
-		if (lines.some((l) => l.includes("[AdvisorTool] Advisor model:"))) {
-			this.out(
-				`Advisor available: ${this.advisorModel} is live on this machine.\n`,
-			);
-			return;
-		}
-		if (!this.probeRan) {
-			this.out("Advisor not checked: no /usage probe ran to report it.\n");
-			return;
-		}
-		this.err(
-			"WARNING: the advisor is not live here — the sessions below expecting one run\n",
-		);
-		this.err(
-			"  bare, with no escalation path, and nothing in them will say so. Reason, if\n",
-		);
-		this.err("  the CLI gave one:\n");
-		for (const l of lines.filter((x) => x.includes("[AdvisorTool]")))
-			this.err(`    ${l}\n`);
-		this.err(
-			"  Launching anyway. --no-advisor to silence this, or launch opus instead.\n",
-		);
-	}
-
 	/**
-	 * @param {string} model
 	 * @param {string} prompt
 	 * @param {boolean} more
 	 */
-	async launchMember(model, prompt, more) {
+	async launchMember(prompt, more) {
 		if (!this.dryRun && !(await this.admitMember(prompt))) return;
 		const budget = this.overflow ? await this.memberBudget(prompt) : null;
 		if (this.overflow && !budget) return;
-		const { launcher, cmd } = await this.launchCommand(model, prompt, budget);
+		const { launcher, cmd } = await this.launchCommand(prompt, budget);
 		if (this.dryRun) {
 			this.out(`would launch: ${cmd.map((w) => shellQuote(w)).join(" ")}\n`);
 			return;
@@ -875,7 +733,7 @@ class Dispatch {
 		if (this.refuseIfLoopBarred(prompt)) return;
 		const dir = await this.launchDir(prompt);
 		if (dir === null) return;
-		const launched = await this.launchAndRecord(model, prompt, {
+		const launched = await this.launchAndRecord(prompt, {
 			launcher,
 			cmd,
 			dir,
@@ -984,11 +842,10 @@ class Dispatch {
 	}
 
 	/**
-	 * @param {string} model
 	 * @param {string} prompt
 	 * @param {Budget | null} budget
 	 */
-	async launchCommand(model, prompt, budget) {
+	async launchCommand(prompt, budget) {
 		const design = await this.readDesignSettings(prompt);
 		if (budget)
 			return {
@@ -1011,10 +868,7 @@ class Dispatch {
 				],
 			};
 		const flags = ["--bg"];
-		if (model !== "opus") flags.push("--model", model);
 		if (design) flags.push("--settings", design);
-		if (await this.wantsAdvisor(model))
-			flags.push("--advisor", this.advisorModel);
 		return {
 			launcher: "claude",
 			cmd: [...this.launchEnv, this.claudeBin, ...flags, "--", prompt],
@@ -1047,12 +901,10 @@ class Dispatch {
 	}
 
 	/**
-	 * @param {string} model
 	 * @param {string} prompt
 	 * @param {{launcher: string, cmd: string[], dir: string, budget: Budget | null}} at
 	 */
-	async launchAndRecord(model, prompt, { launcher, cmd, dir, budget }) {
-		this.out(`${model}  `);
+	async launchAndRecord(prompt, { launcher, cmd, dir, budget }) {
 		const launched = await this.ports.launch(cmd, {
 			cwd: dir,
 			env: this.env,
@@ -1076,7 +928,7 @@ class Dispatch {
 			);
 			return false;
 		}
-		await this.record(model, prompt, bgLaunchId(firstLine), {
+		await this.record(prompt, bgLaunchId(firstLine), {
 			budget,
 			output: launched.output,
 		});
@@ -1085,12 +937,11 @@ class Dispatch {
 	}
 
 	/**
-	 * @param {string} model
 	 * @param {string} prompt
 	 * @param {string} jobId
 	 * @param {{budget: Budget | null, output: string}} launch
 	 */
-	async record(model, prompt, jobId, { budget, output }) {
+	async record(prompt, jobId, { budget, output }) {
 		const overflowRecord = budget
 			? [
 					"--overflow-key",
@@ -1109,8 +960,6 @@ class Dispatch {
 			"--record",
 			"--issues",
 			prompt,
-			"--model",
-			model,
 			"--prompt",
 			prompt,
 			"--job-id",

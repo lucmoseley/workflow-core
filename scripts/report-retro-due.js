@@ -92,9 +92,6 @@ function body(newest, weeklyCount) {
 		`${weeklyCount} sessions (\`retro.weeklyCount\` in \`.claude/workflow-core.json\`)`,
 		"and closes this issue.",
 		"",
-		"Launch the session on plain Opus (`docs/effort-guide.md` §Which model to launch",
-		"each session on, `/implement`).",
-		"",
 		buildStandaloneLine(
 			"a daily-run reporter's standing condition, under no spec (#948 §Trigger).",
 		),

@@ -20,12 +20,9 @@ describe("the kernel-stall check (#867)", () => {
 
 	it("refuses the whole call on a stalled boot, naming the first stall's time", async () => {
 		stubClaude({});
-		const r = await runCore(
-			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
-			{
-				WFC_KERNEL_LOG: kernelStalled(),
-			},
-		);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"], {
+			WFC_KERNEL_LOG: kernelStalled(),
+		});
 		expect(r.code).toBe(5);
 		expect(r.stderr).toContain("RCU stall");
 		expect(r.stderr).toContain("2026-10-07T22:43:24+08:00");
@@ -35,14 +32,14 @@ describe("the kernel-stall check (#867)", () => {
 
 	it("launches normally on a clean boot", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"]);
+		const r = await runCore(["/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(launchArgv()).toBeDefined();
 	});
 
 	it("launches where the kernel log cannot be read", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			WFC_KERNEL_LOG: path.join(fx.dir, "no-such-log"),
 		});
 		expect(r.code).toBe(0);
@@ -64,14 +61,11 @@ describe("the kernel-stall check (#867)", () => {
 			].join("\n"),
 			{ mode: 0o755 },
 		);
-		const r = await runCore(
-			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
-			{
-				WFC_KERNEL_LOG: "",
-				WFC_JOURNALCTL: journal,
-				WFC_DMESG: path.join(fx.dir, "no-such-dmesg"),
-			},
-		);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"], {
+			WFC_KERNEL_LOG: "",
+			WFC_JOURNALCTL: journal,
+			WFC_DMESG: path.join(fx.dir, "no-such-dmesg"),
+		});
 		expect(r.code).toBe(5);
 		expect(r.stderr).toContain("1 member(s) HAD already launched");
 		expect(r.stderr).toContain("/implement 341");
@@ -83,12 +77,9 @@ describe("the kernel-stall check (#867)", () => {
 describe("the scheduler-clock check (#2779)", () => {
 	it("refuses the whole call on a frozen clock, naming the signal", async () => {
 		stubClaude({});
-		const r = await runCore(
-			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
-			{
-				WFC_SCHED_CLOCK: fx.schedClock(0),
-			},
-		);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"], {
+			WFC_SCHED_CLOCK: fx.schedClock(0),
+		});
 		expect(r.code).toBe(5);
 		expect(r.stderr).toContain("SCHED-CLOCK-FROZEN");
 		expect(r.stderr).not.toContain("RCU stall");
@@ -98,7 +89,7 @@ describe("the scheduler-clock check (#2779)", () => {
 
 	it("launches on a clock it cannot read (#4092)", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			WFC_SCHED_CLOCK: path.join(fx.dir, "no-clock"),
 		});
 		expect(r.code).toBe(0);
@@ -107,7 +98,7 @@ describe("the scheduler-clock check (#2779)", () => {
 
 	it("launches once the clock moves again", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			WFC_SCHED_CLOCK: fx.schedClock(1),
 		});
 		expect(r.code).toBe(0);

@@ -68,8 +68,6 @@ export function agentsListing(withNeighbour = false): string {
 export interface StubClaudeOptions {
 	week?: string;
 	session?: string | null;
-	advisorAttaches?: boolean;
-	advisorReason?: string;
 	launchFails?: boolean;
 	at?: string;
 	agentsJson?: string;
@@ -82,14 +80,7 @@ export interface StubClaudeOptions {
 	probeHangs?: boolean;
 }
 
-export const CAP_SET = [
-	"sonnet",
-	"/implement 341",
-	"opus",
-	"/wayfinder 1114",
-	"sonnet",
-	"/implement 353",
-];
+export const CAP_SET = ["/implement 341", "/wayfinder 1114", "/implement 353"];
 
 // guess, #8184: one short attempt, as the stubbed bridge answers at once or never
 export const ONE_SHORT_ATTEMPT = {
@@ -236,8 +227,6 @@ export function dispatchFixture(): DispatchFixture {
 		const {
 			week = "3",
 			session = "12",
-			advisorAttaches = true,
-			advisorReason = "",
 			launchFails = false,
 			at = stubPath(),
 			agentsJson = agentsListing(),
@@ -256,24 +245,15 @@ export function dispatchFixture(): DispatchFixture {
 			"#!/bin/bash",
 			buildAuthStatusBranch(),
 			`printf '%s\\n' "$*" >> ${shellQuote(argvLog)}`,
-			'log=""',
-			'prev=""',
-			'for a in "$@"; do',
-			'  if [ "$prev" = "--debug-file" ]; then log="$a"; fi',
-			'  prev="$a"',
-			"done",
-			'if [ -n "$log" ]; then',
-			advisorAttaches
-				? '  printf "[DEBUG] [AdvisorTool] Advisor model: opus\\n" > "$log"'
-				: `  printf '%s' ${shellQuote(advisorReason ? `[DEBUG] [AdvisorTool] ${advisorReason}` : "")} > "$log"`,
+			'case " $* " in *" /usage "*)',
 			`  pwd > ${shellQuote(path.join(fx.dir, "probe-cwd"))}`,
 			`  if read -r -t 5 _; then echo open; else echo "eof $?"; fi > ${shellQuote(path.join(fx.dir, "probe-stdin"))}`,
 			...refresh,
 			probeHangs ? `  sleep ${PROBE_HANG_SECONDS}` : "",
 			`  echo ended > ${shellQuote(path.join(fx.dir, "probe-ended"))}`,
 			buildUsageBranch({ session: session ?? undefined, week }),
-			"  exit 0",
-			"fi",
+			"  exit 0 ;;",
+			"esac",
 			`if [ "$1" = "agents" ]; then printf '%s\\n' ${shellQuote(agentsJson)}; exit 0; fi`,
 			envLog ? `env >> ${shellQuote(envLog)}` : "",
 			`pwd >> ${shellQuote(path.join(fx.dir, "launch-cwds"))}`,

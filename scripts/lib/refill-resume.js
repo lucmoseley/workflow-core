@@ -2,7 +2,6 @@ const { childFailure } = require("./child-failure.js");
 const { parseResumed } = require("./bg-resume.js");
 const { shortJobId } = require("./job-paths.js");
 const { transcriptPath } = require("./project-slug.js");
-const { MODEL } = require("./refill-decide.js");
 const { seatIdOf } = require("./refill-seats.js");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { buildErrorText } = require("./caught.js");
@@ -14,6 +13,8 @@ const { stringsOrNull } = require("./json-shape.mts");
 const { parseModelFlag, relaunchFlags } = require("./model-table.js");
 const { buildUnreadNote, withDesignPlugin } = require("./design-pass.mts");
 const { parseFlag } = require("./argv-flag.mts");
+
+const FALLBACK_MODEL = "opus";
 
 /** @typedef {import("./refill-blocks.js").Resumed} Resumed */
 /** @typedef {import("./refill-blocks.js").Adopted} Adopted */
@@ -149,7 +150,6 @@ function resumeSteps(io) {
 			}
 			const written = io.recordLaunch({
 				issues: [],
-				model: MODEL,
 				prompt: `copy of ${from}`,
 				root,
 				jobId,
@@ -185,7 +185,6 @@ function resumeSteps(io) {
 			if (io.overflowLookup(root)({ jobId: run.jobId })) return null;
 			const written = io.recordLaunch({
 				issues: [],
-				model: MODEL,
 				prompt: `move of ${from}`,
 				root,
 				jobId: run.jobId,
@@ -570,7 +569,7 @@ function resumeSteps(io) {
 		log(
 			`no saved launch flags read for ${sessionId}: resumed with the loop's model${name ? " and its transcript's name" : ""}`,
 		);
-		return ["--model", MODEL, ...(name ? ["--name", name] : [])];
+		return ["--model", FALLBACK_MODEL, ...(name ? ["--name", name] : [])];
 	}
 
 	/**

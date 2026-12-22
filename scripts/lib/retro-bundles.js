@@ -1,8 +1,6 @@
 const RETRO_BUNDLE_CAP = 8; // ruling:R7738-362
 const RETRO_MARK = /^Standalone: retro-sweep finding\b/m;
 
-const RETRO_BUNDLE_MODEL = "opus";
-
 const RETRO_BUNDLE_CLAUSE =
 	"one decision, one round comment and one brief per issue";
 
@@ -10,7 +8,7 @@ const RETRO_BUNDLE_CLAUSE =
 const buildBundlePrompt = (bundle) =>
 	`/triage ${bundle.join(" ")} — ${RETRO_BUNDLE_CLAUSE}`;
 
-/** @typedef {{issues: number[], model: string, prompt: string}} RetroLaunch */
+/** @typedef {{issues: number[], prompt: string}} RetroLaunch */
 
 /**
  * @param {number[][]} bundles
@@ -19,7 +17,6 @@ const buildBundlePrompt = (bundle) =>
 const retroLaunches = (bundles) =>
 	bundles.map((issues) => ({
 		issues,
-		model: RETRO_BUNDLE_MODEL,
 		prompt: buildBundlePrompt(issues),
 	}));
 
