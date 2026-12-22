@@ -91,4 +91,4 @@ When asked to remove, reverse or kill something, delete it and every reference t
 - Never propose raising memory without a measured peak, and never propose raising swap.
 - A build, test or session dying with no error of its own is probably the OOM killer.
 - Kill a background process as soon as nothing needs it.
-- Count sessions with `node scripts/lib/resolve-core.js scripts/list-sessions.js`.
+- Count sessions with `node scripts/list-sessions.js`.
