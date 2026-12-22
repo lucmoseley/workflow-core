@@ -35,6 +35,12 @@ describe("beside guard-priced-options.js, unchanged (#913 Q7)", () => {
 		expect(priced(RESULT)).toBe("");
 	});
 
+	it("passes a `result:` ending that quotes an approval phrase (#8426)", () => {
+		const quoting = `He asked: "Anything you want me to manually check?"\n\n${NOTHING}`;
+		expect(priced(quoting)).toBe("");
+		expect(run(quoting)).toBe("");
+	});
+
 	it("passes a `needs input:` ending: round, then block, then status line with tail", () => {
 		expect(priced(NEEDS_INPUT)).toBe("");
 	});
