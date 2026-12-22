@@ -41,15 +41,6 @@ const PROBE_HANG_SECONDS = PROBE_TIMEOUT_MS / 2 / 1000;
 export const SCRIPT = path.resolve(__dirname, "..", "dispatch-sessions.js");
 const SCRIPTS_DIR = path.resolve(__dirname, "..");
 const ASYNC_MAIN = new Set(["usage-probe.js"]);
-export const ROUTING = {
-	WFC_MODEL_ROUTING: path.resolve(
-		__dirname,
-		"..",
-		"fixtures",
-		"model-routing",
-		"fixture.json",
-	),
-};
 const COMMITTED_COST_TABLE = path.resolve(
 	__dirname,
 	"..",
