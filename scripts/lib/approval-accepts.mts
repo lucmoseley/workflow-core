@@ -188,13 +188,13 @@ export function acceptFaults({
 	if (asked.length === 0)
 		return [
 			...faults,
-			`Q${question}'s asking was not found in this session's transcript or the round --source links, so its **Declined:** block is unchecked: give --source the link of the comment that asked it`,
+			`Q${question}'s asking was not found in this session's transcript or the round --source links: give --source the link of the comment that asked it`,
 		];
 	const block = declinedIn(asked);
 	if (!block)
 		return [
 			...faults,
-			`the newest Q${question} carries no **Declined:** block, so it approves nothing --accepts could record: leave the flag off, or ask the approval again`,
+			`the newest Q${question} carries no **Declined:** block: leave the flag off, or ask the approval again`,
 		];
 	faults.push(...blockFaults(block, accepting));
 	if (
@@ -202,7 +202,7 @@ export function acceptFaults({
 		!asked.some((a) => a.replies.some((r) => isNamed(r, question)))
 	)
 		faults.push(
-			`no reply of the founder's after Q${question} names Q${question} (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's): a bulk yes does not approve a question that cites declined findings (R8384-1). Ask Q${question} again on its own, saying that his answer must name it, e.g. "Q${question} yes"; until then pay the round with \`node ${scriptPath("record-ruling.mts")} <n> --question ${question} --none "asked again on its own"\``,
+			`no reply of the founder's after Q${question} names Q${question} (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's). Under R8384-1, ask Q${question} again on its own, saying that his answer must name it; until then pay the round with \`node ${scriptPath("record-ruling.mts")} <n> --question ${question} --none "asked again on its own"\``,
 		);
 	return faults;
 }
