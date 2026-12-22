@@ -1,14 +1,15 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT, run, tmp } from "./lib/arm-tasks-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
+import { isDead } from "./lib/process-fixture.ts";
 import { REGENERATED_FILES } from "./lib/regenerated-files.js";
 import { gitTrimmedIn as git } from "./lib/repo-tree-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import { waitUntil } from "./lib/wait-for.ts";
 
 // #7700
 const oneCommitHost = defineTemplate((host) => {
@@ -27,11 +28,9 @@ const oneCommitHost = defineTemplate((host) => {
 });
 
 const HOLD_SECONDS = "60";
-// guess: a 5 s ceiling on init reaping a killed holder, #2044
-const REAP_POLLS = 100;
 
 describe("build: the fake neighbour", () => {
-	it("holds a live claim another session is warned of, until its process ends", () => {
+	it("holds a live claim another session is warned of, until its process ends", async () => {
 		const tasks = path.join(tmp, "tasks.json");
 		const held = ".claude/skills/pick-next/SKILL.md";
 		fs.writeFileSync(
@@ -113,12 +112,9 @@ describe("build: the fake neighbour", () => {
 		} finally {
 			process.kill(neighbour.pid);
 		}
-		for (
-			let i = 0;
-			i < REAP_POLLS && fs.existsSync(`/proc/${neighbour.pid}`);
-			i++
-		)
-			spawnSync("sleep", ["0.05"]);
+		await waitUntil("the neighbour's process to end", () =>
+			isDead(neighbour.pid),
+		);
 		const freed = claim("another-session");
 		expect(freed.status, freed.stderr).toBe(0);
 		expect(freed.stderr).not.toContain(neighbour.sessionId);
