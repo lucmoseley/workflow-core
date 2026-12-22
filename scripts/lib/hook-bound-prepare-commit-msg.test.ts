@@ -14,6 +14,8 @@ import {
 	SLEEPER_S,
 } from "./hook-bound-testkit.ts";
 
+// code-edges loads: ../review-tier-trailer.js
+
 hookBoundSandbox();
 
 describe("prepare-commit-msg's steps (#5213)", () => {

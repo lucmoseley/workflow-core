@@ -20,6 +20,8 @@ import {
 import { readRuleCap } from "./rule-emission.js";
 import { readRuleText } from "./rule-text.js";
 
+// code-edges loads: ../../docs/agents/rules/claim-release.txt
+
 fileClaimSandbox();
 
 describe("it hands over the claim rules before the mistake", () => {
