@@ -27,7 +27,13 @@ const WEIGHTS = { fi: 15.0, out: 75.0, cw: 18.75, cw1h: 30.0, cr: 1.5 };
 const PRICED = /** @type {const} */ (["fi", "out", "cw", "cw1h", "cr"]);
 
 const OPUS_5_5_TO_5_6 = { fi: 0.8, out: 0.8, cw: 0.8, cw1h: 0.8, cr: 0.4 };
-const HAIKU = { fi: 0.02, out: 0.02, cw: 0.02, cw1h: 0.02, cr: 0.02 };
+const SONNET = {
+	fi: 2 / 15,
+	out: 2 / 15,
+	cw: 2 / 15,
+	cw1h: 2 / 15,
+	cr: 1 / 15,
+};
 const OPUS_5 = { fi: 1, out: 1, cw: 1, cw1h: 1, cr: 1 };
 
 // measured 7 files capped at 1 MiB against 58 at 256 kB, #362
@@ -55,7 +61,7 @@ const usd = (u, rate) => {
  */
 function rateOf(model) {
 	const l = (model || "").toLowerCase();
-	if (l.includes("haiku")) return HAIKU;
+	if (l.includes("sonnet")) return SONNET;
 	if (/opus-5-[56](?!\d)/.test(l)) return OPUS_5_5_TO_5_6;
 	return OPUS_5;
 }
@@ -132,22 +138,22 @@ function scanSession(text) {
 
 /**
  * @param {Set<string>} models
- * @returns {"haiku" | "opus" | "mixed" | "unknown"}
+ * @returns {"sonnet" | "opus" | "mixed" | "unknown"}
  */
 function tierOf(models) {
 	let opus = false;
-	let haiku = false;
+	let sonnet = false;
 	let other = false;
 	for (const m of models) {
 		const l = m.toLowerCase();
-		if (l.includes("haiku")) haiku = true;
+		if (l.includes("sonnet")) sonnet = true;
 		else if (l.includes("opus")) opus = true;
 		else other = true;
 	}
 	if (other) return "unknown";
-	if (opus && haiku) return "mixed";
+	if (opus && sonnet) return "mixed";
 	if (opus) return "opus";
-	if (haiku) return "haiku";
+	if (sonnet) return "sonnet";
 	return "unknown";
 }
 
@@ -245,7 +251,7 @@ function priceSession(file, cutoff) {
 	for (const { usage, model } of requests.values()) {
 		const own = usd(usage, rateOf(model));
 		cost += own;
-		forfeit += own - usd(usage, HAIKU);
+		forfeit += own - usd(usage, SONNET);
 	}
 	return { file, tier: tierOf(models), cost, forfeit, startedAt };
 }
@@ -292,8 +298,8 @@ function readSessions(files, cutoff) {
  */
 function buildCleanOkLine(total, unknown, days) {
 	if (unknown > 0)
-		return `${total - unknown} of ${total} /pick-next session(s) in the last ${days}d ran on Haiku; ${unknown} carried a model this cannot read or cannot price.`;
-	return `every one of ${total} /pick-next session(s) in the last ${days}d ran on Haiku.`;
+		return `${total - unknown} of ${total} /pick-next session(s) in the last ${days}d ran on Sonnet; ${unknown} carried a model this cannot read or cannot price.`;
+	return `every one of ${total} /pick-next session(s) in the last ${days}d ran on Sonnet.`;
 }
 
 /**
@@ -365,7 +371,7 @@ runCheck({
 			missed: missed.length,
 			opus: opus.length,
 			mixed: mixed.length,
-			haiku: by("haiku").length,
+			sonnet: by("sonnet").length,
 			unknownModel: unknownModel.length,
 			unclassifiedFiles: unclassified,
 			unreadableDirs: unreadable,
@@ -399,13 +405,13 @@ runCheck({
 		const rate = Math.round((missed.length / sessions.length) * 100);
 		ctx.warn(
 			"PICK-NEXT-ON-OPUS",
-			`${missed.length} of ${sessions.length} /pick-next session(s) in the last ${days}d ran on a non-Haiku model (${rate}%), forfeiting ${money(forfeited)} of ${money(spent)} spent`,
+			`${missed.length} of ${sessions.length} /pick-next session(s) in the last ${days}d ran on a non-Sonnet model (${rate}%), forfeiting ${money(forfeited)} of ${money(spent)} spent`,
 			data,
 		);
 
 		ctx.say(
-			`PICK-NEXT-ON-OPUS (${missed.length} of ${sessions.length}) — /pick-next sessions in the last ${days}d ran on a non-Haiku model, ${rate}% of them. ` +
-				`They spent ${money(spent)}; ${money(forfeited)} of that was forfeited (each request against Haiku's price for it, #4919).`,
+			`PICK-NEXT-ON-OPUS (${missed.length} of ${sessions.length}) — /pick-next sessions in the last ${days}d ran on a non-Sonnet model, ${rate}% of them. ` +
+				`They spent ${money(spent)}; ${money(forfeited)} of that was forfeited (each request against Sonnet's price for it, #4919).`,
 		);
 		sayMissDetail(ctx, {
 			mixed: mixed.length,
@@ -416,8 +422,8 @@ runCheck({
 		deliveryStamp.markDelivered(ctx, CHECKER, signature);
 
 		return {
-			okLine: `every one of ${sessions.length} /pick-next session(s) in the last ${days}d ran on Haiku.`,
-			noun: "/pick-next session(s) launched off Haiku",
+			okLine: `every one of ${sessions.length} /pick-next session(s) in the last ${days}d ran on Sonnet.`,
+			noun: "/pick-next session(s) launched off Sonnet",
 			count: missed.length,
 			stamp: signature,
 			data,

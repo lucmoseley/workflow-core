@@ -37,14 +37,14 @@ describe("the duplicate gate (mantahostels#1337)", () => {
 
 	it("records each launch, so a later run can tell a plan from a launch", async () => {
 		stubClaude({});
-		await runCore(["sonnet", "/implement 341", "opus", "/wayfinder 1114"]);
+		await runCore(["haiku", "/implement 341", "opus", "/wayfinder 1114"]);
 		const lines = fs
 			.readFileSync(ledger(), "utf8")
 			.trim()
 			.split("\n")
 			.map((l) => JSON.parse(l));
 		expect(lines.map((l) => l.issues)).toEqual([[341], [1114]]);
-		expect(lines[0].model).toBe("claude-haiku-5-5[1m]");
+		expect(lines[0].model).toBe("claude-sonnet-5-6[1m]");
 	});
 
 	it("records why each launch went on its seat: its caller's own, else the loop's pick (#3732)", async () => {

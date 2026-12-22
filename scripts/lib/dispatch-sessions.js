@@ -634,7 +634,7 @@ class Dispatch {
 	async advisorClass(model) {
 		const alias = (await this.captured(MODEL_TABLE, ["alias", model])).text;
 		if (alias === "opus" || alias === "fable") return "none";
-		return alias === "haiku" ? "advisor" : "unknown";
+		return alias ? "advisor" : "unknown";
 	}
 
 	/** @param {string} model */
@@ -664,7 +664,7 @@ class Dispatch {
 		if (unknown.length === 0) return wants;
 		this.err(`WARNING: unrecognised model spelling(s): ${unknown.join(" ")}\n`);
 		this.err(
-			"  Treating as Haiku-equivalent and attaching an advisor. If it names a\n",
+			"  Treating as Sonnet-equivalent and attaching an advisor. If it names a\n",
 		);
 		this.err(
 			`  known model, add it to that alias's \`also\` list in ${SCRIPTS}/lib/model-routing.json.\n`,
