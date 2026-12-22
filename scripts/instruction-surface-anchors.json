@@ -21,14 +21,14 @@
 	"poolFiles": {
 		"CLAUDE.md": 6053,
 		"docs/working-contract.md": 6950,
-		".claude/output-styles/core-voice.md": 6841
+		".claude/output-styles/core-voice.md": 7783
 	},
 	"poolRules": {
-		"total": 55,
+		"total": 57,
 		"byFile": {
 			"CLAUDE.md": 20,
 			"docs/working-contract.md": 12,
-			".claude/output-styles/core-voice.md": 23
+			".claude/output-styles/core-voice.md": 25
 		},
 		"noRetrieval": 42,
 		"adopterWorld": 0,
