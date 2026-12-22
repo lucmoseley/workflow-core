@@ -7,6 +7,7 @@ import { byId, type Entry, parseRegister, type Register } from "./rulings.mts";
 import {
 	KEYS_REL,
 	mintedId,
+	PAID_REL,
 	REGISTER_REL,
 	RETIRED_REL,
 } from "./rulings-paths.mts";
@@ -27,6 +28,7 @@ export interface Plan {
 	retire?: {
 		ids: string[];
 		as: Retirement;
+		addTo?: string;
 		byFounder: () => boolean;
 		isDelegated: (id: string) => boolean;
 	};
@@ -90,6 +92,7 @@ export const writtenPaths = (texts: Texts): string[] =>
 
 interface Rewrite {
 	deleted: Set<string>;
+	changed: Map<string, Entry>;
 	retired: Written["retired"];
 }
 
@@ -102,9 +105,17 @@ function entryOf(reg: Register, id: string): Entry {
 	return e;
 }
 
+type Retire = NonNullable<Plan["retire"]>;
+
+const unbackedFault = (id: string, { as, addTo }: Retire) =>
+	addTo
+		? `${id} is a binding ruling, and no answer of the founder's is found behind ${addTo}: no question in ${PAID_REL} names it, and its source links no round he answered. Where a message of his this session ends ${id}, re-run with --said "<that message, or a passage of it, word for word>"`
+		: `${id} is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own message may ${as === "reversed" ? "reverse" : "supersede"} it. Judge by what he meant, whatever his wording: where a message of his this session changes the ruling, re-run with --words founder-prose --said "<that message, or a passage of it, word for word>"; where an answer already recorded ended it, add it to that answer with --add-to <its entry's id>`;
+
 function retireFaults(
 	reg: Register,
-	retire: NonNullable<Plan["retire"]>,
+	retire: Retire,
+	isBacked: boolean,
 	id: string,
 ): string[] {
 	const old = byId(reg, id);
@@ -112,20 +123,36 @@ function retireFaults(
 		return retire.isDelegated(id)
 			? []
 			: [`${id} is neither in the register nor a delegated decision's id`];
-	if (!retire.byFounder())
-		return [
-			`${id} is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own message may ${retire.as === "reversed" ? "reverse" : "supersede"} it. Judge by what he meant, whatever his wording: where a message of his this session changes the ruling, re-run with --words founder-prose --said "<that message, or a passage of it, word for word>"`,
-		];
-	return [];
+	return isBacked ? [] : [unbackedFault(id, retire)];
+}
+
+function addToFaults(reg: Register, { ids, addTo }: Retire): string[] {
+	if (!addTo) return [];
+	const entry = byId(reg, addTo);
+	if (!entry) return [`${addTo} is not in force in the register`];
+	return ids.flatMap((id) => {
+		if (id === addTo) return [`${id} cannot supersede itself`];
+		const old = byId(reg, id);
+		return old && old.date > entry.date
+			? [
+					`${id} was made on ${old.date}, after ${addTo} (${entry.date}), so that answer did not end it`,
+				]
+			: [];
+	});
+}
+
+function allRetireFaults(reg: Register, retire: Retire): string[] {
+	const faults = addToFaults(reg, retire);
+	if (faults.length > 0) return faults;
+	const isBacked = retire.ids.some((id) => byId(reg, id)) && retire.byFounder();
+	return retire.ids.flatMap((id) => retireFaults(reg, retire, isBacked, id));
 }
 
 function planFaults(reg: Register, plan: Plan): string[] {
 	const { retire } = plan;
 	return [
-		...(retire
-			? retire.ids.flatMap((id) => retireFaults(reg, retire, id))
-			: []),
-		...(plan.retire && (plan.drafts ?? []).length === 0
+		...(retire ? allRetireFaults(reg, retire) : []),
+		...(retire && !retire.addTo && (plan.drafts ?? []).length === 0
 			? ["a supersession or reversal writes its successor"]
 			: []),
 		...Object.keys(plan.newKeys ?? {})
@@ -135,14 +162,19 @@ function planFaults(reg: Register, plan: Plan): string[] {
 }
 
 function retireInto(reg: Register, plan: Plan, added: Entry[], rw: Rewrite) {
-	const first = added[0];
-	if (!plan.retire || !first) return;
-	first.supersedes = [...plan.retire.ids];
-	for (const id of plan.retire.ids) {
+	if (!plan.retire) return;
+	const { addTo, ids } = plan.retire;
+	const successor = addTo ? { ...entryOf(reg, addTo) } : added[0];
+	if (!successor) return;
+	successor.supersedes = [
+		...new Set([...(successor.supersedes ?? []), ...ids]),
+	];
+	if (addTo) rw.changed.set(addTo, successor);
+	for (const id of ids) {
 		if (!byId(reg, id)) continue;
 		const old = entryOf(reg, id);
 		rw.deleted.add(old.id);
-		rw.retired.push({ old, successor: first, as: plan.retire.as });
+		rw.retired.push({ old, successor, as: plan.retire.as });
 	}
 }
 
@@ -160,9 +192,10 @@ function watermarkRows(reg: Register, plan: Plan): object[] {
 }
 
 function render(registerText: string, rw: Rewrite, appended: object[]) {
-	const rows = parseJsonl(registerText).rows.filter(
-		(row) => typeof row.id !== "string" || !rw.deleted.has(row.id),
-	);
+	const rows = parseJsonl(registerText).rows.flatMap((row) => {
+		if (typeof row.id !== "string") return [row];
+		return rw.deleted.has(row.id) ? [] : [rw.changed.get(row.id) ?? row];
+	});
 	return `${[...rows, ...appended].map((r) => JSON.stringify(r)).join("\n")}\n`;
 }
 
@@ -200,7 +233,11 @@ export function planWrite(
 		id: mintedId(issue, k++),
 		...d,
 	}));
-	const rw: Rewrite = { deleted: new Set(), retired: [] };
+	const rw: Rewrite = {
+		deleted: new Set(),
+		changed: new Map(),
+		retired: [],
+	};
 	retireInto(reg, plan, added, rw);
 	const register = render(texts.register, rw, [
 		...added,

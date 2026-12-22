@@ -10,7 +10,7 @@ import { parseJsonl, readJsonl } from "./jsonl.js";
 import { requiredGroup } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { digestOf, type Register } from "./rulings.mts";
-import { owedFile, PAID_REL } from "./rulings-paths.mts";
+import { ID, owedFile, PAID_REL } from "./rulings-paths.mts";
 
 const CAUSES = ["round", "reversal", "github", "delegated", "filing"] as const;
 type Cause = (typeof CAUSES)[number];
@@ -196,6 +196,22 @@ export function recordPaid(
 }
 
 export const askSource = (ask: string) => `ask ${ask}`;
+
+const ANSWER_CHECKS = ["round", "github"];
+
+const paysAnswer = (r: PaidRow) =>
+	r.source.startsWith(askSource("")) || ANSWER_CHECKS.includes(r.check ?? "");
+
+export function readAnsweredIds(root?: string): Set<string> {
+	const read = readText(paidFile(root));
+	return new Set(
+		parsePaidRows(read.state === "read" ? read.data : "")
+			.filter(paysAnswer)
+			.map((r) => r.why.split(", "))
+			.filter((ids) => ids.every((id) => ID.test(id)))
+			.flat(),
+	);
+}
 
 export function paidAt(root?: string): Map<string, string> {
 	const read = readJsonl(paidFile(root));
