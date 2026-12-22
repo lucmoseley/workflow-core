@@ -7,6 +7,7 @@ import {
 	describeEntry,
 	isInert,
 	loadRegister,
+	parseStands,
 	reviewEntries,
 	watermarkLine,
 } from "./lib/rulings.mts";
@@ -15,6 +16,15 @@ import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = `usage: node ${scriptPath("rulings-review.mts")} <start point> [<tree>]`;
+
+const standsLines = (messages: string): string[] => {
+	const { stands } = parseStands(messages);
+	if (stands.length === 0) return [];
+	return [
+		"Each Stands: line these commits carry claims its edit changes nothing the ruling states; check it against the diff:",
+		...stands.map((s) => `  ${s.id} still stands: ${s.change}`),
+	];
+};
 
 function main(): number {
 	const parsed = parseOrCode(process.argv.slice(2), {
@@ -28,8 +38,16 @@ function main(): number {
 	const tree = parsed.positionals[1] ?? "HEAD";
 	const root = worktreeRoot();
 	const reg = loadRegister(root);
+	const messages = String(
+		execGit(["log", "--format=%B", `${base}..HEAD`], {
+			cwd: root,
+			encoding: "utf8",
+		}),
+	);
+	const print = (lines: string[]) =>
+		writeFd(1, `${[...lines, ...standsLines(messages)].join("\n")}\n`);
 	if (isInert(reg)) {
-		writeFd(1, "The rulings register holds no in-force entry.\n");
+		print(["The rulings register holds no in-force entry."]);
 		return 0;
 	}
 	if (reg.faults.length > 0) {
@@ -39,37 +57,26 @@ function main(): number {
 		);
 		return 1;
 	}
-	const messages = String(
-		execGit(["log", "--format=%B", `${base}..HEAD`], {
-			cwd: root,
-			encoding: "utf8",
-		}),
-	);
 	const { entries, departed } = reviewEntries(
 		reg,
 		readTouches(reg, root, { from: base, to: tree }),
 		messages,
 	);
 	if (entries.length === 0) {
-		writeFd(
-			1,
-			"No rulings-register entry governs the paths this diff touches, and no commit's Rulings: trailer names one.\n",
-		);
+		print([
+			"No rulings-register entry governs the paths this diff touches, and no commit's Rulings: trailer names one.",
+		]);
 		return 0;
 	}
 	const mark = watermarkLine(reg);
-	writeFd(
-		1,
-		[
-			"The rulings-register entries this diff's Rulings: trailer names or must name:",
-			...entries.map((e) => `  ${describeEntry(e)}`),
-			...departed.map(
-				(d) => `  Departs from the means of ${d.id} (${d.effect}): ${d.reason}`,
-			),
-			...(mark ? [mark] : []),
-			"",
-		].join("\n"),
-	);
+	print([
+		"The rulings-register entries this diff's Rulings: trailer names or must name:",
+		...entries.map((e) => `  ${describeEntry(e)}`),
+		...departed.map(
+			(d) => `  Departs from the means of ${d.id} (${d.effect}): ${d.reason}`,
+		),
+		...(mark ? [mark] : []),
+	]);
 	return 0;
 }
 

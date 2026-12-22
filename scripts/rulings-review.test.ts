@@ -86,6 +86,24 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		);
 	});
 
+	it("lists each Stands: line in range, a delegated decision's and an inert register's included (#8464)", () => {
+		const commitStands = () => {
+			fs.appendFileSync(path.join(dir, "other.md"), "y\n");
+			git("add", "-A");
+			git("commit", "-qm", "Edit\n\nStands: R5-1 — a rename");
+		};
+		const range = seed([buildEntry("R1", { governs: ["guide.html"] })]);
+		commitStands();
+		const listed = review([range]).stdout;
+		expect(listed).toContain("No rulings-register entry governs");
+		expect(listed).toContain("R5-1 still stands: a rename");
+		const inert = seed([]);
+		commitStands();
+		const r = review([inert]).stdout;
+		expect(r).toContain("holds no in-force entry");
+		expect(r.match(/still stands/g)).toHaveLength(1);
+	});
+
 	it("says there is nothing to check where nothing governs the diff", () => {
 		const base = seed([buildEntry("R1", { governs: ["guide.html"] })]);
 		fs.writeFileSync(path.join(dir, "other.md"), "y\n");
