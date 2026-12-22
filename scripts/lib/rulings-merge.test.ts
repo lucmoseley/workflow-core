@@ -159,6 +159,16 @@ describe("settleRegister", () => {
 		).toBe(jsonl([R1, buildAdded("R9", "R2", "R3")]));
 	});
 
+	it("drops a superseded entry the other side only added ids to (#8445)", () => {
+		const next = buildEntry("R4", { supersedes: ["R9"] });
+		const later = buildEntry("R5", { supersedes: ["R4"] });
+		const base = jsonl([R1, buildEntry("R2"), next]);
+		const added = jsonl([R1, { ...next, supersedes: ["R9", "R2"] }]);
+		const ended = jsonl([R1, buildEntry("R2"), later]);
+		expect(settleRegister(base, added, ended)).toBe(jsonl([R1, later]));
+		expect(settleRegister(base, ended, added)).toBe(jsonl([R1, later]));
+	});
+
 	it("merges the watermark by source", () => {
 		const buildMark = (issues: string | null) => ({ watermark: { issues } });
 		expect(

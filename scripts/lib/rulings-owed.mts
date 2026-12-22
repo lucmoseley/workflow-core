@@ -212,15 +212,28 @@ function parsePaidIds(why: string): string[] {
 const isAnswerPayment = (r: PaidRow) =>
 	r.source.startsWith(askSource("")) || isAnswerCause(r.check);
 
-export function readAnsweredIds(root?: string): Set<string> {
+function readPaidRows(root?: string): PaidRow[] {
 	const read = readText(paidFile(root));
 	if (read.state === "unreadable")
 		throw new Error(`${PAID_REL} could not be read: ${read.message}`);
-	return new Set(
-		parsePaidRows(read.state === "read" ? read.data : "")
+	return parsePaidRows(read.state === "read" ? read.data : "");
+}
+
+export const readAnsweredIds = (root?: string): Set<string> =>
+	new Set(
+		readPaidRows(root)
 			.filter(isAnswerPayment)
 			.flatMap((r) => parsePaidIds(r.why)),
 	);
+
+export function readRecordedAt(root?: string): Map<string, string> {
+	const out = new Map<string, string>();
+	for (const { why, at } of readPaidRows(root))
+		for (const id of parsePaidIds(why)) {
+			const first = out.get(id);
+			if (!first || at < first) out.set(id, at);
+		}
+	return out;
 }
 
 export function paidAt(root?: string): Map<string, string> {

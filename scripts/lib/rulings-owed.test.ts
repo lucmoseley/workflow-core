@@ -16,6 +16,7 @@ import {
 	pointerDebt,
 	readAnsweredIds,
 	readOwed,
+	readRecordedAt,
 	roundDebt,
 } from "./rulings-owed.mts";
 import { PAID_REL } from "./rulings-paths.mts";
@@ -456,7 +457,7 @@ describe("the prompt hook's entry", () => {
 describe("the entries his answers made (#8445)", () => {
 	const paidPath = () => path.join(dir, PAID_REL);
 
-	it("reads the ids an answered question paid for, and no other payment's", () => {
+	it("reads the ids an answered question paid for, never a filed ticket's (#8140)", () => {
 		const buildPaid = (source: string, why: string, over: object = {}) =>
 			JSON.stringify({ source, why, session: "s", at: "t", ...over });
 		fs.mkdirSync(path.dirname(paidPath()), { recursive: true });
@@ -475,5 +476,22 @@ describe("the entries his answers made (#8445)", () => {
 	it("throws where the ledger cannot be read, rather than finding no answer", () => {
 		fs.mkdirSync(paidPath(), { recursive: true });
 		expect(() => readAnsweredIds(dir)).toThrow(`${PAID_REL} could not be read`);
+	});
+
+	it("times each id by its earliest payment", () => {
+		const buildRow = (why: string, at: string) =>
+			JSON.stringify({ source: `ask ${at}`, why, session: "s", at });
+		fs.mkdirSync(path.dirname(paidPath()), { recursive: true });
+		fs.writeFileSync(
+			paidPath(),
+			[
+				buildRow("R1-1", "2026-12-02T10:00:00Z"),
+				buildRow("R1-1, R1-2", "2026-12-02T09:00:00Z"),
+			].join("\n"),
+		);
+		expect([...readRecordedAt(dir)]).toEqual([
+			["R1-1", "2026-12-02T09:00:00Z"],
+			["R1-2", "2026-12-02T09:00:00Z"],
+		]);
 	});
 });
