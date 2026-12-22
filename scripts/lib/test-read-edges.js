@@ -33,6 +33,7 @@ const { localRequires, stripTypeOnly } = require("./local-requires.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, objectsIn } = require("./json-shape.mts");
 const { programLibs } = require("./program-libs.js");
+const { spellUrlPaths } = require("./import-url-paths.mts");
 const {
 	TracedPaths,
 	listTracked,
@@ -620,7 +621,7 @@ function joinedDirs(scan, source, call, hops) {
 }
 
 const INITIALISER = new RegExp(
-	`^path\\.(?:resolve|join)\\(|^${IDENT_SRC}(?=\\s*[;,)\\n])`,
+	`^path\\.(?:resolve|join)\\(|^(?:${DIRNAMES}|${IDENT_SRC})(?=\\s*[;,)\\n])`,
 );
 
 /**
@@ -1086,13 +1087,14 @@ function addPathspecEdges(scan, specs, dir) {
 }
 
 /**
- * @param {string} source
+ * @param {string} text
  * @param {TrackedPaths} tracked
  * @param {string} self
  * @param {Iterable<string>} [importedLiterals]
  * @returns {string[]}
  */
-function edgesFor(source, tracked, self, importedLiterals = []) {
+function edgesFor(text, tracked, self, importedLiterals = []) {
+	const source = spellUrlPaths(text);
 	const declared = declaredReads(source, tracked, self);
 	const root = ANCHOR.test(source);
 	const sibling = DIRNAME.test(source);
@@ -1545,7 +1547,7 @@ function declInits(scan, name) {
 		const head = PATH_CALL.exec(rest) ?? /^\[/.exec(rest);
 		const quoted = /^(["'`])[^"'`\n]*\1/.exec(rest);
 		const bare = new RegExp(
-			`^(?:${IDENT_SRC}|${ROOT_CALLS}|process\\.cwd\\(\\))(?=\\s*[;,)\\n])`,
+			`^(?:${DIRNAMES}|${IDENT_SRC}|${ROOT_CALLS}|process\\.cwd\\(\\))(?=\\s*[;,)\\n])`,
 		).exec(rest);
 		if (head) {
 			const end = closeOf(scan.source, at + head[0].length - 1);
@@ -2661,14 +2663,15 @@ function listingCallShape(test, m) {
 }
 
 /**
- * @param {string} source
+ * @param {string} text
  * @param {TrackedPaths} tracked
  * @param {string} self
  * @param {ScanResolvers} known
  * @returns {Site[]}
  */
-function unseenSitesFor(source, tracked, self, known) {
-	if (!READ_OR_LIST.test(source)) return [];
+function unseenSitesFor(text, tracked, self, known) {
+	if (!READ_OR_LIST.test(text)) return [];
+	const source = spellUrlPaths(text);
 	if (!ANCHOR.test(source) && !DIRNAME.test(source)) return [];
 	const scan = buildSiteScan(self, source, tracked, known);
 	const found = [
@@ -2970,12 +2973,13 @@ function fileReadsOf(file, source, tracked, constsOf) {
 
 /**
  * @param {string} file
- * @param {string} source
+ * @param {string} text
  * @param {TrackedPaths} tracked
  * @param {Map<string, string>} consts
  * @returns {string[]}
  */
-function nodeReadsOf(file, source, tracked, consts) {
+function nodeReadsOf(file, text, tracked, consts) {
+	const source = spellUrlPaths(text);
 	const scan = buildSiteScan(file, source, tracked, { consts });
 	const out = new Set();
 	for (const m of source.matchAll(READ_CALL)) {
