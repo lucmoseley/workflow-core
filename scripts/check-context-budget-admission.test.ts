@@ -1,142 +1,21 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { stubGhScript } from "./lib/gh-stub.ts";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
-import { keptSpawn } from "./lib/kept-spawn.js";
-import { runInProcess } from "./lib/run-in-process.js";
-import { shellQuote } from "./lib/sh-quote.mts";
+import { describe, expect, it } from "vitest";
 import {
-	textModuleSource,
-	writeTextModule,
-} from "./lib/tracker-text-fixture.ts";
+	ADDED,
+	baseline,
+	claude,
+	expectUnadmitted,
+	gate,
+	KEPT,
+	LEDGER,
+	ledger,
+	setUpAdmissionRepo,
+	stage,
+} from "./lib/context-budget-admission-testkit.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 
-const SCRIPT = path.resolve(__dirname, "check-context-budget.js");
-const LEDGER = "docs/pool-admission-ledger.json";
-
-const mainRepo = defineTemplate(identityRepoTemplate);
-
-let dir: string;
-
-beforeEach(() => {
-	dir = mainRepo.instantiate(
-		fs.mkdtempSync(path.join(os.tmpdir(), "ctxbudget-admission-")),
-	);
-	vi.stubEnv(
-		"WFC_TRACKER_TEXT_FILE",
-		writeTextModule(dir, textModuleSource("fixture")),
-	);
-	vi.stubEnv(
-		"WFC_RULES_FALLBACK_DIR",
-		fs.mkdtempSync(path.join(dir, "rules-")),
-	);
-	vi.stubEnv("WFC_GH", stubGhScript(dir, "#!/bin/sh\nexit 1\n").gh);
-	vi.stubEnv("CLAUDE_PROJECT_DIR", undefined);
-	config(true);
-});
-
-afterEach(() => {
-	fs.rmSync(dir, { recursive: true, force: true });
-});
-
-const CONFIG = ".claude/workflow-core.json";
-
-function config(on: boolean | undefined) {
-	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
-	fs.writeFileSync(
-		path.join(dir, CONFIG),
-		JSON.stringify({
-			contract: 1,
-			tracker: "o/r",
-			...(on === undefined ? {} : { admissionGate: on }),
-		}),
-	);
-}
-
-function write(rel: string, body: string) {
-	fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
-	fs.writeFileSync(path.join(dir, rel), body);
-}
-
-function claude(...items: string[]) {
-	write("CLAUDE.md", `# Fixture\n\n${items.map((i) => `- ${i}`).join("\n")}\n`);
-}
-
-interface Entry {
-	headline: string;
-	route?: string;
-	ticket?: number;
-}
-function ledger(...entries: Entry[]) {
-	write(
-		LEDGER,
-		JSON.stringify({
-			entries: entries.map(({ headline, route = "no-trigger", ticket }) => ({
-				file: "CLAUDE.md",
-				headline,
-				claim: "A session does the wrong thing",
-				route,
-				...(ticket === undefined ? {} : { ticket }),
-			})),
-		}),
-	);
-}
-
-function git(...args: string[]) {
-	const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-	if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
-}
-
-function baseline() {
-	git("add", "-A");
-	git("commit", "-q", "--no-verify", "-m", "baseline");
-}
-
-function stage(...rels: string[]) {
-	git("add", "--", ...rels);
-}
-
-function spawnGate(...args: string[]) {
-	return keptSpawn("fd").spawnSync(
-		"node",
-		[SCRIPT, "--against", "HEAD", ...args],
-		{
-			cwd: dir,
-			encoding: "utf8",
-		},
-	);
-}
-
-function gate() {
-	const r = spawnGate("--json");
-	return { status: r.status, stderr: r.stderr, json: JSON.parse(r.stdout) };
-}
-
-function report() {
-	const r = spawnGate();
-	return { status: r.status, text: r.stdout + r.stderr };
-}
-
-function expectUnadmitted(
-	r: ReturnType<typeof gate>,
-	line: number,
-	headline: string,
-) {
-	expect(r.status).toBe(1);
-	expect(r.json.added).toEqual([
-		expect.stringContaining(
-			`unadmitted: CLAUDE.md:${line} adds the pool rule "${headline}", which ${LEDGER} does not admit. Add its entry in this commit`,
-		),
-	]);
-	expect(r.json.added[0]).toContain("A reworded headline moves its old entry.");
-}
-
-const KEPT = "**Keep the tree on `main`.** It is shared.";
-const ADDED = "**Never push a branch.** Land on `main`.";
+setUpAdmissionRepo();
 
 describe("the admission gate at --against HEAD", () => {
 	it("refuses an added pool rule that no ledger entry admits", () => {
@@ -225,28 +104,6 @@ describe("the admission gate at --against HEAD", () => {
 		expect(r.status).toBe(0);
 	});
 
-	it("passes everything with the switch off, and with it absent", () => {
-		claude(KEPT);
-		baseline();
-		claude(KEPT, ADDED);
-		config(false);
-		stage("CLAUDE.md", CONFIG);
-		expect(gate().status).toBe(0);
-		config(undefined);
-		stage(CONFIG);
-		expect(gate().status).toBe(0);
-	});
-
-	it("reads the switch from the measured trees, never the live config (#6237)", () => {
-		claude(KEPT);
-		ledger({ headline: "Keep the tree on `main`." });
-		baseline();
-		claude(KEPT, ADDED);
-		stage("CLAUDE.md");
-		config(false);
-		expectUnadmitted(gate(), 4, "Never push a branch.");
-	});
-
 	it("needs nothing for a removed rule", () => {
 		claude(KEPT, ADDED);
 		ledger({ headline: "Keep the tree on `main`." });
@@ -258,103 +115,6 @@ describe("the admission gate at --against HEAD", () => {
 		expect(r.status).toBe(0);
 	});
 
-	it("passes over a rule the pool held before the ledger did, without reporting it inherited", () => {
-		claude(KEPT, ADDED);
-		baseline();
-		claude(KEPT, `${ADDED} Reworded body.`);
-		stage("CLAUDE.md");
-		const r = gate();
-		expect(r.status).toBe(0);
-		expect(r.json.inherited).toEqual([]);
-		expect(report().text).not.toContain("INHERITED-FAULT");
-	});
-
-	it("refuses an added bold-led paragraph that no ledger entry admits, and passes it with its entry", () => {
-		claude(KEPT);
-		ledger({ headline: "Keep the tree on `main`." });
-		baseline();
-		write(
-			"CLAUDE.md",
-			"# Fixture\n\n- " +
-				KEPT +
-				"\n\n**Never push a branch.** Land on `main`.\n",
-		);
-		stage("CLAUDE.md");
-		expectUnadmitted(gate(), 5, "Never push a branch.");
-
-		ledger(
-			{ headline: "Keep the tree on `main`." },
-			{ headline: "Never push a branch." },
-		);
-		stage(LEDGER);
-		expect(gate().status).toBe(0);
-	});
-
-	it("counts no bold line that opens no top-level paragraph: one continuing a paragraph or an item, indented, fenced, or in an HTML comment", () => {
-		claude(KEPT);
-		ledger({ headline: "Keep the tree on `main`." });
-		baseline();
-		write(
-			"CLAUDE.md",
-			[
-				"# Fixture",
-				"",
-				`- ${KEPT}`,
-				"**Lazy continuation.** Joins the item.",
-				"",
-				"A plain paragraph.",
-				"**Mid-paragraph.** Not a rule.",
-				"",
-				"  **Indented.** Not top level.",
-				"",
-				"```",
-				"**Fenced.** Not a rule.",
-				"```",
-				"",
-				"<!--",
-				"**Commented.** Not a rule.",
-				"-->",
-				"<!-- one line -->",
-				"",
-			].join("\n"),
-		);
-		stage("CLAUDE.md");
-		const r = gate();
-		expect(r.json.added).toEqual([]);
-		expect(r.status).toBe(0);
-	});
-
-	it("looks the ticket states up on the index side alone, so an --against run makes one GraphQL call", () => {
-		const calls = path.join(dir, "gh-calls");
-		vi.stubEnv(
-			"WFC_GH",
-			stubGhScript(
-				dir,
-				`#!/bin/sh\necho x >> ${shellQuote(calls)}\necho '{"data":{"repository":{"i2013":{"state":"CLOSED"}}}}'\n`,
-			).gh,
-		);
-		claude(KEPT);
-		ledger({
-			headline: "Keep the tree on `main`.",
-			route: "trigger",
-			ticket: 2013,
-		});
-		baseline();
-		claude(KEPT, ADDED);
-		ledger(
-			{ headline: "Keep the tree on `main`.", route: "trigger", ticket: 2013 },
-			{ headline: "Never push a branch." },
-		);
-		stage("CLAUDE.md", LEDGER);
-		const r = report();
-		expect(r.status).toBe(0);
-		expect(fs.readFileSync(calls, "utf8")).toBe("x\n");
-		expect(r.text).toContain(
-			'#2013 closed, its rule still in CLAUDE.md: "Keep the tree on `main`."',
-		);
-		expect(r.text).not.toContain("NEW-NOTE");
-	});
-
 	it("refuses a staged ledger entry that routes by trigger and names no ticket", () => {
 		claude(KEPT);
 		ledger({ headline: "Keep the tree on `main`." });
@@ -364,45 +124,5 @@ describe("the admission gate at --against HEAD", () => {
 		const r = gate();
 		expect(r.status).not.toBe(0);
 		expect(r.json.summary).toMatch(/routes by "trigger" and names no "ticket"/);
-	});
-
-	it("prints the rule count, and reports a trigger entry whose ticket has closed while its rule is still in the pool, never refusing on it", () => {
-		vi.stubEnv(
-			"WFC_GH",
-			stubGhScript(
-				dir,
-				`#!/bin/sh\necho '{"data":{"repository":{"i2013":{"state":"CLOSED"},"i2015":{"state":"OPEN"}}}}'\n`,
-			).gh,
-		);
-		claude(KEPT, ADDED);
-		ledger(
-			{ headline: "Keep the tree on `main`.", route: "trigger", ticket: 2013 },
-			{ headline: "Never push a branch.", route: "trigger", ticket: 2015 },
-		);
-		baseline();
-		claude(KEPT, `${ADDED} Reworded body.`);
-		stage("CLAUDE.md");
-		const r = report();
-		expect(r.status).toBe(0);
-		expect(r.text).toMatch(
-			/POOL RULES — 2 top-level list items and bold-led paragraphs, rule or not/,
-		);
-		expect(r.text).toContain(
-			'#2013 closed, its rule still in CLAUDE.md: "Keep the tree on `main`."',
-		);
-		expect(r.text).not.toContain("#2015 closed");
-
-		const plain = runInProcess(SCRIPT, ["--root", dir, "--json"], {
-			env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
-		});
-		const closed = JSON.parse(plain.stdout).findings.filter(
-			(f: { tag: string }) => f.tag === "CLOSED-TRIGGER",
-		);
-		expect(closed).toEqual([
-			expect.objectContaining({
-				severity: "WARN",
-				message: expect.stringMatching(/^#2013 has closed/),
-			}),
-		]);
 	});
 });

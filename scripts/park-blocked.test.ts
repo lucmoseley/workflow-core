@@ -3,140 +3,26 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
-import { freshSandbox, gitRepo, store } from "./lib/arbiter-testkit.ts";
-import { GH_NOT_FOUND } from "./lib/gh-fake.ts";
-import {
-	buildPage,
-	buildPrintedAnswer,
-	type RouteAnswer,
-	stubGhRoutes,
-} from "./lib/gh-stub.ts";
+import { describe, expect, it } from "vitest";
+import { store } from "./lib/arbiter-testkit.ts";
+import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { markersDir } from "./lib/marker-root.js";
+import {
+	ARBITER,
+	buildArbiterEnv,
+	claimIssue,
+	isIssueHeld,
+	readGhCalls,
+	run,
+	SCRIPT,
+	SID,
+	sb,
+	setUpParkStub,
+	stubGh,
+} from "./lib/park-blocked-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-const SCRIPT = path.resolve(__dirname, "park-blocked.sh");
-const ARBITER = path.resolve(__dirname, "session-arbiter.js");
-const SID = "blocked-session";
-
-const sb = freshSandbox();
-
-function buildArbiterEnv(
-	extra: Record<string, string> = {},
-): NodeJS.ProcessEnv {
-	return {
-		...process.env,
-		CLAUDE_CONFIG_DIR: sb.home,
-		CLAUDE_PROJECT_DIR: sb.repo,
-		CLAUDE_CODE_SESSION_ID: SID,
-		...extra,
-	};
-}
-
-function arbiter(...args: string[]): string {
-	const r = runInProcess(ARBITER, args, {
-		cwd: sb.repo,
-		env: buildArbiterEnv(),
-		stdin: "",
-	});
-	expect(r.status, r.stderr).toBe(0);
-	return r.stdout;
-}
-
-function claimIssue(issue: number) {
-	arbiter("claim-issue", String(issue));
-}
-
-function heldIssue(issue: number): boolean {
-	return new RegExp(`^#${issue}\\s+${SID}\\s`, "m").test(
-		arbiter("issue-claims"),
-	);
-}
-
-let ghCallsFile: string;
-let ghBin: string;
-
-function stubGh(
-	opts: {
-		labels?: string[];
-		body?: string;
-		labelsFail?: boolean;
-		edges?: { state: string }[];
-		apiFails?: boolean;
-		failPath?: string;
-		states?: Record<number, string>;
-	} = {},
-) {
-	const {
-		labels = [],
-		body = "",
-		labelsFail = false,
-		edges = [],
-		apiFails = false,
-		failPath = "",
-		states = {},
-	} = opts;
-	const routes: Record<string, RouteAnswer> = {};
-	if (apiFails) routes["repos/*"] = GH_NOT_FOUND;
-	if (failPath) {
-		routes[`*${failPath}`] = GH_NOT_FOUND;
-		routes[`*${failPath}?*`] = GH_NOT_FOUND;
-	}
-	routes["*/dependencies/blocked_by"] ??= buildPage("blockedByPage", edges);
-	routes["*/issues?*"] ??= buildPage(
-		"issuesPage",
-		[9, ...Object.keys(states).filter((n) => states[Number(n)] === "open")].map(
-			(n) => ({ number: Number(n) }),
-		),
-	);
-	for (const [n, state] of Object.entries(states))
-		routes[`*/issues/${n}`] ??= {
-			kind: "issue",
-			value: { state },
-			slurp: true,
-		};
-	routes["repo view*"] = {
-		kind: "repoView",
-		value: { nameWithOwner: "acme/app" },
-	};
-	routes["issue view * --json labels *"] = labelsFail
-		? GH_NOT_FOUND
-		: buildPrintedAnswer(labels.map((l) => `${l}\n`).join(""));
-	routes["issue view * --json body *"] = buildPrintedAnswer(body);
-	routes["issue comment *"] = buildPrintedAnswer();
-	routes["issue edit *"] = buildPrintedAnswer();
-	ghBin = stubGhRoutes(sb.dir, routes, { log: ghCallsFile }).gh;
-}
-
-function ghCalls(): string[] {
-	try {
-		return fs.readFileSync(ghCallsFile, "utf8").split("\n").filter(Boolean);
-	} catch {
-		return [];
-	}
-}
-
-function run(
-	args: string[],
-	extraEnv: Record<string, string> = {},
-): { stdout: string; stderr: string; code: number } {
-	const r = spawnSync("bash", [SCRIPT, ...args], {
-		cwd: sb.repo,
-		encoding: "utf8",
-		env: { ...buildArbiterEnv(), WFC_GH: ghBin, ...extraEnv },
-	});
-	return {
-		stdout: r.stdout ?? "",
-		stderr: r.stderr ?? "",
-		code: r.status ?? -1,
-	};
-}
-
-beforeEach(() => {
-	gitRepo(sb);
-	ghCallsFile = path.join(sb.dir, "gh-calls");
-	stubGh();
-});
+setUpParkStub();
 
 describe("invocation", () => {
 	it("is executable", () => {
@@ -172,12 +58,12 @@ describe("parking", () => {
 		stubGh({ labels: ["takes:implement"] });
 		const r = run(["9", "takes:wayfinder", "waiting on the founder"]);
 		expect(r.code).toBe(0);
-		const edit = ghCalls().find((c) => c.startsWith("issue edit"));
+		const edit = readGhCalls().find((c) => c.startsWith("issue edit"));
 		expect(edit).toContain("--add-label takes:wayfinder");
 		expect(edit).toContain("--remove-label takes:implement");
-		const comment = ghCalls().find((c) => c.startsWith("issue comment"));
+		const comment = readGhCalls().find((c) => c.startsWith("issue comment"));
 		expect(comment).toContain("waiting on the founder");
-		expect(heldIssue(9)).toBe(false);
+		expect(isIssueHeld(9)).toBe(false);
 	});
 
 	it("releases the claim on an unfinished kind:ticket, which release-issue alone refuses (#4535)", () => {
@@ -219,12 +105,12 @@ describe("parking", () => {
 			stdin: "",
 		});
 		expect(bare.status).toBe(2);
-		expect(heldIssue(9)).toBe(true);
+		expect(isIssueHeld(9)).toBe(true);
 		const r = run(["9", "takes:wayfinder", "waiting on the founder"], {
 			WFC_GH: gh,
 		});
 		expect(r.code).toBe(0);
-		expect(heldIssue(9)).toBe(false);
+		expect(isIssueHeld(9)).toBe(false);
 	});
 
 	it("leaves the .parked-blocked record the ceiling guard reads", () => {
@@ -251,7 +137,7 @@ describe("parking", () => {
 		stubGh({ labels: ["takes:implement"], edges: [{ state: "open" }] });
 		const r = run(["9", "waiting:external", "blocked on a vendor"]);
 		expect(r.code).toBe(0);
-		const edit = ghCalls().find((c) => c.startsWith("issue edit"));
+		const edit = readGhCalls().find((c) => c.startsWith("issue edit"));
 		expect(edit).toContain("--add-label waiting:external");
 		expect(edit).not.toContain("--remove-label");
 	});
@@ -268,7 +154,7 @@ describe("parking", () => {
 		expect(r.code).toBe(2);
 		expect(r.stderr).toContain("takes:wayfinder");
 		expect(r.stderr).toContain("pass keep");
-		expect(ghCalls()).toEqual([]);
+		expect(readGhCalls()).toEqual([]);
 	});
 
 	const errand =
@@ -279,10 +165,10 @@ describe("parking", () => {
 		stubGh({ labels: ["takes:human"], body: errand });
 		const r = run(["9", "keep", "waiting on the founder"]);
 		expect(r.code).toBe(0);
-		expect(ghCalls().some((c) => c.startsWith("issue edit"))).toBe(false);
-		const comment = ghCalls().find((c) => c.startsWith("issue comment"));
+		expect(readGhCalls().some((c) => c.startsWith("issue edit"))).toBe(false);
+		const comment = readGhCalls().find((c) => c.startsWith("issue comment"));
 		expect(comment).toContain("waiting on the founder");
-		expect(heldIssue(9)).toBe(false);
+		expect(isIssueHeld(9)).toBe(false);
 	});
 
 	it("keep refuses a takes:human body with no Outside line, naming the fix", () => {
@@ -292,8 +178,10 @@ describe("parking", () => {
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("**Outside Claude Code:**");
 		expect(r.stderr).toContain("issue-body.js append 9");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
-		expect(heldIssue(9)).toBe(true);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
+		expect(isIssueHeld(9)).toBe(true);
 	});
 
 	it("keep refuses an issue not labelled takes:human, naming the label it carries and editing nothing", () => {
@@ -302,7 +190,9 @@ describe("parking", () => {
 		const r = run(["9", "keep", "why"]);
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("takes:implement");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("keep refuses an empty Outside line", () => {
@@ -322,7 +212,9 @@ describe("parking", () => {
 		const r = run(["9", "keep", "why"]);
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("carries takes:human, takes:implement.");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("keep refuses where the labels cannot be read, writing nothing", () => {
@@ -331,140 +223,9 @@ describe("parking", () => {
 		const r = run(["9", "keep", "why"]);
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("could not read #9's labels");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
-	});
-});
-
-describe("waiting:external needs a gate", () => {
-	const gateOn =
-		"**Gated on:** the vendor ships v2 — check: npm view vendor version — abandon if: the vendor folds\n**Gate basis:** the vendor names no date";
-
-	it.each([
-		["a Gated on line", { body: gateOn }],
-		["a Gated on line with no basis", { body: gateOn.split("\n")[0] }],
-		["an open native blocker", { edges: [{ state: "open" }] }],
-		[
-			"an open Blocked on issue",
-			{ body: "**Blocked on** #40", states: { 40: "open" } },
-		],
-		[
-			"an open Blocked on issue in another repo",
-			{ body: "**Blocked on** acme/lib#40", states: { 40: "open" } },
-		],
-		[
-			"an open Blocked on issue beside an unreadable one",
-			{
-				body: "**Blocked on** #41, acme/lib#40",
-				states: { 41: "open" },
-				failPath: "/issues/40",
-			},
-		],
-	])("parks an issue held by %s", (_, opts) => {
-		claimIssue(9);
-		stubGh({ labels: ["takes:implement"], ...opts });
-		const r = run(["9", "waiting:external", "blocked on a vendor"]);
-		expect(r.code).toBe(0);
-		expect(ghCalls().some((c) => c.startsWith("issue edit"))).toBe(true);
-		expect(heldIssue(9)).toBe(false);
-	});
-
-	it.each([
-		["nothing", {}],
-		["a closed native blocker", { edges: [{ state: "closed" }] }],
-		[
-			"a closed Blocked on issue",
-			{ body: "**Blocked on** #40", states: { 40: "closed" } },
-		],
-	])(
-		"refuses an issue held by %s, printing the rule and writing nothing",
-		(_, opts) => {
-			claimIssue(9);
-			stubGh({ labels: ["takes:implement"], ...opts });
-			const r = run(["9", "waiting:external", "blocked on a vendor"]);
-			expect(r.code).toBe(3);
-			expect(r.stderr).toContain(
-				"A ticket you find not ready gets its gate written",
-			);
-			expect(r.stderr).toContain(
-				"no open blocked-by edge, no open **Blocked on** issue, no holding **Gated until:** or **Gated on:** line",
-			);
-			expect(r.stderr).toContain("link-blocker.js 9 <blocker>");
-			expect(r.stderr).toContain("issue-body.js append 9");
-			expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
-				false,
-			);
-			expect(heldIssue(9)).toBe(true);
-		},
-	);
-
-	it("refuses where the blockers cannot be read, writing nothing", () => {
-		claimIssue(9);
-		stubGh({ labels: ["takes:implement"], apiFails: true });
-		const r = run(["9", "waiting:external", "why"]);
-		expect(r.code).toBe(3);
-		expect(r.stderr).toContain("blockers are unreadable");
-		expect(r.stderr).toContain("re-run, or read them yourself: gh api");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
-	});
-
-	it("refuses where a Blocked on issue cannot be read, naming it", () => {
-		claimIssue(9);
-		stubGh({
-			labels: ["takes:implement"],
-			body: "**Blocked on** acme/lib#40",
-			failPath: "/issues/40",
-		});
-		const r = run(["9", "waiting:external", "why"]);
-		expect(r.code).toBe(3);
-		expect(r.stderr).toContain("**Blocked on** acme/lib#40 is unreadable");
-		expect(r.stderr).toContain(
-			"re-run, or read it yourself: gh issue view 40 --repo acme/lib",
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
 		);
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
-	});
-
-	it("judges a bare Blocked on issue off the open list, reading no issue", () => {
-		claimIssue(9);
-		stubGh({
-			labels: ["takes:implement"],
-			body: "**Blocked on** #40",
-			states: { 40: "open" },
-		});
-		expect(run(["9", "waiting:external", "why"]).code).toBe(0);
-		expect(ghCalls().some((c) => /^api \S*\/issues\/40\b/.test(c))).toBe(false);
-	});
-
-	it("judges an own-repo qualified Blocked on issue off the open list, as check-issue-labels.js does", () => {
-		claimIssue(9);
-		stubGh({
-			labels: ["takes:implement"],
-			body: "**Blocked on** acme/app#40",
-			states: { 40: "open" },
-			failPath: "/issues/40",
-		});
-		expect(run(["9", "waiting:external", "why"]).code).toBe(0);
-	});
-
-	it("refuses where the open list cannot be read for a bare Blocked on issue", () => {
-		claimIssue(9);
-		stubGh({
-			labels: ["takes:implement"],
-			body: "**Blocked on** #40",
-			failPath: "/issues",
-		});
-		const r = run(["9", "waiting:external", "why"]);
-		expect(r.code).toBe(3);
-		expect(r.stderr).toContain("**Blocked on** issues are unreadable");
-		expect(r.stderr).toContain(
-			"re-run, or read them yourself: gh issue list --state open",
-		);
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
-	});
-
-	it("parks takes:wayfinder without reading any blocker", () => {
-		const r = run(["9", "takes:wayfinder", "why"]);
-		expect(r.code).toBe(0);
-		expect(ghCalls().some((c) => c.startsWith("api"))).toBe(false);
 	});
 });
 
@@ -476,7 +237,7 @@ describe("no session id", () => {
 		});
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("CLAUDE_CODE_SESSION_ID is empty");
-		expect(ghCalls()).toEqual([]);
-		expect(heldIssue(17)).toBe(true);
+		expect(readGhCalls()).toEqual([]);
+		expect(isIssueHeld(17)).toBe(true);
 	});
 });

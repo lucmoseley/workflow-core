@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
+import { writeFaultyGit } from "./git-fault-fake.ts";
 import {
 	defineTemplate,
 	identityRepoTemplate,
@@ -376,3 +377,28 @@ export const labelTakes = (expr: string) =>
 export const SAME_TRIED_OUTPUT = '["List what you tried, ", word].join("")';
 export const NEW_TRIED_OUTPUT = '"Say what you tried, " + word';
 export const SILENT_TRIED_OUTPUT = '""';
+
+export const readHead = () => git("rev-parse", "HEAD").trim();
+
+// guess, #8184
+const HANG_S = 30;
+// guess, #8184
+const CEILING_MS = 1500;
+
+export const runHung = (words: string[]) => {
+	const hung = writeFaultyGit({ words }, { sleep: HANG_S });
+	try {
+		const r = runInProcess(SCRIPT, ["--root", dir, "--touched-by", "HEAD"], {
+			env: {
+				...process.env,
+				GITHUB_ACTIONS: "",
+				WFC_GIT: hung.git,
+				WFC_TOUCHED_BY_CEILING_MS: String(CEILING_MS),
+				WFC_STEP_MS: "1",
+			},
+		});
+		return { status: r.status, out: `${r.stdout}${r.stderr}` };
+	} finally {
+		fs.rmSync(hung.dir, { recursive: true, force: true });
+	}
+};

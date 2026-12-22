@@ -24,6 +24,14 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/hook-registrations.test.ts",
 	),
+	"scripts/lib/adopter-landing-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/adopter-landing-testkit.ts",
+	),
+	"scripts/lib/census-commit-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/census-commit-testkit.ts",
+	),
 	"scripts/lib/check-doc-map-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/check-doc-map-testkit.ts",
@@ -45,6 +53,18 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lib/host-git-guard/git",
 	),
+	"scripts/lib/issue-close-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/issue-close-testkit.ts",
+	),
+	"scripts/lib/precommit-dispatch-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/precommit-dispatch-testkit.ts",
+	),
+	"scripts/lib/round-check-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/round-check-testkit.ts",
+	),
 	"scripts/lost-deny-rates.test.ts": path.join(
 		ROOT,
 		"scripts/lost-deny-rates.test.ts",
@@ -60,6 +80,10 @@ export const DECLARING: Record<string, string> = {
 	"scripts/session-checkout-land-store.test.ts": path.join(
 		ROOT,
 		"scripts/session-checkout-land-store.test.ts",
+	),
+	"scripts/stale-ticket-run.test.ts": path.join(
+		ROOT,
+		"scripts/stale-ticket-run.test.ts",
 	),
 	"vitest.setup.ts": path.join(ROOT, "vitest.setup.ts"),
 };
