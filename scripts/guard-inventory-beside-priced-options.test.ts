@@ -35,10 +35,13 @@ describe("beside guard-priced-options.js, unchanged (#913 Q7)", () => {
 		expect(priced(RESULT)).toBe("");
 	});
 
-	it("passes a `result:` ending that quotes an approval phrase (#8426)", () => {
+	it("passes a `result:` ending that quotes an approval phrase, and refuses it without its block (#8426)", () => {
 		const quoting = `He asked: "Anything you want me to manually check?"\n\n${NOTHING}`;
 		expect(priced(quoting)).toBe("");
 		expect(run(quoting)).toBe("");
+		expect(run(quoting.replace("waits on you: nothing\n\n", ""))).toContain(
+			"carries no `waits on you:` block",
+		);
 	});
 
 	it("passes a `needs input:` ending: round, then block, then status line with tail", () => {
