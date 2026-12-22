@@ -503,21 +503,21 @@ interface Stand {
 }
 
 export function parseStands(text: string): {
-	stands: Stand[];
+	claims: Stand[];
 	malformed: string[];
 } {
-	const stands: Stand[] = [];
+	const claims: Stand[] = [];
 	const malformed: string[] = [];
 	for (const value of parseLabelled(text, STANDS_LABEL)) {
 		const m = STANDS.exec(value);
 		if (m)
-			stands.push({
+			claims.push({
 				id: requiredGroup(m, 1, STANDS),
 				change: requiredGroup(m, 2, STANDS),
 			});
 		else malformed.push(value);
 	}
-	return { stands, malformed };
+	return { claims, malformed };
 }
 
 type Item =

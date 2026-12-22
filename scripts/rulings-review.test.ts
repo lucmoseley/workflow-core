@@ -64,6 +64,11 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		const tree = git("write-tree");
 		const r = review([base, tree]);
 		expect(r.stdout).toContain("R1 (binding; governs: guide.html)");
+		const draft = path.join(dir, "draft.md");
+		fs.writeFileSync(draft, "Edit\n\nStands: R5-1 — a rename\n");
+		expect(review([base, tree, "--message", draft]).stdout).toContain(
+			"R5-1 still stands: a rename",
+		);
 	});
 
 	it("names a departure from an entry's means as one (#8143)", () => {

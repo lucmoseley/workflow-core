@@ -66,7 +66,7 @@ interface Broken {
 	ids: string[];
 	kind: "line" | "split" | "row";
 	carriers: readonly Carrier[];
-	uncarried: string;
+	noCarrierWhy: string;
 }
 
 interface Resolved {
@@ -180,9 +180,14 @@ const unanchored = (line: string) => normalise(withoutAnchors(line));
 const splitText = (line: string) =>
 	unanchored(line.replace(ANCHOR_HTML_COMMENTS, ""));
 
+const EMPTY_COMMENT = /\s*(?:\/\/|#|\/\*\s*\*\/)$/;
+
+const statedText = (line: string) => splitText(line).replace(EMPTY_COMMENT, "");
+
 interface AddedLine extends Carrier {
 	splitText: string;
 	hunk: number;
+	unchanged: boolean;
 	claimed: boolean;
 }
 
@@ -277,20 +282,22 @@ function brokenLines(files: readonly FileDiff[]): {
 	splits: string[][];
 } {
 	const unclaimed = new Map<string, AddedLine[]>();
-	const added = files.map((f) =>
-		f.added.map((a, i) => {
+	const added = files.map((f) => {
+		const removedTexts = new Set(f.removed.map(statedText).filter(Boolean));
+		return f.added.map((a, i) => {
+			const k = unanchored(a);
 			const line = {
 				ids: lineIds(a),
 				splitText: splitText(a),
 				hunk: f.addedHunk[i] ?? 0,
+				unchanged: removedTexts.has(statedText(a)),
 				claimed: false,
 				stoodFor: new Set<string>(),
 			};
-			const k = unanchored(a);
 			unclaimed.set(k, [...(unclaimed.get(k) ?? []), line]);
 			return line;
-		}),
-	);
+		});
+	});
 	const removed: RemovedLine[] = files.flatMap((f, n) =>
 		f.removed
 			.map((r) => ({
@@ -314,9 +321,9 @@ function brokenLines(files: readonly FileDiff[]): {
 					where,
 					ids: gone,
 					kind: match?.kind ?? "line",
-					carriers: lines.filter((a) => !a.claimed),
-					uncarried:
-						"no added line of its file, beyond those another anchored line already accounts for, carries its anchor",
+					carriers: lines.filter((a) => !a.claimed && !a.unchanged),
+					noCarrierWhy:
+						"no added line of its file, beyond unchanged lines and those another anchored line already accounts for, carries its anchor",
 				},
 			];
 		}),
@@ -443,18 +450,18 @@ interface RowFaults {
 	staleBefore: TieRow[];
 }
 
-function standInFor(
+function buildStandIns(
 	h: TieRow,
 	reworded: readonly (Carrier & { path: string })[],
-): Pick<Broken, "carriers" | "uncarried"> {
+): Pick<Broken, "carriers" | "noCarrierWhy"> {
 	if ("pointer" in h)
 		return {
 			carriers: [],
-			uncarried: "a pointer row's value is what the ruling set",
+			noCarrierWhy: "a pointer row's value is what the ruling set",
 		};
 	return {
 		carriers: reworded.filter((c) => c.path === h.path),
-		uncarried: `no staged ${ANCHORS_REL} row at its path, beyond those another row already accounts for, ties its id to a line this commit adds`,
+		noCarrierWhy: `no staged ${ANCHORS_REL} row at its path, beyond those another row already accounts for, ties its id to a line this commit adds`,
 	};
 }
 
@@ -487,7 +494,7 @@ function brokenRows(
 				where: `${rowLabel(h)} (${ANCHORS_REL})`,
 				ids,
 				kind: "row",
-				...standInFor(h, reworded),
+				...buildStandIns(h, reworded),
 			});
 	}
 	const headIds = new Set(head.flatMap((r) => r.ids));
@@ -536,35 +543,33 @@ function supersessionWhy(
 const unresolved = (id: string) =>
 	`${id} resolves in neither ${REGISTER_REL} nor ${DELEGATED_REL}: run \`node ${scriptPath("backfill-delegated-ids.mts")} --write\` to give it its row, or, where it names no decision, ask the founder for WFC_RULING_EDIT=${id}`;
 
-const STANDS_FORM = "`Stands: R<id> — <what changed>`";
-
-function standsWhy(ctx: Context, id: string, b: Broken): string | null {
+function canStand(ctx: Context, id: string): boolean {
 	const entry = byId(ctx.inputs.head, id);
-	const passable = entry // ruling:R8463-1
-		? isGoalOnlyBinding(entry)
-		: ctx.delegatedIds.has(id);
-	if (!passable)
-		return `${id} is neither a recommended pick in HEAD's ${REGISTER_REL} nor a delegated decision, so it binds fully, its line's wording included: to edit other words on that line, first commit a split that puts each anchor on the line stating its ruling, then edit the unanchored line in a later commit`;
-	const carrier = b.carriers.find((c) => c.ids.has(id) && !c.stoodFor.has(id));
-	if (!carrier) return b.uncarried;
-	carrier.stoodFor.add(id);
-	return null;
+	if (entry) return isGoalOnlyBinding(entry); // ruling:R8463-1
+	return ctx.delegatedIds.has(id); // ruling:R8463-1
+}
+
+function claimCarrier(b: Broken, id: string): boolean {
+	const free = b.carriers.find((c) => c.ids.has(id) && !c.stoodFor.has(id)); // ruling:R8463-1
+	free?.stoodFor.add(id);
+	return free !== undefined;
 }
 
 function standing(ctx: Context, id: string, b: Broken): Resolved | null {
-	if (ctx.stands.stands.some((s) => s.id === id)) {
-		const why = standsWhy(ctx, id, b);
-		return why === null
-			? { outcome: "stands" }
-			: { outcome: "refused", why: `Stands: ${id} does not hold: ${why}` };
+	const { claims, malformed: bad } = ctx.stands;
+	if (!claims.some((s) => s.id === id)) {
+		const line = bad.find((v) => v.split(/[^\w-]+/).includes(id));
+		if (line === undefined) return null;
+		return {
+			outcome: "refused",
+			why: `\`Stands: ${line}\` does not read as the guide's Stands: line, one id a line and a reason after the dash`,
+		};
 	}
-	const bad = ctx.stands.malformed.find((v) => v.split(/[\s,]+/).includes(id));
-	return bad === undefined
-		? null
-		: {
-				outcome: "refused",
-				why: `\`Stands: ${bad}\` does not read as ${STANDS_FORM}, one id a line`,
-			};
+	if (canStand(ctx, id) && claimCarrier(b, id)) return { outcome: "stands" };
+	const why = canStand(ctx, id)
+		? b.noCarrierWhy
+		: `${id} is neither a recommended pick in HEAD's ${REGISTER_REL} nor a delegated decision, so it binds fully, its line's wording included: to edit other words on that line, first commit a split, as the guide says`;
+	return { outcome: "refused", why: `Stands: ${id} does not hold: ${why}` };
 }
 
 function resolve(ctx: Context, id: string, b: Broken): Resolved | null {

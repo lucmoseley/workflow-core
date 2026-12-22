@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import fs from "node:fs";
 import { parseOrCode } from "./lib/cli-args.js";
 import { execGit } from "./lib/git.js";
 import { worktreeRoot } from "./lib/host-root.js";
@@ -15,21 +16,21 @@ import { readTouches } from "./lib/rulings-touches.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
-const USAGE = `usage: node ${scriptPath("rulings-review.mts")} <start point> [<tree>]`;
+const USAGE = `usage: node ${scriptPath("rulings-review.mts")} <start point> [<tree>] [--message <file>]`;
 
-const standsLines = (messages: string): string[] => {
-	const { stands } = parseStands(messages);
-	if (stands.length === 0) return [];
+const buildStandsLines = (messages: string): string[] => {
+	const { claims } = parseStands(messages);
+	if (claims.length === 0) return [];
 	return [
 		"Each Stands: line these commits carry claims its edit changes nothing the ruling states; check it against the diff:",
-		...stands.map((s) => `  ${s.id} still stands: ${s.change}`),
+		...claims.map((s) => `  ${s.id} still stands: ${s.change}`),
 	];
 };
 
 function main(): number {
 	const parsed = parseOrCode(process.argv.slice(2), {
 		usage: USAGE,
-		flags: {},
+		flags: { "--message": "value" },
 		min: 1,
 		max: 2,
 	});
@@ -38,14 +39,19 @@ function main(): number {
 	const tree = parsed.positionals[1] ?? "HEAD";
 	const root = worktreeRoot();
 	const reg = loadRegister(root);
-	const messages = String(
+	const committed = String(
 		execGit(["log", "--format=%B", `${base}..HEAD`], {
 			cwd: root,
 			encoding: "utf8",
 		}),
 	);
+	const draft = parsed.flags["--message"];
+	const messages =
+		typeof draft === "string"
+			? `${committed}\n${fs.readFileSync(draft, "utf8")}`
+			: committed;
 	const print = (lines: string[]) =>
-		writeFd(1, `${[...lines, ...standsLines(messages)].join("\n")}\n`);
+		writeFd(1, `${[...lines, ...buildStandsLines(messages)].join("\n")}\n`);
 	if (isInert(reg)) {
 		print(["The rulings register holds no in-force entry."]);
 		return 0;

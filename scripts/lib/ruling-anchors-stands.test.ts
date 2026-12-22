@@ -55,19 +55,20 @@ function verdict(
 	});
 }
 
-const fn = (params: string, id: string) =>
+const buildLine = (params: string, id: string) =>
 	`function dose(${params}) { // ${anchor(id)}`;
-const edit = (id: string) => buildDiff([fn("day", id)], [fn("date", id)]);
+const buildEdit = (id: string) =>
+	buildDiff([buildLine("day", id)], [buildLine("date", id)]);
 const WHY = "the parameter is renamed";
 
 describe("a Stands: line on a changed anchored line (#8464)", () => {
 	it.each(["R1", DELEGATED])("passes an edit to a line %s anchors", (id) => {
-		const bare = verdict("", edit(id));
+		const bare = verdict("", buildEdit(id));
 		expect(bare.refusals).toEqual([
 			expect.stringContaining(`governed by ${id}`),
 		]);
 		for (const dash of ["—", "–", "-", "--"]) {
-			const v = verdict(`Stands: ${id} ${dash} ${WHY}`, edit(id));
+			const v = verdict(`Stands: ${id} ${dash} ${WHY}`, buildEdit(id));
 			expect([v.refusals, v.nonPasses, v.checked]).toEqual([
 				[],
 				[{ ids: [id], outcome: "stands" }],
@@ -80,7 +81,7 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 		const row = `${buildDelegatedRow("R6-1")}\n`;
 		const v = verdict(
 			`Stands: R6-1 — ${WHY}`,
-			edit("R6-1"),
+			buildEdit("R6-1"),
 			{},
 			{ [LEDGER]: row },
 		);
@@ -88,7 +89,7 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 	});
 
 	it.each(["R2", "R3"])("refuses fully binding %s, naming the split", (id) => {
-		const v = verdict(`Stands: ${id} — ${WHY}`, edit(id));
+		const v = verdict(`Stands: ${id} — ${WHY}`, buildEdit(id));
 		expect(v.nonPasses).toEqual([{ ids: [id], outcome: "refused" }]);
 		expect(v.refusals).toEqual([
 			expect.stringMatching(/binds fully.*commit a split/),
@@ -98,38 +99,51 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 	it("refuses a dropped anchor and a deleted line", () => {
 		const stands = `Stands: R1 — ${WHY}`;
 		const dropped = buildDiff(
-			[fn("day", "R1")],
+			[buildLine("day", "R1")],
 			["function dose(date) {", "// other"],
 		);
-		for (const diff of [dropped, buildDiff([fn("day", "R1")], [])])
+		for (const diff of [dropped, buildDiff([buildLine("day", "R1")], [])])
 			expect(verdict(stands, diff).refusals).toEqual([
 				expect.stringContaining("carries its anchor"),
 			]);
 	});
 
-	it.each(["Stands: R1", "Stands: R1 —", `Stands: R1, ${DELEGATED} — ${WHY}`])(
-		"refuses the malformed %j, saying how one reads",
-		(line) => {
-			expect(verdict(line, edit("R1")).refusals).toEqual([
-				expect.stringContaining("`Stands: R<id> — <what changed>`"),
-			]);
-		},
-	);
+	it.each([
+		"Stands: R1",
+		"Stands: R1 —",
+		`Stands: R1: ${WHY}`,
+		`Stands: R1, ${DELEGATED} — ${WHY}`,
+	])("refuses the malformed %j, saying how one reads", (line) => {
+		expect(verdict(line, buildEdit("R1")).refusals).toEqual([
+			expect.stringContaining("does not read as the guide's Stands: line"),
+		]);
+	});
 
 	it("does not take one id's line for another's", () => {
-		expect(verdict(`Stands: R1 — ${WHY}`, edit("R11")).refusals).not.toEqual(
-			[],
+		expect(
+			verdict(`Stands: R1 — ${WHY}`, buildEdit("R11")).refusals,
+		).not.toEqual([]);
+		expect(
+			verdict(`Stands: R1 — ${WHY}`, buildEdit(DELEGATED)).refusals,
+		).toEqual([expect.stringContaining(`governed by ${DELEGATED}`)]);
+	});
+
+	it("refuses an anchor moved off its edited line onto an unchanged one", () => {
+		const v = verdict(
+			`Stands: R1 — ${WHY}`,
+			buildDiff(
+				[buildLine("day", "R1"), "start();"],
+				["function dose(date) {", `start(); // ${anchor("R1")}`],
+			),
 		);
-		expect(verdict(`Stands: R1 — ${WHY}`, edit(DELEGATED)).refusals).toEqual([
-			expect.stringContaining(`governed by ${DELEGATED}`),
-		]);
+		expect(v.nonPasses).toEqual([{ ids: ["R1"], outcome: "refused" }]);
 	});
 
 	it("needs an added line for each changed line of one id", () => {
 		const stands = `Stands: R1 — ${WHY}`;
-		const two = [fn("day", "R1"), `const MAX = 4; // ${anchor("R1")}`];
+		const two = [buildLine("day", "R1"), `const MAX = 4; // ${anchor("R1")}`];
 		expect(
-			verdict(stands, buildDiff(two, [fn("date", "R1")])).nonPasses,
+			verdict(stands, buildDiff(two, [buildLine("date", "R1")])).nonPasses,
 		).toEqual([
 			{ ids: ["R1"], outcome: "stands" },
 			{ ids: ["R1"], outcome: "refused" },
@@ -138,7 +152,7 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 			verdict(
 				stands,
 				buildDiff(two, [
-					fn("date", "R1"),
+					buildLine("date", "R1"),
 					`const LIMIT = 4; // ${anchor("R1")}`,
 				]),
 			).refusals,
@@ -149,17 +163,20 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 		const stands = `Stands: R1 — ${WHY}`;
 		const moved = `const MAX = 4; // ${anchor("R1")}`;
 		expect(
-			verdict(stands, buildDiff([fn("day", "R1"), moved], [moved])).refusals,
+			verdict(stands, buildDiff([buildLine("day", "R1"), moved], [moved]))
+				.refusals,
 		).toHaveLength(1);
 		const whole = `One rule. Two rules. ${anchor("R1")}`;
 		const parts = ["One rule.", `Two rules. ${anchor("R1")}`];
 		expect(
-			verdict(stands, buildDiff([fn("day", "R1"), whole], parts)).refusals,
+			verdict(stands, buildDiff([buildLine("day", "R1"), whole], parts))
+				.refusals,
 		).toHaveLength(1);
 	});
 
 	it("takes one line for two ids it carries, each named on its own Stands: line", () => {
-		const both = (params: string) => `${fn(params, "R1")} ${anchor(DELEGATED)}`;
+		const both = (params: string) =>
+			`${buildLine(params, "R1")} ${anchor(DELEGATED)}`;
 		const diff = buildDiff([both("day")], [both("date")]);
 		const one = verdict(`Stands: R1 — ${WHY}`, diff);
 		expect(one.nonPasses).toEqual([
