@@ -425,7 +425,9 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 		const sha = repo.sha("s0");
 		const tree = rowTree(sha);
 		const run = () =>
-			runAfterCommit(repo.where, [TYPECHECK_ROW], tree).then(() => tree);
+			runAfterCommit(repo.where, [TYPECHECK_ROW], {
+				committedTree: () => tree,
+			}).then(() => tree);
 		return { repo, sha, tree, rowTree, run };
 	}
 
@@ -463,9 +465,9 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 		const { repo, tree } = rowRepo(writeInfo);
 		const gitDir = path.dirname(repo.store);
 		fs.chmodSync(gitDir, 0o555);
-		const r = await runAfterCommit(repo.where, [TYPECHECK_ROW], tree).finally(
-			() => fs.chmodSync(gitDir, 0o755),
-		);
+		const r = await runAfterCommit(repo.where, [TYPECHECK_ROW], {
+			committedTree: () => tree,
+		}).finally(() => fs.chmodSync(gitDir, 0o755));
 		expect(r.stderr).toContain(
 			"this type-check's build info could not be kept",
 		);
@@ -481,7 +483,9 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 		await run();
 		repo.git("checkout", "-q", "--detach", "edit.1");
 		const tree = rowTree("HEAD");
-		await runAfterCommit(repo.where, [TYPECHECK_ROW], tree);
+		await runAfterCommit(repo.where, [TYPECHECK_ROW], {
+			committedTree: () => tree,
+		});
 		expect(fs.readFileSync(log, "utf8")).toBe("cold\nseeded\n");
 	});
 });

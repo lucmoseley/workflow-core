@@ -4,9 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	GUARD_REL,
 	git,
-	guardRel,
-	lined,
+	LINED,
 	reword,
 	setUpCensus,
 } from "./issue-close-census-testkit.ts";
@@ -21,8 +21,8 @@ describe("the census rows it reads off the committed anchors", () => {
 			path.join(shared, "scripts/instruction-surface-anchors.json"),
 			"{ not json",
 		);
-		expect(readDenyReason("gh issue close 12", lined)).toContain(
-			`  ${guardRel}\n`,
+		expect(readDenyReason("gh issue close 12", LINED)).toContain(
+			`  ${GUARD_REL}\n`,
 		);
 		expect(faults).toEqual([]);
 	});
@@ -59,7 +59,7 @@ describe("the census rows it reads off the committed anchors", () => {
 		"denies a close over the committed anchors %s, naming the fault (#7998)",
 		(anchors, why) => {
 			malform(anchors);
-			const reason = readDenyReason("gh issue close 12", lined);
+			const reason = readDenyReason("gh issue close 12", LINED);
 			expect(reason).toContain(
 				"The census check refuses this close: gh issue close 12\n\n#12's census check cannot run",
 			);

@@ -9,7 +9,7 @@ import {
 } from "./lib/guard-registry-carry-testkit.ts";
 import { ANCHORS } from "./lib/guard-registry-testkit.ts";
 
-describe("a merge carries a row whose sides changed different files of its closure (#4514), or one file git merged cleanly (#6784)", () => {
+describe("a merge of a main that already holds the row stale", () => {
 	it("passes a merge of main into a branch, carrying nothing, where main already holds the row stale (#4582)", () => {
 		const { git, tryGit, hooks } = repoFrom(sideChangedOnStaleMain);
 		hooks();

@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildFunction,
 	commitAll,
-	fn,
 	gate,
 	git,
 	put,
@@ -18,9 +18,9 @@ import {
 describe("its scope, the root tsconfig's include (#6267)", () => {
 	it("counts a .js the include covers wherever it lives, and none it leaves out", async () => {
 		put("tsconfig.json", '{ "include": ["src"], "exclude": ["src/vendor"] }\n');
-		put("src/a.js", fn("@param {any} a"));
-		put("src/vendor/b.js", fn("@param {any} a"));
-		put("scripts/c.js", fn("@param {any} a"));
+		put("src/a.js", buildFunction("@param {any} a"));
+		put("src/vendor/b.js", buildFunction("@param {any} a"));
+		put("scripts/c.js", buildFunction("@param {any} a"));
 		git("add", "-A");
 
 		const r = await gate();
@@ -34,7 +34,7 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 
 	it("reads the staged tsconfig, not the working copy", async () => {
 		put("tsconfig.json", '{ "include": ["src"] }\n');
-		put("src/a.js", fn("@param {any} a"));
+		put("src/a.js", buildFunction("@param {any} a"));
 		git("add", "-A");
 		put("tsconfig.json", TSCONFIG);
 
@@ -46,7 +46,7 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 
 	it("counts a tsconfig absent from the index as absent, not the working copy's", async () => {
 		git("rm", "-q", "--cached", "tsconfig.json");
-		put("scripts/one.js", fn("@param {any} a"));
+		put("scripts/one.js", buildFunction("@param {any} a"));
 		git("add", "scripts/one.js");
 
 		const r = await gate();
@@ -75,7 +75,7 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 			"tsconfig.json",
 			'{ "extends": "@fixture/base", "include": ["scripts/**/*.js"] }\n',
 		);
-		put("scripts/lib/added.js", fn("@param {any} a"));
+		put("scripts/lib/added.js", buildFunction("@param {any} a"));
 		git("add", "tsconfig.json", "scripts/lib/added.js");
 
 		const r = await gate();
@@ -95,7 +95,7 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 				"tsconfig.json",
 				`{ "extends": ${JSON.stringify(path.join(outside, "base.json"))}, "include": ["scripts/**/*.js"] }\n`,
 			);
-			put("scripts/lib/added.js", fn("@param {any} a"));
+			put("scripts/lib/added.js", buildFunction("@param {any} a"));
 			git("add", "-A");
 
 			const r = await gate();
@@ -108,9 +108,9 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 	});
 
 	it("lists tracked files only, under --root too", async () => {
-		put("scripts/tracked.js", fn("@param {any} a"));
+		put("scripts/tracked.js", buildFunction("@param {any} a"));
 		commitAll();
-		put("scripts/untracked.js", fn("@param {any} a"));
+		put("scripts/untracked.js", buildFunction("@param {any} a"));
 
 		for (const args of [["--list"], ["--list", "--root", root]]) {
 			const r = await runIn(args);
@@ -122,7 +122,7 @@ describe("its scope, the root tsconfig's include (#6267)", () => {
 
 	it("says it did not run and why, at WARN, where the root has no tsconfig.json", async () => {
 		git("rm", "-q", "tsconfig.json");
-		put("scripts/one.js", fn("@param {any} a"));
+		put("scripts/one.js", buildFunction("@param {any} a"));
 		git("add", "-A");
 
 		for (const args of [["--against", "HEAD"], ["--list"]]) {

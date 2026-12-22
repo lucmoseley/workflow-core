@@ -33,7 +33,7 @@ afterEach(() => {
 		fs.rmSync(t, { recursive: true, force: true });
 });
 
-const mapDoc = (words: number) =>
+export const buildDocMap = (sectionB: string[]) =>
 	[
 		"# Doc map",
 		"",
@@ -45,30 +45,25 @@ const mapDoc = (words: number) =>
 		"",
 		"## Section B",
 		"",
-		Array.from({ length: words - 3 }, (_, i) => `w${i}`).join(" "),
-		"",
+		...sectionB,
 		"## Section C — question routes",
 		"",
 		"padding words that must not be counted",
 		"",
 	].join("\n");
 
-export const prose = (n: number) =>
+const mapDoc = (words: number) =>
+	buildDocMap([
+		Array.from({ length: words - 3 }, (_, i) => `w${i}`).join(" "),
+		"",
+	]);
+
+export const buildProse = (n: number) =>
 	Array.from({ length: n }, (_, i) => `p${i}`).join(" ");
 
-export const entryMapDoc = (n: number) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
+export const buildEntryMap = (n: number) =>
+	buildDocMap([
+		buildProse(OVER),
 		"",
 		...Array.from({ length: n }, (_, i) => [
 			`### B${i + 1} · E${i + 1}`,
@@ -78,11 +73,7 @@ export const entryMapDoc = (n: number) =>
 			"body",
 			"",
 		]).flat(),
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
+	]);
 
 export function fixture(opts: {
 	words: number;
@@ -171,7 +162,7 @@ export function run(fx: ReturnType<typeof fixture>, ...args: string[]) {
 	return { code: r.status, output: r.stdout + r.stderr };
 }
 
-export const openIssue = (takes: string) => [
+export const buildOpenIssue = (takes: string) => [
 	{
 		number: 42,
 		title: TITLE,

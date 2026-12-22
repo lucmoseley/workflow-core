@@ -74,24 +74,6 @@ describe("the after-commit type-check row's committed config", () => {
 		expect(r.stderr).toContain(`${CONFIG_PATH} at ${sha} does not parse`);
 	});
 
-	it("starts no type-check once a signal has landed while its tree was made (#8184)", async () => {
-		const { root } = commitWithConfig(
-			JSON.stringify({ commands: { typecheck: "touch started" } }),
-		);
-		let signal: number | null = null;
-		const stopped: string[] = [];
-		await runAfterCommit(buildHookIo(root), [TYPECHECK_ROW], root, {
-			interrupted: async () => signal,
-			committedTree: () => {
-				signal = signalStatus("SIGTERM");
-				return root;
-			},
-			stopped: (id) => stopped.push(id),
-		});
-		expect(stopped).toEqual([TYPECHECK_ROW]);
-		expect(fs.existsSync(path.join(root, "started"))).toBe(false);
-	});
-
 	it("logs the seed outcome of a type-check that runs outside queue-run.js --tsc (#7499)", async () => {
 		const { root } = commitWithConfig(
 			JSON.stringify({ commands: { typecheck: "true" } }),
@@ -142,6 +124,35 @@ describe("the after-commit type-check row's committed config", () => {
 			stdout: "",
 			stderr: "",
 		});
+	});
+});
+
+describe("a signal to the after-commit run", () => {
+	it("starts no type-check once one has landed while its tree was made, and starts it where none has (#8184)", async () => {
+		const { root } = commitWithConfig(
+			JSON.stringify({ commands: { typecheck: "touch started" } }),
+		);
+		const started = path.join(root, "started");
+		const runSignalled = async (landing: number | null) => {
+			let signal: number | null = null;
+			const stopped: string[] = [];
+			await runAfterCommit(buildHookIo(root), [TYPECHECK_ROW], {
+				interrupted: async () => signal,
+				committedTree: () => {
+					signal = landing;
+					return root;
+				},
+				stopped: (id) => stopped.push(id),
+			});
+			return stopped;
+		};
+
+		expect(await runSignalled(signalStatus("SIGTERM"))).toEqual([
+			TYPECHECK_ROW,
+		]);
+		expect(fs.existsSync(started)).toBe(false);
+		expect(await runSignalled(null)).toEqual([]);
+		expect(fs.existsSync(started)).toBe(true);
 	});
 });
 

@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	commits,
 	cut,
+	expectCommitted,
 	expectNotInTree,
 } from "./lib/commit-paths-patch-testkit.ts";
 import { cutMine, git, run, sb, write } from "./lib/commit-paths-testkit.ts";
@@ -63,7 +63,7 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 			patch,
 		]);
 		fs.chmodSync(file, 0o755);
-		commits(patch);
+		expectCommitted(patch);
 		expect(git("ls-tree", "HEAD", "a.md")).toMatch(/^100755 /);
 	});
 
@@ -73,7 +73,7 @@ describe("--patch: some of a file's lines, the working tree never written (#801)
 		const patch = cut("mode.patch", "-U0", "--", "a.md");
 		fs.chmodSync(file, 0o644);
 		git("config", "core.fileMode", "false");
-		commits(patch);
+		expectCommitted(patch);
 		expect(git("ls-tree", "HEAD", "a.md")).toMatch(/^100755 /);
 	});
 });

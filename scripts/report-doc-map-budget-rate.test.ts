@@ -2,11 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	entryMapDoc,
+	buildDocMap,
+	buildEntryMap,
+	buildOpenIssue,
+	buildProse,
 	fixture,
 	OVER,
-	openIssue,
-	prose,
 	run,
 } from "./lib/doc-map-budget-testkit.ts";
 
@@ -14,13 +15,13 @@ describe("the scheduled §B budget reporter", () => {
 	it("carries §B's entry count and 7-day rate in the filed body (lucmoseley/mantahostels#1347)", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
-			mapText: entryMapDoc(12),
+			mapText: buildEntryMap(12),
 			historyCommits: [
-				{ mapText: entryMapDoc(3), daysAgo: 10 },
-				{ mapText: entryMapDoc(5), daysAgo: 7 },
-				{ mapText: entryMapDoc(12), daysAgo: 0 },
+				{ mapText: buildEntryMap(3), daysAgo: 10 },
+				{ mapText: buildEntryMap(5), daysAgo: 7 },
+				{ mapText: buildEntryMap(12), daysAgo: 0 },
 			],
 		});
 
@@ -36,12 +37,12 @@ describe("the scheduled §B budget reporter", () => {
 	it("reports the rate over the actual span when git history is under 7 days (lucmoseley/mantahostels#1347)", () => {
 		const fx = fixture({
 			words: 0,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
-			mapText: entryMapDoc(9),
+			mapText: buildEntryMap(9),
 			historyCommits: [
-				{ mapText: entryMapDoc(2), daysAgo: 3 },
-				{ mapText: entryMapDoc(9), daysAgo: 0 },
+				{ mapText: buildEntryMap(2), daysAgo: 3 },
+				{ mapText: buildEntryMap(9), daysAgo: 0 },
 			],
 		});
 
@@ -56,37 +57,23 @@ describe("the scheduled §B budget reporter", () => {
 
 	describe("the births-over-cap line", () => {
 		const birthDoc = (entries: [string, number][]) =>
-			[
-				"# Doc map",
-				"",
-				"v1.0 · 22 August 2026",
-				"",
-				"## Section A — authority register",
-				"",
-				"| Path | Role | Authority |",
-				"",
-				"## Section B",
-				"",
-				prose(OVER),
+			buildDocMap([
+				buildProse(OVER),
 				"",
 				...entries.flatMap(([id, n]) => [
 					`### ${id} · ${id}`,
 					"",
 					"- **Owner:** x",
 					"",
-					prose(n),
+					buildProse(n),
 					"",
 				]),
-				"## Section C — question routes",
-				"",
-				"padding words that must not be counted",
-				"",
-			].join("\n");
+			]);
 
 		const filedBodyFor = (history: { mapText: string; daysAgo: number }[]) => {
 			const fx = fixture({
 				words: 0,
-				ghIssueList: openIssue("takes:human"),
+				ghIssueList: buildOpenIssue("takes:human"),
 				existingBody: "stale body",
 				mapText: history.at(-1)?.mapText,
 				historyCommits: history,
@@ -139,7 +126,7 @@ describe("the scheduled §B budget reporter", () => {
 		it("reports births as unavailable outside a git repo", () => {
 			const fx = fixture({
 				words: OVER,
-				ghIssueList: openIssue("takes:human"),
+				ghIssueList: buildOpenIssue("takes:human"),
 				existingBody: "stale body",
 			});
 			expect(run(fx).code).toBe(0);
@@ -149,7 +136,7 @@ describe("the scheduled §B budget reporter", () => {
 		it("never gates — an all-over-cap week still exits 0", () => {
 			const fx = fixture({
 				words: 0,
-				ghIssueList: openIssue("takes:human"),
+				ghIssueList: buildOpenIssue("takes:human"),
 				existingBody: "stale body",
 				mapText: birthDoc([["B1", 900]]),
 				historyCommits: [{ mapText: birthDoc([["B1", 900]]), daysAgo: 1 }],
@@ -161,7 +148,7 @@ describe("the scheduled §B budget reporter", () => {
 	it("reports the rate as unavailable outside a git repo", () => {
 		const fx = fixture({
 			words: OVER,
-			ghIssueList: openIssue("takes:human"),
+			ghIssueList: buildOpenIssue("takes:human"),
 			existingBody: "stale body",
 		});
 
