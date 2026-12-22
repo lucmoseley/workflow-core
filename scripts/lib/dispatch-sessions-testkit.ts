@@ -82,6 +82,21 @@ export interface StubClaudeOptions {
 	probeHangs?: boolean;
 }
 
+export const CAP_SET = [
+	"sonnet",
+	"/implement 341",
+	"opus",
+	"/wayfinder 1114",
+	"sonnet",
+	"/implement 353",
+];
+
+// guess, #8184: one short attempt, as the stubbed bridge answers at once or never
+export const ONE_SHORT_ATTEMPT = {
+	CLAUDE_INTEROP_PROBE_TIMEOUT: "1",
+	CLAUDE_INTEROP_PROBE_ATTEMPTS: "1",
+};
+
 export interface DispatchFixture {
 	dir: string;
 	main: string;
@@ -96,6 +111,7 @@ export interface DispatchFixture {
 	readArgvLines: (f?: string) => string[];
 	readFakeCalls: () => HeadlessCall[];
 	ledger: () => string;
+	costTable: () => Record<string, string>;
 	regWedged: () => string;
 	schedClock: (ratio: number) => string;
 	run: (
@@ -163,6 +179,7 @@ export function dispatchFixture(): DispatchFixture {
 		readArgvLines,
 		readFakeCalls,
 		ledger,
+		costTable,
 		regWedged,
 		schedClock,
 		run,
@@ -341,6 +358,21 @@ export function dispatchFixture(): DispatchFixture {
 			".pick-next",
 			"dispatched.jsonl",
 		);
+	}
+
+	function costTable(): Record<string, string> {
+		const file = path.join(fx.dir, "cost-table.json");
+		fs.writeFileSync(
+			file,
+			JSON.stringify({
+				n: 1,
+				meanUsd: 10,
+				quantilesUsd: [1, 10, 30],
+				tailRemainderUsd: 20,
+				landedByHours: [[1, 1]],
+			}),
+		);
+		return { WFC_SESSION_COST_TABLE: file };
 	}
 
 	function readFakeCalls(): HeadlessCall[] {
