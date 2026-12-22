@@ -28,7 +28,7 @@ export function write(root: string, rel: string, body: string): void {
 	fs.mkdirSync(path.dirname(abs), { recursive: true });
 	fs.writeFileSync(abs, body);
 }
-export const stubCheckers = (checkers: string[]): Record<string, string> =>
+export const buildStubCheckers = (checkers: string[]): Record<string, string> =>
 	Object.fromEntries(
 		checkers.map((c) => [
 			c,
@@ -46,7 +46,7 @@ export function fixture(opts: {
 		"gate-input-deletion-",
 		temps,
 		{
-			...stubCheckers(opts.checkers),
+			...buildStubCheckers(opts.checkers),
 			...(opts.retirementLib === false
 				? {}
 				: { [RETIREMENT]: RETIREMENT_SHIM }),
@@ -58,7 +58,7 @@ export function fixture(opts: {
 		repo.git("rm", "-q", "--cached", "--", rel);
 	return repo;
 }
-export function conflictedRepo(
+export function buildConflictedRepo(
 	conflicting: string,
 	committed: Record<string, string>,
 ): TempRepo {

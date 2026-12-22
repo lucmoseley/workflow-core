@@ -5,7 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { PROGRAM } from "./lib/doc-map-gate-program.js";
 import {
-	conflictedRepo,
+	buildConflictedRepo,
+	buildStubCheckers,
 	ESCAPE,
 	fixture,
 	MAP,
@@ -13,7 +14,6 @@ import {
 	runGate,
 	STUB_MARKER,
 	SUPERSEDED_CHECKERS,
-	stubCheckers,
 	supersededGate,
 	temps,
 	write,
@@ -50,8 +50,8 @@ function badBlobMap(): TempRepo {
 		"gate-input-deletion-map-badblob-",
 		temps,
 	);
-	for (const c of DOC_MAP_CHECKERS)
-		write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
+	for (const [rel, body] of Object.entries(buildStubCheckers(DOC_MAP_CHECKERS)))
+		write(root, rel, body);
 	write(root, MAP, "map\n");
 	git("add", "--", ".");
 	git("commit", "-qm", "seed");
@@ -156,7 +156,10 @@ describe("the doc-map gate, which spells itself out", () => {
 	});
 
 	it("skips and passes on an unmerged map mid-conflict", async () => {
-		const { root } = conflictedRepo(MAP, stubCheckers(DOC_MAP_CHECKERS));
+		const { root } = buildConflictedRepo(
+			MAP,
+			buildStubCheckers(DOC_MAP_CHECKERS),
+		);
 
 		const { code, output } = await runDocMapRow(root);
 		expect(code).toBe(0);

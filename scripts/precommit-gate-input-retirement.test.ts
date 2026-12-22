@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	conflictedRepo,
+	buildConflictedRepo,
+	buildStubCheckers,
 	DIGEST,
 	fixture,
 	MAP,
@@ -12,7 +13,6 @@ import {
 	runGate,
 	STUB_MARKER,
 	SUPERSEDED_CHECKERS,
-	stubCheckers,
 	supersededGate,
 	temps,
 	VERSION_CHECKERS,
@@ -131,8 +131,8 @@ describe("apparatus genuinely missing is unchanged", () => {
 	});
 
 	it("skips and passes on an unmerged path mid-conflict", () => {
-		const { root } = conflictedRepo(DIGEST, {
-			...stubCheckers(VERSION_CHECKERS),
+		const { root } = buildConflictedRepo(DIGEST, {
+			...buildStubCheckers(VERSION_CHECKERS),
 			[ROADMAP]: "html\n",
 		});
 
@@ -144,8 +144,10 @@ describe("apparatus genuinely missing is unchanged", () => {
 
 	it("skips and passes on the first commit of a fresh repo", () => {
 		const { root, git } = buildTempRepo("gate-input-deletion-fresh-", temps);
-		for (const c of VERSION_CHECKERS)
-			write(root, c, `console.log("${STUB_MARKER}");\nprocess.exit(1);\n`);
+		for (const [rel, body] of Object.entries(
+			buildStubCheckers(VERSION_CHECKERS),
+		))
+			write(root, rel, body);
 		write(root, ROADMAP, "html\n");
 		git("add", "--", ".");
 
