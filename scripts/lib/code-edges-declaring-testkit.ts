@@ -57,6 +57,10 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lib/guard-unpushed-commits-testkit.ts",
 	),
+	"scripts/lib/headless-sessions-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/headless-sessions-testkit.ts",
+	),
 	"scripts/lib/hook-bound-prepare-commit-msg.test.ts": path.join(
 		ROOT,
 		"scripts/lib/hook-bound-prepare-commit-msg.test.ts",

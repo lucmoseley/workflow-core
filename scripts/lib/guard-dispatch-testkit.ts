@@ -15,6 +15,7 @@ export let config: string;
 
 // code-edges loads: ./guard-cores.json
 // code-edges loads: ./guard-core-load.js
+// code-edges loads: ./guard-cores.js
 export const ENTRY = path.join(__dirname, "..", "guard-dispatch.js");
 
 const linkScripts = () =>
