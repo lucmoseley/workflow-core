@@ -377,16 +377,12 @@ describe("decideTick on overflow seats (#2611)", () => {
 	const seats = (d: { launches?: { seat: string }[] }) =>
 		(d.launches ?? []).map((l) => l.seat);
 
-	it("launches on an overflow seat only once every plan seat is weekly-full, on Opus", () => {
+	it("launches on an overflow seat only once every plan seat is weekly-full", () => {
 		const d = tick({
 			seats: [full("a"), full("b")],
 			overflow: [buildOverflow("x", 5)],
 		});
 		expect(seats(d)).toEqual(["x", "x"]);
-		expect(d.launches.map((l: { model: string }) => l.model)).toEqual([
-			"opus",
-			"opus",
-		]);
 		expect(launched(d)).toEqual(["wfc#1", "wfc#2"]);
 	});
 
@@ -1709,17 +1705,14 @@ describe("decideTick launch filter", () => {
 		expect(ticks.flatMap((d) => d.skipped)).toEqual([]);
 	});
 
-	it("prompts each launchable kind with its own command, every one on Opus", () => {
+	it("prompts each launchable kind with its own command", () => {
 		const kinds = ["implement", "wayfinder", "to-spec", "to-tickets", "triage"];
 		const launches = kinds.map(
 			(k, i) => tick({ frontier: [buildRow("wfc", 10 + i, k)] }).launches[0],
 		);
-		expect(
-			launches.map((l: { prompt: string; model: string }) => [
-				l.prompt,
-				l.model,
-			]),
-		).toEqual(kinds.map((k, i) => [`/${k} ${10 + i}`, "opus"]));
+		expect(launches.map((l: { prompt: string }) => l.prompt)).toEqual(
+			kinds.map((k, i) => `/${k} ${10 + i}`),
+		);
 	});
 
 	it("skips an issue already running in that repo, not its namesake elsewhere", () => {
@@ -1745,7 +1738,7 @@ describe("decideTick launch filter", () => {
 		]);
 	});
 
-	it("launches a retro bundle once, with its printed prompt, on Opus", () => {
+	it("launches a retro bundle once, with its printed prompt", () => {
 		const d = tick({
 			frontier: [
 				buildRow("wfc", 4, "triage"),
@@ -1756,7 +1749,6 @@ describe("decideTick launch filter", () => {
 				{
 					root: "wfc",
 					issues: [4, 5],
-					model: "sonnet",
 					prompt: "/triage 4 5 …",
 				},
 			],
@@ -1765,7 +1757,6 @@ describe("decideTick launch filter", () => {
 			expect.objectContaining({
 				issues: [4, 5],
 				prompt: "/triage 4 5 …",
-				model: "opus",
 			}),
 			expect.objectContaining({ issues: [6], prompt: "/implement 6" }),
 		]);
@@ -2207,9 +2198,7 @@ describe("decideTick retro bundle with a running member", () => {
 	it("skips the rest of the bundle, naming the running member", () => {
 		const d = tick({
 			frontier: [buildRow("wfc", 5, "triage"), buildRow("wfc", 6)],
-			retroBundles: [
-				{ root: "wfc", issues: [4, 5], model: "sonnet", prompt: "p" },
-			],
+			retroBundles: [{ root: "wfc", issues: [4, 5], prompt: "p" }],
 			running: [{ root: "wfc", issues: [4] }],
 		});
 		expect(launched(d)).toEqual(["wfc#6"]);

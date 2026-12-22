@@ -104,7 +104,7 @@ describe("tracked bash files (#4983)", () => {
 			.split("\n")
 			.filter(Boolean);
 		const files = [...new Set([...listed, ...readTrackedShellFiles()])];
-		expect(files).toContain("scripts/launch.sh");
+		expect(files).toContain("scripts/burn-mode.sh");
 		const hits: string[] = [];
 		for (const rel of files) {
 			const src = fs.readFileSync(path.join(ROOT, rel), "utf8");

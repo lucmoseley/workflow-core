@@ -161,7 +161,6 @@ function holdPassMarker(state: string) {
 const recordFirstLaunch = () =>
 	io().recordLaunch({
 		issues: [7],
-		model: "opus",
 		prompt: "/implement 7",
 		root,
 		jobId: JOB,

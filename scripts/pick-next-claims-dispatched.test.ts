@@ -172,7 +172,6 @@ describe("what the mantahostels#1528 review caught", () => {
 			`${JSON.stringify({
 				ts: new Date().toISOString(),
 				issues: [2],
-				model: "opus",
 				prompt: "/implement 2",
 				session: "gone",
 			})}\n`,

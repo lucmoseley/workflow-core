@@ -28,7 +28,7 @@ describe("the seat kind (#2605)", () => {
 	it("refuses a malformed overflow line, naming it, even on a plan seat", async () => {
 		stubClaude({ session: "10" });
 		seatFile("~/.claude2\n~/.claude2 api key=K grant=200\n");
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_CONFIG_DIR: path.join(fx.dir, ".claude2"),
 		});
 		expect(r.code).toBe(1);
@@ -47,7 +47,7 @@ describe("the launch's auth (#2236)", () => {
 		"refuses under %s, launching nothing",
 		async (name, env) => {
 			stubClaude({});
-			const r = await runCore(["sonnet", "/implement 341"], env);
+			const r = await runCore(["/implement 341"], env);
 			expect(r.code).toBe(1);
 			expect(r.stderr).toContain(`${name} is set`);
 			expect(r.stderr).toContain("#2236");
@@ -59,7 +59,7 @@ describe("the launch's auth (#2236)", () => {
 		stubClaude({});
 		const seat = path.join(fx.dir, "helped-seat");
 		writeSeatHelper(seat);
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_CONFIG_DIR: seat,
 		});
 		expect(r.code).toBe(1);
@@ -69,24 +69,32 @@ describe("the launch's auth (#2236)", () => {
 
 	it.each(ADMITTED_AUTH)("launches on %s", async (_name, env) => {
 		stubClaude({});
-		expect((await runCore(["sonnet", "/implement 341"], env)).code).toBe(0);
+		expect((await runCore(["/implement 341"], env)).code).toBe(0);
 		expect(launchedBg()).toBe(true);
 	});
 });
 
 describe("usage", () => {
-	it("refuses an odd number of arguments, printing usage", () => {
+	it("refuses an empty set, printing usage", () => {
 		stubClaude({});
-		const r = run(["sonnet"]);
+		const r = run([]);
 		expect(r.code).toBe(2);
 		expect(r.stderr).toContain("usage:");
+	});
+
+	it("refuses a prompt its caller left unquoted, launching nothing", () => {
+		stubClaude({});
+		const r = run(["/implement", "341"]);
+		expect(r.code).toBe(2);
+		expect(r.stderr).toContain("must be a slash command: 341");
+		expect(readArgvLines()).toEqual([]);
 	});
 });
 
 describe("an unknown option", () => {
 	it("is refused, naming the flag, launching nothing", () => {
 		stubClaude({});
-		const r = run(["--no-such-flag", "341", "sonnet", "/implement 341"]);
+		const r = run(["--no-such-flag", "341", "/implement 341"]);
 		expect(r.code).toBe(2);
 		expect(r.stderr).toContain("unknown option: --no-such-flag");
 		expect(readArgvLines().some((l) => l.includes("--bg"))).toBe(false);

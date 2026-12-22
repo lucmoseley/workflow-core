@@ -107,7 +107,7 @@ kill -9 $PPID\n`,
 			}),
 		]);
 		expect(readState()).not.toHaveProperty("launching");
-		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
+		expect(readLines(at("dispatches"))).toEqual(["/implement 5"]);
 		expect(readState().launchCount.count).toBe(1);
 		expect(r.stdout).toMatch(
 			/repo \/implement 5's launch at .* started job job5, which a kill left out of the state: tracking it/,

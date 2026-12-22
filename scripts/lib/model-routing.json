@@ -6,7 +6,7 @@
 		},
 		"sonnet": {
 			"id": "claude-sonnet-5-6",
-			"also": ["claude-sonnet-5", "claude-sonnet-5-5", "opusplan"]
+			"also": ["claude-sonnet-5", "claude-sonnet-5-5"]
 		},
 		"opus": {
 			"id": "claude-opus-5-6",
@@ -21,10 +21,8 @@
 	"modes": {
 		"standard": {
 			"modelSettings": {
-				"haiku": "xhigh",
 				"sonnet": "medium",
-				"opus": "medium",
-				"fable": "medium"
+				"opus": "medium"
 			},
 			"classes": {
 				"concision-reader": {
@@ -53,10 +51,8 @@
 		},
 		"burn": {
 			"modelSettings": {
-				"haiku": "xhigh",
 				"sonnet": "medium",
-				"opus": "high",
-				"fable": "medium"
+				"opus": "high"
 			},
 			"classes": {
 				"concision-reader": {
