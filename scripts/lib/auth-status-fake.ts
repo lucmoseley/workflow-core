@@ -22,8 +22,18 @@ export function buildAuthStatusHandlerBranch(): string {
 }`;
 }
 
-export function buildAuthStatusBranch(): string {
-	return `if [ "$1" = "auth" ] || [ "$1 $2" = "daemon status" ]; then exec ${AUTH_STATUS_SHELL} ${shellQuote(AUTH_STATUS_FAKE)} "$@"; fi`;
+export interface SlowStatus {
+	callLog: string;
+	delayS: number;
+}
+
+export function buildAuthStatusBranch(slow?: SlowStatus): string {
+	const answer = `${AUTH_STATUS_SHELL} ${shellQuote(AUTH_STATUS_FAKE)} "$@"`;
+	const log = slow && shellQuote(slow.callLog);
+	const run = slow
+		? `echo "$*" >> ${log}; sleep ${slow.delayS}; echo "auth answered" >> ${log}; exec ${answer}`
+		: `exec ${answer}`;
+	return `if [ "$1" = "auth" ] || [ "$1 $2" = "daemon status" ]; then ${run}; fi`;
 }
 
 export function buildAuthStatusNodeBranch(): string {

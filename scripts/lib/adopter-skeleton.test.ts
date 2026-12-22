@@ -258,6 +258,7 @@ describe("the core-owned rules file", () => {
 				"scripts/record-delegated-decision.js",
 				"scripts/landing-status.js",
 				"scripts/in-flight-runs.js",
+				"scripts/list-sessions.js",
 			]),
 		);
 		for (const rel of named)
