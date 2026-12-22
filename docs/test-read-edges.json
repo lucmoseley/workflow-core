@@ -8638,6 +8638,9 @@
 		"migrations/v4.12.0.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
+		"migrations/v4.13.0.md": [
+			"scripts/lib/migration-note.test.ts"
+		],
 		"migrations/v4.2.0.md": [
 			"scripts/lib/migration-note.test.ts",
 			"scripts/upgrade.test.ts"
