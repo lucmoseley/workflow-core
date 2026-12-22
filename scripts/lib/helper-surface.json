@@ -122,6 +122,26 @@
 				"0": "always: stdout carries the run-cost report's lines, one fail-open line, or nothing"
 			}
 		},
+		"scripts/list-touched-tests.mts": {
+			"positionals": [
+				{
+					"name": "suite",
+					"meaning": "which touched test files to list, one repo-relative path a line on stdout, running none of them: pytest for the Python ones, vitest for the JS and TS ones whichever runner the adopter uses; the selection's banner goes to stderr",
+					"values": ["pytest", "vitest"]
+				}
+			],
+			"flags": [
+				{
+					"name": "--unbounded",
+					"meaning": "list every touched test file; without it, the list is cut to the bounds a touched run takes, 120 files or fewer where recent runs' measured time fits fewer"
+				}
+			],
+			"exit": {
+				"0": "stdout is the whole answer, empty where no test is touched",
+				"1": "the touched tests could not be selected; stdout is empty and the caller must not read it as no touched test",
+				"2": "no suite, an unknown suite or an unknown flag; stdout is empty"
+			}
+		},
 		"scripts/mutation-hold-gate.js": {
 			"positionals": [],
 			"flags": [

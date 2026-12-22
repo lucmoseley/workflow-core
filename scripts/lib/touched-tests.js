@@ -276,7 +276,7 @@ function lexicalTests(tree, changed, { isTest, edges }) {
  * @param {{ suite?: "vitest"|"pytest", execFn?: ExecFn,
  *  loadEdges?: () => Record<string, string[]>,
  *  renderEdges?: () => Record<string, string[]>,
- *  timeBound?: () => TimeBound|null }} [options]
+ *  timeBound?: () => TimeBound|null, unbounded?: boolean }} [options]
  * @returns {{ files: string[], uncollected: string[], leftOut: string[],
  *  cut: string[], leftBy: string[], bounded: Bounded|null,
  *  fallback: unknown }}
@@ -290,6 +290,7 @@ function resolveTouched(
 		loadEdges = () => readCommittedEdges(root),
 		renderEdges = () => liveEdges(root),
 		timeBound = () => readTouchedTimeBound(root, suite),
+		unbounded = false,
 	} = {},
 ) {
 	const { isTest, isSibling, collected } = ROUTES[suite];
@@ -309,15 +310,18 @@ function resolveTouched(
 			}))
 			.filter(({ tests }) => tests.length > 0);
 		const cut = sortedUnion(...left.map(({ tests }) => tests));
-		const { files, bounded } = boundNearest(
-			owed.filter((f) => collectedSet.has(f)),
-			{
-				own: new Set(edited),
-				selecting: readersOf,
-				siblings: new Set([...siblings.values()].flat()),
-			},
-			timeBound(),
-		);
+		const runnable = owed.filter((f) => collectedSet.has(f));
+		const { files, bounded } = unbounded
+			? { files: runnable, bounded: null }
+			: boundNearest(
+					runnable,
+					{
+						own: new Set(edited),
+						selecting: readersOf,
+						siblings: new Set([...siblings.values()].flat()),
+					},
+					timeBound(),
+				);
 		return {
 			files,
 			uncollected: owed.filter((f) => !collectedSet.has(f)),
@@ -468,6 +472,7 @@ function selectTouched(
 		loadEdges,
 		renderEdges,
 		timeBound,
+		unbounded = false,
 		from = "merge-base",
 		...options
 	} = {},
@@ -483,6 +488,7 @@ function selectTouched(
 		...(loadEdges ? { loadEdges } : {}),
 		...(renderEdges ? { renderEdges } : {}),
 		...(timeBound ? { timeBound } : {}),
+		unbounded,
 	});
 	return {
 		base,
