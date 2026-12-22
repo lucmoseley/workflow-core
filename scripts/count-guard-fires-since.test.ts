@@ -4,10 +4,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-// code-edges loads: ../self-plugin/hooks/hooks.json
-// code-edges loads: ../hooks/hooks.json
-// code-edges loads: ../.claude/settings.json
-// code-edges loads: ./guard-fire-needles.json
 import {
 	corpus,
 	run,

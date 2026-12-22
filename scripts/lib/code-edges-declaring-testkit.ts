@@ -12,10 +12,6 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/check-guard-registry.test.ts",
 	),
-	"scripts/count-guard-fires.test.ts": path.join(
-		ROOT,
-		"scripts/count-guard-fires.test.ts",
-	),
 	"scripts/file-morning-review.test.ts": path.join(
 		ROOT,
 		"scripts/file-morning-review.test.ts",
@@ -31,6 +27,10 @@ export const DECLARING: Record<string, string> = {
 	"scripts/lib/check-doc-map-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/check-doc-map-testkit.ts",
+	),
+	"scripts/lib/count-guard-fires-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/count-guard-fires-testkit.ts",
 	),
 	"scripts/lib/guard-core-load.js": path.join(
 		ROOT,

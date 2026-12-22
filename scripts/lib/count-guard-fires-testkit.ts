@@ -2,6 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
+// code-edges loads: ../../self-plugin/hooks/hooks.json
+// code-edges loads: ../../hooks/hooks.json
+// code-edges loads: ../../.claude/settings.json
+// code-edges loads: ../guard-fire-needles.json
 import { runInProcess } from "./run-in-process.js";
 
 export const ROOT = path.resolve(__dirname, "../..");

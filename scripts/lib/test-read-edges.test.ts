@@ -843,6 +843,16 @@ describe("buildManifest over a spawned script's dependencies (#657, #1126)", () 
 		]);
 	});
 
+	it("credits a testkit's code-edges loads line to the test importing it", () => {
+		const { edges } = build({
+			"scripts/zz/x.test.ts": 'import { run } from "./x-testkit.ts";\nrun();\n',
+			"scripts/zz/x-testkit.ts":
+				"// code-edges loads: ../needles.json\nexport const run = () => {};\n",
+			"scripts/needles.json": "{}",
+		});
+		expect(edges["scripts/needles.json"]).toEqual(["scripts/zz/x.test.ts"]);
+	});
+
 	it("still warns where the only -f naming the path is not a test", () => {
 		const { warnings } = build({
 			[T]: drives("scripts/zz/guard.sh"),

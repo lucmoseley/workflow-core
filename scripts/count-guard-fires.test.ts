@@ -5,8 +5,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-// code-edges loads: ../self-plugin/hooks/hooks.json
-// code-edges loads: ../hooks/hooks.json
 import { rows, scan } from "./count-guard-fires.js";
 import { readRunningHooks } from "./lib/core-hooks.js";
 import { ROOT } from "./lib/count-guard-fires-testkit.ts";

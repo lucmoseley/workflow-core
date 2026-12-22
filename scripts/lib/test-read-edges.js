@@ -2830,11 +2830,11 @@ function helperSites(t, helpers, { tracked, read, constsOf }, known) {
  */
 function scanHelper(helper, source, tracked, consts) {
 	const code = blankComments(source);
+	const reads = edgesFor(code, tracked, helper, consts.values());
+	if (!isTestSupport(helper)) return { reads, imports: [] };
 	return {
-		reads: edgesFor(code, tracked, helper, consts.values()),
-		imports: isTestSupport(helper)
-			? [...importedHelpers(code, helper, tracked)]
-			: [],
+		reads: [...reads, ...declaredReads(source, tracked, helper)],
+		imports: [...importedHelpers(code, helper, tracked)],
 	};
 }
 
