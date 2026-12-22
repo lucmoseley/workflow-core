@@ -1,15 +1,17 @@
 const { signalStatus } = require("./signal-status.js");
 
 /**
+ * @param {() => void} [onFirst]
  * @returns {() => Promise<number | null>}
  */
-function catchSignals() {
+function catchSignals(onFirst) {
 	/** @type {number | null} */
 	let code = null;
 	/** @param {NodeJS.Signals} name */
 	const record = (name) => {
 		if (code !== null) process.exit(code);
 		code = signalStatus(name);
+		onFirst?.();
 	};
 	for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(name, record);
 	return () => new Promise((resolve) => setImmediate(() => resolve(code)));

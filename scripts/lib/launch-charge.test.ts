@@ -23,6 +23,11 @@ describe("lib/launch-charge.js", () => {
 		["`node --test`", { kind: "node-test" }, 381],
 		["`next build`", { kind: "next-build" }, 979],
 		["pre-commit's dispatcher", { kind: "precommit-dispatch" }, 500],
+		[
+			"a landing's dispatcher (#8309)",
+			{ kind: "precommit-dispatch", landing: true },
+			850,
+		],
 		["a TypeScript 5 type-check (#4849)", { kind: "tsc", major: 5 }, 2045],
 		["a TypeScript 7 type-check (#6377)", { kind: "tsc", major: 7 }, 2050],
 		[

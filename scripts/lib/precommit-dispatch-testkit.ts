@@ -1,14 +1,17 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { expect } from "vitest";
 import { defineTemplate } from "./git-fixture.ts";
 import { withoutGitRedirects } from "./git-local-env.js";
 import { armed } from "./precommit-arm.js";
 import { registerTempCleanup } from "./precommit-gate-harness.js";
 import { coreCall, HOOK_BOUND_LIB, ROOT } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
+import { isDead } from "./process-fixture.ts";
 import { stripNodeExt } from "./test-kind.mts";
+import { waitUntil } from "./wait-for.ts";
 
 // code-edges loads: ./precommit-arm.js
 // code-edges loads: ./precommit-gates.js
@@ -66,6 +69,13 @@ const PROGRAM = ({ cwd }) => {
 			setInterval(() => {}, 1000);
 			setTimeout(() => process.kill(process.pid, "SIGTERM"), 100);
 		});
+	}
+	if (act === "crash") process.kill(process.pid, "SIGKILL");
+	if (act === "never") return new Promise(() => {});
+	if (act === "stuck") {
+		setInterval(() => {}, 1000);
+		fs.writeFileSync(path.join(cwd, "ready"), process.pid + "\\n");
+		return new Promise(() => {});
 	}
 	if (act === "scratch") {
 		const scratch = path.join(cwd, "scratch-" + id);
@@ -195,7 +205,54 @@ export function hook(staged: Record<string, string>, opts: HookOpts = {}) {
 	};
 }
 
+const DISPATCHER = path.join(ROOT, "scripts", "precommit-dispatch.js");
+
 export const SCRIPT = { "scripts/a.js": "x\n" };
+
+export async function hookSignalled(
+	act: string,
+	signals: NodeJS.Signals[],
+	{ args, bare = false }: { args?: string[]; bare?: boolean } = {},
+) {
+	const call = hookCall(SCRIPT, { act, args });
+	const { root, log, options } = call;
+	const [command, argv] = bare
+		? [process.execPath, [DISPATCHER, ...(args ?? [])]]
+		: ["sh", call.args];
+	const sh = spawn(command, argv, {
+		...options,
+		detached: true,
+		stdio: ["ignore", "ignore", "pipe"],
+	});
+	let err = "";
+	sh.stderr.on("data", (d) => {
+		err += d;
+	});
+	const closed = new Promise((resolve) => sh.stderr.on("close", resolve));
+	const ended = new Promise<{ code: number | null; signal: string | null }>(
+		(resolve) => sh.on("exit", (code, sig) => resolve({ code, signal: sig })),
+	);
+	const ready = path.join(root, "ready");
+	const judging = await waitUntil("the row to be running", () => {
+		const pid = fs.readFileSync(ready, "utf8");
+		expect(pid).toMatch(/^\d+\n$/);
+		return Number(pid);
+	});
+	const signalSaid = () =>
+		waitUntil("the signal to be said", () =>
+			expect(err).toContain("a signal arrived while"),
+		);
+	for (const [i, signal] of signals.entries()) {
+		if (i > 0) await signalSaid();
+		process.kill(-(sh.pid ?? 0), signal);
+	}
+	const shell = await ended;
+	await waitUntil("the row's process to die", () =>
+		expect(isDead(judging)).toBe(true),
+	);
+	await closed;
+	return { shell, err, ...left(root, log) };
+}
 
 export const armedBy = (p: string, sets: string[]) =>
 	GATES.filter(

@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,47 +9,12 @@ import {
 	fixture,
 	gateId,
 	hook,
-	hookCall,
-	left,
+	hookSignalled,
 	SCRIPT,
 	temps,
 } from "./lib/precommit-dispatch-testkit.ts";
 import { STOPPED_LINE } from "./lib/precommit-gate-testkit.ts";
 import { GATES } from "./lib/precommit-gates.js";
-import { isDead } from "./lib/process-fixture.ts";
-import { waitUntil } from "./lib/wait-for.ts";
-
-async function hookSignalled(id: string, signal: NodeJS.Signals) {
-	const { root, log, args, options } = hookCall(SCRIPT, {
-		act: `${id}:scratch`,
-	});
-	const sh = spawn("sh", args, {
-		...options,
-		detached: true,
-		stdio: ["ignore", "ignore", "pipe"],
-	});
-	let err = "";
-	sh.stderr.on("data", (d) => {
-		err += d;
-	});
-	const closed = new Promise((resolve) => sh.stderr.on("close", resolve));
-	const ended = new Promise<{ code: number | null; signal: string | null }>(
-		(resolve) => sh.on("exit", (code, sig) => resolve({ code, signal: sig })),
-	);
-	const ready = path.join(root, "ready");
-	const dispatcher = await waitUntil("the dispatcher to be ready", () => {
-		const pid = fs.readFileSync(ready, "utf8");
-		expect(pid).toMatch(/^\d+\n$/);
-		return Number(pid);
-	});
-	process.kill(-(sh.pid ?? 0), signal);
-	const shell = await ended;
-	await waitUntil("the dispatcher to die", () =>
-		expect(isDead(dispatcher)).toBe(true),
-	);
-	await closed;
-	return { shell, err, ...left(root, log) };
-}
 
 describe("the hook's dispatcher line", () => {
 	it("exits 1 on a member's FAIL, its report on stderr, still loading every row after and spooling each row's ms, exit and policy (#8054)", () => {
@@ -133,7 +97,7 @@ describe("the hook's dispatcher line", () => {
 		const at = ALL.findIndex((n) =>
 			GATES.some((g) => g.kind === "program" && g.script === `scripts/${n}.js`),
 		);
-		const r = await hookSignalled(ALL[at] ?? "", "SIGINT");
+		const r = await hookSignalled(`${ALL[at]}:scratch`, ["SIGINT"]);
 		expect(at).toBeGreaterThan(-1);
 		expect(r.shell.signal ?? r.shell.code).toBe(
 			r.shell.signal ? "SIGINT" : 130,

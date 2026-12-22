@@ -88,14 +88,16 @@ function readStaged(cwd) {
 
 /**
  * @param {string} cwd
- * @param {(fd: number, text: string) => void} write
- * @returns {(name: string) => boolean}
+ * @param {import("./precommit-dispatch.js").Say} write
+ * @returns {(name: string, say?: import("./precommit-dispatch.js").Say) => boolean}
  */
 function factsAt(cwd, write) {
+	let say = write;
 	const on = moduleReader(cwd, (what, detail) =>
-		write(2, `pre-commit: ${what}${detail ? ` — ${detail}` : ""}\n`),
+		say(2, `pre-commit: ${what}${detail ? ` — ${detail}` : ""}\n`),
 	);
-	return (name) => {
+	return (name, sayNow = write) => {
+		say = sayNow;
 		const module = /^module:(.+)$/.exec(name)?.[1];
 		const known = MODULES.find((m) => m === module);
 		if (!known) throw new Error(`no fact is named '${name}'`);

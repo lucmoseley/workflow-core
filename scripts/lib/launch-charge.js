@@ -20,6 +20,8 @@ const NODE_TEST_PEAK_MB = 381;
 const NEXT_BUILD_PEAK_MB = 979;
 // measured 462 MB, rounded up, #5950
 const PRECOMMIT_DISPATCH_PEAK_MB = 500;
+// measured 742-845 MB over 6 landing runs at 4 checks at once, rounded up, #8309
+const LANDING_DISPATCH_PEAK_MB = 850; // ruling:R8309-3
 // measured 1,137 MiB, the highest cgroup memory.peak of 9 staged checks at 1-20 staged files, rounded up, #7304
 const BIOME_PEAK_MB = 1150;
 
@@ -34,7 +36,7 @@ const NAMED_MEASURED_FILES = 6;
  *   | { kind: "pytest", workers: number }
  *   | { kind: "node-test" }
  *   | { kind: "next-build" }
- *   | { kind: "precommit-dispatch" }
+ *   | { kind: "precommit-dispatch", landing?: boolean }
  *   | { kind: "biome" }
  *   | { kind: "tsc", major?: number | null, warm?: boolean, root?: string }
  *   | { kind: "lander", files: readonly string[], wholeMb?: number }} Launch
@@ -66,7 +68,9 @@ function chargeMb(launch) {
 		case "next-build":
 			return NEXT_BUILD_PEAK_MB;
 		case "precommit-dispatch":
-			return PRECOMMIT_DISPATCH_PEAK_MB;
+			return launch.landing
+				? LANDING_DISPATCH_PEAK_MB
+				: PRECOMMIT_DISPATCH_PEAK_MB;
 		case "biome":
 			return BIOME_PEAK_MB;
 		case "tsc":

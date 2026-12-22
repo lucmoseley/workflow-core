@@ -3,6 +3,7 @@ const { caught } = require("./caught.js");
 const { brokenError, envInputs } = require("./check");
 const { listTree, readObjectBatch } = require("./git-objects");
 const { requiredGroup } = require("./regex-group.mts");
+const { JS_TEST_FILE, isJsPath } = require("./test-kind.mts");
 const { CONFIG_PATH } = require("./workflow-core-config");
 const { getPoolFiles } = require("./always-loaded-pool");
 const { SELF_PLUGIN_HOOKS, readOwnHooks } = require("./core-hooks.js");
@@ -81,9 +82,7 @@ function readRuleSourcePathspecs(root, rev) {
 		...new Set(matches.map((m) => requiredGroup(m, 1, WIRED_SCRIPT_RE))),
 	];
 	for (const rel of guards) specs.add(rel);
-	for (const libs of readSourcedClosures(guards, (rels) =>
-		readBlobsAt(rev, rels),
-	))
+	for (const libs of readSourcedClosures(guards, sourceReader(root, rev)))
 		for (const lib of libs.keys()) specs.add(lib);
 	return [...specs];
 }
@@ -107,6 +106,38 @@ const readBlobsAt = (rev, rels) =>
 		rels.map((rel) => `${rev}:${rel}`),
 		`${rev}'s guard sources`,
 	).map((r) => (r === null ? null : r.body.toString("utf8")));
+
+/** @type {Map<string, string>} */
+const textBySha = new Map();
+
+const isLibSource = (/** @type {string} */ rel) =>
+	rel.startsWith("scripts/lib/") && isJsPath(rel) && !JS_TEST_FILE.test(rel);
+
+/**
+ * @param {string} root
+ * @param {string} rev
+ * @returns {(rels: string[]) => (string | null)[]}
+ */
+function sourceReader(root, rev) {
+	const shaAt = new Map(
+		listTree(rev, [], { cwd: root }).map((e) => [e.path, e.sha]),
+	);
+	const libs = [...shaAt.keys()].filter(isLibSource);
+	return (rels) => {
+		const wanted = [...rels, ...libs.splice(0)].flatMap(
+			(rel) => shaAt.get(rel) ?? [],
+		);
+		const unread = [...new Set(wanted)].filter((sha) => !textBySha.has(sha));
+		const blobs = readObjectBatch(unread, `${rev}'s guard sources`);
+		for (const [i, sha] of unread.entries()) {
+			const blob = blobs[i];
+			if (!blob)
+				throw brokenError(`${rev} lists ${sha}, which git cannot read`);
+			textBySha.set(sha, blob.body.toString("utf8"));
+		}
+		return rels.map((rel) => textBySha.get(shaAt.get(rel) ?? "") ?? null);
+	};
+}
 
 /**
  * @param {Ctx} _ctx
