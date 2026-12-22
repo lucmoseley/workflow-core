@@ -6,6 +6,7 @@ import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { parseRegister } from "./rulings.mts";
+import { union } from "./rulings-cut.mts";
 import {
 	DELEGATED_REL,
 	KEYS_REL,
@@ -45,7 +46,13 @@ function mergeFields(
 	return out;
 }
 
-const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+function withoutSupersedes(row: Fields): Fields {
+	const { supersedes: _, ...rest } = row;
+	return rest;
+}
+
+const hasOnlyAddedIds = (base: Fields, row: Fields) =>
+	same(withoutSupersedes(base), withoutSupersedes(row));
 
 function mergeRow(
 	base: Fields | undefined,
@@ -54,10 +61,11 @@ function mergeRow(
 ): Merged<Fields | undefined> {
 	const whole = pick(base, ours, theirs);
 	if (whole !== CONFLICT) return whole;
-	if (!base || !ours || !theirs) return CONFLICT;
-	const supersedes = [
-		...new Set([...listOf(ours.supersedes), ...listOf(theirs.supersedes)]),
-	];
+	const kept = ours ?? theirs;
+	if (!base || !kept) return CONFLICT;
+	if (!ours || !theirs)
+		return hasOnlyAddedIds(base, kept) ? undefined : CONFLICT;
+	const supersedes = union(ours.supersedes, theirs.supersedes);
 	if (supersedes.length === 0) return mergeFields(base, ours, theirs);
 	return mergeFields(base, { ...ours, supersedes }, { ...theirs, supersedes });
 }

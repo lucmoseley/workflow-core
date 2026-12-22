@@ -43,7 +43,11 @@ const seedAnswered = (...rows: Row[]) => {
 };
 
 const buildSuccessor = (over: Row = {}) =>
-	buildEntry("R12-1", { source: "acme/widgets#12", ...over });
+	buildEntry("R12-1", {
+		source: "acme/widgets#12",
+		date: "2026-12-13",
+		...over,
+	});
 
 describe("adding superseded entries to an answer already recorded (#8445)", () => {
 	it("retires the entry under the ruling the answer made, in one commit", () => {
@@ -153,8 +157,7 @@ describe("adding superseded entries to an answer already recorded (#8445)", () =
 			seedAnswered(buildOld());
 			expectRefused(
 				["--add-to", "R12-1", "--statement", "x", "--new-key", "a=b"],
-				"does not take --statement",
-				"does not take --new-key",
+				"does not take --statement, --new-key",
 				"--add-to takes --supersedes",
 			);
 		});

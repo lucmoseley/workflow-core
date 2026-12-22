@@ -31,6 +31,7 @@ interface Retire {
 
 export interface Addition extends Retire {
 	addTo: string;
+	recordedAt: ReadonlyMap<string, string>;
 }
 
 export interface Plan {
@@ -121,9 +122,16 @@ function retireFaults<R extends Retire>(
 	});
 }
 
-function isRecordedAfter(reg: Register, old: Entry, entry: Entry): boolean {
-	if (old.date !== entry.date) return old.date > entry.date;
-	return reg.entries.indexOf(old) > reg.entries.indexOf(entry);
+function orderFault(
+	old: Entry,
+	entry: Entry,
+	recordedAt: Addition["recordedAt"],
+): string | null {
+	const late = `${old.id} (${old.date}) was recorded after ${entry.id} (${entry.date}), so that answer did not end it`;
+	if (old.date !== entry.date) return old.date > entry.date ? late : null; // ruling:R8445-1
+	const [oldAt, entryAt] = [recordedAt.get(old.id), recordedAt.get(entry.id)];
+	if (oldAt && entryAt) return oldAt > entryAt ? late : null; // ruling:R8445-2
+	return `${old.id} and ${entry.id} are both dated ${old.date}, and ${PAID_REL} does not time both, so nothing shows which came first: record what ended ${old.id} as an entry of its own, with --supersedes ${old.id}`;
 }
 
 function additionFaults(reg: Register, addition: Addition): string[] {
@@ -135,11 +143,8 @@ function additionFaults(reg: Register, addition: Addition): string[] {
 		if (entry.supersedes?.includes(id))
 			return [`${addTo} names ${id} in supersedes already`];
 		const old = byId(reg, id);
-		return old && isRecordedAfter(reg, old, entry)
-			? [
-					`${id} (${old.date}) was recorded after ${addTo} (${entry.date}), so that answer did not end it`,
-				]
-			: [];
+		const fault = old && orderFault(old, entry, addition.recordedAt);
+		return fault ? [fault] : [];
 	});
 	return faults.length > 0
 		? faults
