@@ -15,9 +15,9 @@ const LAUNCH_CHECK = path.join(__dirname, "launch-auth.js");
 const CLAUDE_ARGV = [
 	"-p",
 	"--model",
-	"haiku",
+	"sonnet",
 	"--effort",
-	"xhigh",
+	"medium",
 	"--tools",
 	"",
 	"--setting-sources",

@@ -23,7 +23,7 @@ function tierDeparture(call) {
 		return model === "opus"
 			? null
 			: `This dispatch names \`${model}\` for the code reviewer, a departure from ${GUIDE}.`;
-	if (model === "haiku") return null;
+	if (model === "sonnet") return null;
 	return `This dispatch names \`${model}\`, a departure from ${GUIDE} unless it is one of that section's carve-outs.`;
 }
 
