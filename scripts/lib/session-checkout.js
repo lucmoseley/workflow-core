@@ -545,14 +545,17 @@ function runRange(dir, run) {
 			2,
 			`session checkout: the range run — every content gate over ${short(base)}..HEAD, in ${made.dir}\n`,
 		);
-		const r = runRangeHook(hook, made.dir, {
-			...scrubbedGitEnv(process.env),
-			CLAUDE_PROJECT_DIR: made.dir,
-			WFC_HOOK_ROUTE: "range-run",
-			WFC_HOOK_ROW_INTO: rowFile,
-		});
-		const output = `${r.stdout}${r.stderr}`;
-		if (output) writeFd(2, output);
+		const r = runRangeHook(
+			hook,
+			made.dir,
+			{
+				...scrubbedGitEnv(process.env),
+				CLAUDE_PROJECT_DIR: made.dir,
+				WFC_HOOK_ROUTE: "range-run",
+				WFC_HOOK_ROW_INTO: rowFile,
+			},
+			2,
+		);
 		keepRangeHookRow(rowFile, run);
 		if (r.error || r.status === null) {
 			ended("no-verdict");

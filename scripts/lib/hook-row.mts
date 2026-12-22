@@ -48,7 +48,7 @@ function verdictOf(
 	spool: Spool,
 	exit: number,
 ): Pick<HookRow, "outcome" | "refusing_hook" | "refusing_row" | "fault_count"> {
-	const marks = spool.filter((l) => l[0] === "m").map((l) => l[1]);
+	const refused = spool.filter((l) => l[0] === "x").map((l) => l[1] || null);
 	const rows = spool
 		.filter((l) => l[0] === "r")
 		.map((l) => ({ id: l[1] ?? "", exit: Number(l[3]), policy: l[4] }));
@@ -60,22 +60,27 @@ function verdictOf(
 			refusing_row: null,
 			fault_count: rowFaults,
 		};
-	const open = marks.at(-1) ?? null;
+	const first = refused[0] ?? null;
+	const inDispatcher = refused.includes("dispatcher");
 	const outcome =
 		statusSignal(exit) !== null || exit === TIMEOUT_EXIT ? "killed" : "refused";
-	if (open === "dispatcher")
+	const faultCount =
+		(inDispatcher ? Math.max(rowFaults, 1) : rowFaults) +
+		Math.max(refused.length, 1) -
+		(inDispatcher ? 1 : 0);
+	if (first === "dispatcher")
 		return {
 			outcome,
 			refusing_hook: "dispatcher",
 			refusing_row:
 				rows.find((r) => r.exit !== 0 && r.policy === "gate")?.id ?? null,
-			fault_count: Math.max(rowFaults, 1),
+			fault_count: faultCount,
 		};
 	return {
 		outcome,
-		refusing_hook: open === "local" ? "pre-commit.local" : "pre-commit",
-		refusing_row: open,
-		fault_count: rowFaults + 1,
+		refusing_hook: first === "local" ? "pre-commit.local" : "pre-commit",
+		refusing_row: first,
+		fault_count: faultCount,
 	};
 }
 

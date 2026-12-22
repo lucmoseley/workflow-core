@@ -253,7 +253,7 @@ describe("skip_undeclared (#1504)", () => {
 			);
 			expect(code).toBe(1);
 			expect(output).not.toContain("RUN");
-			expect(output).not.toContain("PASSED");
+			expect(output).toContain("PASSED");
 		},
 	);
 });

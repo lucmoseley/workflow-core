@@ -27,10 +27,7 @@ const CHECKERS = [
 const SCRIPT = [
 	LIB,
 	cutHookBlock("wfc_gates=commit", "esac"),
-	cutHookBlock(
-		`node --max-semi-space-size=4 "\${WFC_PLUGIN_ROOT:-.}"/${DISPATCH}`,
-		"",
-	),
+	cutHookBlock("(", ') || gate_refuse "$?"'),
 	cutHookBlock('if [ "$wfc_gates" = merge ]; then', "fi"),
 	cutGateFragment("scripts/check-vendored-skills.js"),
 	cutGateFragment("scripts/check-swallowed-errors.js"),

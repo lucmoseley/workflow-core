@@ -29,8 +29,9 @@ it("refuses a red pre-lock gate with exit 3 and its output, starting no suite an
 	expect(r.runs).toEqual([]);
 	expect(r.out).toContain("gate: a lint finding in a.txt,new.txt");
 	expect(r.out).toContain(
-		"a pre-commit gate refused this commit (exit 1), so 'sh stub.sh' never started. Nothing written.",
+		"a pre-commit gate refused this commit (exit 1), so 'sh stub.sh' never started.",
 	);
+	expect(r.out).toContain("refused the commit, by pre-commit;");
 	expect(r.out).not.toContain("before the commit takes the index lock");
 	expect(fs.existsSync(path.join(f.gitDir, "wfc-precommit-stamp"))).toBe(false);
 	expect(r.leftInGitDir).toEqual([]);

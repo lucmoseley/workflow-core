@@ -5,8 +5,8 @@ const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const os = require("node:os");
 const { readInProgress } = require("./lib/commit-in-progress.js");
-const { spawnGitSync } = require("./lib/git.js");
-const { childStatus } = require("./lib/signal-status.js");
+const { gitBinary, gitSpawnOptions, spawnGitSync } = require("./lib/git.js");
+const { childStatus, statusSignal } = require("./lib/signal-status.js");
 const fs = require("node:fs");
 const { writeFd } = require("./lib/write-fd.js");
 const { printExit, usageRefusal } = require("./lib/cli-args.js");
@@ -44,6 +44,11 @@ const { hookMs, readTracedHooks, traceTo } = require("./lib/hook-trace.mts");
 const { NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
 const { resolveCore } = require("./lib/resolve-core.js");
+const {
+	buildRefusalReport,
+	describeNotRun,
+} = require("./lib/refusal-report.mts");
+const { spawnShown } = require("./lib/spawn-shown.mts");
 
 const NAME = "commit-paths";
 const USAGE = `usage: node scripts/${NAME}.js (-m <message> | -F <file|->) -- <path>...
@@ -51,10 +56,11 @@ const USAGE = `usage: node scripts/${NAME}.js (-m <message> | -F <file|->) -- <p
        node scripts/${NAME}.js --tree [--patch <file>] -- <path>...
        node scripts/${NAME}.js --check [--patch <file>] [-m <message> | -F <file|->] -- <path>...`;
 
+const report = buildRefusalReport(NAME);
 /** @param {string} text */
-const out = (text) => writeFd(1, text);
+const out = (text) => writeFd(1, report.keep(text));
 /** @param {string} text */
-const err = (text) => writeFd(2, text);
+const err = (text) => writeFd(2, report.keep(text));
 
 /** @type {Record<number, import("./lib/commit-runs.mts").CommitPathRow["outcome"]>} */
 const OUTCOMES = {
@@ -102,10 +108,12 @@ function hookEnv() {
 	};
 }
 
+const readRanHooks = () =>
+	commitRun.dir === null ? [] : readTracedHooks(traceTo(commitRun.dir).file);
+
 /** @param {number} code */
 function logRun(code) {
-	const ran =
-		commitRun.dir === null ? [] : readTracedHooks(traceTo(commitRun.dir).file);
+	const ran = readRanHooks();
 	appendRun(
 		core.paths.commitRunsDir(),
 		{
@@ -145,7 +153,7 @@ const GATES_END = ": end of the gates commit-paths runs before its suite";
 
 /** @typedef {{index: string, messageFile: string, stamps: Record<SlowGate, string>, gates: string, rows: string}} RunFiles */
 
-/** @typedef {{ms: number}|{why: string}|{refused: true}} SlowRun */
+/** @typedef {{ms: number}|{why: string}|{refused: string}} SlowRun */
 
 /** @typedef {{gate: SlowGate, label: string, run: () => SlowRun}} DueGate */
 
@@ -157,17 +165,6 @@ let runFiles = null;
 let commitsNothing = false;
 
 let checkOnly = false;
-
-let preLockRefused = false;
-
-/**
- * @param {string} text
- */
-function refuseBeforeLock(text) {
-	if (!checkOnly) fail(text, 3);
-	err(`${NAME}: ${text}\n`);
-	preLockRefused = true;
-}
 
 /**
  * @type {{index: string, gitDir: string}|null}
@@ -239,6 +236,7 @@ const finish = (code) => {
 		}
 	if (commitRun.dir !== null)
 		fs.rmSync(commitRun.dir, { recursive: true, force: true });
+	if (code === 3) err(`${NAME}: ${report.save()}\n`);
 	process.exit(code);
 };
 
@@ -293,6 +291,17 @@ function git(args, index, input, extra) {
 		stderr: r.stderr,
 	};
 }
+
+/**
+ * @param {string[]} args
+ * @param {NodeJS.ProcessEnv} env
+ */
+const spawnGitShown = (args, env) =>
+	spawnShown(
+		gitBinary(),
+		args,
+		gitSpawnOptions({ cwd: process.cwd(), env }, args),
+	);
 
 /** @param {number} ms */
 const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -695,6 +704,7 @@ function commitPatch(message, cut, whole) {
 		() => files,
 		(privateIndex) => buildIndex({ ...patchBuild, index: privateIndex }, base),
 		named,
+		message,
 	);
 
 	const changed = nulList(
@@ -764,48 +774,69 @@ function stdoutOrRefuse(r) {
 }
 
 /**
+ * @param {string} index
+ * @param {string} text
+ */
+function cleanMessage(index, text) {
+	const run = inIndex(index, undefined);
+	const cleanup = run(["config", "--get", "commit.cleanup"]).stdout.trim();
+	if (cleanup === "verbatim") return text;
+	return stdoutOrRefuse(
+		run(
+			cleanup === "strip" ? ["stripspace", "--strip-comments"] : ["stripspace"],
+			text,
+		),
+	);
+}
+
+/**
+ * @param {RunFiles} files
+ * @param {NodeJS.ProcessEnv|undefined} stampEnv
+ */
+function buildHookRunner({ index, messageFile, rows }, stampEnv) {
+	const env = {
+		...process.env,
+		...stampEnv,
+		...hookEnv(),
+		WFC_CHECK_ROWS: rows,
+		GIT_INDEX_FILE: index,
+	};
+	const verdicts = buildGateVerdicts(rows);
+	/** @param {string} name @param {string[]} args */
+	const gate = (name, ...args) => {
+		const r = spawnGitShown(
+			["hook", "run", "--ignore-missing", name, ...args],
+			env,
+		);
+		report.keep(r.stderr);
+		if (r.status !== 0) out(r.stdout);
+		verdicts.record(name, r.status === 0);
+	};
+	return {
+		verdicts,
+		gate,
+		judgeMessage: () => gate("commit-msg", "--", messageFile),
+		/** @param {string} message */
+		writeMessage: (message) =>
+			fs.writeFileSync(messageFile, cleanMessage(index, message)),
+	};
+}
+
+/**
  * @param {RunFiles} files
  * @param {string|null} base
  * @param {NodeJS.ProcessEnv|undefined} stampEnv
  * @param {string} message
  * @returns {{tree: string, cleaned: string}}
  */
-function runCommitHooks({ index, messageFile, rows }, base, stampEnv, message) {
-	const run = inIndex(index, stampEnv);
-	const runHook = inIndex(index, {
-		...stampEnv,
-		...hookEnv(),
-		...(checkOnly ? { WFC_CHECK_ROWS: rows } : {}),
-	});
-	const verdicts = checkOnly ? buildGateVerdicts(rows) : null;
-	/** @param {string} name @param {string[]} args */
-	const gate = (name, ...args) => {
-		const r = runHook(["hook", "run", "--ignore-missing", name, ...args]);
-		err(r.stderr);
-		if (verdicts === null) {
-			stdoutOrRefuse({ ...r, stderr: "" });
-			return;
-		}
-		if (r.status !== 0) out(r.stdout);
-		verdicts.record(name, r.status === 0);
-	};
-	const cleanup = run(["config", "--get", "commit.cleanup"]).stdout.trim();
-	/** @param {string} text */
-	const clean = (text) =>
-		cleanup === "verbatim"
-			? text
-			: stdoutOrRefuse(
-					run(
-						cleanup === "strip"
-							? ["stripspace", "--strip-comments"]
-							: ["stripspace"],
-						text,
-					),
-				);
-
-	if (preLockRefused) verdicts?.record("pre-commit", false);
-	else gate("pre-commit");
-	const tree = stdoutOrRefuse(run(["write-tree"])).trim();
+function runCommitHooks(files, base, stampEnv, message) {
+	const { index, messageFile } = files;
+	const { verdicts, gate, judgeMessage, writeMessage } = buildHookRunner(
+		files,
+		stampEnv,
+	);
+	gate("pre-commit");
+	const tree = stdoutOrRefuse(git(["write-tree"], index)).trim();
 	if (
 		base !== null &&
 		tree === git(["rev-parse", `${base}^{tree}`]).stdout.trim()
@@ -815,15 +846,20 @@ function runCommitHooks({ index, messageFile, rows }, base, stampEnv, message) {
 			3,
 		);
 	if (message === "") {
-		verdicts?.settle();
+		verdicts.settle();
 		return { tree, cleaned: "" };
 	}
 
-	fs.writeFileSync(messageFile, clean(message));
-	gate("prepare-commit-msg", "--", messageFile, "message");
-	gate("commit-msg", "--", messageFile);
-	verdicts?.settle();
-	const cleaned = clean(fs.readFileSync(messageFile, "utf8"));
+	writeMessage(message);
+	if (verdicts.refused.length > 0)
+		printNotRun(
+			"prepare-commit-msg",
+			"it would run the refused pre-commit gates again",
+		);
+	else gate("prepare-commit-msg", "--", messageFile, "message");
+	judgeMessage();
+	verdicts.settle();
+	const cleaned = cleanMessage(index, fs.readFileSync(messageFile, "utf8"));
 	if (!cleaned.trim())
 		fail(
 			"the prepare-commit-msg or commit-msg hook left the message empty, so git made no commit. Read what that hook printed above. Nothing written.",
@@ -832,17 +868,62 @@ function runCommitHooks({ index, messageFile, rows }, base, stampEnv, message) {
 	return { tree, cleaned };
 }
 
+/** @param {string} what @param {string} why */
+const printNotRun = (what, why) =>
+	err(`${NAME}: ${describeNotRun(what, why)}\n`);
+
+/**
+ * @param {string} message
+ * @param {(index: string) => void} build
+ * @returns {string[]}
+ */
+function judgeUnreachedMessage(message, build) {
+	const ran = readRanHooks();
+	const refusing = ran.find(({ code }) => code !== 0);
+	if (
+		refusing === undefined ||
+		statusSignal(refusing.code) !== null ||
+		ran.some(({ hook }) => hook === "commit-msg")
+	)
+		return [];
+	const files = runFiles ?? sweptRunFiles();
+	try {
+		build(files.index);
+	} catch (e) {
+		printNotRun("commit-msg", caught(e).message.trim());
+		return [];
+	}
+	const { verdicts, judgeMessage, writeMessage } = buildHookRunner(
+		files,
+		undefined,
+	);
+	writeMessage(message);
+	judgeMessage();
+	return verdicts.refused;
+}
+
 // #8350
 /** @param {string} rowsFile */
 function buildGateVerdicts(rowsFile) {
 	/** @type {string[]} */
 	const refused = [];
+	/** @type {string[]} */
+	const lines = [];
 	/** @param {string} name @param {boolean} passed */
-	const print = (name, passed) => {
-		out(`${NAME}: gate ${name}: ${passed ? "passed" : "refused"}\n`);
+	const note = (name, passed) => {
+		lines.push(`${NAME}: gate ${name}: ${passed ? "passed" : "refused"}\n`);
 		if (!passed) refused.push(name);
 	};
+	const printLines = () => {
+		if (checkOnly) out(lines.join(""));
+	};
+	/** @returns {never} */
+	const refuse = () => {
+		printLines();
+		return refuseBy(refused);
+	};
 	return {
+		refused,
 		/** @param {string} hook @param {boolean} passed */
 		record(hook, passed) {
 			const read = readText(rowsFile);
@@ -857,20 +938,29 @@ function buildGateVerdicts(rowsFile) {
 				.filter(Boolean)
 				.map((line) => line.split(" "));
 			for (const [row, verdict] of rows)
-				print(`${hook}/${row}`, verdict === "passed");
-			if (rows.length === 0) print(hook, passed);
+				note(`${hook}/${row}`, verdict === "passed");
+			if (rows.length === 0) note(hook, passed);
 			else if (!passed && !rows.some(([, verdict]) => verdict !== "passed"))
-				print(hook, false);
+				note(hook, false);
 		},
 		settle() {
-			if (refused.length === 0) return;
-			fail(
-				`refused by ${refused.join(", ")}, so a commit of these paths would be refused; the output above is the work. Nothing written.`,
-				3,
-			);
+			if (refused.length > 0) refuse();
+			printLines();
 		},
+		refuse,
 	};
 }
+
+/** @typedef {ReturnType<typeof buildGateVerdicts>} GateVerdicts */
+
+/** @param {string[]} gates */
+const refuseBy = (gates) =>
+	fail(
+		checkOnly
+			? `refused by ${gates.join(", ")}, so a commit of these paths would be refused; the output above is the work. Nothing written.`
+			: `git or a hook refused the commit, by ${gates.join(", ")}; the output above is the work. The worktree's index and the working tree were never touched, so re-running the same command after the fix is safe.`,
+		3,
+	);
 
 // #3565
 function runPostCommit() {
@@ -1193,8 +1283,9 @@ function sweptRunFiles() {
 		);
 	sweeper.on("error", noop);
 	sweeper.unref();
-	runFiles = { index, messageFile, stamps, gates, rows, sweeper };
-	return { index, messageFile, stamps, gates, rows };
+	const files = { index, messageFile, stamps, gates, rows };
+	runFiles = { ...files, sweeper };
+	return files;
 }
 
 const MUTATION_HOLD = path.join(__dirname, "mutation-hold-gate.js");
@@ -1228,9 +1319,10 @@ const runHold = (root, env, mode) =>
  * @param {() => RunFiles} runFilesNow
  * @param {(index: string) => void} build
  * @param {NamedPaths} named
+ * @param {string} message
  * @returns {NodeJS.ProcessEnv|undefined}
  */
-function preLockRun(runFilesNow, build, named) {
+function preLockRun(runFilesNow, build, named, message) {
 	recordNewFiles(named);
 	let found;
 	try {
@@ -1245,7 +1337,8 @@ function preLockRun(runFilesNow, build, named) {
 	const command = found.gate === "commit" ? found.command : null;
 	const holdOn = isHoldArmed();
 	if (command === null && !holdOn) return;
-	const { index, stamps, gates } = runFilesNow();
+	const files = runFilesNow();
+	const { index, stamps } = files;
 
 	try {
 		build(index);
@@ -1284,35 +1377,70 @@ function preLockRun(runFilesNow, build, named) {
 		});
 	if (due.length === 0) return;
 
-	preLockGates({
+	const verdicts = refuseBeforeSlowRuns(files, message, {
 		root,
-		index,
-		gates,
 		env: runEnv,
-		slowLabel: due.map((d) => d.label).join(" and "),
+		due,
 	});
-	if (preLockRefused) return;
 	const keyEnv = { ...process.env, GIT_INDEX_FILE: index };
 	/** @type {NodeJS.ProcessEnv} */
 	const stampEnv = {};
-	for (const d of due) {
+	for (const [i, d] of due.entries()) {
 		const stamp = stampedRun(d, {
 			stamp: stamps[d.gate],
 			index,
 			keyEnv,
 			build,
+			later: due.slice(i + 1),
+			verdicts,
 		});
 		if (stamp !== null) stampEnv[stampVariable(d.gate)] = stamp;
 	}
 	return stampEnv;
 }
 
+const NEEDS_CLEAN =
+	"it judges this commit only once every finding above is fixed";
+
+/**
+ * @param {RunFiles} files
+ * @param {string} message
+ * @param {{root: string, env: NodeJS.ProcessEnv, due: DueGate[]}} at
+ * @returns {GateVerdicts}
+ */
+function refuseBeforeSlowRuns(files, message, { root, env, due }) {
+	const { verdicts, judgeMessage, writeMessage } = buildHookRunner(
+		files,
+		undefined,
+	);
+	if (message !== "") {
+		writeMessage(message);
+		judgeMessage();
+	}
+	const early = preLockGates({
+		root,
+		index: files.index,
+		gates: files.gates,
+		env,
+		slowLabel: due.map((d) => d.label).join(" and "),
+	});
+	if (early === "refused") verdicts.record("pre-commit", false);
+	if (verdicts.refused.length === 0) return verdicts;
+	if (early === "deferred")
+		printNotRun("pre-commit", "its gates could not run ahead of the commit");
+	for (const { label } of due) printNotRun(label, NEEDS_CLEAN);
+	return verdicts.refuse();
+}
+
 /**
  * @param {DueGate} d
- * @param {{stamp: string, index: string, keyEnv: NodeJS.ProcessEnv, build: (index: string) => void}} at
+ * @param {{stamp: string, index: string, keyEnv: NodeJS.ProcessEnv, build: (index: string) => void, later: DueGate[], verdicts: GateVerdicts}} at
  * @returns {string|null}
  */
-function stampedRun({ gate, label, run }, { stamp, index, keyEnv, build }) {
+function stampedRun(
+	{ gate, label, run },
+	{ stamp, index, keyEnv, build, later, verdicts },
+) {
 	/** @type {(why: string) => null} */
 	const deferToHook = (why) => {
 		err(
@@ -1331,7 +1459,12 @@ function stampedRun({ gate, label, run }, { stamp, index, keyEnv, build }) {
 	const keyBefore = keyNow();
 	if (keyBefore === null) return null;
 	const r = run();
-	if ("refused" in r) return null;
+	if ("refused" in r) {
+		for (const d of later) printNotRun(d.label, NEEDS_CLEAN);
+		err(`${NAME}: ${r.refused}\n`);
+		verdicts.record("pre-commit", false);
+		return verdicts.refuse();
+	}
 	if ("why" in r) return deferToHook(r.why);
 
 	// #1652
@@ -1394,12 +1527,11 @@ function preLockTest(root, index, command, env) {
 	if (r.status !== 0) {
 		err(r.output);
 		if (r.spawnError) err(`${r.spawnError.message}\n`);
-		refuseBeforeLock(
-			`the declared test command is RED — '${command}' — so this commit is refused. Nothing written.
+		return {
+			refused: `the declared test command is RED — '${command}' — so this commit is refused. Nothing written.
   It ran on HEAD plus this commit's own paths, so no unsaved edit outside them reached it (#1760): the red is in HEAD, in this commit, or in a gitignored file the suite needs that its worktree lacks.
   Fix the failing test and commit again. Where the red is a gitignored file the worktree lacks, name it in \`worktreeLinks\` in .claude/workflow-core.json, and the worktree links it in (#1767).`,
-		);
-		return { refused: true };
+		};
 	}
 	return { ms };
 }
@@ -1419,12 +1551,11 @@ function preLockHold(root, env) {
 	countPreLockMs(ms);
 	err(`${r.stdout ?? ""}${r.stderr ?? ""}`);
 	if (r.status === 0) return { ms };
-	if (r.status === 1) {
-		refuseBeforeLock(
-			"the mutation hold refused this commit before it took the index lock, as the commit's hook would. Nothing written.",
-		);
-		return { refused: true };
-	}
+	if (r.status === 1)
+		return {
+			refused:
+				"the mutation hold refused this commit before it took the index lock, as the commit's hook would. Nothing written.",
+		};
 	return {
 		why:
 			r.status === 3
@@ -1508,13 +1639,15 @@ function readHookGatesText(root, env) {
 /**
  * #1763
  * @param {{root: string, index: string, gates: string, env: NodeJS.ProcessEnv, slowLabel: string}} a
+ * @returns {"passed" | "refused" | "deferred"}
  */
 function preLockGates({ root, index, gates, env, slowLabel }) {
-	/** @type {(why: string) => void} */
+	/** @param {string} why */
 	const deferToHook = (why) => {
 		err(
 			`${NAME}: no early gate run — ${why}. The commit's hook runs its gates after ${slowLabel}, in the lock.\n`,
 		);
+		return /** @type {const} */ ("deferred");
 	};
 	const hook = readHookGatesText(root, env);
 	if ("noCore" in hook && hook.noCore !== undefined)
@@ -1540,9 +1673,9 @@ function preLockGates({ root, index, gates, env, slowLabel }) {
 	const row =
 		commitRun.dir === null ? null : path.join(commitRun.dir, "pre-lock.json");
 	// #8300
-	const r = spawnRaw(
+	const r = spawnShown(
 		"sh",
-		["-ec", 'exec 2>&1; gates=$1; shift; . "$gates"', hook.hookPath, gates],
+		["-ec", 'exec >&2; gates=$1; shift; . "$gates"', hook.hookPath, gates],
 		{
 			cwd: root,
 			env: {
@@ -1552,23 +1685,20 @@ function preLockGates({ root, index, gates, env, slowLabel }) {
 				WFC_HOOK_RUN_ID,
 				...(row === null ? {} : { WFC_HOOK_ROW_INTO: row }),
 			},
-			stdio: ["ignore", "pipe", "inherit"],
-			timeout: NO_TIMEOUT,
 		},
 	);
+	report.keep(r.stderr);
 	fs.rmSync(gates, { force: true });
 	commitRun.preLock = readPreLockRow(row);
-	if (r.status === 0) return;
-	err(r.stdout ?? "");
-	if (r.error || r.status === null)
-		return deferToHook(
-			`the run did not finish (${r.error?.message ?? `killed by ${r.signal}`})`,
-		);
+	if (r.status === 0) return "passed";
+	if (r.unfinished !== null)
+		return deferToHook(`the run did not finish (${r.unfinished})`);
 	commitRun.refusingHook = "pre-lock";
-	refuseBeforeLock(
-		`a pre-commit gate refused this commit (exit ${r.status}), so ${slowLabel} never started. Nothing written.
-  The gates ran on what the commit would carry, in this worktree, as the hook runs them in the lock, so it would refuse the same. A gate reading the working tree rather than the commit, as tsc and ESLint do, may be red on an unsaved edit this commit does not carry (mantahostels#273). Fix the finding above, or set that edit aside, and commit again.`,
+	err(
+		`${NAME}: a pre-commit gate refused this commit (exit ${r.status}), so ${slowLabel} never started.
+  The gates ran on what the commit would carry, in this worktree, as the hook runs them in the lock, so it would refuse the same. A gate reading the working tree rather than the commit, as tsc and ESLint do, may be red on an unsaved edit this commit does not carry (mantahostels#273). Fix the finding above, or set that edit aside, and commit again.\n`,
 	);
+	return "refused";
 }
 
 /** @param {string | null} file */
@@ -1715,8 +1845,8 @@ function checkCommit(whole, cut, message) {
 	const { base, build, named } = buildPrivateIndex(whole, cut, files.index, {
 		refuseUnchanged: true,
 	});
-	const stampEnv = preLockRun(() => files, build, named);
 	armStampRemoval(files);
+	const stampEnv = preLockRun(() => files, build, named, message);
 	runCommitHooks(files, base, stampEnv, message);
 	if (message === "")
 		err(
@@ -1783,10 +1913,13 @@ function main() {
 	if (patch !== null) commitPatch(message, patch, paths);
 
 	const { toAdd, specs } = prepareWhole(paths, { refuseUnchanged: true });
+	/** @param {string} index */
+	const build = (index) => buildCommitIndex({ index, specs, toAdd });
 	const stampEnv = preLockRun(
 		sweptRunFiles,
-		(index) => buildCommitIndex({ index, specs, toAdd }),
+		build,
 		{ paths, toAdd, created: [] },
+		message,
 	);
 
 	const leftNote =
@@ -1806,19 +1939,22 @@ function main() {
 		markTouched();
 	}
 
-	const r = git(
-		["commit", "-m", message, "--", ...specs],
-		undefined,
-		undefined,
-		{ ...stampEnv, ...hookEnv() },
-	);
+	const r = spawnGitShown(["commit", "-m", message, "--", ...specs], {
+		...process.env,
+		...stampEnv,
+		...hookEnv(),
+	});
 	out(r.stdout);
-	err(r.stderr);
-	if (r.status !== 0)
+	report.keep(r.stderr);
+	if (r.unfinished !== null)
+		fail(`git commit did not finish (${r.unfinished}).${leftNote}`, 3);
+	if (r.status !== 0) {
+		const alsoRefused = judgeUnreachedMessage(message, build);
 		fail(
-			`git or a hook refused the commit (exit ${r.status}); the output above is the work.${leftNote}`,
+			`git or a hook refused the commit (exit ${r.status}); the output above is the work.${alsoRefused.length > 0 ? ` The message is refused too, by ${alsoRefused.join(", ")}.` : ""}${leftNote}`,
 			3,
 		);
+	}
 
 	printCommitted("HEAD");
 	finish(0);

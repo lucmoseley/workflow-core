@@ -1929,7 +1929,7 @@ function skeletonCommit(
 function skeletonRangeRun(dir, env) {
 	const { hook, executable } = readPreCommitHook(dir);
 	return executable
-		? reported(runRangeHook(hook, dir, env))
+		? reported(runRangeHook(hook, dir, env, "pipe"))
 		: { status: 0, output: "" };
 }
 

@@ -10,6 +10,7 @@ import {
 	readIndex,
 	readLastRun,
 	run,
+	runShowingHooks,
 	sb,
 	write,
 } from "./lib/commit-paths-testkit.ts";
@@ -25,7 +26,7 @@ describe("a hook refusal — exit 3, intent-add left for a safe re-run", () => {
 		write("a.md", "edited\n");
 		const tip = readHead();
 
-		const refused = run(["-m", "gated", "--", "new.md", "a.md"]);
+		const refused = runShowingHooks(["-m", "gated", "--", "new.md", "a.md"]);
 		expect(refused.status).toBe(3);
 		expect(refused.stderr).toContain("gate: fix the widget");
 		expect(refused.stderr).toMatch(/a hook refused the commit \(exit 1\)/);
@@ -49,9 +50,9 @@ describe("git's own refusals — exit 3, relayed", () => {
 		const tip = readHead();
 		const lock = path.join(sb.repo, ".git", "index.lock");
 		fs.writeFileSync(lock, "");
-		let r: ReturnType<typeof run>;
+		let r: ReturnType<typeof runShowingHooks>;
 		try {
-			r = run(["-m", "x", "--", "a.md"]);
+			r = runShowingHooks(["-m", "x", "--", "a.md"]);
 			expect(fs.existsSync(lock)).toBe(true);
 		} finally {
 			fs.rmSync(lock);
@@ -93,9 +94,9 @@ describe("git's own refusals — exit 3, relayed", () => {
 		const tip = readHead();
 		const headLock = path.join(sb.repo, ".git", "HEAD.lock");
 		fs.writeFileSync(headLock, "");
-		let r: ReturnType<typeof run>;
+		let r: ReturnType<typeof runShowingHooks>;
 		try {
-			r = run(["-m", "x", "--", "a.md"]);
+			r = runShowingHooks(["-m", "x", "--", "a.md"]);
 		} finally {
 			fs.rmSync(headLock);
 		}

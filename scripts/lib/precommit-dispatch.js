@@ -13,7 +13,8 @@ const { armed } = require("./precommit-arm.js");
  * @typedef {{ routes?: string[], unlessRoutes?: string[], facts?: string[],
  *   unlessFacts?: string[] }} When
  * @typedef {{ id: string, lander?: Lander, arm: Arm, when?: When,
- *   policy: "gate" | "warn", quietPass?: boolean, perCommit?: true }} Row
+ *   policy: "gate" | "warn", quietPass?: boolean, perCommit?: true,
+ *   needs?: string[] }} Row
  */
 
 /**
@@ -48,6 +49,10 @@ const pathPort = (port) => /** @type {F} */ (port);
 /** @param {string} hook @param {string} noun */
 const stoppedLine = (hook, noun) =>
 	`${hook}: a signal stopped the run; no ${noun} ran after it.\n`;
+
+/** @param {Voice} voice @param {string} id @param {string} unmet */
+const notRunLine = ({ hook, noun }, id, unmet) =>
+	`${hook}: not run: the ${id} ${noun}, which needs the ${unmet} ${noun} above to pass.\n`;
 
 /** @type {Record<Lander, GateSet[]>} */
 const LANDER_SETS = {
@@ -135,19 +140,17 @@ const crashLine = (voice, row, at, e) =>
 
 /**
  * @template {Row} R
- * @param {{ rows: R[], gates: GateSet, ports: Ports<R>, voice?: Voice,
- *   every?: boolean }} input
+ * @param {{ rows: R[], gates: GateSet, ports: Ports<R>, voice?: Voice }} input
  * @returns {Promise<number>}
  */
-async function dispatch({ rows, gates, ports, voice = PRE_COMMIT, every }) {
+async function dispatch({ rows, gates, ports, voice = PRE_COMMIT }) {
 	for (const { when } of rows)
 		for (const name of [...(when?.routes ?? []), ...(when?.unlessRoutes ?? [])])
 			checkRouteSetName(name);
 	const inSet = rows.filter((row) => isInGateSet(row, gates));
-	const mode = { voice, every: every === true };
-	if (!inSet.some(armsOnPaths)) return runRows(inSet, [], ports, mode);
+	if (!inSet.some(armsOnPaths)) return runRows(inSet, [], ports, voice);
 	const read = await readStagedOrRefuse(ports, voice);
-	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, mode);
+	return "exit" in read ? read.exit : runRows(inSet, read.staged, ports, voice);
 }
 
 /**
@@ -155,20 +158,23 @@ async function dispatch({ rows, gates, ports, voice = PRE_COMMIT, every }) {
  * @param {R[]} rows
  * @param {StagedEntry[]} staged
  * @param {Ports<R>} ports
- * @param {{ voice: Voice, every: boolean }} mode
+ * @param {Voice} voice
  * @returns {Promise<number>}
  */
-async function runRows(rows, staged, ports, { voice, every }) {
+async function runRows(rows, staged, ports, voice) {
 	const stopped = async () => {
 		const code = await ports.interrupted();
 		if (code !== null) ports.write(2, stoppedLine(voice.hook, voice.noun));
 		return code;
 	};
+	/** @type {Set<string>} */
+	const refusedIds = new Set();
 	const at = {
 		staged,
 		ports,
 		voice,
 		stopped,
+		refusedIds,
 		route: routeReader(ports, voice),
 	};
 	let refused = 0;
@@ -177,7 +183,7 @@ async function runRows(rows, staged, ports, { voice, every }) {
 		if ("stop" in step) return step.stop;
 		if (step.exit === 0) continue;
 		refused ||= step.exit;
-		if (!every) break;
+		refusedIds.add(row.id);
 	}
 	const code = await stopped();
 	if (code !== null) return code;
@@ -188,16 +194,24 @@ async function runRows(rows, staged, ports, { voice, every }) {
  * @template {Row} R
  * @param {R} row
  * @param {{ staged: StagedEntry[], ports: Ports<R>, voice: Voice,
- *   stopped: () => Promise<number | null>,
+ *   stopped: () => Promise<number | null>, refusedIds: Set<string>,
  *   route: () => string | null }} at
  * @returns {Promise<{ stop: number } | { exit: number }>}
  */
-async function stepRow(row, { staged, ports, voice, stopped, route }) {
+async function stepRow(
+	row,
+	{ staged, ports, voice, stopped, refusedIds, route },
+) {
 	if (!whenHolds(row, ports, route)) return { exit: 0 };
 	const arming = armingOf(row, staged, ports, voice);
 	if (arming === "unarmed") return { exit: 0 };
 	const before = await stopped();
 	if (before !== null) return { stop: before };
+	const unmet = row.needs?.find((id) => refusedIds.has(id));
+	if (unmet !== undefined) {
+		ports.write(2, notRunLine(voice, row.id, unmet));
+		return { exit: 0 };
+	}
 	const began = performance.now();
 	const result =
 		arming === "armed" ? await runRow(row, ports, voice) : { exit: 2 };
