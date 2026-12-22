@@ -273,7 +273,8 @@ const suiteRefusedWith = (why) => (words) => {
  * }} Options
  *
  * @typedef {{ root: string, cwd: string, tree: import("./lib/launch-snapshot.mts").PinnedTree, drop: () => void }} Pin
- * @typedef {{ dir: string, cwd: string, env: NodeJS.ProcessEnv, words: string[], teardown: () => void }} Pinned
+ * @typedef {{ cwd: string, env: NodeJS.ProcessEnv }} Place
+ * @typedef {{ dir: string, place: Place, words: string[], teardown: () => void }} Pinned
  */
 
 /** @type {SpawnQueued} */
@@ -329,8 +330,7 @@ const refusedRun = () => SUITE_NOT_RUN_EXIT;
  *   peakFd?: boolean,
  *   settles?: () => boolean,
  *   row?: import("./lib/queued-run-row.mts").QueuedRunRow | null,
- *   cwd?: string,
- *   cwdEnv?: NodeJS.ProcessEnv,
+ *   place?: Place,
  * }} Launch
  */
 
@@ -1054,7 +1054,7 @@ async function run(words, slot, options, err) {
  * @param {SlotWait} slotted
  * @param {{ words: string[], launched: string[], session: string | null,
  *   unseated: boolean, held: boolean, pin: Pin | null,
- *   launch: Omit<Launch, "row" | "cwd" | "cwdEnv"> }} run
+ *   launch: Omit<Launch, "row" | "place"> }} run
  * @returns {{ child: QueueChild, teardown: () => void }}
  */
 function startRun(
@@ -1065,7 +1065,7 @@ function startRun(
 	const pinned = pin === null ? null : openPin(pin, words, options, err);
 	const teardown = pinned?.teardown ?? noop;
 	try {
-		if (pinned) fs.mkdirSync(pinned.cwd, { recursive: true });
+		if (pinned) fs.mkdirSync(pinned.place.cwd, { recursive: true });
 		const row = openRow(slotted, {
 			words,
 			launched,
@@ -1078,7 +1078,7 @@ function startRun(
 		const launch = {
 			...seated,
 			row,
-			...(pinned === null ? {} : { cwd: pinned.cwd, cwdEnv: pinned.env }),
+			...(pinned === null ? {} : { place: pinned.place }),
 		};
 		const child = held
 			? spawnCommand(launched, { handed: null, ...launch })
@@ -1150,14 +1150,19 @@ function openPin({ root, cwd, tree }, words, options, err) {
 		mapPathTokens(word, (token) => inSnapshot(token, root, dir));
 	return {
 		dir,
-		cwd: at,
-		env: {
-			...scrubbedGitEnv(process.env),
-			...Object.fromEntries(
-				readPathVars(process.env).map(([name, value]) => [name, moved(value)]),
-			),
-			...launchRootEnv(root),
-			PWD: at,
+		place: {
+			cwd: at,
+			env: {
+				...scrubbedGitEnv(process.env),
+				...Object.fromEntries(
+					readPathVars(process.env).map(([name, value]) => [
+						name,
+						moved(value),
+					]),
+				),
+				...launchRootEnv(root),
+				PWD: at,
+			},
 		},
 		words: words.map(moved),
 		teardown,
@@ -1442,25 +1447,12 @@ function makeGateSelectionFile(err) {
  *   peakFd?: boolean,
  *   settles?: () => boolean,
  *   row?: Launch["row"],
- *   cwd?: Launch["cwd"],
- *   cwdEnv?: Launch["cwdEnv"],
+ *   place?: Launch["place"],
  * }} launch
  */
 function spawnCommand(
 	words,
-	{
-		handed,
-		seat,
-		options,
-		err,
-		finish,
-		capture,
-		peakFd,
-		settles,
-		row,
-		cwd,
-		cwdEnv = process.env,
-	},
+	{ handed, seat, options, err, finish, capture, peakFd, settles, row, place },
 ) {
 	const [command = "", ...args] = words;
 	/** @type {import("node:child_process").IOType} */
@@ -1474,11 +1466,11 @@ function spawnCommand(
 	];
 	const running = (options.spawnFn ?? spawnQueued)(command, args, {
 		stdio,
-		...(cwd === undefined ? {} : { cwd }),
-		...(handed || row || cwd
+		...(place === undefined ? {} : { cwd: place.cwd }),
+		...(handed || row || place
 			? {
 					env: {
-						...cwdEnv,
+						...(place?.env ?? process.env),
 						...(handed ? { [handed]: seat.ticket } : {}),
 						...row?.env,
 					},

@@ -235,12 +235,20 @@ describe("a queued command keeps its timeout only where it runs on the live tree
 
 	it.each([
 		"PYTHONPATH=.claude/tmp/helpers",
+		"export PYTHONPATH=.claude/tmp/helpers &&",
+		"export NODE_PATH=scripts; export NODE_PATH=.claude/tmp/helpers;",
 		"env PYTHONPATH=scripts:.claude/tmp/helpers",
 		"NODE_PATH=$T",
 	])("reads the path variable before it: %s", (prefix) => {
 		const command = `${queued} pytest tests/test_a.py`;
 		expect(refusal(`${prefix} ${command}`)).toBeNull();
 		expect(refusal(`PYTHONPATH=scripts ${command}`)).toContain("15000");
+		expect(refusal(`export PYTHONPATH=scripts; ${command}`)).toContain("15000");
+	});
+
+	it("is let through where git cannot judge a path it names", () => {
+		fs.symlinkSync("tests", path.join(dir, "linked"));
+		expect(refusal(`${queued} pytest linked/test_a.py`)).toBeNull();
 	});
 
 	it("reads the first word of a command queued without `--`", () => {

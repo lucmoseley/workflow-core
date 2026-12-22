@@ -329,16 +329,29 @@ const queuedWords = (words) => words.slice(words[2] === "--" ? 3 : 2);
 /**
  * @param {LiveReadPorts} call
  * @param {string[]} spans
- * @returns {(run: RunDirs & import("./shell-words.js").RunEnv, leading: string[]) => LiveReads}
+ * @returns {{ noteExports: (cmd: { runs: () => { words: string[] }[] }) => void,
+ *   readsFor: (run: RunDirs & import("./shell-words.js").RunEnv, leading: string[]) => LiveReads }}
  */
 function buildLiveReads(call, spans) {
 	const { QUOTED, lastValue, typedWord } = require("./shell-words.js");
 	const { walkStart } = require("./shell-parse.js");
 	const callCwd = walkStart(call);
-	return (run, leading) => (words) => {
+	/** @type {string[]} */
+	const exports = [];
+	/** @param {{ runs: () => { words: string[] }[] }} cmd */
+	const noteExports = (cmd) => {
+		for (const { words } of cmd.runs())
+			if (words[0] === "export") exports.push(...words.slice(1));
+	};
+	/** @type {ReturnType<typeof buildLiveReads>["readsFor"]} */
+	const readsFor = (run, leading) => (words) => {
 		const { PATH_VARS } = require("./live-tree-words.mts");
 		const pathVars = PATH_VARS.flatMap((name) => {
-			const value = lastValue(name, leading, run);
+			const value =
+				lastValue(name, leading, run) ??
+				exports
+					.findLast((word) => word.startsWith(`${name}=`))
+					?.slice(name.length + 1);
 			return value === undefined ? [] : [typedWord(value, spans)];
 		});
 		const read = [...queuedWords(words), ...pathVars];
@@ -352,10 +365,10 @@ function buildLiveReads(call, spans) {
 			)
 		);
 	};
+	return { noteExports, readsFor };
 }
 
 /**
- * #8402
  * @param {string} script
  * @param {PackageReads["readAt"]} readAt
  */
@@ -367,10 +380,10 @@ const isOldQueueRun = (script, readAt) =>
 /**
  * @param {Launch} launch
  * @param {string[]} words
- * @param {LiveReads} readsLive
+ * @param {LiveReads} isLive
  */
-const isSnapshotLaunch = (launch, words, readsLive) => {
-	if (launch.queued) return !readsLive(words);
+const isSnapshotLaunch = (launch, words, isLive) => {
+	if (launch.queued) return !isLive(words);
 	const { isSnapshotArgv } = require("./launch-route.js");
 	return (
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&
