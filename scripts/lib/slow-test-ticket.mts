@@ -36,7 +36,7 @@ export function buildBody({
 		"",
 		"## What to do",
 		"",
-		`Cut the slowest file first, profiled first (#4290), or give it a header line saying why it needs the time. Re-read the list with \`${scriptCommand("report-slow-test-files.mts")} --dry-run\`. Close this issue once no file is over ${BUDGET}.`,
+		`Cut the slowest file first, profiled first (#4290), or say in a comment here why it needs the time. Re-read the list with \`${scriptCommand("report-slow-test-files.mts")} --dry-run\`. Close this issue once no file is over ${BUDGET}.`,
 		"",
 		buildStandaloneLine("the per-file test-speed budgets (#1797, #4283)."),
 	].join("\n");
