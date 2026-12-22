@@ -25,6 +25,7 @@ const BARE_TYPE = /^[\w-]+$/;
  *   classes: Record<string, ClassRow>, route: Record<string, Row>}} Mode
  * @typedef {{models: Record<string, {id: string, also: string[]}>,
  *   session: string,
+ *   harnessAudit?: unknown,
  *   modes: Record<"standard" | "burn", Mode>}} Routing
  */
 
@@ -258,6 +259,26 @@ function rowOf(burn, alias) {
 	const row = modeOf(burn).route[alias];
 	if (!row) throw new Error(`${routingPath()}: no route for \`${alias}\``);
 	return row;
+}
+
+/** @returns {string[]} */
+function routedModels() {
+	const rows = [false, true].flatMap((burn) => {
+		const { classes, route } = modeOf(burn);
+		return [...Object.values(classes), ...Object.values(route)];
+	});
+	const aliases = [loadRouting().session, ...rows.map(({ to }) => to)];
+	return [...new Set(aliases.map(modelId))].sort();
+}
+
+/** @returns {{models: string[], issue: number} | null} */
+function readHarnessAudit() {
+	const { harnessAudit: audit } = loadRouting();
+	if (!isObject(audit) || !isStrings(audit.models)) return null;
+	const { models, issue } = audit;
+	if (typeof issue !== "number" || !Number.isInteger(issue) || issue < 1)
+		return null;
+	return { models: [...new Set(models)].sort(), issue };
 }
 
 /** @param {string} spelling */
@@ -620,6 +641,7 @@ module.exports = {
 	parseModelFlag,
 	modelId,
 	readDispatch,
+	readHarnessAudit,
 	buildPlanSettings,
 	OVERFLOW_PREFIX,
 	OVERFLOW_SESSION_VAR,
@@ -627,6 +649,7 @@ module.exports = {
 	overflowModel,
 	relaunchFlags,
 	remapModel,
+	routedModels,
 	routingPath,
 	settingsEffort,
 	standardRoute,

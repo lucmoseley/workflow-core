@@ -11,7 +11,9 @@ const {
 	RAISE,
 	modelId,
 	readDispatch,
+	readHarnessAudit,
 	remapModel,
+	routedModels,
 	routingPath,
 	rowOf,
 	settingsEffort,
@@ -19,6 +21,7 @@ const {
 const { claimDataFile } = require("./lib/doc-map-generator");
 const { caught } = require("./lib/caught.js");
 const { capture } = require("./lib/check-sink.js");
+const { shellQuote } = require("./lib/sh-quote.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
 const DEFAULT_GUIDE = "docs/effort-guide.md";
@@ -133,6 +136,88 @@ function renderGuide(text, block) {
 	return text.slice(0, start) + block + text.slice(end + END.length);
 }
 
+/** @param {string[]} ids */
+const listIds = (ids) => ids.map(code).join(", ");
+
+/**
+ * @param {string[]} routed
+ * @param {{models: string[], issue: number}} audit
+ * @returns {string}
+ */
+function buildAuditFiling(routed, { models, issue }) {
+	const args = [
+		"--title",
+		`Audit the harness for code written for older models, now that work routes to ${routed.join(", ")}`,
+		"--label",
+		"takes:wayfinder",
+		"--standalone",
+		"a change of routed models starts it, and no map holds it",
+		"--origin",
+		"audit",
+		"--no-fault",
+		"--body-file",
+		"-",
+	];
+	return [
+		`cat <<'BODY' | node ${scriptPath("file-issue.js")} ${args.map(shellQuote).join(" ")}`,
+		"Keys: cost-and-models, guards, docs-and-instructions",
+		"Paths: scripts/lib/model-routing.json, hooks/hooks.json, .claude/skills, .claude/settings.json",
+		"",
+		"## Question",
+		"",
+		`Which parts of this repo's harness were written round a weakness of an older model, now that work routes to ${listIds(routed)}? The last audit, #${issue}, covered ${listIds(models)}.`,
+		"",
+		"## Method",
+		"",
+		`Run \`/claude-api harness-audit\` by the method on #${issue}: the same brief, arms and scoring.`,
+		"BODY",
+	].join("\n");
+}
+
+/** @returns {string} */
+function readAuditFault() {
+	const audit = readHarnessAudit();
+	if (!audit)
+		return `${routingPath()} records no harness audit: \`harnessAudit\` must be {"models": [<full model ids>], "issue": <number>}. Restore it from git.\n`;
+	const routed = routedModels();
+	if (routed.join() === audit.models.join()) return "";
+	return [
+		`${routingPath()} routes work to ${listIds(routed)}, but the last harness audit, #${audit.issue}, covered ${listIds(audit.models)}. File the next audit:`,
+		"",
+		buildAuditFiling(routed, audit),
+		"",
+		"Then set `harnessAudit` in that file, with the new ticket's number as `issue`:",
+		`  "harnessAudit": { "models": ${JSON.stringify(routed)}, "issue": <number> }`,
+		"",
+	].join("\n");
+}
+
+/**
+ * @param {string} guide
+ * @param {import("./lib/write-fd.js").Write} write
+ */
+const reportMatch = (guide, write) =>
+	write(1, `${guide}'s routing block already matches ${routingPath()}.\n`);
+
+/**
+ * @param {string} guide
+ * @param {boolean} matches
+ * @param {import("./lib/write-fd.js").Write} write
+ * @returns {number}
+ */
+function reportCheck(guide, matches, write) {
+	const auditFault = readAuditFault();
+	if (auditFault) write(2, auditFault);
+	if (matches) reportMatch(guide, write);
+	else
+		write(
+			2,
+			`${guide}'s routing block does not match ${routingPath()}. Regenerate it:\n` +
+				`  node ${scriptPath("generate-effort-guide-routing.js")}\n`,
+		);
+	return matches && !auditFault ? 0 : 1;
+}
+
 /**
  * @param {string[]} argv
  * @returns {number}
@@ -179,17 +264,10 @@ function render(guide, { check, claim }, write) {
 		);
 		return 2;
 	}
+	if (check) return reportCheck(guide, rendered === text, write);
 	if (rendered === text) {
-		write(1, `${guide}'s routing block already matches ${routingPath()}.\n`);
+		reportMatch(guide, write);
 		return 0;
-	}
-	if (check) {
-		write(
-			2,
-			`${guide}'s routing block does not match ${routingPath()}. Regenerate it:\n` +
-				`  node ${scriptPath("generate-effort-guide-routing.js")}\n`,
-		);
-		return 1;
 	}
 	if (claim) claimDataFile(guide);
 	try {

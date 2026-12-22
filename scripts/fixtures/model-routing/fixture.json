@@ -25,6 +25,15 @@
 		}
 	},
 	"session": "haiku",
+	"harnessAudit": {
+		"models": [
+			"test-fable-1",
+			"test-haiku-1",
+			"test-opus-2",
+			"test-sonnet-1"
+		],
+		"issue": 11
+	},
 	"modes": {
 		"standard": {
 			"modelSettings": {

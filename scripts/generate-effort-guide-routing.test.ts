@@ -1,9 +1,11 @@
 // @vitest-environment node
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fileIssueKit } from "./lib/file-issue-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "generate-effort-guide-routing.js");
@@ -36,6 +38,53 @@ const run = (args: string[], routing = FIXTURE) =>
 			CLAUDE_CONFIG_DIR: config,
 		},
 	});
+
+interface Editable {
+	models: Record<string, { id: string; also: string[] }>;
+	session: string;
+	harnessAudit?: unknown;
+	modes: Record<
+		"standard" | "burn",
+		{
+			classes: Record<string, { to: string; effort: string }>;
+			route: Record<string, { to: string; effort: string | null }>;
+		}
+	>;
+}
+
+const writeRouting = (edit: (f: Editable) => void) => {
+	const f: Editable = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+	edit(f);
+	const routing = path.join(dir, "routing.json");
+	fs.writeFileSync(routing, JSON.stringify(f));
+	return routing;
+};
+
+const renderAndCheck = (edit: (f: Editable) => void) => {
+	const routing = writeRouting(edit);
+	expect(run([], routing).status).toBe(0);
+	return run(["--check"], routing);
+};
+
+const moveOpus = (f: Editable) => {
+	f.models.opus = { id: "test-opus-3", also: ["test-opus-2"] };
+};
+
+const MOVED = ["test-fable-1", "test-haiku-1", "test-opus-3", "test-sonnet-1"];
+
+const listExtra = (f: Editable) => {
+	f.models.extra = { id: "test-extra-1", also: [] };
+	for (const { route } of Object.values(f.modes))
+		route.extra = { to: "opus", effort: "low" };
+};
+
+const readFiling = (stderr: string) => {
+	const command = /^cat <<'BODY'[\s\S]*?^BODY$/m.exec(stderr)?.[0] ?? "";
+	const script = `node() { printf '%s\\0' "$@"; cat; }\n${command}\n`;
+	const { stdout } = spawnSync("bash", ["-c", script], { encoding: "utf8" });
+	const [file = "", ...rest] = stdout.split("\0");
+	return { file, args: rest.slice(0, -1), body: rest.at(-1) ?? "" };
+};
 
 describe("generate-effort-guide-routing", () => {
 	it("fails --check on a stale block, and a write renders the fixture's rows between the markers alone", () => {
@@ -109,5 +158,101 @@ describe("generate-effort-guide-routing", () => {
 		});
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
+	});
+});
+
+describe("the harness audit owed on a change of routed models (#8460)", () => {
+	const filing = fileIssueKit();
+
+	it("refuses a routed model's new id, naming the last audit and the field to update", () => {
+		const r = renderAndCheck(moveOpus);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("the last harness audit, #11, covered");
+		expect(r.stderr).toContain(
+			`"harnessAudit": { "models": ${JSON.stringify(MOVED)}, "issue": <number> }`,
+		);
+		expect(r.stderr).not.toContain("does not match");
+	});
+
+	it("prints a command that file-issue.js files as it stands", () => {
+		const { file, args, body } = readFiling(renderAndCheck(moveOpus).stderr);
+		expect(file).toMatch(/scripts\/file-issue\.js$/);
+		expect(body).toContain("test-opus-3");
+		expect(body).toContain("#11");
+		filing.setUp();
+		const filed = filing.core(args, { stdin: body, bare: true });
+		expect(filed.stderr).toBe("");
+		expect(filed.status).toBe(0);
+		expect(filing.readCreates()).toHaveLength(1);
+	});
+
+	it("passes once the file names a new audit issue with the routed models, in any order", () => {
+		const r = renderAndCheck((f) => {
+			moveOpus(f);
+			f.harnessAudit = { models: MOVED.toReversed(), issue: 12 };
+		});
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+	});
+
+	it.each<[string, (f: Editable) => void]>([
+		[
+			"an effort",
+			(f) => {
+				f.modes.standard.route.haiku = { to: "haiku", effort: "max" };
+			},
+		],
+		["a listed model that no row routes to", listExtra],
+	])("passes a change to %s alone", (_, edit) => {
+		const r = renderAndCheck(edit);
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+	});
+
+	it.each<[string, (f: Editable) => void]>([
+		[
+			"a dispatch row",
+			(f) => {
+				f.modes.burn.route.fable = { to: "extra", effort: "low" };
+			},
+		],
+		[
+			"an agent-type row",
+			(f) => {
+				f.modes.burn.classes["concision-reader"] = {
+					to: "extra",
+					effort: "low",
+				};
+			},
+		],
+	])("counts a model that only %s of burn mode names", (_, edit) => {
+		const r = renderAndCheck((f) => {
+			listExtra(f);
+			edit(f);
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toMatch(/routes work to [^,]*`test-extra-1`/);
+	});
+
+	it("counts the session model", () => {
+		const routing = writeRouting((f) => {
+			listExtra(f);
+			f.session = "extra";
+		});
+		expect(run(["--check"], routing).stderr).toMatch(
+			/routes work to [^,]*`test-extra-1`/,
+		);
+	});
+
+	it.each([
+		["missing", undefined],
+		["without its issue", { models: MOVED }],
+		["without its models", { issue: 12 }],
+	])("refuses a record that is %s", (_, record) => {
+		const r = renderAndCheck((f) => {
+			f.harnessAudit = record;
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("records no harness audit");
 	});
 });
