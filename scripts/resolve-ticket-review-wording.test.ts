@@ -3,9 +3,9 @@
 
 import { describe, it } from "vitest";
 import {
-	Head,
+	FINDINGS_HEAD,
 	reviewRecordSandbox,
-	Tier,
+	TIER_LINE,
 } from "./lib/resolve-ticket-review-testkit.ts";
 
 const { setUp, onTicket, refused, passes } = reviewRecordSandbox();
@@ -14,16 +14,16 @@ describe("a review record in the close comment (#3846)", () => {
 	it("refuses a record under no tier or the standard tier, naming the tier owed (#3907)", () => {
 		setUp();
 		onTicket();
-		refused(`${Head}, paths a.ts`, "under no tier line");
+		refused(`${FINDINGS_HEAD}, paths a.ts`, "under no tier line");
 		onTicket("**Review tier:** standard");
-		refused(`${Head}, paths a.ts`, "under the tier standard");
-		refused(`${Head}, paths a.ts`, "as plain prose");
+		refused(`${FINDINGS_HEAD}, paths a.ts`, "under the tier standard");
+		refused(`${FINDINGS_HEAD}, paths a.ts`, "as plain prose");
 	});
 
 	it("refuses a record under a tier in no known word on an earlier comment (#3907)", () => {
 		setUp();
 		onTicket("**Review tier:** mission critical");
-		refused(`${Head}, paths a.ts`, "under the tier mission");
+		refused(`${FINDINGS_HEAD}, paths a.ts`, "under the tier mission");
 	});
 
 	it.each([
@@ -40,9 +40,9 @@ describe("a review record in the close comment (#3846)", () => {
 		"- Logged: a leak",
 	])("refuses the disposition line %s (#3907)", (line) => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		refused(
-			`${Head}, paths a.ts\n${line} (Focus)`,
+			`${FINDINGS_HEAD}, paths a.ts\n${line} (Focus)`,
 			"1 disposition line not spelt - FIXED, - TICKETED or - LOGGED, so they count 0. Correct it: write the record with each line spelt",
 		);
 	});
@@ -52,16 +52,16 @@ describe("a review record in the close comment (#3846)", () => {
 		onTicket();
 		refused("**Review tier:** mission critical", "a tier in no known word");
 		refused(
-			`**Review tier:** mission critical\n${Head}, paths a.ts`,
+			`**Review tier:** mission critical\n${FINDINGS_HEAD}, paths a.ts`,
 			"**Review tier:** mission critical",
 		);
 	});
 
 	it("passes a tier or record only named: in backticks, in a fence, in a quote, in a quoted line (#3907)", () => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		passes(
-			`\`**Review tier:** mission critical\` and "**Review tier:** nope" name the form.\n\`\`\`\n${Head} (queued)\n\`\`\`\n> ${Head} (queued)`,
+			`\`**Review tier:** mission critical\` and "**Review tier:** nope" name the form.\n\`\`\`\n${FINDINGS_HEAD} (queued)\n\`\`\`\n> ${FINDINGS_HEAD} (queued)`,
 		);
 	});
 });

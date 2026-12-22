@@ -1,7 +1,12 @@
 // @vitest-environment node
 
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { TITLE as BAND_TITLE, TOP_TITLE } from "./check-band-drift.js";
+import {
+	LABEL as BAND_LABEL,
+	TITLE as BAND_TITLE,
+	TOP_TITLE,
+} from "./check-band-drift.js";
 import {
 	BAND_BASELINE,
 	MIN_BAND_SAMPLE,
@@ -9,16 +14,31 @@ import {
 	TOP_BASELINE,
 } from "./lib/band-baseline.js";
 import {
-	BAND_ISSUE,
+	bandQuestions,
+	topQuestions,
+	writeTranscript,
+} from "./lib/band-drift-fixture.ts";
+import {
 	fixture,
 	installSweepRepo,
 	run,
-	TOP_ISSUE,
-	writeBandCorpus,
-	writeTopCorpus,
+	SEAT,
 } from "./lib/cleared-trackers-testkit.ts";
 
 installSweepRepo();
+
+const BAND_ISSUE = { number: 490, title: BAND_TITLE, label: BAND_LABEL };
+
+const TOP_ISSUE = { number: 2329, title: TOP_TITLE, label: BAND_LABEL };
+
+const writeBandCorpus = (n: number, overlapping: number) =>
+	writeTranscript(
+		path.join(SEAT(), "projects", "-p"),
+		bandQuestions(n, overlapping),
+	);
+
+const writeTopCorpus = (n: number, atLine: number) =>
+	writeTranscript(path.join(SEAT(), "projects", "-p"), topQuestions(n, atLine));
 
 describe("check-cleared-trackers", () => {
 	it("reports the band-drift tracker cleared once the overlap share recovers", () => {

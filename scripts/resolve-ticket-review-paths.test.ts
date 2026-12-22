@@ -7,7 +7,7 @@ import { describe, it } from "vitest";
 import { commitAll, gitRepo } from "./lib/arbiter-testkit.ts";
 import {
 	reviewRecordSandbox,
-	Tier,
+	TIER_LINE,
 } from "./lib/resolve-ticket-review-testkit.ts";
 
 const { sb, setUp, gitHere, onTicket, refused, passes } = reviewRecordSandbox();
@@ -33,14 +33,14 @@ describe("a review record in the close comment (#3846)", () => {
 		"refuses #%s's filed record, the note read as paths (#3907)",
 		(_, record, entry) => {
 			setUp();
-			onTicket(Tier);
+			onTicket(TIER_LINE);
 			refused(record, entry);
 		},
 	);
 
 	it("refuses a path-shaped entry the record's replay never changed, judged in this checkout (#3907)", () => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		gitRepo(sb);
 		commitAll(sb, "seed");
 		const base = gitHere("rev-parse", "HEAD");
@@ -55,7 +55,7 @@ describe("a review record in the close comment (#3846)", () => {
 
 	it("refuses a base this checkout does not hold, and takes a directory the replay changes under as a path (#3907)", () => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		gitRepo(sb);
 		commitAll(sb, "seed");
 		const base = gitHere("rev-parse", "HEAD");

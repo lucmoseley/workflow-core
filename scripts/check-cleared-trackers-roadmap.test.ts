@@ -1,16 +1,36 @@
 // @vitest-environment node
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildCard,
+	roadmapHtml,
+} from "../.claude/skills/roadmap-edit/scripts/roadmap-fixture.ts";
+import {
+	dir,
 	fixture,
 	installSweepRepo,
-	ROADMAP_ISSUE,
 	run,
-	writeRoadmap,
 } from "./lib/cleared-trackers-testkit.ts";
-import { TITLE as ROADMAP_TITLE } from "./report-roadmap-ceilings.js";
+import {
+	LABEL as ROADMAP_LABEL,
+	TITLE as ROADMAP_TITLE,
+} from "./report-roadmap-ceilings.js";
 
 installSweepRepo();
+
+const ROADMAP_ISSUE = {
+	number: 3334,
+	title: ROADMAP_TITLE,
+	label: ROADMAP_LABEL,
+};
+
+const writeRoadmap = (cards: Parameters<typeof buildCard>[0][]) =>
+	fs.writeFileSync(
+		path.join(dir, "docs/reference-roadmap.html"),
+		roadmapHtml(cards.map((c) => buildCard(c))),
+	);
 
 describe("check-cleared-trackers", () => {
 	it("reports the roadmap-ceilings tracker cleared once every card is under ceiling", () => {

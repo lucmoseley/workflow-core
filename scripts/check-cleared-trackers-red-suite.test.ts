@@ -6,12 +6,20 @@ import {
 	fixture,
 	ghCalls,
 	installSweepRepo,
-	REDSUITE_ISSUE,
 	run,
 } from "./lib/cleared-trackers-testkit.ts";
-import { TITLE as REDSUITE_TITLE } from "./report-red-suite.js";
+import {
+	LABEL as REDSUITE_LABEL,
+	TITLE as REDSUITE_TITLE,
+} from "./report-red-suite.js";
 
 installSweepRepo();
+
+const REDSUITE_ISSUE = {
+	number: 2299,
+	title: REDSUITE_TITLE,
+	label: REDSUITE_LABEL,
+};
 
 describe("check-cleared-trackers", () => {
 	it("reports a red suite with no open ci-red issue as CONDITION-UNFILED (mantahostels#2297)", () => {

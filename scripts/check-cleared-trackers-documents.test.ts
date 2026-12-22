@@ -1,19 +1,42 @@
 // @vitest-environment node
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	CYCLE_ISSUE,
+	dir,
 	fixture,
 	installSweepRepo,
 	MANUAL_ISSUE,
 	MAP_ISSUE,
-	RETRO_ISSUE,
 	run,
-	writeRetro,
 } from "./lib/cleared-trackers-testkit.ts";
-import { TITLE as RETRO_TITLE } from "./report-retro-due.js";
+import {
+	LABEL as RETRO_LABEL,
+	TITLE as RETRO_TITLE,
+} from "./report-retro-due.js";
 
 installSweepRepo();
+
+const RETRO_ISSUE = {
+	number: 1001,
+	title: RETRO_TITLE,
+	label: RETRO_LABEL,
+};
+
+const writeRetro = (date: string) => {
+	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, ".claude/workflow-core.json"),
+		JSON.stringify({ retro: { weeklyCount: 3 } }),
+	);
+	fs.mkdirSync(path.join(dir, "docs/data"), { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, "docs/data/retro-runs.jsonl"),
+		`${JSON.stringify({ date, mode: "weekly" })}\n`,
+	);
+};
 
 describe("check-cleared-trackers", () => {
 	it("reads the cycle log at the host's declared cycleLogPath (#438)", () => {

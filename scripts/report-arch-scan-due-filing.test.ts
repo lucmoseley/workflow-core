@@ -7,20 +7,16 @@ import {
 	BUILD,
 	buildRow,
 	commit,
-	DAY,
 	git,
 	IN,
 	installArchScanRepo,
-	LOCK,
 	NOW,
 	type Repo,
 	read,
-	readCreates,
 	readGhCalls,
 	readGhWrites,
 	repo,
 	run,
-	STAMP,
 	seedTracker,
 	TITLE,
 	writeRecord,
@@ -31,6 +27,17 @@ import { plantLiveLock } from "./lib/pid-lock-testkit.ts";
 import { parsePathsLine } from "./lib/rulings.mts";
 
 installArchScanRepo();
+
+const STAMP = ".arch-scan-read";
+
+const LOCK = ".arch-scan-read.lock";
+
+const DAY = 24 * 3_600_000;
+
+const readCreates = (r: Repo) =>
+	readGhCalls(r)
+		.split(/\n(?=issue (?:list|view|create|edit) )/)
+		.filter((l) => l.startsWith("issue create"));
 
 describe("the daily filing run", () => {
 	const buildScanLine = (head: string) => ({ date: "d", mode: "scan", head });

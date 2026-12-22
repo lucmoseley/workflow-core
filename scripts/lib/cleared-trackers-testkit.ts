@@ -4,15 +4,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import {
-	buildCard,
-	roadmapHtml,
-} from "../../.claude/skills/roadmap-edit/scripts/roadmap-fixture.ts";
-import {
-	LABEL as BAND_LABEL,
-	TITLE as BAND_TITLE,
-	TOP_TITLE,
-} from "../check-band-drift.js";
-import {
 	LABEL as CYCLE_LABEL,
 	TITLE as CYCLE_TITLE,
 } from "../report-cycle-review-due.js";
@@ -25,23 +16,6 @@ import {
 	LABEL as MANUAL_LABEL,
 	TITLE as MANUAL_TITLE,
 } from "../report-manual-staleness.js";
-import {
-	LABEL as REDSUITE_LABEL,
-	TITLE as REDSUITE_TITLE,
-} from "../report-red-suite.js";
-import {
-	LABEL as RETRO_LABEL,
-	TITLE as RETRO_TITLE,
-} from "../report-retro-due.js";
-import {
-	LABEL as ROADMAP_LABEL,
-	TITLE as ROADMAP_TITLE,
-} from "../report-roadmap-ceilings.js";
-import {
-	bandQuestions,
-	topQuestions,
-	writeTranscript,
-} from "./band-drift-fixture.ts";
 import { installGhStubServer } from "./gh-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -209,53 +183,8 @@ export const MANUAL_ISSUE = {
 	label: MANUAL_LABEL,
 };
 export const MAP_ISSUE = { number: 1079, title: MAP_TITLE, label: MAP_LABEL };
-export const ROADMAP_ISSUE = {
-	number: 3334,
-	title: ROADMAP_TITLE,
-	label: ROADMAP_LABEL,
-};
 
-export const writeRoadmap = (cards: Parameters<typeof buildCard>[0][]) =>
-	fs.writeFileSync(
-		path.join(dir, "docs/reference-roadmap.html"),
-		roadmapHtml(cards.map((c) => buildCard(c))),
-	);
-export const REDSUITE_ISSUE = {
-	number: 2299,
-	title: REDSUITE_TITLE,
-	label: REDSUITE_LABEL,
-};
-
-export const RETRO_ISSUE = {
-	number: 1001,
-	title: RETRO_TITLE,
-	label: RETRO_LABEL,
-};
-
-export const writeRetro = (date: string) => {
-	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
-	fs.writeFileSync(
-		path.join(dir, ".claude/workflow-core.json"),
-		JSON.stringify({ retro: { weeklyCount: 3 } }),
-	);
-	fs.mkdirSync(path.join(dir, "docs/data"), { recursive: true });
-	fs.writeFileSync(
-		path.join(dir, "docs/data/retro-runs.jsonl"),
-		`${JSON.stringify({ date, mode: "weekly" })}\n`,
-	);
-};
-export const BAND_ISSUE = { number: 490, title: BAND_TITLE, label: BAND_LABEL };
-export const TOP_ISSUE = { number: 2329, title: TOP_TITLE, label: BAND_LABEL };
-const SEAT = () => path.join(dir, "seat");
-
-export const writeBandCorpus = (n: number, overlapping: number) =>
-	writeTranscript(
-		path.join(SEAT(), "projects", "-p"),
-		bandQuestions(n, overlapping),
-	);
-
-export const writeTopCorpus = (n: number, atLine: number) =>
-	writeTranscript(path.join(SEAT(), "projects", "-p"), topQuestions(n, atLine));
+export const SEAT = () => path.join(dir, "seat");
 
 export const buildSweepFixture = (
 	conclusion: "failure" | "success",
