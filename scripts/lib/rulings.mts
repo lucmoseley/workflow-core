@@ -65,7 +65,7 @@ export interface Entry {
 	statement: string;
 	wordsKind: string;
 	pick?: Pick;
-	accepts?: string[];
+	accepts?: string[]; // ruling:R8394-2
 	source: string;
 	date: string;
 	governs: string[];

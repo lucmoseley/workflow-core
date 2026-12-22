@@ -7,6 +7,7 @@ import {
 	askedInTranscript,
 	parseAccepts,
 	pickAsked,
+	unflaggedFaults,
 } from "./approval-accepts.mts";
 import { buildAsk, buildSaid, buildTyped } from "./approval-accepts-testkit.ts";
 import type { DeclineRow } from "./declines.mts";
@@ -68,6 +69,14 @@ describe("whether his reply names the question (R8384-1)", () => {
 		],
 		["no reply at all", []],
 		[
+			"his own shell command naming it",
+			[
+				buildTyped("accept all"),
+				buildTyped("<bash-input>git log --grep 'Q3 yes'</bash-input>"),
+			],
+		],
+		["a count after another question", [buildTyped("Q2, 3 changes needed")]],
+		[
 			"a reply given before it was asked again",
 			[buildTyped("Q3 yes"), buildSaid(CITED)],
 		],
@@ -79,6 +88,8 @@ describe("whether his reply names the question (R8384-1)", () => {
 
 	it.each([
 		["the same reply", [buildTyped("accept all, q3 too")]],
+		["a list of numbers", [buildTyped("Q2, 3 and 4 yes")]],
+		["the last of a list", [buildTyped("Yes to Q1, 2, and 3")]],
 		["its number and letter", [buildTyped("Q3B")]],
 		["its number before a dash", [buildTyped("Q3 - 2 changes, but yes")]],
 		[
@@ -103,7 +114,13 @@ describe("whether his reply names the question (R8384-1)", () => {
 
 describe("whether the ids are the ones the question cited", () => {
 	it.each([
-		["none over a listed finding", [], CITED, "lists declined findings"],
+		["none over a cited row", [], CITED, "cites D12-1"],
+		[
+			"none over a finding with no id",
+			[],
+			buildAsk(3, "small label: too dear"),
+			"lists declined findings",
+		],
 		["an uncited row", ["D12-1", "D12-2"], CITED, "does not cite D12-2"],
 		[
 			"fewer rows than cited",
@@ -140,6 +157,47 @@ describe("whether the ids are the ones the question cited", () => {
 		expect(faultsOf([id], chat, "3", rows)).toEqual([
 			expect.stringContaining(said),
 		]);
+	});
+
+	it("refuses any ids where the newest Q3 is no approval", () => {
+		const font = buildSaid("❓ **Q3** — Which font?");
+		const chat = [buildSaid(CITED), font, buildTyped("Q3 yes")];
+		for (const ids of [["D12-1"], []])
+			expect(faultsOf(ids, chat)).toEqual([
+				expect.stringContaining("carries no **Declined:** block"),
+			]);
+	});
+
+	describe("where another approval already accepted a cited row", () => {
+		const rows = [
+			{ ...buildDecline("D12-1"), acceptedBy: "R5-1" },
+			buildDecline("D12-2"),
+		];
+
+		it.each([
+			["the rows still open", ["D12-2"], buildAsk(3, "D12-1: a", "D12-2: b")],
+			["none, with no row left open", [], CITED],
+		])("takes %s", (_name, ids, asking) => {
+			const chat = [buildSaid(asking), buildTyped("Q3 yes")];
+			expect(faultsOf(ids, chat, "3", rows)).toEqual([]);
+		});
+
+		it("still refuses a bulk yes", () => {
+			const chat = [buildSaid(CITED), buildTyped("accept all")];
+			expect(faultsOf([], chat, "3", rows)).toEqual([
+				expect.stringContaining("names Q3"),
+			]);
+		});
+	});
+
+	it("asks for --accepts only where the question carries the block", () => {
+		const asked = (line: string) => [
+			{ number: "3", lines: line.split("\n"), replies: [] },
+		];
+		expect(unflaggedFaults("3", asked(CITED))).toEqual([
+			expect.stringContaining("takes --accepts"),
+		]);
+		expect(unflaggedFaults("3", asked("❓ **Q3** — Which font?"))).toEqual([]);
 	});
 
 	it("refuses an id two different findings share", () => {
