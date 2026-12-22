@@ -390,9 +390,9 @@ describe("what a claim prints", () => {
 });
 
 describe("the comments a claim prints", () => {
-	const buildComment = (id: number, body: string) => ({
+	const buildComment = (id: number, body: string, login = `user-${id}`) => ({
 		id,
-		user: { login: `user-${id}` },
+		user: { login },
 		body,
 		html_url: `https://github.com/acme/widgets/issues/530#issuecomment-${id}`,
 		created_at: `2026-12-0${id}T10:00:00Z`,
@@ -412,7 +412,7 @@ describe("the comments a claim prints", () => {
 		setUp();
 		serveComments(
 			buildComment(1, "❓ **Q1** — Key shape?\n\n(A) Repo."),
-			buildComment(2, "A"),
+			buildComment(2, "A", "user-1"),
 		);
 		fs.mkdirSync(owedFile(ME, sb.repo), { recursive: true });
 		const r = run();
@@ -448,7 +448,7 @@ describe("the comments a claim prints", () => {
 		});
 		serveComments(
 			buildComment(1, `❓ **Q1** — Key shape?\n\n${"o".repeat(9000)}`),
-			buildComment(2, newest),
+			buildComment(2, newest, "user-1"),
 		);
 		fs.writeFileSync(path.join(sb.dir, "unpark-fails"), "");
 		const r = run();

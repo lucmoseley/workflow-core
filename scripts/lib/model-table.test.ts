@@ -46,7 +46,7 @@ const dispatched = (call: Record<string, unknown>, burn: boolean) => {
 };
 
 interface Editable {
-	classes: Record<string, string>;
+	classes: Record<string, { to: string; effort: string }>;
 	modes: Record<string, { route: Record<string, unknown> }>;
 }
 
@@ -287,11 +287,6 @@ describe("a dispatch whose agent type has a per-class row", () => {
 	beforeAll(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "routing-class-"));
 	});
-	beforeEach(() =>
-		routingWith(dir, (f) => {
-			f.modes.burn.route.haiku = { to: "haiku", effort: "max" };
-		}),
-	);
 	afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 	it.each([
@@ -299,63 +294,53 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		["concision-reader", true],
 		["workflow-core:concision-reader", false],
 		["workflow-core:concision-reader", true],
-	])(
-		"%s (burn %s) runs at the row's effort on its definition's model",
-		(type, burn) => {
-			expect(dispatched({ subagent_type: type }, burn)).toBe("haiku · high");
-		},
-	);
+	])("%s (burn %s) runs on the row's model at its effort", (type, burn) => {
+		expect(dispatched({ subagent_type: type }, burn)).toBe("haiku · high");
+	});
 
-	it("overrides an effort the call names, and routes a named model by its per-model row", () => {
+	it("overrides the model and the effort the call names, in either mode", () => {
 		const reader = { subagent_type: "concision-reader" };
 		expect(dispatched({ ...reader, effort: "low" }, false)).toBe(
 			"haiku · high",
 		);
 		expect(dispatched({ ...reader, model: "sonnet" }, false)).toBe(
-			"opus · high",
+			"haiku · high",
 		);
 		expect(dispatched({ ...reader, model: "opus", effort: "max" }, true)).toBe(
-			"sonnet · high",
+			"haiku · high",
 		);
 	});
 
-	it("names the class row and the routing file in its note, and burn mode where it moved the model", () => {
+	it("names the class row and the routing file in its note", () => {
 		const note = remapModel({ subagent_type: "concision-reader" }, false)?.note;
 		expect(note).toContain("`classes.concision-reader`");
 		expect(note).toContain("model-routing.json");
-		expect(note).not.toContain("Burn mode");
-		vi.stubEnv("WFC_MODEL_ROUTING", FIXTURE);
-		const burned = remapModel({ subagent_type: "concision-reader" }, true);
-		expect(burned?.input).toMatchObject({ model: "fable", effort: "high" });
-		expect(burned?.note).toContain("Burn mode routes its model");
 	});
 
 	it.each([
 		["a type whose definition pins no model", { subagent_type: "unpinned" }],
 		["`inherit`", { subagent_type: "concision-reader", model: "inherit" }],
 	])(
-		"routes %s off a routed-away session's model by its standard row, in either mode — #6225's review (a class hit skipped #4992's pin), paired with the not-routed-away case",
+		"runs %s on the row's model from a routed-away session, in either mode (#4992)",
 		(_n, call) => {
 			routingWith(dir, (f) => {
-				f.classes.unpinned = "high";
+				f.classes.unpinned = { to: "haiku", effort: "high" };
 			});
 			for (const burn of [false, true]) {
 				const r = remapModel(call, burn, "test-sonnet-1[1m]");
-				expect(r?.input).toMatchObject({ model: "opus", effort: "high" });
-				expect(r?.note).toContain("would have inherited");
+				expect(r?.input).toMatchObject({ model: "haiku", effort: "high" });
 				expect(r?.note).toContain("`classes.");
 			}
 		},
 	);
 
-	it("leaves an inheriting dispatch's model alone on a session not routed away", () => {
+	it("runs an inheriting dispatch on the row's model from a session not routed away", () => {
 		const r = remapModel(
 			{ subagent_type: "concision-reader", model: "inherit" },
 			false,
 			"test-fable-1",
 		);
-		expect(r?.input).toMatchObject({ model: "inherit", effort: "high" });
-		expect(r?.note).not.toContain("on `inherit`");
+		expect(r?.input).toMatchObject({ model: "haiku", effort: "high" });
 	});
 
 	it("is null where the call already runs on the row's model at its effort", () => {
@@ -608,7 +593,7 @@ describe("a routing file that will not load", () => {
 			"a per-class row keyed by a fork",
 			() => {
 				const f = readFixture();
-				f.classes = { fork: "high" };
+				f.classes = { fork: { to: "haiku", effort: "high" } };
 				return f;
 			},
 			"classes.fork is not a bare agent-type name",
@@ -617,7 +602,9 @@ describe("a routing file that will not load", () => {
 			"a per-class row keyed by a prefixed type",
 			() => {
 				const f = readFixture();
-				f.classes = { "workflow-core:concision-reader": "high" };
+				f.classes = {
+					"workflow-core:concision-reader": { to: "haiku", effort: "high" },
+				};
 				return f;
 			},
 			"classes.workflow-core:concision-reader is not a bare agent-type name",
@@ -626,10 +613,19 @@ describe("a routing file that will not load", () => {
 			"a per-class effort that is no level",
 			() => {
 				const f = readFixture();
-				f.classes = { "concision-reader": "huge" };
+				f.classes = { "concision-reader": { to: "haiku", effort: "huge" } };
 				return f;
 			},
-			"classes.concision-reader is not an effort level",
+			"classes.concision-reader.effort is not an effort level",
+		],
+		[
+			"a per-class row on an unknown model",
+			() => {
+				const f = readFixture();
+				f.classes = { "concision-reader": { to: "gpt", effort: "high" } };
+				return f;
+			},
+			"classes.concision-reader.to is not a known alias",
 		],
 		[
 			"a name two aliases claim",
@@ -685,9 +681,11 @@ describe("the real routing file — its shape, never its values", () => {
 });
 
 describe("the concision reader's live class (#6229)", () => {
-	it("runs at `high` by the real routing file's per-class row", () => {
+	it("runs on `haiku` at `high` by the real routing file's per-class row", () => {
 		expect(loadRouting({ WFC_MODEL_ROUTING: REAL }).classes).toEqual(
-			expect.objectContaining({ "concision-reader": "high" }),
+			expect.objectContaining({
+				"concision-reader": { to: "haiku", effort: "high" },
+			}),
 		);
 	});
 

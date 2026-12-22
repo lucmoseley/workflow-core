@@ -40,6 +40,10 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lib/count-guard-fires-testkit.ts",
 	),
+	"scripts/lib/doc-map-gate-program-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/doc-map-gate-program-testkit.ts",
+	),
 	"scripts/lib/guard-core-load.js": path.join(
 		ROOT,
 		"scripts/lib/guard-core-load.js",
