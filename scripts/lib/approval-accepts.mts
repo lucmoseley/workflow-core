@@ -7,11 +7,8 @@ import {
 } from "./declines.mts";
 import { isMachineWrittenPrompt } from "./founder-typing.js";
 import { commentIndex, type IssueComment } from "./issue-comments.mts";
-import { shownQuestions } from "./lone-yes.mts";
-import { escapeRe } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { askOf } from "./rulings-owed.mts";
-import { scriptPath } from "./script-path.js";
 import { isFounderMessage, textOf } from "./tool-calls-since.js";
 import {
 	isFounderOrigin,
@@ -28,7 +25,6 @@ export interface Asked {
 	number: string;
 	lines: string[];
 	replies: string[];
-	hasLoneYes: boolean;
 }
 
 export function parseAccepts(raw: string, faults: string[]): string[] {
@@ -62,20 +58,16 @@ export function askedInTranscript(
 	question: string,
 ): Asked | null {
 	let asked: Asked | null = null;
-	const shown = shownQuestions();
 	for (const rec of mainChainRecords(transcript, "main")) {
 		if (rec.type === "assistant") {
 			const said = textOf(rec);
-			shown.show(said);
 			const block = blockAsking(said, question);
-			if (block) asked = { ...block, replies: [], hasLoneYes: false };
+			if (block) asked = { ...block, replies: [] };
 			continue;
 		}
 		const text = founderText(rec);
 		if (!text) continue;
-		const approved = shown.answer(text);
 		asked?.replies.push(text);
-		if (asked && approved === question) asked.hasLoneYes = true;
 	}
 	return asked;
 }
@@ -89,18 +81,11 @@ export function askedInComments(
 	const at = commentIndex(comments, commentId);
 	const block = blockAsking(comments[at]?.body ?? "", question);
 	if (!block) return null;
-	const asked: Asked = { ...block, replies: [], hasLoneYes: false };
-	const shown = shownQuestions();
-	for (const [i, c] of comments.entries()) {
-		if (i > at && blockAsking(c.body, question)) break;
-		if (posted.has(c.id) || hasRoundMarker(c.body)) {
-			shown.show(c.body);
-			continue;
-		}
-		const approved = shown.answer(c.body);
-		if (i < at) continue;
-		asked.replies.push(c.body);
-		if (approved === question) asked.hasLoneYes = true;
+	const asked: Asked = { ...block, replies: [] };
+	for (const c of comments.slice(at + 1)) {
+		if (blockAsking(c.body, question)) break;
+		if (!posted.has(c.id) && !hasRoundMarker(c.body))
+			asked.replies.push(c.body);
 	}
 	return asked;
 }
@@ -109,24 +94,6 @@ export function pickAsked(issue: Asked | null, chat: Asked | null): Asked[] {
 	const isChatTheSame = !issue || (chat && askOf(chat) === askOf(issue));
 	return [issue, isChatTheSame ? chat : null].filter((a) => a !== null);
 }
-
-const Q_RANGE =
-	/\bQ\s?\d+(?:\s*[-–—]\s*Q\s?\d+|[-–—]\d+|\s+(?:to|through)\s+Q?\s?\d+)/gi;
-
-const Q_LIST =
-	/\bQ\s?\d+(?:\s*(?:[,&+/]\s*(?:and\s+)?|and\s+)\d+(?=\s*(?:$|[,;:.!&+/]|and\b|yes\b|ok\b|approved?\b|accept)))+/gi;
-
-const spellQs = (list: string) =>
-	list.replace(/(?<![\dQ])(?<!Q\s)\d+/gi, "Q$&");
-
-const isNamed = (reply: string, question: string) =>
-	new RegExp(
-		String.raw`\b(?:Q|question)\s?${escapeRe(question)}(?!\d)`,
-		"i",
-	).test(reply.replace(Q_RANGE, " ").replace(Q_LIST, spellQs));
-
-const isApprovedBy = ({ replies, hasLoneYes }: Asked, question: string) =>
-	hasLoneYes || replies.some((r) => isNamed(r, question));
 
 function blockFaults(
 	{ none, items, text }: DeclinedBlock,
@@ -197,9 +164,9 @@ export function acceptFaults({
 			`the newest Q${question} carries no **Declined:** block: leave the flag off, or ask the approval again`,
 		];
 	faults.push(...blockFaults(block, accepting));
-	if (!block.none && !asked.some((a) => isApprovedBy(a, question)))
+	if (!block.none && asked.every((a) => a.replies.length === 0))
 		faults.push(
-			`no reply of the founder's after Q${question} names Q${question}, or is a plain yes given while Q${question} was the only question shown since his last reply (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's). Under R8384-1 and R8418-1, ask Q${question} again on its own; until then pay the round with \`node ${scriptPath("record-ruling.mts")} <n> --question ${question} --none "asked again on its own"\``,
+			`the founder has not replied since Q${question} was shown (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's), so nothing approves it yet`, // ruling:R8420-1
 		);
 	return faults;
 }
