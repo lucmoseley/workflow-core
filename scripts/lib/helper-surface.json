@@ -34,7 +34,7 @@
 			"buildTempRepo",
 			"registerTempCleanup"
 		],
-		"scripts/lib/precommit-gate.sh": ["staged_gate"],
+		"scripts/lib/precommit-gate.sh": ["gate_refuse", "staged_gate"],
 		"scripts/lib/project_slug.py": ["slug_for_repo"],
 		"scripts/lib/read-fd.js": ["readFdAll"],
 		"scripts/lib/rule-text.js": ["readRuleText", "readRuleTextOr"],

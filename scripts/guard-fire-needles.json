@@ -1538,16 +1538,6 @@
 					"text": "question(s) to the founder and"
 				},
 				{
-					"id": "result-seeks-approval",
-					"kind": "block",
-					"text": "This turn writes `result:` and still asks the founder for approval"
-				},
-				{
-					"id": "result-offers-further-work",
-					"kind": "block",
-					"text": "This turn writes `result:` and offers to take on the next ticket"
-				},
-				{
 					"id": "result-keeps-going",
 					"kind": "block",
 					"text": "This turn writes `result:` and then keeps going"

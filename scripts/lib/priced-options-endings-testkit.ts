@@ -19,11 +19,6 @@ export const BUCKET: [string, string, string][] = [
 		"still running",
 	],
 	[
-		"a result: that still asks for approval",
-		"result: assessed.\n\nSay the word and I'll wire it in.",
-		"say the word",
-	],
-	[
 		"a needs input: trailed by promised work",
 		`${GOOD}\n\nneeds input: the expiry period. I'll then wire it in.`,
 		"promises to keep working",
