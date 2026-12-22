@@ -1,34 +1,20 @@
 // @vitest-environment node
 
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	buildOld,
+	ROUND,
+	ROUND_LINK,
 	readCalls,
 	readEntries,
 	run,
 	seed,
-	stubs,
+	writeThread,
 } from "./lib/record-ruling-testkit.ts";
 
 describe("superseding and reversing", () => {
 	describe("on a round answered on another tracker repo (#7910)", () => {
-		const Link = "https://github.com/acme/gadgets/issues/7#issuecomment-55";
-		const Round =
-			"❓ **Q3** Keep asking?\n(A) Yes\nConfidence: 50% (40% - 60%). x";
-		const thread = (...bodies: string[]) =>
-			fs.writeFileSync(
-				path.join(stubs, "comments.json"),
-				JSON.stringify(
-					bodies.map((body, i) => ({
-						body,
-						html_url: `https://github.com/acme/gadgets/issues/7#issuecomment-${54 + i}`,
-						created_at: "2026-12-13T10:00:00Z",
-					})),
-				),
-			);
-		const linked = (source = `acme/gadgets#7 Q3 (A), ${Link}`) => [
+		const linked = (source = `acme/gadgets#7 Q3 (A), ${ROUND_LINK}`) => [
 			"--statement",
 			"Judge such rulings yourself.",
 			"--words",
@@ -47,7 +33,7 @@ describe("superseding and reversing", () => {
 
 		it("supersedes a binding entry where --source links a round he has answered", () => {
 			seed([buildOld()]);
-			thread("opening", Round, "Stop asking me to confirm rulings.");
+			writeThread("opening", ROUND, "Stop asking me to confirm rulings.");
 			const r = run(linked());
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);
@@ -60,7 +46,7 @@ describe("superseding and reversing", () => {
 		});
 
 		it.each([
-			["no reply follows it", ["opening", Round], "no reply follows"],
+			["no reply follows it", ["opening", ROUND], "no reply follows"],
 			[
 				"it carries no round marker",
 				["opening", "plain", "reply"],
@@ -68,17 +54,17 @@ describe("superseding and reversing", () => {
 			],
 			[
 				"it asks another question",
-				["opening", Round.replace("Q3", "Q4"), "reply"],
+				["opening", ROUND.replace("Q3", "Q4"), "reply"],
 				"asks no Q3",
 			],
 			[
 				"the next comment is another round",
-				["opening", Round, Round.replace("Q3", "Q1"), "reply"],
+				["opening", ROUND, ROUND.replace("Q3", "Q1"), "reply"],
 				"is another round, not a reply",
 			],
 		])("refuses where %s", (_, bodies, why) => {
 			seed([buildOld()]);
-			thread(...bodies);
+			writeThread(...bodies);
 			const r = run(linked());
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain(why);
@@ -88,7 +74,7 @@ describe("superseding and reversing", () => {
 
 		it("reads a round on a pull request, its owner in any case", () => {
 			seed([buildOld()]);
-			thread("opening", Round, "reply");
+			writeThread("opening", ROUND, "reply");
 			const r = run(
 				linked(
 					"x Q3 (A), https://github.com/Acme/gadgets/pull/7#issuecomment-55",

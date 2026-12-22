@@ -1,32 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { buildEntry, type Row } from "./rulings-testkit.ts";
-import { NO_RESERVE, planWrite } from "./rulings-write.mts";
+import { planAddition } from "./rulings-write.mts";
 
-const plan = (rows: Row[], ids: string[], isAnswered = true) => {
-	const register = rows.map((r) => `${JSON.stringify(r)}\n`).join("");
-	return planWrite(
-		{ register, keys: "{}", retired: "" },
+const plan = (rows: Row[], ids: string[], isAnswered = true) =>
+	planAddition(
 		{
-			retire: {
-				ids,
-				as: "superseded",
-				addTo: "R2",
-				byFounder: () => isAnswered,
-				isDelegated: () => false,
-			},
+			register: rows.map((r) => `${JSON.stringify(r)}\n`).join(""),
+			keys: "{}",
+			retired: "",
 		},
-		12,
-		NO_RESERVE,
+		{
+			ids,
+			as: "superseded",
+			addTo: "R2",
+			byFounder: () => isAnswered,
+			isDelegated: (id) => id === "R8",
+		},
 	);
-};
 
 describe("adding superseded ids to an entry in force (#8445)", () => {
 	it("keeps the ids it named before and its place in the register", () => {
 		const w = plan(
 			[
 				buildEntry("R1"),
-				buildEntry("R2", { supersedes: ["R9"] }),
 				buildEntry("R3"),
+				buildEntry("R2", { supersedes: ["R9"] }),
 				buildEntry("R4"),
 			],
 			["R1", "R3"],
@@ -65,7 +63,19 @@ describe("adding superseded ids to an entry in force (#8445)", () => {
 			"the ruling was made after the answer",
 			[buildEntry("R1", { date: "2026-12-02" }), buildEntry("R2")],
 			"R1",
-			"R1 was made on 2026-12-02, after R2 (2026-12-01)",
+			"R1 (2026-12-02) was recorded after R2 (2026-12-01)",
+		],
+		[
+			"the ruling was made later the same day",
+			[buildEntry("R2"), buildEntry("R1")],
+			"R1",
+			"R1 (2026-12-01) was recorded after R2 (2026-12-01)",
+		],
+		[
+			"the entry names the id already",
+			[buildEntry("R2", { supersedes: ["R8"] })],
+			"R8",
+			"R2 names R8 in supersedes already",
 		],
 		[
 			"the id names nothing",
@@ -81,7 +91,7 @@ describe("adding superseded ids to an entry in force (#8445)", () => {
 
 	it("refuses a binding entry no answer of his backs", () => {
 		expect(plan([buildEntry("R1"), buildEntry("R2")], ["R1"], false)).toEqual({
-			faults: [expect.stringContaining("no answer of the founder's")],
+			faults: [expect.stringContaining("only an answered round behind R2")],
 		});
 	});
 });

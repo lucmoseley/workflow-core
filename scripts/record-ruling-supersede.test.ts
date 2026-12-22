@@ -3,7 +3,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { projectSlug } from "./lib/project-slug.js";
 import {
 	answered,
 	buildOld,
@@ -15,6 +14,7 @@ import {
 	run,
 	seed,
 	stubs,
+	writeTranscript,
 } from "./lib/record-ruling-testkit.ts";
 import { addDebt, filingDebt, readOwed } from "./lib/rulings-owed.mts";
 
@@ -34,6 +34,7 @@ describe("superseding and reversing", () => {
 		expect(r.stderr).toContain(
 			"R1 is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own message may supersede it. Judge by what he meant, whatever his wording",
 		);
+		expect(r.stderr).toContain("--add-to <its entry's id>");
 	});
 
 	describe("on a message of his that uses no reversal wording", () => {
@@ -48,16 +49,6 @@ describe("superseding and reversing", () => {
 			"--supersedes",
 			"R1",
 		];
-		const record = (rows: object[]) => {
-			const file = path.join(
-				stubs,
-				"config/projects",
-				projectSlug(dir),
-				"s1.jsonl",
-			);
-			fs.mkdirSync(path.dirname(file), { recursive: true });
-			fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n"));
-		};
 		const queued = {
 			type: "attachment",
 			attachment: {
@@ -79,7 +70,7 @@ describe("superseding and reversing", () => {
 		])("retires the entry when --said quotes a message %s", (_n, row) => {
 			vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", "cli");
 			seed([buildOld()]);
-			record([row]);
+			writeTranscript([row]);
 			const r = run([...Prose, "--said", "let's reconfigure burn mode"]);
 			expect(r.status, r.stderr).toBe(0);
 			expect(readEntries()).toEqual([
@@ -97,7 +88,7 @@ describe("superseding and reversing", () => {
 			["nothing", " ", direct],
 		])("refuses when --said quotes %s", (_n, said, row) => {
 			seed([buildOld()]);
-			record([row]);
+			writeTranscript([row]);
 			const r = run([...Prose, "--said", said]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("R1 is a binding ruling");
@@ -105,7 +96,7 @@ describe("superseding and reversing", () => {
 
 		it("refuses when --said quotes the prompt another session launched this one with", () => {
 			seed([buildOld()]);
-			record([direct]);
+			writeTranscript([direct]);
 			vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", "sdk-cli");
 			const r = run([...Prose, "--said", "let's reconfigure burn mode"]);
 			expect(r.status).toBe(2);
