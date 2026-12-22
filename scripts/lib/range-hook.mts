@@ -27,10 +27,11 @@ export const runRangeHook = (
 	hook: string,
 	dir: string,
 	env: NodeJS.ProcessEnv,
+	stdio: "pipe" | 2,
 ) =>
 	spawnRaw(hook, ["--gates=range"], {
 		cwd: dir,
 		env,
-		stdio: ["ignore", "pipe", "pipe"],
+		stdio: ["ignore", stdio, stdio],
 		timeout: NO_TIMEOUT,
 	});

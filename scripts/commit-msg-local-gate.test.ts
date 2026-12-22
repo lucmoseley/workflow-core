@@ -85,12 +85,12 @@ describe(".husky/commit-msg's commit-msg.local seam (#5142)", () => {
 		expect(commit("Add a line").status).toBe(1);
 	});
 
-	it("runs only after the core's own refusals pass", () => {
-		writeLocal('echo "local ran" >&2\n');
+	it("refuses in the same pass as the core's own refusal, keeping the core's exit code", () => {
+		writeLocal('echo "local: refused too" >&2\nexit 3\n');
 		const r = commit(`Add ${"x".repeat(80)}`);
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("over the 72-character limit");
-		expect(r.out).not.toContain("local ran");
+		expect(r.out).toContain("local: refused too");
 	});
 
 	it("refuses every commit on a script it names that the repo lacks, naming it (#426)", () => {

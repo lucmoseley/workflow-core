@@ -14,9 +14,11 @@ import {
 	lastReply,
 	payDebt,
 	pointerDebt,
+	readAnsweredIds,
 	readOwed,
 	roundDebt,
 } from "./rulings-owed.mts";
+import { PAID_REL } from "./rulings-paths.mts";
 import { buildEntry, buildRegister } from "./rulings-testkit.ts";
 
 const HOOK = path.resolve(__dirname, "../mark-ruling-owed.mts");
@@ -448,5 +450,30 @@ describe("the prompt hook's entry", () => {
 			transcript(turn("assistant", ROUND)),
 		);
 		expect(readOwed("s9", dir)).toEqual([]);
+	});
+});
+
+describe("the entries his answers made (#8445)", () => {
+	const paidPath = () => path.join(dir, PAID_REL);
+
+	it("reads the ids an answered question paid for, and no other payment's", () => {
+		const buildPaid = (source: string, why: string, over: object = {}) =>
+			JSON.stringify({ source, why, session: "s", at: "t", ...over });
+		fs.mkdirSync(path.dirname(paidPath()), { recursive: true });
+		fs.writeFileSync(
+			paidPath(),
+			[
+				buildPaid("ask a", "R1-1, R1-2", { check: "round" }),
+				buildPaid("acme/widgets#7", "R2-1", { check: "github" }),
+				buildPaid("ask b", "his words restate R3"),
+				buildPaid("filed acme/widgets#4", "R4-1"),
+			].join("\n"),
+		);
+		expect([...readAnsweredIds(dir)]).toEqual(["R1-1", "R1-2", "R2-1"]);
+	});
+
+	it("throws where the ledger cannot be read, rather than finding no answer", () => {
+		fs.mkdirSync(paidPath(), { recursive: true });
+		expect(() => readAnsweredIds(dir)).toThrow(`${PAID_REL} could not be read`);
 	});
 });

@@ -62,6 +62,7 @@ import {
 	delegatedSource,
 	describeDebt,
 	findDebt,
+	joinPaidIds,
 	owedDebt,
 	payDebt,
 	questionsLeft,
@@ -72,8 +73,10 @@ import {
 } from "./lib/rulings-owed.mts";
 import { PAID_REL } from "./lib/rulings-paths.mts";
 import {
+	type Addition,
 	type Draft,
 	type Plan,
+	planAddition,
 	planWrite,
 	readTexts,
 	type Texts,
@@ -147,7 +150,6 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 }
 
 interface Built {
-	plan: Plan;
 	retire: Retire | null;
 	governs: string[];
 }
@@ -313,33 +315,30 @@ function isSourceRoundAnswered(
 	return fault === null;
 }
 
-const NEW_ENTRY_FLAGS = [
-	"--question",
-	"--statement",
-	"--words",
-	"--pick",
-	"--accepts",
-	"--source",
-	"--keys",
-	"--governs",
-	"--none",
-	"--you-decide",
+const ADD_TO_FLAGS = [
+	"--add-to",
+	"--supersedes",
+	"--reverses",
+	"--said",
+	"--no-build",
+	"--build-ticket",
 ];
 
 const isDelegated = (id: string) => readDelegatedIds(worktreeRoot()).has(id);
 
-const questionIn = (source: string) => /\bQ(\d+)\b/i.exec(source)?.[1] ?? "";
+const Q_NUMBER = /\bQ(\d+)\b/i;
+
+function parseQuestion(source: string): string {
+	const m = Q_NUMBER.exec(source);
+	return m ? requiredGroup(m, 1, Q_NUMBER) : "";
+}
 
 function buildAddition(
 	flags: Flags,
-	newKeys: string[],
 	faults: string[],
 	reg: Register,
-): Built {
-	const extra = [
-		...NEW_ENTRY_FLAGS.filter((f) => flags[f] !== undefined),
-		...(newKeys.length > 0 ? ["--new-key"] : []),
-	];
+): Built & { addition: Addition } {
+	const extra = Object.keys(flags).filter((f) => !ADD_TO_FLAGS.includes(f));
 	if (extra.length > 0)
 		faults.push(
 			`--add-to changes an entry already recorded, so it does not take ${extra.join(", ")}`,
@@ -347,20 +346,24 @@ function buildAddition(
 	const [addTo = "", ...more] = entryIds(flags, "--add-to", faults);
 	if (!addTo || more.length > 0) faults.push("--add-to names one entry id");
 	const retire = retireOf(flags, faults);
-	if (!retire) {
+	if (!retire)
 		faults.push(
 			"--add-to takes --supersedes or --reverses, naming the entries to add",
 		);
-		return { plan: {}, retire, governs: [] };
-	}
 	const entry = byId(reg, addTo);
 	const source = entry?.source ?? "";
 	const byFounder = () =>
 		readAnsweredIds(worktreeRoot()).has(addTo) || // ruling:R8445-1
 		isSaidByFounder(flags) ||
-		isSourceRoundAnswered(source, questionIn(source), `${addTo}'s source`);
+		isSourceRoundAnswered(source, parseQuestion(source), `${addTo}'s source`);
 	return {
-		plan: { retire: { ...retire, addTo, byFounder, isDelegated } },
+		addition: {
+			ids: retire?.ids ?? [],
+			as: retire?.as ?? "superseded",
+			addTo,
+			byFounder,
+			isDelegated,
+		},
 		retire,
 		governs: entry?.governs ?? [],
 	};
@@ -371,7 +374,7 @@ function buildWrite(
 	newKeys: string[],
 	faults: string[],
 	today: string,
-): Built {
+): Built & { plan: Plan } {
 	const retire = retireOf(flags, faults);
 	const governs = governsList(flags, worktreeRoot(), faults);
 	const draft = rulingDrafts(flags, faults, today, governs);
@@ -731,35 +734,28 @@ function runNone(flags: Flags, issue: number): number {
 	return 0;
 }
 
-function describeWrite(ids: readonly string[], { retire }: Plan): string {
-	return retire?.addTo
-		? `${retire.ids.join(", ")} as ${retire.as} by ${retire.addTo}`
-		: ids.join(", ");
+function refuseUsage(faults: readonly string[]): void {
+	if (faults.length > 0)
+		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);
 }
+
+const refuseWrite = (faults: readonly string[]): never =>
+	io.fail(`refused, nothing written:\n${bulleted(faults)}`, 2);
 
 function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	const faults: string[] = [];
 	const reg = parseRegister(texts.register, texts.keys);
-	const built =
-		flags["--add-to"] === undefined
-			? buildWrite(flags, newKeys, faults, localDate(new Date(now())))
-			: buildAddition(flags, newKeys, faults, reg);
+	const built = buildWrite(flags, newKeys, faults, localDate(new Date(now())));
 	faults.push(...buildFaults(flags, reg, built));
-	if (faults.length > 0)
-		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);
+	refuseUsage(faults);
 	const w = planWrite(
 		texts,
 		built.plan,
 		issue,
 		reservePastPostedIds(issue, worktreeRoot(), io.trackerOrFail),
 	);
-	if ("faults" in w)
-		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
-	return {
-		...w,
-		what: describeWrite(w.ids, built.plan),
-		accepts: built.plan.drafts?.[0]?.accepts ?? [],
-	};
+	if ("faults" in w) return refuseWrite(w.faults);
+	return { ...w, accepts: built.plan.drafts?.[0]?.accepts ?? [] };
 }
 
 function buildAcceptedList(root: string, accepts: readonly string[]): string {
@@ -768,24 +764,54 @@ function buildAcceptedList(root: string, accepts: readonly string[]): string {
 	return `List back what his yes accepted, without asking again, with any finding its **Declined:** block gave no id:\n${bulleted(found.map((r) => `${r.id}: ${r.finding}`))}\n`;
 }
 
-function runWrite(flags: Flags, newKeys: string[], issue: number): number {
-	const root = worktreeRoot();
-	let texts: Texts;
+function readTextsOrFail(root: string): Texts {
 	try {
-		texts = readTexts(root);
+		return readTexts(root);
 	} catch (e) {
 		return io.fail(`${caught(e).message}. Nothing written.`, 1);
 	}
+}
+
+function runAddTo(flags: Flags, newKeys: string[], issue: number): number {
+	const root = worktreeRoot();
+	const texts = readTextsOrFail(root);
+	const faults: string[] = [];
+	if (newKeys.length > 0) faults.push("--add-to does not take --new-key");
+	const reg = parseRegister(texts.register, texts.keys);
+	const built = buildAddition(flags, faults, reg);
+	faults.push(...buildFaults(flags, reg, built));
+	refuseUsage(faults);
+	const written = planAddition(texts, built.addition);
+	if ("faults" in written) return refuseWrite(written.faults);
+	writeTexts(root, written.texts);
+	const { ids, as, addTo } = built.addition;
+	const what = `${ids.join(", ")} as ${as} by ${addTo}`;
+	io.out(`Wrote ${what}.\n`);
+	commit({
+		root,
+		issue,
+		written,
+		what,
+		ledgered: false,
+		declinesAccepted: false,
+	});
+	followThrough({ flags, issue, root, written });
+	return 0;
+}
+
+function runWrite(flags: Flags, newKeys: string[], issue: number): number {
+	const root = worktreeRoot();
+	const texts = readTextsOrFail(root);
 	const written = plan(flags, newKeys, texts, issue);
 	writeTexts(root, written.texts);
-	const { accepts, what } = written;
+	const { accepts } = written;
+	const what = joinPaidIds(written.ids);
 	if (accepts.length > 0) {
 		const acceptedBy = `${written.ids.join(", ")}, ${localDate(new Date(now()))}`;
 		closeDeclines(root, new Map(accepts.map((id) => [id, { acceptedBy }])));
 	}
 	io.out(`Wrote ${what}.\n${buildAcceptedList(root, accepts)}`);
-	const owed =
-		flags["--add-to"] === undefined ? owedFor(flags, issue, false) : null;
+	const owed = owedFor(flags, issue, false);
 	commit({
 		root,
 		issue,
@@ -824,9 +850,10 @@ function main(): number {
 	const refused = readHomeRefusal(worktreeRoot());
 	if (refused !== null) return io.fail(refused, 2);
 	const flags: Flags = { ...parsed.flags };
-	if (flags["--none"] !== undefined && flags["--add-to"] === undefined)
-		return runNone(flags, issue);
-	return runWrite(flags, parsed.lists["--new-key"] ?? [], issue);
+	const newKeys = parsed.lists["--new-key"] ?? [];
+	if (flags["--add-to"] !== undefined) return runAddTo(flags, newKeys, issue);
+	if (flags["--none"] !== undefined) return runNone(flags, issue);
+	return runWrite(flags, newKeys, issue);
 }
 
 process.exitCode = main();

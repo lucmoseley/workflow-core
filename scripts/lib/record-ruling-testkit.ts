@@ -5,6 +5,7 @@ import { afterEach, beforeEach } from "vitest";
 import { installGhStubServer } from "./gh-stub.ts";
 import { initGitRepo, mkScratchDir, setCutOver } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
+import { projectSlug } from "./project-slug.js";
 import { addDebt, roundDebt } from "./rulings-owed.mts";
 import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 
@@ -110,6 +111,33 @@ export const writeFile = (rel: string, text = "") => {
 	fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
 	fs.writeFileSync(path.join(dir, rel), text);
 };
+
+export const writeTranscript = (rows: object[]) => {
+	const file = path.join(
+		stubs,
+		"config/projects",
+		projectSlug(dir),
+		"s1.jsonl",
+	);
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n"));
+};
+
+export const ROUND_LINK =
+	"https://github.com/acme/gadgets/issues/7#issuecomment-55";
+export const ROUND =
+	"❓ **Q3** Keep asking?\n(A) Yes\nConfidence: 50% (40% - 60%). x";
+export const writeThread = (...bodies: string[]) =>
+	fs.writeFileSync(
+		path.join(stubs, "comments.json"),
+		JSON.stringify(
+			bodies.map((body, i) => ({
+				body,
+				html_url: `https://github.com/acme/gadgets/issues/7#issuecomment-${54 + i}`,
+				created_at: "2026-12-13T10:00:00Z",
+			})),
+		),
+	);
 
 const governedFiles = (rows: Row[]) =>
 	rows.flatMap((r) =>

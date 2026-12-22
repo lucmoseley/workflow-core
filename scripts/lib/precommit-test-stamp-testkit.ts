@@ -18,6 +18,7 @@ import {
 	hookLine,
 	ROOT,
 } from "./precommit-gate-testkit.ts";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { gitIn } from "./repo-tree-testkit.ts";
 import {
 	copyRequireClosure,
@@ -321,8 +322,9 @@ export function fixture({
 				delete e.WORKFLOW_CORE_CHECKOUT;
 			}
 			if (stepMs !== undefined) e.WFC_STEP_MS = String(stepMs);
-			const r = runInProcess(COMMIT_PATHS, commitPathsArgs(patch, check), {
+			const r = runOnRealFds(COMMIT_PATHS, commitPathsArgs(patch, check), {
 				cwd,
+				configDir,
 				env: e,
 			});
 			const rows = readProjectRuns(configDir);
@@ -452,8 +454,8 @@ export async function expectSignalLeavesNoFile(
 		const mine = `commit-paths-${run.pid}`;
 		expect(f.readLeftInGitDir()).toEqual(
 			hold === "stub-in-hook.sh"
-				? [`${mine}.index`, `${mine}.test-stamp`]
-				: [`${mine}.index`],
+				? [`${mine}.index`, `${mine}.message`, `${mine}.test-stamp`]
+				: [`${mine}.index`, `${mine}.message`],
 		);
 		if (to === "group") process.kill(-run.pid, signal);
 		else if (to === "process") process.kill(run.pid, signal);

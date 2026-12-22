@@ -45,6 +45,8 @@ function mergeFields(
 	return out;
 }
 
+const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
 function mergeRow(
 	base: Fields | undefined,
 	ours: Fields | undefined,
@@ -53,7 +55,11 @@ function mergeRow(
 	const whole = pick(base, ours, theirs);
 	if (whole !== CONFLICT) return whole;
 	if (!base || !ours || !theirs) return CONFLICT;
-	return mergeFields(base, ours, theirs);
+	const supersedes = [
+		...new Set([...listOf(ours.supersedes), ...listOf(theirs.supersedes)]),
+	];
+	if (supersedes.length === 0) return mergeFields(base, ours, theirs);
+	return mergeFields(base, { ...ours, supersedes }, { ...theirs, supersedes });
 }
 
 interface Side {

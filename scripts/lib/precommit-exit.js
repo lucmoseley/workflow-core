@@ -1,9 +1,11 @@
 const { programSource } = require("./shell-words.js");
 
 const ENDS_COMMAND = String.raw`(?=\s*(?:;|&&|\|\||[)}])|\s+\d*[<>]|\s+#|\s*$)`;
-const EXIT_ONE = new RegExp(String.raw`^\s*exit\s+1${ENDS_COMMAND}`);
+const EXIT_ONE = new RegExp(
+	String.raw`^\s*(?:exit|gate_refuse)\s+1${ENDS_COMMAND}`,
+);
 const GROUP_EXIT_ONE = new RegExp(
-	String.raw`^\s*\{(?:(?:"(?:[^"\\]|\\.)*"|'[^']*'|\$\{[^}]*\}|[^}"'])*?(?:;|&&|\|\|))?\s*(?:(?:then|do|else)\s+)?exit\s+1${ENDS_COMMAND}`,
+	String.raw`^\s*\{(?:(?:"(?:[^"\\]|\\.)*"|'[^']*'|\$\{[^}]*\}|[^}"'])*?(?:;|&&|\|\|))?\s*(?:(?:then|do|else)\s+)?(?:exit|gate_refuse)\s+1${ENDS_COMMAND}`,
 );
 const OPENS_BLOCK = /\|\|\s*\{\s*(?:#.*)?$/;
 const CASE_ARM = /^(?:case\s.*?\sin\s+)?\(?[^()\s]*\)\s+/;
@@ -16,7 +18,7 @@ const LEADING = new Set(["if", "then", "else", "elif", "do", "!", "{", "("]);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 const EXEMPLAR = ".husky/pre-commit";
-const FIX = `pass the checker's own exit code on with \`|| exit "$?"\` (in a block, \`|| { rc=$?; ...; exit "$rc"; }\`), or gate it through staged_gate's \`status\` mode in scripts/lib/precommit-gate.sh, as ${EXEMPLAR}'s check-jsonl-reads.js line does; where the hook reads a probe's or lister's output, its crash exits 2, since a crash's own code may be 1 (base §N4, #3456, #3808).`;
+const FIX = `pass the checker's own exit code on with \`|| gate_refuse "$?"\` (in a block, \`|| { rc=$?; ...; gate_refuse "$rc"; }\`), which lets the next gate run, or gate it through staged_gate's \`status\` mode in scripts/lib/precommit-gate.sh, as ${EXEMPLAR}'s check-jsonl-reads.js line does; where the hook reads a probe's or lister's output, its crash exits 2, since a crash's own code may be 1 (base §N4, #3456, #3808).`;
 
 /** @param {string} text */
 function wordsOf(text) {

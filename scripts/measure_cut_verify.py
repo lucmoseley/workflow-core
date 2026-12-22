@@ -77,6 +77,12 @@ PIN = re.compile(r"workflow-core/workflow-core/(\d+\.\d+\.\d+)/scripts/")
 SHA = re.compile(r"^committed ([0-9a-f]{7,40}) ", re.M)
 GITSHA = re.compile(r"^\[[^\]\n]* [0-9a-f]{7,40}\] ", re.M)
 HUSKY = re.compile(r"husky - ([a-z-]+) script failed")
+PRE_COMMIT_LINES = (
+    "STALE-PROSE",
+    "NOT in HEAD",
+    "fault(s) this commit adds",
+    "fits no permitted comment kind",
+)
 WT = re.compile(r"--claude-worktrees-([a-z]+)-(\d+)-[0-9a-f]{6}")
 CHEAP = re.compile(
     r"\s*(cd|export|[A-Za-z_]+=|cat|echo|printf|tail|head|true|rc=|git (log|status|show|rev-parse|diff --stat|add)|sed -n|ls|wc|exit|grep|2>&1|fi|then|if|else|timeout \d+)"
@@ -201,16 +207,12 @@ def call_outcome(kind, txt, bg, err):
     hm = HUSKY.findall(txt)
     if hm:
         return "refused:" + hm[0]
+    names_gate = any(line in txt for line in PRE_COMMIT_LINES)
     if "git or a hook refused the commit" in txt:
-        return "refused:unattributed"
+        return "refused:pre-commit" if names_gate else "refused:unattributed"
     if bg:
         return "background"
-    if (
-        "STALE-PROSE" in txt
-        or "NOT in HEAD" in txt
-        or "fault(s) this commit adds" in txt
-        or "fits no permitted comment kind" in txt
-    ):
+    if names_gate:
         return "refused:pre-commit"
     if "Exit code" in txt or err or re.search(r"(^|\n)exit [1-9]", txt):
         return "refused:other"

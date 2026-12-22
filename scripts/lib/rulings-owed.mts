@@ -67,7 +67,10 @@ export function addDebt(
 	return true;
 }
 
-const asksQuestions = (d: Debt) => d.cause === "round" || d.cause === "github";
+const isAnswerCause = (cause: Debt["cause"] | undefined) =>
+	cause === "round" || cause === "github";
+
+const asksQuestions = (d: Debt) => isAnswerCause(d.cause);
 
 const questionList = (qs: readonly string[]) =>
 	qs.map((q) => `Q${q}`).join(", ");
@@ -197,19 +200,26 @@ export function recordPaid(
 
 export const askSource = (ask: string) => `ask ${ask}`;
 
-const ANSWER_CHECKS = ["round", "github"];
+const ID_SEPARATOR = ", ";
 
-const paysAnswer = (r: PaidRow) =>
-	r.source.startsWith(askSource("")) || ANSWER_CHECKS.includes(r.check ?? "");
+export const joinPaidIds = (ids: readonly string[]) => ids.join(ID_SEPARATOR);
+
+function parsePaidIds(why: string): string[] {
+	const ids = why.split(ID_SEPARATOR);
+	return ids.every((id) => ID.test(id)) ? ids : [];
+}
+
+const isAnswerPayment = (r: PaidRow) =>
+	r.source.startsWith(askSource("")) || isAnswerCause(r.check);
 
 export function readAnsweredIds(root?: string): Set<string> {
 	const read = readText(paidFile(root));
+	if (read.state === "unreadable")
+		throw new Error(`${PAID_REL} could not be read: ${read.message}`);
 	return new Set(
 		parsePaidRows(read.state === "read" ? read.data : "")
-			.filter(paysAnswer)
-			.map((r) => r.why.split(", "))
-			.filter((ids) => ids.every((id) => ID.test(id)))
-			.flat(),
+			.filter(isAnswerPayment)
+			.flatMap((r) => parsePaidIds(r.why)),
 	);
 }
 

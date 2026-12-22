@@ -146,6 +146,19 @@ describe("settleRegister", () => {
 		expect(settleRegister(jsonl([R1]), o, t)).toBeNull();
 	});
 
+	it("keeps the ids each side added to one entry's supersedes (#8445)", () => {
+		const [R2, R3] = [buildEntry("R2"), buildEntry("R3")];
+		const buildAdded = (...ids: string[]) =>
+			buildEntry("R4", { supersedes: ids });
+		expect(
+			settleRegister(
+				jsonl([R1, R2, R3, buildAdded("R9")]),
+				jsonl([R1, R3, buildAdded("R9", "R2")]),
+				jsonl([R1, R2, buildAdded("R9", "R3")]),
+			),
+		).toBe(jsonl([R1, buildAdded("R9", "R2", "R3")]));
+	});
+
 	it("merges the watermark by source", () => {
 		const buildMark = (issues: string | null) => ({ watermark: { issues } });
 		expect(
