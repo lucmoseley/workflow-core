@@ -1066,6 +1066,40 @@ describe("buildManifest over a rule id read through readRuleText (#1296)", () =>
 			).edges[FRAGMENT],
 		).toEqual([R]);
 	});
+
+	it.each([
+		[
+			"the testkit loads rule-text",
+			{ kit: true, other: false, test: false },
+			[R],
+		],
+		["the test loads rule-text", { kit: false, other: false, test: true }, [R]],
+		[
+			"only another testkit loads rule-text",
+			{ kit: false, other: true, test: false },
+			undefined,
+		],
+	])(
+		"reads a fragment only a testkit names where %s: %j (#8184)",
+		(_who, loads, readers) => {
+			const kit = "scripts/lib/r-testkit.ts";
+			const other = "scripts/lib/other-testkit.ts";
+			const load = (on: boolean, from: string) =>
+				on ? `import { readRuleText } from "${from}";\n` : "";
+			const ruleText = ["rule-text", "js"].join(".");
+			const text: Record<string, string> = {
+				[R]: `${load(loads.test, `./lib/${ruleText}`)}import { ids } from "./lib/r-testkit.ts";\nimport { noop } from "./lib/other-testkit.ts";\n`,
+				[kit]: `${load(loads.kit, `./${ruleText}`)}export const ids = ["x"];\n`,
+				[other]: `${load(loads.other, `./${ruleText}`)}export const noop = 0;\n`,
+			};
+			expect(
+				buildManifest(
+					new Set([R, kit, other, RULE_TEXT, FRAGMENT]),
+					(q) => text[q] ?? "",
+				).edges[FRAGMENT],
+			).toEqual(readers);
+		},
+	);
 });
 
 const GUARD_MANIFEST = ["scripts/lib", "guard-cores.json"].join("/");
