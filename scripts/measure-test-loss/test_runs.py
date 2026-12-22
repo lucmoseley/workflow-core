@@ -185,6 +185,33 @@ def test_the_commit_gate_canary_run_is_left_out(tmp_path):
     assert out.startswith("runs 1 ")
 
 
+# #8401
+def test_a_canary_run_queued_as_the_whole_test_command_is_left_out(tmp_path):
+    claude = tmp_path / ".claude"
+    markers = claude / "tmp" / "markers"
+    markers.mkdir(parents=True)
+    (claude / "workflow-core.json").write_text(
+        json.dumps(
+            {"commands": {"test": "sh scripts/test.sh", "testCanary": "tests/c.py"}}
+        )
+    )
+    typed = ["sh", "scripts/test.sh"]
+    _out, dump = run(
+        markers,
+        [
+            line("2026-10-21T00:00:00Z", "bare", "red", argv=[*typed, "tests/c.py"]),
+            line(
+                "2026-10-21T01:00:00Z",
+                "full",
+                "red",
+                argv=["sh scripts/test.sh tests/c.py"],
+            ),
+            line("2026-10-21T02:00:00Z", "bare", "red", argv=[*typed, "tests/a.py"]),
+        ],
+    )
+    assert [r["argv"] for r in dump] == [[*typed, "tests/a.py"]]
+
+
 # #6447
 def test_an_unreadable_settings_file_keeps_the_canary_runs_and_says_so(tmp_path):
     claude = tmp_path / ".claude"

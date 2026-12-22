@@ -85,6 +85,7 @@ const fixture = () => {
 	const buildOptions = (extra: object = {}) => ({
 		queueDir: dir,
 		queueLog: log,
+		ledgerRoot: null,
 		sessionId: "s1",
 		tscLaunch: buildColdTsc(TSC_PEAK_MB),
 		tscScope: false,
@@ -373,6 +374,185 @@ describe("queue-run.js", () => {
 		});
 		expect(r.status).toBe(2);
 		expect(r.stderr).toMatch(/run-vitest\.js's `--queue`/);
+	});
+
+	describe("the run-ledger row a test command leaves (#8401)", () => {
+		const emptyRepo = defineTemplate(emptyRepoTemplate);
+		const world = (extra: object = {}) => {
+			const f = fixture();
+			const root = emptyRepo.instantiate(path.join(f.dir, "host"));
+			const ledger = path.join(root, ".claude/tmp/markers/.test-runs.jsonl");
+			let nowMs = Date.parse("2026-12-20T10:00:00Z");
+			return {
+				f,
+				ledger,
+				pass: (ms: number) => {
+					nowMs += ms;
+				},
+				rows: () => {
+					const read = readText(ledger);
+					return read.state === "read"
+						? read.data
+								.split("\n")
+								.filter(Boolean)
+								.map((l: string) => JSON.parse(l))
+						: [];
+				},
+				options: f.options({
+					ledgerRoot: root,
+					worktree: { toplevel: root, cwd: root },
+					gateLog: path.join(f.dir, "gate-runs.jsonl"),
+					clock: () => nowMs,
+					monoClock: () => nowMs,
+					...extra,
+				}),
+			};
+		};
+		const Tree = "a".repeat(40);
+		type Ending = [number | null, string | null];
+		const runOf = async (
+			argv: string[],
+			[code, signal]: Ending = [0, null],
+		) => {
+			const w = world({ inSuite: () => false, gateChargeMb: 2100, ticket: 1 });
+			const done = main(argv, w.options);
+			await tick();
+			w.pass(5000);
+			const child = w.f.spawned[0].child;
+			child.emit("spawn");
+			w.pass(2500);
+			child.emit("exit", code, signal);
+			await done;
+			return w.rows();
+		};
+
+		it("times the command from its spawn, and names its session, commit, tree and words", async () => {
+			vi.stubEnv("WFC_LANDER_RUN", "");
+			const rows = await runOf(["--", "node", "--test", "a.test.js"]);
+			expect(rows).toEqual([
+				expect.objectContaining({
+					startedAt: "2026-12-20T10:00:05.000Z",
+					at: "2026-12-20T10:00:07.500Z",
+					durationMs: 2500,
+					kind: "named",
+					verdict: "green",
+					suite: "node-test",
+					session: "s1",
+					lander: false,
+					sha: "unknown",
+					treeAtEnd: null,
+					argv: ["node", "--test", "a.test.js"],
+					wholeSlot: false,
+					repo: "host",
+				}),
+			]);
+		});
+
+		it.each([
+			{ ends: "exit 0", ending: [0, null], verdict: "green" },
+			{ ends: "exit 1", ending: [1, null], verdict: "red" },
+			{ ends: "SIGTERM", ending: [null, "SIGTERM"], verdict: "killed" },
+			{ ends: "a shell's 143", ending: [143, null], verdict: "killed" },
+		] as { ends: string; ending: Ending; verdict: string }[])(
+			"reads $ends as $verdict",
+			async ({ ending, verdict }) => {
+				expect(await runOf(["--", "pytest"], ending)).toEqual([
+					expect.objectContaining({ verdict }),
+				]);
+			},
+		);
+
+		it.each([
+			["python3 -m unittest tests.test_a", "unittest", "named", false],
+			["python3 -m unittest discover tests", "unittest", "full", true],
+			["timeout 300 python3 -m pytest -q tests/", "pytest", "pytest", true],
+			["npm run test:py", "pytest", "pytest", true],
+			["python3 test/check-flow.test.py", "other", "named", false],
+		])(
+			"logs `%s` as suite %s, kind %s, whole slot %s",
+			async (command, suite, kind, wholeSlot) => {
+				vi.stubEnv("WFC_LANDER_RUN", "");
+				expect(await runOf(["--", ...command.split(" ")])).toEqual([
+					expect.objectContaining({ suite, kind, wholeSlot }),
+				]);
+			},
+		);
+
+		it("logs a commit gate's command, a lander's as its full run", async () => {
+			vi.stubEnv("WFC_LANDER_RUN", "1");
+			expect(
+				await runOf(["--gate", "--tree", Tree, "--", "node --test tests/"]),
+			).toEqual([
+				expect.objectContaining({
+					suite: "node-test",
+					kind: "lander",
+					lander: true,
+					argv: ["node --test tests/"],
+				}),
+			]);
+		});
+
+		it.each([
+			["a type-check", ["--tsc", "--", "npx", "tsc"], [0, null]],
+			["a seated driver", ["--seat", "--", "node", "mutate.js"], [0, null]],
+			[
+				"a run its runner refused",
+				["--", "npm", "run", "test:py"],
+				[SUITE_NOT_RUN_EXIT, null],
+			],
+		] as [string, string[], Ending][])(
+			"writes no row for %s",
+			async (_what, argv, ending) => {
+				expect(await runOf(argv, ending)).toEqual([]);
+			},
+		);
+
+		it("writes no row for a command that never started", async () => {
+			const w = world();
+			const done = main(["--", "pytest"], w.options);
+			await tick();
+			w.f.spawned[0].child.emit("error", new Error("spawn pytest ENOENT"));
+			await done;
+			expect(w.rows()).toEqual([]);
+		});
+
+		const signedBy = async (ledgerOf: (own: string) => string) => {
+			const w = world();
+			const outer = path.join(w.f.dir, "outer-note");
+			vi.stubEnv("WFC_RUN_ROW_NOTE", outer);
+			const done = main(["--", "npm", "run", "test:py"], w.options);
+			await tick();
+			const { child, opts } = w.f.spawned[0];
+			child.emit("spawn");
+			const note = opts.env?.WFC_RUN_ROW_NOTE as string;
+			fs.appendFileSync(note, `${ledgerOf(w.ledger)}\n`);
+			child.emit("exit", 0, null);
+			await done;
+			expect(fs.existsSync(path.dirname(note))).toBe(false);
+			return { ...w, outer };
+		};
+
+		it("leaves the row to a runner that logged its own, and tells the queue around it", async () => {
+			const w = await signedBy((own) => own);
+			expect(w.rows()).toEqual([]);
+			expect(fs.readFileSync(w.outer, "utf8")).toBe(`${w.ledger}\n`);
+		});
+
+		it("still writes its row where the child logged to another repo's ledger", async () => {
+			const w = await signedBy(() => "/elsewhere/.test-runs.jsonl");
+			expect(w.rows()).toHaveLength(1);
+		});
+
+		it("says so where the ledger cannot be written", async () => {
+			const w = world();
+			fs.mkdirSync(w.ledger, { recursive: true });
+			const done = main(["--", "pytest"], w.options);
+			await tick();
+			w.f.spawned[0].child.emit("spawn");
+			w.f.spawned[0].child.emit("exit", 0, null);
+			expect(await done).toBe(0);
+			expect(w.f.err.join("")).toMatch(/this run was not recorded on/);
+		});
 	});
 
 	describe("--seat, one part-suite wait for a whole mutation loop (#2918)", () => {

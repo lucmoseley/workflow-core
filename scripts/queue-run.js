@@ -10,7 +10,9 @@ const { noop } = require("./lib/noop.js");
 const { childStatus } = require("./lib/signal-status.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { logger } = require("./lib/entry-input.js");
-const { hostRoot } = require("./lib/host-root.js");
+const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
+const { openRunRow } = require("./lib/queued-run-row.mts");
+const { originEnv } = require("./lib/run-origin.mts");
 const {
 	queueExitLogPath,
 	queueExitLogger,
@@ -248,6 +250,7 @@ const suiteRefusedWith = (why) => (words) => {
  *   tree?: string,
  *   stdout?: Out,
  *   worktree?: { toplevel: string, cwd: string },
+ *   ledgerRoot?: string | null,
  * }} Options
  */
 
@@ -293,6 +296,7 @@ const refusedRun = () => SUITE_NOT_RUN_EXIT;
  *   start: (words: string[], launch: Launch) => QueueChild,
  *   joining?: Omit<import("./lib/tsc-join.js").Joining, "logExit" | "signals">,
  *   retry?: () => { options: Options, why: string } | null,
+ *   runShape?: import("./lib/queued-run-row.mts").RunShape,
  * }} SlotWait
  *
  * @typedef {{
@@ -302,6 +306,7 @@ const refusedRun = () => SUITE_NOT_RUN_EXIT;
  *   finish: (code: number) => void,
  *   peakFd?: boolean,
  *   settles?: () => boolean,
+ *   row?: import("./lib/queued-run-row.mts").QueuedRunRow | null,
  * }} Launch
  */
 
@@ -536,6 +541,7 @@ function buildOtherWait(options, words) {
 		),
 		refused: refusedRun,
 		sayPlace: sayNoPlace,
+		runShape: shape,
 		start: (startWords, launch) => {
 			const admission = capped.admission();
 			return isCapped(admission)
@@ -739,6 +745,7 @@ function buildGateWait(options, words) {
 					},
 		refused: refusedRun,
 		sayPlace,
+		runShape: "whole",
 		start: (_words, launch) =>
 			spawnGate({
 				...launch,
@@ -994,7 +1001,18 @@ async function run(words, slot, options, err) {
 				...queue,
 				...wait(seat.stamps),
 			});
-	const launch = { seat, options, err, finish };
+	const row =
+		outcome === "refused"
+			? null
+			: openRow(slotted, {
+					words,
+					launched: kind.argv(words),
+					options,
+					err,
+					session,
+					unseated,
+				});
+	const launch = { seat, options, err, finish, row };
 	if (outcome === "refused") finish(refused(err));
 	else
 		child = held
@@ -1005,6 +1023,31 @@ async function run(words, slot, options, err) {
 	if (again === null) return status;
 	err.write(`${LABEL}: ${again.why}.\n`);
 	return run(words, slot, again.options, err);
+}
+
+/**
+ * @param {SlotWait} slotted
+ * @param {{ words: string[], launched: string[], options: Options, err: Out,
+ *   session: string | null, unseated: boolean }} run
+ */
+function openRow(
+	{ runShape, join },
+	{ words, launched, options, err, session, unseated },
+) {
+	const { ledgerRoot = hostRoot() } = options;
+	if (runShape === undefined || ledgerRoot === null) return null;
+	return openRunRow({
+		argv: words,
+		launched,
+		shape: runShape,
+		wholeSlot: !unseated && (join || undefined)?.weight?.wholeSlot !== false,
+		session,
+		tree: options.worktree?.toplevel ?? worktreeRoot(),
+		root: ledgerRoot,
+		wall: options.clock ?? Date.now,
+		mono: options.monoClock ?? monotonicMs,
+		say: (text) => err.write(`${LABEL}: ${text}.\n`),
+	});
 }
 
 /** @param {Options} options */
@@ -1071,6 +1114,7 @@ function recordGateRun(options, err, holder, measured) {
  *   waitMs: number,
  *   part: boolean,
  *   admission: import("./lib/part-suite-peak.js").PartAdmission | undefined,
+ *   row?: Launch["row"],
  * }} launch
  */
 function spawnGate({
@@ -1083,6 +1127,7 @@ function spawnGate({
 	waitMs,
 	part,
 	admission,
+	row,
 }) {
 	const { command } = holder;
 	const selection = makeGateSelectionFile(err);
@@ -1118,6 +1163,7 @@ function spawnGate({
 			...withMergeParents(process.cwd(), process.env),
 			[GATE_ENV]: seat.ticket,
 			...selection.env,
+			...row?.env,
 		},
 	});
 	const spawnedAt = clock();
@@ -1148,6 +1194,7 @@ function spawnGate({
 	if (held.error)
 		err.write(`${LABEL}: suite deadline not written (${held.error})\n`);
 	running.once("spawn", () => {
+		row?.spawned();
 		seat.spawned();
 		pids = startGatePids(holder, {
 			sampleMs,
@@ -1196,6 +1243,7 @@ function spawnGate({
 			...(chose === null ? {} : { selection: chose }),
 		});
 		finish(code);
+		row?.close(code, { ceiling: outcome === "ceiling" });
 	};
 	running.once("error", (error) => {
 		err.write(`${LABEL}: ${command} would not start — ${error.message}\n`);
@@ -1260,11 +1308,12 @@ function makeGateSelectionFile(err) {
  *   capture?: ReturnType<typeof captureRun>,
  *   peakFd?: boolean,
  *   settles?: () => boolean,
+ *   row?: Launch["row"],
  * }} launch
  */
 function spawnCommand(
 	words,
-	{ handed, seat, options, err, finish, capture, peakFd, settles },
+	{ handed, seat, options, err, finish, capture, peakFd, settles, row },
 ) {
 	const [command = "", ...args] = words;
 	/** @type {import("node:child_process").IOType} */
@@ -1278,13 +1327,22 @@ function spawnCommand(
 	];
 	const running = (options.spawnFn ?? spawnQueued)(command, args, {
 		stdio,
-		...(handed ? { env: { ...process.env, [handed]: seat.ticket } } : {}),
+		...(handed || row
+			? {
+					env: {
+						...process.env,
+						...(handed ? { [handed]: seat.ticket } : {}),
+						...row?.env,
+					},
+				}
+			: {}),
 	});
 	const wall = options.clock ?? Date.now;
 	/** @type {number | null} */
 	let spawnedAt = null;
 	running.once("spawn", () => {
 		spawnedAt = wall();
+		row?.spawned();
 		seat.spawned();
 	});
 	if (capture) {
@@ -1298,6 +1356,7 @@ function spawnCommand(
 		ended = true;
 		finish(code);
 		capture?.release();
+		row?.close(code);
 	};
 	running.once("error", (error) => {
 		err.write(`${LABEL}: ${command} would not start — ${error.message}\n`);
@@ -1325,7 +1384,8 @@ function tee(stream, sinks) {
 	});
 }
 
-if (require.main === module)
+if (require.main === module) {
+	Object.assign(process.env, originEnv());
 	main(process.argv.slice(2))
 		.then((code) => {
 			process.exitCode = code;
@@ -1334,5 +1394,6 @@ if (require.main === module)
 			process.stderr.write(`${LABEL} crashed: ${error}\n`);
 			process.exitCode = 1;
 		});
+}
 
 module.exports = { main };

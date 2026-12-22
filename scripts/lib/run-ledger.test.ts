@@ -198,6 +198,15 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		});
 	});
 
+	it("signs its launcher's note with the ledger it wrote to (#8401)", () => {
+		const note = path.join(sandbox(), "rows");
+		vi.stubEnv("WFC_RUN_ROW_NOTE", note);
+		const root = sandbox();
+		record(buildMarker(), { root });
+		vi.unstubAllEnvs();
+		expect(fs.readFileSync(note, "utf8")).toBe(`${ledgerOf(root)}\n`);
+	});
+
 	it("leaves no line for a refused launch, which ran nothing", () => {
 		const root = sandbox();
 		recordFailure(buildMarker({ refused: true }), { root });

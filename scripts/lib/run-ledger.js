@@ -1,3 +1,4 @@
+const fs = require("node:fs");
 const path = require("node:path");
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
@@ -6,6 +7,7 @@ const { ignoreFailure } = require("./caught.js");
 const { originFields } = require("./run-origin.mts");
 
 const RUN_LEDGER = ".test-runs.jsonl";
+const ROW_NOTE_ENV = "WFC_RUN_ROW_NOTE";
 // guess, #2824
 const RETAIN_MS = 30 * DAY_MS;
 
@@ -135,18 +137,34 @@ function buildLedgerLine(m, { green, root, origin }) {
 	};
 }
 
+/** @param {string} root */
+const ledgerFile = (root) => path.join(markersDir(root), RUN_LEDGER);
+
+/** @param {string} ledger */
+function noteRow(ledger) {
+	const note = process.env[ROW_NOTE_ENV];
+	if (note) ignoreFailure(() => fs.appendFileSync(note, `${ledger}\n`));
+}
+
+/**
+ * @param {string} root
+ * @param {Record<string, unknown> & { at: string }} row
+ * @returns {boolean}
+ */
+function appendRow(root, row) {
+	const ledger = ledgerFile(root);
+	const landed = appendRetained(ledger, row, RETAIN_MS);
+	if (landed) noteRow(ledger);
+	return landed;
+}
+
 /** @param {string} root @param {RunRow} marker @param {boolean} green */
 function appendLedgerLine(root, marker, green) {
 	if (marker.refused) return;
 	ignoreFailure(() =>
-		appendRetained(
-			path.join(markersDir(root), RUN_LEDGER),
-			buildLedgerLine(marker, {
-				green,
-				root,
-				origin: originFields(),
-			}),
-			RETAIN_MS,
+		appendRow(
+			root,
+			buildLedgerLine(marker, { green, root, origin: originFields() }),
 		),
 	);
 }
@@ -192,8 +210,12 @@ function appendEmptyTouchedLine(
 }
 
 module.exports = {
+	ROW_NOTE_ENV,
 	RUN_LEDGER,
 	appendEmptyTouchedLine,
 	appendLedgerLine,
+	appendRow,
 	kindOfLaunch,
+	ledgerFile,
+	noteRow,
 };

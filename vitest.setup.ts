@@ -42,6 +42,9 @@ delete process.env.WFC_PASS_STORE_CACHED;
 /* #7979 */
 delete process.env.WFC_RUN_ORIGIN;
 
+/* #8401 */
+delete process.env.WFC_RUN_ROW_NOTE;
+
 /* #7658 */
 delete process.env.WFC_INFLIGHT_FILE;
 

@@ -44,14 +44,16 @@ def kind_with_lander_rerun(r):
     )
 
 
-def canary_of(markers):
+def canary_commands(markers):
     cfg = os.path.join(markers, "..", "..", "workflow-core.json")
     if not os.path.exists(cfg):
-        return None
-    return corpus.config_commands(cfg, "canary runs kept").get("testCanary")
+        return ()
+    cmds = corpus.config_commands(cfg, "canary runs kept")
+    canary = cmds.get("testCanary")
+    return (canary, f"{cmds.get('test')} {canary}") if canary else ()
 
 
-canary = canary_of(d)
+canary = canary_commands(d)
 seen = {}
 p = os.path.join(d, ".test-runs.jsonl")
 if not os.path.exists(p):
@@ -64,7 +66,7 @@ for line in open(p, errors="replace"):
         continue
     if not r.get("startedAt") or r.get("durationMs") is None:
         continue
-    if not (start <= r["at"] <= end) or (canary and r.get("argv") == [canary]):
+    if not (start <= r["at"] <= end) or " ".join(r.get("argv") or []) in canary:
         continue
     r["_v"] = r["verdict"]
     r["_k"] = kind_with_lander_rerun(r)
