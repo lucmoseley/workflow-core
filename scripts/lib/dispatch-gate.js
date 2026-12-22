@@ -174,12 +174,10 @@ function judgeRoute(asked, { at, routes, table }) {
 	const isTierSettled =
 		isReviewRoute || (burn && isResend) || table.isOnClassModel(asked, burn);
 	const tier = isTierSettled ? null : tierDeparture(asked);
-	const isRefused =
-		remapped !== null &&
-		!isReviewRoute &&
-		!isResend &&
-		routes.record(buildRouteLine(asked, at, remapped.input));
-	return { tier, target: isRefused ? remapped : null };
+	if (remapped === null || isReviewRoute || isResend)
+		return { tier, target: null };
+	const isRecorded = routes.record(buildRouteLine(asked, at, remapped.input));
+	return { tier, target: isRecorded ? remapped : null };
 }
 
 /**

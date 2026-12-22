@@ -501,7 +501,7 @@ function logCall(record) {
 const unmarked = ({ by: _by, ...f }) =>
 	/** @type {ReturnType<typeof unmarked<F>>} */ (f);
 
-// measured median 4.2 s, fastest 2.9 s of 4,973 calls, #4968
+// measured median 4.6 s, fastest 2.8 s of 153 calls, #8433
 const MIN_BOUND_MS = 5000;
 
 /**

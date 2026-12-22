@@ -5,7 +5,7 @@ import {
 	type DeclineRow,
 	isOpen,
 } from "./declines.mts";
-import { isMachineWrittenPrompt } from "./founder-typing.js";
+import { isFounderPrompt } from "./founder-typing.js";
 import { commentIndex, type IssueComment } from "./issue-comments.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { askOf, isFounderComment } from "./rulings-owed.mts";
@@ -50,7 +50,7 @@ function founderText(rec: TranscriptRecord): string {
 	const isQueued = isPromptQueued(a) && isFounderOrigin(a?.origin?.kind);
 	if (!isQueued && !isFounderMessage(rec)) return "";
 	const text = isQueued ? parseContentText(a?.prompt) : textOf(rec);
-	return isMachineWrittenPrompt(text) || HARNESS_RECORD.test(text)
+	return !isFounderPrompt(text) || HARNESS_RECORD.test(text)
 		? ""
 		: text.replace(SHELL_ECHO, " ").trim();
 }

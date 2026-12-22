@@ -7,6 +7,8 @@ const { machineMarkerPath } = require("./machine-marker.js");
 const {
 	buildPlanSettings,
 	isOverflowSession,
+	RAISE,
+	routingPath,
 	rowOf,
 } = require("./model-table.js");
 const { readPlanDirs } = require("./plan-dirs.js");
@@ -39,7 +41,9 @@ function isBurnOn(env = process.env) {
 function readJobRow(env = process.env) {
 	const burn = isBurnOn(env) && !isOverflowSession(env, fromEnv(env) ?? "");
 	const { to, effort } = rowOf(burn, "sonnet");
-	return { model: to, effort: effort ?? "" };
+	if (effort === null || effort === RAISE)
+		throw new Error(`${routingPath(env)}: \`sonnet\` names no effort level`);
+	return { model: to, effort };
 }
 
 /**
@@ -110,7 +114,7 @@ function readPlanFaults(file, burn) {
  */
 function readBurnState(env = process.env) {
 	try {
-		const on = fs.existsSync(markerPath(env));
+		const on = isBurnOn(env);
 		const disagreeing = [...readPlanFiles(env.HOME ?? "").files]
 			.filter(([file]) => readPlanFaults(file, on).faults.length > 0)
 			.map(([, name]) => name);

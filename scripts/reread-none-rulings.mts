@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import store from "./lib/arbiter-store.js";
+import { readJobRow } from "./lib/burn-mode.js";
 import { parseOrExit } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { spawnJudge } from "./lib/gate-judge-mode.js";
@@ -40,7 +41,6 @@ import { writeFd } from "./lib/write-fd.js";
 const USAGE = `usage: node ${scriptPath("reread-none-rulings.mts")}`;
 const LOG_NAME = "none-reread.jsonl";
 const ORIGIN = "none-reread-script";
-const MODEL = "sonnet";
 // guess, #8142
 const JUDGE_BOUND_MS = 180_000;
 
@@ -94,7 +94,7 @@ function judge(prompt: string, schema: object) {
 	const r = spawnJudge(prompt, {
 		boundMs: JUDGE_BOUND_MS,
 		env: process.env,
-		model: MODEL,
+		...readJobRow(),
 		schema,
 	});
 	if (r.error || r.status !== 0)
