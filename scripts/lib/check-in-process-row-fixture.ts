@@ -35,9 +35,11 @@ const SHORT_DOC_MAP = [
 	"",
 ].join("\n\n");
 
+const inherited = (n: number) => ["mantahostels", n].join("#");
+
 export const PLANTED_BASE: Files = {
 	".claude/workflow-core.json": `${JSON.stringify({ modules: ["roadmap", "site", "comments"] })}\n`,
-	"docs/seed.md": "mantahostels#5\n",
+	"docs/seed.md": `${inherited(5)}\n`,
 	[DOC_MAP]: SHORT_DOC_MAP,
 	[CLASSES]: `${JSON.stringify({ [DOC_MAP]: { section: "Docs", class: "source-of-truth", classQualifier: null, role: "The map", route: null, consumes: null, reader: "agent" } })}\n`,
 	...Object.fromEntries(EMPTY_SIDECARS.map((rel) => [rel, "{}\n"])),
@@ -116,7 +118,7 @@ export const ROW_FIXTURES: Record<string, RowFixture> = {
 	"citation-tracker": {
 		path: "README.md",
 		planted: {
-			"docs/seed.md": "mantahostels#5\nmantahostels#7\n",
+			"docs/seed.md": `${inherited(5)}\n${inherited(7)}\n`,
 		},
 	},
 	"gate-switches": { path: "README.md" },
