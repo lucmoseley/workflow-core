@@ -1,14 +1,17 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { GUARD } from "./lib/priced-options-guard-testkit.ts";
 import {
 	dir,
+	pricedOptionsSandbox,
 	run,
 	sid,
 	transcriptWith,
-} from "./lib/priced-options-endings-testkit.ts";
-import { GUARD } from "./lib/priced-options-guard-testkit.ts";
+} from "./lib/priced-options-run-testkit.ts";
 import { readStopGuardBlockWithin } from "./lib/stop-guard-testkit.ts";
+
+pricedOptionsSandbox();
 
 const THREE_OPTIONS =
 	"(A) Build the partial launch now.\n" +
