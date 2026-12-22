@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { freshSandbox, store } from "./arbiter-testkit.ts";
 import { defineTemplate, initGitRepo } from "./git-fixture.ts";
 import { rewriteSnapshotManifest } from "./manifest-freshen.js";
-import { runInProcess } from "./run-in-process.js";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { launchSnapshotTree } from "./tree-drift.js";
 
 const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");
@@ -62,8 +62,9 @@ const refusingGate = () => {
 };
 
 const commitPaths = (args = ["-m", "new doc", "--", DOC]) =>
-	runInProcess(COMMIT_PATHS, args, {
+	runOnRealFds(COMMIT_PATHS, args, {
 		cwd: sb.repo,
+		configDir: sb.home,
 		env: { ...process.env, CLAUDE_CODE_SESSION_ID: SESSION },
 	});
 

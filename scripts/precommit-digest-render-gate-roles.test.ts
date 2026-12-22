@@ -159,16 +159,16 @@ describe("mutations of the gate are caught by its cases", () => {
 		return mutant;
 	};
 
-	it("stops failing the commit when the exit is dropped", () => {
+	it("stops failing the commit when the refusal is dropped", () => {
 		const { root } = fixture({
 			checkerExit: 1,
 			committed: TRIPLE,
 			staged: { [DIGEST]: "x\n" },
 		});
 
-		expect(runGate(root, mutate(/exit "\$sg_(status|exit)"/g, ":")).code).toBe(
-			0,
-		);
+		expect(
+			runGate(root, mutate(/gate_refuse "\$sg_(status|exit)"/g, ":")).code,
+		).toBe(0);
 	});
 
 	it("runs out of scope when its path filter is dropped", () => {

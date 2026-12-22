@@ -870,7 +870,7 @@ describe("base §0's floor — the shipped pre-commit's code gates and the after
 	const hook = read(".husky/pre-commit");
 
 	it.each([
-		["gitleaks", /gitleaks\}" git --staged --redact \|\| exit 1/],
+		["gitleaks", /gitleaks\}" git --staged --redact \|\| gate_refuse 1/],
 		["`commands.check_staged`", /command check_staged/],
 		["ESLint, `--max-warnings 0`", /eslint --max-warnings 0/],
 		[

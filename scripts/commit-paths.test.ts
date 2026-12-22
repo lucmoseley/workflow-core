@@ -5,14 +5,17 @@ import { describe, expect, it } from "vitest";
 import {
 	git,
 	hookPath,
+	hookScript,
 	readCommitted,
 	readHead,
 	readIndex,
 	run,
+	runShowingHooks,
 	sb,
 	USAGE_LINE,
 	write,
 } from "./lib/commit-paths-testkit.ts";
+import { buildLiveHook, SHOWN_LIVE } from "./lib/real-fd-run-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 describe("refusals — exit 2, nothing written to the index", () => {
@@ -141,6 +144,20 @@ describe("refusals — exit 2, nothing written to the index", () => {
 				.stderr,
 		).toContain(USAGE_LINE);
 	});
+});
+
+it("prints a hook's first fault while the hook still runs, and saves it in the report (#8308)", () => {
+	const seen = path.join(sb.dir, "stderr.txt");
+	hookScript("pre-commit", buildLiveHook(seen));
+	write("a.md", "edited\n");
+	const r = runShowingHooks(["-m", "x", "--", "a.md"], { stderrTo: seen });
+	expect(r.status).toBe(3);
+	const shown = fs.readFileSync(seen, "utf8");
+	expect(shown).toContain(SHOWN_LIVE);
+	const saved = /\.claude\/tmp\/commit-paths-refused-\S+\.txt/.exec(shown)?.[0];
+	expect(fs.readFileSync(path.join(sb.repo, saved ?? ""), "utf8")).toContain(
+		SHOWN_LIVE,
+	);
 });
 
 describe("commits — exit 0, the hash and subject printed", () => {

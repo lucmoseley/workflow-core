@@ -179,7 +179,7 @@ describe("commit-gate refusals", () => {
 		});
 	});
 
-	it("gives a Bash refusal to the gate matched last before husky's line, one with no gate's line to none, and a Read quoting one to nobody", () => {
+	it("gives a Bash refusal to each gate whose line comes before husky's, one with no gate's line to none, and a Read quoting one to nobody", () => {
 		const biome = "  × Some errors were emitted while running checks.";
 		const citation = "FAIL: 1 mis-tracked citation";
 		const fragments =
@@ -191,8 +191,13 @@ describe("commit-gate refusals", () => {
 			...result(`${citation}\n${HUSKY}`, "Read"),
 		]);
 		expect(secondaryOf(transcript, subjects).commitGateRefusals).toEqual({
-			total: 3,
-			byGate: { unattributed: 1, "citation-tracker": 1, "rule-fragments": 1 },
+			total: 4,
+			byGate: {
+				unattributed: 1,
+				biome: 1,
+				"citation-tracker": 1,
+				"rule-fragments": 1,
+			},
 		});
 	});
 });
@@ -339,10 +344,12 @@ const HOOK_CALLS: Record<string, (string | null)[]> = {
 	"scripts/queue-run.js": ["test"],
 	"scripts/in-flight-runs.js": ["test"],
 	"scripts/lib/serialised.sh": ["shellcheck"],
+	"scripts/mutation-hold-gate.js": [null, "mutation-hold"],
 };
 const HOOK_NOTICES = [
 	"in the lock — no pre-lock green stands it down",
 	"no worktree holds this commit's tree alone",
+	"refused above as declared",
 ];
 
 function hookCalls(hook: string) {
@@ -398,7 +405,7 @@ describe("the commit-gate refusal table against the gates .husky/pre-commit runs
 
 	it("names a gate added to the hook with no table row, a further call to a gate's own script among them", () => {
 		const added = PRE_COMMIT.replace(
-			"\nnode ",
+			/\n[ \t]*node /,
 			[
 				'\nnode scripts/check-new-gate.js || exit "$?"',
 				'node scripts/check-ruff-introduced.js --other-mode || exit "$?"',

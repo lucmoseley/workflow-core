@@ -50,7 +50,7 @@ describe("check-precommit-exit", () => {
 			"1 checker line(s) exit 1 on failure: .husky/pre-commit:3.",
 		);
 		expect(r.out).toContain(
-			"Fix: pass the checker's own exit code on with `|| exit \"$?\"` (in a block, `|| { rc=$?; ...; exit \"$rc\"; }`), or gate it through staged_gate's `status` mode in scripts/lib/precommit-gate.sh, as .husky/pre-commit's check-jsonl-reads.js line does; where the hook reads a probe's or lister's output, its crash exits 2, since a crash's own code may be 1 (base §N4, #3456, #3808).",
+			"Fix: pass the checker's own exit code on with `|| gate_refuse \"$?\"` (in a block, `|| { rc=$?; ...; gate_refuse \"$rc\"; }`), which lets the next gate run, or gate it through staged_gate's `status` mode in scripts/lib/precommit-gate.sh, as .husky/pre-commit's check-jsonl-reads.js line does; where the hook reads a probe's or lister's output, its crash exits 2, since a crash's own code may be 1 (base §N4, #3456, #3808).",
 		);
 	});
 

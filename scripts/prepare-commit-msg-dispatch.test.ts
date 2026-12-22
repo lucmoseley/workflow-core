@@ -249,7 +249,7 @@ describe("the real hook, under real git", () => {
 					"  Its own output is above — a finding, or gitleaks itself is missing.\n" +
 					ABORT(name, abort),
 			);
-			expect(r.ran()).toEqual([]);
+			expect(r.ran()).toEqual(op === "cherry-pick" ? ["hold"] : []);
 		},
 	);
 
@@ -396,6 +396,17 @@ describe("the rows, in-process", () => {
 		expect(code).toBe(1);
 		expect(out).toContain(
 			"prepare-commit-msg: this commit message closes an issue server-side the moment it is pushed.",
+		);
+		expect(r.ran()).toEqual([]);
+	});
+
+	it("names the inline pre-commit as not run after a closing keyword, so no test starts for a bad message (#8308)", async () => {
+		const r = repo();
+		stage(r, false);
+		const { code, out } = await run(r, "land\n\nFixes #12\n");
+		expect(code).toBe(1);
+		expect(out).toContain(
+			"not run: the inline-pre-commit step, which needs the closing-keyword step above to pass",
 		);
 		expect(r.ran()).toEqual([]);
 	});

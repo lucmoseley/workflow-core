@@ -255,7 +255,7 @@ describe("mutations of the digest-version gate are caught by the cases above", (
 	const dropFilter = (checker: string): string =>
 		mutate(checker, gateHead(checker), "if true; then\n");
 
-	it("digest-version stops failing the commit when the exit is dropped", () => {
+	it("digest-version stops failing the commit when the refusal is dropped", () => {
 		const { root } = fixture({
 			checker: DIGEST_CHECKER,
 			checkerExit: 1,
@@ -263,7 +263,11 @@ describe("mutations of the digest-version gate are caught by the cases above", (
 			staged: { [ROADMAP]: "v1.1\n" },
 		});
 
-		const mutant = mutate(DIGEST_CHECKER, /exit "\$sg_(status|exit)"/g, ":");
+		const mutant = mutate(
+			DIGEST_CHECKER,
+			/gate_refuse "\$sg_(status|exit)"/g,
+			":",
+		);
 		expect(runGate(root, mutant).code).toBe(0);
 	});
 

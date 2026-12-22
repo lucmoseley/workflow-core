@@ -64,13 +64,13 @@ describe("the real hook", () => {
 		expect(r).toEqual({ status: 0, out: "OK: no weakened check staged.\n" });
 	});
 
-	it("refuses at the first red, the checks after it unrun", () => {
+	it("reports every red check in one run", () => {
 		const before = head();
 		const r = commit(`Add ${"x".repeat(80)}\n\nFixes #12\n`);
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("commit-msg:");
 		expect(r.out).toContain("#12");
-		expect(r.out).not.toContain("over the 72-character limit");
+		expect(r.out).toContain("over the 72-character limit");
 		expect(head()).toBe(before);
 	});
 

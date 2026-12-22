@@ -10,6 +10,7 @@ import {
 	mkScratchDir,
 } from "./git-fixture.ts";
 import { ENTRY_BUDGET_MS } from "./hook-deadline.js";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { runHold } from "./review-hold.js";
 import { buildHoldPorts } from "./review-hold-host.js";
 import { reviewSuffix } from "./review-suffix.js";
@@ -191,7 +192,7 @@ export const halfPatch = () => {
 };
 
 export const commitPatch = (patch: string, whole: string[]) =>
-	runInProcess(
+	runOnRealFds(
 		COMMIT_PATHS,
 		[
 			"-m",
@@ -202,6 +203,7 @@ export const commitPatch = (patch: string, whole: string[]) =>
 		],
 		{
 			cwd: repo,
+			configDir: scratch,
 			env: {
 				...quietEnv(),
 				CLAUDE_CODE_SESSION_ID: SID,

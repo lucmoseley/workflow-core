@@ -105,15 +105,11 @@ function warnsActedAgainst(records, subjects) {
 }
 
 /** @param {string} output */
-function gateBefore(output) {
-	let gate = UNATTRIBUTED_GATE;
-	let last = -1;
-	for (const g of COMMIT_GATES)
-		for (const line of g.lines) {
-			const at = output.lastIndexOf(line);
-			if (at > last) [gate, last] = [g.id, at];
-		}
-	return gate;
+function gatesIn(output) {
+	const gates = COMMIT_GATES.filter((g) =>
+		g.lines.some((line) => output.includes(line)),
+	).map((g) => g.id);
+	return gates.length > 0 ? gates : [UNATTRIBUTED_GATE];
 }
 
 /** @param {TranscriptRecord[]} records */
@@ -144,7 +140,7 @@ function refusingGates(text) {
 		at !== -1;
 		at = text.indexOf(HUSKY_REFUSAL, at + 1)
 	) {
-		gates.push(gateBefore(text.slice(from, at)));
+		gates.push(...gatesIn(text.slice(from, at)));
 		from = at + HUSKY_REFUSAL.length;
 	}
 	return gates;

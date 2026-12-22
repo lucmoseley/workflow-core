@@ -22,7 +22,7 @@ const LIBS = [
 ];
 
 const buildLoggingStub = (name: string, args = true) =>
-	`require("node:fs").appendFileSync(process.env.STUB_LOG, [${JSON.stringify(name)}, ...(${args} ? process.argv.slice(2) : [])].join(" ") + "\\n");\n`;
+	`require("node:fs").appendFileSync(process.env.STUB_LOG, [${JSON.stringify(name)}, ...(${args} ? process.argv.slice(2) : [])].join(" ") + "\\n");\nif ((process.env.STUB_RED ?? "").split(",").includes(${JSON.stringify(name)})) { console.error(${JSON.stringify(`${name} fault`)}); process.exitCode = 1; }\n`;
 const buildPrintingStub = (by: Record<string, string>, otherwise: number) =>
 	`const out = ${JSON.stringify(by)}[process.argv[2] ?? ""];\nif (out === undefined) process.exit(${otherwise});\nprocess.stdout.write(out);\n`;
 
@@ -44,7 +44,7 @@ const STUBS: Record<string, string> = {
 	"scripts/check-format-staged.js": buildLoggingStub("format"),
 };
 
-function hookIn(local: string | null) {
+function hookIn(local: string | null, red: string[] = []) {
 	const { root, git } = stagedRepo(
 		"gate-modes-",
 		temps,
@@ -86,6 +86,7 @@ function hookIn(local: string | null) {
 					WFC_GITLEAKS: gitleaks,
 					WFC_RUFF: "no-such-ruff-on-path",
 					STUB_LOG: log,
+					STUB_RED: red.join(","),
 				},
 			},
 		);
@@ -142,6 +143,49 @@ describe("the pre-commit hook's modes (#8106)", () => {
 			"local",
 		]);
 		expect(r.stamped).toBe(true);
+	});
+
+	it("reports every refusing gate and .local in one range run, leaving no stamp", () => {
+		const local = `${LOCAL}echo "local fault" >&2\nexit 3\n`;
+		const r = hookIn(local, ["dispatch", "biome", "staged-copy", "format"])(
+			"--gates=range",
+		);
+		expect(r.code).toBe(1);
+		for (const id of ["dispatch", "biome", "staged-copy", "format", "local"])
+			expect(r.err).toContain(`${id} fault`);
+		expect(r.ran.map((l) => l.split(" ")[0])).toEqual([
+			"dispatch",
+			"biome",
+			"staged-copy",
+			"swallowed",
+			"format",
+			"local",
+		]);
+		expect(r.stamped).toBe(false);
+	});
+
+	it.each([
+		{ refuser: "a core gate", red: ["dispatch"] },
+		{ refuser: ".local", red: [] },
+	])(
+		"refuses a range run $refuser refuses, though .local sets an exit trap of its own",
+		({ red }) => {
+			const local = `trap : EXIT\n${red.length > 0 ? "" : "gate_refuse 1\n"}`;
+			const r = hookIn(local, red)("--gates=range");
+			expect(r.code).toBe(1);
+			expect(r.stamped).toBe(false);
+		},
+	);
+
+	it("starts neither the test gate nor the mutation hold after a refusal, naming each as not run", () => {
+		const r = hookIn(LOCAL, ["dispatch"])("--gates=all");
+		expect(r.code).toBe(1);
+		expect(r.err).toContain("pre-commit: not run: 'true'");
+		expect(r.err).toContain("pre-commit: not run: the mutation hold");
+		expect(r.ran.map((l) => l.split(" ")[0])).not.toContain("test-gate");
+		expect(r.ran).not.toContain("mutation-hold");
+		expect(r.ran).toContain("local");
+		expect(r.stamped).toBe(false);
 	});
 
 	it("refuses the range run on a .local naming a script the repo lacks, and passes a commit by it", () => {
