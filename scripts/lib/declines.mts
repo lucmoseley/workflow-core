@@ -5,7 +5,7 @@ import { readJsonl } from "./jsonl.js";
 
 // #8392
 export const DECLINES_REL = ".claude/declines/register.jsonl";
-export const DISPOSITIONS = ["declined", "left", "ticketed"];
+const DISPOSITIONS = ["declined", "left", "ticketed"];
 const ROUTE = /^[a-z][a-z0-9-]*$/;
 const ID = /\bD([1-9]\d*)-([1-9]\d*)\b/g;
 
