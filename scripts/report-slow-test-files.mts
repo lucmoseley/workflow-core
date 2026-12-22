@@ -3,7 +3,7 @@
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { readCurrentTimes } from "./lib/current-times.mts";
-import { judge, judgedNothing, SWEEPS_JUDGED } from "./lib/file-ci-time.js";
+import { judge, judgedNothing, SLOW_FILE_RULE } from "./lib/file-ci-time.js";
 import { ghOpenIssuesWithLabel } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
 import { readIssueComments } from "./lib/issue-comments.mts";
@@ -26,6 +26,8 @@ import {
 } from "./lib/tracking-issue.js";
 
 const ORIGIN = originLabel("repo-checks-script");
+
+const OVER_BUDGET = `over ${BUDGET} in ${SLOW_FILE_RULE.over} of its last ${SLOW_FILE_RULE.readings} runs`;
 
 const TICKET = { title: TITLE, label: ORIGIN };
 
@@ -53,11 +55,12 @@ export const SPEC: CheckSpec = {
 	flags: ["--dry-run"],
 	run(ctx: Ctx) {
 		const times = readCurrentTimes(ctx, hostRoot());
-		const verdict = judge(times.sweeps, FILE_BUDGET_MS);
-		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
+		const verdict = judge(times.sweeps, FILE_BUDGET_MS, SLOW_FILE_RULE);
+		if (!verdict.judged)
+			ctx.skip(judgedNothing(verdict.runs, SLOW_FILE_RULE.readings));
 		const { over } = verdict;
 		ctx.say(
-			`${times.waiting.length} test file(s) are waiting for ${SWEEPS_JUDGED} readings of their current version, unjudged.`,
+			`${times.waiting.length} test file(s) are waiting for ${SLOW_FILE_RULE.readings} readings of their current version, unjudged.`,
 		);
 		const waiting = readListedFiles().filter((f) => times.waiting.includes(f));
 		const close = (why: string) => {
@@ -65,9 +68,7 @@ export const SPEC: CheckSpec = {
 			return { okLine };
 		};
 		if (over.length === 0 && waiting.length === 0)
-			return close(
-				`no test file's median CI time over the last ${SWEEPS_JUDGED} runs of its current version is over ${BUDGET}`,
-			);
+			return close(`no test file's current version is ${OVER_BUDGET}`);
 		const { toCut, excused } = splitByReason(over, readStatedReasons());
 		for (const f of excused)
 			ctx.say(
@@ -89,12 +90,7 @@ export const SPEC: CheckSpec = {
 			...TICKET,
 			labels: [ORIGIN],
 			takes: takesLabel("implement"),
-			body: buildBody({
-				toCut,
-				excused,
-				waiting,
-				sweepsJudged: SWEEPS_JUDGED,
-			}),
+			body: buildBody({ toCut, excused, waiting }),
 		});
 		return { okLine: `${found}. ${filed.text}` };
 	},

@@ -44,13 +44,12 @@ afterEach(() => {
 const git = (...args: string[]) =>
 	execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 
-const putAll = (files: Files) => {
+const writeAll = (files: Files) => {
 	for (const [rel, body] of Object.entries(files)) {
 		const at = path.join(repo, rel);
 		fs.mkdirSync(path.dirname(at), { recursive: true });
 		fs.writeFileSync(at, body);
 	}
-	git("add", "-A", "-f");
 };
 
 const ownNames = (id: string, files: Files = {}): Files =>
@@ -66,13 +65,15 @@ function plant(ids: string[], base: Files) {
 	git("config", "user.email", "fixture@example.invalid");
 	git("config", "user.name", "fixture");
 	const each = (pick: (id: string) => Files | undefined) => {
-		for (const id of ids) putAll(ownNames(id, pick(id)));
+		for (const id of ids) writeAll(ownNames(id, pick(id)));
 	};
 	each((id) => ROW_FIXTURES[id]?.fault?.inherited);
-	putAll(base);
+	writeAll(base);
+	git("add", "-A", "-f");
 	git("commit", "-qm", "init");
 	each((id) => ROW_FIXTURES[id]?.fault?.added);
 	each((id) => ROW_FIXTURES[id]?.planted);
+	git("add", "-A", "-f");
 }
 
 const settle = (text: string) =>

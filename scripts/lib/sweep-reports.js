@@ -142,9 +142,9 @@ function listSuiteRuns(ctx) {
  * @param {string[]} runs
  * @param {(run: string, dir: string) => import("./file-ci-time.js").Sweep|null} read
  * @param {(why: string) => never} skip
- * @param {(file: string, run: string) => boolean} isTimeable
+ * @param {{ isTimeable?: (file: string, run: string) => boolean, wanted?: number }} only
  */
-function collectRemote(runs, read, skip, isTimeable) {
+function collectRemote(runs, read, skip, { isTimeable, wanted }) {
 	const work = fs.mkdtempSync(path.join(os.tmpdir(), "sweep-reports-"));
 	try {
 		return collect(
@@ -157,6 +157,7 @@ function collectRemote(runs, read, skip, isTimeable) {
 				return sweep;
 			},
 			isTimeable,
+			wanted,
 		);
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
@@ -167,12 +168,12 @@ function collectRemote(runs, read, skip, isTimeable) {
  * @param {import("./check.js").Ctx} ctx
  * @param {string[]} runs
  * @param {{ trimSweep?: (sweep: import("./file-ci-time.js").Sweep) => import("./file-ci-time.js").Sweep,
- *   isTimeable?: (file: string, run: string) => boolean }} [only]
+ *   isTimeable?: (file: string, run: string) => boolean, wanted?: number }} [only]
  */
 function readRuns(
 	ctx,
 	runs,
-	{ trimSweep = (sweep) => sweep, isTimeable = () => true } = {},
+	{ trimSweep = (sweep) => sweep, isTimeable, wanted } = {},
 ) {
 	const reports = ctx.value("--reports", "");
 	const read = (/** @type {string} */ run, /** @type {string} */ dir) => {
@@ -180,8 +181,13 @@ function readRuns(
 		return sweep && trimSweep(sweep);
 	};
 	const { sweeps, passedOver } = reports
-		? collect(runs, (run) => read(run, path.join(reports, run)), isTimeable)
-		: collectRemote(runs, read, (why) => ctx.skip(why), isTimeable);
+		? collect(
+				runs,
+				(run) => read(run, path.join(reports, run)),
+				isTimeable,
+				wanted,
+			)
+		: collectRemote(runs, read, (why) => ctx.skip(why), { isTimeable, wanted });
 	if (passedOver.length > 0)
 		ctx.say(
 			`Passed over ${passedOver.length} run(s) with no vitest reports: ${passedOver.join(", ")}.`,

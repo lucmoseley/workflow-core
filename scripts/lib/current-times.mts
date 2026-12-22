@@ -2,7 +2,7 @@ import { caught } from "./caught.js";
 import type { Ctx } from "./check.js";
 import { fetchShared } from "./checkout-repo.js";
 import type { Sweep } from "./file-ci-time.js";
-import { SWEEPS_JUDGED } from "./file-ci-time.js";
+import { SLOW_FILE_RULE } from "./file-ci-time.js";
 import { gitOutcome } from "./git.js";
 import { VERIFIED_REF } from "./landing-refs.js";
 import { brokenError } from "./outcome-error.js";
@@ -76,6 +76,7 @@ export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
 		runs.map((r) => r.id),
 		{
 			isTimeable,
+			wanted: SLOW_FILE_RULE.readings,
 			trimSweep: ({ run, rows }) => {
 				for (const { file, seconds } of rows)
 					if (seconds !== null) timed.add(file);
@@ -92,7 +93,8 @@ export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
 	const waiting = [...timed]
 		.filter(
 			(file) =>
-				inTree.has(file) && (readings.get(file)?.length ?? 0) < SWEEPS_JUDGED,
+				inTree.has(file) &&
+				(readings.get(file)?.length ?? 0) < SLOW_FILE_RULE.readings,
 		)
 		.sort();
 	return { sweeps, waiting };

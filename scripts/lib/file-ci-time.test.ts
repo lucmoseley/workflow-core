@@ -2,7 +2,12 @@
 
 import { describe, expect, it } from "vitest";
 
-import { collect, judge, SWEEPS_JUDGED } from "./file-ci-time.js";
+import {
+	collect,
+	judge,
+	SLOW_FILE_RULE,
+	SWEEPS_JUDGED,
+} from "./file-ci-time.js";
 
 type Rows = Record<string, number | null>;
 const buildSweep = (run: string, rows: Rows) => ({
@@ -90,6 +95,20 @@ describe("judge", () => {
 			runs: ["2", "1"],
 		});
 	});
+
+	it("under the slow-file rule names a file over the limit in 7 of its last 8 readings, and not one over in 6", () => {
+		const sweeps = Array.from({ length: SLOW_FILE_RULE.readings }, (_, i) =>
+			buildSweep(String(8 - i), {
+				overInSeven: i < 1 ? 9 : 11,
+				overInSix: i < 2 ? 9 : 40,
+			}),
+		);
+		const v = judge(sweeps, 10_000, SLOW_FILE_RULE);
+		expect(v.judged && v.over.map((f) => [f.file, f.medianSeconds])).toEqual([
+			["overInSeven", 11],
+		]);
+		expect(judge(sweeps.slice(1), 10_000, SLOW_FILE_RULE).judged).toBe(false);
+	});
 });
 
 describe("collect", () => {
@@ -167,5 +186,12 @@ describe("collect", () => {
 		for (const [i, run] of runs.entries())
 			rows[run] = i === 0 ? { a: 1, fresh: 1 } : { a: 1 };
 		expect(collect(runs, reader(rows).read).sweeps).toHaveLength(8);
+	});
+
+	it("reads as many sweeps as the caller wants readings", () => {
+		const runs = Array.from({ length: 12 }, (_, i) => String(100 - i));
+		const rows = Object.fromEntries(runs.map((run) => [run, { a: 1 }]));
+		const { sweeps } = collect(runs, reader(rows).read, () => true, 6);
+		expect(sweeps).toHaveLength(6);
 	});
 });
