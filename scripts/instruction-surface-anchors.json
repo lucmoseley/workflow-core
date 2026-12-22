@@ -3360,6 +3360,7 @@
 	"reachReads": [
 		".claude-plugin/plugin.json",
 		".claude/agents/code-reviewer.md",
+		".claude/declines/register.jsonl",
 		".claude/guard-fire-needles.json",
 		".claude/guard-registry-anchors.json",
 		".claude/implicit-behaviours.json",
