@@ -224,7 +224,7 @@ function probe(version) {
 			[
 				"-p",
 				"--model",
-				"haiku",
+				"sonnet",
 				"--plugin-dir",
 				plugin,
 				"--session-id",

@@ -56,3 +56,5 @@
 {"id":"R8409-1","issue":8409,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8409#issuecomment-7940314717","governs":["scripts/report-suite-queue-wait.js"],"supersedes":["R7824-1"]}
 {"id":"R8428-1","issue":8428,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8428#issuecomment-7950918249","governs":[]}
 {"id":"R8428-2","issue":8428,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8428#issuecomment-7951328004","governs":[]}
+{"id":"R8424-1","issue":8424,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8424#issuecomment-7951345914","governs":["scripts/lib/takes-label.js"]}
+{"id":"R8424-2","issue":8424,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8424#issuecomment-7951347719","governs":["scripts/lib/issue-gate.js"]}

@@ -619,6 +619,11 @@ describe("a routing file that will not load", () => {
 			"classes.concision-reader.effort is not an effort level",
 		],
 		[
+			"a per-class row that is no object",
+			() => ({ ...readFixture(), classes: { "concision-reader": "high" } }),
+			"classes.concision-reader is not a row",
+		],
+		[
 			"a per-class row on an unknown model",
 			() => {
 				const f = readFixture();

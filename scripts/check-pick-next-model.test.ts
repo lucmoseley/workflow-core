@@ -190,7 +190,7 @@ describe("a window carrying misses", () => {
 		const out = report(r);
 		expect(out).toContain("PICK-NEXT-ON-OPUS (1 of 2)");
 		expect(out).toContain("50% of them");
-		expect(out).toContain("They spent $75; $65 of that was forfeited");
+		expect(out).toContain("They spent $75; $45 of that was forfeited");
 		expect(out).toContain("scripts/launch.sh pick-next");
 		expect(out).toContain("WARN: 1 /pick-next session(s) launched off Sonnet");
 		expect(r.status).toBe(0);
@@ -619,7 +619,7 @@ describe("usage", () => {
 });
 
 describe("pricing each request at its own model (#359)", () => {
-	const ratioSonnet = 0.561 / 15 + (0.439 * 2) / 15;
+	const ratioSonnet = 0.561 * 0.2 + 0.439 * 0.4;
 	const mix = { cr: 561_000_000, cw: 20_320_000, out: 3_680_000, fi: 100_000 };
 
 	it("prices an Opus 5.5 session at its own rates, not Opus 5's (#359)", () => {
@@ -651,8 +651,8 @@ describe("pricing each request at its own model (#359)", () => {
 
 		const envelope = json();
 		expect(envelope.mixed).toBe(1);
-		expect(envelope.spent).toBeCloseTo(10 + 60, 6);
-		expect(envelope.forfeited).toBeCloseTo(60 - 10, 6);
+		expect(envelope.spent).toBeCloseTo(30 + 60, 6);
+		expect(envelope.forfeited).toBeCloseTo(60 - 30, 6);
 	});
 });
 
@@ -689,7 +689,7 @@ describe("pricing each cache write at its own TTL (#1203)", () => {
 
 		const envelope = json();
 		expect(envelope.spent).toBeCloseTo(24, 6);
-		expect(envelope.forfeited).toBeCloseTo(24 - 4, 6);
+		expect(envelope.forfeited).toBeCloseTo(24 - 12, 6);
 	});
 
 	it("counts one request's 1-hour write once when a later record drops the split", () => {

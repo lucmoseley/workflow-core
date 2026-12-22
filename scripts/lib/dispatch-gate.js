@@ -30,7 +30,7 @@ const { shellQuote } = require("./sh-quote.mts");
  * sessionModel: (session: string) => string,
  * }} GateContext
  * @typedef {import("./guard-entry.js").Injection} Injection
- * @typedef {Pick<typeof import("./model-table.js"), "isClassRouted" | "isRoutedAway" | "isOverflowSession" | "remapModel" | "standardRoute">} ModelTable
+ * @typedef {Pick<typeof import("./model-table.js"), "isOnClassModel" | "isRoutedAway" | "isOverflowSession" | "remapModel" | "standardRoute">} ModelTable
  */
 
 /**
@@ -178,7 +178,7 @@ function gate(
 	const onReviewRoute =
 		remapped !== null && isRoutedReviewer(asked, burn, routes);
 	const tier =
-		onReviewRoute || table?.isClassRouted(asked) ? null : tierDeparture(asked);
+		onReviewRoute || table?.isOnClassModel(asked) ? null : tierDeparture(asked);
 	const at = { burn, inherited };
 	if (
 		remapped &&
@@ -219,7 +219,7 @@ function gate(
 function loadModelTable(ctx) {
 	try {
 		const {
-			isClassRouted,
+			isOnClassModel,
 			isRoutedAway,
 			isOverflowSession,
 			loadRouting,
@@ -227,7 +227,7 @@ function loadModelTable(ctx) {
 			standardRoute,
 		} = require("./model-table.js");
 		if (
-			typeof isClassRouted !== "function" ||
+			typeof isOnClassModel !== "function" ||
 			typeof isRoutedAway !== "function" ||
 			typeof loadRouting !== "function" ||
 			typeof isOverflowSession !== "function" ||
@@ -237,7 +237,7 @@ function loadModelTable(ctx) {
 			throw new Error("its exports are not functions");
 		loadRouting();
 		return {
-			isClassRouted,
+			isOnClassModel,
 			isRoutedAway,
 			isOverflowSession,
 			remapModel,

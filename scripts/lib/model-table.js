@@ -96,7 +96,8 @@ function classesFault(classes, aliases) {
 	for (const [type, row] of Object.entries(classes)) {
 		if (!BARE_TYPE.test(type) || type === "fork")
 			return `classes.${type} is not a bare agent-type name`;
-		if (!isObject(row) || !isAlias(row.to, aliases))
+		if (!isObject(row)) return `classes.${type} is not a row`;
+		if (!isAlias(row.to, aliases))
 			return `classes.${type}.to is not a known alias`;
 		if (!isLevel(row.effort))
 			return `classes.${type}.effort is not an effort level`;
@@ -470,8 +471,10 @@ function buildModelSource(from, inherited) {
 }
 
 /** @param {Record<string, unknown>} call */
-const isClassRouted = (call) =>
-	classRowOf(trimmed(call.subagent_type)) !== undefined;
+const isOnClassModel = (call) => {
+	const row = classRowOf(trimmed(call.subagent_type));
+	return row !== undefined && dispatchedModel(call) === row.to;
+};
 
 /**
  * @param {Record<string, unknown>} call
@@ -539,7 +542,7 @@ function routeNamed(call, from, burn) {
 }
 
 module.exports = {
-	isClassRouted,
+	isOnClassModel,
 	isOverflowSession,
 	isRoutedAway,
 	launchSpelling,

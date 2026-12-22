@@ -198,7 +198,7 @@ async function resumeRemoved(sessionId, original) {
 		"--name",
 		OWN_ID_NAME,
 		"--model",
-		"haiku",
+		"sonnet",
 	]);
 	await untilRecord(
 		original,
@@ -225,7 +225,7 @@ const untilRecord = (id, done, fails) =>
  * @param {string[]} [flags]
  */
 const launch = (prompt, flags = []) =>
-	launchArgv(["--bg", "--model", "haiku", ...flags, "--", prompt]);
+	launchArgv(["--bg", "--model", "sonnet", ...flags, "--", prompt]);
 
 /**
  * @param {ReturnType<typeof launchArgv>} launched
@@ -515,12 +515,12 @@ async function main() {
 			throw new Error(
 				`could not remove ${idle.id}: ${idleRemoved.stderr.trim()}`,
 			);
-		const positional = launchArgv(["--bg", "--model", "haiku", PROMPT]);
+		const positional = launchArgv(["--bg", "--model", "sonnet", PROMPT]);
 		started.push(positional.id);
 		const named = launchArgv([
 			"--bg",
 			"--model",
-			"haiku",
+			"sonnet",
 			"-n",
 			NAMED_NAME,
 			PROMPT,
