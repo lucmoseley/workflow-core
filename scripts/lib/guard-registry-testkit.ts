@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { readProgramLibs } from "../lib-closure-fixture.ts";
@@ -393,6 +393,21 @@ export function anchorExpiryKit() {
 			throw new Error("no guard-registry row in lib/precommit-gates.js");
 		return `${coreCall("node", row.script)} ${row.args.join(" ")} || exit "$?"`;
 	};
+	function hookCommitter(root: string, locks: unknown[] = []) {
+		const hook = path.join(root, ".git", "hooks", "pre-commit");
+		fs.writeFileSync(hook, `#!/bin/sh\n${readHookLine()}\n`, { mode: 0o755 });
+		const env = {
+			...reviewEnv(root, buildClaimsEnv(locks)),
+			WFC_RULES_DIR: "",
+			WFC_RULES_FALLBACK_DIR: "",
+		};
+		return (...paths: string[]) =>
+			spawnSync("git", ["commit", "-qm", "x", "--", ...paths], {
+				cwd: root,
+				encoding: "utf8",
+				env,
+			});
+	}
 	const added = (r: Result) =>
 		r.json.findings
 			.filter((f) => (f as { tag?: string }).tag === "NEW-FAULT")
@@ -405,6 +420,7 @@ export function anchorExpiryKit() {
 		gate,
 		review,
 		readHookLine,
+		hookCommitter,
 		added,
 	};
 }

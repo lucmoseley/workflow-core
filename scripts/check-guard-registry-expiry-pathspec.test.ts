@@ -1,6 +1,5 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,29 +8,12 @@ import {
 	anchorExpiryKit,
 	buildLock,
 	readAnchors,
-	reviewEnv,
 	reviewIn,
 } from "./lib/guard-registry-testkit.ts";
 
 describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
-	const { stagingRepo, buildClaimsEnv, gate, review, readHookLine } =
+	const { stagingRepo, buildClaimsEnv, gate, review, hookCommitter } =
 		anchorExpiryKit();
-
-	function hookCommitter(root: string, locks: unknown[] = []) {
-		const hook = path.join(root, ".git", "hooks", "pre-commit");
-		fs.writeFileSync(hook, `#!/bin/sh\n${readHookLine()}\n`, { mode: 0o755 });
-		const env = {
-			...reviewEnv(root, buildClaimsEnv(locks)),
-			WFC_RULES_DIR: "",
-			WFC_RULES_FALLBACK_DIR: "",
-		};
-		return (...paths: string[]) =>
-			spawnSync("git", ["commit", "-qm", "x", "--", ...paths], {
-				cwd: root,
-				encoding: "utf8",
-				env,
-			});
-	}
 
 	it("is the refusal a pathspec commit meets through the hook's own line", () => {
 		const { root, git } = stagingRepo();
@@ -73,152 +55,6 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		expect(out).toMatch(/^\s*anchored scripts\/guard-branch\.sh/m);
 		expect(hookCommit("scripts/lib/deny.sh", ANCHORS).status).toBe(0);
 		expect(git("status", "--porcelain")).toBe("");
-	});
-
-	const keptClaim = (out: string, why: string) => {
-		expect(out).toContain(
-			`not taking scripts/lib/deny.sh — ${why}, so any claim on it stands; commit it by pathspec and re-run the --review line that commit's refusal prints`,
-		);
-		expect(out).not.toContain("taking scripts/lib/deny.sh from");
-		expect(out).toContain(
-			"not anchored scripts/guard-branch.sh — scripts/lib/deny.sh is dirty and claimed by neighbour-session (GONE)",
-		);
-	};
-	const takeDeny = (root: string, locks: unknown[]) =>
-		reviewIn(
-			root,
-			["scripts/guard-branch.sh", "--taking", "scripts/lib/deny.sh"],
-			buildClaimsEnv(locks),
-		);
-
-	it("--taking a path no refusal of this session's commit staged keeps its holder's claim, and says so (#3288)", () => {
-		const { root } = stagingRepo();
-		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
-		fs.writeFileSync(
-			path.join(root, "scripts", "lib", "deny.sh"),
-			"deny() { exit 0; }\n",
-		);
-		const before = readAnchors(root);
-		keptClaim(
-			takeDeny(root, locks),
-			"no refusal of this session's commit names it staged",
-		);
-		expect(readAnchors(root)).toEqual(before);
-	});
-
-	it("--taking a path whose working tree moved since the refusal keeps its holder's claim, and says so (#3288)", () => {
-		const { root } = stagingRepo({ oneDigest: true });
-		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
-		const hookCommit = hookCommitter(root, locks);
-		const deny = path.join(root, "scripts", "lib", "deny.sh");
-		fs.writeFileSync(deny, "deny() { exit 0; }\n");
-		expect(hookCommit("scripts/lib/deny.sh").stderr).toContain(
-			"--taking scripts/lib/deny.sh",
-		);
-		fs.appendFileSync(deny, "# more\n");
-		const before = readAnchors(root);
-		keptClaim(
-			takeDeny(root, locks),
-			"its working tree is not the copy the commit staged",
-		);
-		expect(readAnchors(root)).toEqual(before);
-	});
-
-	it("--taking a claimed file the commit stages as a removal takes the claim (#3288)", () => {
-		const { root, git } = stagingRepo({ oneDigest: true });
-		const locks = [buildLock("scripts/lib/deny.sh", { alive: false })];
-		const hookCommit = hookCommitter(root, locks);
-		fs.rmSync(path.join(root, "scripts", "lib", "deny.sh"));
-		expect(hookCommit("scripts/lib/deny.sh").stderr).toContain(
-			"--taking scripts/lib/deny.sh",
-		);
-		expect(takeDeny(root, locks)).toContain(
-			"taking scripts/lib/deny.sh from neighbour-session (GONE)'s claim",
-		);
-		expect(hookCommit("scripts/lib/deny.sh", ANCHORS).status).toBe(0);
-		expect(git("status", "--porcelain")).toBe("");
-	});
-
-	const hookRel = ".husky/prepare-commit-msg";
-	function hookedRepo() {
-		const repo = stagingRepo();
-		const hook = path.join(repo.root, hookRel);
-		fs.mkdirSync(path.dirname(hook), { recursive: true });
-		fs.writeFileSync(hook, "#!/bin/sh\nexit 0\n");
-		repo.git("add", "--", hookRel);
-		review(repo.root, [hookRel]);
-		repo.git("add", "--", ANCHORS);
-		repo.git("commit", "-qm", "hook");
-		return { ...repo, hook };
-	}
-	const printedReview = (stderr: string) => {
-		const line = /^ +node \S+ --review ([^<\n]+)$/m.exec(stderr)?.[1];
-		if (!line) throw new Error(`no --review line in\n${stderr}`);
-		return line.split(" ");
-	};
-
-	it("anchors an unwatched hook this commit stages whole, through the line its refusal prints (#3738)", () => {
-		const { root, git, hook } = hookedRepo();
-		const hookCommit = hookCommitter(root);
-		fs.appendFileSync(hook, "# more\n");
-		expect(reviewIn(root, [hookRel], buildClaimsEnv())).toContain(
-			"commit it by pathspec and re-run the --review line that commit's refusal prints",
-		);
-		const refused = hookCommit(hookRel);
-		expect(refused.status).not.toBe(0);
-		const printed = printedReview(refused.stderr);
-		expect(printed).toEqual([hookRel, "--taking", hookRel]);
-		expect(reviewIn(root, printed, buildClaimsEnv())).toMatch(
-			/^\s*anchored \.husky\/prepare-commit-msg/m,
-		);
-		expect(hookCommit(hookRel, ANCHORS).status).toBe(0);
-		expect(git("status", "--porcelain")).toBe("");
-	});
-
-	it("refuses an unwatched hook whose working tree moved since the refusal, as bytes no commit stages (#3738)", () => {
-		const { root, hook } = hookedRepo();
-		const hookCommit = hookCommitter(root);
-		fs.appendFileSync(hook, "# more\n");
-		const printed = printedReview(hookCommit(hookRel).stderr);
-		fs.appendFileSync(hook, "# and more\n");
-		const before = readAnchors(root);
-		const out = reviewIn(root, printed, buildClaimsEnv());
-		expect(out).toContain(
-			`not taking ${hookRel} — its working tree is not the copy the commit staged`,
-		);
-		expect(out).toContain(
-			`not anchored ${hookRel} — ${hookRel} is dirty and not claimed by this session`,
-		);
-		expect(readAnchors(root)).toEqual(before);
-	});
-
-	it("prints no --taking for a hook staged in part, whose pathspec commit then does (#3738)", () => {
-		const { root, git, hook } = hookedRepo();
-		fs.appendFileSync(hook, "# staged\n");
-		git("add", "--", hookRel);
-		fs.appendFileSync(hook, "# unstaged\n");
-		const refused = gate(root);
-		expect(refused.code).toBe(1);
-		const printed = printedReview(refused.report);
-		expect(printed).toEqual([hookRel]);
-		expect(reviewIn(root, printed, buildClaimsEnv())).toContain(
-			"commit it by pathspec and re-run the --review line that commit's refusal prints",
-		);
-		expect(printedReview(hookCommitter(root)(hookRel).stderr)).toEqual([
-			hookRel,
-			"--taking",
-			hookRel,
-		]);
-	});
-
-	it("prints no --taking for a file this session's own claim already covers (#3738)", () => {
-		const { root } = stagingRepo();
-		const rel = "scripts/guard-amend.sh";
-		fs.writeFileSync(path.join(root, rel), "#!/bin/sh\nexit 1\n");
-		const own = [{ ...buildLock(rel), sessionId: "self-session" }];
-		const refused = hookCommitter(root, own)(rel);
-		expect(refused.status).not.toBe(0);
-		expect(printedReview(refused.stderr)).toEqual([rel]);
 	});
 
 	it("--review without --taking still skips a claimed file the shared index stages whole, as the neighbour's own (#3255)", () => {
