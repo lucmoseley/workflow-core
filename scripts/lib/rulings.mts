@@ -51,6 +51,8 @@ export const isPick = (v: unknown): v is Pick => PICK_SET.has(v);
 
 export const PICK_RULE =
 	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully."; // ruling:R8133-2 ruling:R8133-5
+export const ACCEPTS_RULE =
+	"--accepts goes on an accepted option that approves a render, page or artefact: the decline rows its question's **Declined:** block cited, or none where the block said none. Rows are accepted only where his reply names that question's Q number; a bulk yes approves only the questions whose block said none, so ask any other again on its own."; // ruling:R8384-1
 export const EFFECTS: readonly string[] = [
 	"superseded",
 	"modified",
@@ -63,6 +65,7 @@ export interface Entry {
 	statement: string;
 	wordsKind: string;
 	pick?: Pick;
+	accepts?: string[];
 	source: string;
 	date: string;
 	governs: string[];
@@ -181,6 +184,12 @@ const DRAFT_RULES: Rule[] = [
 			r.pick === undefined ||
 			(r.wordsKind === "accepted-option" && isPick(r.pick)),
 		`pick is one of ${PICKS.join(", ")}, and only on an accepted-option ruling`,
+	],
+	[
+		(r) =>
+			r.accepts === undefined ||
+			(r.wordsKind === "accepted-option" && isWords(r.accepts)),
+		"accepts lists the decline rows an approval accepted, and only on an accepted-option ruling",
 	],
 ];
 

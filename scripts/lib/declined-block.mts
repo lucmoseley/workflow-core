@@ -46,9 +46,14 @@ function approvalPhrase(lines: string[]): string | undefined {
 	);
 }
 
-function readDeclinedBlock(
-	lines: string[],
-): { paths: string[]; none: boolean; items: string[]; text: string } | null {
+export interface DeclinedBlock {
+	paths: string[];
+	none: boolean;
+	items: string[];
+	text: string;
+}
+
+export function readDeclinedBlock(lines: string[]): DeclinedBlock | null {
 	const at = lines.findIndex((l) => DECLINED_LINE.test(l));
 	if (at < 0) return null;
 	const head = lines[at]?.match(DECLINED_LINE)?.[1] ?? "";

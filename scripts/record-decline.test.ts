@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readDeclines } from "./lib/declines.mts";
 import { readText } from "./lib/file-read.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
@@ -106,5 +107,16 @@ describe("record-decline.mts", () => {
 		expect(out.stderr).toContain("'next' is not an issue number");
 		expect(out.stderr).toContain("usage: node");
 		expect(rows()).toEqual([]);
+	});
+
+	it("reads a row a union merge left beside its accepted twin as accepted", () => {
+		run(["8393", ...FLAGS]);
+		const [open] = rows();
+		const lines = [{ ...open, acceptedBy: "R1-1, 2026-12-22" }, open];
+		fs.writeFileSync(
+			register(),
+			lines.map((r) => `${JSON.stringify(r)}\n`).join(""),
+		);
+		expect(readDeclines(dir)).toEqual([lines[0]]);
 	});
 });
