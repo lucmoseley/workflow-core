@@ -89,6 +89,7 @@ describe("whether his reply names the question (R8384-1)", () => {
 	it.each([
 		["the same reply", [buildTyped("accept all, q3 too")]],
 		["a list of numbers", [buildTyped("Q2, 3 and 4 yes")]],
+		["the last of a list", [buildTyped("Yes to Q1, 2, and 3")]],
 		["its number and letter", [buildTyped("Q3B")]],
 		["its number before a dash", [buildTyped("Q3 - 2 changes, but yes")]],
 		[

@@ -101,7 +101,7 @@ const Q_RANGE =
 	/\bQ\s?\d+(?:\s*[-–—]\s*Q\s?\d+|[-–—]\d+|\s+(?:to|through)\s+Q?\s?\d+)/gi;
 
 const Q_LIST =
-	/\bQ\s?\d+(?:\s*(?:[,&+/]|,?\s*and\b)\s*\d+(?=\s*(?:$|[,;:.!&+/\n]|and\b|yes\b|ok\b|approved?\b|accept)))+/gi;
+	/\bQ\s?\d+(?:\s*(?:[,&+/]\s*(?:and\s+)?|and\s+)\d+(?=\s*(?:$|[,;:.!&+/]|and\b|yes\b|ok\b|approved?\b|accept)))+/gi;
 
 const spellQs = (list: string) =>
 	list.replace(/(?<![\dQ])(?<!Q\s)\d+/gi, "Q$&");
