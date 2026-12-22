@@ -1,100 +1,29 @@
 // @vitest-environment node
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hookIsWired, registrationsOf } from "./lib/hook-wiring-testkit.ts";
-import { keptSpawn } from "./lib/kept-spawn.js";
-import { exitCodeOf } from "./lib/process-fixture.ts";
-import { runInProcess } from "./lib/run-in-process.js";
-import { writeSystemdRun } from "./lib/systemd-run-fake.ts";
-import { waitUntil } from "./lib/wait-for.ts";
+import {
+	dir,
+	HOUR,
+	history,
+	home,
+	LOUD,
+	readHistoryLines,
+	readState,
+	run,
+	setUpThrottleDir,
+	stamp,
+	state,
+	throttled,
+	waitForFile,
+	writeCorpus,
+} from "./lib/self-throttling-testkit.ts";
 
-const SCRIPT = path.resolve(__dirname, "check-self-throttling.js");
-const HOUR = 36e5;
 const EPISODE_HOURS = 29.8;
 
-let dir: string;
-const home = () => path.join(dir, "home");
-const state = () => path.join(dir, "state.json");
-const stamp = () => path.join(dir, "refresh.stamp");
-const history = () => path.join(dir, "history.jsonl");
-
-beforeEach(() => {
-	dir = fs.mkdtempSync(path.join(os.tmpdir(), "throttle-cli-"));
-});
-afterEach(() => {
-	fs.rmSync(dir, { recursive: true, force: true });
-});
-
-const buildRunEnv = (env: Record<string, string> = {}) => ({
-	...process.env,
-	CLAUDE_PROJECT_DIR: dir,
-	HOME: home(),
-	CLAUDE_CONFIG_DIR: path.join(home(), ".claude"),
-	WFC_CLAUDE_CONFIG_A: "",
-	WFC_CLAUDE_CONFIG_B: "",
-	WFC_CLAUDE_CONFIG_C: "",
-	WFC_THROTTLE_STATE: state(),
-	WFC_THROTTLE_REFRESH_STAMP: stamp(),
-	WFC_THROTTLE_HISTORY: history(),
-	WFC_THROTTLE_NOTICE: "",
-	...env,
-});
-const run = (args: string[], env: Record<string, string> = {}) =>
-	runInProcess(SCRIPT, args, { env: buildRunEnv(env) });
-
-const waitForFile = (file: string) =>
-	waitUntil(`${file} to appear`, () => fs.existsSync(file));
-
-const LOUD = { WFC_THROTTLE_NOTICE: "1" };
-
-const readHistoryLines = () =>
-	fs
-		.readFileSync(history(), "utf8")
-		.trim()
-		.split("\n")
-		.filter(Boolean)
-		.map((l) => JSON.parse(l));
-
-function writeCorpus({
-	gapAtHour,
-	gapHours,
-	endsAgo = 0,
-}: {
-	gapAtHour: number;
-	gapHours: number;
-	endsAgo?: number;
-}) {
-	const days = 14;
-	const base = Date.now() - endsAgo * 864e5 - days * 24 * HOUR;
-	const lines: string[] = [];
-	for (let h = 0; h < days * 24; h++) {
-		if (h % 24 >= 12) continue;
-		if (h >= gapAtHour && h < gapAtHour + gapHours) continue;
-		for (let n = 0; n < 60; n++)
-			lines.push(
-				JSON.stringify({
-					type: "assistant",
-					timestamp: new Date(base + h * HOUR + n * 60_000).toISOString(),
-					message: {
-						id: `msg_${h}_${n}`,
-						usage: { output_tokens: 1, cache_creation_input_tokens: 1 },
-					},
-				}),
-			);
-	}
-	const project = path.join(home(), ".claude", "projects", "-a-project");
-	fs.mkdirSync(project, { recursive: true });
-	fs.writeFileSync(path.join(project, "s.jsonl"), `${lines.join("\n")}\n`);
-}
-
-const throttled = (endsAgo = 0) =>
-	writeCorpus({ gapAtHour: 12 * 24 + 6, gapHours: 24, endsAgo });
-
-const readState = () => JSON.parse(fs.readFileSync(state(), "utf8"));
+setUpThrottleDir();
 
 describe("--refresh", () => {
 	it("sweeps, records the episode, and reports nothing a reader would act on", () => {
@@ -145,15 +74,6 @@ describe("--notify", () => {
 		expect(run(["--notify"], LOUD).stdout).not.toMatch(/SELF-THROTTLING/);
 	});
 
-	it("says nothing and kicks a sweep when there is no state file yet", async () => {
-		throttled();
-		const r = run(["--notify"], LOUD);
-		expect(r.status).toBe(0);
-		expect(r.stdout).not.toMatch(/SELF-THROTTLING/);
-		await waitForFile(state());
-		expect(readState().episodes).toHaveLength(1);
-	});
-
 	it("treats a state file older than 48h as saying nothing", () => {
 		throttled();
 		run(["--refresh"]);
@@ -190,94 +110,6 @@ describe("--notify", () => {
 		throttled();
 		run(["--refresh"]);
 		expect(run(["--notify"]).status).toBe(0);
-	});
-
-	it("stamps the kick BEFORE spawning, so a concurrent start can see it", () => {
-		throttled();
-		run(["--notify"]);
-		expect(fs.existsSync(stamp())).toBe(true);
-	});
-
-	it("kicks its sweep outside the session's scope, as no session, owned by the starter, capped", async () => {
-		throttled();
-		const fake = writeSystemdRun(fs.mkdtempSync(path.join(dir, "sdr-")));
-		run(["--notify"], {
-			WFC_SYSTEMD_RUN: fake.bin,
-			CLAUDE_CODE_SESSION_ID: "starter",
-			CLAUDE_JOB_DIR: "/the/job",
-		});
-		await waitUntil("one systemd-run call", () =>
-			expect(fake.calls()).toHaveLength(1),
-		);
-		expect(fake.calls()[0]).toMatchObject({
-			words: "--user --scope --quiet -p RuntimeMaxSec=2700 --",
-			command: expect.stringMatching(/check-self-throttling\.js --refresh$/),
-			sid: "",
-			job: "",
-			owner: "starter",
-		});
-		await waitForFile(state());
-	});
-
-	it("kicks no second sweep while a stamped one is younger than a day", async () => {
-		throttled();
-		fs.writeFileSync(stamp(), new Date(Date.now() - 2 * HOUR).toISOString());
-		const r = run(["--notify"]);
-		expect(r.status).toBe(0);
-		await new Promise((res) => setTimeout(res, 1500));
-		expect(fs.existsSync(state())).toBe(false);
-	});
-
-	it("kicks again once the stamped sweep is over a day old", async () => {
-		throttled();
-		fs.writeFileSync(stamp(), new Date(Date.now() - 30 * HOUR).toISOString());
-		run(["--notify"]);
-		await waitForFile(state());
-		expect(readState().episodes).toHaveLength(1);
-	});
-
-	it("sweeps not at all when it cannot write the stamp that throttles it", async () => {
-		throttled();
-		fs.mkdirSync(stamp(), { recursive: true });
-		const r = run(["--notify"]);
-		expect(r.status).toBe(0);
-		await new Promise((res) => setTimeout(res, 1500));
-		expect(fs.existsSync(state())).toBe(false);
-	});
-
-	it("kicks nothing while another start holds the kick claim (#2098)", () => {
-		throttled();
-		fs.writeFileSync(`${stamp()}.claim`, "");
-		expect(run(["--notify"]).status).toBe(0);
-		expect(fs.existsSync(stamp())).toBe(false);
-	});
-
-	it("clears a claim a killed start left behind, without taking it", () => {
-		throttled();
-		const claim = `${stamp()}.claim`;
-		fs.writeFileSync(claim, "");
-		const old = new Date(Date.now() - 60_000);
-		fs.utimesSync(claim, old, old);
-		run(["--notify"]);
-		expect(fs.existsSync(claim)).toBe(false);
-		expect(fs.existsSync(stamp())).toBe(false);
-		run(["--notify"]);
-		expect(fs.existsSync(stamp())).toBe(true);
-	});
-
-	it("lets exactly one of several simultaneous starts kick", async () => {
-		throttled();
-		const starts = Array.from({ length: 6 }, () =>
-			exitCodeOf(
-				keptSpawn("concurrent").spawn(process.execPath, [SCRIPT, "--notify"], {
-					env: buildRunEnv(),
-				}),
-			),
-		);
-		await Promise.all(starts);
-		await waitForFile(state());
-		await sleep(1000);
-		expect(readHistoryLines()).toHaveLength(1);
 	});
 
 	it("prints no raw null for a busy rate a corrupt cache left out", () => {
