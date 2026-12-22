@@ -28,11 +28,11 @@ const PRICED = /** @type {const} */ (["fi", "out", "cw", "cw1h", "cr"]);
 
 const OPUS_5_5_TO_5_6 = { fi: 0.8, out: 0.8, cw: 0.8, cw1h: 0.8, cr: 0.4 };
 const SONNET = {
-	fi: 2 / 15,
-	out: 2 / 15,
-	cw: 2 / 15,
-	cw1h: 2 / 15,
-	cr: 1 / 15,
+	fi: 0.4,
+	out: 0.4,
+	cw: 0.4,
+	cw1h: 0.4,
+	cr: 0.2,
 };
 const OPUS_5 = { fi: 1, out: 1, cw: 1, cw1h: 1, cr: 1 };
 

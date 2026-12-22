@@ -59,6 +59,15 @@ describe("sessionSpendUsd", () => {
 		expect(sessionSpendUsd(file)).toBeCloseTo(8.7, 6);
 	});
 
+	it("prices a Sonnet 5.6 cache read at its own rate, not Sonnet 5's (#8427)", () => {
+		const file = path.join(dir, "s.jsonl");
+		fs.writeFileSync(
+			file,
+			turn("r1", "claude-sonnet-5-6", { cache_read_input_tokens: 1_000_000 }),
+		);
+		expect(sessionSpendUsd(file)).toBeCloseTo(0.1, 6);
+	});
+
 	it("adds the session's subagent transcripts", () => {
 		const file = path.join(dir, "s.jsonl");
 		fs.writeFileSync(
