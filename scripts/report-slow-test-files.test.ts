@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
-import { buildBody } from "./lib/slow-test-ticket.mts";
+import {
+	buildBody,
+	readReasons,
+	splitByReason,
+} from "./lib/slow-test-ticket.mts";
 
 const SCRIPT = path.join(__dirname, "report-slow-test-files.mts");
 
@@ -21,6 +25,10 @@ const at = (f) => path.join(env.GH_STUB_DIR, f);
 fs.appendFileSync(at("gh.log"), JSON.stringify(argv) + "\\n");
 if (argv[0] === "api" && argv[1].endsWith("/issues")) {
 	out(fs.readFileSync(at("open.json"), "utf8"));
+	exit(0);
+}
+if (argv[0] === "api" && argv[1].endsWith("/comments")) {
+	out(fs.readFileSync(at("comments-" + argv[1].split("/").at(-2) + ".json"), "utf8"));
 	exit(0);
 }
 if (argv[0] === "api") {
@@ -66,6 +74,36 @@ const run = async (...flags: string[]) => {
 	return { exit: r.exit, out: `${r.stdout}${r.stderr}` };
 };
 
+const writeInTree = (...files: string[]) => {
+	for (const file of files) {
+		const at = path.join(ROOT, file);
+		fs.mkdirSync(path.dirname(at), { recursive: true });
+		fs.writeFileSync(at, "");
+	}
+};
+
+const writeTickets = (...numbers: number[]) => {
+	fs.writeFileSync(
+		path.join(dir, "open.json"),
+		JSON.stringify([
+			numbers.map((number) => ({
+				number,
+				title: "Test files over their speed budget",
+			})),
+		]),
+	);
+};
+
+const writeComments = (
+	ticket: number,
+	...comments: { created_at: string; body: string }[]
+) => {
+	fs.writeFileSync(
+		path.join(dir, `comments-${ticket}.json`),
+		JSON.stringify([comments]),
+	);
+};
+
 const ghCalls = () => {
 	const log = path.join(dir, "gh.log");
 	return fs.existsSync(log)
@@ -87,19 +125,58 @@ describe("report-slow-test-files.mts", () => {
 		expect(out).toContain(`70 s  ${OVER_LIMIT}\n  11 s  ${SLOW}`);
 		expect(out).not.toContain(FAST);
 		expect(out).toContain(
-			'2 test file(s) over 10 s: a filing run would file or refresh "Test files over their speed budget".',
+			'2 test file(s) to cut to 10 s, 0 more with a stated reason: a filing run would file or refresh "Test files over their speed budget".',
 		);
-		expect(ghCalls()).toEqual([]);
+		expect(ghCalls().some((a) => a[0] === "issue")).toBe(false);
+	});
+
+	it("shows a file with a stated reason apart, and still lists one over 60 s for cutting", async () => {
+		for (const id of ["103", "102", "101"])
+			writeSweep(id, { [SLOW]: 12, [OVER_LIMIT]: 70, [FAST]: 11 });
+		writeInTree(SLOW, OVER_LIMIT);
+		writeTickets(41);
+		writeComments(41, {
+			created_at: "2026-12-22T10:00:00Z",
+			body: `**Needs its time:** \`${SLOW}\` — one long case\n**Needs its time:** \`${OVER_LIMIT}\` — one long case`,
+		});
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).toContain(`12 s  ${SLOW}, not to be cut: one long case`);
+		expect(out).toContain(`70 s  ${OVER_LIMIT}\n  11 s  ${FAST}`);
+		expect(out).toContain(
+			"2 test file(s) to cut to 10 s, 1 more with a stated reason",
+		);
+	});
+
+	it("closes the ticket once every file over the budget has a reason, one stated on an earlier ticket included", async () => {
+		for (const id of ["103", "102", "101"])
+			writeSweep(id, { [SLOW]: 12, [FAST]: 11 });
+		writeInTree(SLOW, FAST);
+		writeTickets(41, 40);
+		writeComments(41, {
+			created_at: "2026-12-22T10:00:00Z",
+			body: `**Needs its time:** \`${SLOW}\` — newer`,
+		});
+		writeComments(40, {
+			created_at: "2026-12-01T10:00:00Z",
+			body: `**Needs its time:** \`${SLOW}\` — older\n**Needs its time:** \`${FAST}\` — one real wait`,
+		});
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
+		expect(out).toContain(`${SLOW}, not to be cut: newer`);
+		expect(out).toContain(
+			"each of the 2 test file(s) over 10 s has a stated reason: closed #41.",
+		);
+		expect(
+			ghCalls()
+				.find((a) => a[0] === "issue")
+				?.slice(0, 3),
+		).toEqual(["issue", "close", "41"]);
 	});
 
 	it("closes the open rolling ticket once no median is over the budget", async () => {
 		for (const id of ["103", "102", "101"]) writeSweep(id, { [FAST]: 2 });
-		fs.writeFileSync(
-			path.join(dir, "open.json"),
-			JSON.stringify([
-				[{ number: 41, title: "Test files over their speed budget" }],
-			]),
-		);
+		writeTickets(41);
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
 		expect(out).toContain("is over 10 s: closed #41.");
@@ -119,32 +196,63 @@ describe("report-slow-test-files.mts", () => {
 	});
 });
 
+const buildTime = (file: string, medianSeconds: number) => ({
+	file,
+	medianSeconds,
+	readings: [{ run: "103", seconds: medianSeconds }],
+});
+
+describe("readReasons", () => {
+	it("reads whole lines in the documented form, bulleted or with a web comment's line ends, and no others", () => {
+		const reasons = readReasons([
+			"Reasons:\r\n- **Needs its time:** `a.test.ts` — one case\r\n**Needs its time:** `b.test.ts` — a real wait",
+			"- `c.test.ts`: one case\nSay **Needs its time:** `d.test.ts` — why\n**Needs its time:** `e.test.ts` — ",
+		]);
+		expect([...reasons]).toEqual([
+			["a.test.ts", "one case"],
+			["b.test.ts", "a real wait"],
+		]);
+	});
+});
+
+describe("splitByReason", () => {
+	it("ignores a reason naming a file not over the budget or not in the tree", () => {
+		const { toCut, excused } = splitByReason(
+			[buildTime("gone.test.ts", 12), buildTime("kept.test.ts", 11)],
+			new Map([
+				["gone.test.ts", "one case"],
+				["kept.test.ts", "one case"],
+				["fast.test.ts", "one case"],
+			]),
+			(f) => f !== "gone.test.ts",
+		);
+		expect(toCut.map((f) => f.file)).toEqual(["gone.test.ts"]);
+		expect(excused).toEqual([
+			{ ...buildTime("kept.test.ts", 11), reason: "one case" },
+		]);
+	});
+});
+
 describe("buildBody", () => {
 	it("lists one line per file, marking a file over the 60 s limit", () => {
 		const body = buildBody({
-			over: [
-				{
-					file: OVER_LIMIT,
-					medianSeconds: 70,
-					readings: [{ run: "103", seconds: 70 }],
-				},
-				{
-					file: SLOW,
-					medianSeconds: 11,
-					readings: [{ run: "103", seconds: 11 }],
-				},
-			],
+			toCut: [buildTime(OVER_LIMIT, 70), buildTime(SLOW, 11)],
+			excused: [{ ...buildTime(FAST, 12), reason: "one long case" }],
 			runs: ["103", "102", "101", "100"],
 			sweepsJudged: 3,
 		});
 		expect(body).toContain("(latest 103, 102, 101)");
 		expect(body).toContain(
-			"2 file(s), slowest first; 1 over the 60 s per-file limit",
+			"2 file(s) to cut, slowest first; 1 over the 60 s per-file limit",
 		);
 		expect(body).toContain(
 			`- 70 s **over 60 s** — \`${OVER_LIMIT}\` (70 s in run 103)`,
 		);
 		expect(body).toContain(`- 11 s — \`${SLOW}\` (11 s in run 103)`);
+		expect(body).toContain(
+			`## Files with a stated reason\n\nNot to be cut, and none of them keeps this issue open:\n\n- 12 s — \`${FAST}\`: one long case`,
+		);
+		expect(readReasons([body]).size).toBe(1);
 		expect(body).toMatch(/^Standalone: /m);
 	});
 });
