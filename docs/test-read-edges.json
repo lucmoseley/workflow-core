@@ -28698,15 +28698,6 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/guard-priced-options-result.test.ts": [
-			"scripts/checker-registrations.test.ts",
-			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/lib/helper-surface.test.ts",
-			"scripts/lib/script-path-scan.test.ts",
-			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/rule-fallback-template.test.ts"
-		],
 		"scripts/guard-priced-options-round-check-cap.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -28810,7 +28801,6 @@
 			"scripts/guard-priced-options-research-ladder-not-counted.test.ts",
 			"scripts/guard-priced-options-research-ladder-reading.test.ts",
 			"scripts/guard-priced-options-research-ladder.test.ts",
-			"scripts/guard-priced-options-result.test.ts",
 			"scripts/guard-priced-options-round-check-cap.test.ts",
 			"scripts/guard-priced-options-round-check-close-rivals.test.ts",
 			"scripts/guard-priced-options-round-check-log.test.ts",
@@ -149509,7 +149499,6 @@
 			"scripts/guard-priced-options-research-ladder-not-counted.test.ts",
 			"scripts/guard-priced-options-research-ladder-reading.test.ts",
 			"scripts/guard-priced-options-research-ladder.test.ts",
-			"scripts/guard-priced-options-result.test.ts",
 			"scripts/guard-priced-options-round-check-cap.test.ts",
 			"scripts/guard-priced-options-round-check-close-rivals.test.ts",
 			"scripts/guard-priced-options-round-check-log.test.ts",

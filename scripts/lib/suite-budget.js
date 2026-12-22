@@ -37,7 +37,7 @@ function judgeBudget(
 	if (sweeps.length < SWEEPS_JUDGED || !newest) return { judged: false, runs };
 	const live = new Set(newest.rows.map((r) => r.file));
 	/** @type {FileMedian[]} */
-	const medians = [...readingsByFile(sweeps)]
+	const medians = [...readingsByFile(sweeps, SWEEPS_JUDGED)]
 		.filter(([file]) => live.has(file))
 		.map(([file, readings]) => ({
 			file,

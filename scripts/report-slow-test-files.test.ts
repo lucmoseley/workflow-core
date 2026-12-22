@@ -279,6 +279,24 @@ describe("report-slow-test-files.mts", () => {
 		expect(out).toContain("1 test file(s) are waiting");
 	});
 
+	it("lists a file over the 60 s limit in 2 of its last 3 runs, though the ticket has it waiting for more", async () => {
+		for (const [i, id] of RUN_IDS.entries())
+			writeSweep(
+				id,
+				{ [SLOW]: i === 0 ? 5 : 70, [OVER_LIMIT]: i < 3 ? 70 : 5, [FAST]: 1 },
+				{ at: i < 3 ? "cut" : "uncut" },
+			);
+		ticketBody = `- 70 s — \`${SLOW}\` (70 s in run 99)`;
+		writeTickets(41);
+		writeComments(41);
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).toContain(`70 s  ${OVER_LIMIT}\n  70 s  ${SLOW}`);
+		expect(out).toContain(
+			"2 test file(s) to cut to 10 s, 0 more with a stated reason, 0 the ticket lists waiting for readings",
+		);
+	});
+
 	it("does not wait for a file CI reports without timing it", async () => {
 		for (const id of RUN_IDS) writeSweep(id, { [SLOW]: null, [FAST]: 1 });
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)`;
