@@ -74,3 +74,4 @@
 {"id":"R8430-1","issue":8430,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8430#issuecomment-7966253588","governs":["scripts/lib/dispatch-sessions.js"]}
 {"id":"R8423-2","issue":8423,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8423#issuecomment-7968961635","governs":[".claude/skills/machinery-rescore/SKILL.md"]}
 {"id":"R8423-3","issue":8423,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8423#issuecomment-7968963711","governs":[]}
+{"id":"R8459-1","issue":8459,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8459#issuecomment-7970547765","governs":[]}
