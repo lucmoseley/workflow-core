@@ -39,3 +39,8 @@ export function ensureOriginLabel(
 		"--force",
 	]);
 }
+
+export function readOwner(root: string): string {
+	const { tracker } = readTracker(root);
+	return String(tracker ?? "").split("/")[0] ?? "";
+}

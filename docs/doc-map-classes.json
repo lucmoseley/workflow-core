@@ -569,6 +569,11 @@
 				"gloss": "the reporter that files its due issue"
 			},
 			{
+				"kind": "path",
+				"ref": "scripts/confidence-outcomes-report.mts",
+				"gloss": "§2: the report it posts"
+			},
+			{
 				"kind": "issue",
 				"ref": "8065",
 				"gloss": "the spec it shipped under"

@@ -6,7 +6,12 @@ import { readHomeRefusal } from "./lib/commit-home.mts";
 import { readText } from "./lib/file-read.js";
 import { ghApiSlurp, ghIssueListAll, ghJson, SEARCH_CAP } from "./lib/gh.js";
 import { worktreeRoot } from "./lib/host-root.js";
-import { readIssueNodes } from "./lib/issue-batch.mts";
+import {
+	buildCommentsField,
+	parseWholeThread,
+	readIssueNodes,
+	THREADS_PER_QUERY,
+} from "./lib/issue-batch.mts";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { asObject, objectsIn, stringOrEmpty } from "./lib/json-shape.mts";
 import {
@@ -67,11 +72,6 @@ const SPEC = {
 
 const io = scriptIo("rulings-backfill");
 
-// GraphQL first must be 1-100: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
-const COMMENTS_PAGE = 100;
-// guess, #7738
-const ISSUES_PER_QUERY = 25;
-
 const fromRest = (c: Record<string, unknown>): Comment => ({
 	url: stringOrEmpty(c.html_url),
 	author: stringOrEmpty(asObject(c.user)?.login),
@@ -95,16 +95,16 @@ function readRestThread(repo: string, n: number): Comment[] {
 	];
 }
 
-const COMMENT_FIELDS = `url body author { login } comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { url body author { login } } }`;
+const TEXT_FIELDS = "url body author { login }";
+const COMMENT_FIELDS = `${TEXT_FIELDS} ${buildCommentsField(TEXT_FIELDS)}`;
 
 function graphqlThread(node: unknown): Comment[] | null {
 	const issue = asObject(node);
-	const comments = asObject(issue?.comments);
-	if (!issue || asObject(comments?.pageInfo)?.hasNextPage !== false)
-		return null;
+	const comments = parseWholeThread(node);
+	if (!issue || !comments) return null;
 	return [
 		{ ...fromGraphql(issue), issueBody: true },
-		...objectsIn(comments?.nodes).map(fromGraphql),
+		...comments.map(fromGraphql),
 	];
 }
 
@@ -116,7 +116,7 @@ function readThreads(
 	const unread: number[] = [];
 	const reads = readIssueNodes(repo, numbers, {
 		fields: COMMENT_FIELDS,
-		chunk: ISSUES_PER_QUERY,
+		chunk: THREADS_PER_QUERY,
 	});
 	for (const { number: n, read } of reads) {
 		const thread =

@@ -14,7 +14,7 @@ import { isObject } from "./lib/json-shape.mts";
 import { readJsonl } from "./lib/jsonl.js";
 import { entryAt } from "./lib/list-entry.mts";
 import { requiredGroup } from "./lib/regex-group.mts";
-import { readTracker } from "./lib/repo-tracker.mts";
+import { readOwner } from "./lib/repo-tracker.mts";
 import {
 	agreement,
 	asPair,
@@ -236,13 +236,8 @@ function readTies(file: string): Map<string, Tie> {
 	return out;
 }
 
-function owner(at: string): string {
-	const { tracker } = readTracker(at);
-	return String(tracker ?? "").split("/")[0] ?? "";
-}
-
 function roundsFor(rows: readonly CutRow[], at: string, cache: string | null) {
-	const own = owner(at);
+	const own = readOwner(at);
 	return rows.map((entry) => {
 		const ref = sourceRef(String(entry.source), own);
 		let round = "No source round could be read.";

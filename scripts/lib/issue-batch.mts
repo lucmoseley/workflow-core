@@ -6,7 +6,24 @@ import {
 	parseGhFailureReason,
 	parseGhOutput,
 } from "./gh.js";
-import { asObject, objectsOrThrow } from "./json-shape.mts";
+import { asObject, objectsIn, objectsOrThrow } from "./json-shape.mts";
+
+// GraphQL first must be 1-100: https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api#node-limit
+export const COMMENTS_PAGE = 100;
+// guess, #7738
+export const THREADS_PER_QUERY = 25;
+
+export const buildCommentsField = (fields: string): string =>
+	`comments(first: ${COMMENTS_PAGE}) { pageInfo { hasNextPage } nodes { ${fields} } }`;
+
+export function parseWholeThread(
+	node: unknown,
+): Record<string, unknown>[] | null {
+	const comments = asObject(asObject(node)?.comments);
+	return asObject(comments?.pageInfo)?.hasNextPage === false
+		? objectsIn(comments?.nodes)
+		: null;
+}
 
 interface Answer {
 	repository: Record<string, unknown>;
@@ -118,7 +135,7 @@ function issueReads(
 	});
 }
 
-function chunksOf(numbers: readonly number[], size: number) {
+export function chunksOf(numbers: readonly number[], size: number) {
 	const out: number[][] = [];
 	for (let at = 0; at < numbers.length; at += size)
 		out.push(numbers.slice(at, at + size));
