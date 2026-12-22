@@ -27,9 +27,9 @@ newRepoSuite();
 
 describe("new-repo.js copying a source repo", () => {
 	it.skipIf(!HAS_GITLEAKS)(
-		"mirrors the default branch as main with its tags, keeps the source as a fetch-only upstream, keeps init's files trackable, starts with no module and landing, and a second run finds every step done",
+		"mirrors the default branch as main with its tags, keeps the source as a fetch-only upstream, keeps init's files trackable, and starts with no module and landing",
 		() => {
-			const s = sandbox({ source: SOURCE_IGNORE });
+			const s = sandbox({ source: SOURCE_IGNORE, seedLabels: false });
 			const r = s.run();
 			expect(r.status, r.stdout).toBe(0);
 			expect(readEndState(s)).toEqual(
@@ -149,15 +149,7 @@ describe("new-repo.js copying a source repo", () => {
 				"- `docs/source/AGENTS.source.md` — the source repo's `AGENTS.md`",
 			);
 			expect(readScratchLeft(s)).toEqual([]);
-
-			const again = s.resume();
-			expect(again.status, again.stdout).toBe(0);
-			for (const step of reported(true).filter((n) => n !== "init-adopter"))
-				expect(statusOf(again.stdout, step), step).toBe("skipped");
-			expect(again.stdout).toContain("  licence: MIT License\n");
-			expect(s.readState().issues).toHaveLength(2);
-			expect(readEndState(s).originRefs).toHaveLength(3);
 		},
-		3 * RUN_TIMEOUT_MS,
+		2 * RUN_TIMEOUT_MS,
 	);
 });

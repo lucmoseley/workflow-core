@@ -4,7 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { withIgnoreBlock } from "../../../../scripts/lib/adopter-skeleton.js";
+import {
+	labelPlan,
+	withIgnoreBlock,
+} from "../../../../scripts/lib/adopter-skeleton.js";
 import { ignoreFailure } from "../../../../scripts/lib/caught.js";
 import { commandPath } from "../../../../scripts/lib/command-path-testkit.ts";
 import {
@@ -149,7 +152,7 @@ if (a[0] === "repo") {
 		if (failing("repo-create")) die("HTTP 502: Bad Gateway");
 		fs.mkdirSync(path.dirname(statePath(r)), { recursive: true });
 		execFileSync("git", ["init", "-q", "--bare", "-b", "main", path.join(SB, "github", r + ".git")], { cwd, env });
-		write(r, { private: a.includes("--private"), labels: [], issues: [] });
+		write(r, { private: a.includes("--private"), ...JSON.parse(fs.readFileSync(path.join(SB, "seed-labels"), "utf8")), issues: [] });
 		print("https://github.com/" + r);
 	}
 	if (a[1] === "clone") {
@@ -338,6 +341,22 @@ function makeSource(
 	);
 }
 
+const SKELETON_LABELS = labelPlan({
+	modules: [],
+	categories: {},
+	ciWorkflow: false,
+});
+
+const buildSeedLabels = (labels: ReturnType<typeof labelPlan>) => ({
+	labels: labels.map(({ name }) => name),
+	labelMeta: Object.fromEntries(
+		labels.map(({ name, color, description }) => [
+			name,
+			{ color, description },
+		]),
+	),
+});
+
 export function sandbox({
 	tags = ["v1.9.3", "v1.10.0", "nightly", "v0.99.0"],
 	bashrc = BASHRC as string | null,
@@ -346,6 +365,7 @@ export function sandbox({
 	sourceFiles = {} as Record<string, string | { link: string } | null>,
 	globalIgnore = null as string | null,
 	hooks = true,
+	seedLabels = true,
 	tmpPrefix = "new-repo-",
 } = {}) {
 	const sb = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix)));
@@ -366,6 +386,10 @@ export function sandbox({
 		fs.writeFileSync(path.join(home, ".config/git/ignore"), globalIgnore);
 	}
 	fs.writeFileSync(path.join(sb, "tags"), JSON.stringify(tags));
+	fs.writeFileSync(
+		path.join(sb, "seed-labels"),
+		JSON.stringify(buildSeedLabels(seedLabels ? SKELETON_LABELS : [])),
+	);
 	const checkout = path.resolve(__dirname, "../../../..");
 	const entries = fs.readdirSync(checkout);
 	for (const tag of tags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t))) {
