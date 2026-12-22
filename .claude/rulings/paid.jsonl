@@ -89,3 +89,4 @@
 {"source":"ask fab389c16699","why":"He leans to (A) but asked not to lock it in, and asked why R8384-1 exists first","session":"88574850-9761-4a96-8a4e-066a0bd0fb33","issue":8420,"check":"round","at":"2026-12-22T11:16:03.699Z"}
 {"source":"ask fab389c16699","why":"R8420-1","session":"88574850-9761-4a96-8a4e-066a0bd0fb33","issue":8420,"check":"round","at":"2026-12-22T11:38:22.412Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8423","why":"R8423-1","session":"88574850-9761-4a96-8a4e-066a0bd0fb33","issue":8423,"at":"2026-12-22T11:58:07.821Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8424","why":"his question asks for an assessment; the rule he set is R8420-2 already","session":"88574850-9761-4a96-8a4e-066a0bd0fb33","issue":8424,"at":"2026-12-22T11:58:30.409Z"}
