@@ -44,6 +44,7 @@ const CLOSURE = [
 	"scripts/lib/commit-key.js",
 	"scripts/lib/isolated-worktree.js",
 	"scripts/queue-run.js",
+	"scripts/biome-staged.js",
 	"scripts/lib/infer-commands.js",
 	...launchedScripts(`${LIB}\n${Object.values(GATES).join("\n")}`),
 ];
