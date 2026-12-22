@@ -14,7 +14,13 @@ const {
 	TOP_BASELINE,
 	MIN_TOP_SAMPLE,
 } = require("./lib/band-baseline");
-const { CLOSE_GAP, LOW_TOP, rivalPair, topOf } = require("./lib/close-rivals");
+const {
+	CLOSE_GAP,
+	FIRST_PASSING_TOP,
+	LOW_TOP,
+	rivalPair,
+	topOf,
+} = require("./lib/close-rivals");
 const { splitQuestions } = require("./lib/round-marker");
 const { caught } = require("./lib/caught.js");
 const { dataOrNull, readText } = require("./lib/file-read.js");
@@ -24,7 +30,6 @@ const { takesLabel } = require("./lib/takes-label");
 const FLOOR_RATIO = 0.5;
 // guess, #2228
 const CEILING_RATIO = 1.5;
-const FIRST_PASSING_TOP = LOW_TOP + 5;
 
 const DEFAULT_DAYS = 14;
 // measured 17% overlapping in this band and 0% in the next, #472

@@ -40,6 +40,7 @@ const { REF_FORMS, scanIssueRefs } = require("./issue-ref.mts");
 const CLOSE_GAP = 25; // ruling:R7738-147
 // guess, #2519
 const LOW_TOP = 65; // ruling:R7738-685 ruling:R7738-811
+const FIRST_PASSING_TOP = LOW_TOP + 5;
 
 /**
  * @typedef {import("./close-check-log").Band} Band
@@ -706,6 +707,7 @@ function closeRivalsTurn(
 module.exports = {
 	CLOSE_GAP,
 	LOW_TOP,
+	FIRST_PASSING_TOP,
 	rivalPair,
 	topOf,
 	caughtBy,

@@ -73,3 +73,5 @@
 {"id":"R8309-6","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7967543694","governs":["scripts/lib/precommit-row-pool.mts"]}
 ||||||| 45c7766649
 {"id":"R8430-1","issue":8430,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8430#issuecomment-7966253588","governs":["scripts/lib/dispatch-sessions.js"]}
+{"id":"R8423-2","issue":8423,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8423#issuecomment-7968961635","governs":[".claude/skills/machinery-rescore/SKILL.md"]}
+{"id":"R8423-3","issue":8423,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8423#issuecomment-7968963711","governs":[]}
