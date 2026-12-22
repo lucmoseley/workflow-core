@@ -1,22 +1,29 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-
-import { caught, ignoreFailure, orFallback } from "./caught.js";
-import { gitRead } from "./dirty-tree.js";
+import { TIMEOUT_EXIT } from "./budget-exit.mts";
+import { orFallback } from "./caught.js";
 import { readText } from "./file-read.js";
-import { appendRow, ledgerFile, noteRow, ROW_NOTE_ENV } from "./run-ledger.js";
+import { makeHandedFile } from "./handed-file.mts";
+import {
+	appendRow,
+	headSha,
+	ledgerFile,
+	noteRow,
+	ROW_NOTE_ENV,
+} from "./run-ledger.js";
 import { originFields } from "./run-origin.mts";
 import { isLanderRun } from "./session-id.js";
 import { unwrapArgv } from "./shell-parse.js";
 import { statusSignal } from "./signal-status.js";
-import { afterSlash, suiteLaunchKind } from "./suite-launch.js";
+import {
+	type OtherSuite,
+	otherSuiteOf,
+	suiteLaunchKind,
+} from "./suite-launch.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { endOfRunTreeIdentity } from "./tree-drift.js";
 
-export type RunShape = "part" | "whole" | null;
+export type RunShape = "part" | "whole" | "unrecognised";
 
-export interface QueuedRun {
+interface QueuedRun {
 	argv: string[];
 	launched: string[];
 	shape: RunShape;
@@ -37,19 +44,13 @@ export interface QueuedRunRow {
 
 const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => false };
 
-function suiteOfWords(words: string[]): string | null {
-	if (suiteLaunchKind(words, NO_HOST_PORTS)?.kind === "npm-py") return "pytest";
-	const program = afterSlash(words[0] ?? "");
-	if (program === "pytest" || program === "py.test") return "pytest";
-	if (program === "node" && words.includes("--test")) return "node-test";
-	const module = words[words.indexOf("-m") + 1];
-	return /^python[0-9.]*$/.test(program) &&
-		(module === "pytest" || module === "unittest")
-		? module
-		: null;
+function suiteOfWords(words: string[]): OtherSuite | null {
+	return suiteLaunchKind(words, NO_HOST_PORTS)?.kind === "npm-py"
+		? "pytest"
+		: otherSuiteOf(words, NO_HOST_PORTS.runners);
 }
 
-function suiteOf(words: string[]): string {
+function suiteOf(words: string[]): OtherSuite {
 	const suites = new Set(
 		unwrapArgv(words).flatMap(({ words: inner }) => suiteOfWords(inner) ?? []),
 	);
@@ -62,7 +63,7 @@ type RowKind = "pytest" | "named" | "bare" | "lander" | "full";
 function kindOf(suite: string, shape: RunShape, lander: boolean): RowKind {
 	if (suite === "pytest") return "pytest";
 	if (shape === "part") return "named";
-	if (shape === null) return "bare";
+	if (shape === "unrecognised") return "bare";
 	return lander ? "lander" : "full";
 }
 
@@ -70,45 +71,32 @@ function verdictOf(
 	status: number,
 	ceiling: boolean,
 ): "killed" | "green" | "red" {
-	if (ceiling || statusSignal(status) !== null) return "killed";
+	if (ceiling || status === TIMEOUT_EXIT || statusSignal(status) !== null)
+		return "killed";
 	return status === 0 ? "green" : "red";
-}
-
-function makeNote(say: QueuedRun["say"]): string | null {
-	try {
-		return path.join(
-			fs.mkdtempSync(path.join(os.tmpdir(), "wfc-run-row-")),
-			"rows",
-		);
-	} catch (e) {
-		say(
-			`no note file would make (${caught(e).message}), so a runner that logs its own run will show twice in the run ledger`,
-		);
-		return null;
-	}
-}
-
-function takeNote(note: string | null, ledger: string): boolean {
-	if (note === null) return false;
-	const got = readText(note);
-	ignoreFailure(() =>
-		fs.rmSync(path.dirname(note), { recursive: true, force: true }),
-	);
-	return got.state === "read" && got.data.split("\n").includes(ledger);
 }
 
 export function openRunRow(run: QueuedRun): QueuedRunRow {
 	const { root } = run;
-	const note = makeNote(run.say);
+	const note = makeHandedFile({
+		envName: ROW_NOTE_ENV,
+		name: "run-row",
+		read: (file) => {
+			const got = readText(file);
+			return got.state === "read" ? got.data.split("\n") : [];
+		},
+		unmade: "a runner that logs its own run will show twice in the run ledger",
+		say: run.say,
+	});
 	let start: { wall: number; mono: number } | null = null;
 	return {
-		env: note === null ? {} : { [ROW_NOTE_ENV]: note },
+		env: note.env,
 		spawned: () => {
 			start = { wall: run.wall(), mono: run.mono() };
 		},
 		close: (status, { ceiling = false } = {}) => {
 			const ledger = ledgerFile(root);
-			if (takeNote(note, ledger)) return noteRow(ledger);
+			if (note.take()?.includes(ledger)) return noteRow(ledger);
 			const started = start;
 			if (started === null || status === SUITE_NOT_RUN_EXIT) return;
 			const durationMs = run.mono() - started.mono;
@@ -126,12 +114,11 @@ export function openRunRow(run: QueuedRun): QueuedRunRow {
 						suite,
 						session: run.session,
 						lander,
-						sha: gitRead(["rev-parse", "HEAD"], run.tree)?.trim() || "unknown",
+						sha: headSha(run.tree),
 						treeAtEnd: endOfRunTreeIdentity(run.tree),
 						argv: run.argv,
 						wholeSlot: run.wholeSlot,
 						...originFields(),
-						repo: path.basename(root),
 					}),
 				false,
 			);

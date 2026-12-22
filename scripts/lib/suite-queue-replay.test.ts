@@ -1163,6 +1163,14 @@ describe("reading the logs", () => {
 		const own = { ...pytest, suite: "vitest", kind: "bare", session: "g" };
 		expect(read([gate], [own])).toContain("| `bare` | 0.17 |");
 		expect(read([gate], [own])).not.toContain("`gate`");
+		const queued = {
+			...pytest,
+			startedAt: iso(T0 - 499),
+			at: iso(T0 + 20 * MIN + 80),
+			session: "g",
+		};
+		expect(read([gate], [queued])).toContain("| `pytest` | 0.17 |");
+		expect(read([gate], [queued])).not.toContain("`gate`");
 	});
 
 	it("weighs a run logged before `resolvedFiles` by its vitest marker", () => {

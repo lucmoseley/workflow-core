@@ -9,6 +9,7 @@ const { asObject } = require("./json-shape.mts");
 
 /**
  * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
+ * @typedef {"pytest" | "unittest" | "node-test" | "other"} OtherSuite
  * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
  *   elsewhere: boolean, queued: boolean }} Launch
  * @typedef {object} LaunchPorts
@@ -43,47 +44,53 @@ const buildOtherLaunch = (queued) => ({
 /**
  * @param {string[]} words
  * @param {() => string[]} runners
+ * @returns {OtherSuite | null}
  */
-function isOtherRunner(words, runners) {
+function otherSuiteOf(words, runners) {
 	const a0 = afterSlash(words[0] ?? "");
-	if (a0 === "pytest" || a0 === "py.test") return true;
+	if (a0 === "pytest" || a0 === "py.test") return "pytest";
 	const node = a0 === "node" || a0 === "nodejs";
 	const python = a0 === "python" || /^python[0-9]/.test(a0);
-	if (!node && !python) return false;
+	if (!node && !python) return null;
 	for (let i = 1; i < words.length; i++) {
 		const word = words[i] ?? "";
-		if (!word.startsWith("-")) return isSuiteScript(word, python, runners);
-		const read = flagRuns(word, words[i + 1] ?? "", node);
-		if (read !== null) return read;
+		if (!word.startsWith("-")) return scriptSuite(word, python, runners);
+		const next = words[i + 1] ?? "";
+		const read = flagSuite(word, next, node);
+		if (read !== undefined) return read;
 	}
-	return false;
+	return null;
 }
 
 /**
  * @param {string} word
  * @param {string} next
  * @param {boolean} node
- * @returns {boolean | null}
+ * @returns {OtherSuite | null | undefined}
  */
-function flagRuns(word, next, node) {
-	if (node && word === "--test") return true;
+function flagSuite(word, next, node) {
+	if (node && word === "--test") return "node-test";
 	if (!node && word === "-m" && (next === "pytest" || next === "unittest"))
-		return true;
-	return ["-c", "-e", "--eval", "-p"].includes(word) ? false : null;
+		return next;
+	return ["-c", "-e", "--eval", "-p"].includes(word) ? null : undefined;
 }
+
+/** @param {string[]} words @param {() => string[]} runners */
+const isOtherRunner = (words, runners) => otherSuiteOf(words, runners) !== null;
 
 /**
  * @param {string} word
  * @param {boolean} python
  * @param {() => string[]} runners
+ * @returns {OtherSuite | null}
  */
-function isSuiteScript(word, python, runners) {
+function scriptSuite(word, python, runners) {
 	const base = afterSlash(word);
-	if (python && (base === "pytest" || PY_COLLECTED_TEST.test(base)))
-		return true;
-	return runners().some(
-		(r) => r !== "" && (word === r || word.endsWith(`/${r}`)),
-	);
+	if (python && base === "pytest") return "pytest";
+	const suite =
+		(python && PY_COLLECTED_TEST.test(base)) ||
+		runners().some((r) => r !== "" && (word === r || word.endsWith(`/${r}`)));
+	return suite ? "other" : null;
 }
 
 /**
@@ -435,6 +442,7 @@ function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
 }
 
 module.exports = {
+	otherSuiteOf,
 	afterSlash,
 	isOtherRunner,
 	launchOwnWords,

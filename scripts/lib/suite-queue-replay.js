@@ -222,12 +222,18 @@ const gateRunOf = (g) => {
 	};
 };
 
+// guess, #8401
+const GATE_STAMP_SLACK_MS = 1000;
+
 /**
  * @param {Run} g
  * @param {Run} r
  */
 const isRunOfGate = (g, r) =>
-	r.session !== null && r.session === g.session && g.st <= r.st && r.en <= g.en;
+	r.session !== null &&
+	r.session === g.session &&
+	g.st - GATE_STAMP_SLACK_MS <= r.st &&
+	r.en <= g.en + GATE_STAMP_SLACK_MS;
 
 /**
  * @param {string} file

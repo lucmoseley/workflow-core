@@ -207,6 +207,16 @@ describe("the ledger beside the marker stores (#2824)", () => {
 		expect(fs.readFileSync(note, "utf8")).toBe(`${ledgerOf(root)}\n`);
 	});
 
+	it("says so where its launcher's note cannot be signed (#8401)", () => {
+		vi.stubEnv("WFC_RUN_ROW_NOTE", sandbox());
+		const said = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+		record(buildMarker(), { root: sandbox() });
+		const text = said.mock.calls.join("");
+		said.mockRestore();
+		vi.unstubAllEnvs();
+		expect(text).toMatch(/note was not signed .* will show twice/);
+	});
+
 	it("leaves no line for a refused launch, which ran nothing", () => {
 		const root = sandbox();
 		recordFailure(buildMarker({ refused: true }), { root });

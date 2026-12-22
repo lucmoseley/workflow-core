@@ -3,7 +3,7 @@ const path = require("node:path");
 const { markersDir } = require("./marker-root.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { gitRead } = require("./dirty-tree.js");
-const { ignoreFailure } = require("./caught.js");
+const { caught, ignoreFailure } = require("./caught.js");
 const { originFields } = require("./run-origin.mts");
 
 const RUN_LEDGER = ".test-runs.jsonl";
@@ -106,9 +106,9 @@ const scopeFields = (scope) => ({
 
 /**
  * @param {RunRow} m
- * @param {{ green: boolean, root: string, origin: import("./run-origin.mts").OriginFields }} where
+ * @param {{ green: boolean, origin: import("./run-origin.mts").OriginFields }} where
  */
-function buildLedgerLine(m, { green, root, origin }) {
+function buildLedgerLine(m, { green, origin }) {
 	const kind = kindOf(m);
 	const fullCause =
 		kind === "full" || kind === "lander" ? fullCauseOf(m) : null;
@@ -133,9 +133,12 @@ function buildLedgerLine(m, { green, root, origin }) {
 			? { load1AtStart: m.machine.load1AtStart }
 			: {}),
 		...origin,
-		repo: path.basename(root),
 	};
 }
+
+/** @param {string} tree */
+const headSha = (tree) =>
+	gitRead(["rev-parse", "HEAD"], tree)?.trim() || "unknown";
 
 /** @param {string} root */
 const ledgerFile = (root) => path.join(markersDir(root), RUN_LEDGER);
@@ -143,7 +146,14 @@ const ledgerFile = (root) => path.join(markersDir(root), RUN_LEDGER);
 /** @param {string} ledger */
 function noteRow(ledger) {
 	const note = process.env[ROW_NOTE_ENV];
-	if (note) ignoreFailure(() => fs.appendFileSync(note, `${ledger}\n`));
+	if (!note) return;
+	try {
+		fs.appendFileSync(note, `${ledger}\n`);
+	} catch (e) {
+		process.stderr.write(
+			`run-ledger: the queue's note was not signed (${caught(e).message}), so this run will show twice in ${ledger}\n`,
+		);
+	}
 }
 
 /**
@@ -153,7 +163,11 @@ function noteRow(ledger) {
  */
 function appendRow(root, row) {
 	const ledger = ledgerFile(root);
-	const landed = appendRetained(ledger, row, RETAIN_MS);
+	const landed = appendRetained(
+		ledger,
+		{ ...row, repo: path.basename(root) },
+		RETAIN_MS,
+	);
 	if (landed) noteRow(ledger);
 	return landed;
 }
@@ -162,10 +176,7 @@ function appendRow(root, row) {
 function appendLedgerLine(root, marker, green) {
 	if (marker.refused) return;
 	ignoreFailure(() =>
-		appendRow(
-			root,
-			buildLedgerLine(marker, { green, root, origin: originFields() }),
-		),
+		appendRow(root, buildLedgerLine(marker, { green, origin: originFields() })),
 	);
 }
 
@@ -186,7 +197,7 @@ function appendEmptyTouchedLine(
 	appendLedgerLine(
 		root,
 		{
-			sha: gitRead(["rev-parse", "HEAD"], tree)?.trim() || "unknown",
+			sha: headSha(tree),
 			at,
 			startedAt: at,
 			durationMs: 0,
@@ -215,6 +226,7 @@ module.exports = {
 	appendEmptyTouchedLine,
 	appendLedgerLine,
 	appendRow,
+	headSha,
 	kindOfLaunch,
 	ledgerFile,
 	noteRow,

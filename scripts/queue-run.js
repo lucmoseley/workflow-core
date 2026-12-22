@@ -1,8 +1,6 @@
 #!/usr/bin/env node
 
 const { spawn } = require("node:child_process");
-const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 
 const { caught } = require("./lib/caught.js");
@@ -11,6 +9,7 @@ const { childStatus } = require("./lib/signal-status.js");
 const { parseOrCode } = require("./lib/cli-args.js");
 const { logger } = require("./lib/entry-input.js");
 const { hostRoot, worktreeRoot } = require("./lib/host-root.js");
+const { makeHandedFile } = require("./lib/handed-file.mts");
 const { openRunRow } = require("./lib/queued-run-row.mts");
 const { originEnv } = require("./lib/run-origin.mts");
 const {
@@ -541,7 +540,7 @@ function buildOtherWait(options, words) {
 		),
 		refused: refusedRun,
 		sayPlace: sayNoPlace,
-		runShape: shape,
+		runShape: shape ?? "unrecognised",
 		start: (startWords, launch) => {
 			const admission = capped.admission();
 			return isCapped(admission)
@@ -1272,29 +1271,13 @@ function gateOutcome(status) {
  * @returns {{ env: Record<string, string>, take: () => string | null }}
  */
 function makeGateSelectionFile(err) {
-	try {
-		const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-gate-selection-"));
-		const file = path.join(dir, "selection");
-		return {
-			env: { [GATE_SELECTION_ENV]: file },
-			take: () => {
-				const chose = readGateSelection(file);
-				try {
-					fs.rmSync(dir, { recursive: true, force: true });
-				} catch (error) {
-					err.write(
-						`${LABEL}: this gate run's selection file was not removed (${caught(error).message}); remove ${dir} by hand.\n`,
-					);
-				}
-				return chose;
-			},
-		};
-	} catch (error) {
-		err.write(
-			`${LABEL}: no selection file would make (${caught(error).message}), so this gate run's record will carry no selection.\n`,
-		);
-		return { env: {}, take: () => null };
-	}
+	return makeHandedFile({
+		envName: GATE_SELECTION_ENV,
+		name: "gate-selection",
+		read: readGateSelection,
+		unmade: "this gate run's record will carry no selection",
+		say: (text) => err.write(`${LABEL}: ${text}.\n`),
+	});
 }
 
 /**

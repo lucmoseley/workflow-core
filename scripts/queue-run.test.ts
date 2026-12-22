@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readText } from "./lib/file-read.js";
 import { gateRepoName, isInSuite, readGatePids } from "./lib/gate-seat.js";
 import {
+	committedRepoTemplate,
 	defineTemplate,
 	emptyRepoTemplate,
 	mkScratchDir,
@@ -50,6 +51,9 @@ const WARM_TSC = {
 const tscRung = rungMb(TSC_PEAK_MB);
 
 const PROGRAM = path.resolve(__dirname, "queue-run.js");
+
+const emptyRepo = defineTemplate(emptyRepoTemplate);
+const committedRepo = defineTemplate(committedRepoTemplate);
 
 const dirs: string[] = [];
 beforeEach(() => {
@@ -377,10 +381,9 @@ describe("queue-run.js", () => {
 	});
 
 	describe("the run-ledger row a test command leaves (#8401)", () => {
-		const emptyRepo = defineTemplate(emptyRepoTemplate);
-		const world = (extra: object = {}) => {
+		const buildWorld = (extra: object = {}) => {
 			const f = fixture();
-			const root = emptyRepo.instantiate(path.join(f.dir, "host"));
+			const root = committedRepo.instantiate(path.join(f.dir, "host"));
 			const ledger = path.join(root, ".claude/tmp/markers/.test-runs.jsonl");
 			let nowMs = Date.parse("2026-12-20T10:00:00Z");
 			return {
@@ -408,13 +411,18 @@ describe("queue-run.js", () => {
 				}),
 			};
 		};
-		const Tree = "a".repeat(40);
+		const EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+		const GateTree = "a".repeat(40);
 		type Ending = [number | null, string | null];
 		const runOf = async (
 			argv: string[],
 			[code, signal]: Ending = [0, null],
 		) => {
-			const w = world({ inSuite: () => false, gateChargeMb: 2100, ticket: 1 });
+			const w = buildWorld({
+				inSuite: () => false,
+				gateChargeMb: 2100,
+				ticket: 1,
+			});
 			const done = main(argv, w.options);
 			await tick();
 			w.pass(5000);
@@ -439,8 +447,8 @@ describe("queue-run.js", () => {
 					suite: "node-test",
 					session: "s1",
 					lander: false,
-					sha: "unknown",
-					treeAtEnd: null,
+					sha: expect.stringMatching(/^[0-9a-f]{40}$/),
+					treeAtEnd: EmptyTree,
 					argv: ["node", "--test", "a.test.js"],
 					wholeSlot: false,
 					repo: "host",
@@ -453,6 +461,7 @@ describe("queue-run.js", () => {
 			{ ends: "exit 1", ending: [1, null], verdict: "red" },
 			{ ends: "SIGTERM", ending: [null, "SIGTERM"], verdict: "killed" },
 			{ ends: "a shell's 143", ending: [143, null], verdict: "killed" },
+			{ ends: "timeout's 124", ending: [124, null], verdict: "killed" },
 		] as { ends: string; ending: Ending; verdict: string }[])(
 			"reads $ends as $verdict",
 			async ({ ending, verdict }) => {
@@ -481,7 +490,7 @@ describe("queue-run.js", () => {
 		it("logs a commit gate's command, a lander's as its full run", async () => {
 			vi.stubEnv("WFC_LANDER_RUN", "1");
 			expect(
-				await runOf(["--gate", "--tree", Tree, "--", "node --test tests/"]),
+				await runOf(["--gate", "--tree", GateTree, "--", "node --test tests/"]),
 			).toEqual([
 				expect.objectContaining({
 					suite: "node-test",
@@ -508,7 +517,7 @@ describe("queue-run.js", () => {
 		);
 
 		it("writes no row for a command that never started", async () => {
-			const w = world();
+			const w = buildWorld();
 			const done = main(["--", "pytest"], w.options);
 			await tick();
 			w.f.spawned[0].child.emit("error", new Error("spawn pytest ENOENT"));
@@ -517,7 +526,7 @@ describe("queue-run.js", () => {
 		});
 
 		const signedBy = async (ledgerOf: (own: string) => string) => {
-			const w = world();
+			const w = buildWorld();
 			const outer = path.join(w.f.dir, "outer-note");
 			vi.stubEnv("WFC_RUN_ROW_NOTE", outer);
 			const done = main(["--", "npm", "run", "test:py"], w.options);
@@ -543,8 +552,24 @@ describe("queue-run.js", () => {
 			expect(w.rows()).toHaveLength(1);
 		});
 
+		it("says a runner's own row will show twice where no note file would make", async () => {
+			const w = buildWorld();
+			vi.stubEnv("TMPDIR", path.join(w.f.dir, "gone"));
+			const done = main(["--", "npm", "run", "test:py"], w.options);
+			await tick();
+			const { child, opts } = w.f.spawned[0];
+			child.emit("spawn");
+			child.emit("exit", 0, null);
+			expect(await done).toBe(0);
+			expect(opts.env?.WFC_RUN_ROW_NOTE).toBeUndefined();
+			expect(w.rows()).toHaveLength(1);
+			expect(w.f.err.join("")).toMatch(
+				/no run-row file would make .* will show twice in the run ledger/,
+			);
+		});
+
 		it("says so where the ledger cannot be written", async () => {
-			const w = world();
+			const w = buildWorld();
 			fs.mkdirSync(w.ledger, { recursive: true });
 			const done = main(["--", "pytest"], w.options);
 			await tick();
@@ -1593,7 +1618,6 @@ describe("queue-run.js", () => {
 		});
 
 		describe("off the real /proc and config reads (#5303)", () => {
-			const emptyRepo = defineTemplate(emptyRepoTemplate);
 			const world = () => {
 				const base = mkScratchDir("gate-ancestor-");
 				dirs.push(base);
@@ -1744,7 +1768,6 @@ describe("queue-run.js", () => {
 	});
 	describe("--tsc, the machine-wide type-check slot (#3163)", () => {
 		const typecheck = ["--tsc", "--", "sh", "-c", "tsc --noEmit"];
-		const emptyRepo = defineTemplate(emptyRepoTemplate);
 		beforeEach(() => {
 			vi.stubEnv("WFC_TSC_SLOT", undefined);
 		});
