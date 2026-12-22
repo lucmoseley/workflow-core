@@ -546,7 +546,7 @@ def test_a_week_the_window_cuts_is_not_read():
 
 def test_the_overall_line_passes_at_the_bar_and_skips_a_repo_with_no_verdict():
     vs = [
-        report.Verdict("workflow-core", "day", 0.02, 7),
+        report.Verdict("workflow-core", "day", 0.055, 7),
         report.Verdict("fantasy-books", None, None, 0),
     ]
     assert report.overall(vs).startswith("overall: pass")
@@ -555,8 +555,8 @@ def test_the_overall_line_passes_at_the_bar_and_skips_a_repo_with_no_verdict():
 def test_the_overall_line_names_each_repo_above_the_bar_unlike_test_the_overall_line_passes_at_the_bar_and_skips_a_repo_with_no_verdict():
     vs = [
         report.Verdict("workflow-core", "day", 0.177, 12),
-        report.Verdict("health-and-fitness", "week", 0.019, 2),
-        report.Verdict("design-vault", "week", 0.17, 2),
+        report.Verdict("health-and-fitness", "week", 0.054, 2),
+        report.Verdict("design-vault", "week", 0.056, 2),
     ]
     line = report.overall(vs)
     assert line.startswith("overall: fail")
