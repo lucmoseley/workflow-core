@@ -260,10 +260,10 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		const out = emission(buildAgent({ prompt, model: "opus" }), env);
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toContain(
-			'```\nmodel: "fable"\neffort: "low"\n```',
+			'```\nmodel: "opus"\neffort: "high"\n```',
 		);
 		const again = emission(
-			buildAgent({ prompt, model: "fable", effort: "low" }),
+			buildAgent({ prompt, model: "opus", effort: "high" }),
 			env,
 		);
 		expect(again).not.toHaveProperty("permissionDecision");
@@ -274,12 +274,12 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 			buildAgent({
 				prompt: `Other work.\nArtefact: ${dir}/x.md`,
 				description: "another thing",
-				model: "fable",
-				effort: "low",
+				model: "opus",
+				effort: "high",
 			}),
 			env,
 		);
-		expect(unrecorded.permissionDecisionReason).toContain('model: "opus"');
+		expect(unrecorded.permissionDecisionReason).toContain('effort: "xhigh"');
 	});
 
 	it("tells a background job to hold its turn on the watch's own ceiling", () => {

@@ -114,7 +114,7 @@ function retireFaults(
 			: [`${id} is neither in the register nor a delegated decision's id`];
 	if (!retire.byFounder())
 		return [
-			`${id} is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own prose may ${retire.as === "reversed" ? "reverse" : "supersede"} it`,
+			`${id} is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own message may ${retire.as === "reversed" ? "reverse" : "supersede"} it. Judge by what he meant, whatever his wording: where a message of his this session changes the ruling, re-run with --words founder-prose --said "<that message, or a passage of it, word for word>"`,
 		];
 	return [];
 }

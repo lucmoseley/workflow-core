@@ -13,7 +13,7 @@ import {
 	readJudgeCalls,
 	recorded,
 } from "./gate-judge-fake.ts";
-import { JUDGE_ARGS } from "./gate-judge-mode.js";
+import { JUDGE_SCHEMA, judgeArgs } from "./gate-judge-mode.js";
 import { recorded as headless } from "./headless-run-fake.ts";
 
 const judgeFake = installJudgeFake();
@@ -45,7 +45,11 @@ describe(`the judge mode's reply, in ${recorded.harness}'s recording`, () => {
 describe("the judge mode's flags", () => {
 	it("are each an option the recorded harness lists", () => {
 		const names = new Set(headless.options.flatMap((o) => o.names));
-		for (const flag of JUDGE_ARGS.filter((a) => a.startsWith("-")))
+		for (const flag of judgeArgs({
+			model: "sonnet",
+			effort: "medium",
+			schema: JUDGE_SCHEMA,
+		}).filter((a) => a.startsWith("-")))
 			expect(names, flag).toContain(flag);
 	});
 });

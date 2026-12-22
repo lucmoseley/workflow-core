@@ -7,7 +7,8 @@ const { scriptPath } = require("./lib/script-path.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const {
 	loadRouting,
-	buildPlanSettings,
+	launchSpelling,
+	RAISE,
 	modelId,
 	routingPath,
 } = require("./lib/model-table.js");
@@ -22,9 +23,15 @@ const BEGIN =
 const END = "<!-- routing:end -->";
 const code = (/** @type {string} */ s) => `\`${s}\``;
 
+/** @param {string | null} effort */
+function effortText(effort) {
+	if (effort === null) return "as asked";
+	return effort === RAISE ? "one level above the one asked for" : code(effort);
+}
+
 /** @returns {string} */
 function renderBlock() {
-	const { models, modelSettings, classes, modes } = loadRouting();
+	const { models, session, modes } = loadRouting();
 	const lines = [
 		BEGIN,
 		"",
@@ -35,38 +42,31 @@ function renderBlock() {
 				`| ${code(alias)} | ${code(m.id)} | ${m.also.length > 0 ? m.also.map(code).join(", ") : "—"} |`,
 		),
 	];
-	const efforts = Object.entries(modelSettings)
-		.map(([alias, level]) => `${code(modelId(alias))} ${code(level)}`)
-		.join(", ");
 	lines.push(
 		"",
-		`**Both modes.** Session model ${code(buildPlanSettings().model)}; settings efforts ${efforts}; every launch and resume takes the standard rows.`,
+		`**Both modes.** Session model ${code(launchSpelling(session))}; every launch and resume takes the standard rows.`,
 	);
 	for (const [mode, m] of Object.entries(modes)) {
 		const title = `${mode[0]?.toUpperCase()}${mode.slice(1)} mode`;
+		const efforts = Object.entries(m.modelSettings)
+			.map(([alias, level]) => `${code(modelId(alias))} ${code(level)}`)
+			.join(", ");
 		lines.push(
 			"",
-			`**${title}, \`Agent\` dispatches.**`,
+			`**${title}.** Settings efforts ${efforts}. \`Agent\` dispatches:`,
 			"",
 			"| Asked for | Runs on | At effort |",
 			"|---|---|---|",
 			...Object.entries(m.route).map(
 				([alias, row]) =>
-					`| ${code(alias)} | ${code(row.to)} · ${code(modelId(row.to))} | ${row.effort ? code(row.effort) : "as asked"} |`,
+					`| ${code(alias)} | ${code(row.to)} · ${code(modelId(row.to))} | ${effortText(row.effort)} |`,
+			),
+			...Object.entries(m.classes).map(
+				([type, row]) =>
+					`| the ${code(type)} agent type, whatever it names | ${code(row.to)} · ${code(modelId(row.to))} | ${code(row.effort)} |`,
 			),
 		);
 	}
-	lines.push(
-		"",
-		"**Both modes, per-class rows.** A dispatch of one of these agent types runs on its row's model at its row's effort, whatever it names.",
-		"",
-		"| Agent type | Runs on | At effort |",
-		"|---|---|---|",
-		...Object.entries(classes).map(
-			([type, row]) =>
-				`| ${code(type)} | ${code(row.to)} · ${code(modelId(row.to))} | ${code(row.effort)} |`,
-		),
-	);
 	lines.push("", END);
 	return lines.join("\n");
 }

@@ -319,6 +319,14 @@ describe("a failed call leaves the pattern faults alone, with a reason", () => {
 	const Body = `Read the counters a week after landing.\n\n${WAIT}\n`;
 	const Patterns = [{ kind: "no-basis", text: "a week after", by: "patterns" }];
 
+	it("falls back when the routing file that names its model cannot be read", () => {
+		vi.stubEnv("WFC_MODEL_ROUTING", path.join(dir, "absent.json"));
+		const r = launch(Body, NOTHING);
+		vi.unstubAllEnvs();
+		expect(r.fallback).toContain("the judge was not launched");
+		expect(r.faults).toEqual(Patterns);
+	});
+
 	it.each<[string, Plan, string]>([
 		["a non-zero exit", { exit: 3 }, "the judge exited 3"],
 		[

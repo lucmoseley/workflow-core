@@ -1,11 +1,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { readJobRow } = require("./burn-mode.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const { hostRoot } = require("./host-root.js");
 const { markersDir } = require("./marker-root.js");
 const {
 	BASIS_CLASSES,
-	GATE_MODEL,
 	JUDGE_REFUSED_EXIT,
 	JUDGE_SCHEMA,
 	JUDGE_TIMEOUT_EXIT,
@@ -172,7 +172,30 @@ const lastLine = (stderr) =>
 
 /** @type {JudgePort} */
 const launchJudge = (prompt, { boundMs, env }) =>
-	spawnJudge(prompt, { boundMs, env, model: GATE_MODEL, schema: JUDGE_SCHEMA });
+	spawnJudge(prompt, {
+		boundMs,
+		env,
+		...readJobRow(env),
+		schema: JUDGE_SCHEMA,
+	});
+
+/**
+ * @param {ReturnType<JudgePort>} r
+ * @param {number} boundMs
+ * @returns {string | null}
+ */
+function nameLaunchFault(r, boundMs) {
+	const bound = `${Math.round(boundMs / 100) / 10} s`;
+	if (r.error && caught(r.error).code !== "ETIMEDOUT")
+		return `the launcher did not run: ${caught(r.error).message}`;
+	if (r.error || r.signal || r.status === JUDGE_TIMEOUT_EXIT)
+		return `the judge did not answer within ${bound}`;
+	if (r.status === JUDGE_REFUSED_EXIT)
+		return `the launch was refused: ${lastLine(r.stderr)}`;
+	if (r.status !== 0)
+		return `the judge exited ${r.status}${r.stderr.trim() ? `: ${lastLine(r.stderr)}` : ""}`;
+	return null;
+}
 
 /**
  * @param {string} body
@@ -180,18 +203,15 @@ const launchJudge = (prompt, { boundMs, env }) =>
  * @returns {{reading: Reading}|{why: string}}
  */
 function readJudge(body, { boundMs, env = process.env, judge = launchJudge }) {
-	const r = judge(buildPrompt(body), { boundMs, env });
-	const bound = `${Math.round(boundMs / 100) / 10} s`;
-	if (r.error && caught(r.error).code !== "ETIMEDOUT")
-		return { why: `the launcher did not run: ${caught(r.error).message}` };
-	if (r.error || r.signal || r.status === JUDGE_TIMEOUT_EXIT)
-		return { why: `the judge did not answer within ${bound}` };
-	if (r.status === JUDGE_REFUSED_EXIT)
-		return { why: `the launch was refused: ${lastLine(r.stderr)}` };
-	if (r.status !== 0)
-		return {
-			why: `the judge exited ${r.status}${r.stderr.trim() ? `: ${lastLine(r.stderr)}` : ""}`,
-		};
+	/** @type {ReturnType<JudgePort>} */
+	let r;
+	try {
+		r = judge(buildPrompt(body), { boundMs, env });
+	} catch (e) {
+		return { why: `the judge was not launched: ${caught(e).message}` };
+	}
+	const why = nameLaunchFault(r, boundMs);
+	if (why) return { why };
 	/** @type {unknown} */
 	let row;
 	try {

@@ -5,6 +5,7 @@ import {
 	acceptFaults,
 	askedInComments,
 	askedInTranscript,
+	isSaidInTranscript,
 	parseAccepts,
 	pickAsked,
 	unflaggedFaults,
@@ -86,7 +87,7 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--accepts D<ticket>-<n>[,…]|none] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--accepts D<ticket>-<n>[,…]|none] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
 ${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE} ${ACCEPTS_RULE}`;
 
@@ -97,6 +98,7 @@ const FLAGS = {
 	"--pick": "value",
 	"--accepts": "value",
 	"--source": "value",
+	"--said": "value",
 	"--keys": "value",
 	"--new-key": "list",
 	"--governs": "value",
@@ -180,12 +182,24 @@ function rulingDrafts(
 function readAskedInChat(question: string): Asked | null {
 	const sid = fromEnv();
 	if (!sid) return null;
+	const transcript = readOwnTranscript(sid);
+	return transcript === null ? null : askedInTranscript(transcript, question);
+}
+
+function readOwnTranscript(sid: string): string | null {
 	const transcript = readText(transcriptPath(null, sid));
 	if (transcript.state === "unreadable")
 		io.warn(`this session's transcript was not read: ${transcript.message}`);
-	return transcript.state === "read"
-		? askedInTranscript(transcript.data, question)
-		: null;
+	return transcript.state === "read" ? transcript.data : null;
+}
+
+function isSaidByFounder(flags: Flags): boolean {
+	const sid = fromEnv();
+	if (!sid || text(flags, "--words") !== "founder-prose") return false;
+	const transcript = readOwnTranscript(sid);
+	return (
+		transcript !== null && isSaidInTranscript(transcript, text(flags, "--said"))
+	);
 }
 
 function readAskedOnIssue(flags: Flags, question: string): Asked | null {
@@ -302,7 +316,10 @@ function buildWrite(
 	const draft = rulingDrafts(flags, faults, today, governs);
 	for (const f of ["--statement", "--source"])
 		if (!text(flags, f)) faults.push(`${f} is missing or empty`);
-	const byFounder = () => isFounderOwed(flags) || isSourceRoundAnswered(flags);
+	const byFounder = () =>
+		isFounderOwed(flags) ||
+		isSaidByFounder(flags) ||
+		isSourceRoundAnswered(flags);
 	return {
 		plan: {
 			drafts: draft,

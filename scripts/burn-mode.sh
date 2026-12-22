@@ -45,7 +45,7 @@ apply() {
 
 write_settings() {
   local settings f
-  settings="$(node "$table" settings)" || {
+  settings="$(node "$table" settings "$1")" || {
     echo "error: the routing file will not load — no settings file touched" >&2
     exit 2
   }
@@ -60,12 +60,12 @@ case "$1" in
     exit 0
     ;;
   on)
-    write_settings
+    write_settings on
     mkdir -p "$(dirname "$marker")"
     : >"$marker"
     ;;
   off)
-    write_settings
+    write_settings off
     rm -f "$marker"
     ;;
   *) usage ;;
@@ -75,5 +75,5 @@ if ! show_status; then
   echo "error: a plan above departs from the routing file's settings — rerun once it is writable" >&2
   exit 1
 fi
-echo "The dispatch routing applies from the next Agent call; no session needs a restart."
+echo "The dispatch routing applies from the next Agent call; a session already running keeps the effort it started with."
 exit 0

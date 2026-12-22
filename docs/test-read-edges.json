@@ -138,7 +138,6 @@
 			"scripts/lib/plugin-tree.test.ts"
 		],
 		".claude/agents/concision-reader.md": [
-			"scripts/lib/model-table.test.ts",
 			"scripts/lib/plugin-tree.test.ts"
 		],
 		".claude/guard-registry-anchors.json": [
@@ -9915,6 +9914,7 @@
 			"scripts/burn-mode-status.test.ts",
 			"scripts/burn-mode.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/lib/burn-mode.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
@@ -49346,6 +49346,8 @@
 			"scripts/lib/refill-code-boot-link.test.ts",
 			"scripts/lib/refill-code-control.test.ts",
 			"scripts/lib/refill-code-launch.test.ts",
+			"scripts/lib/refill-panel-topic.test.ts",
+			"scripts/lib/refill-panel.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
@@ -146390,7 +146392,6 @@
 			"scripts/refill-loop-run-start.test.ts",
 			"scripts/refill-loop-run-swap-hold.test.ts",
 			"scripts/refill-loop-run.test.ts",
-			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-arm-test.test.ts"
 		],
@@ -146454,11 +146455,14 @@
 			"scripts/check-guard-registry-stale-sole-writer.test.ts",
 			"scripts/check-guard-registry-stale.test.ts",
 			"scripts/check-guard-registry.test.ts",
+			"scripts/check-self-throttling.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths-relay.test.ts",
 			"scripts/concision-backstop-standards-base.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/hook-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/dispatch-gate.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -146475,6 +146479,7 @@
 			"scripts/lib/refill-code-launch.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/precommit-whole-repo-gates.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
@@ -146514,7 +146519,10 @@
 			"scripts/refill-loop-run-start.test.ts",
 			"scripts/refill-loop-run-swap-hold.test.ts",
 			"scripts/refill-loop-run.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"scripts/session-start-outliving.test.ts",
+			"scripts/session-start-sweeps.test.ts",
+			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"scripts/lib/model-table.test.ts": [
 			"scripts/check-guard-errors.test.ts",

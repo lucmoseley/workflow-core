@@ -46,8 +46,13 @@ const dispatched = (call: Record<string, unknown>, burn: boolean) => {
 };
 
 interface Editable {
-	classes: Record<string, { to: string; effort: string }>;
-	modes: Record<string, { route: Record<string, unknown> }>;
+	modes: Record<
+		string,
+		{
+			classes: Record<string, { to: string; effort: string }>;
+			route: Record<string, unknown>;
+		}
+	>;
 }
 
 const readFixture = () => JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
@@ -254,17 +259,25 @@ describe("a dispatch inheriting a routed-away session model (#4992)", () => {
 		["no model", {}],
 		["a type pinning none", { subagent_type: "general-purpose" }],
 		["`inherit`", { model: "inherit" }],
-	])("pins %s to the standard row, in either mode", (_n, call) => {
-		for (const burn of [false, true]) {
-			const r = remapModel(call, burn, "test-sonnet-1[1m]");
-			expect(r?.input.model).toBe("opus");
-			expect(r?.input.effort).toBeUndefined();
-			expect(r?.note).toContain("would have inherited");
-		}
+	])("pins %s to the mode's row", (_n, call) => {
+		const standard = remapModel(call, false, "test-sonnet-1[1m]");
+		expect(standard?.input.model).toBe("opus");
+		expect(standard?.input.effort).toBeUndefined();
+		expect(standard?.note).toContain("would have inherited");
+		const burn = remapModel(call, true, "test-sonnet-1[1m]");
+		expect(burn?.input).toMatchObject({ model: "sonnet", effort: "max" });
+		expect(burn?.note).toContain("burn mode");
+	});
+
+	it("pins every inherited model it knows under burn mode", () => {
+		expect(remapModel({}, true, "test-haiku-1")?.input).toEqual({
+			model: "fable",
+			effort: "high",
+		});
+		expect(remapModel({}, true, "gpt-4")).toBeNull();
 	});
 
 	it("leaves it alone on a session not routed away, and on a fork", () => {
-		expect(remapModel({}, true, "test-fable-1")).toBeNull();
 		expect(remapModel({}, false, "test-fable-1")).toBeNull();
 		expect(remapModel({}, false, "test-opus-2")).toBeNull();
 		expect(remapModel({}, false, "")).toBeNull();
@@ -295,7 +308,9 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		["workflow-core:concision-reader", false],
 		["workflow-core:concision-reader", true],
 	])("%s (burn %s) runs on the row's model at its effort", (type, burn) => {
-		expect(dispatched({ subagent_type: type }, burn)).toBe("haiku · high");
+		expect(dispatched({ subagent_type: type }, burn)).toBe(
+			burn ? "sonnet · low" : "haiku · high",
+		);
 	});
 
 	it("overrides the model and the effort the call names, in either mode", () => {
@@ -307,13 +322,13 @@ describe("a dispatch whose agent type has a per-class row", () => {
 			"haiku · high",
 		);
 		expect(dispatched({ ...reader, model: "opus", effort: "max" }, true)).toBe(
-			"haiku · high",
+			"sonnet · low",
 		);
 	});
 
 	it("names the class row and the routing file in its note", () => {
 		const note = remapModel({ subagent_type: "concision-reader" }, false)?.note;
-		expect(note).toContain("`classes.concision-reader`");
+		expect(note).toContain("`standard.classes.concision-reader`");
 		expect(note).toContain("model-routing.json");
 	});
 
@@ -324,12 +339,17 @@ describe("a dispatch whose agent type has a per-class row", () => {
 		"runs %s on the row's model from a routed-away session, in either mode (#4992)",
 		(_n, call) => {
 			routingWith(dir, (f) => {
-				f.classes.unpinned = { to: "haiku", effort: "high" };
+				f.modes.standard.classes.unpinned = { to: "haiku", effort: "high" };
+				f.modes.burn.classes.unpinned = { to: "sonnet", effort: "low" };
 			});
 			for (const burn of [false, true]) {
 				const r = remapModel(call, burn, "test-sonnet-1[1m]");
-				expect(r?.input).toMatchObject({ model: "haiku", effort: "high" });
-				expect(r?.note).toContain("`classes.");
+				expect(r?.input).toMatchObject(
+					burn
+						? { model: "sonnet", effort: "low" }
+						: { model: "haiku", effort: "high" },
+				);
+				expect(r?.note).toContain(".classes.");
 			}
 		},
 	);
@@ -369,12 +389,14 @@ describe("a dispatch whose agent type has a per-class row", () => {
 
 	it("routes the type by its per-model row alone once the table is empty", () => {
 		routingWith(dir, (f) => {
-			f.classes = {};
+			f.modes.standard.classes = {};
 		});
-		expect(remapModel({ subagent_type: "concision-reader" }, false)).toBeNull();
+		expect(dispatched({ subagent_type: "concision-reader" }, false)).toBe(
+			"opus",
+		);
 		expect(
 			dispatched({ subagent_type: "concision-reader", effort: "max" }, false),
-		).toBe("haiku · low");
+		).toBe("opus · max");
 	});
 });
 
@@ -398,13 +420,13 @@ describe("the one spelling rule", () => {
 	});
 });
 
-describe("isRoutedAway — a model only the burn dispatch rows put work on", () => {
-	it("holds for a model standard mode moves and burn mode runs on, in every spelling", () => {
+describe("isRoutedAway — a model whose standard row runs its work on another", () => {
+	it("holds for a model standard mode moves, in every spelling", () => {
 		for (const s of ["sonnet", "test-sonnet-0[1m]", "test-sonnet-1"])
 			expect(isRoutedAway(s)).toBe(true);
 	});
 
-	it("is false for a model standard mode keeps, or one burn mode never runs on", () => {
+	it("is false for a model standard mode keeps, or one it does not know", () => {
 		for (const s of ["haiku", "test-fable-1", "opusish", "nonsense", ""])
 			expect(isRoutedAway(s)).toBe(false);
 	});
@@ -454,7 +476,7 @@ describe("a superseded id, named in an alias's also list, launches and resumes o
 
 describe("buildPlanSettings — what the switch writes into every plan", () => {
 	it("names the session's launch spelling, and each effort under the id and every other name", () => {
-		expect(buildPlanSettings()).toEqual({
+		expect(buildPlanSettings(false)).toEqual({
 			model: "test-haiku-1[1m]",
 			modelSettings: {
 				"test-haiku-1": { effortLevel: "low" },
@@ -463,6 +485,13 @@ describe("buildPlanSettings — what the switch writes into every plan", () => {
 				"test-opus-1": { effortLevel: "high" },
 				opusish: { effortLevel: "high" },
 			},
+		});
+	});
+
+	it("takes burn mode's own efforts", () => {
+		expect(buildPlanSettings(true)).toMatchObject({
+			model: "test-haiku-1[1m]",
+			modelSettings: { "test-opus-2": { effortLevel: "max" } },
 		});
 	});
 });
@@ -509,16 +538,20 @@ describe("the CLI half", () => {
 			expect(cli(["admits", s]).status, s).toBe(1);
 	});
 
-	it("settings prints the plans' writes as JSON", () => {
-		const r = cli(["settings"]);
+	it.each([
+		["on", true],
+		["off", false],
+	])("settings %s prints the plans' writes as JSON", (mode, burn) => {
+		const r = cli(["settings", mode]);
 		expect(r.status).toBe(0);
-		expect(JSON.parse(r.stdout).model).toBe("test-haiku-1[1m]");
+		expect(JSON.parse(r.stdout)).toEqual(buildPlanSettings(burn));
 	});
 
 	it("an unknown mode or a missing argument exits 2", () => {
 		expect(cli(["nonsense"]).status).toBe(2);
 		expect(cli(["launch"]).status).toBe(2);
 		expect(cli(["admits"]).status).toBe(2);
+		expect(cli(["settings"]).status).toBe(2);
 		expect(cli(["settings", "extra"]).status).toBe(2);
 	});
 
@@ -575,62 +608,70 @@ describe("a routing file that will not load", () => {
 			"a settings effort that is null",
 			() => {
 				const f = readFixture();
-				f.modelSettings.haiku = null;
+				f.modes.burn.modelSettings.haiku = null;
 				return f;
 			},
-			"modelSettings.haiku is not an effort level",
+			"modes.burn.modelSettings.haiku is not an effort level",
 		],
 		[
 			"no per-class table",
 			() => {
 				const f = readFixture();
-				delete f.classes;
+				delete f.modes.standard.classes;
 				return f;
 			},
-			"`classes` is missing",
+			"modes.standard.classes is missing",
 		],
 		[
 			"a per-class row keyed by a fork",
 			() => {
 				const f = readFixture();
-				f.classes = { fork: { to: "haiku", effort: "high" } };
+				f.modes.standard.classes = { fork: { to: "haiku", effort: "high" } };
 				return f;
 			},
-			"classes.fork is not a bare agent-type name",
+			"modes.standard.classes.fork is not a bare agent-type name",
 		],
 		[
 			"a per-class row keyed by a prefixed type",
 			() => {
 				const f = readFixture();
-				f.classes = {
+				f.modes.standard.classes = {
 					"workflow-core:concision-reader": { to: "haiku", effort: "high" },
 				};
 				return f;
 			},
-			"classes.workflow-core:concision-reader is not a bare agent-type name",
+			"modes.standard.classes.workflow-core:concision-reader is not a bare agent-type name",
 		],
 		[
 			"a per-class effort that is no level",
 			() => {
 				const f = readFixture();
-				f.classes = { "concision-reader": { to: "haiku", effort: "huge" } };
+				f.modes.standard.classes = {
+					"concision-reader": { to: "haiku", effort: "huge" },
+				};
 				return f;
 			},
-			"classes.concision-reader.effort is not an effort level",
+			"modes.standard.classes.concision-reader.effort is not an effort level",
 		],
 		[
 			"a per-class row that is no object",
-			() => ({ ...readFixture(), classes: { "concision-reader": "high" } }),
-			"classes.concision-reader is not a row",
+			() => {
+				const f = readFixture();
+				f.modes.standard.classes = { "concision-reader": "high" };
+				return f;
+			},
+			"modes.standard.classes.concision-reader is not a row",
 		],
 		[
 			"a per-class row on an unknown model",
 			() => {
 				const f = readFixture();
-				f.classes = { "concision-reader": { to: "gpt", effort: "high" } };
+				f.modes.standard.classes = {
+					"concision-reader": { to: "gpt", effort: "high" },
+				};
 				return f;
 			},
-			"classes.concision-reader.to is not a known alias",
+			"modes.standard.classes.concision-reader.to is not a known alias",
 		],
 		[
 			"a name two aliases claim",
@@ -652,9 +693,11 @@ describe("a routing file that will not load", () => {
 
 	it("loads an empty per-class table", () => {
 		const f = readFixture();
-		f.classes = {};
+		f.modes.standard.classes = {};
 		const file = write("empty-classes.json", f);
-		expect(loadRouting({ WFC_MODEL_ROUTING: file }).classes).toEqual({});
+		expect(
+			loadRouting({ WFC_MODEL_ROUTING: file }).modes.standard.classes,
+		).toEqual({});
 	});
 
 	it("says a missing routing file cannot be read, not that it is bad JSON", () => {
@@ -671,44 +714,96 @@ describe("the real routing file — its shape, never its values", () => {
 		const aliases = Object.keys(routing.models);
 		const levels = ["low", "medium", "high", "xhigh", "max"];
 		expect(aliases).toContain(routing.session);
-		for (const [alias, level] of Object.entries(routing.modelSettings)) {
-			expect(aliases).toContain(alias);
-			expect(levels).toContain(level);
-		}
 		for (const mode of Object.values(routing.modes)) {
+			for (const [alias, level] of Object.entries(mode.modelSettings)) {
+				expect(aliases).toContain(alias);
+				expect(levels).toContain(level);
+			}
+			expect(levels).toContain(mode.modelSettings.opus);
+			expect(levels).toContain(mode.route.sonnet?.effort);
 			expect(Object.keys(mode.route).sort()).toEqual([...aliases].sort());
 			for (const row of Object.values(mode.route)) {
 				expect(aliases).toContain(row.to);
-				if (row.effort !== null) expect(levels).toContain(row.effort);
+				if (row.effort !== null)
+					expect([...levels, "+1"]).toContain(row.effort);
 			}
 		}
 	});
 });
 
-describe("the concision reader's live class (#6229)", () => {
-	it("runs on `haiku` at `high` by the real routing file's per-class row", () => {
-		expect(loadRouting({ WFC_MODEL_ROUTING: REAL }).classes).toEqual(
-			expect.objectContaining({
-				"concision-reader": { to: "haiku", effort: "high" },
-			}),
-		);
+describe("the live routing (#8433)", () => {
+	beforeEach(() => {
+		vi.stubEnv("WFC_MODEL_ROUTING", REAL);
+	});
+	const session = "claude-opus-5-6[1m]";
+	const runs = (call: Record<string, unknown>, burn: boolean) => {
+		const input = remapModel(call, burn, session)?.input ?? call;
+		return [input.model, input.effort].filter(Boolean).join(" · ");
+	};
+
+	it.each([
+		["haiku", { model: "haiku" }, "sonnet · medium", "opus · medium"],
+		["sonnet", { model: "sonnet" }, "sonnet", "opus · medium"],
+		["opus", { model: "opus" }, "opus", "opus · high"],
+		[
+			"opus at low",
+			{ model: "opus", effort: "low" },
+			"opus · low",
+			"opus · medium",
+		],
+		[
+			"opus at xhigh",
+			{ model: "opus", effort: "xhigh" },
+			"opus · xhigh",
+			"opus · max",
+		],
+		[
+			"opus at the top level",
+			{ model: "opus", effort: "max" },
+			"opus · max",
+			"opus · max",
+		],
+		["fable", { model: "fable" }, "opus", "opus · high"],
+		[
+			"the code reviewer",
+			{ subagent_type: "code-reviewer" },
+			"",
+			"opus · xhigh",
+		],
+		[
+			"the concision reader",
+			{ subagent_type: "concision-reader" },
+			"",
+			"opus · medium",
+		],
+		["a dispatch naming no model", {}, "", "opus · high"],
+	])(
+		"routes a dispatch naming %s to its model and effort in each mode",
+		(_name, call, standard, burn) => {
+			expect(runs(call, false)).toBe(standard);
+			expect(runs(call, true)).toBe(burn);
+		},
+	);
+
+	it("raises the session's own effort one level in burn mode", () => {
+		const opus = (burn: boolean) =>
+			buildPlanSettings(burn).modelSettings["claude-opus-5-6"]?.effortLevel;
+		expect([opus(false), opus(true)]).toEqual(["medium", "high"]);
 	});
 
-	it("keys every per-class row by an agent type the plugin ships", () => {
-		const agents = path.resolve(__dirname, "../../.claude/agents");
-		for (const type of Object.keys(
-			loadRouting({ WFC_MODEL_ROUTING: REAL }).classes,
-		))
-			expect(fs.existsSync(path.join(agents, `${type}.md`)), type).toBe(true);
-	});
-
-	it("is pinned to `haiku` by its shipped definition's frontmatter", () => {
-		const text = fs.readFileSync(
-			path.resolve(__dirname, "../../.claude/agents/concision-reader.md"),
-			"utf8",
+	it("keys every per-class row by an agent type the plugin ships, on its definition's model", () => {
+		const { modes } = loadRouting();
+		expect(Object.keys(modes.burn.classes)).toEqual(
+			Object.keys(modes.standard.classes),
 		);
-		expect(frontmatterValue(text, "model")).toBe("haiku");
-		expect(frontmatterValue(text, "effort")).toBeNull();
-		expect(frontmatterValue(text, "tools")).toBeNull();
+		for (const [type, row] of Object.entries(modes.standard.classes)) {
+			const text = fs.readFileSync(
+				path.resolve(__dirname, `../../.claude/agents/${type}.md`),
+				"utf8",
+			);
+			expect(frontmatterValue(text, "model"), type).toBe(row.to);
+			expect(frontmatterValue(text, "effort"), type).toBeNull();
+			expect(frontmatterValue(text, "tools"), type).toBeNull();
+		}
 	});
 });

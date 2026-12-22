@@ -25,7 +25,11 @@ import {
 	target,
 	tmp,
 } from "./headless-sessions-testkit.ts";
-import { overflowModel } from "./model-table.js";
+import {
+	buildPlanSettings,
+	overflowEffort,
+	overflowModel,
+} from "./model-table.js";
 import {
 	breakCanaryPath,
 	buildLockoutRepo,
@@ -90,6 +94,10 @@ describe("launch", () => {
 		expect(seen.argv).toContain("--verbose");
 		expect(flag(seen.argv, "--max-budget-usd")).toBe("12.5");
 		expect(flag(seen.argv, "--model")).toBe(overflowModel());
+		expect(flag(seen.argv, "--effort")).toBe(overflowEffort());
+		expect(JSON.parse(flag(seen.argv, "--settings")).modelSettings).toEqual(
+			buildPlanSettings(false).modelSettings,
+		);
 		expect(flag(seen.argv, "--append-system-prompt")).toContain("needs input:");
 		const sessionId = flag(seen.argv, "--session-id");
 		expect(r.stdout.split("\n")[1]).toBe(`session ${sessionId}`);

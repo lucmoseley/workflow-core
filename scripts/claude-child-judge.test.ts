@@ -16,10 +16,11 @@ import {
 	readJudgeCalls,
 } from "./lib/gate-judge-fake.ts";
 import {
-	GATE_JUDGE_FLAGS,
-	JUDGE_ARGS,
 	JUDGE_REFUSED_EXIT,
+	JUDGE_SCHEMA,
 	JUDGE_TIMEOUT_EXIT,
+	judgeArgs,
+	judgeFlags,
 } from "./lib/gate-judge-mode.js";
 
 const judgeFake = installJudgeFake();
@@ -28,7 +29,8 @@ childDirFixture();
 
 describe("judge", () => {
 	const judgeLog = () => path.join(dir, "judge-calls.jsonl");
-	const shape = GATE_JUDGE_FLAGS;
+	const spec = { model: "sonnet", effort: "medium", schema: JUDGE_SCHEMA };
+	const shape = judgeFlags(spec);
 	const judge = (ms = "60000", extra: Record<string, string> = {}) =>
 		run(
 			["judge", "--config-dir", seat, "--timeout-ms", ms, ...shape],
@@ -51,10 +53,12 @@ describe("judge", () => {
 		const r = judge();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toBe("child said hello\n");
-		expect(readJudged().argv).toEqual(JUDGE_ARGS);
+		expect(readJudged().argv).toEqual(judgeArgs(spec));
 		expect(readJudged().argv).toEqual(
 			expect.arrayContaining([
-				"haiku",
+				"sonnet",
+				"--effort",
+				"medium",
 				"--tools",
 				"--setting-sources",
 				"--strict-mcp-config",
@@ -87,7 +91,7 @@ describe("judge", () => {
 	const boundRefusal =
 		"--timeout-ms is a whole number of milliseconds, 1 or more.";
 	const modelRefusal =
-		"--model names the judge's model, such as haiku or sonnet.";
+		"--model names the judge's model, such as sonnet or opus.";
 	const schemaRefusal = "--schema is the judge's answer schema, a JSON object.";
 	const bounded = ["--timeout-ms", "60000"];
 	const modelled = ["--model", "sonnet"];
@@ -107,6 +111,21 @@ describe("judge", () => {
 			"no model",
 			modelRefusal,
 			["judge", "--config-dir", "SEAT", ...bounded, "--schema", "{}"],
+		],
+		[
+			"an effort that is no level",
+			"--effort is one of low, medium, high, xhigh, max.",
+			[
+				"judge",
+				"--config-dir",
+				"SEAT",
+				...bounded,
+				...modelled,
+				"--effort",
+				"huge",
+				"--schema",
+				"{}",
+			],
 		],
 		[
 			"no schema",

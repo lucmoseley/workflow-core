@@ -15,6 +15,7 @@ const {
 } = require("./lib/workflow-core-config");
 const { caught } = require("./lib/caught.js");
 const { asObject } = require("./lib/json-shape.mts");
+const { isBurnOn } = require("./lib/burn-mode.js");
 const { buildPlanSettings } = require("./lib/model-table.js");
 const { copyBlockPattern } = require("./lib/settings-copy");
 const { trimEndRun } = require("./lib/trim-run.mts");
@@ -443,7 +444,7 @@ const SPEC = {
 		const [liveRest, liveRouted] = splitRouted(liveJson);
 		let routedDiffs;
 		try {
-			routedDiffs = diff(buildPlanSettings(), liveRouted, "", {
+			routedDiffs = diff(buildPlanSettings(isBurnOn()), liveRouted, "", {
 				side: "routing file",
 				lines: [],
 			});

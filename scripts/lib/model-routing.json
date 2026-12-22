@@ -1,6 +1,9 @@
 {
 	"models": {
-		"haiku": { "id": "claude-haiku-5-5", "also": [] },
+		"haiku": {
+			"id": "claude-haiku-5-5",
+			"also": []
+		},
 		"sonnet": {
 			"id": "claude-sonnet-5-6",
 			"also": ["claude-sonnet-5", "claude-sonnet-5-5", "opusplan"]
@@ -15,28 +18,69 @@
 		}
 	},
 	"session": "opus",
-	"modelSettings": {
-		"haiku": "xhigh",
-		"sonnet": "medium",
-		"opus": "medium",
-		"fable": "medium"
-	},
-	"classes": { "concision-reader": { "to": "haiku", "effort": "high" } },
 	"modes": {
 		"standard": {
+			"modelSettings": {
+				"haiku": "xhigh",
+				"sonnet": "medium",
+				"opus": "medium",
+				"fable": "medium"
+			},
+			"classes": {
+				"concision-reader": {
+					"to": "sonnet",
+					"effort": "medium"
+				}
+			},
 			"route": {
-				"haiku": { "to": "sonnet", "effort": "medium" },
-				"sonnet": { "to": "sonnet", "effort": "medium" },
-				"opus": { "to": "opus", "effort": null },
-				"fable": { "to": "opus", "effort": null }
+				"haiku": {
+					"to": "sonnet",
+					"effort": "medium"
+				},
+				"sonnet": {
+					"to": "sonnet",
+					"effort": "medium"
+				},
+				"opus": {
+					"to": "opus",
+					"effort": null
+				},
+				"fable": {
+					"to": "opus",
+					"effort": null
+				}
 			}
 		},
 		"burn": {
+			"modelSettings": {
+				"haiku": "xhigh",
+				"sonnet": "medium",
+				"opus": "high",
+				"fable": "medium"
+			},
+			"classes": {
+				"concision-reader": {
+					"to": "opus",
+					"effort": "medium"
+				}
+			},
 			"route": {
-				"haiku": { "to": "sonnet", "effort": "medium" },
-				"sonnet": { "to": "sonnet", "effort": "medium" },
-				"opus": { "to": "fable", "effort": "low" },
-				"fable": { "to": "opus", "effort": null }
+				"haiku": {
+					"to": "opus",
+					"effort": "medium"
+				},
+				"sonnet": {
+					"to": "opus",
+					"effort": "medium"
+				},
+				"opus": {
+					"to": "opus",
+					"effort": "+1"
+				},
+				"fable": {
+					"to": "opus",
+					"effort": "+1"
+				}
 			}
 		}
 	}

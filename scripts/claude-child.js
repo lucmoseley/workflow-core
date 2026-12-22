@@ -64,6 +64,7 @@ const {
 	JUDGE_TIMEOUT_EXIT,
 	judgeArgs,
 } = require("./lib/gate-judge-mode.js");
+const { LEVELS } = require("./lib/model-table.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { realKey } = require("./lib/deref.js");
 const {
@@ -82,7 +83,7 @@ const USAGE = [
 	`       node ${scriptPath("claude-child.js")} chrome --config-dir <dir> --pages <1-6> --prompt-file <f> [--hand-over]`,
 	`       node ${scriptPath("claude-child.js")} chrome-close (--session <uuid> [--trap] | --sweep | --held)`,
 	`       node ${scriptPath("claude-child.js")} desktop --config-dir <dir> --screens <1-6> --prompt-file <f> [--browser-profile <dir>]`,
-	`       node ${scriptPath("claude-child.js")} judge --config-dir <dir> --timeout-ms <n> --model <m> --schema <json> < prompt`,
+	`       node ${scriptPath("claude-child.js")} judge --config-dir <dir> --timeout-ms <n> --model <m> [--effort <level>] --schema <json> < prompt`,
 ].join("\n");
 
 // #1070 guess
@@ -204,7 +205,15 @@ function timeoutOrFail(given) {
 /** @param {string | true | undefined} given */
 function modelOrFail(given) {
 	if (typeof given !== "string" || !given.trim())
-		refuseUsage("--model names the judge's model, such as haiku or sonnet.");
+		refuseUsage("--model names the judge's model, such as sonnet or opus.");
+	return /** @type {string} */ (given);
+}
+
+/** @param {string | true | undefined} given */
+function judgeEffortOrFail(given) {
+	if (given === undefined) return;
+	if (typeof given !== "string" || !LEVELS.includes(given))
+		refuseUsage(`--effort is one of ${LEVELS.join(", ")}.`);
 	return /** @type {string} */ (given);
 }
 
@@ -872,6 +881,7 @@ async function main() {
 				flags: {
 					"--timeout-ms": "value",
 					"--model": "value",
+					"--effort": "value",
 					"--schema": "value",
 				},
 			},
@@ -904,10 +914,11 @@ async function main() {
 		loginNeed = null;
 		refusedExit = JUDGE_REFUSED_EXIT;
 		boundMs = timeoutOrFail(flags["--timeout-ms"]);
-		args = judgeArgs(
-			modelOrFail(flags["--model"]),
-			schemaOrFail(flags["--schema"]),
-		);
+		args = judgeArgs({
+			model: modelOrFail(flags["--model"]),
+			effort: judgeEffortOrFail(flags["--effort"]),
+			schema: schemaOrFail(flags["--schema"]),
+		});
 		let cwd;
 		try {
 			cwd = emptyDir("gate-judge");

@@ -53,14 +53,19 @@ const JUDGE_SCHEMA = {
 	},
 };
 
+/** @param {string | undefined} effort */
+const buildEffortFlags = (effort) => (effort ? ["--effort", effort] : []);
+
 /**
- * @param {string} model
- * @param {object} schema
+ * @typedef {{model: string, effort?: string | undefined, schema: object}} JudgeSpec
  */
-const judgeArgs = (model, schema) => [
+
+/** @param {JudgeSpec} spec */
+const judgeArgs = ({ model, effort, schema }) => [
 	"-p",
 	"--model",
 	model,
+	...buildEffortFlags(effort),
 	"--tools",
 	"",
 	"--setting-sources",
@@ -74,22 +79,14 @@ const judgeArgs = (model, schema) => [
 	JSON.stringify(schema),
 ];
 
-const GATE_MODEL = "haiku";
-
-const JUDGE_ARGS = judgeArgs(GATE_MODEL, JUDGE_SCHEMA);
-
-/**
- * @param {string} model
- * @param {object} schema
- */
-const judgeFlags = (model, schema) => [
+/** @param {JudgeSpec} spec */
+const judgeFlags = ({ model, effort, schema }) => [
 	"--model",
 	model,
+	...buildEffortFlags(effort),
 	"--schema",
 	JSON.stringify(schema),
 ];
-
-const GATE_JUDGE_FLAGS = judgeFlags(GATE_MODEL, JUDGE_SCHEMA);
 
 const LAUNCHER = path.join(__dirname, "..", "claude-child.js");
 
@@ -98,9 +95,9 @@ const LAUNCHER_GRACE_MS = 5000;
 
 /**
  * @param {string} prompt
- * @param {{boundMs: number, env: NodeJS.ProcessEnv, model: string, schema: object}} opts
+ * @param {{boundMs: number, env: NodeJS.ProcessEnv} & JudgeSpec} opts
  */
-const spawnJudge = (prompt, { boundMs, env, model, schema }) =>
+const spawnJudge = (prompt, { boundMs, env, ...spec }) =>
 	spawnRaw(
 		process.execPath,
 		[
@@ -110,7 +107,7 @@ const spawnJudge = (prompt, { boundMs, env, model, schema }) =>
 			configDirFrom(env.CLAUDE_CONFIG_DIR),
 			"--timeout-ms",
 			String(boundMs),
-			...judgeFlags(model, schema),
+			...judgeFlags(spec),
 		],
 		{
 			input: prompt,
@@ -126,13 +123,11 @@ const JUDGE_REFUSED_EXIT = /** @type {const} */ (125);
 
 module.exports = {
 	BASIS_CLASSES,
-	GATE_JUDGE_FLAGS,
-	GATE_MODEL,
-	JUDGE_ARGS,
 	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
 	JUDGE_SCHEMA,
 	judgeArgs,
+	judgeFlags,
 	spawnJudge,
 	WAIT_ON,
 };

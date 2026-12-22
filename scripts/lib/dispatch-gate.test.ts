@@ -293,7 +293,7 @@ describe("the composed gate", () => {
 		expect(out?.tripped).toEqual(["dispatch-tier"]);
 	});
 
-	it("judges the tier on a re-send that names its routed target", () => {
+	it("leaves the tier of a burn re-send that names its routed target unjudged", () => {
 		const call = { prompt: ready(), model: "haiku", description: "d" };
 		const first = refusal(call, { file: FILE, burn: true });
 		expect(fieldsOf(first.deny)).toEqual({ model: "fable", effort: "high" });
@@ -301,7 +301,7 @@ describe("the composed gate", () => {
 			{ ...call, ...fieldsOf(first.deny) },
 			{ file: FILE, burn: true },
 		);
-		expect(out?.tripped).toEqual(["dispatch-tier"]);
+		expect(out?.tripped).toEqual([]);
 	});
 
 	it.each([
@@ -322,14 +322,17 @@ const watchCommand = (named: string, home?: string) =>
 describe("a routed-away session, in either mode (#4992)", () => {
 	const Away = "test-sonnet-1[1m]";
 	it.each([false, true])(
-		"refuses a dispatch that would inherit the session's model, naming the standard row's, and passes its re-send as named, burn %s (#7536)",
+		"refuses a dispatch that would inherit the session's model, naming the mode's row, and passes its re-send as named, burn %s (#7536)",
 		(burn) => {
 			const call = { prompt: ready(), description: "d" };
 			const first = refusal(call, { model: Away, burn });
 			expect(first.deny).toContain("would have inherited");
-			expect(fieldsOf(first.deny)).toEqual({ model: "opus" });
+			const target = burn
+				? { model: "sonnet", effort: "max" }
+				: { model: "opus" };
+			expect(fieldsOf(first.deny)).toEqual(target);
 			expect(
-				gate({ ...call, model: "opus" }, { model: Away, burn }),
+				gate({ ...call, ...target }, { model: Away, burn }),
 			).not.toBeNull();
 		},
 	);
@@ -407,15 +410,29 @@ describe("a routed model, refused and its re-send passed, on the shipped routing
 		).toBe(true);
 	});
 
-	it("burn mode: refuses `opus`, naming `fable` at `low`, and passes the re-send as named, never routing it back to `opus`", () => {
+	it("burn mode: refuses `opus`, naming `high`, and passes the re-send as named, never raising it again", () => {
 		const call = { model: "opus" };
 		expect(deniedFields(call, { burn: true })).toEqual({
-			model: "fable",
-			effort: "low",
+			model: "opus",
+			effort: "high",
 		});
-		expect(passes({ model: "fable", effort: "low" }, { burn: true })).toBe(
+		expect(passes({ model: "opus", effort: "high" }, { burn: true })).toBe(
 			true,
 		);
+	});
+
+	it("burn mode: passes a reviewer already named at its raised effort, under any description", () => {
+		expect(
+			passes(
+				{
+					subagent_type: "code-reviewer",
+					model: "opus",
+					effort: "xhigh",
+					description: "second axis",
+				},
+				{ burn: true },
+			),
+		).toBe(true);
 	});
 
 	it("burn mode: still routes a hand-named `fable` with no record to `opus`, by refusal", () => {
@@ -431,8 +448,11 @@ describe("a routed model, refused and its re-send passed, on the shipped routing
 		"a Fable session, burn %s: refuses an inheriting dispatch naming `opus`, and passes the re-send as named",
 		(burn) => {
 			const opts = { burn, model: FableSession };
-			expect(deniedFields({}, opts)).toEqual({ model: "opus" });
-			expect(passes({ model: "opus" }, opts)).toBe(true);
+			const target = burn
+				? { model: "opus", effort: "high" }
+				: { model: "opus" };
+			expect(deniedFields({}, opts)).toEqual(target);
+			expect(passes(target, opts)).toBe(true);
 		},
 	);
 
