@@ -90,10 +90,11 @@ export const TEXT_FIELDS: {
 const registerFile = (root: string) => path.join(root, DECLINES_REL);
 
 export function normalisePath(p: string): string | null {
-	const trimmed = String(p).trim().replace(/^\.\//, "").replace(/\/+$/, "");
+	const trimmed = String(p).trim();
 	if (!trimmed || path.isAbsolute(trimmed)) return null;
-	const norm = path.posix.normalize(trimmed);
-	return norm === "." || norm.split("/").includes("..") ? null : norm;
+	const collapsed = path.posix.normalize(trimmed);
+	const norm = collapsed.endsWith("/") ? collapsed.slice(0, -1) : collapsed;
+	return !norm || norm === "." || norm.split("/").includes("..") ? null : norm;
 }
 
 function pathFaults(paths: unknown): string[] {
