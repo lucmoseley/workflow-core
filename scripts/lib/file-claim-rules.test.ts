@@ -23,6 +23,7 @@ import {
 import { readRuleText } from "./rule-text.js";
 
 // code-edges loads: ../../docs/agents/rules/claim-release.txt
+// code-edges loads: ../../docs/agents/rules/guard-authoring.txt
 
 fileClaimSandbox();
 

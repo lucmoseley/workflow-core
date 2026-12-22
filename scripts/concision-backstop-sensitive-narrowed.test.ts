@@ -16,6 +16,8 @@ import {
 } from "./lib/concision-backstop-testkit.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 
+// code-edges loads: lib/workflow-core-config.js
+
 backstopFixture();
 
 describe("a declared sensitive glob owes the escalated tier at any size — #1618", () => {

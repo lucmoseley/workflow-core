@@ -14,7 +14,9 @@ import {
 	SLEEPER_S,
 } from "./hook-bound-testkit.ts";
 
+// code-edges loads: hook-bound.sh
 // code-edges loads: ../review-tier-trailer.js
+// code-edges loads: review-tier-trailer.js
 
 hookBoundSandbox();
 

@@ -30,6 +30,8 @@ import { readRuleText } from "./rule-text.js";
 import { runInProcess } from "./run-in-process.js";
 import { useScratchCore } from "./scratch-core-testkit.ts";
 
+// code-edges loads: ../../docs/agents/rules/guard-authoring.txt
+
 fileClaimSandbox();
 
 const readFaults = (logPath = store.errorLog()) => {

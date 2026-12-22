@@ -4,6 +4,8 @@ import os from "node:os";
 import { describe, expect, it } from "vitest";
 import { hookBoundSandbox, loop, runHook } from "./hook-bound-testkit.ts";
 
+// code-edges loads: hook-bound.sh
+
 hookBoundSandbox();
 
 const CORES = os.cpus().length;
