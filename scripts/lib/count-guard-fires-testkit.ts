@@ -13,7 +13,12 @@ export const run = (
 ) => {
 	const r = runInProcess(cliPath, args, {
 		cwd: host ?? ROOT,
-		env: { ...process.env, CLAUDE_PROJECT_DIR: host ?? ROOT, ...extraEnv },
+		env: {
+			...process.env,
+			CLAUDE_CONFIG_DIR: corpus,
+			CLAUDE_PROJECT_DIR: host ?? ROOT,
+			...extraEnv,
+		},
 	});
 	return { out: r.stdout, err: r.stderr, code: r.status };
 };
