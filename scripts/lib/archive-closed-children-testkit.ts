@@ -31,9 +31,9 @@ export interface Fixture {
 	full?: number[];
 }
 
-export const STATE = () => path.join(dir, "state.json");
+export const statePath = () => path.join(dir, "state.json");
 
-export const CALLS = () => path.join(dir, "calls.log");
+export const callsPath = () => path.join(dir, "calls.log");
 
 const HANDLER = `${LINK_READ_FAKE}
 ${LINKS_GRAPHQL_FAKE}
@@ -143,9 +143,9 @@ die("unexpected call: " + argv.join(" "));
 const serveGh = installGhStubServer(HANDLER);
 
 export const stubGh = (fx: Fixture) => {
-	const statePath = STATE();
+	const stateFile = statePath();
 	fs.writeFileSync(
-		statePath,
+		stateFile,
 		JSON.stringify({
 			fx,
 			kids: fx.kids,
@@ -153,14 +153,14 @@ export const stubGh = (fx: Fixture) => {
 			nextId: 90_000,
 		}),
 	);
-	fs.writeFileSync(CALLS(), "");
+	fs.writeFileSync(callsPath(), "");
 	const stub = serveGh(dir);
 	return {
 		...stub,
 		env: {
 			...stub.env,
-			ARCHIVE_STATE: statePath,
-			ARCHIVE_CALLS: CALLS(),
+			ARCHIVE_STATE: stateFile,
+			ARCHIVE_CALLS: callsPath(),
 			WFC_LINK_SLEEP: "0",
 		},
 	};
@@ -178,11 +178,11 @@ export const spawn = (stub: ReturnType<typeof stubGh>, args: string[]) => {
 };
 
 export const readCalls = () =>
-	fs.existsSync(CALLS())
-		? fs.readFileSync(CALLS(), "utf8").trim().split("\n").filter(Boolean)
+	fs.existsSync(callsPath())
+		? fs.readFileSync(callsPath(), "utf8").trim().split("\n").filter(Boolean)
 		: [];
 
-export const readState = () => JSON.parse(fs.readFileSync(STATE(), "utf8"));
+export const readState = () => JSON.parse(fs.readFileSync(statePath(), "utf8"));
 
 export const run = (fx: Fixture, args: string[] = []) => {
 	const stub = stubGh(fx);

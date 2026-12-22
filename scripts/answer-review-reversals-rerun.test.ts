@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
 	buildOpenReview,
-	Request,
+	REQUEST_URL,
 	readCreated,
 	readReplies,
 	run,
@@ -78,7 +78,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 			JSON.stringify({
 				title: "Reverse a delegated decision on #2: Inside the window",
 				labels: ["takes:implement"],
-				body: `The founder reversed entry 1 of the morning review acme/wfc#5 ([#5 comment](${Request}0)): the delegated decision.`,
+				body: `The founder reversed entry 1 of the morning review acme/wfc#5 ([#5 comment](${REQUEST_URL}0)): the delegated decision.`,
 			}),
 		);
 		expect((await run()).status).toBe(0);

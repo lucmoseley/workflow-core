@@ -3,8 +3,8 @@
 import { describe, expect, it } from "vitest";
 import {
 	claimIssue,
-	ghCalls,
-	heldIssue,
+	isIssueHeld,
+	readGhCalls,
 	run,
 	setUpParkStub,
 	stubGh,
@@ -41,8 +41,8 @@ describe("waiting:external needs a gate", () => {
 		stubGh({ labels: ["takes:implement"], ...opts });
 		const r = run(["9", "waiting:external", "blocked on a vendor"]);
 		expect(r.code).toBe(0);
-		expect(ghCalls().some((c) => c.startsWith("issue edit"))).toBe(true);
-		expect(heldIssue(9)).toBe(false);
+		expect(readGhCalls().some((c) => c.startsWith("issue edit"))).toBe(true);
+		expect(isIssueHeld(9)).toBe(false);
 	});
 
 	it.each([
@@ -67,10 +67,10 @@ describe("waiting:external needs a gate", () => {
 			);
 			expect(r.stderr).toContain("link-blocker.js 9 <blocker>");
 			expect(r.stderr).toContain("issue-body.js append 9");
-			expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
 				false,
 			);
-			expect(heldIssue(9)).toBe(true);
+			expect(isIssueHeld(9)).toBe(true);
 		},
 	);
 
@@ -81,7 +81,9 @@ describe("waiting:external needs a gate", () => {
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("blockers are unreadable");
 		expect(r.stderr).toContain("re-run, or read them yourself: gh api");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("refuses where a Blocked on issue cannot be read, naming it", () => {
@@ -97,7 +99,9 @@ describe("waiting:external needs a gate", () => {
 		expect(r.stderr).toContain(
 			"re-run, or read it yourself: gh issue view 40 --repo acme/lib",
 		);
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("judges a bare Blocked on issue off the open list, reading no issue", () => {
@@ -108,7 +112,9 @@ describe("waiting:external needs a gate", () => {
 			states: { 40: "open" },
 		});
 		expect(run(["9", "waiting:external", "why"]).code).toBe(0);
-		expect(ghCalls().some((c) => /^api \S*\/issues\/40\b/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^api \S*\/issues\/40\b/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("judges an own-repo qualified Blocked on issue off the open list, as check-issue-labels.js does", () => {
@@ -135,12 +141,14 @@ describe("waiting:external needs a gate", () => {
 		expect(r.stderr).toContain(
 			"re-run, or read them yourself: gh issue list --state open",
 		);
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("parks takes:wayfinder without reading any blocker", () => {
 		const r = run(["9", "takes:wayfinder", "why"]);
 		expect(r.code).toBe(0);
-		expect(ghCalls().some((c) => c.startsWith("api"))).toBe(false);
+		expect(readGhCalls().some((c) => c.startsWith("api"))).toBe(false);
 	});
 });

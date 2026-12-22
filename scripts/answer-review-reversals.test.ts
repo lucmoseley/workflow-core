@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	buildOpenReview,
 	home,
-	Request,
+	REQUEST_URL,
 	readCreated,
 	readReplies,
 	refillFile,
@@ -34,7 +34,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 		);
 		expect(ticket.body).toContain("- To reverse: `drop it`");
 		expect(ticket.body).toContain(
-			`entry 1 of the morning review acme/wfc#5 ([#5 comment](${Request}))`,
+			`entry 1 of the morning review acme/wfc#5 ([#5 comment](${REQUEST_URL}))`,
 		);
 		const [filed, notFiled] = readReplies();
 		expect(filed).toMatch(
@@ -68,7 +68,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 		expect(r.status).toBe(0);
 		const [ticket] = readCreated();
 		expect(ticket.body).toContain(
-			`record-ruling.mts <this ticket> --reverses R2-1 --words founder-words --statement "<the runner-up, as built>" --source "${Request}" --governs docs/a.md`,
+			`record-ruling.mts <this ticket> --reverses R2-1 --words founder-words --statement "<the runner-up, as built>" --source "${REQUEST_URL}" --governs docs/a.md`,
 		);
 		expect(ticket.body).toContain("`Supersedes: R2-1 -> <the new id>`");
 		expect(ticket.body).not.toContain("Rulings:");
@@ -87,7 +87,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 			{
 				...buildOpenReview(),
 				body: "## Primitives\n\n### acme/wfc\n\n2. acme/wfc — local row added: `'cli-args.js'` — job `Reading argv` — fff6666\n",
-				comments: [{ url: Request, body: "reverse 2" }],
+				comments: [{ url: REQUEST_URL, body: "reverse 2" }],
 			},
 		]);
 		const r = await run();
@@ -112,7 +112,7 @@ describe("answer-review-reversals.js (#2017)", () => {
 			{
 				...buildOpenReview(),
 				body: "## Primitives\n\n### acme/other\n\n2. acme/other — local row added: `'cli-args.js'` — job `Reading argv` — fff6666\n",
-				comments: [{ url: Request, body: "reverse 2" }],
+				comments: [{ url: REQUEST_URL, body: "reverse 2" }],
 			},
 		]);
 		const other = path.join(home(), "other");

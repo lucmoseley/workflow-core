@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decline, setPendingConsent } from "./lib/adopter-consent.js";
 import { errorLog } from "./lib/arbiter-core.js";
 import { gateRepoName, gateRunLogPath } from "./lib/gate-seat.js";
-import { defineKeyedTemplate } from "./lib/git-fixture.js";
+import { defineKeyedTemplate } from "./lib/git-fixture.ts";
 import {
 	fixture,
 	PAYLOAD,
@@ -15,7 +15,7 @@ import {
 	SCRIPT,
 } from "./lib/guard-plugin-gap-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { writeJson } from "./lib/plugin-state-testkit.js";
+import { writeJson } from "./lib/plugin-state-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { appendStepsOwed, declineStepOwed } from "./lib/steps-owed.js";
 

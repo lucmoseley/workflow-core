@@ -10,9 +10,9 @@ import {
 	dir,
 	editAnchors,
 	gitRepoFixture,
-	headSha,
 	LIB_CORE,
 	labelTakes,
+	readHead,
 	readLibCoreRow,
 	run,
 	SAME_TRIED_OUTPUT,
@@ -32,11 +32,11 @@ describe("re-anchoring a row whose payloads replay unchanged since its anchor (#
 		commit("restructure the lib, same output");
 		const r = run("--reanchor-replayed");
 		expect(r.status).toBe(0);
-		expect(r.out).toContain(`Re-anchored at ${headSha().slice(0, 9)}`);
+		expect(r.out).toContain(`Re-anchored at ${readHead().slice(0, 9)}`);
 		const now = readLibCoreRow();
 		expect(now.digest).not.toBe(was.digest);
-		expect(now.anchoredAt).toBe(headSha());
-		expect(now.source).toBe(`replay @${headSha().slice(0, 9)}`);
+		expect(now.anchoredAt).toBe(readHead());
+		expect(now.source).toBe(`replay @${readHead().slice(0, 9)}`);
 		expect([now.verdict, now.selfSufficient]).toEqual([
 			was.verdict,
 			was.selfSufficient,
@@ -56,7 +56,7 @@ describe("re-anchoring a row whose payloads replay unchanged since its anchor (#
 		labelTakes(SAME_TRIED_OUTPUT);
 		commit("restructure the lib, same output");
 		expect(run("--reanchor-replayed").status).toBe(0);
-		expect(readLibCoreRow().anchoredAt).toBe(headSha());
+		expect(readLibCoreRow().anchoredAt).toBe(readHead());
 	});
 
 	it("replaces a row's earlier replay mark, keeping the rest of its source", () => {
@@ -69,7 +69,7 @@ describe("re-anchoring a row whose payloads replay unchanged since its anchor (#
 		commit("restructure the lib, same output");
 		expect(run("--reanchor-replayed").status).toBe(0);
 		expect(readLibCoreRow().source).toBe(
-			`#1716; replay @${headSha().slice(0, 9)}`,
+			`#1716; replay @${readHead().slice(0, 9)}`,
 		);
 	});
 

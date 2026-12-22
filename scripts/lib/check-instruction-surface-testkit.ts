@@ -378,17 +378,22 @@ export const SAME_TRIED_OUTPUT = '["List what you tried, ", word].join("")';
 export const NEW_TRIED_OUTPUT = '"Say what you tried, " + word';
 export const SILENT_TRIED_OUTPUT = '""';
 
-export const headSha = () => git("rev-parse", "HEAD").trim();
+export const readHead = () => git("rev-parse", "HEAD").trim();
+
+// guess, #2210
+const HANG_S = 30;
+// guess, #2210
+const CEILING_MS = 1500;
 
 export const runHung = (words: string[]) => {
-	const hung = writeFaultyGit({ words }, { sleep: 30 });
+	const hung = writeFaultyGit({ words }, { sleep: HANG_S });
 	try {
 		const r = runInProcess(SCRIPT, ["--root", dir, "--touched-by", "HEAD"], {
 			env: {
 				...process.env,
 				GITHUB_ACTIONS: "",
 				WFC_GIT: hung.git,
-				WFC_TOUCHED_BY_CEILING_MS: "1500",
+				WFC_TOUCHED_BY_CEILING_MS: String(CEILING_MS),
 				WFC_STEP_MS: "1",
 			},
 		});

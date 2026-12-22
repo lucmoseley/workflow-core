@@ -14,10 +14,7 @@ import {
 	readConsentOf,
 	readRotations,
 	sessionEnd,
-	setUpReconcileCleanup,
 } from "./lib/reconcile-plugin-testkit.ts";
-
-setUpReconcileCleanup();
 
 describe("reconcile-plugin.js leaves the supply alone once the install is at the pin (#747)", () => {
 	it("still materialises an install off the pin, and leaves the consent standing while the walk defers on a dirty tree", () => {

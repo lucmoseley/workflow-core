@@ -39,7 +39,8 @@ export function runFromClone() {
 	return runInProcess(SCRIPT, [], { cwd: clone, env });
 }
 
-export const Request = "https://github.com/acme/wfc/issues/5#issuecomment-50";
+export const REQUEST_URL =
+	"https://github.com/acme/wfc/issues/5#issuecomment-50";
 
 export const buildOpenReview = () => ({
 	number: 5,
@@ -54,7 +55,7 @@ export const buildOpenReview = () => ({
 		"1. acme/wfc#2 — `Inside the window` — taken: `(A) keep` (52%) — [#2 comment](https://github.com/acme/wfc/issues/2#issuecomment-1)",
 		"",
 	].join("\n"),
-	comments: [{ url: Request, body: "reverse 1\nreverse 9" }],
+	comments: [{ url: REQUEST_URL, body: "reverse 1\nreverse 9" }],
 });
 
 export const readReplies = () =>

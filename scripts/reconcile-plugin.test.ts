@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { decline, setPendingConsent } from "./lib/adopter-consent.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
+import { writeJson } from "./lib/plugin-state-testkit.ts";
 import {
 	claudeStub,
 	type Fixture,
@@ -21,11 +22,7 @@ import {
 	SCRIPT,
 	sessionEnd,
 	sessionEnv,
-	setUpReconcileCleanup,
-	writeJson,
 } from "./lib/reconcile-plugin-testkit.ts";
-
-setUpReconcileCleanup();
 
 const pinBytes = (root: string) =>
 	JSON.stringify(

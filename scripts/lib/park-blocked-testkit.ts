@@ -46,7 +46,7 @@ export function claimIssue(issue: number) {
 	arbiter("claim-issue", String(issue));
 }
 
-export function heldIssue(issue: number): boolean {
+export function isIssueHeld(issue: number): boolean {
 	return new RegExp(`^#${issue}\\s+${SID}\\s`, "m").test(
 		arbiter("issue-claims"),
 	);
@@ -108,7 +108,7 @@ export function stubGh(
 	ghBin = stubGhRoutes(sb.dir, routes, { log: ghCallsFile }).gh;
 }
 
-export function ghCalls(): string[] {
+export function readGhCalls(): string[] {
 	try {
 		return fs.readFileSync(ghCallsFile, "utf8").split("\n").filter(Boolean);
 	} catch {

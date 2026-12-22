@@ -10,10 +10,10 @@ import {
 	dir,
 	editAnchors,
 	gitRepoFixture,
-	headSha,
 	LIB_CORE,
 	labelTakes,
 	NEW_TRIED_OUTPUT,
+	readHead,
 	readLibCoreRow,
 	run,
 	SAME_TRIED_OUTPUT,
@@ -58,13 +58,13 @@ describe("re-anchoring a row whose payloads replay unchanged since its anchor (#
 		const r = run("--reanchor-replayed");
 		expect(r.status).toBe(0);
 		expect(r.out).toContain(
-			`Re-anchored at ${headSha().slice(0, 9)} and marked reworded`,
+			`Re-anchored at ${readHead().slice(0, 9)} and marked reworded`,
 		);
 		const now = readLibCoreRow();
-		expect(now.anchoredAt).toBe(headSha());
+		expect(now.anchoredAt).toBe(readHead());
 		expect(now.ownDigest).toBe(was.ownDigest);
 		expect(now.source).toBe(
-			`#1716; replay @abc123456; reworded @${headSha().slice(0, 9)}`,
+			`#1716; replay @abc123456; reworded @${readHead().slice(0, 9)}`,
 		);
 		expect([now.verdict, now.selfSufficient]).toEqual([
 			was.verdict,

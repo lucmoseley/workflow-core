@@ -8,7 +8,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import { fixture, report } from "./lib/guard-plugin-gap-testkit.ts";
 import { SPENT_MS } from "./lib/hook-deadline.js";
-import { writeJson } from "./lib/plugin-state-testkit.js";
+import { writeJson } from "./lib/plugin-state-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const closed = {

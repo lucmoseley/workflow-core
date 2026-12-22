@@ -1,7 +1,6 @@
-import fs from "node:fs";
-import { afterEach } from "vitest";
+import { registerTempCleanup } from "./precommit-gate-harness.js";
 
-export const dirs: string[] = [];
+export const dirs = registerTempCleanup();
 
 export const buildFullScope = (over: Record<string, unknown> = {}) => ({
 	modulesRun: 123,
@@ -25,10 +24,3 @@ export const buildCertificate = (over: Record<string, unknown> = {}) => ({
 	scope: buildFullScope(),
 	...over,
 });
-
-export function setUpMarkerSandboxes(): void {
-	afterEach(() => {
-		while (dirs.length > 0)
-			fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
-	});
-}

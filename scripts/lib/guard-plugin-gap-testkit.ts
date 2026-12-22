@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect } from "vitest";
-import { adopterFixtures } from "./plugin-state-testkit.js";
+import { adopterFixtures } from "./plugin-state-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 export const SCRIPT = path.join(__dirname, "../guard-plugin-gap.js");

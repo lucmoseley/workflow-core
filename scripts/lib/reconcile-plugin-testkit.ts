@@ -2,26 +2,23 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, expect } from "vitest";
+import { expect } from "vitest";
 import { readPendingConsent } from "./adopter-consent.js";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { writeJson } from "./plugin-state-testkit.ts";
+import { registerTempCleanup } from "./precommit-gate-harness.js";
 import { writePsStub } from "./ps-stub.ts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
 export const SCRIPT = path.join(__dirname, "../reconcile-plugin.js");
 
-let made: string[] = [];
+const made = registerTempCleanup();
 
 function mkTmp(prefix: string) {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 	made.push(dir);
 	return dir;
-}
-
-export function writeJson(at: string, doc: unknown) {
-	fs.mkdirSync(path.dirname(at), { recursive: true });
-	fs.writeFileSync(at, JSON.stringify(doc));
 }
 
 export const PLUGIN = "workflow-core";
@@ -214,11 +211,4 @@ export function procFixture(
 		if (r.cwd) fs.symlinkSync(r.cwd, path.join(dir, "cwd"));
 	}
 	return { WFC_PS: ps, WFC_PROC: proc };
-}
-
-export function setUpReconcileCleanup(): void {
-	afterEach(() => {
-		for (const dir of made) fs.rmSync(dir, { recursive: true, force: true });
-		made = [];
-	});
 }

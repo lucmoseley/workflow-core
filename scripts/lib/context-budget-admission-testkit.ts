@@ -76,7 +76,7 @@ export function stage(...rels: string[]) {
 
 export function spawnGate(...args: string[]) {
 	return keptSpawn("fd").spawnSync(
-		"node",
+		process.execPath,
 		[SCRIPT, "--against", "HEAD", ...args],
 		{
 			cwd: dir,

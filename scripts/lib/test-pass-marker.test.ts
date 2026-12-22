@@ -30,11 +30,8 @@ import {
 	buildCertificate,
 	buildFullScope,
 	dirs,
-	setUpMarkerSandboxes,
 } from "./test-pass-marker-testkit.ts";
 import { launchSnapshotTree } from "./tree-drift.js";
-
-setUpMarkerSandboxes();
 
 function sandbox() {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "marker-"));

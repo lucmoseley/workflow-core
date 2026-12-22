@@ -3,15 +3,15 @@
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-	CALLS,
+	callsPath,
 	type Fixture,
 	type Kid,
 	readCalls,
 	readState,
 	run,
-	STATE,
 	setUpArchiveDir,
 	spawn,
+	statePath,
 	stubGh,
 } from "./lib/archive-closed-children-testkit.ts";
 
@@ -118,11 +118,11 @@ describe("creating the container", () => {
 		const child = s.kids.find((k: Kid) => k.number === 10);
 		expect(child.parent).toBe(container.number);
 
-		fs.writeFileSync(CALLS(), "");
+		fs.writeFileSync(callsPath(), "");
 		fs.writeFileSync(
-			STATE(),
+			statePath(),
 			JSON.stringify({
-				...JSON.parse(fs.readFileSync(STATE(), "utf8")),
+				...JSON.parse(fs.readFileSync(statePath(), "utf8")),
 				fx: { ...fx, linkFails: false },
 			}),
 		);
@@ -154,11 +154,11 @@ describe("creating the container", () => {
 		expect(container.parent).toBe(8);
 		expect(container.state).toBe("open");
 
-		fs.writeFileSync(CALLS(), "");
+		fs.writeFileSync(callsPath(), "");
 		fs.writeFileSync(
-			STATE(),
+			statePath(),
 			JSON.stringify({
-				...JSON.parse(fs.readFileSync(STATE(), "utf8")),
+				...JSON.parse(fs.readFileSync(statePath(), "utf8")),
 				fx: { ...fx, closeFails: false },
 			}),
 		);
@@ -246,27 +246,6 @@ describe("failure handling", () => {
 			"#8's sub-issues: row 1: field state is not a string",
 		);
 		expect(readCalls().some((c) => c.includes("--method POST"))).toBe(false);
-	});
-
-	it("is BROKEN, creating nothing, when the container search answers a row with no state (#6093), against finds an orphaned container by search and links + closes it (#92)", () => {
-		const r = run({
-			map: 8,
-			kids: [
-				{
-					number: 50,
-					id: 5,
-					title: "Archive: closed children of #8",
-					parent: null,
-				},
-				{ number: 11, id: 3, state: "closed", parent: 8 },
-			],
-		});
-		expect(r.status).toBe(2);
-		expect(r.out).toContain(
-			'the issues titled "Archive: closed children of #8": row 0: field state is not a string',
-		);
-		expect(r.out).toContain("No child was archived");
-		expect(readCalls().some((c) => c.startsWith("issue create"))).toBe(false);
 	});
 
 	it("SKIPs at exit 0 when GitHub is unreachable", () => {

@@ -11,8 +11,8 @@ import {
 	ARBITER,
 	buildArbiterEnv,
 	claimIssue,
-	ghCalls,
-	heldIssue,
+	isIssueHeld,
+	readGhCalls,
 	run,
 	SCRIPT,
 	SID,
@@ -58,12 +58,12 @@ describe("parking", () => {
 		stubGh({ labels: ["takes:implement"] });
 		const r = run(["9", "takes:wayfinder", "waiting on the founder"]);
 		expect(r.code).toBe(0);
-		const edit = ghCalls().find((c) => c.startsWith("issue edit"));
+		const edit = readGhCalls().find((c) => c.startsWith("issue edit"));
 		expect(edit).toContain("--add-label takes:wayfinder");
 		expect(edit).toContain("--remove-label takes:implement");
-		const comment = ghCalls().find((c) => c.startsWith("issue comment"));
+		const comment = readGhCalls().find((c) => c.startsWith("issue comment"));
 		expect(comment).toContain("waiting on the founder");
-		expect(heldIssue(9)).toBe(false);
+		expect(isIssueHeld(9)).toBe(false);
 	});
 
 	it("releases the claim on an unfinished kind:ticket, which release-issue alone refuses (#4535)", () => {
@@ -105,12 +105,12 @@ describe("parking", () => {
 			stdin: "",
 		});
 		expect(bare.status).toBe(2);
-		expect(heldIssue(9)).toBe(true);
+		expect(isIssueHeld(9)).toBe(true);
 		const r = run(["9", "takes:wayfinder", "waiting on the founder"], {
 			WFC_GH: gh,
 		});
 		expect(r.code).toBe(0);
-		expect(heldIssue(9)).toBe(false);
+		expect(isIssueHeld(9)).toBe(false);
 	});
 
 	it("leaves the .parked-blocked record the ceiling guard reads", () => {
@@ -137,7 +137,7 @@ describe("parking", () => {
 		stubGh({ labels: ["takes:implement"], edges: [{ state: "open" }] });
 		const r = run(["9", "waiting:external", "blocked on a vendor"]);
 		expect(r.code).toBe(0);
-		const edit = ghCalls().find((c) => c.startsWith("issue edit"));
+		const edit = readGhCalls().find((c) => c.startsWith("issue edit"));
 		expect(edit).toContain("--add-label waiting:external");
 		expect(edit).not.toContain("--remove-label");
 	});
@@ -154,7 +154,7 @@ describe("parking", () => {
 		expect(r.code).toBe(2);
 		expect(r.stderr).toContain("takes:wayfinder");
 		expect(r.stderr).toContain("pass keep");
-		expect(ghCalls()).toEqual([]);
+		expect(readGhCalls()).toEqual([]);
 	});
 
 	const errand =
@@ -165,10 +165,10 @@ describe("parking", () => {
 		stubGh({ labels: ["takes:human"], body: errand });
 		const r = run(["9", "keep", "waiting on the founder"]);
 		expect(r.code).toBe(0);
-		expect(ghCalls().some((c) => c.startsWith("issue edit"))).toBe(false);
-		const comment = ghCalls().find((c) => c.startsWith("issue comment"));
+		expect(readGhCalls().some((c) => c.startsWith("issue edit"))).toBe(false);
+		const comment = readGhCalls().find((c) => c.startsWith("issue comment"));
 		expect(comment).toContain("waiting on the founder");
-		expect(heldIssue(9)).toBe(false);
+		expect(isIssueHeld(9)).toBe(false);
 	});
 
 	it("keep refuses a takes:human body with no Outside line, naming the fix", () => {
@@ -178,8 +178,10 @@ describe("parking", () => {
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("**Outside Claude Code:**");
 		expect(r.stderr).toContain("issue-body.js append 9");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
-		expect(heldIssue(9)).toBe(true);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
+		expect(isIssueHeld(9)).toBe(true);
 	});
 
 	it("keep refuses an issue not labelled takes:human, naming the label it carries and editing nothing", () => {
@@ -188,7 +190,9 @@ describe("parking", () => {
 		const r = run(["9", "keep", "why"]);
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("takes:implement");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("keep refuses an empty Outside line", () => {
@@ -208,7 +212,9 @@ describe("parking", () => {
 		const r = run(["9", "keep", "why"]);
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("carries takes:human, takes:implement.");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 
 	it("keep refuses where the labels cannot be read, writing nothing", () => {
@@ -217,7 +223,9 @@ describe("parking", () => {
 		const r = run(["9", "keep", "why"]);
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("could not read #9's labels");
-		expect(ghCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(false);
+		expect(readGhCalls().some((c) => /^issue (edit|comment)/.test(c))).toBe(
+			false,
+		);
 	});
 });
 
@@ -229,7 +237,7 @@ describe("no session id", () => {
 		});
 		expect(r.code).toBe(3);
 		expect(r.stderr).toContain("CLAUDE_CODE_SESSION_ID is empty");
-		expect(ghCalls()).toEqual([]);
-		expect(heldIssue(17)).toBe(true);
+		expect(readGhCalls()).toEqual([]);
+		expect(isIssueHeld(17)).toBe(true);
 	});
 });

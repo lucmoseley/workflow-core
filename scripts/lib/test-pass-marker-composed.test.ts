@@ -11,10 +11,7 @@ import {
 	buildCertificate,
 	buildFullScope,
 	dirs,
-	setUpMarkerSandboxes,
 } from "./test-pass-marker-testkit.ts";
-
-setUpMarkerSandboxes();
 
 describe("certificates composed across sessions (#811, #789)", () => {
 	const git = (cwd: string, ...args: string[]) =>
