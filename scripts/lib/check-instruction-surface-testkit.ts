@@ -380,9 +380,9 @@ export const SILENT_TRIED_OUTPUT = '""';
 
 export const readHead = () => git("rev-parse", "HEAD").trim();
 
-// guess, #2210
+// guess, #8184
 const HANG_S = 30;
-// guess, #2210
+// guess, #8184
 const CEILING_MS = 1500;
 
 export const runHung = (words: string[]) => {

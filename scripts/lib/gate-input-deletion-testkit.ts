@@ -7,6 +7,7 @@ import {
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
+	writeFiles,
 } from "./precommit-gate-harness.js";
 import { ROOT } from "./precommit-gate-testkit.ts";
 
@@ -24,9 +25,7 @@ const RETIREMENT_SHIM = `const r = require("node:child_process").spawnSync(proce
 export const ESCAPE = "WFC_ALLOW_GATE_INPUT_DELETE";
 export const temps = registerTempCleanup();
 export function write(root: string, rel: string, body: string): void {
-	const abs = path.join(root, rel);
-	fs.mkdirSync(path.dirname(abs), { recursive: true });
-	fs.writeFileSync(abs, body);
+	writeFiles(root, { [rel]: body });
 }
 export const buildStubCheckers = (checkers: string[]): Record<string, string> =>
 	Object.fromEntries(

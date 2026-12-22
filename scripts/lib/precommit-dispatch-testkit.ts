@@ -10,6 +10,9 @@ import { coreCall, HOOK_BOUND_LIB, ROOT } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
 import { stripNodeExt } from "./test-kind.mts";
 
+// code-edges loads: ./precommit-arm.js
+// code-edges loads: ./precommit-gates.js
+
 export const temps = registerTempCleanup();
 
 export const LINE = `${coreCall("node --max-semi-space-size=4", "scripts/precommit-dispatch.js")} "$@" || exit "$?"`;
@@ -26,9 +29,6 @@ const id = path.basename(__filename, ".js");
 	esm: `import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-
-// code-edges loads: ./precommit-arm.js
-// code-edges loads: ./precommit-gates.js
 import { runCheck } from ${CHECK_LIB};
 const id = path.basename(import.meta.filename, ".mts");
 `,
