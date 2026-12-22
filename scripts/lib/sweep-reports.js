@@ -142,9 +142,9 @@ function listSuiteRuns(ctx) {
  * @param {string[]} runs
  * @param {(run: string, dir: string) => import("./file-ci-time.js").Sweep|null} read
  * @param {(why: string) => never} skip
- * @param {{ isTimeable?: (file: string, run: string) => boolean, wanted?: number }} only
+ * @param {import("./file-ci-time.js").Wants} wants
  */
-function collectRemote(runs, read, skip, { isTimeable, wanted }) {
+function collectRemote(runs, read, skip, wants) {
 	const work = fs.mkdtempSync(path.join(os.tmpdir(), "sweep-reports-"));
 	try {
 		return collect(
@@ -156,8 +156,7 @@ function collectRemote(runs, read, skip, { isTimeable, wanted }) {
 				fs.rmSync(dir, { recursive: true, force: true });
 				return sweep;
 			},
-			isTimeable,
-			wanted,
+			wants,
 		);
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
@@ -167,27 +166,18 @@ function collectRemote(runs, read, skip, { isTimeable, wanted }) {
 /**
  * @param {import("./check.js").Ctx} ctx
  * @param {string[]} runs
- * @param {{ trimSweep?: (sweep: import("./file-ci-time.js").Sweep) => import("./file-ci-time.js").Sweep,
- *   isTimeable?: (file: string, run: string) => boolean, wanted?: number }} [only]
+ * @param {{ trimSweep?: (sweep: import("./file-ci-time.js").Sweep) => import("./file-ci-time.js").Sweep }
+ *   & import("./file-ci-time.js").Wants} [only]
  */
-function readRuns(
-	ctx,
-	runs,
-	{ trimSweep = (sweep) => sweep, isTimeable, wanted } = {},
-) {
+function readRuns(ctx, runs, { trimSweep = (sweep) => sweep, ...wants } = {}) {
 	const reports = ctx.value("--reports", "");
 	const read = (/** @type {string} */ run, /** @type {string} */ dir) => {
 		const sweep = sweepAt(run, dir);
 		return sweep && trimSweep(sweep);
 	};
 	const { sweeps, passedOver } = reports
-		? collect(
-				runs,
-				(run) => read(run, path.join(reports, run)),
-				isTimeable,
-				wanted,
-			)
-		: collectRemote(runs, read, (why) => ctx.skip(why), { isTimeable, wanted });
+		? collect(runs, (run) => read(run, path.join(reports, run)), wants)
+		: collectRemote(runs, read, (why) => ctx.skip(why), wants);
 	if (passedOver.length > 0)
 		ctx.say(
 			`Passed over ${passedOver.length} run(s) with no vitest reports: ${passedOver.join(", ")}.`,

@@ -65,11 +65,11 @@ export function splitByReason(
 const WAITING_HEADING = "Waiting for readings";
 
 const SWEEP_EVERY_HOURS = 6;
-const RUNS_JUDGED = SLOW_FILE_RULE.readings;
+const RUNS_TO_LIST = SLOW_FILE_RULE.readings;
 
-const WAIT_BASIS = `**Gate basis:** ${RUNS_JUDGED} runs, the readings the listing rule needs (\`SLOW_FILE_RULE\` in \`scripts/lib/file-ci-time.js\`, #8184); the scheduled sweep alone gives ${24 / SWEEP_EVERY_HOURS} readings a day (its cron in \`.github/workflows/scheduled-checks.yml\`), so ${RUNS_JUDGED} runs take at most ${RUNS_JUDGED * SWEEP_EVERY_HOURS} hours; time floor none; assumes each sweep uploads its reports`;
+const WAIT_BASIS = `**Gate basis:** ${RUNS_TO_LIST} runs, the readings the listing rule needs (\`SLOW_FILE_RULE\` in \`scripts/lib/file-ci-time.js\`, #8184); the scheduled sweep alone gives ${24 / SWEEP_EVERY_HOURS} readings a day (its cron in \`.github/workflows/scheduled-checks.yml\`), so ${RUNS_TO_LIST} runs take at most ${RUNS_TO_LIST * SWEEP_EVERY_HOURS} hours; time floor none; assumes each sweep uploads its reports`;
 
-const WAIT_GATE = `**Gated on:** ${RUNS_JUDGED} runs have timed the current version of a file under "${WAITING_HEADING}" — abandon if: \`main\` holds none of those files`;
+const WAIT_GATE = `**Gated on:** ${RUNS_TO_LIST} runs have timed the current version of a file under "${WAITING_HEADING}" — abandon if: \`main\` holds none of those files`;
 
 export function buildBody({
 	toCut,
@@ -84,7 +84,7 @@ export function buildBody({
 		...(toCut.length === 0 ? [WAIT_GATE, WAIT_BASIS, ""] : []),
 		"Filed automatically by `scripts/report-slow-test-files.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
-		`The one ticket for every test file over the ${BUDGET} per-file budget (base §X8 (5)) in at least ${SLOW_FILE_RULE.over} of the last ${RUNS_JUDGED} runs of its current version, each shown at its median. Scheduled sweeps and the lander's batch runs both count.`,
+		`The one ticket for every test file over the ${BUDGET} per-file budget (base §X8 (5)) in at least ${SLOW_FILE_RULE.over} of the last ${RUNS_TO_LIST} runs of its current version, each shown at its median. A file over the ${LIMIT} limit at the median of its last ${SWEEPS_JUDGED} is listed on those alone. Scheduled sweeps and the lander's batch runs both count.`,
 		"",
 		`${toCut.length} file(s) to cut, slowest first; ${toCut.filter(overLimit).length} over the ${LIMIT} per-file limit, which the scheduled sweep judges on its own last ${SWEEPS_JUDGED} sweeps (#4293):`,
 		"",
@@ -109,7 +109,7 @@ export function buildBody({
 			? [
 					`## ${WAITING_HEADING}`,
 					"",
-					`Not to be cut yet: \`main\` changed each of these since this ticket listed it, and fewer than ${RUNS_JUDGED} runs have timed the current version:`,
+					`Not to be cut yet: \`main\` changed each of these since this ticket listed it, and fewer than ${RUNS_TO_LIST} runs have timed the current version:`,
 					"",
 					...waiting.map((file) => `- \`${file}\``),
 					"",

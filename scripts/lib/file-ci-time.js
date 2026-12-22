@@ -1,8 +1,8 @@
-const { FILE_LIMIT_MS } = require("./suite-ceiling.js");
+const { FILE_BUDGET_MS, FILE_LIMIT_MS } = require("./suite-ceiling.js");
 
 // guess, #4283
 const SWEEPS_JUDGED = 3;
-// guess, #5529
+// guess, #8184
 const SPARE_SWEEPS = 5;
 
 /**
@@ -11,13 +11,17 @@ const SPARE_SWEEPS = 5;
  * @typedef {{ run: string, seconds: number }} Reading
  * @typedef {{ file: string, medianSeconds: number, readings: Reading[] }} FileTime
  * @typedef {{ file: string, readings: Reading[], overInASweep: boolean }} Unjudged
+ * @typedef {{ isTimeable?: (file: string, run: string) => boolean, wanted?: number }} Wants
  */
 
 /** @type {Rule} */
-const MEDIAN_RULE = { readings: SWEEPS_JUDGED, over: 2 };
+const MEDIAN_RULE = {
+	readings: SWEEPS_JUDGED,
+	over: Math.ceil(SWEEPS_JUDGED / 2),
+};
 // #8184 measured 0.2 false listings a reading at 7 of 8, against 16 at a median of 3
 /** @type {Rule} */
-const SLOW_FILE_RULE = { readings: 8, over: 7 };
+const SLOW_FILE_RULE = { readings: 8, over: 7 }; // ruling:R8184-1
 
 /** @param {Sweep} sweep */
 function timesOf(sweep) {
@@ -30,9 +34,9 @@ function timesOf(sweep) {
 
 /**
  * @param {Sweep[]} sweeps
- * @param {number} [wanted]
+ * @param {number} wanted
  */
-function readingsByFile(sweeps, wanted = SWEEPS_JUDGED) {
+function readingsByFile(sweeps, wanted) {
 	const times = sweeps.map(timesOf);
 	const files = new Set(times.slice(0, wanted).flatMap((t) => [...t.keys()]));
 	/** @type {Map<string, Reading[]>} */
@@ -67,11 +71,14 @@ function wantsOlder(sweeps, isTimeable, wanted) {
 /**
  * @param {string[]} runs
  * @param {(run: string) => Sweep|null} read
- * @param {(file: string, run: string) => boolean} [isTimeable]
- * @param {number} [wanted]
+ * @param {Wants} [wants]
  * @returns {{ sweeps: Sweep[], passedOver: string[] }}
  */
-function collect(runs, read, isTimeable = () => true, wanted = SWEEPS_JUDGED) {
+function collect(
+	runs,
+	read,
+	{ isTimeable = () => true, wanted = SWEEPS_JUDGED } = {},
+) {
 	/** @type {Sweep[]} */
 	const sweeps = [];
 	/** @type {string[]} */
@@ -96,6 +103,13 @@ function median(xs) {
 	const upper = s[Math.floor(s.length / 2)] ?? 0;
 	return (lower + upper) / 2;
 }
+
+/**
+ * @param {FileTime} a
+ * @param {FileTime} b
+ */
+const slowestFirst = (a, b) =>
+	b.medianSeconds - a.medianSeconds || a.file.localeCompare(b.file);
 
 /**
  * @param {Sweep[]} sweeps
@@ -124,11 +138,24 @@ function judge(sweeps, limitMs = FILE_LIMIT_MS, rule = MEDIAN_RULE) {
 				readings,
 			});
 	}
-	over.sort(
-		(a, b) => b.medianSeconds - a.medianSeconds || a.file.localeCompare(b.file),
-	);
+	over.sort(slowestFirst);
 	unjudged.sort((a, b) => a.file.localeCompare(b.file));
 	return { judged: true, runs, over, unjudged };
+}
+
+/**
+ * @param {Sweep[]} sweeps
+ * @returns {{ judged: false, runs: string[] } | { judged: true, over: FileTime[] }}
+ */
+function judgeSlowFiles(sweeps) {
+	const slow = judge(sweeps, FILE_BUDGET_MS, SLOW_FILE_RULE);
+	const overLimit = judge(sweeps);
+	if (!slow.judged || !overLimit.judged)
+		return { judged: false, runs: slow.runs };
+	const byFile = new Map(
+		[...slow.over, ...overLimit.over].map((f) => [f.file, f]),
+	);
+	return { judged: true, over: [...byFile.values()].sort(slowestFirst) };
 }
 
 /**
@@ -143,6 +170,7 @@ module.exports = {
 	SWEEPS_JUDGED,
 	collect,
 	judge,
+	judgeSlowFiles,
 	judgedNothing,
 	median,
 	readingsByFile,

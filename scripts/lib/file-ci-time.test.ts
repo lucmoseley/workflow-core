@@ -176,7 +176,9 @@ describe("collect", () => {
 			"2": { b: 1 },
 			"1": { a: 1, b: 1 },
 		});
-		collect(["4", "3", "2", "1"], r.read, (file) => file !== "a");
+		collect(["4", "3", "2", "1"], r.read, {
+			isTimeable: (file) => file !== "a",
+		});
 		expect(r.asked).toEqual(["4", "3", "2"]);
 	});
 
@@ -191,7 +193,7 @@ describe("collect", () => {
 	it("reads as many sweeps as the caller wants readings", () => {
 		const runs = Array.from({ length: 12 }, (_, i) => String(100 - i));
 		const rows = Object.fromEntries(runs.map((run) => [run, { a: 1 }]));
-		const { sweeps } = collect(runs, reader(rows).read, () => true, 6);
+		const { sweeps } = collect(runs, reader(rows).read, { wanted: 6 });
 		expect(sweeps).toHaveLength(6);
 	});
 });

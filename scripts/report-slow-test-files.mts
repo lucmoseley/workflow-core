@@ -3,7 +3,11 @@
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { readCurrentTimes } from "./lib/current-times.mts";
-import { judge, judgedNothing, SLOW_FILE_RULE } from "./lib/file-ci-time.js";
+import {
+	judgedNothing,
+	judgeSlowFiles,
+	SLOW_FILE_RULE,
+} from "./lib/file-ci-time.js";
 import { ghOpenIssuesWithLabel } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
 import { readIssueComments } from "./lib/issue-comments.mts";
@@ -17,7 +21,6 @@ import {
 	splitByReason,
 	TITLE,
 } from "./lib/slow-test-ticket.mts";
-import { FILE_BUDGET_MS } from "./lib/suite-ceiling.js";
 import { takesLabel } from "./lib/takes-label.js";
 import {
 	closeCleared,
@@ -55,14 +58,17 @@ export const SPEC: CheckSpec = {
 	flags: ["--dry-run"],
 	run(ctx: Ctx) {
 		const times = readCurrentTimes(ctx, hostRoot());
-		const verdict = judge(times.sweeps, FILE_BUDGET_MS, SLOW_FILE_RULE);
+		const verdict = judgeSlowFiles(times.sweeps);
 		if (!verdict.judged)
 			ctx.skip(judgedNothing(verdict.runs, SLOW_FILE_RULE.readings));
 		const { over } = verdict;
 		ctx.say(
 			`${times.waiting.length} test file(s) are waiting for ${SLOW_FILE_RULE.readings} readings of their current version, unjudged.`,
 		);
-		const waiting = readListedFiles().filter((f) => times.waiting.includes(f));
+		const waiting = readListedFiles().filter(
+			(file) =>
+				times.waiting.includes(file) && !over.some((f) => f.file === file),
+		);
 		const close = (why: string) => {
 			const okLine = closeCleared(TICKET, why, ctx.has("--dry-run"));
 			return { okLine };

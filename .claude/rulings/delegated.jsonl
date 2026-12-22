@@ -75,3 +75,4 @@
 {"id":"R8423-2","issue":8423,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8423#issuecomment-7968961635","governs":[".claude/skills/machinery-rescore/SKILL.md"]}
 {"id":"R8423-3","issue":8423,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8423#issuecomment-7968963711","governs":[]}
 {"id":"R8459-1","issue":8459,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8459#issuecomment-7970547765","governs":[]}
+{"id":"R8184-1","issue":8184,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8184#issuecomment-7970630280","governs":["scripts/lib/file-ci-time.js"]}
