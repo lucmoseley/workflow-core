@@ -1241,11 +1241,23 @@ function stepEnvEscape(split, next) {
  * @param {string[]} spans
  */
 function carriesVar(name, leading, run, spans) {
-	const [afterLast] = envReadings(name, leading, run);
-	const last = afterLast.words.findLast((w) => w.startsWith(`${name}=`));
+	const last = lastValue(name, leading, run);
 	if (last === undefined) return false;
-	const { known, text } = literal(last.slice(name.length + 1), spans);
+	const { known, text } = literal(last, spans);
 	return !known || text !== "";
+}
+
+/**
+ * @param {string} name
+ * @param {string[]} leading
+ * @param {RunEnv} run
+ * @returns {string | undefined}
+ */
+function lastValue(name, leading, run) {
+	const [afterLast] = envReadings(name, leading, run);
+	return afterLast.words
+		.findLast((w) => w.startsWith(`${name}=`))
+		?.slice(name.length + 1);
 }
 
 /** @typedef {{ words: string[], cleared: boolean }} EnvReading */
@@ -1926,4 +1938,5 @@ module.exports = {
 	scanFlags,
 	gitValueFlags,
 	envReadings,
+	lastValue,
 };

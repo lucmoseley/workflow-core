@@ -211,12 +211,12 @@ describe("suiteLaunchKind", () => {
 			const asked: string[] = [];
 			expect(
 				launch &&
-					isSnapshotLaunch(launch, words, (queued) => {
-						asked.push(queued.join(" "));
+					isSnapshotLaunch(launch, words, (asking) => {
+						asked.push(asking.join(" "));
 						return live;
 					}),
 			).toBe(snapshot);
-			expect(asked).toEqual(["pytest tests/test_a.py"]);
+			expect(asked).toEqual([command]);
 		},
 	);
 

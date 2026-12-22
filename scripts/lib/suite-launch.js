@@ -320,22 +320,49 @@ function isQueueable(words, ports) {
 const queuedWords = (words) => words.slice(words[2] === "--" ? 3 : 2);
 
 /**
- * @typedef {(words: readonly string[]) => boolean} LiveReads
+ * @typedef {(words: string[]) => boolean} LiveReads
+ * @typedef {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
+ *   & Pick<PackageReads, "readAt">
+ *   & { isLiveRead: (words: readonly string[], cwd: string) => boolean }} LiveReadPorts
  */
 
 /**
- * @param {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
- *   & { readsLiveTree: (words: readonly string[], cwd: string) => boolean }} call
- * @returns {(run: RunDirs) => LiveReads}
+ * @param {LiveReadPorts} call
+ * @param {string[]} spans
+ * @returns {(run: RunDirs & import("./shell-words.js").RunEnv, leading: string[]) => LiveReads}
  */
-function buildLiveReads(call) {
-	const { QUOTED } = require("./shell-words.js");
+function buildLiveReads(call, spans) {
+	const { QUOTED, lastValue, typedWord } = require("./shell-words.js");
 	const { walkStart } = require("./shell-parse.js");
 	const callCwd = walkStart(call);
-	return (run) => (words) =>
-		words.some((word) => word.includes(QUOTED)) ||
-		run.dirs().some((dir) => call.readsLiveTree(words, dir || callCwd));
+	return (run, leading) => (words) => {
+		const { PATH_VARS } = require("./live-tree-words.mts");
+		const pathVars = PATH_VARS.flatMap((name) => {
+			const value = lastValue(name, leading, run);
+			return value === undefined ? [] : [typedWord(value, spans)];
+		});
+		const read = [...queuedWords(words), ...pathVars];
+		const dirs = run.dirs().map((dir) => dir || callCwd);
+		return (
+			read.some((word) => word.includes(QUOTED)) ||
+			dirs.some(
+				(dir) =>
+					isOldQueueRun(path.resolve(dir, words[1] ?? ""), call.readAt) ||
+					call.isLiveRead(read, dir),
+			)
+		);
+	};
 }
+
+/**
+ * #8402
+ * @param {string} script
+ * @param {PackageReads["readAt"]} readAt
+ */
+const isOldQueueRun = (script, readAt) =>
+	readAt(script).state === "read" &&
+	readAt(path.join(path.dirname(script), "lib", "launch-snapshot.mts"))
+		.state === "absent";
 
 /**
  * @param {Launch} launch
@@ -343,7 +370,7 @@ function buildLiveReads(call) {
  * @param {LiveReads} readsLive
  */
 const isSnapshotLaunch = (launch, words, readsLive) => {
-	if (launch.queued) return !readsLive(queuedWords(words));
+	if (launch.queued) return !readsLive(words);
 	const { isSnapshotArgv } = require("./launch-route.js");
 	return (
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&

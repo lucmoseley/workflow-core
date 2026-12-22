@@ -20,6 +20,7 @@ const { repoRoot } = require("./lib/git.js");
 const { worktreeRoot } = require("./lib/host-root.js");
 const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
 const { ownDefaultWork } = require("./lib/own-selection.js");
+const { readLaunchRoot } = require("./lib/launch-snapshot.mts");
 const { appendEmptyTouchedLine } = require("./lib/run-ledger.js");
 const { originEnv } = require("./lib/run-origin.mts");
 const idSeam = require("./lib/session-id.js");
@@ -170,7 +171,9 @@ function pytestPlan(argv, root) {
 	try {
 		const ownWork =
 			sessionId && from === "merge-base"
-				? ownDefaultWork(root, sessionId)
+				? ownDefaultWork(root, sessionId, {
+						writtenIn: readLaunchRoot(root),
+					})
 				: undefined;
 		if (ownWork === null)
 			throw new Error(

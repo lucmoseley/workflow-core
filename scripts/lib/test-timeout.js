@@ -29,7 +29,7 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
 function snapshotLaunches(command, ctx) {
 	const parsed = parseCommand(command, ctx.vars);
 	const wrapperCheckFor = buildCallsWrapperScript(ctx);
-	const liveReadsFor = buildLiveReads(ctx);
+	const liveReadsFor = buildLiveReads(ctx, parsed.spans);
 	/** @param {import("./shell-parse.js").CommandRun} run */
 	const launchOf = (run) => {
 		const callsWrapper = wrapperCheckFor(run);
@@ -49,7 +49,7 @@ function snapshotLaunches(command, ctx) {
 				const { launch, ws, callsWrapper } = launchOf(run);
 				if (!launch) continue;
 				const own =
-					isSnapshotLaunch(launch, ws, liveReadsFor(run)) &&
+					isSnapshotLaunch(launch, ws, liveReadsFor(run, cmd.leading)) &&
 					(launch.queued ||
 						launch.kind === "wrapper" ||
 						callsWrapper(launch.script)) &&

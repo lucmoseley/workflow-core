@@ -233,7 +233,8 @@ function overlayCommit(root, head, mine, execFn = execProgram) {
  * @param {string} root
  * @param {string} sessionId
  * @param {{ ledger?: Ledger, execFn?: ExecFn,
- *   commitLedger?: import("./own-work.js").CommitLedger }} [seams]
+ *   commitLedger?: import("./own-work.js").CommitLedger,
+ *   writtenIn?: string }} [seams]
  * @returns {{ base: string, tip: string, mine: string[],
  *   uncommitted: string[]|null, net: string[]|null,
  *   scoped: { paths: string[], dropped: string[] }|null, unread: string|null }|null}
@@ -241,7 +242,7 @@ function overlayCommit(root, head, mine, execFn = execProgram) {
 function ownSelection(
 	root,
 	sessionId,
-	{ ledger, commitLedger, execFn = execProgram } = {},
+	{ ledger, commitLedger, execFn = execProgram, writtenIn = root } = {},
 ) {
 	const status = readTrackedStatus(root, execFn);
 	const head = gitRead(["rev-parse", "HEAD"], root, execFn)?.trim();
@@ -252,7 +253,7 @@ function ownSelection(
 		untracked,
 		renames: status.renames,
 		ledger,
-		tree: root,
+		tree: writtenIn,
 		committedAt: lastCommitAt(root, execFn),
 	});
 	const tip = overlayCommit(root, head, mine, execFn);

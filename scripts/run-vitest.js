@@ -149,16 +149,15 @@ const {
 } = require("./lib/pass-store.js");
 const { attributeDirty, ownDefaultWork } = require("./lib/own-selection.js");
 const {
+	announceSnapshot,
 	buildSnapshot,
 	fallbackLine,
 	inSnapshot,
 	namedList,
-	neighbourLine,
 	openPinned,
 	openWorktree,
 	readTip,
-	snapshotLine,
-	sweptStatus,
+	readSweptStatus,
 } = require("./lib/launch-snapshot.mts");
 const { startWaitRender } = require("./lib/wait-render.mts");
 const { recordRun: recordInFlight } = require("./lib/in-flight-runs.js");
@@ -1368,7 +1367,7 @@ function sweepAndAttribute(
 		alive,
 	},
 ) {
-	const { status, untracked } = sweptStatus(root, {
+	const { status, untracked } = readSweptStatus(root, {
 		execFn,
 		worktreeFs,
 		err,
@@ -1500,9 +1499,7 @@ function runSnapshot(route, options) {
 	}
 	const { dir, teardown } = made;
 	const out = options.out ?? process.stdout;
-	out.write(snapshotLine(label, root, dir, snapshot));
-	const theirs = neighbourLine(label, snapshot);
-	if (theirs !== null) err.write(theirs);
+	announceSnapshot(label, snapshot, { root, dir, out, err });
 	return runThenTeardown(
 		() =>
 			renderFirst(prepared, dir, root, options).then((edges) =>

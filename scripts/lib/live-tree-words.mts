@@ -1,5 +1,5 @@
 import path from "node:path";
-import { orFallback } from "./caught.js";
+import { caught } from "./caught.js";
 import { deref } from "./deref.js";
 import { gitOutcome, HOOK_GIT_TIMEOUT_MS } from "./git.js";
 import { sessionTree } from "./host-root.js";
@@ -8,6 +8,8 @@ import { readLinkedPaths } from "./isolated-worktree.js";
 
 const PATH_TOKEN = /[^\s'"`=:;&|()<>,]+/g;
 
+export const PATH_VARS = ["PYTHONPATH", "NODE_PATH"] as const;
+
 const UNREAD_EXPANSION = /\$[\w{(]|`/;
 
 export const mapPathTokens = (
@@ -15,26 +17,44 @@ export const mapPathTokens = (
 	map: (token: string) => string,
 ): string => word.replace(PATH_TOKEN, map);
 
+export const readPathVars = (env: NodeJS.ProcessEnv): [string, string][] =>
+	PATH_VARS.flatMap((name): [string, string][] => {
+		const value = env[name];
+		return value ? [[name, value]] : [];
+	});
+
 function pathsIn(word: string): string[] {
 	const tokens = word.match(PATH_TOKEN) ?? [];
 	const holdsAbsolute = tokens.slice(1).some((t) => path.isAbsolute(t));
 	return holdsAbsolute ? tokens : [word, ...tokens];
 }
 
+export interface SnapshotRoot {
+	root: string | null;
+	error: string | null;
+}
+
+const LIVE: SnapshotRoot = { root: null, error: null };
+
 // #8402
 export function readSnapshotRoot(
 	words: readonly string[],
 	cwd: string,
-): string | null {
-	if (words.some((word) => UNREAD_EXPANSION.test(word))) return null;
-	return orFallback(() => {
+): SnapshotRoot {
+	if (words.some((word) => UNREAD_EXPANSION.test(word))) return LIVE;
+	try {
 		const root = sessionTree({ cwd });
-		if (root === null) return null;
-		return namesUnsnapshotted(words, deref(cwd), root) ? null : root;
-	}, null);
+		if (root === null || hasUnsnapshotted(words, deref(cwd), root)) return LIVE;
+		return { root, error: null };
+	} catch (error) {
+		return {
+			root: null,
+			error: `git would not say whether the command names an ignored path: ${caught(error).message}`,
+		};
+	}
 }
 
-function holdsIgnored(rels: readonly string[], root: string): boolean {
+function hasIgnored(rels: readonly string[], root: string): boolean {
 	const linked = readLinkedPaths(root);
 	const asked = rels
 		.filter((rel) => rel !== "" && !isUnder(rel, linked, path.sep))
@@ -46,10 +66,11 @@ function holdsIgnored(rels: readonly string[], root: string): boolean {
 		root,
 		HOOK_GIT_TIMEOUT_MS,
 	);
-	return !read.ok || read.out !== "";
+	if (!read.ok) throw new Error(read.why);
+	return read.out !== "";
 }
 
-function namesUnsnapshotted(
+function hasUnsnapshotted(
 	words: readonly string[],
 	cwd: string,
 	root: string,
@@ -60,5 +81,5 @@ function namesUnsnapshotted(
 		if (rel !== null) rels.push(rel);
 		else if (!path.isAbsolute(token)) return true;
 	}
-	return holdsIgnored(rels, root);
+	return hasIgnored(rels, root);
 }

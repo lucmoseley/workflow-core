@@ -233,6 +233,31 @@ describe("a queued command keeps its timeout only where it runs on the live tree
 		expect(refusal(`${queued} ${command}`)).toBeNull();
 	});
 
+	it.each([
+		"PYTHONPATH=.claude/tmp/helpers",
+		"env PYTHONPATH=scripts:.claude/tmp/helpers",
+		"NODE_PATH=$T",
+	])("reads the path variable before it: %s", (prefix) => {
+		const command = `${queued} pytest tests/test_a.py`;
+		expect(refusal(`${prefix} ${command}`)).toBeNull();
+		expect(refusal(`PYTHONPATH=scripts ${command}`)).toContain("15000");
+	});
+
+	it("reads the first word of a command queued without `--`", () => {
+		const bare = "node scripts/queue-run.js";
+		expect(refusal(`${bare} .claude/tmp/bin/pytest tests`)).toBeNull();
+		expect(refusal(`${bare} pytest tests/test_a.py`)).toContain("15000");
+	});
+
+	it("is let through where the runner it names predates the snapshot", () => {
+		const command = `${queued} pytest tests/test_a.py`;
+		fs.mkdirSync(path.join(dir, "scripts/lib"), { recursive: true });
+		fs.writeFileSync(path.join(dir, "scripts/queue-run.js"), "");
+		expect(refusal(command)).toBeNull();
+		fs.writeFileSync(path.join(dir, "scripts/lib/launch-snapshot.mts"), "");
+		expect(refusal(command)).toContain("`timeout: 15000`");
+	});
+
 	it("reads the operand from the folder a cd moves to", () => {
 		fs.mkdirSync(path.join(dir, ".claude/tmp"), { recursive: true });
 		expect(

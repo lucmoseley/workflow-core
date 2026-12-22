@@ -18,6 +18,7 @@ import {
 import { relativeUnder } from "./is-under.mts";
 import {
 	createIsolated,
+	isIsolatedOf,
 	openKept,
 	removeIsolated,
 	sweepIsolated,
@@ -34,13 +35,13 @@ interface WorktreeSeams {
 	err?: { write: (s: string) => unknown };
 }
 
-export interface SnapshotOptions extends WorktreeSeams {
+interface SnapshotOptions extends WorktreeSeams {
 	alive?: (pid: number) => boolean;
 	sessionId?: string;
 	ledger?: Ledger;
 }
 
-export interface OwnerOptions {
+interface OwnerOptions {
 	sessionId?: string;
 	snapshotOwner?: number | null;
 }
@@ -58,6 +59,20 @@ export type LaunchPin = PinnedTree | { error: string };
 export type OpenedWorktree =
 	| { dir: string; teardown: () => void; error: null }
 	| { dir: null; teardown: null; error: string };
+
+const LAUNCH_ROOT_ENV = "WFC_LAUNCH_ROOT";
+
+export const launchRootEnv = (root: string): Record<string, string> => ({
+	[LAUNCH_ROOT_ENV]: root,
+});
+
+export function readLaunchRoot(
+	snapshot: string,
+	env: NodeJS.ProcessEnv = process.env,
+): string {
+	const root = env[LAUNCH_ROOT_ENV];
+	return root && isIsolatedOf(root, snapshot) ? root : snapshot;
+}
 
 export function readTip(root: string, ref: string, execFn: ExecFn): string {
 	const args = ["rev-parse", "--verify", "--quiet", ref];
@@ -82,7 +97,7 @@ export function readTip(root: string, ref: string, execFn: ExecFn): string {
 	);
 }
 
-export function sweptStatus(
+export function readSweptStatus(
 	root: string,
 	{
 		execFn,
@@ -110,7 +125,7 @@ export function buildSnapshot(
 	} = options;
 	const head = readTip(root, "HEAD", execFn);
 	if (!head) return { error: "git would not name HEAD" };
-	const { status, untracked } = sweptStatus(root, {
+	const { status, untracked } = readSweptStatus(root, {
 		execFn,
 		worktreeFs,
 		err,
@@ -119,7 +134,7 @@ export function buildSnapshot(
 	if (status === null || untracked === null)
 		return { error: "git would not say which files are uncommitted" };
 	const uncommitted = new Set([...status.dirty, ...untracked]);
-	const atHead = neighbourHeld(root, uncommitted, options);
+	const atHead = readNeighbourHeld(root, uncommitted, options);
 	try {
 		return {
 			tree: launchSnapshotTree(root, { atHead }),
@@ -133,7 +148,7 @@ export function buildSnapshot(
 	}
 }
 
-function neighbourHeld(
+function readNeighbourHeld(
 	root: string,
 	uncommitted: Set<string>,
 	options: SnapshotOptions,
@@ -197,9 +212,14 @@ export const openPinned = (
 	{ tree, head }: Pick<PinnedTree, "tree" | "head">,
 	options: WorktreeSeams & OwnerOptions & { pid?: number },
 ): OpenedWorktree =>
-	openWorktree(root, { ...options, tree, head, owner: snapshotOwner(options) });
+	openWorktree(root, {
+		...options,
+		tree,
+		head,
+		owner: readSnapshotOwner(options),
+	});
 
-function snapshotOwner(options: OwnerOptions): number | null {
+function readSnapshotOwner(options: OwnerOptions): number | null {
 	if (options.snapshotOwner !== undefined) return options.snapshotOwner;
 	const sessionId = options.sessionId || idSeam.fromEnv();
 	return sessionId ? arbiterStore.liveSessionPid(sessionId) : null;
@@ -225,7 +245,7 @@ export function namedList(paths: string[]): string {
 export const fallbackLine = (label: string, why: string): string =>
 	`${label}: ${why} — reading the working tree instead.\n`;
 
-export const snapshotLine = (
+const snapshotLine = (
 	label: string,
 	root: string,
 	dir: string,
@@ -233,10 +253,25 @@ export const snapshotLine = (
 ): string =>
 	`${label}: running in a detached worktree at ${path.relative(root, dir)}, at ${head}, reading a launch snapshot of this tree that carries ${String(carried)} uncommitted file(s).\n`;
 
-export const neighbourLine = (
-	label: string,
-	{ atHead }: PinnedTree,
-): string | null =>
+const neighbourLine = (label: string, { atHead }: PinnedTree): string | null =>
 	atHead.length === 0
 		? null
 		: `${label}: ${String(atHead.length)} uncommitted file(s) another live session holds are read at HEAD's version, not theirs: ${namedList(atHead)}\n`;
+
+export function announceSnapshot(
+	label: string,
+	pin: PinnedTree,
+	{
+		root,
+		dir,
+		out,
+		err,
+	}: { root: string; dir: string } & Record<
+		"out" | "err",
+		{ write: (s: string) => unknown }
+	>,
+): void {
+	out.write(snapshotLine(label, root, dir, pin));
+	const theirs = neighbourLine(label, pin);
+	if (theirs !== null) err.write(theirs);
+}

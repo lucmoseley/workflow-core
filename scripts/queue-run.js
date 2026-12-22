@@ -80,20 +80,20 @@ const {
 const { withMergeParents } = require("./lib/merge-heads.js");
 const { scrubbedGitEnv } = require("./lib/git.js");
 const {
+	announceSnapshot,
 	buildSnapshot,
 	fallbackLine,
 	inSnapshot,
-	neighbourLine,
+	launchRootEnv,
 	openPinned,
-	snapshotLine,
 } = require("./lib/launch-snapshot.mts");
 const {
 	mapPathTokens,
+	readPathVars,
 	readSnapshotRoot,
 } = require("./lib/live-tree-words.mts");
 const { deref } = require("./lib/deref.js");
-const { recordRun } = require("./lib/in-flight-runs.js");
-const { shellQuote } = require("./lib/sh-quote.mts");
+const { QUEUE_RUNNER, recordRun } = require("./lib/in-flight-runs.js");
 const {
 	CEILING_CLOSE,
 	armCeiling,
@@ -102,7 +102,7 @@ const {
 	killGroup,
 } = require("./lib/suite-ceiling.js");
 
-const LABEL = "queue-run.js";
+const LABEL = QUEUE_RUNNER;
 const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --gate --tree <sha>] -- <command…>
 Waits for a suite slot in the shared queue, then runs <command>: a node --test,
 pytest or Python test file, npm run test:py, a declared suiteRunners script,
@@ -273,7 +273,7 @@ const suiteRefusedWith = (why) => (words) => {
  * }} Options
  *
  * @typedef {{ root: string, cwd: string, tree: import("./lib/launch-snapshot.mts").PinnedTree, drop: () => void }} Pin
- * @typedef {{ dir: string, cwd: string, words: string[], teardown: () => void }} Pinned
+ * @typedef {{ dir: string, cwd: string, env: NodeJS.ProcessEnv, words: string[], teardown: () => void }} Pinned
  */
 
 /** @type {SpawnQueued} */
@@ -330,6 +330,7 @@ const refusedRun = () => SUITE_NOT_RUN_EXIT;
  *   settles?: () => boolean,
  *   row?: import("./lib/queued-run-row.mts").QueuedRunRow | null,
  *   cwd?: string,
+ *   cwdEnv?: NodeJS.ProcessEnv,
  * }} Launch
  */
 
@@ -1053,7 +1054,7 @@ async function run(words, slot, options, err) {
  * @param {SlotWait} slotted
  * @param {{ words: string[], launched: string[], session: string | null,
  *   unseated: boolean, held: boolean, pin: Pin | null,
- *   launch: Omit<Launch, "row" | "cwd"> }} run
+ *   launch: Omit<Launch, "row" | "cwd" | "cwdEnv"> }} run
  * @returns {{ child: QueueChild, teardown: () => void }}
  */
 function startRun(
@@ -1064,6 +1065,7 @@ function startRun(
 	const pinned = pin === null ? null : openPin(pin, words, options, err);
 	const teardown = pinned?.teardown ?? noop;
 	try {
+		if (pinned) fs.mkdirSync(pinned.cwd, { recursive: true });
 		const row = openRow(slotted, {
 			words,
 			launched,
@@ -1076,7 +1078,7 @@ function startRun(
 		const launch = {
 			...seated,
 			row,
-			...(pinned === null ? {} : { cwd: pinned.cwd }),
+			...(pinned === null ? {} : { cwd: pinned.cwd, cwdEnv: pinned.env }),
 		};
 		const child = held
 			? spawnCommand(launched, { handed: null, ...launch })
@@ -1099,7 +1101,9 @@ function startRun(
 function pinLaunch(words, session, options, err) {
 	if (session === null) return null;
 	const cwd = deref(options.worktree?.cwd ?? process.cwd());
-	const root = readSnapshotRoot(words, cwd);
+	const pathVars = readPathVars(process.env).map(([, value]) => value);
+	const { root, error } = readSnapshotRoot([...words, ...pathVars], cwd);
+	if (error !== null) err.write(fallbackLine(LABEL, error));
 	if (root === null) return null;
 	const tree = buildSnapshot(root, snapshotOptions(options, err));
 	if (tree.error === null) {
@@ -1120,7 +1124,7 @@ const recordLaunch = (session, words, { queueDir }, err) =>
 	recordRun({
 		session,
 		args: words,
-		command: `${LABEL} -- ${words.map(shellQuote).join(" ")}`,
+		runner: LABEL,
 		...(queueDir === undefined ? {} : { queueDir }),
 		warn: (text) => err.write(text),
 	});
@@ -1140,16 +1144,22 @@ function openPin({ root, cwd, tree }, words, options, err) {
 	}
 	const { dir, teardown } = made;
 	const at = inSnapshot(cwd, root, dir);
-	fs.mkdirSync(at, { recursive: true });
-	err.write(snapshotLine(LABEL, root, dir, tree));
-	const theirs = neighbourLine(LABEL, tree);
-	if (theirs !== null) err.write(theirs);
+	announceSnapshot(LABEL, tree, { root, dir, out: err, err });
+	/** @param {string} word */
+	const moved = (word) =>
+		mapPathTokens(word, (token) => inSnapshot(token, root, dir));
 	return {
 		dir,
 		cwd: at,
-		words: words.map((word) =>
-			mapPathTokens(word, (token) => inSnapshot(token, root, dir)),
-		),
+		env: {
+			...scrubbedGitEnv(process.env),
+			...Object.fromEntries(
+				readPathVars(process.env).map(([name, value]) => [name, moved(value)]),
+			),
+			...launchRootEnv(root),
+			PWD: at,
+		},
+		words: words.map(moved),
 		teardown,
 	};
 }
@@ -1433,11 +1443,24 @@ function makeGateSelectionFile(err) {
  *   settles?: () => boolean,
  *   row?: Launch["row"],
  *   cwd?: Launch["cwd"],
+ *   cwdEnv?: Launch["cwdEnv"],
  * }} launch
  */
 function spawnCommand(
 	words,
-	{ handed, seat, options, err, finish, capture, peakFd, settles, row, cwd },
+	{
+		handed,
+		seat,
+		options,
+		err,
+		finish,
+		capture,
+		peakFd,
+		settles,
+		row,
+		cwd,
+		cwdEnv = process.env,
+	},
 ) {
 	const [command = "", ...args] = words;
 	/** @type {import("node:child_process").IOType} */
@@ -1455,9 +1478,7 @@ function spawnCommand(
 		...(handed || row || cwd
 			? {
 					env: {
-						...(cwd === undefined
-							? process.env
-							: { ...scrubbedGitEnv(process.env), PWD: cwd }),
+						...cwdEnv,
 						...(handed ? { [handed]: seat.ticket } : {}),
 						...row?.env,
 					},

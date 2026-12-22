@@ -156,6 +156,14 @@ const ISOLATED_NAME = new RegExp(
 
 /**
  * @param {string} root
+ * @param {string} dir
+ */
+const isIsolatedOf = (root, dir) =>
+	path.dirname(dir) === path.join(root, WORKTREES) &&
+	ISOLATED_NAME.test(path.basename(dir));
+
+/**
+ * @param {string} root
  * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, alive?: (pid: number) => boolean }} options
  * @returns {string[]}
  */
@@ -524,6 +532,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+	isIsolatedOf,
 	createIsolated,
 	openKept,
 	linkArtefacts,

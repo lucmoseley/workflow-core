@@ -9,6 +9,7 @@ import { tmpRootWithMarkers } from "./lib/admission-testkit.ts";
 import { freshSandbox, ledger } from "./lib/arbiter-testkit.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { launchRootEnv } from "./lib/launch-snapshot.mts";
 import { isDead } from "./lib/process-fixture.ts";
 import { ceilingKillRow, runPytest } from "./lib/pytest-child.js";
 import { hasPytestWith } from "./lib/pytest-testkit.ts";
@@ -520,6 +521,26 @@ describe("a bare run", () => {
 			const r = await wrap(python, root, [], Own);
 
 			expect(r.status).toBe(0);
+			expect(readCalls()[0]?.args.slice(6)).toEqual(["scripts/test_scan.py"]);
+		});
+
+		it("selects its own work inside a launch snapshot of the tree (#8402)", async () => {
+			const root = sharedTree();
+			const dir = path.join(root, ".claude/worktrees/isolated-1-0");
+			execFileSync("git", ["worktree", "add", "-q", "--detach", dir], {
+				cwd: root,
+			});
+			fs.appendFileSync(path.join(dir, "scripts/scan.py"), "Y = 2\n");
+			const [python, readCalls] = fakePytest(
+				{ passed: true, scope: buildScope() },
+				0,
+			);
+			await wrap(python, dir, [], {
+				...Own,
+				...launchRootEnv(root),
+				CLAUDE_PROJECT_DIR: root,
+			});
+
 			expect(readCalls()[0]?.args.slice(6)).toEqual(["scripts/test_scan.py"]);
 		});
 

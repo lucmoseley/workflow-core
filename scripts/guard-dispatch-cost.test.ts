@@ -64,6 +64,7 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 				"lib/hook-events.js": "#3438",
 				"lib/launch-route.js": "#5800",
 				"lib/level-main.js": "#4248",
+				"lib/live-tree-words.mts": "#8402",
 				"lib/marker-root.js": "#2784",
 				"lib/rule-emission.js": "#2786",
 				"lib/rule-text.js": "#3137",

@@ -67,18 +67,22 @@ describe("the session's in-flight test runs, read from the launcher's run record
 
 	it("returns a queued run by its own command, which the wait holds for (#8402)", async () => {
 		const dir = queueDir();
-		const command = "queue-run.js -- pytest tests/test_a.py";
 		const drop = recordRun({
 			session: S,
 			args: ["pytest", "tests/test_a.py"],
-			command,
+			runner: "queue-run.js",
 			queueDir: dir,
 			pid: 11,
 			clock: () => AT,
 		});
 
 		expect(read(dir)).toEqual([
-			{ pid: 11, startedAt: AT, command, lane: "queued" },
+			{
+				pid: 11,
+				startedAt: AT,
+				command: "queue-run.js -- pytest tests/test_a.py",
+				lane: "queued",
+			},
 		]);
 		const held = await waitForRuns(() => read(dir), { ceilingS: 0 });
 		expect(held).toMatchObject({ verdict: "CEILING" });

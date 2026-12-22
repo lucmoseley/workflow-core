@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate, mkScratchDir } from "./lib/git-fixture.ts";
 import { readInFlightRuns } from "./lib/in-flight-runs.js";
+import { readLaunchRoot } from "./lib/launch-snapshot.mts";
 import { noop } from "./lib/noop.js";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import { main } from "./queue-run.js";
@@ -60,6 +61,7 @@ async function launch(
 		argv: [] as string[],
 		cwd: undefined as string | undefined,
 		pwd: undefined as string | undefined,
+		env: undefined as NodeJS.ProcessEnv | undefined,
 		read: null as string | null,
 		held: [] as string[],
 	};
@@ -97,6 +99,7 @@ async function launch(
 				seen.argv = [command, ...args];
 				seen.cwd = opts.cwd === undefined ? undefined : at;
 				seen.pwd = opts.env?.PWD;
+				seen.env = opts.env;
 				const file = path.resolve(at, words.at(-1) ?? "");
 				seen.read = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null;
 				child.emit("exit", 0, null);
@@ -186,6 +189,40 @@ describe("a queued test command reads the tree as it stood at launch (#8402)", (
 		expect(run.seen.argv).toEqual(words);
 		expect(run.seen.cwd).toBeUndefined();
 		expect(run.err).not.toContain("snapshot");
+	});
+
+	it("says it reads the working tree where git cannot judge a path, or the worktree will not open", async () => {
+		fs.symlinkSync("tests", path.join(root, "linked"));
+		const unjudged = await launch(["pytest", "linked/test_a.py"]);
+		const unopened = await launch(PYTEST, {
+			duringWait: () => {
+				fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+				fs.rmSync(path.join(root, ".claude/worktrees"), {
+					recursive: true,
+					force: true,
+				});
+				fs.writeFileSync(path.join(root, ".claude/worktrees"), "");
+			},
+		});
+
+		for (const run of [unjudged, unopened]) {
+			expect(run.err).toContain("reading the working tree instead");
+			expect(run.seen.cwd).toBeUndefined();
+			expect(run.status).toBe(0);
+		}
+	});
+
+	it("reads PYTHONPATH and NODE_PATH as words of the command, and names the launch root", async () => {
+		vi.stubEnv("PYTHONPATH", `tests:${root}/tests`);
+		const pinned = await launch(PYTEST);
+		vi.stubEnv("PYTHONPATH", undefined);
+		vi.stubEnv("NODE_PATH", ".claude/tmp/helpers");
+		const live = await launch(PYTEST);
+
+		expect(pinned.seen.env?.PYTHONPATH).toBe(`tests:${pinned.seen.cwd}/tests`);
+		expect(readLaunchRoot(String(pinned.seen.cwd), pinned.seen.env)).toBe(root);
+		expect(readLaunchRoot("/elsewhere", pinned.seen.env)).toBe("/elsewhere");
+		expect(live.seen.cwd).toBeUndefined();
 	});
 
 	it("runs on the live tree outside a session", async () => {
