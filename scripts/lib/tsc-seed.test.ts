@@ -10,6 +10,7 @@ import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { withoutGitRedirects } from "./git-local-env.js";
 import { buildHookEnv, runAfterCommit } from "./post-commit-testkit.ts";
 import { gitIn, registerTempCleanup } from "./precommit-gate-harness.js";
+import { signalStatus } from "./signal-status.js";
 import { SUITE_NOT_RUN_EXIT } from "./suite-output.js";
 import { seedStoreOf, seedTree, storeTree } from "./tsc-seed.mts";
 import { buildInfosCurrent, capKillWhy, tscLaunch } from "./tsc-slot.js";
@@ -487,5 +488,48 @@ describe("the after-commit type-check row's seed store (#6387)", () => {
 			committedTree: () => tree,
 		});
 		expect(fs.readFileSync(log, "utf8")).toBe("cold\nseeded\n");
+	});
+
+	it("starts no type-check once a signal lands while its tree is being seeded, where the run before it started one (#8184)", async () => {
+		const {
+			repo,
+			tree: unsignalled,
+			rowTree,
+			run,
+		} = rowRepo(`touch started; ${writeInfo}`);
+		await run();
+		repo.git("checkout", "-q", "--detach", "edit.1");
+		const tree = rowTree("HEAD");
+		const stopped: string[] = [];
+		await runAfterCommit(repo.where, [TYPECHECK_ROW], {
+			committedTree: () => tree,
+			interrupted: async () =>
+				fs.existsSync(path.join(tree, "tsconfig.tsbuildinfo"))
+					? signalStatus("SIGTERM")
+					: null,
+			stopped: (id) => stopped.push(id),
+		});
+		expect(fs.existsSync(path.join(unsignalled, "started"))).toBe(true);
+		expect(fs.existsSync(path.join(tree, "started"))).toBe(false);
+		expect(stopped).toEqual([TYPECHECK_ROW]);
+	});
+
+	it("still prints a seeding fault where a signal then stops the run (#8184)", async () => {
+		const { repo, rowTree, run } = rowRepo(writeInfo);
+		await run();
+		repo.git("checkout", "-q", "--detach", "edit.1");
+		const tree = rowTree("HEAD");
+		fs.writeFileSync(path.join(tree, "tsconfig.tsbuildinfo"), "{}");
+		let signal: number | null = null;
+		const r = await runAfterCommit(repo.where, [TYPECHECK_ROW], {
+			committedTree: () => {
+				signal = signalStatus("SIGTERM");
+				return tree;
+			},
+			interrupted: async () => signal,
+		});
+		expect(r.stderr).toContain(
+			"this type-check's build info could not be seeded",
+		);
 	});
 });

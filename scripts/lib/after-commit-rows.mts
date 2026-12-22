@@ -105,7 +105,6 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 			tree,
 			seeded.files.map((rel) => path.join(tree, rel)),
 		);
-	// #8184
 	const signalledBeforeStart = (await io.interrupted()) !== null;
 	if (signalledBeforeStart)
 		return { ...SILENT, stopped: true, stderr: buildFaultLines(faults) };
