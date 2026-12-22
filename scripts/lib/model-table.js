@@ -298,7 +298,19 @@ function mapLaunch(model) {
 	const alias = aliasOf(model);
 	if (!alias) return model;
 	const { to } = rowOf(false, alias);
-	return to === alias ? model : launchSpelling(to);
+	return to === alias && !isSuperseded(model) ? model : launchSpelling(to);
+}
+
+/**
+ * @param {string} spelling
+ * @returns {boolean}
+ */
+function isSuperseded(spelling) {
+	const alias = aliasOf(spelling);
+	if (!alias || rowOf(false, alias).to !== alias) return false;
+	const s = spelling.trim();
+	const bare = s.endsWith(LONG_CONTEXT) ? s.slice(0, -LONG_CONTEXT.length) : s;
+	return bare !== alias && bare !== modelId(alias);
 }
 
 /**
@@ -330,7 +342,8 @@ function buildPlanSettings() {
  */
 function relaunchFlags(flags) {
 	const found = parseModelFlag(flags);
-	if (!found || !isRoutedAway(found.model)) return flags;
+	if (!found || !(isRoutedAway(found.model) || isSuperseded(found.model)))
+		return flags;
 	const to = mapLaunch(found.model);
 	const moved = found.width === 1 ? [`--model=${to}`] : ["--model", to];
 	return [
@@ -541,6 +554,7 @@ function routeNamed(call, from, burn) {
 module.exports = {
 	isOverflowSession,
 	isRoutedAway,
+	launchSpelling,
 	loadRouting,
 	parseModelFlag,
 	modelId,

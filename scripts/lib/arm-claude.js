@@ -3,6 +3,7 @@ const { launchAuthRefusal } = require("./launch-auth.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");
 const { throttleEnv } = require("./throttle-paths.js");
 const { asObject } = require("./json-shape.mts");
+const { launchSpelling } = require("./model-table.js");
 
 /** @typedef {import("./run-arm.js").Ports} Ports */
 /** @typedef {import("./run-arm.js").Run} Run */
@@ -10,7 +11,7 @@ const { asObject } = require("./json-shape.mts");
 /** @typedef {import("./run-arm.js").JobStates} JobStates */
 /** @typedef {import("./run-arm.js").Job} Job */
 
-const MODEL = "claude-opus-5-5[1m]";
+const MODEL = launchSpelling("opus");
 const EFFORT = "medium";
 // guess, #5529
 const CALL_TIMEOUT_MS = 120_000;

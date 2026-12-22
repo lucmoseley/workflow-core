@@ -26,7 +26,7 @@ const DEFAULT_DAYS = 7;
 const WEIGHTS = { fi: 15.0, out: 75.0, cw: 18.75, cw1h: 30.0, cr: 1.5 };
 const PRICED = /** @type {const} */ (["fi", "out", "cw", "cw1h", "cr"]);
 
-const OPUS_5_5 = { fi: 0.8, out: 0.8, cw: 0.8, cw1h: 0.8, cr: 0.4 };
+const OPUS_5_5_TO_5_6 = { fi: 0.8, out: 0.8, cw: 0.8, cw1h: 0.8, cr: 0.4 };
 const HAIKU = { fi: 0.02, out: 0.02, cw: 0.02, cw1h: 0.02, cr: 0.02 };
 const OPUS_5 = { fi: 1, out: 1, cw: 1, cw1h: 1, cr: 1 };
 
@@ -56,7 +56,7 @@ const usd = (u, rate) => {
 function rateOf(model) {
 	const l = (model || "").toLowerCase();
 	if (l.includes("haiku")) return HAIKU;
-	if (/opus-5-5(?!\d)/.test(l)) return OPUS_5_5;
+	if (/opus-5-[56](?!\d)/.test(l)) return OPUS_5_5_TO_5_6;
 	return OPUS_5;
 }
 

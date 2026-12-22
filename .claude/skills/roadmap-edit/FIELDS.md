@@ -18,7 +18,7 @@ finding). Paraphrase counts, not just a verbatim repetition.
 - `t` — title.
 - `m` — model/effort exception. **Sole authority: `docs/effort-guide.md`** —
   never restate the rule here, only the field mechanics. The standing default
-  is Opus 5.5 · medium, and it needs no card marker at all: most cards carry no
+  is Opus 5.6 · medium, and it needs no card marker at all: most cards carry no
   `m`. Set it only where a card departs:
   - `"max"` — a genuinely one-way call, where a mistake cannot be walked back.
   - `"—"` — no Claude session works this card at all (the exact equivalent of

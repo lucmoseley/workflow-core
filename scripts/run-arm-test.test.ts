@@ -26,6 +26,7 @@ import {
 	buildVersionBranch,
 	writeClaudeStub,
 } from "./lib/claude-stub.ts";
+import { launchSpelling } from "./lib/model-table.js";
 import { projectSlug } from "./lib/project-slug.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -180,7 +181,7 @@ describe("launch", () => {
 			expect(c.argv.slice(0, 3)).toEqual([
 				"--bg",
 				"--model",
-				"claude-opus-5-5[1m]",
+				launchSpelling("opus"),
 			]);
 			expect(c.argv.at(-1)).toBe("/implement 1");
 			expect(c.path.split(":")[0]).toBe(path.join(pair[i].sandbox, "bin"));
