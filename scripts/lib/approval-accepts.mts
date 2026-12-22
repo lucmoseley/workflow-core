@@ -7,6 +7,7 @@ import {
 } from "./declines.mts";
 import { isMachineWrittenPrompt } from "./founder-typing.js";
 import { commentIndex, type IssueComment } from "./issue-comments.mts";
+import { shownQuestions } from "./lone-yes.mts";
 import { escapeRe } from "./regex-group.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { askOf } from "./rulings-owed.mts";
@@ -27,6 +28,7 @@ export interface Asked {
 	number: string;
 	lines: string[];
 	replies: string[];
+	hasLoneYes: boolean;
 }
 
 export function parseAccepts(raw: string, faults: string[]): string[] {
@@ -60,14 +62,20 @@ export function askedInTranscript(
 	question: string,
 ): Asked | null {
 	let asked: Asked | null = null;
+	const shown = shownQuestions();
 	for (const rec of mainChainRecords(transcript, "main")) {
 		if (rec.type === "assistant") {
-			const block = blockAsking(textOf(rec), question);
-			if (block) asked = { ...block, replies: [] };
-		} else if (asked) {
-			const text = founderText(rec);
-			if (text) asked.replies.push(text);
+			const said = textOf(rec);
+			shown.show(said);
+			const block = blockAsking(said, question);
+			if (block) asked = { ...block, replies: [], hasLoneYes: false };
+			continue;
 		}
+		const text = founderText(rec);
+		if (!text) continue;
+		const approved = shown.answer(text);
+		asked?.replies.push(text);
+		if (asked && approved === question) asked.hasLoneYes = true;
 	}
 	return asked;
 }
@@ -81,15 +89,20 @@ export function askedInComments(
 	const at = commentIndex(comments, commentId);
 	const block = blockAsking(comments[at]?.body ?? "", question);
 	if (!block) return null;
-	const later = comments.slice(at + 1);
-	const reasked = later.findIndex((c) => blockAsking(c.body, question));
-	return {
-		...block,
-		replies: later
-			.slice(0, reasked < 0 ? undefined : reasked)
-			.filter((c) => !posted.has(c.id) && !hasRoundMarker(c.body))
-			.map((c) => c.body),
-	};
+	const asked: Asked = { ...block, replies: [], hasLoneYes: false };
+	const shown = shownQuestions();
+	for (const [i, c] of comments.entries()) {
+		if (i > at && blockAsking(c.body, question)) break;
+		if (posted.has(c.id) || hasRoundMarker(c.body)) {
+			shown.show(c.body);
+			continue;
+		}
+		const approved = shown.answer(c.body);
+		if (i < at) continue;
+		asked.replies.push(c.body);
+		if (approved === question) asked.hasLoneYes = true;
+	}
+	return asked;
 }
 
 export function pickAsked(issue: Asked | null, chat: Asked | null): Asked[] {
@@ -111,6 +124,9 @@ const isNamed = (reply: string, question: string) =>
 		String.raw`\b(?:Q|question)\s?${escapeRe(question)}(?!\d)`,
 		"i",
 	).test(reply.replace(Q_RANGE, " ").replace(Q_LIST, spellQs));
+
+const isApprovedBy = ({ replies, hasLoneYes }: Asked, question: string) =>
+	hasLoneYes || replies.some((r) => isNamed(r, question));
 
 function blockFaults(
 	{ none, items, text }: DeclinedBlock,
@@ -181,12 +197,9 @@ export function acceptFaults({
 			`the newest Q${question} carries no **Declined:** block: leave the flag off, or ask the approval again`,
 		];
 	faults.push(...blockFaults(block, accepting));
-	if (
-		!block.none &&
-		!asked.some((a) => a.replies.some((r) => isNamed(r, question)))
-	)
+	if (!block.none && !asked.some((a) => isApprovedBy(a, question)))
 		faults.push(
-			`no reply of the founder's after Q${question} names Q${question} (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's). Under R8384-1, ask Q${question} again on its own, saying that his answer must name it; until then pay the round with \`node ${scriptPath("record-ruling.mts")} <n> --question ${question} --none "asked again on its own"\``,
+			`no reply of the founder's after Q${question} names Q${question}, or is a plain yes given while Q${question} was the only question shown since his last reply (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's). Under R8384-1 and R8418-1, ask Q${question} again on its own; until then pay the round with \`node ${scriptPath("record-ruling.mts")} <n> --question ${question} --none "asked again on its own"\``,
 		);
 	return faults;
 }

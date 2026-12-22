@@ -54,7 +54,9 @@ const faultsOf = (
 	return acceptFaults({ rows, ids, question, asked: asked ? [asked] : [] });
 };
 
-describe("whether his reply names the question (R8384-1)", () => {
+const BULK = [buildSaid(buildAsk(2)), buildSaid(CITED)];
+
+describe("whether his reply names the question (R8418-1)", () => {
 	it.each([
 		["a bulk yes", [buildTyped("accept all")]],
 		[
@@ -81,7 +83,92 @@ describe("whether his reply names the question (R8384-1)", () => {
 			[buildTyped("Q3 yes"), buildSaid(CITED)],
 		],
 	])("refuses on %s", (_name, after) => {
+		expect(faultsOf(["D12-1"], [...BULK, ...after])).toEqual([
+			expect.stringContaining("names Q3"),
+		]);
+	});
+
+	it.each([
+		["accept", [buildTyped("accept")]],
+		["the option's letter", [buildTyped("A")]],
+		["a yes queued mid-turn", [buildQueued("Yes, go live")]],
+		["a yes in his own shape", [buildTyped("**I accept**, thanks")]],
+		[
+			"a yes after a slash command",
+			[buildTyped("<command-name>/usage</command-name>"), buildTyped("ok")],
+		],
+		[
+			"a yes to the one question left",
+			[
+				buildSaid(buildAsk(2)),
+				buildTyped("Q2 yes"),
+				buildSaid("Q3 is still open."),
+				buildTyped("accept"),
+			],
+		],
+		[
+			"a yes after a question back",
+			[
+				buildTyped("did you check the spacing?"),
+				buildSaid("Yes. Q3 above still stands."),
+				buildTyped("accept"),
+			],
+		],
+	])("passes on %s where Q3 is the only question open", (_name, after) => {
+		expect(faultsOf(["D12-1"], [buildSaid(CITED), ...after])).toEqual([]);
+	});
+
+	it("passes on a plain yes where earlier questions were answered", () => {
+		const chat = [
+			buildSaid(buildAsk(2)),
+			buildTyped("accept"),
+			buildSaid(CITED),
+			buildTyped("accept"),
+		];
+		expect(faultsOf(["D12-1"], chat)).toEqual([]);
+	});
+
+	it.each([
+		["a question back", [buildTyped("ok, but did you check the spacing?")]],
+		["a yes with a condition", [buildTyped("yes, except the title")]],
+		["a yes that holds off", [buildTyped("ok, wait")]],
+		["a yes to a fix", [buildTyped("yes, fix the title first")]],
+		["another option's letter", [buildTyped("yes, B")]],
+		[
+			"a yes to a question asked in prose after a no",
+			[
+				buildTyped("No, the spacing is wrong"),
+				buildSaid("Shall I set it to 8px and show you?"),
+				buildTyped("yes"),
+			],
+		],
+		[
+			"a yes after a no with nothing said between",
+			[buildTyped("no"), buildTyped("ok")],
+		],
+		["a remark", [buildTyped("A lot of space there")]],
+		["a machine's yes", [buildNotice("accept")]],
+		[
+			"a yes to a question asked since",
+			[
+				buildTyped("why?"),
+				buildSaid("❓ **Q4** — Which font?"),
+				buildTyped("accept"),
+			],
+		],
+		[
+			"a yes over a question asked since",
+			[buildSaid("❓ **Q4** — Which font?"), buildTyped("accept")],
+		],
+	])("refuses on %s, with no number, after Q3 alone", (_name, after) => {
 		expect(faultsOf(["D12-1"], [buildSaid(CITED), ...after])).toEqual([
+			expect.stringContaining("names Q3"),
+		]);
+	});
+
+	it("refuses a plain yes to one message asking two questions", () => {
+		const both = buildSaid(`${buildAsk(2)}\n${CITED}`);
+		expect(faultsOf(["D12-1"], [both, buildTyped("accept")])).toEqual([
 			expect.stringContaining("names Q3"),
 		]);
 	});
@@ -191,7 +278,7 @@ describe("whether the ids are the ones the question cited", () => {
 		});
 
 		it("still refuses a bulk yes", () => {
-			const chat = [buildSaid(CITED), buildTyped("accept all")];
+			const chat = [...BULK, buildTyped("accept all")];
 			expect(faultsOf([], chat, "3", rows)).toEqual([
 				expect.stringContaining("names Q3"),
 			]);
@@ -200,7 +287,7 @@ describe("whether the ids are the ones the question cited", () => {
 
 	it("asks for --accepts only where the question carries the block", () => {
 		const asked = (line: string) => [
-			{ number: "3", lines: line.split("\n"), replies: [] },
+			{ number: "3", lines: line.split("\n"), replies: [], hasLoneYes: false },
 		];
 		expect(unflaggedFaults("3", asked(CITED))).toEqual([
 			expect.stringContaining("takes --accepts"),
@@ -231,7 +318,7 @@ describe("parseAccepts", () => {
 });
 
 describe("askedInComments", () => {
-	const repliesTo = (posted: number[], ...bodies: string[]) =>
+	const askedOf = (posted: number[], ...bodies: string[]) =>
 		askedInComments(
 			[CITED, ...bodies].map((body, i) => ({
 				id: i,
@@ -243,7 +330,9 @@ describe("askedInComments", () => {
 			"0",
 			"3",
 			new Set(posted),
-		)?.replies;
+		);
+	const repliesTo = (posted: number[], ...bodies: string[]) =>
+		askedOf(posted, ...bodies)?.replies;
 
 	it.each([
 		["leaves out a session's own comment", [1], ["Q3 yes", "ok"], ["ok"]],
@@ -252,6 +341,15 @@ describe("askedInComments", () => {
 	])("%s", (_name, posted, bodies, replies) => {
 		expect(repliesTo(posted, ...bodies)).toEqual(replies);
 	});
+
+	it.each([
+		["a yes to it alone", [], ["accept"], true],
+		["a yes after another round", [], [buildAsk(4), "accept"], false],
+		["a session's own yes", [1], ["accept"], false],
+		["another session's note", [], ["Accepted into the sprint"], false],
+	])("reads %s", (_name, posted, bodies, hasLoneYes) => {
+		expect(askedOf(posted, ...bodies)?.hasLoneYes).toBe(hasLoneYes);
+	});
 });
 
 describe("pickAsked", () => {
@@ -259,6 +357,7 @@ describe("pickAsked", () => {
 		number: "3",
 		lines: [line],
 		replies: [],
+		hasLoneYes: false,
 	});
 	const issue = buildAsked("❓ **Q3** — Live?");
 	const other = buildAsked("❓ **Q3** — Another matter?");
