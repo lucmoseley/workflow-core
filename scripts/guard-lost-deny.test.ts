@@ -369,7 +369,7 @@ describe("a killed dispatcher call, priced as the cores it admitted — #3272", 
 	const close = { name: "Bash", input: { command: "gh issue close 5" } };
 	const admitted: string[] = denyingCoresOn(
 		{ tool_name: close.name, tool_input: close.input },
-		{ disabled: () => false, moduleOn: () => true },
+		{ disabled: () => false, moduleOn: () => true, runners: () => [] },
 	);
 
 	const lostDispatch = (

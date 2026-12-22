@@ -95,7 +95,7 @@ function buildReplay(root: string, here: string): Replay {
 		};
 		const tree = lazyTree(payload, adapters, root);
 		return replayEach(
-			cores.filter((core) => isAdmitted(core, payload, noop)),
+			cores.filter((core) => isAdmitted(core, payload, { log: noop })),
 			(core) => {
 				const ctx = coreContext(
 					core,

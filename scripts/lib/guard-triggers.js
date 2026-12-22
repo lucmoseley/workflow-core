@@ -17,7 +17,11 @@ const {
 	readManifest,
 } = require("./guard-cores.js");
 
-const ALL_ON = { disabled: () => false, moduleOn: () => true };
+const ALL_ON = {
+	disabled: () => false,
+	moduleOn: () => true,
+	runners: () => [],
+};
 
 const DISPATCHER = path.basename(DISPATCH_ENTRY);
 

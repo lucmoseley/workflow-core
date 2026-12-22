@@ -370,7 +370,23 @@
 			"tools": "Bash",
 			"failure": "closed",
 			"tree": "both",
-			"host": "suite-concurrency-hook-host.js"
+			"host": "suite-concurrency-hook-host.js",
+			"orNamesRunner": true,
+			"if": [
+				"Bash(*npm *)",
+				"Bash(*node *)",
+				"Bash(*next *)",
+				"Bash(*python*)",
+				"Bash(*pytest*)",
+				"Bash(*npx *)",
+				"Bash(*yarn *)",
+				"Bash(*pnpm *)",
+				"Bash(*bun *)",
+				"Bash(*make *)",
+				"Bash(*cargo *)",
+				"Bash(*go test*)",
+				"Bash(*tsc*)"
+			]
 		},
 		{
 			"name": "guard-unasked-rerun",

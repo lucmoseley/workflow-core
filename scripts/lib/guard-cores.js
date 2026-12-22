@@ -14,7 +14,7 @@ const MANIFEST = path.join(__dirname, "guard-cores.json");
  * @typedef {{ name: string, core: string, tools: string,
  *   failure: "open" | "closed", tree?: "session" | "host" | "both",
  *   module?: Module, host?: string,
- *   if?: string[], denyTiming?: "delayed" }} CoreRow
+ *   if?: string[], orNamesRunner?: boolean, denyTiming?: "delayed" }} CoreRow
  * @typedef {Record<string, CoreRow[]>} Manifest
  */
 
@@ -53,6 +53,7 @@ function isCoreRow(v) {
 			)) &&
 		isOptionalString(o.host) &&
 		(o.if === undefined || isStrings(o.if)) &&
+		(o.orNamesRunner === undefined || typeof o.orNamesRunner === "boolean") &&
 		(o.denyTiming === undefined || o.denyTiming === "delayed")
 	);
 }
@@ -127,21 +128,29 @@ const toolOf = (payload) =>
 	typeof payload.tool_name === "string" ? payload.tool_name : undefined;
 
 /**
- * @param {Pick<CoreRow, "if">} row
- * @param {Record<string, unknown>} payload
- * @param {(what: string) => void} [log]
+ * @typedef {{ log?: (what: string) => void, runners?: () => string[] }} AdmitReads
  */
-function isAdmitted(row, payload, log) {
+
+/**
+ * @param {Pick<CoreRow, "if" | "orNamesRunner">} row
+ * @param {Record<string, unknown>} payload
+ * @param {AdmitReads} [reads]
+ */
+function isAdmitted(row, payload, { log, runners = () => [] } = {}) {
 	if (!row.if) return true;
 	const input = /** @type {Record<string, unknown> | undefined} */ (
 		payload.tool_input
 	);
 	const command = typeof input?.command === "string" ? input.command : "";
 	try {
-		return require("./if-clause.js").clausesAdmit(
-			row.if,
-			toolOf(payload),
-			command,
+		return (
+			require("./if-clause.js").clausesAdmit(
+				row.if,
+				toolOf(payload),
+				command,
+			) ||
+			(row.orNamesRunner === true &&
+				runners().some((r) => r !== "" && command.includes(r)))
 		);
 	} catch (e) {
 		log?.(`if clause threw — core admitted unfiltered: ${caught(e).message}`);
@@ -150,21 +159,21 @@ function isAdmitted(row, payload, log) {
 }
 
 /**
- * @param {Pick<CoreRow, "tools" | "if">} row
+ * @param {Pick<CoreRow, "tools" | "if" | "orNamesRunner">} row
  * @param {Record<string, unknown>} payload
- * @param {(what: string) => void} [log]
+ * @param {AdmitReads} [reads]
  */
-const isAdmittedTo = (row, payload, log) =>
-	isCoreFor(row, toolOf(payload)) && isAdmitted(row, payload, log);
+const isAdmittedTo = (row, payload, reads) =>
+	isCoreFor(row, toolOf(payload)) && isAdmitted(row, payload, reads);
 
 /**
  * @typedef {{ disabled: (name: string) => boolean,
- *   moduleOn: (module: Module) => boolean }} DispatchHost
+ *   moduleOn: (module: Module) => boolean, runners: () => string[] }} DispatchHost
  */
 
 /**
  * @param {Pick<CoreRow, "name" | "module">} row
- * @param {DispatchHost} host
+ * @param {Pick<DispatchHost, "disabled" | "moduleOn">} host
  */
 const isEnabledOn = (row, { disabled, moduleOn }) =>
 	!disabled(row.name) && !(row.module && !moduleOn(row.module));
@@ -175,7 +184,8 @@ const isEnabledOn = (row, { disabled, moduleOn }) =>
  * @param {DispatchHost} host
  */
 const isDispatchedOn = (row, payload, host) =>
-	isAdmittedTo(row, payload) && isEnabledOn(row, host);
+	isAdmittedTo(row, payload, { runners: host.runners }) &&
+	isEnabledOn(row, host);
 
 /**
  * @param {Record<string, unknown>} payload

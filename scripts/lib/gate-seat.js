@@ -7,7 +7,7 @@ const { readText } = require("./file-read.js");
 const { parseJsonl } = require("./jsonl.js");
 const { HOOK_GIT_TIMEOUT_MS, repoRoot } = require("./git.js");
 const { gitTopLevel } = require("./host-root.js");
-const { readConfig } = require("./workflow-core-config.js");
+const { declaredRunners } = require("./workflow-core-config.js");
 const { readAncestorsOf, readParentOf } = require("./proc-stat.js");
 const { procRoot } = require("./proc-root.mts");
 const { isOtherRunner } = require("./suite-launch.js");
@@ -211,7 +211,7 @@ function readArgsOf(pid) {
 function readRunnersAt(cwd) {
 	try {
 		const root = gitTopLevel(cwd, HOOK_GIT_TIMEOUT_MS);
-		return readConfig({ root, quiet: true }).suiteRunners ?? [];
+		return declaredRunners(root);
 	} catch {
 		return [];
 	}

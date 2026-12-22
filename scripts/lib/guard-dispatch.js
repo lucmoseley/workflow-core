@@ -2,7 +2,7 @@ const { caught } = require("./caught.js");
 const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { withGitReadMemo } = require("./git-read-memo.js");
 const { startEntryClock } = require("./hook-deadline.js");
-const { guardDisabled } = require("./workflow-core-config.js");
+const { declaredRunners, guardDisabled } = require("./workflow-core-config.js");
 const { emit, guardFile } = require("./guard-entry.js");
 const { runPassSteps, writeLatches } = require("./guard-render.js");
 const { logger, readPayload } = require("./entry-input.js");
@@ -34,7 +34,10 @@ function runEntry(only) {
 	if (!payload) return;
 	const event = String(payload.hook_event_name ?? "");
 	startEntryClock(event);
-	const cores = admittedCores(event, payload, only, entryLog);
+	const cores = admittedCores(event, payload, only, {
+		log: entryLog,
+		runners: () => declaredRunners(root),
+	});
 	if (
 		only !== undefined &&
 		cores.length === 0 &&
@@ -60,13 +63,13 @@ function runEntry(only) {
  * @param {string} event
  * @param {Record<string, unknown>} payload
  * @param {string} [only]
- * @param {(what: string) => void} [log]
+ * @param {import("./guard-cores.js").AdmitReads} [reads]
  */
-function admittedCores(event, payload, only, log) {
+function admittedCores(event, payload, only, reads) {
 	return loadCores(event, {
 		keep: (row) =>
 			(only === undefined || row.name === only) &&
-			isAdmittedTo(row, payload, log),
+			isAdmittedTo(row, payload, reads),
 	});
 }
 

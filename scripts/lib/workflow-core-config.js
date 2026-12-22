@@ -1409,15 +1409,24 @@ function guardDisabled(basename, opts) {
 	}
 }
 
+/** @param {string} root @returns {string[]} */
+function declaredRunners(root) {
+	try {
+		return readConfig({ root, quiet: true }).suiteRunners ?? [];
+	} catch {
+		return [];
+	}
+}
+
 /**
  * @param {string} root
- * @returns {{ disabled: (name: string) => boolean,
- *   moduleOn: (module: Module) => boolean }}
+ * @returns {import("./guard-cores.js").DispatchHost}
  */
 function coreHost(root) {
 	return {
 		disabled: (name) => guardDisabled(name, { root }),
 		moduleOn: moduleReader(root, noop),
+		runners: () => declaredRunners(root),
 	};
 }
 
@@ -1590,6 +1599,7 @@ module.exports = {
 	requireKey,
 	deriveTracker,
 	moduleOn,
+	declaredRunners,
 	isHoldArmable,
 	moduleReader,
 	firstModuleOff,

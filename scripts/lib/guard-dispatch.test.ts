@@ -411,9 +411,9 @@ describe("every enabled core runs, none stopping the rest", () => {
 		);
 		expect(narrowedClosed.length).toBeGreaterThan(0);
 		const said: string[] = [];
-		const names = admittedCores("PreToolUse", call, undefined, (w) =>
-			said.push(w),
-		).map((c) => c.name);
+		const names = admittedCores("PreToolUse", call, undefined, {
+			log: (w) => said.push(w),
+		}).map((c) => c.name);
 		expect(names).toEqual(
 			readDispatchRows("PreToolUse")
 				.filter((r) => isRowForTool(r, "Bash"))
@@ -1231,6 +1231,21 @@ describe("the manifest", () => {
 				"Bash(*queue-run.js*)",
 			],
 			"guard-chrome-merge": ["Bash(*claude-child*)"],
+			"guard-suite-concurrency": [
+				"Bash(*npm *)",
+				"Bash(*node *)",
+				"Bash(*next *)",
+				"Bash(*python*)",
+				"Bash(*pytest*)",
+				"Bash(*npx *)",
+				"Bash(*yarn *)",
+				"Bash(*pnpm *)",
+				"Bash(*bun *)",
+				"Bash(*make *)",
+				"Bash(*cargo *)",
+				"Bash(*go test*)",
+				"Bash(*tsc*)",
+			],
 			"guard-unasked-rerun": ["Bash(*npm *)"],
 			"guard-vitest-wrapper": ["Bash(*vitest *)", "Bash(*npx *)"],
 			"guard-biome-route": ["Bash(*biome *)"],

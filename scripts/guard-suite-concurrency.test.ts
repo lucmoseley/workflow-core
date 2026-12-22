@@ -588,15 +588,19 @@ describe("a part-suite after earlyoom killed a peak run's worker (#6149)", () =>
 
 describe("the manifest row's wiring (#2303)", () => {
 	const row = readManifest().PreToolUse?.find((r) => r.name === CORE);
-	const reaches = (command: string) =>
+	const reaches = (command: string, runners: string[] = []) =>
 		row !== undefined &&
-		isAdmitted(row, { tool_name: "Bash", tool_input: { command } });
+		isAdmitted(
+			row,
+			{ tool_name: "Bash", tool_input: { command } },
+			{ runners: () => runners },
+		);
 
 	it("is one Bash row, failing closed (#4128)", () => {
 		expect(row).toMatchObject({ tools: "Bash", failure: "closed" });
 	});
 
-	it("lets every command through, as a host may declare any script a runner (#8405)", () => {
+	it("lets every common runner's test command through", () => {
 		for (const command of [
 			"yarn test",
 			"npx vitest run",
@@ -605,9 +609,16 @@ describe("the manifest row's wiring (#2303)", () => {
 			"make test",
 			"cargo test",
 			"go test ./...",
-			"scripts/test.sh",
-			"sh scripts/test.sh",
 		])
 			expect([command, reaches(command)]).toEqual([command, true]);
+		expect(reaches("git status")).toBe(false);
+	});
+
+	it("lets through a command naming a script the host declares (#8405)", () => {
+		for (const command of ["scripts/test.sh", "sh ./scripts/test.sh a.py"]) {
+			expect(reaches(command, ["scripts/test.sh"])).toBe(true);
+			expect(reaches(command)).toBe(false);
+		}
+		expect(reaches("git status", ["scripts/test.sh"])).toBe(false);
 	});
 });
