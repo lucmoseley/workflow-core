@@ -1,8 +1,11 @@
+import { caught } from "./caught.js";
 import type { Ctx } from "./check.js";
+import { fetchShared } from "./checkout-repo.js";
 import type { Sweep } from "./file-ci-time.js";
 import { SWEEPS_JUDGED } from "./file-ci-time.js";
 import { gitOutcome } from "./git.js";
-import { VERIFIED_BRANCH, VERIFIED_REF } from "./landing-refs.js";
+import { VERIFIED_REF } from "./landing-refs.js";
+import { brokenError } from "./outcome-error.js";
 import { listSuiteRuns, readRuns } from "./sweep-reports.js";
 
 const MAIN = `refs/remotes/${VERIFIED_REF}`;
@@ -10,19 +13,31 @@ const MAIN = `refs/remotes/${VERIFIED_REF}`;
 type Git = (...args: string[]) => string[];
 
 const gitLines =
-	(ctx: Ctx, root: string): Git =>
+	(root: string): Git =>
 	(...args) => {
 		const r = gitOutcome(["-c", "core.quotePath=false", ...args], [], root);
-		return r.ok
-			? r.out.split("\n").filter(Boolean)
-			: ctx.skip(`git ${args[0]} failed in ${root}: ${r.why}`);
+		if (!r.ok) throw brokenError(`git ${args[0]} failed in ${root}: ${r.why}`);
+		return r.out.split("\n").filter(Boolean);
 	};
 
-function buildCanTime(git: Git, shaOf: ReadonlyMap<string, string>) {
+function fetchMain(ctx: Ctx, root: string) {
+	try {
+		fetchShared(root);
+	} catch (e) {
+		const err = caught(e);
+		ctx.skip(
+			`main could not be fetched: ${(String(err.stderr ?? "") || err.message).trim()}`,
+		);
+	}
+}
+
+function buildIsTimeable(git: Git, shaOf: ReadonlyMap<string, string>) {
 	const changedSince = new Map<string, ReadonlySet<string>>();
 	const filesChangedSince = (run: string) => {
 		const known = changedSince.get(run);
 		if (known) return known;
+		const sha = shaOf.get(run);
+		if (sha === undefined) throw new Error(`run ${run} has no known commit`);
 		const files = new Set(
 			git(
 				"log",
@@ -30,7 +45,7 @@ function buildCanTime(git: Git, shaOf: ReadonlyMap<string, string>) {
 				"--name-only",
 				"--no-renames",
 				"--diff-merges=combined",
-				`${shaOf.get(run)}..${MAIN}`,
+				`${sha}..${MAIN}`,
 			),
 		);
 		changedSince.set(run, files);
@@ -39,37 +54,32 @@ function buildCanTime(git: Git, shaOf: ReadonlyMap<string, string>) {
 	return (file: string, run: string) => !filesChangedSince(run).has(file);
 }
 
-export interface CurrentTimes {
+interface CurrentTimes {
 	sweeps: Sweep[];
 	waiting: string[];
-	isWaiting: (file: string) => boolean;
 }
 
 export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
-	const git = gitLines(ctx, root);
+	const git = gitLines(root);
 	const listed = listSuiteRuns(ctx);
-	if (!ctx.has("--reports"))
-		git(
-			"fetch",
-			"--quiet",
-			"--no-tags",
-			"--no-auto-maintenance",
-			"origin",
-			`+refs/heads/${VERIFIED_BRANCH}:${MAIN}`,
-		);
+	if (!ctx.has("--reports")) fetchMain(ctx, root);
 	const onMain = new Set(git("rev-list", MAIN));
 	const runs = listed.filter((r) => onMain.has(r.sha));
-	const canTime = buildCanTime(git, new Map(runs.map((r) => [r.id, r.sha])));
+	const isTimeable = buildIsTimeable(
+		git,
+		new Map(runs.map((r) => [r.id, r.sha])),
+	);
 
-	const seen = new Set<string>();
+	const timed = new Set<string>();
 	const sweeps = readRuns(
 		ctx,
 		runs.map((r) => r.id),
 		{
-			canTime,
-			keep: ({ run, rows }) => {
-				for (const { file } of rows) seen.add(file);
-				return { run, rows: rows.filter(({ file }) => canTime(file, run)) };
+			isTimeable,
+			trimSweep: ({ run, rows }) => {
+				for (const { file, seconds } of rows)
+					if (seconds !== null) timed.add(file);
+				return { run, rows: rows.filter(({ file }) => isTimeable(file, run)) };
 			},
 		},
 	);
@@ -79,7 +89,11 @@ export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
 		sweeps.flatMap((s) => s.rows.filter((r) => r.seconds !== null)),
 		(r) => r.file,
 	);
-	const isWaiting = (file: string) =>
-		inTree.has(file) && (readings.get(file)?.length ?? 0) < SWEEPS_JUDGED;
-	return { sweeps, waiting: [...seen].filter(isWaiting).sort(), isWaiting };
+	const waiting = [...timed]
+		.filter(
+			(file) =>
+				inTree.has(file) && (readings.get(file)?.length ?? 0) < SWEEPS_JUDGED,
+		)
+		.sort();
+	return { sweeps, waiting };
 }

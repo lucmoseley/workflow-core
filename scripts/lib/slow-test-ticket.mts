@@ -61,6 +61,17 @@ export function splitByReason(
 	return { toCut, excused };
 }
 
+const WAITING_HEADING = "Waiting for readings";
+
+// .github/workflows/scheduled-checks.yml: its cron, 0 3,9,15,21 * * *
+const SWEEP_EVERY_HOURS = 6;
+
+const buildWaitBasis = (sweepsJudged: number) =>
+	`**Gate basis:** ${sweepsJudged} runs, the readings a median needs (\`SWEEPS_JUDGED\` in \`scripts/lib/file-ci-time.js\`, #4283); the scheduled sweep alone gives ${24 / SWEEP_EVERY_HOURS} readings a day (its cron in \`.github/workflows/scheduled-checks.yml\`), so ${sweepsJudged} runs take at most ${sweepsJudged * SWEEP_EVERY_HOURS} hours; time floor none; assumes each sweep uploads its reports`;
+
+const buildWaitGate = (sweepsJudged: number) =>
+	`**Gated on:** ${sweepsJudged} runs have timed the current version of a file under "${WAITING_HEADING}" — abandon if: \`main\` holds none of those files`;
+
 export function buildBody({
 	toCut,
 	excused,
@@ -76,6 +87,9 @@ export function buildBody({
 }): string {
 	const window = runs.slice(0, sweepsJudged).join(", ");
 	return [
+		...(toCut.length === 0
+			? [buildWaitGate(sweepsJudged), buildWaitBasis(sweepsJudged), ""]
+			: []),
 		"Filed automatically by `scripts/report-slow-test-files.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
 		`The one ticket for every test file whose median CI time over the last ${sweepsJudged} runs of its current version is over the ${BUDGET} per-file budget (base §X8 (5)). Scheduled sweeps and the lander's batch runs both count (newest read ${window}).`,
@@ -101,12 +115,13 @@ export function buildBody({
 			: []),
 		...(waiting.length > 0
 			? [
-					"## Waiting for readings",
+					`## ${WAITING_HEADING}`,
 					"",
 					`Not to be cut yet: \`main\` changed each of these since this ticket listed it, and fewer than ${sweepsJudged} runs have timed the current version. A later reading lists or drops each:`,
 					"",
 					...waiting.map((file) => `- \`${file}\``),
 					"",
+					...(toCut.length > 0 ? [buildWaitBasis(sweepsJudged), ""] : []),
 				]
 			: []),
 		"## What to do",

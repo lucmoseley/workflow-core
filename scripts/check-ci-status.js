@@ -36,7 +36,7 @@ const SUITE_BUDGET_JOB = "Suite growth budget";
 const MEDIAN_JOB_ROUTES = new Map([
 	[
 		FILE_TIMES_JOB,
-		`each file over the limit is a line on the one rolling ticket, "${SLOW_TEST_TITLE}", never a ticket of its own — \`node ${scriptPath("report-slow-test-files.mts")}\` files or refreshes it`,
+		`each file over the limit is a line on the one rolling ticket, "${SLOW_TEST_TITLE}", never a ticket of its own — \`node ${scriptPath("report-slow-test-files.mts")}\` files or refreshes it, and leaves out a file \`main\` has changed since until its current version is timed`,
 	],
 	[
 		SUITE_BUDGET_JOB,
