@@ -807,6 +807,18 @@ def figure(tot, k, classes, *, fixed=None, fallback=None):
     return s, means
 
 
+def with_land_wall(means, tot, k, classes, *, fixed):
+    read = [
+        (fixed[c], tot[k + j] / tot[2 * k + j])
+        for j, c in enumerate(classes)
+        if c in ("land_merge", "land_nomerge") and tot[2 * k + j]
+    ]
+    weight = sum(n for n, _ in read)
+    if not weight:
+        return means
+    return {**means, "land_pushed_unk": sum(n * w for n, w in read) / weight}
+
+
 def compare_8099(base_rows, after_rows, *, window, resamples, out):
     base_rows = [r for r in base_rows if BASE.holds(parse_instant(r["t0"]))]
     after_rows = [r for r in after_rows if window.holds(parse_instant(r["t0"]))]
@@ -826,19 +838,26 @@ def compare_8099(base_rows, after_rows, *, window, resamples, out):
     btot, atot = totals(bv, range(len(bv))), totals(av, range(len(av)))
     s_base, bmeans = figure(btot, k, classes)
     fixed = {c: btot[j] / nb for j, c in enumerate(classes)}
-    s_after, ameans = figure(atot, k, classes, fixed=fixed, fallback=bmeans)
+    s_after, ameans = figure(
+        atot,
+        k,
+        classes,
+        fixed=fixed,
+        fallback=with_land_wall(bmeans, atot, k, classes, fixed=fixed),
+    )
     rng = random.Random(8099)
     falls = []
     for _ in range(resamples):
         bt_ = totals(bv, rng.choices(range(len(bv)), k=len(bv)))
         sb, bm = figure(bt_, k, classes)
         fx = {c: bt_[j] / (bt_[-1] or 1.0) for j, c in enumerate(classes)}
+        at_ = totals(av, rng.choices(range(len(av)), k=len(av)))
         sa, _ = figure(
-            totals(av, rng.choices(range(len(av)), k=len(av))),
+            at_,
             k,
             classes,
             fixed=fx,
-            fallback=bm,
+            fallback=with_land_wall(bm, at_, k, classes, fixed=fx),
         )
         falls.append(sb - sa)
     falls.sort()

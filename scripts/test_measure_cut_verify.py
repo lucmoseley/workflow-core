@@ -1,6 +1,7 @@
 import io
 import json
 import math
+import re
 from datetime import UTC, datetime
 
 import measure_cut_verify as m
@@ -236,6 +237,23 @@ def test_compare_8099_passes_a_fall_past_the_pass_line_and_holds_a_short_window(
         base, ticket_rows(20, 60, 15), window=days(20, 26), resamples=200, out=out
     )
     assert "verdict: none yet" in out.getvalue()
+
+
+def test_compare_8099_prices_a_land_of_unknown_merge_at_the_after_lands_wall():
+    base = ticket_rows(7, 60, 75)
+    base += [
+        call(r["t0"], "land", "pushed", r["ticket"], wall=90, merged="?")
+        for r in base[::2]
+    ]
+    out = io.StringIO()
+    m.compare_8099(
+        base, ticket_rows(20, 60, 15), window=days(20, 27), resamples=20, out=out
+    )
+    assert re.search(
+        r"^land_pushed_unk \(fixed\) \| 1\.00 \| 1\.00 \| \S+ \| 21\.0$",
+        out.getvalue(),
+        re.M,
+    )
 
 
 def test_compare_8098_fails_a_rate_held_at_base():
