@@ -199,6 +199,7 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 			WFC_CLAUDE_BIN: oracle([ME]),
 			WFC_LINK_SLEEP: "0",
 			WFC_LINK_RETRIES: "2",
+			CLAUDE_CONFIG_DIR: sb.home,
 			CLAUDE_CODE_SESSION_ID: sessionId ?? "",
 			...extraEnv,
 		};

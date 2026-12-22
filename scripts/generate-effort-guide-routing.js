@@ -141,7 +141,7 @@ const listIds = (ids) => ids.map(code).join(", ");
 
 /**
  * @param {string[]} routed
- * @param {{models: string[], issue: number}} audit
+ * @param {import("./lib/model-table.js").HarnessAudit} audit
  * @returns {string}
  */
 function buildAuditFiling(routed, { models, issue }) {
@@ -151,7 +151,7 @@ function buildAuditFiling(routed, { models, issue }) {
 		"--label",
 		"takes:wayfinder",
 		"--standalone",
-		"a change of routed models starts it, and no map holds it",
+		"a change of routed models starts it",
 		"--origin",
 		"audit",
 		"--no-fault",
@@ -175,7 +175,7 @@ function buildAuditFiling(routed, { models, issue }) {
 }
 
 /** @returns {string} */
-function readAuditFault() {
+function buildAuditFault() {
 	const audit = readHarnessAudit();
 	if (!audit)
 		return `${routingPath()} records no harness audit: \`harnessAudit\` must be {"models": [<full model ids>], "issue": <number>}. Restore it from git.\n`;
@@ -185,6 +185,8 @@ function readAuditFault() {
 		`${routingPath()} routes work to ${listIds(routed)}, but the last harness audit, #${audit.issue}, covered ${listIds(audit.models)}. File the next audit:`,
 		"",
 		buildAuditFiling(routed, audit),
+		"",
+		"Where it lists similar open issues instead of filing: an audit already open for these models is the one to name below; under an open audit map, give `--parent <map>` in place of `--standalone`; otherwise add the `--distinct-from` it prints.",
 		"",
 		"Then set `harnessAudit` in that file, with the new ticket's number as `issue`:",
 		`  "harnessAudit": { "models": ${JSON.stringify(routed)}, "issue": <number> }`,
@@ -206,7 +208,7 @@ const reportMatch = (guide, write) =>
  * @returns {number}
  */
 function reportCheck(guide, matches, write) {
-	const auditFault = readAuditFault();
+	const auditFault = buildAuditFault();
 	if (auditFault) write(2, auditFault);
 	if (matches) reportMatch(guide, write);
 	else

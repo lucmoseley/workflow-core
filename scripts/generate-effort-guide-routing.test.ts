@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fileIssueKit } from "./lib/file-issue-testkit.ts";
+import { fileIssueKit, TRACKER } from "./lib/file-issue-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.join(__dirname, "generate-effort-guide-routing.js");
@@ -42,7 +42,7 @@ const run = (args: string[], routing = FIXTURE) =>
 interface Editable {
 	models: Record<string, { id: string; also: string[] }>;
 	session: string;
-	harnessAudit?: unknown;
+	harnessAudit: unknown;
 	modes: Record<
 		"standard" | "burn",
 		{
@@ -186,6 +186,28 @@ describe("the harness audit owed on a change of routed models (#8460)", () => {
 		expect(filing.readCreates()).toHaveLength(1);
 	});
 
+	it("says what to do where the filer lists a similar open issue, and the flag it names files the audit", () => {
+		const { stderr } = renderAndCheck(moveOpus);
+		expect(stderr).toContain("otherwise add the `--distinct-from` it prints");
+		const { args, body } = readFiling(stderr);
+		filing.setUp();
+		filing.serveIssues([
+			...TRACKER,
+			{
+				number: 900,
+				state: "OPEN",
+				title: "Audit the harness for code written for older models",
+			},
+		]);
+		const file = (extra: string[]) =>
+			filing.core([...args, ...extra], { stdin: body, bare: true });
+		const listed = file([]);
+		expect(listed.status).toBe(2);
+		expect(listed.stderr).toContain("--distinct-from 900.");
+		expect(file(["--distinct-from", "900"]).status).toBe(0);
+		expect(filing.readCreates()).toHaveLength(1);
+	});
+
 	it("passes once the file names a new audit issue with the routed models, in any order", () => {
 		const r = renderAndCheck((f) => {
 			moveOpus(f);
@@ -235,13 +257,12 @@ describe("the harness audit owed on a change of routed models (#8460)", () => {
 	});
 
 	it("counts the session model", () => {
-		const routing = writeRouting((f) => {
+		const r = renderAndCheck((f) => {
 			listExtra(f);
 			f.session = "extra";
 		});
-		expect(run(["--check"], routing).stderr).toMatch(
-			/routes work to [^,]*`test-extra-1`/,
-		);
+		expect(r.status).toBe(1);
+		expect(r.stderr).toMatch(/routes work to [^,]*`test-extra-1`/);
 	});
 
 	it.each([
@@ -254,5 +275,8 @@ describe("the harness audit owed on a change of routed models (#8460)", () => {
 		});
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("records no harness audit");
+		expect(r.stderr).toContain(
+			'must be {"models": [<full model ids>], "issue": <number>}. Restore it from git.',
+		);
 	});
 });

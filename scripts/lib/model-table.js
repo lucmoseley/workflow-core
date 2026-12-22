@@ -23,9 +23,10 @@ const BARE_TYPE = /^[\w-]+$/;
  * @typedef {{to: string, effort: string}} ClassRow
  * @typedef {{modelSettings: Record<string, string>,
  *   classes: Record<string, ClassRow>, route: Record<string, Row>}} Mode
+ * @typedef {{models: string[], issue: number}} HarnessAudit
  * @typedef {{models: Record<string, {id: string, also: string[]}>,
  *   session: string,
- *   harnessAudit?: unknown,
+ *   harnessAudit: unknown,
  *   modes: Record<"standard" | "burn", Mode>}} Routing
  */
 
@@ -271,7 +272,7 @@ function routedModels() {
 	return [...new Set(aliases.map(modelId))].sort();
 }
 
-/** @returns {{models: string[], issue: number} | null} */
+/** @returns {HarnessAudit | null} */
 function readHarnessAudit() {
 	const { harnessAudit: audit } = loadRouting();
 	if (!isObject(audit) || !isStrings(audit.models)) return null;
