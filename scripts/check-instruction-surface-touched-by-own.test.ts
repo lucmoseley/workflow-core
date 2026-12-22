@@ -15,17 +15,16 @@ import {
 	commit,
 	dir,
 	editAnchors,
-	git,
 	LIB_CORE,
 	labelTakes,
 	NEW_TRIED_OUTPUT,
+	readHead,
 	readLibCoreRow,
 	run,
 	startFrom,
 	write,
 } from "./lib/check-instruction-surface-testkit.ts";
 
-const headSha = () => git("rev-parse", "HEAD").trim();
 const anchorsText = () => fs.readFileSync(path.join(dir, BASELINE), "utf8");
 
 const OWN_MOVED =
@@ -81,10 +80,10 @@ describe("--touched-by on a row whose own code or rule file moved (#8179)", () =
 
 		const landed = run("--reanchor-replayed");
 		expect(landed.status).toBe(0);
-		expect(landed.out).toContain(`Re-anchored at ${headSha().slice(0, 9)}`);
+		expect(landed.out).toContain(`Re-anchored at ${readHead().slice(0, 9)}`);
 		const now = readLibCoreRow();
-		expect(now.anchoredAt).toBe(headSha());
-		expect(now.source).toBe(`replay @${headSha().slice(0, 9)}`);
+		expect(now.anchoredAt).toBe(readHead());
+		expect(now.source).toBe(`replay @${readHead().slice(0, 9)}`);
 		expect(now.ownDigest).not.toBe(was.ownDigest);
 		expect(now.verdict).toBe(was.verdict);
 		expect(run().out).not.toMatch(/GUARD-CHANGED/);

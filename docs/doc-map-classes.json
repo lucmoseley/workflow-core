@@ -376,6 +376,30 @@
 		"route": "Direct; extend as above",
 		"consumes": null
 	},
+	".claude/skills/concision-pass/scripts/tenure-later-ruling.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/concision-pass/scripts/tenure-retry.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
+	".claude/skills/concision-pass/scripts/tenure-testkit.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
 	".claude/skills/concision-pass/scripts/tenure.js": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",
