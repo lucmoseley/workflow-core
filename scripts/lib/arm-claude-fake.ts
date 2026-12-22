@@ -1,11 +1,11 @@
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Row } from "./agents-stop-fake.ts";
 import { recorded as stops } from "./agents-stop-fake.ts";
-import { AUTH_STATUS_FAKE } from "./auth-status-fake.ts";
+import { AUTH_STATUS_FAKE, AUTH_STATUS_SHELL } from "./auth-status-fake.ts";
 import { buildRecordedAnswer } from "./bg-launch-fake.ts";
 import type { spawnRaw } from "./child-spawn.js";
-import { runInProcess } from "./run-in-process.js";
 
 export const FAKE_VERSION = "2.1.304";
 
@@ -89,11 +89,12 @@ export function createArmClaudeFake(opts: ArmClaudeOptions = {}) {
 			: buildAnswer(0, `${FAKE_VERSION} (Claude Code)\n`);
 
 	const onAuth = (args: string[], o: CallOpts) => {
-		const r = runInProcess(AUTH_STATUS_FAKE, args, {
+		const r = spawnSync(AUTH_STATUS_SHELL, [AUTH_STATUS_FAKE, ...args], {
+			encoding: "utf8",
 			cwd: cwdPath(o.cwd) ?? path.parse(process.cwd()).root,
 			env: o.env ?? process.env,
 		});
-		return buildAnswer(r.status, r.stdout, r.stderr);
+		return buildAnswer(r.status ?? -1, r.stdout, r.stderr);
 	};
 
 	const onAgents = (o: CallOpts) => {

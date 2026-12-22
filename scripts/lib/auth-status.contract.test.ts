@@ -6,7 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { AUTH_STATUS_FAKE, writeSeatHelper } from "./auth-status-fake.ts";
+import {
+	AUTH_STATUS_FAKE,
+	AUTH_STATUS_SHELL,
+	writeSeatHelper,
+} from "./auth-status-fake.ts";
 
 const run = promisify(execFile);
 
@@ -137,7 +141,7 @@ describe.skipIf(!realClaude)(
 							env,
 							cwd,
 						),
-						readStatusOf([process.execPath, AUTH_STATUS_FAKE], env, cwd),
+						readStatusOf([AUTH_STATUS_SHELL, AUTH_STATUS_FAKE], env, cwd),
 					]);
 					return { name, real, fake };
 				}),
