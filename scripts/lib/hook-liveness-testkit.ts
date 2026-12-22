@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { projectSlug } from "./project-slug.js";
 import { runInProcess } from "./run-in-process.js";
 
 export const SCRIPT = path.join(__dirname, "..", "check-hook-liveness.js");
@@ -60,7 +61,7 @@ export function runFor(root: string, cfg: string, ...args: string[]) {
 }
 
 export const projectDir = (cfg: string, root = repo) =>
-	path.join(cfg, "projects", root.replace(/[^a-zA-Z0-9]/g, "-"));
+	path.join(cfg, "projects", projectSlug(root));
 
 export function transcript(
 	cfg: string,
