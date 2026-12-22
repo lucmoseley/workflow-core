@@ -13,7 +13,6 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 import { MARKERS_REL } from "./lib/marker-root.js";
 import { RUN_LEDGER } from "./lib/run-ledger.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
-import { MIN_FILES, MIN_SAMPLES } from "./lib/touched-time-bound.mts";
 
 const SCRIPT = path.join(__dirname, "list-touched-tests.mts");
 
@@ -84,6 +83,11 @@ function list(dir: string, ...argv: string[]) {
 	return { ...r, files: r.stdout.split("\n").filter(Boolean) };
 }
 
+// #7864
+const RUNS_ENOUGH_TO_MEASURE = 10;
+// #7864
+const FILES_ENOUGH_TO_MEASURE = 21;
+
 const ledgerOf = (dir: string) => path.join(dir, MARKERS_REL, RUN_LEDGER);
 
 function writeKilledRuns(dir: string, suite: string) {
@@ -91,13 +95,13 @@ function writeKilledRuns(dir: string, suite: string) {
 		kind: "touched",
 		suite,
 		verdict: "killed",
-		resolvedFiles: MIN_FILES,
+		resolvedFiles: FILES_ENOUGH_TO_MEASURE,
 		durationMs: 1,
 		load1AtStart: 1,
 		startedAt: new Date(Date.now() - 60_000).toISOString(),
 	});
 	fs.mkdirSync(path.dirname(ledgerOf(dir)), { recursive: true });
-	fs.writeFileSync(ledgerOf(dir), `${row}\n`.repeat(MIN_SAMPLES));
+	fs.writeFileSync(ledgerOf(dir), `${row}\n`.repeat(RUNS_ENOUGH_TO_MEASURE));
 }
 
 const SUITES = [
