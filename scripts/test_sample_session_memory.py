@@ -2,11 +2,13 @@ import gzip
 import json
 import os
 import subprocess
+import time
 from collections import Counter
 
 import pytest
 
 import sample_session_memory as m
+import seat_token
 
 
 def test_command_key_names_the_script_not_the_interpreter_flags():
@@ -473,15 +475,50 @@ def test_the_descendant_stop_is_descendants_pss_kbs():
     assert py == js
 
 
-def test_a_due_token_is_settled_before_the_sessions_are_listed(
-    tmp_path, stub_bin, monkeypatch
-):
+@pytest.fixture
+def seat_expiring_in(tmp_path, stub_bin, monkeypatch):
+    # #8421
     path, calls = stub_bin("claude", "[]")
-    seat = tmp_path / "seat"
-    seat.mkdir()
-    oauth = {"refreshToken": "r", "expiresAt": 1}
-    (seat / ".credentials.json").write_text(json.dumps({"claudeAiOauth": oauth}))
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(seat))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("WFC_CLAUDE_BIN", path)
+
+    def make(left_s):
+        oauth = {"refreshToken": "r", "expiresAt": (time.time() + left_s) * 1000}
+        text = json.dumps({"claudeAiOauth": oauth})
+        (tmp_path / ".credentials.json").write_text(text)
+        return calls
+
+    return make
+
+
+def test_a_due_token_is_settled_before_the_sessions_are_listed(seat_expiring_in):
+    calls = seat_expiring_in(-60)
     assert m.list_sessions() == []
     assert calls() == ["auth status --json", "agents --json"]
+
+
+def test_a_settler_that_will_not_run_is_named_and_the_sessions_still_listed(
+    seat_expiring_in, monkeypatch, capsys
+):
+    calls = seat_expiring_in(-60)
+    monkeypatch.setattr(seat_token.subprocess, "run", refuse_node)
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert "fail-open: the seat's token left as it stands" in capsys.readouterr().err
+
+
+def test_a_fresh_token_starts_no_settler(seat_expiring_in, monkeypatch, capsys):
+    calls = seat_expiring_in(3600)
+    monkeypatch.setattr(seat_token.subprocess, "run", refuse_node)
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert capsys.readouterr().err == ""
+
+
+real_run = subprocess.run
+
+
+def refuse_node(argv, **opts):
+    if argv[0] == "node":
+        raise FileNotFoundError("node")
+    return real_run(argv, **opts)

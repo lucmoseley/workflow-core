@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import { buildAuthStatusBranch } from "./auth-status-fake.ts";
+import { buildAuthStatusBranch, type SlowStatus } from "./auth-status-fake.ts";
 import { LIVE_CALL_TIMEOUT_MS } from "./headless-options.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -14,12 +14,13 @@ export function writeClaudeStub(
 	bin: string,
 	lines: string[],
 	fallThroughExit = 1,
+	slowStatus?: SlowStatus,
 ) {
 	fs.writeFileSync(
 		bin,
 		[
 			"#!/bin/bash",
-			buildAuthStatusBranch(),
+			buildAuthStatusBranch(slowStatus),
 			...lines,
 			`exit ${fallThroughExit}`,
 			"",

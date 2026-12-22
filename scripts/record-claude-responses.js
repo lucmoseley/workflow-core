@@ -24,7 +24,7 @@ const {
 	PROMPT,
 	SCRIPTED_PROMPT,
 } = require("./lib/recorder-prompts.js");
-const { settleSeatTokens } = require("./lib/seat-token.js");
+const { settleSeatTokens } = require("./lib/seat-token.mts");
 const { carrySessionBar } = require("./lib/session-bar-carry.js");
 const {
 	PROBE_ARGV,

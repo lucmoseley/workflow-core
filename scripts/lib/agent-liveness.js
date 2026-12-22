@@ -13,7 +13,7 @@ const { killGroup } = require("./grouped-child.js");
 const { budgetMs } = require("./hook-deadline.js");
 const { envNumber } = require("./env-number.mts");
 const { buildSeatEnv } = require("./seat-claude.js");
-const { settleSeatTokens } = require("./seat-token.js");
+const { settleSeatTokens } = require("./seat-token.mts");
 const { signalStatus } = require("./signal-status.js");
 const { seatDir } = require("./config-dir.js");
 const headless = require("./headless-runs.js");
@@ -54,6 +54,8 @@ const oracleRetryTimeoutMs = () =>
 
 // guess, #8421
 const SETTLE_SHARE = 0.5;
+// guess: under oracle-cache.js's 4 s wait for the leader, #8421
+const SETTLE_CAP_MS = 3000;
 
 const READ_EVERY_DIR = `
 out=$1 bin=$2 blocks=$3
@@ -106,10 +108,15 @@ function oracleCacheKey(bin = claudeBin(), dirs = oracleDirs()) {
 function runOracle(bin, timeoutMs, dirs) {
 	const seat = entryAt(dirs, 0, "config dir given runOracle");
 	const startedAt = Date.now();
-	settleSeatTokens(dirs, {
+	const { unstarted } = settleSeatTokens(dirs, {
 		bin,
-		timeoutMs: Math.ceil(timeoutMs * SETTLE_SHARE),
+		timeoutMs: Math.min(SETTLE_CAP_MS, timeoutMs * SETTLE_SHARE),
 	});
+	if (unstarted.length > 0)
+		throw Object.assign(
+			new Error(`no time to refresh the token of ${unstarted.join(", ")}`),
+			{ code: "ETIMEDOUT" },
+		);
 	const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "oracle-"));
 	/** @type {import("node:child_process").SpawnSyncOptions & {timeout: number, detached: boolean}} */
 	const opts = {

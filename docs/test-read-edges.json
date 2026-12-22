@@ -23897,6 +23897,7 @@
 			"scripts/lib/scratch-git.test.ts",
 			"scripts/lib/scratch-overwrite.test.ts",
 			"scripts/lib/script-claim.test.ts",
+			"scripts/lib/seat-token.test.ts",
 			"scripts/lib/self-match.test.ts",
 			"scripts/lib/shortlist.contract.test.ts",
 			"scripts/lib/stranded-count.test.ts",
@@ -60848,6 +60849,7 @@
 			"scripts/concision-backstop.test.ts",
 			"scripts/credit-chain-e2e.test.ts",
 			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/guard-jev-advisory.test.ts",
 			"scripts/guard-priced-options-endings-ceiling.test.ts",
 			"scripts/guard-priced-options-founder-act-printed-lines.test.ts",
 			"scripts/guard-push-rules.test.ts",
@@ -89993,6 +89995,7 @@
 			"scripts/lib/scratch-overwrite.test.ts",
 			"scripts/lib/script-claim.test.ts",
 			"scripts/lib/seat-claude.test.ts",
+			"scripts/lib/seat-token.test.ts",
 			"scripts/lib/self-match.test.ts",
 			"scripts/lib/shortlist.contract.test.ts",
 			"scripts/lib/stranded-count.test.ts",
@@ -206642,7 +206645,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/seat-token.js": [
+		"scripts/lib/seat-token.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -216319,6 +216322,7 @@
 			"scripts/lib/script-claim.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/seat-claude.test.ts",
+			"scripts/lib/seat-token.test.ts",
 			"scripts/lib/self-match.test.ts",
 			"scripts/lib/serialised.test.ts",
 			"scripts/lib/shortlist.contract.test.ts",
