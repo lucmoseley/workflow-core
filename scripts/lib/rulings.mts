@@ -446,7 +446,7 @@ const isGoverningAny = (e: Entry, touches: readonly Touch[]) =>
 export const governingEntries = (reg: Register, touches: readonly Touch[]) =>
 	reg.entries.filter((e) => isGoverningAny(e, touches));
 
-const isGoalOnlyBinding = (e: Entry) =>
+export const isGoalOnlyBinding = (e: Entry) =>
 	e.wordsKind === "accepted-option" && e.pick === "recommended";
 
 const classLabel = (e: Entry) =>
@@ -493,6 +493,32 @@ const DEPARTED = new RegExp(
 	String.raw`^(${ID_SOURCE})\s+departed\s+from\s+its\s+means\s+${DASH}\s+(\w+):\s*(\S.*)$`,
 );
 const NONE = new RegExp(String.raw`^none\s+${DASH}\s+keys checked:(.*)$`, "i");
+
+const STANDS_LABEL = buildLineLabel("Stands");
+const STANDS = new RegExp(String.raw`^(${ID_SOURCE})\s+${DASH}\s+(\S.*)$`);
+
+interface Stand {
+	id: string;
+	change: string;
+}
+
+export function parseStands(text: string): {
+	claims: Stand[];
+	malformed: string[];
+} {
+	const claims: Stand[] = [];
+	const malformed: string[] = [];
+	for (const value of parseLabelled(text, STANDS_LABEL)) {
+		const m = STANDS.exec(value);
+		if (m)
+			claims.push({
+				id: requiredGroup(m, 1, STANDS),
+				change: requiredGroup(m, 2, STANDS),
+			});
+		else malformed.push(value);
+	}
+	return { claims, malformed };
+}
 
 type Item =
 	| { honoured: Honoured }

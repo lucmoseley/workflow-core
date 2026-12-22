@@ -13,6 +13,7 @@ export type RulingOutcome =
 	| "refused"
 	| "superseded"
 	| "departed"
+	| "stands"
 	| "override"
 	| "split";
 
