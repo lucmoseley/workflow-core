@@ -48,6 +48,7 @@ describe("refusals, all before any write", () => {
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("the comment is empty.");
 		expect(r.stderr).toContain("not run: the comment's line checks");
+		expect(r.stderr).not.toContain("**Outstanding:** line does not pass");
 		expect(r.stderr).toContain("- [ ] still open");
 		untouched();
 	});

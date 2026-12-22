@@ -327,9 +327,7 @@ if ! commit_set && [ -f .husky/pre-commit.local ]; then
   set +e
   (
     set -e
-    hrow_spool=""
-    gate_rc=0
-    trap 'gate_end "$?"' EXIT
+    gate_begin_apart
     wfc_local_hook_refuse_missing .husky/pre-commit.local \
       "pre-commit: .husky/pre-commit.local calls a script this repo does not have:"
     # shellcheck source=/dev/null

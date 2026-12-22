@@ -138,6 +138,12 @@ gate_end() {
   gate_first_exit "$1" || exit "$?"
 }
 
+gate_begin_apart() {
+  gate_rc=0
+  hrow_spool=""
+  trap 'gate_end "$?"' EXIT
+}
+
 trap 'gate_end "$?"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT

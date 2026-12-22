@@ -693,6 +693,7 @@ function main() {
 	const notPlanned = a.reason === "not planned";
 
 	const comment = readComment(a.commentFile);
+	const hasText = comment.trim() !== "";
 	checkComment(comment, n, notPlanned);
 
 	const repo = readTracker();
@@ -708,16 +709,18 @@ function main() {
 	/** @type {() => void} */
 	let onCensusPass = noop;
 	if (!notPlanned) {
-		checkPracticeKind(comment, issue);
-		checkValuesGuesses(comment, issue);
+		if (hasText) {
+			checkPracticeKind(comment, issue);
+			checkValuesGuesses(comment, issue);
+			checkConditions(comment, issue);
+		}
 		checkCompletable(issue, n);
-		checkConditions(comment, issue);
 		onCensusPass = checkCensus(issue, n);
 		checkLanded(comment, n);
 	}
 
 	if (!notPlanned && issue.state !== "closed") {
-		checkOutstanding(comment, repo, n);
+		if (hasText) checkOutstanding(comment, repo, n);
 		checkWaivedFollowups(issue, repo);
 	}
 
