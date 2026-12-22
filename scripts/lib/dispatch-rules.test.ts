@@ -6,7 +6,7 @@ import { tierDeparture, untrackedSearch } from "./dispatch-rules.js";
 describe("tierDeparture", () => {
 	it.each([
 		["no model", {}],
-		["haiku", { model: "haiku" }],
+		["sonnet", { model: "sonnet" }],
 		[
 			"the code reviewer on opus",
 			{ model: "opus", subagent_type: "code-reviewer" },
@@ -20,7 +20,7 @@ describe("tierDeparture", () => {
 	});
 
 	it.each([
-		["sonnet", { model: "sonnet" }, "`sonnet`, a departure"],
+		["haiku", { model: "haiku" }, "`haiku`, a departure"],
 		["fable", { model: "fable" }, "`fable`, a departure"],
 		["opus outside the reviewer", { model: "opus" }, "unless it is one of"],
 		[

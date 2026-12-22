@@ -58,12 +58,13 @@ function renderBlock() {
 	}
 	lines.push(
 		"",
-		"**Both modes, per-class efforts.** A dispatch of one of these agent types runs at its row's effort, whatever effort it names, on the model its mode's row routes it to.",
+		"**Both modes, per-class rows.** A dispatch of one of these agent types runs on its row's model at its row's effort, whatever it names.",
 		"",
-		"| Agent type | At effort |",
-		"|---|---|",
+		"| Agent type | Runs on | At effort |",
+		"|---|---|---|",
 		...Object.entries(classes).map(
-			([type, level]) => `| ${code(type)} | ${code(level)} |`,
+			([type, row]) =>
+				`| ${code(type)} | ${code(row.to)} · ${code(modelId(row.to))} | ${code(row.effort)} |`,
 		),
 	);
 	lines.push("", END);

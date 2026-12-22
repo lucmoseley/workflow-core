@@ -161,10 +161,10 @@ describe("the composed gate", () => {
 
 	it("carries the tier note on a model refusal, as the rule's injection waits for the re-send", () => {
 		const out = refusal(
-			{ prompt: ready("x"), model: "sonnet" },
+			{ prompt: ready("x"), model: "haiku", effort: "max" },
 			{ file: FILE, burn: false },
 		);
-		expect(out.deny).toContain("This dispatch names `sonnet`, a departure");
+		expect(out.deny).toContain("This dispatch names `haiku`, a departure");
 	});
 
 	it("tells the watch on a prompt's own artefact, changing nothing (#2013, #7369)", () => {
@@ -263,7 +263,7 @@ describe("the composed gate", () => {
 			{ prompt: "Search the repo for it." },
 			["dispatch-search-tracker"],
 		],
-		["neither", { model: "haiku", prompt: "Do it." }, []],
+		["neither", { prompt: "Do it." }, []],
 	])("names the rules %s trips", (_n, call, rules) => {
 		const out = gate(
 			{ ...call, prompt: ready(call.prompt) },
@@ -272,10 +272,23 @@ describe("the composed gate", () => {
 		expect(out?.tripped).toEqual(rules);
 	});
 
+	it("trips no tier rule on a dispatch its per-class row put on its model (#8427)", () => {
+		const out = gate(
+			{
+				prompt: ready(),
+				subagent_type: "concision-reader",
+				model: "haiku",
+				effort: "high",
+			},
+			{ file: FILE },
+		);
+		expect(out?.tripped).toEqual([]);
+	});
+
 	it("judges the tier on a re-send that names its routed target", () => {
-		const call = { prompt: ready(), model: "opus", description: "d" };
+		const call = { prompt: ready(), model: "haiku", description: "d" };
 		const first = refusal(call, { file: FILE, burn: true });
-		expect(fieldsOf(first.deny)).toEqual({ model: "sonnet" });
+		expect(fieldsOf(first.deny)).toEqual({ model: "fable", effort: "high" });
 		const out = gate(
 			{ ...call, ...fieldsOf(first.deny) },
 			{ file: FILE, burn: true },
@@ -370,16 +383,19 @@ describe("a routed model, refused and its re-send passed, on the shipped routing
 		return out !== null && !("deny" in out);
 	};
 
-	it("standard mode: refuses `haiku` at `low`, naming `xhigh`, and passes it re-sent as named", () => {
+	it("standard mode: refuses `haiku` at `low`, naming `sonnet` at `medium`, and passes it re-sent as named", () => {
 		const call = { model: "haiku", effort: "low" };
-		expect(deniedFields(call, {})).toEqual({ model: "haiku", effort: "xhigh" });
-		expect(passes({ ...call, effort: "xhigh" }, {})).toBe(true);
+		expect(deniedFields(call, {})).toEqual({
+			model: "sonnet",
+			effort: "medium",
+		});
+		expect(passes({ model: "sonnet", effort: "medium" }, {})).toBe(true);
 	});
 
-	it("passes a bare `haiku` call naming no effort, for an agent type whose definition names none", () => {
-		expect(passes({ model: "haiku" }, {})).toBe(true);
+	it("passes a bare `sonnet` call naming no effort, for an agent type whose definition names none", () => {
+		expect(passes({ model: "sonnet" }, {})).toBe(true);
 		expect(
-			passes({ model: "haiku", subagent_type: "general-purpose" }, {}),
+			passes({ model: "sonnet", subagent_type: "general-purpose" }, {}),
 		).toBe(true);
 	});
 
@@ -921,7 +937,6 @@ describe("the dispatch rules, printed at the call (#2013)", () => {
 	it("prints neither off its trigger", () => {
 		const v = envelopeOf(
 			buildDispatch({
-				model: "haiku",
 				prompt: "Search the repo and the tracker for the figure.",
 			}),
 		);

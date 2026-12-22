@@ -12,7 +12,7 @@
 		"section": "Skills & settings",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The concision pass's fresh-reader agent: pins the reader to Haiku through its frontmatter, its effort set by the routing file's per-class row (#6229)",
+		"role": "The concision pass's fresh-reader agent: its model and effort set by the routing file's per-class row (#6229)",
 		"route": null,
 		"consumes": null,
 		"reader": "agent"
