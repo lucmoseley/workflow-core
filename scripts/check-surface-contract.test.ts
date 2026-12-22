@@ -4,21 +4,21 @@ import { describe, expect, it } from "vitest";
 import {
 	check,
 	MANIFEST,
-	surface,
 	V1,
-	version,
 	write,
+	writeSurface,
+	writeVersion,
 } from "./lib/surface-contract-testkit.ts";
 
 describe("check-surface-contract", () => {
 	it("passes an added export and an added entry point, bumped or not", () => {
-		surface({
+		writeSurface({
 			...V1,
 			"scripts/lib/a.js": ["one", "two", "three"],
 			"scripts/lib/c.js": ["c"],
 		});
 		for (const v of ["1.0.0", "1.0.1", "1.1.0", "2.0.0"]) {
-			version(v);
+			writeVersion(v);
 			const r = check();
 			expect(r.status).toBe(0);
 			expect(r.out).toMatch(
@@ -28,8 +28,8 @@ describe("check-surface-contract", () => {
 	});
 
 	it("fails a removed export on a minor cut, naming it", () => {
-		surface({ ...V1, "scripts/lib/a.js": ["one"] });
-		version("1.1.0");
+		writeSurface({ ...V1, "scripts/lib/a.js": ["one"] });
+		writeVersion("1.1.0");
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("scripts/lib/a.js no longer lists two");
@@ -40,8 +40,8 @@ describe("check-surface-contract", () => {
 	});
 
 	it("fails a renamed export on a minor cut, as a removal keyed to the old export, naming both versions", () => {
-		surface({ ...V1, "scripts/lib/a.js": ["one", "twoRenamed"] });
-		version("1.1.0");
+		writeSurface({ ...V1, "scripts/lib/a.js": ["one", "twoRenamed"] });
+		writeVersion("1.1.0");
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
@@ -51,8 +51,8 @@ describe("check-surface-contract", () => {
 	});
 
 	it("fails a removed entry point on a minor cut, naming the file", () => {
-		surface({ "scripts/lib/a.js": ["one", "two"] });
-		version("1.1.0");
+		writeSurface({ "scripts/lib/a.js": ["one", "two"] });
+		writeVersion("1.1.0");
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(
@@ -62,8 +62,8 @@ describe("check-surface-contract", () => {
 	});
 
 	it("passes a removal and a rename on a major cut carrying its migration note", () => {
-		surface({ "scripts/lib/a.js": ["one", "twoRenamed"] });
-		version("2.0.0");
+		writeSurface({ "scripts/lib/a.js": ["one", "twoRenamed"] });
+		writeVersion("2.0.0");
 		write("migrations/v2.0.0.md", "# v2.0.0\n");
 		const r = check();
 		expect(r.status).toBe(0);
@@ -73,8 +73,8 @@ describe("check-surface-contract", () => {
 	});
 
 	it("fails a removal and a rename on a major cut with no migration note, naming the missing note", () => {
-		surface({ "scripts/lib/a.js": ["oneRenamed"] });
-		version("2.0.0");
+		writeSurface({ "scripts/lib/a.js": ["oneRenamed"] });
+		writeVersion("2.0.0");
 		const r = check();
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("ships no migrations/v2.0.0.md");

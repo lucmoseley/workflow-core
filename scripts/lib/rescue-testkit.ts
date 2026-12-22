@@ -148,7 +148,7 @@ export function rescueKit(sb: Sandbox) {
 			detail: "starting…",
 			intent,
 			updatedAt: new Date(now - 60 * 60_000).toISOString(),
-			respawnFlags: ["--advisor", "opus", "--model", "opus"],
+			respawnFlags: ["--model", "opus"],
 		});
 	};
 

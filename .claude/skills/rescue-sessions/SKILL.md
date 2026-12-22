@@ -85,7 +85,7 @@ Dispatch one ticket first, into its dead session's worktree, and read its
 result:
 
     scripts/dispatch-sessions.js --into <cwd> \
-      opus "/implement <n> — RESUMED from <plan> session <short-id>; read .claude/tmp/rescue/RESUMPTION.md then <n>-brief.md FIRST"
+      "/implement <n> — RESUMED from <plan> session <short-id>; read .claude/tmp/rescue/RESUMPTION.md then <n>-brief.md FIRST"
 
 `--into` starts the successor with that worktree as its cwd, and refuses one
 a live process still works in — a source session step 3 did not stop. Where
@@ -156,7 +156,7 @@ narration path, worktree, death point, commits landed, artefacts survived and
 file claims. **Read `RESUMPTION.md` and the narration file yourself, then
 continue that intent in its `Worktree:`**, where its orphaned edits sit: `cd`
 there, or, for a session worktree, relaunch a successor in it with
-`scripts/dispatch-sessions.js --into <worktree> <model> <prompt>` (#4385). An
+`scripts/dispatch-sessions.js --into <worktree> <prompt>` (#4385). An
 `/implement` stays an `/implement`, from where it died. Its dirty files are now
 yours to finish: your next write to each takes its claim, unless the takeover says its claims stay held — then they
 stay listed, and your writes go ahead with a conflict warning, until its host

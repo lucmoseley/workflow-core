@@ -27,7 +27,7 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 			].join("\n"),
 			{ mode: 0o755 },
 		);
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_INTEROP_REG: at,
 			...ONE_SHORT_ATTEMPT,
 		});
@@ -52,13 +52,10 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 			].join("\n"),
 			{ mode: 0o755 },
 		);
-		const r = await runCore(
-			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
-			{
-				CLAUDE_INTEROP_REG: at,
-				...ONE_SHORT_ATTEMPT,
-			},
-		);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"], {
+			CLAUDE_INTEROP_REG: at,
+			...ONE_SHORT_ATTEMPT,
+		});
 		expect(r.code).toBe(5);
 		expect(r.stderr).toContain("1 member(s) HAD already launched");
 		expect(r.stderr).toContain("/implement 341");

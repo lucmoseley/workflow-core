@@ -90,4 +90,25 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 			outcome: "departed",
 		});
 	});
+
+	it("passes a Stands: edit and logs it, its refusal offering the route first (#8464)", () => {
+		seedDose([
+			buildEntry("R1", { wordsKind: "accepted-option", pick: "recommended" }),
+		]);
+		write("a.js", `const A = 1;\n${DOSE(20).replace("DOSE", "LIMIT")}`);
+		const bare = commit("Rename the dose");
+		expect(bare.status).toBe(1);
+		expect(bare.out).toMatch(
+			/Stands: <id> — <what changed>.*supersede it.*depart from its means/,
+		);
+		expect(
+			commit("Rename the dose\n\nStands: R1 — the constant is renamed\n")
+				.status,
+		).toBe(0);
+		expect(logged().at(-1)).toEqual({
+			check: "anchor",
+			ids: ["R1"],
+			outcome: "stands",
+		});
+	});
 });

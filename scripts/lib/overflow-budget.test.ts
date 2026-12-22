@@ -88,7 +88,6 @@ function recordLaunch(
 	const sessionId = sessionIdOf(jobId);
 	record({
 		issues: [],
-		model: "opus",
 		prompt: "/implement",
 		root: at,
 		jobId,
@@ -1202,7 +1201,6 @@ describe("the per-session cap (#3698)", () => {
 		const id = sessionIdOf("0000a005");
 		record({
 			issues: [],
-			model: "opus",
 			prompt: "/implement",
 			root,
 			jobId: "0000a005",

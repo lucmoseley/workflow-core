@@ -9,7 +9,7 @@ import {
 	write,
 } from "./lib/release-plugin-testkit.ts";
 
-describe("release-plugin", () => {
+describe("what release-plugin refuses", () => {
 	it("refuses a HEAD origin/main does not hold, tagging nothing (#2408)", () => {
 		landed();
 		write("later.txt", "queued on landing\n");

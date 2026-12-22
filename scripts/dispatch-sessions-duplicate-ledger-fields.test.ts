@@ -10,14 +10,14 @@ const { stubClaude, runCore, ledger } = fx;
 describe("the duplicate gate (mantahostels#1337)", () => {
 	it("records the job id claude --bg printed as the ledger's jobId", async () => {
 		stubClaude({ jobId: "efbb4e5e" });
-		await runCore(["opus", "/implement 341"]);
+		await runCore(["/implement 341"]);
 		const rec = JSON.parse(fs.readFileSync(ledger(), "utf8").trim());
 		expect(rec.jobId).toBe("efbb4e5e");
 	});
 
 	it("records jobId: null where the launch printed nothing on its first line", async () => {
 		stubClaude({ launch: "silent" });
-		await runCore(["opus", "/implement 341"]);
+		await runCore(["/implement 341"]);
 		const rec = JSON.parse(fs.readFileSync(ledger(), "utf8").trim());
 		expect(rec.jobId).toBeNull();
 	});
@@ -30,8 +30,8 @@ describe("the duplicate gate (mantahostels#1337)", () => {
 				.split("\n")
 				.map((l) => JSON.parse(l).seatReason);
 		stubClaude({});
-		await runCore(["sonnet", "/implement 341"]);
-		await runCore(["sonnet", "/implement 342"], {
+		await runCore(["/implement 341"]);
+		await runCore(["/implement 342"], {
 			WFC_SEAT_REASON: "last typed on",
 		});
 		expect(reasons()).toEqual(["own seat", "last typed on"]);
@@ -40,7 +40,7 @@ describe("the duplicate gate (mantahostels#1337)", () => {
 	it("leaves the loop's seat reason out of a launched session's environment (#3740)", async () => {
 		const envLog = path.join(fx.dir, "launch-env");
 		stubClaude({ envLog });
-		await runCore(["sonnet", "/implement 342"], {
+		await runCore(["/implement 342"], {
 			WFC_SEAT_REASON: "last typed on",
 		});
 		const env = fs.readFileSync(envLog, "utf8");

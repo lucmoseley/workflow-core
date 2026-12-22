@@ -32,7 +32,6 @@ describe("an overflow seat (#2610)", () => {
 		const sessionId = "0badc0de-0000-4000-8000-000000000000";
 		record({
 			issues: [],
-			model: "opus",
 			prompt: "/implement 1",
 			root: fx.dir,
 			jobId: "0badc0de",
@@ -61,7 +60,6 @@ describe("an overflow seat (#2610)", () => {
 		const sessionId = "0badc0de-0000-4000-8000-000000000000";
 		record({
 			issues: [],
-			model: "opus",
 			prompt: "/implement 1",
 			root: fx.dir,
 			jobId: "0badc0de",

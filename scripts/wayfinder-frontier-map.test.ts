@@ -10,6 +10,7 @@ import { buildPrintedAnswer, stubGhRoutes } from "./lib/gh-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import {
 	blockedBy,
+	buildMapRoutes,
 	claimBy,
 	emptyRepo,
 	FRONTIER,
@@ -18,7 +19,6 @@ import {
 	ghCalls,
 	linkedWorktree,
 	mapAsAlice,
-	mapWith,
 	oracle,
 	sb,
 	subIssues,
@@ -30,7 +30,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		it("prints the map's open, unblocked, unclaimed children in map order", async () => {
 			fakeClaude(["alice"]);
 			const gh = fakeGh(
-				mapWith(1080, [
+				buildMapRoutes(1080, [
 					[1145, "open"],
 					[1114, "open"],
 					[1086, "open"],
@@ -43,7 +43,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("drops a child that already has an open blocker", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [
+			const routes = buildMapRoutes(1080, [
 				[1145, "open"],
 				[1114, "open"],
 			]);
@@ -55,7 +55,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("keeps a child whose every blocker is closed", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [[1145, "open"]]);
+			const routes = buildMapRoutes(1080, [[1145, "open"]]);
 			routes[blockedBy(1145)] = [{ number: 1086, state: "closed" }];
 			expect((await mapAsAlice(1080, fakeGh(routes))).stdout).toBe("1145\n");
 		});
@@ -63,7 +63,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		it("drops a closed child", async () => {
 			fakeClaude(["alice"]);
 			const gh = fakeGh(
-				mapWith(1080, [
+				buildMapRoutes(1080, [
 					[1145, "open"],
 					[1114, "closed"],
 				]),
@@ -75,7 +75,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			claimBy("bob", "1145");
 			fakeClaude(["alice", "bob"]);
 			const gh = fakeGh(
-				mapWith(1080, [
+				buildMapRoutes(1080, [
 					[1145, "open"],
 					[1114, "open"],
 				]),
@@ -86,13 +86,13 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		it("keeps a child assigned by a session that has finished (mantahostels#633)", async () => {
 			claimBy("bob", "1145");
 			fakeClaude(["alice"]);
-			const gh = fakeGh(mapWith(1080, [[1145, "open"]]));
+			const gh = fakeGh(buildMapRoutes(1080, [[1145, "open"]]));
 			expect((await mapAsAlice(1080, gh)).stdout).toBe("1145\n");
 		});
 
 		it("drops a kind:spec child and an unlabelled one, naming each on stderr (#579)", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [[1145, "open"]]);
+			const routes = buildMapRoutes(1080, [[1145, "open"]]);
 			(routes[subIssues(1080)] as unknown[]).push(
 				{ number: 412, state: "open", labels: [{ name: "kind:spec" }] },
 				{ number: 483, state: "open", labels: [{ name: "takes:children" }] },
@@ -109,7 +109,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("drops a build, which /implement takes, naming it on stderr, and keeps a grilling beside it (#7431)", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [[1145, "open"]]);
+			const routes = buildMapRoutes(1080, [[1145, "open"]]);
 			(routes[subIssues(1080)] as { labels: unknown }[])[0].labels = [
 				{ name: "wayfinder:grilling" },
 			];
@@ -131,7 +131,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("keeps a decision-unblocking wayfinder:task that takes:wayfinder (#7431)", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [[1145, "open"]]);
+			const routes = buildMapRoutes(1080, [[1145, "open"]]);
 			(routes[subIssues(1080)] as { labels: unknown }[])[0].labels = [
 				{ name: "wayfinder:task" },
 				{ name: "takes:wayfinder" },
@@ -144,7 +144,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("names a kind:brief child as an expected drop, not a missing label (#579)", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [[1145, "open"]]);
+			const routes = buildMapRoutes(1080, [[1145, "open"]]);
 			(routes[subIssues(1080)] as unknown[]).push({
 				number: 509,
 				state: "open",
@@ -172,7 +172,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("keeps a nested map, whose wayfinder:map is a wayfinder label (#579)", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [[1145, "open"]]);
+			const routes = buildMapRoutes(1080, [[1145, "open"]]);
 			(routes[subIssues(1080)] as { labels: unknown }[])[0].labels = [
 				{ name: "wayfinder:map" },
 			];
@@ -182,7 +182,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		});
 
 		const gatedMap = (body: string) => {
-			const routes = mapWith(1080, [
+			const routes = buildMapRoutes(1080, [
 				[1145, "open"],
 				[1114, "open"],
 			]);
@@ -283,7 +283,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("refuses the whole run when one child's blockers cannot be read, naming the child and printing no frontier", async () => {
 			fakeClaude(["alice"]);
-			const routes = mapWith(1080, [
+			const routes = buildMapRoutes(1080, [
 				[1145, "open"],
 				[1114, "open"],
 			]);
@@ -312,7 +312,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 		it("refuses an unreadable claim store rather than offering a frontier", async () => {
 			if (AS_ROOT) return;
 			fakeClaude(["alice"]);
-			const gh = fakeGh(mapWith(1080, [[1145, "open"]]));
+			const gh = fakeGh(buildMapRoutes(1080, [[1145, "open"]]));
 			fs.mkdirSync(store.paths.issueClaimsDir(), { recursive: true });
 			fs.chmodSync(store.paths.issueClaimsDir(), 0o000);
 			try {
@@ -329,7 +329,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			claimBy("bob", "1145");
 			fakeClaude([], 1);
 			const gh = fakeGh(
-				mapWith(1080, [
+				buildMapRoutes(1080, [
 					[1145, "open"],
 					[1114, "open"],
 				]),
@@ -350,7 +350,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 				claimBy("bob", "1145");
 				fakeClaude(["alice", "bob"]);
 				const gh = fakeGh(
-					mapWith(1080, [
+					buildMapRoutes(1080, [
 						[1145, "open"],
 						[1114, "open"],
 					]),
@@ -379,7 +379,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			fakeClaude(["alice", "bob"]);
 			const other = emptyRepo.instantiate(path.join(sb.dir, "elsewhere-map"));
 			const gh = fakeGh(
-				mapWith(1080, [
+				buildMapRoutes(1080, [
 					[1145, "open"],
 					[1114, "open"],
 				]),
@@ -404,7 +404,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 			fakeClaude(["alice", "bob"]);
 			const nowhere = path.join(sb.dir, "not-a-repo");
 			fs.mkdirSync(nowhere, { recursive: true });
-			const gh = fakeGh(mapWith(1080, [[1145, "open"]]));
+			const gh = fakeGh(buildMapRoutes(1080, [[1145, "open"]]));
 			const r = await runInProcessAsync(FRONTIER, ["--map", "1080"], {
 				cwd: nowhere,
 				env: {
@@ -442,7 +442,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("is silent at exit 0 for a map whose children exist but are all closed", async () => {
 			fakeClaude(["alice"]);
-			const gh = fakeGh(mapWith(1080, [[1145, "closed"]]));
+			const gh = fakeGh(buildMapRoutes(1080, [[1145, "closed"]]));
 			const r = await mapAsAlice(1080, gh);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toBe("");
@@ -451,7 +451,7 @@ describe("wayfinder-frontier — the issues the frontier query may drop (mantaho
 
 		it("writes nothing to the tracker — every call it makes is a GET", async () => {
 			fakeClaude(["alice"]);
-			const gh = fakeGh(mapWith(1080, [[1145, "open"]]));
+			const gh = fakeGh(buildMapRoutes(1080, [[1145, "open"]]));
 			await mapAsAlice(1080, gh);
 			const calls = ghCalls();
 			expect(calls.join("\n")).not.toMatch(/--method|-X POST/);

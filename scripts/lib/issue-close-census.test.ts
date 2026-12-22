@@ -7,9 +7,9 @@ import { describe, expect, it } from "vitest";
 import { denyOf } from "./decision-testkit.ts";
 import {
 	commit,
+	GUARD_REL,
 	git,
-	guardRel,
-	lined,
+	LINED,
 	reword,
 	setUpCensus,
 } from "./issue-close-census-testkit.ts";
@@ -29,12 +29,12 @@ setUpCensus();
 describe("the census rows it reads", () => {
 	it("denies a close whose commit expired an un-re-anchored row, naming it and its re-anchor", () => {
 		reword();
-		const reason = readDenyReason("gh issue close 12", lined);
+		const reason = readDenyReason("gh issue close 12", LINED);
 		expect(reason).toContain(
 			"The census check refuses this close: gh issue close 12\n\n#12's commits changed",
 		);
-		expect(reason).toContain(`  ${guardRel}\n`);
-		expect(reason).toContain(`--rebaseline --only ${guardRel}`);
+		expect(reason).toContain(`  ${GUARD_REL}\n`);
+		expect(reason).toContain(`--rebaseline --only ${GUARD_REL}`);
 		expect(reason).toContain('--reason "not planned"');
 		expect(faults).toEqual([]);
 	});
@@ -51,20 +51,20 @@ describe("the census rows it reads", () => {
 	it('keeps the rows of "denies a close whose commit expired an un-re-anchored row" project paths where the core runs from another tree (#6310)', () => {
 		reword();
 		const reason = denyOf(
-			run("gh issue close 12", lined, {
+			run("gh issue close 12", LINED, {
 				corePaths: (text: string) =>
 					text.replaceAll("scripts/", "/core/scripts/"),
 			}),
 		);
-		expect(reason).toContain(`\n  ${guardRel}\n`);
-		expect(reason).toContain(`--rebaseline --only ${guardRel} `);
-		expect(reason).not.toContain(`/core/${guardRel}`);
+		expect(reason).toContain(`\n  ${GUARD_REL}\n`);
+		expect(reason).toContain(`--rebaseline --only ${GUARD_REL} `);
+		expect(reason).not.toContain(`/core/${GUARD_REL}`);
 	});
 
 	it("allows a close whose commit only cut comments, or cited another tracker", () => {
 		commit("#!/bin/sh\n# why\necho rule one\n", "Explain the guard (#12)");
 		commit("#!/bin/sh\necho rule two\n", "Reword the guard (gadgets#12)");
-		expect(verdict("gh issue close 12", lined)).toBe("allow");
+		expect(verdict("gh issue close 12", LINED)).toBe("allow");
 		expect(faults).toEqual([]);
 	});
 
@@ -82,7 +82,10 @@ describe("the census rows it reads", () => {
 	});
 
 	it("misses a commit dated after the issue but reached only through one dated before it (#5947)", () => {
-		fs.writeFileSync(path.join(shared, guardRel), "#!/bin/sh\necho reworded\n");
+		fs.writeFileSync(
+			path.join(shared, GUARD_REL),
+			"#!/bin/sh\necho reworded\n",
+		);
 		git("add", "-A");
 		execFileSync(
 			"git",
@@ -147,7 +150,7 @@ describe("the census rows it reads", () => {
 
 	it("allows a close naming another repo, whose #12 these commits do not cite", () => {
 		reword();
-		expect(verdict("gh issue close 12 --repo other/repo", lined)).toBe("allow");
+		expect(verdict("gh issue close 12 --repo other/repo", LINED)).toBe("allow");
 	});
 
 	it("allows a not-planned close over an expired row", () => {
@@ -162,7 +165,7 @@ describe("the census rows it reads", () => {
 			onPass: () => passed.push(n),
 		});
 		const decideWith = (landing: string) =>
-			decideOn("gh issue close 12", lined, {
+			decideOn("gh issue close 12", LINED, {
 				census: buildCensus,
 				landing: () => ({ refusal: landing }),
 			});
@@ -178,7 +181,7 @@ describe("the census rows it reads", () => {
 	it("fails open, recorded, where the census read runs out of the budget", () => {
 		reword();
 		expect(
-			verdict("gh issue close 12", lined, {
+			verdict("gh issue close 12", LINED, {
 				census: (n: number, since: string) =>
 					host().census(n, since, 0, shared),
 			}),

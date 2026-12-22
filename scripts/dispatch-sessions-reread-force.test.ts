@@ -24,7 +24,7 @@ describe("--force and --force-memory split (#299)", () => {
 
 	it("--force alone leaves the memory re-read armed", async () => {
 		lowMemory();
-		const r = await runCore(["--force", "sonnet", "/implement 341"]);
+		const r = await runCore(["--force", "/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("--force-memory overrides it");
@@ -34,7 +34,7 @@ describe("--force and --force-memory split (#299)", () => {
 	it("--force launches every member past a full session bar, not refusing each", async () => {
 		stubClaude({});
 		const r = await runCore(
-			["--force", "sonnet", "/implement 341", "opus", "/wayfinder 1114"],
+			["--force", "/implement 341", "/wayfinder 1114"],
 			fullSession(),
 		);
 		expect(r.code).toBe(0);
@@ -45,7 +45,7 @@ describe("--force and --force-memory split (#299)", () => {
 	it("--force-memory alone leaves the allowance gate armed", async () => {
 		stubClaude({});
 		const r = await runCore(
-			["--force-memory", "sonnet", "/implement 341"],
+			["--force-memory", "/implement 341"],
 			fullSession(),
 		);
 		expect(r.code).toBe(3);
@@ -55,8 +55,8 @@ describe("--force and --force-memory split (#299)", () => {
 
 	it("--force-memory alone leaves the duplicate drop armed", async () => {
 		stubClaude({});
-		await runCore(["sonnet", "/implement 341"]);
-		const r = await runCore(["--force-memory", "sonnet", "/implement 341"]);
+		await runCore(["/implement 341"]);
+		const r = await runCore(["--force-memory", "/implement 341"]);
 		expect(r.code).toBe(4);
 		expect(r.stderr).toContain("dropped: /implement 341");
 		expect(r.stderr).toContain(
@@ -67,10 +67,10 @@ describe("--force and --force-memory split (#299)", () => {
 
 	it("--force --force-memory together skip all three gates, as the old --force did", async () => {
 		stubClaude({ agentsJson: agentsListing(true) });
-		await runCore(["sonnet", "/implement 341"]);
+		await runCore(["/implement 341"]);
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
 		const r = await runCore(
-			["--force", "--force-memory", "sonnet", "/implement 341"],
+			["--force", "--force-memory", "/implement 341"],
 			fullSession(),
 		);
 		expect(r.code).toBe(0);

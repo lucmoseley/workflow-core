@@ -52,7 +52,7 @@ describe("a repo hold on the real tick (#3857)", () => {
 		expect(failing.status).toBe(0);
 		expect(failing.stdout).not.toContain("repo hold cleared");
 		expect(listed()).toContain("repair main");
-		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
+		expect(readLines(at("dispatches"))).toEqual(["/implement 5"]);
 
 		fs.writeFileSync(path.join(repo, "fixed"), "");
 		const passing = await holdTick();

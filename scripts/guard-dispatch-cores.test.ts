@@ -313,7 +313,10 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 
 		it("refuses a blind dispatch with the snapshot of the payload's cwd, dropping the dispatch gate's output", () => {
 			const out = emission(
-				buildAgent({ prompt: "Score C005 blind. Artefact: .claude/tmp/x.md" }),
+				buildAgent({
+					description: "Blind scorer",
+					prompt: "Score C005. Artefact: .claude/tmp/x.md",
+				}),
 				quiet,
 			);
 			expect(out.permissionDecision).toBe("deny");
@@ -326,7 +329,8 @@ describe("the Agent dispatch cores through the hook line (#2791)", () => {
 		it("passes it where the env turns the snapshot off", () => {
 			const out = emission(
 				buildAgent({
-					prompt: "Score C005 blind.\nArtefact: .claude/tmp/x.md",
+					description: "Blind scorer",
+					prompt: "Score C005.\nArtefact: .claude/tmp/x.md",
 				}),
 				{ CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: "1" },
 			);

@@ -9,10 +9,9 @@ One run reviews a week's sessions from every repo that runs the plugin for
 steering let a session go wrong — and files only the ones no tracker, file or
 later commit already covers. Spec: #948.
 
-**Run it from the workflow-core checkout**, on plain Opus
-(`docs/effort-guide.md`). The run files issues and commits one record line;
-it never edits `CLAUDE.md`, the always-loaded pool or any finding's target.
-Dates and weeks are UTC throughout.
+**Run it from the workflow-core checkout.** The run files issues and commits one
+record line; it never edits `CLAUDE.md`, the always-loaded pool or any
+finding's target. Dates and weeks are UTC throughout.
 
 ## 0. Mode and inputs
 

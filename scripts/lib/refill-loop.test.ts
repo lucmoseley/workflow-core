@@ -670,7 +670,6 @@ it("refuses every batch behind a parked resume the re-read made wait, naming why
 		root,
 		issues: [n],
 		prompt: `/implement ${n}`,
-		model: "opus" as const,
 		seat: "/s",
 		reason: "parked session's seat" as const,
 	});
@@ -706,7 +705,6 @@ describe("a batch on record before its dispatch (#4180)", () => {
 		root,
 		issues: [n],
 		prompt: `/implement ${n}`,
-		model: "opus" as const,
 		seat: "/s",
 		reason: "soonest reset" as const,
 	});
@@ -858,7 +856,6 @@ describe("the first overflow launch's record (#3767)", () => {
 							root: "/r/repo",
 							issues: [1],
 							prompt: "/implement 1",
-							model: "opus" as const,
 							seat: "/h/.claude2",
 							...(launch === "overflow"
 								? { keyVar: key, reason: "overflow" as const }
@@ -1166,7 +1163,6 @@ describe("a tick's log line (#2362)", () => {
 							root: "/r",
 							issues: [1],
 							prompt: "/implement 1",
-							model: "opus",
 							seat: "a",
 							reason: "overflow" as const,
 						},
@@ -1319,7 +1315,6 @@ describe("a tick's log line (#2362)", () => {
 					root: "/r/wfc",
 					issues: [1],
 					prompt: "/implement 1",
-					model: "opus" as const,
 					seat: "/s2",
 					reason: "soonest reset" as const,
 				},
@@ -1359,7 +1354,6 @@ describe("a tick's log line (#2362)", () => {
 					root: "/r/wfc",
 					issues: [1],
 					prompt: "/implement 1",
-					model: "opus" as const,
 					seat: "/s2",
 					reason: "soonest reset" as const,
 				},
@@ -1391,7 +1385,6 @@ describe("a tick's log line (#2362)", () => {
 		root: "/r/wfc",
 		issues: [n],
 		prompt: `/implement ${n}`,
-		model: "opus" as const,
 		seat: "/s2",
 		reason: "soonest reset" as const,
 	});
@@ -1522,7 +1515,6 @@ describe("the launches a tick keeps (#3621)", () => {
 						root: "/r/wfc",
 						issues: [5],
 						prompt: "/implement 5",
-						model: "opus" as const,
 						seat: "/s",
 						reason: "overflow" as const,
 					},
@@ -1797,7 +1789,6 @@ describe("a stop landing mid-tick (#2126, #2286)", () => {
 		root: `/r/repo${n}`,
 		issues: [n],
 		prompt: `/implement ${n}`,
-		model: "opus" as const,
 		seat: "/s",
 		reason: "soonest reset" as const,
 	});
@@ -2418,7 +2409,6 @@ describe("a resume the tick's step left held (#3855)", () => {
 		root: "/r",
 		issues: [5],
 		prompt: "/implement 5",
-		model: "opus" as const,
 		seat: "a",
 		reason: "soonest reset" as const,
 	};

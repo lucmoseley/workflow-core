@@ -11,7 +11,14 @@ import {
 } from "./ruling-anchor-token.mts";
 import type { NonPass, RulingOutcome } from "./ruling-check-log.mts";
 import { normalise, parseTies, type TieRow } from "./ruling-ties.mts";
-import { byId, DASH, EFFECTS, type Register } from "./rulings.mts";
+import {
+	byId,
+	DASH,
+	EFFECTS,
+	isGoalOnlyBinding,
+	parseStands,
+	type Register,
+} from "./rulings.mts";
 import {
 	ANCHORS_REL,
 	DELEGATED_REL,
@@ -49,10 +56,17 @@ interface FileDiff {
 	hunks: number;
 }
 
+interface Carrier {
+	ids: ReadonlySet<string>;
+	stoodFor: Set<string>;
+}
+
 interface Broken {
 	where: string;
 	ids: string[];
 	kind: "line" | "split" | "row";
+	carriers: readonly Carrier[];
+	noCarrierWhy: string;
 }
 
 interface Resolved {
@@ -65,7 +79,9 @@ interface Context {
 	supersedes: ReadonlyMap<string, string>;
 	addedIds: ReadonlySet<string>;
 	rowIds: ReadonlySet<string>;
+	stands: ReturnType<typeof parseStands>;
 	ledger: readonly DelegatedRow[];
+	delegatedIds: ReadonlySet<string>;
 	known: (id: string) => boolean;
 }
 
@@ -164,10 +180,14 @@ const unanchored = (line: string) => normalise(withoutAnchors(line));
 const splitText = (line: string) =>
 	unanchored(line.replace(ANCHOR_HTML_COMMENTS, ""));
 
-interface AddedLine {
-	ids: ReadonlySet<string>;
+const EMPTY_COMMENT = / ?(?:\/\/|#|\/\* ?\*\/)$/;
+
+const statedText = (line: string) => splitText(line).replace(EMPTY_COMMENT, "");
+
+interface AddedLine extends Carrier {
 	splitText: string;
 	hunk: number;
+	unchanged: boolean;
 	claimed: boolean;
 }
 
@@ -262,19 +282,22 @@ function brokenLines(files: readonly FileDiff[]): {
 	splits: string[][];
 } {
 	const unclaimed = new Map<string, AddedLine[]>();
-	const added = files.map((f) =>
-		f.added.map((a, i) => {
+	const added = files.map((f) => {
+		const removedTexts = new Set(f.removed.map(statedText).filter(Boolean));
+		return f.added.map((a, i) => {
+			const k = unanchored(a);
 			const line = {
 				ids: lineIds(a),
 				splitText: splitText(a),
 				hunk: f.addedHunk[i] ?? 0,
+				unchanged: removedTexts.has(statedText(a)),
 				claimed: false,
+				stoodFor: new Set<string>(),
 			};
-			const k = unanchored(a);
 			unclaimed.set(k, [...(unclaimed.get(k) ?? []), line]);
 			return line;
-		}),
-	);
+		});
+	});
 	const removed: RemovedLine[] = files.flatMap((f, n) =>
 		f.removed
 			.map((r) => ({
@@ -290,10 +313,19 @@ function brokenLines(files: readonly FileDiff[]): {
 	matchTwins(removed, unclaimed);
 	for (const r of removed) r.match ??= splitMatch(r);
 	return {
-		broken: removed.flatMap(({ where, ids, match }) => {
+		broken: removed.flatMap(({ where, ids, match, added: lines }) => {
 			const gone = match?.lost ?? ids;
-			const kind = match?.kind ?? "line";
-			return gone.length > 0 ? [{ where, ids: gone, kind }] : [];
+			if (gone.length === 0) return [];
+			return [
+				{
+					where,
+					ids: gone,
+					kind: match?.kind ?? "line",
+					carriers: lines.filter((a) => !a.claimed && !a.unchanged),
+					noCarrierWhy:
+						"no added line of its file, beyond unchanged lines and those another anchored line already accounts for, carries its anchor",
+				},
+			];
 		}),
 		splits: removed.flatMap(({ ids, match }) => {
 			if (match?.kind !== "split") return [];
@@ -376,7 +408,11 @@ function matchTies(
 	read: Read,
 	head: readonly TieRow[],
 	staged: readonly TieRow[],
-): { lost: Map<TieRow, string[]>; matched: Set<TieRow> } {
+): {
+	lost: Map<TieRow, string[]>;
+	matched: Set<TieRow>;
+	gained: TieRow[];
+} {
 	const slots: Slot[] = staged.map((row) => {
 		const tie = tieOf(read, "index", row);
 		return { row, tie, gained: gainedTie(read, row, tie) };
@@ -400,7 +436,11 @@ function matchTies(
 			} else lost.set(h, [...(lost.get(h) ?? []), id]);
 		}
 	}
-	return { lost, matched };
+	return {
+		lost,
+		matched,
+		gained: slots.filter((s) => s.gained).map((s) => s.row),
+	};
 }
 
 interface RowFaults {
@@ -408,6 +448,21 @@ interface RowFaults {
 	stale: TieRow[];
 	left: TieRow[];
 	staleBefore: TieRow[];
+}
+
+function buildStandIns(
+	h: TieRow,
+	reworded: readonly (Carrier & { path: string })[],
+): Pick<Broken, "carriers" | "noCarrierWhy"> {
+	if ("pointer" in h)
+		return {
+			carriers: [],
+			noCarrierWhy: "a pointer row's value is what the ruling set",
+		};
+	return {
+		carriers: reworded.filter((c) => c.path === h.path),
+		noCarrierWhy: `no staged ${ANCHORS_REL} row at its path, beyond those another row already accounts for, ties its id to a line this commit adds`,
+	};
 }
 
 const hasSameIds = (a: TieRow, b: TieRow) =>
@@ -419,7 +474,14 @@ function brokenRows(
 	staged: readonly TieRow[],
 ): RowFaults {
 	const out: RowFaults = { broken: [], stale: [], left: [], staleBefore: [] };
-	const { lost, matched } = matchTies(read, head, staged);
+	const { lost, matched, gained } = matchTies(read, head, staged);
+	const reworded = gained
+		.filter((r) => !("pointer" in r) && !matched.has(r))
+		.map((r) => ({
+			path: r.path,
+			ids: new Set(r.ids),
+			stoodFor: new Set<string>(),
+		}));
 	const headRowsAbsent = absentRows(read, "head", head);
 	for (const [h, ids] of lost) {
 		const retied =
@@ -432,6 +494,7 @@ function brokenRows(
 				where: `${rowLabel(h)} (${ANCHORS_REL})`,
 				ids,
 				kind: "row",
+				...buildStandIns(h, reworded),
 			});
 	}
 	const headIds = new Set(head.flatMap((r) => r.ids));
@@ -480,16 +543,41 @@ function supersessionWhy(
 const unresolved = (id: string) =>
 	`${id} resolves in neither ${REGISTER_REL} nor ${DELEGATED_REL}: run \`node ${scriptPath("backfill-delegated-ids.mts")} --write\` to give it its row, or, where it names no decision, ask the founder for WFC_RULING_EDIT=${id}`;
 
-function resolve(
-	ctx: Context,
-	id: string,
-	kind: Broken["kind"],
-): Resolved | null {
+function canStand(ctx: Context, id: string): boolean {
+	const entry = byId(ctx.inputs.head, id);
+	if (entry) return isGoalOnlyBinding(entry); // ruling:R8463-1
+	return ctx.delegatedIds.has(id); // ruling:R8463-1
+}
+
+function claimCarrier(b: Broken, id: string): boolean {
+	const free = b.carriers.find((c) => c.ids.has(id) && !c.stoodFor.has(id)); // ruling:R8463-1
+	free?.stoodFor.add(id);
+	return free !== undefined;
+}
+
+function standing(ctx: Context, id: string, b: Broken): Resolved | null {
+	const { claims, malformed: bad } = ctx.stands;
+	if (!claims.some((s) => s.id === id)) {
+		const line = bad.find((v) => v.split(/[^\w-]+/).includes(id));
+		if (line === undefined) return null;
+		return {
+			outcome: "refused",
+			why: `\`Stands: ${line}\` does not read as the guide's Stands: line, one id a line and a reason after the dash`,
+		};
+	}
+	if (canStand(ctx, id) && claimCarrier(b, id)) return { outcome: "stands" };
+	const why = canStand(ctx, id)
+		? b.noCarrierWhy
+		: `${id} is neither a recommended pick in HEAD's ${REGISTER_REL} nor a delegated decision, so it binds fully, its line's wording included: to edit other words on that line, first commit a split, as the guide says`;
+	return { outcome: "refused", why: `Stands: ${id} does not hold: ${why}` };
+}
+
+function resolve(ctx: Context, id: string, b: Broken): Resolved | null {
 	const { inputs } = ctx;
 	if (inputs.override.has(id)) return { outcome: "override" };
 	const next = ctx.supersedes.get(id);
 	if (next) {
-		const why = supersessionWhy(ctx, id, next, kind);
+		const why = supersessionWhy(ctx, id, next, b.kind);
 		return why === null
 			? { outcome: "superseded" }
 			: {
@@ -498,10 +586,12 @@ function resolve(
 				};
 	}
 	if (!ctx.known(id)) return { outcome: "refused", why: unresolved(id) };
+	const stood = standing(ctx, id, b);
+	if (stood?.outcome === "stands") return stood;
 	const entry = byId(inputs.head, id);
-	if (entry?.pick === "recommended" && isDeparted(inputs.message, id))
+	if (entry && isGoalOnlyBinding(entry) && isDeparted(inputs.message, id))
 		return { outcome: "departed" };
-	return { outcome: "refused" };
+	return stood ?? { outcome: "refused" };
 }
 
 function brokenWhat(b: Broken) {
@@ -519,7 +609,7 @@ function judge(
 	const byOutcome = new Map<RulingOutcome, string[]>();
 	const whys: string[] = [];
 	for (const id of b.ids) {
-		const r = resolve(ctx, id, b.kind);
+		const r = resolve(ctx, id, b);
 		if (!r) continue;
 		byOutcome.set(r.outcome, [...(byOutcome.get(r.outcome) ?? []), id]);
 		if (r.why) whys.push(r.why);
@@ -574,10 +664,13 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		...inputs.staged.entries.map((e) => e.id),
 		...ledger.staged.rows.map((r) => r.id),
 	]);
+	const delegatedIds = new Set(
+		[...ledger.head, ...ledger.staged.rows].map((r) => r.id),
+	);
 	const knownIds = new Set([
 		...stagedIds,
 		...inputs.head.entries.map((e) => e.id),
-		...ledger.head.map((r) => r.id),
+		...delegatedIds,
 	]);
 	const headRowIds = new Set(head.flatMap((r) => r.ids));
 	const unknownAdded = [
@@ -623,7 +716,9 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 		supersedes: supersessions(inputs.message),
 		addedIds: new Set(files.flatMap((f) => f.added.flatMap(anchorIdsIn))),
 		rowIds: new Set(staged.rows.flatMap((r) => r.ids)),
+		stands: parseStands(inputs.message),
 		ledger: ledger.staged.rows,
+		delegatedIds,
 		known: (id) => knownIds.has(id),
 	};
 	const lines = brokenLines(files);

@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "vitest";
 import {
+	buildFunction,
 	commitAll,
-	fn,
 	gate,
 	git,
 	put,
@@ -25,7 +25,8 @@ describe("check-jsdoc-any --against", () => {
 			["type", "@type {any}", "@type {any}"],
 			["returns", "@returns {any}", "@returns {any}"],
 		];
-		for (const [name, doc] of forms) put(`scripts/lib/${name}.js`, fn(doc));
+		for (const [name, doc] of forms)
+			put(`scripts/lib/${name}.js`, buildFunction(doc));
 		git("add", "-A");
 
 		const r = await gate();
@@ -37,27 +38,30 @@ describe("check-jsdoc-any --against", () => {
 	});
 
 	it("passes an edit that adds none to a file already holding one", async () => {
-		put("scripts/held.js", fn("@param {any} a"));
+		put("scripts/held.js", buildFunction("@param {any} a"));
 		commitAll();
-		put("scripts/held.js", `${fn("@param {any} a")}// a later line\n`);
+		put(
+			"scripts/held.js",
+			`${buildFunction("@param {any} a")}// a later line\n`,
+		);
 		git("add", "-A");
 
 		expect((await gate()).status).toBe(0);
 	});
 
 	it("passes a held annotation moved to another line", async () => {
-		put("scripts/held.js", fn("@param {any} a"));
+		put("scripts/held.js", buildFunction("@param {any} a"));
 		commitAll();
-		put("scripts/held.js", `\n\n${fn("@param {any} a")}`);
+		put("scripts/held.js", `\n\n${buildFunction("@param {any} a")}`);
 		git("add", "-A");
 
 		expect((await gate()).status).toBe(0);
 	});
 
 	it("refuses a reword that raises the file's count", async () => {
-		put("scripts/held.js", fn("@param {Record<string, any>} a"));
+		put("scripts/held.js", buildFunction("@param {Record<string, any>} a"));
 		commitAll();
-		put("scripts/held.js", fn("@param {Map<any, any>} a"));
+		put("scripts/held.js", buildFunction("@param {Map<any, any>} a"));
 		git("add", "-A");
 
 		const r = await gate();
@@ -70,10 +74,10 @@ describe("check-jsdoc-any --against", () => {
 	});
 
 	it("refuses a rise from N to N+1, naming only the added site, paired with the clean-file refusal above (#6178)", async () => {
-		const held = `${fn("@param {any} a", "f")}${fn("@returns {*}", "g")}`;
+		const held = `${buildFunction("@param {any} a", "f")}${buildFunction("@returns {*}", "g")}`;
 		put("scripts/held.js", held);
 		commitAll();
-		put("scripts/held.js", `${held}${fn("@param {any[]} a", "h")}`);
+		put("scripts/held.js", `${held}${buildFunction("@param {any[]} a", "h")}`);
 		git("add", "-A");
 
 		const r = await gate();
@@ -93,11 +97,14 @@ describe("check-jsdoc-any --against", () => {
 	] as const)(
 		"names a repeat of a held annotation added %s it, not the held one (#6178)",
 		async (_where, order, line) => {
-			put("scripts/held.js", fn("@param {any} a", "f"));
+			put("scripts/held.js", buildFunction("@param {any} a", "f"));
 			commitAll();
 			put(
 				"scripts/held.js",
-				order(fn("@param {any} a", "f"), fn("@param {any} a", "g")),
+				order(
+					buildFunction("@param {any} a", "f"),
+					buildFunction("@param {any} a", "g"),
+				),
 			);
 			git("add", "-A");
 
@@ -129,9 +136,9 @@ describe("check-jsdoc-any --against", () => {
 	});
 
 	it("passes a merge whose every site one parent already holds (#6178)", async () => {
-		const x = fn("@param {any} a", "x");
-		const y = fn("@returns {*}", "y");
-		const z = fn("@param {any[]} a", "z");
+		const x = buildFunction("@param {any} a", "x");
+		const y = buildFunction("@returns {*}", "y");
+		const z = buildFunction("@param {any[]} a", "z");
 		put("scripts/held.js", y);
 		commitAll();
 		git("checkout", "-qb", "topic");
@@ -149,9 +156,9 @@ describe("check-jsdoc-any --against", () => {
 	});
 
 	it("names only the site neither parent of a merge holds (#6178)", async () => {
-		const f = fn("@param {any} a", "f");
-		const g = fn("@returns {*}", "g");
-		const h = fn("@param {any[]} a", "h");
+		const f = buildFunction("@param {any} a", "f");
+		const g = buildFunction("@returns {*}", "g");
+		const h = buildFunction("@param {any[]} a", "h");
 		put("scripts/held.js", f);
 		commitAll();
 		git("checkout", "-qb", "topic");
@@ -162,7 +169,7 @@ describe("check-jsdoc-any --against", () => {
 		commitAll();
 		git("checkout", "-q", "topic");
 		git("merge", "-q", "--no-commit", "main");
-		put("scripts/held.js", `${g}${f}${h}${fn("@type {any}", "k")}`);
+		put("scripts/held.js", `${g}${f}${h}${buildFunction("@type {any}", "k")}`);
 		git("add", "-A");
 
 		const r = await gate();
@@ -180,7 +187,7 @@ describe("check-jsdoc-any --against", () => {
 			"scripts/lib/typed.mts",
 			"/** @param {any} a */\nexport const f = (a: unknown) => a;\n",
 		);
-		put("scripts/held.test.js", fn("@param {any} a"));
+		put("scripts/held.test.js", buildFunction("@param {any} a"));
 		git("add", "-A");
 
 		expect((await gate()).status).toBe(0);
@@ -189,7 +196,7 @@ describe("check-jsdoc-any --against", () => {
 
 describe("check-jsdoc-any --list", () => {
 	it("prints every finding and a total, and fails on them", async () => {
-		put("scripts/one.js", fn("@param {any} a"));
+		put("scripts/one.js", buildFunction("@param {any} a"));
 		commitAll();
 
 		const r = await runIn(["--list"]);
@@ -200,8 +207,8 @@ describe("check-jsdoc-any --list", () => {
 	});
 
 	it("reports them at WARN and exits 0 under --warn", async () => {
-		put("scripts/one.js", fn("@param {any} a"));
-		put("scripts/two.js", fn("@param {any} a\n * @returns {*}"));
+		put("scripts/one.js", buildFunction("@param {any} a"));
+		put("scripts/two.js", buildFunction("@param {any} a\n * @returns {*}"));
 		commitAll();
 
 		const r = await runIn(["--list", "--warn"]);
