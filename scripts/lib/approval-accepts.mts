@@ -8,7 +8,7 @@ import {
 import { isMachineWrittenPrompt } from "./founder-typing.js";
 import { commentIndex, type IssueComment } from "./issue-comments.mts";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
-import { askOf } from "./rulings-owed.mts";
+import { askOf, isFounderComment } from "./rulings-owed.mts";
 import { isFounderMessage, textOf } from "./tool-calls-since.js";
 import {
 	isFounderOrigin,
@@ -24,7 +24,7 @@ const DECLINE_ID = /^D[1-9]\d*-[1-9]\d*$/;
 export interface Asked {
 	number: string;
 	lines: string[];
-	replies: string[];
+	hasReplied: boolean;
 }
 
 export function parseAccepts(raw: string, faults: string[]): string[] {
@@ -64,12 +64,10 @@ export function askedInTranscript(
 		if (rec.type === "assistant") {
 			const said = textOf(rec);
 			const block = blockAsking(said, question);
-			if (block) asked = { ...block, replies: [] };
+			if (block) asked = { ...block, hasReplied: false };
 			continue;
 		}
-		const text = founderText(rec);
-		if (!text) continue;
-		asked?.replies.push(text);
+		if (asked && founderText(rec)) asked.hasReplied = true;
 	}
 	return asked;
 }
@@ -84,11 +82,11 @@ export function askedInComments(
 	const round = comments[at];
 	const block = blockAsking(round?.body ?? "", question);
 	if (!round || !block) return null;
-	const asked: Asked = { ...block, replies: [] };
+	const asked: Asked = { ...block, hasReplied: false };
 	for (const c of comments.slice(at + 1)) {
 		if (blockAsking(c.body, question)) break;
-		const isHis = c.login === round.login && !posted.has(c.id);
-		if (isHis && !hasRoundMarker(c.body)) asked.replies.push(c.body);
+		if (isFounderComment(c, round, posted) && !hasRoundMarker(c.body))
+			asked.hasReplied = true;
 	}
 	return asked;
 }
@@ -167,7 +165,7 @@ export function acceptFaults({
 			`the newest Q${question} carries no **Declined:** block: leave the flag off, or ask the approval again`,
 		];
 	faults.push(...blockFaults(block, accepting));
-	if (asked.every((a) => a.replies.length === 0))
+	if (!asked.some((a) => a.hasReplied))
 		faults.push(
 			`the founder has not replied since Q${question} was shown (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's), so nothing approves it yet`, // ruling:R8420-1
 		);
