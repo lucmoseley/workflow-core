@@ -21,7 +21,7 @@
 		"opus": "medium",
 		"fable": "medium"
 	},
-	"classes": { "concision-reader": { "to": "haiku", "effort": "high" } },
+	"classes": { "concision-reader": { "to": "sonnet", "effort": "medium" } },
 	"modes": {
 		"standard": {
 			"route": {
