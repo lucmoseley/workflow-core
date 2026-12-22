@@ -6556,6 +6556,11 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"docs/agents/rules/weakens-line.txt": [
+			"scripts/check-weakens-line-commit-message.test.ts",
+			"scripts/check-weakens-line-removed-guard.test.ts",
+			"scripts/check-weakens-line-test-skip.test.ts",
+			"scripts/check-weakens-line-workflow.test.ts",
+			"scripts/check-weakens-line.test.ts",
 			"scripts/count-guard-fires.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
