@@ -1,0 +1,583 @@
+const path = require("node:path");
+const {
+	isElsewhere,
+	parseNpmArgv,
+	scriptOfNpmArgv,
+} = require("./npm-options.js");
+const {
+	COLLECTED_TEST,
+	JS_TEST_FILE,
+	PY_COLLECTED_TEST,
+} = require("./test-kind.mts");
+const { asObject } = require("./json-shape.mts");
+
+/**
+ * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
+ * @typedef {"pytest" | "unittest" | "node-test" | "other"} OtherSuite
+ * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
+ *   elsewhere: boolean, queued: boolean }} Launch
+ * @typedef {object} LaunchPorts
+ * @property {() => string[]} runners
+ * @property {(script: string) => boolean} isWrapperScript
+ */
+
+const afterSlash = (/** @type {string} */ w) => w.slice(w.lastIndexOf("/") + 1);
+
+/** @param {number} from @param {number} to */
+const span = (from, to) =>
+	Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
+
+/**
+ * @template T
+ * @param {Pick<Launch, "ownAt">} launch
+ * @param {T[]} words
+ * @returns {T[]}
+ */
+const launchOwnWords = (launch, words) =>
+	launch.ownAt.flatMap((i) => words.slice(i, i + 1));
+
+/** @param {boolean} queued @returns {Launch} */
+const buildOtherLaunch = (queued) => ({
+	kind: "other",
+	script: "",
+	ownAt: [],
+	elsewhere: false,
+	queued,
+});
+
+/**
+ * @typedef {{ script: string, operands: string[], python: boolean }} ScriptLaunch
+ */
+
+/**
+ * @param {string[]} words
+ * @returns {{ suite: OtherSuite | null } | ScriptLaunch}
+ */
+function launchHead(words) {
+	const [command, ...rest] = words;
+	if (command === undefined) return { suite: null };
+	const name = afterSlash(command);
+	if (name === "pytest" || name === "py.test") return { suite: "pytest" };
+	const { SHELLS, shellScriptAt } = require("./shell-words.js");
+	if (SHELLS.includes(name))
+		return scriptLaunchAt(rest, shellScriptAt(rest), false);
+	const node = name === "node" || name === "nodejs";
+	const python = name === "python" || /^python[0-9]/.test(name);
+	return node || python
+		? interpreterHead(rest, node)
+		: { script: command, operands: rest, python: false };
+}
+
+/**
+ * @param {string[]} words
+ * @param {number | null} at
+ * @param {boolean} python
+ * @returns {{ suite: null } | ScriptLaunch}
+ */
+function scriptLaunchAt(words, at, python) {
+	const script = at === null ? undefined : words[at];
+	return at === null || script === undefined
+		? { suite: null }
+		: { script, operands: words.slice(at + 1), python };
+}
+
+/**
+ * @param {string[]} words
+ * @param {boolean} node
+ * @returns {ReturnType<typeof launchHead>}
+ */
+function interpreterHead(words, node) {
+	for (const [i, word] of words.entries()) {
+		if (!word.startsWith("-")) return scriptLaunchAt(words, i, !node);
+		const suite = flagSuite(word, words[i + 1], node);
+		if (suite !== undefined) return { suite };
+	}
+	return { suite: null };
+}
+
+/**
+ * @param {string[]} words
+ * @param {() => string[]} runners
+ * @returns {OtherSuite | null}
+ */
+function otherSuiteOf(words, runners) {
+	const head = launchHead(words);
+	if ("suite" in head) return head.suite;
+	const base = afterSlash(head.script);
+	if (head.python && base === "pytest") return "pytest";
+	if (head.python && PY_COLLECTED_TEST.test(base)) return "other";
+	return isDeclared(head.script, runners) ? "other" : null;
+}
+
+/** @param {string} script @param {() => string[]} runners */
+const isDeclared = (script, runners) =>
+	runners().some((r) => r !== "" && (script === r || script.endsWith(`/${r}`)));
+
+/**
+ * @param {string[]} words
+ * @param {() => string[]} runners
+ * @returns {string[] | null}
+ */
+function declaredRunnerArgs(words, runners) {
+	const head = launchHead(words);
+	return "script" in head && isDeclared(head.script, runners)
+		? head.operands
+		: null;
+}
+
+/**
+ * @param {string} word
+ * @param {string | undefined} next
+ * @param {boolean} node
+ * @returns {OtherSuite | null | undefined}
+ */
+function flagSuite(word, next, node) {
+	if (node && word === "--test") return "node-test";
+	if (!node && word === "-m" && (next === "pytest" || next === "unittest"))
+		return next;
+	return ["-c", "-e", "--eval", "-p"].includes(word) ? null : undefined;
+}
+
+/** @param {string[]} words @param {() => string[]} runners */
+const isOtherRunner = (words, runners) => otherSuiteOf(words, runners) !== null;
+
+/** @param {string} word */
+const isTestFileWord = (word) => {
+	const at = word.indexOf("::");
+	return COLLECTED_TEST.test(at === -1 ? word : word.slice(0, at));
+};
+
+/**
+ * @param {string[]} words
+ * @param {() => string[]} runners
+ */
+function hasNamedTestFiles(words, runners) {
+	const operands = declaredRunnerArgs(words, runners);
+	// ruling:R8405-1
+	if (operands !== null)
+		return operands.length > 0 && operands.every(isTestFileWord);
+	const a0 = afterSlash(words[0] ?? "");
+	if (a0 === "pytest" || a0 === "py.test")
+		return isNamedPytestRun(words.slice(1));
+	if (a0 === "node" || a0 === "nodejs") {
+		const at = words.indexOf("--test");
+		const paths = words.slice(at + 1).filter((w) => !w.startsWith("-"));
+		return (
+			at > 0 && paths.length > 0 && paths.every((w) => JS_TEST_FILE.test(w))
+		);
+	}
+	return isNamedPythonRun(words);
+}
+
+/** @param {string[]} words */
+const isNativeRun = (words) => isOtherRunner(words, () => []);
+
+/**
+ * @param {string[]} words
+ */
+function isNamedPythonRun(words) {
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i] ?? "";
+		if (word === "-m") {
+			const argv = words.slice(i + 2);
+			if (words[i + 1] === "unittest") return isNamedUnittestRun(argv);
+			return words[i + 1] === "pytest" && isNamedPytestRun(argv);
+		}
+		if (word.startsWith("-")) continue;
+		if (afterSlash(word) === "pytest")
+			return isNamedPytestRun(words.slice(i + 1));
+		return PY_COLLECTED_TEST.test(afterSlash(word));
+	}
+	return false;
+}
+
+/** @param {string[]} argv */
+function isNamedPytestRun(argv) {
+	const paths = pytestPathWords(argv);
+	return (
+		paths.length > 0 &&
+		paths.every((w) => PY_COLLECTED_TEST.test(w.split("::")[0] ?? ""))
+	);
+}
+
+const UNITTEST_VALUED_FLAGS = new Set(["-k", "--durations"]);
+const UNITTEST_MODULE_SEGMENT = /^test_\w+$|^\w+_test$/;
+
+/** @param {string[]} argv */
+function isNamedUnittestRun(argv) {
+	const targets = argv.filter(
+		(w, i) =>
+			!w.startsWith("-") && !UNITTEST_VALUED_FLAGS.has(argv[i - 1] ?? ""),
+	);
+	return targets.length > 0 && targets.every(isUnittestTarget);
+}
+
+/** @param {string} word */
+function isUnittestTarget(word) {
+	if (word.includes("/") || word.endsWith(".py"))
+		return PY_COLLECTED_TEST.test(afterSlash(word));
+	const segments = word.split(".");
+	const end = segments.findIndex((seg) => /^[A-Z]/.test(seg));
+	const module = end < 0 ? segments : segments.slice(0, end);
+	return UNITTEST_MODULE_SEGMENT.test(module.at(-1) ?? "");
+}
+
+/** @type {Record<string, LaunchKind>} */
+const SCRIPT_KINDS = {
+	test: "npm-vitest",
+	"test:changed": "npm-vitest",
+	"test:watch": "npm-watch",
+	"test:py": "npm-py",
+};
+
+/**
+ * @param {string[]} words
+ * @param {LaunchPorts} ports
+ * @returns {Launch | null}
+ */
+function suiteLaunchKind(words, ports) {
+	if (words.length === 0) return null;
+	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(false);
+	const a0 = afterSlash(words[0] ?? "");
+	if (a0 === "node") return nodeLaunch(words, ports);
+	return a0 === "npm" ? npmLaunch(words) : null;
+}
+
+/**
+ * @param {string[]} words
+ * @param {LaunchPorts} ports
+ * @returns {Launch | null}
+ */
+function nodeLaunch(words, ports) {
+	const w1 = words[1] ?? "";
+	if (w1 === "queue-run.js" || w1.endsWith("/queue-run.js"))
+		return isQueuedLaunch(words.slice(2), ports)
+			? buildOtherLaunch(true)
+			: null;
+	/** @param {LaunchKind} kind @returns {Launch} */
+	const buildNodeLaunch = (kind) => ({
+		kind,
+		script: "",
+		ownAt: span(2, words.length),
+		elsewhere: false,
+		queued: false,
+	});
+	if (w1.endsWith("/run-pytest.js")) return buildNodeLaunch("npm-py");
+	return w1.endsWith("/run-vitest.js") ? buildNodeLaunch("wrapper") : null;
+}
+
+// https://docs.npmjs.com/cli/v11/commands/npm-run-script — a script gets only
+// the operands after its name and every word after `--`
+/**
+ * @param {string[]} words
+ * @returns {{ script: string, ownAt: number[],
+ *   elsewhereOptions: string[] } | null}
+ */
+function npmScriptOf(words) {
+	if (afterSlash(words[0] ?? "") !== "npm") return null;
+	if (words[1] === "test:py")
+		return {
+			script: "test:py",
+			ownAt: span(2, words.length),
+			elsewhereOptions: [],
+		};
+	const given = words.map((value, i) => ({ value, i })).slice(1);
+	const run = scriptOfNpmArgv(given);
+	if (!run) return null;
+	const { options, operands } = parseNpmArgv(given);
+	const at = operands.findIndex(({ from }) => from === run.from);
+	const ownAt = operands
+		.slice(at + 1)
+		.filter(typedAsOperand)
+		.map(({ from }) => from.i);
+	return {
+		script: run.script,
+		ownAt,
+		elsewhereOptions: options.filter(isElsewhere),
+	};
+}
+
+/** @param {{ value: string, from: { value: string } }} operand */
+const typedAsOperand = ({ value, from }) => value === from.value;
+
+/** @param {string[]} words @returns {Launch | null} */
+function npmLaunch(words) {
+	const run = npmScriptOf(words);
+	const kind =
+		run && Object.hasOwn(SCRIPT_KINDS, run.script)
+			? SCRIPT_KINDS[run.script]
+			: undefined;
+	if (!run || !kind) return null;
+	const { script, ownAt, elsewhereOptions } = run;
+	const elsewhere = elsewhereOptions.length > 0;
+	return { kind, script, ownAt, elsewhere, queued: false };
+}
+
+// lucmoseley/mantahostels#313 measured ~7% gain from `-n 2` on the 2-vCPU CI runner
+const TEST_PY_WORKERS = 2;
+
+const PYTEST_VALUED_FLAGS = new Set([
+	"-c",
+	"-k",
+	"-m",
+	"-n",
+	"-o",
+	"-p",
+	"-r",
+	"-W",
+	"--basetemp",
+	"--confcutdir",
+	"--deselect",
+	"--dist",
+	"--durations",
+	"--ignore",
+	"--ignore-glob",
+	"--junitxml",
+	"--maxfail",
+	"--maxprocesses",
+	"--numprocesses",
+	"--rootdir",
+	"--tb",
+]);
+
+/** @param {string[]} argv */
+function pytestPathWords(argv) {
+	return argv.filter(
+		(w, i) => !w.startsWith("-") && !PYTEST_VALUED_FLAGS.has(argv[i - 1] ?? ""),
+	);
+}
+
+/** @param {string[]} argv */
+function isWholePytestRun(argv) {
+	const own = argv[0] === "--" ? argv.slice(1) : argv;
+	if (own.length === 0) return false;
+	return !isNamedPytestRun(own);
+}
+
+/** @param {string[]} words @param {LaunchPorts} ports */
+function isQueuedLaunch(words, ports) {
+	const rest = words[0] === "--" ? words.slice(1) : words;
+	if (rest.length === 0) return false;
+	const { unwrapArgv } = require("./shell-parse.js");
+	return unwrapArgv(rest).some(
+		({ words: inner }) => inner.length > 0 && isQueueable(inner, ports),
+	);
+}
+
+/** @param {string[]} words @param {LaunchPorts} ports */
+function isQueueable(words, ports) {
+	const launch = suiteLaunchKind(words, ports);
+	if (launch?.kind === "other") return !launch.queued;
+	if (launch?.kind === "npm-py") return true;
+	if (launch?.kind === "npm-vitest")
+		return !ports.isWrapperScript(launch.script);
+	return false;
+}
+
+/** @param {string[]} words */
+const queuedWords = (words) => words.slice(words[2] === "--" ? 3 : 2);
+
+/**
+ * @typedef {(words: string[]) => boolean} LiveReads
+ * @typedef {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
+ *   & Pick<PackageReads, "readAt">
+ *   & { isLiveRead: (words: readonly string[], cwd: string) => boolean }} LiveReadPorts
+ */
+
+/**
+ * @param {LiveReadPorts} call
+ * @param {string[]} spans
+ * @returns {{ noteExports: (cmd: { runs: () => { words: string[] }[] }) => void,
+ *   readsFor: (run: RunDirs & import("./shell-words.js").RunEnv, leading: string[]) => LiveReads }}
+ */
+function buildLiveReads(call, spans) {
+	const { QUOTED, lastValue, typedWord } = require("./shell-words.js");
+	const { walkStart } = require("./shell-parse.js");
+	const callCwd = walkStart(call);
+	/** @type {string[]} */
+	const exports = [];
+	/** @param {{ runs: () => { words: string[] }[] }} cmd */
+	const noteExports = (cmd) => {
+		for (const { words } of cmd.runs())
+			if (words[0] === "export") exports.push(...words.slice(1));
+	};
+	/** @type {ReturnType<typeof buildLiveReads>["readsFor"]} */
+	const readsFor = (run, leading) => (words) => {
+		const { PATH_VARS } = require("./live-tree-words.mts");
+		const pathVars = PATH_VARS.flatMap((name) => {
+			const value =
+				lastValue(name, leading, run) ??
+				exports
+					.findLast((word) => word.startsWith(`${name}=`))
+					?.slice(name.length + 1);
+			return value === undefined ? [] : [typedWord(value, spans)];
+		});
+		const read = [...queuedWords(words), ...pathVars];
+		const dirs = run.dirs().map((dir) => dir || callCwd);
+		return (
+			read.some((word) => word.includes(QUOTED)) ||
+			dirs.some(
+				(dir) =>
+					isOldQueueRun(path.resolve(dir, words[1] ?? ""), call.readAt) ||
+					call.isLiveRead(read, dir),
+			)
+		);
+	};
+	return { noteExports, readsFor };
+}
+
+/**
+ * @param {string} script
+ * @param {PackageReads["readAt"]} readAt
+ */
+const isOldQueueRun = (script, readAt) =>
+	readAt(script).state === "read" &&
+	readAt(path.join(path.dirname(script), "lib", "launch-snapshot.mts"))
+		.state === "absent";
+
+/**
+ * @param {Launch} launch
+ * @param {string[]} words
+ * @param {LiveReads} isLive
+ */
+const isSnapshotLaunch = (launch, words, isLive) => {
+	if (launch.queued) return !isLive(words);
+	const { isSnapshotArgv } = require("./launch-route.js");
+	return (
+		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&
+		!launch.elsewhere &&
+		isSnapshotArgv(launchOwnWords(launch, words))
+	);
+};
+
+/** @param {string | null} body */
+const hasWrapperCall = (body) => !body || body.includes("run-vitest.js");
+
+/**
+ * @param {import("./file-read.js").FileRead<string>} got
+ * @param {(fault: string) => void} say
+ * @returns {Record<string, unknown> | null}
+ */
+function parsePackageScripts(got, say) {
+	if (got.state === "absent") return null;
+	if (got.state === "unreadable") {
+		say("package.json unreadable");
+		return null;
+	}
+	try {
+		return asObject(asObject(JSON.parse(got.data))?.scripts) ?? {};
+	} catch {
+		say("package.json is not JSON");
+		return null;
+	}
+}
+
+/**
+ * @typedef {object} PackageReads
+ * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
+ * @property {(dir: string) => boolean} isDir
+ * @property {(what: string) => void} log
+ */
+
+/**
+ * @typedef {{ dirs: () => readonly string[] }} RunDirs
+ * @typedef {(run: RunDirs) => LaunchPorts} RunLaunchPorts
+ * @typedef {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
+ *   & PackageReads} CallReads
+ * @typedef {(scripts: Record<string, unknown> | null, script: string) => boolean} ScriptJudge
+ */
+
+/**
+ * @param {CallReads} call
+ * @param {() => string[]} runners
+ * @returns {RunLaunchPorts}
+ */
+function buildRunLaunchPorts(call, runners) {
+	const wrapperCheckFor = buildRunScriptCheck(
+		call,
+		(scripts, script) => {
+			if (!scripts) return true;
+			const body = scripts[script];
+			return hasWrapperCall(typeof body === "string" ? body : null);
+		},
+		"`--queue` offered without knowing whether its npm scripts run run-vitest.js",
+	);
+	return (run) => ({ runners, isWrapperScript: wrapperCheckFor(run) });
+}
+
+/**
+ * @param {CallReads} call
+ * @returns {(run: RunDirs) => (script: string) => boolean}
+ */
+const buildCallsWrapperScript = (call) =>
+	buildRunScriptCheck(
+		call,
+		(scripts, script) => {
+			const body = scripts?.[script];
+			return typeof body === "string" && body !== "" && hasWrapperCall(body);
+		},
+		"no npm script counted as running run-vitest.js",
+	);
+
+/**
+ * @param {CallReads} call
+ * @param {ScriptJudge} judge
+ * @param {string} consequence
+ * @returns {(run: RunDirs) => (script: string) => boolean}
+ */
+function buildRunScriptCheck(call, judge, consequence) {
+	const { walkStart } = require("./shell-parse.js");
+	const callCwd = walkStart(call);
+	/** @type {Map<string, Record<string, unknown> | null>} */
+	const byDir = new Map();
+	/** @param {string} dir */
+	const scriptsAt = (dir) => {
+		let scripts = byDir.get(dir);
+		if (scripts === undefined) {
+			scripts = readNpmPrefixScripts(dir, call, consequence);
+			byDir.set(dir, scripts);
+		}
+		return scripts;
+	};
+	return (run) => (script) =>
+		run.dirs().some((dir) => judge(scriptsAt(dir || callCwd), script));
+}
+
+// https://docs.npmjs.com/cli/v11/configuring-npm/folders#more-information — the
+// first folder up holding a package.json or node_modules is npm's prefix
+/**
+ * @param {string} dir
+ * @param {PackageReads} reads
+ * @param {string} consequence
+ * @returns {Record<string, unknown> | null}
+ */
+function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
+	for (let at = path.resolve(dir); ; at = path.dirname(at)) {
+		const got = readAt(path.join(at, "package.json"));
+		if (got.state !== "absent" || isDir(path.join(at, "node_modules")))
+			return parsePackageScripts(got, (fault) =>
+				log(`${fault} in ${at} — ${consequence}`),
+			);
+		if (path.dirname(at) === at) return null;
+	}
+}
+
+module.exports = {
+	buildLiveReads,
+	otherSuiteOf,
+	afterSlash,
+	isOtherRunner,
+	launchOwnWords,
+	npmScriptOf,
+	suiteLaunchKind,
+	isQueueable,
+	isWholePytestRun,
+	hasNamedTestFiles,
+	isNativeRun,
+	declaredRunnerArgs,
+	pytestPathWords,
+	TEST_PY_WORKERS,
+	buildCallsWrapperScript,
+	buildRunLaunchPorts,
+	isSnapshotLaunch,
+};
