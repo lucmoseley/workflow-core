@@ -509,8 +509,8 @@ verdict it is about to draw).
 
 Before writing a script that interprets the meaning of prose, ask whether the
 session reading that prose already judges it better. Write the script only
-where it does better than the model would without it: the session skips the
-check, or no model runs there. Otherwise check the mechanical fact beside the
+where it does better than the model would without it, such as where the session
+skips the check or no model runs. Otherwise check the mechanical fact beside the
 meaning, such as whether he replied after the question, and leave the reading
 to the session. <!-- ruling:R8420-2 -->
 

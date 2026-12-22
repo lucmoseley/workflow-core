@@ -261,6 +261,12 @@ describe("a round answered on GitHub alone", () => {
 			new Map<string, string>(),
 		],
 		[
+			"a round only another account commented on (#8420)",
+			[buildComment(1, ROUND), { ...buildComment(2, "A"), login: "a-bot" }],
+			empty,
+			new Map<string, string>(),
+		],
+		[
 			"no round at all",
 			[buildComment(1, "x"), buildComment(2, "y")],
 			empty,
