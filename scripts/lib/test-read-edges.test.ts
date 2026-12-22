@@ -671,6 +671,43 @@ describe("buildManifest's own-module edge (#1126)", () => {
 	});
 });
 
+describe("buildManifest over declared loads", () => {
+	const kit = "scripts/zz/x-testkit.ts";
+	const test = "scripts/zz/x.test.ts";
+	const importing = 'import { run } from "./x-testkit.ts";\nrun();\n';
+
+	it("warns on a test's code-edges loads line naming no tracked file", () => {
+		const { warnings } = build({
+			[test]: "// code-edges loads: gone.json\nrun();\n",
+		});
+		expect(warnings).toEqual([
+			`${test}: code-edges loads: scripts/zz/gone.json names no tracked file`,
+		]);
+	});
+
+	it("credits a testkit's code-edges loads line to the test importing it (#8411)", () => {
+		const { edges, warnings } = build({
+			[test]: importing,
+			[kit]:
+				"// code-edges loads: ../needles.json\nexport const run = () => {};\n",
+			"scripts/needles.json": "{}",
+		});
+		expect(edges["scripts/needles.json"]).toEqual([test]);
+		expect(warnings).toEqual([]);
+	});
+
+	it("warns on a testkit's code-edges loads line naming no tracked file (#8411)", () => {
+		const { warnings } = build({
+			[test]: importing,
+			[kit]:
+				"// code-edges loads: ../gone.json\nexport const run = () => {};\n",
+		});
+		expect(warnings).toEqual([
+			`${kit}: code-edges loads: scripts/gone.json names no tracked file`,
+		]);
+	});
+});
+
 describe("buildManifest over a spawned script's dependencies (#657, #1126)", () => {
 	it("attributes none of a read script's dependencies that another test selects", () => {
 		const { edges } = build({
@@ -832,25 +869,6 @@ describe("buildManifest over a spawned script's dependencies (#657, #1126)", () 
 			"scripts/zz/lib/one.sh": "",
 		});
 		expect(edges["scripts/zz/lib/one.sh"]).toEqual([T]);
-	});
-
-	it("warns on a code-edges loads line naming no tracked file", () => {
-		const { warnings } = build({
-			"scripts/zz/x.test.ts": "// code-edges loads: gone.json\nrun();\n",
-		});
-		expect(warnings).toEqual([
-			"scripts/zz/x.test.ts: code-edges loads: scripts/zz/gone.json names no tracked file",
-		]);
-	});
-
-	it("credits a testkit's code-edges loads line to the test importing it", () => {
-		const { edges } = build({
-			"scripts/zz/x.test.ts": 'import { run } from "./x-testkit.ts";\nrun();\n',
-			"scripts/zz/x-testkit.ts":
-				"// code-edges loads: ../needles.json\nexport const run = () => {};\n",
-			"scripts/needles.json": "{}",
-		});
-		expect(edges["scripts/needles.json"]).toEqual(["scripts/zz/x.test.ts"]);
 	});
 
 	it("still warns where the only -f naming the path is not a test", () => {

@@ -3115,7 +3115,9 @@ function buildDeriver(tracked, given, ledger, parse) {
 		return found.reads;
 	});
 	const helperLists = parse("helper", (h) => {
-		const { reads, imports } = scanHelper(h, read(h), tracked, constsOf(h));
+		const source = read(h);
+		if (isTestSupport(h)) ledger.warn(untrackedLoads(source, tracked, h));
+		const { reads, imports } = scanHelper(h, source, tracked, constsOf(h));
 		return [reads, imports];
 	});
 	// #5946
