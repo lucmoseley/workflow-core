@@ -1,6 +1,6 @@
 # Claude Code user settings — reference copy
 
-Snapshot of `~/.claude/settings.json` as of **17 December 2026**.
+Snapshot of `~/.claude/settings.json` as of **22 December 2026**.
 
 That file is not under version control and exists on one laptop, so this copy is
 its only backup.
@@ -95,7 +95,7 @@ tool if a deny ever matters.
     "anthropic-skills:pptx": "user-invocable-only",
     "anthropic-skills:skill-creator": "user-invocable-only",
     "anthropic-skills:xlsx": "user-invocable-only",
-    "claude-api": "user-invocable-only",
+    "claude-api": "name-only",
     "claude-approvals": "user-invocable-only",
     "clone-site": "user-invocable-only",
     "dataviz": "user-invocable-only",
@@ -447,8 +447,9 @@ The founder only clicks Authorize; a session does the rest.
   30 days, measured over every transcript (#8197). `user-invocable-only` takes it
   out of every session's start listing and keeps its `/name` for the founder.
   An entry comes out when a session needs the model to reach it.
-  `find-skills` stays `name-only`, so a session can still load it by name to
-  look for a skill (#2041); `plugin-authoring` stays listed, as loading it
-  unpacks the types `scripts/typecheck-mods.js` reads.
+  `claude-api` is `name-only`, so a session or subagent can run its
+  `harness-audit` (#8457). `find-skills` stays `name-only`, so a session can
+  still load it by name to look for a skill (#2041); `plugin-authoring` stays
+  listed, as loading it unpacks the types `scripts/typecheck-mods.js` reads.
 - `enabledPlugins` holds no `design-vault`: the repos that do design work enable
   it in their own `.claude/settings.json`, so other repos never load it (#2041).
