@@ -15,8 +15,6 @@ import {
 } from "./lib/guard-registry-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-// code-edges loads: ../docs/agents/issue-tracker.md
-// code-edges loads: ../docs/environment.md
 // code-edges loads: guard-dispatch.js
 
 const { build } = perCaseRoots("guard-registry-");

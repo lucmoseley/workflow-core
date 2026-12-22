@@ -6,7 +6,8 @@ import { afterEach, beforeEach } from "vitest";
 import { buildLoadavgLine } from "./proc-fake.ts";
 
 export const ROOT = path.join(__dirname, "..", "..");
-export const SOURCE_LINE = `[ ! -r "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh" ] || . "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/scripts/lib/hook-bound.sh"`;
+const HOOK_BOUND = "scripts/lib/hook-bound.sh";
+export const SOURCE_LINE = `[ ! -r "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/${HOOK_BOUND}" ] || . "\${WFC_PLUGIN_ROOT:-$(dirname "$0")/..}/${HOOK_BOUND}"`;
 // guess, #4187
 export const HOOK_RUN_TIMEOUT_MS = 60_000;
 

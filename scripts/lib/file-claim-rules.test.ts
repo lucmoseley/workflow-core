@@ -22,9 +22,6 @@ import {
 } from "./file-claim-testkit.ts";
 import { readRuleText } from "./rule-text.js";
 
-// code-edges loads: ../../docs/agents/rules/claim-release.txt
-// code-edges loads: ../../docs/agents/rules/guard-authoring.txt
-
 fileClaimSandbox();
 
 describe("it hands over the claim rules before the mistake", () => {
@@ -56,7 +53,7 @@ describe("it hands over the claim rules before the mistake", () => {
 		);
 		expectAllowNoDeny(r);
 		return (r.output?.additionalContext ?? "").includes(
-			"A NEW GUARD OWES NINE SURFACES",
+			readRuleText("guard-authoring"),
 		);
 	};
 

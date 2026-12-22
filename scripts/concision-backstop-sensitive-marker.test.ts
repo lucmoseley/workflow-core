@@ -25,8 +25,6 @@ import {
 import { coreFile } from "./lib/core-path-testkit.ts";
 import { cutWorktree } from "./lib/git-fixture.ts";
 
-// code-edges loads: lib/workflow-core-config.js
-
 backstopFixture();
 
 describe("a declared sensitive glob owes the escalated tier at any size — #1618", () => {
