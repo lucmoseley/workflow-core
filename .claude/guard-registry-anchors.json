@@ -18,7 +18,7 @@
 	"scripts/check-doc-map.js": "c2131f3c42f0adaf:2c566520b38d3e40",
 	"scripts/check-gate-switches.js": "aa019fc75bd63080:aab941236919ed64",
 	"scripts/check-guard-registry.js": "04d58e8c83cdc4ac:81c20b4f33c2cd37",
-	"scripts/check-harness-canary.js": "93e997efc7e20ad1:ad910aed0f803b81",
+	"scripts/check-harness-canary.js": "f814a98c5ceffac7:299addcdfab27e4c",
 	"scripts/check-idle-efforts.js": "6631b2e950872524:c346607040860944",
 	"scripts/check-interop-latency.js": "c35d6a3fc779150a:c61ce931c04b1407",
 	"scripts/check-issue-cycles.js": "5bd8c0ae2b2e491f:b63e5411e54e38c1",
