@@ -9,8 +9,8 @@ import {
 	B,
 	cachedOf,
 	heldAtHead,
-	installPassStoreRepos,
 	nextAt,
+	removeScratchDirsAfterEach,
 	repo,
 	rewrite,
 	run,
@@ -20,7 +20,7 @@ import {
 } from "./pass-store-repo-testkit.ts";
 import { NO_READS, watched } from "./pass-store-testkit.ts";
 
-installPassStoreRepos();
+removeScratchDirsAfterEach();
 
 describe("a run whose per-file verdicts cannot be trusted records no pass", () => {
 	it("records no pass of a run that errored outside its files", () => {

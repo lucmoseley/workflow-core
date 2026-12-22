@@ -206,9 +206,17 @@ function modeOf(burn) {
  * @param {string} spelling
  * @returns {string}
  */
-function aliasOf(spelling) {
+function bareSpelling(spelling) {
 	const s = spelling.trim();
-	const bare = s.endsWith(LONG_CONTEXT) ? s.slice(0, -LONG_CONTEXT.length) : s;
+	return s.endsWith(LONG_CONTEXT) ? s.slice(0, -LONG_CONTEXT.length) : s;
+}
+
+/**
+ * @param {string} spelling
+ * @returns {string}
+ */
+function aliasOf(spelling) {
+	const bare = bareSpelling(spelling);
 	const { models } = loadRouting();
 	for (const [alias, m] of Object.entries(models))
 		if (bare === alias || bare === m.id || m.also.includes(bare)) return alias;
@@ -308,8 +316,7 @@ function mapLaunch(model) {
 function isSuperseded(spelling) {
 	const alias = aliasOf(spelling);
 	if (!alias || rowOf(false, alias).to !== alias) return false;
-	const s = spelling.trim();
-	const bare = s.endsWith(LONG_CONTEXT) ? s.slice(0, -LONG_CONTEXT.length) : s;
+	const bare = bareSpelling(spelling);
 	return bare !== alias && bare !== modelId(alias);
 }
 
@@ -452,7 +459,7 @@ function classEffortOf(type) {
  */
 function buildModelSource(from, inherited) {
 	if (from) return { kind: "named", model: from };
-	return isRoutedAway(inherited)
+	return isRoutedAway(inherited) || isSuperseded(inherited)
 		? { kind: "inherited", model: inherited }
 		: null;
 }

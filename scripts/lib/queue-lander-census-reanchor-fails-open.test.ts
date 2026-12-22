@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { censusFailsOpenFiler } from "./census-fails-open-issue.mts";
 import { LIB_CORE } from "./check-instruction-surface-testkit.ts";
 import { commitAt, git, work } from "./lander-testkit.ts";
@@ -9,17 +9,15 @@ import {
 	installCensusSandbox,
 	label,
 	mergeTwo,
+	readSeedSha,
 	rowAt,
-	seededCensus,
 } from "./queue-lander-census-testkit.ts";
 
 installCensusSandbox();
 
 describe("the lander's census re-anchor (#7775)", () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it("leaves a row whose payload outcome moved expired, and files it where it now fails open (#8179)", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const a = commitAt("a", seed, () => label('""'));
 		const b = commitAt("b", seed);
 		const logged = captureStderr();
@@ -46,7 +44,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 	});
 
 	it("files one severe ticket for a row that now fails open, and no second while that ticket is open, commenting a different payload on it once (#8179, #8297)", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const open: { title: string; number: number; body: string }[] = [];
 		const filings: string[][] = [];
 		const refreshed: number[] = [];
@@ -133,7 +131,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 	});
 
 	it("lands the batch where filing a row that fails open fails, saying so (#8179)", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const a = commitAt("a", seed, () => label('""'));
 		const b = commitAt("b", seed);
 		const logged = captureStderr();

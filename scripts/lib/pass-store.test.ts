@@ -16,8 +16,8 @@ import {
 	cachedOf,
 	DAY,
 	git,
-	installPassStoreRepos,
 	nextAt,
+	removeScratchDirsAfterEach,
 	repo,
 	run,
 	scratchDir,
@@ -27,7 +27,7 @@ import {
 } from "./pass-store-repo-testkit.ts";
 import { present } from "./present-testkit.ts";
 
-installPassStoreRepos();
+removeScratchDirsAfterEach();
 
 describe("a recorded pass on identical inputs", () => {
 	it("caches the file, naming the run it came from and every input it read", () => {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BASELINE, LIB_CORE } from "./check-instruction-surface-testkit.ts";
 import { commitAt, git, work } from "./lander-testkit.ts";
 import {
@@ -9,17 +9,15 @@ import {
 	label,
 	mergeTwo,
 	ROOT_ARG,
+	readSeedSha,
 	rowAt,
-	seededCensus,
 } from "./queue-lander-census-testkit.ts";
 
 installCensusSandbox();
 
 describe("the lander's census re-anchor (#7775)", () => {
-	afterEach(() => vi.restoreAllMocks());
-
 	it("re-anchors in the batch a row whose payloads a lib change left printing the same", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const was = rowAt(seed);
 		const a = commitAt("a", seed, () =>
 			label('["List what you tried, ", word].join("")'),
@@ -42,7 +40,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 	});
 
 	it("re-anchors and marks reworded a row whose payloads a lib change reworded (#8179)", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const was = rowAt(seed);
 		const a = commitAt("a", seed, () => label('"Say what you tried, " + word'));
 		const b = commitAt("b", seed);
@@ -58,7 +56,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 	});
 
 	it("runs the step under a batch checker that predates the reworded split (#8179)", () => {
-		const seed = seededCensus();
+		const seed = readSeedSha();
 		const filed: string[] = [];
 		const oldChecker = `${ROOT_ARG}const flags = process.argv.slice(2).filter((a, i, all) => a.startsWith("--") && all[i - 1] !== "--root" && a !== "--root");
 if (flags.join(" ") !== "--reanchor-replayed") {

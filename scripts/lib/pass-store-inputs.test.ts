@@ -9,7 +9,7 @@ import {
 	B,
 	cachedOf,
 	git,
-	installPassStoreRepos,
+	removeScratchDirsAfterEach,
 	repo,
 	run,
 	shardOf,
@@ -18,7 +18,7 @@ import {
 } from "./pass-store-repo-testkit.ts";
 import { EDGES_FILE } from "./test-pass-marker.js";
 
-installPassStoreRepos();
+removeScratchDirsAfterEach();
 
 describe("a change to any input voids the pass", () => {
 	it.each([
