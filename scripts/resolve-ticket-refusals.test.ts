@@ -16,6 +16,42 @@ const BOUND_REFUSAL =
 	"no **Bound:** line, or an empty one — say on that line what you read in full and what you only sampled or cited";
 
 describe("refusals, all before any write", () => {
+	it("reports every fault in the comment and the ticket's state in one pass, and writes nothing", () => {
+		setUp({
+			body: "## Acceptance criteria\n\n- [ ] still open\n",
+			map: "## Something else\n\nbody\n",
+		});
+		const r = run([], "Done.\n");
+		expect(r.status).toBe(2);
+		for (const fault of [
+			"no **Bound:** line",
+			"no **Values:** line",
+			"no **Practice:** line",
+			"- [ ] still open",
+			"no **Outstanding:** line",
+			'--decision "<one-line gist>" is required',
+			"map #528 has no '## Decisions so far'",
+		])
+			expect(r.stderr).toContain(fault);
+		expect(r.stderr).toContain(
+			"the 7 faults above refuse this close. Nothing written.",
+		);
+		expect(r.stderr.trimEnd().split("\n").at(-1)).toContain(
+			".claude/tmp/resolve-ticket-refused-",
+		);
+		untouched();
+	});
+
+	it("names the checks it could not run where the comment is empty, and still judges the ticket", () => {
+		setUp({ body: "## Acceptance criteria\n\n- [ ] still open\n" });
+		const r = run(DECISION, "\n");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("the comment is empty.");
+		expect(r.stderr).toContain("not run: the comment's line checks");
+		expect(r.stderr).toContain("- [ ] still open");
+		untouched();
+	});
+
 	it("refuses a comment with no Bound line, saying what the line must hold and leaving the issue and its claim untouched", () => {
 		setUp();
 		const r = run(DECISION, "Done.\n\n**Outstanding:** none.\n");

@@ -16,7 +16,7 @@ import { escapeRe } from "./lib/regex-group.mts";
 describe("the hook's dispatcher line", () => {
 	it("is in .husky/pre-commit, once", () => {
 		expect(
-			HOOK.split("\n").filter((l) => l.replace(/\s+#.*$/, "") === LINE),
+			HOOK.split("\n").filter((l) => l.trim().replace(/\s+#.*$/, "") === LINE),
 		).toHaveLength(1);
 	});
 

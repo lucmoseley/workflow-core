@@ -35,6 +35,7 @@ if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ] &&
   echo "  The tree is repo-global: committing here lands your work on another session's branch (mantahostels#87)." >&2
   echo "  Return it with 'git checkout main', and do branch work in a throwaway worktree." >&2
   echo "  Deliberate? The escape is the founder's to set, never an agent's (#916): an agent stops and asks. The founder runs, as a \`!\` paste in the session, WFC_ALLOW_BRANCH=1 git commit -m '…' -- <paths>  — never --no-verify, which also skips gitleaks." >&2
+  echo "  No gate ran: each would judge this commit against '$branch', not main." >&2
   exit 1
 fi
 
@@ -42,7 +43,9 @@ hrow_mark dispatcher
 WFC_HOOK_SPOOL=$hrow_spool
 export WFC_HOOK_SPOOL
 # measured 508-526 MB peak PSS without it, 271-396 MB with it, #5936
-node --max-semi-space-size=4 "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?" # ruling:R8309-2
+(
+  node --max-semi-space-size=4 "${WFC_PLUGIN_ROOT:-.}"/scripts/precommit-dispatch.js "$@" || exit "$?" # ruling:R8309-2
+) || gate_refuse "$?"
 unset WFC_HOOK_SPOOL
 hrow_mark glue
 
@@ -53,6 +56,7 @@ fi
 if ! commit_set && ! lander_batch && { staged_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/workflow-core-config.js command check_staged)" || skip_undeclared; }; then
   blank=$(printf '\t\n_')
   blank=${blank%_}
+  staged_fit=1
   case "$staged_cmd" in
     'node "$WFC_PLUGIN_ROOT"/scripts/biome-staged.js'*) ;;
     *)
@@ -60,13 +64,20 @@ if ! commit_set && ! lander_batch && { staged_cmd="$(node "${WFC_PLUGIN_ROOT:-.}
         *npm* | *yarn* | *bun* | *npx* | *biome* | *parallel* | *[\\\'\"$\`\{*?\[]* | \
           *["$blank"\ /\;\&\|\(]sh["$blank"\ \;\&\|\)\<\>]* | *["$blank"\ /\;\&\|\(]?sh["$blank"\ \;\&\|\)\<\>]* | *["$blank"\ /\;\&\|\(]?ash["$blank"\ \;\&\|\)\<\>]* | \
           *["$blank"\ /\;\&\|\(]sem["$blank"\ \;\&\|\)\<\>]*)
-          node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/infer-commands.js check-staged "$staged_cmd" || exit "$?"
+          node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/infer-commands.js check-staged "$staged_cmd" || {
+            gate_refuse "$?"
+            staged_fit=0
+          }
           ;;
       esac
       ;;
   esac
-  hrow_mark check_staged
-  sh -c "$staged_cmd" || exit 1
+  if [ "$staged_fit" -eq 1 ]; then
+    hrow_mark check_staged
+    sh -c "$staged_cmd" || gate_refuse 1
+  else
+    echo "pre-commit: not run: '$staged_cmd', refused above as declared." >&2
+  fi
 fi
 
 hrow_mark index-tree
@@ -74,7 +85,7 @@ pc_judged="$(index_tree)" || exit "$?"
 
 if ! range_set; then
   hrow_mark gitleaks
-  hook_bound "${WFC_GITLEAKS:-gitleaks}" git --staged --redact || exit 1
+  hook_bound "${WFC_GITLEAKS:-gitleaks}" git --staged --redact || gate_refuse 1
 fi
 hrow_mark glue
 
@@ -141,7 +152,7 @@ if ! commit_set && ! lander_batch && armed '^(app|lib)/.*\.(ts|tsx)$|^scripts/.*
       with_lines "$eslint_paths" eslint --max-warnings 0 --no-warn-ignored --no-error-on-unmatched-pattern || {
         echo "pre-commit: ESLint failed on this commit's own app/, lib/ or scripts/ paths." >&2
         echo "  These are this commit's own staged files: the gate reads no others (mantahostels#1133)." >&2
-        exit 1
+        gate_refuse 1
       }
     fi
   fi
@@ -156,7 +167,7 @@ if ! commit_set && ! lander_batch && armed_shell; then
       echo "pre-commit: shellcheck failed on this commit's own shell paths." >&2
       echo "  These are this commit's own staged files: the gate reads no others (mantahostels#1134)." >&2
       echo "  A broken guard fails OPEN, so nothing else would have reported this before CI." >&2
-      exit "$sc_rc"
+      gate_refuse "$sc_rc"
     }
   fi
 fi
@@ -168,7 +179,7 @@ if ! commit_set && ! lander_batch && armed '^\.github/workflows/.*\.ya?ml$'; the
     with_lines "$tool_paths" hook_bound actionlint || {
       echo "pre-commit: actionlint failed on this commit's own workflow paths." >&2
       echo "  These are this commit's own staged files: the gate reads no others (mantahostels#1137)." >&2
-      exit 1
+      gate_refuse 1
     }
   fi
 fi
@@ -180,10 +191,10 @@ if ! commit_set && ! lander_batch && armed '\.py$' && [ -n "$(armed_live --index
     lint_probe="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/formatters.js lint-missing)" || lint_probe=""
     case "$lint_probe" in
       lint:skip) ;;
-      lint:refuse) exit 2 ;;
+      lint:refuse) gate_refuse 2 ;;
       *)
         echo "pre-commit: the ruff probe failed, so the ruff gate refused this commit." >&2
-        exit 2
+        gate_refuse 2
         ;;
     esac
   else
@@ -199,7 +210,7 @@ if ! commit_set && ! lander_batch && armed '\.py$' && [ -n "$(armed_live --index
         echo "  Machine-fixable findings: ruff check --fix <path>. Rule set: ${ruff_cfg:-your own ruff config}." >&2
         echo "  Fix the findings — never delete the code to pass (#1022). Vendored or third-party code alone goes in \`ruffExclude\` in .claude/workflow-core.json: it is not this repo's code to fix, and editing it forks it from upstream (#1463)." >&2 # ruling:R7738-312 ruling:R7738-476
       fi
-      exit "$ri_rc"
+      gate_refuse "$ri_rc"
     }
   fi
 fi
@@ -215,7 +226,7 @@ if ! commit_set && ! lander_batch && armed '\.py$' && [ -n "$(armed_live --index
       echo "pre-commit: the swallowed-error gate refused this commit's own Python paths." >&2
       echo "  Let the error raise or exit, or hand it to fail_open from scripts/lib/fail_open.py with a test pinning the fail-open (base §N5)." >&2
     fi
-    exit "$se_rc"
+    gate_refuse "$se_rc"
   }
 fi
 hrow_mark glue
@@ -224,68 +235,72 @@ if ! commit_set && ! lander_batch && armed "\.py\$|$GATE_SHELL_CANDIDATE" && [ -
   hrow_mark format
   fmt_probe="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/formatters.js skip-flags)" || fmt_probe=""
   case "$fmt_probe" in
-    flags:*) fmt_skip="${fmt_probe#flags:}" ;;
+    flags:*)
+      with_lines "${fmt_probe#flags:}" node "${WFC_PLUGIN_ROOT:-.}"/scripts/check-format-staged.js || {
+        fs_rc=$?
+        if [ "$fs_rc" -ne 1 ]; then
+          echo "pre-commit: the format gate refused this commit, its checker unable to run." >&2
+        else
+          echo "pre-commit: the format gate refused this commit's own shell or Python paths." >&2
+        fi
+        gate_refuse "$fs_rc"
+      }
+      ;;
     *)
       echo "pre-commit: the formatter probe failed, so the format gate refused this commit." >&2
-      exit 2
+      gate_refuse 2
       ;;
   esac
-  with_lines "$fmt_skip" node "${WFC_PLUGIN_ROOT:-.}"/scripts/check-format-staged.js || {
-    fs_rc=$?
-    if [ "$fs_rc" -ne 1 ]; then
-      echo "pre-commit: the format gate refused this commit, its checker unable to run." >&2
-    else
-      echo "pre-commit: the format gate refused this commit's own shell or Python paths." >&2
-    fi
-    exit "$fs_rc"
-  }
 fi
 hrow_mark glue
 
 : end of the gates commit-paths runs before its suite
 
 if ! range_set && ! lander_batch && ! lander_tested && { tg_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/test-gate.js commit)" || skip_undeclared; }; then
-  if ! tg_why="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/commit-key.js stand-down test "$tg_stamp" 2>&1)"; then
+  if ! tg_why="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/commit-key.js stand-down test "$tg_stamp" 2>&1)" && gate_clear "'$tg_cmd'"; then
     hrow_mark test-gate
     tg_rc=0
     node "${WFC_PLUGIN_ROOT:-.}"/scripts/in-flight-runs.js commit "$tg_cmd" || tg_rc=$?
-    [ "$tg_rc" -ne 3 ] || exit "$tg_rc"
-    echo "pre-commit: running '$tg_cmd' in the lock — no pre-lock green stands it down: $tg_why." >&2
-    tg_rc=0
-    tg_inplace=0
-    tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/isolated-worktree.js run --gate "$tg_cmd")" || tg_rc=$?
-    case "$tg_rc" in
-      0 | 2 | 3 | 75) ;;
-      *)
-        printf '%s\n' "$tg_out" >&2
-        echo "pre-commit: scripts/lib/isolated-worktree.js failed (exit $tg_rc) before the suite gave a verdict, so this commit is refused." >&2
-        echo "  This is the runner, not your change: read its output above, and commit again once it runs." >&2
-        exit 2
-        ;;
-    esac
-    if [ "$tg_rc" -eq 2 ]; then
-      echo "pre-commit: no worktree holds this commit's tree alone, so '$tg_cmd' runs in this checkout." >&2
+    if [ "$tg_rc" -eq 3 ]; then
+      gate_refuse 3
+    else
+      echo "pre-commit: running '$tg_cmd' in the lock — no pre-lock green stands it down: $tg_why." >&2
       tg_rc=0
-      tg_inplace=1
-      tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/queue-run.js --gate --tree "$pc_judged" -- "$tg_cmd" </dev/null)" || tg_rc=$?
-    fi
-    if [ "$tg_rc" -eq 75 ]; then
-      printf '%s\n' "$tg_out" >&2
-      echo "pre-commit: the declared test command did not run — '$tg_cmd' was refused before its suite ran (exit 75), on the hold its refusal above names, so nothing judged this commit and it is not red." >&2
-      echo "  Commit again once that hold lifts (#6037)." >&2
-      exit 1
-    fi
-    if [ "$tg_rc" -ne 0 ]; then
-      printf '%s\n' "$tg_out" >&2
-      echo "pre-commit: the declared test command is RED — '$tg_cmd' — so this commit is refused." >&2
-      if [ "$tg_inplace" -eq 1 ]; then
-        echo "  It ran in this checkout, so the red may be an unsaved edit this commit does not carry (mantahostels#273)." >&2
-        echo "  Fix the failing test, or save or set aside that edit, and commit again once it is green." >&2
-      else
-        echo "  It ran on HEAD plus this commit's own changes, so no unsaved edit outside them reached it (#1766): the red is in HEAD, in this commit, or in a gitignored file the suite needs that its worktree lacks." >&2
-        echo "  Fix the failing test and commit again. Where the red is a gitignored file the worktree lacks, name it in \`worktreeLinks\` in .claude/workflow-core.json (#1767)." >&2
+      tg_inplace=0
+      tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/isolated-worktree.js run --gate "$tg_cmd")" || tg_rc=$?
+      case "$tg_rc" in
+        0 | 2 | 3 | 75) ;;
+        *)
+          printf '%s\n' "$tg_out" >&2
+          echo "pre-commit: scripts/lib/isolated-worktree.js failed (exit $tg_rc) before the suite gave a verdict, so this commit is refused." >&2
+          echo "  This is the runner, not your change: read its output above, and commit again once it runs." >&2
+          gate_refuse 2
+          tg_rc=0
+          ;;
+      esac
+      if [ "$tg_rc" -eq 2 ]; then
+        echo "pre-commit: no worktree holds this commit's tree alone, so '$tg_cmd' runs in this checkout." >&2
+        tg_rc=0
+        tg_inplace=1
+        tg_out="$(command node "${WFC_PLUGIN_ROOT:-.}"/scripts/queue-run.js --gate --tree "$pc_judged" -- "$tg_cmd" </dev/null)" || tg_rc=$?
       fi
-      exit 1
+      if [ "$tg_rc" -eq 75 ]; then
+        printf '%s\n' "$tg_out" >&2
+        echo "pre-commit: the declared test command did not run — '$tg_cmd' was refused before its suite ran (exit 75), on the hold its refusal above names, so nothing judged this commit and it is not red." >&2
+        echo "  Commit again once that hold lifts (#6037)." >&2
+        gate_refuse 1
+      elif [ "$tg_rc" -ne 0 ]; then
+        printf '%s\n' "$tg_out" >&2
+        echo "pre-commit: the declared test command is RED — '$tg_cmd' — so this commit is refused." >&2
+        if [ "$tg_inplace" -eq 1 ]; then
+          echo "  It ran in this checkout, so the red may be an unsaved edit this commit does not carry (mantahostels#273)." >&2
+          echo "  Fix the failing test, or save or set aside that edit, and commit again once it is green." >&2
+        else
+          echo "  It ran on HEAD plus this commit's own changes, so no unsaved edit outside them reached it (#1766): the red is in HEAD, in this commit, or in a gitignored file the suite needs that its worktree lacks." >&2
+          echo "  Fix the failing test and commit again. Where the red is a gitignored file the worktree lacks, name it in \`worktreeLinks\` in .claude/workflow-core.json (#1767)." >&2
+        fi
+        gate_refuse 1
+      fi
     fi
   fi
 fi
@@ -294,14 +309,18 @@ hrow_mark glue
 mh_why=""
 if ! range_set && { [ -z "$mh_stamp" ] || ! mh_why="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/commit-key.js stand-down mutation "$mh_stamp" 2>&1)"; }; then
   hrow_mark mutation-hold
-  if [ -n "$mh_why" ]; then
-    echo "pre-commit: running the mutation hold in the lock — no pre-lock green stands it down: $mh_why." >&2
+  if [ "$gate_rc" -ne 0 ]; then
+    ! command node "${WFC_PLUGIN_ROOT:-.}"/scripts/mutation-hold-gate.js --due || gate_clear "the mutation hold" || :
+  else
+    if [ -n "$mh_why" ]; then
+      echo "pre-commit: running the mutation hold in the lock — no pre-lock green stands it down: $mh_why." >&2
+    fi
+    command node "${WFC_PLUGIN_ROOT:-.}"/scripts/mutation-hold-gate.js || gate_refuse "$?"
   fi
-  command node "${WFC_PLUGIN_ROOT:-.}"/scripts/mutation-hold-gate.js || exit "$?"
 fi
 
 hrow_mark index-held
-index_held "$pc_judged" || exit "$?"
+index_held "$pc_judged" || gate_refuse "$?"
 
 if ! commit_set && [ -f .husky/pre-commit.local ]; then
   hrow_mark local
@@ -313,7 +332,7 @@ fi
 
 hrow_mark stamp
 pc_stamp_dir=""
-range_set || pc_stamp_dir="$(git rev-parse --absolute-git-dir 2>/dev/null || :)"
+range_set || [ "$gate_rc" -ne 0 ] || pc_stamp_dir="$(git rev-parse --absolute-git-dir 2>/dev/null || :)"
 if [ -n "$pc_stamp_dir" ]; then
   printf '%s\n' "$pc_judged" >"$pc_stamp_dir/wfc-precommit-stamp" 2>/dev/null ||
     rm -f "$pc_stamp_dir/wfc-precommit-stamp"

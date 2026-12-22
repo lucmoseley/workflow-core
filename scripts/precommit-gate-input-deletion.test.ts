@@ -198,9 +198,9 @@ describe("mutations of the library are caught by the cases above", () => {
 			deleted: [DIGEST],
 		}).root;
 
-	it("stops refusing when the exit is dropped", () => {
+	it("stops refusing when the refusal is dropped", () => {
 		const mutant = mutate(
-			'gate_refuse_deleted "$1"\n    exit 1\n',
+			'gate_refuse_deleted "$1"\n    gate_refuse 1\n',
 			'gate_refuse_deleted "$1"\n',
 		);
 		expect(runGate(deletedFixture(), mutant).code).toBe(0);

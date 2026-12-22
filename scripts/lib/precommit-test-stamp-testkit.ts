@@ -452,8 +452,8 @@ export async function expectSignalLeavesNoFile(
 		const mine = `commit-paths-${run.pid}`;
 		expect(f.readLeftInGitDir()).toEqual(
 			hold === "stub-in-hook.sh"
-				? [`${mine}.index`, `${mine}.test-stamp`]
-				: [`${mine}.index`],
+				? [`${mine}.index`, `${mine}.message`, `${mine}.test-stamp`]
+				: [`${mine}.index`, `${mine}.message`],
 		);
 		if (to === "group") process.kill(-run.pid, signal);
 		else if (to === "process") process.kill(run.pid, signal);

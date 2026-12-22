@@ -277,6 +277,7 @@ const ROWS = [
 		script: TRAILER,
 		arm: { always: true },
 		when: { facts: ["trailer"] },
+		needs: ["review-hold", "inline-pre-commit"],
 		policy: "gate",
 		run: trailer,
 	},

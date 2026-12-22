@@ -109,7 +109,7 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		expect(git("log", "--format=%s", "-1")).not.toContain("a short subject");
 	});
 
-	it("runs every gate past a refusal and names each refusing one, where a real commit stops at the first (#8350)", () => {
+	it("runs every gate past a refusal and names each refusing one, as a real commit does (#8350)", () => {
 		write("a.md", "edited\n");
 		write("gate-refuses");
 		fs.mkdirSync(path.join(sb.repo, ".husky"), { recursive: true });
@@ -124,7 +124,6 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		expect(r.stderr).toContain("local: refused");
 		expect(r.stdout.split("\n").filter(Boolean)).toEqual([
 			"commit-paths: gate pre-commit: refused",
-			"commit-paths: gate prepare-commit-msg: passed",
 			"commit-paths: gate commit-msg/closing-keyword: passed",
 			"commit-paths: gate commit-msg/subject: refused",
 			"commit-paths: gate commit-msg/weakens-line: passed",
@@ -136,15 +135,21 @@ describe("--check: the verdict a commit would get, nothing written (#4207)", () 
 		expect(r.stderr).toContain(
 			"refused by pre-commit, commit-msg/subject, commit-msg/local",
 		);
+		expect(r.stderr).toContain("commit-paths: not run: prepare-commit-msg — ");
 		expect(r.status).toBe(3);
 
 		const atPreCommit = run(["-m", long, "--", "a.md"]);
 		expect(atPreCommit.stderr).toContain("lint: a.md:1 unused widget");
-		expect(atPreCommit.stderr).not.toContain("over the 72-character limit");
+		expect(atPreCommit.stderr).toContain("over the 72-character limit");
+		expect(atPreCommit.stderr).toContain("local: refused");
+		expect(atPreCommit.stderr).toContain(
+			"The message is refused too, by commit-msg/subject, commit-msg/local.",
+		);
+		expect(atPreCommit.status).toBe(3);
 		fs.rmSync(path.join(sb.repo, "gate-refuses"));
 		const atDispatch = run(["-m", long, "--", "a.md"]);
 		expect(atDispatch.stderr).toContain("over the 72-character limit");
-		expect(atDispatch.stderr).not.toContain("local: refused");
+		expect(atDispatch.stderr).toContain("local: refused");
 		expect(atDispatch.status).toBe(3);
 	});
 

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
 	ALL,
 	fixture,
+	gateId,
 	hook,
 	hookCall,
 	left,
@@ -52,7 +53,7 @@ async function hookSignalled(id: string, signal: NodeJS.Signals) {
 }
 
 describe("the hook's dispatcher line", () => {
-	it("exits 1 on a member's FAIL, its report on stderr, and loads nothing after", () => {
+	it("exits 1 on a member's FAIL, its report on stderr, and still loads every row after", () => {
 		const at = ALL.findIndex((id) =>
 			GATES.some(
 				(g) => g.script === `scripts/${id}.js` && g.args[0] === "--against",
@@ -63,7 +64,7 @@ describe("the hook's dispatcher line", () => {
 		expect(at).toBeGreaterThan(0);
 		expect(r.code).toBe(1);
 		expect(r.err).toContain(`${red} fault`);
-		expect(r.loaded).toEqual(ALL.slice(0, at + 1));
+		expect(r.loaded).toEqual(ALL);
 	});
 
 	it("spools the hook row's context, staged count and each row's ms, exit and policy, the refusing row's exit among them (#8054)", () => {
@@ -92,13 +93,12 @@ describe("the hook's dispatcher line", () => {
 		expect(JSON.parse(lines[0]?.[1] ?? "")).toHaveProperty("dir");
 		expect(lines[1]).toEqual(["f", "2"]);
 		const rows = lines.filter((l) => l[0] === "r");
-		const policyOf = (id: string) =>
-			GATES.find((g) => g.script === `scripts/${id}.js`)?.policy;
+		const gateOf = (id: string) => GATES.find((g) => gateId(g.script) === id);
 		expect(rows.map((l) => [l[1], l[3], l[4]])).toEqual(
-			ALL.slice(0, at + 1).map((id) => [
-				GATES.find((g) => g.script === `scripts/${id}.js`)?.id,
+			ALL.map((id) => [
+				gateOf(id)?.id,
 				id === red ? "1" : "0",
-				policyOf(id),
+				gateOf(id)?.policy,
 			]),
 		);
 		expect(rows.every((l) => /^\d+$/.test(l[2] ?? ""))).toBe(true);
@@ -114,7 +114,7 @@ describe("the hook's dispatcher line", () => {
 		const r = hook({ ...SCRIPT, red: "x\n" }, { act: `${id}:fail` });
 		expect(r.code).toBe(1);
 		expect(r.err).toContain(`${id} fault`);
-		expect(r.loaded).toEqual(ALL.slice(0, ALL.indexOf(id) + 1));
+		expect(r.loaded).toEqual(ALL);
 	});
 
 	it("exits 2 on a member's BROKEN", () => {

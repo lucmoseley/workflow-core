@@ -249,7 +249,7 @@ describe("the real hook, under real git", () => {
 					"  Its own output is above — a finding, or gitleaks itself is missing.\n" +
 					ABORT(name, abort),
 			);
-			expect(r.ran()).toEqual([]);
+			expect(r.ran()).toEqual(op === "cherry-pick" ? ["hold"] : []);
 		},
 	);
 

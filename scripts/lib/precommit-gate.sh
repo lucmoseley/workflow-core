@@ -47,7 +47,8 @@ armed_shell() {
   armed "$GATE_SHELL_CANDIDATE" || return 1
   as_paths="$(printf '%s\n' "$armed_paths" | node "${WFC_PLUGIN_ROOT:-.}/scripts/lib/formatters.js" shell-files --index)" || {
     echo "pre-commit: scripts/lib/formatters.js could not list this commit's shell files, so the shell gate refused it." >&2
-    exit 1
+    gate_refuse 1
+    return 1
   }
   armed_paths="$as_paths"
   [ -n "$armed_paths" ]
@@ -85,7 +86,7 @@ WL_EOF
 skip_undeclared() {
   su_status=$?
   if [ "$su_status" -ge 2 ]; then
-    exit 1
+    gate_refuse 1
   fi
   return "$su_status"
 }
@@ -102,7 +103,38 @@ gate_cleanup() {
   done
 }
 
-trap 'gate_cleanup' EXIT
+gate_rc=0
+gate_at=""
+
+gate_note_refusal() {
+  [ -n "${hrow_spool:-}" ] || return 0
+  printf 'x\t%s\n' "$gate_at" >>"$hrow_spool" || :
+}
+
+gate_refuse() {
+  case "$1" in 129 | 130 | 143) exit "$1" ;; esac
+  gate_note_refusal
+  [ "$gate_rc" -ne 0 ] || gate_rc="$1"
+}
+
+gate_clear() {
+  [ "$gate_rc" -ne 0 ] || return 0
+  echo "pre-commit: not run: $1, which judges this commit only once every finding above is fixed." >&2
+  return 1
+}
+
+gate_first_exit() {
+  case "$1" in 129 | 130 | 143) return "$1" ;; esac
+  [ "$gate_rc" -eq 0 ] || return "$gate_rc"
+  return "$1"
+}
+
+gate_end() {
+  gate_cleanup
+  gate_first_exit "$1" || exit "$?"
+}
+
+trap 'gate_end "$?"' EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
@@ -173,7 +205,8 @@ gate_check_deleted() {
   [ -n "$GATE_DELETED" ] || return 0
   if [ -z "${WFC_ALLOW_GATE_INPUT_DELETE:-}" ]; then
     gate_refuse_deleted "$1"
-    exit 1
+    gate_refuse 1
+    return 1
   fi
   echo "pre-commit: WFC_ALLOW_GATE_INPUT_DELETE is set — allowing this commit to delete ${GATE_DELETED#, }." >&2
 }
@@ -218,8 +251,7 @@ staged_gate() {
   sg_out=""
 
   if ! with_lines "$(printf '%s\n' "$sg_paths" | tr '[:blank:]' '[\n*]')" gate_stage_out "$sg_dir"; then
-    gate_check_deleted "$sg_label"
-    gate_skip_missing "$sg_label"
+    ! gate_check_deleted "$sg_label" || gate_skip_missing "$sg_label"
     return 0
   fi
 
@@ -233,9 +265,10 @@ staged_gate() {
   if [ "$sg_status" -ne 0 ]; then
     [ -z "$sg_advice" ] || printf '%s\n' "$sg_advice" >&2
     if [ "$sg_exit" = "status" ]; then
-      exit "$sg_status"
+      gate_refuse "$sg_status"
+    else
+      gate_refuse "$sg_exit"
     fi
-    exit "$sg_exit"
   fi
 }
 
@@ -282,6 +315,7 @@ hrow_begin() {
 }
 
 hrow_mark() {
+  gate_at=$1
   [ -n "$hrow_spool" ] && [ -n "${hrow_t0:-}" ] || return 0
   read -r hrow_t _ </proc/uptime || return 0
   printf 'm\t%s\t%s\n' "$1" "$hrow_t" >>"$hrow_spool" || :
@@ -289,6 +323,10 @@ hrow_mark() {
 
 hrow_end() {
   $hrow_then
+  [ "$1" -eq 0 ] || gate_note_refusal
+  hrow_rc=0
+  gate_first_exit "$1" || hrow_rc=$?
+  set -- "$hrow_rc"
   hrow_t1=""
   [ -z "${hrow_t0:-}" ] || read -r hrow_t1 _ </proc/uptime || hrow_t1=""
   if [ -n "$hrow_writer" ] && [ -r "$hrow_writer" ]; then

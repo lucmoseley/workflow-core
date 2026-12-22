@@ -22,6 +22,8 @@ import { shellQuote } from "./lib/sh-quote.mts";
 
 checkoutPerCase();
 
+const ROOT = path.resolve(__dirname, "..");
+
 it("lands a ticket whose second commit fixes the finding its first carried, judging only the final tree (#8106)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
@@ -58,6 +60,30 @@ it("refuses a final tree the range run refuses, printing the gate's output first
 	expect(queueTip()).toBe("");
 	expect(parents(dir, "HEAD")).toContain(theirs);
 	expect(isolatedLeft(dir)).toEqual([]);
+});
+
+it("prints two planted faults in one refused landing, each from its own gate of the real hook", () => {
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(
+		dir,
+		{
+			"mine.sh": "#!/bin/sh\nif true; then\n        echo hi\nfi\n",
+			".husky/pre-commit.local": 'echo "local: planted fault" >&2\nexit 1\n',
+		},
+		"mine",
+	);
+	landOnOrigin({ "theirs.txt": "t" });
+	installHooks({
+		"pre-commit": `WFC_PLUGIN_ROOT=${shellQuote(ROOT)} exec sh ${shellQuote(path.join(ROOT, ".husky", "pre-commit"))} "$@"`,
+	});
+
+	const r = run(dir, "land");
+
+	expect(r.status).toBe(1);
+	expect(r.stderr).toContain("the format gate refused this commit");
+	expect(r.stderr).toContain("local: planted fault");
+	expect(queueTip()).toBe("");
 });
 
 it("logs the range run's own hook row and copies its refusing row and file count onto land's row (#8106)", () => {

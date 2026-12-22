@@ -43,7 +43,6 @@ async function main() {
 		rows: ROWS,
 		gates: "all",
 		voice: { hook: "commit-msg", noun: "check" },
-		every: checkRows !== null,
 		ports: {
 			load: (row) => () => row.run(file),
 			write: writeFd,

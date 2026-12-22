@@ -21,6 +21,11 @@ export const sb = freshSandbox((s) => {
 	fs.mkdirSync(hooks);
 	repoTemplate.instantiate(s.repo);
 	execFileSync("git", ["config", "core.hooksPath", hooks], { cwd: s.repo });
+	fs.mkdirSync(path.join(s.repo, ".git", "info"), { recursive: true });
+	fs.writeFileSync(
+		path.join(s.repo, ".git", "info", "exclude"),
+		"/.claude/tmp/\n",
+	);
 });
 
 export const hookPath = (name: string) => path.join(hooks, name);
