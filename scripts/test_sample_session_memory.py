@@ -2,11 +2,13 @@ import gzip
 import json
 import os
 import subprocess
+import time
 from collections import Counter
 
 import pytest
 
 import sample_session_memory as m
+import seat_token
 
 
 def test_command_key_names_the_script_not_the_interpreter_flags():
@@ -471,3 +473,79 @@ def test_the_descendant_stop_is_descendants_pss_kbs():
         ],
     )
     assert py == js
+
+
+@pytest.fixture
+def seat_expiring_in(tmp_path, stub_bin, monkeypatch):
+    # #8421
+    path, calls = stub_bin("claude", "[]")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("WFC_CLAUDE_BIN", path)
+
+    def make(left_s):
+        oauth = {"refreshToken": "r", "expiresAt": (time.time() + left_s) * 1000}
+        text = json.dumps({"claudeAiOauth": oauth})
+        (tmp_path / ".credentials.json").write_text(text)
+        return calls
+
+    return make
+
+
+@pytest.fixture
+def node_refused(monkeypatch):
+    real_run = subprocess.run
+
+    def refuse_node(argv, **opts):
+        if argv[0] == "node":
+            raise FileNotFoundError("node")
+        return real_run(argv, **opts)
+
+    monkeypatch.setattr(seat_token.subprocess, "run", refuse_node)
+
+
+def test_a_due_token_is_settled_before_the_sessions_are_listed(seat_expiring_in):
+    calls = seat_expiring_in(-60)
+    assert m.list_sessions() == []
+    assert calls() == ["auth status --json", "agents --json"]
+
+
+@pytest.mark.usefixtures("node_refused")
+def test_a_settler_that_will_not_run_is_named_and_the_sessions_still_listed(
+    seat_expiring_in, capsys
+):
+    calls = seat_expiring_in(-60)
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert "fail-open: the seat's token left as it stands" in capsys.readouterr().err
+
+
+def test_unreadable_credentials_are_named_and_the_sessions_still_listed(
+    seat_expiring_in, tmp_path, capfd
+):
+    calls = seat_expiring_in(-60)
+    (tmp_path / ".credentials.json").unlink()
+    (tmp_path / ".credentials.json").mkdir()
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert "fail-open: the settler left to read" in capfd.readouterr().err
+
+
+@pytest.mark.usefixtures("node_refused")
+@pytest.mark.parametrize("text", [None, "{", "[]", "{}"])
+def test_a_seat_with_no_login_to_read_starts_no_settler(
+    seat_expiring_in, tmp_path, capfd, text
+):
+    calls = seat_expiring_in(-60)
+    file = tmp_path / ".credentials.json"
+    file.unlink() if text is None else file.write_text(text)
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert capfd.readouterr().err == ""
+
+
+@pytest.mark.usefixtures("node_refused")
+def test_a_fresh_token_starts_no_settler(seat_expiring_in, capsys):
+    calls = seat_expiring_in(3600)
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert capsys.readouterr().err == ""
