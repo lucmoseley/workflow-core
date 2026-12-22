@@ -278,6 +278,12 @@
 			"route": "no-trigger"
 		},
 		{
+			"file": ".claude/output-styles/core-voice.md",
+			"headline": "A question asking the founder to approve a render, page or artefact carries, inside its `❓ **Qn**` block, a `**Declined:**` line naming the artefact's paths, then one `- <finding>: <reason>` line per critic finding not fixed, or `none`.",
+			"claim": "A session asks the founder to approve a render without the critic findings it left unfixed",
+			"route": "no-trigger"
+		},
+		{
 			"file": "docs/working-contract.md",
 			"headline": "Before stating, changing or excepting a standard, search the rulings register (`.claude/rulings/register.jsonl`) by key and governed path",
 			"claim": "A session states, changes or carves an exception out of a standard without finding the founder's binding ruling on it, now that no filing reads the whole register",
