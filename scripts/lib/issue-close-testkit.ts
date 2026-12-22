@@ -19,6 +19,10 @@ import { buildHostPorts } from "./issue-close-host.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
 import { noop } from "./noop.js";
 
+// code-edges loads: ./issue-close.js
+// code-edges loads: ./issue-close-host.js
+// code-edges loads: ./guard-host-ports.js
+
 export const treeAt = (at: string) => () => hostAdapters(at, noop);
 
 const ISSUE_BODY = path.join(__dirname, "fixtures/gh/issue-body.json");

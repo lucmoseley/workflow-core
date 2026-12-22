@@ -17,6 +17,11 @@ import { runQueueLander } from "./queue-lander.js";
 import { buildLanderDeps } from "./queue-lander-deps.js";
 import { admitted } from "./suite-slot-fake.ts";
 
+// code-edges loads: ./queue-lander.js
+// code-edges loads: ./queue-lander-deps.js
+// code-edges loads: ./lander-files.js
+// code-edges loads: ./queue-log.js
+
 const stubTracker = installStubTracker();
 
 landerSandbox();

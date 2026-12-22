@@ -11,6 +11,8 @@ import {
 } from "./git-fixture.ts";
 import { gitIn, openMergeIn, writeIn } from "./repo-tree-testkit.ts";
 
+// code-edges loads: ./census-digest.js
+
 export const GUARD = "scripts/lib/says.js";
 
 export const LIB = "scripts/lib/said.js";

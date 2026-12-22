@@ -15,6 +15,8 @@ import {
 	transcriptRecords,
 } from "./transcript-testkit.ts";
 
+// code-edges loads: ./refusal-log.js
+
 export const GUARD = path.join(__dirname, "../guard-priced-options.js");
 
 export const { reset, founder, notification, buildSiblingBlock, stopFeedback } =

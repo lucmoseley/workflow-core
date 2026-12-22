@@ -26,6 +26,9 @@ const id = path.basename(__filename, ".js");
 	esm: `import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+
+// code-edges loads: ./precommit-arm.js
+// code-edges loads: ./precommit-gates.js
 import { runCheck } from ${CHECK_LIB};
 const id = path.basename(import.meta.filename, ".mts");
 `,
