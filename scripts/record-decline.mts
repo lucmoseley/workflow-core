@@ -2,6 +2,7 @@
 
 import { exitWith, parseOrExit, usageRefusal } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
+import { readCommit } from "./lib/commit-sha.js";
 import {
 	appendDecline,
 	type Closing,
@@ -13,7 +14,7 @@ import {
 	rowFaults,
 	TEXT_FIELDS,
 } from "./lib/declines.mts";
-import { gitOrNull, SHA_SHAPE } from "./lib/git.js";
+import { gitReader, SHA_SHAPE } from "./lib/git.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { scriptPath } from "./lib/script-path.js";
@@ -48,12 +49,10 @@ function closeFixed(pairs: string[]) {
 			continue;
 		}
 		if (closings.has(id)) faults.push(`${id} is given twice`);
-		const fixedBy = gitOrNull(
-			["rev-parse", "--verify", "--quiet", `${sha}^{commit}`],
-			{ cwd: root },
-		)?.trim();
-		if (!fixedBy) faults.push(`${sha} is not a commit in this repo`);
-		closings.set(id, { fixedBy: fixedBy ?? "" });
+		const read = readCommit(gitReader(root), sha);
+		if (!read.ok) faults.push(`git could not look up ${sha}: ${read.why}`);
+		else if (!read.sha) faults.push(`${sha} is not a commit in this repo`);
+		closings.set(id, { fixedBy: (read.ok && read.sha) || "" });
 	}
 	faults.push(...closingFaults(readDeclines(root), [...closings.keys()]));
 	if (faults.length > 0) return refuse(faults);
