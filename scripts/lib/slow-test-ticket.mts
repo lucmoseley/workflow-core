@@ -63,7 +63,6 @@ export function splitByReason(
 
 const WAITING_HEADING = "Waiting for readings";
 
-// .github/workflows/scheduled-checks.yml: its cron, 0 3,9,15,21 * * *
 const SWEEP_EVERY_HOURS = 6;
 
 const buildWaitBasis = (sweepsJudged: number) =>
