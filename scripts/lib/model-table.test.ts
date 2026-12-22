@@ -274,6 +274,14 @@ describe("a dispatch inheriting a routed-away session model (#4992)", () => {
 	});
 });
 
+describe("a dispatch inheriting a superseded session model", () => {
+	it("pins it to its alias's standard row, so it runs on the current id", () => {
+		const r = remapModel({}, false, "test-opus-1[1m]");
+		expect(r?.input.model).toBe("opus");
+		expect(r?.input.effort).toBe("high");
+	});
+});
+
 describe("a dispatch whose agent type has a per-class row", () => {
 	let dir: string;
 	beforeAll(() => {
