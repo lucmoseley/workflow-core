@@ -1,4 +1,3 @@
-// over 10 s in CI: at half the size, load can hide a quadratic from the growth case, #8184
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
@@ -15,7 +14,7 @@ import {
 const MAX_GROWTH = 30;
 // measured 3.4 to 4.5 linear, 10.6 to 12.2 with a quadratic noteWrapper, #6688
 const MAX_FOURFOLD_GROWTH = 7;
-// guess, #6688
+// measured at half: 3.4 to 5.1 linear, 6.3 to 10.1 quadratic, #8184
 const FOURFOLD_FROM_BYTES = 100_000;
 // guess, #6688
 const SMALL_COMMAND_BYTES = 3000;

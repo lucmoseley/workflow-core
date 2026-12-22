@@ -1,5 +1,4 @@
 // @vitest-environment node
-// over 10 s in CI: one real commit through every gate the new repo ships, #8184
 
 import fs from "node:fs";
 import path from "node:path";
