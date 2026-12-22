@@ -505,7 +505,7 @@ function resumeSteps(io) {
 		const found = parseModelFlag(moved);
 		if (!found) throw new Error("relaunchFlags moved a --model it then lost");
 		log(
-			`${sessionId} wakes on ${found.model}, not its saved routed-away model (#4992)`,
+			`${sessionId} wakes on ${found.model}, not its saved routed-away or superseded model (#4992)`,
 		);
 		return moved.slice(found.at, found.at + found.width);
 	}

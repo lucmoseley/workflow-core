@@ -36,10 +36,10 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 |---|---|---|
 | `haiku` | `claude-haiku-5-5` | — |
 | `sonnet` | `claude-sonnet-5-5` | `claude-sonnet-5`, `opusplan` |
-| `opus` | `claude-opus-5-5` | `claude-opus-5` |
+| `opus` | `claude-opus-5-6` | `claude-opus-5`, `claude-opus-5-5` |
 | `fable` | `claude-fable-5-2` | `claude-fable-5`, `claude-fable-5-1` |
 
-**Both modes.** Session model `claude-opus-5-5[1m]`; settings efforts `claude-haiku-5-5` `xhigh`, `claude-opus-5-5` `medium`, `claude-fable-5-2` `medium`; every launch and resume takes the standard rows.
+**Both modes.** Session model `claude-opus-5-6[1m]`; settings efforts `claude-haiku-5-5` `xhigh`, `claude-opus-5-6` `medium`, `claude-fable-5-2` `medium`; every launch and resume takes the standard rows.
 
 **Standard mode, `Agent` dispatches.**
 
@@ -47,8 +47,8 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 |---|---|---|
 | `haiku` | `haiku` · `claude-haiku-5-5` | `xhigh` |
 | `sonnet` | `haiku` · `claude-haiku-5-5` | `xhigh` |
-| `opus` | `opus` · `claude-opus-5-5` | as asked |
-| `fable` | `opus` · `claude-opus-5-5` | as asked |
+| `opus` | `opus` · `claude-opus-5-6` | as asked |
+| `fable` | `opus` · `claude-opus-5-6` | as asked |
 
 **Burn mode, `Agent` dispatches.**
 
@@ -57,7 +57,7 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 | `haiku` | `haiku` · `claude-haiku-5-5` | `xhigh` |
 | `sonnet` | `haiku` · `claude-haiku-5-5` | `xhigh` |
 | `opus` | `fable` · `claude-fable-5-2` | `low` |
-| `fable` | `opus` · `claude-opus-5-5` | as asked |
+| `fable` | `opus` · `claude-opus-5-6` | as asked |
 
 **Both modes, per-class efforts.** A dispatch of one of these agent types runs at its row's effort, whatever effort it names, on the model its mode's row routes it to.
 
@@ -71,7 +71,7 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 
 | Alias | Full id | Price /Mtok in–out | Use |
 |---|---|---|---|
-| `opus` | `claude-opus-5-5` | $4 / $20; cache read $0.20 | The default. The alias has resolved to Opus 5.5 since CLI 2.1.280. |
+| `opus` | `claude-opus-5-6` | $4 / $20; cache read $0.20 | The default. The alias resolves to Opus 5.6 on CLI 2.1.354 (sessions launched as `opus`, 22 Dec 2026 transcripts); prices from platform.claude.com pricing, 22 Dec 2026. |
 | `haiku` | `claude-haiku-5-5` | $0.10 / $0.50; cache read $0.01 — above 100k prompt tokens $0.50 / $2.50, cache read $0.05 | `/pick-next` and every dispatch outside the carve-outs, at §Routing's effort (#4919). |
 | `fable` | `claude-fable-5-2` | $8 / $40; cache read $0.20 | Where §Routing sends it — see also §Code review's model. |
 | `sonnet` | `claude-sonnet-5-5` | $2 / $10; cache read $0.20 | Where §Routing sends it. |

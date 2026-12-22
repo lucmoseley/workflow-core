@@ -169,7 +169,7 @@ lines.push(
 lines.push("");
 lines.push(
 	"Legend: `id` [state] title · needs: … · [m-code] · mn: execution note. " +
-		"m-code only where a card departs from the Opus 5.5 · medium default " +
+		"m-code only where a card departs from the Opus 5.6 · medium default " +
 		"(the workflow-core plugin's `docs/effort-guide.md`): max, —, or a " +
 		"leg-scoped step:max. " +
 		"States: active / open / parked / done.",

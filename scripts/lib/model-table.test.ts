@@ -440,6 +440,25 @@ describe("relaunchFlags — a saved routed-away launch resumed on its standard r
 	});
 });
 
+describe("a superseded id, named in an alias's also list, launches and resumes on the alias's current id", () => {
+	it("maps the old id, bare or 1M, to the current launch spelling", () => {
+		expect(launched("test-opus-1")).toBe("test-opus-2[1m]");
+		expect(launched("test-opus-1[1m]")).toBe("test-opus-2[1m]");
+		expect(launched("test-haiku-0")).toBe("test-haiku-1[1m]");
+	});
+
+	it("leaves the alias and the current id as spelled", () => {
+		for (const s of ["opus", "test-opus-2", "test-opus-2[1m]"])
+			expect(launched(s)).toBe(s);
+	});
+
+	it("moves a saved superseded model on resume, every other flag kept", () => {
+		expect(
+			relaunchFlags(["--model", "test-opus-1[1m]", "--name", "n"]),
+		).toEqual(["--model", "test-opus-2[1m]", "--name", "n"]);
+	});
+});
+
 describe("buildPlanSettings — what the switch writes into every plan", () => {
 	it("names the session's launch spelling, and each effort under the id and every other name", () => {
 		expect(buildPlanSettings()).toEqual({
@@ -470,10 +489,10 @@ describe("the CLI half", () => {
 		expect(launched("test-sonnet-0[1m]")).toBe("test-opus-2[1m]");
 	});
 
-	it("launch keeps a spelling its row keeps on its own alias, or one it does not know, as given", () => {
+	it("launch keeps an alias or current id its row keeps on its own alias, or one it does not know, as given", () => {
 		expect(launched("haiku")).toBe("haiku");
-		expect(launched("test-haiku-0[1m]")).toBe("test-haiku-0[1m]");
-		expect(launched("test-opus-1")).toBe("test-opus-1");
+		expect(launched("test-haiku-1[1m]")).toBe("test-haiku-1[1m]");
+		expect(launched("test-opus-2")).toBe("test-opus-2");
 		expect(launched("fable")).toBe("fable");
 		expect(launched("gpt-4")).toBe("gpt-4");
 	});

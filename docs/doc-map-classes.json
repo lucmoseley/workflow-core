@@ -3,7 +3,7 @@
 		"section": "Skills & settings",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The code-review axis agent: pins the review axes to Opus 5.5 at high effort through its frontmatter (#363)",
+		"role": "The code-review axis agent: pins the review axes to the routing file's Opus at high effort through its frontmatter (#363)",
 		"route": null,
 		"consumes": null,
 		"reader": "agent"
@@ -2343,7 +2343,7 @@
 		"section": "Non-prose",
 		"class": "generated-only",
 		"classQualifier": null,
-		"role": "Per-session cost table the capped launch reads (#371, #372): mean and 41 quantiles of what a dispatched Opus 5.5 or Sonnet 5 session spends, subagents included, advisor not; the tail's mean remainder past the second-highest quantile; and the share of spend landed by each hour mark (#2925). The mean times points-per-dollar is the per-session bar figure; the quantiles and tail give a running session's expected remainder; the landed shares count only what lands before a bar resets.",
+		"role": "Per-session cost table the capped launch reads (#371, #372): mean and 41 quantiles of what a dispatched Opus 5.5–5.6 or Sonnet 5 session spends, subagents included, advisor not; the tail's mean remainder past the second-highest quantile; and the share of spend landed by each hour mark (#2925). The mean times points-per-dollar is the per-session bar figure; the quantiles and tail give a running session's expected remainder; the landed shares count only what lands before a bar resets.",
 		"route": "`node scripts/measure-session-cost.js --write`, re-derived from the dispatch ledger and every seat's transcripts; never hand-edited, never run at launch.",
 		"consumes": null
 	},

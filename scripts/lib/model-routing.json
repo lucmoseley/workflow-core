@@ -5,7 +5,10 @@
 			"id": "claude-sonnet-5-5",
 			"also": ["claude-sonnet-5", "opusplan"]
 		},
-		"opus": { "id": "claude-opus-5-5", "also": ["claude-opus-5"] },
+		"opus": {
+			"id": "claude-opus-5-6",
+			"also": ["claude-opus-5", "claude-opus-5-5"]
+		},
 		"fable": {
 			"id": "claude-fable-5-2",
 			"also": ["claude-fable-5", "claude-fable-5-1"]
