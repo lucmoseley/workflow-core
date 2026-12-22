@@ -8,8 +8,8 @@ import {
 	writeJobRecord,
 } from "./lib/background-start-testkit.ts";
 import {
+	buildCheckout,
 	buildNode,
-	checkout,
 	DAMAGE,
 	DAMAGE_SUMMARY,
 	DAY,
@@ -46,7 +46,7 @@ describe("at session start (--notify, #3644)", () => {
 		vi.stubEnv("WFC_CLAUDE_CONFIG_C", second);
 		vi.stubEnv("WFC_NOTIFY_PERSIST", "");
 		stubStart();
-		checkout("core", "o/core");
+		buildCheckout("core", "o/core");
 	});
 
 	it("names a finding once a day, and again the next day, with the loop stopped", async () => {

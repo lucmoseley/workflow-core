@@ -7,7 +7,7 @@ const fx = dispatchFixture();
 const { stubClaude, runCore, ledger } = fx;
 
 describe("the duplicate gate (mantahostels#1337)", () => {
-	it("honours --force, which is the way back in", async () => {
+	it("honours --force, which is the way back in (pair: refuses a second launch of an issue it already launched)", async () => {
 		stubClaude({});
 		await runCore(["sonnet", "/implement 341"]);
 		expect((await runCore(["--force", "sonnet", "/implement 341"])).code).toBe(
