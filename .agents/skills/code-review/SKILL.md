@@ -25,7 +25,7 @@ Once a change is complete, start the review before committing it.
 2. The fixed point is the session's start point, the sha in `.claude/tmp/markers/.concision-base-$CLAUDE_CODE_SESSION_ID`. The diff command is `git diff <start point> $t -- <every path this session wrote>`, and the commit list `git log <start point>..HEAD --oneline`, in place of step 2's.
 3. Run steps 3 and 4, then dispatch the axes, and on a shell-parser diff the plain run, in the background, from one message.
 4. In the same turn, without waiting for the axes, commit and land; the lander's full run is the gate (`rule:push-cadence`).
-5. When the reports arrive, aggregate them as step 6 says. Dispose of every finding as `docs/agents/rules/review-finding-destination.txt` says (fixed, ticketed, logged or declined) before resolving the ticket. Fixes land as follow-up commits, never as rewrites of a landed one.
+5. When the reports arrive, aggregate them as step 6 says. Dispose of every finding as `docs/agents/rules/review-finding-destination.txt` says (fixed, ticketed, logged or declined) before resolving the ticket. Each DECLINED finding, and each one left or ticketed on a path a founder approval covers, also gets a row from `node scripts/record-decline.mts <n>` (its `--help` names the fields), and its `**Review findings:**` bullet cites the printed id: `- DECLINED (D<n>-<k>): <defect> (<runs>)`. Fixes land as follow-up commits, never as rewrites of a landed one.
 6. Record the round: `node scripts/write-review-marker.js --base <start point> --findings <n> --reviewed $t`.
 
 Skip this step where a commit touches a declared sensitive path. Its review finishes before the commit, as `rule:review-hold` says.
