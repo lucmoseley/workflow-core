@@ -70,3 +70,4 @@
 {"id":"R8309-3","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7966330149","governs":["scripts/lib/precommit-row-pool.mts","scripts/lib/launch-charge.js"]}
 {"id":"R8309-4","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7966331742","governs":["scripts/lib/precommit-gates.js"]}
 {"id":"R8309-5","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7966333050","governs":["scripts/precommit-dispatch.js"]}
+{"id":"R8309-6","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7967543694","governs":["scripts/lib/precommit-row-pool.mts"]}

@@ -11,6 +11,7 @@ import {
 	dispatch,
 	gateSetOf,
 	type Ports,
+	type RowApart,
 	type RowRan,
 } from "./precommit-dispatch.js";
 import { readStaged } from "./precommit-dispatch-ports.js";
@@ -372,23 +373,26 @@ describe("a caught signal (#5188)", () => {
 });
 
 describe("rows run side by side", () => {
-	const gated = () => {
-		const waiting = new Map<string, (ran: RowRan) => void>();
+	const buildHeldRows = () => {
+		const waiting = new Map<string, (judged: RowApart) => void>();
 		const started: string[] = [];
 		const judge = (row: { id: string }) =>
-			new Promise<RowRan>((resolve) => {
+			new Promise<RowApart>((resolve) => {
 				started.push(row.id);
 				waiting.set(row.id, resolve);
 			});
 		const finish = async (id: string, ran: Partial<RowRan> = {}) => {
-			waiting.get(id)?.({ exit: 0, said: [[1, `${id}\n`]], ...ran });
+			waiting.get(id)?.({
+				heard: [],
+				verdict: { exit: 0, said: [[1, `${id}\n`]], stopped: null, ...ran },
+			});
 			await new Promise(setImmediate);
 		};
 		return { started, judge, finish };
 	};
 
 	const start = async (rows: StubRow[], atOnce: number, caught = [false]) => {
-		const { started, judge, finish } = gated();
+		const { started, judge, finish } = buildHeldRows();
 		let out = "";
 		let err = "";
 		const done = dispatch({
@@ -412,10 +416,10 @@ describe("rows run side by side", () => {
 		return { started, finish, done, out: () => out, err: () => err };
 	};
 
-	const rowsOf = (...ids: string[]) => ids.map((id) => buildRow(id));
+	const buildRows = (...ids: string[]) => ids.map((id) => buildRow(id));
 
 	it("starts no more than its limit at once, and prints in row order whichever ends first", async () => {
-		const r = await start(rowsOf("a", "b", "c"), 2);
+		const r = await start(buildRows("a", "b", "c"), 2);
 		expect(r.started).toEqual(["a", "b"]);
 		await r.finish("b");
 		expect(r.started).toEqual(["a", "b", "c"]);
@@ -428,7 +432,7 @@ describe("rows run side by side", () => {
 	});
 
 	it("exits with the first red in row order, not the first to end", async () => {
-		const r = await start(rowsOf("a", "b"), 2);
+		const r = await start(buildRows("a", "b"), 2);
 		await r.finish("b", { exit: 2 });
 		await r.finish("a", { exit: 1 });
 		expect(await r.done).toBe(1);
@@ -436,7 +440,7 @@ describe("rows run side by side", () => {
 
 	it("holds a row that needs another until every row ahead has ended", async () => {
 		const rows = [
-			...rowsOf("a", "b"),
+			...buildRows("a", "b"),
 			buildRow("c", { needs: ["a"] }),
 			buildRow("d"),
 		];
@@ -447,12 +451,12 @@ describe("rows run side by side", () => {
 		expect(r.started).toEqual(["a", "b", "d"]);
 		await r.finish("d");
 		expect(await r.done).toBe(1);
-		expect(r.err()).toContain("c");
+		expect(r.err()).toContain("the c gate, which needs the a gate above");
 	});
 
 	it("starts no row after a signal, and prints what the rows in hand found", async () => {
 		const caught = [false];
-		const r = await start(rowsOf("a", "b", "c"), 2, caught);
+		const r = await start(buildRows("a", "b", "c"), 2, caught);
 		caught[0] = true;
 		await r.finish("a", { exit: 1 });
 		await r.finish("b");
@@ -462,7 +466,7 @@ describe("rows run side by side", () => {
 	});
 
 	it("stops on a signal only a row's own process caught", async () => {
-		const r = await start(rowsOf("a", "b"), 1);
+		const r = await start(buildRows("a", "b"), 1);
 		await r.finish("a", { stopped: 130 });
 		expect(await r.done).toBe(130);
 		expect(r.started).toEqual(["a"]);

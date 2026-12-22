@@ -122,11 +122,9 @@ function sourceReader(root, rev) {
 	const shaAt = new Map(
 		listTree(rev, [], { cwd: root }).map((e) => [e.path, e.sha]),
 	);
-	const libs = [...shaAt.keys()].filter(isLibSource);
-	return (rels) => {
-		const wanted = [...rels, ...libs.splice(0)].flatMap(
-			(rel) => shaAt.get(rel) ?? [],
-		);
+	/** @param {string[]} rels */
+	const read = (rels) => {
+		const wanted = rels.flatMap((rel) => shaAt.get(rel) ?? []);
 		const unread = [...new Set(wanted)].filter((sha) => !textBySha.has(sha));
 		const blobs = readObjectBatch(unread, `${rev}'s guard sources`);
 		for (const [i, sha] of unread.entries()) {
@@ -135,6 +133,10 @@ function sourceReader(root, rev) {
 				throw brokenError(`${rev} lists ${sha}, which git cannot read`);
 			textBySha.set(sha, blob.body.toString("utf8"));
 		}
+	};
+	read([...shaAt.keys()].filter(isLibSource));
+	return (rels) => {
+		read(rels);
 		return rels.map((rel) => textBySha.get(shaAt.get(rel) ?? "") ?? null);
 	};
 }

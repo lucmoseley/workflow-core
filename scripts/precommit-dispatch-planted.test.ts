@@ -78,13 +78,22 @@ function plant(ids: string[], base: Files) {
 const settle = (text: string) =>
 	text
 		.replace(/[\w-]+-\w{6}\/(tree-\w{6}|tree)/g, "<tree>")
-		.replace(/^\s+at .*\n/gm, "");
+		.replace(/^\s+at .*\n/gm, "")
+		.replace(/introduced \S+ ago, .*? grace left/g, "introduced <age>");
 
-async function judge(apart?: ReturnType<typeof openRowPool>) {
+const buildPoolLessDirectLines = (pool: ReturnType<typeof openRowPool>) => ({
+	atOnce: pool.atOnce,
+	run: async (row: { id: string }) => ({ ...(await pool.run(row)), heard: [] }),
+});
+
+async function judge(
+	rows: typeof GATES,
+	apart?: ReturnType<typeof openRowPool>,
+) {
 	const said: string[] = [];
 	const exits: [string, number][] = [];
 	const exit = await dispatch({
-		rows: GATES,
+		rows,
 		gates: "range",
 		ports: {
 			...buildRepoPorts(repo, {
@@ -94,18 +103,18 @@ async function judge(apart?: ReturnType<typeof openRowPool>) {
 				write: (fd: number, text: string) => said.push(`[${fd}] ${text}`),
 				ran: (row, _ms, code) => exits.push([row.id, code]),
 			}),
-			...(apart && { apart }),
+			...(apart && { apart: buildPoolLessDirectLines(apart) }),
 		},
 	});
 	return { exit, exits, said: settle(said.join("")) };
 }
 
-async function judgeBothWays() {
+async function judgeBothWays(rows: typeof GATES) {
 	const before = git("status", "--porcelain=v2", "--untracked-files=all");
-	const inOrder = await judge();
-	const pool = openRowPool(4);
+	const inOrder = await judge(rows);
+	const pool = openRowPool();
 	try {
-		expect(await judge(pool)).toEqual(inOrder);
+		expect(await judge(rows, pool)).toEqual(inOrder);
 	} finally {
 		pool.end();
 	}
@@ -119,7 +128,7 @@ it("gives every content check's planted fault the same verdict and output side b
 		PLANTED_BASE,
 	);
 
-	const { exit, exits } = await judgeBothWays();
+	const { exit, exits } = await judgeBothWays(GATES);
 
 	expect(exit).toBe(1);
 	expect(
@@ -130,7 +139,9 @@ it("gives every content check's planted fault the same verdict and output side b
 it("gives injector-margin's planted fault the same verdict and output both ways (#5171)", async () => {
 	plant([REPLACES_WHAT_CONTEXT_BUDGET_MEASURES], {});
 
-	const { exits } = await judgeBothWays();
+	const { exits } = await judgeBothWays(
+		GATES.filter((row) => row.id === REPLACES_WHAT_CONTEXT_BUDGET_MEASURES),
+	);
 
-	expect(exits).toContainEqual([REPLACES_WHAT_CONTEXT_BUDGET_MEASURES, 1]);
+	expect(exits).toEqual([[REPLACES_WHAT_CONTEXT_BUDGET_MEASURES, 1]]);
 }, 120_000);

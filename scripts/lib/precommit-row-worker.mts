@@ -3,6 +3,8 @@ import { catchSignals } from "./hook-entry.js";
 import { type RowRan, runRow } from "./precommit-dispatch.js";
 import { load } from "./precommit-dispatch-ports.js";
 import { GATES } from "./precommit-gates.js";
+import { ROW_END } from "./precommit-row-end.mts";
+import { writeFd } from "./write-fd.js";
 
 const interrupted = catchSignals();
 
@@ -24,6 +26,8 @@ async function endingWhereItNeverSettles<T>(judging: Promise<T>): Promise<T> {
 }
 
 process.on("message", async (id) => {
-	process.send?.(await endingWhereItNeverSettles(judge(id)));
+	const ran = await endingWhereItNeverSettles(judge(id));
+	for (const fd of [1, 2]) writeFd(fd, ROW_END);
+	process.send?.(ran);
 });
 process.on("disconnect", () => process.exit());

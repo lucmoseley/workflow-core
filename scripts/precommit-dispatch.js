@@ -11,6 +11,7 @@ const {
 	dispatch,
 	GATE_SET_NAMES,
 	gateSetOf,
+	signalledLine,
 } = require("./lib/precommit-dispatch.js");
 const {
 	computed,
@@ -22,17 +23,23 @@ const {
 const { openRowPool } = require("./lib/precommit-row-pool.mts");
 const { readHookContext } = require("./lib/commit-run-fields.mts");
 const { GATES } = require("./lib/precommit-gates.js");
-const { catchSignals } = require("./lib/hook-entry.js");
+const { catchSignals, exitWhenSettled } = require("./lib/hook-entry.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE = `usage: node ${scriptPath("precommit-dispatch.js")} [--gates=${GATE_SET_NAMES.join("|")}]`;
 
-/** @returns {Promise<number>} */
-async function main() {
+/**
+ * @param {(id: string) => void} [begin]
+ * @returns {Promise<number>}
+ */
+async function main(begin) {
 	/** @type {ReturnType<typeof openRowPool> | undefined} */
 	let pool;
-	const interrupted = catchSignals(() => sayInHand(pool?.inHand() ?? []));
+	const interrupted = catchSignals(() => {
+		const ids = pool?.inHand() ?? [];
+		if (ids.length > 0) writeFd(2, signalledLine(ids));
+	});
 	const parsed = parseOrCode(process.argv.slice(2), {
 		usage: USAGE,
 		flags: { "--gates": "value" },
@@ -55,15 +62,6 @@ async function main() {
 			);
 		}
 	if (gates === "range") pool = openRowPool(); // ruling:R8309-2 ruling:R8309-5
-	/** @type {string | undefined} */
-	let running;
-	process.once("beforeExit", () => {
-		writeFd(
-			2,
-			`pre-commit: the ${running} gate never finished, so nothing judged what it reads.\n`,
-		);
-		process.exit(2);
-	});
 	return dispatch({
 		rows: GATES,
 		gates,
@@ -77,7 +75,7 @@ async function main() {
 			exists: existsUnder(cwd),
 			fact: factsAt(cwd, writeFd),
 			load: (row) => {
-				running = row.id;
+				begin?.(row.id);
 				return load(row);
 			},
 			...(pool && { apart: pool }),
@@ -88,15 +86,6 @@ async function main() {
 				spool(`r\t${row.id}\t${Math.round(ms)}\t${exit}\t${row.policy}`),
 		},
 	});
-}
-
-/** @param {string[]} ids */
-function sayInHand(ids) {
-	if (ids.length > 0)
-		writeFd(
-			2,
-			`pre-commit: a signal arrived while these gates ran: ${ids.join(", ")}.\n`,
-		);
 }
 
 /**
@@ -121,11 +110,13 @@ function spoolOf(file) {
 
 module.exports = { main };
 
-if (require.main === module)
-	main().then(
-		(code) => process.exit(code),
-		(e) => {
-			writeFd(2, `pre-commit: the dispatcher threw: ${caught(e).message}\n`);
-			process.exit(2);
-		},
+if (require.main === module) {
+	let inHand = "the dispatcher";
+	exitWhenSettled(
+		() =>
+			main((id) => {
+				inHand = `the ${id} gate`;
+			}),
+		{ hook: "pre-commit", said: "threw", exit: 2, inHand: () => inHand },
 	);
+}
