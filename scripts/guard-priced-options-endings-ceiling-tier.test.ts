@@ -4,13 +4,16 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { markersDir } from "./lib/marker-root.js";
+import { GOOD, GOOD_B } from "./lib/priced-options-guard-testkit.ts";
 import {
 	dir,
+	pricedOptionsSandbox,
 	runInJob,
 	sid,
 	transcriptWith,
-} from "./lib/priced-options-endings-testkit.ts";
-import { GOOD, GOOD_B } from "./lib/priced-options-guard-testkit.ts";
+} from "./lib/priced-options-run-testkit.ts";
+
+pricedOptionsSandbox();
 
 describe("the ceiling is reserved by stake tier (mantahostels#3430)", () => {
 	const unpriced = `${GOOD.replace(`${GOOD_B} `, "")}\n\nneeds input: the expiry period.`;

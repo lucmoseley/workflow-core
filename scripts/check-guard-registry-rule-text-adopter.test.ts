@@ -3,20 +3,13 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
-import {
-	hooksWiring,
-	perCaseRoots,
-	REAL_SCRIPT,
-} from "./lib/guard-registry-testkit.ts";
+import { ruleTextSandbox } from "./lib/guard-registry-rule-text-testkit.ts";
+import { hooksWiring, REAL_SCRIPT } from "./lib/guard-registry-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-const { mint } = perCaseRoots("guard-registry-rule-text-");
-
-beforeEach(() => {
-	vi.stubEnv("CLAUDE_CONFIG_DIR", mint("config-"));
-});
+const { mint } = ruleTextSandbox();
 
 describe("an adopter that generates its own rule fragments", () => {
 	const gen = path.join(__dirname, "generate-rule-fragments.js");

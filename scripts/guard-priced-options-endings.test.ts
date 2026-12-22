@@ -2,15 +2,18 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	run,
-	runInJob,
-	transcriptWith,
-} from "./lib/priced-options-endings-testkit.ts";
-import {
 	GOOD,
 	PENDING_LAUNCH,
 	withRound,
 } from "./lib/priced-options-guard-testkit.ts";
+import {
+	pricedOptionsSandbox,
+	run,
+	runInJob,
+	transcriptWith,
+} from "./lib/priced-options-run-testkit.ts";
+
+pricedOptionsSandbox();
 
 describe("a background job that ends carrying no marker at all (mantahostels#1200)", () => {
 	const done =

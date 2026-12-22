@@ -1,20 +1,16 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { ruleTextSandbox } from "./lib/guard-registry-rule-text-testkit.ts";
 import {
 	hooksWiring,
-	perCaseRoots,
 	type Result,
 	region,
 	run,
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit.ts";
 
-const { build, mint } = perCaseRoots("guard-registry-rule-text-");
-
-beforeEach(() => {
-	vi.stubEnv("CLAUDE_CONFIG_DIR", mint("config-"));
-});
+const { build } = ruleTextSandbox();
 
 describe("a `rule:<id>` cited in a script's comment or string (mantahostels#3135)", () => {
 	const claude = region(

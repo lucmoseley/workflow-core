@@ -1,25 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, expect } from "vitest";
-import { GOOD, GOOD_B, pricedGuard } from "./priced-options-guard-testkit.ts";
-
-export let dir: string;
-export let sid: string;
-
-beforeEach(() => {
-	dir = fs.mkdtempSync(path.join(os.tmpdir(), "priced-options-"));
-	sid = `test-session-${Math.random().toString(36).slice(2)}`;
-});
-
-afterEach(() => {
-	fs.rmSync(dir, { recursive: true, force: true });
-});
-
-export const { transcriptWith, run, runInJob } = pricedGuard(() => ({
-	dir,
-	sid,
-}));
+import { expect } from "vitest";
+import { GOOD, GOOD_B } from "./priced-options-guard-testkit.ts";
+import { runInJob, transcriptWith } from "./priced-options-run-testkit.ts";
 
 export const UNPRICED = `${GOOD.replace(`${GOOD_B} `, "")}\n\nneeds input: the expiry period.`;
 export const NO_MARKER =

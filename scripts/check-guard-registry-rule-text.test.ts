@@ -3,27 +3,21 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	preemptiveEmitter,
+	ruleTextSandbox,
 	triggerRule,
 } from "./lib/guard-registry-rule-text-testkit.ts";
 import {
 	hooksWiring,
-	perCaseRoots,
 	region,
 	run,
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
-const { build, committedRepo, mint } = perCaseRoots(
-	"guard-registry-rule-text-",
-);
-
-beforeEach(() => {
-	vi.stubEnv("CLAUDE_CONFIG_DIR", mint("config-"));
-});
+const { build, committedRepo, mint } = ruleTextSandbox();
 
 describe("the rule-text store", () => {
 	function bashEmitter(id: string): string {

@@ -1,12 +1,14 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { BUCKET, NO_MARKER } from "./lib/priced-options-endings-testkit.ts";
 import {
-	BUCKET,
-	NO_MARKER,
+	pricedOptionsSandbox,
 	runInJob,
 	transcriptWith,
-} from "./lib/priced-options-endings-testkit.ts";
+} from "./lib/priced-options-run-testkit.ts";
+
+pricedOptionsSandbox();
 
 describe("the bucket-deciding checks keep their own block budget (mantahostels#2544)", () => {
 	it.each(BUCKET)(

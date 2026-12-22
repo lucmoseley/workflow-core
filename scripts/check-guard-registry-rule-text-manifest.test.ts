@@ -1,23 +1,19 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
 	preemptiveEmitter,
+	ruleTextSandbox,
 	triggerRule,
 } from "./lib/guard-registry-rule-text-testkit.ts";
 import {
 	hooksWiring,
-	perCaseRoots,
 	region,
 	run,
 	SELF_PLUGIN_HOOKS,
 } from "./lib/guard-registry-testkit.ts";
 
-const { build, mint } = perCaseRoots("guard-registry-rule-text-");
-
-beforeEach(() => {
-	vi.stubEnv("CLAUDE_CONFIG_DIR", mint("config-"));
-});
+const { build } = ruleTextSandbox();
 
 describe("the rule-text store", () => {
 	function manifest(rules: Record<string, unknown>): string {
