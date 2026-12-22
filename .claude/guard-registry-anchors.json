@@ -89,7 +89,7 @@
 	"scripts/name-issue-session.sh": "1d69a71ed88fd77d:66a34d1b7d02c8d5",
 	"scripts/park-on-round.js": "264f9c51ba2a6f2a:d572161d0c80b640",
 	"scripts/practice-guard.sh": "d6ba8a4ba46015d8:1413ef33bf00c184",
-	"scripts/queue-run.js": "23bafa5d783bb5c3:2ca4c56e38b3d8b6",
+	"scripts/queue-run.js": "c79c7e3bf7225194:97c95a221bbf4c3d",
 	"scripts/reap-finished-sessions.js": "602ff055619d90e2:a39e7482b4341786",
 	"scripts/reap-orphan-hooks.js": "5aec942426c4b029:4a0f722393d8e443",
 	"scripts/reconcile-plugin.js": "009279ec35dab70a:fb88f0c2cb59c072",
