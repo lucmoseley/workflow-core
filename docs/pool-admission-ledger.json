@@ -285,8 +285,8 @@
 		},
 		{
 			"file": ".claude/output-styles/core-voice.md",
-			"headline": "A bulk yes approves only the questions whose `**Declined:**` block says `none`.",
-			"claim": "A session takes one \"accept all\" as approving a page whose declined critic findings the founder never answered for",
+			"headline": "A plain yes approves every approval question shown since his last reply, declined findings included.",
+			"claim": "A session asks the founder again for a yes he has already given, or never tells him which declined findings that yes accepted",
 			"route": "no-trigger"
 		},
 		{
