@@ -75,7 +75,7 @@ function rollingText(rolling, swept) {
 		return `none of its own: no CI sweep times a pytest file, so comment a line naming it on ${at} — file no ticket for it`;
 	return rolling
 		? `none of its own: it belongs on ${at}, which the daily repo-checks run rewrites from CI times — file no ticket for it`
-		: `none of its own: the daily repo-checks run lists it on ${at} once its CI median is over budget — file no ticket for it`;
+		: `none of its own: the daily repo-checks run lists it on ${at} once its CI median is over budget, unless a comment there says why it needs the time — file no ticket for it`;
 }
 
 /**

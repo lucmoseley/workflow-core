@@ -1,4 +1,6 @@
 import type { FileTime } from "./file-ci-time.js";
+import { buildLineRe } from "./marker-line.js";
+import { requiredGroup } from "./regex-group.mts";
 import { scriptCommand } from "./script-path.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { FILE_BUDGET_MS, FILE_LIMIT_MS } from "./suite-ceiling.js";
@@ -12,21 +14,30 @@ const secs = (s: number) => `${Math.round(s)} s`;
 
 const overLimit = (f: FileTime) => f.medianSeconds * 1000 > FILE_LIMIT_MS;
 
-const REASON_LINE = /^(?:- )?\*\*Needs its time:\*\* `([^`]+)` — (\S.*)$/gm;
-const REASON_FORMAT =
-	"**Needs its time:** `<path from the repo root>` — <reason>";
+const REASON_MARKER = "Needs its time";
+const REASON_LINE = buildLineRe(
+	REASON_MARKER,
+	"`([^`\\n]+)` — (\\S.*)$",
+	"gm",
+	"(?:[-*+][ \\t]+)?",
+);
+const REASON_FORMAT = `**${REASON_MARKER}:** \`<path from the repo root>\` — <reason>`;
 
-export interface ExcusedFile extends FileTime {
+interface ExcusedFile extends FileTime {
 	reason: string;
 }
 
-export const readReasons = (
+export const parseReasons = (
 	oldestFirst: readonly string[],
 ): Map<string, string> =>
 	new Map(
 		oldestFirst.flatMap((body) =>
 			[...body.matchAll(REASON_LINE)].map(
-				([, file = "", reason = ""]) => [file, reason.trim()] as const,
+				(m) =>
+					[
+						requiredGroup(m, 1, REASON_LINE),
+						requiredGroup(m, 2, REASON_LINE).trim(),
+					] as const,
 			),
 		),
 	);

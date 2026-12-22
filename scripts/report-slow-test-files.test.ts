@@ -8,7 +8,7 @@ import { installGhStubServer } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
 import {
 	buildBody,
-	readReasons,
+	parseReasons,
 	splitByReason,
 } from "./lib/slow-test-ticket.mts";
 
@@ -127,7 +127,9 @@ describe("report-slow-test-files.mts", () => {
 		expect(out).toContain(
 			'2 test file(s) to cut to 10 s, 0 more with a stated reason: a filing run would file or refresh "Test files over their speed budget".',
 		);
-		expect(ghCalls().some((a) => a[0] === "issue")).toBe(false);
+		expect(new Set(ghCalls().map((a) => a.slice(0, 4).join(" ")))).toEqual(
+			new Set(["api repos/{owner}/{repo}/issues -X GET"]),
+		);
 	});
 
 	it("shows a file with a stated reason apart, and still lists one over 60 s for cutting", async () => {
@@ -202,10 +204,10 @@ const buildTime = (file: string, medianSeconds: number) => ({
 	readings: [{ run: "103", seconds: medianSeconds }],
 });
 
-describe("readReasons", () => {
+describe("parseReasons", () => {
 	it("reads whole lines in the documented form, bulleted or with a web comment's line ends, and no others", () => {
-		const reasons = readReasons([
-			"Reasons:\r\n- **Needs its time:** `a.test.ts` — one case\r\n**Needs its time:** `b.test.ts` — a real wait",
+		const reasons = parseReasons([
+			"Reasons:\r\n- **Needs its time:** `a.test.ts` — one case\r\n  **Needs its time:** `b.test.ts` — a real wait",
 			"- `c.test.ts`: one case\nSay **Needs its time:** `d.test.ts` — why\n**Needs its time:** `e.test.ts` — ",
 		]);
 		expect([...reasons]).toEqual([
@@ -252,7 +254,7 @@ describe("buildBody", () => {
 		expect(body).toContain(
 			`## Files with a stated reason\n\nNot to be cut, and none of them keeps this issue open:\n\n- 12 s — \`${FAST}\`: one long case`,
 		);
-		expect(readReasons([body]).size).toBe(1);
+		expect(parseReasons([body]).size).toBe(1);
 		expect(body).toMatch(/^Standalone: /m);
 	});
 });
