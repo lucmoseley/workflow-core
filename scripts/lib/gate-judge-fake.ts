@@ -34,14 +34,19 @@ export const recorded: {
 	),
 );
 
-export const buildReplyRow = (reading: unknown) => ({
-	...recorded.result,
-	result: JSON.stringify(reading),
-	structured_output: reading,
-});
+export const NO_ARRIVAL = { at: null, words: "" };
+
+export const buildReplyRow = (given: object) => {
+	const reading = { arrival: NO_ARRIVAL, ...given };
+	return {
+		...recorded.result,
+		result: JSON.stringify(reading),
+		structured_output: reading,
+	};
+};
 
 export type JudgeFakePlan =
-	| { reading: unknown }
+	| { reading: object }
 	| { stdout: string }
 	| { exit: number }
 	| { hang: true };

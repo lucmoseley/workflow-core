@@ -71,6 +71,23 @@ describe("the model reading of an edit (#4969)", () => {
 		expect(readEdits()).toBe(0);
 	});
 
+	it("writes a dated gate, printing the moment it opens (#8429)", () => {
+		fs.writeFileSync(store, "## Log\n\nv0\n");
+		const r = edit(
+			{ reading: { waits: [], bases: [] } },
+			"append",
+			"96",
+			"--text",
+			"**Gated until:** 2027-01-09 — a day live\n**Gate basis:** counters live 24 hours (#616)",
+		);
+		expect(r.status).toBe(0);
+		expect(
+			r.stderr.split(
+				"This gate opens at 2027-01-08T16:00Z (2027-01-09 00:00 Bali time).",
+			),
+		).toHaveLength(2);
+	});
+
 	it("writes an edit whose override gives a reason, saying it was honoured", () => {
 		fs.writeFileSync(store, "## Log\n\nv0\n");
 		const r = edit(

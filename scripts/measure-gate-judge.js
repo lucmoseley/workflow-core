@@ -14,12 +14,14 @@ const { readText } = require("./lib/file-read.js");
 const { buildPrompt, judgedBasisFaults } = require("./lib/gate-judge.js");
 const {
 	compareReadings,
+	judgeGateRow,
 	judgeRow,
 	quantile,
 	scoreCase,
 	wilson,
 } = require("./lib/gate-judge-score.js");
 const { ghJson } = require("./lib/gh.js");
+const { gateOf } = require("./lib/issue-gate.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -27,11 +29,13 @@ const { writeFd } = require("./lib/write-fd.js");
 const SELF = scriptPath("measure-gate-judge.js");
 const USAGE = [
 	`usage: node ${SELF} validate [--part held-out|development] [--runs <n>] [--jobs <n>] [--bound-ms <n>] [--dir <dir>]`,
+	`       node ${SELF} gates [--runs <n>] [--jobs <n>] [--bound-ms <n>] [--dir <dir>]`,
 	`       node ${SELF} corpus --dir <dir> [--jobs <n>] [--bound-ms <n>]`,
 	`       node ${SELF} tally --dir <dir>`,
 ].join("\n");
 
 const CASES = path.join(__dirname, "fixtures", "gate-judge-cases.json");
+const DATED_GATES = path.join(__dirname, "fixtures", "dated-gates.json");
 // guess: under the create guard's 60 s hook limit, #4968
 const MEASURING_BOUND_MS = 55_000;
 // guess, #4968
@@ -154,6 +158,30 @@ async function judgeAll(items, { dir, jobs, boundMs }) {
 	return readResults(dir).filter((r) => keys.has(r.key));
 }
 
+/**
+ * @param {string} what
+ * @param {Item[]} items
+ * @param {{runs: number, jobs: number, boundMs: number, dir?: string}} opts
+ */
+async function judgeRuns(
+	what,
+	items,
+	{ runs, jobs, boundMs, dir = freshDir() },
+) {
+	const prompt = promptKey();
+	const harness = harnessVersion();
+	out(
+		`${items.length} ${what} x ${runs} runs, ${jobs} at once, prompt ${prompt}, ${harness}; rows in ${dir}`,
+	);
+	const rows = await judgeAll(
+		Array.from({ length: runs }, (_, r) =>
+			items.map((item) => ({ ...item, key: `${item.key}#${r}` })),
+		).flat(),
+		{ dir, jobs, boundMs },
+	);
+	return { rows, dir, prompt, harness };
+}
+
 /** @param {number} share */
 const pct = (share) => `${Math.round(share * 100)}%`;
 
@@ -206,37 +234,34 @@ function isCorpusIssue(v) {
 	);
 }
 
+const promptKey = () =>
+	crypto
+		.createHash("sha256")
+		.update(buildPrompt(""))
+		.digest("hex")
+		.slice(0, 12);
+
+const freshDir = () =>
+	path.join(
+		".claude",
+		"tmp",
+		`gate-judge-validation-${new Date().toISOString().replace(/[:.]/g, "-")}`,
+	);
+
 /**
  * @param {{part: string, runs: number, jobs: number, boundMs: number, dir?: string}} opts
  */
-async function validate({ part, runs, jobs, boundMs, dir: given }) {
+async function validate({ part, ...opts }) {
 	/** @type {unknown} */
 	const fixture = JSON.parse(fs.readFileSync(CASES, "utf8"));
 	const listed = asObject(fixture)?.cases;
 	const cases = (Array.isArray(listed) ? listed : []).filter(
 		(c) => isPartCase(c) && c.part === part,
 	);
-	const prompt = crypto
-		.createHash("sha256")
-		.update(buildPrompt(""))
-		.digest("hex")
-		.slice(0, 12);
-	const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-	const dir =
-		given ?? path.join(".claude", "tmp", `gate-judge-validation-${stamp}`);
-	const harness = harnessVersion();
-	out(
-		`${cases.length} ${part} cases x ${runs} runs, ${jobs} at once, prompt ${prompt}, ${harness}; rows in ${dir}`,
-	);
-	const rows = await judgeAll(
-		cases.flatMap((c) =>
-			Array.from({ length: runs }, (_, r) => ({
-				key: `${c.id}#${r}`,
-				body: c.text,
-				own: c.own,
-			})),
-		),
-		{ dir, jobs, boundMs },
+	const { rows, dir, prompt, harness } = await judgeRuns(
+		`${part} cases`,
+		cases.map((c) => ({ key: c.id, body: c.text, own: c.own })),
+		opts,
 	);
 	const scored = cases.map((c) =>
 		scoreCase(
@@ -303,7 +328,7 @@ async function validate({ part, runs, jobs, boundMs, dir: given }) {
 		);
 	writeFileAtomic(
 		path.join(dir, "scored.json"),
-		`${JSON.stringify({ part, runs, prompt, harness, cases: scored }, null, "\t")}\n`,
+		`${JSON.stringify({ part, runs: opts.runs, prompt, harness, cases: scored }, null, "\t")}\n`,
 	);
 	return 0;
 }
@@ -337,6 +362,75 @@ function fetchCorpusOnce(dir) {
 
 /** @param {{body: string|null}} issue */
 const bodyOf = (issue) => (issue.body ?? "").replace(/\r\n/g, "\n");
+
+/** @typedef {{issue: string, label: "early"|"sound", until: string}} DatedGate */
+
+/**
+ * @param {unknown} v
+ * @returns {v is DatedGate}
+ */
+function isDatedGate(v) {
+	const g = asObject(v);
+	return (
+		g !== null &&
+		typeof g.issue === "string" &&
+		(g.label === "early" || g.label === "sound") &&
+		typeof g.until === "string"
+	);
+}
+
+/** @param {DatedGate} gate */
+function fetchDatedGate({ issue, label, until }) {
+	const [repo = "", number = ""] = issue.split("#");
+	const fetched = asObject(ghJson(["api", `repos/${repo}/issues/${number}`]));
+	const body = bodyOf({
+		body: typeof fetched?.body === "string" ? fetched.body : null,
+	});
+	const now = gateOf(body)?.iso;
+	if (now !== until) {
+		out(
+			`not scored: ${issue}, labelled on a gate dated ${until} and now carrying ${now ?? "none"}; label it again in ${DATED_GATES}`,
+		);
+		return [];
+	}
+	return { key: issue, label, body, own: Number(number) };
+}
+
+/**
+ * @param {{runs: number, jobs: number, boundMs: number, dir?: string}} opts
+ */
+async function scoreGates(opts) {
+	/** @type {unknown} */
+	const listed = JSON.parse(fs.readFileSync(DATED_GATES, "utf8"));
+	if (!Array.isArray(listed) || !listed.every(isDatedGate))
+		throw new Error(`${DATED_GATES} holds a row that is no labelled gate.`);
+	const gates = listed.flatMap(fetchDatedGate);
+	const { rows } = await judgeRuns(
+		"dated gates",
+		gates.map(({ key, body, own }) => ({ key, body, own })),
+		opts,
+	);
+	const byKey = new Map(rows.map((r) => [r.key, r]));
+	for (let run = 0; run < opts.runs; run++) {
+		const read = gates.map((g) => {
+			const row = byKey.get(`${g.key}#${run}`);
+			return { ...g, judged: row ? judgeGateRow(g.body, row) : null };
+		});
+		const tallyOf = (/** @type {DatedGate["label"]} */ label) => {
+			const of = read.filter((g) => g.label === label);
+			return rate(of.filter((g) => g.judged?.flagged).length, of.length);
+		};
+		out(
+			`\nRun ${run + 1}: early gates flagged ${tallyOf("early")}; sound gates flagged ${tallyOf("sound")}; calls that fell back ${read.filter((g) => !g.judged).length}`,
+		);
+		for (const g of read)
+			if ((g.judged?.flagged ?? false) !== (g.label === "early"))
+				out(
+					`    wrong side: ${g.key} (${g.label}), read ${g.judged?.at ?? "no moment"}`,
+				);
+	}
+	return 0;
+}
 
 /** @param {{dir: string, jobs: number, boundMs: number}} opts */
 async function corpus(opts) {
@@ -448,6 +542,10 @@ async function main() {
 					...bounds,
 				},
 			},
+			gates: {
+				usage: USAGE,
+				flags: { "--runs": "value", "--dir": "value", ...bounds },
+			},
 			corpus: { usage: USAGE, flags: { "--dir": "value", ...bounds } },
 			tally: { usage: USAGE, flags: { "--dir": "value" } },
 			worker: {
@@ -476,16 +574,14 @@ async function main() {
 		if (command === "tally") return tally(text("--dir"));
 		if (command === "corpus")
 			return await corpus({ dir: text("--dir"), jobs, boundMs });
+		const dir = flags["--dir"] === undefined ? undefined : text("--dir");
+		const runs = wholeNumber(flags["--runs"], DEFAULT_RUNS, "--runs");
+		if (command === "gates")
+			return await scoreGates({ runs, jobs, boundMs, dir });
 		const part = flags["--part"] ?? "held-out";
 		if (part !== "held-out" && part !== "development")
 			throw new Error(`--part is held-out or development.\n${USAGE}`);
-		return await validate({
-			part,
-			runs: wholeNumber(flags["--runs"], DEFAULT_RUNS, "--runs"),
-			jobs,
-			boundMs,
-			dir: flags["--dir"] === undefined ? undefined : text("--dir"),
-		});
+		return await validate({ part, runs, jobs, boundMs, dir });
 	} catch (e) {
 		writeFd(2, `${caught(e).message}\n`);
 		return 2;

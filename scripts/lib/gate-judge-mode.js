@@ -13,7 +13,7 @@ const BASIS_CLASSES = /** @type {const} */ ([
 const JUDGE_SCHEMA = {
 	type: "object",
 	additionalProperties: false,
-	required: ["waits", "bases"],
+	required: ["waits", "bases", "arrival"],
 	properties: {
 		waits: {
 			type: "array",
@@ -39,6 +39,15 @@ const JUDGE_SCHEMA = {
 					basis: { type: "string" },
 					class: { enum: BASIS_CLASSES },
 				},
+			},
+		},
+		arrival: {
+			type: "object",
+			additionalProperties: false,
+			required: ["at", "words"],
+			properties: {
+				at: { type: ["string", "null"] },
+				words: { type: "string" },
 			},
 		},
 	},

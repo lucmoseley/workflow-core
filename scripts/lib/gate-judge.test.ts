@@ -873,13 +873,101 @@ describe("a write route's reading", () => {
 
 	it("names each fault kind it refuses on, once, from both readings (#6483)", () => {
 		expect(write(`${Gate}\n\n${WAIT}\n`, Found).kinds).toEqual(["no-basis"]);
-		expect(
-			write(
-				`**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\n**Gate basis:** the deny verdict's 24-hour window, counted from its record (#6222)\n`,
-				NOTHING,
-			).kinds,
-		).toEqual(["early-lapse"]);
 		expect(write(`${WAIT}\n${OVERRIDE_LINE}\n`, Found).kinds).toEqual([]);
+	});
+
+	describe("a date gate against the moment its event is there (#8429)", () => {
+		const Credit = "the credit ends 9 Jan 2027 07:59 UTC";
+		const Basis = "**Gate basis:** the credit's own end date (#6222)";
+		const buildGate = (day: string) =>
+			`**Gated until:** ${day} — ${Credit}\n${Basis}\n`;
+		const Opening =
+			"This gate opens at 2027-01-08T16:00Z (2027-01-09 00:00 Bali time).";
+		const buildArrival = (at: string | null) => ({
+			reading: {
+				waits: [],
+				bases: [],
+				arrival: { at, words: at === null ? "" : Credit },
+			},
+		});
+		const Early = buildArrival("2027-01-09T07:59Z");
+
+		it("refuses a date that opens first, naming both moments and the first date late enough", () => {
+			const r = write(buildGate("2027-01-09"), Early);
+			expect(r.kinds).toEqual(["early-lapse"]);
+			expect(r.refusal).toContain(
+				`opens at 2027-01-08T16:00Z (2027-01-09 00:00 Bali time), before what it waits for is there at 2027-01-09T07:59Z (2027-01-09 15:59 Bali time), read from "${Credit}"; the first date late enough is 2027-01-10`,
+			);
+			expect(write(buildGate("2027-01-10"), Early).refusal).toBeNull();
+		});
+
+		it("passes a moment equal to the opening one, printing that moment", () => {
+			expect(
+				write(buildGate("2027-01-09"), buildArrival("2027-01-08T16:00Z")),
+			).toEqual({ refusal: null, advice: Opening, kinds: [] });
+		});
+
+		it("names the date itself where the event lands on a Bali midnight", () => {
+			expect(
+				write(buildGate("2027-01-08"), buildArrival("2027-01-08T16:00Z"))
+					.refusal,
+			).toContain("the first date late enough is 2027-01-09,");
+		});
+
+		it("passes a gate no moment was read for, printing its opening", () => {
+			expect(write(buildGate("2027-01-09"), buildArrival(null)).advice).toBe(
+				Opening,
+			);
+		});
+
+		it("is cleared by the override, which still prints the opening", () => {
+			const r = write(`${buildGate("2027-01-09")}${OVERRIDE_LINE}\n`, Early);
+			expect(r.refusal).toBeNull();
+			expect(r.advice).toContain(OVERRIDE_LEAD);
+			expect(r.advice).toContain(Opening);
+		});
+
+		it("passes on a failed call, printing the opening", () => {
+			const r = write(buildGate("2027-01-09"), { exit: 3 });
+			expect(r.refusal).toBeNull();
+			expect(r.advice).toContain(FALLBACK_LEAD);
+			expect(r.advice).toContain(Opening);
+		});
+
+		it.each(["9 Jan 2027", "2027-01-09T07:59+08:00", "2027-02-30T07:59Z"])(
+			"takes the moment %s as a reply outside the schema",
+			(at) => {
+				expect(
+					write(buildGate("2027-01-09"), buildArrival(at)).advice,
+				).toContain(
+					`${FALLBACK_LEAD} (the judge's reply did not fit its schema)`,
+				);
+			},
+		);
+
+		it("judges an edit only where it adds or changes the gate or its basis", () => {
+			const before = buildGate("2027-01-09");
+			expect(write(`${before}\nA note.\n`, Early, { before })).toEqual({
+				refusal: null,
+				advice: "",
+				kinds: [],
+			});
+			expect(
+				write(before.replace("own end", "printed end"), Early, { before })
+					.kinds,
+			).toEqual(["early-lapse"]);
+			expect(write(before, Early, { before: "A note.\n" }).kinds).toEqual([
+				"early-lapse",
+			]);
+		});
+
+		it("says nothing of a body with no dated gate", () => {
+			expect(write("Build it.\n", Early)).toEqual({
+				refusal: null,
+				advice: "",
+				kinds: [],
+			});
+		});
 	});
 
 	it("calls no model for an edit that changes nothing, nor with the judge off", () => {
@@ -1005,7 +1093,7 @@ describe("a write route words the cited follow (#5007)", () => {
 		);
 		expect(r.refusal).toBeNull();
 		expect(r.advice).toBe(
-			`The issues a basis cites were not read (too little of the hook's time was left for it): #12, so a basis whose only warrant is one of them was judged on its form alone.`,
+			`The issues a basis cites were not read (too little of the hook's time was left for it): #12, so a basis whose only warrant is one of them was judged on its form alone.\n\nThis gate opens at 2098-12-31T16:00Z (2099-01-01 00:00 Bali time).`,
 		);
 		expect(graphqlCalls()).toBe(0);
 	});

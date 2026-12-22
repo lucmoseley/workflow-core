@@ -119,7 +119,7 @@ const GATE_LEADS = {
 		next: `${MISMATCH_FIX.charAt(0).toUpperCase()}${MISMATCH_FIX.slice(1)}.`,
 	},
 	"early-lapse": {
-		head: "whose gate date lapses before the moment its own words name",
+		head: "whose gate date opens before what it waits for is there",
 		next: "",
 	},
 	"waiver-undated": {

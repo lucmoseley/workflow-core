@@ -3,15 +3,15 @@
 	"harness": "2.1.355 (Claude Code)",
 	"body": "Re-check the queue depth once 300 landings have been logged.\n\n**Gate basis:** the ticket asks for 300 landings.\n",
 	"result": {
-		"duration_api_ms": 1617,
+		"duration_api_ms": 1663,
 		"stop_reason": "tool_use",
 		"session_id": "5e551011-0000-4000-8000-000000000000",
-		"total_cost_usd": 0.011353400000000001,
+		"total_cost_usd": 0.02928,
 		"usage": {
 			"input_tokens": 2,
-			"cache_creation_input_tokens": 2357,
-			"cache_read_input_tokens": 3714,
-			"output_tokens": 155,
+			"cache_creation_input_tokens": 6849,
+			"cache_read_input_tokens": 0,
+			"output_tokens": 188,
 			"output_tokens_details": {
 				"thinking_tokens": 0
 			},
@@ -21,19 +21,19 @@
 			},
 			"service_tier": "standard",
 			"cache_creation": {
-				"ephemeral_1h_input_tokens": 2357,
+				"ephemeral_1h_input_tokens": 6849,
 				"ephemeral_5m_input_tokens": 0
 			},
 			"inference_geo": "global",
 			"iterations": [
 				{
 					"input_tokens": 2,
-					"output_tokens": 155,
-					"cache_read_input_tokens": 3714,
-					"cache_creation_input_tokens": 2357,
+					"output_tokens": 188,
+					"cache_read_input_tokens": 0,
+					"cache_creation_input_tokens": 6849,
 					"cache_creation": {
 						"ephemeral_5m_input_tokens": 0,
-						"ephemeral_1h_input_tokens": 2357
+						"ephemeral_1h_input_tokens": 6849
 					},
 					"type": "message"
 				}
@@ -44,16 +44,16 @@
 		"modelUsage": {
 			"claude-sonnet-5-6": {
 				"inputTokens": 2,
-				"outputTokens": 155,
-				"cacheReadInputTokens": 3714,
-				"cacheCreationInputTokens": 2357,
+				"outputTokens": 188,
+				"cacheReadInputTokens": 0,
+				"cacheCreationInputTokens": 6849,
 				"webSearchRequests": 0,
-				"costUSD": 0.011353400000000001,
+				"costUSD": 0.02928,
 				"contextWindow": 1000000,
 				"maxOutputTokens": 128000,
 				"thinkingTokens": 0,
 				"cacheCreationEphemeral5mInputTokens": 0,
-				"cacheCreationEphemeral1hInputTokens": 2357,
+				"cacheCreationEphemeral1hInputTokens": 6849,
 				"canonicalModel": "claude-sonnet-5-6",
 				"provider": "firstParty",
 				"costBasis": "list"
@@ -92,7 +92,7 @@
 		"num_turns": 2,
 		"subtype": "success",
 		"api_error_status": null,
-		"result": "{\"waits\":[{\"sentence\":\"Re-check the queue depth once 300 landings have been logged.\",\"on\":\"data\",\"window\":\"300 landings\",\"basisNamesWindow\":true}],\"bases\":[{\"basis\":\"the ticket asks for 300 landings.\",\"class\":\"restated\"}]}",
+		"result": "{\"waits\":[{\"sentence\":\"Re-check the queue depth once 300 landings have been logged.\",\"on\":\"data\",\"window\":\"300 landings\",\"basisNamesWindow\":true}],\"bases\":[{\"basis\":\"the ticket asks for 300 landings.\",\"class\":\"restated\"}],\"arrival\":{\"at\":null,\"words\":\"\"}}",
 		"structured_output": {
 			"waits": [
 				{
@@ -107,15 +107,19 @@
 					"basis": "the ticket asks for 300 landings.",
 					"class": "restated"
 				}
-			]
+			],
+			"arrival": {
+				"at": null,
+				"words": ""
+			}
 		},
-		"ttft_ms": 1750,
+		"ttft_ms": 1681,
 		"type": "result",
-		"duration_ms": 1761,
+		"duration_ms": 1715,
 		"uuid": "0e5017ed-0000-4000-8000-000000000000",
-		"ttft_stream_ms": 1119,
-		"time_to_request_ms": 145,
-		"first_content_frame_ms": 1120,
+		"ttft_stream_ms": 909,
+		"time_to_request_ms": 55,
+		"first_content_frame_ms": 909,
 		"queued_turn_count": 0,
 		"result_index": 0
 	},
