@@ -59,3 +59,4 @@
 {"id":"R8424-1","issue":8424,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8424#issuecomment-7951345914","governs":["scripts/lib/takes-label.js"]}
 {"id":"R8424-2","issue":8424,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8424#issuecomment-7951347719","governs":["scripts/lib/issue-gate.js"]}
 {"id":"R8429-1","issue":8429,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8429#issuecomment-7953133068","governs":["scripts/lib/gate-judge.js"]}
+{"id":"R8104-1","issue":8104,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8104#issuecomment-7955617599","governs":["scripts/measure_cut_verify.py"]}

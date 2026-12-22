@@ -807,7 +807,7 @@ def figure(tot, k, classes, *, fixed=None, fallback=None):
     return s, means
 
 
-def with_land_wall(means, tot, k, classes, *, fixed):
+def with_land_wall(means, tot, k, classes, *, fixed):  # ruling:R8104-1
     read = [
         (fixed[c], tot[k + j] / tot[2 * k + j])
         for j, c in enumerate(classes)
