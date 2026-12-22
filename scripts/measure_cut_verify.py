@@ -57,6 +57,7 @@ UNMOVED = (
     "land_pushed_unk",
     "land_ref_pre",
 )
+KNOWN_MERGE_LANDS = ("land_merge", "land_nomerge")
 PASS_FALL_S = 45.0  # guess, #8100: half the low-end predicted fall
 MIN_TICKETS_8099 = 41  # measured, #8100: n for the 45 s fall
 RESAMPLES = 10000  # guess, #8100
@@ -793,30 +794,20 @@ def totals(vecs, picks):
 
 def figure(tot, k, classes, *, fixed=None, fallback=None):
     n = tot[-1] or 1.0
-    s, means = 0.0, {}
+    per, means = {}, {}
     for j, c in enumerate(classes):
-        per = fixed[c] if fixed is not None and c in UNMOVED else tot[j] / n
+        per[c] = fixed[c] if fixed is not None and c in UNMOVED else tot[j] / n
         nw = tot[2 * k + j]
         if nw:
             means[c] = tot[k + j] / nw
         elif fallback is not None and c in fallback:
             means[c] = fallback[c]
-        else:
-            continue
-        s += per * means[c]
-    return s, means
-
-
-def with_land_wall(means, tot, k, classes, *, fixed):  # ruling:R8104-1
-    read = [
-        (fixed[c], tot[k + j] / tot[2 * k + j])
-        for j, c in enumerate(classes)
-        if c in ("land_merge", "land_nomerge") and tot[2 * k + j]
-    ]
-    weight = sum(n for n, _ in read)
-    if not weight:
-        return means
-    return {**means, "land_pushed_unk": sum(n * w for n, w in read) / weight}
+    known = [c for c in KNOWN_MERGE_LANDS if c in means]
+    calls = sum(per[c] for c in known)
+    if calls and "land_pushed_unk" in per:
+        seconds = sum(per[c] * means[c] for c in known)
+        means["land_pushed_unk"] = seconds / calls  # ruling:R8104-2
+    return sum(per[c] * wall for c, wall in means.items()), means
 
 
 def compare_8099(base_rows, after_rows, *, window, resamples, out):
@@ -838,26 +829,19 @@ def compare_8099(base_rows, after_rows, *, window, resamples, out):
     btot, atot = totals(bv, range(len(bv))), totals(av, range(len(av)))
     s_base, bmeans = figure(btot, k, classes)
     fixed = {c: btot[j] / nb for j, c in enumerate(classes)}
-    s_after, ameans = figure(
-        atot,
-        k,
-        classes,
-        fixed=fixed,
-        fallback=with_land_wall(bmeans, atot, k, classes, fixed=fixed),
-    )
+    s_after, ameans = figure(atot, k, classes, fixed=fixed, fallback=bmeans)
     rng = random.Random(8099)
     falls = []
     for _ in range(resamples):
         bt_ = totals(bv, rng.choices(range(len(bv)), k=len(bv)))
         sb, bm = figure(bt_, k, classes)
         fx = {c: bt_[j] / (bt_[-1] or 1.0) for j, c in enumerate(classes)}
-        at_ = totals(av, rng.choices(range(len(av)), k=len(av)))
         sa, _ = figure(
-            at_,
+            totals(av, rng.choices(range(len(av)), k=len(av))),
             k,
             classes,
             fixed=fx,
-            fallback=with_land_wall(bm, at_, k, classes, fixed=fx),
+            fallback=bm,
         )
         falls.append(sb - sa)
     falls.sort()
