@@ -64,6 +64,11 @@ describe("whether he has replied since the question (R8420-1)", () => {
 			"a queued machine message",
 			[buildQueued("<task-notification>Q3 yes</task-notification>")],
 		],
+		["a slash command", [buildTyped("<command-name>/usage</command-name>")]],
+		[
+			"an interrupted turn",
+			[buildTyped("[Request interrupted by user for tool use]")],
+		],
 		[
 			"his own shell command",
 			[buildTyped("<bash-input>git log --grep 'Q3 yes'</bash-input>")],
@@ -74,6 +79,12 @@ describe("whether he has replied since the question (R8420-1)", () => {
 		],
 	])("refuses on %s", (_name, after) => {
 		expect(faultsOf(["D12-1"], [...BULK, ...after])).toEqual([
+			expect.stringContaining("has not replied since Q3"),
+		]);
+	});
+
+	it("refuses an approval with nothing declined before he replies", () => {
+		expect(faultsOf([], [buildSaid(buildAsk(3))])).toEqual([
 			expect.stringContaining("has not replied since Q3"),
 		]);
 	});
@@ -244,6 +255,21 @@ describe("askedInComments", () => {
 		["stops where Q3 is asked again", [], ["ok", CITED, "Q3 yes"], ["ok"]],
 	])("%s", (_name, posted, bodies, replies) => {
 		expect(repliesTo(posted, ...bodies)).toEqual(replies);
+	});
+
+	it("leaves out a comment from another account", () => {
+		const buildComment = (id: number, login: string, body: string) => ({
+			id,
+			login,
+			body,
+			html_url: `https://github.com/a/b/issues/7#issuecomment-${id}`,
+			created_at: "2026-12-21T10:00:00Z",
+		});
+		const comments = [
+			buildComment(0, "l", CITED),
+			buildComment(1, "some-bot", "Q3 yes"),
+		];
+		expect(askedInComments(comments, "0", "3", new Set())?.replies).toEqual([]);
 	});
 });
 
