@@ -223,7 +223,7 @@ const gateRunOf = (g) => {
 };
 
 // guess, #8401
-const GATE_STAMP_SLACK_MS = 1000;
+const GATE_STAMP_SLACK_MS = 1000; // ruling:R8401-1
 
 /**
  * @param {Run} g
