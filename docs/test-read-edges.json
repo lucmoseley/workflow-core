@@ -6712,11 +6712,7 @@
 			"scripts/lib/suite-ceiling.test.ts"
 		],
 		"docs/data/retro-runs.jsonl": [
-			"scripts/check-cleared-trackers-bands.test.ts",
 			"scripts/check-cleared-trackers-documents.test.ts",
-			"scripts/check-cleared-trackers-red-suite.test.ts",
-			"scripts/check-cleared-trackers-roadmap.test.ts",
-			"scripts/check-cleared-trackers.test.ts",
 			"scripts/report-retro-due.test.ts"
 		],
 		"docs/data/round-check-reading-2026-11-02/classes.json": [
@@ -7076,11 +7072,7 @@
 			".claude/skills/roadmap-edit/scripts/gen-roadmap-digest.test.ts",
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/check-biome-wait.test.ts",
-			"scripts/check-cleared-trackers-bands.test.ts",
 			"scripts/check-cleared-trackers-documents.test.ts",
-			"scripts/check-cleared-trackers-red-suite.test.ts",
-			"scripts/check-cleared-trackers-roadmap.test.ts",
-			"scripts/check-cleared-trackers.test.ts",
 			"scripts/check-gc-log.test.ts",
 			"scripts/check-injector-margin.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
