@@ -6,7 +6,7 @@ const { trimEndRun } = require("./trim-run.mts");
 // guess, #5529
 const MAX_LINES = 20;
 
-const BLIND = /\bblind(?:ed|ness)?\b(?![ \t\r\f\v-]+spots?\b)/i;
+const BLIND = /\bblind(?:ed|ness|ly)?\b(?![ \t\r\f\v-]+spots?\b)/i;
 
 const CHECKED = new RegExp(
 	`^[ \\t\\r\\f\\v]*Blind-checked:[ \\t\\r\\f\\v]*(${SHA_SHAPE})`,
@@ -16,7 +16,7 @@ const CHECKED = new RegExp(
 const GIT_OFF = /^(?:1|true|yes|on)$/i;
 
 const FORK =
-	"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783).";
+	"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783). Not a blind task? Take the word blind out of its description and re-send (#8425).";
 
 /** @param {string} s */
 const chomp = (s) => trimEndRun(s, "\n");

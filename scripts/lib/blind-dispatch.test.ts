@@ -213,14 +213,14 @@ describe("a fork is never blind", () => {
 			}),
 		);
 		expect(reason).toBe(
-			"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783).",
+			"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783). Not a blind task? Take the word blind out of its description and re-send (#8425).",
 		);
 	});
 });
 
 describe("dispatches not described as blind pass", () => {
 	it.each(["general-purpose", "code-reviewer", "fork"])(
-		"passes a %s whose prompt only mentions the word",
+		"passes a %s whose prompt only mentions the word, where one described as blind is refused (#8425)",
 		(type) => {
 			expect(
 				run({
@@ -264,7 +264,7 @@ describe("dispatches not described as blind pass", () => {
 });
 
 describe("the cases a mutant must not survive (#2791)", () => {
-	it.each(["blinded run", "its blindness", "BLIND run"])(
+	it.each(["blinded run", "its blindness", "BLIND run", "score blindly"])(
 		"refuses %s, the word's other forms",
 		(description) => {
 			reasonOf(run({ prompt: "Go.", description }));
