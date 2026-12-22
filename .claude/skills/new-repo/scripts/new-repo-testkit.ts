@@ -725,8 +725,8 @@ export function builtThrough(
 const ZONE_A_DAY_AHEAD = "Pacific/Kiritimati";
 const ZONE_A_DAY_BEHIND = "Etc/GMT+12";
 
-function worlds(golden: Golden, copy: boolean) {
-	const s = sandbox(copy ? { source: SOURCE_IGNORE } : {});
+function worlds(golden: Golden, copy: boolean, seedLabels: boolean) {
+	const s = sandbox({ ...(copy && { source: SOURCE_IGNORE }), seedLabels });
 	s.env.TZ = ZONE_A_DAY_BEHIND;
 	const snaps = fs.mkdtempSync(path.join(os.tmpdir(), "new-repo-worlds-"));
 	const drop = () => fs.rmSync(snaps, { recursive: true, force: true });
@@ -912,7 +912,7 @@ export function resumeFinishes(
 	return { s, r, past };
 }
 
-export function useWorlds(copy: boolean) {
+export function useWorlds(copy: boolean, { seedLabels = true } = {}) {
 	const held = {} as {
 		golden: Golden;
 		goldenEnd: ReturnType<typeof readEndState>;
@@ -920,7 +920,11 @@ export function useWorlds(copy: boolean) {
 	};
 	beforeAll(() => {
 		const { golden, goldenEnd } = cleanRun(copy, { hooks: false });
-		Object.assign(held, { golden, goldenEnd, world: worlds(golden, copy) });
+		Object.assign(held, {
+			golden,
+			goldenEnd,
+			world: worlds(golden, copy, seedLabels),
+		});
 	}, 340_000);
 	afterAll(() => held.world?.drop());
 	return held;
@@ -989,7 +993,7 @@ export const describeCopyFinishSteps = () =>
 
 export const describeFinishes = (group: keyof typeof FINISH_GROUPS) =>
 	describe("new-repo.js --resume after a part-way stop", () => {
-		const held = useWorlds(false);
+		const held = useWorlds(false, { seedLabels: group !== "repo" });
 		it.each(FINISH_GROUPS[group])(
 			"finishes from the world as left after %s, reaching a clean run's end state, as its dry run foretold",
 			(step) => {
