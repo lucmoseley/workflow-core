@@ -12,9 +12,10 @@ import { splitCheckout } from "./lib/guard-core-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import {
 	ADOPTER,
-	build,
 	buildAnswering,
-	content,
+	buildContent,
+	buildUpstreamRoot,
+	buildVendoredRoot,
 	type Fixture,
 	folderHash,
 	type Gh,
@@ -27,14 +28,10 @@ import {
 	SCRIPT,
 	SIDECAR,
 	SKILL,
-	setUpVendoredRepo,
 	sha256,
 	stubGh,
 	temps,
-	upstreamRoot,
 } from "./lib/vendored-skills-testkit.ts";
-
-setUpVendoredRepo();
 
 interface Result {
 	code: number;
@@ -59,12 +56,12 @@ function runText(root: string, args: string[] = []) {
 
 describe("check-vendored-skills", () => {
 	it("passes a tree that matches what was vendored", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL } });
+		const root = buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } });
 		expect(run(root)).toMatchObject({ code: 0, tags: [] });
 	});
 
 	it("fails an edit nothing declares, and names the declare command", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": `${SKILL}Locally added.\n` },
 			vendored: { "a/SKILL.md": SKILL },
 		});
@@ -79,7 +76,7 @@ describe("check-vendored-skills", () => {
 
 	it("passes an edit that is declared at the bytes on disk", () => {
 		const edited = `${SKILL}Locally added.\n`;
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": edited },
 			vendored: { "a/SKILL.md": SKILL },
 			edits: {
@@ -94,7 +91,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a declaration whose edit has since been reverted, tagging it STALE-ENTRY and offering --drop as the way out", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			edits: {
 				".agents/skills/a/SKILL.md": {
@@ -111,7 +108,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a file edited again since it was declared, tagging it DRIFTED", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": `${SKILL}Second edit.\n` },
 			vendored: { "a/SKILL.md": SKILL },
 			edits: {
@@ -126,7 +123,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("checks reference files, not SKILL.md alone", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: {
 				"a/SKILL.md": SKILL,
 				"a/LOGIC.md": "edited reference\n",
@@ -144,7 +141,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a file added locally after vendoring, tagging it UNTRACKED", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL, "a/EXTRA.md": "ours\n" },
 			vendored: { "a/SKILL.md": SKILL },
 		});
@@ -152,7 +149,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("passes a file added locally once it is declared", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL, "a/EXTRA.md": "ours\n" },
 			vendored: { "a/SKILL.md": SKILL },
 			edits: {
@@ -167,7 +164,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a declared added file edited again since, tagging it DRIFTED", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL, "a/EXTRA.md": "ours, edited\n" },
 			vendored: { "a/SKILL.md": SKILL },
 			edits: {
@@ -182,7 +179,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a declared added file no longer on disk, tagging it STALE-ENTRY and offering --drop", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			vendored: { "a/SKILL.md": SKILL },
 			edits: {
@@ -199,7 +196,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("warns, and does not gate, on a de-vendored file still in the manifest, tagged REMOVED and offering --forget on its path as the way out", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			vendored: { "a/SKILL.md": SKILL, "b/SKILL.md": "gone\n" },
 			locked: ["a"],
@@ -245,7 +242,7 @@ describe("check-vendored-skills", () => {
 	])(
 		"run from a plugin root outside the working tree, prints %s's command at the plugin's path (#2515)",
 		(tag, tree, args) => {
-			const root = build(tree);
+			const root = buildVendoredRoot(tree);
 			const r = run(root, [], root);
 			expect(r.tags).toEqual([tag]);
 			expect(r.stderr).toContain(
@@ -255,7 +252,7 @@ describe("check-vendored-skills", () => {
 	);
 
 	it("warns when the lock and the directories disagree, tagged LOCK-ORPHAN", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			locked: ["a", "b"],
 		});
@@ -263,7 +260,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a lock source the licence notices carry no section for, tagged NOTICE-MISSING and naming the source (#1939)", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			notices:
 				"# Notices\n\nmattpocock/skills is named, but under no heading.\n",
@@ -275,7 +272,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a notices section whose Skills line disagrees with the lock, naming the line to set (#1939)", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL, "b/SKILL.md": SKILL },
 			notices:
 				"# Notices\n\n## mattpocock/skills\n\nSkills: a\n\nMIT License\n",
@@ -286,7 +283,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("fails a notices section naming a source the lock no longer vendors from, which would join the licence above it (#2378)", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			notices:
 				"# Notices\n\n## mattpocock/skills\n\nSkills: a\n\nMIT License\n\n## gone/skills\n\nSkills: b\n\nOther\n",
@@ -297,7 +294,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("leaves an unparseable lock to LOCK-UNREADABLE, raising no notice finding beside it (#1939)", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL } });
+		const root = buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } });
 		fs.writeFileSync(path.join(root, "skills-lock.json"), "{ not json");
 		expect(run(root).tags).not.toContain("NOTICE-MISSING");
 	});
@@ -331,7 +328,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("warns when the manifest agrees with disk but the lock does not, tagged LOCK-HASH, naming the skill and offering --revendor as the way out (mantahostels#3522)", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			lockHashes: { a: sha256("a tree nobody here ever had") },
 		});
@@ -344,7 +341,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("says so when the lock is on disk and will not parse (mantahostels#3522)", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL } });
+		const root = buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } });
 		fs.writeFileSync(path.join(root, "skills-lock.json"), "{ not json");
 		const r = run(root);
 		expect(r.code).toBe(0);
@@ -354,7 +351,7 @@ describe("check-vendored-skills", () => {
 
 	it("stays quiet about a skill whose divergence a per-file verdict explains (mantahostels#3522)", () => {
 		const edited = `${SKILL}Locally added.\n`;
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": edited },
 			vendored: { "a/SKILL.md": SKILL },
 			edits: {
@@ -370,12 +367,15 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("is BROKEN, not green, when the manifest cannot be read", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL }, noSidecar: true });
+		const root = buildVendoredRoot({
+			disk: { "a/SKILL.md": SKILL },
+			noSidecar: true,
+		});
 		expect(runText(root).code).toBe(2);
 	});
 
 	it("refuses to declare an edit with no approving issue, naming the --issue flag", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": `${SKILL}edited\n` },
 			vendored: { "a/SKILL.md": SKILL },
 		});
@@ -390,7 +390,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("refuses to declare a file that matches the vendored bytes", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL } });
+		const root = buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } });
 		expect(
 			runText(root, [
 				"--declare",
@@ -404,7 +404,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("declares an edit, and the check then passes", () => {
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": `${SKILL}edited\n` },
 			vendored: { "a/SKILL.md": SKILL },
 		});
@@ -421,7 +421,7 @@ describe("check-vendored-skills", () => {
 	});
 
 	it("refuses to forget a file that is still on disk", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL } });
+		const root = buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } });
 		expect(
 			runText(root, ["--forget", ".agents/skills/a/SKILL.md"]).out,
 		).toContain("still exists");
@@ -435,7 +435,10 @@ const buildRefusing = (stderr: string): Gh => ({
 const GH_422: Gh = { routes: { "*": GH_VALIDATION_FAILED } };
 
 const buildLicenceFailing = (stderr: string): Gh => ({
-	routes: { "*/license*": buildRefusedAnswer(stderr), "*": content(SKILL) },
+	routes: {
+		"*/license*": buildRefusedAnswer(stderr),
+		"*": buildContent(SKILL),
+	},
 });
 
 function readEndpoints(log: string, kind: "contents" | "license") {
@@ -452,7 +455,7 @@ function readEndpoints(log: string, kind: "contents" | "license") {
 const readContentsEndpoints = (log: string) => readEndpoints(log, "contents");
 
 function rootWithAddition() {
-	const root = upstreamRoot("mattpocock/skills");
+	const root = buildUpstreamRoot("mattpocock/skills");
 	const extra = ".agents/skills/a/EXTRA.md";
 	fs.writeFileSync(path.join(root, extra), "ours\n");
 	const file = path.join(root, ".agents/vendored-skill-edits.json");
@@ -468,7 +471,7 @@ function rootWithAddition() {
 
 describe("check-vendored-skills --upstream", () => {
 	it("asks each skill's own upstream, at the path its lock entry gives", () => {
-		const root = upstreamRoot("emilkowalski/skills");
+		const root = buildUpstreamRoot("emilkowalski/skills");
 		const log = path.join(root, "gh.log");
 		expect(runUpstream(root, buildAnswering(SKILL, log)).outcome).toBe("OK");
 		expect(readContentsEndpoints(log)).toEqual([
@@ -477,7 +480,7 @@ describe("check-vendored-skills --upstream", () => {
 	});
 
 	it("fetches a reference file from beside its skill's SKILL.md upstream", () => {
-		const root = upstreamRoot("emilkowalski/skills");
+		const root = buildUpstreamRoot("emilkowalski/skills");
 		const recipes = ".agents/skills/a/RECIPES.md";
 		fs.writeFileSync(path.join(root, recipes), "edited recipes\n");
 		const file = path.join(root, ".agents/vendored-skill-edits.json");
@@ -497,7 +500,7 @@ describe("check-vendored-skills --upstream", () => {
 	});
 
 	it("resolves nothing, and fetches nothing, for an edit not under a skill directory", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const file = path.join(root, ".agents/vendored-skill-edits.json");
 		const sidecar = JSON.parse(fs.readFileSync(file, "utf8"));
 		sidecar.edits = {
@@ -511,7 +514,7 @@ describe("check-vendored-skills --upstream", () => {
 	});
 
 	it("fetches nothing where the lock names no source", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const lockFile = path.join(root, "skills-lock.json");
 		const lock = JSON.parse(fs.readFileSync(lockFile, "utf8"));
 		lock.skills.a.source = undefined;
@@ -524,7 +527,7 @@ describe("check-vendored-skills --upstream", () => {
 	});
 
 	it("still tells same from moved", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const log = path.join(root, "gh.log");
 		const same = runUpstream(root, buildAnswering(SKILL, log));
 		expect(same.outcome).toBe("OK");
@@ -554,7 +557,7 @@ describe("check-vendored-skills --upstream", () => {
 
 describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	it("asks each noticed source for its licence, and passes where the text matches", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const log = path.join(root, "gh.log");
 		const r = runUpstream(root, buildAnswering(SKILL, log));
 		expect(r.tags).toEqual([]);
@@ -565,7 +568,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	});
 
 	it("reads line endings and trailing whitespace as no change", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const log = path.join(root, "gh.log");
 		expect(
 			runUpstream(root, buildAnswering(SKILL, log, "MIT License  \r\n\r\n"))
@@ -574,7 +577,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	});
 
 	it("names the section to refresh where upstream's licence text differs", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const log = path.join(root, "gh.log");
 		const r = runUpstream(
 			root,
@@ -591,7 +594,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	});
 
 	it("checks the licence even where no edit is declared", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL } });
+		const root = buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } });
 		const log = path.join(root, "gh.log");
 		const r = runUpstream(root, buildAnswering(SKILL, log, "Apache License\n"));
 		expect(r.tags).toEqual(["UPSTREAM-LICENCE"]);
@@ -600,7 +603,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 
 	it("reads a licence fetch that failed as UPSTREAM-UNREADABLE, never as a difference", () => {
 		const r = runUpstream(
-			upstreamRoot("mattpocock/skills"),
+			buildUpstreamRoot("mattpocock/skills"),
 			buildLicenceFailing("gh: could not resolve host"),
 		);
 		expect(r.tags).toEqual(["UPSTREAM-UNREADABLE"]);
@@ -612,7 +615,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 
 	it("reads a licence holding a ## heading of its own whole, ending its section only at the next source's heading (#2378)", () => {
 		const markdown = "# Licence\n\n## Terms\n\nUse it freely.\n";
-		const root = build({
+		const root = buildVendoredRoot({
 			disk: { "a/SKILL.md": SKILL },
 			notices: `# Notices\n\n## mattpocock/skills\n\nSkills: a\n\n${markdown}\n## other/skills\n\nSkills: z\n\n${markdown}`,
 		});
@@ -631,7 +634,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 
 	it("names the licences, not upstream bodies, where only licence fetches ran and all failed (#2378)", () => {
 		const r = runUpstream(
-			build({ disk: { "a/SKILL.md": SKILL } }),
+			buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } }),
 			buildRefusing("gh: could not resolve host"),
 		);
 		expect(r.outcome).toBe("SKIP");
@@ -641,7 +644,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 
 	it("names a licence 404 as UPSTREAM-GONE", () => {
 		const r = runUpstream(
-			upstreamRoot("mattpocock/skills"),
+			buildUpstreamRoot("mattpocock/skills"),
 			buildLicenceFailing("gh: Not Found (HTTP 404)"),
 		);
 		expect(r.tags).toEqual(["UPSTREAM-GONE"]);
@@ -649,7 +652,7 @@ describe("check-vendored-skills --upstream, licences (#1951)", () => {
 	});
 
 	it("asks nothing of a source with no notices section, which NOTICE-MISSING owns", () => {
-		const root = upstreamRoot("emilkowalski/skills");
+		const root = buildUpstreamRoot("emilkowalski/skills");
 		const log = path.join(root, "gh.log");
 		runUpstream(root, buildAnswering(SKILL, log, "anything\n"));
 		expect(readEndpoints(log, "license")).toEqual([]);
@@ -660,7 +663,7 @@ const GH_404: Gh = { routes: { "*": GH_NOT_FOUND } };
 
 describe("check-vendored-skills --upstream, over the CLI", () => {
 	it("names a 404 as UPSTREAM-GONE, and does not skip on it", () => {
-		const r = runUpstream(upstreamRoot("emilkowalski/skills"), GH_404);
+		const r = runUpstream(buildUpstreamRoot("emilkowalski/skills"), GH_404);
 		expect(r.tags).toEqual(["UPSTREAM-GONE"]);
 		expect(r.outcome).not.toBe("SKIP");
 		expect(r.text).toContain("emilkowalski/skills/skills/a/SKILL.md");
@@ -668,7 +671,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 
 	it("skips when every fetch failed for a reason that is not a 404", () => {
 		const r = runUpstream(
-			upstreamRoot("mattpocock/skills"),
+			buildUpstreamRoot("mattpocock/skills"),
 			buildRefusing("gh: could not resolve host"),
 		);
 		expect(r.outcome).toBe("SKIP");
@@ -677,7 +680,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	});
 
 	it("reports rather than skipping when a 404 sits beside an unreachable fetch", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const second = ".agents/skills/a/RECIPES.md";
 		fs.writeFileSync(path.join(root, second), "edited recipes\n");
 		const file = path.join(root, ".agents/vendored-skill-edits.json");
@@ -704,7 +707,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	});
 
 	it("breaks, rather than skipping, on a failure the call is at fault for, naming the HTTP error and saying it is not a finding about upstream (mantahostels#3066)", () => {
-		const r = runUpstream(upstreamRoot("mattpocock/skills"), GH_422);
+		const r = runUpstream(buildUpstreamRoot("mattpocock/skills"), GH_422);
 		expect(r.outcome).toBe("BROKEN");
 		expect(r.text).toContain("HTTP 422");
 		expect(r.text).toContain("not a finding about upstream");
@@ -712,7 +715,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 
 	it("skips on an unauthenticated gh (mantahostels#3066)", () => {
 		const r = runUpstream(
-			upstreamRoot("mattpocock/skills"),
+			buildUpstreamRoot("mattpocock/skills"),
 			buildRefusing("gh: Bad credentials (HTTP 401)"),
 		);
 		expect(r.outcome).toBe("SKIP");
@@ -720,7 +723,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	});
 
 	it("reports the lock finding rather than skipping when the only fetch is unreachable", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const second = ".agents/skills/b/SKILL.md";
 		fs.mkdirSync(path.join(root, ".agents/skills/b"), { recursive: true });
 		fs.writeFileSync(path.join(root, second), "edited b\n");
@@ -745,7 +748,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 	});
 
 	it("passes, and asks only for the licence, when no edit is declared", () => {
-		const root = build({ disk: { "a/SKILL.md": SKILL } });
+		const root = buildVendoredRoot({ disk: { "a/SKILL.md": SKILL } });
 		const log = path.join(root, "gh.log");
 		const r = runUpstream(root, buildAnswering(SKILL, log));
 		expect(r.code).toBe(0);
@@ -756,7 +759,7 @@ describe("check-vendored-skills --upstream, over the CLI", () => {
 
 	it("does not read a bare 404 in an error's text as a missing path", () => {
 		const r = runUpstream(
-			upstreamRoot("mattpocock/skills"),
+			buildUpstreamRoot("mattpocock/skills"),
 			buildRefusing("gh: rate limited after 404 attempts"),
 		);
 		expect(r.outcome).toBe("SKIP");
@@ -769,7 +772,7 @@ const readRecord = (root: string) =>
 
 describe("check-vendored-skills --upstream, the record", () => {
 	it("writes the lock's and the notices' hashes, the date and each licence verdict on a completed run with every licence matching", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const r = runUpstream(
 			root,
 			buildAnswering(SKILL, path.join(root, "gh.log")),
@@ -786,7 +789,7 @@ describe("check-vendored-skills --upstream, the record", () => {
 	});
 
 	it("still writes it beside an UPSTREAM-MOVED", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const r = runUpstream(
 			root,
 			buildAnswering(`${SKILL}upstream moved.\n`, path.join(root, "gh.log")),
@@ -812,13 +815,13 @@ describe("check-vendored-skills --upstream, the record", () => {
 		["SKIP", () => buildRefusing("gh: could not resolve host")],
 		["BROKEN", () => GH_422],
 	])("writes none on %s", (_, gh) => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		runUpstream(root, gh(path.join(root, "gh.log")), ["--write"]);
 		expect(fs.existsSync(path.join(root, RECORD))).toBe(false);
 	});
 
 	it("writes none without --write, and says one is due (#4449)", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const r = runInProcess(SCRIPT, ["--root", root, "--upstream"], {
 			env: {
 				...process.env,
@@ -831,7 +834,7 @@ describe("check-vendored-skills --upstream, the record", () => {
 
 	it("refuses --write in a cut-over main checkout before any fetch (#4449)", () => {
 		const at = splitCheckout(
-			path.join(upstreamRoot("mattpocock/skills"), "split"),
+			path.join(buildUpstreamRoot("mattpocock/skills"), "split"),
 		);
 		const log = path.join(at.main, "..", "gh.log");
 		const r = runInProcess(
@@ -851,7 +854,7 @@ describe("check-vendored-skills --upstream, the record", () => {
 	});
 
 	it("names the source whose licence kept the record from being written", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const r = runInProcess(SCRIPT, ["--root", root, "--upstream", "--write"], {
 			env: {
 				...process.env,
@@ -912,7 +915,7 @@ const readJson = (root: string, rel: string) =>
 	JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
 
 function twoSourceRoot() {
-	const root = build({
+	const root = buildVendoredRoot({
 		disk: { "a/SKILL.md": `${SKILL}Edited.\n`, "z/SKILL.md": "z body\n" },
 		vendored: { "a/SKILL.md": SKILL, "z/SKILL.md": "z body\n" },
 		edits: {
@@ -1122,7 +1125,7 @@ describe("check-vendored-skills --revendor --from (#4802)", () => {
 	});
 
 	it("names the --from route in the advice under an UPSTREAM-MOVED", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const gh = stubGh(
 			root,
 			buildAnswering(`${SKILL}upstream moved.\n`, path.join(root, "gh.log")),

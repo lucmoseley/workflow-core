@@ -49,7 +49,7 @@ let envOverride: Record<string, string> = {};
 export const overrideEnv = (env: Record<string, string>) => {
 	envOverride = env;
 };
-export const checkFrom = (clone: string) => {
+export const pointRepoAt = (clone: string) => {
 	repo = clone;
 };
 

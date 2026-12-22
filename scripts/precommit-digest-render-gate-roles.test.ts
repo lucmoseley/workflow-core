@@ -151,7 +151,7 @@ describe("the digest-render gate in the core", () => {
 	});
 });
 
-describe("mutations of the gate are caught by the cases above", () => {
+describe("mutations of the gate are caught by its cases", () => {
 	const mutate = (find: string | RegExp, replace: string): string => {
 		const original = cutGateScript(CHECKER);
 		const mutant = original.replace(find, replace);

@@ -27,9 +27,10 @@ import { logPath } from "./lib/refusal-log.js";
 import { MIN_CALLS } from "./lib/round-check.js";
 import {
 	append,
+	buildCallAfter,
+	buildCalls,
 	buildLine,
-	callAfter,
-	calls,
+	buildRound,
 	config,
 	counter,
 	dir,
@@ -37,7 +38,6 @@ import {
 	founder,
 	GUARD,
 	readLog,
-	round,
 	seed,
 	setUpRoundCheck,
 	sid,
@@ -68,8 +68,8 @@ const CLOSE = "so the recommendation could flip";
 
 describe("the threshold", () => {
 	it("refuses a not-close round under the threshold with the rule:house-decision text", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS - 1));
-		const reason = stop(round());
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS - 1));
+		const reason = stop(buildRound());
 		expect(reason).toContain(UNDER);
 		expect(reason).toContain(
 			`Q1: ${MIN_CALLS - 1} tool calls since the founder last spoke, under the ${MIN_CALLS}`,
@@ -80,12 +80,12 @@ describe("the threshold", () => {
 	});
 
 	it("points at the rule file where the store will not read (#3189)", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS - 1));
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS - 1));
 		const empty = fs.mkdtempSync(path.join(dir, "rules-"));
 		const reason = readStopGuardReason(GUARD, {
 			dir,
 			sid,
-			message: round(),
+			message: buildRound(),
 			transcript: file,
 			env: { WFC_RULES_DIR: empty },
 		});
@@ -99,13 +99,19 @@ describe("the threshold", () => {
 	});
 
 	it("passes one at the threshold", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS));
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS));
+		expect(stop(buildRound())).toBe("");
 	});
 
 	it("counts only since the founder's last message", () => {
-		writeTranscript(file, founder(), ...calls(12), founder(), ...calls(2));
-		expect(stop(round())).toContain("Q1: 2 tool calls");
+		writeTranscript(
+			file,
+			founder(),
+			...buildCalls(12),
+			founder(),
+			...buildCalls(2),
+		);
+		expect(stop(buildRound())).toContain("Q1: 2 tool calls");
 	});
 
 	// #3378
@@ -113,11 +119,11 @@ describe("the threshold", () => {
 		writeTranscript(
 			file,
 			founder(),
-			...calls(MIN_CALLS - 2),
+			...buildCalls(MIN_CALLS - 2),
 			founder(API_PROMPT),
-			...calls(2),
+			...buildCalls(2),
 		);
-		expect(stop(round())).toBe("");
+		expect(stop(buildRound())).toBe("");
 	});
 
 	it("leaves a message with no round alone", () => {
@@ -128,39 +134,41 @@ describe("the threshold", () => {
 
 describe("clearing", () => {
 	beforeEach(() => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
 	});
 
 	it("passes the re-send once a tool call has run since the refusal", () => {
-		append(callAfter());
-		expect(stop(round())).toBe("");
+		append(buildCallAfter());
+		expect(stop(buildRound())).toBe("");
 	});
 
 	it("refuses a re-send with no tool call since, again", () => {
-		expect(stop(round())).toContain(RESENT);
-		append(callAfter());
-		expect(stop(round())).toBe("");
+		expect(stop(buildRound())).toContain(RESENT);
+		append(buildCallAfter());
+		expect(stop(buildRound())).toBe("");
 	});
 
 	it("judges a new question afresh, on the founder's count", () => {
-		append(callAfter());
-		expect(stop(`${round()}\n\n${round(2)}`)).toContain("Q2: 4 tool calls");
+		append(buildCallAfter());
+		expect(stop(`${buildRound()}\n\n${buildRound(2)}`)).toContain(
+			"Q2: 4 tool calls",
+		);
 	});
 
 	it("drops the record once the founder speaks after it", () => {
-		append(founderAfter(), ...calls(MIN_CALLS));
-		expect(stop(round())).toBe("");
+		append(founderAfter(), ...buildCalls(MIN_CALLS));
+		expect(stop(buildRound())).toBe("");
 	});
 });
 
 describe("beside the close-rivals limb", () => {
 	it("leaves a round both catch to the close-rivals limb's one refusal", () => {
-		writeTranscript(file, founder(), ...calls(2));
-		const reason = stop(round(1, { close: true }));
+		writeTranscript(file, founder(), ...buildCalls(2));
+		const reason = stop(buildRound(1, { close: true }));
 		expect(reason).toContain(CLOSE);
 		expect(reason).not.toContain(UNDER);
-		const resent = stop(round(1, { close: true }));
+		const resent = stop(buildRound(1, { close: true }));
 		expect(resent).toContain(LADDER);
 		expect(resent).not.toContain(UNDER);
 		expect(counter(ROUND_CHECK_PREFIX)).toBe(0);
@@ -168,7 +176,7 @@ describe("beside the close-rivals limb", () => {
 	});
 
 	it("leaves a low-top round under the threshold to the close-rivals limb and its ladder (#2327, #2328)", () => {
-		writeTranscript(file, founder(), ...calls(2));
+		writeTranscript(file, founder(), ...buildCalls(2));
 		const lowTop =
 			"❓ **Q1** — Which?\n\nRelation: independent, so any combination is takeable\n\n" +
 			"(A) option A\nConfidence: 60% (50% - 70%). why\n\n" +
@@ -188,18 +196,18 @@ describe("beside the close-rivals limb", () => {
 	});
 
 	it("leaves a close-refused question re-priced apart to the close-rivals limb", () => {
-		writeTranscript(file, founder(), ...calls(2));
-		expect(stop(round(1, { close: true }))).toContain(CLOSE);
-		append(callAfter());
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(2));
+		expect(stop(buildRound(1, { close: true }))).toContain(CLOSE);
+		append(buildCallAfter());
+		expect(stop(buildRound())).toBe("");
 	});
 
 	it("pairs its refusal with the pass of a re-send the close-rivals limb took (#2076)", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
-		append(callAfter("Read"));
-		expect(stop(round(1, { close: true }))).toContain(CLOSE);
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
+		append(buildCallAfter("Read"));
+		expect(stop(buildRound(1, { close: true }))).toContain(CLOSE);
+		expect(stop(buildRound())).toBe("");
 		expect(readLog()).toEqual([
 			buildLine({ kind: "refused", callsBefore: 3, slot: 1 }),
 			buildLine({
@@ -234,51 +242,51 @@ describe("beside the close-rivals limb", () => {
 		});
 
 	it("refuses a bare re-send re-priced close that the close-rivals limb, at its cap, passes (#2244)", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
 		seed(CLOSE_RIVALS_PREFIX, limbOf(CLOSE_RIVALS_PREFIX).cap);
-		expect(stop(round(1, { close: true }))).toContain(RESENT);
+		expect(stop(buildRound(1, { close: true }))).toContain(RESENT);
 		expect(readLog()).toEqual(resentLog());
-		append(callAfter("Read"));
-		expect(stop(round(1, { close: true }))).toBe("");
+		append(buildCallAfter("Read"));
+		expect(stop(buildRound(1, { close: true }))).toBe("");
 		expect(readLog()).toEqual([...resentLog(), passedLog()]);
 	});
 
 	it("refuses a bare re-send re-priced close that the close-rivals limb passes on an unreadable record (#2244)", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
 		fs.mkdirSync(
 			path.join(markersDir(dir), `${CLOSE_RIVALS_RECORD_PREFIX}${sid}`),
 			{ recursive: true },
 		);
-		expect(stop(round(1, { close: true }))).toContain(RESENT);
+		expect(stop(buildRound(1, { close: true }))).toContain(RESENT);
 		expect(readLog()).toEqual(resentLog());
-		append(callAfter("Read"));
-		expect(stop(round(1, { close: true }))).toBe("");
+		append(buildCallAfter("Read"));
+		expect(stop(buildRound(1, { close: true }))).toBe("");
 		expect(readLog()).toEqual([...resentLog(), passedLog()]);
 	});
 
 	it("leaves a bare still-close re-send to the research ladder, and refuses it once the ladder's cap is spent (#2244)", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
-		expect(stop(round(1, { close: true }))).toContain(CLOSE);
-		const laddered = stop(round(1, { close: true }));
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
+		expect(stop(buildRound(1, { close: true }))).toContain(CLOSE);
+		const laddered = stop(buildRound(1, { close: true }));
 		expect(laddered).toContain(LADDER);
 		expect(laddered).not.toContain(RESENT);
 		seed(RESEARCH_LADDER_PREFIX, limbOf(RESEARCH_LADDER_PREFIX).cap);
-		expect(stop(round(1, { close: true }))).toContain(RESENT);
+		expect(stop(buildRound(1, { close: true }))).toContain(RESENT);
 		expect(readLog()).toEqual(resentLog());
-		append(callAfter("Read"));
-		expect(stop(round(1, { close: true }))).toBe("");
+		append(buildCallAfter("Read"));
+		expect(stop(buildRound(1, { close: true }))).toBe("");
 		expect(readLog()).toEqual([...resentLog(), passedLog()]);
 	});
 
 	it("passes a bare re-send re-priced close at its own cap, logged as after its refusal (#2316)", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
 		seed(CLOSE_RIVALS_PREFIX, limbOf(CLOSE_RIVALS_PREFIX).cap);
 		seed(ROUND_CHECK_PREFIX, limbOf(ROUND_CHECK_PREFIX).cap);
-		expect(stop(round(1, { close: true }))).toBe("");
+		expect(stop(buildRound(1, { close: true }))).toBe("");
 		expect(readLog().at(-1)).toEqual(
 			buildLine({
 				kind: "passed-after-refusal",
@@ -292,8 +300,10 @@ describe("beside the close-rivals limb", () => {
 	});
 
 	it("refuses its own question in the same block as a close one", () => {
-		writeTranscript(file, founder(), ...calls(2));
-		const reason = stop(`${round(1, { close: true })}\n\n${round(2)}`);
+		writeTranscript(file, founder(), ...buildCalls(2));
+		const reason = stop(
+			`${buildRound(1, { close: true })}\n\n${buildRound(2)}`,
+		);
 		expect(reason).toContain(CLOSE);
 		expect(reason).toContain("Q2: 2 tool calls");
 	});
@@ -302,19 +312,21 @@ describe("beside the close-rivals limb", () => {
 describe("cap and ceiling", () => {
 	it("lets the fourth refusal through at its cap of 3", () => {
 		writeTranscript(file, founder());
-		for (const n of [1, 2, 3]) expect(stop(round(n))).toContain(UNDER);
+		for (const n of [1, 2, 3]) expect(stop(buildRound(n))).toContain(UNDER);
 		expect(counter(ROUND_CHECK_PREFIX)).toBe(3);
-		expect(stop(round(4))).toBe("");
+		expect(stop(buildRound(4))).toBe("");
 		expect(readLog().find((l: { round: string }) => l.round === "4")).toEqual(
 			buildLine({ round: "4", kind: "passed-at-cap", callsBefore: 0, slot: 3 }),
 		);
 	});
 
 	it("promises no refusal of the re-send on the refusal that spends its cap (#1808)", () => {
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		for (let i = 0; i < 2; i++)
-			expect(stop(round())).toContain("a re-send with none is refused again");
-		const last = stop(round());
+			expect(stop(buildRound())).toContain(
+				"a re-send with none is refused again",
+			);
+		const last = stop(buildRound());
 		expect(last).toContain(UNDER);
 		expect(last).not.toContain("refused again");
 		expect(last).toContain(
@@ -323,9 +335,9 @@ describe("cap and ceiling", () => {
 	});
 
 	it("lets a bare re-send through at the cap, logged as after its refusal", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		for (let i = 0; i < 3; i++) expect(stop(round())).toContain(UNDER);
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(3));
+		for (let i = 0; i < 3; i++) expect(stop(buildRound())).toContain(UNDER);
+		expect(stop(buildRound())).toBe("");
 		expect(readLog().at(-1)).toEqual(
 			buildLine({
 				kind: "passed-after-refusal",
@@ -340,10 +352,12 @@ describe("cap and ceiling", () => {
 
 	it("logs a question held past the spent cap at its first send's count (#1751)", () => {
 		writeTranscript(file, founder());
-		for (const n of [1, 2, 3]) expect(stop(round(n))).toContain(UNDER);
-		expect(stop(`${round(4)}\n\n❓ **Q5** - **X**: pick one.`)).not.toBe("");
-		append(...calls(12));
-		expect(stop(round(4))).toBe("");
+		for (const n of [1, 2, 3]) expect(stop(buildRound(n))).toContain(UNDER);
+		expect(stop(`${buildRound(4)}\n\n❓ **Q5** - **X**: pick one.`)).not.toBe(
+			"",
+		);
+		append(...buildCalls(12));
+		expect(stop(buildRound(4))).toBe("");
 		expect(readLog().find((l: { round: string }) => l.round === "4")).toEqual(
 			buildLine({
 				round: "4",
@@ -370,8 +384,8 @@ describe("cap and ceiling", () => {
 			path.join(markersDir(dir), `${ROUND_CHECK_RECORD_PREFIX}${sid}`),
 			text,
 		);
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toBe("");
 		expect(readLog()).toEqual([]);
 		expect(failOpenLog(config)).toContain("limb skipped");
 	});
@@ -379,7 +393,7 @@ describe("cap and ceiling", () => {
 	it("still refuses once the session ceiling is spent", () => {
 		seed(SESSION_PREFIX, SESSION_MAX);
 		writeTranscript(file, founder());
-		const reason = stop(round());
+		const reason = stop(buildRound());
 		expect(reason).toContain(UNDER);
 		expect(reason).not.toContain(SHAPE_TOO);
 		expect(reason).toContain("checks may still block this session");

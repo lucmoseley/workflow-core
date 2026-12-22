@@ -6,20 +6,18 @@ import { afterEach, beforeEach } from "vitest";
 import { bringCoreFiles } from "./core-owned-files.js";
 import { defineTemplate } from "./git-fixture.ts";
 import { noop } from "./noop.js";
+import { writeFiles } from "./precommit-gate-harness.js";
 
 export let root: string;
 
 export let pluginRoot: string;
 
-export let remote: string;
+let remote: string;
 
 export let made: string[] = [];
 
-export const write = (base: string, rel: string, body: string) => {
-	const at = path.join(base, rel);
-	fs.mkdirSync(path.dirname(at), { recursive: true });
-	fs.writeFileSync(at, body);
-};
+export const write = (base: string, rel: string, body: string) =>
+	writeFiles(base, { [rel]: body });
 
 export const writeJson = (base: string, rel: string, body: unknown) =>
 	write(base, rel, JSON.stringify(body));
@@ -27,7 +25,7 @@ export const writeJson = (base: string, rel: string, body: unknown) =>
 export const readJson = (base: string, rel: string) =>
 	JSON.parse(fs.readFileSync(path.join(base, rel), "utf8"));
 
-export const note = (
+export const buildNote = (
 	tag: string,
 	residue: object,
 	verify: string,
@@ -128,12 +126,12 @@ export const secondNoteFailingAs = (verify: string) => {
 	write(
 		pluginRoot,
 		"migrations/v2.0.0.md",
-		note("v2.0.0", { contract: 2 }, "true"),
+		buildNote("v2.0.0", { contract: 2 }, "true"),
 	);
 	write(
 		pluginRoot,
 		"migrations/v3.0.0.md",
-		note("v3.0.0", { contract: 3 }, verify),
+		buildNote("v3.0.0", { contract: 3 }, verify),
 	);
 };
 

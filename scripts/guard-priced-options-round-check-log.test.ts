@@ -24,17 +24,17 @@ import {
 import { firstDrafts, MIN_CALLS } from "./lib/round-check.js";
 import {
 	append,
+	buildCallAfter,
+	buildCalls,
 	buildLine,
+	buildRound,
 	buildSiblingBlock,
-	callAfter,
-	calls,
 	config,
 	counter,
 	file,
 	founder,
 	notification,
 	readLog,
-	round,
 	seed,
 	setUpRoundCheck,
 	stop,
@@ -62,7 +62,7 @@ describe("a misshapen round while the shape limb is silent (#1730)", () => {
 
 	it("names the shape fault in the under-researched refusal, past the spent ceiling", () => {
 		seed(SESSION_PREFIX, SESSION_MAX);
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		const reason = stop(MISSHAPEN);
 		expect(reason).toContain(UNDER);
 		expect(reason).toContain("Q1: 3 tool calls");
@@ -72,9 +72,9 @@ describe("a misshapen round while the shape limb is silent (#1730)", () => {
 
 	it("refuses the unchanged re-send after one tool call on its shape, then logs the fixed re-send passed after refusal", () => {
 		seed(SESSION_PREFIX, SESSION_MAX);
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		expect(stop(MISSHAPEN)).toContain(UNDER);
-		append(callAfter());
+		append(buildCallAfter());
 		const reason = stop(MISSHAPEN);
 		expect(reason).toContain(STILL_WRONG);
 		expect(reason).toContain(SHAPE_ONLY_PASS);
@@ -82,34 +82,34 @@ describe("a misshapen round while the shape limb is silent (#1730)", () => {
 		expect(reason).not.toContain(readRuleText("house-decision"));
 		expect(counter(ROUND_CHECK_PREFIX)).toBe(2);
 		expect(readLog().at(-1)).toEqual(misshapenRefused());
-		expect(stop(round())).toBe("");
+		expect(stop(buildRound())).toBe("");
 		expect(readLog().at(-1)).toEqual(fixedPassed());
 	});
 
 	it("refuses a misshapen re-send re-priced close on its shape, after a tool call, where the close-rivals limb's cap is spent, then logs the fixed re-send passed after refusal (#2316)", () => {
 		seed(SESSION_PREFIX, SESSION_MAX);
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		expect(stop(MISSHAPEN)).toContain(UNDER);
 		seed(CLOSE_RIVALS_PREFIX, limbOf(CLOSE_RIVALS_PREFIX).cap);
-		append(callAfter());
-		const reason = stop(round(1, { close: true, relation: false }));
+		append(buildCallAfter());
+		const reason = stop(buildRound(1, { close: true, relation: false }));
 		expect(reason).toContain(STILL_WRONG);
 		expect(reason).not.toContain(UNDER);
 		expect(readLog().at(-1)).toEqual(misshapenRefused());
-		expect(stop(round(1, { close: true }))).toBe("");
+		expect(stop(buildRound(1, { close: true }))).toBe("");
 		expect(readLog().at(-1)).toEqual(fixedPassed());
 	});
 
 	it("lists still-misshapen re-sends in record order, not message order, the close-judged one included (#2576)", () => {
 		seed(SESSION_PREFIX, SESSION_MAX);
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		expect(stop(`${MISSHAPEN}\n\n❓ **Q2** - **Y**: pick one.`)).toContain(
 			UNDER,
 		);
 		seed(CLOSE_RIVALS_PREFIX, limbOf(CLOSE_RIVALS_PREFIX).cap);
-		append(callAfter());
+		append(buildCallAfter());
 		const reason = stop(
-			`${round(2, { close: true, relation: false })}\n\n${MISSHAPEN}`,
+			`${buildRound(2, { close: true, relation: false })}\n\n${MISSHAPEN}`,
 		);
 		const q1 = reason.indexOf(STILL_WRONG);
 		const q2 = reason.indexOf(STILL_WRONG.replace("Q1", "Q2"));
@@ -123,26 +123,26 @@ describe("a misshapen round while the shape limb is silent (#1730)", () => {
 
 	it("holds the shape where the shape limb's own cap is spent and the ceiling is not", () => {
 		seed(SHAPE_PREFIX, SHAPE_CAP);
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		expect(stop(MISSHAPEN)).toContain(SHAPE_TOO);
-		append(callAfter());
+		append(buildCallAfter());
 		expect(stop(MISSHAPEN)).toContain(STILL_WRONG);
 	});
 
 	it("holds the shape where the ceiling's last block is reserved from shape", () => {
 		seed(SESSION_PREFIX, SESSION_MAX - 1);
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		expect(stop(MISSHAPEN)).toContain(SHAPE_TOO);
 		expect(counter(SESSION_PREFIX)).toBe(SESSION_MAX - 1);
 	});
 
 	it("leaves the shape to the shape limb where that limb speaks", () => {
-		writeTranscript(file, founder(), ...calls(3));
+		writeTranscript(file, founder(), ...buildCalls(3));
 		const first = stop(MISSHAPEN);
 		expect(first).toContain(UNDER);
 		expect(first).not.toContain(SHAPE_TOO);
 		expect(counter(SHAPE_PREFIX)).toBe(1);
-		append(callAfter());
+		append(buildCallAfter());
 		expect(stop(MISSHAPEN)).not.toBe("");
 		expect(counter(SHAPE_PREFIX)).toBe(2);
 		expect(counter(ROUND_CHECK_PREFIX)).toBe(1);
@@ -151,11 +151,11 @@ describe("a misshapen round while the shape limb is silent (#1730)", () => {
 
 describe("the round-check log", () => {
 	it("logs a refusal, a re-refusal and the pass after them", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		stop(round());
-		stop(round());
-		append(callAfter("Read"));
-		stop(round());
+		writeTranscript(file, founder(), ...buildCalls(3));
+		stop(buildRound());
+		stop(buildRound());
+		append(buildCallAfter("Read"));
+		stop(buildRound());
 		expect(readLog()).toEqual([
 			buildLine({ kind: "refused", callsBefore: 3, slot: 1 }),
 			buildLine({
@@ -177,9 +177,9 @@ describe("the round-check log", () => {
 	});
 
 	it("logs a refused question the passing send left out", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		stop(round());
-		append(callAfter());
+		writeTranscript(file, founder(), ...buildCalls(3));
+		stop(buildRound());
+		append(buildCallAfter());
 		expect(stop("Settled it from the config; acting on (A).")).toBe("");
 		expect(readLog().at(-1)).toEqual(
 			buildLine({
@@ -194,10 +194,12 @@ describe("the round-check log", () => {
 	});
 
 	it("logs a round passed unrefused, and nothing while another limb blocks", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS));
-		expect(stop(`${round()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS));
+		expect(stop(`${buildRound()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe(
+			"",
+		);
 		expect(readLog()).toEqual([]);
-		expect(stop(round())).toBe("");
+		expect(stop(buildRound())).toBe("");
 		expect(readLog()).toEqual([
 			buildLine({
 				round: "2",
@@ -217,10 +219,12 @@ describe("the round-check log", () => {
 	});
 
 	it("logs a question another limb blocked first at its first send's count (#1751)", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS));
-		expect(stop(`${round()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe("");
-		append(...calls(3));
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS));
+		expect(stop(`${buildRound()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe(
+			"",
+		);
+		append(...buildCalls(3));
+		expect(stop(buildRound())).toBe("");
 		expect(readLog()).toContainEqual(
 			buildLine({
 				kind: "passed-unrefused",
@@ -232,10 +236,12 @@ describe("the round-check log", () => {
 	});
 
 	it("counts a held question left out and a fresh one from one Stop as two first drafts (#1949)", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS));
-		expect(stop(`${round()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe("");
-		append(...calls(3));
-		expect(stop(round(3))).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS));
+		expect(stop(`${buildRound()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe(
+			"",
+		);
+		append(...buildCalls(3));
+		expect(stop(buildRound(3))).toBe("");
 		expect(new Set(readLog().map((l: { at: string }) => l.at)).size).toBe(1);
 		expect([...firstDrafts(readLog()).values()]).toEqual([
 			MIN_CALLS,
@@ -244,8 +250,10 @@ describe("the round-check log", () => {
 	});
 
 	it("logs a held question, never refused, that the passing send left out (#1799)", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS));
-		expect(stop(`${round()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS));
+		expect(stop(`${buildRound()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe(
+			"",
+		);
 		expect(stop("Settled it from the config; acting on (A).")).toBe("");
 		expect(readLog()).toEqual([
 			buildLine({
@@ -267,7 +275,7 @@ describe("the round-check log", () => {
 	});
 
 	it("passes and logs a null count where the transcript cannot say", () => {
-		expect(stop(round())).toBe("");
+		expect(stop(buildRound())).toBe("");
 		expect(readLog()).toEqual([
 			buildLine({ kind: "passed-unrefused", callsBefore: null, slot: 0 }),
 		]);
@@ -276,8 +284,8 @@ describe("the round-check log", () => {
 
 	it("still passes a question, logging one fail-open line, when the log writer's library will not load (#1747)", () => {
 		withUnloadable("refusal-log", () => {
-			writeTranscript(file, founder(), ...calls(MIN_CALLS));
-			expect(stop(round())).toBe("");
+			writeTranscript(file, founder(), ...buildCalls(MIN_CALLS));
+			expect(stop(buildRound())).toBe("");
 		});
 		expect(
 			failOpenLog(config).match(
@@ -294,11 +302,11 @@ describe("the round-check log", () => {
 
 describe("a pass another Stop hook refuses (#1799)", () => {
 	it("counts the re-send once, at its first draft's count", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS + 1));
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS + 1));
+		expect(stop(buildRound())).toBe("");
 		append(buildSiblingBlock());
-		append(...calls(3));
-		expect(stop(round())).toBe("");
+		append(...buildCalls(3));
+		expect(stop(buildRound())).toBe("");
 		expect(readLog()).toEqual([
 			buildLine({
 				kind: "passed-unrefused",
@@ -310,12 +318,12 @@ describe("a pass another Stop hook refuses (#1799)", () => {
 	});
 
 	it("does not refuse again a question that passed after its refusal", () => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
-		append(callAfter());
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
+		append(buildCallAfter());
+		expect(stop(buildRound())).toBe("");
 		append(buildSiblingBlock());
-		expect(stop(round())).toBe("");
+		expect(stop(buildRound())).toBe("");
 		expect(readLog().map((l: { kind: string }) => l.kind)).toEqual([
 			"refused",
 			"passed-after-refusal",
@@ -324,10 +332,10 @@ describe("a pass another Stop hook refuses (#1799)", () => {
 	});
 
 	it("still judges a new question the re-send adds", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS + 1));
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS + 1));
+		expect(stop(buildRound())).toBe("");
 		append(buildSiblingBlock());
-		expect(stop(`${round()}\n\n${round(2)}`)).toBe("");
+		expect(stop(`${buildRound()}\n\n${buildRound(2)}`)).toBe("");
 		expect(readLog().map((l: { round: string }) => l.round)).toEqual([
 			"1",
 			"2",
@@ -335,12 +343,14 @@ describe("a pass another Stop hook refuses (#1799)", () => {
 	});
 
 	it("keeps the pass through this guard's own block on the re-send", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS + 1));
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS + 1));
+		expect(stop(buildRound())).toBe("");
 		append(buildSiblingBlock());
-		expect(stop(`${round()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe("");
+		expect(stop(`${buildRound()}\n\n❓ **Q2** - **X**: pick one.`)).not.toBe(
+			"",
+		);
 		append(stopFeedback());
-		expect(stop(`${round()}\n\n${round(2)}`)).toBe("");
+		expect(stop(`${buildRound()}\n\n${buildRound(2)}`)).toBe("");
 		expect(readLog().map((l: { round: string }) => l.round)).toEqual([
 			"1",
 			"2",
@@ -348,11 +358,11 @@ describe("a pass another Stop hook refuses (#1799)", () => {
 	});
 
 	it("retires the pass where the transcript cannot say at the re-send", () => {
-		writeTranscript(file, founder(), ...calls(MIN_CALLS + 1));
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(MIN_CALLS + 1));
+		expect(stop(buildRound())).toBe("");
 		append(buildSiblingBlock());
 		fs.rmSync(file);
-		expect(stop(round())).toBe("");
+		expect(stop(buildRound())).toBe("");
 		expect(readLog()).toEqual([
 			buildLine({
 				kind: "passed-unrefused",
@@ -367,12 +377,12 @@ describe("a pass another Stop hook refuses (#1799)", () => {
 		["the founder speaks", () => founder()],
 		["a task notification wakes the session", () => notification()],
 	])("judges a reused number afresh once %s", (_name, next) => {
-		writeTranscript(file, founder(), ...calls(3));
-		expect(stop(round())).toContain(UNDER);
-		append(callAfter());
-		expect(stop(round())).toBe("");
+		writeTranscript(file, founder(), ...buildCalls(3));
+		expect(stop(buildRound())).toContain(UNDER);
+		append(buildCallAfter());
+		expect(stop(buildRound())).toBe("");
 		append(buildSiblingBlock());
 		append(next());
-		expect(stop(round())).toContain(UNDER);
+		expect(stop(buildRound())).toContain(UNDER);
 	});
 });

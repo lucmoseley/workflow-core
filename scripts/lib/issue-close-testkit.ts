@@ -43,7 +43,7 @@ export let faults: string[];
 
 export let calls: string[];
 
-let clock: number;
+let clock = 0;
 
 export const clearFaults = () => {
 	faults = [];

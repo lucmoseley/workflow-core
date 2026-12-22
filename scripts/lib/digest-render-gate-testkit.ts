@@ -1,11 +1,10 @@
 import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import {
 	cutGateScript,
 	registerTempCleanup,
 	stagedRepo,
 	type TempRepo,
+	writeFiles,
 } from "./precommit-gate-harness.js";
 
 export const CHECKER = "scripts/check-digest-render.js";
@@ -21,9 +20,7 @@ export const STUB_MARKER = "STUB-RENDER-CHECK-RAN";
 export const temps = registerTempCleanup();
 
 export function write(root: string, rel: string, body: string): void {
-	const abs = path.join(root, rel);
-	fs.mkdirSync(path.dirname(abs), { recursive: true });
-	fs.writeFileSync(abs, body);
+	writeFiles(root, { [rel]: body });
 }
 
 export const TRIPLE = {

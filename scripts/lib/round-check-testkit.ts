@@ -33,10 +33,10 @@ export let sid: string;
 export const stop = (message: string) =>
 	readStopGuardReason(GUARD, { dir, sid, message, transcript: file });
 
-export const calls = (n: number) =>
+export const buildCalls = (n: number) =>
 	researchCalls(n).map((call) => JSON.stringify(call));
 
-export const callAfter = (name = "Bash") =>
+export const buildCallAfter = (name = "Bash") =>
 	JSON.stringify({
 		...buildBashCall("ls", "t-after", {
 			timestamp: new Date(Date.now() + LATER).toISOString(),
@@ -50,7 +50,7 @@ export const callAfter = (name = "Bash") =>
 export const append = (...lines: string[]) =>
 	fs.appendFileSync(file, `${lines.join("\n")}\n`);
 
-export const round = (n = 1, { close = false, relation = true } = {}) =>
+export const buildRound = (n = 1, { close = false, relation = true } = {}) =>
 	`❓ **Q${n}** — Which?\n\n${relation ? "Relation: rivals for one slot\n\n" : ""}` +
 	`(A) option A\nConfidence: ${close ? "55% (45% - 65%)" : "80% (75% - 85%)"}. why\n\n` +
 	`(B) option B\nConfidence: ${close ? "45% (35% - 55%)" : "20% (15% - 25%)"}. why\n\n` +

@@ -8,10 +8,10 @@ import { bringCoreFiles } from "./core-owned-files.js";
 import { noop } from "./noop.js";
 import { walkAndCommit } from "./walk-and-commit.js";
 import {
+	buildNote,
 	commitAll,
 	git,
 	made,
-	note,
 	pinAt,
 	pluginRoot,
 	readJson,
@@ -37,29 +37,6 @@ describe("walkAndCommit", () => {
 		expect(readLog(root)).toHaveLength(1);
 	});
 
-	it("a clean tree with notes to walk produces exactly one commit of the walk's output", () => {
-		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
-			name: "workflow-core",
-			version: "2.0.0",
-		});
-		write(
-			pluginRoot,
-			"migrations/v2.0.0.md",
-			note("v2.0.0", { contract: 2, ignoreBlock: ["*.wfc-local"] }, "true"),
-		);
-
-		const before = readLog(root).length;
-		const r = walkAndCommit({ root, pluginRoot });
-		expect(r.action).toBe("committed");
-		expect(readLog(root)).toHaveLength(before + 1);
-
-		const config = readJson(root, ".claude/workflow-core.json");
-		expect(config.walkedTo).toBe("v2.0.0");
-		expect(config.contract).toBe(2);
-
-		expect(git(["status", "--porcelain"], root).trim()).toBe("");
-	});
-
 	it("never pushes, on the clean-commit path", () => {
 		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
 			name: "workflow-core",
@@ -68,7 +45,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note("v2.0.0", { contract: 2 }, "true"),
+			buildNote("v2.0.0", { contract: 2 }, "true"),
 		);
 
 		const before = readRemoteHead();
@@ -95,7 +72,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note("v2.0.0", { contract: 2 }, "exit 1"),
+			buildNote("v2.0.0", { contract: 2 }, "exit 1"),
 		);
 
 		const before = readLog(root).length;
@@ -118,7 +95,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note(
+			buildNote(
 				"v2.0.0",
 				{ contract: 2 },
 				"true",
@@ -193,7 +170,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note("v2.0.0", { contract: 2 }, "true"),
+			buildNote("v2.0.0", { contract: 2 }, "true"),
 		);
 
 		expect(walkAndCommit({ root, pluginRoot }).action).toBe("committed");

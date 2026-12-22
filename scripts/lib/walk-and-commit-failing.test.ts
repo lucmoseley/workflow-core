@@ -5,8 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { walkAndCommit } from "./walk-and-commit.js";
 import {
+	buildNote,
 	git,
-	note,
 	pluginRoot,
 	readJson,
 	readLog,
@@ -21,6 +21,33 @@ import {
 setUpWalk();
 
 describe("walkAndCommit", () => {
+	it("a clean tree with notes to walk produces exactly one commit of the walk's output", () => {
+		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
+			name: "workflow-core",
+			version: "2.0.0",
+		});
+		write(
+			pluginRoot,
+			"migrations/v2.0.0.md",
+			buildNote(
+				"v2.0.0",
+				{ contract: 2, ignoreBlock: ["*.wfc-local"] },
+				"true",
+			),
+		);
+
+		const before = readLog(root).length;
+		const r = walkAndCommit({ root, pluginRoot });
+		expect(r.action).toBe("committed");
+		expect(readLog(root)).toHaveLength(before + 1);
+
+		const config = readJson(root, ".claude/workflow-core.json");
+		expect(config.walkedTo).toBe("v2.0.0");
+		expect(config.contract).toBe(2);
+
+		expect(git(["status", "--porcelain"], root).trim()).toBe("");
+	});
+
 	it("halts and reports on a refusing commit, leaving no commit and never pushing", () => {
 		writeJson(pluginRoot, ".claude-plugin/plugin.json", {
 			name: "workflow-core",
@@ -29,7 +56,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note("v2.0.0", { contract: 2 }, "true"),
+			buildNote("v2.0.0", { contract: 2 }, "true"),
 		);
 		const hooksDir = path.join(root, ".git", "hooks");
 		fs.mkdirSync(hooksDir, { recursive: true });
@@ -71,7 +98,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note("v2.0.0", { contract: 2 }, verify),
+			buildNote("v2.0.0", { contract: 2 }, verify),
 		);
 	};
 
@@ -112,7 +139,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v2.0.0.md",
-			note(
+			buildNote(
 				"v2.0.0",
 				{ contract: 2 },
 				`if [ -f '${failedOnce}' ]; then ${onReplay}; fi`,
@@ -121,7 +148,7 @@ describe("walkAndCommit", () => {
 		write(
 			pluginRoot,
 			"migrations/v3.0.0.md",
-			note("v3.0.0", { contract: 3 }, `touch '${failedOnce}'; exit 1`),
+			buildNote("v3.0.0", { contract: 3 }, `touch '${failedOnce}'; exit 1`),
 		);
 	};
 

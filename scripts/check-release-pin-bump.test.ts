@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
 	buildUrlSource,
 	check,
-	checkFrom,
 	dir,
 	git,
 	overrideEnv,
+	pointRepoAt,
 	remote,
 	repo,
 	setUpReleasePin,
@@ -112,7 +112,7 @@ describe("check-release-pin", () => {
 			bump(1);
 			const shallow = path.join(dir, "shallow");
 			git(dir, "clone", "-q", "--depth", "1", `file://${repo}`, shallow);
-			checkFrom(shallow);
+			pointRepoAt(shallow);
 			const r = check("--require-remote");
 			expect(r.status).toBe(1);
 			expect(r.tags()).toEqual(["TAG-UNRESOLVED"]);

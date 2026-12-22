@@ -2,13 +2,13 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach } from "vitest";
 import { GH_NOT_FOUND } from "./gh-fake.ts";
 import {
 	buildPrintedAnswer,
 	type RouteAnswer,
 	stubGhRoutes,
 } from "./gh-stub.ts";
+import { registerTempCleanup } from "./precommit-gate-harness.js";
 import { runInProcess } from "./run-in-process.js";
 
 export const SCRIPT = path.join(__dirname, "../check-vendored-skills.js");
@@ -17,7 +17,7 @@ export const IN_REPO = "node scripts/check-vendored-skills.js";
 
 export const ADOPTER = `node "${SCRIPT}"`;
 
-export const temps: string[] = [];
+export const temps = registerTempCleanup();
 
 export const sha256 = (s: string) =>
 	crypto.createHash("sha256").update(s).digest("hex");
@@ -61,7 +61,7 @@ export function folderHash(dir: string): string {
 	return h.digest("hex");
 }
 
-export function build(fx: Fixture): string {
+export function buildVendoredRoot(fx: Fixture): string {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "vendored-skills-"));
 	temps.push(root);
 	for (const [rel, body] of Object.entries(fx.disk)) {
@@ -116,8 +116,8 @@ export function build(fx: Fixture): string {
 
 export const SKILL = "---\nname: a\n---\n\nOriginal body.\n";
 
-export function upstreamRoot(source: string) {
-	const root = build({
+export function buildUpstreamRoot(source: string) {
+	const root = buildVendoredRoot({
 		disk: { "a/SKILL.md": `${SKILL}Edited.\n` },
 		vendored: { "a/SKILL.md": SKILL },
 		edits: {
@@ -143,7 +143,7 @@ export interface Gh {
 	log?: string;
 }
 
-export const content = (text: string) =>
+export const buildContent = (text: string) =>
 	buildPrintedAnswer(`${Buffer.from(text).toString("base64")}\n`);
 
 export function buildAnswering(
@@ -155,8 +155,8 @@ export function buildAnswering(
 	return {
 		routes: {
 			...(missing ? { [missing]: GH_NOT_FOUND } : {}),
-			"*/license*": content(licence),
-			"*": content(body),
+			"*/license*": buildContent(licence),
+			"*": buildContent(body),
 		},
 		log,
 	};
@@ -188,10 +188,3 @@ export const SIDECAR = ".agents/vendored-skill-edits.json";
 export const LOCK = "skills-lock.json";
 
 export const NOTICES = ".claude/skills/THIRD-PARTY-NOTICES.md";
-
-export function setUpVendoredRepo(): void {
-	afterEach(() => {
-		for (const t of temps.splice(0))
-			fs.rmSync(t, { recursive: true, force: true });
-	});
-}

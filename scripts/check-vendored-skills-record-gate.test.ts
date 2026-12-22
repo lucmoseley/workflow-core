@@ -14,6 +14,7 @@ import { runInProcess } from "./lib/run-in-process.js";
 import {
 	ADOPTER,
 	buildAnswering,
+	buildUpstreamRoot,
 	IN_REPO,
 	LOCK,
 	NOTICES,
@@ -22,13 +23,9 @@ import {
 	SCRIPT,
 	SIDECAR,
 	SKILL,
-	setUpVendoredRepo,
 	sha256,
 	temps,
-	upstreamRoot,
 } from "./lib/vendored-skills-testkit.ts";
-
-setUpVendoredRepo();
 
 const REPO = path.join(__dirname, "..");
 
@@ -153,7 +150,7 @@ describe("the pre-commit upstream-record gate (#2394)", () => {
 	});
 
 	it("matches a record written over a CRLF worktree against the LF blobs staged from it", () => {
-		const root = upstreamRoot("mattpocock/skills");
+		const root = buildUpstreamRoot("mattpocock/skills");
 		const crlf = (rel: string) => {
 			const file = path.join(root, rel);
 			fs.writeFileSync(
