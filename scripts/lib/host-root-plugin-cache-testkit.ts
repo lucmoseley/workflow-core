@@ -166,8 +166,8 @@ export const rootedScripts = (): string[] => {
 	return out.sort();
 };
 
-// measured: 7 shards hold the worst at 9.9 s local, about 6.5 s on CI, #8184
-export const ROOTED_SHARDS = 7;
+// measured: at 7 shards the slowest took 8.2 to 11.9 s on CI, 2.7 s of it building the cache, #8184
+export const ROOTED_SHARDS = 10;
 
 const rootedShard = (shard: number): string[] =>
 	rootedScripts().filter((_, k) => k % ROOTED_SHARDS === shard);

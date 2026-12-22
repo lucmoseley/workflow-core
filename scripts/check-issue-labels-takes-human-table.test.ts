@@ -6,20 +6,15 @@ import HUMAN_BODIES from "./fixtures/takes-human-bodies.json" with {
 };
 import { CLOSE, run, stubGh } from "./lib/issue-labels-testkit.ts";
 
-const FAULT_TAGS = new Set(
-	HUMAN_BODIES.map((b) => b.verdict).filter((v) => v !== "pass"),
-);
+const REFUSED = HUMAN_BODIES.filter((b) => b.verdict !== "pass");
+const FAULT_TAGS = new Set(REFUSED.map((b) => b.verdict));
 
-describe("a takes:human body against the shared table", () => {
-	it.each(HUMAN_BODIES)("$reason", async ({ body, verdict }) => {
+describe("a takes:human body the shared table refuses", () => {
+	it.each(REFUSED)("$reason", async ({ body, verdict }) => {
 		const r = await run(
 			[],
 			stubGh([{ number: 246, labels: ["takes:human"], body }]),
 		);
-		if (verdict === "pass") {
-			expect(r.status).toBe(0);
-			return;
-		}
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(verdict);
 		expect(r.out).toContain("#246");

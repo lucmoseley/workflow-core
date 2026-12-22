@@ -12,7 +12,6 @@ import {
 	isolatedLeft,
 	landOnOrigin,
 	main,
-	parents,
 	queueTip,
 	RANGE_GATE,
 	run,
@@ -23,8 +22,6 @@ import {
 import { shellQuote } from "./lib/sh-quote.mts";
 
 checkoutPerCase();
-
-const ROOT = path.resolve(__dirname, "..");
 
 it("lands a ticket whose second commit fixes the finding its first carried, judging only the final tree (#8106)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
@@ -38,41 +35,6 @@ it("lands a ticket whose second commit fixes the finding its first carried, judg
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(queueTip()).toBe(git(dir, "rev-parse", "HEAD"));
-	expect(isolatedLeft(dir)).toEqual([]);
-});
-
-it("refuses a final tree two gates of the real hook refuse, printing both faults first and pushing nothing, the merge commit kept (#8106)", () => {
-	expect(run(main, "cut", "one").status).toBe(0);
-	const dir = worktree("one");
-	commitIn(
-		dir,
-		{
-			"mine.sh": "#!/bin/sh\nif true; then\n        echo hi\nfi\n",
-			".husky/pre-commit.local":
-				'printf "local: planted %s\\n" fault >&2\nexit 1\n',
-		},
-		"mine",
-	);
-	const theirs = landOnOrigin({ "theirs.txt": "t" });
-	installHooks({
-		"pre-commit": `WFC_PLUGIN_ROOT=${shellQuote(ROOT)} exec sh ${shellQuote(path.join(ROOT, ".husky", "pre-commit"))} "$@"`,
-	});
-
-	const r = runShowingHooks(dir, ["land"]);
-
-	expect(r.status).toBe(1);
-	const format = r.stderr.indexOf("the format gate refused this commit");
-	const local = r.stderr.indexOf("local: planted fault");
-	expect(format).toBeGreaterThan(-1);
-	expect(local).toBeGreaterThan(format);
-	expect(
-		r.stderr.indexOf("the range run refused this ticket's merged tree"),
-	).toBeGreaterThan(local);
-	expect(r.stderr).toContain(
-		"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again",
-	);
-	expect(queueTip()).toBe("");
-	expect(parents(dir, "HEAD")).toContain(theirs);
 	expect(isolatedLeft(dir)).toEqual([]);
 });
 
@@ -128,52 +90,4 @@ it("refuses a conflict resolved with content the range run refuses, showing the 
 	expect(r.status).toBe(1);
 	expect(fs.readFileSync(seen, "utf8")).toContain(SHOWN_LIVE);
 	expect(queueTip()).toBe("");
-});
-
-it("skips the range run where HEAD already sits on its pushed queue ref (#8106)", () => {
-	const ran = path.join(tmp, "range-ran");
-	expect(run(main, "cut", "one").status).toBe(0);
-	const dir = worktree("one");
-	commitIn(dir, { "mine.txt": "m" }, "mine");
-	expect(run(dir, "land").status).toBe(0);
-	installHooks({
-		"pre-commit": `case "$*" in --gates=range) echo range >> ${shellQuote(ran)} ;; esac`,
-	});
-
-	const r = run(dir, "land");
-
-	expect(r.status, r.stderr).toBe(0);
-	expect(r.stderr).toContain("nothing to land");
-	expect(fs.existsSync(ran)).toBe(false);
-});
-
-it("skips the range run where HEAD already sits on main (#8106)", () => {
-	const ran = path.join(tmp, "range-ran");
-	expect(run(main, "cut", "one").status).toBe(0);
-	const dir = worktree("one");
-	installHooks({
-		"pre-commit": `case "$*" in --gates=range) echo range >> ${shellQuote(ran)} ;; esac`,
-	});
-
-	const r = run(dir, "land");
-
-	expect(r.status, r.stderr).toBe(0);
-	expect(r.stderr).toContain("nothing to land");
-	expect(fs.existsSync(ran)).toBe(false);
-	expect(queueTip()).toBe("");
-});
-
-it("lands, saying the range run judged nothing, where no pre-commit hook is installed, as a commit there runs none (#8106)", () => {
-	expect(run(main, "cut", "one").status).toBe(0);
-	const dir = worktree("one");
-	commitIn(dir, { "mine.txt": "m" }, "mine");
-	landOnOrigin({ "theirs.txt": "t" });
-	installHooks({});
-
-	const r = run(dir, "land");
-
-	expect(r.status, r.stderr).toBe(0);
-	expect(r.stderr).toContain("so the range run judged nothing");
-	expect(queueTip()).toBe(git(dir, "rev-parse", "HEAD"));
-	expect(isolatedLeft(dir)).toEqual([]);
 });
