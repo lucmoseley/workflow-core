@@ -7,6 +7,9 @@ import { defineTemplate } from "./git-fixture.ts";
 import { projectSlug } from "./project-slug.js";
 import { readStopGuardBlock } from "./stop-guard-testkit.ts";
 
+// code-edges loads: ./landing-refs.js
+// code-edges loads: ./project-slug.js
+// code-edges loads: ./script-path.js
 export const GUARD = path.join(__dirname, "..", "guard-unpushed-commits.js");
 
 export let root: string;
