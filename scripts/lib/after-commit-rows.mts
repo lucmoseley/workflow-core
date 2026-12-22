@@ -41,6 +41,7 @@ import { readCommandFor } from "./workflow-core-config.js";
 type AfterIo = RunIo & {
 	committedTree: () => string;
 	committedCode?: () => string;
+	interrupted: () => Promise<number | null>;
 };
 
 type AfterResult = ProgramResult & { stopped?: true };
@@ -99,6 +100,9 @@ async function seededRun(io: AfterIo, command: string): Promise<AfterResult> {
 			tree,
 			seeded.files.map((rel) => path.join(tree, rel)),
 		);
+	// #8184
+	const signalledBeforeStart = (await io.interrupted()) !== null;
+	if (signalledBeforeStart) return { ...SILENT, stopped: true };
 	const since = Date.now();
 	const markDir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-tsc-seed-"));
 	const mark = path.join(markDir, "logged");
@@ -346,6 +350,7 @@ export function runAfterCommit(
 		readCommitted: () => commit,
 		committedTree,
 		committedCode,
+		interrupted,
 	};
 	return dispatch({
 		rows,

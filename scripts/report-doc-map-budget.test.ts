@@ -1,88 +1,21 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-	buildPrintedAnswer,
-	buildRefusedAnswer,
-	stubGhRoutes,
-} from "./lib/gh-stub.ts";
-import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
-import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
-import { runInProcess } from "./lib/run-in-process.js";
+	fixture,
+	LABEL,
+	OVER,
+	openIssue,
+	prose,
+	run,
+	TITLE,
+} from "./lib/doc-map-budget-testkit.ts";
 import { BUDGET_WORDS } from "./report-doc-map-budget.js";
 
-const SCRIPT = path.join(__dirname, "report-doc-map-budget.js");
-const OVER = BUDGET_WORDS + 10_000;
 const UNDER = BUDGET_WORDS - 10_000;
 const commas = (n: number) => n.toLocaleString("en-GB");
-const TITLE = "doc-map §B — drain the entries over the 300-word prose cap";
-const LABEL = "documentation";
-const { issuesPage } = require(
-	path.join(__dirname, "lib", "gh-issues-fake.js"),
-);
-
-const temps: string[] = [];
-const configuredRepo = defineTemplate(identityRepoTemplate);
-afterEach(() => {
-	for (const t of temps.splice(0))
-		fs.rmSync(t, { recursive: true, force: true });
-});
-
-const mapDoc = (words: number) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		Array.from({ length: words - 3 }, (_, i) => `w${i}`).join(" "),
-		"",
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
-
-const prose = (n: number) =>
-	Array.from({ length: n }, (_, i) => `p${i}`).join(" ");
-
-const entryMapDoc = (n: number) =>
-	[
-		"# Doc map",
-		"",
-		"v1.0 · 22 August 2026",
-		"",
-		"## Section A — authority register",
-		"",
-		"| Path | Role | Authority |",
-		"",
-		"## Section B",
-		"",
-		prose(OVER),
-		"",
-		...Array.from({ length: n }, (_, i) => [
-			`### B${i + 1} · E${i + 1}`,
-			"",
-			"- **Owner:** x",
-			"",
-			"body",
-			"",
-		]).flat(),
-		"## Section C — question routes",
-		"",
-		"padding words that must not be counted",
-		"",
-	].join("\n");
-
 const mapDocWithEntries = (b1Words: number, b2Words: number) =>
 	[
 		"# Doc map",
@@ -253,105 +186,10 @@ const mapDocWithTwoMalformedMarkers = (b1Words: number) =>
 		"",
 	].join("\n");
 
-function fixture(opts: {
-	words: number;
-	ghIssueList: unknown;
-	existingBody?: string;
-	mapText?: string;
-	historyCommits?: { mapText: string; daysAgo: number }[];
-	ghEditExitCode?: number;
-	ghRefuses?: boolean;
-}) {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), "b-budget-"));
-	temps.push(root);
-	if (opts.historyCommits) configuredRepo.instantiate(root);
-
-	fs.mkdirSync(path.join(root, "docs"), { recursive: true });
-	fs.writeFileSync(
-		path.join(root, "docs", "doc-map.md"),
-		opts.mapText ?? mapDoc(opts.words),
-	);
-
-	if (opts.historyCommits) {
-		const git = (args: string[], env?: Record<string, string>) =>
-			execFileSync("git", args, {
-				cwd: root,
-				encoding: "utf8",
-				env: { ...process.env, ...env },
-			});
-		for (const c of opts.historyCommits) {
-			fs.writeFileSync(path.join(root, "docs", "doc-map.md"), c.mapText);
-			const date = new Date(
-				Date.now() - c.daysAgo * 24 * 60 * 60 * 1000,
-			).toISOString();
-			git(["add", "--", "docs/doc-map.md"]);
-			git(["commit", "-qm", `map at ${c.daysAgo}d`, "--", "docs/doc-map.md"], {
-				GIT_AUTHOR_DATE: date,
-				GIT_COMMITTER_DATE: date,
-			});
-		}
-		fs.writeFileSync(
-			path.join(root, "docs", "doc-map.md"),
-			opts.mapText ?? mapDoc(opts.words),
-		);
-	}
-
-	const issueBody = fakeIssueBody(root, opts.existingBody);
-
-	return {
-		root,
-		argvLog: path.join(root, "gh-argv.log"),
-		issueBody,
-		issues: issuesPage(opts.ghIssueList, { state: "open", label: LABEL }),
-		ghEditExitCode: opts.ghEditExitCode ?? 0,
-		ghRefuses: opts.ghRefuses ?? false,
-	};
-}
-
-const stubGh = (fx: ReturnType<typeof fixture>) =>
-	stubGhRoutes(
-		fx.root,
-		{
-			[`repos/*/issues?state=open&per_page=100&labels=${LABEL}`]:
-				buildPrintedAnswer(fx.issues),
-			"issue view*": buildPrintedAnswer(fx.issueBody.body()),
-			"issue create*": buildPrintedAnswer(
-				"https://github.com/o/r/issues/999\n",
-			),
-			"issue edit*": fx.ghEditExitCode
-				? {
-						...buildRefusedAnswer("label edit refused"),
-						status: fx.ghEditExitCode,
-					}
-				: buildPrintedAnswer(),
-		},
-		{ log: fx.argvLog, failing: fx.ghRefuses },
-	);
-
-function run(fx: ReturnType<typeof fixture>, ...args: string[]) {
-	const r = runInProcess(SCRIPT, args, {
-		cwd: fx.root,
-		env: {
-			...process.env,
-			...stubGh(fx).env,
-			WFC_ISSUE_BODY: fx.issueBody.script,
-		},
-	});
-	return { code: r.status, output: r.stdout + r.stderr };
-}
-
 const USAGE = "usage: node report-doc-map-budget.js [<doc-map.md>] [--dry-run]";
 
 const ghCalls = (fx: ReturnType<typeof fixture>): string =>
 	fs.existsSync(fx.argvLog) ? fs.readFileSync(fx.argvLog, "utf8") : "";
-
-const openIssue = (takes: string) => [
-	{
-		number: 42,
-		title: TITLE,
-		labels: ["documentation", takes],
-	},
-];
 
 describe("the scheduled §B budget reporter", () => {
 	it("files nothing, and touches gh not at all, under budget", () => {
@@ -852,168 +690,6 @@ describe("the scheduled §B budget reporter", () => {
 
 		expect(drainQueue).toContain(
 			"`` - Over cap by ruling (#1911): `load-bearing` in the strict sense. ``",
-		);
-	});
-
-	it("carries §B's entry count and 7-day rate in the filed body (lucmoseley/mantahostels#1347)", () => {
-		const fx = fixture({
-			words: 0,
-			ghIssueList: openIssue("takes:human"),
-			existingBody: "stale body",
-			mapText: entryMapDoc(12),
-			historyCommits: [
-				{ mapText: entryMapDoc(3), daysAgo: 10 },
-				{ mapText: entryMapDoc(5), daysAgo: 7 },
-				{ mapText: entryMapDoc(12), daysAgo: 0 },
-			],
-		});
-
-		const { code } = run(fx);
-		expect(code).toBe(0);
-		const filedBody = fx.issueBody.body();
-		expect(filedBody).toContain("§B holds 12 entries");
-		expect(filedBody).toMatch(
-			/\+1\.0\/day over the last 7\.0 day\(s\) of git history/,
-		);
-	});
-
-	it("reports the rate over the actual span when git history is under 7 days (lucmoseley/mantahostels#1347)", () => {
-		const fx = fixture({
-			words: 0,
-			ghIssueList: openIssue("takes:human"),
-			existingBody: "stale body",
-			mapText: entryMapDoc(9),
-			historyCommits: [
-				{ mapText: entryMapDoc(2), daysAgo: 3 },
-				{ mapText: entryMapDoc(9), daysAgo: 0 },
-			],
-		});
-
-		const { code } = run(fx);
-		expect(code).toBe(0);
-		const filedBody = fx.issueBody.body();
-		expect(filedBody).toContain("§B holds 9 entries");
-		expect(filedBody).toMatch(
-			/\+2\.3\/day over the last 3\.0 day\(s\) of git history/,
-		);
-	});
-
-	describe("the births-over-cap line", () => {
-		const birthDoc = (entries: [string, number][]) =>
-			[
-				"# Doc map",
-				"",
-				"v1.0 · 22 August 2026",
-				"",
-				"## Section A — authority register",
-				"",
-				"| Path | Role | Authority |",
-				"",
-				"## Section B",
-				"",
-				prose(OVER),
-				"",
-				...entries.flatMap(([id, n]) => [
-					`### ${id} · ${id}`,
-					"",
-					"- **Owner:** x",
-					"",
-					prose(n),
-					"",
-				]),
-				"## Section C — question routes",
-				"",
-				"padding words that must not be counted",
-				"",
-			].join("\n");
-
-		const filedBodyFor = (history: { mapText: string; daysAgo: number }[]) => {
-			const fx = fixture({
-				words: 0,
-				ghIssueList: openIssue("takes:human"),
-				existingBody: "stale body",
-				mapText: history.at(-1)?.mapText,
-				historyCommits: history,
-			});
-			expect(run(fx).code).toBe(0);
-			return fx.issueBody.body();
-		};
-
-		it("names an entry born over the cap, with its birth word count", () => {
-			const filedBody = filedBodyFor([
-				{ mapText: birthDoc([["B1", 10]]), daysAgo: 3 },
-				{
-					mapText: birthDoc([
-						["B1", 10],
-						["B2", 400],
-					]),
-					daysAgo: 1,
-				},
-			]);
-			expect(filedBody).toContain("2 entries born in the last 7 day(s)");
-			expect(filedBody).toContain(
-				"1 over the 300-word prose cap at birth, heaviest first: §B2 (400).",
-			);
-		});
-
-		it("measures at birth, so a drained entry still counts", () => {
-			const filedBody = filedBodyFor([
-				{ mapText: birthDoc([["B1", 900]]), daysAgo: 3 },
-				{ mapText: birthDoc([["B1", 20]]), daysAgo: 1 },
-			]);
-			expect(filedBody).toContain(
-				"1 over the 300-word prose cap at birth, heaviest first: §B1 (900).",
-			);
-		});
-
-		it("says none where every birth was under the cap", () => {
-			const filedBody = filedBodyFor([
-				{ mapText: birthDoc([["B1", 10]]), daysAgo: 3 },
-				{
-					mapText: birthDoc([
-						["B1", 10],
-						["B2", 20],
-					]),
-					daysAgo: 1,
-				},
-			]);
-			expect(filedBody).toContain("none over the 300-word prose cap at birth.");
-		});
-
-		it("reports births as unavailable outside a git repo", () => {
-			const fx = fixture({
-				words: OVER,
-				ghIssueList: openIssue("takes:human"),
-				existingBody: "stale body",
-			});
-			expect(run(fx).code).toBe(0);
-			expect(fx.issueBody.body()).toContain("Births over cap unavailable");
-		});
-
-		it("never gates — an all-over-cap week still exits 0", () => {
-			const fx = fixture({
-				words: 0,
-				ghIssueList: openIssue("takes:human"),
-				existingBody: "stale body",
-				mapText: birthDoc([["B1", 900]]),
-				historyCommits: [{ mapText: birthDoc([["B1", 900]]), daysAgo: 1 }],
-			});
-			expect(run(fx).code).toBe(0);
-		});
-	});
-
-	it("reports the rate as unavailable outside a git repo", () => {
-		const fx = fixture({
-			words: OVER,
-			ghIssueList: openIssue("takes:human"),
-			existingBody: "stale body",
-		});
-
-		const { code } = run(fx);
-		expect(code).toBe(0);
-		const filedBody = fx.issueBody.body();
-		expect(filedBody).toContain(
-			"rate unavailable (docs/doc-map.md's git history could not be read)",
 		);
 	});
 });
