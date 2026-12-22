@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { corpus } from "./count-guard-fires-testkit.ts";
 
-export const withCommitDeny = () =>
+export const writeCommitDeny = () =>
 	fs.writeFileSync(
 		path.join(corpus, "s1.jsonl"),
 		`${JSON.stringify({

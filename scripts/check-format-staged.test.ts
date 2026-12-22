@@ -4,9 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildRepo,
+	CHECKER,
 	PY_BAD,
 	PY_OK,
-	repo,
 	SH_BAD,
 	SH_OK,
 	WAY_OUT,
@@ -14,11 +15,9 @@ import {
 } from "./lib/check-format-staged-testkit.ts";
 import { RUFF_INSTALL, SHFMT_INSTALL } from "./lib/formatters.js";
 import type { TempRepo } from "./lib/precommit-gate-harness.js";
-import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import { REAL_RUFF, writeHostConfig } from "./lib/ruff-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
-const CHECKER = path.join(ROOT, "scripts", "check-format-staged.js");
 const PY_SYNTAX_ERROR = "def (:\n";
 
 function check(
@@ -39,48 +38,50 @@ function check(
 
 describe("check-format-staged — shell", () => {
 	it("is OK when no shell or Python path is staged", () => {
-		const { code, output } = check(repo({ "notes.md": "# x\n" }));
+		const { code, output } = check(buildRepo({ "notes.md": "# x\n" }));
 		expect(output).toMatch(/OK: no staged shell or Python path/);
 		expect(code).toBe(0);
 	});
 
 	it("refuses a staged script shfmt would change, naming it and the fix", () => {
-		const { code, output } = check(repo({ "scripts/a.sh": SH_BAD }));
+		const { code, output } = check(buildRepo({ "scripts/a.sh": SH_BAD }));
 		expect(output).toMatch(/scripts\/a\.sh: not shfmt-formatted/);
 		expect(output).toMatch(/Fix: node \S*shfmt\.js --write <path>/);
 		expect(code).toBe(1);
 	});
 
 	it("refuses an unformatted husky hook, which has no .sh extension, naming its path", () => {
-		const { code, output } = check(repo({ ".husky/pre-push": SH_BAD }));
+		const { code, output } = check(buildRepo({ ".husky/pre-push": SH_BAD }));
 		expect(output).toMatch(/\.husky\/pre-push: not shfmt-formatted/);
 		expect(code).toBe(1);
 	});
 
 	it("refuses a script shfmt cannot parse, naming it", () => {
-		const { code, output } = check(repo({ "scripts/a.sh": "if then fi (\n" }));
+		const { code, output } = check(
+			buildRepo({ "scripts/a.sh": "if then fi (\n" }),
+		);
 		expect(output).toMatch(/scripts\/a\.sh: shfmt cannot parse it/);
 		expect(code).toBe(1);
 	});
 
 	it("passes a formatted staged script", () => {
-		const { code } = check(repo({ "scripts/a.sh": SH_OK }));
+		const { code } = check(buildRepo({ "scripts/a.sh": SH_OK }));
 		expect(code).toBe(0);
 	});
 
 	it("judges the staged blob, not the worktree copy", () => {
-		const formattedOnDisk = repo({ "scripts/a.sh": SH_BAD });
+		const formattedOnDisk = buildRepo({ "scripts/a.sh": SH_BAD });
 		fs.writeFileSync(path.join(formattedOnDisk.root, "scripts/a.sh"), SH_OK);
 		expect(check(formattedOnDisk).code).toBe(1);
 
-		const unformattedOnDisk = repo({ "scripts/b.sh": SH_OK });
+		const unformattedOnDisk = buildRepo({ "scripts/b.sh": SH_OK });
 		fs.writeFileSync(path.join(unformattedOnDisk.root, "scripts/b.sh"), SH_BAD);
 		expect(check(unformattedOnDisk).code).toBe(0);
 	});
 
 	it("refuses a .sh outside scripts/ and an extensionless shell-shebang file (#1828)", () => {
 		const { code, output } = check(
-			repo({ "tools/a.sh": SH_BAD, "bin/run": `#!/bin/sh\n${SH_BAD}` }),
+			buildRepo({ "tools/a.sh": SH_BAD, "bin/run": `#!/bin/sh\n${SH_BAD}` }),
 		);
 		expect(output).toMatch(/tools\/a\.sh: not shfmt-formatted/);
 		expect(output).toMatch(/bin\/run: not shfmt-formatted/);
@@ -88,7 +89,7 @@ describe("check-format-staged — shell", () => {
 	});
 
 	it("leaves alone shell the staged .gitattributes marks vendored (#1828)", () => {
-		const r = repo({
+		const r = buildRepo({
 			".gitattributes": "vendor/** linguist-vendored\n",
 			"vendor/a.sh": SH_BAD,
 		});
@@ -100,32 +101,35 @@ describe.skipIf(!REAL_RUFF)(
 	"check-format-staged — Python, with the real ruff",
 	() => {
 		it("refuses a staged .py ruff format would change, naming it", () => {
-			const { code, output } = check(repo({ "pkg/a.py": PY_BAD }));
+			const { code, output } = check(buildRepo({ "pkg/a.py": PY_BAD }));
 			expect(output).toMatch(/pkg\/a\.py: not ruff-formatted/);
 			expect(code).toBe(1);
 		});
 
 		it("passes a formatted staged .py", () => {
-			expect(check(repo({ "pkg/a.py": PY_OK })).code).toBe(0);
+			expect(check(buildRepo({ "pkg/a.py": PY_OK })).code).toBe(0);
 		});
 
 		it("leaves a path in the adopter's `ruffExclude` alone", () => {
-			const r = repo({ ".scratch/a.py": PY_BAD });
+			const r = buildRepo({ ".scratch/a.py": PY_BAD });
 			writeHostConfig(r.root, { ruffExclude: [".scratch"] });
 			expect(check(r).code).toBe(0);
 		});
 
 		it("refuses a staged .py with a syntax error as UNPARSEABLE, naming it (#3825)", () => {
-			const { code, output } = check(repo({ "pkg/a.py": PY_SYNTAX_ERROR }), {
-				args: ["--json"],
-			});
+			const { code, output } = check(
+				buildRepo({ "pkg/a.py": PY_SYNTAX_ERROR }),
+				{
+					args: ["--json"],
+				},
+			);
 			expect(output).toMatch(/"tag":\s*"UNPARSEABLE"/);
 			expect(output).toMatch(/pkg\/a\.py: ruff format exited 2/);
 			expect(code).toBe(1);
 		});
 
 		it("is BROKEN on a ruff config that will not load, naming no staged path (#3825)", () => {
-			const r = repo({ "pkg/a.py": PY_OK });
+			const r = buildRepo({ "pkg/a.py": PY_OK });
 			fs.writeFileSync(path.join(r.root, "ruff.toml"), "not toml [[[\n");
 			const { code, output } = check(r);
 			expect(output).toMatch(/BROKEN: .*format cannot run:/);
@@ -136,7 +140,7 @@ describe.skipIf(!REAL_RUFF)(
 		});
 
 		it("is BROKEN on a nested config, keeping a true finding on a path before it and clearing no path (#3825)", () => {
-			const r = repo({ "a.py": PY_BAD, "sub/b.py": PY_OK });
+			const r = buildRepo({ "a.py": PY_BAD, "sub/b.py": PY_OK });
 			fs.writeFileSync(path.join(r.root, "ruff.toml"), "line-length = 88\n");
 			fs.writeFileSync(path.join(r.root, "sub/ruff.toml"), "not toml [[[\n");
 			const { code, output } = check(r);
@@ -151,7 +155,7 @@ describe.skipIf(!REAL_RUFF)(
 
 describe("check-format-staged — a ruff that fails (#3825)", () => {
 	it("is BROKEN where the empty blob fails too", () => {
-		const r = repo({ "pkg/a.py": PY_OK });
+		const r = buildRepo({ "pkg/a.py": PY_OK });
 		const { code, output } = check(r, {
 			ruff: writeFailingRuff(r, "config"),
 		});
@@ -162,7 +166,7 @@ describe("check-format-staged — a ruff that fails (#3825)", () => {
 	});
 
 	it("reads ruff's own exit where it fails before reading a blob too big for the pipe", () => {
-		const r = repo({ "pkg/a.py": "# x\n".repeat(100_000) });
+		const r = buildRepo({ "pkg/a.py": "# x\n".repeat(100_000) });
 		const { code, output } = check(r, {
 			ruff: writeFailingRuff(r, "config"),
 		});
@@ -172,7 +176,7 @@ describe("check-format-staged — a ruff that fails (#3825)", () => {
 	});
 
 	it("is UNPARSEABLE where only the staged blob fails, naming the fix", () => {
-		const r = repo({ "pkg/a.py": PY_OK });
+		const r = buildRepo({ "pkg/a.py": PY_OK });
 		const ruff = writeFailingRuff(r, "syntax");
 		const { code, output } = check(r, { ruff, args: ["--json"] });
 		expect(output).toMatch(/"tag":\s*"UNPARSEABLE"/);
@@ -184,7 +188,7 @@ describe("check-format-staged — a ruff that fails (#3825)", () => {
 	});
 
 	it("is BROKEN where a signal kills it, naming no staged path", () => {
-		const r = repo({ "pkg/a.py": PY_OK });
+		const r = buildRepo({ "pkg/a.py": PY_OK });
 		const { code, output } = check(r, {
 			ruff: writeFailingRuff(r, "killed"),
 		});
@@ -195,7 +199,7 @@ describe("check-format-staged — a ruff that fails (#3825)", () => {
 	});
 
 	it("is BROKEN with the spawn's own error where the rerun cannot start", () => {
-		const r = repo({ "pkg/a.py": PY_OK });
+		const r = buildRepo({ "pkg/a.py": PY_OK });
 		const { code, output } = check(r, {
 			ruff: writeFailingRuff(r, "vanishes"),
 		});
@@ -212,7 +216,7 @@ describe("check-format-staged — a formatter that is not installed (#1354)", ()
 	const noShfmt = { shfmt: "/nonexistent/shfmt" };
 
 	it("is BROKEN without ruff, naming the install line", () => {
-		const { code, output } = check(repo({ "pkg/a.py": PY_BAD }), noRuff);
+		const { code, output } = check(buildRepo({ "pkg/a.py": PY_BAD }), noRuff);
 		expect(output).toMatch(/BROKEN: cannot run \/nonexistent\/ruff/);
 		expect(output).toContain(`install it: ${RUFF_INSTALL}`);
 		expect(output).toContain(
@@ -222,7 +226,10 @@ describe("check-format-staged — a formatter that is not installed (#1354)", ()
 	});
 
 	it("is BROKEN without shfmt, naming the install line", () => {
-		const { code, output } = check(repo({ "scripts/a.sh": SH_BAD }), noShfmt);
+		const { code, output } = check(
+			buildRepo({ "scripts/a.sh": SH_BAD }),
+			noShfmt,
+		);
 		expect(output).toMatch(/BROKEN: @wasm-fmt\/shfmt is not installed/);
 		expect(output).toContain(`install it: ${SHFMT_INSTALL}`);
 		expect(output).toContain(
@@ -233,7 +240,7 @@ describe("check-format-staged — a formatter that is not installed (#1354)", ()
 
 	it("skips the Python half at --skip-python, saying so, and still checks the shell", () => {
 		const { code, output } = check(
-			repo({ "pkg/a.py": PY_BAD, "scripts/a.sh": SH_BAD }),
+			buildRepo({ "pkg/a.py": PY_BAD, "scripts/a.sh": SH_BAD }),
 			{ ...noRuff, args: ["--skip-python"] },
 		);
 		expect(output).toContain(
@@ -244,7 +251,7 @@ describe("check-format-staged — a formatter that is not installed (#1354)", ()
 	});
 
 	it("skips the shell half at --skip-shell, and SKIPs when nothing is left", () => {
-		const { code, output } = check(repo({ "scripts/a.sh": SH_BAD }), {
+		const { code, output } = check(buildRepo({ "scripts/a.sh": SH_BAD }), {
 			...noShfmt,
 			args: ["--skip-shell"],
 		});
@@ -256,7 +263,7 @@ describe("check-format-staged — a formatter that is not installed (#1354)", ()
 	});
 
 	it("says nothing of a skipped half the commit stages no path for", () => {
-		const { code, output } = check(repo({ "scripts/a.sh": SH_OK }), {
+		const { code, output } = check(buildRepo({ "scripts/a.sh": SH_OK }), {
 			args: ["--skip-python"],
 		});
 		expect(output).not.toMatch(/SKIPPED/);

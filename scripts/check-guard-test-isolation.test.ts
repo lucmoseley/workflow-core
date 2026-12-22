@@ -7,12 +7,12 @@ import { describe, expect, it } from "vitest";
 import {
 	dir,
 	git,
-	guard,
-	guardLog,
-	nodeGuard,
 	run,
 	SCRIPT,
 	track,
+	trackGuard,
+	trackGuardLog,
+	trackNodeGuard,
 } from "./lib/guard-test-isolation-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -21,7 +21,7 @@ const quietGuard = (name: string) =>
 
 describe("a test that spawns a fail-open-logging guard", () => {
 	it("fails when it lets the guard inherit the real CLAUDE_CONFIG_DIR, naming the test file", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			'const GUARD = path.resolve(__dirname, "guard-x.sh");\n' +
@@ -34,7 +34,7 @@ describe("a test that spawns a fail-open-logging guard", () => {
 	});
 
 	it("passes when it redirects CLAUDE_CONFIG_DIR", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			'const GUARD = path.resolve(__dirname, "guard-x.sh");\n' +
@@ -46,7 +46,7 @@ describe("a test that spawns a fail-open-logging guard", () => {
 	});
 
 	it("follows the source chain — a guard reaching guard-log.sh through a lib", () => {
-		guard("guard-x.sh", "guard-log.sh");
+		trackGuard("guard-x.sh", "guard-log.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			'spawnSync(path.join(__dirname, "guard-x.sh"), []);\n',
@@ -60,7 +60,7 @@ describe("a test that spawns a fail-open-logging guard", () => {
 	});
 
 	it("names the guard it found spawned", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track("scripts/guard-x.test.ts", 'spawnSync("guard-x.sh", []);\n');
 		expect(run("--json").json().findings[0].guards).toEqual([
 			"scripts/guard-x.sh",
@@ -70,7 +70,7 @@ describe("a test that spawns a fail-open-logging guard", () => {
 
 describe("what it declines to flag", () => {
 	it("passes a test that only names a guard in a string", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/registrations.test.ts",
 			'const settings = read("settings.json");\n' +
@@ -83,7 +83,7 @@ describe("what it declines to flag", () => {
 	});
 
 	it("passes a test spawning a guard that records no fail-opens", () => {
-		guardLog();
+		trackGuardLog();
 		quietGuard("guard-quiet.sh");
 		track(
 			"scripts/guard-quiet.test.ts",
@@ -94,7 +94,7 @@ describe("what it declines to flag", () => {
 	});
 
 	it("counts only the tests that spawn one", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			'spawnSync(path.join(__dirname, "guard-x.sh"), [], { env: { CLAUDE_CONFIG_DIR: t } });\n',
@@ -106,7 +106,7 @@ describe("what it declines to flag", () => {
 
 describe("indirection, assumed guilty", () => {
 	it("reads no binding spelt inside a string as one the file holds (#3046)", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		track("scripts/x.js", "");
 		track(
 			"scripts/x.test.ts",
@@ -118,7 +118,7 @@ describe("indirection, assumed guilty", () => {
 	});
 
 	it("flags a spawn of an argv[0] it cannot resolve, naming the test file and recording the guard", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			'const GUARD = path.resolve(__dirname, "guard-x.sh");\n' +
@@ -134,7 +134,7 @@ describe("indirection, assumed guilty", () => {
 	});
 
 	it("does not read an interpreter spawn as indirection", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/reads-guard.test.ts",
 			'const GUARD = path.resolve(__dirname, "guard-x.sh");\n' +
@@ -145,7 +145,7 @@ describe("indirection, assumed guilty", () => {
 	});
 
 	it("does not read a fixed program's literal as indirection (#2143)", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/reads-guard.test.ts",
 			'const GUARD = path.resolve(__dirname, "guard-x.sh");\n' +
@@ -171,7 +171,7 @@ describe("a shared helper that spawns the guard its caller hands it (#837)", () 
 		);
 
 	it("blames the helper, naming the guard its importer hands it", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		helper("scripts/guard-x-fixture.ts", "A: 1");
 		caller("./guard-x-fixture");
 		const r = run("--json");
@@ -190,7 +190,7 @@ describe("a shared helper that spawns the guard its caller hands it (#837)", () 
 	});
 
 	it("follows an import into scripts/lib", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		helper("scripts/lib/x-testkit.ts", "A: 1");
 		caller("./lib/x-testkit.ts");
 		expect(run("--json").json().findings[0].file).toBe(
@@ -199,7 +199,7 @@ describe("a shared helper that spawns the guard its caller hands it (#837)", () 
 	});
 
 	it("passes a helper that sets CLAUDE_CONFIG_DIR in its spawn env", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		helper("scripts/guard-x-fixture.ts", "CLAUDE_CONFIG_DIR: tmp");
 		caller("./guard-x-fixture");
 		const r = run("--json");
@@ -208,7 +208,7 @@ describe("a shared helper that spawns the guard its caller hands it (#837)", () 
 	});
 
 	it("does not read a comment or a caller-override read as the redirect", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x-fixture.ts",
 			"// fail-opens log under CLAUDE_CONFIG_DIR\n" +
@@ -223,7 +223,7 @@ describe("a shared helper that spawns the guard its caller hands it (#837)", () 
 	});
 
 	it("does not read a type annotation as the redirect", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		helper("scripts/guard-x-fixture.ts", "A: 1");
 		fs.appendFileSync(
 			path.join(dir, "scripts/guard-x-fixture.ts"),
@@ -237,7 +237,7 @@ describe("a shared helper that spawns the guard its caller hands it (#837)", () 
 	});
 
 	it("passes a helper no logging-guard test imports", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		helper("scripts/guard-x-fixture.ts", "A: 1");
 		track(
 			"scripts/other.test.ts",
@@ -249,7 +249,7 @@ describe("a shared helper that spawns the guard its caller hands it (#837)", () 
 
 describe("the escape hatch and the caller-side cap", () => {
 	it("drops a file whose comment names an issue", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			"/* isolation-exempt: #4242 */\n" +
@@ -259,7 +259,7 @@ describe("the escape hatch and the caller-side cap", () => {
 	});
 
 	it("counts an exempt file out of the all-clear it reports", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			"// isolation-exempt: #4242\n" +
@@ -274,7 +274,7 @@ describe("the escape hatch and the caller-side cap", () => {
 		["no pointer", "/* isolation-exempt: */"],
 		["prose", "/* isolation-exempt: refuses before it can log. */"],
 	])("ignores a marker carrying %s", (_what, marker) => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			`${marker}\nspawnSync(path.join(__dirname, "guard-x.sh"), []);\n`,
@@ -283,7 +283,7 @@ describe("the escape hatch and the caller-side cap", () => {
 	});
 
 	it("--warn reports the finding without gating", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track("scripts/guard-x.test.ts", 'spawnSync("guard-x.sh", []);\n');
 		const r = run("--warn");
 		expect(r.status).toBe(0);

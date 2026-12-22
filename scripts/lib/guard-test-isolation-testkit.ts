@@ -23,11 +23,11 @@ export const track = (rel: string, body: string) => {
 	git("add", "--", rel);
 };
 
-export const guardLog = () =>
+export const trackGuardLog = () =>
 	track("scripts/lib/guard-log.sh", 'gl_log() { : "$CLAUDE_CONFIG_DIR"; }\n');
 
-export const guard = (name: string, via?: string) => {
-	guardLog();
+export const trackGuard = (name: string, via?: string) => {
+	trackGuardLog();
 	if (via) {
 		track(`scripts/lib/${via}`, 'source "$here/lib/guard-log.sh"\n');
 		track(`scripts/${name}`, `source "$here/lib/${via}"\n`);
@@ -36,7 +36,7 @@ export const guard = (name: string, via?: string) => {
 	}
 };
 
-export const nodeGuard = (name: string, via?: string) => {
+export const trackNodeGuard = (name: string, via?: string) => {
 	track("scripts/lib/entry-input.js", "module.exports = { logger() {} };\n");
 	track("scripts/lib/guard-entry.js", 'require("./entry-input.js");\n');
 	if (via) {

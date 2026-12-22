@@ -25,7 +25,8 @@ export const git = (args: string[], env: NodeJS.ProcessEnv = {}) => {
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
 
-export const subject = (n: number, fill = "x") => `Add ${fill.repeat(n - 4)}`;
+export const buildSubject = (n: number, fill = "x") =>
+	`Add ${fill.repeat(n - 4)}`;
 
 let change = 0;
 export const stage = () => {

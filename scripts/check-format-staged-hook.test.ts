@@ -5,9 +5,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildRepo,
 	PY_BAD,
 	PY_OK,
-	repo,
 	SH_BAD,
 	SH_OK,
 	WAY_OUT,
@@ -51,7 +51,7 @@ describe("the .husky/pre-commit format gate", () => {
 	}
 
 	it("refuses the commit on an unformatted staged script", () => {
-		const { code, output } = gate(repo({ "scripts/a.sh": SH_BAD }));
+		const { code, output } = gate(buildRepo({ "scripts/a.sh": SH_BAD }));
 		expect(output).toMatch(
 			/the format gate refused this commit's own shell or Python paths/,
 		);
@@ -60,7 +60,7 @@ describe("the .husky/pre-commit format gate", () => {
 
 	it("refuses the commit when the formatter probe crashes rather than answering, never skipping (#1354)", () => {
 		const { code, output } = gate(
-			repo({ "scripts/a.sh": SH_OK }),
+			buildRepo({ "scripts/a.sh": SH_OK }),
 			{},
 			"process.exit(3);\n",
 		);
@@ -71,7 +71,7 @@ describe("the .husky/pre-commit format gate", () => {
 	});
 
 	it("passes a commit that only deletes a shell path, never running the probe", () => {
-		const r = repo({ "scripts/a.sh": SH_OK });
+		const r = buildRepo({ "scripts/a.sh": SH_OK });
 		r.git("commit", "-qm", "add");
 		r.git("rm", "-q", "--", "scripts/a.sh");
 		const { code, output } = gate(r, {}, "process.exit(3);\n");
@@ -89,7 +89,10 @@ describe("the .husky/pre-commit format gate", () => {
 	const envNoRuff = { WFC_RUFF: "/nonexistent/ruff" };
 
 	it("refuses a shell path where shfmt is missing and no workflow runs it, naming the install line and blaming no staged paths (#1463, #3812)", () => {
-		const { code, output } = gate(repo({ "scripts/a.sh": SH_OK }), envNoShfmt);
+		const { code, output } = gate(
+			buildRepo({ "scripts/a.sh": SH_OK }),
+			envNoShfmt,
+		);
 		expect(output).toContain(SHFMT_INSTALL);
 		expect(output).toMatch(
 			/the format gate refused this commit, its checker unable to run/,
@@ -99,14 +102,14 @@ describe("the .husky/pre-commit format gate", () => {
 	});
 
 	it("skips the shell half where shfmt is missing and a workflow runs it (#1354, #1463)", () => {
-		const r = withWorkflow(repo({ "scripts/a.sh": SH_BAD }), "shfmt -d .");
+		const r = withWorkflow(buildRepo({ "scripts/a.sh": SH_BAD }), "shfmt -d .");
 		const { code, output } = gate(r, envNoShfmt);
 		expect(output).toMatch(/SKIPPED 1 path\(s\) at --skip-shell/);
 		expect(code).toBe(0);
 	});
 
 	it("refuses a Python path where ruff is missing and no workflow runs it, naming the install line (#1463)", () => {
-		const { code, output } = gate(repo({ "pkg/a.py": PY_OK }), envNoRuff);
+		const { code, output } = gate(buildRepo({ "pkg/a.py": PY_OK }), envNoRuff);
 		expect(output).toContain(RUFF_INSTALL);
 		expect(output).toMatch(/the format gate refused/);
 		expect(output).not.toMatch(/own shell or Python paths/);
@@ -114,7 +117,7 @@ describe("the .husky/pre-commit format gate", () => {
 	});
 
 	it("blames no staged paths where ruff fails on the empty blob too (#3825)", () => {
-		const r = repo({ "pkg/a.py": PY_OK });
+		const r = buildRepo({ "pkg/a.py": PY_OK });
 		const { code, output } = gate(r, {
 			WFC_RUFF: writeFailingRuff(r, "config"),
 		});
@@ -128,7 +131,7 @@ describe("the .husky/pre-commit format gate", () => {
 
 	it("skips the Python half where ruff is missing and a workflow runs it, saying so, and still refuses unformatted shell, naming it (#1354, #1463)", () => {
 		const r = withWorkflow(
-			repo({ "pkg/a.py": PY_BAD, "scripts/a.sh": SH_BAD }),
+			buildRepo({ "pkg/a.py": PY_BAD, "scripts/a.sh": SH_BAD }),
 			"ruff format --check .",
 		);
 		const { code, output } = gate(r, envNoRuff);
@@ -138,7 +141,7 @@ describe("the .husky/pre-commit format gate", () => {
 	});
 
 	it("never runs the checker when no shell or Python path is staged", () => {
-		const r = repo({ "notes.md": "# x\n" });
+		const r = buildRepo({ "notes.md": "# x\n" });
 		const run = spawnSync("sh", ["-c", cutGateScript(anchorPath)], {
 			cwd: r.root,
 			encoding: "utf8",

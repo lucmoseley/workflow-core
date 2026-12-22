@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #8184
 
 import { it } from "vitest";
 import { expectSignalLeavesNoFile } from "./lib/precommit-test-stamp-testkit.ts";

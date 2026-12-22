@@ -8,13 +8,13 @@ import { mkScratchDir } from "./lib/git-fixture.ts";
 import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 import {
 	attempt,
+	buildProbe,
+	buildScannerStub,
+	buildSideBranch,
+	buildSidePatch,
 	diverge,
 	gitLog,
-	patchOfSide,
-	probe,
 	run,
-	scannerStub,
-	sideBranch,
 	temps,
 } from "./lib/pre-applypatch-gate-testkit.ts";
 import { ROOT } from "./lib/precommit-gate-testkit.ts";
@@ -42,9 +42,9 @@ describe("what a refusal actually stops", () => {
 	it.skipIf(!HAS_GITLEAKS)(
 		"aborts a `git am` applying a secret, naming `git am --abort`",
 		() => {
-			const p = probe();
-			sideBranch(p, { "creds.txt": `${SECRET}\n` });
-			const patch = patchOfSide(p);
+			const p = buildProbe();
+			buildSideBranch(p, { "creds.txt": `${SECRET}\n` });
+			const patch = buildSidePatch(p);
 			p.git("branch", "-qD", "side");
 			p.git("reset", "-q", "--hard", "HEAD");
 			const before = gitLog(p, "--format=%H", "-1").trim();
@@ -63,8 +63,8 @@ describe("what a refusal actually stops", () => {
 	it.skipIf(!HAS_GITLEAKS)(
 		"aborts a `git rebase --apply` replaying a secret, naming `git rebase --abort`",
 		() => {
-			const p = probe();
-			sideBranch(p, { "creds.txt": `${SECRET}\n` });
+			const p = buildProbe();
+			buildSideBranch(p, { "creds.txt": `${SECRET}\n` });
 			diverge(p);
 			const onto = gitLog(p, "--format=%H", "-1").trim();
 			p.git("checkout", "-q", "side");
@@ -82,9 +82,9 @@ describe("what a refusal actually stops", () => {
 	);
 
 	it.skipIf(!HAS_GITLEAKS)("lets a clean `git am` through", () => {
-		const p = probe();
-		sideBranch(p, { "side.txt": "side\n" });
-		const patch = patchOfSide(p);
+		const p = buildProbe();
+		buildSideBranch(p, { "side.txt": "side\n" });
+		const patch = buildSidePatch(p);
 		p.git("reset", "-q", "--hard", "HEAD");
 
 		expect(attempt(p.root, "am", patch).code).toBe(0);
@@ -92,8 +92,8 @@ describe("what a refusal actually stops", () => {
 	});
 
 	it.skipIf(!HAS_GITLEAKS)("lets a clean `git rebase --apply` through", () => {
-		const p = probe();
-		sideBranch(p, { "side.txt": "side\n" });
+		const p = buildProbe();
+		buildSideBranch(p, { "side.txt": "side\n" });
 		diverge(p);
 		p.git("checkout", "-q", "side");
 
@@ -102,9 +102,9 @@ describe("what a refusal actually stops", () => {
 	});
 
 	it("refuses when gitleaks itself cannot run, rather than passing vacuously", () => {
-		const p = probe();
-		sideBranch(p, { "side.txt": "side\n" });
-		const patch = patchOfSide(p);
+		const p = buildProbe();
+		buildSideBranch(p, { "side.txt": "side\n" });
+		const patch = buildSidePatch(p);
 		p.git("reset", "-q", "--hard", "HEAD");
 
 		const r = run(p.root, ["am", patch], {
@@ -117,13 +117,13 @@ describe("what a refusal actually stops", () => {
 	});
 
 	it("names `git rebase --abort`, never `git am --abort`, on a `git rebase --apply` the scanner refuses", () => {
-		const p = probe();
-		sideBranch(p, { "side.txt": "side\n" });
+		const p = buildProbe();
+		buildSideBranch(p, { "side.txt": "side\n" });
 		diverge(p);
 		p.git("checkout", "-q", "side");
 
 		const r = run(p.root, ["rebase", "--apply", p.base], {
-			WFC_GITLEAKS: scannerStub(p.root, 1),
+			WFC_GITLEAKS: buildScannerStub(p.root, 1),
 		});
 		expect(r.code).not.toBe(0);
 		expect(r.output).toContain("Clear it with:  git rebase --abort");

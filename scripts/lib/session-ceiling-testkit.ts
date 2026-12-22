@@ -14,7 +14,10 @@ export const PAST_TRIPWIRE = 480_000;
 export let dir: string;
 export let sid: string;
 
-export const transcript = (totals: number[], extra: object[] = []): string => {
+export const writeTranscript = (
+	totals: number[],
+	extra: object[] = [],
+): string => {
 	const file = path.join(dir, `${sid}.jsonl`);
 	const lines = totals.map((t, i) =>
 		JSON.stringify({
@@ -73,7 +76,7 @@ export const claim = (issue: number, session = sid) => {
 	if (r.status !== 0) throw new Error(`arbiter claim-issue: ${r.stderr}`);
 };
 
-export const turns = (count: number, ctx = 50_000, perResponse = 1) => {
+export const writeTurns = (count: number, ctx = 50_000, perResponse = 1) => {
 	const lines: string[] = [];
 	for (let i = 0; i < count; i++)
 		for (let r = 0; r < perResponse; r++)

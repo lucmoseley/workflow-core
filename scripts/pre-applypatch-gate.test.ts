@@ -8,15 +8,15 @@ import { HAS_GITLEAKS } from "./lib/gitleaks-testkit.ts";
 import { huskyHooks } from "./lib/husky-testkit.ts";
 import {
 	attempt,
+	buildProbe,
+	buildScannerStub,
+	buildSideBranch,
+	buildSidePatch,
 	diverge,
 	gitLog,
 	HOOK_REL,
 	PRINTER_REL,
-	patchOfSide,
-	probe,
 	run,
-	scannerStub,
-	sideBranch,
 	temps,
 } from "./lib/pre-applypatch-gate-testkit.ts";
 import { buildTempRepo } from "./lib/precommit-gate-harness.js";
@@ -70,9 +70,9 @@ describe(".husky/pre-applypatch", () => {
 
 describe("the premise: which hooks these two routes reach", () => {
 	it("`git am` reaches pre-applypatch and neither pre-commit nor prepare-commit-msg", () => {
-		const p = probe();
-		sideBranch(p, { "side.txt": "side\n" });
-		const patch = patchOfSide(p);
+		const p = buildProbe();
+		buildSideBranch(p, { "side.txt": "side\n" });
+		const patch = buildSidePatch(p);
 		p.git("reset", "-q", "--hard", "HEAD");
 		p.reset();
 
@@ -82,8 +82,8 @@ describe("the premise: which hooks these two routes reach", () => {
 	});
 
 	it("`git rebase --apply` reaches it too, so the backend choice is no escape", () => {
-		const p = probe();
-		sideBranch(p, { "side.txt": "side\n" });
+		const p = buildProbe();
+		buildSideBranch(p, { "side.txt": "side\n" });
 		diverge(p);
 		p.git("checkout", "-q", "side");
 		p.reset();
@@ -145,7 +145,10 @@ describe("an adopter's pre-applypatch, run from the plugin through its shim (#18
 			return run(
 				root,
 				["am", ...fs.readdirSync(dir).map((f) => path.join(dir, f))],
-				{ WFC_GITLEAKS: scannerStub(plugin, 1), WORKFLOW_CORE_DIR: plugin },
+				{
+					WFC_GITLEAKS: buildScannerStub(plugin, 1),
+					WORKFLOW_CORE_DIR: plugin,
+				},
 			);
 		};
 		return { plugin, am };
@@ -184,13 +187,13 @@ describe("the pre-applypatch hook's own linting", () => {
 
 describe("the copied fixture is isolated from its template (mantahostels#2068)", () => {
 	it("a commit made in the copy leaves the template untouched", () => {
-		const p = probe();
+		const p = buildProbe();
 		fs.writeFileSync(path.join(p.root, "only-in-copy.txt"), "x\n");
 		p.git("add", "--", "only-in-copy.txt");
 		p.git("commit", "-qm", "only in the copy");
 		expect(gitLog(p, "--oneline").toString()).toContain("only in the copy");
 
-		const fresh = probe();
+		const fresh = buildProbe();
 		expect(gitLog(fresh, "--oneline").toString()).not.toContain(
 			"only in the copy",
 		);

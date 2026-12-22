@@ -7,6 +7,9 @@ import { cutWorktree, defineTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { projectSlug } from "./project-slug.js";
 
+export const PRICED_OPTIONS = "guard-priced-options.js";
+export const UNPUSHED_COMMITS = "guard-unpushed-commits.js";
+
 // code-edges loads: ../guard-priced-options.js
 // code-edges loads: ../guard-unpushed-commits.js
 const CORE = path.resolve(__dirname, "..", "..");

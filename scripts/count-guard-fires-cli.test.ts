@@ -4,14 +4,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { withCommitDeny } from "./lib/count-guard-fires-cli-testkit.ts";
+import { writeCommitDeny } from "./lib/count-guard-fires-cli-testkit.ts";
 import {
 	corpus,
 	run,
 	setUpFireCorpus,
 } from "./lib/count-guard-fires-testkit.ts";
 
-const withBranchDenyAndInjection = () => {
+const writeBranchDenyAndInjection = () => {
 	const fragment = "THE SHARED WORKING TREE STAYS ON `main`.";
 	fs.writeFileSync(
 		path.join(corpus, "s2.jsonl"),
@@ -66,7 +66,7 @@ describe("the CLI, run as a command", () => {
 	});
 
 	it("counts a real deny out of a transcript and names its date", () => {
-		withCommitDeny();
+		writeCommitDeny();
 		const { out } = run(["--dir", corpus]);
 		expect(out).toContain("1         1  2026-08-17  guard-dispatch.js");
 		expect(out).toContain("sweeps-dirty 1");
@@ -97,7 +97,7 @@ describe("the CLI, run as a command", () => {
 	});
 
 	it("counts the injected rule as well as the deny, and dates them apart", () => {
-		withBranchDenyAndInjection();
+		writeBranchDenyAndInjection();
 		const { out } = run(["--dir", corpus]);
 		expect(out).toContain("2026-08-29  guard-dispatch.js");
 		expect(out).toContain("branch-move 1 across 1 session(s) (2026-08-07)");
@@ -107,7 +107,7 @@ describe("the CLI, run as a command", () => {
 	});
 
 	it("does not count the deny's reprint of the fragment as a second fire", () => {
-		withBranchDenyAndInjection();
+		writeBranchDenyAndInjection();
 		const { out } = run(["--dir", corpus]);
 		const row = out
 			.split("\n")
@@ -116,7 +116,7 @@ describe("the CLI, run as a command", () => {
 	});
 
 	it("keys the byNeedle session count by needle, distinct from the guard's own SESSIONS column", () => {
-		withBranchDenyAndInjection();
+		writeBranchDenyAndInjection();
 		const fragment = "THE SHARED WORKING TREE STAYS ON `main`.";
 		fs.writeFileSync(
 			path.join(corpus, "s3.jsonl"),
@@ -170,7 +170,7 @@ describe("the CLI, run as a command", () => {
 	});
 
 	it("emits parseable JSON under --json, carrying the corpus it read", () => {
-		withCommitDeny();
+		writeCommitDeny();
 		const { out, code } = run(["--dir", corpus, "--json"]);
 		expect(code).toBe(0);
 		const parsed = JSON.parse(out);

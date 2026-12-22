@@ -7,7 +7,7 @@ import {
 	readBlockingHooks,
 } from "./lib/stop-guards-queued-job-testkit.ts";
 
-it("lets a background job end on `result:` with its queue ref unlanded, through every Stop hook (#5501)", () => {
+it("lets a background job end on `result:` with its queue ref unlanded, through every Stop hook (#5501; pair: blocks a background job's `waiting:` with its queue ref unlanded)", () => {
 	queue();
 	expect(readBlockingHooks(RESULT)).toEqual([]);
 });

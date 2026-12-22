@@ -2,10 +2,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
-	guard,
-	nodeGuard,
 	run,
 	track,
+	trackGuard,
+	trackNodeGuard,
 } from "./lib/guard-test-isolation-testkit.ts";
 
 describe("a test that runs a Node guard entry (#2898)", () => {
@@ -16,7 +16,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 		);
 
 	it("fails a node spawn that lets the entry inherit the real CLAUDE_CONFIG_DIR, naming the test file", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		nodeTest("spawnSync(process.execPath, [GUARD], { env: process.env });\n");
 		const r = run();
 		expect(r.status).toBe(1);
@@ -27,7 +27,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("fails an in-process run of a logging entry with no redirect, naming the entry", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		nodeTest("runInProcess(GUARD, [], { stdin });\n");
 		expect(run("--json").json().findings[0]).toMatchObject({
 			file: "scripts/guard-n.test.ts",
@@ -36,7 +36,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("fails a node spawn of an .mts entry with no redirect, naming it (#6266)", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		track(
 			"scripts/guard-m.mts",
 			'import { run } from "./lib/guard-entry.js";\nrun({});\n',
@@ -52,7 +52,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("passes one that redirects CLAUDE_CONFIG_DIR", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		nodeTest("runInProcess(GUARD, [], { env: { CLAUDE_CONFIG_DIR: tmp } });\n");
 		const r = run("--json");
 		expect(r.status).toBe(0);
@@ -60,7 +60,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("follows the require chain — an entry reaching guard-entry.js through a lib", () => {
-		nodeGuard("guard-n.js", "guard-dispatch.js");
+		trackNodeGuard("guard-n.js", "guard-dispatch.js");
 		nodeTest('execFileSync("node", [GUARD]);\n');
 		expect(run("--json").json().findings[0].guards).toEqual([
 			"scripts/guard-n.js",
@@ -125,7 +125,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("reads a node spawn's script past its flags, and a lib test's `../` entry", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		track(
 			"scripts/lib/n.test.ts",
 			'const GUARD = path.resolve(__dirname, "../guard-n.js");\n' +
@@ -138,7 +138,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("reads a node spawn whose args are no literal array as indirection", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		nodeTest("spawnSync(process.execPath, argv);\n");
 		expect(run("--json").json().findings[0].guards).toEqual([
 			"scripts/guard-n.js",
@@ -146,7 +146,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("does not bind a name used as a subscript key", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		track(
 			"scripts/fires.test.ts",
 			'const needles = guards["guard-n.js"].needles;\n' +
@@ -156,7 +156,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("does not read `node -e` source as a script run", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		nodeTest('spawnSync(process.execPath, ["-e", code]);\n');
 		expect(run().status).toBe(0);
 	});
@@ -168,7 +168,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("never reads a lib it requires as an entry it runs", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		track(
 			"scripts/lib/entry.test.ts",
 			'const kit = require("./guard-entry.js");\nrunInProcess(CLI, []);\n',
@@ -177,7 +177,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("does not charge a node run with a bash guard it cannot be running", () => {
-		guard("guard-x.sh");
+		trackGuard("guard-x.sh");
 		track(
 			"scripts/guard-x.test.ts",
 			'const GUARD = path.resolve(__dirname, "guard-x.sh");\n' +
@@ -187,7 +187,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("does not read a call spelt inside a string as a run", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		nodeTest(
 			"fs.writeFileSync(at, 'spawnSync(process.execPath, [GUARD]);');\n",
 		);
@@ -195,8 +195,8 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("hands a helper's opaque node run only its importers' Node entries", () => {
-		guard("guard-x.sh");
-		nodeGuard("guard-n.js");
+		trackGuard("guard-x.sh");
+		trackNodeGuard("guard-n.js");
 		track(
 			"scripts/run-fixture.ts",
 			"export const runIt = (script: string) => runInProcess(script, []);\n",
@@ -216,7 +216,7 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 	});
 
 	it("passes a helper that stubs CLAUDE_CONFIG_DIR", () => {
-		nodeGuard("guard-n.js");
+		trackNodeGuard("guard-n.js");
 		track(
 			"scripts/run-fixture.ts",
 			'vi.stubEnv("CLAUDE_CONFIG_DIR", tmp);\n' +
@@ -247,28 +247,28 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 			);
 
 		it("passes where it calls the helper and spreads process.env", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit(setsConfigDir);
 			test("const sb = freshSandbox();");
 			expect(run().status).toBe(0);
 		});
 
 		it("fails where the assignment is only a comment", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit(`// ${setsConfigDir}`);
 			test("const sb = freshSandbox();");
 			expect(run().status).toBe(1);
 		});
 
 		it("fails where it imports the helper but calls only another export", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit(setsConfigDir);
 			test("other();");
 			expect(run().status).toBe(1);
 		});
 
 		it("fails where no spawn spreads process.env", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit(setsConfigDir);
 			test("const sb = freshSandbox();", "{ PATH: p }");
 			expect(run().status).toBe(1);
@@ -290,28 +290,28 @@ describe("a test that runs a Node guard entry (#2898)", () => {
 			);
 
 		it("passes where the spawn's env is the builder's", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit("CLAUDE_CONFIG_DIR: scratch,");
 			test("env()");
 			expect(run().status).toBe(0);
 		});
 
 		it("fails where the key is only a comment", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit("// CLAUDE_CONFIG_DIR: scratch,");
 			test("env()");
 			expect(run().status).toBe(1);
 		});
 
 		it("fails where the key is only typed", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit("CLAUDE_CONFIG_DIR: string;");
 			test("env()");
 			expect(run().status).toBe(1);
 		});
 
 		it("fails where the spawn's env is another export's", () => {
-			nodeGuard("guard-n.js");
+			trackNodeGuard("guard-n.js");
 			kit("CLAUDE_CONFIG_DIR: scratch,");
 			test("other()");
 			expect(run().status).toBe(1);

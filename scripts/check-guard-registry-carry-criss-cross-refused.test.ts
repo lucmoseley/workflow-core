@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #8184
 
 import { describe, expect, it } from "vitest";
 import {
@@ -14,7 +13,7 @@ import {
 } from "./lib/guard-registry-carry-testkit.ts";
 
 describe("a criss-cross merge with two merge bases is judged against ort's virtual base (#7274)", () => {
-	it("still refuses where both sides changed one library and the merge resolved it by hand", () => {
+	it("still refuses where both sides changed one library and the merge resolved it by hand (pair: carries the row where each side changed a different library)", () => {
 		const repo = repoFrom(crissCrossed);
 		bothChangeLine(repo.change);
 		repo.hooks();
@@ -28,7 +27,7 @@ describe("a criss-cross merge with two merge bases is judged against ort's virtu
 		);
 	});
 
-	it("refuses where HEAD reverted a library to one merge base's copy and the side changed it again, both changes only against the virtual base", () => {
+	it("refuses where HEAD reverted a library to one merge base's copy and the side changed it again, both changes only against the virtual base (pair: carries the row where each side changed a different library)", () => {
 		const repo = repoFrom(crissCrossed);
 		repo.change("main", { [LIB_B]: lines("b() { :; }") });
 		repo.change("side", { [LIB_B]: lines("b() { exit 2; }") });

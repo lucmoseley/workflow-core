@@ -56,7 +56,7 @@ const buildTemplate = (root: string) => {
 
 const template = defineTemplate(buildTemplate);
 
-export function probe(): Probe {
+export function buildProbe(): Probe {
 	const root = mkScratchDir("pre-applypatch-gate-");
 	temps.push(root);
 	template.instantiate(root, {
@@ -119,7 +119,7 @@ export function attempt(
 	return run(cwd, args);
 }
 
-export function scannerStub(dir: string, code: number): string {
+export function buildScannerStub(dir: string, code: number): string {
 	const bin = path.join(dir, `scanner-exit-${code}`);
 	fs.writeFileSync(
 		bin,
@@ -129,7 +129,7 @@ export function scannerStub(dir: string, code: number): string {
 	return bin;
 }
 
-export function sideBranch(p: Probe, files: Record<string, string>): void {
+export function buildSideBranch(p: Probe, files: Record<string, string>): void {
 	p.git("checkout", "-q", "-b", "side");
 	for (const [rel, body] of Object.entries(files)) {
 		fs.writeFileSync(path.join(p.root, rel), body);
@@ -144,7 +144,7 @@ export function diverge(p: Probe): void {
 	p.git("commit", "-qm", "moved", "--", "base.txt");
 }
 
-export function patchOfSide(p: Probe): string {
+export function buildSidePatch(p: Probe): string {
 	const dir = path.join(p.root, "patches");
 	p.git("format-patch", "-1", "side", "-o", dir, "-q");
 	const file = fs

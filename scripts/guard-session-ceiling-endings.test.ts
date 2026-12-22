@@ -14,19 +14,19 @@ import {
 	readOutcomes,
 	run,
 	sid,
-	transcript,
-	turns,
+	writeTranscript,
+	writeTurns,
 } from "./lib/session-ceiling-testkit.ts";
 import { buildBashCall } from "./lib/transcript-testkit.ts";
 
 describe("no hand-off in any band (#1178 Q1 (A) and Q4 (B))", () => {
 	const everyBand = () => {
 		const seen: string[] = [];
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		seen.push(run().reason, run().reason);
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		seen.push(run().reason, run().reason);
-		transcript([PAST_WIND_UP, PAST_TRIPWIRE]);
+		writeTranscript([PAST_WIND_UP, PAST_TRIPWIRE]);
 		seen.push(run().reason, run().reason);
 		return seen;
 	};
@@ -53,7 +53,7 @@ describe("no hand-off in any band (#1178 Q1 (A) and Q4 (B))", () => {
 	});
 
 	it("tells the wind-up and turn bands to finish the unit in flight through a compaction, start no new one, and end", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		const windUp = run().reason;
 		expect(windUp).toContain("Finish the unit of work in flight");
 		expect(windUp).toContain("even if a compaction fires");
@@ -82,7 +82,7 @@ describe("no hand-off in any band (#1178 Q1 (A) and Q4 (B))", () => {
 			"comment its state on a still-open parent of it — spec, map or bundle — and leave that parent open",
 		);
 		expect(windUp).toContain("the cheap move is to finish and end");
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		const turnBand = run().reason;
 		expect(turnBand).toContain("Finish the ticket in hand");
 		expect(turnBand).toContain(
@@ -95,7 +95,7 @@ describe("no hand-off in any band (#1178 Q1 (A) and Q4 (B))", () => {
 
 	it("gives a claim holder the same wind-up text as anyone, refusing `result:` and passing `waiting:`", () => {
 		claim(17);
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		const seen = run({ message: "Done.\n\nresult: shipped the guard" });
 		expect(seen.blocked).toBe(true);
 		expect(seen.reason).toContain("Finish the unit of work in flight");
@@ -105,14 +105,14 @@ describe("no hand-off in any band (#1178 Q1 (A) and Q4 (B))", () => {
 	});
 
 	it("reads the marker that governs, the latest, not one quoted earlier", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		expect(
 			run({ message: "waiting: an earlier line\n\nresult: done" }).blocked,
 		).toBe(true);
 	});
 
 	it("goes quiet on the wind-up band once park-blocked.sh's local record exists", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		fs.writeFileSync(
 			path.join(markersDir(dir), `.parked-blocked-${sid}`),
 			JSON.stringify({ outcome: "blocked", issue: 17, session: sid }),
@@ -121,7 +121,7 @@ describe("no hand-off in any band (#1178 Q1 (A) and Q4 (B))", () => {
 	});
 
 	it("is not silenced by a neighbour's record", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		fs.writeFileSync(
 			path.join(markersDir(dir), ".parked-blocked-someone-else"),
 			"{}",
@@ -168,7 +168,7 @@ describe("waiting for the session's own background work (#1179)", () => {
 	};
 
 	it("lists every launch still out at the wind-up band, by its description, and says to wait for it", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		launch("toolu_a", "Run the suite");
 		launch("toolu_b", "Watch the artefact");
 		launch("toolu_c", "Already back", true);
@@ -188,12 +188,12 @@ describe("waiting for the session's own background work (#1179)", () => {
 	});
 
 	it("lists them at the 100-turn band and the tripwire too", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		launch("toolu_a", "Run the suite");
 		expect(run().reason).toContain(
 			"- Run the suite (background command, toolu_a)",
 		);
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		launch("toolu_a", "Run the suite");
 		const reason = run().reason;
 		expect(reason).toContain("TRIPWIRE");
@@ -201,18 +201,18 @@ describe("waiting for the session's own background work (#1179)", () => {
 	});
 
 	it("refuses `result:` with a launch out and passes `waiting:`, at the wind-up and turn bands", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		launch("toolu_a", "Run the suite");
 		expect(run({ message: "waiting: the suite" }).blocked).toBe(false);
 		expect(run().blocked).toBe(true);
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		launch("toolu_a", "Run the suite");
 		expect(run({ message: "waiting: the suite" }).blocked).toBe(false);
 		expect(run().blocked).toBe(true);
 	});
 
 	it("keeps the turn band's cap of three with a launch out", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		launch("toolu_a", "Run the suite");
 		expect([run(), run(), run(), run()].map((r) => r.blocked)).toEqual([
 			true,
@@ -223,7 +223,7 @@ describe("waiting for the session's own background work (#1179)", () => {
 	});
 
 	it("speaks at the wind-up band despite park-blocked.sh's record while a launch is out", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		launch("toolu_a", "Run the suite");
 		fs.writeFileSync(
 			path.join(markersDir(dir), `.parked-blocked-${sid}`),
@@ -235,24 +235,24 @@ describe("waiting for the session's own background work (#1179)", () => {
 	});
 
 	it("says nothing of background work where none is out, as after #1199", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		launch("toolu_c", "Already back", true);
 		const reason = run().reason;
 		expect(reason).toContain("WIND-UP NOTICE");
 		expect(reason).not.toContain("background work");
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		expect(run().reason).not.toContain("background work");
 	});
 
 	it("reads past a record that is no object, still seeing the launch out", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		launch("toolu_a", "Run the suite");
 		fs.appendFileSync(path.join(dir, `${sid}.jsonl`), "null\n");
 		expect(run().blocked).toBe(true);
 	});
 
 	it("fails open on a transcript it cannot read, with a launch out", () => {
-		const file = transcript([PAST_WIND_UP]);
+		const file = writeTranscript([PAST_WIND_UP]);
 		launch("toolu_a", "Run the suite");
 		fs.chmodSync(file, 0o000);
 		expect(run().blocked).toBe(false);
@@ -265,7 +265,7 @@ describe("the inventory step on every band (#985, on #958's spec)", () => {
 		`The full rule: \`${coreFile("scripts/lib/rule-text.sh")} founder-deliverable\`.`;
 
 	it("gives the wind-up the full rule on its first block and the pointer on every repeat", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		const first = run().reason;
 		expect(first).toContain("take the inventory");
 		expect(first).toContain(
@@ -281,7 +281,7 @@ describe("the inventory step on every band (#985, on #958's spec)", () => {
 	});
 
 	it("asks for a state comment only on a finished unit's still-open parent, and says what passes the repeat", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		const reason = run().reason;
 		expect(reason).toContain(
 			"Only once the unit is finished, comment its state on a still-open parent of it",
@@ -292,7 +292,7 @@ describe("the inventory step on every band (#985, on #958's spec)", () => {
 	});
 
 	it("gives the 100-turn band the same step, full once and then the pointer", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		const first = run().reason;
 		expect(first).toContain("take the inventory");
 		expect(first).toContain(full);
@@ -303,7 +303,7 @@ describe("the inventory step on every band (#985, on #958's spec)", () => {
 	});
 
 	it("gives the tripwire's one block the full rule, and the wind-up block after it the pointer", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		const first = run().reason;
 		expect(first).toContain("take the inventory");
 		expect(first).toContain(full);
@@ -314,16 +314,16 @@ describe("the inventory step on every band (#985, on #958's spec)", () => {
 	});
 
 	it("gives a tripwire heard after the wind-up the full rule still, its own block being a first", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		run();
-		transcript([PAST_WIND_UP, PAST_TRIPWIRE]);
+		writeTranscript([PAST_WIND_UP, PAST_TRIPWIRE]);
 		expect(run().reason).toContain(full);
 	});
 
 	it("prints a short fallback, never nothing, where the rule store cannot be read", () => {
 		const empty = path.join(dir, "no-rules");
 		fs.mkdirSync(empty);
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		const reason = run({
 			env: {
 				WFC_DISPATCH_ROOT: dir,
@@ -345,20 +345,20 @@ describe("an ending that already carries the inventory (#1786)", () => {
 		path.join(markersDir(dir), `.session-ceiling-nagged-${band}-${sid}`);
 
 	it("ends past 100 turns without a block, writing no counter and crumbing the stand-down", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		expect(run({ message: inventoried }).blocked).toBe(false);
 		expect(fs.existsSync(counter("turns"))).toBe(false);
 		expect(readOutcomes()).toEqual(["inventory-stand-down"]);
 	});
 
 	it("ends past 200,000 tokens without a block, writing no counter", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		expect(run({ message: inventoried }).blocked).toBe(false);
 		expect(fs.existsSync(counter("windup"))).toBe(false);
 	});
 
 	it("holds a background job to the status-line tail the inventory guard asks of it", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		expect(run({ message: inventoried, job: true }).blocked).toBe(true);
 		expect(
 			run({
@@ -369,7 +369,7 @@ describe("an ending that already carries the inventory (#1786)", () => {
 	});
 
 	it("is blocked while a launch of its own is still out", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		fs.appendFileSync(
 			path.join(dir, `${sid}.jsonl`),
 			`${JSON.stringify(
@@ -388,12 +388,12 @@ describe("an ending that already carries the inventory (#1786)", () => {
 		["the block below the status line", "result: done\nwaits on you: nothing"],
 		["no status marker", "waits on you: nothing"],
 	])("is blocked on %s", (_, message) => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		expect(run({ message }).blocked).toBe(true);
 	});
 
 	it("still hears the tripwire's one block", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		const first = run({ message: inventoried });
 		expect(first.blocked).toBe(true);
 		expect(first.reason).toContain(

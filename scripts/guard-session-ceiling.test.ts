@@ -15,8 +15,8 @@ import {
 	readOutcomes,
 	run,
 	sid,
-	transcript,
-	turns,
+	writeTranscript,
+	writeTurns,
 } from "./lib/session-ceiling-testkit.ts";
 
 const fromDir = <T>(read: () => T) => seenFrom(dir, read);
@@ -26,56 +26,56 @@ const TRIPWIRE = 300_000;
 
 describe("a reading under the wind-up notice", () => {
 	it("says nothing, and still exits 0", () => {
-		transcript([120_000, 180_000]);
+		writeTranscript([120_000, 180_000]);
 		const seen = run();
 		expect(seen.blocked).toBe(false);
 	});
 
 	it("is silent one token below the notice", () => {
-		transcript([WIND_UP - 1]);
+		writeTranscript([WIND_UP - 1]);
 		expect(run().blocked).toBe(false);
 	});
 });
 
 describe("the 200,000-token wind-up notice (mantahostels#1548, the policy; mantahostels#1731, the reader)", () => {
 	it("speaks at the threshold itself, not one token past it", () => {
-		transcript([WIND_UP]);
+		writeTranscript([WIND_UP]);
 		expect(run().reason).toContain("WIND-UP NOTICE");
 	});
 
 	it("gives the reading and the command that reproduces it", () => {
-		transcript([214_500]);
+		writeTranscript([214_500]);
 		const reason = run().reason;
 		expect(reason).toContain("214,500");
 		expect(reason).toContain(`node ${coreFile("scripts/session-context.js")}`);
 	});
 
 	it("blocks at every Stop past it, not once — the whole of mantahostels#2601's (D)", () => {
-		transcript([120_000, PAST_WIND_UP]);
+		writeTranscript([120_000, PAST_WIND_UP]);
 		for (let i = 0; i < 6; i++) expect(run().blocked).toBe(true);
 	});
 
 	it("says in its own text that it repeats, and at what rate", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		const reason = run().reason;
 		expect(reason).toContain("AGAIN AND AGAIN FROM HERE ON");
 		expect(reason).toContain("every other Stop");
 	});
 
 	it("never goes dark with hook-block's last-block notice, having no cap to spend", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		for (let i = 0; i < 4; i++)
 			expect(run().reason).not.toContain("last Stop block");
 	});
 
 	it("stands down for a turn any Stop guard blocked, and speaks again on the next", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		expect(run({ payload: { stop_hook_active: true } }).blocked).toBe(false);
 		expect(run().reason).toContain("WIND-UP NOTICE");
 	});
 
 	it("lands on every other Stop under the harness's own alternation", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		const seen = [
 			run().blocked,
 			run({ payload: { stop_hook_active: true } }).blocked,
@@ -87,7 +87,7 @@ describe("the 200,000-token wind-up notice (mantahostels#1548, the policy; manta
 	});
 
 	it("passes `waiting:`, `needs input:` and no message with no claim held, and refuses `result:` and an unmarked turn (#919)", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		expect(
 			run({ message: "waiting: the suite in the background" }).blocked,
 		).toBe(false);
@@ -102,14 +102,14 @@ describe("the 200,000-token wind-up notice (mantahostels#1548, the policy; manta
 
 describe("the 300,000-token tripwire (#1178 Q3 (B), which made the ceiling one)", () => {
 	it("speaks at the threshold itself", () => {
-		transcript([TRIPWIRE]);
+		writeTranscript([TRIPWIRE]);
 		expect(run().reason).toContain(
 			`TRIPWIRE in ${coreFile("docs/effort-guide.md")}`,
 		);
 	});
 
 	it("says compaction did not fire and names the setting to check", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		const reason = run().reason;
 		expect(reason).toContain("autocompaction did not fire");
 		expect(reason).toContain("`autoCompactWindow`");
@@ -118,7 +118,7 @@ describe("the 300,000-token tripwire (#1178 Q3 (B), which made the ceiling one)"
 
 	it("tells the session to commit and end its turn, and names no successor launch", () => {
 		claim(17);
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		const reason = run().reason;
 		expect(reason).toContain("Commit what exists");
 		expect(reason).toContain("end your turn");
@@ -129,7 +129,7 @@ describe("the 300,000-token tripwire (#1178 Q3 (B), which made the ceiling one)"
 	});
 
 	it("speaks once: the next session-ending Stop hears the wind-up band, and a `waiting:` one passes", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		expect(run().reason).toContain("TRIPWIRE");
 		for (let i = 0; i < 3; i++) {
 			const reason = run().reason;
@@ -141,27 +141,27 @@ describe("the 300,000-token tripwire (#1178 Q3 (B), which made the ceiling one)"
 	});
 
 	it("refuses a `waiting:` turn on its one block, as the TRIPWIRE band that reads no marker (#919)", () => {
-		transcript([TRIPWIRE]);
+		writeTranscript([TRIPWIRE]);
 		expect(run({ message: "waiting: the suite" }).reason).toContain("TRIPWIRE");
 		expect(run({ message: "waiting: the suite" }).blocked).toBe(false);
 	});
 
 	it("still speaks after the wind-up notice has been spent", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		expect(run().reason).toContain("WIND-UP NOTICE");
-		transcript([PAST_WIND_UP, PAST_TRIPWIRE]);
+		writeTranscript([PAST_WIND_UP, PAST_TRIPWIRE]);
 		expect(run().reason).toContain("TRIPWIRE");
 	});
 
 	it("skips straight past the notice where the first reading is already over it", () => {
-		transcript([482_576]);
+		writeTranscript([482_576]);
 		const reason = run().reason;
 		expect(reason).toContain("TRIPWIRE");
 		expect(reason).toContain("482,576");
 	});
 
 	it("speaks to a session that ran park-blocked.sh too, which the wind-up band never does", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		fs.writeFileSync(
 			path.join(markersDir(dir), `.parked-blocked-${sid}`),
 			"{}",
@@ -171,14 +171,14 @@ describe("the 300,000-token tripwire (#1178 Q3 (B), which made the ceiling one)"
 	});
 
 	it("writes each band its own counter, so neither spends the other's allowance", () => {
-		transcript([PAST_WIND_UP]);
+		writeTranscript([PAST_WIND_UP]);
 		run();
 		expect(
 			fs.existsSync(
 				path.join(markersDir(dir), `.session-ceiling-nagged-windup-${sid}`),
 			),
 		).toBe(true);
-		transcript([PAST_WIND_UP, PAST_TRIPWIRE]);
+		writeTranscript([PAST_WIND_UP, PAST_TRIPWIRE]);
 		run();
 		expect(
 			fs.existsSync(
@@ -190,9 +190,9 @@ describe("the 300,000-token tripwire (#1178 Q3 (B), which made the ceiling one)"
 
 describe("in a plugin install (#1452)", () => {
 	const bands: [string, () => void][] = [
-		["wind-up", () => transcript([PAST_WIND_UP])],
-		["turns", () => turns(PAST_TURN_BAND)],
-		["tripwire", () => transcript([TRIPWIRE])],
+		["wind-up", () => writeTranscript([PAST_WIND_UP])],
+		["turns", () => writeTurns(PAST_TURN_BAND)],
+		["tripwire", () => writeTranscript([TRIPWIRE])],
 	];
 
 	it.each(bands)(
@@ -213,12 +213,12 @@ describe("in a plugin install (#1452)", () => {
 
 describe("what the reading is taken from", () => {
 	it("reads the last turn rather than the peak, so a compacted session is under again", () => {
-		transcript([PAST_TRIPWIRE, 15_000]);
+		writeTranscript([PAST_TRIPWIRE, 15_000]);
 		expect(run().blocked).toBe(false);
 	});
 
 	it("ignores a sidechain turn, a subagent's context being its own and not this session's", () => {
-		transcript(
+		writeTranscript(
 			[120_000],
 			[
 				{
@@ -232,7 +232,7 @@ describe("what the reading is taken from", () => {
 	});
 
 	it("survives a half-written final line", () => {
-		const file = transcript([PAST_TRIPWIRE]);
+		const file = writeTranscript([PAST_TRIPWIRE]);
 		fs.appendFileSync(file, '{"type":"assistant","message":{"usa');
 		expect(run().blocked).toBe(true);
 	});
@@ -253,7 +253,7 @@ describe("what the reading is taken from", () => {
 
 describe("every path that cannot read a figure (mantahostels#103 §6, the fail-open rule)", () => {
 	it("stays out of a block loop another Stop guard opened", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		expect(run({ payload: { stop_hook_active: true } }).blocked).toBe(false);
 	});
 
@@ -277,14 +277,14 @@ describe("every path that cannot read a figure (mantahostels#103 §6, the fail-o
 	});
 
 	it("is silent where the named transcript is absent and none can be found", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		expect(run({ transcript: path.join(dir, "absent.jsonl") }).blocked).toBe(
 			false,
 		);
 	});
 
 	it("leaves a breadcrumb on every invocation, so going blind is visible (mantahostels#872)", () => {
-		transcript([PAST_TRIPWIRE]);
+		writeTranscript([PAST_TRIPWIRE]);
 		run();
 		run({ stdin: "not json" });
 		expect(readOutcomes()).toContain("message");
@@ -306,7 +306,7 @@ describe("autocompactions (#1032)", () => {
 		fs.readFileSync(compactionSet(), "utf8").trim().split("\n");
 
 	it("counts them below every band, blocking nothing and saying nothing", () => {
-		transcript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
+		writeTranscript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
 		const seen = run();
 		expect(seen.blocked).toBe(false);
 		expect(seen.notice).toBe("");
@@ -315,13 +315,13 @@ describe("autocompactions (#1032)", () => {
 
 	it("settles the pending key the compact-time hook wrote with the boundary it stood for", () => {
 		fs.writeFileSync(compactionSet(), "c1\npending:2026-10-10T00:00:00Z\n");
-		transcript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
+		writeTranscript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
 		run();
 		expect(setKeys()).toEqual(["c1", "c2"]);
 	});
 
 	it("keeps a boundary counted after it scrolls out of the tail", () => {
-		const file = transcript([28_000], [buildBoundary("c1")]);
+		const file = writeTranscript([28_000], [buildBoundary("c1")]);
 		run();
 		const filler = `${JSON.stringify({ type: "user", pad: "x".repeat(4096) })}\n`;
 		const chunk = filler.repeat(400);
@@ -350,7 +350,7 @@ describe("autocompactions (#1032)", () => {
 	});
 
 	it("never counts the same boundary twice, and says nothing new on a re-read", () => {
-		transcript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
+		writeTranscript([28_000], [buildBoundary("c1"), buildBoundary("c2")]);
 		run();
 		const again = run();
 		expect(again.notice).toBe("");
@@ -358,7 +358,7 @@ describe("autocompactions (#1032)", () => {
 	});
 
 	it("rides a band's block with the count, opening no block of its own", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		fs.appendFileSync(
 			path.join(dir, `${sid}.jsonl`),
 			`${JSON.stringify(buildBoundary("c1"))}\n`,
@@ -393,13 +393,13 @@ describe("autocompactions (#1032)", () => {
 	});
 
 	it("leaves a manual /compact uncounted", () => {
-		transcript([28_000], [buildBoundary("m1", "manual")]);
+		writeTranscript([28_000], [buildBoundary("m1", "manual")]);
 		run();
 		expect(fs.existsSync(compactionSet())).toBe(false);
 	});
 
 	it("says nothing of compaction where the session made none", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		const seen = run();
 		expect(seen.reason).not.toContain("autocompacted");
 		expect(seen.notice).toBe("");

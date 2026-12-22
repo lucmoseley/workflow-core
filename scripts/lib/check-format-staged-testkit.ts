@@ -8,6 +8,7 @@ import {
 import { type RuffFailure, writeFailingRuffStub } from "./ruff-testkit.ts";
 
 // code-edges loads: ../check-format-staged.js
+export const CHECKER = path.join(__dirname, "..", "check-format-staged.js");
 const temps = registerTempCleanup();
 
 export const SH_OK = "if true; then\n  echo x\nfi\n";
@@ -22,6 +23,6 @@ export function writeFailingRuff(r: TempRepo, failure: RuffFailure): string {
 	return file;
 }
 
-export function repo(staged: Record<string, string>): TempRepo {
+export function buildRepo(staged: Record<string, string>): TempRepo {
 	return stagedRepo("format-staged-", temps, {}, staged);
 }

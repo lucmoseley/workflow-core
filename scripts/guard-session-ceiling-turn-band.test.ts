@@ -11,26 +11,26 @@ import {
 	PAST_WIND_UP,
 	run,
 	sid,
-	turns,
+	writeTurns,
 } from "./lib/session-ceiling-testkit.ts";
 
 const TURN_BAND = 100;
 
 describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () => {
 	it("is silent one turn below the band", () => {
-		turns(TURN_BAND - 1);
+		writeTurns(TURN_BAND - 1);
 		expect(run().blocked).toBe(false);
 	});
 
 	it("speaks at the threshold itself, and gives the count", () => {
-		turns(TURN_BAND);
+		writeTurns(TURN_BAND);
 		const reason = run().reason;
 		expect(reason).toContain("100 model responses");
 		expect(reason).toContain("100-TURN NOTICE");
 	});
 
 	it("says the ticket in hand is finished, not handed to a fresh session", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		const reason = run().reason;
 		expect(reason).toContain("not a limit and not a stop");
 		expect(reason).toContain("Finish the ticket in hand");
@@ -41,12 +41,12 @@ describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () =>
 	});
 
 	it("counts responses, not records — 40 responses of 3 records apiece is 40 turns", () => {
-		turns(40, 50_000, 3);
+		writeTurns(40, 50_000, 3);
 		expect(run().blocked).toBe(false);
 	});
 
 	it("blocks three times and then stops — mantahostels#2619's cap", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		expect(run().blocked).toBe(true);
 		expect(run().blocked).toBe(true);
 		expect(run().blocked).toBe(true);
@@ -54,21 +54,21 @@ describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () =>
 	});
 
 	it("tells the session it will fire again, so the first block does not read as the only one (mantahostels#2619)", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		const reason = run().reason;
 		expect(reason).toContain("THIS FIRES AGAIN");
 		expect(reason).toContain("`waiting:` and `needs input:` pass");
 	});
 
 	it("says on the third that it was the last, so the silence after is not read as compliance (mantahostels#2619)", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		run();
 		run();
 		expect(run().reason).toContain("last Stop block");
 	});
 
 	it("writes its own counter, so it spends neither token band's allowance", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		run();
 		expect(
 			fs.existsSync(
@@ -78,7 +78,7 @@ describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () =>
 	});
 
 	it("passes `waiting:` and `needs input:`, refusing only a turn that would end the session (#919)", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		expect(
 			run({ message: "waiting: the suite in the background" }).blocked,
 		).toBe(false);
@@ -89,7 +89,7 @@ describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () =>
 	});
 
 	it("spends no block on a passed turn, so three session-ending Stops still hear all three (#919)", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		run({ message: "waiting: the suite" });
 		run({ message: "waiting: the suite" });
 		const seen = [
@@ -110,7 +110,7 @@ describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () =>
 	});
 
 	it("passes a turn with no message to read, failing open (#919)", () => {
-		turns(PAST_TURN_BAND);
+		writeTurns(PAST_TURN_BAND);
 		expect(run({ message: "" }).blocked).toBe(false);
 		expect(
 			fs.existsSync(
@@ -120,9 +120,9 @@ describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () =>
 	});
 
 	it("yields to the token bands, so at most one demand reaches a turn", () => {
-		turns(PAST_TURN_BAND, PAST_WIND_UP);
+		writeTurns(PAST_TURN_BAND, PAST_WIND_UP);
 		expect(run().reason).toContain("Standing context");
-		turns(PAST_TURN_BAND, PAST_TRIPWIRE);
+		writeTurns(PAST_TURN_BAND, PAST_TRIPWIRE);
 		expect(run().reason).toContain("TRIPWIRE");
 	});
 });

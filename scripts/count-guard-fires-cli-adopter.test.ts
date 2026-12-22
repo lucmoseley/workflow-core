@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { withCommitDeny } from "./lib/count-guard-fires-cli-testkit.ts";
+import { writeCommitDeny } from "./lib/count-guard-fires-cli-testkit.ts";
 import {
 	corpus,
 	ROOT,
@@ -44,7 +44,7 @@ describe("the CLI, run as a command", () => {
 		});
 
 		it("counts a hook registered only in hooks.json", () => {
-			withCommitDeny();
+			writeCommitDeny();
 			const { out, code } = run(["--dir", corpus], host);
 			expect(code).toBe(0);
 			expect(out).toContain("1         1  2026-08-17  guard-dispatch.js");
@@ -103,7 +103,7 @@ describe("the CLI, run as a command", () => {
 
 			it("counts a guard keyed only there, merged with the core's", () => {
 				writeHostNeedles({ guards: { "guard-page-read.sh": pageRead } });
-				withCommitDeny();
+				writeCommitDeny();
 				const { out, err, code } = run(["--dir", corpus], host);
 				expect(code).toBe(0);
 				expect(err).not.toContain("guard-page-read.sh is registered");
@@ -165,7 +165,7 @@ describe("the CLI, run as a command", () => {
 
 			it("reads an absent host file as no host needles, silently", () => {
 				expect(fs.existsSync(hostNeedles())).toBe(false);
-				withCommitDeny();
+				writeCommitDeny();
 				const { out, err, code } = run(["--dir", corpus], host);
 				expect(code).toBe(0);
 				expect(err).not.toContain("guard-fire-needles.json is absent");
@@ -175,7 +175,7 @@ describe("the CLI, run as a command", () => {
 
 		it("still counts the plugin's hooks where the host has no settings at all", () => {
 			fs.rmSync(path.join(host, ".claude", "settings.json"));
-			withCommitDeny();
+			writeCommitDeny();
 			const { out, err, code } = run(["--dir", corpus], host);
 			expect(code).toBe(0);
 			expect(err).toContain(

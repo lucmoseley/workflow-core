@@ -12,7 +12,7 @@ import {
 } from "./lib/guard-registry-carry-testkit.ts";
 
 describe("a criss-cross merge with two merge bases is judged against ort's virtual base (#7274)", () => {
-	it("carries the row where each side changed a different library since the virtual base, though both heads hold a change to one of them past the bases", () => {
+	it("carries the row where each side changed a different library since the virtual base, though both heads hold a change to one of them past the bases (pair: still refuses where both sides changed one library)", () => {
 		const repo = repoFrom(crissCrossed);
 		repo.change("main", { [LIB_A]: lines("a() { exit 1; }") });
 		repo.change("side", { [LIB_B]: lines("b() { exit 2; }") });
