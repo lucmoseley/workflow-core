@@ -343,9 +343,7 @@ function buildAddition(
 	const faults: string[] = [];
 	const extra = given.filter((f) => !ADD_TO_FLAGS.includes(f));
 	if (extra.length > 0)
-		faults.push(
-			`--add-to changes an entry already recorded, so it does not take ${extra.join(", ")}`,
-		);
+		faults.push(`--add-to does not take ${extra.join(", ")}`);
 	const [addTo = "", ...more] = entryIds(flags, "--add-to", faults);
 	if (!addTo || more.length > 0) faults.push("--add-to names one entry id");
 	const retire = retireOf(flags, faults);
