@@ -8,14 +8,20 @@ export function runOnRealFds(
 	{
 		cwd,
 		env,
+		configDir,
 		stderrTo,
-	}: { cwd: string; env: NodeJS.ProcessEnv; stderrTo?: string },
+	}: {
+		cwd: string;
+		env: NodeJS.ProcessEnv;
+		configDir: string;
+		stderrTo?: string;
+	},
 ) {
 	const fd = stderrTo === undefined ? null : fs.openSync(stderrTo, "a");
 	try {
 		return keptSpawn("fd").spawnSync(process.execPath, [script, ...args], {
 			cwd,
-			env,
+			env: { ...env, CLAUDE_CONFIG_DIR: configDir },
 			encoding: "utf8",
 			stdio: ["ignore", "pipe", fd ?? "pipe"],
 		});

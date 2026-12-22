@@ -203,6 +203,7 @@ export const commitPatch = (patch: string, whole: string[]) =>
 		],
 		{
 			cwd: repo,
+			configDir: scratch,
 			env: {
 				...quietEnv(),
 				CLAUDE_CODE_SESSION_ID: SID,

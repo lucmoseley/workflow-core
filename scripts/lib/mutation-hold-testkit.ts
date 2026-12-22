@@ -332,6 +332,7 @@ export const commitPaths = (
 	git("config", "core.hooksPath", hooks);
 	return runOnRealFds(COMMIT_PATHS, ["-m", "land", "--", ...paths], {
 		cwd: repo,
+		configDir: scratch,
 		env: env(extra),
 	});
 };

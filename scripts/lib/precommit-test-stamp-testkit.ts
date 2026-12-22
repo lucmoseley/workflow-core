@@ -324,6 +324,7 @@ export function fixture({
 			if (stepMs !== undefined) e.WFC_STEP_MS = String(stepMs);
 			const r = runOnRealFds(COMMIT_PATHS, commitPathsArgs(patch, check), {
 				cwd,
+				configDir,
 				env: e,
 			});
 			const rows = readProjectRuns(configDir);

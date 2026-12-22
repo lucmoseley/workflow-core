@@ -58,7 +58,8 @@ export const runShowingHooks = (
 ) =>
 	runOnRealFds(SCRIPT, args, {
 		cwd: sb.repo,
-		env: { ...env, CLAUDE_CONFIG_DIR: sb.home },
+		env,
+		configDir: sb.home,
 		stderrTo,
 	});
 

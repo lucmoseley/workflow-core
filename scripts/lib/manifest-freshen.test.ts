@@ -64,6 +64,7 @@ const refusingGate = () => {
 const commitPaths = (args = ["-m", "new doc", "--", DOC]) =>
 	runOnRealFds(COMMIT_PATHS, args, {
 		cwd: sb.repo,
+		configDir: sb.home,
 		env: { ...process.env, CLAUDE_CODE_SESSION_ID: SESSION },
 	});
 

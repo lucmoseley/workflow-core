@@ -56,7 +56,13 @@ export const runShowingHooks = (
 	cwd: string,
 	args: string[],
 	stderrTo?: string,
-) => runOnRealFds(SCRIPT, args, { cwd, env: buildEnv(), stderrTo });
+) =>
+	runOnRealFds(SCRIPT, args, {
+		cwd,
+		env: buildEnv(),
+		configDir: path.join(tmp, "config"),
+		stderrTo,
+	});
 
 export const core = (name: string) => coreFile(`scripts/${name}`);
 
