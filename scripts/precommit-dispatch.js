@@ -20,20 +20,20 @@ const {
 	load,
 	readStaged,
 } = require("./lib/precommit-dispatch-ports.js");
-const { openRowPool } = require("./lib/precommit-row-pool.mts");
 const { readHookContext } = require("./lib/commit-run-fields.mts");
 const { GATES } = require("./lib/precommit-gates.js");
 const { catchSignals, exitWhenSettled } = require("./lib/hook-entry.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
+const openRowPool = () => require("./lib/precommit-row-pool.mts").openRowPool();
+
 const USAGE = `usage: node ${scriptPath("precommit-dispatch.js")} [--gates=${GATE_SET_NAMES.join("|")}]`;
 
-/**
- * @param {(id: string) => void} [begin]
- * @returns {Promise<number>}
- */
-async function main(begin) {
+let inHand = "the dispatcher";
+
+/** @returns {Promise<number>} */
+async function main() {
 	/** @type {ReturnType<typeof openRowPool> | undefined} */
 	let pool;
 	const interrupted = catchSignals(() => {
@@ -75,7 +75,7 @@ async function main(begin) {
 			exists: existsUnder(cwd),
 			fact: factsAt(cwd, writeFd),
 			load: (row) => {
-				begin?.(row.id);
+				inHand = `the ${row.id} gate`;
 				return load(row);
 			},
 			...(pool && { apart: pool }),
@@ -110,13 +110,10 @@ function spoolOf(file) {
 
 module.exports = { main };
 
-if (require.main === module) {
-	let inHand = "the dispatcher";
-	exitWhenSettled(
-		() =>
-			main((id) => {
-				inHand = `the ${id} gate`;
-			}),
-		{ hook: "pre-commit", said: "threw", exit: 2, inHand: () => inHand },
-	);
-}
+if (require.main === module)
+	exitWhenSettled(main, {
+		hook: "pre-commit",
+		said: "threw",
+		exit: 2,
+		inHand: () => inHand,
+	});
