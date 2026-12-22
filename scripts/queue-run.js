@@ -99,7 +99,7 @@ const {
 	armCeiling,
 	ceilingHeadline,
 	ceilingMs,
-	killGroup,
+	killTree,
 } = require("./lib/suite-ceiling.js");
 
 const LABEL = QUEUE_RUNNER;
@@ -1289,6 +1289,7 @@ function spawnGate({
 	const selection = makeGateSelectionFile(err);
 	const clock = options.monoClock ?? monotonicMs;
 	const {
+		readProcessChildren,
 		readTreeSample,
 		sampleTreePeak,
 		TREE_PEAK_SAMPLE_MS,
@@ -1340,11 +1341,11 @@ function spawnGate({
 			err.write(
 				`${LABEL}: ${ceilingHeadline(`'${holder.command}'`, { elapsed: clock() - spawnedAt, ceiling })}. ${CEILING_CLOSE.join(" ")}\n`,
 			);
-			const unkilled = running.pid ? killGroup(running.pid) : null;
-			if (unkilled)
-				err.write(
-					`${LABEL}: the gate's process group could not be killed (${unkilled}); a worker may outlive this report.\n`,
-				);
+			if (!running.pid) return;
+			const children = readProcessChildren();
+			// ruling:R8395-1
+			for (const failure of killTree("the gate", running.pid, children))
+				err.write(`${LABEL}: ${failure}`);
 		},
 	});
 	if (held.error)
