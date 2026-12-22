@@ -25,6 +25,9 @@ export let cfg: string;
 export const git = (...args: string[]) =>
 	execFileSync("git", args, { cwd: repo, encoding: "utf8" });
 
+export const timesIn = (text: string, part: string) =>
+	text.split(part).length - 1;
+
 export const buildEnv = () => ({
 	...process.env,
 	CLAUDE_PROJECT_DIR: repo,

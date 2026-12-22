@@ -610,6 +610,14 @@
 		"route": null,
 		"consumes": null
 	},
+	".claude/skills/new-repo/scripts/new-repo-copy-rerun.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null
+	},
 	".claude/skills/new-repo/scripts/new-repo-copy-resume-finish-clone.test.ts": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",

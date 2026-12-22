@@ -32,7 +32,7 @@ describe("new-repo.js on an empty project", () => {
 	it.skipIf(!HAS_GITLEAKS)(
 		"takes it from nothing to a pushed, adopted private repo holding one unassigned map (#2460)",
 		() => {
-			const s = sandbox();
+			const s = sandbox({ seedLabels: false });
 			const r = s.run();
 			expect(r.stderr).toBe("");
 			expect(r.status, r.stdout).toBe(0);
