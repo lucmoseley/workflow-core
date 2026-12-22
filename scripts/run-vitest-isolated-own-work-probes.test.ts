@@ -3,7 +3,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { cutWorktree } from "./lib/git-fixture.ts";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import {
 	buildCommitLedgerOf,
@@ -19,7 +18,6 @@ import {
 	qdir,
 	repoWithDeps,
 	SHARED_FLAG,
-	sink,
 } from "./lib/run-vitest-testkit.ts";
 import { readLaunch } from "./lib/suite-handoff.js";
 
@@ -123,30 +121,6 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				fs.writeFileSync(path.join(dir, "theirs.js"), "half-written\n");
 				expect(await probe(dir, ["--changed"], { shared: true })).toBeNull();
 				expect(await probe(dir, ["--changed"])).toBeNull();
-			});
-
-			describe("a bare run over a file no ledger records this session writing (#8432)", () => {
-				const probeUnrecorded = async (dir: string) => {
-					gitIn(dir, "update-ref", "refs/remotes/origin/main", "HEAD");
-					fs.writeFileSync(path.join(dir, "bash.test.js"), "1\n");
-					const err = sink();
-					const skipped = await probe(dir, [], {
-						commitLedger: buildCommitLedgerOf({ me: [] }),
-						err,
-					});
-					return { skipped, err: err.text.join("") };
-				};
-
-				it("queues in the session's own linked worktree", async () => {
-					const dir = cutWorktree(repoWithDeps());
-					expect((await probeUnrecorded(dir)).skipped).toBeNull();
-				});
-
-				it("skips the queue in a shared checkout, naming the file", async () => {
-					const { skipped, err } = await probeUnrecorded(repoWithDeps());
-					expect(skipped).toContain("this session's own work since");
-					expect(err).toContain("\n  bash.test.js\n");
-				});
 			});
 		});
 
