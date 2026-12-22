@@ -22,6 +22,7 @@ import { writeCwd } from "./lib/proc-fake.ts";
 import { writePsStub } from "./lib/ps-stub.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 import { readRunFiles } from "./lib/run-memory.js";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded.js";
 import { rungMb, suiteRungMb } from "./lib/suite-ladder.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
@@ -1420,18 +1421,21 @@ describe("queue-run.js", () => {
 					ignoreFailure(() => process.kill(pid, "SIGKILL"));
 			});
 
-			const sleeper = (file: string) =>
-				`sh -c 'echo $$ > "${file}"; exec sleep 300'`;
-			const inOwnGroup = (command: string) =>
-				`"${process.execPath}" "${PYTEST_COST}" ${command}`;
-			const readStarted = (what: string, file: string) =>
-				waitUntil(`${what} to start`, () => {
+			const buildShell = (script: string) => `sh -c ${shellQuote(script)}`;
+			const buildSleeper = (file: string) =>
+				buildShell(`echo $$ > ${shellQuote(file)}; exec sleep 300`);
+			const buildOwnGroup = (command: string) =>
+				`${shellQuote(process.execPath)} ${shellQuote(PYTEST_COST)} ${command}`;
+			const awaitStarted = async (what: string, file: string) => {
+				const pid = await waitUntil(`${what} to start`, () => {
 					const read = readText(file);
-					const pid = read.state === "read" ? Number(read.data) : 0;
-					if (pid === 0) return null;
-					started.push(pid);
-					return pid;
+					const written = read.state === "read" ? Number(read.data) : 0;
+					if (written === 0) throw new Error(`no pid in ${file}`);
+					return written;
 				});
+				started.push(pid);
+				return pid;
+			};
 			const waitGone = (what: string, pid: number) =>
 				waitUntil(`${what} to be gone`, () => !pidAlive(pid));
 
@@ -1461,10 +1465,10 @@ describe("queue-run.js", () => {
 				started.push(outsider.pid as number);
 				const { f, g, done, fire } = startGate(
 					(dir) =>
-						`${inOwnGroup(sleeper(path.join(dir, "one")))} & ${inOwnGroup(inOwnGroup(sleeper(path.join(dir, "two"))))} & wait`,
+						`${buildOwnGroup(buildSleeper(path.join(dir, "one")))} & ${buildOwnGroup(buildOwnGroup(buildSleeper(path.join(dir, "two"))))} & wait`,
 				);
-				const one = await readStarted("the child", path.join(f.dir, "one"));
-				const two = await readStarted("the deeper", path.join(f.dir, "two"));
+				const one = await awaitStarted("the child", path.join(f.dir, "one"));
+				const two = await awaitStarted("the deeper", path.join(f.dir, "two"));
 				fire();
 				expect(await done).toBe(1);
 				await waitGone("the child", one);
@@ -1477,11 +1481,28 @@ describe("queue-run.js", () => {
 				]);
 			});
 
-			it("still kills the group, saying the descendants were not swept, where the process table will not read", async () => {
-				const { f, done, fire } = startGate(
-					(dir) => `${sleeper(path.join(dir, "one"))}; true`,
+			it("ends a process whose parent had already exited in a group of its own (#8395)", async () => {
+				const { f, done, fire } = startGate((dir) =>
+					buildOwnGroup(
+						buildShell(
+							`(${buildSleeper(path.join(dir, "one"))} &); exec sleep 300`,
+						),
+					),
 				);
-				const one = await readStarted("the child", path.join(f.dir, "one"));
+				const orphan = await awaitStarted(
+					"the orphan",
+					path.join(f.dir, "one"),
+				);
+				fire();
+				expect(await done).toBe(1);
+				await waitGone("the orphan", orphan);
+			});
+
+			it("still kills the group, saying the descendants were not swept, where the process table will not read (#8395)", async () => {
+				const { f, done, fire } = startGate(
+					(dir) => `${buildSleeper(path.join(dir, "one"))}; true`,
+				);
+				const one = await awaitStarted("the child", path.join(f.dir, "one"));
 				vi.stubEnv("WFC_PROC", path.join(f.dir, "no-proc"));
 				fire();
 				expect(await done).toBe(1);
@@ -1489,16 +1510,18 @@ describe("queue-run.js", () => {
 				expect(f.err.join("")).toMatch(/descendants were not swept/);
 			});
 
-			it("names a descendant it could not kill, and still kills the rest", async () => {
+			it("names a descendant it could not kill, and still kills the rest (#8395)", async () => {
 				const { f, done, fire } = startGate(
 					(dir) =>
-						`${inOwnGroup(sleeper(path.join(dir, "one")))} & ${inOwnGroup(sleeper(path.join(dir, "two")))} & wait`,
+						`${buildOwnGroup(buildSleeper(path.join(dir, "one")))} & ${buildOwnGroup(buildSleeper(path.join(dir, "two")))} & wait`,
 				);
-				const one = await readStarted("the first", path.join(f.dir, "one"));
-				const two = await readStarted("the second", path.join(f.dir, "two"));
+				const one = await awaitStarted("the first", path.join(f.dir, "one"));
+				const two = await awaitStarted("the second", path.join(f.dir, "two"));
 				const kill = process.kill.bind(process);
+				// #8395
 				vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
-					if (pid === one && signal === "SIGKILL") throw new Error("EPERM");
+					if (Math.abs(pid) === one && signal === "SIGKILL")
+						throw new Error("EPERM");
 					return kill(pid, signal);
 				});
 				fire();

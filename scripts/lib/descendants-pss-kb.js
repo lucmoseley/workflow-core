@@ -1,20 +1,4 @@
-/**
- * @param {string} pid
- * @param {Map<string, string[]>} children
- * @param {Set<string>} [stopPids]
- * @returns {string[]}
- */
-function listDescendants(pid, children, stopPids = new Set()) {
-	/** @type {string[]} */
-	const found = [];
-	const queue = [...(children.get(pid) ?? [])];
-	for (let d = queue.shift(); d !== undefined; d = queue.shift()) {
-		if (stopPids.has(d)) continue;
-		found.push(d);
-		queue.push(...(children.get(d) ?? []));
-	}
-	return found;
-}
+const { listDescendants } = require("./list-descendants.mts");
 
 /**
  * @param {string} pid
@@ -30,4 +14,4 @@ function descendantsPssKb(pid, { children, stopPids, pssKbOf }, reached) {
 	return kb;
 }
 
-module.exports = { descendantsPssKb, listDescendants };
+module.exports = { descendantsPssKb };

@@ -2,8 +2,8 @@ const fs = require("node:fs");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const { monotonicMs } = require("./clock.js");
+const { listDescendants } = require("./list-descendants.mts");
 const { pidAlive } = require("./arbiter-proc.js");
-const { listDescendants } = require("./descendants-pss-kb.js");
 const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot, REAL_PROC } = require("./proc-root.mts");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
@@ -84,8 +84,17 @@ function hold(pgid) {
  * @returns {string|null}
  */
 function killGroup(pgid, signal = "SIGKILL") {
+	return sendSignal(-pgid, signal);
+}
+
+/**
+ * @param {number} target
+ * @param {NodeJS.Signals} signal
+ * @returns {string|null}
+ */
+function sendSignal(target, signal) {
 	try {
-		process.kill(-pgid, signal);
+		process.kill(target, signal);
 		return null;
 	} catch (e) {
 		return caught(e).code === "ESRCH" ? null : caught(e).message;
@@ -137,11 +146,10 @@ const killPid = (pid, signal) => process.kill(pid, signal);
 /**
  * @param {string} what
  * @param {number} pid
- * @param {() => Map<string, string[]>} readChildren
+ * @param {Map<string, string[]>} children
  * @returns {string[]}
  */
-function killTree(what, pid, readChildren) {
-	const children = readChildren();
+function killTree(what, pid, children) {
 	const failures = [];
 	const group = killGroup(pid);
 	if (group) failures.push(groupUnkilled(what, group));
@@ -150,14 +158,10 @@ function killTree(what, pid, readChildren) {
 			`the process table would not read, so ${what}'s descendants were not swept; one in its own process group may outlive this report.\n`,
 		);
 	for (const descendant of listDescendants(String(pid), children)) {
-		try {
-			killPid(Number(descendant), "SIGKILL");
-		} catch (e) {
-			if (caught(e).code !== "ESRCH")
-				failures.push(
-					carrierUnkilled(`pid ${descendant}: ${caught(e).message}`, what),
-				);
-		}
+		const target = Number(descendant);
+		const reason = killGroup(target) ?? sendSignal(target, "SIGKILL");
+		if (reason)
+			failures.push(carrierUnkilled(`pid ${descendant}: ${reason}`, what));
 	}
 	return failures;
 }
