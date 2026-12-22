@@ -180,7 +180,7 @@ const unanchored = (line: string) => normalise(withoutAnchors(line));
 const splitText = (line: string) =>
 	unanchored(line.replace(ANCHOR_HTML_COMMENTS, ""));
 
-const EMPTY_COMMENT = /\s*(?:\/\/|#|\/\*\s*\*\/)$/;
+const EMPTY_COMMENT = / ?(?:\/\/|#|\/\* ?\*\/)$/;
 
 const statedText = (line: string) => splitText(line).replace(EMPTY_COMMENT, "");
 
