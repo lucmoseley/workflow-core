@@ -1,0 +1,9 @@
+THIS COMMIT REACHES THE GUARD REGISTRY, SO `scripts/check-guard-registry.js`
+JUDGES IT at `session-checkout.js land` (#8106).
+
+It FAILs when a `guard-registry` rule carries no enforcement tag, or
+carries one that lies: an **Enforced** or **Advisory** naming a missing or
+unwired guard, an **Unenforced** naming no owning issue. It refuses a land whose range expires
+an anchor: re-read each sentence it names against its guard, run the
+`--review` line it prints, and commit `.claude/guard-registry-anchors.json`
+anywhere in the range, or land with `land --review`.
