@@ -193,6 +193,7 @@ describe("the helper-surface commands", () => {
 				"scripts/checker-new-faults.js",
 				"scripts/lib/formatters.js",
 				"scripts/lib/run-cost-report.js",
+				"scripts/list-touched-tests.mts",
 				"scripts/mutation-hold-gate.js",
 				"scripts/pytest-cost.mts",
 				"scripts/register-doc.js",
@@ -297,6 +298,39 @@ describe("the helper-surface commands", () => {
 		},
 		TEST_TIMEOUT_MS,
 	);
+
+	it("scripts/list-touched-tests.mts keeps its suites, --unbounded and its exit codes", () => {
+		const cmd = manifest.commands["scripts/list-touched-tests.mts"];
+		expect(cmd.positionals.map((p) => p.name)).toEqual(["suite"]);
+		expect(cmd.positionals[0].values).toEqual(["pytest", "vitest"]);
+		expect(cmd.flags.map((f) => f.name)).toEqual(["--unbounded"]);
+		const dir = committedRepo.instantiate(tmp());
+		try {
+			const codes = exitCodes();
+			const list = (...argv: string[]) => {
+				const r = keptSpawn("boundary").spawnSync(
+					process.execPath,
+					[path.join(ROOT, "scripts/list-touched-tests.mts"), ...argv],
+					{
+						cwd: dir,
+						encoding: "utf8",
+						env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+					},
+				);
+				codes.add(r.status);
+				expect(r.stdout).toBe("");
+				return r.status;
+			};
+			expect(list("vitest", "--unbounded")).toBe(0);
+			expect(list("jest")).toBe(2);
+			fs.mkdirSync(path.join(dir, "pytest.ini"));
+			fs.writeFileSync(path.join(dir, "test_new.py"), "import os\n");
+			expect(list("pytest")).toBe(1);
+			codes.expectListed(cmd);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
 
 	it("scripts/pytest-cost.mts hands its argv to the command, and keeps its exit codes", () => {
 		const cmd = manifest.commands["scripts/pytest-cost.mts"];

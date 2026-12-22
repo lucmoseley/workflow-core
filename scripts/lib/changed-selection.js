@@ -29,7 +29,12 @@ class SelectionFailed extends Error {
 	name = "SelectionFailed";
 }
 
-const liveEdges = (/** @type {string} */ root) => renderReadEdges(root).edges;
+/**
+ * @param {string} root
+ * @param {string[]} [deleted]
+ */
+const liveEdges = (root, deleted = []) =>
+	renderReadEdges(root, { deleted }).edges;
 
 /**
  * @param {string} root
