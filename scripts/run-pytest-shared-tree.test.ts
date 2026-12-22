@@ -15,9 +15,6 @@ import {
 	wrap,
 } from "./lib/run-pytest-testkit.ts";
 
-// code-edges loads: lib/pytest-child.js
-// code-edges loads: lib/suite-launch.js
-
 runPytestSandbox();
 
 describe("a bare run", () => {

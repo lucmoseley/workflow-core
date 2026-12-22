@@ -49,19 +49,6 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lost-deny-rates.test.ts",
 	),
-	"scripts/run-pytest-report.test.ts": path.join(
-		ROOT,
-		"scripts/run-pytest-report.test.ts",
-	),
-	"scripts/run-pytest-shared-tree.test.ts": path.join(
-		ROOT,
-		"scripts/run-pytest-shared-tree.test.ts",
-	),
-	"scripts/run-pytest-touched.test.ts": path.join(
-		ROOT,
-		"scripts/run-pytest-touched.test.ts",
-	),
-	"scripts/run-pytest.test.ts": path.join(ROOT, "scripts/run-pytest.test.ts"),
 	"scripts/session-checkout-land-merge.test.ts": path.join(
 		ROOT,
 		"scripts/session-checkout-land-merge.test.ts",

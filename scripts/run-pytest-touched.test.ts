@@ -20,9 +20,6 @@ import {
 import { DEADLINE_ENV } from "./lib/suite-ceiling.js";
 import { readFailures, readMarkers } from "./lib/test-pass-marker.js";
 
-// code-edges loads: lib/pytest-child.js
-// code-edges loads: lib/suite-launch.js
-
 runPytestSandbox();
 
 describe("a bare run", () => {

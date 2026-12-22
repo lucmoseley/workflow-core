@@ -13,9 +13,6 @@ import {
 } from "./lib/run-pytest-testkit.ts";
 import { readMarkers } from "./lib/test-pass-marker.js";
 
-// code-edges loads: lib/pytest-child.js
-// code-edges loads: lib/suite-launch.js
-
 runPytestSandbox();
 
 describe("what it hands pytest", () => {
