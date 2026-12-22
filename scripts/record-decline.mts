@@ -37,6 +37,7 @@ const refuse = (faults: string[]) =>
 	);
 
 function closeFixed(pairs: string[]) {
+	// ruling:R8406-1
 	const root = worktreeRoot();
 	const faults: string[] = [];
 	const closings = new Map<string, Closing>();

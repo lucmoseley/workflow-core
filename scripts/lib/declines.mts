@@ -150,24 +150,25 @@ const isDeclineRow = (
 	Array.isArray(row.paths) &&
 	row.paths.every((p) => typeof p === "string");
 
-const isFilled = (value: unknown) => String(value ?? "").trim() !== "";
+const CLOSING_KEYS = ["acceptedBy", "fixedBy"] as const; // ruling:R8406-1
+
+const isFilled = (value: unknown): value is string =>
+	typeof value === "string" && value.trim() !== "";
 
 export const isOpen = (row: DeclineRow) =>
-	!isFilled(row.acceptedBy) && !isFilled(row.fixedBy);
+	!CLOSING_KEYS.some((key) => isFilled(row[key]));
 
 function foldTwins(rows: DeclineRow[]): DeclineRow[] {
 	const held = new Map<string, DeclineRow>();
 	for (const row of rows) {
 		const { acceptedBy, fixedBy, ...recorded } = row;
 		const key = JSON.stringify(recorded);
-		const twin = held.get(key);
-		held.set(key, {
-			...(twin ?? row),
-			...(isFilled(acceptedBy) && !isFilled(twin?.acceptedBy)
-				? { acceptedBy }
-				: {}),
-			...(isFilled(fixedBy) && !isFilled(twin?.fixedBy) ? { fixedBy } : {}),
-		});
+		const twin = held.get(key) ?? { ...row };
+		for (const field of CLOSING_KEYS) {
+			const value = row[field];
+			if (isFilled(value) && !isFilled(twin[field])) twin[field] = value;
+		}
+		held.set(key, twin);
 	}
 	return [...held.values()];
 }

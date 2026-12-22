@@ -110,6 +110,13 @@ describe("record-decline.mts", () => {
 		expect(rows()).toEqual([]);
 	});
 
+	it("refuses a call naming neither a ticket nor --fixed", () => {
+		const out = run(FLAGS);
+		expect(out.status).toBe(2);
+		expect(out.stderr).toContain("a ticket or --fixed is required");
+		expect(rows()).toEqual([]);
+	});
+
 	it("reads a row a union merge left beside its accepted twin as accepted", () => {
 		run(["8393", ...FLAGS]);
 		const [open] = rows();
