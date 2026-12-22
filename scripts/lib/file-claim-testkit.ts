@@ -24,7 +24,10 @@ export const docMap = () => path.join(sb.repo, "docs/doc-map.md");
 export const plainDoc = () => path.join(sb.repo, "docs/plain.md");
 
 const inProcessArbiter: ArbiterCheck = (args, cwd) => {
-	const r = runInProcess(ARBITER, args, { cwd });
+	const r = runInProcess(ARBITER, args, {
+		cwd,
+		env: { ...process.env, CLAUDE_CONFIG_DIR: sb.home },
+	});
 	return r.status === 0
 		? { ok: true, stdout: r.stdout }
 		: { ok: false, why: `exited ${r.status}`, stdout: r.stdout };
