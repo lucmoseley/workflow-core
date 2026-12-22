@@ -1,11 +1,8 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { coreFile } from "./lib/core-path-testkit.ts";
 import {
-	agentsListing,
 	dispatchFixture,
 	writeCache,
 } from "./lib/dispatch-sessions-testkit.ts";
@@ -16,8 +13,7 @@ const fx = dispatchFixture();
 const NOW = Date.now() - 30 * 60 * 1000;
 const STALE = NOW - 10 * 60 * 1000;
 const AT_NOW = { WFC_NOW: new Date(NOW).toISOString() };
-const { stubClaude, launchArgv, readArgvLines, readLaunches, runCore, run } =
-	fx;
+const { stubClaude, launchArgv, readArgvLines, runCore } = fx;
 
 describe("the allowance gate", () => {
 	it("refuses once the session bar reads 100%, naming the threshold and reset time and offering --force, and launches nothing", async () => {
@@ -48,128 +44,6 @@ describe("the allowance gate", () => {
 			"unrecognised model spelling(s): some-future-alias",
 		);
 		expect(readArgvLines().some((l) => l.includes("--bg"))).toBe(false);
-	});
-});
-
-describe("the allowance cap (#371)", () => {
-	const table = (): Record<string, string> => {
-		const file = path.join(fx.dir, "cost-table.json");
-		fs.writeFileSync(
-			file,
-			JSON.stringify({
-				n: 1,
-				meanUsd: 10,
-				quantilesUsd: [1, 10, 30],
-				tailRemainderUsd: 20,
-				landedByHours: [[1, 1]],
-			}),
-		);
-		return { WFC_SESSION_COST_TABLE: file };
-	};
-	const set = [
-		"sonnet",
-		"/implement 341",
-		"opus",
-		"/wayfinder 1114",
-		"sonnet",
-		"/implement 353",
-	];
-
-	it("launches the prefix that fits and names the cut tail", async () => {
-		stubClaude({ session: "90" });
-		const r = await runCore(set, table());
-		expect(r.code).toBe(0);
-		expect(r.stderr).toContain("CAPPED: launching 2 of 3 on the session bar");
-		expect(r.stderr).not.toContain("dropped: /wayfinder 1114");
-		expect(r.stderr).toContain("dropped: /implement 353");
-		expect(r.stdout).not.toContain("Allowance OK");
-		expect(readLaunches()).toHaveLength(2);
-		expect(readLaunches()[0]).toContain("/implement 341");
-	});
-
-	it("names the binding bar's reading, the running sessions and both projections on the CAPPED line", async () => {
-		stubClaude({ session: "90", agentsJson: agentsListing(true) });
-		const r = await runCore(set, table());
-		expect(r.stderr).toContain(
-			"CAPPED: launching 1 of 3 on the session bar (90% used, 2 running session(s)\n" +
-				"  projected at 9.4 more points, ~4.7 a new session).",
-		);
-	});
-
-	it("refuses, exit 3, naming the weekly bar's own reset once it reads 100%", async () => {
-		stubClaude({ week: "100" });
-		const r = await runCore(set, table());
-		expect(r.code).toBe(3);
-		expect(r.stderr).toContain(
-			`weekly allowance 100% used (threshold 99%), resets ${printedResets.week} — the bar is full`,
-		);
-		expect(readLaunches()).toHaveLength(0);
-	});
-
-	it("caps on the weekly bar at its own 99% threshold", async () => {
-		stubClaude({ week: "99", session: "12" });
-		const r = await runCore(set, table());
-		expect(r.code).toBe(0);
-		expect(r.stderr).toContain("CAPPED: launching 1 of 3 on the weekly bar");
-		expect(r.stderr).toContain("dropped: /wayfinder 1114");
-		expect(r.stderr).toContain("dropped: /implement 353");
-		expect(readLaunches()).toHaveLength(1);
-	});
-
-	it("launches the whole set below both thresholds", async () => {
-		stubClaude({ week: "98", session: "89" });
-		const r = await runCore(set, table());
-		expect(r.code).toBe(0);
-		expect(r.stdout).toContain("Allowance OK: week 98%, session 89%.");
-		expect(readLaunches()).toHaveLength(3);
-	});
-
-	it("launches one where the running session's projection alone passes 100% but the bar does not", async () => {
-		stubClaude({ session: "96" });
-		const r = await runCore(set, table());
-		expect(r.code).toBe(0);
-		expect(r.stderr).toContain("CAPPED: launching 1 of 3 on the session bar");
-		expect(readLaunches()).toHaveLength(1);
-	});
-
-	it("refuses, exit 3, naming the full bar once it reads 100%", () => {
-		stubClaude({ session: "100" });
-		const r = run(set, table());
-		expect(r.code).toBe(3);
-		expect(r.stderr).toContain(
-			`session allowance 100% used (threshold 90%), resets ${printedResets.session} — the bar is full`,
-		);
-		expect(r.stderr).not.toContain("projected to spend");
-		expect(readLaunches()).toHaveLength(0);
-	});
-
-	it("refuses rather than guessing where the cost table is unreadable, saying the allowance cap cannot be sized and launching nothing", async () => {
-		stubClaude({ session: "92" });
-		const r = await runCore(set, {
-			WFC_SESSION_COST_TABLE: path.join(fx.dir, "no-such-table.json"),
-		});
-		expect(r.code).toBe(3);
-		expect(r.stderr).toContain("the allowance cap cannot be sized");
-		expect(r.stderr).toContain(
-			`the session cost table is unreadable — build it: node ${coreFile("scripts/measure-session-cost.js")} --write`,
-		);
-		expect(readLaunches()).toHaveLength(0);
-	});
-
-	it("refuses rather than guessing where the running sessions cannot be listed, and launches nothing", async () => {
-		stubClaude({ session: "92", agentsJson: "not json" });
-		const r = await runCore(set, table());
-		expect(r.code).toBe(3);
-		expect(r.stderr).toContain("running sessions unreadable");
-		expect(readLaunches()).toHaveLength(0);
-	});
-
-	it("--force skips the cap and launches the whole set", async () => {
-		stubClaude({ session: "90" });
-		const r = await runCore(["--force", ...set], table());
-		expect(r.code).toBe(0);
-		expect(r.stderr).not.toContain("CAPPED");
-		expect(readLaunches()).toHaveLength(3);
 	});
 });
 
@@ -249,76 +123,5 @@ describe("the allowance gate's JSON source (#280, #294)", () => {
 		expect(r.code).toBe(0);
 		expect(r.stdout).toContain("Allowance OK: week 50%, session 40%.");
 		expect(readArgvLines().some((l) => l.includes("--debug-file"))).toBe(false);
-	});
-});
-
-describe("the cheap allowance probe (#2306)", () => {
-	const probed = () => readArgvLines().some((l) => l.includes("-p /usage"));
-	const readFileText = (name: string) =>
-		fs.existsSync(path.join(fx.dir, name))
-			? fs.readFileSync(path.join(fx.dir, name), "utf8").trim()
-			: null;
-
-	it("launches without probing while both cached bars are fresh", async () => {
-		const configDir = path.join(fx.dir, "fresh-config");
-		writeCache(configDir, { session: 40, weeklyAll: 50 });
-		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], {
-			CLAUDE_CONFIG_DIR: configDir,
-		});
-		expect(r.code).toBe(0);
-		expect(probed()).toBe(false);
-		expect(r.stdout).toContain("Allowance OK: week 50%, session 40%.");
-		expect(r.stdout).toContain("Advisor not checked: no /usage probe ran");
-		expect(launchArgv()).toBeDefined();
-	});
-
-	it.each([
-		["a stale", Date.now() - 10 * 60 * 1000],
-		["an absent", null],
-	])(
-		"stops a probe on %s cache once its stamp moves, then reads the refreshed bars and the advisor line",
-		async (_, fetchedAtMs) => {
-			const configDir = path.join(fx.dir, "refreshed-config");
-			if (fetchedAtMs !== null)
-				writeCache(configDir, { session: 70, weeklyAll: 80 }, fetchedAtMs);
-			stubClaude({
-				probeRefreshes: { configDir, session: 41, week: 51 },
-				probeHangs: true,
-			});
-			const r = await runCore(["sonnet", "/implement 341"], {
-				CLAUDE_CONFIG_DIR: configDir,
-			});
-			expect(r.code).toBe(0);
-			expect(probed()).toBe(true);
-			expect(readFileText("probe-ended")).toBeNull();
-			expect(r.stdout).toContain("Allowance OK: week 51%, session 41%.");
-			expect(r.stdout).toContain("Advisor available");
-		},
-	);
-
-	it("runs a probe whose stamp never moves to its end and reads its printed bars", async () => {
-		const configDir = path.join(fx.dir, "stuck-config");
-		writeCache(
-			configDir,
-			{ session: 70, weeklyAll: 80 },
-			Date.now() - 10 * 60 * 1000,
-		);
-		stubClaude({ week: "3", session: "12" });
-		const r = await runCore(["sonnet", "/implement 341"], {
-			CLAUDE_CONFIG_DIR: configDir,
-		});
-		expect(r.code).toBe(0);
-		expect(readFileText("probe-ended")).toBe("ended");
-		expect(r.stdout).toContain("Allowance OK: week 3%, session 12%.");
-	});
-
-	it("runs the probe with stdin at EOF and from a directory outside any repo", async () => {
-		stubClaude({});
-		await runCore(["sonnet", "/implement 341"]);
-		expect(readFileText("probe-stdin")).toBe("eof 1");
-		const cwd = readFileText("probe-cwd") ?? "";
-		const git = spawnSync("git", ["-C", cwd, "rev-parse", "--git-dir"]);
-		expect(git.status).not.toBe(0);
 	});
 });

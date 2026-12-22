@@ -95,6 +95,7 @@ export interface DispatchFixture {
 	launchCwds: () => string[];
 	readArgvLines: (f?: string) => string[];
 	readFakeCalls: () => HeadlessCall[];
+	ledger: () => string;
 	regWedged: () => string;
 	schedClock: (ratio: number) => string;
 	run: (
@@ -161,6 +162,7 @@ export function dispatchFixture(): DispatchFixture {
 		launchCwds,
 		readArgvLines,
 		readFakeCalls,
+		ledger,
 		regWedged,
 		schedClock,
 		run,
@@ -328,6 +330,17 @@ export function dispatchFixture(): DispatchFixture {
 
 	function headlessLog(): string {
 		return path.join(fx.dir, "headless.jsonl");
+	}
+
+	function ledger(): string {
+		return path.join(
+			fx.dir,
+			".claude",
+			"tmp",
+			"markers",
+			".pick-next",
+			"dispatched.jsonl",
+		);
 	}
 
 	function readFakeCalls(): HeadlessCall[] {

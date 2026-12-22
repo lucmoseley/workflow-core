@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { AUTH_STATUS_FAKE } from "./auth-status-fake.ts";
+import { AUTH_STATUS_FAKE, AUTH_STATUS_SHELL } from "./auth-status-fake.ts";
 import { parseDaemonStatus } from "./daemon-status.js";
 
 const realClaude = (process.env.PATH ?? "")
@@ -32,7 +32,7 @@ const statusOf = (argv: string[], env: NodeJS.ProcessEnv) =>
 	);
 
 const fakeStatus = (env: NodeJS.ProcessEnv) =>
-	statusOf([process.execPath, AUTH_STATUS_FAKE, "daemon", "status"], env);
+	statusOf([AUTH_STATUS_SHELL, AUTH_STATUS_FAKE, "daemon", "status"], env);
 
 describe.skipIf(!realClaude)(
 	"the daemon status fake against the real binary (#5607)",

@@ -5,12 +5,14 @@ import { shellQuote } from "./sh-quote.mts";
 export const AUTH_STATUS_FAKE = path.join(
 	__dirname,
 	"fixtures",
-	"auth-status.js",
+	"auth-status.sh",
 );
+
+export const AUTH_STATUS_SHELL = "/bin/sh";
 
 export function buildAuthStatusHandlerBranch(): string {
 	return `if (argv[0] === "auth" || (argv[0] === "daemon" && argv[1] === "status")) {
-	const r = require(${JSON.stringify(path.join(__dirname, "run-in-process.js"))}).runInProcess(${JSON.stringify(AUTH_STATUS_FAKE)}, argv, { cwd, env });
+	const r = require("node:child_process").spawnSync(${JSON.stringify(AUTH_STATUS_SHELL)}, [${JSON.stringify(AUTH_STATUS_FAKE)}, ...argv], { cwd, env, encoding: "utf8" });
 	out(r.stdout);
 	err(r.stderr);
 	exit(r.status);
@@ -18,11 +20,11 @@ export function buildAuthStatusHandlerBranch(): string {
 }
 
 export function buildAuthStatusBranch(): string {
-	return `if [ "$1" = "auth" ] || [ "$1 $2" = "daemon status" ]; then exec ${shellQuote(process.execPath)} ${shellQuote(AUTH_STATUS_FAKE)} "$@"; fi`;
+	return `if [ "$1" = "auth" ] || [ "$1 $2" = "daemon status" ]; then exec ${AUTH_STATUS_SHELL} ${shellQuote(AUTH_STATUS_FAKE)} "$@"; fi`;
 }
 
 export function buildAuthStatusNodeBranch(): string {
-	return `if (process.argv[2] === "auth" || (process.argv[2] === "daemon" && process.argv[3] === "status")) require(${JSON.stringify(AUTH_STATUS_FAKE)});`;
+	return `if (process.argv[2] === "auth" || (process.argv[2] === "daemon" && process.argv[3] === "status")) process.exit(require("node:child_process").spawnSync(${JSON.stringify(AUTH_STATUS_SHELL)}, [${JSON.stringify(AUTH_STATUS_FAKE)}, ...process.argv.slice(2)], { stdio: "inherit" }).status);`;
 }
 
 export const REFUSED_AUTH: [string, Record<string, string>][] = [
