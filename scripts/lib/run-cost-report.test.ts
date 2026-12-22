@@ -183,7 +183,7 @@ describe("reportForRun", () => {
 				{ notRun: { "live.contract.test.ts": [] } },
 			),
 		).toEqual([
-			`RUN COST: live.contract.test.ts took 53.7 s, over the 10 s budget — pre-existing at ${base}, unjudged, this run running 2 of the 2 cases ${CI_RUN} did not, so the two timed different cases; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it.`,
+			`RUN COST: live.contract.test.ts took 53.7 s, over the 10 s budget — pre-existing at ${base}, unjudged, this run running 2 of the 2 cases ${CI_RUN} did not, so the two timed different cases; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget, unless a comment there says why it needs the time — file no ticket for it.`,
 			`RUN COST: 1 of 1 new or changed test file(s) over the 10 s budget, 0 grown past 2.5x their CI record and 0 pre-existing without one and 1 not like for like with their CI row, against ${base}; load 1.50 (1 min), 4.0 GB available. A report, never a refusal (mantahostels#2255).`,
 		]);
 	});
@@ -246,13 +246,13 @@ describe("reportForRun", () => {
 
 	it("calls a pre-existing file with no record unjudged, never excepted, and says no open ticket's title names it", () => {
 		expect(report({ "bare.test.ts": 15 })[0]).toBe(
-			`RUN COST: bare.test.ts took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it.`,
+			`RUN COST: bare.test.ts took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget, unless a comment there says why it needs the time — file no ticket for it.`,
 		);
 	});
 
 	it("names the issues a pre-existing file's header cites where no open ticket names it, skipping a directive and any line past the first code", () => {
 		expect(report({ "kept.test.py": 15 })[0]).toBe(
-			`RUN COST: kept.test.py took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it; its header cites acme/tracker#432, #733.`,
+			`RUN COST: kept.test.py took 15.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, ${CI_RUN} holding no row for it; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget, unless a comment there says why it needs the time — file no ticket for it; its header cites acme/tracker#432, #733.`,
 		);
 	});
 
@@ -287,7 +287,7 @@ describe("reportForRun", () => {
 	it("calls a pre-existing file unjudged, saying no record was read, where none can be", () => {
 		vi.stubEnv("WFC_SHARD_TIMINGS", path.join(repo, "absent.csv"));
 		expect(report({ "old.test.ts": 25 })[0]).toBe(
-			`RUN COST: old.test.ts took 25.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, no CI record read; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget — file no ticket for it.`,
+			`RUN COST: old.test.ts took 25.0 s, over the 10 s budget — pre-existing at ${base}, unjudged, no CI record read; its speed-up's open ticket: none of its own: the daily repo-checks run lists it on the one rolling ticket, "Test files over their speed budget" once its CI median is over budget, unless a comment there says why it needs the time — file no ticket for it.`,
 		);
 	});
 

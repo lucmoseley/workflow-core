@@ -11,7 +11,7 @@ import { originLabel } from "./lib/issue-origin.js";
 import {
 	BUDGET,
 	buildBody,
-	readReasons,
+	parseReasons,
 	splitByReason,
 	TITLE,
 } from "./lib/slow-test-ticket.mts";
@@ -36,7 +36,7 @@ function readStatedReasons(): Map<string, string> {
 		.filter((t) => t.title === TITLE)
 		.flatMap((t) => readIssueComments("{owner}/{repo}", t.number))
 		.sort((a, b) => a.created_at.localeCompare(b.created_at));
-	return readReasons(comments.map((c) => c.body));
+	return parseReasons(comments.map((c) => c.body));
 }
 
 export const SPEC: CheckSpec = {
@@ -49,14 +49,14 @@ export const SPEC: CheckSpec = {
 		const verdict = judge(readSweeps(ctx), FILE_BUDGET_MS);
 		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
 		const { over, runs } = verdict;
+		const close = (why: string) => {
+			const okLine = closeCleared(TICKET, why, ctx.has("--dry-run"));
+			return { okLine };
+		};
 		if (over.length === 0)
-			return {
-				okLine: closeCleared(
-					TICKET,
-					`no test file's median CI time over its last ${SWEEPS_JUDGED} sweeps is over ${BUDGET}`,
-					ctx.has("--dry-run"),
-				),
-			};
+			return close(
+				`no test file's median CI time over its last ${SWEEPS_JUDGED} sweeps is over ${BUDGET}`,
+			);
 		const root = worktreeRoot();
 		const { toCut, excused } = splitByReason(over, readStatedReasons(), (f) =>
 			fs.existsSync(path.join(root, f)),
@@ -66,13 +66,9 @@ export const SPEC: CheckSpec = {
 				`  ${Math.round(f.medianSeconds)} s  ${f.file}, not to be cut: ${f.reason}`,
 			);
 		if (toCut.length === 0)
-			return {
-				okLine: closeCleared(
-					TICKET,
-					`each of the ${excused.length} test file(s) over ${BUDGET} has a stated reason`,
-					ctx.has("--dry-run"),
-				),
-			};
+			return close(
+				`each of the ${excused.length} test file(s) over ${BUDGET} has a stated reason`,
+			);
 		const found = `${toCut.length} test file(s) to cut to ${BUDGET}, ${excused.length} more with a stated reason`;
 		if (ctx.has("--dry-run")) {
 			for (const f of toCut)
