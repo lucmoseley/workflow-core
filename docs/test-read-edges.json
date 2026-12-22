@@ -247480,6 +247480,7 @@
 		],
 		"scripts/list-sessions.js": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
