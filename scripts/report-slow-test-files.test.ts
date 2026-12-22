@@ -252,7 +252,7 @@ describe("buildBody", () => {
 		);
 		expect(body).toContain(`- 11 s — \`${SLOW}\` (11 s in run 103)`);
 		expect(body).toContain(
-			`## Files with a stated reason\n\nNot to be cut, and none of them keeps this issue open:\n\n- 12 s — \`${FAST}\`: one long case`,
+			`## Files with a stated reason\n\nNot to be cut:\n\n- 12 s — \`${FAST}\`: one long case`,
 		);
 		expect(parseReasons([body]).size).toBe(1);
 		expect(body).toMatch(/^Standalone: /m);
