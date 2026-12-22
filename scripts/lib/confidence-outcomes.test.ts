@@ -173,7 +173,7 @@ describe("stated figure against outcome", () => {
 			[buildRound(1, [90, 10])],
 		);
 		expect(report).toContain(
-			"Left out: 1 accepted options whose source names no single option.",
+			"Left out: 1 accepted options whose source names no question number or no single option.",
 		);
 	});
 });
@@ -209,7 +209,7 @@ describe("re-priced questions", () => {
 			],
 		);
 		expect(rowOf(report, "## Re-priced", "76-85")).toContain("| 0 |");
-		expect(report.join("\n")).toContain("Left out: 1 times");
+		expect(report.join("\n")).toContain("1 times a question number came back");
 	});
 
 	it("follows the letter where the same question rewords every option", () => {
@@ -221,6 +221,34 @@ describe("re-priced questions", () => {
 			],
 		);
 		expect(report).toContain("- acme/widgets#7 Q1: 80 to 25");
+	});
+
+	it("follows a figure through to the last round on its question", () => {
+		const texts = [Keep, Drop];
+		const report = reportOn(
+			[buildRuling("R7-1", "Q1 (A)")],
+			[
+				buildRound(1, [80, 20], { texts }),
+				buildRound(1, [65, 35], { texts, at: LATER }),
+				buildRound(1, [30, 70], { texts, at: "2026-11-01T02:00:00Z" }),
+			],
+		);
+		expect(report).toContain("- acme/widgets#7 Q1: 80 to 30");
+		expect(rowOf(report, "## Re-priced", "56-65")).toContain("| 65 to 30 |");
+	});
+
+	it("calls an option withdrawn where its letter went to another one", () => {
+		const report = reportOn(
+			[buildRuling("R7-1", "Q1 (A)")],
+			[
+				buildRound(1, [80, 20], { texts: [Keep, Drop] }),
+				buildRound(1, [75, 25], {
+					texts: [Drop, "Move everything abroad."],
+					at: LATER,
+				}),
+			],
+		);
+		expect(report).toContain("- acme/widgets#7 Q1: 80 to withdrawn");
 	});
 
 	it("counts two options that swap figures, and skips a round posted again", () => {
@@ -246,6 +274,7 @@ describe("bunching above the line", () => {
 			[
 				buildRound(1, [65, 35]),
 				buildRound(2, [70, 30]),
+				buildRound(2, [70, 30], { at: LATER }),
 				buildRound(3, [70, 30]),
 				buildRound(4, [66, 34]),
 			],

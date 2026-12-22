@@ -12,7 +12,7 @@ import {
 	type RegisterHistory,
 	type Thread,
 } from "./lib/confidence-outcomes.mts";
-import { ghGetRetrying, mapLimit } from "./lib/gh.js";
+import { ghGetRetrying, ISSUE_READ_CONCURRENCY, mapLimit } from "./lib/gh.js";
 import { gitOrNull } from "./lib/git.js";
 import {
 	buildCommentsField,
@@ -37,9 +37,6 @@ const REGISTER_LOG = [
 	"--",
 	REGISTER_REL,
 ];
-// guess, #8423
-const QUERIES_AT_ONCE = 6;
-
 const parseComments = (
 	rows: unknown,
 	link: "url" | "html_url",
@@ -54,11 +51,13 @@ const parseComments = (
 async function readLongThread({
 	repo,
 	number,
-}: Issue): Promise<Comment[] | null> {
+}: Issue): Promise<{ comments: Comment[] } | { error: string }> {
 	const got = await ghGetRetrying(
 		`repos/${repo}/issues/${number}/comments?per_page=${COMMENTS_PAGE}`,
 	);
-	return got.ok ? parseComments(got.out, "html_url", "created_at") : null;
+	return got.ok
+		? { comments: parseComments(got.out, "html_url", "created_at") }
+		: { error: got.error };
 }
 
 function parseBatched(node: unknown): Comment[] | null {
@@ -71,9 +70,14 @@ interface Batch {
 	readonly numbers: readonly number[];
 }
 
+interface Unread {
+	readonly name: string;
+	readonly error: string;
+}
+
 interface Reading {
 	readonly threads: Thread[];
-	readonly unread: string[];
+	readonly unread: Unread[];
 }
 
 async function readThreads({ repo, numbers }: Batch): Promise<Reading> {
@@ -83,24 +87,27 @@ async function readThreads({ repo, numbers }: Batch): Promise<Reading> {
 		retry: true,
 	});
 	const threads: Thread[] = [];
-	const unread: string[] = [];
+	const unread: Unread[] = [];
 	for (const { number, read } of reads) {
 		const issue = { repo, number };
-		const comments =
-			(read.ok ? parseBatched(read.node) : null) ??
-			(await readLongThread(issue));
-		if (comments) threads.push(parseThread(issue, comments));
-		else unread.push(`${repo}#${number}`);
+		const batched = read.ok ? parseBatched(read.node) : null;
+		const got = batched ? { comments: batched } : await readLongThread(issue);
+		if ("comments" in got) threads.push(parseThread(issue, got.comments));
+		else unread.push({ name: `${repo}#${number}`, error: got.error });
 	}
 	return { threads, unread };
 }
 
-function readRegisters(): { registers: Register[]; unread: string[] } {
+function readRegisters(): { registers: Register[]; unread: Unread[] } {
 	const registers: Register[] = [];
-	const unread: string[] = [];
+	const unread: Unread[] = [];
 	for (const [name, root] of readAdopterRoots()) {
 		const logPatch = gitOrNull(REGISTER_LOG, { cwd: root });
-		if (logPatch === null) unread.push(`${name}'s rulings register`);
+		if (logPatch === null)
+			unread.push({
+				name: `${name}'s rulings register`,
+				error: "git log of origin/main failed",
+			});
 		else registers.push({ owner: readOwner(root), logPatch });
 	}
 	return { registers, unread };
@@ -117,8 +124,12 @@ function buildBatches(histories: readonly RegisterHistory[]): Batch[] {
 	);
 }
 
-const buildUnreadLine = (unread: readonly string[]): string =>
-	`Unread, so missing from every count: ${unread.join("; ")}.`;
+function buildUnreadLine(unread: readonly Unread[]): string {
+	const causes = [...Map.groupBy(unread, (u) => u.error)].map(
+		([error, group]) => `${group.map((u) => u.name).join(", ")} (${error})`,
+	);
+	return `Unread, so missing from every count: ${causes.join("; ")}.`;
+}
 
 export const SPEC: CheckSpec = {
 	name: "confidence-outcomes",
@@ -126,12 +137,22 @@ export const SPEC: CheckSpec = {
 	async run(ctx: Ctx) {
 		const { registers, unread } = readRegisters();
 		const histories = registers.map(parseHistory);
+		const unparsed = histories.reduce((sum, h) => sum + h.unparsed, 0);
+		if (unparsed > 0)
+			unread.push({
+				name: `${unparsed} rulings register lines`,
+				error: "not JSON",
+			});
 		const batches = buildBatches(histories);
 		if (batches.length === 0 && unread.length > 0)
 			ctx.broken(buildUnreadLine(unread));
 		if (batches.length === 0)
 			ctx.skip("no register here holds an answered question to read.");
-		const readings = await mapLimit(batches, QUERIES_AT_ONCE, readThreads);
+		const readings = await mapLimit(
+			batches,
+			ISSUE_READ_CONCURRENCY,
+			readThreads,
+		);
 		unread.push(...readings.flatMap((r) => r.unread));
 		const threads = readings.flatMap((r) => r.threads);
 		if (threads.length === 0) ctx.broken(buildUnreadLine(unread));

@@ -14,22 +14,26 @@ import { sourceRef } from "./rulings-cut-judge.mts";
 // guess, #8423
 const HIGH = 76;
 // guess, #8423
+const EVEN = 55;
+// guess, #8423
 const SAME_TEXT = 0.35;
+// guess, #8423
+const COMPARED_WORDS = /[a-z]{4,}|\d+/g;
 
 type Band = readonly [low: number, high: number];
 
 // guess, #8423
 const OUTCOME_BANDS: readonly Band[] = [
-	[0, 55],
-	[56, LOW_TOP],
+	[0, EVEN],
+	[EVEN + 1, LOW_TOP],
 	[LOW_TOP + 1, HIGH - 1],
 	[HIGH, 85],
 	[86, 100],
 ];
 // guess, #8423
 const BUNCHING_BANDS: readonly Band[] = [
-	[0, 55],
-	[56, LOW_TOP - 1],
+	[0, EVEN],
+	[EVEN + 1, LOW_TOP - 1],
 	[LOW_TOP, LOW_TOP],
 	[LOW_TOP + 1, FIRST_PASSING_TOP - 1],
 	[FIRST_PASSING_TOP, FIRST_PASSING_TOP],
@@ -61,6 +65,7 @@ export interface RegisterHistory {
 	readonly rulings: readonly Ruling[];
 	readonly replaced: ReadonlySet<string>;
 	readonly unnamed: number;
+	readonly unparsed: number;
 }
 
 export interface Register {
@@ -98,7 +103,7 @@ interface Answered {
 interface Repriced {
 	readonly question: string;
 	readonly before: number;
-	readonly after: number;
+	readonly after: number | null;
 	readonly fell: boolean;
 }
 
@@ -132,7 +137,10 @@ function parseRuling({ id, date, source }: Row, owner: string): Ruling | null {
 	};
 }
 
-const isSameAnswer = (a?: Ruling | null, b?: Ruling | null): boolean =>
+const isSameAnswer = (
+	a: Ruling | null | undefined,
+	b: Ruling | null | undefined,
+): boolean =>
 	Boolean(a?.took && b && a.question === b.question && a.took === b.took);
 
 function findReplacements(rows: readonly Row[]): [old: string, by: unknown][] {
@@ -152,7 +160,7 @@ export function parseHistory({ owner, logPatch }: Register): RegisterHistory {
 		.filter((line) => line.startsWith("+{"))
 		.map((line) => line.slice(1))
 		.join("\n");
-	const { rows } = parseJsonl(added);
+	const { rows, bad } = parseJsonl(added);
 	const latest = [...new Map(rows.map((row) => [row.id, row])).values()];
 	const rulings = new Map(
 		latest.map((row) => [row.id, parseRuling(row, owner)]),
@@ -169,6 +177,7 @@ export function parseHistory({ owner, logPatch }: Register): RegisterHistory {
 		rulings: [...rulings.values()].filter((ruling) => ruling !== null),
 		replaced: new Set(replaced),
 		unnamed: unnamed.length,
+		unparsed: bad.length,
 	};
 }
 
@@ -244,7 +253,7 @@ function buildAnswers(
 }
 
 const wordsOf = (text: string): Set<string> =>
-	new Set(text.toLowerCase().match(/[a-z]{4,}|\d+/g) ?? []);
+	new Set(text.toLowerCase().match(COMPARED_WORDS) ?? []);
 
 const openingOf = (text: string): string =>
 	text.trim().split(/(?<=[.!?:])\s|\n/)[0] ?? "";
@@ -255,23 +264,41 @@ function similarity(a: string, b: string): number {
 	return shared / (x.size + y.size - shared || 1);
 }
 
-function followOption(from: Option, round: Round): Option | undefined {
-	const [best] = round.options
-		.map((option) => {
-			const whole = similarity(from.text, option.text);
-			const opening = similarity(openingOf(from.text), openingOf(option.text));
-			return { option, whole, opening };
-		})
+interface Match {
+	readonly option: Option;
+	readonly whole: number;
+	readonly opening: number;
+}
+
+const matchOption = (from: Option, option: Option): Match => ({
+	option,
+	whole: similarity(from.text, option.text),
+	opening: similarity(openingOf(from.text), openingOf(option.text)),
+});
+
+const isSameText = ({ whole, opening }: Match): boolean =>
+	Math.max(whole, opening) >= SAME_TEXT;
+
+function followOption(
+	from: Option,
+	first: Round,
+	second: Round,
+): Option | undefined {
+	const [best] = second.options
+		.map((option) => matchOption(from, option))
 		.sort((a, b) => b.whole + b.opening - (a.whole + a.opening));
-	return best && Math.max(best.whole, best.opening) >= SAME_TEXT
-		? best.option
-		: round.options.find((option) => option.letter === from.letter);
+	if (best && isSameText(best)) return best.option;
+	const sameLetter = second.options.find((o) => o.letter === from.letter);
+	const isTaken =
+		sameLetter &&
+		first.options.some((o) => isSameText(matchOption(o, sameLetter)));
+	return isTaken ? undefined : sameLetter;
 }
 
 const isSameQuestion = (first: Round, second: Round): boolean =>
 	similarity(first.heading, second.heading) >= SAME_TEXT ||
-	second.options.some(
-		(option) => similarity(first.favourite.text, option.text) >= SAME_TEXT,
+	second.options.some((option) =>
+		isSameText(matchOption(first.favourite, option)),
 	);
 
 const figuresOf = ({ options }: Round): string =>
@@ -280,32 +307,37 @@ const figuresOf = ({ options }: Round): string =>
 		.sort((a, b) => a - b)
 		.join();
 
-function buildRepricing(first: Round, second: Round): Repriced | null {
-	const now = followOption(first.favourite, second);
-	if (!now) return null;
-	const isRepost =
-		now === second.favourite && figuresOf(first) === figuresOf(second);
-	if (isRepost) return null;
-	return {
-		question: first.question,
-		before: first.favourite.figure,
-		after: now.figure,
-		fell: now !== second.favourite,
-	};
+const isRepost = (first: Round, second: Round): boolean =>
+	followOption(first.favourite, first, second) === second.favourite &&
+	figuresOf(first) === figuresOf(second);
+
+function splitRuns(asked: readonly Round[]): Round[][] {
+	const runs: Round[][] = [];
+	for (const round of asked) {
+		const run = runs.at(-1);
+		const last = run?.at(-1);
+		if (!run || !last || !isSameQuestion(last, round)) runs.push([round]);
+		else if (!isRepost(last, round)) run.push(round);
+	}
+	return runs;
 }
 
-function buildRepricings(rounds: RoundsByQuestion) {
-	const pairs = [...rounds.values()].flatMap((asked) =>
-		asked.slice(1).flatMap((second, i) => {
-			const first = asked[i];
-			return first ? [{ first, second }] : [];
-		}),
-	);
-	const same = pairs.filter((p) => isSameQuestion(p.first, p.second));
-	return {
-		repriced: same.flatMap((p) => buildRepricing(p.first, p.second) ?? []),
-		reused: pairs.length - same.length,
-	};
+function buildRepricings(run: readonly Round[]): Repriced[] {
+	const last = run.at(-1);
+	return run.slice(0, -1).map((first, i) => {
+		let from = first;
+		let option: Option | undefined = first.favourite;
+		for (const round of run.slice(i + 1)) {
+			option = option && followOption(option, from, round);
+			from = round;
+		}
+		return {
+			question: first.question,
+			before: first.favourite.figure,
+			after: option?.figure ?? null,
+			fell: option !== last?.favourite,
+		};
+	});
 }
 
 const isInBand =
@@ -367,9 +399,9 @@ function buildRepricedTable(repriced: readonly Repriced[]): string[] {
 	return table(
 		[
 			"Favourite's figure before",
-			"Times re-priced",
+			"Rounds later re-priced",
 			"No longer the favourite",
-			"Its mean figure, before and after",
+			"Its mean figure, then and at the last round",
 		],
 		OUTCOME_BANDS.map((band) => {
 			const group = repriced.filter((r) => isInBand(band)(r.before));
@@ -377,7 +409,7 @@ function buildRepricedTable(repriced: readonly Repriced[]): string[] {
 				bandLabel(band),
 				`${group.length}`,
 				shareCell(group.filter((r) => r.fell).length, group.length),
-				`${mean(group.map((r) => r.before))} to ${mean(group.map((r) => r.after))}`,
+				`${mean(group.map((r) => r.before))} to ${mean(group.flatMap((r) => r.after ?? []))}`,
 			];
 		}),
 	);
@@ -416,34 +448,38 @@ export function buildReport(
 		buildAnswers(h, byQuestion, postedAt),
 	);
 	const unnamed = histories.reduce((sum, h) => sum + h.unnamed, 0);
-	const { repriced, reused } = buildRepricings(byQuestion);
+	const runs = [...byQuestion.values()].flatMap(splitRuns);
+	const priced = runs.flat();
+	const repriced = runs.flatMap(buildRepricings);
 	const questions = new Set(repriced.map((r) => r.question)).size;
 	const fell = repriced.filter((r) => r.fell && r.before >= HIGH);
 	return [
 		`## Stated figure against outcome: ${answers.length} answers`,
 		"",
 		"Replaced means a later ruling took its place, which is not the same as wrong. Ranges are 95% intervals.",
-		`Left out: ${unnamed} accepted options whose source names no single option.`,
+		`Left out: ${unnamed} accepted options whose source names no question number or no single option.`,
 		"",
 		...buildOutcomeTable(answers),
 		"",
-		`## Re-priced after more work: ${repriced.length} times, over ${questions} questions`,
+		`## Re-priced after more work: ${repriced.length} rounds, over ${questions} questions`,
 		"",
-		`Each row compares one round with the next on the same question, matching a reworded option by its text. Left out: ${reused} times a question number was reused for another question.`,
+		`Each row compares a round with the last one on the same question, matching a reworded option by its text. A round posted again unchanged counts once. ${runs.length - byQuestion.size} times a question number came back with wording too different to match, and those are taken as new questions.`,
 		"",
 		...buildRepricedTable(repriced),
 		"",
 		...(fell.length > 0
 			? [
 					`Favourites priced ${HIGH} or above that fell:`,
-					...fell.map((r) => `- ${r.question}: ${r.before} to ${r.after}`),
+					...fell.map(
+						(r) => `- ${r.question}: ${r.before} to ${r.after ?? "withdrawn"}`,
+					),
 					"",
 				]
 			: []),
-		`## Bunching above the ${LOW_TOP} line: ${rounds.length} rounds, by the favourite's figure`,
+		`## Bunching above the ${LOW_TOP} line: ${priced.length} rounds, by the favourite's figure`,
 		"",
 		`A round at ${LOW_TOP} or below is sent back for more research once, so figures nudged over the line would pile up just above it.`,
 		"",
-		...buildBunchingTable(rounds),
+		...buildBunchingTable(priced),
 	];
 }

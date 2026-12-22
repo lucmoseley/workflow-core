@@ -115,16 +115,27 @@ describe("the confidence outcomes report", () => {
 		const r = await report();
 		expect(r.stderr).toContain("| 76-85 | 1 | 0 of 1");
 		expect(r.stderr).toContain(
-			"Unread, so missing from every count: acme/widgets#8.",
+			"Unread, so missing from every count: acme/widgets#8 (",
 		);
 		expect(r.exit).toBe(0);
+	});
+
+	it("says how many register lines it could not parse", async () => {
+		commitRulings([RULING]);
+		fs.appendFileSync(path.join(repo, REGISTER), '{"id": "R8-1", torn\n');
+		git(repo, "commit", "-qam", "torn");
+		git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+		answerWith("batch", buildBatch(false, [{ body: ROUND, createdAt: ASKED }]));
+		expect((await report()).stderr).toContain(
+			"missing from every count: 1 rulings register lines (not JSON).",
+		);
 	});
 
 	it("ends broken where it could read no issue", async () => {
 		commitRulings([RULING]);
 		const r = await report();
 		expect(r.stderr).toContain(
-			"Unread, so missing from every count: acme/widgets#7.",
+			"Unread, so missing from every count: acme/widgets#7 (",
 		);
 		expect(r.exit).toBe(2);
 	});
@@ -135,7 +146,7 @@ describe("the confidence outcomes report", () => {
 		expect(r.exit).toBe(2);
 	});
 
-	it("skips where no register holds an accepted option", async () => {
+	it("skips where no register holds an answered question", async () => {
 		commitRulings([]);
 		const r = await report();
 		expect(r.stderr).toContain(
