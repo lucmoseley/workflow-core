@@ -6,7 +6,7 @@ const { trimEndRun } = require("./trim-run.mts");
 // guess, #5529
 const MAX_LINES = 20;
 
-const BLIND = /\bblind(?:ed|ness)?\b(?![ \t\r\f\v-]+spots?\b)/i;
+const BLIND = /\bblind(?:ed|ness|ly)?\b(?![ \t\r\f\v-]+spots?\b)/i;
 
 const CHECKED = new RegExp(
 	`^[ \\t\\r\\f\\v]*Blind-checked:[ \\t\\r\\f\\v]*(${SHA_SHAPE})`,
@@ -16,7 +16,7 @@ const CHECKED = new RegExp(
 const GIT_OFF = /^(?:1|true|yes|on)$/i;
 
 const FORK =
-	"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783).";
+	"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783). Not a blind task? Take the word blind out of its description and re-send (#8425).";
 
 /** @param {string} s */
 const chomp = (s) => trimEndRun(s, "\n");
@@ -43,8 +43,7 @@ function readCommitSha(read, rev) {
 function decide(prompt, ctx) {
 	if (GIT_OFF.test(ctx.env.CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS ?? ""))
 		return null;
-	const lines = `${prompt}\n${textOf(ctx.input.description)}`.split("\n");
-	if (!lines.some((l) => BLIND.test(l))) return null;
+	if (!BLIND.test(textOf(ctx.input.description))) return null;
 	const type = textOf(ctx.input.subagent_type);
 	if (type === "Explore" || type === "Plan") return null;
 	if (type === "fork") return { deny: ctx.corePaths(FORK) };
@@ -98,7 +97,7 @@ function judge(prompt, ctx) {
 	const status = statusBlock(git("status", "--short") ?? "");
 	return {
 		deny: ctx.corePaths(
-			`${unknown}This dispatch reads as blind, and the subagent will start with this git snapshot, taken now:\n\nBranch: ${branch}\nRecent commits:\n${subjects}\nStatus:\n${status}\n\nIf any of it names an item under test or its expected answer, do not send it: hold your own commit until the run reports, or run the blind work through the recipe in docs/agents/blind-dispatch.md, which starts it with no snapshot. If none does, add this line to the prompt and re-send:\n\nBlind-checked: ${short}\n\nNot a blind dispatch? Add the line anyway; the word "blind" is all this guard reads (#1783).`,
+			`${unknown}This dispatch reads as blind, and the subagent will start with this git snapshot, taken now:\n\nBranch: ${branch}\nRecent commits:\n${subjects}\nStatus:\n${status}\n\nIf any of it names an item under test or its expected answer, do not send it: hold your own commit until the run reports, or run the blind work through the recipe in docs/agents/blind-dispatch.md, which starts it with no snapshot. If none does, add this line to the prompt and re-send:\n\nBlind-checked: ${short}\n\nNot a blind task? Take the word "blind" out of its description, which is all this guard reads for it, and re-send (#8425).`,
 		),
 	};
 }
