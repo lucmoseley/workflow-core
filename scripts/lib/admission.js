@@ -1817,6 +1817,7 @@ module.exports = {
 	suiteRungMb,
 	readPsRows,
 	readTreePssKb,
+	readProcessChildren,
 	readTreeSample,
 	TREE_PEAK_SAMPLE_MS,
 	sampleTreePeak,

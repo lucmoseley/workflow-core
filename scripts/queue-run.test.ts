@@ -4,6 +4,8 @@ import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { pidAlive } from "./lib/arbiter-proc.js";
+import { ignoreFailure } from "./lib/caught.js";
 import { readText } from "./lib/file-read.js";
 import { gateRepoName, isInSuite, readGatePids } from "./lib/gate-seat.js";
 import {
@@ -51,6 +53,7 @@ const WARM_TSC = {
 const tscRung = rungMb(TSC_PEAK_MB);
 
 const PROGRAM = path.resolve(__dirname, "queue-run.js");
+const PYTEST_COST = path.resolve(__dirname, "pytest-cost.mts");
 
 const emptyRepo = defineTemplate(emptyRepoTemplate);
 const committedRepo = defineTemplate(committedRepoTemplate);
@@ -1407,6 +1410,104 @@ describe("queue-run.js", () => {
 			expect(g.readGates()).toEqual([
 				expect.objectContaining({ outcome: "ceiling" }),
 			]);
+		});
+
+		describe("a real command killed at the suite ceiling", () => {
+			const started: number[] = [];
+			afterEach(() => {
+				vi.restoreAllMocks();
+				for (const pid of started.splice(0))
+					ignoreFailure(() => process.kill(pid, "SIGKILL"));
+			});
+
+			const sleeper = (file: string) =>
+				`sh -c 'echo $$ > "${file}"; exec sleep 300'`;
+			const inOwnGroup = (command: string) =>
+				`"${process.execPath}" "${PYTEST_COST}" ${command}`;
+			const readStarted = (what: string, file: string) =>
+				waitUntil(`${what} to start`, () => {
+					const read = readText(file);
+					const pid = read.state === "read" ? Number(read.data) : 0;
+					if (pid === 0) return null;
+					started.push(pid);
+					return pid;
+				});
+			const waitGone = (what: string, pid: number) =>
+				waitUntil(`${what} to be gone`, () => !pidAlive(pid));
+
+			const startGate = (buildCommand: (dir: string) => string) => {
+				const f = fixture();
+				vi.stubEnv("TMPDIR", f.dir);
+				let fire: () => void = noop;
+				const g = gateOptions(f, {
+					spawnFn: undefined,
+					schedule: (onCeiling: () => void) => {
+						fire = onCeiling;
+						return noop;
+					},
+				});
+				const done = main(
+					["--gate", "--tree", emptyTree, "--", buildCommand(f.dir)],
+					g.options,
+				);
+				return { f, g, done, fire: () => fire() };
+			};
+
+			it("ends a child pytest-cost.mts put in its own group, and one a group deeper, but no process outside the gate (#8395)", async () => {
+				const outsider = keptSpawn("signal").spawn("sleep", ["300"], {
+					detached: true,
+					stdio: "ignore",
+				});
+				started.push(outsider.pid as number);
+				const { f, g, done, fire } = startGate(
+					(dir) =>
+						`${inOwnGroup(sleeper(path.join(dir, "one")))} & ${inOwnGroup(inOwnGroup(sleeper(path.join(dir, "two"))))} & wait`,
+				);
+				const one = await readStarted("the child", path.join(f.dir, "one"));
+				const two = await readStarted("the deeper", path.join(f.dir, "two"));
+				fire();
+				expect(await done).toBe(1);
+				await waitGone("the child", one);
+				await waitGone("the deeper child", two);
+				expect(pidAlive(outsider.pid as number)).toBe(true);
+				expect(f.err.join("")).toMatch(/SUITE CEILING/);
+				expect(f.err.join("")).not.toMatch(/could not be killed|not swept/);
+				expect(g.readGates()).toEqual([
+					expect.objectContaining({ outcome: "ceiling" }),
+				]);
+			});
+
+			it("still kills the group, saying the descendants were not swept, where the process table will not read", async () => {
+				const { f, done, fire } = startGate(
+					(dir) => `${sleeper(path.join(dir, "one"))}; true`,
+				);
+				const one = await readStarted("the child", path.join(f.dir, "one"));
+				vi.stubEnv("WFC_PROC", path.join(f.dir, "no-proc"));
+				fire();
+				expect(await done).toBe(1);
+				await waitGone("the child", one);
+				expect(f.err.join("")).toMatch(/descendants were not swept/);
+			});
+
+			it("names a descendant it could not kill, and still kills the rest", async () => {
+				const { f, done, fire } = startGate(
+					(dir) =>
+						`${inOwnGroup(sleeper(path.join(dir, "one")))} & ${inOwnGroup(sleeper(path.join(dir, "two")))} & wait`,
+				);
+				const one = await readStarted("the first", path.join(f.dir, "one"));
+				const two = await readStarted("the second", path.join(f.dir, "two"));
+				const kill = process.kill.bind(process);
+				vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+					if (pid === one && signal === "SIGKILL") throw new Error("EPERM");
+					return kill(pid, signal);
+				});
+				fire();
+				expect(await done).toBe(1);
+				await waitGone("the second", two);
+				expect(f.err.join("")).toContain(
+					`a process of the gate could not be killed (pid ${one}: EPERM)`,
+				);
+			});
 		});
 
 		it.each([

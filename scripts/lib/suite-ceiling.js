@@ -3,6 +3,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const { monotonicMs } = require("./clock.js");
 const { pidAlive } = require("./arbiter-proc.js");
+const { listDescendants } = require("./descendants-pss-kb.js");
 const { readEnvironVar } = require("./proc-environ.js");
 const { procRoot, REAL_PROC } = require("./proc-root.mts");
 const { WHOLE_SUITE_WORKERS } = require("./suite-bounded.js");
@@ -134,6 +135,34 @@ const carrierUnkilled = (reason, run = "this run") =>
 const killPid = (pid, signal) => process.kill(pid, signal);
 
 /**
+ * @param {string} what
+ * @param {number} pid
+ * @param {() => Map<string, string[]>} readChildren
+ * @returns {string[]}
+ */
+function killTree(what, pid, readChildren) {
+	const children = readChildren();
+	const failures = [];
+	const group = killGroup(pid);
+	if (group) failures.push(groupUnkilled(what, group));
+	if (children.size === 0)
+		failures.push(
+			`the process table would not read, so ${what}'s descendants were not swept; one in its own process group may outlive this report.\n`,
+		);
+	for (const descendant of listDescendants(String(pid), children)) {
+		try {
+			killPid(Number(descendant), "SIGKILL");
+		} catch (e) {
+			if (caught(e).code !== "ESRCH")
+				failures.push(
+					carrierUnkilled(`pid ${descendant}: ${caught(e).message}`, what),
+				);
+		}
+	}
+	return failures;
+}
+
+/**
  * @param {string} key
  * @param {string} value
  * @param {{ proc?: string, self?: number,
@@ -260,6 +289,7 @@ module.exports = {
 	killCarrying,
 	killGroup,
 	killPid,
+	killTree,
 	sweepAtStart,
 	sweepOrphanedRuns,
 };

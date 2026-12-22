@@ -225350,6 +225350,7 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pytest-cost.test.ts",
+			"scripts/queue-run.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/pytest-cost.test.ts": [
