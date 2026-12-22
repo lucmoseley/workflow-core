@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach } from "vitest";
 import { BUDGET_WORDS } from "../report-doc-map-budget.js";
+import { issuesPage } from "./gh-issues-fake.js";
 import {
 	buildPrintedAnswer,
 	buildRefusedAnswer,
@@ -13,6 +14,7 @@ import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { fakeIssueBody } from "./issue-body-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
+// code-edges loads: ../report-doc-map-budget.js
 const SCRIPT = path.join(__dirname, "../report-doc-map-budget.js");
 
 export const OVER = BUDGET_WORDS + 10_000;
@@ -21,8 +23,6 @@ export const TITLE =
 	"doc-map §B — drain the entries over the 300-word prose cap";
 
 export const LABEL = "documentation";
-
-const { issuesPage } = require(path.join(__dirname, "gh-issues-fake.js"));
 
 const temps: string[] = [];
 
@@ -77,7 +77,7 @@ export const buildEntryMap = (n: number) =>
 
 export function fixture(opts: {
 	words: number;
-	ghIssueList: unknown;
+	ghIssueList: Parameters<typeof issuesPage>[0];
 	existingBody?: string;
 	mapText?: string;
 	historyCommits?: { mapText: string; daysAgo: number }[];

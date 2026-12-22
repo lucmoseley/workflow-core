@@ -64,6 +64,11 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		const tree = git("write-tree");
 		const r = review([base, tree]);
 		expect(r.stdout).toContain("R1 (binding; governs: guide.html)");
+		const draft = path.join(dir, "draft.md");
+		fs.writeFileSync(draft, "Edit\n\nStands: R5-1 — a rename\n");
+		expect(review([base, tree, "--message", draft]).stdout).toContain(
+			"R5-1 still stands: a rename",
+		);
 	});
 
 	it("names a departure from an entry's means as one (#8143)", () => {
@@ -84,6 +89,24 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		expect(review([base]).stdout).toContain(
 			"Departs from the means of R1 (modified): a list keeps the goal",
 		);
+	});
+
+	it("lists each Stands: line in range, a delegated decision's and an inert register's included (#8464)", () => {
+		const commitStands = () => {
+			fs.appendFileSync(path.join(dir, "other.md"), "y\n");
+			git("add", "-A");
+			git("commit", "-qm", "Edit\n\nStands: R5-1 — a rename");
+		};
+		const range = seed([buildEntry("R1", { governs: ["guide.html"] })]);
+		commitStands();
+		const listed = review([range]).stdout;
+		expect(listed).toContain("No rulings-register entry governs");
+		expect(listed).toContain("R5-1 still stands: a rename");
+		const inert = seed([]);
+		commitStands();
+		const r = review([inert]).stdout;
+		expect(r).toContain("holds no in-force entry");
+		expect(r.match(/still stands/g)).toHaveLength(1);
 	});
 
 	it("says there is nothing to check where nothing governs the diff", () => {

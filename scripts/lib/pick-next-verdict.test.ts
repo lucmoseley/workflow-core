@@ -53,7 +53,6 @@ const buildEdge = (n: number, state: string) => ({
 const buildLedgerEntry = (n: number): DispatchRecord => ({
 	ts: daysAgo(0.01),
 	issues: [n],
-	model: "opus",
 	prompt: `/implement ${n}`,
 	session: "launcher",
 	jobId: null,

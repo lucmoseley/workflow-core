@@ -141,7 +141,7 @@ describe("takeover through the program", () => {
 		expect(r.stdout.split(/\s/)[0]).toBe("GHOST");
 		expect(readLog()).toContain(`stop ${SHORT} snapshot=no`);
 		expect(r.stdout).toContain(
-			`scripts/dispatch-sessions.js opus '/implement ${N}'`,
+			`scripts/dispatch-sessions.js '/implement ${N}'`,
 		);
 		expect(fs.existsSync(path.join(snapshotDir(), `${SHORT}.state.json`))).toBe(
 			true,

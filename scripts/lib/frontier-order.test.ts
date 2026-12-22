@@ -339,7 +339,7 @@ describe("mergeFrontiers (#2003)", () => {
 	});
 
 	it("carries each repo's retro bundles whole, tagged with its root", () => {
-		const bundle = { issues: [4, 5], model: "sonnet", prompt: "/triage 4 5" };
+		const bundle = { issues: [4, 5], prompt: "/triage 4 5" };
 		const { retroBundles } = mergeFrontiers([
 			{
 				root: "a",

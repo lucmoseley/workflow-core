@@ -56,7 +56,6 @@ const launched = (kind: ResumeKind): ChildRun => {
 const FIRST_LAUNCH: OverflowLaunch = {
 	ts: "2026-11-05T00:00:00.000Z",
 	issues: [7],
-	model: "opus",
 	prompt: "/implement 7",
 	session: null,
 	jobId: JOB,

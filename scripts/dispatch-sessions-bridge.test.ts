@@ -28,13 +28,10 @@ const {
 describe("the interop-bridge probe (mantahostels#3111)", () => {
 	it("refuses the whole call, with the recovery text, and launches nothing", async () => {
 		stubClaude({});
-		const r = await runCore(
-			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
-			{
-				CLAUDE_INTEROP_REG: regWedged(),
-				...ONE_SHORT_ATTEMPT,
-			},
-		);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"], {
+			CLAUDE_INTEROP_REG: regWedged(),
+			...ONE_SHORT_ATTEMPT,
+		});
 		expect(r.code).toBe(5);
 		expect(r.stderr).toContain("interop bridge is wedged");
 		expect(r.stderr).toContain("wsl --shutdown");
@@ -43,7 +40,7 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 
 	it("records nothing to the dispatch ledger", async () => {
 		stubClaude({});
-		await runCore(["sonnet", "/implement 341"], {
+		await runCore(["/implement 341"], {
 			CLAUDE_INTEROP_REG: regWedged(),
 			...ONE_SHORT_ATTEMPT,
 		});
@@ -54,22 +51,21 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 		stubClaude({ jobId: JOB });
 		const configDir = path.join(fx.dir, "fresh-config");
 		writeCache(configDir, { session: 12, weeklyAll: 3 });
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_CONFIG_DIR: configDir,
 		});
 		expect(r.code).toBe(0);
 		expect(launchArgv()).toContain("--bg");
 		expect(r.stdout).toBe(
 			"Allowance OK: week 3%, session 12%.\n" +
-				"Advisor not checked: no /usage probe ran to report it.\n" +
-				`sonnet  ${buildRecordedAnswer(JOB, "positional").stdout.split("\n")[0]}\n`,
+				`${buildRecordedAnswer(JOB, "positional").stdout.split("\n")[0]}\n`,
 		);
 		expect(r.stderr).toBe("OK: no issue in this set is already dispatched\n");
 	});
 
 	it("fails open where the probe cannot run at all", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_INTEROP_REG: path.join(fx.dir, "no-such-reg"),
 		});
 		expect(r.code).toBe(0);
@@ -82,7 +78,7 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 		fs.writeFileSync(at, '#!/bin/bash\ntrap "" TERM\nsleep 600\n', {
 			mode: 0o755,
 		});
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_INTEROP_REG: at,
 			...ONE_SHORT_ATTEMPT,
 		});
@@ -95,7 +91,7 @@ describe("the interop-bridge probe (mantahostels#3111)", () => {
 		stubClaude({});
 		const at = path.join(fx.dir, "reg-not-executable");
 		fs.writeFileSync(at, "#!/bin/bash\nsleep 600\n", { mode: 0o644 });
-		const r = await runCore(["sonnet", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			CLAUDE_INTEROP_REG: at,
 		});
 		expect(r.code).toBe(0);

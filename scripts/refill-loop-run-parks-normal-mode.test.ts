@@ -152,7 +152,7 @@ describe("a parked ticket in a normal-mode loop (#3621)", () => {
 		expect(readLines(at("calls"))).toEqual([
 			`--bg --resume s-job5 ${PARKED_PROMPT}`,
 		]);
-		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
+		expect(readLines(at("dispatches"))).toEqual(["/implement 5"]);
 		expect(r.stdout).toMatch(
 			/parked .* \/implement 5 not resumed: the launcher never said what it started/,
 		);

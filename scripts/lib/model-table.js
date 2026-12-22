@@ -286,14 +286,6 @@ const OVERFLOW_SESSION_VAR = "WFC_OVERFLOW_SESSION";
 
 const OVERFLOW_PREFIX = "Overflow · ";
 
-/** @param {string} spelling */
-function isOverflowAdmitted(spelling) {
-	const id = modelId(OVERFLOW_ALIAS);
-	return [OVERFLOW_ALIAS, id]
-		.flatMap((s) => [s, `${s}${LONG_CONTEXT}`])
-		.includes(spelling);
-}
-
 function overflowModel() {
 	return launchSpelling(OVERFLOW_ALIAS);
 }
@@ -335,15 +327,6 @@ function isSuperseded(spelling) {
 	if (!alias || rowOf(false, alias).to !== alias) return false;
 	const bare = bareSpelling(spelling);
 	return bare !== alias && bare !== modelId(alias);
-}
-
-/**
- * @param {string | undefined} model
- * @returns {string}
- */
-function mapSessionModel(model) {
-	if (!model) return launchSpelling(loadRouting().session);
-	return mapLaunch(model);
 }
 
 /**
@@ -424,13 +407,19 @@ function readNamedEffort(call) {
 }
 
 /**
+ * @param {boolean} burn
+ * @param {string} alias
+ */
+const settingsEffort = (burn, alias) => modeOf(burn).modelSettings[alias] ?? "";
+
+/**
  * @param {Record<string, unknown>} call
  * @param {string} alias
  * @param {boolean} burn
  * @returns {string}
  */
 const runningEffort = (call, alias, burn) =>
-	readNamedEffort(call) || (modeOf(burn).modelSettings[alias] ?? "");
+	readNamedEffort(call) || settingsEffort(burn, alias);
 
 /**
  * @param {Record<string, unknown>} call
@@ -488,6 +477,17 @@ function remapModel(input, burn, inherited = "") {
 	return source.kind === "named"
 		? routeNamed(call, source.model, burn)
 		: pinInherited(call, source.model, burn);
+}
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {boolean} burn
+ * @returns {{model: string, effort: string}}
+ */
+function readDispatch(call, burn) {
+	const sent = remapModel(call, burn)?.input ?? call;
+	const model = aliasOf(dispatchedModel(sent));
+	return { model, effort: runningEffort(sent, model, burn) };
 }
 
 /**
@@ -619,6 +619,7 @@ module.exports = {
 	rowOf,
 	parseModelFlag,
 	modelId,
+	readDispatch,
 	buildPlanSettings,
 	OVERFLOW_PREFIX,
 	OVERFLOW_SESSION_VAR,
@@ -627,6 +628,7 @@ module.exports = {
 	relaunchFlags,
 	remapModel,
 	routingPath,
+	settingsEffort,
 	standardRoute,
 };
 
@@ -635,32 +637,6 @@ module.exports = {
  *   run: (args: string[], say: (s: string) => void) => number}>}
  */
 const CLI = {
-	launch: {
-		arity: 1,
-		run: ([spelling = ""], say) => {
-			if (!spelling) return 2;
-			say(mapLaunch(spelling));
-			return 0;
-		},
-	},
-	session: {
-		arity: 1,
-		run: ([model = ""], say) => {
-			say(mapSessionModel(model));
-			return 0;
-		},
-	},
-	alias: {
-		arity: 1,
-		run: ([spelling = ""], say) => {
-			say(aliasOf(spelling));
-			return 0;
-		},
-	},
-	admits: {
-		arity: 1,
-		run: ([spelling = ""]) => (isOverflowAdmitted(spelling) ? 0 : 1),
-	},
 	settings: {
 		arity: 1,
 		run: ([mode = ""], say) => {

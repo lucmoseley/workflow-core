@@ -8,6 +8,8 @@ import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import { readStopGuardReason, type StopRun } from "./stop-guard-testkit.ts";
 
+// code-edges loads: ./sh-quote.mts
+
 const GUARD = path.join(__dirname, "..", "guard-inventory.js");
 export const PRICED = path.join(__dirname, "..", "guard-priced-options.js");
 export const RULE = fs

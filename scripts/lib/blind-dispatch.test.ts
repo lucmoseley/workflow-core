@@ -56,7 +56,7 @@ const run = (
 			tool_name: tool,
 			...(cwd === undefined ? {} : { cwd }),
 			tool_input: {
-				description: "score photos",
+				description: "Blind photo scorer",
 				subagent_type: "general-purpose",
 				...input,
 			},
@@ -86,7 +86,7 @@ describe("an unchecked blind dispatch is refused with its snapshot", () => {
 	it("prints the branch, the subjects, the status and the line to add, as today's text", () => {
 		fs.writeFileSync(path.join(project, "c009-expected.txt"), "2");
 		const head = git("rev-parse", "--short", "HEAD");
-		const reason = reasonOf(run({ prompt: "Score photo C005 blind." }));
+		const reason = reasonOf(run({ prompt: "Score photo C005." }));
 		expect(reason).toBe(
 			`This dispatch reads as blind, and the subagent will start with this git snapshot, taken now:
 
@@ -100,31 +100,27 @@ If any of it names an item under test or its expected answer, do not send it: ho
 
 Blind-checked: ${head}
 
-Not a blind dispatch? Add the line anyway; the word "blind" is all this guard reads (#1783).`,
+Not a blind task? Take the word "blind" out of its description, which is all this guard reads for it, and re-send (#8425).`,
 		);
 	});
 
 	it("says the tree is clean where status names nothing", () => {
-		expect(reasonOf(run({ prompt: "blind run" }))).toContain(
+		expect(reasonOf(run({ prompt: "Score photo C005." }))).toContain(
 			"Status:\n  (clean)\n",
 		);
-	});
-
-	it("reads the description as well as the prompt", () => {
-		reasonOf(run({ prompt: "Score photo C005.", description: "blind scorer" }));
 	});
 
 	it("caps a long status at twenty lines and counts the rest", () => {
 		for (let i = 0; i < 23; i++)
 			fs.writeFileSync(path.join(project, `f${i}.txt`), "");
-		const reason = reasonOf(run({ prompt: "blind run" }));
+		const reason = reasonOf(run({ prompt: "Score photo C005." }));
 		expect(reason).toContain("… and 3 more");
 		expect(reason.match(/^ {2}\?\? /gm)).toHaveLength(20);
 	});
 
 	it("says so when the line names no commit here", () => {
 		const reason = reasonOf(
-			run({ prompt: "blind run\nBlind-checked: deadbeef1" }),
+			run({ prompt: "Score photo C005.\nBlind-checked: deadbeef1" }),
 		);
 		expect(reason).toMatch(
 			/^Its `Blind-checked: deadbeef1` names no commit in this repository\. This dispatch reads as blind/,
@@ -137,15 +133,19 @@ describe("a check is good for the HEAD it names", () => {
 	it("passes a line naming the current HEAD, short or full", () => {
 		const short = git("rev-parse", "--short", "HEAD");
 		const full = git("rev-parse", "HEAD");
-		expect(run({ prompt: `blind run\nBlind-checked: ${short}` })).toBeNull();
-		expect(run({ prompt: `blind run\n  Blind-checked: ${full}` })).toBeNull();
+		expect(
+			run({ prompt: `Score photo C005.\nBlind-checked: ${short}` }),
+		).toBeNull();
+		expect(
+			run({ prompt: `Score photo C005.\n  Blind-checked: ${full}` }),
+		).toBeNull();
 	});
 
 	it("refuses a line HEAD has moved past, naming what landed since", () => {
 		const old = git("rev-parse", "--short", "HEAD");
 		const now = commit("Move C009's line to 2 or more");
 		const reason = reasonOf(
-			run({ prompt: `blind run\nBlind-checked: ${old}` }),
+			run({ prompt: `Score photo C005.\nBlind-checked: ${old}` }),
 		);
 		expect(reason).toBe(
 			`This blind dispatch's \`Blind-checked: ${old}\` is no longer HEAD. Commits landed since, which its snapshot would show:
@@ -162,7 +162,7 @@ If none names an item under test or its expected answer, change the line to \`Bl
 		git("checkout", "-q", "trunk");
 		expect(old).not.toBe(ahead);
 		const reason = reasonOf(
-			run({ prompt: `blind run\nBlind-checked: ${ahead}` }),
+			run({ prompt: `Score photo C005.\nBlind-checked: ${ahead}` }),
 		);
 		expect(reason).toContain(
 			"  (none on HEAD's own line — HEAD moved elsewhere)",
@@ -172,7 +172,9 @@ If none names an item under test or its expected answer, change the line to \`Bl
 
 describe("dispatches with no snapshot to leak pass", () => {
 	it.each(["Explore", "Plan"])("passes %s, which starts with none", (type) => {
-		expect(run({ prompt: "blind run", subagent_type: type })).toBeNull();
+		expect(
+			run({ prompt: "Score photo C005.", subagent_type: type }),
+		).toBeNull();
 	});
 
 	it.each(["1", "true", "ON", "yes"])(
@@ -180,7 +182,7 @@ describe("dispatches with no snapshot to leak pass", () => {
 		(value) => {
 			expect(
 				run(
-					{ prompt: "blind run" },
+					{ prompt: "Score photo C005." },
 					{ env: { CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS: value } },
 				),
 			).toBeNull();
@@ -190,14 +192,14 @@ describe("dispatches with no snapshot to leak pass", () => {
 	it("passes a cwd outside any repository", () => {
 		const outside = path.join(dir, "outside");
 		fs.mkdirSync(outside);
-		expect(run({ prompt: "blind run" }, { cwd: outside })).toBeNull();
+		expect(run({ prompt: "Score photo C005." }, { cwd: outside })).toBeNull();
 	});
 
 	it("passes an unborn branch", () => {
 		const unborn = path.join(dir, "unborn");
 		fs.mkdirSync(unborn);
 		spawnSync("git", ["-C", unborn, "init", "-q"]);
-		expect(run({ prompt: "blind run" }, { cwd: unborn })).toBeNull();
+		expect(run({ prompt: "Score photo C005." }, { cwd: unborn })).toBeNull();
 	});
 });
 
@@ -206,28 +208,48 @@ describe("a fork is never blind", () => {
 		const head = git("rev-parse", "--short", "HEAD");
 		const reason = reasonOf(
 			run({
-				prompt: `blind run\nBlind-checked: ${head}`,
+				prompt: `Score photo C005.\nBlind-checked: ${head}`,
 				subagent_type: "fork",
 			}),
 		);
 		expect(reason).toBe(
-			"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783).",
+			"A fork inherits this session's whole context, so it is never blind: it knows everything you know about the answer. Dispatch the blind work as a fresh subagent (any type but fork), under the rule in docs/agents/blind-dispatch.md (#1783). Not a blind task? Take the word blind out of its description and re-send (#8425).",
 		);
 	});
 });
 
-describe("dispatches that are not blind pass", () => {
+describe("dispatches not described as blind pass", () => {
+	it.each(["general-purpose", "code-reviewer", "fork"])(
+		"passes a %s whose prompt only mentions the word, where one described as blind is refused (#8425)",
+		(type) => {
+			expect(
+				run({
+					description: "Code review, standards axis",
+					prompt:
+						'The ticket says: "a blind task is refused".\nReview the diff.',
+					subagent_type: type,
+				}),
+			).toBeNull();
+		},
+	);
+
 	it.each([
-		"Review this diff for bugs.",
-		"Look for blind spots in the guard.",
-		"Name the blind-spot it misses.",
-		"Its blindspots are listed.",
-	])("passes the prompt %s", (prompt) => {
-		expect(run({ prompt })).toBeNull();
+		"Review this diff",
+		"Look for blind spots",
+		"Name the blind-spot",
+		"List its blindspots",
+	])("passes the description %s", (description) => {
+		expect(run({ prompt: "Go.", description })).toBeNull();
+	});
+
+	it("passes a dispatch with no description", () => {
+		expect(
+			run({ prompt: "Score it blind.", description: undefined }),
+		).toBeNull();
 	});
 
 	it("passes another tool's blind input, should the matcher widen", () => {
-		expect(run({ prompt: "blind run" }, { tool: "Skill" })).toBeNull();
+		expect(run({ prompt: "Score photo C005." }, { tool: "Skill" })).toBeNull();
 	});
 
 	it("leaves a dispatch with no prompt alone, recorded", () => {
@@ -242,31 +264,33 @@ describe("dispatches that are not blind pass", () => {
 });
 
 describe("the cases a mutant must not survive (#2791)", () => {
-	it.each(["blinded run", "its blindness", "BLIND run"])(
+	it.each(["blinded run", "its blindness", "BLIND run", "score blindly"])(
 		"refuses %s, the word's other forms",
-		(prompt) => {
-			reasonOf(run({ prompt }));
+		(description) => {
+			reasonOf(run({ prompt: "Go.", description }));
 		},
 	);
 
 	it("refuses blind before a no-break space and spot, PCRE's \\s being ASCII", () => {
-		reasonOf(run({ prompt: "score it blind spot" }));
+		reasonOf(run({ prompt: "Go.", description: "score it blind spot" }));
 	});
 
 	it("refuses a line ending on blind whose next line says spot, as grep read it line by line", () => {
-		reasonOf(run({ prompt: "score it blind\nspot checks follow" }));
+		reasonOf(
+			run({ prompt: "Go.", description: "score it blind\nspot checks follow" }),
+		);
 	});
 
 	it("reads the last Blind-checked line", () => {
 		const head = git("rev-parse", "--short", "HEAD");
 		expect(
 			run({
-				prompt: `blind\nBlind-checked: deadbeef1\nBlind-checked: ${head}`,
+				prompt: `Score photo C005.\nBlind-checked: deadbeef1\nBlind-checked: ${head}`,
 			}),
 		).toBeNull();
 		reasonOf(
 			run({
-				prompt: `blind\nBlind-checked: ${head}\nBlind-checked: deadbeef1`,
+				prompt: `Score photo C005.\nBlind-checked: ${head}\nBlind-checked: deadbeef1`,
 			}),
 		);
 	});
@@ -274,7 +298,10 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	it("ignores a Blind-checked line in the description", () => {
 		const head = git("rev-parse", "--short", "HEAD");
 		reasonOf(
-			run({ prompt: "blind run", description: `Blind-checked: ${head}` }),
+			run({
+				prompt: "Score photo C005.",
+				description: `Blind scorer\nBlind-checked: ${head}`,
+			}),
 		);
 	});
 
@@ -283,16 +310,19 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		fs.mkdirSync(other);
 		const head = git("rev-parse", "--short", "HEAD");
 		expect(
-			run({ prompt: `blind run\nBlind-checked: ${head}` }, { root: other }),
+			run(
+				{ prompt: `Score photo C005.\nBlind-checked: ${head}` },
+				{ root: other },
+			),
 		).toBeNull();
-		reasonOf(run({ prompt: "blind run" }, { cwd: undefined }));
+		reasonOf(run({ prompt: "Score photo C005." }, { cwd: undefined }));
 	});
 
 	it("caps the commits landed since at twenty", () => {
 		const old = git("rev-parse", "--short", "HEAD");
 		for (let i = 0; i < 22; i++) commit(`c${i}`);
 		const reason = reasonOf(
-			run({ prompt: `blind run\nBlind-checked: ${old}` }),
+			run({ prompt: `Score photo C005.\nBlind-checked: ${old}` }),
 		);
 		expect(reason.match(/^ {2}[0-9a-f]+ c\d+$/gm)).toHaveLength(20);
 	});
@@ -322,7 +352,7 @@ describe("from a linked worktree, the snapshot is the worktree's (#4242)", () =>
 				tool_name: "Agent",
 				...top,
 				tool_input: {
-					description: "score",
+					description: "blind scorer",
 					subagent_type: "general-purpose",
 					prompt,
 				},
@@ -338,8 +368,13 @@ describe("from a linked worktree, the snapshot is the worktree's (#4242)", () =>
 		(_, top) => {
 			const wt = advance(at.worktree, "worktree work");
 			const main = advance(at.main, "main work");
-			expect(fromWorktree(`blind run\nBlind-checked: ${wt}`, top)).toBeNull();
-			const out = fromWorktree(`blind run\nBlind-checked: ${main}`, top);
+			expect(
+				fromWorktree(`Score photo C005.\nBlind-checked: ${wt}`, top),
+			).toBeNull();
+			const out = fromWorktree(
+				`Score photo C005.\nBlind-checked: ${main}`,
+				top,
+			);
 			expect(out?.permissionDecision).toBe("deny");
 			expect(out?.permissionDecisionReason).toContain(`Blind-checked: ${wt}`);
 		},

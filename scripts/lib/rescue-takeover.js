@@ -10,7 +10,6 @@ const { orFallback } = require("./caught.js");
 const {
 	configDir,
 	entry,
-	modelOf,
 	readJobs,
 	readTranscriptRecords,
 	refuseUsage,
@@ -441,11 +440,9 @@ function buildRedispatchText(rec, kept, now) {
 		issuesIn,
 		readRecentEntries,
 	} = require("./dispatch-ledger");
-	const flags = Array.isArray(rec.respawnFlags) ? rec.respawnFlags : [];
-	const model = modelOf(flags);
 	const intent = typeof rec.intent === "string" ? rec.intent : "";
-	if (!intent || !model)
-		return `Its record names ${intent ? "no model" : "no intent"} — re-dispatch it by hand from ${kept}.`;
+	if (!intent)
+		return `Its record names no intent — re-dispatch it by hand from ${kept}.`;
 	const issues = issuesIn(intent.match(INTENT_ISSUES)?.[0] ?? "");
 	const held = readRecentEntries(
 		undefined,
@@ -456,14 +453,9 @@ function buildRedispatchText(rec, kept, now) {
 			e.issues.some((n) => issues.includes(n)) &&
 			entryHolds(e, commandOf(intent)),
 	);
-	const opts = [
-		...(held ? ["--force"] : []),
-		...(flags.includes("--advisor") ? [] : ["--no-advisor"]),
-	];
 	const command = [
 		scriptPath("dispatch-sessions.js"),
-		...opts,
-		model,
+		...(held ? ["--force"] : []),
 		shellQuote(intent),
 	];
 	return `Re-dispatch it:\n  ${command.join(" ")}${held ? "\n--force because the dispatch ledger still holds its own launch; it skips the allowance gate too, so read the allowance first (rescue-sessions skill)." : ""}`;
@@ -698,7 +690,7 @@ function buildWhereLine({ cwd, cwdGuessed }) {
 	const dir = shellQuote(cwd);
 	const core = require("./arbiter-core");
 	return isSessionWorktreeDir(core.repoRoot(), cwd)
-		? `in its worktree: cd ${dir}, or relaunch there with ${scriptPath("dispatch-sessions.js")} --into ${dir} <model> <prompt>`
+		? `in its worktree: cd ${dir}, or relaunch there with ${scriptPath("dispatch-sessions.js")} --into ${dir} <prompt>`
 		: `where its edits sit: cd ${dir}`;
 }
 

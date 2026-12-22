@@ -13,7 +13,7 @@ const { stubClaude, launchArgv, readArgvLines, runCore, readLaunches } = fx;
 describe("the per-member admission re-read (mantahostels#2553)", () => {
 	it("launches a member when the re-read shows headroom", async () => {
 		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"]);
+		const r = await runCore(["/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(launchArgv()).toContain("--bg");
 	});
@@ -23,7 +23,7 @@ describe("the per-member admission re-read (mantahostels#2553)", () => {
 			agentsJson: agentsListing(true),
 		});
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
-		const r = await runCore(["sonnet", "/implement 341"]);
+		const r = await runCore(["/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("not launching this member");
@@ -36,12 +36,7 @@ describe("the per-member admission re-read (mantahostels#2553)", () => {
 			agentsJson: agentsListing(true),
 		});
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
-		const r = await runCore([
-			"sonnet",
-			"/implement 341",
-			"opus",
-			"/wayfinder 1114",
-		]);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("REFUSED: /wayfinder 1114");
@@ -51,7 +46,7 @@ describe("the per-member admission re-read (mantahostels#2553)", () => {
 	it("refuses on an unreadable re-read rather than guessing headroom, naming the member and offering --force-memory as the way out", async () => {
 		stubClaude({});
 		fs.rmSync(fx.meminfo);
-		const r = await runCore(["sonnet", "/implement 341"]);
+		const r = await runCore(["/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("REFUSED: /implement 341");
 		expect(r.stderr).toContain("--force-memory overrides a memory one");
@@ -63,7 +58,7 @@ describe("the per-member admission re-read (mantahostels#2553)", () => {
 			agentsJson: agentsListing(true),
 		});
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
-		const r = await runCore(["--force-memory", "sonnet", "/implement 341"]);
+		const r = await runCore(["--force-memory", "/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).not.toContain("REFUSED: /implement 341");
 		expect(readArgvLines().some((l) => l.includes("--bg"))).toBe(true);
@@ -72,7 +67,7 @@ describe("the per-member admission re-read (mantahostels#2553)", () => {
 	it("never re-reads under --dry-run", async () => {
 		stubClaude({});
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    10 kB\n");
-		const r = await runCore(["--dry-run", "sonnet", "/implement 341"]);
+		const r = await runCore(["--dry-run", "/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(r.stderr).not.toContain("REFUSED: /implement 341");
 		expect(r.stdout).toContain("would launch");
@@ -95,7 +90,7 @@ describe("the refill loop's control, re-read before each member (#6540)", () => 
 		fs.writeFileSync(file, buildControl());
 		const holder = "0f6c2a9e-3b1d-4e57-9a28-7c4d1e5b6f30";
 		const r = await runCore(
-			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
+			["/implement 341", "/wayfinder 1114"],
 			{ WFC_DISPATCH_LOOP_CONTROL: file },
 			{
 				sleep: () =>
@@ -119,7 +114,7 @@ describe("the lander read on the re-read (#2889)", () => {
 	const refused = async () => {
 		stubClaude({ agentsJson: agentsListing(true) });
 		fs.writeFileSync(fx.meminfo, "MemAvailable:    600000 kB\n");
-		return (await runCore(["sonnet", "/implement 341"])).stderr;
+		return (await runCore(["/implement 341"])).stderr;
 	};
 
 	it("reads the fixture's queue, never the machine's own landers", async () => {

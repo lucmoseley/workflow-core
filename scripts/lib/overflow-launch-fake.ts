@@ -34,7 +34,6 @@ export function writeOverflowCheckout(
 	for (const sessionId of sessionIds)
 		record({
 			issues: [1],
-			model: "opus",
 			prompt: "/implement 1",
 			root,
 			jobId: sessionId.slice(0, 8),

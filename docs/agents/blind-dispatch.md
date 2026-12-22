@@ -18,11 +18,13 @@ docs, read 16 Oct 2026).
   neither; where the commit has already landed, yours or a neighbour's, run the
   blind work through the recipe below. **Unenforceable** (#1783): whether a subject names an answer is
   a judgement no hook makes.
-- **Then put `Blind-checked: <HEAD sha>` in the dispatch prompt; a fork is never
-  blind.** **Enforced** (#1783): `scripts/guard-dispatch.js` (its
-  `guard-blind-dispatch` core) refuses an `Agent` dispatch whose prompt or description says "blind" and carries no
-  `Blind-checked:` line naming the current HEAD, and refuses a blind fork
-  outright.
+- **Then say "blind" in the dispatch's description and put
+  `Blind-checked: <HEAD sha>` in its prompt; a fork is never blind.**
+  **Enforced** (#1783, #8425) once the description says it:
+  `scripts/guard-dispatch.js` (its `guard-blind-dispatch` core) refuses an
+  `Agent` dispatch described as blind whose prompt carries no `Blind-checked:`
+  line naming the current HEAD, and refuses a fork described as blind outright.
+  A blind task whose description omits the word goes unchecked.
 <!-- guard-registry:end -->
 
 ## The recipe — a child session with no git snapshot

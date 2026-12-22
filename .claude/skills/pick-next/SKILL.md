@@ -605,12 +605,12 @@ that is judged as the session runs, not at dispatch:
 
 **Retro-sweep findings bundle by rule, not by the merge test** (#1105, #1093
 Q1 (D)). The run prints `RETRO TRIAGE BUNDLES` and carries `retroBundles` in
-`--json`, entries `{issues, model, prompt}` (#1206): frontier `takes:triage`
+`--json`, entries `{issues, prompt}` (#1206): frontier `takes:triage`
 issues bearing `retro-sweep`'s `Standalone: retro-sweep finding` line, in the
 fewest bundles of at most 8, balanced (9 makes 5 + 4). Each bundle is one
-session, one slot: one §6 line, `**<n>, <n>** - takes:triage · <model>`, and
-one §7 prompt — copy both as printed, or take the entry's `model` and
-`prompt` verbatim; never rebuild a prompt from `issues`. Only that prompt's
+session, one slot: one §6 line, `**<n>, <n>** - takes:triage`, and
+one §7 prompt — copy both as printed, or take the entry's `prompt`
+verbatim; never rebuild a prompt from `issues`. Only that prompt's
 trailing clause tells the launched session each finding keeps its own
 decision, round comment and brief (#1195). The run keeps members out of the
 conflict graph: `/triage` writes no file. Other `takes:triage` issues launch
@@ -746,7 +746,7 @@ Print only what changes what the user does next.
 
 One line per session, in start order, with no preamble above them:
 
-> **`<issue number(s)>`** - `takes:<value>` · `<model>`. More info only where
+> **`<issue number(s)>`** - `takes:<value>`. More info only where
 > absolutely essential.
 
 **A merged bundle is one line — this contract's "member" counts sessions, not
@@ -755,23 +755,7 @@ order, the blocking issue first (§5). The
 `takes:` value prints once — a merge never crosses values. Titles, gists and
 the merge rationale are never printed.
 
-> **341, 353, 366** - takes:implement · opus. mantahostels#341 first: it blocks mantahostels#412.
-
-**The model follows from the `takes:` value** (mantahostels#1093; #354). Sonnet is allowed only where a check would catch its error
-before it lands. A `sonnet`
-line also gets an Opus advisor (mantahostels#1102) — print the bare model name, and §7's
-script attaches it. Models come from `scripts/lib/launch-models.sh`, and a
-test fails where this table disagrees with it (#361):
-
-| `takes:` | Model | The check that catches a Sonnet error |
-| --- | --- | --- |
-| `implement` | `opus` | Not routed down: #4919 moved only the kinds routed to the cheap tier (`docs/effort-guide.md` §Which model to launch each session on) |
-| `to-tickets` | `opus` | Not routed down (#1920): the founder check that justified routing down does not happen while the refill loop launches it |
-| `triage` | `opus` | Not routed down (#1920): the founder check that justified routing down does not happen while the refill loop launches it |
-| `wayfinder` | `opus` | **None exists** — the output is a decision, and no gate reads prose |
-| `to-spec` | `opus` | **None exists** — same |
-
-An unclassified session gets `opus`, not `sonnet` (mantahostels#1088).
+> **341, 353, 366** - takes:implement. mantahostels#341 first: it blocks mantahostels#412.
 
 Essential info is a blocker: a self-gate to check first, a file a running
 session holds, a decision or measurement it needs, a sequencing constraint
@@ -880,10 +864,11 @@ Then only these, one line each, only where each applies:
 mantahostels#1153). One call, every session in it:
 
 ```
-scripts/dispatch-sessions.js <model> "/<skill> <issues>" [<model> "<prompt>" ...]
+scripts/dispatch-sessions.js "/<skill> <issues>" ["<prompt>" ...]
 ```
 
-One `<model> <prompt>` pair per §6 line, same order. **A lone issue's prompt is
+One prompt per §6 line, same order; each session starts on the settings default
+(`docs/effort-guide.md` §Session starts). **A lone issue's prompt is
 its `prompt` in `summary.proposed` (or its `frontier` row), copied as printed —
 never composed**, the refill loop's own (#4351). A bundle's prompt is the launch command as
 typed into the agents view — `"/implement 341 353 366"` for the bundle above.
@@ -896,7 +881,7 @@ charges each of them against the cap below at a full session's spend — yet <!-
 still launches one while the bar reads under 100%, the floor applying per call.
 **Report what each call printed**, not just the last.
 
-**Why a script and not `claude --bg` directly.** Three things it does that a
+**Why a script and not `claude --bg` directly.** Two things it does that a
 hand-typed launch does not:
 
 - **Caps the set once a rate-limit bar reaches its threshold** — 90% of the
@@ -913,14 +898,6 @@ hand-typed launch does not:
   `--force`), distinguishing a broken check from a real limit. A bar the
   account does not report, as on a plan with no 5-hour bar, is no failed
   reading: the cap runs on the bars it does, so long as one reads fresh (#3758).
-- **Attaches `--advisor opus` to every `sonnet` line** (mantahostels#1102). Never type the
-  advisor into a §6 line; never set `advisorModel` in settings, which would
-  attach one to every session in the repo and to their subagents too.
-- **Says whether the advisor is live on this machine.** It is behind an
-  experimental feature flag, and off it reports nothing at all — so a Sonnet
-  session would otherwise run bare, with no escalation path. It reads the flag,
-  not the sessions it starts: a launched session reports its own advisor
-  nowhere.
 - **Drops any member whose issues are already dispatched** (mantahostels#1337) — off a
   ledger of past launches and off the running sessions, so a session that lost
   its own launch from context cannot launch the same set twice. It names each
@@ -934,16 +911,14 @@ hand-typed launch does not:
   so a drop here means a launch this run could not see — one made outside the
   script, or one the picker's own ledger read missed.
 
-`--force` skips the allowance cap and the duplicate drop, never the
-advisor line and never the memory re-read before each member's spawn — an
-over-admission freezes the machine. `--force-memory` skips that re-read and
-nothing else (#299) — the CPU load ceiling still holds each member (#834).
-`--no-advisor` launches Sonnet bare and silences that line — for when the flag
-is off and the warning is noise. `--dry-run` prints the commands without
+`--force` skips the allowance cap and the duplicate drop, never the memory
+re-read before each member's spawn — an over-admission freezes the machine.
+`--force-memory` skips that re-read and nothing else (#299) — the CPU load
+ceiling still holds each member (#834). `--dry-run` prints the commands without
 starting anything.
 
 **Report what it printed** — its `Allowance OK: week N%, session N%` or
-`CAPPED:` line, its `Advisor OK` line, any `WARNING:` or `NOTE:` in full, or its refusal in full.
+`CAPPED:` line, any `WARNING:` or `NOTE:` in full, or its refusal in full.
 A `NOTE:` says the run changed something about itself rather than about the
 set. On a refusal
 the set is not started, so §6's dispatch lines stand as the record of what to

@@ -204,7 +204,6 @@ it("reads the limb, queue share and session split off a tick, a queue exit, a di
 	record({
 		root: dir,
 		issues: [1],
-		model: "opus",
 		prompt: "/implement 1",
 		jobId: "sent",
 		launchedAt: h - 10 * HOUR,

@@ -25,10 +25,7 @@ describe("a design-pass ticket's session (#8183)", () => {
 			`case "$3" in 341) echo '{"labels":[{"name":"takes:implement"},{"name":"design-pass"}]}';; *) echo '{"labels":[{"name":"takes:implement"}]}';; esac`,
 		);
 
-		const r = await runCore(
-			["sonnet", "/implement 341", "sonnet", "/implement 342"],
-			env,
-		);
+		const r = await runCore(["/implement 341", "/implement 342"], env);
 
 		expect(r.code, r.stderr).toBe(0);
 		const bg = readLaunches();
@@ -45,10 +42,7 @@ describe("a design-pass ticket's session (#8183)", () => {
 			`case "$3" in 341) echo '{"labels":[{"name":"design-pass"}]}';; *) echo '{"labels":[]}';; esac`,
 		);
 
-		const r = await runCore(
-			["sonnet", "/implement 342 — the build #341 critiqued"],
-			env,
-		);
+		const r = await runCore(["/implement 342 — the build #341 critiqued"], env);
 
 		expect(r.code, r.stderr).toBe(0);
 		expect(launchArgv()).not.toContain("--settings");
@@ -58,7 +52,7 @@ describe("a design-pass ticket's session (#8183)", () => {
 		stubClaude({});
 		const env = ghAnswering("echo 'HTTP 502' >&2; exit 1");
 
-		const r = await runCore(["sonnet", "/implement 341"], env);
+		const r = await runCore(["/implement 341"], env);
 
 		expect(r.code, r.stderr).toBe(0);
 		expect(r.stderr).toContain(

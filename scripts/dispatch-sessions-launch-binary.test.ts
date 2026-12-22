@@ -29,7 +29,7 @@ describe("the WFC_CLAUDE_BIN fallback (mantahostels#1401)", () => {
 		const env = buildBaseEnv({ PATH: `${shadowDir()}:${process.env.PATH}` });
 		delete env.WFC_CLAUDE_BIN;
 
-		const r = await fx.runCoreUnder(["--dry-run", "sonnet", "/implement 341"], {
+		const r = await fx.runCoreUnder(["--dry-run", "/implement 341"], {
 			cwd: process.cwd(),
 			env,
 		});
@@ -52,10 +52,9 @@ describe("a launch killed from outside (#5145)", () => {
 			`#!/bin/bash\n[[ " $* " == *" --bg "* ]] && [[ "$*" == *"/implement 341"* ]] && kill -9 $$\nexec ${shellQuote(stubPath())} "$@"\n`,
 			{ mode: 0o755 },
 		);
-		const r = await runCore(
-			["sonnet", "/implement 341", "opus", "/wayfinder 1114"],
-			{ WFC_CLAUDE_BIN: killed },
-		);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"], {
+			WFC_CLAUDE_BIN: killed,
+		});
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain(
 			"REFUSED: /implement 341 — not launching this member.\n  (claude exited 137; not recorded as launched.)",
@@ -74,7 +73,7 @@ describe("a launch the launcher refuses (#5918)", () => {
 			`#!/bin/bash\n[[ " $* " == *" --bg "* ]] && { echo "Workspace not trusted."; exit 1; }\nexec ${shellQuote(stubPath())} "$@"\n`,
 			{ mode: 0o755 },
 		);
-		const r = await runCore(["opus", "/implement 341"], {
+		const r = await runCore(["/implement 341"], {
 			WFC_CLAUDE_BIN: refusing,
 		});
 		expect(r.stderr).toContain(
@@ -86,7 +85,7 @@ describe("a launch the launcher refuses (#5918)", () => {
 describe("the WFC_CLAUDE_BIN seam (mantahostels#1374)", () => {
 	it("launches through the binary WFC_CLAUDE_BIN names", async () => {
 		stubClaude({});
-		expect((await runCore(["sonnet", "/implement 341"])).code).toBe(0);
+		expect((await runCore(["/implement 341"])).code).toBe(0);
 		expect(launchArgv()).toContain("--bg");
 	});
 
@@ -101,7 +100,7 @@ describe("the WFC_CLAUDE_BIN seam (mantahostels#1374)", () => {
 			{ mode: 0o755 },
 		);
 		const r = await fx.runCore(
-			["sonnet", "/implement 341"],
+			["/implement 341"],
 			// claude-route-exempt: #3559
 			{ PATH: `${shadowDir}:${process.env.PATH}` },
 		);
@@ -112,7 +111,7 @@ describe("the WFC_CLAUDE_BIN seam (mantahostels#1374)", () => {
 
 	it("passes the seam down to the duplicate check it shells out to", async () => {
 		stubClaude({ agentsJson: "" });
-		const r = await runCore(["sonnet", "/implement 341"]);
+		const r = await runCore(["/implement 341"]);
 		expect(r.code).toBe(0);
 		expect(readArgvLines().some((l) => l.includes("agents --json"))).toBe(true);
 		expect(r.stderr).toContain(`${stubPath()} agents --json`);

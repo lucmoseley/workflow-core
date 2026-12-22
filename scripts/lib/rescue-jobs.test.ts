@@ -199,12 +199,6 @@ describe("the model list reads off respawnFlags", () => {
 		);
 	});
 
-	it("does not mistake the advisor for the model — the shape dispatch-sessions.js launches", async () => {
-		expect(await modelListed(["--advisor", "opus", "--model", "sonnet"])).toBe(
-			"sonnet",
-		);
-	});
-
 	it("answers unknown rather than guessing when no --model is present", async () => {
 		expect(await modelListed(["--name", "claude"])).toBe("?");
 		expect(await modelListed(["--model"])).toBe("?");

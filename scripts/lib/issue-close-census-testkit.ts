@@ -5,6 +5,8 @@ import { beforeEach } from "vitest";
 import { digestAt, readSnapshot } from "./census-digest.js";
 import { buildNewest, setUpIssueClose, shared } from "./issue-close-testkit.ts";
 
+// code-edges loads: ./census-digest.js
+
 export const GUARD_REL = "scripts/guard-one.sh";
 export const LINED = buildNewest("Done.\n**Outstanding:** none.");
 

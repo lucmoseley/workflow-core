@@ -385,7 +385,6 @@ const stubDispatchLedger = (fx: Fixture) => {
 				const launch = JSON.stringify({
 					ts,
 					issues: d.issues,
-					model: "opus",
 					prompt: d.prompt ?? `/implement ${d.issues.join(" ")}`,
 					session: "gone",
 					jobId: d.jobId ?? null,

@@ -61,7 +61,7 @@ describe("boot-resume after a restart (#3878)", () => {
 		writeControl();
 		expect((await command("boot-resume")).status).toBe(0);
 		await untilLoopEnded();
-		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
+		expect(readLines(at("dispatches"))).toEqual(["/implement 5"]);
 		expect(JSON.parse(fs.readFileSync(loopControlFile(), "utf8")).runFrom).toBe(
 			countFrom,
 		);

@@ -108,7 +108,6 @@ const buildLaunched = (count: number): Decision => ({
 		root: "/r",
 		issues: [i + 1],
 		prompt: `/implement ${i + 1}`,
-		model: "opus",
 		seat: "s",
 		reason: "soonest reset",
 	})),
@@ -865,7 +864,6 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			root,
 			issues: [n],
 			prompt: `/implement ${n}`,
-			model: "opus" as const,
 			seat: "s",
 			reason: "soonest reset" as const,
 		});

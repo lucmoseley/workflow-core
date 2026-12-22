@@ -2577,10 +2577,6 @@
 			{
 				"kind": "external",
 				"ref": "mantahostels:research/opus-effort-lever-status.md"
-			},
-			{
-				"kind": "external",
-				"ref": "mantahostels:research/opusplan-plan-mode-gate.md"
 			}
 		],
 		"reader": "both"

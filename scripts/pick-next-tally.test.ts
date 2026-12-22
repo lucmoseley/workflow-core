@@ -132,8 +132,8 @@ describe("why each frontier issue did not launch, and the open tally (#591)", ()
 		expect(guardSessionKeys(lines, 9)).toEqual(
 			nineBundled.map((b) => b.join(",")),
 		);
-		expect(lines.map((l) => l.match(/· (\S+) {4}→ "(.*)"$/)?.slice(1))).toEqual(
-			bundles.map((b) => [b.model, b.prompt]),
+		expect(lines.map((l) => l.match(/ {4}→ "(.*)"$/)?.[1])).toEqual(
+			bundles.map((b) => b.prompt),
 		);
 		expect(bundles.map((b) => issuesIn(b.prompt))).toEqual(nineBundled);
 		for (const b of bundles) {
@@ -141,7 +141,6 @@ describe("why each frontier issue did not launch, and the open tally (#591)", ()
 				"one decision, one round comment and one brief per issue",
 			);
 			expect(commandOf(b.prompt)).toBe("triage");
-			expect(b.model).toBe("opus");
 		}
 	});
 

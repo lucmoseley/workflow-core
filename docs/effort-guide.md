@@ -1,12 +1,12 @@
 # Claude Model & Effort Guide
 
-v2.33 · 12 November 2026 · **Sole authority on model and effort** (mantahostels#831) — every other surface carries a pointer, never a second statement of the rule. Read it before choosing a model or an effort level for non-trivial work.
+v2.34 · 22 December 2026 · **Sole authority on model and effort** (mantahostels#831) — every other surface carries a pointer, never a second statement of the rule. Read it before choosing a model or an effort level for non-trivial work.
 
 ---
 
 ## The standing default
 
-**The routing file's session model and per-model efforts**, and they need no per-session action: `scripts/burn-mode.sh`, `on` or `off`, writes the mode's into every plan's `~/.claude/settings.json`, and §Routing renders them. The effort is set per model because these models ignore a top-level `effortLevel` (§Effort). The session model is written as the full id, not an alias, so that the next alias move is an edit to the routing file rather than a silent change (#353). The standing session effort is the measured default (mantahostels#828); an unclassified session must get the safe model, not the cheap one (mantahostels#1088). Departures are named — a launch flag, a card code, a subagent pin — and everything unnamed runs the default.
+**The routing file's session model and per-model efforts**, and they need no per-session action: `scripts/burn-mode.sh`, `on` or `off`, writes the mode's into every plan's `~/.claude/settings.json`, and §Routing renders them. The effort is set per model because these models ignore a top-level `effortLevel` (§Effort). The session model is written as the full id, not an alias, so that the next alias move is an edit to the routing file rather than a silent change (#353). The standing session effort is the measured default (mantahostels#828); an unclassified session must get the safe model, not the cheap one (mantahostels#1088). Departures are named — a card code, a subagent pin — and everything unnamed runs the default.
 
 There are four axes, and they answer different questions. **Model** and **effort** are fixed when a session launches, before it has read a word of the ticket. **Surface** (Code / Chat's Research toggle / Cowork / Design) is chosen per piece of work. **Ultrareview** is a spending decision the founder makes when a session asks.
 
@@ -16,6 +16,7 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 - **What runs on Opus runs one effort level higher** — every session started from then on, the code reviewer, legal and regulatory research, and a dispatch that would inherit an Opus session's model. `max` stays `max`. <!-- ruling:R8433-2 -->
 - **What runs on Sonnet at `medium` runs on Opus at `medium`** — every `sonnet` or `haiku` dispatch, the concision reader, and the direct calls of the hook gate judge, the refill panel's topic reader, the weekly second reader of rulings and the harness canary (`readJobRow` in `scripts/lib/burn-mode.js`). <!-- ruling:R8433-2 -->
+- **The dispatcher's usage check moves with them** (`probeUsage` in `scripts/lib/dispatch-sessions.js`).
 
 `off` restores the standard rows; `status` reports the mode and any plan departing from its settings. The `burn-mode` skill wraps the script.
 
@@ -23,8 +24,8 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 - **Every `Agent` dispatch, at once.** `scripts/lib/dispatch-gate.js` refuses a call whose `model` or `effort` its row routes elsewhere, naming the fields to re-send with, and passes that re-send unchanged, even where the rows would route it again (#7536). A call's `effort` replaces its agent definition's `effort:` (§Effort), so the code reviewer's pinned `high` is refused for the burn row's effort under burn; `+1` counts from the definition's `effort:`, else the call's, else the model's standard `modelSettings` effort, so name every dispatch as with burn off; a call naming no model for an agent definition the plugin ships is read at the definition's `model:`. Under burn a call that would inherit a known model is refused too, so it takes that model's burn row. A fork takes no `model` or `effort`, so it runs as its parent does.
   **An overflow seat never runs burn mode** (#4919). <!-- ruling:R7738-801 -->
-- **Every `scripts/dispatch-sessions.js` launch and every loop resume, in either mode, takes the standard rows.** A spelling launches as its row's model id with `[1m]`, with an advisor only where the launched model takes one; a spelling the routing file does not know launches as written, and the launcher names each remap per member. A loop resume moves a saved `--model` whose standard row routes it away. An overflow seat admits Opus only and launches on the Opus id with the standard mode's efforts passed at launch, over the plans' settings, so its subagents take them too (#4919).
-- **The settings.** The script writes the routing file's `model` and the mode's `modelSettings` into every plan's `settings.json` — `~/.claude`, `~/.claude2` and `~/.claude3` are one machine — merging the efforts over what the plan holds, under every name a model is read as. A launch's effort is each model's `modelSettings` (§Effort). A plan whose `settings.json` is a symlink to another's is one file, written once (#187). It then checks every plan and **exits 1 naming any still departing** (#126). A flip changes the efforts, which a session reads as it starts, so one already running keeps its own. `scripts/check-user-settings-drift.js` compares `model` and `modelSettings` against the routing file's current mode, not the settings snapshot.
+- **Launches and resumes.** A launch names no model (§Session starts), so it takes the settings the current mode wrote. A loop resume takes the standard rows in either mode, moving a saved `--model` whose row routes it away. An overflow seat launches on the Opus id with the standard mode's effort passed at launch, over the plans' settings, so its subagents take it too (#4919).
+- **The settings.** The script writes the routing file's `model` and the mode's `modelSettings` into every plan's `settings.json` — `~/.claude`, `~/.claude2` and `~/.claude3` are one machine — under every name a model is read as, and drops the effort of any model the file does not list. A launch's effort is each model's `modelSettings` (§Effort). A plan whose `settings.json` is a symlink to another's is one file, written once (#187). It then checks every plan and **exits 1 naming any still departing** (#126). A flip changes the efforts, which a session reads as it starts, so one already running keeps its own. `scripts/check-user-settings-drift.js` compares `model` and `modelSettings` against the routing file's current mode, not the settings snapshot.
 
 **A Fable or Haiku session** — reached only by a hand `/model` or `--model`, since the standard rows route both away — has its dispatches held off that model in either mode: one that would inherit it is pinned to the mode's row, and a fork, whose model no field moves, is refused (`rule:dispatch-fable-fork`, #4992).
 
@@ -34,38 +35,17 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 ## Routing
 
-What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one session model, then each mode's settings efforts and `Agent`-dispatch rows. Launches and resumes take the standard rows' model in both modes and the current mode's settings effort. To change it, edit that file, run `node scripts/generate-effort-guide-routing.js`, then run `scripts/burn-mode.sh on` or `off`, whichever mode stands, to write the settings into the plans. "Also read as" lists the older ids and names a spelling matches, `[1m]` or not; "as asked" keeps the call's or the agent definition's effort, and "one level above" raises it.
+What each job runs on, rendered from `scripts/lib/model-routing.json`. To change a model or an effort, edit that file, run `node scripts/generate-effort-guide-routing.js`, then run `scripts/burn-mode.sh on` or `off`, whichever mode stands, to write the settings into the plans. "As asked" keeps the call's or the agent definition's effort.
 
 <!-- routing:begin — rendered from scripts/lib/model-routing.json by scripts/generate-effort-guide-routing.js; edit the file and re-run it, never this block -->
 
-| Alias | Model id | Also read as |
+| Job | Burn off | Burn on |
 |---|---|---|
-| `haiku` | `claude-haiku-5-5` | — |
-| `sonnet` | `claude-sonnet-5-6` | `claude-sonnet-5`, `claude-sonnet-5-5`, `opusplan` |
-| `opus` | `claude-opus-5-6` | `claude-opus-5`, `claude-opus-5-5` |
-| `fable` | `claude-fable-5-2` | `claude-fable-5`, `claude-fable-5-1` |
-
-**Both modes.** Session model `claude-opus-5-6[1m]`; every launch and resume takes the standard rows.
-
-**Standard mode.** Settings efforts `claude-haiku-5-5` `xhigh`, `claude-sonnet-5-6` `medium`, `claude-opus-5-6` `medium`, `claude-fable-5-2` `medium`. `Agent` dispatches:
-
-| Asked for | Runs on | At effort |
-|---|---|---|
-| `haiku` | `sonnet` · `claude-sonnet-5-6` | `medium` |
-| `sonnet` | `sonnet` · `claude-sonnet-5-6` | `medium` |
-| `opus` | `opus` · `claude-opus-5-6` | as asked |
-| `fable` | `opus` · `claude-opus-5-6` | as asked |
-| the `concision-reader` agent type, whatever it names | `sonnet` · `claude-sonnet-5-6` | `medium` |
-
-**Burn mode.** Settings efforts `claude-haiku-5-5` `xhigh`, `claude-sonnet-5-6` `medium`, `claude-opus-5-6` `high`, `claude-fable-5-2` `medium`. `Agent` dispatches:
-
-| Asked for | Runs on | At effort |
-|---|---|---|
-| `haiku` | `opus` · `claude-opus-5-6` | `medium` |
-| `sonnet` | `opus` · `claude-opus-5-6` | `medium` |
-| `opus` | `opus` · `claude-opus-5-6` | one level above the one asked for |
-| `fable` | `opus` · `claude-opus-5-6` | one level above the one asked for |
-| the `concision-reader` agent type, whatever it names | `opus` · `claude-opus-5-6` | `medium` |
+| Every session | `claude-opus-5-6`, `medium` | `claude-opus-5-6`, `high` |
+| Code review | `claude-opus-5-6`, `high` | `claude-opus-5-6`, `xhigh` |
+| A subagent naming no model | its parent's | `claude-opus-5-6`, `high` |
+| The `concision-reader` agent type, every `haiku` dispatch, the hook gate judge and every other direct call, every `sonnet` dispatch | `claude-sonnet-5-6`, `medium` | `claude-opus-5-6`, `medium` |
+| Legal and regulatory research, every `opus` dispatch, every `fable` dispatch | `claude-opus-5-6`, as asked, else `medium` | `claude-opus-5-6`, one level higher than asked |
 
 <!-- routing:end -->
 
@@ -76,52 +56,31 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 | `opus` | `claude-opus-5-6` | $4 / $20; cache read $0.20 | The default. The alias resolves to Opus 5.6 on CLI 2.1.354 (sessions launched as `opus`, 22 Dec 2026 transcripts); prices from platform.claude.com pricing, 22 Dec 2026. |
 | `haiku` | `claude-haiku-5-5` | $0.10 / $0.50; cache read $0.01 — above 100k prompt tokens $0.50 / $2.50, cache read $0.05 | Nothing by default; a hand `--model` reaches it. |
 | `fable` | `claude-fable-5-2` | $8 / $40; cache read $0.20 | Nothing by default; a hand `/model` or `--model` reaches it. |
-| `sonnet` | `claude-sonnet-5-6` | $2 / $10; cache read $0.10 | `/pick-next` and every named dispatch outside the carve-outs, at §Routing's effort (#8427). Price and native 1M window from platform.claude.com, 22 Dec 2026. |
-| `opusplan` | resolves to `sonnet` outside plan mode | as `sonnet` | Interactive terminal sessions only — it is inert in a background one, where `scripts/dispatch-sessions.js` launches it by §Routing's `sonnet` row. See §Claude Code specifics. |
+| `sonnet` | `claude-sonnet-5-6` | $2 / $10; cache read $0.10 | Every named dispatch outside the carve-outs, at §Routing's effort (#8427). Price and native 1M window from platform.claude.com, 22 Dec 2026. |
 
-A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5.6 and Fable 5.2 carry a native 1M window. The `haiku` and `fable` rows, their prices and windows are the CLI 2.1.322 model catalogue's, and a server-side catalogue entry outranks the binary, so re-check after a catalogue change (mantahostels#1112). `sonnet` resolves to Sonnet 5.6 — probed 22 Dec 2026 on CLI 2.1.355. A Sonnet 5.6 session accepts an advisor of Opus 5 or later (code.claude.com/docs/en/advisor, 22 Dec 2026).
+A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5.6 and Fable 5.2 carry a native 1M window. The `haiku` and `fable` rows, their prices and windows are the CLI 2.1.322 model catalogue's, and a server-side catalogue entry outranks the binary, so re-check after a catalogue change (mantahostels#1112). `sonnet` resolves to Sonnet 5.6 — probed 22 Dec 2026 on CLI 2.1.355.
 
 **Sonnet 5.6's routing saving is unmeasured here.** At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache write, 15.9% output at Opus 5.5 prices, #1183), Haiku 5.5 is about 0.04× Opus 5.5 below its 100k-token long-prompt threshold and about 0.18× above it, where this repo's median turn sits (§What the allowance is actually spent on). Fable 5.2 is about 1.5× Opus 5.5 on the same mix.
 
 ## Effort
 
-`low` / `medium` / `high` / `xhigh` / `max`, all five reaching Opus 5.5, Haiku 5.5, Fable 5.2, Sonnet 5.5 and Sonnet 5.6 as well as Opus 5 — but **`max` is not accepted in a settings file**, so it can only arrive on the launch flag or the environment variable. Effort moves **all** tokens in a response — text, tool calls and thinking — so a cut buys fewer tool calls as well as shorter reasoning, and never a reliable length cap.
+`low` / `medium` / `high` / `xhigh` / `max`, all five reaching Opus 4.7 and later, Sonnet 5 and later, Haiku 5.5 and Fable — but **`max` is not accepted in a settings file**, so it can only arrive on the launch flag or the environment variable. Effort moves **all** tokens in a response — text, tool calls and thinking — so a cut buys fewer tool calls as well as shorter reasoning, and never a reliable length cap.
 
 **Effort binds per launched session, and per dispatch through an agent definition.** At launch the lever is `claude --effort <level>` (or `CLAUDE_CODE_EFFORT_LEVEL`, which takes precedence over settings). At a dispatch it is a `.claude/agents/<type>.md` definition's `effort:` frontmatter, which reaches a subagent the `Agent` tool spawns even when the call also names `model` — probed on CLI 2.1.282 (#350) and re-verified here on 2.1.283 (#363); the code reviewer is its one standing use. **A call's own `effort` field replaces the definition's**, forks excepted (CLI 2.1.322's `Agent` tool), which is how §Burn mode raises the code reviewer's effort. A subagent with neither resolves effort for its own model from the settings its parent read at start, never from the parent's level. Three routes do not work and must not be reached for: a skill's `effort:` frontmatter has no runtime effect (claude-code issue #69267), `claude -p --agent` ignores a definition's (claude-code #82259), and **`/effort` mutates *global* `settings.json`** (claude-code #66402) — on a machine running ~9 concurrent sessions that moves every neighbour mid-run.
 
-⚠ **Opus 5.5 ignores a top-level `effortLevel` in user settings, so Opus effort is set per id under `modelSettings`, `claude-opus-5-6` included; whether 5.6 shares the quirk is unchecked.** Without a per-model level, `/effort`, `--effort` or `CLAUDE_CODE_EFFORT_LEVEL`, it starts at its own default, which is `medium` (code.claude.com/docs/en/model-config.md; [docs/research/opus-5-5-harness-mechanics.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/opus-5-5-harness-mechanics.md) §4). **Haiku 5.5, Sonnet 5.5 and Fable 5.2 ignore it too**: the top-level key reaches only a legacy list the CLI hardcodes — Opus 5, Sonnet 5, Fable 5.1 and earlier (CLI 2.1.322) — so the routing file sets a per-model level for each, written under `modelSettings` (§Routing; #4919). **The first-run effort hold is gone for Opus 4.7, Opus 4.8 and Fable 5** since CLI 2.1.280; no source says whether Fable 5.1 ever carried it (the 28 Aug 2026 incident is on mantahostels#678). If sessions ever report an effort the settings do not name, check for a missing per-model key before the settings' top-level value.
+⚠ **Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 and every newer model, Opus 5.6 and Sonnet 5.6 included, ignore a top-level `effortLevel` in user settings** (code.claude.com/docs/en/model-config, 22 Dec 2026), so the routing file sets a level per model for each one a job runs on, written under `modelSettings` (§Routing; #4919). Without a per-model level, `/effort`, `--effort` or `CLAUDE_CODE_EFFORT_LEVEL`, each starts at its own default, `medium`. **The first-run effort hold is gone for Opus 4.7, Opus 4.8 and Fable 5** since CLI 2.1.280; no source says whether Fable 5.1 ever carried it (the 28 Aug 2026 incident is on mantahostels#678). If sessions ever report an effort the settings do not name, check for a missing per-model key before the settings' top-level value.
 
-**Effort is the only thinking control, and there is no per-task one.** Opus 5.5, Opus 5, Haiku 5.5, Sonnet 5.5, Fable 5.2 and Fable 5 use adaptive thinking rather than the `thinking.type: "enabled"` parameter, so `MAX_THINKING_TOKENS` is ignored. Not worth chasing anyway: thinking is **14.6% of spend, ±2.8pp** (mantahostels#1084, the thinking-share measurement) and **45.5% of turns emit none at all**. The `/config` disable is not an escape — like `/effort` it writes *global* settings and moves every neighbour, it is unavailable on Fable 5, and on Opus 5 it returns a 400 at `xhigh` or `max`.
+**Effort is the only thinking control, and there is no per-task one.** Opus 4.7 and later, Sonnet 5 and later, Haiku 5.5 and Fable use adaptive thinking rather than the `thinking.type: "enabled"` parameter, so `MAX_THINKING_TOKENS` is ignored. Not worth chasing anyway: thinking is **14.6% of spend, ±2.8pp** (mantahostels#1084, the thinking-share measurement) and **45.5% of turns emit none at all**. The `/config` disable is not an escape — like `/effort` it writes *global* settings and moves every neighbour, it is unavailable on Fable 5, and on Opus 5 it returns a 400 at `xhigh` or `max`.
 
 **No low-effort routing rule.** mantahostels#1084 asked whether checkable work should run at `low` and be re-run at `high` on failure, and answered **no**: the trigger never fires, because the measured failures passed their own in-session gate (mantahostels#1108, the twelve-session measurement behind it). The signature to watch for is **under-disclosure** — an `**Outstanding:**` line omitting the defect — not incompetence. Whether `low` should be adopted *flat*, with no trigger, turns on mantahostels#1214, the missing control arm, and is not decided.
 
-## Which model to launch each session on
+## Session starts
 
-**Plain Opus — the standing default above, launched with no model flag — is the live default for every session kind** — nothing reaches Sonnet without a model flag — so this is an inclusion list of the kinds that move *down*, not an exception list. **The bound is blast radius, not difficulty:** Sonnet where a mistake would be **visible and cheap to reverse**, however hard the work is — a hard ticket whose errors surface immediately is a better Sonnet candidate than an easy one whose errors hide. The operative test is **whether any check reads the substance of what the session writes**, and almost nothing in this repo does, so a kind moves down on a *human* approval step or a structural gate, never on a content gate. Apply that test to any kind not in the table (mantahostels#1093).
+**Every session starts on the settings default, naming no model or effort** (#8430): `scripts/dispatch-sessions.js`'s launches for `/pick-next` and the refill loop, and one typed into the agents view. The exception is an overflow seat's launch (§Burn mode).
 
-| Launch as | Model | The check that catches a Sonnet error |
-|---|---|---|
-| `/implement` | **plain Opus** | Nothing measures a Sonnet `/implement` against Opus here |
-| `/pick-next` | Sonnet | `guard-selection-sum.js` at Stop — the repo's only content-shaped gate. A bad selection is visible in the dispatch message and costs one re-run |
-| `/to-tickets` | **plain Opus** | None: the refill loop launches it, so no founder check reads its output (#1920) |
-| `/triage` | **plain Opus** | None: the refill loop launches it, so no founder check reads its output (#1920) |
-| `/card-close` | The host session's model (standalone: **plain Opus**, #360) | Blocks same-session on `check-roadmap-pair.js`, `check-roadmap-valid.js`, `check-digest-version.js` and the `guard-issue-close` core; stops and asks when a card id doesn't resolve |
-| `roadmap-edit` | The host session's model (standalone: **plain Opus**) | `validate.js` in-loop, plus the roadmap and digest gates at commit; an edit to phase, `needs:` or card ordering lands as a validator WARNING, which passes |
-| `/wayfinder` | **plain Opus** | None. Tracker-only, and the three issue guards check form alone |
-| `/to-spec` | **plain Opus** | None. A wrong acceptance criterion propagates into every ticket written from it |
-| `/code-review` | **plain Opus** | None — a *missed* finding is by definition uncaught. Already automatic via the subagent pin below |
-| `manual-sync` | **plain Opus** | None. Freshness is a timestamp check; nothing tests whether the synthesis is true |
-| `concision-pass` | **plain Opus** | None for the failure that matters — nothing verifies that a deleted line was redundant, and no cut has yet been shown to have removed a load-bearing line either way (mantahostels#2649, mantahostels#2674) |
-| `research` | **plain Opus** | None. Nothing validates a citation |
-| ad-hoc / untyped | **plain Opus** | Mechanical gates only, and none of a typed skill's discipline |
-
-**`scripts/launch.sh` binds a model to a command name, from `scripts/lib/launch-models.sh`** — the one copy of this table that code reads, which `scripts/lib/launch-models.test.ts` holds this table to (#361). A Sonnet-arm kind is launched on Sonnet with `--advisor opus` via `scripts/dispatch-sessions.js`; everything else launches on plain Opus. Carve-outs escalate to Opus and **never** de-escalate, so failing to classify is always safe.
-
-⚠ **The no-flag path has no defence against `/model` rewriting the default.** An interactive `/model` in any session writes `~/.claude/settings.json`'s `model` key machine-wide — *"saved as your default for new sessions"* — so one session deliberately launched off-default re-points every later no-flag session, `scripts/dispatch-sessions.js`'s among them. Launching *with* `--model` persists nothing and is not the vector (mantahostels#678).
+⚠ **The no-flag path has no defence against `/model` rewriting the default.** An interactive `/model` in any session writes `~/.claude/settings.json`'s `model` key machine-wide — *"saved as your default for new sessions"* — so one session deliberately moved off-default re-points every later session. Launching *with* `--model` persists nothing and is not the vector (mantahostels#678).
 
 ⚠ **And correcting the default does not reach a warm spare.** The daemon pre-boots spare processes (`claude bg-spare`) and hands one to a no-flag job on claim, so the session runs on whatever `settings.json` said at *spare boot* rather than at dispatch. After fixing a model default, kill or claim the warm spares before trusting it. A claimed spare is told from an idle one by `readlink /proc/<pid>/cwd` — an idle one sits in the daemon spare directory — never by its argv, which still reads `bg-spare` for the life of the process (mantahostels#678). **The agents view's launch line is the same trap**: it creates the next session about 3 s after each submit, claiming a spare then, so whatever is typed there next runs on the settings that spare booted on. After switching, launch one throwaway session from the agents view (`/usage` serves) so the next is created fresh (#568).
-
-**Accepted residual: this table binds at launch, so a skill invoked *inside* another session runs at that session's model** — `/card-close` and `roadmap-edit` run on their host session's model, usually plain Opus, which errs the safe way.
 
 ## Which model each subagent dispatch runs on
 
@@ -168,7 +127,7 @@ A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5
 
 `scripts/review-route.mts` prints the burn `opus` row's `model` and `effort` and records them for the session, so a reviewer's first send naming them passes `scripts/lib/dispatch-gate.js`.
 
-**A change touching a path its adopter declares sensitive escalates the tier** (spec #1612). **Escalated** adds a run focused on the touched areas' declared focus; **mission-critical** — one altering an access rule or money calculation itself — adds an attacker run too. Every run is Opus 5.5 high through the same `code-reviewer` type, the burn `opus` row under burn mode; no second vendor in any tier (#1556). The two briefs, `docs/agents/rules/review-focused-run.txt` and `review-attacker-run.txt`, which `scripts/guard-dispatch.js` (its `inject-review-tier` core) prints, name no model, so a model change still takes only the two edits below. <!-- ruling:R7738-533 ruling:R7738-535 -->
+**A change touching a path its adopter declares sensitive escalates the tier** (spec #1612). **Escalated** adds a run focused on the touched areas' declared focus; **mission-critical** — one altering an access rule or money calculation itself — adds an attacker run too. Every run is Opus 5.6 high through the same `code-reviewer` type, the burn `opus` row under burn mode; no second vendor in any tier (#1556). The two briefs, `docs/agents/rules/review-focused-run.txt` and `review-attacker-run.txt`, which `scripts/guard-dispatch.js` (its `inject-review-tier` core) prints, name no model, so a model change still takes only the two edits below. <!-- ruling:R7738-533 ruling:R7738-535 -->
 
 **A model change here is two lockstep edits**, plus the tests that pin each: `.claude/agents/code-reviewer.md` and `docs/agents/rules/review-dispatch-shape.txt`, which `scripts/guard-dispatch.js` (its `guard-review-rules` core), `scripts/inject-tracker-docs.js` and `scripts/concision-backstop.sh`'s code-signal nag all print (#1697). `scripts/lib/inject-tracker-docs.test.ts` asserts neither script spells a reviewer pin of its own; nothing ties the definition to the fragment, so it can still drift apart green (mantahostels#1009, the gap this leaves open). That nag gates on `CODE_THRESHOLD=20` changed lines — churn, added **plus** deleted — **a first guess, never measured**.
 
@@ -214,17 +173,6 @@ Chat, Code and Cowork all draw the same weekly window, so choosing between them 
 
 ## Claude Code specifics
 
-- ⚠ **`/model opusplan` is inert in a background session, and silently.** In 2.1.239's resolver the Opus phase is gated on **`permissionMode === "plan"` and nothing else**, and outside plan mode `opusplan` resolves **byte-identically to plain `sonnet`** (mantahostels#1101; `mantahostels:docs/research/opusplan-plan-mode-gate.md`). A background session launched on it runs Sonnet for its whole life, which is why `scripts/dispatch-sessions.js` launches an `opusplan` spelling by §Routing's `sonnet` row. Usable in an interactive terminal session; never as a standing default (mantahostels#1089).
-  - **Forcing plan mode makes it worse**: with no human to approve the plan and `ExitPlanMode` denied in `~/.claude/settings.json`, the session never leaves — Opus all session with edits blocked.
-  - Past 200k tokens on the last assistant turn, an `opusplan` session in plan mode silently drops back to Sonnet. Bites `opusplan[1m]` hardest.
-  - **A subagent inherits the gate, not the model**: `model: inherit` spawned in plan mode gets Opus, spawned outside it gets Sonnet.
-  - Each plan-mode toggle is a model switch and starts a fresh cache — ~$0.16 at the measured median context, so noise unless a session toggles repeatedly (mantahostels#1092).
-- **The advisor tool puts the strong model at the decision, not at the phase.** A Sonnet session consults an Opus advisor "before committing to an approach, when stuck on a recurring error, or before declaring a task complete". Toggling it **keeps the prompt cache**, unlike a model switch. Its own read of the conversation is **never cached**, and **no setting caps how often it fires**. Experimental.
-  - **Re-priced against real traffic** (mantahostels#1185, `scripts/measure-advisor/scan_advisor.py`, 23–25 Aug window): median **$1.28 a call** at median **52k** context. As a share of the same window's `/implement` spend: **5.7%** observed (45 calls, $60.86 of $1,072.80), **10.8%** at the upper bound where every configured session that fired zero rounds is assumed to have actually fired the median 2 rounds ($115.38 of $1,072.80).
-  - **Roughly a quarter of configured sessions never fire it at all, and that population cannot be resolved retrospectively** — 23 of 45 sessions with the advisor configured logged zero rounds in the same sweep. No transcript field distinguishes "ran and had nothing to escalate" from mantahostels#1102's silent-off risk (a disabled feature flag, `DISABLE_TELEMETRY` included).
-  - **The per-launch `--advisor` flag is this repo's only route** (mantahostels#1102). It is real but absent from `claude --help`. The alternatives are worse: `advisorModel` in settings attaches an advisor to **every** session including plain-Opus ones and their subagents, and `/advisor` answers *"isn't available in this environment"* in a headless session.
-  - **The gate is `CLAUDE_CODE_DISABLE_ADVISOR_TOOL` unset, first-party auth, and the `tengu_sage_compass2` feature flag** — so `DISABLE_TELEMETRY` takes the advisor with it, and `CLAUDE_CODE_ENABLE_EXPERIMENTAL_ADVISOR_TOOL=1` forces it past the flag. It is on here.
-  - **Off, it reports nothing at all** — the session runs bare Sonnet with no escalation path. `scripts/dispatch-sessions.js` reads the flag and warns, but a launched session reports its own advisor nowhere, so a hand-typed launch gets no check.
 - **Tests are the actual check**, not effort level: write the failing Vitest test first and let the session self-correct against it. Cheaper and more reliable than re-prompting a stronger model.
 - **Context hygiene** — reference files by bare path, never `@` (which injects the whole file plus its CLAUDE.md tree); a new session per unrelated task; keep the always-loaded pool lean and drop unused MCP servers.
 - **A session at its context ceiling carries on and lets autocompaction fire: compaction is the move there, not a hand-off** (#1178 Q1 (A)). This reverses mantahostels#1546 ("compaction is never the move"), mantahostels#533 ("a compaction that fires means you overran") and mantahostels#1545's ~2.25x-cheaper hand-off. A figure measured before Claude Code 2.1.293 (7 Oct 2026, #1176), where the two costs converged, is history, never the answer (founder, on #1174). <!-- ruling:R7738-399 -->

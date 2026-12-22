@@ -21,7 +21,7 @@ import {
 setUpBurnHome();
 
 describe("on", () => {
-	it("writes the marker and burn mode's settings into every plan, over hand-set values, every other key kept", () => {
+	it("writes the marker and burn mode's settings into every plan, over hand-set values, dropping a model the routing file does not list and keeping every other key", () => {
 		const r = run("on");
 		expect(r.status, r.stderr).toBe(0);
 		expect(fs.existsSync(marker)).toBe(true);
@@ -31,7 +31,6 @@ describe("on", () => {
 				modelSettings: {
 					...BURN.modelSettings,
 					"test-opus-2": { effortLevel: "max", other: 1 },
-					"unrelated-id": { effortLevel: "max" },
 				},
 				effortLevel: "medium",
 				keep: 1,

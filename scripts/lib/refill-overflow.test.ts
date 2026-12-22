@@ -22,7 +22,6 @@ describe("an overflow seat on a plan seat's dir (#3693)", () => {
 		root: "/r",
 		issues: [7],
 		prompt: "/implement 7",
-		model: "opus" as const,
 		seat: "/h/.claude2",
 		...over,
 	});
@@ -70,7 +69,6 @@ describe("the dry run's dispatch line", () => {
 				root: "/home/u/wfc",
 				issues: [7],
 				prompt: "/implement 7",
-				model: "opus",
 				seat: "/home/u/.claude2",
 				keyVar: "WFC_KEY",
 				reason: "overflow",
@@ -83,10 +81,10 @@ describe("the dry run's dispatch line", () => {
 
 	it("names the key an overflow seat bills, and only there", () => {
 		expect(buildWouldRunLine(call)).toBe(
-			"would run in /home/u/wfc on overflow seat /home/u/.claude2, each member billed to key=WFC_KEY: /core/dispatch-sessions.js opus /implement 7",
+			"would run in /home/u/wfc on overflow seat /home/u/.claude2, each member billed to key=WFC_KEY: /core/dispatch-sessions.js /implement 7",
 		);
 		expect(buildWouldRunLine({ ...call, env: planEnv })).toBe(
-			"would run in /home/u/wfc on /home/u/.claude2: /core/dispatch-sessions.js opus /implement 7",
+			"would run in /home/u/wfc on /home/u/.claude2: /core/dispatch-sessions.js /implement 7",
 		);
 	});
 });
