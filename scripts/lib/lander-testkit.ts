@@ -144,7 +144,18 @@ export const seedAdopterTree = (dir: string) => {
 	);
 };
 
-export function landerSandbox({ coreHost = false } = {}): void {
+const stubCoreEnv = () => {
+	vi.stubEnv("WORKFLOW_CORE_DIR", OWN_CORE);
+	vi.stubEnv("WORKFLOW_CORE_CHECKOUT", undefined);
+};
+
+export function landerSandbox({
+	coreHost = false,
+	seedClone,
+}: {
+	coreHost?: boolean;
+	seedClone?: (clone: string) => void;
+} = {}): void {
 	let template: string;
 
 	beforeAll(() => {
@@ -165,6 +176,8 @@ export function landerSandbox({ coreHost = false } = {}): void {
 		}
 		commitIn(clone, "seed");
 		git(clone, "push", "-q", "origin", "HEAD:main");
+		stubCoreEnv();
+		seedClone?.(clone);
 	});
 
 	beforeEach(() => {
@@ -181,8 +194,7 @@ export function landerSandbox({ coreHost = false } = {}): void {
 			config,
 			was.replace(url, () => remote),
 		);
-		vi.stubEnv("WORKFLOW_CORE_DIR", OWN_CORE);
-		vi.stubEnv("WORKFLOW_CORE_CHECKOUT", undefined);
+		stubCoreEnv();
 	});
 
 	afterEach(() => {
