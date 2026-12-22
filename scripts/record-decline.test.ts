@@ -1,11 +1,11 @@
 // @vitest-environment node
 
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readText } from "./lib/file-read.js";
+import { keptSpawn } from "./lib/kept-spawn.js";
 
 const SCRIPT = path.resolve(__dirname, "record-decline.mts");
 
@@ -33,7 +33,7 @@ const FLAGS = [
 ];
 
 const run = (args: string[]) =>
-	spawnSync(process.execPath, [SCRIPT, ...args], {
+	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...args], {
 		cwd: dir,
 		env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
 		encoding: "utf8",
