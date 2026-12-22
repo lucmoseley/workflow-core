@@ -77,6 +77,16 @@ describe("a test's reads anchored on import.meta.url (#8408)", () => {
 			[ZONES],
 		],
 		[
+			"the directory of a filename in a const",
+			`const file = fileURLToPath(import.meta.url);\nconst here = path.dirname(file);\n${read('path.join(here, "zones.json")')}`,
+			[ZONES],
+		],
+		[
+			"the directory of the URL's own pathname",
+			`const here = path.dirname(new URL(import.meta.url).pathname);\n${read('path.join(here, "zones.json")')}`,
+			[ZONES],
+		],
+		[
 			"a listing under the directory in a const",
 			`const here = ${HERE};\nreaddirSync(path.join(here, "migrations"));`,
 			[FIRST, SECOND],
@@ -154,7 +164,7 @@ describe("a test's reads anchored on import.meta.url (#8408)", () => {
 	});
 });
 
-describe("a const holding import.meta.dirname", () => {
+describe("a const holding import.meta.dirname (#8408)", () => {
 	it.each(["import.meta.dirname", "__dirname"])(
 		"means the test's directory, held as %s",
 		(dir) => {
@@ -169,7 +179,31 @@ describe("a const holding import.meta.dirname", () => {
 	);
 });
 
+describe("a script's own read by URL (#8408)", () => {
+	it("selects the test that reads the script", () => {
+		const script = "bot/run.js";
+		const sources: Record<string, string> = {
+			[SELF]: 'readFileSync(path.join(import.meta.dirname, "run.js"));',
+			[script]: read(url('"./zones.json"')),
+		};
+		const { edges } = buildManifest(
+			new Set([...tracked, script]),
+			(p) => sources[p] ?? "",
+		);
+		expect(edges[ZONES]).toEqual([SELF]);
+	});
+});
+
 describe("spellUrlPaths", () => {
+	it("leaves a held URL's name alone where a string spells it", () => {
+		const said = 'say("see f.pathname");';
+		expect(
+			spellUrlPaths(`const f = ${url('"./a"')};\n${said}\nrun(f.pathname);`),
+		).toBe(
+			`const f = path.join(import.meta.dirname, "./a");\n${said}\nrun(f);`,
+		);
+	});
+
 	it("returns a source holding no import.meta.url as it stands", () => {
 		const source = 'const p = fileURLToPath(u);\nnew URL("./a", base);\n';
 		expect(spellUrlPaths(source)).toBe(source);
