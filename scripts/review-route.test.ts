@@ -5,20 +5,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
 import { runCore } from "./lib/guard-core-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import routing from "./lib/model-routing.json" with { type: "json" };
 
 const SCRIPT = path.join(__dirname, "review-route.mts");
 const BURN_FIELDS = 'model: "fable"\neffort: "low"\n';
 const BURN_ROUTE = { model: "fable", effort: "low" };
+const BURN_ROW = { to: "fable", effort: "low" };
 
 let dir: string;
 let project: string;
 let marker: string;
 beforeEach(() => {
-	vi.stubEnv(
-		"WFC_MODEL_ROUTING",
-		path.join(__dirname, "lib", "model-routing.json"),
-	);
 	dir = fs.realpathSync(mkScratchDir("review-route-"));
+	const rows = structuredClone(routing);
+	Object.assign(rows.modes.burn.route.opus, BURN_ROW);
+	const file = path.join(dir, "routing.json");
+	fs.writeFileSync(file, JSON.stringify(rows));
+	vi.stubEnv("WFC_MODEL_ROUTING", file);
 	project = path.join(dir, "project");
 	fs.mkdirSync(project);
 	initGitRepo(project, path.join(project, ".git", "no-hooks"));
