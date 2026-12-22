@@ -37,8 +37,15 @@ describe("an overflow seat (#2610)", () => {
 		expect(r.stderr).not.toContain("burn mode");
 	});
 
-	it.each(["opus", "test-opus-2", "test-opus-2[1m]", "opus[1m]"])(
-		"admits %s, a spelling of the overflow alias's current model",
+	it.each([
+		"opus",
+		"test-opus-2",
+		"test-opus-2[1m]",
+		"opus[1m]",
+		"test-opus-1",
+		"opusish",
+	])(
+		"admits %s, a spelling the table launches on the overflow alias's current model",
 		async (spelling) => {
 			stub();
 			const r = await fx.runCoreUnder(
@@ -52,7 +59,7 @@ describe("an overflow seat (#2610)", () => {
 		},
 	);
 
-	it.each(["haiku", "test-opus-1", "opusish"])(
+	it.each(["haiku", "test-fable-1"])(
 		"refuses %s before the duplicate and budget gates, exit 1",
 		async (spelling) => {
 			stub();

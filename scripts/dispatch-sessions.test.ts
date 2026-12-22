@@ -47,7 +47,7 @@ describe("the advisor flag", () => {
 		);
 		expect(r.code).toBe(0);
 		const launch = launchArgv();
-		expect(launch).toContain("--model test-haiku-0");
+		expect(launch).toContain("--model test-haiku-1[1m]");
 		expect(launch).not.toContain("--advisor");
 	});
 
