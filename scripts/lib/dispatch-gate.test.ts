@@ -285,6 +285,14 @@ describe("the composed gate", () => {
 		expect(out?.tripped).toEqual([]);
 	});
 
+	it("trips the tier rule on a class-routed type naming another model when no route can be recorded (#8427)", () => {
+		const out = gate(
+			{ prompt: ready(), subagent_type: "concision-reader", model: "opus" },
+			{ file: FILE, writeFails: true },
+		);
+		expect(out?.tripped).toEqual(["dispatch-tier"]);
+	});
+
 	it("judges the tier on a re-send that names its routed target", () => {
 		const call = { prompt: ready(), model: "haiku", description: "d" };
 		const first = refusal(call, { file: FILE, burn: true });

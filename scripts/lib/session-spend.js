@@ -15,6 +15,7 @@ const { asObject } = require("./json-shape.mts");
 const PRICES = {
 	"claude-opus-5-6": [4, 20, 5, 8, 0.2],
 	"claude-opus-5-5": [4, 20, 5, 8, 0.2],
+	"claude-sonnet-5-6": [2, 10, 2.5, 4, 0.1],
 	"claude-sonnet-5": [2, 10, 2.5, 4, 0.2],
 };
 
