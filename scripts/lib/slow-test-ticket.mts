@@ -75,23 +75,20 @@ export function buildBody({
 	toCut,
 	excused,
 	waiting,
-	runs,
 	sweepsJudged,
 }: {
 	toCut: FileTime[];
 	excused: ExcusedFile[];
 	waiting: readonly string[];
-	runs: string[];
 	sweepsJudged: number;
 }): string {
-	const window = runs.slice(0, sweepsJudged).join(", ");
 	return [
 		...(toCut.length === 0
 			? [buildWaitGate(sweepsJudged), buildWaitBasis(sweepsJudged), ""]
 			: []),
 		"Filed automatically by `scripts/report-slow-test-files.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
-		`The one ticket for every test file whose median CI time over the last ${sweepsJudged} runs of its current version is over the ${BUDGET} per-file budget (base §X8 (5)). Scheduled sweeps and the lander's batch runs both count (newest read ${window}).`,
+		`The one ticket for every test file whose median CI time over the last ${sweepsJudged} runs of its current version is over the ${BUDGET} per-file budget (base §X8 (5)). Scheduled sweeps and the lander's batch runs both count.`,
 		"",
 		`${toCut.length} file(s) to cut, slowest first; ${toCut.filter(overLimit).length} over the ${LIMIT} per-file limit, which the scheduled sweep judges on its own last ${sweepsJudged} sweeps (#4293):`,
 		"",
@@ -116,7 +113,7 @@ export function buildBody({
 			? [
 					`## ${WAITING_HEADING}`,
 					"",
-					`Not to be cut yet: \`main\` changed each of these since this ticket listed it, and fewer than ${sweepsJudged} runs have timed the current version. A later reading lists or drops each:`,
+					`Not to be cut yet: \`main\` changed each of these since this ticket listed it, and fewer than ${sweepsJudged} runs have timed the current version:`,
 					"",
 					...waiting.map((file) => `- \`${file}\``),
 					"",

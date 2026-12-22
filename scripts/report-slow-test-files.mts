@@ -55,7 +55,7 @@ export const SPEC: CheckSpec = {
 		const times = readCurrentTimes(ctx, hostRoot());
 		const verdict = judge(times.sweeps, FILE_BUDGET_MS);
 		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
-		const { over, runs } = verdict;
+		const { over } = verdict;
 		ctx.say(
 			`${times.waiting.length} test file(s) are waiting for ${SWEEPS_JUDGED} readings of their current version, unjudged.`,
 		);
@@ -93,7 +93,6 @@ export const SPEC: CheckSpec = {
 				toCut,
 				excused,
 				waiting,
-				runs,
 				sweepsJudged: SWEEPS_JUDGED,
 			}),
 		});
