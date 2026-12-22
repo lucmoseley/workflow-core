@@ -2,13 +2,17 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { expect } from "vitest";
 import { defineTemplate } from "./git-fixture.ts";
 import { withoutGitRedirects } from "./git-local-env.js";
+import { keptSpawn } from "./kept-spawn.js";
 import { armed } from "./precommit-arm.js";
 import { registerTempCleanup } from "./precommit-gate-harness.js";
 import { coreCall, HOOK_BOUND_LIB, ROOT } from "./precommit-gate-testkit.ts";
 import { GATES } from "./precommit-gates.js";
+import { isDead } from "./process-fixture.ts";
 import { stripNodeExt } from "./test-kind.mts";
+import { waitUntil } from "./wait-for.ts";
 
 // code-edges loads: ./precommit-arm.js
 // code-edges loads: ./precommit-gates.js
@@ -47,33 +51,16 @@ const STUB_BODY = `const act = (process.env.STUB_ACT ?? "").split(",").find((a) 
 if (!process.env.WFC_CHECK_SIDE) fs.appendFileSync(process.env.STUB_LOG, id + "\\n");
 if (act === "throw") throw new Error(id + " will not load");
 if (act === "signal") process.kill(process.pid, "SIGTERM");
-const SPEC = {
-	name: id,
-	usage: id,
-	flags: ${JSON.stringify([...new Set(GATES.flatMap((g) => g.args.filter((a) => a.startsWith("--") && a !== "--against" && a !== "--index")))])},
-	against: { profile: "jsonl-reads", materialise: "tree" },
-	run(ctx) {
-		if (act === "broken") ctx.broken(id + " is broken");
-		if (act === "fail" && fs.existsSync(path.join(ctx.value("--root") ?? ".", "red")))
-			ctx.fail("STUB", id + " fault");
-		return { okLine: id + " ok" };
-	},
-};
-const PROGRAM = ({ cwd }) => {
-	if (act === "hang") {
-		process.kill(process.pid, "SIGTERM");
-		return new Promise(() => {
-			setInterval(() => {}, 1000);
-			setTimeout(() => process.kill(process.pid, "SIGTERM"), 100);
-		});
-	}
+const actAlike = (cwd) => {
+	if (act === "crash") process.kill(process.pid, "SIGKILL");
+	if (act === "speak") fs.writeSync(2, "WARN said straight out\\n" + id + " alone\\n");
 	if (act === "scratch") {
 		const scratch = path.join(cwd, "scratch-" + id);
 		fs.mkdirSync(scratch);
 		try {
 			spawnSync("sh", [
 				"-c",
-				'echo "$1" > "$2"; exec sleep 30',
+				'echo "$1" >> "$2"; exec sleep 30',
 				"sh",
 				String(process.pid),
 				path.join(cwd, "ready"),
@@ -82,6 +69,35 @@ const PROGRAM = ({ cwd }) => {
 			fs.rmSync(scratch, { recursive: true });
 		}
 	}
+};
+const SPEC = {
+	name: id,
+	usage: id,
+	flags: ${JSON.stringify([...new Set(GATES.flatMap((g) => g.args.filter((a) => a.startsWith("--") && a !== "--against" && a !== "--index")))])},
+	against: { profile: "jsonl-reads", materialise: "tree" },
+	run(ctx) {
+		if (!process.env.WFC_CHECK_SIDE) actAlike(process.cwd());
+		if (act === "broken") ctx.broken(id + " is broken");
+		if (act === "fail" && fs.existsSync(path.join(ctx.value("--root") ?? ".", "red")))
+			ctx.fail("STUB", id + " fault");
+		return { okLine: id + " ok" };
+	},
+};
+const PROGRAM = ({ cwd }) => {
+	if (act === "never") return new Promise(() => {});
+	if (act === "hang") {
+		process.kill(process.pid, "SIGTERM");
+		return new Promise(() => {
+			setInterval(() => {}, 1000);
+			setTimeout(() => process.kill(process.pid, "SIGTERM"), 100);
+		});
+	}
+	if (act === "stuck") {
+		setInterval(() => {}, 1000);
+		fs.appendFileSync(path.join(cwd, "ready"), process.pid + "\\n");
+		return new Promise(() => {});
+	}
+	actAlike(cwd);
 	if (act === "broken") return { exit: 2, stdout: "", stderr: id + " is broken\\n" };
 	if (act === "fail" && fs.existsSync(path.join(cwd, "red")))
 		return { exit: 1, stdout: "", stderr: id + " fault\\n" };
@@ -195,7 +211,59 @@ export function hook(staged: Record<string, string>, opts: HookOpts = {}) {
 	};
 }
 
+const DISPATCHER = path.join(ROOT, "scripts", "precommit-dispatch.js");
+
 export const SCRIPT = { "scripts/a.js": "x\n" };
+
+export async function hookSignalled(
+	act: string,
+	signals: NodeJS.Signals[],
+	{ args, bare = false }: { args?: string[]; bare?: boolean } = {},
+) {
+	const call = hookCall(SCRIPT, { act, args });
+	const { root, log, options } = call;
+	const how = {
+		...options,
+		detached: true,
+		stdio: ["ignore", "ignore", "pipe"] as ["ignore", "ignore", "pipe"],
+	};
+	const sh = bare
+		? keptSpawn("signal").spawn(
+				process.execPath,
+				[DISPATCHER, ...(args ?? [])],
+				how,
+			)
+		: keptSpawn("signal").spawn("sh", call.args, how);
+	let err = "";
+	sh.stderr.on("data", (d) => {
+		err += d;
+	});
+	const closed = new Promise((resolve) => sh.stderr.on("close", resolve));
+	const ended = new Promise<{ code: number | null; signal: string | null }>(
+		(resolve) => sh.on("exit", (code, sig) => resolve({ code, signal: sig })),
+	);
+	const ready = path.join(root, "ready");
+	const judging = await waitUntil("the row to be running", () => {
+		const pid = fs.readFileSync(ready, "utf8");
+		const running = pid.split("\n").filter(Boolean).map(Number);
+		expect(running).toHaveLength(act.split(",").length);
+		return running;
+	});
+	const signalSaid = () =>
+		waitUntil("the signal to be said", () =>
+			expect(err).toContain("a signal arrived while"),
+		);
+	for (const [i, signal] of signals.entries()) {
+		if (i > 0) await signalSaid();
+		process.kill((bare ? 1 : -1) * (sh.pid ?? 0), signal);
+	}
+	const shell = await ended;
+	await waitUntil("every row's process to die", () =>
+		expect(judging.filter((pid) => !isDead(pid))).toEqual([]),
+	);
+	await closed;
+	return { shell, err, ...left(root, log) };
+}
 
 export const armedBy = (p: string, sets: string[]) =>
 	GATES.filter(

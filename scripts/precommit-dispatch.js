@@ -11,6 +11,7 @@ const {
 	dispatch,
 	GATE_SET_NAMES,
 	gateSetOf,
+	signalledLine,
 } = require("./lib/precommit-dispatch.js");
 const {
 	computed,
@@ -21,15 +22,24 @@ const {
 } = require("./lib/precommit-dispatch-ports.js");
 const { readHookContext } = require("./lib/commit-run-fields.mts");
 const { GATES } = require("./lib/precommit-gates.js");
-const { catchSignals } = require("./lib/hook-entry.js");
+const { catchSignals, exitWhenSettled } = require("./lib/hook-entry.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { writeFd } = require("./lib/write-fd.js");
 
+const openRowPool = () => require("./lib/precommit-row-pool.mts").openRowPool();
+
 const USAGE = `usage: node ${scriptPath("precommit-dispatch.js")} [--gates=${GATE_SET_NAMES.join("|")}]`;
+
+let inHand = "the dispatcher";
 
 /** @returns {Promise<number>} */
 async function main() {
-	const interrupted = catchSignals();
+	/** @type {ReturnType<typeof openRowPool> | undefined} */
+	let pool;
+	const interrupted = catchSignals(() => {
+		const ids = pool?.inHand() ?? [];
+		if (ids.length > 0) writeFd(2, signalledLine(ids));
+	});
 	const parsed = parseOrCode(process.argv.slice(2), {
 		usage: USAGE,
 		flags: { "--gates": "value" },
@@ -51,6 +61,7 @@ async function main() {
 				`precommit-dispatch: could not read the hook row's context (${caught(e).message}).\n`,
 			);
 		}
+	if (gates === "range") pool = openRowPool(); // ruling:R8309-2 ruling:R8309-5
 	return dispatch({
 		rows: GATES,
 		gates,
@@ -63,7 +74,11 @@ async function main() {
 			computed,
 			exists: existsUnder(cwd),
 			fact: factsAt(cwd, writeFd),
-			load,
+			load: (row) => {
+				inHand = `the ${row.id} gate`;
+				return load(row);
+			},
+			...(pool && { apart: pool }),
 			write: writeFd,
 			interrupted,
 			timing: process.env.WFC_ROW_TIMING === "1",
@@ -96,10 +111,9 @@ function spoolOf(file) {
 module.exports = { main };
 
 if (require.main === module)
-	main().then(
-		(code) => process.exit(code),
-		(e) => {
-			writeFd(2, `pre-commit: the dispatcher threw: ${caught(e).message}\n`);
-			process.exit(2);
-		},
-	);
+	exitWhenSettled(main, {
+		hook: "pre-commit",
+		said: "threw",
+		exit: 2,
+		inHand: () => inHand,
+	});

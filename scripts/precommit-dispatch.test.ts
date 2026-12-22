@@ -100,9 +100,11 @@ describe("the hook's dispatcher line", () => {
 		);
 		expect(pooled.length).toBeGreaterThan(0);
 		expect(r.code).toBe(0);
-		expect(r.loaded).toEqual([
-			...armedBy("STYLE.md", ["every", "merge", "batch", "none"]),
-			...pooled,
-		]);
+		expect(r.loaded.toSorted()).toEqual(
+			[
+				...armedBy("STYLE.md", ["every", "merge", "batch", "none"]),
+				...pooled,
+			].toSorted(),
+		);
 	});
 });

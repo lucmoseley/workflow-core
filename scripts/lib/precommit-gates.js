@@ -52,7 +52,7 @@ const GATES = [
 		kind: "checker",
 	},
 	{
-		id: "guard-registry",
+		id: "guard-registry", // ruling:R8309-4
 		script: "scripts/check-guard-registry.js",
 		lander: "merge",
 		args: ["--against", "HEAD"],
@@ -83,6 +83,20 @@ const GATES = [
 				"or AGENTS.md, refusing only one that adds a fault of its own",
 		},
 		floor: false,
+	},
+	{
+		id: "context-budget",
+		script: "scripts/check-context-budget.js",
+		lander: "batch",
+		args: ["--against", "HEAD"],
+		arm: {
+			pattern:
+				/^(CLAUDE\.md$|AGENTS\.md$|docs\/|\.claude\/|scripts\/|self-plugin\/)/,
+			computed: "always-loaded-pool",
+		},
+		policy: "gate",
+		kind: "checker",
+		quietPass: true,
 	},
 	{
 		id: "review-hold",
@@ -780,20 +794,6 @@ const GATES = [
 		},
 		policy: "gate",
 		kind: "program",
-	},
-	{
-		id: "context-budget",
-		script: "scripts/check-context-budget.js",
-		lander: "batch",
-		args: ["--against", "HEAD"],
-		arm: {
-			pattern:
-				/^(CLAUDE\.md$|AGENTS\.md$|docs\/|\.claude\/|scripts\/|self-plugin\/)/,
-			computed: "always-loaded-pool",
-		},
-		policy: "gate",
-		kind: "checker",
-		quietPass: true,
 	},
 	{
 		id: "injector-margin",
