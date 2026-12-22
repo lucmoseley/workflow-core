@@ -111,7 +111,8 @@ function readTreeBlobIds(root) {
 
 /**
  * @param {string} root
- * @param {{ sites?: boolean, leaveOut?: string[], cacheDir?: string,
+ * @param {{ sites?: boolean, leaveOut?: string[], deleted?: string[],
+ *   cacheDir?: string,
  *   say?: (line: string) => void }} [opts]
  */
 function render(
@@ -119,6 +120,7 @@ function render(
 	{
 		sites = false,
 		leaveOut = [],
+		deleted = [],
 		cacheDir,
 		say = (line) => process.stderr.write(`${OUT}: ${line}\n`),
 	} = {},
@@ -127,8 +129,9 @@ function render(
 	const lexedBefore = lexedSoFar();
 	const tree = readWorkingTree(root);
 	for (const p of leaveOut) tree.tracked.delete(p);
+	for (const p of deleted) tree.tracked.add(p);
 	/** @type {Map<string, string>} */
-	const contents = new Map();
+	const contents = new Map(deleted.map((p) => [p, ""]));
 	/** @param {string} p */
 	const readOnce = (p) => {
 		let text = contents.get(p);

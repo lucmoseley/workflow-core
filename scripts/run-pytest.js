@@ -18,9 +18,7 @@ const {
 } = require("./lib/test-pass-marker.js");
 const { repoRoot } = require("./lib/git.js");
 const { worktreeRoot } = require("./lib/host-root.js");
-const { readTouchedBase, selectTouched } = require("./lib/touched-tests.js");
-const { ownDefaultWork } = require("./lib/own-selection.js");
-const { readLaunchRoot } = require("./lib/launch-snapshot.mts");
+const { selectOwnTouched } = require("./lib/own-touched.mts");
 const { appendEmptyTouchedLine } = require("./lib/run-ledger.js");
 const { originEnv } = require("./lib/run-origin.mts");
 const idSeam = require("./lib/session-id.js");
@@ -166,24 +164,11 @@ function pytestPlan(argv, root) {
 			args: argv.length === 1 && argv[0] === FULL ? [] : argv,
 			touched: null,
 		};
-	const sessionId = idSeam.fromEnv();
-	const from = readTouchedBase();
 	try {
-		const ownWork =
-			sessionId && from === "merge-base"
-				? ownDefaultWork(root, sessionId, {
-						writtenIn: readLaunchRoot(root),
-					})
-				: undefined;
-		if (ownWork === null)
-			throw new Error(
-				"this session's own work could not be read: git would not say what is uncommitted, write the commit carrying it, or diff that commit",
-			);
-		const { files, leftOut, boundedFrom, banner } = selectTouched(root, {
-			suite: "pytest",
-			from,
-			...(ownWork ? { ownWork } : {}),
-		});
+		const { from, files, leftOut, boundedFrom, banner } = selectOwnTouched(
+			root,
+			{ suite: "pytest" },
+		);
 		writeFd(1, banner);
 		if (files.length > 0)
 			return {
@@ -197,7 +182,7 @@ function pytestPlan(argv, root) {
 			};
 		appendEmptyTouchedLine(repoRoot(root) || root, root, {
 			suite: "pytest",
-			sessionId: sessionId || null,
+			sessionId: idSeam.fromEnv() || null,
 			argv: [],
 			leftOut,
 			touchedBase: from,

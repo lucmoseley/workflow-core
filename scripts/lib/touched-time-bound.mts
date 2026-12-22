@@ -13,9 +13,10 @@ import { ceilingMs } from "./suite-ceiling.js";
 // guess: under 1/1.46, the median load1 rise measured from start to end of 11 touched runs, #7864
 const BUDGET_SHARE = 0.6;
 // guess, #7864
-const MIN_SAMPLES = 10;
+export const MIN_SAMPLES = 10;
 // guess: below part-suite-peak.js's 21-120 bucket a run's fixed start-up swamps its time a file, #7864
-const MIN_FILES = (BUCKETS.find((b) => b.label === "5-20")?.max ?? 20) + 1;
+export const MIN_FILES =
+	(BUCKETS.find((b) => b.label === "5-20")?.max ?? 20) + 1;
 // guess, #7864
 const PERCENTILE = 0.9;
 
