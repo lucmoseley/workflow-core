@@ -18,6 +18,10 @@
 		}
 	},
 	"session": "opus",
+	"harnessAudit": {
+		"models": ["claude-opus-5-6", "claude-sonnet-5-6"],
+		"issue": 8459
+	},
 	"modes": {
 		"standard": {
 			"modelSettings": {

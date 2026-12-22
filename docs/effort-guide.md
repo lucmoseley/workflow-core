@@ -35,7 +35,7 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 ## Routing
 
-What each job runs on, rendered from `scripts/lib/model-routing.json`. To change a model or an effort, edit that file, run `node scripts/generate-effort-guide-routing.js`, then run `scripts/burn-mode.sh on` or `off`, whichever mode stands, to write the settings into the plans. "As asked" keeps the call's or the agent definition's effort.
+What each job runs on, rendered from `scripts/lib/model-routing.json`. To change a model or an effort, edit that file, run `node scripts/generate-effort-guide-routing.js`, then run `scripts/burn-mode.sh on` or `off`, whichever mode stands, to write the settings into the plans. "As asked" keeps the call's or the agent definition's effort. A change to which models work is routed to cannot land until the next harness audit is filed and the file's `harnessAudit` names it; the refusal prints the filing command.
 
 <!-- routing:begin — rendered from scripts/lib/model-routing.json by scripts/generate-effort-guide-routing.js; edit the file and re-run it, never this block -->
 

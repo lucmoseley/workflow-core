@@ -142,7 +142,9 @@
 			"lines": [
 				"'s routing block does not match",
 				"generate-effort-guide-routing: ",
-				"carries no routing:begin / routing:end marker pair"
+				"carries no routing:begin / routing:end marker pair",
+				"but the last harness audit, #",
+				"records no harness audit: "
 			]
 		},
 		{
