@@ -207,13 +207,9 @@ function readArgsOf(pid) {
 		: "";
 }
 
-/**
- * @param {number} pid
- * @returns {string[]}
- */
-function readRunnersOf(pid) {
+/** @param {string} cwd @returns {string[]} */
+function readRunnersAt(cwd) {
 	try {
-		const cwd = fs.readlinkSync(path.join(procRoot(), String(pid), "cwd"));
 		const root = gitTopLevel(cwd, HOOK_GIT_TIMEOUT_MS);
 		return readConfig({ root, quiet: true }).suiteRunners ?? [];
 	} catch {
@@ -221,12 +217,29 @@ function readRunnersOf(pid) {
 	}
 }
 
+/** @returns {(pid: number) => string[]} */
+function buildRunnersReader() {
+	/** @type {Map<string, string[]>} */
+	const byCwd = new Map();
+	return (pid) => {
+		let cwd;
+		try {
+			cwd = fs.readlinkSync(path.join(procRoot(), String(pid), "cwd"));
+		} catch {
+			return [];
+		}
+		const runners = byCwd.get(cwd) ?? readRunnersAt(cwd);
+		byCwd.set(cwd, runners);
+		return runners;
+	};
+}
+
 /** @param {{ pid?: number, parentOf?: (pid: number) => number, argsOf?: (pid: number) => string, runnersOf?: (pid: number) => string[] }} [options] */
 function isInSuite({
 	pid = process.pid,
 	parentOf = readParentOf,
 	argsOf = readArgsOf,
-	runnersOf = readRunnersOf,
+	runnersOf = buildRunnersReader(),
 } = {}) {
 	return readAncestorsOf(pid, { parentOf }).some((ancestor) => {
 		const args = argsOf(ancestor);

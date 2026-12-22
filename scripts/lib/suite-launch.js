@@ -45,23 +45,40 @@ const buildOtherLaunch = (queued) => ({
 	queued,
 });
 
-/** @param {string} name */
-const isPython = (name) => name === "python" || /^python[0-9]/.test(name);
+/**
+ * @typedef {{ script: string, operands: string[], python: boolean }} ScriptLaunch
+ */
 
 /**
  * @param {string[]} words
- * @returns {{ suite: OtherSuite | null } | { scriptAt: number }}
+ * @returns {{ suite: OtherSuite | null } | ScriptLaunch}
  */
 function launchHead(words) {
-	const a0 = afterSlash(words[0] ?? "");
-	if (a0 === "pytest" || a0 === "py.test") return { suite: "pytest" };
+	const [command, ...rest] = words;
+	if (command === undefined) return { suite: null };
+	const name = afterSlash(command);
+	if (name === "pytest" || name === "py.test") return { suite: "pytest" };
 	const { SHELLS, shellScriptAt } = require("./shell-words.js");
-	if (SHELLS.includes(a0)) {
-		const at = shellScriptAt(words.slice(1));
-		return at === null ? { suite: null } : { scriptAt: at + 1 };
-	}
-	const node = a0 === "node" || a0 === "nodejs";
-	return node || isPython(a0) ? interpreterHead(words, node) : { scriptAt: 0 };
+	if (SHELLS.includes(name))
+		return scriptLaunchAt(rest, shellScriptAt(rest), false);
+	const node = name === "node" || name === "nodejs";
+	const python = name === "python" || /^python[0-9]/.test(name);
+	return node || python
+		? interpreterHead(rest, node)
+		: { script: command, operands: rest, python: false };
+}
+
+/**
+ * @param {string[]} words
+ * @param {number | null} at
+ * @param {boolean} python
+ * @returns {{ suite: null } | ScriptLaunch}
+ */
+function scriptLaunchAt(words, at, python) {
+	const script = at === null ? undefined : words[at];
+	return at === null || script === undefined
+		? { suite: null }
+		: { script, operands: words.slice(at + 1), python };
 }
 
 /**
@@ -70,11 +87,9 @@ function launchHead(words) {
  * @returns {ReturnType<typeof launchHead>}
  */
 function interpreterHead(words, node) {
-	for (let i = 1; i < words.length; i++) {
-		const word = words[i] ?? "";
-		if (!word.startsWith("-")) return { scriptAt: i };
-		const next = words[i + 1] ?? "";
-		const suite = flagSuite(word, next, node);
+	for (const [i, word] of words.entries()) {
+		if (!word.startsWith("-")) return scriptLaunchAt(words, i, !node);
+		const suite = flagSuite(word, words[i + 1], node);
 		if (suite !== undefined) return { suite };
 	}
 	return { suite: null };
@@ -88,12 +103,15 @@ function interpreterHead(words, node) {
 function otherSuiteOf(words, runners) {
 	const head = launchHead(words);
 	if ("suite" in head) return head.suite;
-	const base = afterSlash(words[head.scriptAt] ?? "");
-	const python = isPython(afterSlash(words[0] ?? ""));
-	if (python && base === "pytest") return "pytest";
-	if (python && PY_COLLECTED_TEST.test(base)) return "other";
-	return declaredRunnerArgs(words, runners) === null ? null : "other";
+	const base = afterSlash(head.script);
+	if (head.python && base === "pytest") return "pytest";
+	if (head.python && PY_COLLECTED_TEST.test(base)) return "other";
+	return isDeclared(head.script, runners) ? "other" : null;
 }
+
+/** @param {string} script @param {() => string[]} runners */
+const isDeclared = (script, runners) =>
+	runners().some((r) => r !== "" && (script === r || script.endsWith(`/${r}`)));
 
 /**
  * @param {string[]} words
@@ -102,18 +120,14 @@ function otherSuiteOf(words, runners) {
  */
 function declaredRunnerArgs(words, runners) {
 	const head = launchHead(words);
-	if ("suite" in head) return null;
-	const script = words[head.scriptAt] ?? "";
-	return runners().some(
-		(r) => r !== "" && (script === r || script.endsWith(`/${r}`)),
-	)
-		? words.slice(head.scriptAt + 1)
+	return "script" in head && isDeclared(head.script, runners)
+		? head.operands
 		: null;
 }
 
 /**
  * @param {string} word
- * @param {string} next
+ * @param {string | undefined} next
  * @param {boolean} node
  * @returns {OtherSuite | null | undefined}
  */
@@ -128,7 +142,7 @@ function flagSuite(word, next, node) {
 const isOtherRunner = (words, runners) => otherSuiteOf(words, runners) !== null;
 
 /** @param {string} word */
-const isTestFileWord = (word) => COLLECTED_TEST.test(word.split("::")[0] ?? "");
+const isTestFileWord = (word) => COLLECTED_TEST.test(word.replace(/::.*$/, ""));
 
 /**
  * @param {string[]} words

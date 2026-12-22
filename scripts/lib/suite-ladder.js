@@ -138,7 +138,7 @@ const NO_SEATS = { count: 0, part: 0, under: () => false, unread: null };
 
 /**
  * @param {PsRow[]} rows
- * @param {() => string[]} [runners]
+ * @param {(() => string[]) | undefined} runners
  * @param {{ carriedOf?: (pid: number | null) => import("./suite-handoff.js").CarriedWeight | null, seats?: GateSeats, parentOf?: (pid: number) => number }} [reads]
  * @returns {Running}
  */
@@ -147,7 +147,13 @@ function runningSuites(
 	runners,
 	{ carriedOf = () => null, seats = NO_SEATS, parentOf = readParentOf } = {},
 ) {
-	const declared = declaredRunnerPids(rows, runners);
+	const runs = rows.flatMap(({ pid, args }) => {
+		const run = rowWeigh(args, pid, runners, carriedOf);
+		return run === null ? [] : [{ ...run, pid }];
+	});
+	const declared = new Set(
+		runs.flatMap((run) => (run.declared && run.pid !== null ? [run.pid] : [])),
+	);
 	const isStartedByRunner = (/** @type {number | null} */ pid) =>
 		pid !== null &&
 		declared.size > 0 &&
@@ -158,10 +164,9 @@ function runningSuites(
 		whole: seats.count,
 		workers: seats.count * WHOLE_SUITE_WORKERS,
 	};
-	for (const { pid, args: line } of rows) {
-		if (seats.count + seats.part > 0 && seats.under(pid)) continue;
-		const run = rowWeigh(line, pid, runners, carriedOf);
-		if (run === null || isStartedByRunner(pid)) continue;
+	for (const run of runs) {
+		if (seats.count + seats.part > 0 && seats.under(run.pid)) continue;
+		if (isStartedByRunner(run.pid)) continue;
 		running.total++;
 		if (run.watcher) running.watchers++;
 		running.workers += run.workers;
@@ -170,44 +175,26 @@ function runningSuites(
 	return running;
 }
 
-/** @param {string} line */
-const lineWords = (line) => line.trim().split(/\s+/).filter(Boolean);
-
-/**
- * @param {PsRow[]} rows
- * @param {(() => string[]) | undefined} runners
- * @returns {Set<number>}
- */
-function declaredRunnerPids(rows, runners) {
-	if (!runners || runners().length === 0) return new Set();
-	return new Set(
-		rows.flatMap(({ pid, args }) =>
-			pid !== null && declaredRunnerArgs(lineWords(args), runners) !== null
-				? [pid]
-				: [],
-		),
-	);
-}
-
 /**
  * @param {string} line
  * @param {number | null} pid
  * @param {(() => string[]) | undefined} runners
  * @param {(pid: number | null) => import("./suite-handoff.js").CarriedWeight | null} carriedOf
- * @returns {{ workers: number, part: boolean, watcher: boolean } | null}
+ * @returns {{ workers: number, part: boolean, watcher: boolean, declared: boolean } | null}
  */
 function rowWeigh(line, pid, runners, carriedOf) {
 	if (isVitestRunnerLine(line)) {
 		const run = vitestLineWeigh(line, carriedOf(pid));
-		return { ...run, watcher: isVitestWatchLine(line) };
+		return { ...run, watcher: isVitestWatchLine(line), declared: false };
 	}
-	const words = lineWords(line);
+	const words = line.trim().split(/\s+/).filter(Boolean);
 	if (!runners || words.length === 0 || !isOtherRunner(words, runners))
 		return null;
 	return {
 		workers: WHOLE_SUITE_WORKERS,
 		part: hasNamedTestFiles(words, runners),
 		watcher: false,
+		declared: declaredRunnerArgs(words, runners) !== null,
 	};
 }
 

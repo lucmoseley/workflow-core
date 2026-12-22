@@ -793,13 +793,20 @@ function shellProgramSource(words) {
 	return source ? { source } : scriptAt(words, at);
 }
 
+/** @param {ShellOption[]} options */
+const isSyntaxCheck = (options) =>
+	options.findLast(
+		({ name, value }) => name === "-n" || (name === "-o" && value === "noexec"),
+	)?.on === true;
+
 /**
  * @param {string[]} words
  * @returns {number | null}
  */
 function shellScriptAt(words) {
 	const { options, at } = parseShellOptions(words);
-	return optionProgramSource(options) || at >= words.length ? null : at;
+	const runsScript = !optionProgramSource(options) && !isSyntaxCheck(options);
+	return runsScript && at < words.length ? at : null;
 }
 
 /**

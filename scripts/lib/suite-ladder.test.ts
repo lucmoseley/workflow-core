@@ -54,12 +54,13 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 					"node /r/node_modules/.bin/vitest run",
 					"node /r/node_modules/vitest/dist/workers/forks.js",
 				]),
+				undefined,
 			),
 		).toEqual({ total: 1, watchers: 0, whole: 1, workers: 5 });
 	});
 
 	it("reads an empty listing as nothing running", () => {
-		expect(runningSuites([])).toEqual({
+		expect(runningSuites([], undefined)).toEqual({
 			total: 0,
 			watchers: 0,
 			whole: 0,
@@ -69,12 +70,17 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 
 	it("weighs a part-suite by its files, taking no whole slot", () => {
 		expect(
-			runningSuites(ps(["node /r/node_modules/.bin/vitest run a.test.ts"])),
+			runningSuites(
+				ps(["node /r/node_modules/.bin/vitest run a.test.ts"]),
+				undefined,
+			),
 		).toEqual({ total: 1, watchers: 0, whole: 0, workers: 1 });
 	});
 
 	it("counts a watcher as whole, and as a watcher", () => {
-		expect(runningSuites(ps(["node /r/node_modules/.bin/vitest"]))).toEqual({
+		expect(
+			runningSuites(ps(["node /r/node_modules/.bin/vitest"]), undefined),
+		).toEqual({
 			total: 1,
 			watchers: 1,
 			whole: 1,
@@ -90,6 +96,7 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 					"timeout 300 node_modules/.bin/vitest run",
 					"-bash node_modules/.bin/vitest run",
 				]),
+				undefined,
 			),
 		).toEqual({ total: 0, watchers: 0, whole: 0, workers: 0 });
 		expect(

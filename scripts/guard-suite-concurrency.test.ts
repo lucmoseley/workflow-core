@@ -366,6 +366,18 @@ describe("the production adapters, crossed for real", () => {
 		);
 	});
 
+	it("refuses a declared shell runner beside a whole suite, however it is run (#8405)", () => {
+		write(
+			".claude/workflow-core.json",
+			JSON.stringify({ suiteRunners: ["scripts/test.sh"] }),
+		);
+		const env = { WFC_PS: psOf([RUNNER], "ps-shell") };
+		for (const command of ["sh scripts/test.sh", "scripts/test.sh"])
+			expect(emission(command, { env }).permissionDecision).toBe("deny");
+		expect(emission("bash -n scripts/test.sh", { env })).toBeNull();
+		expect(emission("ls scripts", { env })).toBeNull();
+	});
+
 	it("prints the build rule from the store beside a running `next build` (#1733)", () => {
 		const out = emission("npm run build", {
 			env: {
@@ -584,7 +596,7 @@ describe("the manifest row's wiring (#2303)", () => {
 		expect(row).toMatchObject({ tools: "Bash", failure: "closed" });
 	});
 
-	it("lets every common runner's test command through", () => {
+	it("lets every command through, as a host may declare any script a runner (#8405)", () => {
 		for (const command of [
 			"yarn test",
 			"npx vitest run",
@@ -593,8 +605,9 @@ describe("the manifest row's wiring (#2303)", () => {
 			"make test",
 			"cargo test",
 			"go test ./...",
+			"scripts/test.sh",
+			"sh scripts/test.sh",
 		])
 			expect([command, reaches(command)]).toEqual([command, true]);
-		expect(reaches("git status")).toBe(false);
 	});
 });

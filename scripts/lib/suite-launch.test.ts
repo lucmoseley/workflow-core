@@ -328,6 +328,9 @@ describe("a declared suiteRunners shell script (#8405)", () => {
 		[["sh", "-c", "echo scripts/test.sh"]],
 		[["sh", "-c", "true", "scripts/test.sh"]],
 		[["sh", "-s", "scripts/test.sh"]],
+		[["sh", "-n", "scripts/test.sh"]],
+		[["bash", "-en", "scripts/test.sh"]],
+		[["bash", "-o", "noexec", "scripts/test.sh"]],
 		[["sh"]],
 		[["cat", "scripts/test.sh"]],
 	])("is not run by %j", (words) => {

@@ -554,9 +554,11 @@ function buildOtherWait(options, words) {
 	});
 	const chargeMb = charges.length > 0 ? Math.max(...charges) : undefined;
 	const charged = chargeMb === undefined ? options : { ...options, chargeMb };
-	const { shape, native } = otherRunShape(words);
+	const read = otherRunShape(words);
+	const { shape } = read;
 	const part = shape === "part";
-	const capped = buildCappedReads(native ? readWholeRunPeak(options) : null);
+	const cappable = read.shape === "part" ? read.native : read.shape === "whole";
+	const capped = buildCappedReads(cappable ? readWholeRunPeak(options) : null);
 	return {
 		queue: options,
 		join: part ? { ...charged, weight: NAMED_FILES_WEIGHT } : charged,
@@ -668,12 +670,9 @@ function readWholeRunPeak(options) {
 	return null;
 }
 
-/** @type {{ shape: null, native: false }} */
-const UNSHAPED = { shape: null, native: false };
-
 /**
  * @param {string[]} words
- * @returns {{ shape: "part" | "whole" | null, native: boolean }}
+ * @returns {{ shape: "part", native: boolean } | { shape: "whole" | null }}
  */
 function otherRunShape(words) {
 	const log = logger(LABEL);
@@ -682,14 +681,14 @@ function otherRunShape(words) {
 		const runs = unwrapArgv(words)
 			.map(({ words: inner }) => inner)
 			.filter((inner) => inner.length > 0 && isQueueable(inner, ports));
-		if (runs.length === 0) return UNSHAPED;
+		if (runs.length === 0) return { shape: null };
 		const native = runs.every(isNativeRun);
 		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))
 			return { shape: "part", native };
-		return native ? { shape: "whole", native } : UNSHAPED;
+		return { shape: native ? "whole" : null };
 	} catch (e) {
 		log(`suite-launch reading threw — taken whole: ${caught(e).message}`);
-		return UNSHAPED;
+		return { shape: null };
 	}
 }
 
