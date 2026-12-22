@@ -10,12 +10,15 @@ export const AUTH_STATUS_FAKE = path.join(
 
 export const AUTH_STATUS_SHELL = "/bin/sh";
 
+const SIGNAL_STATUS_MODULE = path.join(__dirname, "signal-status.js");
+const STATUS_EXPRESSION = `require(${JSON.stringify(SIGNAL_STATUS_MODULE)}).childStatus(r.status, r.signal, 1)`;
+
 export function buildAuthStatusHandlerBranch(): string {
 	return `if (argv[0] === "auth" || (argv[0] === "daemon" && argv[1] === "status")) {
 	const r = require("node:child_process").spawnSync(${JSON.stringify(AUTH_STATUS_SHELL)}, [${JSON.stringify(AUTH_STATUS_FAKE)}, ...argv], { cwd, env, encoding: "utf8" });
 	out(r.stdout);
 	err(r.stderr);
-	exit(r.status);
+	exit(${STATUS_EXPRESSION});
 }`;
 }
 
@@ -24,7 +27,7 @@ export function buildAuthStatusBranch(): string {
 }
 
 export function buildAuthStatusNodeBranch(): string {
-	return `if (process.argv[2] === "auth" || (process.argv[2] === "daemon" && process.argv[3] === "status")) process.exit(require("node:child_process").spawnSync(${JSON.stringify(AUTH_STATUS_SHELL)}, [${JSON.stringify(AUTH_STATUS_FAKE)}, ...process.argv.slice(2)], { stdio: "inherit" }).status);`;
+	return `if (process.argv[2] === "auth" || (process.argv[2] === "daemon" && process.argv[3] === "status")) { const r = require("node:child_process").spawnSync(${JSON.stringify(AUTH_STATUS_SHELL)}, [${JSON.stringify(AUTH_STATUS_FAKE)}, ...process.argv.slice(2)], { stdio: "inherit" }); process.exit(${STATUS_EXPRESSION}); }`;
 }
 
 export const REFUSED_AUTH: [string, Record<string, string>][] = [

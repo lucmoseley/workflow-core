@@ -21,11 +21,10 @@ is_on() {
 
 has_helper() {
   [ -f "$1" ] || return 1
-  while IFS= read -r line || [ -n "$line" ]; do
-    case "$line" in
-      *'"apiKeyHelper"'*) return 0 ;;
-    esac
-  done <"$1"
+  IFS= read -r line <"$1" || [ -n "$line" ] || return 1
+  case "$line" in
+    '{"apiKeyHelper":'*) return 0 ;;
+  esac
   return 1
 }
 
