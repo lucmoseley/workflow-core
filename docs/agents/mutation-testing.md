@@ -69,7 +69,7 @@ re-execs the real script in a child process (`spawnSync`) instead.
 to — an exit code alone cannot tell a genuine refusal from the gate crashing
 before it ever looked** (mantahostels#2019). Prior art to copy, by file and test:
 
-- `scripts/pre-applypatch-gate.test.ts`, `"refuses when gitleaks itself
+- `scripts/pre-applypatch-gate-refusals.test.ts`, `"refuses when gitleaks itself
   cannot run, rather than passing vacuously"`.
 - `scripts/check-guard-registry.test.ts`, `"fails when an Enforced rule names a
   guard that does not exist"` and `"fails when the guard exists but nothing

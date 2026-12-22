@@ -17,17 +17,6 @@ describe("the advisor flag — spellings by the routing file's one spelling rule
 		},
 	);
 
-	it.each(["test-opus-1", "opusish[1m]", "test-opus-2[1m]", "test-fable-1"])(
-		"attaches no advisor, and warns of none, to %s",
-		async (spelling) => {
-			stubClaude({});
-			const r = await runCore([spelling, "/wayfinder 1114"], ROUTING);
-			expect(r.code).toBe(0);
-			expect(r.stderr).not.toContain("unrecognised model spelling");
-			expect(launchArgv()).not.toContain("--advisor");
-		},
-	);
-
 	it("attaches an advisor to an unrecognised spelling, and warns with the way out", async () => {
 		stubClaude({});
 		const r = await runCore(["some-future-alias", "/implement 341"], ROUTING);
@@ -39,11 +28,5 @@ describe("the advisor flag — spellings by the routing file's one spelling rule
 		);
 		expect(r.stderr).toContain("`also` list in");
 		expect(r.stderr).toContain("model-routing.json");
-	});
-
-	it("does not warn on a recognised spelling", async () => {
-		stubClaude({});
-		const r = await runCore(["sonnet", "/implement 341"], ROUTING);
-		expect(r.stderr).not.toContain("unrecognised model spelling");
 	});
 });

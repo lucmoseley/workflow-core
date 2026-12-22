@@ -78,4 +78,4 @@ The founder's personal copies on this laptop of what the plugin ships, kept so t
 - `.agents` `.claude` `docs` — everything under them not named above.
 - `.claude-plugin` — anything there but the two manifests.
 - `GLOSSARY.md` `self-plugin` `.out-of-scope` `skills-lock.json` — this repo's glossary, its own plugin wiring, its rejected-requests record and its vendored-skills lock.
-- `.git-blame-ignore-revs` `.gitattributes` `.shellcheckrc` `.sonarcloud.properties` `biome.json` `eslint.config.mjs` `eslint.config.test.ts` `package-lock.json` `pytest.ini` `requirements-dev.in` `requirements-dev.txt` `tsconfig.build.json` `tsconfig.json` `tsconfig.strict.json` `vitest.config.ts` `vitest.setup.test.ts` `vitest.setup.ts` — this repo's own tooling configuration.
+- `.git-blame-ignore-revs` `.gitattributes` `.shellcheckrc` `.sonarcloud.properties` `biome.json` `eslint.config.mjs` `eslint.config.test.ts` `package-lock.json` `pytest.ini` `requirements-dev.in` `requirements-dev.txt` `tsconfig.build.json` `tsconfig.json` `tsconfig.strict.json` `vitest.config.ts` `vitest.setup-git.test.ts` `vitest.setup.test.ts` `vitest.setup.ts` — this repo's own tooling configuration.

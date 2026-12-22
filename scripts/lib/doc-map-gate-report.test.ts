@@ -14,11 +14,13 @@ import { greenReport } from "./doc-map-gate-report.js";
 import {
 	syntheticDocMap as buildDocMap,
 	buildSidecarEntry,
+	docRepoBuilds,
 	emptyDataFile,
 	registerRow,
 	syntheticSidecar,
 	writeSidecar,
 } from "./doc-map-testkit.ts";
+import { defineTemplate } from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -365,11 +367,20 @@ function syntheticDocMapDir(prefix: string): { dir: string; map: string } {
 
 const NO_ANNOTATIONS = { ...process.env, GITHUB_ACTIONS: "" };
 
-const realReport = (dir: string) => {
+const mappedRepo = defineTemplate(docRepoBuilds.mapped);
+
+function buildMappedRepo(): string {
+	const repo = fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-repo-"));
+	temps.push(repo);
+	mappedRepo.instantiate(repo);
+	return repo;
+}
+
+const realReport = (dir: string, repo: string) => {
 	const run = runInProcess(
 		path.join(ROOT, "scripts", "check-doc-map.js"),
 		[path.join(dir, "doc-map.md"), "--data-dir", dir],
-		{ cwd: ROOT, env: NO_ANNOTATIONS },
+		{ cwd: repo, env: NO_ANNOTATIONS },
 	);
 	return `${run.stdout}${run.stderr}`;
 };
@@ -377,7 +388,7 @@ const realReport = (dir: string) => {
 describe("the slice against the real checker's wording and shape", () => {
 	it("cuts the real checker's untracked block, wording and shape both", () => {
 		const { dir, map } = syntheticDocMapDir("doc-map-slice-");
-		const scratch = `docs/research/.slice-fixture-${process.pid}.md`;
+		const scratch = "docs/research/slice-fixture.md";
 		const registered = new Set(registerPaths(map));
 		const model = map.split("\n").find((l) => {
 			const p = registerListPath(l) ?? registerRowPaths(l)[0];
@@ -396,13 +407,10 @@ describe("the slice against the real checker's wording and shape", () => {
 			map.replace(model as string, `${model}\n${injected}`),
 		);
 
-		fs.writeFileSync(path.join(ROOT, scratch), "scratch\n");
-		let report: string;
-		try {
-			report = realReport(dir);
-		} finally {
-			fs.rmSync(path.join(ROOT, scratch), { force: true });
-		}
+		const repo = buildMappedRepo();
+		fs.mkdirSync(path.join(repo, "docs", "research"));
+		fs.writeFileSync(path.join(repo, scratch), "scratch\n");
+		const report = realReport(dir, repo);
 		expect(
 			report,
 			"the real checker did not raise the untracked entry",
@@ -449,7 +457,7 @@ describe("the slice against the real checker's wording and shape", () => {
 			map.replace(heading, `${heading}\n\n${nearMiss}`),
 		);
 
-		const report = realReport(dir);
+		const report = realReport(dir, buildMappedRepo());
 		expect(
 			report,
 			"the real checker did not raise the malformed marker",

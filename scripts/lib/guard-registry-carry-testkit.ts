@@ -266,3 +266,18 @@ export const sideChangedOnStaleMain = stateOf(({ change }) => {
 	change("main", { [LIB_B]: lines("b() { exit 1; }") }, { stale: true });
 	change("side", { [LIB_A]: lines("a() { exit 1; }") });
 });
+
+const crissCross = (repo: Repo) => {
+	const { git, change } = repo;
+	change("main", { [LIB_B]: lines("b() { exit 1; }") });
+	const a1 = git("rev-parse", "main").trim();
+	change("side", { "s.txt": lines("side") }, { stale: true });
+	git("merge", "--no-ff", "-qm", "main takes side", "side");
+	git("checkout", "-q", "side");
+	git("merge", "--no-ff", "-qm", "side takes main", a1);
+	git("checkout", "-q", "main");
+	expect(
+		git("merge-base", "--all", "main", "side").trim().split("\n"),
+	).toHaveLength(2);
+};
+export const crissCrossed = stateOf(crissCross);

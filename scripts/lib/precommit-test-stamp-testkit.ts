@@ -464,3 +464,14 @@ export async function expectSignalLeavesNoFile(
 		ignoreFailure(() => process.kill(-run.pid, "SIGKILL"));
 	}
 }
+
+export function buildNeedsGen(config: object) {
+	const f = fixture({ config: JSON.stringify(config) });
+	f.git("add", "-f", ".claude/workflow-core.json");
+	f.git("commit", "-qm", "config", "--no-verify");
+	fs.rmSync(path.join(f.root, "stub.log"), { force: true });
+	fs.writeFileSync(path.join(f.root, "stub-needs-gen"), "");
+	fs.writeFileSync(path.join(f.root, "gen.txt"), "generated\n");
+	f.edit("a.txt", "changed\n");
+	return f;
+}

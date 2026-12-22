@@ -1,47 +1,19 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { installCommitMsgHook } from "./lib/commit-msg-testkit.ts";
+import { describe, expect, it } from "vitest";
 import { checkSubject } from "./lib/commit-subject.js";
-import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import {
+	expectRefused,
+	git,
+	hooks,
+	stage,
+	subject,
+	viaM,
+} from "./lib/commit-subject-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
-const ROOT = path.join(__dirname, "..");
-const RULE = fs
-	.readFileSync(
-		path.join(ROOT, "docs", "agents", "rules", "commit-message.txt"),
-		"utf8",
-	)
-	.trimEnd();
-
-let dir: string;
-let hooks: string;
-
-const git = (args: string[], env: NodeJS.ProcessEnv = {}) => {
-	const r = spawnSync("git", args, {
-		cwd: dir,
-		encoding: "utf8",
-		env: { ...process.env, CLAUDE_PROJECT_DIR: dir, ...env },
-	});
-	return { status: r.status, out: `${r.stdout}${r.stderr}` };
-};
 const readHead = () => git(["rev-parse", "HEAD"]).out.trim();
-
-const subject = (n: number, fill = "x") => `Add ${fill.repeat(n - 4)}`;
-
-let change = 0;
-const stage = () => {
-	change += 1;
-	fs.writeFileSync(path.join(dir, "a.md"), `a ${change}\n`);
-	git(["add", "a.md"]);
-};
-
-const viaM = (message: string) => {
-	stage();
-	return git(["commit", "-q", "-m", message]);
-};
 const viaF = (message: string) => {
 	stage();
 	const file = path.join(hooks, "msg.txt");
@@ -60,29 +32,6 @@ const viaEditor = (message: string) => {
 	);
 	return git(["commit", "-q"], { GIT_EDITOR: editor });
 };
-
-const expectRefused = (
-	r: { status: number | null; out: string },
-	s: string,
-) => {
-	expect(r.status).toBe(1);
-	expect(r.out).toContain(
-		`subject is ${[...s].length} characters, over the 72-character limit`,
-	);
-	expect(r.out).toContain(`Subject: ${s}`);
-	expect(r.out).toContain(RULE);
-};
-
-beforeEach(() => {
-	dir = mkScratchDir("commit-subject-");
-	hooks = mkScratchDir("commit-subject-hooks-");
-	initGitRepo(dir, hooks);
-	installCommitMsgHook(hooks);
-});
-afterEach(() => {
-	fs.rmSync(dir, { recursive: true, force: true });
-	fs.rmSync(hooks, { recursive: true, force: true });
-});
 
 describe(".husky/commit-msg refuses a subject over 72 characters (#2332)", () => {
 	it.each([
@@ -109,28 +58,6 @@ describe(".husky/commit-msg refuses a subject over 72 characters (#2332)", () =>
 		expectRefused(viaM(subject(73, "—")), subject(73, "—"));
 	});
 
-	it.each([
-		`Revert "${subject(80)}"`,
-		`Reapply "${subject(80)}"`,
-		`Merge branch '${"x".repeat(80)}' into main`,
-		`Merge queue/${"x".repeat(80)} at a17f25518 into the batch`,
-		`fixup! ${subject(80)}`,
-		`squash! ${subject(80)}`,
-		`amend! ${subject(80)}`,
-	])("passes the git-generated subject %s", (s) => {
-		expect(viaM(s).status).toBe(0);
-	});
-
-	it.each([
-		`Revert "${subject(20)}" and ${subject(60)}`,
-		`Reapply "${subject(20)}" and ${subject(60)}`,
-	])(
-		"refuses a typed subject running on past git's closing quote, %s (#3357)",
-		(s) => {
-			expectRefused(viaM(s), s);
-		},
-	);
-
 	it("skips leading # comment and blank lines to find the subject", () => {
 		const r = viaEditor(`# a note\n\n${subject(72)}\n\nBody.\n`);
 		expect(r.status, r.out).toBe(0);
@@ -150,13 +77,6 @@ describe(".husky/commit-msg refuses a subject over 72 characters (#2332)", () =>
 		(_route, via) => {
 			const s = `#2332 ${subject(73 - 6)}`;
 			expectRefused(via(`${s}\n\nBody.\n`), s);
-		},
-	);
-
-	it.each([`Merge ${subject(73 - 6)}`, `Merge queue/${subject(73 - 12)}`])(
-		"measures a typed subject that opens on Merge but is no generated merge form, %s",
-		(s) => {
-			expectRefused(viaM(s), s);
 		},
 	);
 

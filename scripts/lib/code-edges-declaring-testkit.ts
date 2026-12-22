@@ -12,10 +12,6 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/check-guard-registry.test.ts",
 	),
-	"scripts/file-morning-review.test.ts": path.join(
-		ROOT,
-		"scripts/file-morning-review.test.ts",
-	),
 	"scripts/guard-uncommitted-work.test.ts": path.join(
 		ROOT,
 		"scripts/guard-uncommitted-work.test.ts",
@@ -36,6 +32,10 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lib/check-doc-map-testkit.ts",
 	),
+	"scripts/lib/check-format-staged-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/check-format-staged-testkit.ts",
+	),
 	"scripts/lib/count-guard-fires-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/count-guard-fires-testkit.ts",
@@ -43,6 +43,10 @@ export const DECLARING: Record<string, string> = {
 	"scripts/lib/doc-map-gate-program-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/doc-map-gate-program-testkit.ts",
+	),
+	"scripts/lib/file-morning-review-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/file-morning-review-testkit.ts",
 	),
 	"scripts/lib/guard-core-load.js": path.join(
 		ROOT,
@@ -80,6 +84,10 @@ export const DECLARING: Record<string, string> = {
 	"scripts/lib/round-check-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/round-check-testkit.ts",
+	),
+	"scripts/lib/stop-guards-queued-job-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/stop-guards-queued-job-testkit.ts",
 	),
 	"scripts/lost-deny-rates.test.ts": path.join(
 		ROOT,

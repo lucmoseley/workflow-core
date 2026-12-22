@@ -42,27 +42,11 @@ describe("the allowance cap (#371)", () => {
 		expect(readLaunches()).toHaveLength(1);
 	});
 
-	it("launches the whole set below both thresholds", async () => {
-		stubClaude({ week: "98", session: "89" });
-		const r = await runCore(CAP_SET, costTable());
-		expect(r.code).toBe(0);
-		expect(r.stdout).toContain("Allowance OK: week 98%, session 89%.");
-		expect(readLaunches()).toHaveLength(3);
-	});
-
 	it("launches one where the running session's projection alone passes 100% but the bar does not", async () => {
 		stubClaude({ session: "96" });
 		const r = await runCore(CAP_SET, costTable());
 		expect(r.code).toBe(0);
 		expect(r.stderr).toContain("CAPPED: launching 1 of 3 on the session bar");
 		expect(readLaunches()).toHaveLength(1);
-	});
-
-	it("--force skips the cap and launches the whole set", async () => {
-		stubClaude({ session: "90" });
-		const r = await runCore(["--force", ...CAP_SET], costTable());
-		expect(r.code).toBe(0);
-		expect(r.stderr).not.toContain("CAPPED");
-		expect(readLaunches()).toHaveLength(3);
 	});
 });
