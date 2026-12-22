@@ -165,10 +165,9 @@ function pytestPlan(argv, root) {
 			touched: null,
 		};
 	try {
-		const { from, files, leftOut, boundedFrom, banner } = selectOwnTouched(
-			root,
-			{ suite: "pytest" },
-		);
+		const { from, files, leftOut, boundedFrom, banner, note } =
+			selectOwnTouched(root, { suite: "pytest" });
+		writeFd(2, note);
 		writeFd(1, banner);
 		if (files.length > 0)
 			return {

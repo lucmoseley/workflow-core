@@ -147,7 +147,11 @@ const {
 	buildPragmaRefusal,
 	writeCachedHandoff,
 } = require("./lib/pass-store.js");
-const { attributeDirty, ownDefaultWork } = require("./lib/own-selection.js");
+const {
+	attributeDirty,
+	ownDefaultWork,
+	unattributedNote,
+} = require("./lib/own-selection.js");
 const {
 	announceSnapshot,
 	buildSnapshot,
@@ -1648,7 +1652,7 @@ function freshenSnapshot(dir, home, options) {
 }
 
 /** @typedef {import("./lib/own-selection.js").OwnSet} OwnSet */
-/** @typedef {OwnSet & { label: string }} ProbeSet */
+/** @typedef {OwnSet & { label: string, unattributed: string[] }} ProbeSet */
 
 /**
  * @param {LaunchRoute} route
@@ -1692,7 +1696,10 @@ function probeSelection(route, options, own) {
 		const plan = probedPlan(route, root, { ...options, ...ownWork });
 		const probed = { plan, probed: true };
 		if (!plan || plan.files.length > 0) return { source: null, ...probed };
-		if (set) return { source: set.label, ...probed };
+		if (set) {
+			err.write(unattributedNote(set.unattributed));
+			return { source: set.label, ...probed };
+		}
 		return {
 			source: plan.base
 				? `the diff against ${plan.base}`

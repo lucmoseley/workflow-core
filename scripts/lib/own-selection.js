@@ -13,6 +13,7 @@ const idSeam = require("./session-id.js");
 const { readOwnPaths } = require("./own-work.js");
 const {
 	gitRead,
+	isLinkedWorktree,
 	readTrackedStatus,
 	readUntrackedFiles,
 } = require("./dirty-tree.js");
@@ -235,7 +236,7 @@ function overlayCommit(root, head, mine, execFn = execProgram) {
  * @param {{ ledger?: Ledger, execFn?: ExecFn,
  *   commitLedger?: import("./own-work.js").CommitLedger,
  *   writtenIn?: string }} [seams]
- * @returns {{ base: string, tip: string, mine: string[],
+ * @returns {{ base: string, tip: string, mine: string[], unattributed: string[],
  *   uncommitted: string[]|null, net: string[]|null,
  *   scoped: { paths: string[], dropped: string[] }|null, unread: string|null }|null}
  */
@@ -255,7 +256,9 @@ function ownSelection(
 		ledger,
 		tree: writtenIn,
 		committedAt: lastCommitAt(root, execFn),
+		ownTree: isLinkedWorktree(writtenIn, execFn),
 	});
+	const owned = new Set(mine);
 	const tip = overlayCommit(root, head, mine, execFn);
 	if (tip === null) return null;
 	const base = readDefaultChangedBase(root, execFn);
@@ -269,6 +272,9 @@ function ownSelection(
 		base,
 		tip,
 		mine,
+		unattributed: [...status.dirty, ...untracked]
+			.filter((p) => !owned.has(p))
+			.sort(),
 		uncommitted:
 			mine.length > 0 ? readDiffNames(root, "HEAD", tip, execFn) : [],
 		net: readDiffNames(root, base, tip, execFn),
@@ -286,7 +292,7 @@ function ownSelection(
  * @param {string} root
  * @param {string} sessionId
  * @param {Parameters<typeof ownSelection>[2]} [seams]
- * @returns {(OwnSet & { base: string })|null}
+ * @returns {(OwnSet & { base: string, unattributed: string[] })|null}
  */
 function ownDefaultWork(root, sessionId, seams) {
 	const own = ownSelection(root, sessionId, seams);
@@ -297,11 +303,26 @@ function ownDefaultWork(root, sessionId, seams) {
 		paths,
 		dropped: own.scoped?.dropped ?? [],
 		carriesUntracked: true,
+		unattributed: own.unattributed,
 	};
+}
+
+/**
+ * @param {string[]} paths
+ * @returns {string}
+ */
+function unattributedNote(paths) {
+	if (paths.length === 0) return "";
+	const lines = [
+		`NOT SELECTED FOR — ${paths.length} uncommitted file(s) in this shared checkout are not on record as this session's writes, or another session holds them, so no test is selected for them. Where one is yours, run its tests by name (#8432):`,
+		...paths.map((p) => `  ${p}`),
+	];
+	return `${lines.join("\n")}\n`;
 }
 
 module.exports = {
 	attributeDirty,
 	ownDefaultWork,
 	ownSelection,
+	unattributedNote,
 };

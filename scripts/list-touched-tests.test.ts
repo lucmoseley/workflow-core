@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	cutWorktree,
 	defineTemplate,
 	mkScratchDir,
 	setIdentity,
@@ -67,6 +68,10 @@ function repo(...edited: string[]) {
 }
 
 function list(dir: string, ...argv: string[]) {
+	return listAs("", dir, ...argv);
+}
+
+function listAs(sessionId: string, dir: string, ...argv: string[]) {
 	const r = keptSpawn("boundary").spawnSync(
 		process.execPath,
 		[SCRIPT, ...argv],
@@ -76,7 +81,7 @@ function list(dir: string, ...argv: string[]) {
 			env: {
 				...process.env,
 				CLAUDE_PROJECT_DIR: dir,
-				CLAUDE_CODE_SESSION_ID: "",
+				CLAUDE_CODE_SESSION_ID: sessionId,
 			},
 		},
 	);
@@ -129,6 +134,28 @@ describe.each(SUITES)("listing $suite's touched tests", (row) => {
 		expect(r.stdout).toBe(touched.map((f) => `${f}\n`).join(""));
 		expect(r.stderr).toContain("TOUCHED TESTS ONLY — 2 test file(s)");
 		expect(fs.existsSync(ledgerOf(dir))).toBe(false);
+	});
+
+	describe("with a session id, after a Bash route no ledger records wrote the files", () => {
+		const edited = ["bot/a.js", "scripts/scan.py"];
+
+		it("selects their tests in a linked worktree", () => {
+			const dir = cutWorktree(repo());
+			for (const f of edited) fs.appendFileSync(path.join(dir, f), "\n");
+			const r = listAs("bash-route", dir, suite);
+			expect(r.files, r.stderr).toEqual(touched);
+			expect(r.stderr).not.toContain("NOT SELECTED FOR");
+		});
+
+		it("names them on stderr in a shared checkout", () => {
+			const dir = repo(...edited);
+			fs.writeFileSync(path.join(dir, "bot/new.test.js"), "\n");
+			const r = listAs("bash-route", dir, suite);
+			expect(r).toMatchObject({ status: 0, stdout: "" });
+			expect(r.stderr).toContain("NOT SELECTED FOR — 3 uncommitted file(s)");
+			for (const f of [...edited, "bot/new.test.js"])
+				expect(r.stderr).toContain(`\n  ${f}\n`);
+		});
 	});
 
 	it("cuts to a measured time bound, which --unbounded lifts", () => {
