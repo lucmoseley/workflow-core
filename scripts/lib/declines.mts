@@ -21,13 +21,19 @@ export interface DeclineRow {
 	reason: string;
 	owner: string;
 	acceptedBy: string;
+	fixedBy?: string;
 	reviewPoint: string;
 	workaround: string;
 	link: string;
 	date: string;
 }
 
-type TextKey = Exclude<keyof DeclineRow, "id" | "ticket" | "paths" | "date">;
+export type Closing = { acceptedBy: string } | { fixedBy: string };
+
+type TextKey = Exclude<
+	keyof DeclineRow,
+	"id" | "ticket" | "paths" | "date" | "acceptedBy" | "fixedBy"
+>;
 
 export const TEXT_FIELDS: {
 	key: TextKey;
@@ -144,14 +150,25 @@ const isDeclineRow = (
 	Array.isArray(row.paths) &&
 	row.paths.every((p) => typeof p === "string");
 
-export const isOpen = (row: DeclineRow) => !String(row.acceptedBy ?? "").trim();
+const CLOSING_KEYS = ["acceptedBy", "fixedBy"] as const; // ruling:R8406-1
+
+const isFilled = (value: unknown): value is string =>
+	typeof value === "string" && value.trim() !== "";
+
+export const isOpen = (row: DeclineRow) =>
+	!CLOSING_KEYS.some((key) => isFilled(row[key]));
 
 function foldTwins(rows: DeclineRow[]): DeclineRow[] {
 	const held = new Map<string, DeclineRow>();
 	for (const row of rows) {
-		const key = JSON.stringify({ ...row, acceptedBy: "" });
-		const twin = held.get(key);
-		if (!twin || isOpen(twin)) held.set(key, row);
+		const { acceptedBy, fixedBy, ...recorded } = row;
+		const key = JSON.stringify(recorded);
+		const twin = held.get(key) ?? { ...row };
+		for (const field of CLOSING_KEYS) {
+			const value = row[field];
+			if (isFilled(value) && !isFilled(twin[field])) twin[field] = value;
+		}
+		held.set(key, twin);
 	}
 	return [...held.values()];
 }
@@ -160,6 +177,24 @@ export function readDeclines(root: string): DeclineRow[] {
 	return foldTwins(
 		(readJsonl(registerFile(root))?.rows ?? []).filter(isDeclineRow),
 	);
+}
+
+export function closingFaults(
+	rows: readonly DeclineRow[],
+	ids: readonly string[],
+): string[] {
+	return ids.flatMap((id) => {
+		const [row, ...others] = rows.filter((r) => r.id === id);
+		if (!row) return [`${id} is not a row of ${DECLINES_REL}`];
+		if (others.length > 0)
+			return [
+				`${id} names ${others.length + 1} different rows of ${DECLINES_REL}`,
+			];
+		if (isOpen(row)) return [];
+		return isFilled(row.acceptedBy)
+			? [`${id} is accepted already, by ${row.acceptedBy}`]
+			: [`${id} is fixed already, by commit ${row.fixedBy}`];
+	});
 }
 
 const pathsOverlap = (a: string, b: string) =>
@@ -201,10 +236,9 @@ export function appendDecline(
 	return written;
 }
 
-export function acceptDeclines(
+export function closeDeclines(
 	root: string,
-	ids: readonly string[],
-	acceptedBy: string,
+	closings: ReadonlyMap<string, Closing>,
 ): void {
 	const file = registerFile(root);
 	const lines = fs
@@ -212,9 +246,8 @@ export function acceptDeclines(
 		.split("\n")
 		.map((line) => {
 			const row = parseJsonlRow(line);
-			return row && ids.includes(String(row.id))
-				? JSON.stringify({ ...row, acceptedBy })
-				: line;
+			const closing = closings.get(String(row?.id));
+			return row && closing ? JSON.stringify({ ...row, ...closing }) : line;
 		});
 	writeFileAtomic(file, lines.join("\n"));
 }

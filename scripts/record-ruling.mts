@@ -13,7 +13,7 @@ import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
-import { acceptDeclines, DECLINES_REL, readDeclines } from "./lib/declines.mts";
+import { closeDeclines, DECLINES_REL, readDeclines } from "./lib/declines.mts";
 import { readDelegatedIds } from "./lib/delegated-ledger.mts";
 import { readText } from "./lib/file-read.js";
 import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
@@ -683,12 +683,10 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 	const written = plan(flags, newKeys, texts, issue);
 	writeTexts(root, written.texts);
 	const { accepts } = written;
-	if (accepts.length > 0)
-		acceptDeclines(
-			root,
-			accepts,
-			`${written.ids.join(", ")}, ${localDate(new Date(now()))}`,
-		);
+	if (accepts.length > 0) {
+		const acceptedBy = `${written.ids.join(", ")}, ${localDate(new Date(now()))}`;
+		closeDeclines(root, new Map(accepts.map((id) => [id, { acceptedBy }])));
+	}
 	const what = written.ids.join(", ");
 	io.out(`Wrote ${what}.\n`);
 	const owed = owedFor(flags, issue, false);

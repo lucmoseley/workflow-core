@@ -143,6 +143,7 @@ describe("the decline register cross-check", () => {
 		);
 		expect(reason).toContain("leaves out");
 		expect(reason).toContain("D900-1");
+		expect(reason).toContain("--fixed D<ticket>-<n>=<sha>");
 	});
 
 	it("refuses `none` where an open row matches a folder named", () => {
@@ -173,14 +174,19 @@ describe("the decline register cross-check", () => {
 		expect(reason).toContain("says `none`, yet");
 	});
 
-	it("does not demand a row whose accepted by is filled", () => {
-		writeRows([
-			buildRow("D900-1", ["site/suspects.html"], { acceptedBy: "R900-3" }),
-		]);
-		expect(
-			stop(question(APPROVAL, "**Declined:** `site/suspects.html` — none")),
-		).toBe("");
-	});
+	it.each([
+		["accepted", { acceptedBy: "R900-3" }],
+		["fixed", { fixedBy: "abc1234" }],
+	])(
+		"does not demand a row since %s, on its path or its claimed ticket",
+		(_name, closed) => {
+			writeRows([buildRow("D900-1", ["site/suspects.html"], closed)]);
+			issueClaims.claimIssue(900, { sessionId: ME });
+			expect(
+				stop(question(APPROVAL, "**Declined:** `site/suspects.html` — none")),
+			).toBe("");
+		},
+	);
 
 	it("refuses a round where an open row on the claimed ticket is in no question", () => {
 		writeRows([buildRow("D901-1", ["elsewhere/page.html"])]);
