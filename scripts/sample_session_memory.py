@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib
 from claude_sessions import session_pair, spare_socket
 from fail_open import expected, fail_open, tallied
 from is_under import relative_under
+from seat_token import settle_seat_token
 from wfc_bin import bin_path
 
 SAMPLES_HEADER = ["ts", "mem_available_kb", "swap_used_kb", "sessions", "sample_ms"]
@@ -245,6 +246,7 @@ def pair_pss_kb(pair, procs, pss_of=pss_kb):
 
 
 def list_sessions():
+    settle_seat_token()
     try:
         listed = json.loads(
             subprocess.run(

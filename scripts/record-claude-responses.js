@@ -24,6 +24,7 @@ const {
 	PROMPT,
 	SCRIPTED_PROMPT,
 } = require("./lib/recorder-prompts.js");
+const { settleSeatTokens } = require("./lib/seat-token.js");
 const { carrySessionBar } = require("./lib/session-bar-carry.js");
 const {
 	PROBE_ARGV,
@@ -100,6 +101,7 @@ const shapes = new Map();
  * @returns {Row|undefined}
  */
 function listRowKeepingShape(id, kept) {
+	settleSeatTokens([configDir()]);
 	const agents = claude(["agents", "--json"]);
 	if (agents.status !== 0)
 		throw new Error(`claude agents failed: ${agents.stderr}`);

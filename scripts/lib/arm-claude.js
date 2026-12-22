@@ -1,6 +1,7 @@
 const path = require("node:path");
 const { launchAuthRefusal } = require("./launch-auth.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");
+const { settleSeatTokens } = require("./seat-token.js");
 const { throttleEnv } = require("./throttle-paths.js");
 const { asObject } = require("./json-shape.mts");
 const { launchSpelling } = require("./model-table.js");
@@ -105,6 +106,7 @@ function isJobRow(v) {
  * @returns {JobStates | null}
  */
 function readJobStates(p, configDir, bin) {
+	settleSeatTokens([configDir], { bin, env: p.env, spawn: p.claude });
 	const r = runClaude(["agents", "--json", "--all"], {
 		env: buildSeatEnv(p.env, configDir),
 		timeout: CALL_TIMEOUT_MS,

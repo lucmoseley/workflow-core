@@ -471,3 +471,17 @@ def test_the_descendant_stop_is_descendants_pss_kbs():
         ],
     )
     assert py == js
+
+
+def test_a_due_token_is_settled_before_the_sessions_are_listed(
+    tmp_path, stub_bin, monkeypatch
+):
+    path, calls = stub_bin("claude", "[]")
+    seat = tmp_path / "seat"
+    seat.mkdir()
+    oauth = {"refreshToken": "r", "expiresAt": 1}
+    (seat / ".credentials.json").write_text(json.dumps({"claudeAiOauth": oauth}))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(seat))
+    monkeypatch.setenv("WFC_CLAUDE_BIN", path)
+    assert m.list_sessions() == []
+    assert calls() == ["auth status --json", "agents --json"]

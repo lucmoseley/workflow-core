@@ -65,7 +65,7 @@ function main() {
 		}
 		if (failures.length > 0) {
 			process.stderr.write(
-				"Its sessions are unlisted, not absent. Read it alone with `CLAUDE_CONFIG_DIR=<dir> claude agents --json`, or the store with `ls <refill dir>/.headless-runs`.\n",
+				"Its sessions are unlisted, not absent. Read it alone with `export CLAUDE_CONFIG_DIR=<dir>; node scripts/lib/seat-token.js && claude agents --json`, or the store with `ls <refill dir>/.headless-runs`.\n",
 			);
 		}
 	}

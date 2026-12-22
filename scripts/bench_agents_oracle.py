@@ -12,6 +12,7 @@ from collections import Counter
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 from fail_open import expected, fail_open, tallied
+from seat_token import settle_seat_token
 from wfc_bin import bin_path
 
 # guess, origin untraced, #5550
@@ -120,6 +121,7 @@ def main():
     rows = []
     tally = Counter()
     for i in range(N):
+        settle_seat_token()
         d_before = proc_stat(daemon) if daemon else None
         pty, spare = session_process_census()
         rusage_before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
