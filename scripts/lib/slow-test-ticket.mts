@@ -86,7 +86,7 @@ export function buildBody({
 			? [
 					"## Files with a stated reason",
 					"",
-					"Not to be cut, and none of them keeps this issue open:",
+					"Not to be cut:",
 					"",
 					...excused.map(
 						(f) => `- ${secs(f.medianSeconds)} — \`${f.file}\`: ${f.reason}`,
