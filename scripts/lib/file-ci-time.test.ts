@@ -150,6 +150,17 @@ describe("collect", () => {
 		expect(judgedOf(c.sweeps).unjudged).toEqual([]);
 	});
 
+	it("stops at three sweeps where no older run can time the short file", () => {
+		const r = reader({
+			"4": { a: 1, b: 1 },
+			"3": { b: 1 },
+			"2": { b: 1 },
+			"1": { a: 1, b: 1 },
+		});
+		collect(["4", "3", "2", "1"], r.read, (file) => file !== "a");
+		expect(r.asked).toEqual(["4", "3", "2"]);
+	});
+
 	it("reads no more than 8 sweeps", () => {
 		const runs = Array.from({ length: 12 }, (_, i) => String(100 - i));
 		const rows: Record<string, Rows> = {};

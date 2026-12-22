@@ -44,26 +44,34 @@ function readingsByFile(sweeps) {
 	return readings;
 }
 
-/** @param {Sweep[]} sweeps */
-function wantsOlder(sweeps) {
+/**
+ * @param {Sweep[]} sweeps
+ * @param {(file: string) => boolean} canTime
+ */
+function wantsOlder(sweeps, canTime) {
 	if (sweeps.length < SWEEPS_JUDGED) return true;
-	for (const r of readingsByFile(sweeps).values())
-		if (r.length < SWEEPS_JUDGED) return true;
+	for (const [file, r] of readingsByFile(sweeps))
+		if (r.length < SWEEPS_JUDGED && canTime(file)) return true;
 	return false;
 }
 
 /**
  * @param {string[]} runs
  * @param {(run: string) => Sweep|null} read
+ * @param {(file: string, run: string) => boolean} [canTime]
  * @returns {{ sweeps: Sweep[], passedOver: string[] }}
  */
-function collect(runs, read) {
+function collect(runs, read, canTime = () => true) {
 	/** @type {Sweep[]} */
 	const sweeps = [];
 	/** @type {string[]} */
 	const passedOver = [];
 	for (const run of runs) {
-		if (sweeps.length >= MAX_SWEEPS_READ || !wantsOlder(sweeps)) break;
+		if (
+			sweeps.length >= MAX_SWEEPS_READ ||
+			!wantsOlder(sweeps, (file) => canTime(file, run))
+		)
+			break;
 		const sweep = read(run);
 		if (sweep) sweeps.push(sweep);
 		else passedOver.push(run);

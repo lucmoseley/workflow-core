@@ -1,23 +1,49 @@
 // @vitest-environment node
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
-import { hostRoot } from "./lib/host-root.js";
+import { defineTemplate, setIdentity } from "./lib/git-fixture.ts";
 import {
 	buildBody,
+	parseListed,
 	parseReasons,
 	splitByReason,
 } from "./lib/slow-test-ticket.mts";
 
 const SCRIPT = path.join(__dirname, "report-slow-test-files.mts");
 
-const ROOT = hostRoot();
 const SLOW = "scripts/report-slow-test-files.test.ts";
 const OVER_LIMIT = "scripts/check-file-ci-time.test.ts";
 const FAST = "scripts/lib/file-ci-time.test.ts";
+
+const git = (cwd: string, ...args: string[]) =>
+	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+
+const commit = (at: string, tag: string, files: string[]) => {
+	for (const file of files) {
+		fs.mkdirSync(path.dirname(path.join(at, file)), { recursive: true });
+		fs.writeFileSync(path.join(at, file), tag);
+	}
+	git(at, "add", ".");
+	git(at, "commit", "-qm", tag);
+	git(at, "tag", tag);
+};
+
+const REPO = defineTemplate((at) => {
+	git(at, "init", "-q", "-b", "main");
+	setIdentity(at);
+	git(at, "remote", "add", "origin", ".");
+	commit(at, "uncut", [SLOW, OVER_LIMIT, FAST]);
+	commit(at, "cut", [SLOW]);
+	git(at, "update-ref", "refs/remotes/origin/main", "main");
+	git(at, "checkout", "-q", "-b", "side");
+	commit(at, "dropped", ["side.md"]);
+	git(at, "checkout", "-q", "main");
+});
 
 const serveGh = installGhStubServer(`const fs = require("node:fs");
 const path = require("node:path");
@@ -36,12 +62,32 @@ if (argv[0] === "api") {
 	exit(0);
 }
 if (argv[0] === "issue" && argv[1] === "close") exit(0);
+if (argv[0] === "issue" && argv[1] === "view") {
+	out("an older body");
+	exit(0);
+}
+if (argv[0] === "run" && argv[1] === "list") {
+	out(fs.readFileSync(at("reports/runs.json"), "utf8"));
+	exit(0);
+}
+if (argv[0] === "run" && argv[1] === "download") {
+	fs.cpSync(at("reports/" + argv[2]), argv[argv.indexOf("-D") + 1], { recursive: true });
+	exit(0);
+}
 err("unrouted: " + argv.join(" "));
 exit(1);`);
 
 let dir: string;
+let repo: string;
+let ticketBody: string;
+let runs: { databaseId: number; headBranch: string; headSha: string }[];
 beforeEach(() => {
-	dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-slow-test-files-"));
+	dir = fs.realpathSync(
+		fs.mkdtempSync(path.join(os.tmpdir(), "wfc-slow-test-files-")),
+	);
+	repo = REPO.instantiate(path.join(dir, "repo"));
+	ticketBody = "";
+	runs = [];
 	vi.stubEnv("WFC_GH", serveGh(dir).env.WFC_GH);
 	fs.writeFileSync(path.join(dir, "open.json"), "[[]]");
 });
@@ -50,11 +96,20 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function writeSweep(runId: string, files: Record<string, number>) {
+function writeSweep(
+	runId: string,
+	files: Record<string, number>,
+	{ at = "cut", branch = "main" } = {},
+) {
+	runs.push({
+		databaseId: Number(runId),
+		headBranch: branch,
+		headSha: git(repo, "rev-parse", at),
+	});
 	const shard = path.join(dir, "reports", runId, "vitest-report-1");
 	fs.mkdirSync(shard, { recursive: true });
 	const testResults = Object.entries(files).map(([file, seconds]) => ({
-		name: path.join(ROOT, file),
+		name: path.join(repo, file),
 		duration: seconds * 1000,
 		status: "passed",
 		assertionResults: [],
@@ -63,24 +118,19 @@ function writeSweep(runId: string, files: Record<string, number>) {
 		path.join(shard, "vitest-1.json"),
 		JSON.stringify({ testResults }),
 	);
+	fs.writeFileSync(
+		path.join(dir, "reports", "runs.json"),
+		JSON.stringify(runs),
+	);
 }
 
-const run = async (...flags: string[]) => {
-	const r = await inProcess(
-		SCRIPT,
-		["--reports", path.join(dir, "reports"), ...flags],
-		ROOT,
-	);
+const runRemote = async (...flags: string[]) => {
+	const r = await inProcess(SCRIPT, flags, repo);
 	return { exit: r.exit, out: `${r.stdout}${r.stderr}` };
 };
 
-const writeInTree = (...files: string[]) => {
-	for (const file of files) {
-		const at = path.join(ROOT, file);
-		fs.mkdirSync(path.dirname(at), { recursive: true });
-		fs.writeFileSync(at, "");
-	}
-};
+const run = (...flags: string[]) =>
+	runRemote("--reports", path.join(dir, "reports"), ...flags);
 
 const writeTickets = (...numbers: number[]) => {
 	fs.writeFileSync(
@@ -89,6 +139,8 @@ const writeTickets = (...numbers: number[]) => {
 			numbers.map((number) => ({
 				number,
 				title: "Test files over their speed budget",
+				labels: [{ name: "takes:implement" }],
+				body: ticketBody,
 			})),
 		]),
 	);
@@ -125,7 +177,7 @@ describe("report-slow-test-files.mts", () => {
 		expect(out).toContain(`70 s  ${OVER_LIMIT}\n  11 s  ${SLOW}`);
 		expect(out).not.toContain(FAST);
 		expect(out).toContain(
-			'2 test file(s) to cut to 10 s, 0 more with a stated reason: a filing run would file or refresh "Test files over their speed budget".',
+			'2 test file(s) to cut to 10 s, 0 more with a stated reason, 0 the ticket lists waiting for readings: a filing run would file or refresh "Test files over their speed budget".',
 		);
 		expect(new Set(ghCalls().map((a) => a.slice(0, 4).join(" ")))).toEqual(
 			new Set(["api repos/{owner}/{repo}/issues -X GET"]),
@@ -135,7 +187,6 @@ describe("report-slow-test-files.mts", () => {
 	it("shows a file with a stated reason apart, and still lists one over 60 s for cutting", async () => {
 		for (const id of ["103", "102", "101"])
 			writeSweep(id, { [SLOW]: 12, [OVER_LIMIT]: 70, [FAST]: 11 });
-		writeInTree(SLOW, OVER_LIMIT);
 		writeTickets(41);
 		writeComments(41, {
 			created_at: "2026-12-22T10:00:00Z",
@@ -153,7 +204,6 @@ describe("report-slow-test-files.mts", () => {
 	it("closes the ticket once every file over the budget has a reason, one stated on an earlier ticket included", async () => {
 		for (const id of ["103", "102", "101"])
 			writeSweep(id, { [SLOW]: 12, [FAST]: 11 });
-		writeInTree(SLOW, FAST);
 		writeTickets(41, 40);
 		writeComments(41, {
 			created_at: "2026-12-22T10:00:00Z",
@@ -189,6 +239,69 @@ describe("report-slow-test-files.mts", () => {
 		).toEqual(["issue", "close", "41"]);
 	});
 
+	it("does not list a file cut after the last three sweeps, and counts it as waiting", async () => {
+		for (const id of ["103", "102", "101"])
+			writeSweep(id, { [SLOW]: 40, [FAST]: 11 }, { at: "uncut" });
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).not.toContain(SLOW);
+		expect(out).toContain(`11 s  ${FAST}`);
+		expect(out).toContain(
+			"1 test file(s) are waiting for 3 readings of their current version",
+		);
+	});
+
+	it("does not list a file its current version has timed over the budget only twice", async () => {
+		writeSweep("103", { [SLOW]: 40, [FAST]: 1 });
+		writeSweep("102", { [SLOW]: 40, [FAST]: 1 });
+		writeSweep("101", { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
+		const { out } = await run("--dry-run");
+		expect(out).not.toContain(SLOW);
+		expect(out).toContain("1 test file(s) are waiting");
+	});
+
+	it("keeps the ticket open, and lists the file as waiting, while one it listed has too few readings", async () => {
+		for (const id of ["103", "102", "101"])
+			writeSweep(id, { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
+		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)\n- 12 s — \`${FAST}\` (12 s in run 99)`;
+		writeTickets(41);
+		writeComments(41);
+		const issueBody = path.join(dir, "issue-body.js");
+		fs.writeFileSync(
+			issueBody,
+			`require("node:fs").copyFileSync(process.argv.at(-1), ${JSON.stringify(path.join(dir, "posted.md"))});`,
+		);
+		vi.stubEnv("WFC_ISSUE_BODY", issueBody);
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
+		expect(out).toContain("Refreshed #41.");
+		expect(ghCalls().some((a) => a[1] === "close")).toBe(false);
+		const posted = fs.readFileSync(path.join(dir, "posted.md"), "utf8");
+		expect(posted).toContain("0 file(s) to cut");
+		expect(parseListed(posted)).toEqual([SLOW]);
+	});
+
+	it("counts the lander's batch runs that are on main as GitHub has it, and no other run", async () => {
+		git(repo, "update-ref", "refs/remotes/origin/main", "uncut");
+		const batch = { branch: "lander/batch-0" };
+		writeSweep("106", { [FAST]: 90 }, { ...batch, at: "dropped" });
+		writeSweep("105", { [FAST]: 90 }, { branch: "lander/iso-suite-0" });
+		writeSweep("104", { [SLOW]: 14, [FAST]: 1 }, batch);
+		writeSweep("103", { [SLOW]: 13, [FAST]: 1 }, batch);
+		writeSweep("102", { [SLOW]: 12, [FAST]: 1 });
+		writeSweep("101", { [SLOW]: 90, [FAST]: 1 }, { at: "uncut" });
+		const { exit, out } = await runRemote("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).toContain(`13 s  ${SLOW}`);
+		expect(out).toContain("0 test file(s) are waiting");
+		expect(out).toContain("1 test file(s) to cut");
+		expect(
+			ghCalls()
+				.filter((a) => a[1] === "download")
+				.map((a) => a[2]),
+		).toEqual(["104", "103", "102"]);
+	});
+
 	it("files nothing when no median is over the budget and no ticket is open", async () => {
 		for (const id of ["103", "102", "101"]) writeSweep(id, { [FAST]: 2 });
 		const { exit, out } = await run();
@@ -218,17 +331,15 @@ describe("parseReasons", () => {
 });
 
 describe("splitByReason", () => {
-	it("ignores a reason naming a file not over the budget or not in the tree", () => {
+	it("ignores a reason naming a file not over the budget", () => {
 		const { toCut, excused } = splitByReason(
-			[buildTime("gone.test.ts", 12), buildTime("kept.test.ts", 11)],
+			[buildTime("slow.test.ts", 12), buildTime("kept.test.ts", 11)],
 			new Map([
-				["gone.test.ts", "one case"],
 				["kept.test.ts", "one case"],
 				["fast.test.ts", "one case"],
 			]),
-			(f) => f !== "gone.test.ts",
 		);
-		expect(toCut.map((f) => f.file)).toEqual(["gone.test.ts"]);
+		expect(toCut.map((f) => f.file)).toEqual(["slow.test.ts"]);
 		expect(excused).toEqual([
 			{ ...buildTime("kept.test.ts", 11), reason: "one case" },
 		]);
@@ -240,10 +351,11 @@ describe("buildBody", () => {
 		const body = buildBody({
 			toCut: [buildTime(OVER_LIMIT, 70), buildTime(SLOW, 11)],
 			excused: [{ ...buildTime(FAST, 12), reason: "one long case" }],
+			waiting: ["scripts/cut.test.ts"],
 			runs: ["103", "102", "101", "100"],
 			sweepsJudged: 3,
 		});
-		expect(body).toContain("(latest 103, 102, 101)");
+		expect(body).toContain("(newest read 103, 102, 101)");
 		expect(body).toContain(
 			"2 file(s) to cut, slowest first; 1 over the 60 s per-file limit",
 		);
@@ -255,6 +367,12 @@ describe("buildBody", () => {
 			`## Files with a stated reason\n\nNot to be cut:\n\n- 12 s — \`${FAST}\`: one long case`,
 		);
 		expect(parseReasons([body]).size).toBe(1);
+		expect(parseListed(body)).toEqual([
+			OVER_LIMIT,
+			SLOW,
+			FAST,
+			"scripts/cut.test.ts",
+		]);
 		expect(body).toMatch(/^Standalone: /m);
 	});
 });

@@ -6,7 +6,7 @@ const { collect } = require("./file-ci-time.js");
 const { ghJson } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
 const { hostRoot } = require("./host-root.js");
-const { VERIFIED_BRANCH } = require("./landing-refs.js");
+const { LANDER_BATCH_PREFIX, VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
 	SUITE_WORKFLOW,
 	downloadReports,
@@ -15,8 +15,8 @@ const {
 
 // guess: a week of sweeps at four a day, #5137
 const RUNS_LISTED = 30;
-
-const ROOT = hostRoot();
+// https://docs.github.com/en/rest/actions/workflow-runs: the most one page holds
+const SUITE_RUNS_LISTED = 100;
 
 /**
  * @param {string} run
@@ -25,13 +25,8 @@ const ROOT = hostRoot();
  */
 function sweepAt(run, dir) {
 	if (!fs.existsSync(dir)) return null;
-	const rows = readReports(dir, ROOT);
+	const rows = readReports(dir, hostRoot());
 	return rows.length > 0 ? { run, rows } : null;
-}
-
-/** @param {string} dir */
-function localSweeps(dir) {
-	return collect(localRuns(dir), (run) => sweepAt(run, path.join(dir, run)));
 }
 
 /**
@@ -64,31 +59,37 @@ function downloadRun(run, dir, skip) {
 }
 
 /**
+ * @param {string} what
+ * @param {string[]} args
+ * @param {(why: string) => never} skip
+ * @returns {unknown}
+ */
+function listRuns(what, args, skip) {
+	try {
+		return ghJson(["run", "list", "--workflow", SUITE_WORKFLOW, ...args]);
+	} catch (e) {
+		return skip(`GitHub unreachable listing ${what}: ${String(e)}`);
+	}
+}
+
+/**
  * @param {(why: string) => never} skip
  * @returns {{ id: string, completed: boolean }[]}
  */
 function listSweepRuns(skip) {
-	/** @type {unknown} */
-	let answer;
-	try {
-		answer = ghJson([
-			"run",
-			"list",
-			"--workflow",
-			SUITE_WORKFLOW,
+	const what = `${SUITE_WORKFLOW} runs on ${VERIFIED_BRANCH}`;
+	const answer = listRuns(
+		what,
+		[
 			"--branch",
 			VERIFIED_BRANCH,
 			"--limit",
 			String(RUNS_LISTED),
 			"--json",
 			"databaseId,status",
-		]);
-	} catch (e) {
-		skip(
-			`GitHub unreachable listing ${SUITE_WORKFLOW} runs on ${VERIFIED_BRANCH}: ${String(e)}`,
-		);
-	}
-	const what = `${SUITE_WORKFLOW} runs on ${VERIFIED_BRANCH}`;
+		],
+		skip,
+	);
 	const listed = objectsOrThrow(answer, what, { databaseId: "number" }).map(
 		({ databaseId, status }) => ({ databaseId, status }),
 	);
@@ -100,31 +101,82 @@ function listSweepRuns(skip) {
 		}));
 }
 
+const SUITE_RUN_FIELDS = "databaseId,headBranch,headSha";
+
 /**
- * @param {(why: string) => never} skip
+ * @param {import("./check.js").Ctx} ctx
+ * @returns {{ id: string, sha: string }[]}
  */
-function remoteSweeps(skip) {
-	const runs = listSweepRuns(skip).map((r) => r.id);
+function listSuiteRuns(ctx) {
+	const reports = ctx.value("--reports", "");
+	const local = reports && path.join(reports, "runs.json");
+	if (local && !fs.existsSync(local))
+		ctx.skip(
+			`${local} is missing, so no run's commit is known: it holds what \`gh run list --json ${SUITE_RUN_FIELDS}\` prints for the runs beside it.`,
+		);
+	const what = local || `${SUITE_WORKFLOW} runs`;
+	/** @type {unknown} */
+	const answer = local
+		? JSON.parse(fs.readFileSync(local, "utf8"))
+		: listRuns(
+				what,
+				["--limit", String(SUITE_RUNS_LISTED), "--json", SUITE_RUN_FIELDS],
+				(why) => ctx.skip(why),
+			);
+	return objectsOrThrow(answer, what, {
+		databaseId: "number",
+		headBranch: "string",
+		headSha: "string",
+	})
+		.filter(
+			({ headBranch }) =>
+				headBranch === VERIFIED_BRANCH ||
+				headBranch.startsWith(LANDER_BATCH_PREFIX),
+		)
+		.sort((a, b) => b.databaseId - a.databaseId)
+		.map((r) => ({ id: String(r.databaseId), sha: r.headSha }));
+}
+
+/**
+ * @param {string[]} runs
+ * @param {(run: string, dir: string) => import("./file-ci-time.js").Sweep|null} read
+ * @param {(why: string) => never} skip
+ * @param {(file: string, run: string) => boolean} [canTime]
+ */
+function collectRemote(runs, read, skip, canTime) {
 	const work = fs.mkdtempSync(path.join(os.tmpdir(), "sweep-reports-"));
 	try {
-		return collect(runs, (run) => {
-			const dir = path.join(work, run);
-			if (!downloadRun(run, dir, skip)) return null;
-			const sweep = sweepAt(run, dir);
-			fs.rmSync(dir, { recursive: true, force: true });
-			return sweep;
-		});
+		return collect(
+			runs,
+			(run) => {
+				const dir = path.join(work, run);
+				if (!downloadRun(run, dir, skip)) return null;
+				const sweep = read(run, dir);
+				fs.rmSync(dir, { recursive: true, force: true });
+				return sweep;
+			},
+			canTime,
+		);
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
 	}
 }
 
-/** @param {import("./check.js").Ctx} ctx */
-function readSweeps(ctx) {
+/**
+ * @param {import("./check.js").Ctx} ctx
+ * @param {string[]} runs
+ * @param {{ keep?: (sweep: import("./file-ci-time.js").Sweep) => import("./file-ci-time.js").Sweep,
+ *   canTime?: (file: string, run: string) => boolean }} [only]
+ */
+function readRuns(ctx, runs, { keep = (sweep) => sweep, canTime } = {}) {
 	const reports = ctx.value("--reports", "");
+	const read = (/** @type {string} */ run, /** @type {string} */ dir) => {
+		const sweep = sweepAt(run, dir);
+		return sweep && keep(sweep);
+	};
 	const { sweeps, passedOver } = reports
-		? localSweeps(reports)
-		: remoteSweeps((why) => ctx.skip(why));
+		? collect(runs, (run) => read(run, path.join(reports, run)), canTime)
+		: collectRemote(runs, read, (why) => ctx.skip(why), canTime);
 	if (passedOver.length > 0)
 		ctx.say(
 			`Passed over ${passedOver.length} run(s) with no vitest reports: ${passedOver.join(", ")}.`,
@@ -132,4 +184,22 @@ function readSweeps(ctx) {
 	return sweeps;
 }
 
-module.exports = { downloadRun, listSweepRuns, localRuns, readSweeps };
+/** @param {import("./check.js").Ctx} ctx */
+function readSweeps(ctx) {
+	const reports = ctx.value("--reports", "");
+	return readRuns(
+		ctx,
+		reports
+			? localRuns(reports)
+			: listSweepRuns((why) => ctx.skip(why)).map((r) => r.id),
+	);
+}
+
+module.exports = {
+	downloadRun,
+	listSuiteRuns,
+	listSweepRuns,
+	localRuns,
+	readRuns,
+	readSweeps,
+};
