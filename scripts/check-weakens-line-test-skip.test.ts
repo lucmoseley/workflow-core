@@ -15,6 +15,8 @@ import {
 	write,
 } from "./lib/weakens-line-testkit.ts";
 
+// code-edges loads: ../docs/agents/rules/weakens-line.txt
+
 weakensLineSandbox();
 
 const TEST_FILE = "scripts/a.test.ts";

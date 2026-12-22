@@ -7,8 +7,6 @@ import { defineTemplate, initGitRepo, mkScratchDir } from "./git-fixture.ts";
 import { readRuleText } from "./rule-text.js";
 import { shellQuote } from "./sh-quote.mts";
 
-// code-edges loads: ../../docs/agents/rules/weakens-line.txt
-
 const ROOT = path.join(__dirname, "..", "..");
 const SCRIPT = path.join(__dirname, "..", "check-weakens-line.js");
 const rule = () => seenFrom(dir, () => readRuleText("weakens-line"));

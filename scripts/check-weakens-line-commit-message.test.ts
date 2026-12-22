@@ -18,6 +18,8 @@ import {
 	write,
 } from "./lib/weakens-line-testkit.ts";
 
+// code-edges loads: ../docs/agents/rules/weakens-line.txt
+
 weakensLineSandbox();
 
 describe("check-weakens-line (#2235)", () => {
