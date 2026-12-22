@@ -227,6 +227,17 @@ function isTextOf(code, span, i) {
 	return depth === 0;
 }
 
+/**
+ * @param {string} code
+ * @param {[number, number][]} spans
+ * @param {number} i
+ */
+function isProse(code, spans, i) {
+	const span = spanAt(spans, i);
+	if (span === undefined) return false;
+	return code[span[0]] !== "`" || isTextOf(code, span, i);
+}
+
 module.exports = {
 	closeOf,
 	isInsideInert,
@@ -234,8 +245,7 @@ module.exports = {
 	bracketCloses,
 	inertSpans,
 	isTemplateText,
-	isTextOf,
-	spanAt,
+	isProse,
 	statementEnd,
 	topLevelArgs,
 	topLevelArgsIn,

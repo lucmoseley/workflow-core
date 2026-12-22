@@ -18,8 +18,7 @@ const {
 	closeOf,
 	inertSpans,
 	isTemplateText,
-	isTextOf,
-	spanAt,
+	isProse,
 	topLevelArgs,
 } = require("./js-lex.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
@@ -371,17 +370,6 @@ function unreadLoads(file, code) {
 		});
 	}
 	return unread;
-}
-
-/**
- * @param {string} code
- * @param {[number, number][]} spans
- * @param {number} i
- */
-function isProse(code, spans, i) {
-	const span = spanAt(spans, i);
-	if (span === undefined) return false;
-	return code[span[0]] !== "`" || isTextOf(code, span, i);
 }
 
 /**
