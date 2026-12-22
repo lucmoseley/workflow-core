@@ -29,10 +29,9 @@ function pathsIn(word: string): string[] {
 	return holdsAbsolute ? tokens : [word, ...tokens];
 }
 
-export interface SnapshotRoot {
-	root: string | null;
-	error: string | null;
-}
+type SnapshotRoot =
+	| { root: string; error: null }
+	| { root: null; error: string | null };
 
 const LIVE: SnapshotRoot = { root: null, error: null };
 

@@ -402,7 +402,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	let foundSuite = false;
 	let escaped = false;
 	let snapshot = true;
-	const liveReadsFor = buildLiveReads(ctx, spans);
+	const { noteExports, readsFor } = buildLiveReads(ctx, spans);
 	let detached = false;
 	/** @type {Walked[]} */
 	const observed = [];
@@ -520,7 +520,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
 		if (carriesVar("WFC_SUITE_DETACH", leading, run, spans)) escaped = true;
-		if (!isSnapshotLaunch(launch, words.map(typed), liveReadsFor(run, leading)))
+		if (!isSnapshotLaunch(launch, words.map(typed), readsFor(run, leading)))
 			snapshot = false;
 		foundSuite = true;
 		return launch;
@@ -860,6 +860,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	/** @returns {Found} */
 	const findAll = () => {
 		for (const walked of observed) {
+			noteExports(walked);
 			if (!chains.has(walked.segIdx)) noteDisown(framed(walked), walked.segIdx);
 			if (walked.fallback === null && reachesLaunch(walked))
 				judge(framed(walked));
