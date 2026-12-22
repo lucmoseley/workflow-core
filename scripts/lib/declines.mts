@@ -3,7 +3,6 @@ import path from "node:path";
 import { isUnder } from "./is-under.mts";
 import { readJsonl } from "./jsonl.js";
 
-// #8392
 export const DECLINES_REL = ".claude/declines/register.jsonl";
 const DISPOSITIONS = ["declined", "left", "ticketed"];
 const ROUTE = /^[a-z][a-z0-9-]*$/;

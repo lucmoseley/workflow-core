@@ -4,7 +4,6 @@ import { exitWith, parseOrExit, usageRefusal } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import {
 	appendDecline,
-	DECLINES_REL,
 	type DeclineRow,
 	normalisePath,
 	rowFaults,
@@ -19,7 +18,7 @@ const flagUsage = TEXT_FIELDS.map(({ flag, hint, required }) =>
 	required ? `${flag} "<${hint}>"` : `[${flag} "<${hint}>"]`,
 ).join(" ");
 
-const USAGE = `usage: node ${scriptPath("record-decline.mts")} <ticket> --path <repo-relative file or folder> [--path …] ${flagUsage}. Appends one row to ${DECLINES_REL} for a critic finding not fixed before an approval, and prints its id, D<ticket>-<n>, for the approval question's **Declined:** block.`;
+const USAGE = `usage: node ${scriptPath("record-decline.mts")} <ticket> --path <repo-relative file or folder> [--path …] ${flagUsage}. Records a critic finding not fixed before an approval, and prints its id, D<ticket>-<n>, for the approval question's **Declined:** block.`;
 
 function main() {
 	const { flags, lists, positionals } = parseOrExit(process.argv.slice(2), {

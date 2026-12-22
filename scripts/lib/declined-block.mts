@@ -138,10 +138,8 @@ export function declinedBlockReason(
 	if (bad.length === 0) return "";
 	return (
 		"A question that asks the founder to approve a render, page or artefact " +
-		"carries a `**Declined:**` block inside its own `❓ **Qn**` block, naming " +
-		"the approved artefact's paths and listing every critic finding not fixed " +
-		"before the approval, each with its reason, or saying `none` (R8383-1, " +
-		`R8383-2, R8392-2). Its shape: ${SHAPE}. Every open row of ${DECLINES_REL} ` +
+		"carries a `**Declined:**` block inside its own `❓ **Qn**` block. " +
+		`Its shape: ${SHAPE}. Every open row of ${DECLINES_REL} ` +
 		`on those paths is cited by its id; \`node ${scriptPath("record-decline.mts")}\` ` +
 		"writes a row. Defective:\n\n" +
 		bad.join("\n") +
