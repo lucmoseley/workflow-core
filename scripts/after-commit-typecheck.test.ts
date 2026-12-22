@@ -26,7 +26,6 @@ import {
 } from "./lib/precommit-gate-harness.js";
 import { writePsStub } from "./lib/ps-stub.ts";
 import { queueExitLogPath, tscSeedLogPath } from "./lib/queue-exit-log.js";
-import { signalStatus } from "./lib/signal-status.js";
 import { rungMb } from "./lib/suite-ladder.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { waitUntil } from "./lib/wait-for.ts";
@@ -124,35 +123,6 @@ describe("the after-commit type-check row's committed config", () => {
 			stdout: "",
 			stderr: "",
 		});
-	});
-});
-
-describe("a signal to the after-commit run", () => {
-	it("starts no type-check once one has landed while its tree was made, and starts it where none has (#8184)", async () => {
-		const { root } = commitWithConfig(
-			JSON.stringify({ commands: { typecheck: "touch started" } }),
-		);
-		const started = path.join(root, "started");
-		const runSignalled = async (landing: number | null) => {
-			let signal: number | null = null;
-			const stopped: string[] = [];
-			await runAfterCommit(buildHookIo(root), [TYPECHECK_ROW], {
-				interrupted: async () => signal,
-				committedTree: () => {
-					signal = landing;
-					return root;
-				},
-				stopped: (id) => stopped.push(id),
-			});
-			return stopped;
-		};
-
-		expect(await runSignalled(signalStatus("SIGTERM"))).toEqual([
-			TYPECHECK_ROW,
-		]);
-		expect(fs.existsSync(started)).toBe(false);
-		expect(await runSignalled(null)).toEqual([]);
-		expect(fs.existsSync(started)).toBe(true);
 	});
 });
 

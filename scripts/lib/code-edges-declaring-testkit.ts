@@ -40,6 +40,10 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lib/count-guard-fires-testkit.ts",
 	),
+	"scripts/lib/doc-map-budget-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/doc-map-budget-testkit.ts",
+	),
 	"scripts/lib/doc-map-gate-program-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/doc-map-gate-program-testkit.ts",
@@ -55,6 +59,10 @@ export const DECLARING: Record<string, string> = {
 	"scripts/lib/guard-dispatch-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/guard-dispatch-testkit.ts",
+	),
+	"scripts/lib/guard-inventory-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/guard-inventory-testkit.ts",
 	),
 	"scripts/lib/guard-judge.js": path.join(ROOT, "scripts/lib/guard-judge.js"),
 	"scripts/lib/guard-unpushed-commits-testkit.ts": path.join(
@@ -72,6 +80,10 @@ export const DECLARING: Record<string, string> = {
 	"scripts/lib/host-git-guard/git": path.join(
 		ROOT,
 		"scripts/lib/host-git-guard/git",
+	),
+	"scripts/lib/issue-close-census-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/issue-close-census-testkit.ts",
 	),
 	"scripts/lib/issue-close-testkit.ts": path.join(
 		ROOT,
