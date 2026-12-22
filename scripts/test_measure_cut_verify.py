@@ -1,10 +1,10 @@
 import io
 import json
 import math
-import re
 from datetime import UTC, datetime
 
 import measure_cut_verify as m
+import pytest
 from window_arg import window_between
 
 
@@ -239,21 +239,27 @@ def test_compare_8099_passes_a_fall_past_the_pass_line_and_holds_a_short_window(
     assert "verdict: none yet" in out.getvalue()
 
 
-def test_compare_8099_prices_a_land_of_unknown_merge_at_the_after_lands_wall():
-    base = ticket_rows(7, 60, 75)
-    base += [
-        call(r["t0"], "land", "pushed", r["ticket"], wall=90, merged="?")
-        for r in base[::2]
+def lands(rows, wall, merged):
+    return [
+        call(r["t0"], "land", "pushed", r["ticket"], wall=wall, merged=merged)
+        for r in rows
     ]
+
+
+# #8104
+@pytest.mark.parametrize("after_unknown_lands", [0, 60])
+def test_compare_8099_prices_a_land_of_unknown_merge_at_its_own_sides_land_mix(
+    after_unknown_lands,
+):
+    base, after = ticket_rows(7, 60, 75), ticket_rows(20, 60, 15)
+    base += lands(base[:120:6], 121, "1") + lands(base[:120:2], 500, "?")
+    after += lands(after[:120:6], 61, "1")
+    after += lands(after[: 2 * after_unknown_lands : 2], 900, "?")
     out = io.StringIO()
-    m.compare_8099(
-        base, ticket_rows(20, 60, 15), window=days(20, 27), resamples=20, out=out
-    )
-    assert re.search(
-        r"^land_pushed_unk \(fixed\) \| 1\.00 \| 1\.00 \| \S+ \| 21\.0$",
-        out.getvalue(),
-        re.M,
-    )
+    m.compare_8099(base, after, window=days(20, 27), resamples=200, out=out)
+    assert "land_pushed_unk (fixed) | 1.00 | 1.00 | 46.0 | 31.0" in out.getvalue()
+    assert "fall 95 s" in out.getvalue()
+    assert out.getvalue().rstrip().endswith("verdict: PASS")
 
 
 def test_compare_8098_fails_a_rate_held_at_base():
