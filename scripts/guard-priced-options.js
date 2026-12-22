@@ -72,7 +72,6 @@ const {
 	ACTOR_ONLY_PREFIX,
 	RECURRENCE_PREFIX,
 	DECLINED_PREFIX,
-	COMPLETED_WHILE_WAITING_PREFIX,
 	NEEDS_INPUT_UNDERCUT_PREFIX,
 	NEEDS_INPUT_MISPLACED_PREFIX,
 	RESULT_MISPLACED_PREFIX,
@@ -136,27 +135,6 @@ function decoratedMarker(
 		" <what the marker is for>"
 	);
 }
-
-const APPROVAL_SEEKING = [
-	{ gist: "say the word", re: /\bsay the word\b/i },
-	{ gist: "shall i", re: /\bshall I\b/i },
-	{ gist: "want me to", re: /\bwant me to\b/i },
-	{ gist: "would you like me to", re: /\bwould you like me to\b/i },
-	{ gist: "let me know if", re: /\blet me know if\b/i },
-	{
-		gist: "i'll \u2026 if you",
-		re: /\bI(?:'ll|'d| will| can| could)\b[^.\n]{0,80}\bif you\b/i,
-	},
-	{
-		gist: "pending approval",
-		re: /\b(?:pending|awaiting|subject to)\s+(?:your\s+)?(?:approval|sign-?off|the go-ahead)\b/i,
-	},
-	{
-		gist: "i'm ready to",
-		re: /\b(?:I(?:'m| am)|we(?:'re| are))\s+ready to\b/i,
-	},
-	{ gist: "if you'd like", re: /\bif you(?:'d| would)? like\b/i },
-];
 
 // guess: hand-priced figures round, #38
 const SUM_SLACK = 5;
@@ -797,71 +775,6 @@ function missingNeedsInput(status, count) {
 	);
 }
 
-const FURTHER_WORK_OFFER =
-	/(?:^|[\s(["'])#\d{1,5}\b|(?:^|[\s(["'])\/(?:implement|wayfinder|to-spec|to-tickets|triage|pick-next|card-close)\b|\bnext (?:ticket|issue|card|task|command)\b/i;
-
-const SENTENCE_SPLIT = /(?<=[.!?])\s+|\n+/;
-
-/**
- * @param {string} message
- * @returns {string[]}
- */
-function furtherWorkGists(message) {
-	const gists = new Set();
-	for (const span of message.split(SENTENCE_SPLIT)) {
-		const offers = APPROVAL_SEEKING.filter((p) => p.re.test(span));
-		if (offers.length === 0) continue;
-		if (!FURTHER_WORK_OFFER.test(span)) return [];
-		for (const offer of offers) gists.add(offer.gist);
-	}
-	return [...gists];
-}
-
-/**
- * @param {string} message
- * @param {StatusReading} status
- * @returns {string}
- */
-function completedWhileWaiting(message, status) {
-	if (!status.last["result:"]) return "";
-
-	const found = APPROVAL_SEEKING.filter((p) => p.re.test(message)).map(
-		(p) => p.gist,
-	);
-	if (found.length === 0) return "";
-
-	const furtherWork = furtherWorkGists(message);
-	if (furtherWork.length > 0) {
-		return (
-			"This turn writes `result:` and offers to take on the next ticket — " +
-			furtherWork.map((g) => `"${g}"`).join(", ") +
-			". The delivered task is done, so the founder is not blocked: what to " +
-			"pick up next is `/pick-next`'s call, not a decision this session puts " +
-			"to him. Do NOT switch to `needs input:` — that files a finished job as " +
-			"blocked. Name the next task as a statement and delete the " +
-			"approval-seeking phrase, keeping the `result:` line as the last line:\n\n" +
-			"Next: <the ticket and its command>.\n\n" +
-			INVENTORY.resultLine +
-			"\n\n" +
-			"Switch to `needs input:`, dropping the `result:` line, only if the " +
-			"DELIVERED task is itself blocked on his decision."
-		);
-	}
-
-	return (
-		"This turn writes `result:` and still asks the founder for approval — " +
-		found.map((g) => `"${g}"`).join(", ") +
-		". The job-status classifier reads this message text alone, so `result:` " +
-		"files the job Completed and a Completed job gets abandoned with its work " +
-		"undone. Pick one:\n\n" +
-		INVENTORY.needsInputLine +
-		"\n\n" +
-		"and drop the `result:` line — or, if the work really is done and the " +
-		"offer is optional follow-up nobody need answer, say so without the " +
-		"approval-seeking phrase."
-	);
-}
-
 /**
  * @param {StatusReading} status
  * @returns {string}
@@ -1395,10 +1308,6 @@ function reviewParts(message, evidence = {}, status = jobStatus(message)) {
 				missingNeedsInput(status, blocks.length),
 			);
 		else push(UNMARKED_STOP_PREFIX, unmarkedStop(status));
-		push(
-			COMPLETED_WHILE_WAITING_PREFIX,
-			completedWhileWaiting(message, status),
-		);
 		push(EMPTY_MARKER_PREFIX, emptyStatusMarker(status));
 		push(WAITING_IN_JOB_PREFIX, waitingInJob(status));
 		push(NEEDS_INPUT_UNDERCUT_PREFIX, needsInputUndercut(status));
@@ -1424,7 +1333,6 @@ const PIECE_OF = {
 	[DECLINED_PREFIX]: "round",
 	[MISSING_NEEDS_INPUT_PREFIX]: "status",
 	[EMPTY_MARKER_PREFIX]: "status",
-	[COMPLETED_WHILE_WAITING_PREFIX]: "status",
 	[NEEDS_INPUT_UNDERCUT_PREFIX]: "status",
 	[NEEDS_INPUT_MISPLACED_PREFIX]: "status",
 };

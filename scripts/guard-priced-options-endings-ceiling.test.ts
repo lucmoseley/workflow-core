@@ -24,7 +24,7 @@ describe("the ceiling every shape and filing limb shares (mantahostels#2786)", (
 		"Both commits are in. Nothing else ran.",
 		"Landed it.\n\nresult:",
 		"needs input: whether to widen the guard.",
-		"result: assessed.\n\nSay the word and I'll wire it in.",
+		"result: assessed.\n\nMore report below.",
 	];
 
 	it("blocks five times and then goes quiet", () => {
