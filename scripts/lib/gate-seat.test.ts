@@ -219,15 +219,17 @@ describe("runningSuites with a gate seat", () => {
 		{ pid: 41, args: "node --test lanes/b" },
 		{ pid: 42, args: "node --test lanes/c" },
 	];
-	const isOther = (words: string[]) => words[1] === "--test";
+	const runners = () => [];
 
 	it("reads one gate with three lanes as one whole suite", () => {
 		expect(
-			runningSuites(lanes, isOther, () => null, {
-				count: 1,
-				part: 0,
-				under: () => true,
-				unread: null,
+			runningSuites(lanes, runners, {
+				seats: {
+					count: 1,
+					part: 0,
+					under: () => true,
+					unread: null,
+				},
 			}),
 		).toEqual({
 			total: 1,
@@ -239,22 +241,26 @@ describe("runningSuites with a gate seat", () => {
 
 	it("reads a short gate with three lanes as one part-suite (#5450)", () => {
 		expect(
-			runningSuites(lanes, isOther, () => null, {
-				count: 0,
-				part: 1,
-				under: () => true,
-				unread: null,
+			runningSuites(lanes, runners, {
+				seats: {
+					count: 0,
+					part: 1,
+					under: () => true,
+					unread: null,
+				},
 			}),
 		).toEqual({ total: 1, watchers: 0, whole: 0, workers: 0 });
 	});
 
 	it("still counts a runner outside the seat", () => {
 		expect(
-			runningSuites(lanes, isOther, () => null, {
-				count: 1,
-				part: 0,
-				under: (pid: number | null) => pid !== 42,
-				unread: null,
+			runningSuites(lanes, runners, {
+				seats: {
+					count: 1,
+					part: 0,
+					under: (pid: number | null) => pid !== 42,
+					unread: null,
+				},
 			}).whole,
 		).toBe(2);
 	});

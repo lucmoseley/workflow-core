@@ -794,6 +794,15 @@ function shellProgramSource(words) {
 }
 
 /**
+ * @param {string[]} words
+ * @returns {number | null}
+ */
+function shellScriptAt(words) {
+	const { options, at } = parseShellOptions(words);
+	return optionProgramSource(options) || at >= words.length ? null : at;
+}
+
+/**
  * #7550
  * @param {(string | null)[]} words
  * @returns {{ at: number, inline: boolean }}
@@ -1915,6 +1924,7 @@ module.exports = {
 	typedWord,
 	programSource,
 	STDIN_PATHS,
+	shellScriptAt,
 	shellStringAt,
 	isShellStringAwaited,
 	isLastpipeMaybeFlagged,

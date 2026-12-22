@@ -42,7 +42,6 @@ const {
 } = require("./suite-bounded.js");
 const {
 	afterSlash,
-	isOtherRunner,
 	launchOwnWords,
 	isWholePytestRun,
 	npmScriptOf,
@@ -404,7 +403,9 @@ function buildTestSubject(st, launch, words, plain) {
 			...s,
 			other: true,
 			queued: launch.queued,
-			part: !launch.queued && hasNamedTestFiles(decodedWords(words, st.spans)),
+			part:
+				!launch.queued &&
+				hasNamedTestFiles(decodedWords(words, st.spans), st.runners),
 		};
 	const files = launchTestFileCount(
 		launch,
@@ -640,12 +641,10 @@ function readRunning(st, s) {
 		st.ctx.log(
 			`${seats.unread} — every runner counted as itself, a gate seat's included`,
 		);
-	return runningSuites(
-		out,
-		(w) => isOtherRunner(w, st.runners),
-		st.ctx.carriedOf,
+	return runningSuites(out, st.runners, {
+		carriedOf: st.ctx.carriedOf,
 		seats,
-	);
+	});
 }
 
 /** @param {St} st @param {string} segment */

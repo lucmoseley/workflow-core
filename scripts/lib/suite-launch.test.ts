@@ -264,7 +264,8 @@ describe("isWholePytestRun (#4775)", () => {
 });
 
 describe("hasNamedTestFiles on `python3 -m unittest` (#5450)", () => {
-	const named = (command: string) => hasNamedTestFiles(command.split(" "));
+	const named = (command: string) =>
+		hasNamedTestFiles(command.split(" "), () => []);
 
 	it.each([
 		"python3 -m unittest tests.test_picker tests.test_bot",
@@ -296,6 +297,54 @@ describe("isQueueable", () => {
 		expect(isQueueable(["npm", "run", "test:py", "--", "scripts"], ports)).toBe(
 			true,
 		);
+	});
+});
+
+describe("a declared suiteRunners shell script (#8405)", () => {
+	const runners = () => ["scripts/test.sh"];
+	const queueable = (words: string[]) =>
+		isQueueable(words, { ...ports, runners });
+
+	it.each([
+		"scripts/test.sh",
+		"./scripts/test.sh",
+		"/r/scripts/test.sh",
+		"sh scripts/test.sh",
+		"/bin/sh ./scripts/test.sh tests",
+		"dash scripts/test.sh",
+		"bash -e scripts/test.sh",
+		"bash -o pipefail scripts/test.sh",
+		"bash -euo pipefail scripts/test.sh",
+		"bash -- scripts/test.sh",
+		"node scripts/test.sh",
+	])("is queueable as `%s`", (command) => {
+		expect(queueable(command.split(" "))).toBe(true);
+	});
+
+	it.each([
+		[["sh", "scripts/other.sh"]],
+		[["scripts/other.sh"]],
+		[["sh", "scripts/other.sh", "scripts/test.sh"]],
+		[["sh", "-c", "echo scripts/test.sh"]],
+		[["sh", "-c", "true", "scripts/test.sh"]],
+		[["sh", "-s", "scripts/test.sh"]],
+		[["sh"]],
+		[["cat", "scripts/test.sh"]],
+	])("is not run by %j", (words) => {
+		expect(queueable(words)).toBe(false);
+	});
+
+	it.each([
+		["sh scripts/test.sh tests/test_a.py bot/a.test.js", true],
+		["bash -o pipefail scripts/test.sh tests/test_a.py::test_one", true],
+		["scripts/test.sh bot/a.test.js", true],
+		["node scripts/test.sh bot/a.test.js", true],
+		["sh scripts/test.sh", false],
+		["sh scripts/test.sh tests", false],
+		["sh scripts/test.sh -v bot/a.test.js", false],
+		["sh scripts/test.sh bot/a.test.js tests", false],
+	])("reads `%s` as a part-suite: %s", (command, part) => {
+		expect(hasNamedTestFiles(command.split(" "), runners)).toBe(part);
 	});
 });
 

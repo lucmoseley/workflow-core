@@ -430,11 +430,9 @@ const HELD_NOTE = `, holding ${EARLYOOM_FLOOR_MB} + ${DRAW_MARGIN_MB} MB above e
 function readRunningVitestSuites() {
 	const ps = readPs();
 	if (!ps.ok) return ps;
-	const { workers, whole } = runningSuites(
-		ps.rows,
-		undefined,
-		readCarriedWeightOf,
-	);
+	const { workers, whole } = runningSuites(ps.rows, undefined, {
+		carriedOf: readCarriedWeightOf,
+	});
 	return { ok: true, workers, whole };
 }
 

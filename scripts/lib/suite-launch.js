@@ -4,7 +4,11 @@ const {
 	parseNpmArgv,
 	scriptOfNpmArgv,
 } = require("./npm-options.js");
-const { JS_TEST_FILE, PY_COLLECTED_TEST } = require("./test-kind.mts");
+const {
+	COLLECTED_TEST,
+	JS_TEST_FILE,
+	PY_COLLECTED_TEST,
+} = require("./test-kind.mts");
 const { asObject } = require("./json-shape.mts");
 
 /**
@@ -41,25 +45,70 @@ const buildOtherLaunch = (queued) => ({
 	queued,
 });
 
+/** @param {string} name */
+const isPython = (name) => name === "python" || /^python[0-9]/.test(name);
+
+/**
+ * @param {string[]} words
+ * @returns {{ suite: OtherSuite | null } | { scriptAt: number }}
+ */
+function launchHead(words) {
+	const a0 = afterSlash(words[0] ?? "");
+	if (a0 === "pytest" || a0 === "py.test") return { suite: "pytest" };
+	const { SHELLS, shellScriptAt } = require("./shell-words.js");
+	if (SHELLS.includes(a0)) {
+		const at = shellScriptAt(words.slice(1));
+		return at === null ? { suite: null } : { scriptAt: at + 1 };
+	}
+	const node = a0 === "node" || a0 === "nodejs";
+	return node || isPython(a0) ? interpreterHead(words, node) : { scriptAt: 0 };
+}
+
+/**
+ * @param {string[]} words
+ * @param {boolean} node
+ * @returns {ReturnType<typeof launchHead>}
+ */
+function interpreterHead(words, node) {
+	for (let i = 1; i < words.length; i++) {
+		const word = words[i] ?? "";
+		if (!word.startsWith("-")) return { scriptAt: i };
+		const next = words[i + 1] ?? "";
+		const suite = flagSuite(word, next, node);
+		if (suite !== undefined) return { suite };
+	}
+	return { suite: null };
+}
+
 /**
  * @param {string[]} words
  * @param {() => string[]} runners
  * @returns {OtherSuite | null}
  */
 function otherSuiteOf(words, runners) {
-	const a0 = afterSlash(words[0] ?? "");
-	if (a0 === "pytest" || a0 === "py.test") return "pytest";
-	const node = a0 === "node" || a0 === "nodejs";
-	const python = a0 === "python" || /^python[0-9]/.test(a0);
-	if (!node && !python) return null;
-	for (let i = 1; i < words.length; i++) {
-		const word = words[i] ?? "";
-		if (!word.startsWith("-")) return scriptSuite(word, python, runners);
-		const next = words[i + 1] ?? "";
-		const read = flagSuite(word, next, node);
-		if (read !== undefined) return read;
-	}
-	return null;
+	const head = launchHead(words);
+	if ("suite" in head) return head.suite;
+	const base = afterSlash(words[head.scriptAt] ?? "");
+	const python = isPython(afterSlash(words[0] ?? ""));
+	if (python && base === "pytest") return "pytest";
+	if (python && PY_COLLECTED_TEST.test(base)) return "other";
+	return declaredRunnerArgs(words, runners) === null ? null : "other";
+}
+
+/**
+ * @param {string[]} words
+ * @param {() => string[]} runners
+ * @returns {string[] | null}
+ */
+function declaredRunnerArgs(words, runners) {
+	const head = launchHead(words);
+	if ("suite" in head) return null;
+	const script = words[head.scriptAt] ?? "";
+	return runners().some(
+		(r) => r !== "" && (script === r || script.endsWith(`/${r}`)),
+	)
+		? words.slice(head.scriptAt + 1)
+		: null;
 }
 
 /**
@@ -78,25 +127,18 @@ function flagSuite(word, next, node) {
 /** @param {string[]} words @param {() => string[]} runners */
 const isOtherRunner = (words, runners) => otherSuiteOf(words, runners) !== null;
 
-/**
- * @param {string} word
- * @param {boolean} python
- * @param {() => string[]} runners
- * @returns {OtherSuite | null}
- */
-function scriptSuite(word, python, runners) {
-	const base = afterSlash(word);
-	if (python && base === "pytest") return "pytest";
-	const suite =
-		(python && PY_COLLECTED_TEST.test(base)) ||
-		runners().some((r) => r !== "" && (word === r || word.endsWith(`/${r}`)));
-	return suite ? "other" : null;
-}
+/** @param {string} word */
+const isTestFileWord = (word) => COLLECTED_TEST.test(word.split("::")[0] ?? "");
 
 /**
  * @param {string[]} words
+ * @param {() => string[]} runners
  */
-function hasNamedTestFiles(words) {
+function hasNamedTestFiles(words, runners) {
+	const operands = declaredRunnerArgs(words, runners);
+	// ruling:R8405-1
+	if (operands !== null)
+		return operands.length > 0 && operands.every(isTestFileWord);
 	const a0 = afterSlash(words[0] ?? "");
 	if (a0 === "pytest" || a0 === "py.test")
 		return isNamedPytestRun(words.slice(1));
@@ -111,8 +153,7 @@ function hasNamedTestFiles(words) {
 }
 
 /** @param {string[]} words */
-const isWholeNativeRun = (words) =>
-	isOtherRunner(words, () => []) && !hasNamedTestFiles(words);
+const isNativeRun = (words) => isOtherRunner(words, () => []);
 
 /**
  * @param {string[]} words
@@ -515,7 +556,8 @@ module.exports = {
 	isQueueable,
 	isWholePytestRun,
 	hasNamedTestFiles,
-	isWholeNativeRun,
+	isNativeRun,
+	declaredRunnerArgs,
 	pytestPathWords,
 	TEST_PY_WORKERS,
 	buildCallsWrapperScript,

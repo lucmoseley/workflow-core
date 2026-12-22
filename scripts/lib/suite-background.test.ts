@@ -1763,6 +1763,20 @@ describe("a queued suite detached from a session in its own worktree (#4242)", (
 		expect(queuedVerdict()).toBeUndefined();
 	});
 
+	it.each(["sh scripts/test.sh &", "scripts/test.sh > out.log 2>&1 &"])(
+		"refuses the declared shell runner detached as `%s` (#8405)",
+		(command) => {
+			const detached = () =>
+				runCore("guard-suite-background", buildToolCall("Bash", { command }), {
+					root: at.main,
+					worktree: at.worktree,
+				}).output?.permissionDecision;
+			expect(detached()).toBeUndefined();
+			writeHostConfig(at.main, { suiteRunners: ["scripts/test.sh"] });
+			expect(detached()).toBe("deny");
+		},
+	);
+
 	it("counts the suite runners the host root declares, not the worktree's (#4274)", () => {
 		const declare = (root: string, runners: string[]) =>
 			writeHostConfig(root, { suiteRunners: runners });

@@ -1,7 +1,12 @@
 const { spawnRaw } = require("./child-spawn.js");
+const { readAncestorsOf, readParentOf } = require("./proc-stat.js");
 const { psBin } = require("./ps-bin.mts");
 const { requiredGroup } = require("./regex-group.mts");
-const { hasNamedTestFiles } = require("./suite-launch.js");
+const {
+	declaredRunnerArgs,
+	hasNamedTestFiles,
+	isOtherRunner,
+} = require("./suite-launch.js");
 const {
 	WHOLE_SUITE_WORKERS,
 	isVitestWatchLine,
@@ -133,17 +138,20 @@ const NO_SEATS = { count: 0, part: 0, under: () => false, unread: null };
 
 /**
  * @param {PsRow[]} rows
- * @param {(words: string[]) => boolean} [isOther]
- * @param {(pid: number | null) => import("./suite-handoff.js").CarriedWeight | null} [carriedOf]
- * @param {GateSeats} [seats]
+ * @param {() => string[]} [runners]
+ * @param {{ carriedOf?: (pid: number | null) => import("./suite-handoff.js").CarriedWeight | null, seats?: GateSeats, parentOf?: (pid: number) => number }} [reads]
  * @returns {Running}
  */
 function runningSuites(
 	rows,
-	isOther,
-	carriedOf = () => null,
-	seats = NO_SEATS,
+	runners,
+	{ carriedOf = () => null, seats = NO_SEATS, parentOf = readParentOf } = {},
 ) {
+	const declared = declaredRunnerPids(rows, runners);
+	const isStartedByRunner = (/** @type {number | null} */ pid) =>
+		pid !== null &&
+		declared.size > 0 &&
+		readAncestorsOf(pid, { parentOf }).some((a) => declared.has(a));
 	const running = {
 		total: seats.count + seats.part,
 		watchers: 0,
@@ -152,8 +160,8 @@ function runningSuites(
 	};
 	for (const { pid, args: line } of rows) {
 		if (seats.count + seats.part > 0 && seats.under(pid)) continue;
-		const run = rowWeigh(line, pid, isOther, carriedOf);
-		if (run === null) continue;
+		const run = rowWeigh(line, pid, runners, carriedOf);
+		if (run === null || isStartedByRunner(pid)) continue;
 		running.total++;
 		if (run.watcher) running.watchers++;
 		running.workers += run.workers;
@@ -162,23 +170,43 @@ function runningSuites(
 	return running;
 }
 
+/** @param {string} line */
+const lineWords = (line) => line.trim().split(/\s+/).filter(Boolean);
+
+/**
+ * @param {PsRow[]} rows
+ * @param {(() => string[]) | undefined} runners
+ * @returns {Set<number>}
+ */
+function declaredRunnerPids(rows, runners) {
+	if (!runners || runners().length === 0) return new Set();
+	return new Set(
+		rows.flatMap(({ pid, args }) =>
+			pid !== null && declaredRunnerArgs(lineWords(args), runners) !== null
+				? [pid]
+				: [],
+		),
+	);
+}
+
 /**
  * @param {string} line
  * @param {number | null} pid
- * @param {((words: string[]) => boolean) | undefined} isOther
+ * @param {(() => string[]) | undefined} runners
  * @param {(pid: number | null) => import("./suite-handoff.js").CarriedWeight | null} carriedOf
  * @returns {{ workers: number, part: boolean, watcher: boolean } | null}
  */
-function rowWeigh(line, pid, isOther, carriedOf) {
+function rowWeigh(line, pid, runners, carriedOf) {
 	if (isVitestRunnerLine(line)) {
 		const run = vitestLineWeigh(line, carriedOf(pid));
 		return { ...run, watcher: isVitestWatchLine(line) };
 	}
-	const words = line.trim().split(/\s+/).filter(Boolean);
-	if (!isOther || words.length === 0 || !isOther(words)) return null;
+	const words = lineWords(line);
+	if (!runners || words.length === 0 || !isOtherRunner(words, runners))
+		return null;
 	return {
 		workers: WHOLE_SUITE_WORKERS,
-		part: hasNamedTestFiles(words),
+		part: hasNamedTestFiles(words, runners),
 		watcher: false,
 	};
 }

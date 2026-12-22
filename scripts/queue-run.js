@@ -25,8 +25,8 @@ const {
 } = require("./lib/suite-concurrency-host.js");
 const {
 	hasNamedTestFiles,
+	isNativeRun,
 	isQueueable,
-	isWholeNativeRun,
 	suiteLaunchKind,
 } = require("./lib/suite-launch.js");
 const {
@@ -554,11 +554,9 @@ function buildOtherWait(options, words) {
 	});
 	const chargeMb = charges.length > 0 ? Math.max(...charges) : undefined;
 	const charged = chargeMb === undefined ? options : { ...options, chargeMb };
-	const shape = otherRunShape(words);
+	const { shape, native } = otherRunShape(words);
 	const part = shape === "part";
-	const capped = buildCappedReads(
-		shape === null ? null : readWholeRunPeak(options),
-	);
+	const capped = buildCappedReads(native ? readWholeRunPeak(options) : null);
 	return {
 		queue: options,
 		join: part ? { ...charged, weight: NAMED_FILES_WEIGHT } : charged,
@@ -670,9 +668,12 @@ function readWholeRunPeak(options) {
 	return null;
 }
 
+/** @type {{ shape: null, native: false }} */
+const UNSHAPED = { shape: null, native: false };
+
 /**
  * @param {string[]} words
- * @returns {"part" | "whole" | null}
+ * @returns {{ shape: "part" | "whole" | null, native: boolean }}
  */
 function otherRunShape(words) {
 	const log = logger(LABEL);
@@ -681,14 +682,14 @@ function otherRunShape(words) {
 		const runs = unwrapArgv(words)
 			.map(({ words: inner }) => inner)
 			.filter((inner) => inner.length > 0 && isQueueable(inner, ports));
-		if (runs.length === 0) return null;
-		if (runs.every(hasNamedTestFiles)) return "part";
-		return runs.every((r) => hasNamedTestFiles(r) || isWholeNativeRun(r))
-			? "whole"
-			: null;
+		if (runs.length === 0) return UNSHAPED;
+		const native = runs.every(isNativeRun);
+		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))
+			return { shape: "part", native };
+		return native ? { shape: "whole", native } : UNSHAPED;
 	} catch (e) {
 		log(`suite-launch reading threw — taken whole: ${caught(e).message}`);
-		return null;
+		return UNSHAPED;
 	}
 }
 

@@ -742,6 +742,32 @@ describe("queue-run.js", () => {
 			expect(caps).toEqual([2340, 2340, 2340, 2340, 2340, 2340, undefined]);
 		});
 
+		it("charges a declared runner naming its test files a whole suite's workers, uncapped (#8405)", async () => {
+			const { f, gateLog, caps, read } = capReader();
+			const host = path.join(f.dir, "declaring");
+			fs.mkdirSync(path.join(host, ".claude"), { recursive: true });
+			fs.writeFileSync(
+				path.join(host, ".claude/workflow-core.json"),
+				JSON.stringify({ contract: 1, suiteRunners: ["scripts/test.sh"] }),
+			);
+			vi.stubEnv("CLAUDE_PROJECT_DIR", host);
+			const weights: unknown[] = [];
+			main(
+				["--", "sh", "scripts/test.sh", "a.test.js"],
+				f.options({
+					gate: undefined,
+					gateRead: (...given: Parameters<typeof read>) => {
+						weights.push(given[1]);
+						return read(...given);
+					},
+					gateLog,
+				}),
+			);
+			await tick();
+			expect(caps).toEqual([undefined]);
+			expect(weights).toEqual([{ resolvedFiles: null, wholeSlot: false }]);
+		});
+
 		it("records a capped run in the test run store, so a kill beside it trips the peak tripwire (#5812)", async () => {
 			const f = fixture();
 			const gateLog = path.join(f.dir, "gate-runs.jsonl");
@@ -1722,6 +1748,9 @@ describe("queue-run.js", () => {
 			expect(isInSuite({ pid: 40, parentOf, argsOf })).toBe(false);
 			args[20] = "python3 -m pytest scripts";
 			expect(isInSuite({ pid: 40, parentOf, argsOf })).toBe(true);
+			args[20] = "sh scripts/test.sh";
+			const runnersOf = () => ["scripts/test.sh"];
+			expect(isInSuite({ pid: 40, parentOf, argsOf, runnersOf })).toBe(true);
 		});
 
 		it("reads each runner ancestor's declared suiteRunners off that ancestor, not the host (#5303)", () => {

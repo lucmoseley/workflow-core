@@ -138,6 +138,25 @@ describe("a queued test command reads the tree as it stood at launch (#8402)", (
 		expect(run.err).toContain("carries 1 uncommitted file(s)");
 	});
 
+	it("pins a declared suiteRunners shell script the same way (#8405)", async () => {
+		fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(root, ".claude/workflow-core.json"),
+			JSON.stringify({ contract: 1, suiteRunners: ["scripts/test.sh"] }),
+		);
+		vi.stubEnv("CLAUDE_PROJECT_DIR", root);
+		const words = ["sh", "scripts/test.sh", "tests/test_a.py"];
+
+		const run = await launch(words, {
+			duringRun: () => fs.writeFileSync(testFile(), "during the run\n"),
+		});
+
+		expect(run.status).toBe(0);
+		expect(run.seen.argv).toEqual(words);
+		expect(run.seen.read).toBe("committed\n");
+		expect(run.row).toMatchObject({ kind: "named", wholeSlot: false });
+	});
+
 	it("is held by the session's in-flight wait until it ends", async () => {
 		const run = await launch(PYTEST);
 

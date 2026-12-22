@@ -50,3 +50,4 @@
 {"id":"R8402-1","issue":8402,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8402#issuecomment-7935363746","governs":["migrations/v4.11.0.md"]}
 {"id":"R8395-1","issue":8395,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8395#issuecomment-7937560655","governs":["scripts/queue-run.js"]}
 {"id":"R8407-1","issue":8407,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8407#issuecomment-7938054077","governs":[]}
+{"id":"R8405-1","issue":8405,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8405#issuecomment-7938109591","governs":["scripts/lib/suite-launch.js","docs/environment.md"]}

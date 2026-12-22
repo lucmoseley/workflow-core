@@ -101,9 +101,56 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 	});
 
 	it("counts a line the other-runner reader names as a whole one-shot (#330)", () => {
-		expect(
-			runningSuites(ps(["pytest -x", "ls"]), (w) => w[0] === "pytest"),
-		).toEqual({ total: 1, watchers: 0, whole: 1, workers: 5 });
+		expect(runningSuites(ps(["pytest -x", "ls"]), () => [])).toEqual({
+			total: 1,
+			watchers: 0,
+			whole: 1,
+			workers: 5,
+		});
+	});
+
+	describe("a declared runner and the suites it started (#8405)", () => {
+		const parents: Record<number, number> = {
+			10: 1,
+			11: 10,
+			12: 11,
+			13: 10,
+			14: 10,
+			20: 1,
+		};
+		const rows = (runner: string) => [
+			{ pid: 10, args: runner },
+			{ pid: 11, args: "timeout 600 python3 -m pytest -q tests" },
+			{ pid: 12, args: "python3 -m pytest -q tests" },
+			{ pid: 13, args: "node --test bot/a.test.js" },
+			{ pid: 14, args: "node /r/node_modules/.bin/vitest run" },
+		];
+		const count = (list: { pid: number; args: string }[]) =>
+			runningSuites(list, () => ["scripts/test.sh"], {
+				parentOf: (pid) => parents[pid] ?? 0,
+			});
+
+		it.each([
+			["sh scripts/test.sh", 1],
+			["node scripts/test.sh", 1],
+			["sh scripts/test.sh tests/test_a.py bot/a.test.js", 0],
+		])("counts `%s` once, at one suite's workers", (runner, whole) => {
+			expect(count(rows(runner))).toEqual({
+				total: 1,
+				watchers: 0,
+				whole,
+				workers: 5,
+			});
+		});
+
+		it("still counts a run it did not start", () => {
+			expect(
+				count([
+					...rows("sh scripts/test.sh"),
+					{ pid: 20, args: "python3 -m pytest -q tests" },
+				]),
+			).toEqual({ total: 2, watchers: 0, whole: 2, workers: 10 });
+		});
 	});
 });
 
@@ -121,7 +168,7 @@ describe("a running run's carried weight (#2931)", () => {
 					{ pid: 13, args: bare },
 				],
 				undefined,
-				carried,
+				{ carriedOf: carried },
 			),
 		).toEqual({ total: 2, watchers: 0, whole: 1, workers: 5 + 5 });
 	});
@@ -168,7 +215,9 @@ describe("a running run's carried weight (#2931)", () => {
 			const read = okOf(
 				readPsListing([`21 ${bare}`, `22 ${bare}`, `23 ${bare} a.test.ts`]),
 			);
-			expect(runningSuites(read.rows, undefined, readCarriedWeightOf)).toEqual({
+			expect(
+				runningSuites(read.rows, undefined, { carriedOf: readCarriedWeightOf }),
+			).toEqual({
 				total: 3,
 				watchers: 0,
 				whole: 1,
