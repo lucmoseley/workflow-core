@@ -834,6 +834,7 @@
 			"scripts/check-self-throttling.test.ts",
 			"scripts/compile-cache-workflows.test.ts",
 			"scripts/count-guard-fires-cli-adopter.test.ts",
+			"scripts/count-guard-fires-cli-needle-counts.test.ts",
 			"scripts/count-guard-fires-cli.test.ts",
 			"scripts/count-guard-fires-since.test.ts",
 			"scripts/count-guard-fires.test.ts",
@@ -8095,6 +8096,7 @@
 			"scripts/check-host-root.test.ts",
 			"scripts/check-orphaned-edits.test.ts",
 			"scripts/count-guard-fires-cli-adopter.test.ts",
+			"scripts/count-guard-fires-cli-needle-counts.test.ts",
 			"scripts/count-guard-fires-cli.test.ts",
 			"scripts/count-guard-fires-since.test.ts",
 			"scripts/count-guard-fires.test.ts",
@@ -24115,6 +24117,15 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/count-guard-fires-cli-needle-counts.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/count-guard-fires-cli.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -24137,6 +24148,7 @@
 			"scripts/check-host-root.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/count-guard-fires-cli-adopter.test.ts",
+			"scripts/count-guard-fires-cli-needle-counts.test.ts",
 			"scripts/count-guard-fires-cli.test.ts",
 			"scripts/count-guard-fires-since.test.ts",
 			"scripts/count-guard-fires.test.ts",
@@ -27222,6 +27234,7 @@
 			"scripts/check-registrations.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/count-guard-fires-cli-adopter.test.ts",
+			"scripts/count-guard-fires-cli-needle-counts.test.ts",
 			"scripts/count-guard-fires-cli.test.ts",
 			"scripts/count-guard-fires-since.test.ts",
 			"scripts/count-guard-fires.test.ts",
@@ -196354,7 +196367,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/refusal-report.js": [
+		"scripts/lib/refusal-report.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -276162,6 +276175,7 @@
 			"scripts/check-machinery-assessment.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/count-guard-fires-cli-adopter.test.ts",
+			"scripts/count-guard-fires-cli-needle-counts.test.ts",
 			"scripts/count-guard-fires-cli.test.ts",
 			"scripts/count-guard-fires-since.test.ts",
 			"scripts/count-guard-fires.test.ts",

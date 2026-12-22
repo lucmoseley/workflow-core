@@ -59,7 +59,10 @@ const {
 } = require("./lib/compaction-set.js");
 const { caught } = require("./lib/caught.js");
 const { withGitReadMemo } = require("./lib/git-read-memo.js");
-const { refusalReport } = require("./lib/refusal-report.js");
+const {
+	buildRefusalReport,
+	describeNotRun,
+} = require("./lib/refusal-report.mts");
 const { requireKey } = require("./lib/workflow-core-config.js");
 const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
@@ -80,7 +83,7 @@ const REASONS = ["completed", "not planned"];
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const base = scriptIo("resolve-ticket");
-const report = refusalReport("resolve-ticket");
+const report = buildRefusalReport("resolve-ticket");
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
 const io = {
 	...base,
@@ -103,7 +106,7 @@ function refuse(text, code = 2) {
 }
 
 /** @param {string} what @param {string} why */
-const printNotRun = (what, why) => io.warn(`not run: ${what} — ${why}.`);
+const printNotRun = (what, why) => io.warn(describeNotRun(what, why));
 
 const TICKET_CHECKS = "every check of the ticket's state";
 

@@ -257,7 +257,7 @@ hrow_mark glue
 : end of the gates commit-paths runs before its suite
 
 if ! range_set && ! lander_batch && ! lander_tested && { tg_cmd="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/test-gate.js commit)" || skip_undeclared; }; then
-  if ! tg_why="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/commit-key.js stand-down test "$tg_stamp" 2>&1)" && gate_clear "'$tg_cmd'"; then
+  if ! tg_why="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/commit-key.js stand-down test "$tg_stamp" 2>&1)" && gate_may_run "'$tg_cmd'"; then
     hrow_mark test-gate
     tg_rc=0
     node "${WFC_PLUGIN_ROOT:-.}"/scripts/in-flight-runs.js commit "$tg_cmd" || tg_rc=$?
@@ -310,7 +310,7 @@ mh_why=""
 if ! range_set && { [ -z "$mh_stamp" ] || ! mh_why="$(node "${WFC_PLUGIN_ROOT:-.}"/scripts/lib/commit-key.js stand-down mutation "$mh_stamp" 2>&1)"; }; then
   hrow_mark mutation-hold
   if [ "$gate_rc" -ne 0 ]; then
-    ! command node "${WFC_PLUGIN_ROOT:-.}"/scripts/mutation-hold-gate.js --due || gate_clear "the mutation hold" || :
+    ! command node "${WFC_PLUGIN_ROOT:-.}"/scripts/mutation-hold-gate.js --due || gate_may_run "the mutation hold" || :
   else
     if [ -n "$mh_why" ]; then
       echo "pre-commit: running the mutation hold in the lock — no pre-lock green stands it down: $mh_why." >&2
@@ -324,10 +324,21 @@ index_held "$pc_judged" || gate_refuse "$?"
 
 if ! commit_set && [ -f .husky/pre-commit.local ]; then
   hrow_mark local
-  wfc_local_hook_refuse_missing .husky/pre-commit.local \
-    "pre-commit: .husky/pre-commit.local calls a script this repo does not have:"
-  # shellcheck source=/dev/null
-  . ./.husky/pre-commit.local
+  set +e
+  (
+    set -e
+    hrow_spool=""
+    gate_rc=0
+    trap 'gate_end "$?"' EXIT
+    wfc_local_hook_refuse_missing .husky/pre-commit.local \
+      "pre-commit: .husky/pre-commit.local calls a script this repo does not have:"
+    # shellcheck source=/dev/null
+    . ./.husky/pre-commit.local
+    exit "$gate_rc"
+  )
+  local_rc=$?
+  set -e
+  [ "$local_rc" -eq 0 ] || gate_refuse "$local_rc"
 fi
 
 hrow_mark stamp

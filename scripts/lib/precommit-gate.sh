@@ -111,21 +111,25 @@ gate_note_refusal() {
   printf 'x\t%s\n' "$gate_at" >>"$hrow_spool" || :
 }
 
+gate_is_signal() {
+  case "$1" in 129 | 130 | 143) return 0 ;; esac
+  return 1
+}
+
 gate_refuse() {
-  case "$1" in 129 | 130 | 143) exit "$1" ;; esac
+  ! gate_is_signal "$1" || exit "$1"
   gate_note_refusal
   [ "$gate_rc" -ne 0 ] || gate_rc="$1"
 }
 
-gate_clear() {
+gate_may_run() {
   [ "$gate_rc" -ne 0 ] || return 0
   echo "pre-commit: not run: $1, which judges this commit only once every finding above is fixed." >&2
   return 1
 }
 
 gate_first_exit() {
-  case "$1" in 129 | 130 | 143) return "$1" ;; esac
-  [ "$gate_rc" -eq 0 ] || return "$gate_rc"
+  gate_is_signal "$1" || [ "$gate_rc" -eq 0 ] || return "$gate_rc"
   return "$1"
 }
 

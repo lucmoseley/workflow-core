@@ -44,7 +44,10 @@ const { hookMs, readTracedHooks, traceTo } = require("./lib/hook-trace.mts");
 const { NO_CORE_FIX } = require("./lib/adopter-skeleton.js");
 const { isHookShim } = require("./lib/hook-shim.js");
 const { resolveCore } = require("./lib/resolve-core.js");
-const { refusalReport } = require("./lib/refusal-report.js");
+const {
+	buildRefusalReport,
+	describeNotRun,
+} = require("./lib/refusal-report.mts");
 
 const NAME = "commit-paths";
 const USAGE = `usage: node scripts/${NAME}.js (-m <message> | -F <file|->) -- <path>...
@@ -52,7 +55,7 @@ const USAGE = `usage: node scripts/${NAME}.js (-m <message> | -F <file|->) -- <p
        node scripts/${NAME}.js --tree [--patch <file>] -- <path>...
        node scripts/${NAME}.js --check [--patch <file>] [-m <message> | -F <file|->] -- <path>...`;
 
-const report = refusalReport(NAME);
+const report = buildRefusalReport(NAME);
 /** @param {string} text */
 const out = (text) => writeFd(1, report.keep(text));
 /** @param {string} text */
@@ -849,7 +852,8 @@ function runCommitHooks(files, base, stampEnv, message) {
 }
 
 /** @param {string} what @param {string} why */
-const printNotRun = (what, why) => err(`${NAME}: not run: ${what} — ${why}.\n`);
+const printNotRun = (what, why) =>
+	err(`${NAME}: ${describeNotRun(what, why)}\n`);
 
 /**
  * @param {string} message

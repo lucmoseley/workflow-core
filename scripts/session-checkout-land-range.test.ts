@@ -39,41 +39,19 @@ it("lands a ticket whose second commit fixes the finding its first carried, judg
 	expect(isolatedLeft(dir)).toEqual([]);
 });
 
-it("refuses a final tree the range run refuses, printing the gate's output first and pushing nothing, the merge commit kept (#8106)", () => {
-	expect(run(main, "cut", "one").status).toBe(0);
-	const dir = worktree("one");
-	installHooks({ "pre-commit": RANGE_GATE });
-	commitIn(dir, { "mine.txt": "BAD" }, "mine");
-	const theirs = landOnOrigin({ "theirs.txt": "t" });
-
-	const r = run(dir, "land");
-
-	expect(r.status).toBe(1);
-	const gate = r.stderr.indexOf("range gate: BAD staged");
-	expect(gate).toBeGreaterThan(-1);
-	expect(
-		r.stderr.indexOf("the range run refused this ticket's merged tree"),
-	).toBeGreaterThan(gate);
-	expect(r.stderr).toContain(
-		"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again",
-	);
-	expect(queueTip()).toBe("");
-	expect(parents(dir, "HEAD")).toContain(theirs);
-	expect(isolatedLeft(dir)).toEqual([]);
-});
-
-it("prints two planted faults in one refused landing, each from its own gate of the real hook", () => {
+it("refuses a final tree two gates of the real hook refuse, printing both faults first and pushing nothing, the merge commit kept (#8106)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	commitIn(
 		dir,
 		{
 			"mine.sh": "#!/bin/sh\nif true; then\n        echo hi\nfi\n",
-			".husky/pre-commit.local": 'echo "local: planted fault" >&2\nexit 1\n',
+			".husky/pre-commit.local":
+				'printf "local: planted %s\\n" fault >&2\nexit 1\n',
 		},
 		"mine",
 	);
-	landOnOrigin({ "theirs.txt": "t" });
+	const theirs = landOnOrigin({ "theirs.txt": "t" });
 	installHooks({
 		"pre-commit": `WFC_PLUGIN_ROOT=${shellQuote(ROOT)} exec sh ${shellQuote(path.join(ROOT, ".husky", "pre-commit"))} "$@"`,
 	});
@@ -81,9 +59,19 @@ it("prints two planted faults in one refused landing, each from its own gate of 
 	const r = run(dir, "land");
 
 	expect(r.status).toBe(1);
-	expect(r.stderr).toContain("the format gate refused this commit");
-	expect(r.stderr).toContain("local: planted fault");
+	const format = r.stderr.indexOf("the format gate refused this commit");
+	const local = r.stderr.indexOf("local: planted fault");
+	expect(format).toBeGreaterThan(-1);
+	expect(local).toBeGreaterThan(format);
+	expect(
+		r.stderr.indexOf("the range run refused this ticket's merged tree"),
+	).toBeGreaterThan(local);
+	expect(r.stderr).toContain(
+		"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again",
+	);
 	expect(queueTip()).toBe("");
+	expect(parents(dir, "HEAD")).toContain(theirs);
+	expect(isolatedLeft(dir)).toEqual([]);
 });
 
 it("logs the range run's own hook row and copies its refusing row and file count onto land's row (#8106)", () => {

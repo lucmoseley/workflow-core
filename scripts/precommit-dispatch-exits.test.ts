@@ -53,21 +53,7 @@ async function hookSignalled(id: string, signal: NodeJS.Signals) {
 }
 
 describe("the hook's dispatcher line", () => {
-	it("exits 1 on a member's FAIL, its report on stderr, and still loads every row after", () => {
-		const at = ALL.findIndex((id) =>
-			GATES.some(
-				(g) => g.script === `scripts/${id}.js` && g.args[0] === "--against",
-			),
-		);
-		const red = ALL[at] ?? "";
-		const r = hook({ ...SCRIPT, red: "x\n" }, { act: `${red}:fail` });
-		expect(at).toBeGreaterThan(0);
-		expect(r.code).toBe(1);
-		expect(r.err).toContain(`${red} fault`);
-		expect(r.loaded).toEqual(ALL);
-	});
-
-	it("spools the hook row's context, staged count and each row's ms, exit and policy, the refusing row's exit among them (#8054)", () => {
+	it("exits 1 on a member's FAIL, its report on stderr, still loading every row after and spooling each row's ms, exit and policy (#8054)", () => {
 		const at = ALL.findIndex((id) =>
 			GATES.some(
 				(g) => g.script === `scripts/${id}.js` && g.args[0] === "--against",
@@ -83,7 +69,10 @@ describe("the hook's dispatcher line", () => {
 			{ act: `${red}:fail`, env: { WFC_HOOK_SPOOL: spool } },
 		);
 
+		expect(at).toBeGreaterThan(0);
 		expect(r.code).toBe(1);
+		expect(r.err).toContain(`${red} fault`);
+		expect(r.loaded).toEqual(ALL);
 		const lines = fs
 			.readFileSync(spool, "utf8")
 			.split("\n")

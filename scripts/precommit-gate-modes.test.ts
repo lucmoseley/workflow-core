@@ -164,6 +164,19 @@ describe("the pre-commit hook's modes (#8106)", () => {
 		expect(r.stamped).toBe(false);
 	});
 
+	it.each([
+		{ refuser: "a core gate", red: ["dispatch"] },
+		{ refuser: ".local", red: [] },
+	])(
+		"refuses a range run $refuser refuses, though .local sets an exit trap of its own",
+		({ red }) => {
+			const local = `trap : EXIT\n${red.length > 0 ? "" : "gate_refuse 1\n"}`;
+			const r = hookIn(local, red)("--gates=range");
+			expect(r.code).toBe(1);
+			expect(r.stamped).toBe(false);
+		},
+	);
+
 	it("starts neither the test gate nor the mutation hold after a refusal, naming each as not run", () => {
 		const r = hookIn(LOCAL, ["dispatch"])("--gates=all");
 		expect(r.code).toBe(1);
