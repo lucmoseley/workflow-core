@@ -28,7 +28,6 @@ const {
 
 /** @type {"unread"} */
 const UNREAD = "unread";
-const MODEL = "opus";
 const FULL = 100;
 const BILLING_SKIP_MS = LAST_RESUME_OFFSET_MS;
 const NOTHING_LAUNCHABLE = "nothing launchable";
@@ -228,7 +227,6 @@ const buildLaunchHoldText = (hold) => buildIdleText(buildLaunchHoldIdle(hold));
  * @property {string} root
  * @property {number[]} issues
  * @property {string} prompt
- * @property {"opus"} model
  * @property {string} seat
  * @property {string} [keyVar]
  * @property {SeatReason} reason
@@ -829,7 +827,6 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 			root,
 			issues,
 			prompt,
-			model: MODEL,
 			...seatIdOf({ seat, keyVar }),
 			reason,
 			...marks,
@@ -1276,7 +1273,6 @@ module.exports = {
 	fitsLaunch,
 	hasRoom,
 	isParked,
-	MODEL,
 	orderPlanSeats,
 	pickMoveSeat,
 	pickSeat,

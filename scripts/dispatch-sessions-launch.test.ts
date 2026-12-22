@@ -27,12 +27,7 @@ describe("the session's directory (#4245)", () => {
 	it("starts each member in a fresh worktree detached at origin/main", async () => {
 		const { main } = fx;
 		stubClaude({});
-		const r = await runCore([
-			"sonnet",
-			"/implement 341",
-			"opus",
-			"/wayfinder 1114",
-		]);
+		const r = await runCore(["/implement 341", "/wayfinder 1114"]);
 		expect(r.code).toBe(0);
 		const cwds = launchCwds();
 		expect(cwds).toHaveLength(2);
@@ -62,7 +57,7 @@ describe("the session's directory (#4245)", () => {
 		expect(cut.status, cut.stderr).toBe(0);
 		const dead = cut.stdout.trim();
 
-		const r = await runCore(["--into", dead, "opus", "/implement 343"]);
+		const r = await runCore(["--into", dead, "/implement 343"]);
 
 		expect(r.code, r.stderr).toBe(0);
 		expect(launchCwds()).toEqual([dead]);
@@ -78,9 +73,7 @@ describe("the session's directory (#4245)", () => {
 		const r = await runCore([
 			"--into",
 			fx.dir,
-			"sonnet",
 			"/implement 341",
-			"opus",
 			"/implement 342",
 		]);
 		expect(r.code).toBe(2);
@@ -110,7 +103,7 @@ describe("the session's directory (#4245)", () => {
 		const readInstalls = () => readArgvLines(installs);
 		stubClaude({});
 
-		const cold = await runCore(["sonnet", "/implement 341"], env);
+		const cold = await runCore(["/implement 341"], env);
 
 		expect(cold.code).toBe(0);
 		expect(cold.stderr).toContain(
@@ -127,7 +120,7 @@ describe("the session's directory (#4245)", () => {
 		expect(warm.status, warm.stderr).toBe(0);
 		expect(readInstalls()).toHaveLength(1);
 
-		const warmed = await runCore(["sonnet", "/implement 341"], env);
+		const warmed = await runCore(["/implement 341"], env);
 
 		expect(warmed.code).toBe(0);
 		expect(launchCwds()).toHaveLength(1);
@@ -137,7 +130,7 @@ describe("the session's directory (#4245)", () => {
 	it("leaves the loop's no-build switch out of a launched session's environment (#4318)", async () => {
 		const envLog = path.join(fx.dir, "launch-env");
 		stubClaude({ envLog });
-		await runCore(["sonnet", "/implement 342"], { WFC_DISPATCH_NO_BUILD: "1" });
+		await runCore(["/implement 342"], { WFC_DISPATCH_NO_BUILD: "1" });
 		const env = fs.readFileSync(envLog, "utf8");
 		expect(env).toContain("WFC_CLAUDE_BIN=");
 		expect(env).not.toContain("WFC_DISPATCH_NO_BUILD");
@@ -146,7 +139,7 @@ describe("the session's directory (#4245)", () => {
 	it("leaves the dispatcher's root out of a launched session's environment, so a daemon it starts cannot hand that root to jobs in other repositories (#4595)", async () => {
 		const envLog = path.join(fx.dir, "launch-env");
 		stubClaude({ envLog });
-		await runCore(["sonnet", "/implement 342"], {
+		await runCore(["/implement 342"], {
 			WFC_REPO_ROOT: fx.dir,
 			CLAUDE_PROJECT_DIR: fx.dir,
 			WFC_DISPATCH_ROOT: fx.dir,
@@ -164,7 +157,7 @@ describe("the session's directory (#4245)", () => {
 	it("refuses a member it finds no directory for, naming why", async () => {
 		const outside = fs.mkdtempSync(path.join(os.tmpdir(), "not-a-repo-"));
 		stubClaude({});
-		const r = await fx.runCoreUnder(["sonnet", "/implement 341"], {
+		const r = await fx.runCoreUnder(["/implement 341"], {
 			cwd: outside,
 			env: buildBaseEnv(),
 		});

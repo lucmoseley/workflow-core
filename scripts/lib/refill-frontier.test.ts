@@ -325,7 +325,7 @@ describe("a foreign blocker the served shortlist pulls in", () => {
 			},
 			[other]: {
 				rows: [buildRow(20), buildRow(21)],
-				retroBundles: [{ prompt: "/retro", issues: [21], model: "opus" }],
+				retroBundles: [{ prompt: "/retro", issues: [21] }],
 				pulledIn: [],
 				pulledInUnread: [],
 			},

@@ -302,7 +302,7 @@ function dropIndices(prompts, duplicates) {
 }
 
 /**
- * @typedef {{record: boolean, issues: number[], prompts: string[], dropIndexOut: string, model: string, prompt: string, jobId: string, seatReason: string, overflowKey: string, allowanceUsd: number, sessionId: string, windowHours: number}} Args
+ * @typedef {{record: boolean, issues: number[], prompts: string[], dropIndexOut: string, prompt: string, jobId: string, seatReason: string, overflowKey: string, allowanceUsd: number, sessionId: string, windowHours: number}} Args
  */
 
 /** @typedef {(value: string) => Partial<Args>} SetFlag */
@@ -317,7 +317,6 @@ const VALUE_FLAGS = new Map(
 			},
 		],
 		["--drop-index-out", (value) => ({ dropIndexOut: value })],
-		["--model", (value) => ({ model: value })],
 		["--prompt", (value) => ({ prompt: value })],
 		["--job-id", (value) => ({ jobId: value })],
 		["--seat-reason", (value) => ({ seatReason: value })],
@@ -336,7 +335,6 @@ function parseArgs(argv) {
 		issues: /** @type {number[]} */ ([]),
 		prompts: /** @type {string[]} */ ([]),
 		dropIndexOut: "",
-		model: "",
 		prompt: "",
 		jobId: "",
 		seatReason: "",
@@ -362,12 +360,11 @@ function parseArgs(argv) {
 	return out;
 }
 
-/** @param {{issues: number[], model: string, prompt: string, jobId: string, seatReason: string, overflowKey: string, allowanceUsd: number, sessionId: string}} opts */
+/** @param {{issues: number[], prompt: string, jobId: string, seatReason: string, overflowKey: string, allowanceUsd: number, sessionId: string}} opts */
 function recordMain(opts) {
 	if (
 		!record({
 			issues: opts.issues,
-			model: opts.model,
 			prompt: opts.prompt,
 			jobId: opts.jobId || null,
 			seatReason: opts.seatReason,
@@ -446,7 +443,7 @@ function writeDropIndex(ctx, path, drop) {
 
 const USAGE =
 	"node check-duplicate-dispatch.js --issues <n,n> [--window-hours <h>] [--drop-index-out <path>]\n" +
-	"       node check-duplicate-dispatch.js --record [--issues <n,n>] --model <m> --prompt <p> [--job-id <id>] [--overflow-key <var> --allowance-usd <usd> [--session-id <id>]]";
+	"       node check-duplicate-dispatch.js --record [--issues <n,n>] --prompt <p> [--job-id <id>] [--overflow-key <var> --allowance-usd <usd> [--session-id <id>]]";
 
 function main() {
 	const opts = parseArgs(process.argv.slice(2));
@@ -455,13 +452,7 @@ function main() {
 	runCheck({
 		name: "duplicate-dispatch",
 		usage: USAGE,
-		valueFlags: [
-			"--issues",
-			"--model",
-			"--prompt",
-			"--window-hours",
-			"--drop-index-out",
-		],
+		valueFlags: ["--issues", "--prompt", "--window-hours", "--drop-index-out"],
 		/** @param {any} ctx */
 		run(ctx) {
 			if (!opts || opts.issues.length === 0)

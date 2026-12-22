@@ -32,7 +32,6 @@ import { buildPauseText } from "./lib/refill-decide.js";
 const buildLaunch = (n: number, at: number) => ({
 	ts: ago(at),
 	issues: [n],
-	model: "opus",
 	prompt: `/implement ${n}`,
 	session: null,
 	jobId: `job${n}`,
@@ -264,7 +263,6 @@ describe("check-idle-efforts.js", () => {
 					root,
 					issues: [1],
 					prompt: "/implement 1",
-					model: "opus",
 					seat: "/home/u/.claude2",
 					reason: "soonest reset",
 					parkedRoute: {

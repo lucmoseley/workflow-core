@@ -116,7 +116,6 @@ describe("a round posted on an issue this session claims", () => {
 			claim(31);
 			recordLaunch({
 				issues: [31],
-				model: "opus",
 				prompt: "/implement 31",
 				root: dir,
 				jobId: "abcd1234",

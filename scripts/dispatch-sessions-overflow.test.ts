@@ -36,8 +36,8 @@ describe("an overflow seat (#2610)", () => {
 		});
 		expect(r.failed).toBeNull();
 		expect(r.out).toContain(`Budget OK: ${label()} fits 20; headroom $200.00.`);
-		expect(r.out).not.toMatch(/Allowance OK|Advisor/);
-		expect(readArgvLines().some((l) => l.includes("--debug-file"))).toBe(false);
+		expect(r.out).not.toMatch(/Allowance OK/);
+		expect(readArgvLines().some((l) => l.includes("/usage"))).toBe(false);
 		const [launch, ...more] = await readHeadlessLaunches(1);
 		expect(more).toEqual([]);
 		expect(readBgLaunches()).toEqual([]);
@@ -88,7 +88,7 @@ describe("an overflow seat (#2610)", () => {
 
 	it("prints the overflow launch on a dry run, run on its own Node", async () => {
 		stub();
-		const r = await fx.runCoreUnder(["--dry-run", "opus", "/implement 341"], {
+		const r = await fx.runCoreUnder(["--dry-run", "/implement 341"], {
 			cwd: process.cwd(),
 			env: buildBaseEnv(overflowEnv(200)),
 		});

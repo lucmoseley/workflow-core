@@ -20,6 +20,7 @@ import {
 	loadRouting,
 	relaunchFlags,
 	remapModel,
+	standardRoute,
 } from "./model-table.js";
 import { runInProcess } from "./run-in-process.js";
 
@@ -65,11 +66,7 @@ const routingWith = (dir: string, edit: (f: Editable) => void) => {
 	vi.stubEnv("WFC_MODEL_ROUTING", file);
 };
 
-const launched = (model: string) => {
-	const r = cli(["launch", model]);
-	expect(r.status, r.stderr).toBe(0);
-	return r.stdout.trim();
-};
+const relaunched = (model: string) => relaunchFlags(["--model", model])[1];
 
 describe("a named dispatch, routed by the mode's row", () => {
 	it.each([
@@ -414,9 +411,9 @@ describe("the one spelling rule", () => {
 		["opus[200k]", ""],
 		["", ""],
 	])("%s runs as %s", (spelling, alias) => {
-		const r = cli(["alias", spelling]);
-		expect(r.status).toBe(0);
-		expect(r.stdout).toBe(`${alias}\n`);
+		expect(standardRoute(spelling)).toEqual(
+			alias ? readFixture().modes.standard.route[alias] : null,
+		);
 	});
 });
 
@@ -455,16 +452,16 @@ describe("relaunchFlags — a saved routed-away launch resumed on its standard r
 	});
 });
 
-describe("a superseded id, named in an alias's also list, launches and resumes on the alias's current id", () => {
+describe("a superseded id, named in an alias's also list, resumes on the alias's current id", () => {
 	it("maps the old id, bare or 1M, to the current launch spelling", () => {
-		expect(launched("test-opus-1")).toBe("test-opus-2[1m]");
-		expect(launched("test-opus-1[1m]")).toBe("test-opus-2[1m]");
-		expect(launched("test-haiku-0")).toBe("test-haiku-1[1m]");
+		expect(relaunched("test-opus-1")).toBe("test-opus-2[1m]");
+		expect(relaunched("test-opus-1[1m]")).toBe("test-opus-2[1m]");
+		expect(relaunched("test-haiku-0")).toBe("test-haiku-1[1m]");
 	});
 
 	it("leaves the alias and the current id as spelled", () => {
 		for (const s of ["opus", "test-opus-2", "test-opus-2[1m]"])
-			expect(launched(s)).toBe(s);
+			expect(relaunched(s)).toBe(s);
 	});
 
 	it("moves a saved superseded model on resume, every other flag kept", () => {
@@ -506,38 +503,6 @@ describe("isOverflowSession — burn mode never reaches an overflow seat", () =>
 });
 
 describe("the CLI half", () => {
-	it("launch renders the row's target as its id with [1m]", () => {
-		expect(launched("sonnet")).toBe("test-opus-2[1m]");
-		expect(launched("test-sonnet-0[1m]")).toBe("test-opus-2[1m]");
-	});
-
-	it("launch keeps an alias or current id its row keeps on its own alias, or one it does not know, as given", () => {
-		expect(launched("haiku")).toBe("haiku");
-		expect(launched("test-haiku-1[1m]")).toBe("test-haiku-1[1m]");
-		expect(launched("test-opus-2")).toBe("test-opus-2");
-		expect(launched("fable")).toBe("fable");
-		expect(launched("gpt-4")).toBe("gpt-4");
-	});
-
-	it("session reads an absent model as the routing file's session model", () => {
-		expect(cli(["session", ""]).stdout.trim()).toBe("test-haiku-1[1m]");
-		expect(cli(["session", "sonnet"]).stdout.trim()).toBe("test-opus-2[1m]");
-	});
-
-	it("alias prints the alias a spelling runs as, or nothing", () => {
-		expect(cli(["alias", "opusish[1m]"]).stdout).toBe("opus\n");
-		const none = cli(["alias", "gpt-4"]);
-		expect(none.status).toBe(0);
-		expect(none.stdout).toBe("\n");
-	});
-
-	it("admits on an overflow seat only the overflow alias and its current id, bare or 1M", () => {
-		for (const s of ["opus", "opus[1m]", "test-opus-2", "test-opus-2[1m]"])
-			expect(cli(["admits", s]).status, s).toBe(0);
-		for (const s of ["test-opus-1", "opusish", "haiku", "opus[200k]"])
-			expect(cli(["admits", s]).status, s).toBe(1);
-	});
-
 	it.each([
 		["on", true],
 		["off", false],
@@ -549,14 +514,12 @@ describe("the CLI half", () => {
 
 	it("an unknown mode or a missing argument exits 2", () => {
 		expect(cli(["nonsense"]).status).toBe(2);
-		expect(cli(["launch"]).status).toBe(2);
-		expect(cli(["admits"]).status).toBe(2);
 		expect(cli(["settings"]).status).toBe(2);
 		expect(cli(["settings", "extra"]).status).toBe(2);
 	});
 
 	it("refuses any flag", () => {
-		expect(cli(["launch", "haiku", "--x"]).status).toBe(2);
+		expect(cli(["settings", "off", "--x"]).status).toBe(2);
 	});
 });
 
@@ -686,7 +649,7 @@ describe("a routing file that will not load", () => {
 		const file = write(`${name.replace(/\W+/g, "-")}.json`, body());
 		expect(() => loadRouting({ WFC_MODEL_ROUTING: file })).toThrow(`${file}: `);
 		expect(() => loadRouting({ WFC_MODEL_ROUTING: file })).toThrow(fault);
-		const r = cli(["launch", "opus"], file);
+		const r = cli(["settings", "off"], file);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(fault);
 	});

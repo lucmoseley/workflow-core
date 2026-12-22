@@ -68,7 +68,7 @@ function dispatchCall(batch, dispatcher, env) {
 	delete childEnv.CLAUDE_CODE_SESSION_ID;
 	return {
 		file: dispatcher,
-		args: batch.flatMap((l) => [l.model, l.prompt]),
+		args: batch.map((l) => l.prompt),
 		cwd: root,
 		env: childEnv,
 		timeout: DISPATCH_FIXED_MS + DISPATCH_MEMBER_MS * batch.length,
@@ -247,7 +247,6 @@ function recordParkedResume(l, target, r, { launchedAt, actsBefore, io }) {
 	if (
 		!io.recordLaunch({
 			issues: l.issues,
-			model: l.model,
 			prompt: l.prompt,
 			root: l.root,
 			jobId: r.jobId,

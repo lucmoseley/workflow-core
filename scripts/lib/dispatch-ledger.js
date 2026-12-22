@@ -89,7 +89,7 @@ function entryHolds(rec, command) {
 }
 
 /**
- * @typedef {{ts: string, issues: number[], model: string, prompt: string,
+ * @typedef {{ts: string, issues: number[], prompt: string,
  * session: string|null, jobId: string|null,
  * seatReason?: string, heldUntil?: string}} DispatchRecord
  */
@@ -312,7 +312,6 @@ function recordListedSessionIds(agents, roots = readEveryLedgerRoot()) {
 			if (!l || l.sessionId) continue;
 			const written = record({
 				issues: [],
-				model: l.model,
 				prompt: `session of ${jobId}`,
 				root,
 				jobId,
@@ -356,7 +355,7 @@ function release(entry) {
 }
 
 /**
- * @param {{issues: number[], model: string, prompt: string, root?: string, jobId?: string|null, launchedAt?: number, seatReason?: string, heldUntil?: number, overflow?: OverflowFields}} entry
+ * @param {{issues: number[], prompt: string, root?: string, jobId?: string|null, launchedAt?: number, seatReason?: string, heldUntil?: number, overflow?: OverflowFields}} entry
  * @returns {boolean}
  */
 function record(entry) {
@@ -364,7 +363,6 @@ function record(entry) {
 		entry.root,
 		{
 			issues: entry.issues,
-			model: entry.model,
 			prompt: entry.prompt,
 			session: fromEnv(),
 			jobId: entry.jobId || null,

@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import { MINUTE_MS } from "./concurrency-tick.mts";
 import { BOOT_PROMPT } from "./loop-prompts.js";
-import { MODEL } from "./refill-decide.js";
 import {
 	at,
 	polled,
@@ -20,7 +19,7 @@ export const readState = () => JSON.parse(fs.readFileSync(stateFile(), "utf8"));
 export const readCalls = () => readLines(at("calls"));
 
 export const buildResumeArgs = (job: string) =>
-	`--bg --resume s-${job} --model ${MODEL} ${BOOT_PROMPT.replace("scripts/claim-issue.js", `${scripts}/claim-issue.js`)}`;
+	`--bg --resume s-${job} --model opus ${BOOT_PROMPT.replace("scripts/claim-issue.js", `${scripts}/claim-issue.js`)}`;
 
 export const readKilled = () =>
 	readState()

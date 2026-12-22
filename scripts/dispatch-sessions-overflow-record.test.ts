@@ -23,7 +23,7 @@ const { buildBaseEnv } = fx;
 describe("a plan seat on an overflow seat's dir (#3693)", () => {
 	it("launches as a plan member where no key is named: no helper, no prefix", async () => {
 		stub();
-		const r = await fx.runCoreUnder(["opus", "/implement 341"], {
+		const r = await fx.runCoreUnder(["/implement 341"], {
 			cwd: fx.dir,
 			env: buildBaseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
 		});
@@ -34,7 +34,7 @@ describe("a plan seat on an overflow seat's dir (#3693)", () => {
 
 	it("launches a prompt opening with a dash as the prompt, never an option (#4820)", async () => {
 		stub();
-		const r = await fx.runCoreUnder(["opus", "--resume /implement 341"], {
+		const r = await fx.runCoreUnder(["--", "--resume /implement 341"], {
 			cwd: fx.dir,
 			env: buildBaseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
 		});
@@ -68,22 +68,14 @@ describe("the launch record that marks a session overflow (#3694)", () => {
 
 	it("leaves a plan launch's row as it was, and reads it as no overflow session", async () => {
 		stub();
-		const r = await fx.runCoreUnder(["opus", "/implement 341"], {
+		const r = await fx.runCoreUnder(["/implement 341"], {
 			cwd: fx.dir,
 			env: buildBaseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
 		});
 		expect(r.code).toBe(0);
 		const [entry] = readRecentEntries(fx.dir, 1).entries;
 		expect(Object.keys(entry ?? {}).sort()).toEqual(
-			[
-				"ts",
-				"issues",
-				"model",
-				"prompt",
-				"session",
-				"jobId",
-				"seatReason",
-			].sort(),
+			["ts", "issues", "prompt", "session", "jobId", "seatReason"].sort(),
 		);
 		expect(readLookup()({ jobId: entry?.jobId, sessionId: "any" })).toBeNull();
 	});

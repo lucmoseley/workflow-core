@@ -23,10 +23,11 @@ describe.each(Object.entries(adapters))("the %s ports", (_name, ports) => {
 	it("answers a helper with its stdout and exit 0", async () => {
 		const r = await ports().node(
 			"lib/model-table.js",
-			["alias", "opus"],
+			["settings", "off"],
 			buildAt(),
 		);
-		expect(r).toEqual({ status: 0, stdout: "opus\n", stderr: "" });
+		expect(r).toMatchObject({ status: 0, stderr: "" });
+		expect(JSON.parse(r.stdout)).toHaveProperty("modelSettings");
 	});
 
 	it("carries a helper's refusal as its exit code", async () => {

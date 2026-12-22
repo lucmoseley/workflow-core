@@ -44,7 +44,7 @@ describe("run (#2435)", () => {
 		expect(r.stdout).toContain(
 			`landing in ${repo}: exit 0\n  started the lander`,
 		);
-		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
+		expect(readLines(at("dispatches"))).toEqual(["/implement 5"]);
 		expect(readLines(at("ticks"))).toHaveLength(1);
 		expect(readStopped()).toMatchObject({ reason: "explicit" });
 		expect(r.stdout).not.toMatch(/morning review( reversals)?: exit/);

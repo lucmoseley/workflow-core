@@ -10,14 +10,14 @@ Resolves #1604 (bring the census up to the live surface). The census `scripts/ch
 
 | Surface | Size (at `437c94164` unless named) | Paid when | Carries |
 |---|---|---|---|
-| Always-loaded pool (3 files) | **19,844 B** (at `a6d66be90`, #2263; `docs/working-contract.md` at `276354bc0`, #6282; `core-voice.md` at `40839bac1`, #8297) | every turn | **55 rules** |
+| Always-loaded pool (3 files) | **20,786 B** (at `a6d66be90`, #2263; `docs/working-contract.md` at `276354bc0`, #6282; `core-voice.md` at `d23cb9b3a`, #8417) | every turn | **57 rules** |
 | Skill descriptions (41 directories, at `bba80f019`) | **3,633 B** | every session | trigger text only |
 | Skill bodies (41 directories, at `bba80f019`) | **337,986 B** | on trigger | — |
 | Hook entries (the self-plugin's and `.claude/settings.json`'s, at `9df0a663c`, #7885) | **68** across 11 events | per matching event | Table A |
 | Hook-wired guards carrying rule text, plus `check-roadmap-valid.js` and `check-weakens-line.js` | **73** measured | per triggering call | Table B |
 
-- **42 of 55 pool rules (76%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 18/23. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **35 (64%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
-- **Subject split: 0 manta-world rules, 55 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
+- **42 of 57 pool rules (74%) have nothing that prints them at the moment of need**: CLAUDE.md 17/20, `docs/working-contract.md` 7/12, `core-voice.md` 18/25. Counting a doc pointer or a skill as a mechanism, as the first edition did, the figure is **35 (61%)**. At `437c94164` it was 67 of 124 (54%): the rules that left the pool were mostly the guard-printed ones.
+- **Subject split: 0 manta-world rules, 57 repo-machinery.** The infra-region rule, the one manta-world rule at `437c94164`, has left the pool.
 - **Timing across 73 guards: at need 71 · too late 2.**
 - **Self-sufficient: yes 69 · same subject only 2 · pointer only 1 · no 1** (`guard-jev-advisory.js`: its choice flag warns the founder's screen and never the session; its fix-or-file notice reaches the session and carries its rule, #5833).
 - **Revised against the first edition**, of the 19 guards it measured: `guard-issue-body.sh`, `guard-wide-read.sh` and `guard-uncommitted-work.js` now carry their whole rule (self-sufficient upgraded to yes), and `guard-suite-concurrency.sh`'s memory-ladder warns, untested in August, are now reached through its `WFC_MEMINFO` seam and are self-sufficient.
@@ -104,7 +104,7 @@ Re-inventoried under #6282 at `276354bc0` (6,950 B), one rule to a bullet or par
 
 ## .claude/output-styles/core-voice.md
 
-Re-read under #8297 at `40839bac1` (6,841 B): 23 rules, one per bullet or paragraph. Not counted: frontmatter (:1-5), headings, the `scripts/` path note (:42), registry comment lines (:44-45, :52). Renamed from manta-voice.md since ed.1.
+Re-read under #8417 at `d23cb9b3a` (7,783 B): 25 rules, one per bullet or paragraph. Not counted: frontmatter (:1-5), headings, the `scripts/` path note (:42), registry comment lines (:44-45, :56). Renamed from manta-voice.md since ed.1.
 
 | # | Loc | Gist | Subject | Mech (strict) | P1 route | Note |
 |---|---|---|---|---|---|---|
@@ -127,12 +127,14 @@ Re-read under #8297 at `40839bac1` (6,841 B): 23 rules, one per bullet or paragr
 | 49 | core-voice.md:36 | In files, a line stays only where a reader acts differently | machinery | named: `scripts/concision-backstop.sh` (Stop; demands concision-pass over a word threshold) | skill `concision-pass` | |
 | 50 | core-voice.md:40 | Name the next task and its order above the status marker | machinery | none | — | |
 | 51 | core-voice.md:47 | Question round: lettered options, each priced; `needs input:` below it | machinery | named: `scripts/guard-priced-options.js`; `scripts/inject-tracker-docs.js` | — | |
-| 52 | core-voice.md:48 | Each option opens with one sentence that stands alone as the ruling it would make | machinery | none | — | `scripts/lib/rulings-stop.mts` asks for that sentence only after the founder answers |
-| 53 | core-voice.md:49 | Plain-prose choice still owes the lettered priced form | machinery | none | — | `guard-jev-advisory.js` warn reaches screen, never the model; `npm run status` quotes it back |
-| 54 | core-voice.md:50 | `result:` only when nothing waits; recommendation awaiting approval is `needs input:` | machinery | named: `scripts/guard-priced-options.js` (Stop) | — | |
-| 55 | core-voice.md:51 | Founder hand-over: do every step first; surface, literal text, what he sees | machinery | named: `scripts/guard-priced-options.js` (`rule:founder-handover`) | — | new |
+| 52 | core-voice.md:48 | An approval question carries a `**Declined:**` block; open decline rows cited by id | machinery | named: `scripts/guard-priced-options.js` (`scripts/lib/declined-block.mts`) | — | new |
+| 53 | core-voice.md:50 | A plain yes approves every approval question shown, declined findings included; list them back | machinery | named: `scripts/guard-priced-options.js` (`scripts/lib/rulings-stop.mts`) | — | new |
+| 54 | core-voice.md:52 | Each option opens with one sentence that stands alone as the ruling it would make | machinery | none | — | `scripts/lib/rulings-stop.mts` asks for that sentence only after the founder answers |
+| 55 | core-voice.md:53 | Plain-prose choice still owes the lettered priced form | machinery | none | — | `guard-jev-advisory.js` warn reaches screen, never the model; `npm run status` quotes it back |
+| 56 | core-voice.md:54 | `result:` only when nothing waits; recommendation awaiting approval is `needs input:` | machinery | named: `scripts/guard-priced-options.js` (Stop) | — | |
+| 57 | core-voice.md:55 | Founder hand-over: do every step first; surface, literal text, what he sees | machinery | named: `scripts/guard-priced-options.js` (`rule:founder-handover`) | — | new |
 
-**core-voice.md subtotal: 23 rules; strict `none` 18 (unchanged under Part 1 routes — row 49's skill sits beside a named printer); manta-world 0.**
+**core-voice.md subtotal: 25 rules; strict `none` 18 (unchanged under Part 1 routes — row 49's skill sits beside a named printer); manta-world 0.**
 
 ## Summary
 
@@ -140,8 +142,8 @@ Re-read under #8297 at `40839bac1` (6,841 B): 23 rules, one per bullet or paragr
 |---|---|---|---|---|---|
 | CLAUDE.md | 6,053 @a6d66be90 | 20 | 17 (85%) | 10 | 0 / 0 |
 | docs/working-contract.md | 6,950 @276354bc0 | 12 | 7 (58%) | 7 | 0 / 0 |
-| .claude/output-styles/core-voice.md | 6,841 @40839bac1 | 23 | 18 (78%) | 18 | 0 / 0 |
-| **Total** | **19,844** | **55** | **42 (76%)** | **35 (64%)** | **0 / 0** |
+| .claude/output-styles/core-voice.md | 7,783 @d23cb9b3a | 25 | 18 (72%) | 18 | 0 / 0 |
+| **Total** | **20,786** | **57** | **42 (74%)** | **35 (61%)** | **0 / 0** |
 
 - Bytes: `git show <rev>:<path> | wc -c`.
 - Against `437c94164` (124 rules, 67 `none`): CLAUDE.md's guard-registry block, §Gotchas and §Agent skills left the pool, taking most of its guard-printed rules with them, and the infra-region rule, the pool's one manta-world rule, went too.
