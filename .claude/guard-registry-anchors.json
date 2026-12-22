@@ -12,7 +12,7 @@
 	"scripts/after-commit-run.mts": "0b7b08d52f8a7935:586ed3a8f67b9b02",
 	"scripts/audit-escape-lines.js": "eb66d7c23f3ccc0e:83136bf384874760",
 	"scripts/biome-run.mts": "f809a03c19755f12:81ef447fc81256b4",
-	"scripts/check-ci-status.js": "b517faae0d2d0b01:86134ca6b1180bcd",
+	"scripts/check-ci-status.js": "fbbb3dc40f1199e2:80b840db1d17bd5e",
 	"scripts/check-citation-tracker.js": "59257f335b111090:19f0f3fdf5e8e673",
 	"scripts/check-digest-version.js": "7a4f4c7b72c4ca4a:b3d3724345c7fdba",
 	"scripts/check-doc-map.js": "c2131f3c42f0adaf:2c566520b38d3e40",
