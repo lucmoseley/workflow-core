@@ -94,7 +94,7 @@ describe("the dispatcher call for one batch", () => {
 		env,
 	);
 
-	it("runs the dispatcher with each member's model and prompt, in pick order, as its only arguments", () => {
+	it("runs the dispatcher with each member's prompt, in pick order, as its only arguments", () => {
 		expect(call.file).toBe("/core/scripts/dispatch-sessions.js");
 		expect(call.args).toEqual(["/implement 42", "/triage 43"]);
 	});

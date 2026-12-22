@@ -4,6 +4,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { bgLaunchId } = require("./bg-launch-id.js");
 const { readJobRow } = require("./burn-mode.js");
+const { caught } = require("./caught.js");
 const { claudeBin } = require("./claude-bin.js");
 const { configDirFrom } = require("./config-dir.js");
 const { readText } = require("./file-read.js");
@@ -562,7 +563,13 @@ class Dispatch {
 	}
 
 	async probeUsage() {
-		const { model, effort } = readJobRow(this.env);
+		let row;
+		try {
+			row = readJobRow(this.env);
+		} catch (e) {
+			return this.exitWith(1, `REFUSED: ${caught(e).message}\n`);
+		}
+		const { model, effort } = row;
 		const r = await this.run("usage-probe.js", [
 			"--",
 			"--model",

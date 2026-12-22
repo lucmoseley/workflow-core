@@ -40,7 +40,8 @@ show_status() {
 apply() {
   aw_write "$1" jq -e --argjson s "$2" '
     .model = $s.model
-    | .modelSettings = ((.modelSettings // {}) * $s.modelSettings)' "$1"
+    | .modelSettings = ((.modelSettings // {})
+        | with_entries(select(.key | in($s.modelSettings))) * $s.modelSettings)' "$1"
 }
 
 write_settings() {

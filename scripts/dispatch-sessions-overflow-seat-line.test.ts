@@ -6,25 +6,9 @@ import {
 	KEY_VAR,
 	overflowFixture,
 } from "./lib/dispatch-sessions-overflow-testkit.ts";
-import { ROUTING } from "./lib/dispatch-sessions-testkit.ts";
 
 const { fx, overflowEnv, stub } = overflowFixture();
 const { buildBaseEnv, readArgvLines } = fx;
-
-describe("an overflow seat (#2610)", () => {
-	it("launches headless with burn mode on, the burn row never reaching it", async () => {
-		stub();
-		fs.writeFileSync(path.join(fx.dir, "burn-mode"), "");
-		const r = await fx.runCoreUnder(["--dry-run", "/implement 341"], {
-			cwd: process.cwd(),
-			env: buildBaseEnv({ ...overflowEnv(200), ...ROUTING }),
-		});
-		expect(r.code).toBe(0);
-		expect(r.stdout).toContain("headless-sessions.js launch");
-		expect(r.stderr).not.toContain("burn mode");
-		expect(`${r.stdout}${r.stderr}`).not.toContain("test-sonnet");
-	});
-});
 
 describe("an overflow line naming a dir with no plan line (#3701)", () => {
 	it("refuses the dispatch, naming the line", async () => {

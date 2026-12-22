@@ -31,7 +31,6 @@ describe("off", () => {
 			modelSettings: {
 				...STANDARD.modelSettings,
 				"test-opus-2": { effortLevel: "high", other: 1 },
-				"unrelated-id": { effortLevel: "max" },
 			},
 			effortLevel: "medium",
 			keep: 1,

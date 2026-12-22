@@ -10,11 +10,13 @@ const { buildLaunchRecordReader } = require("./launch-record.js");
 const { buildCarriedNote } = require("./carry-job-files.js");
 const { buildLostNote } = require("./lost-notifications.mts");
 const { stringsOrNull } = require("./json-shape.mts");
-const { parseModelFlag, relaunchFlags } = require("./model-table.js");
+const {
+	loadRouting,
+	parseModelFlag,
+	relaunchFlags,
+} = require("./model-table.js");
 const { buildUnreadNote, withDesignPlugin } = require("./design-pass.mts");
 const { parseFlag } = require("./argv-flag.mts");
-
-const FALLBACK_MODEL = "opus";
 
 /** @typedef {import("./refill-blocks.js").Resumed} Resumed */
 /** @typedef {import("./refill-blocks.js").Adopted} Adopted */
@@ -567,9 +569,13 @@ function resumeSteps(io) {
 		const read = readTranscriptName(l.seat, cwd, sessionId);
 		const name = "name" in read ? read.name : null;
 		log(
-			`no saved launch flags read for ${sessionId}: resumed with the loop's model${name ? " and its transcript's name" : ""}`,
+			`no saved launch flags read for ${sessionId}: resumed with the default session model${name ? " and its transcript's name" : ""}`,
 		);
-		return ["--model", FALLBACK_MODEL, ...(name ? ["--name", name] : [])];
+		return [
+			"--model",
+			loadRouting().session,
+			...(name ? ["--name", name] : []),
+		];
 	}
 
 	/**

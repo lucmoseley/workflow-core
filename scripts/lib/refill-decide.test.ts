@@ -1738,7 +1738,7 @@ describe("decideTick launch filter", () => {
 		]);
 	});
 
-	it("launches a retro bundle once, with its printed prompt, on Opus", () => {
+	it("launches a retro bundle once, with its printed prompt", () => {
 		const d = tick({
 			frontier: [
 				buildRow("wfc", 4, "triage"),

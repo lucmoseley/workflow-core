@@ -82,11 +82,11 @@ describe("usage", () => {
 		expect(r.stderr).toContain("usage:");
 	});
 
-	it("refuses a one-word prompt that is no slash command, launching nothing", () => {
+	it("refuses a prompt its caller left unquoted, launching nothing", () => {
 		stubClaude({});
-		const r = run(["sonnet", "/implement 341"]);
+		const r = run(["/implement", "341"]);
 		expect(r.code).toBe(2);
-		expect(r.stderr).toContain("must be a slash command: sonnet");
+		expect(r.stderr).toContain("must be a slash command: 341");
 		expect(readArgvLines()).toEqual([]);
 	});
 });

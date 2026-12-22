@@ -36,7 +36,7 @@ const code = (/** @type {string} */ s) => `\`${s}\``;
 const buildCell = (alias, effort) => `${code(modelId(alias))}, ${effort}`;
 
 /** @param {boolean} burn */
-function sessionCell(burn) {
+function buildSessionCell(burn) {
 	const { session } = loadRouting();
 	return buildCell(session, code(settingsEffort(burn, session)));
 }
@@ -45,7 +45,7 @@ function sessionCell(burn) {
  * @param {boolean} burn
  * @param {string} alias
  */
-function aliasCell(burn, alias) {
+function buildAliasCell(burn, alias) {
 	const { to, effort } = rowOf(burn, alias);
 	if (effort === RAISE) return buildCell(to, "one level higher than asked");
 	if (effort !== null) return buildCell(to, code(effort));
@@ -57,13 +57,13 @@ function aliasCell(burn, alias) {
  * @param {boolean} burn
  * @param {string} type
  */
-function typeCell(burn, type) {
+function buildTypeCell(burn, type) {
 	const { model, effort } = readDispatch({ subagent_type: type }, burn);
 	return buildCell(model, code(effort));
 }
 
 /** @param {boolean} burn */
-function inheritingCell(burn) {
+function buildInheritingCell(burn) {
 	const parent = launchSpelling(loadRouting().session);
 	const moved = remapModel({}, burn, parent);
 	if (!moved) return "its parent's";
@@ -77,21 +77,24 @@ const ALIAS_WORK = {
 };
 
 /** @returns {Job[]} */
-function readJobs() {
+function buildJobs() {
 	const { models, modes } = loadRouting();
 	return [
-		{ label: "every session", cell: sessionCell },
-		{ label: "code review", cell: (burn) => typeCell(burn, "code-reviewer") },
-		{ label: "a subagent naming no model", cell: inheritingCell },
+		{ label: "every session", cell: buildSessionCell },
+		{
+			label: "code review",
+			cell: (burn) => buildTypeCell(burn, "code-reviewer"),
+		},
+		{ label: "a subagent naming no model", cell: buildInheritingCell },
 		...Object.keys(modes.standard.classes).map((type) => ({
 			label: `the ${code(type)} agent type`,
-			cell: (/** @type {boolean} */ burn) => typeCell(burn, type),
+			cell: (/** @type {boolean} */ burn) => buildTypeCell(burn, type),
 		})),
 		...Object.keys(models).map((alias) => ({
 			label: [ALIAS_WORK[alias], `every ${code(alias)} dispatch`]
 				.filter(Boolean)
 				.join(", "),
-			cell: (/** @type {boolean} */ burn) => aliasCell(burn, alias),
+			cell: (/** @type {boolean} */ burn) => buildAliasCell(burn, alias),
 		})),
 	];
 }
@@ -100,7 +103,7 @@ function readJobs() {
 function renderBlock() {
 	/** @type {Map<string, string[]>} */
 	const rows = new Map();
-	for (const { label, cell } of readJobs()) {
+	for (const { label, cell } of buildJobs()) {
 		const cells = `${cell(false)} | ${cell(true)}`;
 		rows.set(cells, [...(rows.get(cells) ?? []), label]);
 	}

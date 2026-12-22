@@ -301,7 +301,7 @@ describe("resumeOwnId (#4098)", () => {
 		expect(callsTo("writeJobName")).toEqual([]);
 	});
 
-	it("resumes with the loop's model and its transcript's name where its record saved no flags", () => {
+	it("resumes with the routing file's session model and its transcript's name where its record saved no flags", () => {
 		const { steps, callsTo, lines } = fakeIo({
 			readJobRecord: ["working", "working", "working"],
 			hasJobRecord: "present",
@@ -314,7 +314,7 @@ describe("resumeOwnId (#4098)", () => {
 			"--resume",
 			SESSION,
 			"--model",
-			"opus",
+			"haiku",
 			"--name",
 			ANSWERS.sessionName.named.name,
 			PROMPT,
