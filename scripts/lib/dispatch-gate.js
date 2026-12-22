@@ -158,6 +158,31 @@ const END_TURN =
 const HOLD_TURN = `Background job: hold the turn on \`${watchCommand(null, true)}\`, \`<output_file>\` from the launch result, until it exits \`DONE\`. ${JOB_WAIT}`;
 
 /**
+ * @param {Record<string, unknown>} asked
+ * @param {{at: {burn: boolean, inherited: string}, routes: RouteRecord, table: ModelTable | null}} opts
+ */
+function judgeRoute(asked, { at, routes, table }) {
+	if (!table) return { tier: tierDeparture(asked), target: null };
+	const { burn, inherited } = at;
+	const remapped = table.remapModel(asked, burn, inherited);
+	const isReviewRoute =
+		remapped !== null && isRoutedReviewer(asked, burn, routes);
+	const isResend =
+		remapped !== null &&
+		!isReviewRoute &&
+		routes.isRouted(buildRouteLine(asked, at, asked));
+	const isTierSettled =
+		isReviewRoute || (burn && isResend) || table.isOnClassModel(asked, burn);
+	const tier = isTierSettled ? null : tierDeparture(asked);
+	const isRefused =
+		remapped !== null &&
+		!isReviewRoute &&
+		!isResend &&
+		routes.record(buildRouteLine(asked, at, remapped.input));
+	return { tier, target: isRefused ? remapped : null };
+}
+
+/**
  * @param {unknown} input
  * @param {{file: string, burn: boolean, home?: string, inherited?: string, job?: boolean, routes: RouteRecord, table: ModelTable | null}} opts
  * @returns {null | Refusal | Passed}
@@ -174,20 +199,14 @@ function gate(
 	const rules = [];
 
 	const refusal = buildRefusal(asked, file);
-	const remapped = table ? table.remapModel(asked, burn, inherited) : null;
-	const onReviewRoute =
-		remapped !== null && isRoutedReviewer(asked, burn, routes);
-	const tier =
-		onReviewRoute || table?.isOnClassModel(asked) ? null : tierDeparture(asked);
-	const at = { burn, inherited };
-	if (
-		remapped &&
-		!onReviewRoute &&
-		!routes.isRouted(buildRouteLine(asked, at, asked)) &&
-		routes.record(buildRouteLine(asked, at, remapped.input))
-	) {
-		const reason = tier ? `${remapped.note} ${tier}` : remapped.note;
-		return buildModelRefusal(remapped.input, reason, refusal);
+	const { tier, target } = judgeRoute(asked, {
+		at: { burn, inherited },
+		routes,
+		table,
+	});
+	if (target) {
+		const reason = tier ? `${target.note} ${tier}` : target.note;
+		return buildModelRefusal(target.input, reason, refusal);
 	}
 	if (refusal) return refusal;
 	notes.push(

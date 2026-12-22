@@ -14,6 +14,7 @@ const {
 } = require("./git-file.js");
 const { checkoutOfCommonDir } = require("./main-checkout.js");
 const { seatDir } = require("./config-dir.js");
+const { buildPlanSettings } = require("./model-table.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
 const { homeDir } = require("./home-path.js");
 const { throughBootLink } = require("./refill-control-code.js");
@@ -122,7 +123,11 @@ function buildOverflowLaunch(keyVar, env) {
 	const unset = ["ANTHROPIC_API_KEY", keyVar, "CLAUDE_CODE_SESSION_ID"];
 	const stripped = { ...env };
 	for (const name of unset) delete stripped[name];
-	return { settings: built.settings, unset, env: stripped };
+	const settings = JSON.stringify({
+		...JSON.parse(built.settings),
+		modelSettings: buildPlanSettings(false).modelSettings,
+	});
+	return { settings, unset, env: stripped };
 }
 
 const OVERFLOW_KEY_VAR = "WFC_OVERFLOW_KEY_VAR";

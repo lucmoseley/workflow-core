@@ -14,16 +14,17 @@ const ROUTING_FILE = path.join(__dirname, "model-routing.json");
 
 const LEVELS = ["low", "medium", "high", "xhigh", "max"];
 const MODES = ["standard", "burn"];
+const RAISE = "+1";
 const LONG_CONTEXT = "[1m]";
 const BARE_TYPE = /^[\w-]+$/;
 
 /**
  * @typedef {{to: string, effort: string | null}} Row
  * @typedef {{to: string, effort: string}} ClassRow
- * @typedef {{route: Record<string, Row>}} Mode
+ * @typedef {{modelSettings: Record<string, string>,
+ *   classes: Record<string, ClassRow>, route: Record<string, Row>}} Mode
  * @typedef {{models: Record<string, {id: string, also: string[]}>,
- *   session: string, modelSettings: Record<string, string>,
- *   classes: Record<string, ClassRow>,
+ *   session: string,
  *   modes: Record<"standard" | "burn", Mode>}} Routing
  */
 
@@ -74,33 +75,36 @@ function modelFault(alias, m, seen) {
 }
 
 /**
+ * @param {string} at
  * @param {unknown} modelSettings
  * @param {string[]} aliases
  */
-function settingsFault(modelSettings, aliases) {
-	if (!isObject(modelSettings)) return "`modelSettings` is missing";
+function settingsFault(at, modelSettings, aliases) {
+	if (!isObject(modelSettings)) return `${at}.modelSettings is missing`;
 	for (const [alias, level] of Object.entries(modelSettings)) {
 		if (!aliases.includes(alias))
-			return `modelSettings.${alias} is not a known alias`;
-		if (!isLevel(level)) return `modelSettings.${alias} is not an effort level`;
+			return `${at}.modelSettings.${alias} is not a known alias`;
+		if (!isLevel(level))
+			return `${at}.modelSettings.${alias} is not an effort level`;
 	}
 	return "";
 }
 
 /**
+ * @param {string} at
  * @param {unknown} classes
  * @param {string[]} aliases
  */
-function classesFault(classes, aliases) {
-	if (!isObject(classes)) return "`classes` is missing";
+function classesFault(at, classes, aliases) {
+	if (!isObject(classes)) return `${at}.classes is missing`;
 	for (const [type, row] of Object.entries(classes)) {
 		if (!BARE_TYPE.test(type) || type === "fork")
-			return `classes.${type} is not a bare agent-type name`;
-		if (!isObject(row)) return `classes.${type} is not a row`;
+			return `${at}.classes.${type} is not a bare agent-type name`;
+		if (!isObject(row)) return `${at}.classes.${type} is not a row`;
 		if (!isAlias(row.to, aliases))
-			return `classes.${type}.to is not a known alias`;
+			return `${at}.classes.${type}.to is not a known alias`;
 		if (!isLevel(row.effort))
-			return `classes.${type}.effort is not an effort level`;
+			return `${at}.classes.${type}.effort is not an effort level`;
 	}
 	return "";
 }
@@ -120,8 +124,8 @@ function routeFault(at, route, aliases) {
 		if (!isObject(row)) return `${at}.route has no row for ${alias}`;
 		if (!isAlias(row.to, aliases))
 			return `${at}.route.${alias}.to is not a known alias`;
-		if (row.effort !== null && !isLevel(row.effort))
-			return `${at}.route.${alias}.effort is neither an effort level nor null`;
+		if (row.effort !== null && row.effort !== RAISE && !isLevel(row.effort))
+			return `${at}.route.${alias}.effort is not an effort level, "${RAISE}" or null`;
 	}
 	return "";
 }
@@ -134,7 +138,11 @@ function routeFault(at, route, aliases) {
 function modeFault(name, mode, aliases) {
 	const at = `modes.${name}`;
 	if (!isObject(mode)) return `${at} is missing`;
-	return routeFault(at, mode.route, aliases);
+	return firstOf([
+		() => settingsFault(at, mode.modelSettings, aliases),
+		() => classesFault(at, mode.classes, aliases),
+		() => routeFault(at, mode.route, aliases),
+	]);
 }
 
 /**
@@ -151,8 +159,6 @@ function firstFault(r) {
 	return firstOf([
 		...aliases.map((alias) => () => modelFault(alias, models[alias], seen)),
 		() => (isAlias(r.session, aliases) ? "" : "`session` is not a known alias"),
-		() => settingsFault(r.modelSettings, aliases),
-		() => classesFault(r.classes, aliases),
 		() => (isObject(modes) ? "" : "no `modes` object"),
 		...MODES.map(
 			(name) => () =>
@@ -271,9 +277,7 @@ function launchSpelling(alias) {
  */
 function isRoutedAway(spelling) {
 	const alias = aliasOf(spelling);
-	if (!alias) return false;
-	if (rowOf(false, alias).to === alias) return false;
-	return Object.values(modeOf(true).route).some((row) => row.to === alias);
+	return alias !== "" && rowOf(false, alias).to !== alias;
 }
 
 // #4919
@@ -292,6 +296,10 @@ function isOverflowAdmitted(spelling) {
 
 function overflowModel() {
 	return launchSpelling(OVERFLOW_ALIAS);
+}
+
+function overflowEffort() {
+	return modeOf(false).modelSettings[OVERFLOW_ALIAS] ?? "";
 }
 
 /**
@@ -336,17 +344,19 @@ function mapSessionModel(model) {
 }
 
 /**
+ * @param {boolean} burn
  * @returns {{model: string, modelSettings: Record<string, {effortLevel: string}>}}
  */
-function buildPlanSettings() {
-	const routing = loadRouting();
+function buildPlanSettings(burn) {
 	/** @type {Record<string, {effortLevel: string}>} */
 	const modelSettings = {};
-	for (const [alias, effortLevel] of Object.entries(routing.modelSettings)) {
+	for (const [alias, effortLevel] of Object.entries(
+		modeOf(burn).modelSettings,
+	)) {
 		const m = modelOf(alias);
 		for (const id of [m.id, ...m.also]) modelSettings[id] = { effortLevel };
 	}
-	return { model: launchSpelling(routing.session), modelSettings };
+	return { model: launchSpelling(loadRouting().session), modelSettings };
 }
 
 /**
@@ -401,16 +411,47 @@ function readDefinitionField(type, field) {
 
 /**
  * @param {Record<string, unknown>} call
+ * @returns {string}
+ */
+function readNamedEffort(call) {
+	const type = trimmed(call.subagent_type);
+	return (
+		trimmed(call.effort) || (type ? readDefinitionField(type, "effort") : "")
+	);
+}
+
+/**
+ * @param {Record<string, unknown>} call
+ * @param {string} alias
+ * @param {boolean} burn
+ * @returns {string}
+ */
+const runningEffort = (call, alias, burn) =>
+	readNamedEffort(call) || (modeOf(burn).modelSettings[alias] ?? "");
+
+/**
+ * @param {Record<string, unknown>} call
  * @param {string} alias
  * @returns {string}
  */
-function runningEffort(call, alias) {
-	const type = trimmed(call.subagent_type);
-	return (
-		trimmed(call.effort) ||
-		(type ? readDefinitionField(type, "effort") : "") ||
-		(loadRouting().modelSettings[alias] ?? "")
-	);
+const unraisedEffort = (call, alias) =>
+	readDefinitionField(trimmed(call.subagent_type), "effort") ||
+	runningEffort(call, alias, false);
+
+/** @param {string} level */
+function raiseLevel(level) {
+	const at = LEVELS.indexOf(level);
+	return at === -1 ? level : (LEVELS[at + 1] ?? level);
+}
+
+/**
+ * @param {Row} row
+ * @param {Record<string, unknown>} call
+ * @returns {string}
+ */
+function effortOf({ to, effort }, call) {
+	if (effort === RAISE) return raiseLevel(unraisedEffort(call, to));
+	return effort ?? trimmed(call.effort);
 }
 
 /**
@@ -435,21 +476,22 @@ function remapModel(input, burn, inherited = "") {
 	const call = /** @type {Record<string, unknown>} */ (input);
 	const type = trimmed(call.subagent_type);
 	if (type === "fork") return null;
-	const classRow = classRowOf(type);
-	if (classRow) return routeClass(call, classRow);
-	const source = buildModelSource(dispatchedModel(call), inherited);
+	const classRow = classRowOf(type, burn);
+	if (classRow) return routeClass(call, classRow, burn);
+	const source = buildModelSource(dispatchedModel(call), inherited, burn);
 	if (!source) return null;
 	return source.kind === "named"
 		? routeNamed(call, source.model, burn)
-		: pinInherited(call, source.model);
+		: pinInherited(call, source.model, burn);
 }
 
 /**
  * @param {string} type
+ * @param {boolean} burn
  * @returns {ClassRow | undefined}
  */
-function classRowOf(type) {
-	const { classes } = loadRouting();
+function classRowOf(type, burn) {
+	const { classes } = modeOf(burn);
 	const bare = bareType(type);
 	return Object.hasOwn(classes, bare) ? classes[bare] : undefined;
 }
@@ -461,39 +503,46 @@ function classRowOf(type) {
 /**
  * @param {string} from
  * @param {string} inherited
+ * @param {boolean} burn
  * @returns {ModelSource | null}
  */
-function buildModelSource(from, inherited) {
+function buildModelSource(from, inherited, burn) {
 	if (from) return { kind: "named", model: from };
-	return isRoutedAway(inherited) || isSuperseded(inherited)
-		? { kind: "inherited", model: inherited }
-		: null;
+	const moves = burn
+		? aliasOf(inherited) !== ""
+		: isRoutedAway(inherited) || isSuperseded(inherited);
+	return moves ? { kind: "inherited", model: inherited } : null;
 }
 
-/** @param {Record<string, unknown>} call */
-const isOnClassModel = (call) => {
-	const row = classRowOf(trimmed(call.subagent_type));
+/**
+ * @param {Record<string, unknown>} call
+ * @param {boolean} burn
+ */
+const isOnClassModel = (call, burn) => {
+	const row = classRowOf(trimmed(call.subagent_type), burn);
 	return row !== undefined && dispatchedModel(call) === row.to;
 };
 
 /**
  * @param {Record<string, unknown>} call
  * @param {ClassRow} row
+ * @param {boolean} burn
  */
-function routeClass(call, { to, effort }) {
-	if (dispatchedModel(call) === to && runningEffort(call, to) === effort)
+function routeClass(call, { to, effort }, burn) {
+	if (dispatchedModel(call) === to && runningEffort(call, to, burn) === effort)
 		return null;
 	const bare = bareType(trimmed(call.subagent_type));
 	return {
 		input: { ...call, model: to, effort },
-		note: `This \`${bare}\` dispatch runs on \`${to}\` at \`${effort}\`: the per-class row \`classes.${bare}\` sets both (${standingSource()}).`,
+		note: `This \`${bare}\` dispatch runs on \`${to}\` at \`${effort}\`: the per-class row \`${burn ? "burn" : "standard"}.classes.${bare}\` sets both (${standingSource()}).`,
 	};
 }
 
 const standingSource = () =>
 	`${scriptPath("lib/model-routing.json")}; ${docPath("effort-guide.md")} §Which model each subagent dispatch runs on`;
 
-const buildBurnEnd = () => `\`${scriptPath("burn-mode.sh")} off\` ends it`;
+const buildBurnEnd = () =>
+	`name each later dispatch as with burn mode off, since the gate raises it; \`${scriptPath("burn-mode.sh")} off\` ends it`;
 
 /** @param {string} model */
 const buildInheritedClause = (model) =>
@@ -505,15 +554,26 @@ const atEffort = (effort) => (effort ? ` at \`${effort}\`` : "");
 /**
  * @param {Record<string, unknown>} call
  * @param {string} inherited
+ * @param {boolean} burn
  */
-function pinInherited(call, inherited) {
-	const row = rowOf(false, aliasOf(inherited));
-	const effort = row.effort ?? trimmed(call.effort);
+function pinInherited(call, inherited, burn) {
+	const row = rowOf(burn, aliasOf(inherited));
+	const effort = effortOf(row, call);
+	const source = burn
+		? `burn mode (scripts/burn-mode.sh; ${buildBurnEnd()})`
+		: "the standing model table";
 	return {
 		input: { ...call, model: row.to, ...(effort ? { effort } : {}) },
-		note: `This dispatch${buildInheritedClause(inherited)} runs on \`${row.to}\`${atEffort(effort)}: the standing model table routes \`${inherited}\` work there (#4992).`,
+		note: `This dispatch${buildInheritedClause(inherited)} runs on \`${row.to}\`${atEffort(effort)}: ${source} routes \`${inherited}\` work there (#4992).`,
 	};
 }
+
+/**
+ * @param {Row} row
+ * @param {Record<string, unknown>} call
+ */
+const unroutedEffort = (row, call) =>
+	row.effort === RAISE ? readNamedEffort(call) : trimmed(call.effort);
 
 /**
  * @param {Record<string, unknown>} call
@@ -526,13 +586,15 @@ function routeNamed(call, from, burn) {
 	if (!alias) return null;
 	const row = rowOf(burn, alias);
 	const { to } = row;
-	const effort = row.effort ?? asked;
-	const runs = row.effort === null ? asked : runningEffort(call, alias);
+	const effort = effortOf(row, call);
+	const runs = isLevel(row.effort)
+		? runningEffort(call, alias, burn)
+		: unroutedEffort(row, call);
 	if (to === from && effort === runs) return null;
 	const what = `\`${from}\`${atEffort(asked)} to \`${to}\`${atEffort(effort)}`;
 	const standing = rowOf(false, alias);
 	const burned =
-		burn && (standing.to !== to || (standing.effort ?? asked) !== effort);
+		burn && (standing.to !== to || effortOf(standing, call) !== effort);
 	return {
 		input: { ...call, model: to, ...(effort ? { effort } : {}) },
 		note: burned
@@ -542,16 +604,20 @@ function routeNamed(call, from, burn) {
 }
 
 module.exports = {
+	LEVELS,
+	RAISE,
 	isOnClassModel,
 	isOverflowSession,
 	isRoutedAway,
 	launchSpelling,
 	loadRouting,
+	rowOf,
 	parseModelFlag,
 	modelId,
 	buildPlanSettings,
 	OVERFLOW_PREFIX,
 	OVERFLOW_SESSION_VAR,
+	overflowEffort,
 	overflowModel,
 	relaunchFlags,
 	remapModel,
@@ -591,9 +657,10 @@ const CLI = {
 		run: ([spelling = ""]) => (isOverflowAdmitted(spelling) ? 0 : 1),
 	},
 	settings: {
-		arity: 0,
-		run: (_args, say) => {
-			say(JSON.stringify(buildPlanSettings()));
+		arity: 1,
+		run: ([mode = ""], say) => {
+			if (mode !== "on" && mode !== "off") return 2;
+			say(JSON.stringify(buildPlanSettings(mode === "on")));
 			return 0;
 		},
 	},

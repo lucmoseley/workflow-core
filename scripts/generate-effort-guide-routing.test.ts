@@ -50,15 +50,18 @@ describe("generate-effort-guide-routing", () => {
 		);
 		expect(text).toContain("| `fable` | `test-fable-1` | — |");
 		expect(text).toContain(
-			"**Both modes.** Session model `test-haiku-1[1m]`; settings efforts `test-haiku-1` `low`, `test-opus-2` `high`; every launch and resume takes the standard rows.",
+			"**Both modes.** Session model `test-haiku-1[1m]`; every launch and resume takes the standard rows.",
 		);
 		expect(text).toContain("| `sonnet` | `opus` · `test-opus-2` | as asked |");
-		expect(text).toContain("**Standard mode, `Agent` dispatches.**");
-		expect(text).toContain("**Burn mode, `Agent` dispatches.**");
-		expect(text).toContain("| `haiku` | `fable` · `test-fable-1` | `high` |");
-		expect(text).toContain("**Both modes, per-class rows.**");
 		expect(text).toContain(
-			"| `concision-reader` | `haiku` · `test-haiku-1` | `high` |",
+			"**Standard mode.** Settings efforts `test-haiku-1` `low`, `test-opus-2` `high`.",
+		);
+		expect(text).toContain(
+			"**Burn mode.** Settings efforts `test-haiku-1` `low`, `test-opus-2` `max`.",
+		);
+		expect(text).toContain("| `haiku` | `fable` · `test-fable-1` | `high` |");
+		expect(text).toContain(
+			"| the `concision-reader` agent type, whatever it names | `haiku` · `test-haiku-1` | `high` |",
 		);
 	});
 

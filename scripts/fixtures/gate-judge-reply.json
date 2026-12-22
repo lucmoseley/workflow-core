@@ -1,19 +1,19 @@
 {
 	"recordedBy": "node scripts/record-gate-judge-reply.js",
-	"harness": "2.1.322 (Claude Code)",
+	"harness": "2.1.355 (Claude Code)",
 	"body": "Re-check the queue depth once 300 landings have been logged.\n\n**Gate basis:** the ticket asks for 300 landings.\n",
 	"result": {
-		"duration_api_ms": 2173,
+		"duration_api_ms": 1617,
 		"stop_reason": "tool_use",
 		"session_id": "5e551011-0000-4000-8000-000000000000",
-		"total_cost_usd": 0.00027065,
+		"total_cost_usd": 0.011353400000000001,
 		"usage": {
 			"input_tokens": 2,
-			"cache_creation_input_tokens": 0,
-			"cache_read_input_tokens": 5545,
-			"output_tokens": 430,
+			"cache_creation_input_tokens": 2357,
+			"cache_read_input_tokens": 3714,
+			"output_tokens": 155,
 			"output_tokens_details": {
-				"thinking_tokens": 270
+				"thinking_tokens": 0
 			},
 			"server_tool_use": {
 				"web_search_requests": 0,
@@ -21,19 +21,19 @@
 			},
 			"service_tier": "standard",
 			"cache_creation": {
-				"ephemeral_1h_input_tokens": 0,
+				"ephemeral_1h_input_tokens": 2357,
 				"ephemeral_5m_input_tokens": 0
 			},
 			"inference_geo": "global",
 			"iterations": [
 				{
 					"input_tokens": 2,
-					"output_tokens": 430,
-					"cache_read_input_tokens": 5545,
-					"cache_creation_input_tokens": 0,
+					"output_tokens": 155,
+					"cache_read_input_tokens": 3714,
+					"cache_creation_input_tokens": 2357,
 					"cache_creation": {
 						"ephemeral_5m_input_tokens": 0,
-						"ephemeral_1h_input_tokens": 0
+						"ephemeral_1h_input_tokens": 2357
 					},
 					"type": "message"
 				}
@@ -42,19 +42,19 @@
 			"fallback_credit": null
 		},
 		"modelUsage": {
-			"claude-haiku-5-5": {
+			"claude-sonnet-5-6": {
 				"inputTokens": 2,
-				"outputTokens": 430,
-				"cacheReadInputTokens": 5545,
-				"cacheCreationInputTokens": 0,
+				"outputTokens": 155,
+				"cacheReadInputTokens": 3714,
+				"cacheCreationInputTokens": 2357,
 				"webSearchRequests": 0,
-				"costUSD": 0.00027065,
+				"costUSD": 0.011353400000000001,
 				"contextWindow": 1000000,
 				"maxOutputTokens": 128000,
-				"thinkingTokens": 270,
+				"thinkingTokens": 0,
 				"cacheCreationEphemeral5mInputTokens": 0,
-				"cacheCreationEphemeral1hInputTokens": 0,
-				"canonicalModel": "claude-haiku-5-5",
+				"cacheCreationEphemeral1hInputTokens": 2357,
+				"canonicalModel": "claude-sonnet-5-6",
 				"provider": "firstParty",
 				"costBasis": "list"
 			}
@@ -109,13 +109,13 @@
 				}
 			]
 		},
-		"ttft_ms": 2151,
+		"ttft_ms": 1750,
 		"type": "result",
-		"duration_ms": 2517,
+		"duration_ms": 1761,
 		"uuid": "0e5017ed-0000-4000-8000-000000000000",
-		"ttft_stream_ms": 1304,
-		"time_to_request_ms": 348,
-		"first_content_frame_ms": 1304,
+		"ttft_stream_ms": 1119,
+		"time_to_request_ms": 145,
+		"first_content_frame_ms": 1120,
 		"queued_turn_count": 0,
 		"result_index": 0
 	},

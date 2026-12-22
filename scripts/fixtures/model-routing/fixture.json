@@ -1,28 +1,89 @@
 {
 	"models": {
-		"haiku": { "id": "test-haiku-1", "also": ["test-haiku-0"] },
-		"sonnet": { "id": "test-sonnet-1", "also": ["test-sonnet-0"] },
-		"opus": { "id": "test-opus-2", "also": ["test-opus-1", "opusish"] },
-		"fable": { "id": "test-fable-1", "also": [] }
+		"haiku": {
+			"id": "test-haiku-1",
+			"also": [
+				"test-haiku-0"
+			]
+		},
+		"sonnet": {
+			"id": "test-sonnet-1",
+			"also": [
+				"test-sonnet-0"
+			]
+		},
+		"opus": {
+			"id": "test-opus-2",
+			"also": [
+				"test-opus-1",
+				"opusish"
+			]
+		},
+		"fable": {
+			"id": "test-fable-1",
+			"also": []
+		}
 	},
 	"session": "haiku",
-	"modelSettings": { "haiku": "low", "opus": "high" },
-	"classes": { "concision-reader": { "to": "haiku", "effort": "high" } },
 	"modes": {
 		"standard": {
+			"modelSettings": {
+				"haiku": "low",
+				"opus": "high"
+			},
+			"classes": {
+				"concision-reader": {
+					"to": "haiku",
+					"effort": "high"
+				}
+			},
 			"route": {
-				"haiku": { "to": "haiku", "effort": "low" },
-				"sonnet": { "to": "opus", "effort": null },
-				"opus": { "to": "opus", "effort": "high" },
-				"fable": { "to": "fable", "effort": "max" }
+				"haiku": {
+					"to": "haiku",
+					"effort": "low"
+				},
+				"sonnet": {
+					"to": "opus",
+					"effort": null
+				},
+				"opus": {
+					"to": "opus",
+					"effort": "high"
+				},
+				"fable": {
+					"to": "fable",
+					"effort": "max"
+				}
 			}
 		},
 		"burn": {
+			"modelSettings": {
+				"haiku": "low",
+				"opus": "max"
+			},
+			"classes": {
+				"concision-reader": {
+					"to": "sonnet",
+					"effort": "low"
+				}
+			},
 			"route": {
-				"haiku": { "to": "fable", "effort": "high" },
-				"sonnet": { "to": "sonnet", "effort": "max" },
-				"opus": { "to": "sonnet", "effort": null },
-				"fable": { "to": "haiku", "effort": null }
+				"haiku": {
+					"to": "fable",
+					"effort": "high"
+				},
+				"sonnet": {
+					"to": "sonnet",
+					"effort": "max"
+				},
+				"opus": {
+					"to": "sonnet",
+					"effort": null
+				},
+				"fable": {
+					"to": "haiku",
+					"effort": null
+				}
 			}
 		}
 	}

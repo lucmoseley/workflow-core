@@ -6,23 +6,27 @@ v2.33 · 12 November 2026 · **Sole authority on model and effort** (mantahostel
 
 ## The standing default
 
-**The routing file's session model and per-model efforts**, and they need no per-session action: `scripts/burn-mode.sh`, `on` or `off` alike, writes them into every plan's `~/.claude/settings.json`, and §Routing renders them. The effort is set per model because these models ignore a top-level `effortLevel` (§Effort). The session model is written as the full id, not an alias, so that the next alias move is an edit to the routing file rather than a silent change (#353). The standing session effort is the measured default (mantahostels#828); an unclassified session must get the safe model, not the cheap one (mantahostels#1088). Departures are named — a launch flag, a card code, a subagent pin — and everything unnamed runs the default.
+**The routing file's session model and per-model efforts**, and they need no per-session action: `scripts/burn-mode.sh`, `on` or `off`, writes the mode's into every plan's `~/.claude/settings.json`, and §Routing renders them. The effort is set per model because these models ignore a top-level `effortLevel` (§Effort). The session model is written as the full id, not an alias, so that the next alias move is an edit to the routing file rather than a silent change (#353). The standing session effort is the measured default (mantahostels#828); an unclassified session must get the safe model, not the cheap one (mantahostels#1088). Departures are named — a launch flag, a card code, a subagent pin — and everything unnamed runs the default.
 
 There are four axes, and they answer different questions. **Model** and **effort** are fixed when a session launches, before it has read a word of the ticket. **Surface** (Code / Chat's Research toggle / Cowork / Design) is chosen per piece of work. **Ultrareview** is a spending decision the founder makes when a session asks.
 
 ## Burn mode — one switch
 
-**`scripts/burn-mode.sh on`** spends allowance on purpose, and only on the two carve-outs off Sonnet:
-every `Agent` dispatch naming `opus` — the code reviewer's and legal and regulatory research's (§Which model each subagent dispatch runs on) — runs on Fable 5.2 at `low` (#5809, #5004). Everything else runs as it does with burn mode off: the session model, the settings efforts, every launch and resume, and every other dispatch. `off` restores the standard rows; `status` reports the mode and any plan departing from the routing file's settings. The `burn-mode` skill wraps the script. <!-- ruling:R7738-956 -->
+**`scripts/burn-mode.sh on`** spends allowance on purpose (#8433): <!-- ruling:R8433-2 -->
 
-**One routing file, two sets of dispatch rows** (`scripts/lib/model-routing.json`, read by `scripts/lib/model-table.js`; burn mode's marker, `scripts/lib/burn-mode.js`). The file holds one session model and one set of per-model settings efforts, and each mode a complete `Agent`-dispatch row per alias — the model it runs on and the effort, or none to keep the one asked for; §Routing renders them. The standard rows apply while the marker is absent, the burn rows while it exists.
+- **What runs on Opus runs one effort level higher** — every session started from then on, the code reviewer, legal and regulatory research, and a dispatch that would inherit an Opus session's model. `max` stays `max`.
+- **What runs on Sonnet at `medium` runs on Opus at `medium`** — every `sonnet` or `haiku` dispatch, the concision reader, and the direct calls of the hook gate judge, the refill panel's topic reader and the harness canary (`readJobRow` in `scripts/lib/burn-mode.js`).
 
-- **Every `Agent` dispatch, at once.** `scripts/lib/dispatch-gate.js` refuses a call whose `model` or `effort` its row routes elsewhere, naming the fields to re-send with, and passes that re-send unchanged, even where the rows would route it again (#7536). A call's `effort` replaces its agent definition's `effort:` (§Effort), so the code reviewer's pinned `high` is refused for the burn row's effort under burn; a call naming no effort counts at its definition's `effort:`, else its model's `modelSettings` effort; a call naming no model for an agent definition the plugin ships is read at the definition's `model:`. The routing keys on the alias a call names, so under burn *any* `opus`-named dispatch reaches Fable — naming `opus` outside the carve-outs is a departure in either mode.
+`off` restores the standard rows; `status` reports the mode and any plan departing from its settings. The `burn-mode` skill wraps the script.
+
+**One routing file, two sets of rows** (`scripts/lib/model-routing.json`, read by `scripts/lib/model-table.js`; burn mode's marker, `scripts/lib/burn-mode.js`). The file holds one session model, and for each mode its per-model settings efforts, a complete `Agent`-dispatch row per alias and any row for one agent type. A row names the model it runs on and the effort: a level, none to keep the one asked for, or `+1` for one level above it. §Routing renders them. The standard rows apply while the marker is absent, the burn rows while it exists.
+
+- **Every `Agent` dispatch, at once.** `scripts/lib/dispatch-gate.js` refuses a call whose `model` or `effort` its row routes elsewhere, naming the fields to re-send with, and passes that re-send unchanged, even where the rows would route it again (#7536). A call's `effort` replaces its agent definition's `effort:` (§Effort), so the code reviewer's pinned `high` is refused for the burn row's effort under burn; `+1` counts from the definition's `effort:`, else the call's, else the model's standard `modelSettings` effort, so name every dispatch as with burn off; a call naming no model for an agent definition the plugin ships is read at the definition's `model:`. Under burn a call that would inherit a known model is refused too, so it takes that model's burn row. A fork takes no `model` or `effort`, so it runs as its parent does.
   **An overflow seat never runs burn mode** (#4919). <!-- ruling:R7738-801 -->
-- **Every `scripts/dispatch-sessions.js` launch and every loop resume, in either mode, takes the standard rows.** A spelling launches as its row's model id with `[1m]`, with an advisor only where the launched model takes one; a spelling the routing file does not know launches as written, and the launcher names each remap per member. A loop resume moves a saved `--model` whose standard row routes it away. An overflow seat admits Opus only and launches on the Opus id named outright, never the plans' settings `model` (#4919).
-- **The settings.** The script writes the routing file's `model` and `modelSettings` into every plan's `settings.json` — `~/.claude`, `~/.claude2` and `~/.claude3` are one machine — merging the efforts over what the plan holds, under every name a model is read as. A launch's effort is each model's `modelSettings` (§Effort). A plan whose `settings.json` is a symlink to another's is one file, written once (#187). It then checks every plan and **exits 1 naming any still departing** (#126). The flip changes neither, so no session needs a restart. `scripts/check-user-settings-drift.js` compares `model` and `modelSettings` against the routing file, not the settings snapshot.
+- **Every `scripts/dispatch-sessions.js` launch and every loop resume, in either mode, takes the standard rows.** A spelling launches as its row's model id with `[1m]`, with an advisor only where the launched model takes one; a spelling the routing file does not know launches as written, and the launcher names each remap per member. A loop resume moves a saved `--model` whose standard row routes it away. An overflow seat admits Opus only and launches on the Opus id with the standard mode's efforts passed at launch, over the plans' settings, so its subagents take them too (#4919).
+- **The settings.** The script writes the routing file's `model` and the mode's `modelSettings` into every plan's `settings.json` — `~/.claude`, `~/.claude2` and `~/.claude3` are one machine — merging the efforts over what the plan holds, under every name a model is read as. A launch's effort is each model's `modelSettings` (§Effort). A plan whose `settings.json` is a symlink to another's is one file, written once (#187). It then checks every plan and **exits 1 naming any still departing** (#126). A flip changes the efforts, which a session reads as it starts, so one already running keeps its own. `scripts/check-user-settings-drift.js` compares `model` and `modelSettings` against the routing file's current mode, not the settings snapshot.
 
-**A Fable session** — reached only by a hand `/model` or `--model`, since the standard rows route Fable away — has its dispatches held off that model in either mode: one that would inherit it is pinned to the standard row's model, and a fork, whose model no field moves, is refused (`rule:dispatch-fable-fork`, #4992).
+**A Fable or Haiku session** — reached only by a hand `/model` or `--model`, since the standard rows route both away — has its dispatches held off that model in either mode: one that would inherit it is pinned to the mode's row, and a fork, whose model no field moves, is refused (`rule:dispatch-fable-fork`, #4992).
 
 **What it does not reach:** a `claude --model …` or `--effort …` typed by hand or launched from the agents view, `CLAUDE_CODE_EFFORT_LEVEL`, which outranks settings — each keeps what it was given.
 
@@ -30,7 +34,7 @@ every `Agent` dispatch naming `opus` — the code reviewer's and legal and regul
 
 ## Routing
 
-What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one session model and settings efforts, then each mode's `Agent`-dispatch rows. Launches and resumes take the standard rows in both modes. To change it, edit that file, run `node scripts/generate-effort-guide-routing.js`, then run `scripts/burn-mode.sh on` or `off`, whichever mode stands, to write the settings into the plans. "Also read as" lists the older ids and names a spelling matches, `[1m]` or not; "as asked" keeps the call's or the agent definition's effort.
+What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one session model, then each mode's settings efforts and `Agent`-dispatch rows. Launches and resumes take the standard rows' model in both modes and the current mode's settings effort. To change it, edit that file, run `node scripts/generate-effort-guide-routing.js`, then run `scripts/burn-mode.sh on` or `off`, whichever mode stands, to write the settings into the plans. "Also read as" lists the older ids and names a spelling matches, `[1m]` or not; "as asked" keeps the call's or the agent definition's effort, and "one level above" raises it.
 
 <!-- routing:begin — rendered from scripts/lib/model-routing.json by scripts/generate-effort-guide-routing.js; edit the file and re-run it, never this block -->
 
@@ -41,9 +45,9 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 | `opus` | `claude-opus-5-6` | `claude-opus-5`, `claude-opus-5-5` |
 | `fable` | `claude-fable-5-2` | `claude-fable-5`, `claude-fable-5-1` |
 
-**Both modes.** Session model `claude-opus-5-6[1m]`; settings efforts `claude-haiku-5-5` `xhigh`, `claude-sonnet-5-6` `medium`, `claude-opus-5-6` `medium`, `claude-fable-5-2` `medium`; every launch and resume takes the standard rows.
+**Both modes.** Session model `claude-opus-5-6[1m]`; every launch and resume takes the standard rows.
 
-**Standard mode, `Agent` dispatches.**
+**Standard mode.** Settings efforts `claude-haiku-5-5` `xhigh`, `claude-sonnet-5-6` `medium`, `claude-opus-5-6` `medium`, `claude-fable-5-2` `medium`. `Agent` dispatches:
 
 | Asked for | Runs on | At effort |
 |---|---|---|
@@ -51,21 +55,17 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 | `sonnet` | `sonnet` · `claude-sonnet-5-6` | `medium` |
 | `opus` | `opus` · `claude-opus-5-6` | as asked |
 | `fable` | `opus` · `claude-opus-5-6` | as asked |
+| the `concision-reader` agent type, whatever it names | `sonnet` · `claude-sonnet-5-6` | `medium` |
 
-**Burn mode, `Agent` dispatches.**
+**Burn mode.** Settings efforts `claude-haiku-5-5` `xhigh`, `claude-sonnet-5-6` `medium`, `claude-opus-5-6` `high`, `claude-fable-5-2` `medium`. `Agent` dispatches:
 
 | Asked for | Runs on | At effort |
 |---|---|---|
-| `haiku` | `sonnet` · `claude-sonnet-5-6` | `medium` |
-| `sonnet` | `sonnet` · `claude-sonnet-5-6` | `medium` |
-| `opus` | `fable` · `claude-fable-5-2` | `low` |
-| `fable` | `opus` · `claude-opus-5-6` | as asked |
-
-**Both modes, per-class rows.** A dispatch of one of these agent types runs on its row's model at its row's effort, whatever it names.
-
-| Agent type | Runs on | At effort |
-|---|---|---|
-| `concision-reader` | `sonnet` · `claude-sonnet-5-6` | `medium` |
+| `haiku` | `opus` · `claude-opus-5-6` | `medium` |
+| `sonnet` | `opus` · `claude-opus-5-6` | `medium` |
+| `opus` | `opus` · `claude-opus-5-6` | one level above the one asked for |
+| `fable` | `opus` · `claude-opus-5-6` | one level above the one asked for |
+| the `concision-reader` agent type, whatever it names | `opus` · `claude-opus-5-6` | `medium` |
 
 <!-- routing:end -->
 
@@ -74,8 +74,8 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 | Alias | Full id | Price /Mtok in–out | Use |
 |---|---|---|---|
 | `opus` | `claude-opus-5-6` | $4 / $20; cache read $0.20 | The default. The alias resolves to Opus 5.6 on CLI 2.1.354 (sessions launched as `opus`, 22 Dec 2026 transcripts); prices from platform.claude.com pricing, 22 Dec 2026. |
-| `haiku` | `claude-haiku-5-5` | $0.10 / $0.50; cache read $0.01 — above 100k prompt tokens $0.50 / $2.50, cache read $0.05 | The hook gate judge (`scripts/lib/gate-judge-mode.js`). |
-| `fable` | `claude-fable-5-2` | $8 / $40; cache read $0.20 | Where §Routing sends it — see also §Code review's model. |
+| `haiku` | `claude-haiku-5-5` | $0.10 / $0.50; cache read $0.01 — above 100k prompt tokens $0.50 / $2.50, cache read $0.05 | Nothing by default; a hand `--model` reaches it. |
+| `fable` | `claude-fable-5-2` | $8 / $40; cache read $0.20 | Nothing by default; a hand `/model` or `--model` reaches it. |
 | `sonnet` | `claude-sonnet-5-6` | $2 / $10; cache read $0.10 | `/pick-next` and every named dispatch outside the carve-outs, at §Routing's effort (#8427). Price and native 1M window from platform.claude.com, 22 Dec 2026. |
 | `opusplan` | resolves to `sonnet` outside plan mode | as `sonnet` | Interactive terminal sessions only — it is inert in a background one, where `scripts/dispatch-sessions.js` launches it by §Routing's `sonnet` row. See §Claude Code specifics. |
 
@@ -87,7 +87,7 @@ A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5
 
 `low` / `medium` / `high` / `xhigh` / `max`, all five reaching Opus 5.5, Haiku 5.5, Fable 5.2, Sonnet 5.5 and Sonnet 5.6 as well as Opus 5 — but **`max` is not accepted in a settings file**, so it can only arrive on the launch flag or the environment variable. Effort moves **all** tokens in a response — text, tool calls and thinking — so a cut buys fewer tool calls as well as shorter reasoning, and never a reliable length cap.
 
-**Effort binds per launched session, and per dispatch through an agent definition.** At launch the lever is `claude --effort <level>` (or `CLAUDE_CODE_EFFORT_LEVEL`, which takes precedence over settings). At a dispatch it is a `.claude/agents/<type>.md` definition's `effort:` frontmatter, which reaches a subagent the `Agent` tool spawns even when the call also names `model` — probed on CLI 2.1.282 (#350) and re-verified here on 2.1.283 (#363); the code reviewer is its one standing use. **A call's own `effort` field replaces the definition's**, forks excepted (CLI 2.1.322's `Agent` tool), which is how §Burn mode moves the code reviewer's effort. A subagent with neither resolves effort for its own model from the settings its parent read at start, never from the parent's level. Three routes do not work and must not be reached for: a skill's `effort:` frontmatter has no runtime effect (claude-code issue #69267), `claude -p --agent` ignores a definition's (claude-code #82259), and **`/effort` mutates *global* `settings.json`** (claude-code #66402) — on a machine running ~9 concurrent sessions that moves every neighbour mid-run.
+**Effort binds per launched session, and per dispatch through an agent definition.** At launch the lever is `claude --effort <level>` (or `CLAUDE_CODE_EFFORT_LEVEL`, which takes precedence over settings). At a dispatch it is a `.claude/agents/<type>.md` definition's `effort:` frontmatter, which reaches a subagent the `Agent` tool spawns even when the call also names `model` — probed on CLI 2.1.282 (#350) and re-verified here on 2.1.283 (#363); the code reviewer is its one standing use. **A call's own `effort` field replaces the definition's**, forks excepted (CLI 2.1.322's `Agent` tool), which is how §Burn mode raises the code reviewer's effort. A subagent with neither resolves effort for its own model from the settings its parent read at start, never from the parent's level. Three routes do not work and must not be reached for: a skill's `effort:` frontmatter has no runtime effect (claude-code issue #69267), `claude -p --agent` ignores a definition's (claude-code #82259), and **`/effort` mutates *global* `settings.json`** (claude-code #66402) — on a machine running ~9 concurrent sessions that moves every neighbour mid-run.
 
 ⚠ **Opus 5.5 ignores a top-level `effortLevel` in user settings, so Opus effort is set per id under `modelSettings`, `claude-opus-5-6` included; whether 5.6 shares the quirk is unchecked.** Without a per-model level, `/effort`, `--effort` or `CLAUDE_CODE_EFFORT_LEVEL`, it starts at its own default, which is `medium` (code.claude.com/docs/en/model-config.md; [docs/research/opus-5-5-harness-mechanics.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/opus-5-5-harness-mechanics.md) §4). **Haiku 5.5, Sonnet 5.5 and Fable 5.2 ignore it too**: the top-level key reaches only a legacy list the CLI hardcodes — Opus 5, Sonnet 5, Fable 5.1 and earlier (CLI 2.1.322) — so the routing file sets a per-model level for each, written under `modelSettings` (§Routing; #4919). **The first-run effort hold is gone for Opus 4.7, Opus 4.8 and Fable 5** since CLI 2.1.280; no source says whether Fable 5.1 ever carried it (the 28 Aug 2026 incident is on mantahostels#678). If sessions ever report an effort the settings do not name, check for a missing per-model key before the settings' top-level value.
 
@@ -145,7 +145,7 @@ A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5
 <!-- guard-registry:begin -->
 <!-- The rule here carries **Enforced** / **Advisory** / **Unenforced** / **Unenforceable**; `scripts/check-guard-registry.js` gates it. -->
 
-- **A dispatch's model and effort run through the routing file rather than being left to the session to remember — §Routing renders each mode's rows** (#4919, #5004, #5033). **Enforced**: `scripts/guard-dispatch.js` (its `guard-dispatch-gate` core, which also refuses a prompt missing its `Artefact:` line) refuses a call whose `model` or `effort` the rows route elsewhere, naming the fields to re-send with, and passes a re-send naming them, recorded per session (#7536); it applies the burn rows only while the `.burn-mode` marker exists, and never in a session on an overflow seat. It leaves a fork alone, and a call naming no model unless an agent definition the plugin ships pins one; and it sees an `Agent` call alone — a skill or launch route that dispatches otherwise keeps its model.
+- **A dispatch's model and effort run through the routing file rather than being left to the session to remember — §Routing renders each mode's rows** (#4919, #5004, #5033). **Enforced**: `scripts/guard-dispatch.js` (its `guard-dispatch-gate` core, which also refuses a prompt missing its `Artefact:` line) refuses a call whose `model` or `effort` the rows route elsewhere, naming the fields to re-send with, and passes a re-send naming them, recorded per session (#7536); it applies the burn rows only while the `.burn-mode` marker exists, and never in a session on an overflow seat. It leaves a fork alone, and in standard mode a call naming no model unless an agent definition the plugin ships pins one; and it sees an `Agent` call alone — a skill or launch route that dispatches otherwise keeps its model.
 <!-- guard-registry:end -->
 
 ## Card codes and dispatch codes — two vocabularies
@@ -157,14 +157,14 @@ A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5
 - No `m` at all — the standing default (§Routing). **A decision, reference or admin card that Claude does work carries no `m`; it does not carry `—`.**
 - Leg-scoped: `m:[["design","max"]]`, in which a leg with no entry runs the default.
 
-**Dispatch codes** are the harness's own `opus` / `sonnet` / `haiku` / `fable`, passed at an `Agent` call. A call naming none inherits the parent's model, which is fine; where you name one, §Which model each subagent dispatch runs on above says which.
+**Dispatch codes** are the harness's own `opus` / `sonnet` / `haiku` / `fable`, passed at an `Agent` call. A call naming none inherits the parent's model, which is fine with burn off (§Burn mode); where you name one, §Which model each subagent dispatch runs on above says which.
 
 **No tracker label encodes model or effort, and none will** (mantahostels#1173). Model and effort are fixed at launch, before any issue body or label has been read, so a label could only ever inform the human choosing what to launch — which is what an issue body saying so in prose already does. `docs/agents/triage-labels.md` may point here; it must never restate the rule.
 
 ## Code review's model
 
 **Code review runs on Opus 5.6 at high, through the `code-reviewer` agent type** (#350). The axes spawn from a single message carrying the `Agent` calls `docs/agents/rules/review-dispatch-shape.txt` sets, `subagent_type: "code-reviewer"`, `model: "opus"` on every one. `.claude/agents/code-reviewer.md` sets `model: opus` and `effort: high`; An adopter has only the plugin's copy, which a plugin offers namespaced as `workflow-core:code-reviewer`; `scripts/lib/review-agent-type.sh` hands each dispatch route whichever spelling the host has (#741). Verified in a fresh session (#363); the evidence is #349's bake-off, in which Opus 5.5 high recalled the most for about half Fable's cost. <!-- ruling:R7738-122 -->
-**Under burn mode the reviewer runs on the burn `opus` row** (§Routing), the call's `effort` replacing the definition's (§Burn mode).
+**Under burn mode the reviewer runs on Opus 5.6 at `xhigh`**, the burn `opus` row (§Routing), the call's `effort` replacing the definition's (§Burn mode).
 
 `scripts/review-route.mts` prints the burn `opus` row's `model` and `effort` and records them for the session, so a reviewer's first send naming them passes `scripts/lib/dispatch-gate.js`.
 

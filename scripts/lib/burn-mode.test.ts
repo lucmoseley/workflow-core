@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readBurnState } from "./burn-mode.js";
+import { readBurnState, readJobRow } from "./burn-mode.js";
+import { BURN, STANDARD } from "./burn-mode-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const LIB = path.resolve(__dirname, "burn-mode.js");
@@ -12,17 +13,6 @@ const FIXTURE = path.resolve(
 	__dirname,
 	"../fixtures/model-routing/fixture.json",
 );
-
-const STANDARD = {
-	model: "test-haiku-1[1m]",
-	modelSettings: {
-		"test-haiku-1": { effortLevel: "low" },
-		"test-haiku-0": { effortLevel: "low" },
-		"test-opus-2": { effortLevel: "high" },
-		"test-opus-1": { effortLevel: "high" },
-		opusish: { effortLevel: "high" },
-	},
-};
 
 const cli = (args: string[], stdin = "", env?: NodeJS.ProcessEnv) =>
 	runInProcess(LIB, args, env ? { stdin, env } : { stdin });
@@ -108,10 +98,25 @@ describe("readBurnState — what the switch left on the machine", () => {
 		]);
 	});
 
-	it("judges the plans against the same settings while the marker reads on", () => {
+	it("readJobRow takes the mode's `sonnet` row, and the standard one on an overflow seat", () => {
+		const standard = { model: "opus", effort: "" };
+		const burn = { model: "sonnet", effort: "max" };
+		expect(readJobRow(buildEnv())).toEqual(standard);
 		markerOn();
-		plan(".claude", STANDARD);
-		plan(".claude2", { ...STANDARD, model: "hand-set" });
+		expect(readJobRow(buildEnv())).toEqual(burn);
+		expect(
+			readJobRow({
+				...buildEnv(),
+				WFC_OVERFLOW_SESSION: "s1",
+				CLAUDE_CODE_SESSION_ID: "s1",
+			}),
+		).toEqual(standard);
+	});
+
+	it("judges the plans against burn mode's settings while the marker reads on", () => {
+		markerOn();
+		plan(".claude", BURN);
+		plan(".claude2", STANDARD);
 		const state = readBurnState(buildEnv());
 		expect(state.on).toBe(true);
 		expect(state.disagreeing).toEqual([path.join(".claude2", "settings.json")]);

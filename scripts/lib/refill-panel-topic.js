@@ -1,6 +1,7 @@
 const { execFile } = require("node:child_process");
 const path = require("node:path");
 const { promisify } = require("node:util");
+const { readJobRow } = require("./burn-mode.js");
 const { caught } = require("./caught.js");
 const { noop } = require("./noop.js");
 const { asObject } = require("./json-shape.mts");
@@ -12,12 +13,13 @@ const pExecFile = promisify(execFile);
 
 const LAUNCH_CHECK = path.join(__dirname, "launch-auth.js");
 
-const CLAUDE_ARGV = [
+/** @param {{model: string, effort: string}} row */
+const buildClaudeArgv = ({ model, effort }) => [
 	"-p",
 	"--model",
-	"sonnet",
+	model,
 	"--effort",
-	"medium",
+	effort,
 	"--tools",
 	"",
 	"--setting-sources",
@@ -118,7 +120,7 @@ const askClaude = (prompt, { env, signal }) =>
 	new Promise((resolve) => {
 		const child = execFile(
 			claudeBin(env),
-			CLAUDE_ARGV,
+			buildClaudeArgv(readJobRow(env)),
 			{ cwd: "/", env, signal, timeout: RESOLVE_TIMEOUT_MS },
 			(err, stdout, stderr) => {
 				if (!err) resolve({ stdout });

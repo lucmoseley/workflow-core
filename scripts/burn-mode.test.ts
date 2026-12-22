@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	BURN,
 	buildWithModel,
 	dir,
 	home,
@@ -12,7 +13,6 @@ import {
 	modelOf,
 	read,
 	run,
-	STANDARD,
 	settings,
 	setUpBurnHome,
 	write,
@@ -21,7 +21,7 @@ import {
 setUpBurnHome();
 
 describe("on", () => {
-	it("writes the marker and the routing file's settings into every plan, over hand-set values, every other key kept", () => {
+	it("writes the marker and burn mode's settings into every plan, over hand-set values, every other key kept", () => {
 		const r = run("on");
 		expect(r.status, r.stderr).toBe(0);
 		expect(fs.existsSync(marker)).toBe(true);
@@ -29,8 +29,8 @@ describe("on", () => {
 			expect(read(plan)).toEqual({
 				model: MODEL,
 				modelSettings: {
-					...STANDARD.modelSettings,
-					"test-opus-2": { effortLevel: "high", other: 1 },
+					...BURN.modelSettings,
+					"test-opus-2": { effortLevel: "max", other: 1 },
 					"unrelated-id": { effortLevel: "max" },
 				},
 				effortLevel: "medium",
@@ -42,7 +42,7 @@ describe("on", () => {
 		run("on");
 		write(".claude", { model: "drifted", keep: 2 });
 		expect(run("on").status).toBe(0);
-		expect(read(".claude")).toEqual({ ...STANDARD, keep: 2 });
+		expect(read(".claude")).toEqual({ ...BURN, keep: 2 });
 	});
 
 	it("stops with exit 2, writing nothing, on a routing file that will not load", () => {
@@ -70,13 +70,13 @@ describe("on", () => {
 
 describe("the closing warnings", () => {
 	it.each(["on", "off"])(
-		"%s says the dispatch routing is live with no restart",
+		"%s says when the dispatch routing and the session effort apply",
 		(mode) => {
 			const r = run(mode);
 			expect(r.status).toBe(0);
 			expect(r.stdout).toContain(`burn mode: ${mode}`);
 			expect(r.stdout).toContain("next Agent call");
-			expect(r.stdout).toContain("no session needs a restart");
+			expect(r.stdout).toContain("keeps the effort it started with");
 		},
 	);
 });

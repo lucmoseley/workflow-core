@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
+const { readJobRow } = require("./lib/burn-mode.js");
 const { runCheck } = require("./lib/check");
 const { caught, ignoreFailure } = require("./lib/caught.js");
 const { spawnRaw } = require("./lib/child-spawn.js");
@@ -24,7 +25,7 @@ const PLUGIN = "wfccanary";
 const BARE = `${PLUGIN}:bare`;
 const CONTROL = `${PLUGIN}:control`;
 
-// measured 16.6 s per haiku turn on 2.1.302, #2037
+// guess, #2037
 const PROBE_TIMEOUT_MS = 180_000;
 
 // guess, #2037
@@ -219,12 +220,15 @@ function probe(version) {
 			bg: false,
 		});
 		if (refusal) return verdictOf("unprobed", [refusal]);
+		const { model, effort } = readJobRow();
 		const r = spawnRaw(
 			claudeBin(),
 			[
 				"-p",
 				"--model",
-				"sonnet",
+				model,
+				"--effort",
+				effort,
 				"--plugin-dir",
 				plugin,
 				"--session-id",

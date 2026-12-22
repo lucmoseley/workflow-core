@@ -22,6 +22,16 @@ export const STANDARD = {
 	},
 };
 
+export const BURN = {
+	...STANDARD,
+	modelSettings: {
+		...STANDARD.modelSettings,
+		"test-opus-2": { effortLevel: "max" },
+		"test-opus-1": { effortLevel: "max" },
+		opusish: { effortLevel: "max" },
+	},
+};
+
 export const MODEL = STANDARD.model;
 
 export let dir: string;

@@ -4,8 +4,13 @@ const { parseArgs } = require("node:util");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 const { machineMarkerPath } = require("./machine-marker.js");
-const { buildPlanSettings } = require("./model-table.js");
+const {
+	buildPlanSettings,
+	isOverflowSession,
+	rowOf,
+} = require("./model-table.js");
 const { readPlanDirs } = require("./plan-dirs.js");
+const { fromEnv } = require("./session-id.js");
 const { trimmed } = require("./trimmed.js");
 const { writeFd } = require("./write-fd.js");
 
@@ -17,6 +22,24 @@ const MARKER = ".burn-mode";
  */
 function markerPath(env = process.env) {
 	return env.WFC_BURN_MARKER || machineMarkerPath(MARKER, env);
+}
+
+/**
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {boolean}
+ */
+function isBurnOn(env = process.env) {
+	return fs.existsSync(markerPath(env));
+}
+
+/**
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {{model: string, effort: string}}
+ */
+function readJobRow(env = process.env) {
+	const burn = isBurnOn(env) && !isOverflowSession(env, fromEnv(env) ?? "");
+	const { to, effort } = rowOf(burn, "sonnet");
+	return { model: to, effort: effort ?? "" };
 }
 
 /**
@@ -53,10 +76,11 @@ function isPresent(file) {
 
 /**
  * @param {string} file
+ * @param {boolean} burn
  * @returns {{model: string, faults: string[]}}
  */
-function readPlanFaults(file) {
-	const want = buildPlanSettings();
+function readPlanFaults(file, burn) {
+	const want = buildPlanSettings(burn);
 	/** @type {unknown} */
 	let raw;
 	try {
@@ -88,7 +112,7 @@ function readBurnState(env = process.env) {
 	try {
 		const on = fs.existsSync(markerPath(env));
 		const disagreeing = [...readPlanFiles(env.HOME ?? "").files]
-			.filter(([file]) => readPlanFaults(file).faults.length > 0)
+			.filter(([file]) => readPlanFaults(file, on).faults.length > 0)
 			.map(([, name]) => name);
 		return { on, disagreeing, error: null };
 	} catch (err) {
@@ -97,8 +121,10 @@ function readBurnState(env = process.env) {
 }
 
 module.exports = {
+	isBurnOn,
 	markerPath,
 	readBurnState,
+	readJobRow,
 };
 
 if (require.main === module) {
@@ -146,7 +172,7 @@ if (require.main === module) {
 			try {
 				rows = [...readPlanFiles(home).files].map(([file, name]) => ({
 					name,
-					...readPlanFaults(file),
+					...readPlanFaults(file, isBurnOn()),
 				}));
 			} catch (err) {
 				writeFd(2, `burn-mode: ${caught(err).message}\n`);

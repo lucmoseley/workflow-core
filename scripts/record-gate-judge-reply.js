@@ -16,13 +16,18 @@ const { configDir } = require("./lib/config-dir.js");
 const { buildPrompt } = require("./lib/gate-judge.js");
 const { parseJsonl } = require("./lib/jsonl.js");
 const { projectSlug } = require("./lib/project-slug.js");
-const { GATE_JUDGE_FLAGS, JUDGE_ARGS } = require("./lib/gate-judge-mode.js");
+const {
+	JUDGE_SCHEMA,
+	judgeArgs,
+	judgeFlags,
+} = require("./lib/gate-judge-mode.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const FIXTURE = path.join(__dirname, "fixtures", "gate-judge-reply.json");
+const SPEC = { model: "sonnet", effort: "medium", schema: JUDGE_SCHEMA };
 const LAUNCHER = path.join(__dirname, "claude-child.js");
 const BODY =
 	"Re-check the queue depth once 300 landings have been logged.\n\n**Gate basis:** the ticket asks for 300 landings.\n";
@@ -52,7 +57,7 @@ function recordResult() {
 			configDir(),
 			"--timeout-ms",
 			String(WAIT_MS),
-			...GATE_JUDGE_FLAGS,
+			...judgeFlags(SPEC),
 		],
 		{ input: buildPrompt(BODY), timeout: NO_TIMEOUT },
 	);
@@ -72,7 +77,7 @@ function recordObserved() {
 	try {
 		const refusal = launchAuthRefusal({ bin, env, cwd, bg: false });
 		if (refusal) throw new Error(`REFUSED: ${refusal}`);
-		const args = JUDGE_ARGS.map((a) => (a === "json" ? "stream-json" : a));
+		const args = judgeArgs(SPEC).map((a) => (a === "json" ? "stream-json" : a));
 		const r = spawnRaw(bin, [...args, "--verbose", "--include-hook-events"], {
 			input: buildPrompt(BODY),
 			env,

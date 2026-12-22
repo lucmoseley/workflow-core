@@ -41,8 +41,7 @@ const ABORT_MS = 30_000;
 // guess, #5833: a trial `claude -p` call took under 10 s
 const CLAUDE_MS = 120_000;
 
-// guess, #5833: the fast model a prompt hook defaults to
-const CLAUDE_MODEL = "haiku";
+const CLAUDE_MODEL = "sonnet"; // ruling:R8433-2
 
 const ROUTES = ["jev", "claude"];
 

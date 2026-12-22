@@ -7,6 +7,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const {
 	OVERFLOW_PREFIX,
 	OVERFLOW_SESSION_VAR,
+	overflowEffort,
 	overflowModel,
 } = require("./model-table.js");
 const { caught } = require("./caught.js");
@@ -102,6 +103,8 @@ function launch({
 			"--verbose",
 			"--model",
 			overflowModel(),
+			"--effort",
+			overflowEffort(),
 			...(budgetUsd === undefined
 				? []
 				: ["--max-budget-usd", String(budgetUsd)]),
