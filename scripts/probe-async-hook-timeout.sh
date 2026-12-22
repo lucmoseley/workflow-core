@@ -4,7 +4,7 @@ set -euo pipefail
 CEILING=${CEILING:-5}
 HOLD=${HOLD:-30}
 TICKS=${TICKS:-40}
-MODEL=${MODEL:-claude-haiku-4-5-20251001}
+MODEL=${MODEL:-sonnet}
 SLACK=${SLACK:-8} # lucmoseley/mantahostels#2287 guess
 
 if [[ "$TICKS" -le "$HOLD" ]]; then

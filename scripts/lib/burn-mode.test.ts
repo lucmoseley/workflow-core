@@ -58,7 +58,7 @@ describe("a call the program cannot serve", () => {
 	});
 });
 
-describe("readBurnState — what the switch left on the machine", () => {
+describe("the mode, the plans and the job row the switch leaves", () => {
 	let home: string;
 	const buildEnv = () => ({
 		HOME: home,
@@ -99,7 +99,12 @@ describe("readBurnState — what the switch left on the machine", () => {
 	});
 
 	it("readJobRow takes the mode's `sonnet` row, and the standard one on an overflow seat", () => {
-		const standard = { model: "opus", effort: "" };
+		const routing = JSON.parse(fs.readFileSync(FIXTURE, "utf8"));
+		routing.modes.standard.route.sonnet.effort = "high";
+		const file = path.join(home, "routing.json");
+		fs.writeFileSync(file, JSON.stringify(routing));
+		vi.stubEnv("WFC_MODEL_ROUTING", file);
+		const standard = { model: "opus", effort: "high" };
 		const burn = { model: "sonnet", effort: "max" };
 		expect(readJobRow(buildEnv())).toEqual(standard);
 		markerOn();
@@ -111,6 +116,10 @@ describe("readBurnState — what the switch left on the machine", () => {
 				CLAUDE_CODE_SESSION_ID: "s1",
 			}),
 		).toEqual(standard);
+	});
+
+	it("readJobRow refuses a `sonnet` row that names no level", () => {
+		expect(() => readJobRow(buildEnv())).toThrow("names no effort level");
 	});
 
 	it("judges the plans against burn mode's settings while the marker reads on", () => {

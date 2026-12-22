@@ -22,12 +22,14 @@ const {
 	judgeFlags,
 } = require("./lib/gate-judge-mode.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
+const { rowOf } = require("./lib/model-table.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const FIXTURE = path.join(__dirname, "fixtures", "gate-judge-reply.json");
-const SPEC = { model: "sonnet", effort: "medium", schema: JUDGE_SCHEMA };
+const { to: MODEL, effort: EFFORT } = rowOf(false, "sonnet");
+const SPEC = { model: MODEL, effort: EFFORT ?? "", schema: JUDGE_SCHEMA };
 const LAUNCHER = path.join(__dirname, "claude-child.js");
 const BODY =
 	"Re-check the queue depth once 300 landings have been logged.\n\n**Gate basis:** the ticket asks for 300 landings.\n";

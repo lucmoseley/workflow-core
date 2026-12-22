@@ -17,6 +17,7 @@ const { seatDir } = require("./config-dir.js");
 const { buildPlanSettings } = require("./model-table.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
 const { homeDir } = require("./home-path.js");
+const { asObject } = require("./json-shape.mts");
 const { throughBootLink } = require("./refill-control-code.js");
 const { scriptPath } = require("./script-path.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -124,7 +125,7 @@ function buildOverflowLaunch(keyVar, env) {
 	const stripped = { ...env };
 	for (const name of unset) delete stripped[name];
 	const settings = JSON.stringify({
-		...JSON.parse(built.settings),
+		...asObject(JSON.parse(built.settings)),
 		modelSettings: buildPlanSettings(false).modelSettings,
 	});
 	return { settings, unset, env: stripped };

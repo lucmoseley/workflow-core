@@ -299,7 +299,10 @@ function overflowModel() {
 }
 
 function overflowEffort() {
-	return modeOf(false).modelSettings[OVERFLOW_ALIAS] ?? "";
+	const effort = modeOf(false).modelSettings[OVERFLOW_ALIAS];
+	if (!effort)
+		throw new Error(`${routingPath()}: no effort for \`${OVERFLOW_ALIAS}\``);
+	return effort;
 }
 
 /**
@@ -450,8 +453,10 @@ function raiseLevel(level) {
  * @returns {string}
  */
 function effortOf({ to, effort }, call) {
-	if (effort === RAISE) return raiseLevel(unraisedEffort(call, to));
-	return effort ?? trimmed(call.effort);
+	const named = trimmed(call.effort);
+	if (effort !== RAISE) return effort ?? named;
+	const raised = raiseLevel(unraisedEffort(call, to));
+	return LEVELS.indexOf(named) > LEVELS.indexOf(raised) ? named : raised;
 }
 
 /**

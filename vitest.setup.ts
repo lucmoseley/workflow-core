@@ -103,6 +103,8 @@ process.env.MEMWATCH_MINUTE_LOG = path.join(
 
 process.env.WFC_JOURNALCTL = path.join(testConfigDir, "no-journalctl");
 
+process.env.WFC_BURN_MARKER = path.join(testConfigDir, "no-burn-mode");
+
 const testHostDir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-test-host-"));
 process.env.CLAUDE_PROJECT_DIR = testHostDir;
 afterAll(() => fs.rmSync(testHostDir, { recursive: true, force: true }));

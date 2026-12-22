@@ -771,6 +771,12 @@ describe("the live routing (#8433)", () => {
 			"opus · xhigh",
 		],
 		[
+			"the code reviewer at the top level",
+			{ subagent_type: "code-reviewer", model: "opus", effort: "max" },
+			"opus · max",
+			"opus · max",
+		],
+		[
 			"the concision reader",
 			{ subagent_type: "concision-reader" },
 			"",

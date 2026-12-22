@@ -29,13 +29,24 @@ function isDispatchedLaunchPrompt(prompt) {
 const isMachineWrittenPrompt = (prompt) =>
 	HARNESS_PROMPT.test(prompt) || isPrefixedPrompt(prompt);
 
+/**
+ * @param {string} prompt
+ * @returns {boolean}
+ */
+const isFounderPrompt = (prompt) =>
+	process.env.CLAUDE_CODE_ENTRYPOINT !== HEADLESS_ENTRYPOINT &&
+	!isMachineWrittenPrompt(prompt) &&
+	!isDispatchedLaunchPrompt(prompt);
+
 /** @param {unknown} payload */
 function isFounderTyping(payload) {
-	if (process.env.CLAUDE_CODE_ENTRYPOINT === HEADLESS_ENTRYPOINT) return false;
 	if (isSubagentPayload(payload)) return false;
 	const raw = /** @type {{prompt?: unknown}|null} */ (payload)?.prompt;
-	const prompt = typeof raw === "string" ? raw : "";
-	return !(isMachineWrittenPrompt(prompt) || isDispatchedLaunchPrompt(prompt));
+	return isFounderPrompt(typeof raw === "string" ? raw : "");
 }
 
-module.exports = { isFounderTyping, isMachineWrittenPrompt };
+module.exports = {
+	isFounderPrompt,
+	isFounderTyping,
+	isMachineWrittenPrompt,
+};

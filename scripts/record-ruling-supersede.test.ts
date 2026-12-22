@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { projectSlug } from "./lib/project-slug.js";
 import {
 	answered,
@@ -77,6 +77,7 @@ describe("superseding and reversing", () => {
 			["sent on its own", direct],
 			["sent while the session was working", queued],
 		])("retires the entry when --said quotes a message %s", (_n, row) => {
+			vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", "cli");
 			seed([buildOld()]);
 			record([row]);
 			const r = run([...Prose, "--said", "let's reconfigure burn mode"]);
@@ -98,6 +99,15 @@ describe("superseding and reversing", () => {
 			seed([buildOld()]);
 			record([row]);
 			const r = run([...Prose, "--said", said]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("R1 is a binding ruling");
+		});
+
+		it("refuses when --said quotes the prompt another session launched this one with", () => {
+			seed([buildOld()]);
+			record([direct]);
+			vi.stubEnv("CLAUDE_CODE_ENTRYPOINT", "sdk-cli");
+			const r = run([...Prose, "--said", "let's reconfigure burn mode"]);
 			expect(r.status).toBe(2);
 			expect(r.stderr).toContain("R1 is a binding ruling");
 		});

@@ -14,8 +14,8 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 **`scripts/burn-mode.sh on`** spends allowance on purpose (#8433): <!-- ruling:R8433-2 -->
 
-- **What runs on Opus runs one effort level higher** — every session started from then on, the code reviewer, legal and regulatory research, and a dispatch that would inherit an Opus session's model. `max` stays `max`.
-- **What runs on Sonnet at `medium` runs on Opus at `medium`** — every `sonnet` or `haiku` dispatch, the concision reader, and the direct calls of the hook gate judge, the refill panel's topic reader and the harness canary (`readJobRow` in `scripts/lib/burn-mode.js`).
+- **What runs on Opus runs one effort level higher** — every session started from then on, the code reviewer, legal and regulatory research, and a dispatch that would inherit an Opus session's model. `max` stays `max`. <!-- ruling:R8433-2 -->
+- **What runs on Sonnet at `medium` runs on Opus at `medium`** — every `sonnet` or `haiku` dispatch, the concision reader, and the direct calls of the hook gate judge, the refill panel's topic reader, the weekly second reader of rulings and the harness canary (`readJobRow` in `scripts/lib/burn-mode.js`). <!-- ruling:R8433-2 -->
 
 `off` restores the standard rows; `status` reports the mode and any plan departing from its settings. The `burn-mode` skill wraps the script.
 
