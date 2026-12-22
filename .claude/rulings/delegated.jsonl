@@ -49,3 +49,4 @@
 {"id":"R8401-1","issue":8401,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8401#issuecomment-7933724337","governs":["scripts/lib/suite-queue-replay.js"]}
 {"id":"R8402-1","issue":8402,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8402#issuecomment-7935363746","governs":["migrations/v4.11.0.md"]}
 {"id":"R8395-1","issue":8395,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8395#issuecomment-7937560655","governs":["scripts/queue-run.js"]}
+{"id":"R8406-1","issue":8406,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8406#issuecomment-7938196410","governs":["scripts/record-decline.mts","scripts/lib/declines.mts"]}
