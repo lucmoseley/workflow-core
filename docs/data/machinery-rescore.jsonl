@@ -1,1 +1,2 @@
 {"mode":"seed","date":"2026-12-15","baseline":1.3,"budget":3,"why":"baseline measured on #7947 (35 escapes in 2,750 closes, 15 Nov-15 Dec 2026); budget ruled R7947-1; units scored by #7955"}
+{"mode":"unit","date":"2026-12-22","verdicts":[{"unit":"commit-path","verdict":"rebuild","route":"none","basis":"measured over 215 tickets: T 279 s against an expected loss of 417.49 s per ticket (c 15.81 per 100)","predictedPer100":0}],"issue":8439}
