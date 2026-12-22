@@ -142,7 +142,10 @@ function flagSuite(word, next, node) {
 const isOtherRunner = (words, runners) => otherSuiteOf(words, runners) !== null;
 
 /** @param {string} word */
-const isTestFileWord = (word) => COLLECTED_TEST.test(word.replace(/::.*$/, ""));
+const isTestFileWord = (word) => {
+	const at = word.indexOf("::");
+	return COLLECTED_TEST.test(at === -1 ? word : word.slice(0, at));
+};
 
 /**
  * @param {string[]} words
