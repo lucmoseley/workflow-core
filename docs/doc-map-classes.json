@@ -17,6 +17,14 @@
 		"consumes": null,
 		"reader": "agent"
 	},
+	".claude/declines/register.jsonl": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The decline register: one JSON line per critic finding not fixed before a founder approval, open until its accepted-by is filled; the priced-options guard reads the open rows an approval question must cite",
+		"route": "Written by `scripts/record-decline.mts`, committed by pathspec in that session; never hand-edited",
+		"consumes": null
+	},
 	".claude/guard-registry-anchors.json": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",

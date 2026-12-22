@@ -71,6 +71,7 @@ const {
 	FOUNDER_ACT_PREFIX,
 	ACTOR_ONLY_PREFIX,
 	RECURRENCE_PREFIX,
+	DECLINED_PREFIX,
 	COMPLETED_WHILE_WAITING_PREFIX,
 	NEEDS_INPUT_UNDERCUT_PREFIX,
 	NEEDS_INPUT_MISPLACED_PREFIX,
@@ -87,6 +88,10 @@ const {
 const { closeRivalsTurn } = require("./lib/close-rivals");
 const { readRoundRecord, roundCheckTurn } = require("./lib/round-check");
 const { passedNumbers } = require("./lib/refusal-limb");
+const { declinedBlockReason } = require("./lib/declined-block.mts");
+const { readDeclines } = require("./lib/declines.mts");
+const { sessionDir, worktreeRoot } = require("./lib/host-root");
+const { readClaimedIssues } = require("./lib/arbiter-issue-claims");
 
 const OPTION_TITLE_BOLD = /^\s{0,3}\([A-Z]\)\s+\*\*/;
 // guess, origin untraced, #5621
@@ -1349,7 +1354,8 @@ function buildShapeReason(blocks) {
 
 /**
  * @param {string} message
- * @param {{transcript?: string, verdicts?: Part[]}} [evidence]
+ * @param {{transcript?: string, verdicts?: Part[],
+ *   declines?: () => import("./lib/declined-block.mts").DeclineEvidence}} [evidence]
  * @param {StatusReading | null} [status]
  * @returns {Part[]}
  */
@@ -1373,6 +1379,13 @@ function reviewParts(message, evidence = {}, status = jobStatus(message)) {
 			actorOnlyRound(message, { ruleShown: Boolean(founderAct) }),
 		);
 		push(RECURRENCE_PREFIX, recurrenceRound(message, evidence.transcript));
+		push(
+			DECLINED_PREFIX,
+			declinedBlockReason(
+				message,
+				evidence.declines ?? (() => ({ rows: [], claimed: [] })),
+			),
+		);
 	} else push(FOUNDER_ACT_PREFIX, founderAct);
 
 	if (status) {
@@ -1408,6 +1421,7 @@ const PIECE_OF = {
 	[FOUNDER_ACT_PREFIX]: "round",
 	[ACTOR_ONLY_PREFIX]: "round",
 	[RECURRENCE_PREFIX]: "round",
+	[DECLINED_PREFIX]: "round",
 	[MISSING_NEEDS_INPUT_PREFIX]: "status",
 	[EMPTY_MARKER_PREFIX]: "status",
 	[COMPLETED_WHILE_WAITING_PREFIX]: "status",
@@ -1452,8 +1466,20 @@ function rulingParts(sessionId) {
 	return reason ? [{ prefix: RULING_OWED_PREFIX, reason }] : [];
 }
 
+/**
+ * @param {string} sessionId
+ * @param {{ cwd?: unknown } | null | undefined} payload
+ * @returns {import("./lib/declined-block.mts").DeclineEvidence}
+ */
+function readDeclineEvidence(sessionId, payload) {
+	return {
+		rows: readDeclines(worktreeRoot(sessionDir(payload ?? {}))),
+		claimed: readClaimedIssues(sessionId),
+	};
+}
+
 /** @param {{sessionId: string, message: string,
-  payload?: {transcript_path?: string}|null}} ctx */
+  payload?: {transcript_path?: string, cwd?: unknown}|null}} ctx */
 function judge({ sessionId, message, payload }) {
 	const transcript = hookMessage.transcriptPath(payload, sessionId);
 	const status = jobStatus(message);
@@ -1462,7 +1488,15 @@ function judge({ sessionId, message, payload }) {
 		: "";
 	/** @param {Part[]} verdicts */
 	const partsWith = (verdicts) => {
-		const parts = reviewParts(message, { transcript, verdicts }, status);
+		const parts = reviewParts(
+			message,
+			{
+				transcript,
+				verdicts,
+				declines: () => readDeclineEvidence(sessionId, payload),
+			},
+			status,
+		);
 		parts.push(...rulingParts(sessionId));
 		if (unlettered)
 			parts.push({ prefix: NEEDS_INPUT_ROUND_PREFIX, reason: unlettered });
