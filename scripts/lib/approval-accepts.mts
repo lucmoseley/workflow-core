@@ -41,6 +41,8 @@ export function parseAccepts(raw: string, faults: string[]): string[] {
 const blockAsking = (text: string, question: string) =>
 	splitQuestions(text).findLast((b) => b.number === question);
 
+const HARNESS_RECORD =
+	/^\s*(?:<(?:local-)?command-|\[Request interrupted by user)/;
 const SHELL_ECHO = /<(bash-(?:input|stdout|stderr))>[\s\S]*?<\/\1>/g;
 
 function founderText(rec: TranscriptRecord): string {
@@ -48,7 +50,7 @@ function founderText(rec: TranscriptRecord): string {
 	const isQueued = isPromptQueued(a) && isFounderOrigin(a?.origin?.kind);
 	if (!isQueued && !isFounderMessage(rec)) return "";
 	const text = isQueued ? parseContentText(a?.prompt) : textOf(rec);
-	return isMachineWrittenPrompt(text)
+	return isMachineWrittenPrompt(text) || HARNESS_RECORD.test(text)
 		? ""
 		: text.replace(SHELL_ECHO, " ").trim();
 }
@@ -79,13 +81,14 @@ export function askedInComments(
 	posted: ReadonlySet<number>,
 ): Asked | null {
 	const at = commentIndex(comments, commentId);
-	const block = blockAsking(comments[at]?.body ?? "", question);
-	if (!block) return null;
+	const round = comments[at];
+	const block = blockAsking(round?.body ?? "", question);
+	if (!round || !block) return null;
 	const asked: Asked = { ...block, replies: [] };
 	for (const c of comments.slice(at + 1)) {
 		if (blockAsking(c.body, question)) break;
-		if (!posted.has(c.id) && !hasRoundMarker(c.body))
-			asked.replies.push(c.body);
+		const isHis = c.login === round.login && !posted.has(c.id);
+		if (isHis && !hasRoundMarker(c.body)) asked.replies.push(c.body);
 	}
 	return asked;
 }
@@ -164,7 +167,7 @@ export function acceptFaults({
 			`the newest Q${question} carries no **Declined:** block: leave the flag off, or ask the approval again`,
 		];
 	faults.push(...blockFaults(block, accepting));
-	if (!block.none && asked.every((a) => a.replies.length === 0))
+	if (asked.every((a) => a.replies.length === 0))
 		faults.push(
 			`the founder has not replied since Q${question} was shown (read: the round --source links, and this session's chat unless its Q${question} opens differently from that round's), so nothing approves it yet`, // ruling:R8420-1
 		);
