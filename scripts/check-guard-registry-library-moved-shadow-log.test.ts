@@ -5,18 +5,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildRepo,
 	kinds,
 	LIBRARY,
 	mint,
 	OWN,
-	repo,
-	shadowRows,
+	readShadowRows,
 	touched,
 } from "./lib/guard-registry-library-moved-testkit.ts";
 
 describe("--touched-by names a library-moved row and logs the commit (#8136)", () => {
 	it("names nothing and logs nothing for a merge bringing in a row its other parent already moved through a library (#8136)", () => {
-		const { root, git, commit } = repo();
+		const { root, git, commit } = buildRepo();
 		git("checkout", "-q", "-b", "side");
 		commit({ "notes.txt": "side\n" });
 		git("checkout", "-q", "-");
@@ -26,11 +26,11 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		const config = mint("config-");
 		const r = touched(root, config);
 		expect(kinds(r)).toEqual([]);
-		expect(shadowRows(config)).toEqual([]);
+		expect(readShadowRows(config)).toEqual([]);
 	});
 
 	it("names a detached session worktree's queue ref as the shadow row's branch", () => {
-		const { root, git } = repo();
+		const { root, git } = buildRepo();
 		const tree = path.join(root, ".claude", "worktrees", "implement-77-abcdef");
 		git("worktree", "add", "-q", "--detach", tree);
 		const inTree = (...args: string[]) =>
@@ -40,7 +40,7 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		inTree("commit", "-qam", "library");
 		const config = mint("config-");
 		touched(tree, config);
-		expect(shadowRows(config)).toEqual([
+		expect(readShadowRows(config)).toEqual([
 			expect.objectContaining({
 				sha: inTree("rev-parse", "HEAD"),
 				branch: "queue/implement-77-abcdef",
@@ -49,7 +49,7 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 	});
 
 	it("logs a merge only for a library the merge itself changed against every parent (#6784)", () => {
-		const { root, git, stage } = repo();
+		const { root, git, stage } = buildRepo();
 		git("checkout", "-q", "-b", "side");
 		git("commit", "-q", "--allow-empty", "-m", "side");
 		git("checkout", "-q", "-");
@@ -59,7 +59,7 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		const config = mint("config-");
 		const r = touched(root, config);
 		expect(kinds(r)).toEqual([["LIBRARY-MOVED", "scripts/guard-branch.sh"]]);
-		expect(shadowRows(config)).toEqual([
+		expect(readShadowRows(config)).toEqual([
 			expect.objectContaining({
 				guards: ["scripts/guard-branch.sh"],
 				libraries: ["scripts/lib/deny.sh"],
@@ -68,12 +68,12 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 	});
 
 	it("logs nothing without --shadow-log, nor for a commit that moved no row through a library", () => {
-		const { root, commit } = repo();
+		const { root, commit } = buildRepo();
 		commit(LIBRARY);
 		const config = mint("config-");
 		touched(root, config, []);
 		commit(OWN);
 		touched(root, config);
-		expect(shadowRows(config)).toEqual([]);
+		expect(readShadowRows(config)).toEqual([]);
 	});
 });

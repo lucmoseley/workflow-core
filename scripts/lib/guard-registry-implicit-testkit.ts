@@ -8,12 +8,14 @@ import {
 
 export const { build } = perCaseRoots("guard-registry-implicit-");
 
-export const script = "#!/bin/sh\n# Does a thing.\nexit 0\n";
+export const GUARD_SCRIPT = "#!/bin/sh\n# Does a thing.\nexit 0\n";
 
-export const rowFor = (rel: string, row: Record<string, string> = ACTING_ROW) =>
-	buildImplicitRows({ [rel]: row });
+export const buildRowFor = (
+	rel: string,
+	row: Record<string, string> = ACTING_ROW,
+) => buildImplicitRows({ [rel]: row });
 
-export const rules = region(
+export const RULES = region(
 	"- A rule. **Unenforceable**: nothing can check it.",
 );
 

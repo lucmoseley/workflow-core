@@ -2,23 +2,19 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readText } from "./lib/file-read.js";
 import { committedRepoTemplate, defineTemplate } from "./lib/git-fixture.ts";
-import { fixture, tick } from "./lib/queue-run-testkit.ts";
+import { buildFixture, tick } from "./lib/queue-run-testkit.ts";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { main } from "./queue-run.js";
 
 const committedRepo = defineTemplate(committedRepoTemplate);
 
-beforeEach(() => {
-	vi.stubEnv("WFC_GATE_SEAT", undefined);
-});
-
 describe("queue-run.js", () => {
 	describe("the run-ledger row a test command leaves (#8401)", () => {
 		const buildWorld = (extra: object = {}) => {
-			const f = fixture();
+			const f = buildFixture();
 			const root = committedRepo.instantiate(path.join(f.dir, "host"));
 			const ledger = path.join(root, ".claude/tmp/markers/.test-runs.jsonl");
 			let nowMs = Date.parse("2026-12-20T10:00:00Z");

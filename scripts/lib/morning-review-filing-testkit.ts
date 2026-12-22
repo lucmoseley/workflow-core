@@ -11,20 +11,15 @@ import { morningReviewFixture } from "./morning-review-fixture.ts";
 
 export const sb = freshSandbox();
 
-export const {
-	ago,
-	ghPort,
-	readCreated,
-	refillFile,
-	buildRunEnv,
-	seed,
-	stub,
-	stubRunEnv,
-	wfc,
-} = morningReviewFixture(
+const fixture = morningReviewFixture(
 	sb,
 	path.resolve(__dirname, "..", "file-morning-review.js"),
 );
+
+const { ghPort, stubRunEnv } = fixture;
+
+export const { ago, readCreated, refillFile, buildRunEnv, seed, stub, wfc } =
+	fixture;
 
 beforeEach(() => stubRunEnv());
 
@@ -98,7 +93,7 @@ export const appendDecision = (
 
 export const emptyRepo = defineTemplate(emptyRepoTemplate);
 
-export function tableRepo() {
+export function buildTableRepo() {
 	const root = wfc();
 	fs.rmSync(path.join(root, ".git"), { recursive: true });
 	emptyRepo.instantiate(root);

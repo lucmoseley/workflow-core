@@ -244,8 +244,10 @@ function stagedRepo(prefix, temps, committed, staged) {
 	const repo = buildTempRepo(prefix, temps);
 	/** @param {Record<string, string>} files */
 	const put = (files) => {
+		const paths = Object.keys(files);
+		if (paths.length === 0) return;
 		writeFiles(repo.root, files);
-		repo.git("add", "--", ...Object.keys(files));
+		repo.git("add", "--", ...paths);
 	};
 	put({ "seed.txt": "seed\n", ...committed });
 	repo.git("commit", "-qm", "seed");

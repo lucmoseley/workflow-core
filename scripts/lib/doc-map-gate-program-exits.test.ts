@@ -7,7 +7,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { readTrackedFiles } from "./doc-map.js";
 import {
-	fixture,
+	buildFixture,
 	NO_ANNOTATIONS,
 	ROW,
 	runGate,
@@ -171,7 +171,7 @@ describe("the dispatcher row", () => {
 	});
 
 	it("runs the gate for a commit touching the scope, refusing on the checker's failure", async () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 		});
@@ -182,7 +182,7 @@ describe("the dispatcher row", () => {
 	});
 
 	it("does not run the gate for a commit outside the map's scope", async () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "app/page.tsx": "x\n", "scripts/thing.js": "x\n" },
 			checkerExit: 1,
 		});
@@ -193,7 +193,10 @@ describe("the dispatcher row", () => {
 	});
 
 	it("runs the gate out of scope when the path filter is dropped", async () => {
-		const repo = fixture({ staged: { "app/page.tsx": "x\n" }, checkerExit: 1 });
+		const repo = buildFixture({
+			staged: { "app/page.tsx": "x\n" },
+			checkerExit: 1,
+		});
 
 		const mutant: PrecommitGate = { ...ROW, arm: { always: true } };
 		const { code, output } = await runGate(repo, mutant);
@@ -202,7 +205,7 @@ describe("the dispatcher row", () => {
 	});
 
 	it("fires on a deletion", async () => {
-		const repo = fixture({ staged: {}, checkerExit: 1 });
+		const repo = buildFixture({ staged: {}, checkerExit: 1 });
 		const git = (...args: string[]) => execFileSync("git", args, { cwd: repo });
 		fs.mkdirSync(path.join(repo, "docs"), { recursive: true });
 		fs.writeFileSync(path.join(repo, "docs", "gone.md"), "x\n");
@@ -218,7 +221,7 @@ describe("the dispatcher row", () => {
 
 describe("PROGRAM's exits and input channels", () => {
 	it("prints nothing and exits 0 when the checker passes", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 0,
 		});
@@ -227,7 +230,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("throws a spawn failure naming its error, where the checker's own exit is propagated (#5818)", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 0,
 		});
@@ -239,7 +242,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("exits 2 from its direct entry on a spawn failure, naming it, where the checker's own exit is propagated (#5818)", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 0,
 		});
@@ -255,7 +258,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("refuses a BROKEN checker run on its own exit code, comparing nothing with HEAD — the pair of 'refuses a commit that adds a row for a file it does not contain' (#5831)", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 2,
 		});
@@ -271,7 +274,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("passes a failing check whose every fault is inherited, still replaying its report", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 			newFaultsExit: 0,
@@ -284,7 +287,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("says the comparison could not run when its script is gone, blaming the commit for nothing", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 		});
@@ -299,7 +302,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("fails closed when HEAD holds no baseline to compare against", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 			docMapInHead: false,
@@ -312,7 +315,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("refuses a commit that adds a row for a file it does not contain", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 0,
 			checkerStdout: UNTRACKED_REPORT,
@@ -328,7 +331,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("refuses an argument as a bad invocation, running nothing", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 		});
@@ -344,7 +347,7 @@ describe("PROGRAM's exits and input channels", () => {
 	});
 
 	it("exits 143 on a SIGTERM that ends the checker, leaving no scratch behind", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 			newFaultsExit: 0,
@@ -367,7 +370,7 @@ describe("PROGRAM's exits and input channels", () => {
 	it("runs the scripts under WFC_PLUGIN_ROOT when it is set", () => {
 		const plugin = fs.mkdtempSync(path.join(os.tmpdir(), "doc-map-plugin-"));
 		temps.push(plugin);
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 3,
 			scriptsDir: path.join(plugin, "scripts"),

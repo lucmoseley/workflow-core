@@ -8,11 +8,11 @@ import { ignoreFailure } from "./caught.js";
 import { coreFile } from "./core-path-testkit.ts";
 import { REGISTER_HEADER, renderSectionA } from "./doc-map.js";
 import {
+	buildFixture,
 	buildSeededRepo,
-	buildTempRepo,
+	buildTemplatedRepo,
 	CALL_LOG,
 	DOC_MAP_FILES,
-	fixture,
 	realCheckerNames,
 	runGate,
 	runProgram,
@@ -25,7 +25,7 @@ import { shellQuote } from "./sh-quote.mts";
 
 describe("the index the checker is handed, extracted by real git", () => {
 	it("hands the checker the INDEX's map, not the worktree's", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 		});
@@ -40,7 +40,7 @@ describe("the index the checker is handed, extracted by real git", () => {
 	});
 
 	it("judges a dirty map and sidecar by their committed pair", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 		});
@@ -54,7 +54,7 @@ describe("the index the checker is handed, extracted by real git", () => {
 	});
 
 	it("hands the checker the commit's whole docs/, and no --map-dirty for a clean map", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 		});
@@ -68,7 +68,7 @@ describe("the index the checker is handed, extracted by real git", () => {
 	});
 
 	it("reaches the checker when a data file is missing from the index", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 			docMapFiles: DOC_MAP_FILES.filter((n) => n !== "doc-map-high-water.json"),
@@ -81,7 +81,7 @@ describe("the index the checker is handed, extracted by real git", () => {
 	});
 
 	it("hands the checker the staged map, flagged dirty, when only the map is staged", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/doc-map.md": "edited doc-map\n" },
 			checkerExit: 1,
 		});
@@ -94,7 +94,7 @@ describe("the index the checker is handed, extracted by real git", () => {
 	});
 
 	it("runs the baseline under HEAD's index and the staged side under this one", () => {
-		const repo = fixture({
+		const repo = buildFixture({
 			staged: { "docs/research/note.md": "x\n" },
 			checkerExit: 1,
 		});
@@ -113,7 +113,7 @@ describe("the index the checker is handed, extracted by real git", () => {
 
 describe("a pathspec commit's index isolation", () => {
 	it("hides a neighbour's intent-to-add file from the hook", () => {
-		const { root, git } = buildTempRepo("index-isolation-", temps);
+		const { root, git } = buildTemplatedRepo("index-isolation-", temps);
 		git("config", "core.hooksPath", ".githooks");
 		fs.writeFileSync(path.join(root, "base.txt"), "x\n");
 		git("add", "--", "base.txt");
@@ -142,7 +142,7 @@ describe("a pathspec commit's index isolation", () => {
 
 describe("a conflicted index and the pre-commit hook", () => {
 	function conflictedRepo(): { root: string; ran: () => boolean } {
-		const { root, git } = buildTempRepo("conflicted-index-", temps);
+		const { root, git } = buildTemplatedRepo("conflicted-index-", temps);
 		git("config", "core.hooksPath", ".githooks");
 		fs.writeFileSync(path.join(root, "f.txt"), "a\n");
 		git("add", "--", "f.txt");
@@ -249,7 +249,7 @@ describe("a hand-edited Section A row", () => {
 	);
 
 	function renderAgreeingRepo(): string {
-		const { root, git } = buildTempRepo("doc-map-render-", temps);
+		const { root, git } = buildTemplatedRepo("doc-map-render-", temps);
 		writeCheckerDelegates(root, realCheckerNames());
 		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 		fs.writeFileSync(path.join(root, "docs", "notes.md"), "x\n");
@@ -327,13 +327,13 @@ describe("a hand-edited Section A row", () => {
 
 describe("the copied fixture is isolated from its template (mantahostels#2079)", () => {
 	it("a commit made in one copy leaves a fresh copy untouched", () => {
-		const { root, git } = buildTempRepo("doc-map-gate-isolation-", temps);
+		const { root, git } = buildTemplatedRepo("doc-map-gate-isolation-", temps);
 		fs.writeFileSync(path.join(root, "only-here.txt"), "x\n");
 		git("add", "--", "only-here.txt");
 		git("commit", "-qm", "only in this copy");
 		expect(git("log", "--oneline").toString()).toContain("only in this copy");
 
-		const { root: fresh, git: freshGit } = buildTempRepo(
+		const { root: fresh, git: freshGit } = buildTemplatedRepo(
 			"doc-map-gate-isolation-",
 			temps,
 		);

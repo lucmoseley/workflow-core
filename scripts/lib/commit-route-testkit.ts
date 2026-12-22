@@ -82,7 +82,7 @@ function buildRouteRepo() {
 	};
 }
 
-export type Repo = ReturnType<typeof buildRouteRepo>;
+type Repo = ReturnType<typeof buildRouteRepo>;
 
 export function forked(r: Repo, files: string[], baseFile = "m"): void {
 	r.git("checkout", "-q", "-b", "side");
@@ -98,7 +98,7 @@ export const buildCommitHookLines = (route: string, from = "pre-commit") =>
 
 export const repeatTwice = (lines: string[]) => [...lines, ...lines];
 
-export type RouteCase = [string, (r: Repo) => void, string[]];
+type RouteCase = [string, (r: Repo) => void, string[]];
 
 export const describeHookRoutes = (cases: RouteCase[]) =>
 	describe("the route each hook reads, through real git (#1503)", () => {

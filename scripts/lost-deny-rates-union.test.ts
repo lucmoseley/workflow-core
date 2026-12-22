@@ -4,8 +4,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildFixtureRoot,
 	cli,
-	fixtureRoot,
 	SCRIPT,
 	tempDir,
 	text,
@@ -68,7 +68,7 @@ describe("--union — the nameless records' deduped base (mantahostels#3372)", (
 		total: UnionRow;
 	}
 
-	const unionRoot = fixtureRoot(unionSettings);
+	const unionRoot = buildFixtureRoot(unionSettings);
 
 	function unionRun(records: unknown[]) {
 		const r = cli(

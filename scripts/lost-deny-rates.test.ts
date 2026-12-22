@@ -1,26 +1,27 @@
 // @vitest-environment node
 
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	addGuard,
 	buildDenyRecord,
+	buildFixtureRoot,
 	buildLostRecord,
 	callRecord,
 	cli,
 	corpusDir,
-	fixtureRoot,
 	ROOT,
 	report,
 	reportAt,
-	SCRIPT,
 	SETTINGS,
 	tempDir,
 	text,
 } from "./lib/lost-deny-rates-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { buildBashCall, buildToolCall } from "./lib/transcript-testkit.ts";
+
+const SCRIPT = resolve(__dirname, "lost-deny-rates.js");
 
 const rowOf = (
 	r: ReturnType<typeof cli>,
@@ -91,7 +92,7 @@ describe("the deny rate's Wilson interval, as a row reports it", () => {
 });
 
 describe("the --since/--until window", () => {
-	const root = fixtureRoot(SETTINGS);
+	const root = buildFixtureRoot(SETTINGS);
 	const { timestamp: _dropped, ...undated } = buildLostRecord(
 		"denier.sh",
 		"tu1",
@@ -187,7 +188,7 @@ describe("the --since/--until window", () => {
 
 describe("the needle registry, as a run reads it", () => {
 	it("keys on the basename, dropping the arguments guardKey carries", () => {
-		const root = fixtureRoot(SETTINGS, {
+		const root = buildFixtureRoot(SETTINGS, {
 			guards: {
 				"denier.sh stop": {
 					needles: [{ id: "a", kind: "deny", text: "REFUSED" }],
@@ -209,7 +210,7 @@ describe("the needle registry, as a run reads it", () => {
 
 	it("gives a guard outside the scope's trigger table no row and no count", () => {
 		const r = cli(
-			fixtureRoot(SETTINGS),
+			buildFixtureRoot(SETTINGS),
 			[callRecord("git status"), buildDenyRecord("u1", "never read")],
 			"--json",
 		);
@@ -222,7 +223,7 @@ describe("the needle registry, as a run reads it", () => {
 
 	it("survives a registry with no guards key", () => {
 		const r = cli(
-			fixtureRoot(SETTINGS, {}),
+			buildFixtureRoot(SETTINGS, {}),
 			[callRecord("git status")],
 			"--json",
 		);
@@ -414,7 +415,7 @@ describe("the true population", () => {
 
 describe("the staleness check against lib/guard-deny-rates.js", () => {
 	function unpinnedFor(name: string, body: string, scope: string) {
-		const root = fixtureRoot(
+		const root = buildFixtureRoot(
 			{
 				hooks: {
 					PreToolUse: [
@@ -461,7 +462,7 @@ describe("the staleness check against lib/guard-deny-rates.js", () => {
 
 describe("a dispatcher's cores, each its own guard — #3424", () => {
 	function dispatcherRoot() {
-		const root = fixtureRoot(
+		const root = buildFixtureRoot(
 			{
 				hooks: {
 					PreToolUse: [
@@ -665,7 +666,7 @@ describe("a transcript it could not open", () => {
 
 describe("the needles file, refused in one sentence", () => {
 	it("reports a missing file as one sentence, not a thrown stack", () => {
-		const root = fixtureRoot(SETTINGS, null);
+		const root = buildFixtureRoot(SETTINGS, null);
 		const r = cli(root, []);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
@@ -675,7 +676,7 @@ describe("the needles file, refused in one sentence", () => {
 	});
 
 	it("reports malformed JSON as one sentence, not a thrown stack", () => {
-		const root = fixtureRoot(SETTINGS);
+		const root = buildFixtureRoot(SETTINGS);
 		writeFileSync(
 			join(root, "scripts", "guard-fire-needles.json"),
 			"{not json",

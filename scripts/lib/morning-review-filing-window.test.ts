@@ -10,6 +10,7 @@ import {
 	ago,
 	appendDecision,
 	buildRunEnv,
+	buildTableRepo,
 	file,
 	readCreated,
 	refillFile,
@@ -18,7 +19,6 @@ import {
 	sb,
 	seed,
 	stub,
-	tableRepo,
 	wfc,
 } from "./morning-review-filing-testkit.ts";
 import { HOUR } from "./morning-review-fixture.ts";
@@ -35,7 +35,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 		it("puts a commit stamped before a window's end that reaches HEAD after it in the next review only", async () => {
 			seed([]);
-			const { table, commit } = tableRepo();
+			const { table, commit } = buildTableRepo();
 			commit(table(row("Old")), "2026-10-10T01:00:00Z");
 			await reviewAt("2026-10-10T07:00:00.000Z");
 			const sha = commit(
@@ -56,7 +56,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 		it("reads the default branch's table commits once, whichever branch the checkout is on", async () => {
 			seed([]);
-			const { git, table, commit } = tableRepo();
+			const { git, table, commit } = buildTableRepo();
 			git(["checkout", "-q", "-b", "main"]);
 			git([
 				"symbolic-ref",
@@ -84,7 +84,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 		it("falls back on commit time, saying so, where the last review's commit left HEAD", async () => {
 			seed([]);
-			const { git, table, commit } = tableRepo();
+			const { git, table, commit } = buildTableRepo();
 			commit(table(row("Old")), "2026-10-10T01:00:00Z");
 			await reviewAt("2026-10-10T07:00:00.000Z");
 			git(["commit", "-q", "--amend", "-m", "rewritten"]);

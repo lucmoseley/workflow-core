@@ -29,7 +29,10 @@ const bareRepoTemplate = defineTemplate((root) => {
 	execFileSync("git", ["config", "user.name", "t"], { cwd: root });
 });
 
-export function buildTempRepo(prefix: string, tempDirs: string[]): TempRepo {
+export function buildTemplatedRepo(
+	prefix: string,
+	tempDirs: string[],
+): TempRepo {
 	const root = mkScratchDir(prefix);
 	tempDirs.push(root);
 	try {
@@ -108,14 +111,14 @@ function writeStubs(dir: string, opts: FixtureOpts) {
 	);
 }
 
-export function fixture(opts: FixtureOpts): string {
+export function buildFixture(opts: FixtureOpts): string {
 	const usesDefaultSeed =
 		opts.docMapFiles === undefined &&
 		opts.docMapInHead !== false &&
 		opts.headMap === undefined;
 	const { root, git } = usesDefaultSeed
 		? buildSeededRepo(temps)
-		: buildTempRepo("doc-map-gate-", temps);
+		: buildTemplatedRepo("doc-map-gate-", temps);
 
 	writeStubs(opts.scriptsDir ?? path.join(root, "scripts"), opts);
 	if (!usesDefaultSeed) seedByHand(root, git, opts);

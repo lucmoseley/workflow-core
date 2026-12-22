@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pidAlive } from "./lib/arbiter-proc.js";
 import { ignoreFailure } from "./lib/caught.js";
 import { readText } from "./lib/file-read.js";
@@ -11,7 +11,12 @@ import { mkScratchDir } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { noop } from "./lib/noop.js";
 import { writeCwd } from "./lib/proc-fake.ts";
-import { dirs, emptyRepo, fixture, tick } from "./lib/queue-run-testkit.ts";
+import {
+	buildFixture,
+	dirs,
+	emptyRepo,
+	tick,
+} from "./lib/queue-run-testkit.ts";
 import { readRunFiles } from "./lib/run-memory.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { WHOLE_SUITE_WORKERS } from "./lib/suite-bounded.js";
@@ -22,16 +27,15 @@ import { main } from "./queue-run.js";
 
 const PYTEST_COST = path.resolve(__dirname, "pytest-cost.mts");
 
-beforeEach(() => {
-	vi.stubEnv("WFC_GATE_SEAT", undefined);
-});
-
 describe("queue-run.js", () => {
 	describe("--gate, a commit gate's seat in the whole-suite slot (#5274)", () => {
 		const parentOf = (pid: number) => (pid > 10 ? pid - 10 : 0);
 		const emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 		const gateRun = ["--gate", "--tree", emptyTree, "--", "bash test/all.sh"];
-		const gateOptions = (f: ReturnType<typeof fixture>, extra: object = {}) => {
+		const gateOptions = (
+			f: ReturnType<typeof buildFixture>,
+			extra: object = {},
+		) => {
 			const gateLog = path.join(f.dir, "gate-runs.jsonl");
 			return {
 				gateLog,
@@ -55,7 +59,7 @@ describe("queue-run.js", () => {
 		};
 
 		it("joins whole, as role gate, and hands its command the seat in WFC_GATE_SEAT", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const g = gateOptions(f);
 			const done = main(gateRun, g.options);
 			await tick();
@@ -105,7 +109,7 @@ describe("queue-run.js", () => {
 				BigInt(monoMs * 1_000_000),
 			);
 			try {
-				const f = fixture();
+				const f = buildFixture();
 				let denials = 1;
 				const g = gateOptions(f, {
 					gate: () =>
@@ -145,7 +149,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("takes the command by its role, never the classifier", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const g = gateOptions(f);
 			main(
 				["--gate", "--tree", emptyTree, "--", "npm", "run", "test"],
@@ -156,7 +160,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("is never refused at the queue's bound, keeping its place", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const g = gateOptions(f, {
 				gate: () => ({
 					limb: "memory",
@@ -173,7 +177,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("prints its place on joining and each time it changes", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const holder = path.join(f.dir, "wfc-suite-queue-20.json");
 			fs.writeFileSync(
 				holder,
@@ -225,7 +229,7 @@ describe("queue-run.js", () => {
 				peakTreeMb,
 			});
 			const seatBeside = async (runs: object[]) => {
-				const f = fixture();
+				const f = buildFixture();
 				fs.writeFileSync(
 					path.join(f.dir, "wfc-suite-queue-20.json"),
 					JSON.stringify({ pid: 20, at: 0, spawned: true }),
@@ -313,7 +317,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("waits whole on a gate-run record that will not read, charged its configured seat", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const gateLog = path.join(f.dir, "unreadable-gate-runs");
 				fs.mkdirSync(gateLog);
 				const g = gateOptions(f, {
@@ -354,7 +358,7 @@ describe("queue-run.js", () => {
 				runS: 95,
 				peakTreeMb,
 			}));
-			const laddered = (f: ReturnType<typeof fixture>, extra: object) => {
+			const laddered = (f: ReturnType<typeof buildFixture>, extra: object) => {
 				const caps: unknown[] = [];
 				const g = gateOptions(f, {
 					gate: undefined,
@@ -383,7 +387,7 @@ describe("queue-run.js", () => {
 			};
 
 			it("is charged no more than its repo's measured whole-run peak, its exit row and run record carrying the cap", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const runStore = path.join(f.dir, "runs");
 				const { g, caps } = laddered(f, { runStore });
 				fs.writeFileSync(
@@ -417,7 +421,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("keeps the uncapped rung, and records no capped run, where the gate-run record will not read", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const gateLog = path.join(f.dir, "unreadable-gate-runs");
 				fs.mkdirSync(gateLog);
 				const runStore = path.join(f.dir, "runs");
@@ -436,7 +440,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("kills its command at the suite ceiling and reads red", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const fired: (() => void)[] = [];
 			const g = gateOptions(f, {
 				schedule: (onCeiling: () => void) => {
@@ -483,7 +487,7 @@ describe("queue-run.js", () => {
 				waitUntil(`${what} to be gone`, () => !pidAlive(pid));
 
 			const startGate = (buildCommand: (dir: string) => string) => {
-				const f = fixture();
+				const f = buildFixture();
 				vi.stubEnv("TMPDIR", f.dir);
 				let fire: () => void = noop;
 				const g = gateOptions(f, {
@@ -582,7 +586,7 @@ describe("queue-run.js", () => {
 		])(
 			"records an exit of %s / %s as %s",
 			async (code, signal, outcome, status) => {
-				const f = fixture();
+				const f = buildFixture();
 				const g = gateOptions(f);
 				const done = main(gateRun, g.options);
 				await tick();
@@ -594,7 +598,7 @@ describe("queue-run.js", () => {
 		);
 
 		it("records an exit of 75, refused before its suite ran, as not-run where the case above records 1 as red, passing the 75 on (#6051)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const g = gateOptions(f);
 			const done = main(gateRun, g.options);
 			await tick();
@@ -607,7 +611,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("records its tree's PSS peak, sampled from spawn", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const samples = [300 * 1024, 900 * 1024, 500 * 1024];
 			const g = gateOptions(f, {
 				treeSample: () => ({ kb: samples.shift() ?? 0, pids: [] }),
@@ -627,7 +631,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("names its unread tree samples, its recorded peak a floor", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			let reads = 0;
 			const g = gateOptions(f, {
 				treeSample: () => {
@@ -652,7 +656,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("records each tree sample's pids on the seat's pid record, ended on exit (#5269)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const gatePidsDir = path.join(f.dir, "run-memory");
 			let reads = 0;
 			const g = gateOptions(f, {
@@ -687,7 +691,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("runs a launch inside a gate seat's tree at once, in the seat's slot", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const outer = path.join(f.dir, "wfc-suite-queue-20.json");
 			fs.writeFileSync(
 				outer,
@@ -711,7 +715,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("runs a --gate launch inside a gate seat's tree as the one shell string a gate's command is", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const outer = path.join(f.dir, "wfc-suite-queue-20.json");
 			fs.writeFileSync(
 				outer,
@@ -736,7 +740,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("runs at once inside a running suite's tree, joining no queue, and is still recorded", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const g = gateOptions(f, {
 				inSuite: () => true,
 				gate: () => ({ limb: "count" }),
@@ -822,7 +826,7 @@ describe("queue-run.js", () => {
 			it("takes no seat under the host's declared runner, the commit in another repo", async () => {
 				const w = world();
 				w.processAt(20, ["node", "scripts/run-all.js"], w.host);
-				const f = fixture();
+				const f = buildFixture();
 				const g = gateOptions(f, {
 					inSuite: undefined,
 					pid: 40,
@@ -858,7 +862,7 @@ describe("queue-run.js", () => {
 				const w = world();
 				w.processAt(20, ["node", "scripts/commit-paths.js"], w.host);
 				w.processAt(99, ["node", "scripts/run-all.js"], w.host);
-				const f = fixture();
+				const f = buildFixture();
 				const outer = path.join(f.dir, "wfc-suite-queue-99.json");
 				fs.writeFileSync(
 					outer,
@@ -880,7 +884,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("records the tree it tested, and the selection its command wrote (#5448)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const g = gateOptions(f);
 			const done = main(gateRun, g.options);
 			await tick();
@@ -896,7 +900,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("leaves the selection absent where its command wrote none (#5448)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const g = gateOptions(f);
 			const done = main(gateRun, g.options);
 			await tick();
@@ -910,7 +914,7 @@ describe("queue-run.js", () => {
 
 		it("refuses --gate without --tree, --tree without --gate, and a --tree no sha (#5448)", async () => {
 			const refusal = async (argv: string[]) => {
-				const f = fixture();
+				const f = buildFixture();
 				const code = await main(argv, f.options());
 				expect(f.spawned).toHaveLength(0);
 				return { code, err: f.err.join("") };
@@ -930,7 +934,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("refuses --gate beside another slot flag", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			expect(
 				await main(["--gate", "--seat", "--", "sh", "-c", "x"], f.options()),
 			).toBe(2);

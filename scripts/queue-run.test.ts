@@ -10,9 +10,9 @@ import { noop } from "./lib/noop.js";
 import { writePsStub } from "./lib/ps-stub.ts";
 import {
 	buildColdTsc,
+	buildFixture,
 	emptyRepo,
 	type FakeChild,
-	fixture,
 	TSC_PEAK_MB,
 	tick,
 } from "./lib/queue-run-testkit.ts";
@@ -40,13 +40,9 @@ const tscRung = rungMb(TSC_PEAK_MB);
 
 const PROGRAM = path.resolve(__dirname, "queue-run.js");
 
-beforeEach(() => {
-	vi.stubEnv("WFC_GATE_SEAT", undefined);
-});
-
 describe("queue-run.js", () => {
 	it("runs the command once the gate opens, holding its marker until it exits", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const done = main(["--", "node", "--test", "a.test.js"], f.options());
 		await tick();
 		expect(f.spawned).toHaveLength(1);
@@ -74,7 +70,7 @@ describe("queue-run.js", () => {
 
 	it("stamps its marker with its session, the place the per-session cap counts (#5595)", async () => {
 		vi.stubEnv("WFC_LANDER_RUN", "");
-		const f = fixture();
+		const f = buildFixture();
 		const done = main(["--", "node", "--test", "a.test.js"], f.options());
 		await tick();
 		const [marker] = f.readMarkers();
@@ -87,7 +83,7 @@ describe("queue-run.js", () => {
 	});
 
 	it("stamps its marker with its runner's measured peak (#4648)", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const chargeOf = async (words: string[]) => {
 			const done = main(["--", ...words], f.options());
 			await tick();
@@ -111,7 +107,7 @@ describe("queue-run.js", () => {
 	});
 
 	it("puts on its exit line the older part-suites its turn passed (#3115)", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const older = path.join(f.dir, "wfc-suite-queue-1.json");
 		fs.writeFileSync(
 			older,
@@ -133,7 +129,7 @@ describe("queue-run.js", () => {
 	});
 
 	it("passes a signal to a running command and takes its exit", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const done = main(["--", "pytest"], f.options());
 		await tick();
 		f.signals.emit("SIGTERM");
@@ -168,7 +164,7 @@ describe("queue-run.js", () => {
 	])(
 		"refuses a wait the $held holds at the timeout, spawning nothing",
 		async ({ denial, turn, limb, line }) => {
-			const f = fixture();
+			const f = buildFixture();
 			const said: string[] = [];
 			const code = await main(
 				["--", "pytest"],
@@ -190,7 +186,7 @@ describe("queue-run.js", () => {
 	);
 
 	it("leaves the queue and logs `killed` when a signal ends the wait", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const exits: number[] = [];
 		main(
 			["--", "pytest"],
@@ -211,7 +207,7 @@ describe("queue-run.js", () => {
 	});
 
 	it("leaves a signal after its command exits to the process, never exiting on it", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const exits: number[] = [];
 		const done = main(
 			["--", "pytest"],
@@ -225,7 +221,7 @@ describe("queue-run.js", () => {
 	});
 
 	it("exits 127 where the command will not start", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const done = main(["--", "pytest"], f.options());
 		await tick();
 		f.spawned[0].child.emit("error", new Error("spawn pytest ENOENT"));
@@ -235,7 +231,7 @@ describe("queue-run.js", () => {
 	});
 
 	it("takes a child's signal death as 128 + the signal's number", async () => {
-		const f = fixture();
+		const f = buildFixture();
 		const done = main(["--", "pytest"], f.options());
 		await tick();
 		f.spawned[0].child.emit("exit", null, "SIGKILL");
@@ -247,7 +243,7 @@ describe("queue-run.js", () => {
 		["timeout 600 pytest -x"],
 		["python3 test/check-flow.test.py"],
 	])("queues %s", async (command) => {
-		const f = fixture();
+		const f = buildFixture();
 		main(["--", ...command.split(" ")], f.options());
 		await tick();
 		expect(f.spawned).toHaveLength(1);
@@ -265,7 +261,7 @@ describe("queue-run.js", () => {
 			/vitest launch, whose queue is run-vitest\.js's `--queue`/,
 		],
 	])("refuses %s before it queues", async (command, why) => {
-		const f = fixture();
+		const f = buildFixture();
 		expect(await main(["--", ...command.split(" ")], f.options())).toBe(2);
 		expect(f.err.join("")).toMatch(why);
 		expect(f.readMarkers()).toEqual([]);
@@ -274,7 +270,7 @@ describe("queue-run.js", () => {
 	});
 
 	it("as a program, exits 2 on a refusal and names the queue to use", async () => {
-		const { dir } = fixture();
+		const { dir } = buildFixture();
 		const r = await runInProcessAsync(PROGRAM, ["--", "npm", "run", "test"], {
 			env: {
 				...process.env,
@@ -288,7 +284,7 @@ describe("queue-run.js", () => {
 
 	describe("--seat, one part-suite wait for a whole mutation loop (#2918)", () => {
 		it("waits once as a part-suite and hands the driver its seat", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const weights: unknown[] = [];
 			const done = main(
 				["--seat", "--", "python3", "mutate.py"],
@@ -322,7 +318,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("runs at the bound a wait only the count cap holds, as a part-suite does", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			main(
 				["--seat", "--", "node", "mutate.js"],
 				f.options({ gate: () => ({ limb: "count" }), timeoutMs: -1 }),
@@ -334,7 +330,7 @@ describe("queue-run.js", () => {
 		it.each([["pytest"], ["npm run test"], ["node --test a.test.js"]])(
 			"refuses %s, a suite itself, before it queues",
 			async (command) => {
-				const f = fixture();
+				const f = buildFixture();
 				expect(
 					await main(["--seat", "--", ...command.split(" ")], f.options()),
 				).toBe(2);
@@ -358,13 +354,13 @@ describe("queue-run.js", () => {
 			vi.stubEnv("WFC_MEMINFO", meminfo);
 		};
 
-		const own = (f: ReturnType<typeof fixture>, extra: object = {}) => {
+		const own = (f: ReturnType<typeof buildFixture>, extra: object = {}) => {
 			const { turn: _turn, gate: _gate, ...rest } = f.options(extra);
 			return rest;
 		};
 
 		it("waits, visibly, while a `tsc` is running, naming its PID, then runs nothing", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			machine(f.dir, ["4242 node /r/node_modules/.bin/tsc --noEmit"], 9000);
 			const out: string[] = [];
 			main(typecheck, own(f, { out: { write: (s: string) => out.push(s) } }));
@@ -377,7 +373,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("waits, visibly, while MemAvailable is under its rung", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			machine(f.dir, ["bash -l"], 1000);
 			const out: string[] = [];
 			main(typecheck, own(f, { out: { write: (s: string) => out.push(s) } }));
@@ -390,7 +386,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("refuses at the bound a launch under its rung, naming the rung", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			machine(f.dir, ["bash -l"], 1000);
 			const out: string[] = [];
 			const code = await main(
@@ -415,7 +411,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("admits a lighter compiler's launch on its own rung, logging its charge (#4892)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const lightPeakMb = TSC_PEAK_MB - 200;
 			const mb = rungMb(lightPeakMb);
 			expect(mb).toBeLessThan(tscRung);
@@ -433,7 +429,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("logs whether its launch was warm, the seed table's cold count (#7297)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			machine(f.dir, ["bash -l"], 9000);
 			main(typecheck, own(f, { tscLaunch: WARM_TSC }));
 			await tick();
@@ -443,7 +439,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("logs a killed waiter's charge, the replay's rung for it (#4921)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const exits: number[] = [];
 			machine(f.dir, ["node /r/node_modules/.bin/tsc --noEmit"], 9000);
 			main(
@@ -466,7 +462,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("runs two type-checks one after the other", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			machine(f.dir, ["bash -l"], 9000);
 			let wake: () => void = noop;
 			const out: string[] = [];
@@ -505,7 +501,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("queues apart from the suites, so a waiting suite never holds it", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			machine(f.dir, ["bash -l"], 9000);
 			vi.stubEnv("TMPDIR", f.dir);
 			const suites = path.join(f.dir, "wfc-suite-queue");
@@ -536,7 +532,7 @@ describe("queue-run.js", () => {
 			};
 
 			it("hands its command its marker in WFC_TSC_SLOT", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				machine(f.dir, ["bash -l"], 9000);
 				main(typecheck, own(f));
 				await tick();
@@ -546,7 +542,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("runs at once where its ancestor's marker is not yet stamped spawned", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				machine(f.dir, ["bash -l"], 9000);
 				const outer = path.join(f.dir, "wfc-suite-queue-20.json");
 				fs.writeFileSync(
@@ -567,7 +563,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("runs at once, joining no queue, where an ancestor holds the slot", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				machine(f.dir, ["bash -l"], 9000);
 				const outer = marker(f.dir, 20);
 				const code = main(
@@ -591,7 +587,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("still waits behind another session's admitted ticket its variable names", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				machine(f.dir, ["bash -l"], 9000);
 				const other = marker(f.dir, 999_999);
 				main(
@@ -604,7 +600,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("as a program, runs `queue-run.js --tsc` inside its own command once and exits", () => {
-				const f = fixture();
+				const f = buildFixture();
 				const host = emptyRepo.instantiate(path.join(f.dir, "host"));
 				machine(f.dir, ["bash -l"], 9000);
 				const inner = `node ${PROGRAM} --tsc -- node -e "process.exit(7)"`;
@@ -637,7 +633,7 @@ describe("queue-run.js", () => {
 
 		describe("recording each run's cgroup peak (#6022)", () => {
 			const measured = (
-				f: ReturnType<typeof fixture>,
+				f: ReturnType<typeof buildFixture>,
 				tree: string,
 				extra: object = {},
 				argv: string[] = typecheck,
@@ -658,7 +654,7 @@ describe("queue-run.js", () => {
 			};
 
 			it("runs the command in a user scope and logs the peak it hands back, cold with no build info", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
 				const { done, rows } = measured(f, tree);
 				await tick();
@@ -690,7 +686,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("runs a warm launch under its charge as a hard cap, and logs it warm and capped (#6090)", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
 				const { done, rows } = measured(f, tree, { tscLaunch: WARM_TSC });
 				await tick();
@@ -724,7 +720,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("runs a launch its cap killed once more, cold and uncapped, each run its own row (#6090)", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
 				const { done, rows } = measured(f, tree, { tscLaunch: WARM_TSC });
 				await tick();
@@ -764,7 +760,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("hands a request that joined a run its cap killed no result, only the cold run's (#6090)", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
 				const results: string[] = [];
 				const queueFs = {
@@ -790,7 +786,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("reads a cap kill from the scope's oom_kill count, not from exit 137", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const tree = fs.mkdtempSync(path.join(f.dir, "tree-"));
 				const { done, rows } = measured(f, tree, { tscLaunch: WARM_TSC });
 				await tick();
@@ -805,7 +801,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("logs no peak, and says so, for a scratch project under .claude/tmp/, where the plain `tsc --noEmit` cases above log one (#6091)", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const { done, rows } = measured(f, f.dir, {}, [
 					"--tsc",
 					"--",
@@ -825,7 +821,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("records nothing, and says so, where the scope hands back no peak", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const { done, rows } = measured(f, f.dir);
 				await tick();
 				f.spawned[0]?.child.emit("spawn");
@@ -836,7 +832,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("says nothing of a peak where the scope never started", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				const { done, rows } = measured(f, f.dir);
 				await tick();
 				f.spawned[0]?.child.emit("error", new Error("ENOENT"));
@@ -847,7 +843,7 @@ describe("queue-run.js", () => {
 			});
 
 			it("runs the command bare where no user manager answers", async () => {
-				const f = fixture();
+				const f = buildFixture();
 				machine(f.dir, ["bash -l"], 9000);
 				const done = main(typecheck, own(f));
 				await tick();
@@ -864,7 +860,7 @@ describe("queue-run.js", () => {
 			const Where = { toplevel: "/w/tree", cwd: "/w/tree" };
 
 			const hub = () => {
-				const f = fixture();
+				const f = buildFixture();
 				const clock = { now: 1000, mono: 0 };
 				let pending: (() => void)[] = [];
 				const settle = async () => {
@@ -1439,7 +1435,7 @@ describe("queue-run.js", () => {
 		it.each([["npm run test"], ["pytest"]])(
 			"refuses %s, a suite, before it queues",
 			async (command) => {
-				const f = fixture();
+				const f = buildFixture();
 				expect(
 					await main(["--tsc", "--", ...command.split(" ")], f.options()),
 				).toBe(2);
@@ -1449,7 +1445,7 @@ describe("queue-run.js", () => {
 		);
 
 		it("refuses --seat beside it", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			expect(
 				await main(["--seat", "--tsc", "--", "node", "x.js"], f.options()),
 			).toBe(2);

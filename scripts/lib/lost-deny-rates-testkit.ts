@@ -49,7 +49,10 @@ const NEEDLES = {
 	},
 };
 
-export function fixtureRoot(settings: unknown, needles: unknown = NEEDLES) {
+export function buildFixtureRoot(
+	settings: unknown,
+	needles: unknown = NEEDLES,
+) {
 	const root = tempDir("ldr-fixture-");
 	writeSelfPlugin(root, settings);
 	mkdirSync(join(root, "scripts"));
@@ -80,7 +83,7 @@ export function addGuard(root: string, name: string, body: string) {
 	writeFileSync(join(root, "scripts", name), `#!/bin/bash\n${body}\n`);
 }
 
-export const ROOT = fixtureRoot(SETTINGS);
+export const ROOT = buildFixtureRoot(SETTINGS);
 
 export function cli(root: string, records: unknown[], ...args: string[]) {
 	const dir = tempDir("ldr-cli-corpus-");
@@ -94,7 +97,10 @@ export function cli(root: string, records: unknown[], ...args: string[]) {
 			.join(""),
 	);
 	const r = runInProcess(SCRIPT, ["--dir", dir, ...args], {
-		env: { WFC_LOST_DENY_ROOT: root },
+		env: {
+			WFC_LOST_DENY_ROOT: root,
+			CLAUDE_CONFIG_DIR: join(dir, "claude-config"),
+		},
 	});
 	return { ...r, json: () => JSON.parse(r.stdout) };
 }

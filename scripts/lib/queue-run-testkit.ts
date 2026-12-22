@@ -2,7 +2,7 @@ import type { SpawnOptions } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import {
 	defineTemplate,
 	emptyRepoTemplate,
@@ -29,12 +29,16 @@ export const emptyRepo = defineTemplate(emptyRepoTemplate);
 
 export const dirs: string[] = [];
 
+beforeEach(() => {
+	vi.stubEnv("WFC_GATE_SEAT", undefined);
+});
+
 afterEach(() => {
 	while (dirs.length > 0)
 		fs.rmSync(dirs.pop() as string, { recursive: true, force: true });
 });
 
-export const fixture = () => {
+export const buildFixture = () => {
 	const dir = mkScratchDir("queue-run-");
 	dirs.push(dir);
 	const log = path.join(dir, "exits.jsonl");

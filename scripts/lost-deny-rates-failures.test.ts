@@ -4,9 +4,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildFixtureRoot,
 	cli,
 	corpusDir,
-	fixtureRoot,
 	reportAt,
 	SCRIPT,
 	tempDir,
@@ -20,7 +20,7 @@ describe("--event PostToolUse (mantahostels#3356)", () => {
 		matcher: "Bash",
 		hooks: [{ command: "scripts/warner.sh", if: "Bash(gh *)" }],
 	};
-	const postRoot = fixtureRoot({ hooks: { PostToolUse: [gh] } }, {});
+	const postRoot = buildFixtureRoot({ hooks: { PostToolUse: [gh] } }, {});
 
 	function buildPostLost(guard: string, toolUseID: string) {
 		return {
@@ -36,7 +36,7 @@ describe("--event PostToolUse (mantahostels#3356)", () => {
 	}
 
 	it("counts a PostToolUse loss the PreToolUse run ignores", () => {
-		const root = fixtureRoot(
+		const root = buildFixtureRoot(
 			{ hooks: { PreToolUse: [gh], PostToolUse: [gh] } },
 			{},
 		);
@@ -90,7 +90,7 @@ describe("--event PostToolUse (mantahostels#3356)", () => {
 });
 
 describe("the --failures split (mantahostels#3356)", () => {
-	const root = fixtureRoot({
+	const root = buildFixtureRoot({
 		hooks: {
 			PreToolUse: [
 				{

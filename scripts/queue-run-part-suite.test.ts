@@ -2,23 +2,19 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { gateRepoName } from "./lib/gate-seat.js";
 import { armTripwire, gateTripwire } from "./lib/peak-tripwire.js";
-import { fixture, tick } from "./lib/queue-run-testkit.ts";
+import { buildFixture, tick } from "./lib/queue-run-testkit.ts";
 import { readRunFiles } from "./lib/run-memory.js";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded.js";
 import { rungMb } from "./lib/suite-ladder.js";
 import { main } from "./queue-run.js";
 
-beforeEach(() => {
-	vi.stubEnv("WFC_GATE_SEAT", undefined);
-});
-
 describe("queue-run.js", () => {
 	describe("a command naming its test files, a part-suite (#5274, spec #5273 §7)", () => {
 		const joinOf = async (command: string[]) => {
-			const f = fixture();
+			const f = buildFixture();
 			const weights: unknown[] = [];
 			main(
 				["--", ...command],
@@ -60,7 +56,7 @@ describe("queue-run.js", () => {
 		);
 
 		const capReader = () => {
-			const f = fixture();
+			const f = buildFixture();
 			const gateLog = path.join(f.dir, "gate-runs.jsonl");
 			fs.writeFileSync(
 				gateLog,
@@ -142,7 +138,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("records a capped run in the test run store, so a kill beside it trips the peak tripwire (#5812)", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const gateLog = path.join(f.dir, "gate-runs.jsonl");
 			fs.writeFileSync(
 				gateLog,
@@ -263,7 +259,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("charges it uncapped where no gate command has 5 measured runs", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const caps: unknown[] = [];
 			main(
 				["--", "pytest", "tests/test_a.py"],
@@ -286,7 +282,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("charges it uncapped where the gate-run record will not read", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			const gateLog = path.join(f.dir, "unreadable-gate-runs");
 			fs.mkdirSync(gateLog);
 			const caps: unknown[] = [];
@@ -313,7 +309,7 @@ describe("queue-run.js", () => {
 		it("records a capped whole run in the test run store as whole (#5877)", async () => {
 			// measured, lucmoseley/health-and-fitness#318
 			const HealthPeak = 550;
-			const f = fixture();
+			const f = buildFixture();
 			const gateLog = path.join(f.dir, "gate-runs.jsonl");
 			fs.writeFileSync(
 				gateLog,
@@ -373,7 +369,7 @@ describe("queue-run.js", () => {
 		});
 
 		it("runs at the bound a wait only the count cap holds, as a part-suite does", async () => {
-			const f = fixture();
+			const f = buildFixture();
 			main(
 				["--", "pytest", "tests/test_a.py"],
 				f.options({ gate: () => ({ limb: "count" }), timeoutMs: -1 }),

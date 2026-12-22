@@ -9,12 +9,14 @@ import { mkScratchDir } from "./git-fixture.ts";
 import { runInTree } from "./isolated-worktree.js";
 import { objectOrThrow, stringMembers } from "./json-shape.mts";
 import { keptSpawn } from "./kept-spawn.js";
+import { writeIn } from "./repo-tree-testkit.ts";
+import { buildGithead, copyMerge } from "./touched-tests-merge-testkit.ts";
 import {
-	buildGithead,
-	copyMerge,
-	writeIn,
-} from "./touched-tests-merge-testkit.ts";
-import { dirs, git, MERGE_PARENTS_ENV, repo } from "./touched-tests-testkit.ts";
+	buildRepo,
+	dirs,
+	git,
+	MERGE_PARENTS_ENV,
+} from "./touched-tests-testkit.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -75,7 +77,7 @@ process.stdout.write(JSON.stringify({ cwd: process.cwd(), changed: r.changed }))
 		});
 
 		it("selects the changes over HEAD on an ordinary commit", () => {
-			const dir = repo();
+			const dir = buildRepo();
 			writeIn(dir, "doc.md", "# staged\n");
 			git(dir, "add", "doc.md");
 			expect(gateRun(dir)).toEqual(["doc.md"]);

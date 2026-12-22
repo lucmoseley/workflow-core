@@ -1,11 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
+import { writeIn } from "./repo-tree-testkit.ts";
 import { selectTouched } from "./touched-tests.js";
 import { dirs, EDGES, FILES, git, seed } from "./touched-tests-testkit.ts";
-
-export const writeIn = (dir: string, file: string, text: string) =>
-	fs.writeFileSync(path.join(dir, file), text);
 
 const writeAll = (dir: string, edits: Record<string, string>) => {
 	for (const [f, t] of Object.entries(edits)) writeIn(dir, f, t);

@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
 import {
 	addGuard,
 	buildDenyRecord,
+	buildFixtureRoot,
 	buildLostRecord,
 	callRecord,
 	corpusDir,
-	fixtureRoot,
 	ROOT,
 	type Row,
 	report,
@@ -61,7 +61,7 @@ describe("the rows", () => {
 	});
 
 	it("reports a guard whose trigger cannot be read as unknown, never zero", () => {
-		const row = reportAt(fixtureRoot(JUNK_SETTINGS), [
+		const row = reportAt(buildFixtureRoot(JUNK_SETTINGS), [
 			callRecord("git status"),
 		]).row();
 		expect(row.unknown).toBeTruthy();
@@ -71,7 +71,7 @@ describe("the rows", () => {
 	});
 
 	it("sorts an unknown guard first, so it cannot be read past", () => {
-		const root = fixtureRoot(
+		const root = buildFixtureRoot(
 			{
 				hooks: {
 					PreToolUse: [
@@ -104,7 +104,7 @@ describe("the rows", () => {
 	});
 
 	it("orders two guards with no expected figure, registered in reverse, alphabetically — never NaN-unspecified", () => {
-		const root = fixtureRoot({
+		const root = buildFixtureRoot({
 			hooks: {
 				PreToolUse: [
 					{
@@ -123,7 +123,7 @@ describe("the rows", () => {
 	});
 
 	it("reads a deny-capable guard with no deny needle registered as unknown, not a measured zero", () => {
-		const row = reportAt(fixtureRoot(SETTINGS, WARN_ONLY_NEEDLES), [
+		const row = reportAt(buildFixtureRoot(SETTINGS, WARN_ONLY_NEEDLES), [
 			callRecord("git status"),
 		]).row();
 		expect(row.population).toBe(1);
@@ -135,7 +135,7 @@ describe("the rows", () => {
 
 describe("the text report", () => {
 	const warnerRoot = () =>
-		fixtureRoot(
+		buildFixtureRoot(
 			{
 				hooks: {
 					PreToolUse: [
@@ -150,7 +150,7 @@ describe("the text report", () => {
 		);
 
 	it("tells an unreadable trigger apart from a guard nothing called", () => {
-		const out = text(fixtureRoot(JUNK_SETTINGS), []);
+		const out = text(buildFixtureRoot(JUNK_SETTINGS), []);
 		expect(out).toContain("unknown (trigger)");
 		expect(out).not.toContain("unknown (no calls)");
 	});
@@ -162,7 +162,7 @@ describe("the text report", () => {
 	});
 
 	it("labels a guard with a readable trigger, calls, and no deny needle registered", () => {
-		const out = text(fixtureRoot(SETTINGS, WARN_ONLY_NEEDLES), [
+		const out = text(buildFixtureRoot(SETTINGS, WARN_ONLY_NEEDLES), [
 			callRecord("git status"),
 		]);
 		expect(out).toContain("unknown (no deny needle)");
@@ -318,7 +318,7 @@ describe("main — the CLI surface", () => {
 	});
 
 	it("prices a different population under --scope nondeny than under the default", () => {
-		const root = fixtureRoot({
+		const root = buildFixtureRoot({
 			hooks: {
 				PreToolUse: [
 					{

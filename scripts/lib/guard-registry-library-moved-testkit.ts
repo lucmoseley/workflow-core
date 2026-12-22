@@ -64,7 +64,7 @@ const anchoredRepo = defineTemplate(
 
 export const { mint } = perCaseRoots("guard-registry-library-moved-");
 
-export function repo() {
+export function buildRepo() {
 	const root = anchoredRepo.instantiate(mint("repo-"));
 	const git = (...args: string[]) =>
 		execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -113,7 +113,7 @@ export function touched(
 	});
 }
 
-export const shadowRows = (config: string) => {
+export const readShadowRows = (config: string) => {
 	const projects = path.join(config, "projects");
 	if (!fs.existsSync(projects)) return [];
 	return fs.readdirSync(projects).flatMap((d) => {

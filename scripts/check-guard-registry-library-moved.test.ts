@@ -3,13 +3,13 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildRepo,
 	byTag,
 	CLAIMS,
 	gate,
 	kinds,
 	LIBRARY,
 	OWN,
-	repo,
 } from "./lib/guard-registry-library-moved-testkit.ts";
 import {
 	dropOwnDigests,
@@ -21,13 +21,13 @@ import { runInProcess } from "./lib/run-in-process.js";
 
 describe("a library-only move notifies; a guard's own move refuses (#8136)", () => {
 	it("writes each row with both digests", () => {
-		const { root } = repo();
+		const { root } = buildRepo();
 		for (const row of Object.values(readAnchors(root)))
 			expect(row).toMatch(/^[0-9a-f]{16}:[0-9a-f]{16}$/);
 	});
 
 	it("commits a library-only edit, refusing nothing", () => {
-		const { root, stage } = repo();
+		const { root, stage } = buildRepo();
 		stage(LIBRARY);
 		const r = gate(root);
 		expect(r.code).toBe(0);
@@ -35,7 +35,7 @@ describe("a library-only move notifies; a guard's own move refuses (#8136)", () 
 	});
 
 	it("refuses a one-digest row's library move, as before the own digest (cutover)", () => {
-		const { root, git, stage } = repo();
+		const { root, git, stage } = buildRepo();
 		dropOwnDigests(root);
 		git("commit", "-qam", "rows in the old form");
 		stage(LIBRARY);
@@ -49,7 +49,7 @@ describe("a library-only move notifies; a guard's own move refuses (#8136)", () 
 	});
 
 	it("reports each row under its kind on a bare run", () => {
-		const { root, commit } = repo();
+		const { root, commit } = buildRepo();
 		commit(LIBRARY);
 		commit(OWN);
 		const r = run(root);
@@ -64,7 +64,7 @@ describe("a library-only move notifies; a guard's own move refuses (#8136)", () 
 	});
 
 	it("--review <guard> writes both digests whatever the row's kind", () => {
-		const { root, commit } = repo();
+		const { root, commit } = buildRepo();
 		commit(LIBRARY);
 		const was = readAnchors(root)["scripts/guard-branch.sh"];
 		reviewIn(root, ["scripts/guard-branch.sh"], CLAIMS);
@@ -76,7 +76,7 @@ describe("a library-only move notifies; a guard's own move refuses (#8136)", () 
 	});
 
 	it("--review --stale re-anchors the own-file row and leaves the library-moved one", () => {
-		const { root, commit } = repo();
+		const { root, commit } = buildRepo();
 		commit(LIBRARY);
 		commit(OWN);
 		const before = readAnchors(root);
@@ -103,7 +103,7 @@ describe("--reanchor-library-moved, the queue lander's step (#8136)", () => {
 		).stdout;
 
 	it("re-anchors library-moved rows, upgrades fresh one-digest rows, and leaves own moves stale", () => {
-		const { root, git, commit } = repo();
+		const { root, git, commit } = buildRepo();
 		dropOwnDigests(root);
 		git("commit", "-qam", "rows in the old form");
 		const oneDigest = readAnchors(root);

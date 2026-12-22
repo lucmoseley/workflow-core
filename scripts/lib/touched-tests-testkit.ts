@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import { afterEach } from "vitest";
 import type { ExecFn } from "./dirty-tree.js";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { selectTouched } from "./touched-tests.js";
@@ -67,7 +67,7 @@ const seeded = defineTemplate({
 	},
 });
 
-export function repo(
+export function buildRepo(
 	variant: "files" | "checkerOnly" | "withoutChecker" = "files",
 ): string {
 	const dir = mkScratchDir("touched-");
@@ -84,15 +84,6 @@ export function seed(dir: string, files: Record<string, string>) {
 	git(dir, "add", ".");
 	git(dir, "commit", "-qm", "root");
 }
-
-export let shared: string;
-
-beforeAll(() => {
-	shared = repo();
-	dirs.pop();
-});
-
-afterAll(() => fs.rmSync(shared, { recursive: true, force: true }));
 
 export interface Options {
 	suite?: "vitest" | "pytest";

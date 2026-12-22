@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { selectTouched } from "./touched-tests.js";
 import {
 	BYSTANDER,
+	buildRepo,
 	CHECKER_ONLY_EDGES,
 	COPIES,
 	dirs,
@@ -19,13 +20,20 @@ import {
 	type Options,
 	PY_READER,
 	READER,
-	repo,
 	SURFACE,
 	SURFACE_CHECKER,
 	select,
-	shared,
 	uncollectedIn,
 } from "./touched-tests-testkit.ts";
+
+let shared: string;
+
+beforeAll(() => {
+	shared = buildRepo();
+	dirs.pop();
+});
+
+afterAll(() => fs.rmSync(shared, { recursive: true, force: true }));
 
 const resolve = (
 	changed: string[],
@@ -61,7 +69,7 @@ describe("selectTouched", () => {
 	});
 
 	it("selects the importers of a deleted module", () => {
-		const dir = repo();
+		const dir = buildRepo();
 		fs.rmSync(path.join(dir, "lib/a.js"));
 		expect(select(dir, ["lib/a.js"]).files).toEqual(["lib/a.test.ts"]);
 	});
@@ -159,7 +167,7 @@ describe("selectTouched", () => {
 			config: Record<string, string>,
 			execFn?: Options["execFn"],
 		) => {
-			const dir = repo();
+			const dir = buildRepo();
 			for (const [f, text] of Object.entries(config))
 				fs.writeFileSync(path.join(dir, f), text);
 			for (const f of Py) {
@@ -200,7 +208,7 @@ describe("selectTouched", () => {
 		);
 
 		it("throws where a pytest config is present but unreadable, never falling back to the defaults", () => {
-			const dir = repo();
+			const dir = buildRepo();
 			fs.mkdirSync(path.join(dir, "pytest.ini"));
 			expect(() =>
 				select(dir, ["scripts/m/test_other.py"], { suite: "pytest" }),
@@ -237,7 +245,7 @@ describe("selectTouched", () => {
 		});
 
 		const vitestRepo = () => {
-			const dir = repo();
+			const dir = buildRepo();
 			fs.symlinkSync(
 				fileURLToPath(new URL("../../node_modules", import.meta.url)),
 				path.join(dir, "node_modules"),
@@ -272,7 +280,7 @@ describe("selectTouched", () => {
 	});
 
 	it("drops an edited test the disk no longer holds", () => {
-		const dir = repo();
+		const dir = buildRepo();
 		fs.rmSync(path.join(dir, "lib/other.test.ts"));
 		expect(select(dir, ["lib/other.test.ts"]).files).toEqual([]);
 	});
@@ -282,7 +290,7 @@ describe("selectTouched's changed paths", () => {
 	const edges = () => EDGES;
 
 	it("adds no untracked file of the tree to an own set that carries its own (#2958)", () => {
-		const dir = repo();
+		const dir = buildRepo();
 		fs.writeFileSync(path.join(dir, "scripts/m/test_new.py"), "import os\n");
 		const { changed, files } = selectTouched(dir, {
 			suite: "pytest",
@@ -299,7 +307,7 @@ describe("selectTouched's changed paths", () => {
 	});
 
 	it("adds the tree's untracked files to an own set that does not carry them", () => {
-		const dir = repo();
+		const dir = buildRepo();
 		fs.writeFileSync(path.join(dir, "scripts/m/test_new.py"), "import os\n");
 		const { changed } = selectTouched(dir, {
 			suite: "pytest",
@@ -314,7 +322,7 @@ describe("selectTouched's changed paths", () => {
 describe("a checker-only file selects its checker tests alone (#4967)", () => {
 	let tree: string;
 	beforeAll(() => {
-		tree = repo("checkerOnly");
+		tree = buildRepo("checkerOnly");
 		dirs.pop();
 	});
 	afterAll(() => fs.rmSync(tree, { recursive: true, force: true }));
@@ -411,7 +419,7 @@ describe("a checker-only file selects its checker tests alone (#4967)", () => {
 	});
 
 	it("counts no left-out test the runner does not collect", () => {
-		const dir = repo("checkerOnly");
+		const dir = buildRepo("checkerOnly");
 		fs.writeFileSync(
 			path.join(dir, "pytest.ini"),
 			"[pytest]\npython_files = check_*.py\n",
@@ -422,7 +430,11 @@ describe("a checker-only file selects its checker tests alone (#4967)", () => {
 	});
 
 	it("selects a checker-only file's readers as any other's in a tree holding none of its checker tests", () => {
-		const { files, leftOut } = pick([MANIFEST], {}, repo("withoutChecker"));
+		const { files, leftOut } = pick(
+			[MANIFEST],
+			{},
+			buildRepo("withoutChecker"),
+		);
 		expect(files).toEqual([BYSTANDER]);
 		expect(leftOut).toEqual([]);
 	});

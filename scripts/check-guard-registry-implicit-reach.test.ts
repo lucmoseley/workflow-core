@@ -6,10 +6,10 @@ import { describe, expect, it } from "vitest";
 import { renderHookShim } from "./lib/adopter-skeleton.js";
 import {
 	build,
+	buildRowFor,
+	GUARD_SCRIPT,
 	implicitOf,
-	rowFor,
-	rules,
-	script,
+	RULES,
 } from "./lib/guard-registry-implicit-testkit.ts";
 import {
 	ACTING_ROW,
@@ -50,7 +50,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 		};
 		for (const e of events)
 			files[`scripts/act-${e}.sh`] = "#!/bin/sh\n# Silent.\nexit 0\n";
-		const r = run(build({ claude: rules, files }));
+		const r = run(build({ claude: RULES, files }));
 		const named = (
 			r.json.findings as unknown as { severity: string; file?: string }[]
 		)
@@ -66,10 +66,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("walks the canary the core's settings keep beside the self-plugin's file (#2473)", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
-				"scripts/self-plugin-canary.sh": script,
-				...rowFor("scripts/self-plugin-canary.sh"),
+				"scripts/self-plugin-canary.sh": GUARD_SCRIPT,
+				...buildRowFor("scripts/self-plugin-canary.sh"),
 				".claude/settings.json": buildEventWiring(
 					"PreToolUse",
 					"scripts/self-plugin-canary.sh",
@@ -86,10 +86,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 	it("owes a hook's row the tree it reads, as NO-TREE (#4243)", () => {
 		const { TREE: _, ...treeless } = ACTING_ROW;
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
-				"scripts/x.sh": script,
-				...rowFor("scripts/x.sh", treeless),
+				"scripts/x.sh": GUARD_SCRIPT,
+				...buildRowFor("scripts/x.sh", treeless),
 				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 			},
 		});
@@ -101,10 +101,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 	it("fails a tree outside session, host, both and none, or with no reason, as BAD-TREE (#4243)", () => {
 		for (const line of ["sometimes — it depends.", "session"]) {
 			const root = build({
-				claude: rules,
+				claude: RULES,
 				files: {
-					"scripts/x.sh": script,
-					...rowFor("scripts/x.sh", { ...ACTING_ROW, TREE: line }),
+					"scripts/x.sh": GUARD_SCRIPT,
+					...buildRowFor("scripts/x.sh", { ...ACTING_ROW, TREE: line }),
 					[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/x.sh"),
 				},
 			});
@@ -115,10 +115,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 	it("owes no tree from the dispatcher, whose cores carry their own (#4242)", () => {
 		const { TREE: _, ...treeless } = ACTING_ROW;
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
 				"scripts/guard-dispatch.js": "#!/usr/bin/env node\n",
-				...rowFor("scripts/guard-dispatch.js", treeless),
+				...buildRowFor("scripts/guard-dispatch.js", treeless),
 				[SELF_PLUGIN_HOOKS]: buildEventWiring(
 					"PreToolUse",
 					"scripts/guard-dispatch.js",
@@ -130,7 +130,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("takes a core hook shim's row from the shim it is, with no manifest row (#1839)", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
 				".husky/pre-commit": renderHookShim("pre-commit"),
 				".husky/post-merge": renderHookShim("post-merge"),
@@ -146,12 +146,12 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("reaches every husky hook by existence, including one added later", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
 				".husky/pre-commit": "# Gates.\nexit 0\n",
-				".husky/post-commit": script,
-				".husky/pre-push": script,
-				".husky/post-merge": script,
+				".husky/post-commit": GUARD_SCRIPT,
+				".husky/pre-push": GUARD_SCRIPT,
+				".husky/post-merge": GUARD_SCRIPT,
 				...buildImplicitRows({
 					".husky/post-commit": ACTING_ROW,
 					".husky/pre-push": ACTING_ROW,
@@ -176,11 +176,11 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("reaches vitest's globalSetup and custom reporters, and nothing else in the config", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
-				"scripts/vitest-tree-watch.ts": script,
-				"scripts/vitest-pass-reporter.ts": script,
-				"scripts/vitest-retired.ts": script,
+				"scripts/vitest-tree-watch.ts": GUARD_SCRIPT,
+				"scripts/vitest-pass-reporter.ts": GUARD_SCRIPT,
+				"scripts/vitest-retired.ts": GUARD_SCRIPT,
 				...buildImplicitRows({
 					"scripts/vitest-tree-watch.ts": ACTING_ROW,
 					"scripts/vitest-pass-reporter.ts": ACTING_ROW,
@@ -208,7 +208,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 	});
 
 	it("is BROKEN, not OK, at a core with no self-plugin file (#2442)", () => {
-		const root = build({ claude: rules });
+		const root = build({ claude: RULES });
 		fs.rmSync(path.join(root, SELF_PLUGIN_HOOKS));
 		const { status } = runInProcess(
 			path.join(root, "scripts", "check-guard-registry.js"),
@@ -220,7 +220,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("is BROKEN, not OK, when the self-plugin file is there and unparseable", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: { [SELF_PLUGIN_HOOKS]: "{ not json" },
 		});
 		const { status } = runInProcess(
@@ -232,7 +232,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 	});
 
 	it("treats a registration carrying no hooks as an answer, not a failure", () => {
-		const root = build({ claude: rules });
+		const root = build({ claude: RULES });
 		const r = run(root);
 		expect(r.code).toBe(0);
 		expect(implicitOf(r)).toEqual([]);
@@ -240,7 +240,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("skips a wired path that does not exist rather than reporting it", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
 				[SELF_PLUGIN_HOOKS]: buildEventWiring("Stop", "scripts/gone.sh"),
 			},
@@ -252,10 +252,10 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("collects every event a script is wired at", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
-				"scripts/both.sh": script,
-				...rowFor("scripts/both.sh"),
+				"scripts/both.sh": GUARD_SCRIPT,
+				...buildRowFor("scripts/both.sh"),
 				[SELF_PLUGIN_HOOKS]: JSON.stringify({
 					hooks: {
 						SessionStart: [
@@ -287,7 +287,7 @@ describe("implicit behaviours — the second assertion (mantahostels#1261)", () 
 
 	it("reads the `cd && node scripts/x.js` command spelling too", () => {
 		const root = build({
-			claude: rules,
+			claude: RULES,
 			files: {
 				"scripts/x.js": "#!/usr/bin/env node\n// Nothing.\n",
 				[SELF_PLUGIN_HOOKS]: JSON.stringify({

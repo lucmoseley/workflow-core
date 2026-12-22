@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #5569
 
 import { expect, it } from "vitest";
 import { fixture } from "./lib/precommit-test-stamp-testkit.ts";

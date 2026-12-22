@@ -10,6 +10,7 @@ import { buildReviewTitle } from "./morning-review.js";
 import {
 	ago,
 	buildRunEnv,
+	buildTableRepo,
 	emptyRepo,
 	file,
 	readCreated,
@@ -19,7 +20,6 @@ import {
 	sb,
 	seed,
 	stub,
-	tableRepo,
 	wfc,
 } from "./morning-review-filing-testkit.ts";
 import { HOUR } from "./morning-review-fixture.ts";
@@ -179,7 +179,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 	it("lists the window's primitives-table row changes off the checkout's git history, numbered on from the decisions (#3465)", async () => {
 		seed([]);
-		const { table, commit } = tableRepo();
+		const { table, commit } = buildTableRepo();
 		const kept =
 			"| Argv | `cli-args.js` | `a.js` | §0 | Standards axis criterion |";
 		commit(table(kept), ago(30));
@@ -201,7 +201,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 	it("lists a table change once, at its authoring commit, not again at a merge that carries it (#5957)", async () => {
 		seed([]);
-		const { git, table, commit } = tableRepo();
+		const { git, table, commit } = buildTableRepo();
 		const jobs = ["First", "Second", "Third", "Fourth"];
 		commit(table(...jobs.map((j) => row(j))), ago(30));
 		git(["checkout", "-q", "-b", "side"]);
@@ -228,7 +228,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 	it("lists the rows of a table added in the repo's root commit, whose log line carries no parent (#5959)", async () => {
 		seed([]);
-		const { table, commit } = tableRepo();
+		const { table, commit } = buildTableRepo();
 		const sha = commit(table(row("First")), ago(1));
 		const r = await file({ dryRun: true });
 		expect(r.status).toBe(0);
@@ -239,7 +239,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 
 	it("lists a merge once, for the row it writes by hand in a conflict, not for a side it kept or a change it merged clean (#5959)", async () => {
 		seed([]);
-		const { git, table, commit } = tableRepo();
+		const { git, table, commit } = buildTableRepo();
 		const jobs = ["First", "Second", "Third", "Fourth", "Fifth"];
 		const at = (exemplars: Record<string, string>) =>
 			table(...jobs.map((j) => row(j, exemplars[j] ?? "a.js")));

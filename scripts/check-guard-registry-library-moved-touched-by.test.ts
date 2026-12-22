@@ -4,18 +4,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+	buildRepo,
 	kinds,
 	LIBRARY,
 	mint,
 	OWN,
-	repo,
-	shadowRows,
+	readShadowRows,
 	touched,
 } from "./lib/guard-registry-library-moved-testkit.ts";
 
 describe("--touched-by names a library-moved row and logs the commit (#8136)", () => {
 	it("names the row, its library and rule line under the lander lead, and appends one shadow row", () => {
-		const { root, git, commit } = repo();
+		const { root, git, commit } = buildRepo();
 		const sha = commit(LIBRARY);
 		const config = mint("config-");
 		const committedTree = path.join(mint("committed-"), "tree");
@@ -32,7 +32,7 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 		expect(r.report).toContain("rule:  CLAUDE.md:");
 		expect(r.report).not.toContain("--review <guard-path>");
 		touched(root, config);
-		const rows = shadowRows(config);
+		const rows = readShadowRows(config);
 		expect(rows).toEqual([
 			{
 				sha,
@@ -49,7 +49,7 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 	});
 
 	it("reports, without failing, a shadow row it cannot write", () => {
-		const { root, commit } = repo();
+		const { root, commit } = buildRepo();
 		commit(LIBRARY);
 		const config = path.join(mint("config-"), "a-file");
 		fs.writeFileSync(config, "");
@@ -59,7 +59,7 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 	});
 
 	it("records the own-moved guards of a mixed commit, owing the re-read for them", () => {
-		const { root, commit } = repo();
+		const { root, commit } = buildRepo();
 		commit({ ...OWN, ...LIBRARY });
 		const config = mint("config-");
 		const r = touched(root, config);
@@ -68,7 +68,7 @@ describe("--touched-by names a library-moved row and logs the commit (#8136)", (
 			["LIBRARY-MOVED", "scripts/guard-branch.sh"],
 		]);
 		expect(r.report).toContain("--review <guard-path>");
-		expect(shadowRows(config)).toEqual([
+		expect(readShadowRows(config)).toEqual([
 			expect.objectContaining({ ownMoved: ["scripts/guard-amend.sh"] }),
 		]);
 	});

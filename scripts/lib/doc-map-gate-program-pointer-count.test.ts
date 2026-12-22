@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	buildTempRepo,
+	buildTemplatedRepo,
 	DOC_MAP_FILES,
 	realCheckerNames,
 	runGate,
@@ -47,7 +47,7 @@ describe("a pointer count disagreeing with its sidecar", () => {
 		seedPaths = 1,
 		stagedPaths = seedPaths,
 	): string {
-		const { root, git } = buildTempRepo("doc-map-pointer-", temps);
+		const { root, git } = buildTemplatedRepo("doc-map-pointer-", temps);
 		writeCheckerDelegates(root, realCheckerNames());
 		fs.mkdirSync(path.join(root, "docs"), { recursive: true });
 		fs.writeFileSync(

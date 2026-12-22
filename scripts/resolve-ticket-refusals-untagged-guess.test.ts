@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #7986
 
 import { describe, expect, it } from "vitest";
 import {
