@@ -33,8 +33,8 @@ def day_of_hour(h):
 
 # measured: day SE plateaus at 2.0% from 50 sessions, 3.5% under, #6621
 FLOOR_SESSIONS = 50
-# ruled, #7920 Q1
-BAR = 0.02
+# ruled, #8399 Q1
+BAR = 0.055
 
 
 def daily_by_repo(roots, start, end, repos, *, checkouts, tally):
