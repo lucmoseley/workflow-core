@@ -45,3 +45,4 @@
 {"id":"R8393-2","issue":8393,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8393#issuecomment-7932025959","governs":[]}
 {"id":"R8394-1","issue":8394,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8394#issuecomment-7933147166","governs":["scripts/record-ruling.mts","scripts/lib/approval-accepts.mts"]}
 {"id":"R8394-2","issue":8394,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8394#issuecomment-7933147991","governs":["scripts/lib/rulings.mts","scripts/record-ruling.mts"]}
+{"id":"R8398-1","issue":8398,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8398#issuecomment-7933381827","governs":[]}
