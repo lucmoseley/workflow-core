@@ -50,7 +50,7 @@ export const readControl = () =>
 		fs.readFileSync(path.join(dir, ".refill-loop-control.json"), "utf8"),
 	);
 
-export const spawnIdle = (name = "refill-loop.js") =>
+const spawnIdle = (name = "refill-loop.js") =>
 	keptSpawn("concurrent").spawn(
 		process.execPath,
 		["-e", "setInterval(() => {}, 1000)", name],

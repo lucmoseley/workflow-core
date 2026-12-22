@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { buildRecordedAnswer } from "./lib/bg-launch-fake.ts";
 import {
 	dispatchFixture,
+	ONE_SHORT_ATTEMPT,
 	writeCache,
 } from "./lib/dispatch-sessions-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -23,11 +24,6 @@ const {
 
 	runCore,
 } = fx;
-
-const ONE_SHORT_ATTEMPT = {
-	CLAUDE_INTEROP_PROBE_TIMEOUT: "1",
-	CLAUDE_INTEROP_PROBE_ATTEMPTS: "1",
-};
 
 describe("the interop-bridge probe (mantahostels#3111)", () => {
 	it("refuses the whole call, with the recovery text, and launches nothing", async () => {

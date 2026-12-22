@@ -67,6 +67,7 @@ let dir = "";
 let plain = "";
 let helped = "";
 let helpedSeat = "";
+let nestedSeat = "";
 
 beforeAll(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "auth-status-contract-"));
@@ -75,6 +76,12 @@ beforeAll(() => {
 	fs.mkdirSync(plain);
 	helpedSeat = path.join(dir, "helped-seat");
 	writeSeatHelper(helpedSeat);
+	nestedSeat = path.join(dir, "nested-seat");
+	fs.mkdirSync(nestedSeat);
+	fs.writeFileSync(
+		path.join(nestedSeat, "settings.json"),
+		JSON.stringify({ env: { apiKeyHelper: "echo k" } }),
+	);
 	fs.mkdirSync(path.join(helped, ".claude"), { recursive: true });
 	fs.writeFileSync(
 		path.join(helped, ".claude", "settings.json"),
@@ -134,6 +141,11 @@ describe.skipIf(!realClaude)(
 						env: { ...env, CLAUDE_CONFIG_DIR: helpedSeat },
 						cwd: plain,
 					})),
+					{
+						name: "a seat's helper name under another key",
+						env: { CLAUDE_CONFIG_DIR: nestedSeat, ANTHROPIC_API_KEY: "k" },
+						cwd: plain,
+					},
 				].map(async ({ name, env, cwd }) => {
 					const [real, fake] = await Promise.all([
 						readStatusOf(

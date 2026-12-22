@@ -15,6 +15,7 @@ function selectedBy(file: string): string[] {
 	return selectTouched(ROOT, {
 		ownWork: { paths: [file], dropped: [], carriesUntracked: true },
 		renderEdges: () => ({}),
+		timeBound: () => null,
 	}).files;
 }
 

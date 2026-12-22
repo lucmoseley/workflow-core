@@ -8,7 +8,9 @@ import {
 	run,
 } from "./precommit-declared-testkit.ts";
 
-const UNCLASSIFIED_ROOT = (() => {
+let unclassifiedRoot: string | undefined;
+
+function buildUnclassifiedRoot(): string {
 	const dir = pluginCopy("declared-commands-unclassified-");
 	fs.rmSync(path.join(dir, "scripts/lib/infer-commands.js"));
 	fs.writeFileSync(
@@ -16,7 +18,7 @@ const UNCLASSIFIED_ROOT = (() => {
 		'require("node:fs").writeFileSync("RAN-check_staged", "");\n',
 	);
 	return dir;
-})();
+}
 
 export const MARKER_STUB =
 	'#!/bin/sh\ntouch RAN-check_staged\ncase " $* " in *" --write "*) echo rewritten > app/x.ts ;; esac\n';
@@ -30,7 +32,8 @@ export function biomeFixture(
 	fs.mkdirSync(path.join(root, "scripts"));
 	fs.writeFileSync(path.join(root, "bin/biome"), MARKER_STUB, { mode: 0o755 });
 	fs.writeFileSync(path.join(root, "package.json"), JSON.stringify(pkg));
-	const extra = unclassified ? { WFC_PLUGIN_ROOT: UNCLASSIFIED_ROOT } : {};
+	if (unclassified) unclassifiedRoot ??= buildUnclassifiedRoot();
+	const extra = unclassified ? { WFC_PLUGIN_ROOT: unclassifiedRoot } : {};
 	return { root, run: () => run(root, GATES.check_staged, undefined, extra) };
 }
 

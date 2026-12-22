@@ -6,6 +6,7 @@ import { recorded as stops } from "./agents-stop-fake.ts";
 import { AUTH_STATUS_FAKE, AUTH_STATUS_SHELL } from "./auth-status-fake.ts";
 import { buildRecordedAnswer } from "./bg-launch-fake.ts";
 import type { spawnRaw } from "./child-spawn.js";
+import { childStatus } from "./signal-status.js";
 
 export const FAKE_VERSION = "2.1.304";
 
@@ -94,7 +95,7 @@ export function createArmClaudeFake(opts: ArmClaudeOptions = {}) {
 			cwd: cwdPath(o.cwd) ?? path.parse(process.cwd()).root,
 			env: o.env ?? process.env,
 		});
-		return buildAnswer(r.status ?? -1, r.stdout, r.stderr);
+		return buildAnswer(childStatus(r.status, r.signal, 1), r.stdout, r.stderr);
 	};
 
 	const onAgents = (o: CallOpts) => {
