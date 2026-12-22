@@ -326,14 +326,25 @@ export const reversalDebt = (prompt: string): Omit<Debt, "at"> => ({
 	questions: [],
 });
 
-export const replyAfter = (
+export const isFounderComment = (
+	c: IssueComment,
+	round: IssueComment,
+	posted: ReadonlySet<number>,
+): boolean => c.login === round.login && !posted.has(c.id);
+
+export function replyAfter(
 	comments: readonly IssueComment[],
 	at: number,
 	posted: ReadonlySet<number>,
-): IssueComment | undefined =>
-	comments
-		.slice(at + 1)
-		.find((c) => hasRoundMarker(c.body) || !posted.has(c.id));
+): IssueComment | undefined {
+	const round = comments[at];
+	return (
+		round &&
+		comments
+			.slice(at + 1)
+			.find((c) => hasRoundMarker(c.body) || isFounderComment(c, round, posted))
+	);
+}
 
 export function answeredRoundFault(
 	commentId: string,
@@ -369,8 +380,9 @@ export function githubDebt(
 ): Omit<Debt, "at"> | null {
 	const at = comments.findLastIndex((c) => hasRoundMarker(c.body));
 	const round = comments[at];
-	if (!round || comments.slice(at + 1).every((c) => posted.has(c.id)))
-		return null;
+	if (!round) return null;
+	const after = comments.slice(at + 1);
+	if (!after.some((c) => isFounderComment(c, round, posted))) return null;
 	const day = round.created_at.slice(0, 10);
 	const cites = new RegExp(`#${n}\\b`);
 	const recorded = reg.entries.some(

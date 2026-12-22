@@ -54,7 +54,7 @@ const faultsOf = (
 	return acceptFaults({ rows, ids, question, asked: asked ? [asked] : [] });
 };
 
-const BULK = [buildSaid(buildAsk(2)), buildSaid(CITED)];
+const TWO_ASKED = [buildSaid(buildAsk(2)), buildSaid(CITED)];
 
 describe("whether he has replied since the question (R8420-1)", () => {
 	it.each([
@@ -78,7 +78,7 @@ describe("whether he has replied since the question (R8420-1)", () => {
 			[buildTyped("Q3 yes"), buildSaid(CITED)],
 		],
 	])("refuses on %s", (_name, after) => {
-		expect(faultsOf(["D12-1"], [...BULK, ...after])).toEqual([
+		expect(faultsOf(["D12-1"], [...TWO_ASKED, ...after])).toEqual([
 			expect.stringContaining("has not replied since Q3"),
 		]);
 	});
@@ -92,7 +92,7 @@ describe("whether he has replied since the question (R8420-1)", () => {
 	it.each([
 		[
 			"one reply over two questions",
-			[...BULK, buildTyped("Looks good, go ahead and launch")],
+			[...TWO_ASKED, buildTyped("Looks good, go ahead and launch")],
 		],
 		[
 			"a reply after a question back",
@@ -194,7 +194,7 @@ describe("whether the ids are the ones the question cited", () => {
 		});
 
 		it("still refuses before he has replied", () => {
-			expect(faultsOf([], BULK, "3", rows)).toEqual([
+			expect(faultsOf([], TWO_ASKED, "3", rows)).toEqual([
 				expect.stringContaining("has not replied since Q3"),
 			]);
 		});
@@ -202,7 +202,7 @@ describe("whether the ids are the ones the question cited", () => {
 
 	it("asks for --accepts only where the question carries the block", () => {
 		const asked = (line: string) => [
-			{ number: "3", lines: line.split("\n"), replies: [] },
+			{ number: "3", lines: line.split("\n"), hasReplied: false },
 		];
 		expect(unflaggedFaults("3", asked(CITED))).toEqual([
 			expect.stringContaining("takes --accepts"),
@@ -233,43 +233,39 @@ describe("parseAccepts", () => {
 });
 
 describe("askedInComments", () => {
-	const askedOf = (posted: number[], ...bodies: string[]) =>
+	const buildComment = (body: string, id: number, login = "l") => ({
+		id,
+		login,
+		body,
+		html_url: `https://github.com/a/b/issues/7#issuecomment-${id}`,
+		created_at: "2026-12-21T10:00:00Z",
+	});
+	const hasReply = (
+		posted: number[],
+		...after: ReturnType<typeof buildComment>[]
+	) =>
 		askedInComments(
-			[CITED, ...bodies].map((body, i) => ({
-				id: i,
-				login: "l",
-				body,
-				html_url: `https://github.com/a/b/issues/7#issuecomment-${i}`,
-				created_at: "2026-12-21T10:00:00Z",
-			})),
+			[buildComment(CITED, 0), ...after],
 			"0",
 			"3",
 			new Set(posted),
-		);
-	const repliesTo = (posted: number[], ...bodies: string[]) =>
-		askedOf(posted, ...bodies)?.replies;
+		)?.hasReplied;
 
-	it.each([
-		["leaves out a session's own comment", [1], ["Q3 yes", "ok"], ["ok"]],
-		["leaves out another round", [], [buildAsk(4), "ok"], ["ok"]],
-		["stops where Q3 is asked again", [], ["ok", CITED, "Q3 yes"], ["ok"]],
-	])("%s", (_name, posted, bodies, replies) => {
-		expect(repliesTo(posted, ...bodies)).toEqual(replies);
+	it("counts his own comment (#8420)", () => {
+		expect(hasReply([], buildComment("ok", 1))).toBe(true);
 	});
 
-	it("leaves out a comment from another account", () => {
-		const buildComment = (id: number, login: string, body: string) => ({
-			id,
-			login,
-			body,
-			html_url: `https://github.com/a/b/issues/7#issuecomment-${id}`,
-			created_at: "2026-12-21T10:00:00Z",
-		});
-		const comments = [
-			buildComment(0, "l", CITED),
-			buildComment(1, "some-bot", "Q3 yes"),
-		];
-		expect(askedInComments(comments, "0", "3", new Set())?.replies).toEqual([]);
+	it.each([
+		["a session's own comment", [1], [buildComment("Q3 yes", 1)]],
+		["another account's comment", [], [buildComment("Q3 yes", 1, "bot")]],
+		["another round", [], [buildComment(buildAsk(4), 1)]],
+		[
+			"a reply after Q3 is asked again",
+			[],
+			[buildComment(CITED, 1), buildComment("Q3 yes", 2)],
+		],
+	])("leaves out %s (#8420)", (_name, posted, after) => {
+		expect(hasReply(posted, ...after)).toBe(false);
 	});
 });
 
@@ -277,7 +273,7 @@ describe("pickAsked", () => {
 	const buildAsked = (line: string) => ({
 		number: "3",
 		lines: [line],
-		replies: [],
+		hasReplied: false,
 	});
 	const issue = buildAsked("❓ **Q3** — Live?");
 	const other = buildAsked("❓ **Q3** — Another matter?");
