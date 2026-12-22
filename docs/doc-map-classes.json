@@ -92,7 +92,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The rulings register's paid ledger: one JSON line per round question a session paid (`ask <digest>`), and one per round answered on GitHub it paid in full, so `scripts/claim-issue.js` on any clone owes neither again; `check` names the check that raised the debt where `source` does not",
+		"role": "The rulings register's paid ledger: one JSON line per round question a session paid (`ask <digest>`), and one per round answered on GitHub it paid in full, so `scripts/claim-issue.js` on any clone owes neither again and `scripts/record-ruling.mts --add-to` can tell an entry his answer made; `check` names the check that raised the debt where `source` does not",
 		"route": "Appended by `scripts/record-ruling.mts`, committed by pathspec with the payment; never hand-edited",
 		"consumes": null
 	},

@@ -63,3 +63,4 @@
 {"id":"R8104-2","issue":8104,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8104#issuecomment-7956268519","governs":["scripts/measure_cut_verify.py"],"supersedes":["R8104-1"]}
 {"id":"R8439-1","issue":8439,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8439#issuecomment-7956701585","governs":["docs/data/machinery-units.json"]}
 {"id":"R8444-1","issue":8444,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8444#issuecomment-7961645535","governs":[]}
+{"id":"R8445-1","issue":8445,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8445#issuecomment-7963203739","governs":["scripts/record-ruling.mts"]}

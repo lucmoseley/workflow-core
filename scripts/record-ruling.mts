@@ -38,6 +38,7 @@ import {
 	PICK_RULE,
 	PICKS,
 	parseRegister,
+	type Register,
 	requiredFor,
 	WORDS_KINDS,
 	WORDS_RULE,
@@ -64,6 +65,7 @@ import {
 	owedDebt,
 	payDebt,
 	questionsLeft,
+	readAnsweredIds,
 	readOwed,
 	recordPaid,
 	type Want,
@@ -88,6 +90,7 @@ import { scriptIo } from "./lib/tracker-ops.js";
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
   node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--accepts D<ticket>-<n>[,…]|none] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> --add-to <id of an entry already recorded> (--supersedes | --reverses) <id>[,<id>…] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
 ${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE} ${ACCEPTS_RULE}`;
 
@@ -104,6 +107,7 @@ const FLAGS = {
 	"--governs": "value",
 	"--supersedes": "value",
 	"--reverses": "value",
+	"--add-to": "value",
 	"--no-build": "value",
 	"--build-ticket": "value",
 	"--none": "value",
@@ -195,7 +199,7 @@ function readOwnTranscript(sid: string): string | null {
 
 function isSaidByFounder(flags: Flags): boolean {
 	const sid = fromEnv();
-	if (!sid || text(flags, "--words") !== "founder-prose") return false;
+	if (!sid) return false;
 	const transcript = readOwnTranscript(sid);
 	return (
 		transcript !== null && isSaidInTranscript(transcript, text(flags, "--said"))
@@ -297,12 +301,69 @@ function sourceRoundFault(link: RegExpExecArray, question: string) {
 			);
 }
 
-function isSourceRoundAnswered(flags: Flags): boolean {
-	const link = COMMENT_LINK.exec(text(flags, "--source"));
+function isSourceRoundAnswered(
+	source: string,
+	question: string,
+	from: string,
+): boolean {
+	const link = COMMENT_LINK.exec(source);
 	if (!link) return false;
-	const fault = sourceRoundFault(link, questionOf(flags));
-	if (fault) io.warn(`--source backs no answered round: ${fault}.`);
+	const fault = sourceRoundFault(link, question);
+	if (fault) io.warn(`${from} backs no answered round: ${fault}.`);
 	return fault === null;
+}
+
+const NEW_ENTRY_FLAGS = [
+	"--question",
+	"--statement",
+	"--words",
+	"--pick",
+	"--accepts",
+	"--source",
+	"--keys",
+	"--governs",
+	"--none",
+	"--you-decide",
+];
+
+const isDelegated = (id: string) => readDelegatedIds(worktreeRoot()).has(id);
+
+const questionIn = (source: string) => /\bQ(\d+)\b/i.exec(source)?.[1] ?? "";
+
+function buildAddition(
+	flags: Flags,
+	newKeys: string[],
+	faults: string[],
+	reg: Register,
+): Built {
+	const extra = [
+		...NEW_ENTRY_FLAGS.filter((f) => flags[f] !== undefined),
+		...(newKeys.length > 0 ? ["--new-key"] : []),
+	];
+	if (extra.length > 0)
+		faults.push(
+			`--add-to changes an entry already recorded, so it does not take ${extra.join(", ")}`,
+		);
+	const [addTo = "", ...more] = entryIds(flags, "--add-to", faults);
+	if (!addTo || more.length > 0) faults.push("--add-to names one entry id");
+	const retire = retireOf(flags, faults);
+	if (!retire) {
+		faults.push(
+			"--add-to takes --supersedes or --reverses, naming the entries to add",
+		);
+		return { plan: {}, retire, governs: [] };
+	}
+	const entry = byId(reg, addTo);
+	const source = entry?.source ?? "";
+	const byFounder = () =>
+		readAnsweredIds(worktreeRoot()).has(addTo) || // ruling:R8445-1
+		isSaidByFounder(flags) ||
+		isSourceRoundAnswered(source, questionIn(source), `${addTo}'s source`);
+	return {
+		plan: { retire: { ...retire, addTo, byFounder, isDelegated } },
+		retire,
+		governs: entry?.governs ?? [],
+	};
 }
 
 function buildWrite(
@@ -318,20 +379,19 @@ function buildWrite(
 		if (!text(flags, f)) faults.push(`${f} is missing or empty`);
 	const byFounder = () =>
 		isFounderOwed(flags) ||
-		isSaidByFounder(flags) ||
-		isSourceRoundAnswered(flags);
+		(text(flags, "--words") === "founder-prose" && isSaidByFounder(flags)) ||
+		isSourceRoundAnswered(
+			text(flags, "--source"),
+			questionOf(flags),
+			"--source",
+		);
 	return {
 		plan: {
 			drafts: draft,
 			newKeys: parseNewKeys(newKeys, faults),
 			...(retire
 				? {
-						retire: {
-							...retire,
-							byFounder,
-							isDelegated: (id: string) =>
-								readDelegatedIds(worktreeRoot()).has(id),
-						},
+						retire: { ...retire, byFounder, isDelegated },
 					}
 				: {}),
 		},
@@ -531,7 +591,7 @@ function followThrough({ flags, issue, root, written }: FollowThrough): void {
 	}
 }
 
-function buildFaults(flags: Flags, texts: Texts, built: Built) {
+function buildFaults(flags: Flags, reg: Register, built: Built) {
 	const { retire } = built;
 	const faults: string[] = [];
 	const noBuild = text(flags, "--no-build");
@@ -545,7 +605,6 @@ function buildFaults(flags: Flags, texts: Texts, built: Built) {
 	if (ticket && parseIssueNumber(ticket) === null)
 		faults.push(`--build-ticket ${ticket} is not an issue number`);
 	if (!retire) return faults;
-	const reg = parseRegister(texts.register, texts.keys);
 	if (noBuild) {
 		const governs = [
 			...retire.ids.flatMap((id) => byId(reg, id)?.governs ?? []),
@@ -672,10 +731,20 @@ function runNone(flags: Flags, issue: number): number {
 	return 0;
 }
 
+function describeWrite(ids: readonly string[], { retire }: Plan): string {
+	return retire?.addTo
+		? `${retire.ids.join(", ")} as ${retire.as} by ${retire.addTo}`
+		: ids.join(", ");
+}
+
 function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	const faults: string[] = [];
-	const built = buildWrite(flags, newKeys, faults, localDate(new Date(now())));
-	faults.push(...buildFaults(flags, texts, built));
+	const reg = parseRegister(texts.register, texts.keys);
+	const built =
+		flags["--add-to"] === undefined
+			? buildWrite(flags, newKeys, faults, localDate(new Date(now())))
+			: buildAddition(flags, newKeys, faults, reg);
+	faults.push(...buildFaults(flags, reg, built));
 	if (faults.length > 0)
 		io.fail(`refused, nothing written:\n${bulleted(faults)}\n${USAGE}`, 2);
 	const w = planWrite(
@@ -686,7 +755,11 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
-	return { ...w, accepts: built.plan.drafts?.[0]?.accepts ?? [] };
+	return {
+		...w,
+		what: describeWrite(w.ids, built.plan),
+		accepts: built.plan.drafts?.[0]?.accepts ?? [],
+	};
 }
 
 function buildAcceptedList(root: string, accepts: readonly string[]): string {
@@ -705,14 +778,14 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 	}
 	const written = plan(flags, newKeys, texts, issue);
 	writeTexts(root, written.texts);
-	const { accepts } = written;
+	const { accepts, what } = written;
 	if (accepts.length > 0) {
 		const acceptedBy = `${written.ids.join(", ")}, ${localDate(new Date(now()))}`;
 		closeDeclines(root, new Map(accepts.map((id) => [id, { acceptedBy }])));
 	}
-	const what = written.ids.join(", ");
 	io.out(`Wrote ${what}.\n${buildAcceptedList(root, accepts)}`);
-	const owed = owedFor(flags, issue, false);
+	const owed =
+		flags["--add-to"] === undefined ? owedFor(flags, issue, false) : null;
 	commit({
 		root,
 		issue,
@@ -751,7 +824,8 @@ function main(): number {
 	const refused = readHomeRefusal(worktreeRoot());
 	if (refused !== null) return io.fail(refused, 2);
 	const flags: Flags = { ...parsed.flags };
-	if (flags["--none"] !== undefined) return runNone(flags, issue);
+	if (flags["--none"] !== undefined && flags["--add-to"] === undefined)
+		return runNone(flags, issue);
 	return runWrite(flags, parsed.lists["--new-key"] ?? [], issue);
 }
 
