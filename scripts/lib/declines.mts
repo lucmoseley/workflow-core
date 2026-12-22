@@ -146,7 +146,6 @@ const isDeclineRow = (
 
 export const isOpen = (row: DeclineRow) => !String(row.acceptedBy ?? "").trim();
 
-// #8394
 function foldTwins(rows: DeclineRow[]): DeclineRow[] {
 	const held = new Map<string, DeclineRow>();
 	for (const row of rows) {

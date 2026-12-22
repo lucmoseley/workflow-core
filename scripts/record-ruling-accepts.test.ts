@@ -142,6 +142,16 @@ describe("--accepts on an approval (#8394)", () => {
 describe("a bulk yes over declined findings (R8384-1)", () => {
 	const Unnamed = "names Q3";
 
+	it("refuses an entry that leaves --accepts off, writing nothing", () => {
+		const row = buildRow("D12-1");
+		seedDeclines(row);
+		chat(buildSaid(buildAsk(3, "D12-1: a")), buildTyped("accept all"));
+		const r = run([...RULING, "--question", "3"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("takes --accepts");
+		expectNothingWritten([row]);
+	});
+
 	it("refuses the row ids, writing nothing", () => {
 		const row = buildRow("D12-1");
 		seedDeclines(row);
