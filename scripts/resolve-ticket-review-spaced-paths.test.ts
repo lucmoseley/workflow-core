@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #7986
 
 import fs from "node:fs";
 import path from "node:path";
@@ -7,7 +6,7 @@ import { describe, it } from "vitest";
 import { commitAll, gitRepo } from "./lib/arbiter-testkit.ts";
 import {
 	reviewRecordSandbox,
-	Tier,
+	TIER_LINE,
 } from "./lib/resolve-ticket-review-testkit.ts";
 
 const { sb, setUp, gitHere, onTicket, refused, passes } = reviewRecordSandbox();
@@ -31,7 +30,7 @@ describe("a review record in the close comment (#3846)", () => {
 
 	it("refuses a path its replay leaves unchanged with a remedy that, followed, clears it (#4050)", () => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		const record = buildReplay();
 		refused(
 			record("dir/a.ts,untouched.ts"),
@@ -46,13 +45,13 @@ describe("a review record in the close comment (#3846)", () => {
 		"`dir/a.ts`, `docs/my file.md`",
 	])("takes a path holding a space as one path: paths %s (#4050)", (paths) => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		passes(buildReplay()(paths));
 	});
 
 	it("judges a comma-separated entry holding a space whole though its words name changed paths (#4050)", () => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		refused(
 			buildReplay()("dir/a.ts,docs/my file.md,dir a.ts"),
 			'less any of "dir a.ts" it names',
@@ -61,7 +60,7 @@ describe("a review record in the close comment (#3846)", () => {
 
 	it("names an entry holding a space whole where no word of it changed (#4050)", () => {
 		setUp();
-		onTicket(Tier);
+		onTicket(TIER_LINE);
 		refused(
 			buildReplay()("dir/a.ts,docs/no file.md"),
 			'whose paths hold "docs/no file.md", no path changed',

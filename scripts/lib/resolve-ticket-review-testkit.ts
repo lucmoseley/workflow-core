@@ -6,9 +6,9 @@ import {
 	resolveTicketSandbox,
 } from "./resolve-ticket-testkit.ts";
 
-export const Tier =
+export const TIER_LINE =
 	"**Review tier:** escalated — secret handling; not mission-critical.";
-export const Head =
+export const FINDINGS_HEAD =
 	"**Review findings:** base aaaaaaa1, reviewed bbbbbbb2, landed ccccccc3";
 
 export const closing = (record: string) =>

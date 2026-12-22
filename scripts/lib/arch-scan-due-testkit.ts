@@ -14,10 +14,7 @@ export const { issuesPage } = require(
 );
 export const IN = "2026-10-01T12:00:00Z";
 export const TITLE = "Architecture scan due";
-export const STAMP = ".arch-scan-read";
-export const LOCK = ".arch-scan-read.lock";
 export const NOW = "2026-10-12T06:00:00Z";
-export const DAY = 24 * 3_600_000;
 
 const fixture = defineTemplate((at) => {
 	const hooks = path.join(at, "hooks");
@@ -181,10 +178,6 @@ export function run(r: Repo, args: string[], at = NOW, dir = r.root) {
 
 export const read = (f: string) => dataOrThrow(readText(f)) ?? "";
 export const readGhCalls = (r: Repo) => read(r.argvLog);
-export const readCreates = (r: Repo) =>
-	readGhCalls(r)
-		.split(/\n(?=issue (?:list|view|create|edit) )/)
-		.filter((l) => l.startsWith("issue create"));
 
 export const parseHotRows = (stdout: string) =>
 	[...stdout.matchAll(/^ +(\d+) commits +([+-]\d+) {2}(.+)$/gm)].map(
