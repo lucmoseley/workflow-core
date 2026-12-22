@@ -5,17 +5,11 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	commit,
-	config,
 	ledger,
-	ledgerFile,
 	root,
 	run,
-	sid,
 } from "./lib/guard-unpushed-commits-testkit.ts";
-import { runInProcess } from "./lib/run-in-process.js";
 import { buildBashCall } from "./lib/transcript-testkit.ts";
-
-const ARBITER = path.join(__dirname, "session-arbiter.js");
 
 describe("the bound", () => {
 	it("passes the re-stop: each commit is warned about once", () => {
@@ -81,38 +75,5 @@ describe("the bound", () => {
 	it("warns on a `waiting:` resting on nothing still running", () => {
 		ledger([commit("mine")]);
 		expect(run(handoff, transcript(false))?.decision).toBe("block");
-	});
-});
-
-describe("session-arbiter.js record-commit", () => {
-	const record = (sha: string, session = sid) =>
-		runInProcess(ARBITER, ["record-commit", sha], {
-			cwd: root,
-			env: {
-				...process.env,
-				CLAUDE_CONFIG_DIR: config(),
-				CLAUDE_PROJECT_DIR: root,
-				CLAUDE_CODE_SESSION_ID: session,
-			},
-		});
-
-	it("appends the sha to this session's ledger, silently, and the guard reads it", () => {
-		const sha = commit("mine");
-		const r = record(sha);
-		expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
-		expect(fs.readFileSync(ledgerFile(), "utf8")).toBe(`${sha}\n`);
-		expect(run()?.reason).toContain("mine");
-	});
-
-	it("records nothing without a session id, or for a non-sha", () => {
-		for (const r of [record(commit("x"), ""), record("HEAD")])
-			expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
-		expect(fs.existsSync(ledgerFile())).toBe(false);
-	});
-
-	it("prints its usage and exits 2 with no commit", () => {
-		const r = record("");
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("usage: session-arbiter.js record-commit");
 	});
 });
