@@ -284,6 +284,12 @@
 			"route": "no-trigger"
 		},
 		{
+			"file": ".claude/output-styles/core-voice.md",
+			"headline": "A bulk yes approves only the questions whose `**Declined:**` block says `none`.",
+			"claim": "A session takes one \"accept all\" as approving a page whose declined critic findings the founder never answered for",
+			"route": "no-trigger"
+		},
+		{
 			"file": "docs/working-contract.md",
 			"headline": "Before stating, changing or excepting a standard, search the rulings register (`.claude/rulings/register.jsonl`) by key and governed path",
 			"claim": "A session states, changes or carves an exception out of a standard without finding the founder's binding ruling on it, now that no filing reads the whole register",

@@ -46,6 +46,7 @@ describe("the owed-entry limb (#7737)", () => {
 		);
 		expect(reason).toContain("--none");
 		expect(reason).toContain(WORDS_RULE);
+		expect(reason).toContain("--accepts D<ticket>-<n>[,…]|none");
 	});
 
 	it("still refuses with one question paid, naming only the other", () => {

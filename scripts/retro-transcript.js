@@ -14,6 +14,8 @@ const { writeStreamAtomic } = require("./lib/atomic-write.js");
 const { readStoredSecrets, secretsFile } = require("./lib/env-file.js");
 const {
 	STOP_FEEDBACK,
+	isFounderOrigin,
+	isPromptQueued,
 	parseContentText,
 	subagentDirOf,
 } = require("./lib/transcript");
@@ -109,9 +111,6 @@ function* readLines(file) {
 	}
 }
 
-/** @param {string | undefined} kind */
-const isFounder = (kind) => kind === undefined || kind === "human";
-
 /**
  * @param {string} name
  * @param {TranscriptBlock["input"]} input
@@ -158,7 +157,7 @@ function reduceUser(record, tier) {
 		if (STOP_FEEDBACK.test(text))
 			items.push(["HOOK Stop", short(text, LIMIT.hook)]);
 	} else if (typist) items.push([typist, short(text, LIMIT.founder)]);
-	else if (isFounder(kind))
+	else if (isFounderOrigin(kind))
 		items.push([
 			tier === "main" ? "FOUNDER" : "PROMPT",
 			short(text, LIMIT.founder),
@@ -291,10 +290,6 @@ function reduceAttachment(record) {
 	return { items, toolIds: [] };
 }
 
-/** @param {TranscriptRecord["attachment"]} a */
-const isPromptQueued = (a) =>
-	a.type === "queued_command" && a.commandMode === "prompt";
-
 /** @param {string} text */
 function typistLabelOf(text) {
 	if (isLoopPrompt(text)) return "LOOP";
@@ -307,7 +302,7 @@ const queuedTypistOf = (a) =>
 
 /** @param {TranscriptRecord["attachment"]} a */
 const isFounderQueued = (a) =>
-	isPromptQueued(a) && !queuedTypistOf(a) && isFounder(a.origin?.kind);
+	isPromptQueued(a) && !queuedTypistOf(a) && isFounderOrigin(a.origin?.kind);
 
 /** @type {Map<unknown, (record: TranscriptRecord, tier: "main" | "subagent") => Reduced>} */
 const REDUCERS = new Map([

@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { writeFileAtomic } from "./atomic-write.js";
 import { isUnder } from "./is-under.mts";
-import { readJsonl } from "./jsonl.js";
+import { parseJsonlRow, readJsonl } from "./jsonl.js";
 
 export const DECLINES_REL = ".claude/declines/register.jsonl";
 const DISPOSITIONS = ["declined", "left", "ticketed"];
@@ -143,11 +144,24 @@ const isDeclineRow = (
 	Array.isArray(row.paths) &&
 	row.paths.every((p) => typeof p === "string");
 
-export function readDeclines(root: string): DeclineRow[] {
-	return (readJsonl(registerFile(root))?.rows ?? []).filter(isDeclineRow);
+export const isOpen = (row: DeclineRow) => !String(row.acceptedBy ?? "").trim();
+
+// #8394
+function foldTwins(rows: DeclineRow[]): DeclineRow[] {
+	const held = new Map<string, DeclineRow>();
+	for (const row of rows) {
+		const key = JSON.stringify({ ...row, acceptedBy: "" });
+		const twin = held.get(key);
+		if (!twin || isOpen(twin)) held.set(key, row);
+	}
+	return [...held.values()];
 }
 
-export const isOpen = (row: DeclineRow) => !String(row.acceptedBy ?? "").trim();
+export function readDeclines(root: string): DeclineRow[] {
+	return foldTwins(
+		(readJsonl(registerFile(root))?.rows ?? []).filter(isDeclineRow),
+	);
+}
 
 const pathsOverlap = (a: string, b: string) =>
 	isUnder(a, [b]) || isUnder(b, [a]);
@@ -186,4 +200,22 @@ export function appendDecline(
 	const written = { id: nextId(readDeclines(root), row.ticket), ...row };
 	fs.appendFileSync(file, `${JSON.stringify(written)}\n`);
 	return written;
+}
+
+export function acceptDeclines(
+	root: string,
+	ids: readonly string[],
+	acceptedBy: string,
+): void {
+	const file = registerFile(root);
+	const lines = fs
+		.readFileSync(file, "utf8")
+		.split("\n")
+		.map((line) => {
+			const row = parseJsonlRow(line);
+			return row && ids.includes(String(row.id))
+				? JSON.stringify({ ...row, acceptedBy })
+				: line;
+		});
+	writeFileAtomic(file, lines.join("\n"));
 }

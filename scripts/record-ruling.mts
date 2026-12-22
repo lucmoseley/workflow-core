@@ -1,14 +1,25 @@
 #!/usr/bin/env node
 // #7728
+import {
+	type Asked,
+	acceptFaults,
+	askedInComments,
+	askedInTranscript,
+	parseAccepts,
+	pickAsked,
+} from "./lib/approval-accepts.mts";
 import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
+import { acceptDeclines, DECLINES_REL, readDeclines } from "./lib/declines.mts";
 import { readDelegatedIds } from "./lib/delegated-ledger.mts";
+import { readText } from "./lib/file-read.js";
 import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
 import { gh, ghIssueListAll, parseErrLine } from "./lib/gh.js";
+import { transcriptPath } from "./lib/hook-message.js";
 import { worktreeRoot } from "./lib/host-root.js";
-import { readIssueComments } from "./lib/issue-comments.mts";
+import { type IssueComment, readIssueComments } from "./lib/issue-comments.mts";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { objectsIn } from "./lib/json-shape.mts";
 import { entryAt } from "./lib/list-entry.mts";
@@ -16,6 +27,7 @@ import { localDate } from "./lib/local-date.js";
 import { readPostedComments } from "./lib/posted-comments.mts";
 import { requiredGroup } from "./lib/regex-group.mts";
 import {
+	ACCEPTS_RULE,
 	BINDING_BAR,
 	byId,
 	citedIds,
@@ -73,15 +85,16 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--accepts D<ticket>-<n>[,…]|none] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
-${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE}`;
+${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE} ${ACCEPTS_RULE}`;
 
 const FLAGS = {
 	"--question": "value",
 	"--statement": "value",
 	"--words": "value",
 	"--pick": "value",
+	"--accepts": "value",
 	"--source": "value",
 	"--keys": "value",
 	"--new-key": "list",
@@ -148,10 +161,12 @@ function rulingDrafts(
 		);
 	if (words !== "accepted-option" && pick)
 		faults.push("--pick goes only with --words accepted-option");
+	const accepts = acceptsOf(flags, words, faults);
 	return [
 		{
 			wordsKind: words,
 			...(isPick(pick) ? { pick } : {}),
+			...(accepts ? { accepts } : {}),
 			source: text(flags, "--source"),
 			date: today,
 			governs,
@@ -161,6 +176,65 @@ function rulingDrafts(
 	];
 }
 
+function readAskedInChat(question: string): Asked | null {
+	const sid = fromEnv();
+	if (!sid) return null;
+	const transcript = readText(transcriptPath(null, sid));
+	if (transcript.state === "unreadable")
+		io.warn(`this session's transcript was not read: ${transcript.message}`);
+	return transcript.state === "read"
+		? askedInTranscript(transcript.data, question)
+		: null;
+}
+
+function readAskedOnIssue(flags: Flags, question: string): Asked | null {
+	const sid = fromEnv();
+	const owed = sid ? findDebt(readOwed(sid), { question })?.source : undefined;
+	const link =
+		COMMENT_LINK.exec(text(flags, "--source")) ?? COMMENT_LINK.exec(owed ?? "");
+	if (!link) return null;
+	const round = readLinkedRound(link);
+	if ("why" in round) {
+		io.warn(`the linked round was not read: ${round.why}`);
+		return null;
+	}
+	return askedInComments(
+		round.comments,
+		round.id,
+		question,
+		readPostedComments(),
+	);
+}
+
+function readAsked(flags: Flags, question: string): Asked[] {
+	return pickAsked(
+		readAskedOnIssue(flags, question),
+		readAskedInChat(question),
+	);
+}
+
+function acceptsOf(
+	flags: Flags,
+	words: string,
+	faults: string[],
+): string[] | null {
+	if (flags["--accepts"] === undefined) return null;
+	if (words !== "accepted-option")
+		faults.push("--accepts goes only with --words accepted-option");
+	const ids = parseAccepts(text(flags, "--accepts"), faults);
+	const question = questionOf(flags);
+	const asked = question ? readAsked(flags, question) : [];
+	faults.push(
+		...acceptFaults({
+			rows: readDeclines(worktreeRoot()),
+			ids,
+			question,
+			asked,
+		}),
+	);
+	return ids;
+}
+
 function isFounderOwed(flags: Flags): boolean {
 	const sid = fromEnv();
 	if (!sid) return false;
@@ -168,34 +242,45 @@ function isFounderOwed(flags: Flags): boolean {
 	return want !== null && findDebt(readOwed(sid), want) !== undefined;
 }
 
+const questionOf = (flags: Flags) =>
+	text(flags, "--question").replace(/^Q/i, "");
+
 const COMMENT_LINK =
 	/https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/(?:issues|pull)\/(\d+)#issuecomment-(\d+)/i;
 
-function sourceRoundFault(link: RegExpExecArray, question: string) {
+function readLinkedRound(
+	link: RegExpExecArray,
+): { id: string; comments: IssueComment[] } | { why: string } {
 	const group = (g: number) => requiredGroup(link, g, COMMENT_LINK);
 	const [owner, repo, n, id] = [group(1), group(2), group(3), group(4)];
 	const home = io.trackerOrFail().split("/")[0] ?? "";
 	if (owner.toLowerCase() !== home.toLowerCase())
-		return `${owner}/${repo} is not a ${home} tracker`;
+		return { why: `${owner}/${repo} is not a ${home} tracker` };
 	try {
-		return answeredRoundFault(
-			id,
-			readIssueComments(`${owner}/${repo}`, Number(n)),
-			question,
-			readPostedComments(),
-		);
+		return { id, comments: readIssueComments(`${owner}/${repo}`, Number(n)) };
 	} catch (e) {
-		return `${owner}/${repo}#${n}'s comments were not read (${parseErrLine(e)})`;
+		return {
+			why: `${owner}/${repo}#${n}'s comments were not read (${parseErrLine(e)})`,
+		};
 	}
+}
+
+function sourceRoundFault(link: RegExpExecArray, question: string) {
+	const round = readLinkedRound(link);
+	return "why" in round
+		? round.why
+		: answeredRoundFault(
+				round.id,
+				round.comments,
+				question,
+				readPostedComments(),
+			);
 }
 
 function isSourceRoundAnswered(flags: Flags): boolean {
 	const link = COMMENT_LINK.exec(text(flags, "--source"));
 	if (!link) return false;
-	const fault = sourceRoundFault(
-		link,
-		text(flags, "--question").replace(/^Q/i, ""),
-	);
+	const fault = sourceRoundFault(link, questionOf(flags));
 	if (fault) io.warn(`--source backs no answered round: ${fault}.`);
 	return fault === null;
 }
@@ -238,12 +323,23 @@ interface Commit {
 	written: Written;
 	what: string;
 	ledgered: boolean;
+	declinesAccepted: boolean;
 }
 
-function commit({ root, issue, written, what, ledgered }: Commit): void {
+function commit({
+	root,
+	issue,
+	written,
+	what,
+	ledgered,
+	declinesAccepted,
+}: Commit): void {
 	const subject = `Record ${what} in the rulings register (#${issue})`;
-	const registered = writtenPaths(written.texts);
-	const paths = ledgered ? [...registered, PAID_REL] : registered;
+	const paths = [
+		...writtenPaths(written.texts),
+		...(ledgered ? [PAID_REL] : []),
+		...(declinesAccepted ? [DECLINES_REL] : []),
+	];
 	const done = commitRulings(root, subject, paths);
 	if (!done.ok)
 		io.fail(
@@ -441,7 +537,7 @@ function buildFaults(flags: Flags, texts: Texts, built: Built) {
 }
 
 function answerWant(flags: Flags): Want | null {
-	const q = text(flags, "--question").replace(/^Q/i, "");
+	const q = questionOf(flags);
 	if (q) return { question: q };
 	const proseRetire =
 		text(flags, "--words") === "founder-prose" &&
@@ -567,7 +663,7 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	);
 	if ("faults" in w)
 		return io.fail(`refused, nothing written:\n${bulleted(w.faults)}`, 2);
-	return w;
+	return { ...w, accepts: built.plan.drafts?.[0]?.accepts ?? [] };
 }
 
 function runWrite(flags: Flags, newKeys: string[], issue: number): number {
@@ -580,6 +676,13 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 	}
 	const written = plan(flags, newKeys, texts, issue);
 	writeTexts(root, written.texts);
+	const { accepts } = written;
+	if (accepts.length > 0)
+		acceptDeclines(
+			root,
+			accepts,
+			`${written.ids.join(", ")}, ${localDate(new Date(now()))}`,
+		);
 	const what = written.ids.join(", ");
 	io.out(`Wrote ${what}.\n`);
 	const owed = owedFor(flags, issue, false);
@@ -589,6 +692,7 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 		written,
 		what,
 		ledgered: owed !== null && ledgerPayment(owed, what, issue),
+		declinesAccepted: accepts.length > 0,
 	});
 	followThrough({ flags, issue, root, written });
 	if (owed) {

@@ -1,0 +1,208 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import {
+	acceptFaults,
+	askedInComments,
+	askedInTranscript,
+	parseAccepts,
+	pickAsked,
+} from "./approval-accepts.mts";
+import { buildAsk, buildSaid, buildTyped } from "./approval-accepts-testkit.ts";
+import type { DeclineRow } from "./declines.mts";
+
+const buildDecline = (id: string, finding = "f"): DeclineRow => ({
+	id,
+	ticket: 12,
+	paths: ["site/a.html"],
+	route: "code-review",
+	finding,
+	criterion: "",
+	effect: "",
+	disposition: "declined",
+	reason: "too dear",
+	owner: "",
+	acceptedBy: "",
+	reviewPoint: "",
+	workaround: "",
+	link: "",
+	date: "2026-12-21",
+});
+
+const CITED = buildAsk(3, "D12-1: too dear");
+
+const buildQueued = (prompt: string) => ({
+	type: "attachment",
+	attachment: { type: "queued_command", commandMode: "prompt", prompt },
+});
+const buildNotice = (text: string) => ({
+	type: "user",
+	message: { content: `<task-notification>${text}</task-notification>` },
+});
+
+const ROWS = [buildDecline("D12-1"), buildDecline("D12-2")];
+
+const faultsOf = (
+	ids: string[],
+	transcript: object[],
+	question = "3",
+	rows = ROWS,
+) => {
+	const text = transcript.map((r) => JSON.stringify(r)).join("\n");
+	const asked = askedInTranscript(text, question);
+	return acceptFaults({ rows, ids, question, asked: asked ? [asked] : [] });
+};
+
+describe("whether his reply names the question (R8384-1)", () => {
+	it.each([
+		["a bulk yes", [buildTyped("accept all")]],
+		[
+			"a range over it",
+			[buildTyped("accept Q1–Q3"), buildTyped("yes to Q1 to 4")],
+		],
+		["another question's number", [buildTyped("Q30 yes, and Q1")]],
+		["a machine's message naming it", [buildNotice("Q3 yes")]],
+		[
+			"a queued machine message naming it",
+			[buildQueued("<task-notification>Q3")],
+		],
+		["no reply at all", []],
+		[
+			"a reply given before it was asked again",
+			[buildTyped("Q3 yes"), buildSaid(CITED)],
+		],
+	])("refuses on %s", (_name, after) => {
+		expect(faultsOf(["D12-1"], [buildSaid(CITED), ...after])).toEqual([
+			expect.stringContaining("names Q3"),
+		]);
+	});
+
+	it.each([
+		["the same reply", [buildTyped("accept all, q3 too")]],
+		["its number and letter", [buildTyped("Q3B")]],
+		["its number before a dash", [buildTyped("Q3 - 2 changes, but yes")]],
+		[
+			"a later reply",
+			[
+				buildTyped("accept all"),
+				buildSaid("Q3 needs its own yes."),
+				buildTyped("Q3: yes"),
+			],
+		],
+		["a reply queued mid-turn", [buildQueued("Q3 yes")]],
+	])("passes on %s", (_name, after) => {
+		expect(faultsOf(["D12-1"], [buildSaid(CITED), ...after])).toEqual([]);
+	});
+
+	it("refuses row ids with no question to name", () => {
+		expect(faultsOf(["D12-1"], [], "")).toEqual([
+			expect.stringContaining("takes --question <q>"),
+		]);
+	});
+});
+
+describe("whether the ids are the ones the question cited", () => {
+	it.each([
+		["none over a listed finding", [], CITED, "lists declined findings"],
+		["an uncited row", ["D12-1", "D12-2"], CITED, "does not cite D12-2"],
+		[
+			"fewer rows than cited",
+			["D12-1"],
+			buildAsk(3, "D12-1: a", "D12-2: b"),
+			"cites D12-2, which --accepts leaves out",
+		],
+		["rows over a block that said none", ["D12-1"], buildAsk(3), "said none"],
+	])("refuses %s", (_name, ids, asking, said) => {
+		expect(faultsOf(ids, [buildSaid(asking), buildTyped("Q3 yes")])).toEqual([
+			expect.stringContaining(said),
+		]);
+	});
+
+	it("takes a row recorded since for a finding listed without an id", () => {
+		const asking = buildAsk(3, "D12-1: a", "small label: too dear");
+		expect(
+			faultsOf(["D12-1", "D12-2"], [buildSaid(asking), buildTyped("Q3 yes")]),
+		).toEqual([]);
+	});
+
+	it("refuses none where the question's asking was not found", () => {
+		expect(faultsOf([], [buildTyped("accept all")])).toEqual([
+			expect.stringContaining("Q3's asking was not found"),
+		]);
+	});
+
+	it.each([
+		["an unknown id", "D12-7", "D12-7 is not a row of"],
+		["a row already accepted", "D12-3", "D12-3 is accepted already, by R5-1"],
+	])("refuses %s", (_name, id, said) => {
+		const rows = [...ROWS, { ...buildDecline("D12-3"), acceptedBy: "R5-1" }];
+		const chat = [buildSaid(buildAsk(3, `${id}: a`)), buildTyped("Q3 yes")];
+		expect(faultsOf([id], chat, "3", rows)).toEqual([
+			expect.stringContaining(said),
+		]);
+	});
+
+	it("refuses an id two different findings share", () => {
+		const twins = [buildDecline("D12-1"), buildDecline("D12-1", "g")];
+		const chat = [buildSaid(CITED), buildTyped("Q3 yes")];
+		expect(faultsOf(["D12-1"], chat, "3", twins)).toEqual([
+			expect.stringContaining("D12-1 names 2 different rows"),
+		]);
+	});
+});
+
+describe("parseAccepts", () => {
+	it.each([
+		["none", [], 0],
+		["D12-1, D9-2,D12-1", ["D12-1", "D9-2"], 0],
+		["12-1", ["12-1"], 1],
+		[" ", [], 1],
+	])("reads %j", (raw, ids, count) => {
+		const faults: string[] = [];
+		expect(parseAccepts(raw, faults)).toEqual(ids);
+		expect(faults).toHaveLength(count);
+	});
+});
+
+describe("askedInComments", () => {
+	const repliesTo = (posted: number[], ...bodies: string[]) =>
+		askedInComments(
+			[CITED, ...bodies].map((body, i) => ({
+				id: i,
+				login: "l",
+				body,
+				html_url: `https://github.com/a/b/issues/7#issuecomment-${i}`,
+				created_at: "2026-12-21T10:00:00Z",
+			})),
+			"0",
+			"3",
+			new Set(posted),
+		)?.replies;
+
+	it.each([
+		["leaves out a session's own comment", [1], ["Q3 yes", "ok"], ["ok"]],
+		["leaves out another round", [], [buildAsk(4), "ok"], ["ok"]],
+		["stops where Q3 is asked again", [], ["ok", CITED, "Q3 yes"], ["ok"]],
+	])("%s", (_name, posted, bodies, replies) => {
+		expect(repliesTo(posted, ...bodies)).toEqual(replies);
+	});
+});
+
+describe("pickAsked", () => {
+	const buildAsked = (line: string) => ({
+		number: "3",
+		lines: [line],
+		replies: [],
+	});
+	const issue = buildAsked("❓ **Q3** — Live?");
+	const other = buildAsked("❓ **Q3** — Another matter?");
+
+	it.each([
+		["chat alone where no round is linked", null, other, [other]],
+		["both where they ask the same", issue, issue, [issue, issue]],
+		["the round alone where chat asked another Q3", issue, other, [issue]],
+		["nothing where neither was found", null, null, []],
+	])("takes %s", (_name, round, chat, want) => {
+		expect(pickAsked(round, chat)).toEqual(want);
+	});
+});

@@ -4,7 +4,7 @@ import { writeFileAtomic } from "./atomic-write.js";
 import { now } from "./clock.js";
 import { readText } from "./file-read.js";
 import { worktreeRoot } from "./host-root.js";
-import type { IssueComment } from "./issue-comments.mts";
+import { commentIndex, type IssueComment } from "./issue-comments.mts";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl, readJsonl } from "./jsonl.js";
 import { requiredGroup } from "./regex-group.mts";
@@ -342,9 +342,7 @@ export function answeredRoundFault(
 	posted: ReadonlySet<number>,
 ): string | null {
 	const link = `comment ${commentId}`;
-	const at = comments.findIndex((c) =>
-		c.html_url.endsWith(`#issuecomment-${commentId}`),
-	);
+	const at = commentIndex(comments, commentId);
 	const round = comments[at];
 	if (!round) return `${link} is not a comment on its issue`;
 	if (!hasRoundMarker(round.body)) return `${link} carries no round marker`;
