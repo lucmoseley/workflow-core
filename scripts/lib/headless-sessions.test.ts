@@ -1,129 +1,36 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readProcStartOf } from "./arbiter-proc.js";
+import { describe, expect, it, vi } from "vitest";
 import {
 	ADMITTED_AUTH,
 	REFUSED_AUTH,
 	writeSeatHelper,
 } from "./auth-status-fake.ts";
-import { ignoreFailure } from "./caught.js";
-import { writeClaudeStub } from "./claude-stub.ts";
-import {
-	buildHeadlessBranch,
-	buildResultRow,
-	type HeadlessMode,
-	readHeadlessCalls,
-	writeHeadlessFake,
-} from "./headless-run-fake.ts";
-import { readEndResult, stop } from "./headless-runs.js";
-import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit.ts";
+import { headlessStore } from "./headless-runs-testkit.ts";
 import { launch as launchRun } from "./headless-sessions.js";
+import {
+	buildEnv,
+	cli,
+	config,
+	flag,
+	KEY,
+	KEY_VAR,
+	launch,
+	readSeenOrNull,
+	refill,
+	seat,
+	secrets,
+	target,
+	tmp,
+} from "./headless-sessions-testkit.ts";
 import { overflowModel } from "./model-table.js";
-import { runInProcessAsync } from "./run-in-process.js";
 import {
 	breakCanaryPath,
 	buildLockoutRepo,
 } from "./settings-lockout-testkit.ts";
 import { waitUntil } from "./wait-for.ts";
-
-const SCRIPT = path.join(__dirname, "headless-sessions.js");
-const KEY = "sk-fake-overflow-0123456789";
-const KEY_VAR = "WFC_TEST_OVERFLOW_KEY";
-
-let tmp: string;
-let home: string;
-let refill: string;
-let config: string;
-let secrets: string;
-let target: string;
-let fakeOut: string;
-let seat: string;
-
-beforeEach(() => {
-	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "headless-"));
-	home = path.join(tmp, "home");
-	refill = path.join(tmp, "refill");
-	config = path.join(tmp, "config");
-	secrets = path.join(config, "workflow-core", "secrets.env");
-	target = path.join(tmp, "target");
-	fakeOut = path.join(tmp, "fake-out");
-	seat = path.join(home, ".claude2");
-	for (const d of [
-		path.join(home, ".claude"),
-		seat,
-		path.dirname(secrets),
-		target,
-		fakeOut,
-	])
-		fs.mkdirSync(d, { recursive: true });
-	fs.writeFileSync(
-		path.join(home, ".claude", "refill-seats"),
-		`${path.join(home, ".claude2")}\n~/.claude2 api key=${KEY_VAR} grant=200 cycle-day=20\n`,
-	);
-	fs.writeFileSync(secrets, `OTHER=1\n${KEY_VAR}=${KEY}\n`);
-	writeClaudeStub(path.join(tmp, "claude"), [
-		buildHeadlessBranch(path.join(tmp, "claude-p")),
-	]);
-	fakeMode("hold");
-	vi.stubEnv("WFC_REFILL_DIR", refill);
-});
-
-afterEach(async () => {
-	const store = headlessStore(refill);
-	for (const job of fs.existsSync(store) ? fs.readdirSync(store) : [])
-		await stop(job, { graceMs: 0 });
-	const seen = readSeenOrNull();
-	if (seen?.grandchild) killQuietly(seen.grandchild);
-	fs.rmSync(tmp, { recursive: true, force: true });
-});
-
-function killQuietly(pid: number) {
-	ignoreFailure(() => process.kill(pid, "SIGKILL"));
-}
-
-const buildEnv = (extra: Record<string, string> = {}) => ({
-	PATH: process.env.PATH ?? "",
-	HOME: home,
-	WFC_REFILL_DIR: refill,
-	WFC_CLAUDE_BIN: path.join(tmp, "claude"),
-	WFC_SECRETS_FILE: secrets,
-	...extra,
-});
-
-const cli = (args: string[], extra: Record<string, string> = {}) =>
-	runInProcessAsync(SCRIPT, args, { env: buildEnv(extra) });
-
-const launch = (extra: Record<string, string> = {}, key = KEY_VAR) =>
-	cli(
-		[
-			"launch",
-			"--key",
-			key,
-			"--cwd",
-			target,
-			"--budget",
-			"12.5",
-			"/implement 7",
-		],
-		extra,
-	);
-
-const fakeMode = (mode: HeadlessMode) =>
-	writeHeadlessFake(path.join(tmp, "claude-p"), {
-		log: path.join(fakeOut, "calls.jsonl"),
-		mode,
-	});
-
-const readSeenOrNull = () =>
-	readHeadlessCalls(path.join(fakeOut, "calls.jsonl")).at(-1) ?? null;
-
-const isAlive = (pid: number) => readProcStartOf(pid) !== null;
-const listed = async () => JSON.parse((await cli(["list"])).stdout);
-const flag = (argv: string[], name: string) => argv[argv.indexOf(name) + 1];
 
 const dispatcherJobId = (stdout: string) =>
 	spawnSync(
@@ -424,165 +331,5 @@ describe("the launch's auth (#2236)", () => {
 	])("launches on %s", async (_name, extra) => {
 		expect((await launch({ ...extra })).status).toBe(0);
 		await waitUntil("the fake claude's call", readSeenOrNull);
-	});
-});
-
-describe("list and stop", () => {
-	it("lists a live run as an oracle-shaped record; stop ends its whole process group and drops it", async () => {
-		const jobId = (await launch()).stdout.split("\n")[0] ?? "";
-		await waitUntil("the fake claude's call", readSeenOrNull);
-		const seen = readSeenOrNull();
-		if (!seen?.grandchild) throw new Error("fake never ran");
-		const [run] = await listed();
-		expect(run).toMatchObject({
-			id: jobId,
-			sessionId: flag(seen.argv, "--session-id"),
-			cwd: target,
-			state: "working",
-			kind: "headless",
-		});
-		expect(typeof run.pid).toBe("number");
-		expect(typeof run.startedAt).toBe("number");
-
-		const r = await cli(["stop", jobId]);
-		expect(r.stdout.trim()).toBe("stopped");
-		await waitUntil(
-			"the grandchild to die",
-			() => !isAlive(seen.grandchild ?? 0),
-		);
-		expect(await listed()).toEqual([]);
-	});
-
-	it("stops a group whose leader has exited, ending the task it left behind", async () => {
-		fakeMode("orphan");
-		const jobId = (await launch()).stdout.split("\n")[0] ?? "";
-		await waitUntil("the fake claude's call", readSeenOrNull);
-		const grandchild = readSeenOrNull()?.grandchild ?? 0;
-		await waitUntil(
-			"the list to empty",
-			async () => (await listed()).length === 0,
-		);
-		expect(isAlive(grandchild)).toBe(true);
-		expect((await cli(["stop", jobId])).stdout.trim()).toBe("stopped");
-		await waitUntil("the grandchild to die", () => !isAlive(grandchild));
-	});
-
-	it("drops an ended run", async () => {
-		fakeMode("end");
-		await launch();
-		await waitUntil("the fake claude's call", readSeenOrNull);
-		await waitUntil(
-			"the list to empty",
-			async () => (await listed()).length === 0,
-		);
-	});
-
-	it("drops a run whose pid now belongs to another process", async () => {
-		const dir = path.join(refill, ".headless-runs", "0badf00d");
-		const record = (procStart: string | null) =>
-			writeHeadlessRun(refill, "0badf00d", "s", {
-				procStart,
-				bootId: null,
-				seat,
-				keyVar: KEY_VAR,
-				cwd: target,
-				log: path.join(dir, "out.jsonl"),
-				stderr: path.join(dir, "stderr.log"),
-				launchedAt: 1,
-			});
-		record(readProcStartOf(process.pid));
-		expect((await listed()).map((a: { id: string }) => a.id)).toEqual([
-			"0badf00d",
-		]);
-		record("1");
-		expect(await listed()).toEqual([]);
-	});
-
-	it("kills a group that ignores SIGTERM once the grace period passes", async () => {
-		fakeMode("stubborn");
-		const jobId = (await launch()).stdout.split("\n")[0] ?? "";
-		await waitUntil("the fake claude's call", readSeenOrNull);
-		expect(await stop(jobId, { graceMs: 300 })).toBe("killed");
-		await waitUntil(
-			"the grandchild to die",
-			() => !isAlive(readSeenOrNull()?.grandchild ?? 0),
-		);
-		expect(await listed()).toEqual([]);
-	});
-});
-
-describe("end result", () => {
-	const dead = spawnSync("true").pid;
-	const runWith = (events: object[], stderr = "", pid = dead) => {
-		const log = path.join(tmp, "out.jsonl");
-		const err = path.join(tmp, "stderr.log");
-		fs.writeFileSync(
-			log,
-			`${events.map((e) => JSON.stringify(e)).join("\n")}\n`,
-		);
-		fs.writeFileSync(err, stderr);
-		return {
-			jobId: "0badf00d",
-			sessionId: "sess",
-			pid,
-			procStart: readProcStartOf(pid),
-			bootId: null,
-			pgid: pid,
-			seat,
-			keyVar: KEY_VAR,
-			cwd: target,
-			prompt: "/implement 7",
-			log,
-			stderr: err,
-			launchedAt: 1,
-		};
-	};
-
-	it("takes outcome and cost from the last of several results", () => {
-		expect(
-			readEndResult(
-				runWith([
-					{ type: "system", subtype: "init" },
-					buildResultRow({ result_index: 0, total_cost_usd: 0.4 }),
-					{ type: "system", subtype: "task_notification" },
-					buildResultRow({ result_index: 1, total_cost_usd: 1.25 }),
-				]),
-			),
-		).toEqual({ outcome: "success", costUsd: 1.25, sessionId: "sess" });
-	});
-
-	it("reads a credit-balance refusal as key-exhausted", () => {
-		expect(
-			readEndResult(
-				runWith([
-					buildResultRow({
-						is_error: true,
-						result: "Credit balance is too low",
-						total_cost_usd: 0,
-					}),
-				]),
-			).outcome,
-		).toBe("key-exhausted");
-		expect(
-			readEndResult(runWith([], "Error: Credit balance is too low\n")).outcome,
-		).toBe("key-exhausted");
-	});
-
-	it("reads no result and a dead pid as a killed run", () => {
-		expect(
-			readEndResult(runWith([{ type: "system", subtype: "init" }])),
-		).toEqual({
-			outcome: "killed",
-			costUsd: null,
-			sessionId: "sess",
-		});
-	});
-
-	it("reads a live pid as running, whatever results it has emitted", () => {
-		expect(
-			readEndResult(
-				runWith([buildResultRow({ total_cost_usd: 0.3 })], "", process.pid),
-			).outcome,
-		).toBe("running");
 	});
 });
