@@ -160646,11 +160646,7 @@
 			"scripts/queue-lander-registry-library-moved-reanchor-fails.test.ts",
 			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-pytest-report.test.ts",
-			"scripts/run-pytest-shared-tree.test.ts",
-			"scripts/run-pytest-touched.test.ts",
-			"scripts/run-pytest.test.ts"
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/pytest-collection.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -218851,11 +218847,7 @@
 			"scripts/refill-loop-run-swap-hold.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-pytest-ceiling.test.ts",
-			"scripts/run-pytest-report.test.ts",
-			"scripts/run-pytest-shared-tree.test.ts",
-			"scripts/run-pytest-touched.test.ts",
-			"scripts/run-pytest.test.ts"
+			"scripts/run-pytest-ceiling.test.ts"
 		],
 		"scripts/lib/suite-launch.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -248454,8 +248446,6 @@
 		"scripts/run-pytest-report.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/code-edges.inventory.live.test.ts",
-			"scripts/lib/code-edges.live.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
@@ -248465,8 +248455,6 @@
 		"scripts/run-pytest-shared-tree.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/code-edges.inventory.live.test.ts",
-			"scripts/lib/code-edges.live.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
@@ -248476,8 +248464,6 @@
 		"scripts/run-pytest-touched.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/code-edges.inventory.live.test.ts",
-			"scripts/lib/code-edges.live.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
@@ -248512,8 +248498,6 @@
 		"scripts/run-pytest.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/code-edges.inventory.live.test.ts",
-			"scripts/lib/code-edges.live.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/helper-surface.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
