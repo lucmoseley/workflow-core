@@ -84,7 +84,7 @@ describe("check-suite-budget.js", () => {
 		writeSweep("1", { [A]: 1 });
 		const { status, out } = run();
 		expect(status).toBe(0);
-		expect(out).toContain("judged nothing: 1 sweep(s)");
+		expect(out).toContain("judged nothing: 1 run(s)");
 		expect(out).not.toContain("OK:");
 	});
 });

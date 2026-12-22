@@ -46,22 +46,22 @@ function readingsByFile(sweeps) {
 
 /**
  * @param {Sweep[]} sweeps
- * @param {(file: string) => boolean} canTime
+ * @param {(file: string) => boolean} isTimeable
  */
-function wantsOlder(sweeps, canTime) {
+function wantsOlder(sweeps, isTimeable) {
 	if (sweeps.length < SWEEPS_JUDGED) return true;
 	for (const [file, r] of readingsByFile(sweeps))
-		if (r.length < SWEEPS_JUDGED && canTime(file)) return true;
+		if (r.length < SWEEPS_JUDGED && isTimeable(file)) return true;
 	return false;
 }
 
 /**
  * @param {string[]} runs
  * @param {(run: string) => Sweep|null} read
- * @param {(file: string, run: string) => boolean} [canTime]
+ * @param {(file: string, run: string) => boolean} [isTimeable]
  * @returns {{ sweeps: Sweep[], passedOver: string[] }}
  */
-function collect(runs, read, canTime = () => true) {
+function collect(runs, read, isTimeable = () => true) {
 	/** @type {Sweep[]} */
 	const sweeps = [];
 	/** @type {string[]} */
@@ -69,7 +69,7 @@ function collect(runs, read, canTime = () => true) {
 	for (const run of runs) {
 		if (
 			sweeps.length >= MAX_SWEEPS_READ ||
-			!wantsOlder(sweeps, (file) => canTime(file, run))
+			!wantsOlder(sweeps, (file) => isTimeable(file, run))
 		)
 			break;
 		const sweep = read(run);
@@ -122,7 +122,7 @@ function judge(sweeps, limitMs = FILE_LIMIT_MS) {
 
 /** @param {string[]} runs */
 const judgedNothing = (runs) =>
-	`judged nothing: ${runs.length} sweep(s) with vitest reports readable${runs.length > 0 ? ` (${runs.join(", ")})` : ""}, ${SWEEPS_JUDGED} needed for a median.`;
+	`judged nothing: ${runs.length} run(s) with vitest reports readable${runs.length > 0 ? ` (${runs.join(", ")})` : ""}, ${SWEEPS_JUDGED} needed for a median.`;
 
 module.exports = {
 	SWEEPS_JUDGED,

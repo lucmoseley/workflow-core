@@ -5,6 +5,7 @@ const { caught } = require("./caught.js");
 const { collect } = require("./file-ci-time.js");
 const { ghJson } = require("./gh.js");
 const { objectsOrThrow } = require("./json-shape.mts");
+const { readJson } = require("./file-read.js");
 const { hostRoot } = require("./host-root.js");
 const { LANDER_BATCH_PREFIX, VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
@@ -15,7 +16,7 @@ const {
 
 // guess: a week of sweeps at four a day, #5137
 const RUNS_LISTED = 30;
-// https://docs.github.com/en/rest/actions/workflow-runs: the most one page holds
+// guess, #8444
 const SUITE_RUNS_LISTED = 100;
 
 /**
@@ -110,14 +111,14 @@ const SUITE_RUN_FIELDS = "databaseId,headBranch,headSha";
 function listSuiteRuns(ctx) {
 	const reports = ctx.value("--reports", "");
 	const local = reports && path.join(reports, "runs.json");
-	if (local && !fs.existsSync(local))
-		ctx.skip(
-			`${local} is missing, so no run's commit is known: it holds what \`gh run list --json ${SUITE_RUN_FIELDS}\` prints for the runs beside it.`,
+	const read = local ? readJson(local) : null;
+	if (read && read.state !== "read")
+		return ctx.skip(
+			`${local} is ${read.state}, so no run's commit is known: it holds what \`gh run list --json ${SUITE_RUN_FIELDS}\` prints for the runs beside it.`,
 		);
 	const what = local || `${SUITE_WORKFLOW} runs`;
-	/** @type {unknown} */
-	const answer = local
-		? JSON.parse(fs.readFileSync(local, "utf8"))
+	const answer = read
+		? read.data
 		: listRuns(
 				what,
 				["--limit", String(SUITE_RUNS_LISTED), "--json", SUITE_RUN_FIELDS],
@@ -141,9 +142,9 @@ function listSuiteRuns(ctx) {
  * @param {string[]} runs
  * @param {(run: string, dir: string) => import("./file-ci-time.js").Sweep|null} read
  * @param {(why: string) => never} skip
- * @param {(file: string, run: string) => boolean} [canTime]
+ * @param {(file: string, run: string) => boolean} isTimeable
  */
-function collectRemote(runs, read, skip, canTime) {
+function collectRemote(runs, read, skip, isTimeable) {
 	const work = fs.mkdtempSync(path.join(os.tmpdir(), "sweep-reports-"));
 	try {
 		return collect(
@@ -155,7 +156,7 @@ function collectRemote(runs, read, skip, canTime) {
 				fs.rmSync(dir, { recursive: true, force: true });
 				return sweep;
 			},
-			canTime,
+			isTimeable,
 		);
 	} finally {
 		fs.rmSync(work, { recursive: true, force: true });
@@ -165,18 +166,22 @@ function collectRemote(runs, read, skip, canTime) {
 /**
  * @param {import("./check.js").Ctx} ctx
  * @param {string[]} runs
- * @param {{ keep?: (sweep: import("./file-ci-time.js").Sweep) => import("./file-ci-time.js").Sweep,
- *   canTime?: (file: string, run: string) => boolean }} [only]
+ * @param {{ trimSweep?: (sweep: import("./file-ci-time.js").Sweep) => import("./file-ci-time.js").Sweep,
+ *   isTimeable?: (file: string, run: string) => boolean }} [only]
  */
-function readRuns(ctx, runs, { keep = (sweep) => sweep, canTime } = {}) {
+function readRuns(
+	ctx,
+	runs,
+	{ trimSweep = (sweep) => sweep, isTimeable = () => true } = {},
+) {
 	const reports = ctx.value("--reports", "");
 	const read = (/** @type {string} */ run, /** @type {string} */ dir) => {
 		const sweep = sweepAt(run, dir);
-		return sweep && keep(sweep);
+		return sweep && trimSweep(sweep);
 	};
 	const { sweeps, passedOver } = reports
-		? collect(runs, (run) => read(run, path.join(reports, run)), canTime)
-		: collectRemote(runs, read, (why) => ctx.skip(why), canTime);
+		? collect(runs, (run) => read(run, path.join(reports, run)), isTimeable)
+		: collectRemote(runs, read, (why) => ctx.skip(why), isTimeable);
 	if (passedOver.length > 0)
 		ctx.say(
 			`Passed over ${passedOver.length} run(s) with no vitest reports: ${passedOver.join(", ")}.`,

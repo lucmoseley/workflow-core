@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { defineTemplate, setIdentity } from "./lib/git-fixture.ts";
+import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
+import { basisFaults, resolveGate } from "./lib/issue-gate.js";
 import {
 	buildBody,
 	parseListed,
@@ -98,7 +100,7 @@ afterEach(() => {
 
 function writeSweep(
 	runId: string,
-	files: Record<string, number>,
+	files: Record<string, number | null>,
 	{ at = "cut", branch = "main" } = {},
 ) {
 	runs.push({
@@ -110,7 +112,7 @@ function writeSweep(
 	fs.mkdirSync(shard, { recursive: true });
 	const testResults = Object.entries(files).map(([file, seconds]) => ({
 		name: path.join(repo, file),
-		duration: seconds * 1000,
+		...(seconds === null ? {} : { duration: seconds * 1000 }),
 		status: "passed",
 		assertionResults: [],
 	}));
@@ -239,7 +241,7 @@ describe("report-slow-test-files.mts", () => {
 		).toEqual(["issue", "close", "41"]);
 	});
 
-	it("does not list a file cut after the last three sweeps, and counts it as waiting", async () => {
+	it("does not list a file cut after the last three sweeps, and counts it as waiting (#8444)", async () => {
 		for (const id of ["103", "102", "101"])
 			writeSweep(id, { [SLOW]: 40, [FAST]: 11 }, { at: "uncut" });
 		const { exit, out } = await run("--dry-run");
@@ -255,9 +257,45 @@ describe("report-slow-test-files.mts", () => {
 		writeSweep("103", { [SLOW]: 40, [FAST]: 1 });
 		writeSweep("102", { [SLOW]: 40, [FAST]: 1 });
 		writeSweep("101", { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
-		const { out } = await run("--dry-run");
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(0);
 		expect(out).not.toContain(SLOW);
 		expect(out).toContain("1 test file(s) are waiting");
+	});
+
+	it("does not wait for a file CI reports without timing it", async () => {
+		for (const id of ["103", "102", "101"])
+			writeSweep(id, { [SLOW]: null, [FAST]: 1 });
+		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)`;
+		writeTickets(41);
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
+		expect(out).toContain("0 test file(s) are waiting");
+		expect(out).toContain("closed #41.");
+	});
+
+	it("skips, saying what it lacks, where a reports directory names no run's commit", async () => {
+		writeSweep("103", { [FAST]: 1 });
+		fs.rmSync(path.join(dir, "reports", "runs.json"));
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).toMatch(/SKIP: .*runs\.json is absent/);
+	});
+
+	it("skips, printing git's reason, where main cannot be fetched", async () => {
+		writeSweep("103", { [FAST]: 1 });
+		git(repo, "remote", "set-url", "origin", path.join(dir, "gone"));
+		const { exit, out } = await runRemote("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).toMatch(/SKIP: main could not be fetched: .*gone/);
+	});
+
+	it("reads as broken, not skipped, where git cannot read the repository's main", async () => {
+		writeSweep("103", { [FAST]: 1 });
+		git(repo, "update-ref", "-d", "refs/remotes/origin/main");
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(2);
+		expect(out).toContain("git rev-list failed");
 	});
 
 	it("keeps the ticket open, and lists the file as waiting, while one it listed has too few readings", async () => {
@@ -266,19 +304,19 @@ describe("report-slow-test-files.mts", () => {
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)\n- 12 s — \`${FAST}\` (12 s in run 99)`;
 		writeTickets(41);
 		writeComments(41);
-		const issueBody = path.join(dir, "issue-body.js");
-		fs.writeFileSync(
-			issueBody,
-			`require("node:fs").copyFileSync(process.argv.at(-1), ${JSON.stringify(path.join(dir, "posted.md"))});`,
-		);
-		vi.stubEnv("WFC_ISSUE_BODY", issueBody);
+		const issueBody = fakeIssueBody(dir);
+		vi.stubEnv("WFC_ISSUE_BODY", issueBody.script);
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
 		expect(out).toContain("Refreshed #41.");
 		expect(ghCalls().some((a) => a[1] === "close")).toBe(false);
-		const posted = fs.readFileSync(path.join(dir, "posted.md"), "utf8");
+		const posted = issueBody.body();
 		expect(posted).toContain("0 file(s) to cut");
 		expect(parseListed(posted)).toEqual([SLOW]);
+		expect(resolveGate(posted).gateOn).toMatchObject({
+			condition: expect.stringContaining("3 runs have timed"),
+		});
+		expect(basisFaults(posted)).toEqual([]);
 	});
 
 	it("counts the lander's batch runs that are on main as GitHub has it, and no other run", async () => {
@@ -374,5 +412,8 @@ describe("buildBody", () => {
 			"scripts/cut.test.ts",
 		]);
 		expect(body).toMatch(/^Standalone: /m);
+		expect(resolveGate(body).gateOn).toBeNull();
+		expect(body).toMatch(/^\*\*Gate basis:\*\* 3 runs.* at most 18 hours/m);
+		expect(basisFaults(body)).toEqual([]);
 	});
 });

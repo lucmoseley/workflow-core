@@ -59,7 +59,7 @@ export const SPEC: CheckSpec = {
 		ctx.say(
 			`${times.waiting.length} test file(s) are waiting for ${SWEEPS_JUDGED} readings of their current version, unjudged.`,
 		);
-		const waiting = readListedFiles().filter(times.isWaiting);
+		const waiting = readListedFiles().filter((f) => times.waiting.includes(f));
 		const close = (why: string) => {
 			const okLine = closeCleared(TICKET, why, ctx.has("--dry-run"));
 			return { okLine };

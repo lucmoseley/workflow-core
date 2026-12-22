@@ -5563,6 +5563,7 @@
 			"scripts/lib/tracker-rules.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/report-cycle-review-due.test.ts",
+			"scripts/report-slow-test-files.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"docs/agents/rules/gh-cli-limits.txt": [
@@ -29105,7 +29106,6 @@
 			"scripts/report-duet-dispatch-due.test.ts",
 			"scripts/report-heresy-sweep-due.test.ts",
 			"scripts/report-machinery-rescore-due.test.ts",
-			"scripts/report-slow-test-files.test.ts",
 			"scripts/report-suite-queue-wait.test.ts",
 			"scripts/report-tracker-inflow.test.ts",
 			"scripts/rule-fallback-template.test.ts",

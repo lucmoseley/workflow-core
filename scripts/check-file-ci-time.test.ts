@@ -208,7 +208,7 @@ describe("check-file-ci-time.js", () => {
 		const { status, out } = run();
 		expect(status).toBe(0);
 		expect(out).toContain(
-			"SKIP: judged nothing: 2 sweep(s) with vitest reports readable (2, 1), 3 needed for a median.",
+			"SKIP: judged nothing: 2 run(s) with vitest reports readable (2, 1), 3 needed for a median.",
 		);
 		expect(out).not.toContain("OK");
 	});
