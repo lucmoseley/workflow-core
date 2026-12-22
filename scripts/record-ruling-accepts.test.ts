@@ -139,8 +139,8 @@ describe("--accepts on an approval (#8394)", () => {
 	});
 });
 
-describe("a bulk yes over declined findings (R8418-1)", () => {
-	const Unnamed = "names Q3";
+describe("a plain yes over declined findings (R8420-1)", () => {
+	const Unanswered = "has not replied since Q3";
 
 	it("refuses an entry that leaves --accepts off, writing nothing", () => {
 		const row = buildRow("D12-1");
@@ -152,26 +152,27 @@ describe("a bulk yes over declined findings (R8418-1)", () => {
 		expectNothingWritten([row]);
 	});
 
-	it("refuses the row ids, writing nothing", () => {
+	it("refuses the row ids before he has replied, writing nothing", () => {
+		const row = buildRow("D12-1");
+		seedDeclines(row);
+		chat(buildSaid(buildAsk(3, "D12-1: a")));
+		const r = accept("D12-1");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain(Unanswered);
+		expectNothingWritten([row]);
+	});
+
+	it("takes a plain yes over two questions, printing each finding accepted", () => {
 		const row = buildRow("D12-1");
 		seedDeclines(row);
 		chat(
 			buildSaid(`${buildAsk(2)}\n${buildAsk(3, "D12-1: a")}`),
-			buildTyped("accept all"),
+			buildTyped("Looks good, go ahead and launch"),
 		);
-		const r = accept("D12-1");
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain(Unnamed);
-		expect(r.stderr).toContain("R8418-1");
-		expectNothingWritten([row]);
-	});
-
-	it("takes a plain yes to the only question open", () => {
-		seedDeclines(buildRow("D12-1"));
-		chat(buildSaid(buildAsk(3, "D12-1: a")), buildTyped("accept"));
 		const r = accept("D12-1");
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
+		expect(r.stdout).toContain(`D12-1: ${row.finding}`);
 	});
 
 	describe("on a round answered on GitHub", () => {
@@ -190,26 +191,22 @@ describe("a bulk yes over declined findings (R8418-1)", () => {
 			);
 		const linked = () => accept("D12-1", `acme/gadgets#7 Q3 (A), ${Link}`);
 
-		it("takes a later comment naming the question", () => {
+		it("takes a later comment", () => {
 			seedDeclines(buildRow("D12-1"));
-			thread(
-				`${buildAsk(2)}\n${buildAsk(3, "D12-1: a")}`,
-				"accept all",
-				"Q3 yes",
-			);
+			thread(`${buildAsk(2)}\n${buildAsk(3, "D12-1: a")}`, "all good");
 			const r = linked();
 			expect(r.stderr).toBe("");
 			expect(r.status).toBe(0);
 		});
 
-		it("refuses a bulk yes there, whatever another round's Q3 in chat was told", () => {
+		it("refuses a round with no reply, whatever another round's Q3 in chat was told", () => {
 			const row = buildRow("D12-1");
 			seedDeclines(row);
-			thread(`${buildAsk(2)}\n${buildAsk(3, "D12-1: a")}`, "accept all");
+			thread(`${buildAsk(2)}\n${buildAsk(3, "D12-1: a")}`);
 			chat(buildSaid("❓ **Q3** — Another matter?"), buildTyped("Q3 yes"));
 			const r = linked();
 			expect(r.status).toBe(2);
-			expect(r.stderr).toContain(Unnamed);
+			expect(r.stderr).toContain(Unanswered);
 			expectNothingWritten([row]);
 		});
 	});

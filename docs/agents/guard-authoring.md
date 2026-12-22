@@ -505,6 +505,15 @@ and killing by pid is always available), `pgrep -f` is **warned** (reading is
 harmless in itself; only the caller knows whether a self-match changes the
 verdict it is about to draw).
 
+## Ask whether the model already judges it better
+
+Before writing a script that interprets the meaning of prose, ask whether the
+session reading that prose already judges it better. Write the script only
+where it does better than the model would without it: the session skips the
+check, or no model runs there. Otherwise check the mechanical fact beside the
+meaning, such as whether he replied after the question, and leave the reading
+to the session. <!-- ruling:R8420-2 -->
+
 ## Weigh a refusal's cost against what it catches
 
 Ruled at #482:

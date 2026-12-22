@@ -52,7 +52,7 @@ export const isPick = (v: unknown): v is Pick => PICK_SET.has(v);
 export const PICK_RULE =
 	"--pick says how he chose an accepted option: recommended where he took the option the round recommended and added no words of his own, which binds only on the goal, limit or preference it settles; deliberate where he took another option or added his own words, which binds fully."; // ruling:R8133-2 ruling:R8133-5
 export const ACCEPTS_RULE =
-	"--accepts goes on an accepted option that approves a render, page or artefact: the decline rows its question's **Declined:** block cited, or none where the block said none. Rows are accepted where his reply names that question's Q number, or is a plain yes given while it was the only question open; a yes over several questions approves only those whose block said none, so ask any other again on its own."; // ruling:R8384-1 ruling:R8418-1
+	"--accepts goes on an accepted option that approves a render, page or artefact: the decline rows its question's **Declined:** block cited, or none where the block said none. You judge whether his reply approves: a plain yes approves every question shown since his last reply, a yes with a condition only what it names. The command refuses where he has not replied since the question; the command prints each finding accepted, to list back to him."; // ruling:R8420-1
 export const EFFECTS: readonly string[] = [
 	"superseded",
 	"modified",

@@ -672,6 +672,12 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	return { ...w, accepts: built.plan.drafts?.[0]?.accepts ?? [] };
 }
 
+function acceptedList(root: string, accepts: readonly string[]): string {
+	if (accepts.length === 0) return "";
+	const found = readDeclines(root).filter((r) => accepts.includes(r.id));
+	return `List back what his yes accepted, without asking again:\n${bulleted(found.map((r) => `${r.id}: ${r.finding}`))}\n`;
+}
+
 function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 	const root = worktreeRoot();
 	let texts: Texts;
@@ -688,7 +694,7 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): number {
 		closeDeclines(root, new Map(accepts.map((id) => [id, { acceptedBy }])));
 	}
 	const what = written.ids.join(", ");
-	io.out(`Wrote ${what}.\n`);
+	io.out(`Wrote ${what}.\n${acceptedList(root, accepts)}`);
 	const owed = owedFor(flags, issue, false);
 	commit({
 		root,
