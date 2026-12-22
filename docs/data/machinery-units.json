@@ -18,14 +18,14 @@
 	{
 		"id": "commit-path",
 		"name": "Commit path: content gates per commit and the land merge's full re-run",
-		"source": "#7955",
+		"source": "#8439",
 		"scoring": "catches",
-		"seconds": 413,
-		"catchesPer100": null,
+		"seconds": 279,
+		"catchesPer100": 15.81,
 		"severity": "low",
 		"rulings": [],
 		"verdict": "rebuild",
-		"pending": 8052,
+		"pending": 8309,
 		"review": null
 	},
 	{
