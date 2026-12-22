@@ -54,7 +54,7 @@ directory outside every repo, with no settings source and no hooks:
 ```
 cd "$(mktemp -d)" && claude -p --setting-sources "" \
   --settings '{"disableAllHooks":true}' --tools "WebSearch,WebFetch" \
-  --output-format json "<the brief>" \
+  --allowedTools "WebSearch,WebFetch" --output-format json "<the brief>" \
   > <absolute path>/.claude/tmp/plain-<name>-<session id's first 8>.json
 ```
 
