@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
+import { SLOW_FILE_RULE } from "./lib/file-ci-time.js";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { defineTemplate, setIdentity } from "./lib/git-fixture.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
@@ -21,6 +22,11 @@ const SCRIPT = path.join(__dirname, "report-slow-test-files.mts");
 const SLOW = "scripts/report-slow-test-files.test.ts";
 const OVER_LIMIT = "scripts/check-file-ci-time.test.ts";
 const FAST = "scripts/lib/file-ci-time.test.ts";
+
+const RUN_IDS = Array.from({ length: SLOW_FILE_RULE.readings }, (_, i) =>
+	String(100 + SLOW_FILE_RULE.readings - i),
+);
+const [NEWEST, SECOND, ...OLDER] = RUN_IDS;
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -79,6 +85,13 @@ if (argv[0] === "run" && argv[1] === "download") {
 err("unrouted: " + argv.join(" "));
 exit(1);`);
 
+const shas = new Map<string, string>();
+const readSha = (tag: string) => {
+	const sha = shas.get(tag) ?? git(repo, "rev-parse", tag);
+	shas.set(tag, sha);
+	return sha;
+};
+
 let dir: string;
 let repo: string;
 let ticketBody: string;
@@ -106,7 +119,7 @@ function writeSweep(
 	runs.push({
 		databaseId: Number(runId),
 		headBranch: branch,
-		headSha: git(repo, "rev-parse", at),
+		headSha: readSha(at),
 	});
 	const shard = path.join(dir, "reports", runId, "vitest-report-1");
 	fs.mkdirSync(shard, { recursive: true });
@@ -170,10 +183,11 @@ const ghCalls = () => {
 };
 
 describe("report-slow-test-files.mts", () => {
-	it("names every file whose median is over the 10 s budget, slowest first, and files nothing on a dry run", async () => {
-		writeSweep("103", { [SLOW]: 12, [OVER_LIMIT]: 70, [FAST]: 30 });
-		writeSweep("102", { [SLOW]: 11, [OVER_LIMIT]: 65, [FAST]: 2 });
-		writeSweep("101", { [SLOW]: 9, [OVER_LIMIT]: 80, [FAST]: 1 });
+	it("names every file over the 10 s budget in 7 of its last 8 runs, slowest first, and files nothing on a dry run", async () => {
+		writeSweep(NEWEST, { [SLOW]: 9, [OVER_LIMIT]: 9, [FAST]: 9 });
+		writeSweep(SECOND, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 9 });
+		for (const id of OLDER)
+			writeSweep(id, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 30 });
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).toContain(`70 s  ${OVER_LIMIT}\n  11 s  ${SLOW}`);
@@ -187,7 +201,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("shows a file with a stated reason apart, and still lists one over 60 s for cutting", async () => {
-		for (const id of ["103", "102", "101"])
+		for (const id of RUN_IDS)
 			writeSweep(id, { [SLOW]: 12, [OVER_LIMIT]: 70, [FAST]: 11 });
 		writeTickets(41);
 		writeComments(41, {
@@ -204,8 +218,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("closes the ticket once every file over the budget has a reason, one stated on an earlier ticket included", async () => {
-		for (const id of ["103", "102", "101"])
-			writeSweep(id, { [SLOW]: 12, [FAST]: 11 });
+		for (const id of RUN_IDS) writeSweep(id, { [SLOW]: 12, [FAST]: 11 });
 		writeTickets(41, 40);
 		writeComments(41, {
 			created_at: "2026-12-22T10:00:00Z",
@@ -228,12 +241,12 @@ describe("report-slow-test-files.mts", () => {
 		).toEqual(["issue", "close", "41"]);
 	});
 
-	it("closes the open rolling ticket once no median is over the budget", async () => {
-		for (const id of ["103", "102", "101"]) writeSweep(id, { [FAST]: 2 });
+	it("closes the open rolling ticket once no file is listed as over the budget", async () => {
+		for (const id of RUN_IDS) writeSweep(id, { [FAST]: 2 });
 		writeTickets(41);
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
-		expect(out).toContain("is over 10 s: closed #41.");
+		expect(out).toContain("is over 10 s in 7 of its last 8 runs: closed #41.");
 		expect(
 			ghCalls()
 				.find((a) => a[0] === "issue")
@@ -241,22 +254,25 @@ describe("report-slow-test-files.mts", () => {
 		).toEqual(["issue", "close", "41"]);
 	});
 
-	it("does not list a file cut after the last three sweeps, and counts it as waiting (#8444)", async () => {
-		for (const id of ["103", "102", "101"])
+	it("does not list a file cut after the last eight runs, and counts it as waiting (#8444)", async () => {
+		for (const id of RUN_IDS)
 			writeSweep(id, { [SLOW]: 40, [FAST]: 11 }, { at: "uncut" });
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).not.toContain(SLOW);
 		expect(out).toContain(`11 s  ${FAST}`);
 		expect(out).toContain(
-			"1 test file(s) are waiting for 3 readings of their current version",
+			"1 test file(s) are waiting for 8 readings of their current version",
 		);
 	});
 
-	it("does not list a file its current version has timed over the budget only twice", async () => {
-		writeSweep("103", { [SLOW]: 40, [FAST]: 1 });
-		writeSweep("102", { [SLOW]: 40, [FAST]: 1 });
-		writeSweep("101", { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
+	it("does not list a file its current version has timed over the budget in only seven runs", async () => {
+		for (const [i, id] of RUN_IDS.entries())
+			writeSweep(
+				id,
+				{ [SLOW]: 40, [FAST]: 1 },
+				{ at: i === RUN_IDS.length - 1 ? "uncut" : "cut" },
+			);
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).not.toContain(SLOW);
@@ -264,8 +280,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("does not wait for a file CI reports without timing it", async () => {
-		for (const id of ["103", "102", "101"])
-			writeSweep(id, { [SLOW]: null, [FAST]: 1 });
+		for (const id of RUN_IDS) writeSweep(id, { [SLOW]: null, [FAST]: 1 });
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)`;
 		writeTickets(41);
 		const { exit, out } = await run();
@@ -299,7 +314,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("keeps the ticket open, and lists the file as waiting, while one it listed has too few readings", async () => {
-		for (const id of ["103", "102", "101"])
+		for (const id of RUN_IDS)
 			writeSweep(id, { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)\n- 12 s — \`${FAST}\` (12 s in run 99)`;
 		writeTickets(41);
@@ -314,7 +329,7 @@ describe("report-slow-test-files.mts", () => {
 		expect(posted).toContain("0 file(s) to cut");
 		expect(parseListed(posted)).toEqual([SLOW]);
 		expect(resolveGate(posted).gateOn).toMatchObject({
-			condition: expect.stringContaining("3 runs have timed"),
+			condition: expect.stringContaining("8 runs have timed"),
 		});
 		expect(basisFaults(posted)).toEqual([]);
 	});
@@ -322,12 +337,12 @@ describe("report-slow-test-files.mts", () => {
 	it("counts the lander's batch runs that are on main as GitHub has it, and no other run", async () => {
 		git(repo, "update-ref", "refs/remotes/origin/main", "uncut");
 		const batch = { branch: "lander/batch-0" };
-		writeSweep("106", { [FAST]: 90 }, { ...batch, at: "dropped" });
-		writeSweep("105", { [FAST]: 90 }, { branch: "lander/iso-suite-0" });
-		writeSweep("104", { [SLOW]: 14, [FAST]: 1 }, batch);
-		writeSweep("103", { [SLOW]: 13, [FAST]: 1 }, batch);
-		writeSweep("102", { [SLOW]: 12, [FAST]: 1 });
-		writeSweep("101", { [SLOW]: 90, [FAST]: 1 }, { at: "uncut" });
+		writeSweep("202", { [FAST]: 90 }, { ...batch, at: "dropped" });
+		writeSweep("201", { [FAST]: 90 }, { branch: "lander/iso-suite-0" });
+		writeSweep(NEWEST, { [SLOW]: 13, [FAST]: 1 });
+		for (const id of [SECOND, ...OLDER])
+			writeSweep(id, { [SLOW]: 13, [FAST]: 1 }, batch);
+		writeSweep("100", { [SLOW]: 90, [FAST]: 1 });
 		const { exit, out } = await runRemote("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).toContain(`13 s  ${SLOW}`);
@@ -337,14 +352,16 @@ describe("report-slow-test-files.mts", () => {
 			ghCalls()
 				.filter((a) => a[1] === "download")
 				.map((a) => a[2]),
-		).toEqual(["104", "103", "102"]);
+		).toEqual(RUN_IDS);
 	});
 
-	it("files nothing when no median is over the budget and no ticket is open", async () => {
-		for (const id of ["103", "102", "101"]) writeSweep(id, { [FAST]: 2 });
+	it("files nothing when no file is over the budget and no ticket is open", async () => {
+		for (const id of RUN_IDS) writeSweep(id, { [FAST]: 2 });
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
-		expect(out).toContain("is over 10 s: nothing filed.");
+		expect(out).toContain(
+			"is over 10 s in 7 of its last 8 runs: nothing filed.",
+		);
 		expect(ghCalls().some((a) => a[0] === "issue")).toBe(false);
 	});
 });
@@ -390,7 +407,6 @@ describe("buildBody", () => {
 			toCut: [buildTime(OVER_LIMIT, 70), buildTime(SLOW, 11)],
 			excused: [{ ...buildTime(FAST, 12), reason: "one long case" }],
 			waiting: ["scripts/cut.test.ts"],
-			sweepsJudged: 3,
 		});
 		expect(body).toContain(
 			"2 file(s) to cut, slowest first; 1 over the 60 s per-file limit",
@@ -411,7 +427,7 @@ describe("buildBody", () => {
 		]);
 		expect(body).toMatch(/^Standalone: /m);
 		expect(resolveGate(body).gateOn).toBeNull();
-		expect(body).toMatch(/^\*\*Gate basis:\*\* 3 runs.* at most 18 hours/m);
+		expect(body).toMatch(/^\*\*Gate basis:\*\* 8 runs.* at most 48 hours/m);
 		expect(basisFaults(body)).toEqual([]);
 	});
 });

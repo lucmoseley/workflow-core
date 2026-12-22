@@ -1,8 +1,6 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -10,90 +8,23 @@ import {
 	buildJobRow,
 	type Row,
 } from "./lib/agents-stop-fake.ts";
-import { ignoreFailure } from "./lib/caught.js";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
-import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
+import {
+	artefact,
+	env,
+	git,
+	marker,
+	readMarkerText,
+	readTree,
+	repo,
+	run,
+	SCRIPT,
+	SID,
+	setClaudeEnv,
+} from "./lib/write-review-marker-testkit.ts";
 
-const SCRIPT = path.resolve(__dirname, "write-review-marker.js");
-const COMMIT_PATHS = path.resolve(__dirname, "commit-paths.js");
-const SID = "abcdef12-3456-7890-abcd-ef1234567890";
 const PAST = "99887766-3456-7890-abcd-ef1234567890";
-
-let repo = "";
-
-const git = (...args: string[]) =>
-	execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", ...args], {
-		cwd: repo,
-		encoding: "utf8",
-		stdio: "pipe",
-	}).trim();
-
-const template = defineTemplate((dir) => {
-	execFileSync("git", ["init", "-q"], { cwd: dir });
-	fs.writeFileSync(path.join(dir, "a.js"), "one\n");
-	execFileSync("git", ["add", "-A"], { cwd: dir });
-	execFileSync(
-		"git",
-		["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "seed"],
-		{ cwd: dir },
-	);
-});
-
-beforeEach(() => {
-	repo = fs.mkdtempSync(path.join(os.tmpdir(), "review-marker-"));
-	template.instantiate(repo);
-	claudeEnv = {};
-});
-
-afterEach(() => {
-	fs.rmSync(repo, { recursive: true, force: true });
-});
-
-const env = { ...process.env, CLAUDE_PROJECT_DIR: "" };
-let claudeEnv: NodeJS.ProcessEnv = {};
-const run = (args: string[], sid = SID, cwd = repo) =>
-	runInProcess(SCRIPT, args, {
-		cwd,
-		env: {
-			...env,
-			...claudeEnv,
-			CLAUDE_PROJECT_DIR: repo,
-			CLAUDE_CODE_SESSION_ID: sid,
-			WFC_REFILL_DIR: path.join(repo, ".claude", "refill"),
-		},
-	});
-
-const marker = () =>
-	path.join(repo, ".claude", "tmp", "markers", `.codereview-pass-${SID}`);
-const readMarkerText = () => fs.readFileSync(marker(), "utf8");
-
-const readTree = (args: string[], cwd = repo) => {
-	const r = runInProcess(COMMIT_PATHS, ["--tree", ...args], {
-		cwd,
-		env: {
-			...env,
-			CLAUDE_PROJECT_DIR: repo,
-			CLAUDE_CONFIG_DIR: path.join(repo, ".claude-config"),
-		},
-	});
-	if (r.status !== 0)
-		throw new Error(`commit-paths.js exited ${r.status}: ${r.stderr}`);
-	return r.stdout.trim();
-};
-
-const artefact = (
-	axis: "standards" | "spec" | "reach" | "focus" | "attack",
-	text = "- no findings\n",
-	root = repo,
-	sid8 = "abcdef12",
-) => {
-	fs.mkdirSync(path.join(root, ".claude", "tmp"), { recursive: true });
-	fs.writeFileSync(
-		path.join(root, ".claude", "tmp", `review-${axis}-${sid8}.md`),
-		text,
-	);
-};
 
 const tiered = (tier: string) => [
 	"--base",
@@ -171,125 +102,6 @@ describe("run from a linked worktree (#3714)", () => {
 		);
 		expect(r.stderr).toContain("Run the code-review skill");
 		expect(fs.existsSync(marker())).toBe(false);
-	});
-});
-
-describe("a review that left both artefacts", () => {
-	it("writes base= as the full sha and findings=", () => {
-		artefact("standards");
-		artefact("reach");
-		artefact("spec");
-		const r = run(["--base", "HEAD", "--findings", "3"]);
-		expect(r.status).toBe(0);
-		expect(readMarkerText()).toBe(
-			`base=${git("rev-parse", "HEAD")}\nfindings=3\n`,
-		);
-	});
-
-	it("adds tier=, areas=, and the tree= commit-paths prints for --paths", () => {
-		artefact("standards");
-		artefact("reach");
-		artefact("spec");
-		artefact("focus");
-		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
-		const tree = readTree(["--", "a.js"]);
-		const r = run([
-			"--base",
-			"HEAD",
-			"--findings",
-			"0",
-			"--tier",
-			"escalated",
-			"--areas",
-			"guards, hooks",
-			"--paths",
-			"a.js",
-		]);
-		expect(r.status).toBe(0);
-		expect(readMarkerText()).toBe(
-			[
-				`base=${git("rev-parse", "HEAD")}`,
-				"findings=0",
-				"tier=escalated",
-				"areas=guards,hooks",
-				`tree=${tree}`,
-				"paths=a.js",
-				"",
-			].join("\n"),
-		);
-	});
-	it("writes HEAD's tree for --paths already committed (#4288)", () => {
-		artefact("standards");
-		artefact("reach");
-		artefact("spec");
-		const base = git("rev-parse", "HEAD");
-		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
-		git("commit", "-qam", "reviewed after");
-		const r = run(["--base", base, "--findings", "3", "--paths", "a.js"]);
-		expect(r.status).toBe(0);
-		expect(readMarkerText()).toBe(
-			`base=${base}\nfindings=3\ntree=${git("rev-parse", "HEAD^{tree}")}\npaths=a.js\n`,
-		);
-	});
-
-	const patchedRun = (added: string, paths: string) => {
-		artefact("standards");
-		artefact("reach");
-		artefact("spec");
-		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
-		fs.mkdirSync(path.dirname(path.join(repo, added)), { recursive: true });
-		fs.writeFileSync(path.join(repo, added), "new\n");
-		const patch = path.join(repo, ".claude", "tmp", "own.patch");
-		fs.writeFileSync(patch, `${git("diff", "-U0", "--", "a.js")}\n`);
-		const tree = readTree(["--patch", patch, "--", added]);
-		const r = run([
-			"--base",
-			"HEAD",
-			"--findings",
-			"0",
-			"--paths",
-			paths,
-			"--patch",
-			patch,
-		]);
-		return { r, tree };
-	};
-
-	it("names a patched file in paths= and leaves it to the patch in tree=", () => {
-		const { r, tree } = patchedRun("b.js", "a.js,b.js");
-		expect(r.status).toBe(0);
-		expect(readMarkerText()).toContain(`tree=${tree}\npaths=a.js,b.js\n`);
-	});
-
-	it("writes ./<patched path> in its repo-relative spelling and still leaves it to the patch (#2740)", () => {
-		const { r, tree } = patchedRun("lib/b.js", "./a.js,lib/./b.js");
-		expect(r.status).toBe(0);
-		expect(readMarkerText()).toContain(`tree=${tree}\npaths=a.js,lib/b.js\n`);
-	});
-
-	it("writes HEAD's tree for a --patch change already committed (#4700)", () => {
-		artefact("standards");
-		artefact("reach");
-		artefact("spec");
-		const base = git("rev-parse", "HEAD");
-		fs.writeFileSync(path.join(repo, "a.js"), "two\n");
-		const patch = path.join(repo, ".claude", "tmp", "own.patch");
-		fs.writeFileSync(patch, `${git("diff", "-U0", "--", "a.js")}\n`);
-		git("commit", "-qam", "reviewed after");
-		const r = run([
-			"--base",
-			base,
-			"--findings",
-			"0",
-			"--paths",
-			"a.js",
-			"--patch",
-			patch,
-		]);
-		expect(r.status).toBe(0);
-		expect(readMarkerText()).toContain(
-			`tree=${git("rev-parse", "HEAD^{tree}")}\npaths=a.js\n`,
-		);
 	});
 });
 
@@ -374,64 +186,6 @@ describe("--reviewed, the sha a round's diff ended at", () => {
 		artefact("spec");
 		expect(run(["--base", "HEAD", "--findings", "0"]).status).toBe(0);
 		expect(readMarkerText()).not.toContain("reviewed=");
-	});
-});
-
-describe("mid-merge (#4426)", () => {
-	const startMerge = (theirs = "b.js", text = "theirs\n") => {
-		git("checkout", "-q", "-b", "side");
-		fs.writeFileSync(path.join(repo, theirs), text);
-		git("add", "-A");
-		git("commit", "-qm", "side");
-		git("checkout", "-q", "-");
-		fs.writeFileSync(path.join(repo, "a.js"), "mine\n");
-		git("commit", "-qam", "mine");
-		git("merge", "--no-commit", "side");
-	};
-	const Flags = ["--base", "HEAD", "--findings", "0"];
-
-	beforeEach(() => {
-		artefact("standards");
-		artefact("reach");
-		artefact("spec");
-	});
-
-	it("takes tree= from the index and paths= as the held paths alone", () => {
-		startMerge();
-		fs.writeFileSync(path.join(repo, "c.js"), "added in the merge\n");
-		git("add", "c.js");
-		const r = run([...Flags, "--paths", "c.js"]);
-		expect(r.stderr).toBe("");
-		expect(r.status).toBe(0);
-		expect(readMarkerText()).toContain(
-			`tree=${git("write-tree")}\npaths=c.js\n`,
-		);
-	});
-
-	it("refuses --patch, as git commits a merge whole", () => {
-		startMerge();
-		const patch = path.join(repo, "own.patch");
-		fs.writeFileSync(patch, "");
-		const r = run([...Flags, "--paths", "b.js", "--patch", patch]);
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--patch has no place mid-merge");
-		expect(r.stderr).toContain("Drop --patch and re-run.");
-		expect(r.stderr).toContain("usage: node ");
-		expect(fs.existsSync(marker())).toBe(false);
-	});
-
-	it("refuses while a conflict is unresolved", () => {
-		ignoreFailure(() => startMerge("a.js", "theirs\n"));
-		expect(git("rev-parse", "-q", "--verify", "MERGE_HEAD")).toMatch(
-			/^[0-9a-f]{40}$/,
-		);
-		const r = run([...Flags, "--paths", "a.js"]);
-		expect(r.status).toBe(1);
-		expect(r.stderr).toContain("git write-tree mid-merge failed");
-		expect(r.stderr).toContain(
-			"Resolve and stage every conflicted path first.",
-		);
-		expect(fs.existsSync(marker())).toBe(false);
 	});
 });
 
@@ -671,7 +425,7 @@ describe("a session a refill-loop resume carried to a new id (#4101)", () => {
 		const bin = path.join(repo, ".claude", "claude-agents");
 		fs.mkdirSync(path.dirname(bin), { recursive: true });
 		writeClaudeStub(bin, [buildAgentsBranch(rows)]);
-		claudeEnv = { WFC_CLAUDE_BIN: bin };
+		setClaudeEnv({ WFC_CLAUDE_BIN: bin });
 	};
 	const me = buildJobRow("me", "working", { sessionId: SID });
 	const pastDone = buildJobRow("past", "done", { sessionId: PAST });
