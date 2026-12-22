@@ -16,9 +16,12 @@ def is_near_expiry():
         with open(os.path.join(config_dir(), ".credentials.json")) as f:
             expires_at = json.load(f)["claudeAiOauth"]["expiresAt"]
         return expires_at - time.time() * 1000 < NEAR_MS
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (FileNotFoundError, ValueError, KeyError, TypeError) as error:
         expected(error, "a seat with no login to read has no token to settle")
         return False
+    except OSError as error:
+        fail_open(error, "the settler left to read the seat's credentials")
+        return True
 
 
 def settle_seat_token():

@@ -507,6 +507,30 @@ def test_a_settler_that_will_not_run_is_named_and_the_sessions_still_listed(
     assert "fail-open: the seat's token left as it stands" in capsys.readouterr().err
 
 
+def test_unreadable_credentials_are_named_and_the_sessions_still_listed(
+    seat_expiring_in, tmp_path, capfd
+):
+    calls = seat_expiring_in(-60)
+    (tmp_path / ".credentials.json").unlink()
+    (tmp_path / ".credentials.json").mkdir()
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert "fail-open: the settler left to read" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("text", [None, "{", "[]", "{}"])
+def test_a_seat_with_no_login_to_read_starts_no_settler(
+    seat_expiring_in, tmp_path, monkeypatch, capfd, text
+):
+    calls = seat_expiring_in(-60)
+    file = tmp_path / ".credentials.json"
+    file.unlink() if text is None else file.write_text(text)
+    monkeypatch.setattr(seat_token.subprocess, "run", refuse_node)
+    assert m.list_sessions() == []
+    assert calls() == ["agents --json"]
+    assert capfd.readouterr().err == ""
+
+
 def test_a_fresh_token_starts_no_settler(seat_expiring_in, monkeypatch, capsys):
     calls = seat_expiring_in(3600)
     monkeypatch.setattr(seat_token.subprocess, "run", refuse_node)
