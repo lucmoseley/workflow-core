@@ -117,6 +117,9 @@ npm run gen:doc-map-section-a
 | `.claude/skills/concision-pass/scripts/concision-scope.test.ts` | Concision scope.test — skill | `source-of-truth` | Direct; extend as above | `concision-scope.js` |
 | `.claude/skills/concision-pass/scripts/mark-pass.js` | Mark pass — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/concision-pass/scripts/mark-pass.test.ts` | Mark pass.test — skill | `source-of-truth` | Direct; extend as above | — |
+| `.claude/skills/concision-pass/scripts/tenure-later-ruling.test.ts` | Tenure later ruling.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/concision-pass/scripts/tenure-retry.test.ts` | Tenure retry.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/concision-pass/scripts/tenure-testkit.ts` | Tenure testkit — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/concision-pass/scripts/tenure.js` | Tenure — skill | `source-of-truth` | Direct | `SKILL.md` (the reading it hands back) |
 | `.claude/skills/concision-pass/scripts/tenure.test.ts` | Tenure.test — skill | `source-of-truth` | Direct; extend when a new failure mode is found | `tenure.js` |
 | `.claude/skills/design-mode/SKILL.md` | Design mode — skill | `source-of-truth` | Direct | `scripts/design-mode.sh` (the toggle it wraps) · `~/.claude/statusline.sh` (outside the repo; reads the same boolean — see `claude-user-settings.md`) |
