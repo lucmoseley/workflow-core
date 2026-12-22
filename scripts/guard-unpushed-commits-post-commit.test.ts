@@ -5,7 +5,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { cutWorktree } from "./lib/git-fixture.ts";
-import { commit, git, root } from "./lib/guard-unpushed-commits-testkit.ts";
+import {
+	commit,
+	config,
+	git,
+	ledgerFile,
+	root,
+	run,
+	sid,
+} from "./lib/guard-unpushed-commits-testkit.ts";
 import { ROWS } from "./lib/post-commit-rows.js";
 import {
 	buildHookEnv,
@@ -23,6 +31,42 @@ import {
 	registerTempCleanup,
 } from "./lib/precommit-gate-harness.js";
 import { commitOverSequencer } from "./lib/precommit-gate-testkit.ts";
+import { runInProcess } from "./lib/run-in-process.js";
+
+const ARBITER = path.join(__dirname, "session-arbiter.js");
+
+describe("session-arbiter.js record-commit", () => {
+	const record = (sha: string, session = sid) =>
+		runInProcess(ARBITER, ["record-commit", sha], {
+			cwd: root,
+			env: {
+				...process.env,
+				CLAUDE_CONFIG_DIR: config(),
+				CLAUDE_PROJECT_DIR: root,
+				CLAUDE_CODE_SESSION_ID: session,
+			},
+		});
+
+	it("appends the sha to this session's ledger, silently, and the guard reads it", () => {
+		const sha = commit("mine");
+		const r = record(sha);
+		expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
+		expect(fs.readFileSync(ledgerFile(), "utf8")).toBe(`${sha}\n`);
+		expect(run()?.reason).toContain("mine");
+	});
+
+	it("records nothing without a session id, or for a non-sha", () => {
+		for (const r of [record(commit("x"), ""), record("HEAD")])
+			expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
+		expect(fs.existsSync(ledgerFile())).toBe(false);
+	});
+
+	it("prints its usage and exits 2 with no commit", () => {
+		const r = record("");
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("usage: session-arbiter.js record-commit");
+	});
+});
 
 describe(".husky/post-commit's unpushed count (#2408)", () => {
 	function count(env: NodeJS.ProcessEnv = {}, cwd = root): string {

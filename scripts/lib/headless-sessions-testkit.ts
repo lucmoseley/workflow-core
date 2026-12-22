@@ -14,7 +14,7 @@ import { stop } from "./headless-runs.js";
 import { headlessStore } from "./headless-runs-testkit.ts";
 import { runInProcessAsync } from "./run-in-process.js";
 
-export const SCRIPT = path.join(__dirname, "headless-sessions.js");
+const SCRIPT = path.join(__dirname, "headless-sessions.js");
 export const KEY = "sk-fake-overflow-0123456789";
 export const KEY_VAR = "WFC_TEST_OVERFLOW_KEY";
 

@@ -13,6 +13,8 @@ import { readRuleText } from "./rule-text.js";
 export let dir: string;
 export let config: string;
 
+// code-edges loads: ./guard-cores.json
+// code-edges loads: ./guard-core-load.js
 export const ENTRY = path.join(__dirname, "..", "guard-dispatch.js");
 
 const linkScripts = () =>

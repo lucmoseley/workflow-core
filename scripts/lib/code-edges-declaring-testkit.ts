@@ -48,7 +48,15 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lib/guard-core-load.js",
 	),
+	"scripts/lib/guard-dispatch-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/guard-dispatch-testkit.ts",
+	),
 	"scripts/lib/guard-judge.js": path.join(ROOT, "scripts/lib/guard-judge.js"),
+	"scripts/lib/guard-unpushed-commits-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/guard-unpushed-commits-testkit.ts",
+	),
 	"scripts/lib/hook-bound-prepare-commit-msg.test.ts": path.join(
 		ROOT,
 		"scripts/lib/hook-bound-prepare-commit-msg.test.ts",
