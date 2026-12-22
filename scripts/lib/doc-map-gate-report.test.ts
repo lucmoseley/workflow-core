@@ -376,7 +376,7 @@ function buildMappedRepo(): string {
 	return repo;
 }
 
-const realReport = (dir: string, repo: string) => {
+const readRealReport = (dir: string, repo: string) => {
 	const run = runInProcess(
 		path.join(ROOT, "scripts", "check-doc-map.js"),
 		[path.join(dir, "doc-map.md"), "--data-dir", dir],
@@ -410,7 +410,7 @@ describe("the slice against the real checker's wording and shape", () => {
 		const repo = buildMappedRepo();
 		fs.mkdirSync(path.join(repo, "docs", "research"));
 		fs.writeFileSync(path.join(repo, scratch), "scratch\n");
-		const report = realReport(dir, repo);
+		const report = readRealReport(dir, repo);
 		expect(
 			report,
 			"the real checker did not raise the untracked entry",
@@ -457,7 +457,7 @@ describe("the slice against the real checker's wording and shape", () => {
 			map.replace(heading, `${heading}\n\n${nearMiss}`),
 		);
 
-		const report = realReport(dir, buildMappedRepo());
+		const report = readRealReport(dir, buildMappedRepo());
 		expect(
 			report,
 			"the real checker did not raise the malformed marker",

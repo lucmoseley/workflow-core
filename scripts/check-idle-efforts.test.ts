@@ -5,8 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	ago,
+	buildCheckout,
 	buildNode,
-	checkout,
 	DAMAGE,
 	DAMAGE_SUMMARY,
 	DAY,
@@ -44,12 +44,12 @@ const PARKED_LABELS = ["takes:implement", "parked"];
 
 describe("check-idle-efforts.js", () => {
 	it("reads a shared tracker once, its latest launch across checkouts, a held launch as running, and a stopped loop as serving nothing", async () => {
-		checkout("core-a", "o/core", [buildLaunch(1, 5 * DAY)]);
-		checkout("core-b", "o/core", [
+		buildCheckout("core-a", "o/core", [buildLaunch(1, 5 * DAY)]);
+		buildCheckout("core-b", "o/core", [
 			buildLaunch(1, DAY),
 			buildLaunch(2, 30 * 60 * 1000),
 		]);
-		checkout("prod", "o/product");
+		buildCheckout("prod", "o/product");
 		const r = await run({
 			"o/core": [buildNode(1), buildNode(2), buildNode(3)],
 			"o/product": [buildNode(8, ["takes:implement", "urgent"])],
@@ -64,7 +64,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("reads a limit hold's row as no running launch, so a stopped loop's held ticket still alarms (#3785)", async () => {
-		checkout("prod", "o/product", [
+		buildCheckout("prod", "o/product", [
 			{
 				...buildLaunch(8, 3 * DAY),
 				heldUntil: new Date(Date.now() + 5 * DAY).toISOString(),
@@ -80,7 +80,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("reads a limit hold's row as no launch, so a hold rewritten after a failed resume does not restart its age (#3838)", async () => {
-		checkout("prod", "o/product", [
+		buildCheckout("prod", "o/product", [
 			buildLaunch(8, 5 * DAY),
 			{
 				...buildLaunch(8, DAY),
@@ -97,7 +97,7 @@ describe("check-idle-efforts.js", () => {
 
 	it("names a live loop's launch held on its limit past 2 days, and leaves a working one and one held under 2 days out (#3838)", async () => {
 		const root = path.join(home, "prod");
-		checkout("prod", "o/product", [
+		buildCheckout("prod", "o/product", [
 			buildLaunch(1, 9 * DAY),
 			buildLaunch(2, 9 * DAY),
 			buildLaunch(3, 9 * DAY),
@@ -143,7 +143,7 @@ describe("check-idle-efforts.js", () => {
 
 	describe("a parked ticket on its session's full seat, as the loop's state holds it (#3850)", () => {
 		const seedHoldInState = () => {
-			checkout("prod", "o/product", [buildLaunch(8, 4 * DAY)]);
+			buildCheckout("prod", "o/product", [buildLaunch(8, 4 * DAY)]);
 			const refill = path.join(dir, "refill");
 			fs.mkdirSync(refill, { recursive: true });
 			fs.writeFileSync(
@@ -185,7 +185,7 @@ describe("check-idle-efforts.js", () => {
 			"#8 (issue 8), idle 3.0 days; skip reason: parked: 2 limit-cap";
 
 		function parkedCheckout(limitParks?: number) {
-			checkout("prod", "o/product", [buildLaunch(8, 4 * DAY)]);
+			buildCheckout("prod", "o/product", [buildLaunch(8, 4 * DAY)]);
 			const root = path.join(home, "prod");
 			writeParkedBy("s", [8], { root, limitParks });
 			const when = new Date(NOW - 3 * DAY);
@@ -232,7 +232,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("emits the same findings under --json", async () => {
-		checkout("prod", "o/product");
+		buildCheckout("prod", "o/product");
 		const r = await run({ "o/product": [buildNode(8)] }, ["--json"]);
 		const json = JSON.parse(r.stdout);
 		expect(json.outcome).toBe("WARN");
@@ -247,7 +247,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("names a tracker that will not read as unread, never as none idle, and does not gate", async () => {
-		checkout("gone", "o/gone");
+		buildCheckout("gone", "o/gone");
 		const r = await run({});
 		expect(r.out).toContain(
 			"o/gone: unread — HTTP 404: Could not resolve to a Repository",
@@ -256,7 +256,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("dates a parked issue resumed by the loop from its resume, not its first launch (#3704)", async () => {
-		checkout("core", "o/core", [buildLaunch(1, 3 * DAY)]);
+		buildCheckout("core", "o/core", [buildLaunch(1, 3 * DAY)]);
 		const root = path.join(home, "core");
 		const { launched } = launchOrResume(
 			[
@@ -469,7 +469,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("is BROKEN on a bad flag, exit 2, reading no tracker", async () => {
-		checkout("core", "o/core");
+		buildCheckout("core", "o/core");
 		const r = await runProgram({ "o/core": [buildNode(1)] }, ["--bogus"]);
 		expect(r.status).toBe(2);
 		expect(r.stdout).toBe("");
@@ -481,7 +481,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("is OK where nothing is idle and the loop runs", async () => {
-		checkout("core", "o/core", [buildLaunch(1, DAY)]);
+		buildCheckout("core", "o/core", [buildLaunch(1, DAY)]);
 		const refill = path.join(dir, "refill");
 		fs.mkdirSync(refill, { recursive: true });
 		await withLiveLoop(refill, async () => {
@@ -491,7 +491,7 @@ describe("check-idle-efforts.js", () => {
 	});
 
 	it("warns of a stopped loop on a plain run with nothing idle (#3892)", async () => {
-		checkout("core", "o/core", [buildLaunch(1, DAY)]);
+		buildCheckout("core", "o/core", [buildLaunch(1, DAY)]);
 		const r = await run({ "o/core": [buildNode(1)] });
 		expect(r.out).toContain(STOP_LINE);
 		expect(r.out).toContain("WARN: 1 finding(s)");
