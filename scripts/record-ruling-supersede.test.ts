@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { projectSlug } from "./lib/project-slug.js";
 import {
 	answered,
 	buildOld,
@@ -31,8 +32,75 @@ describe("superseding and reversing", () => {
 		const r = run([...RULING, "--supersedes", "R1"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain(
-			"R1 is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own prose may supersede it",
+			"R1 is a binding ruling: only an answered round, owed in this session or linked in --source, or the founder's own message may supersede it. Judge by what he meant, whatever his wording",
 		);
+	});
+
+	describe("on a message of his that uses no reversal wording", () => {
+		const typed = "And let's   reconfigure\nburn mode, please.";
+		const Prose = [
+			"--statement",
+			"Burn mode raises effort one level.",
+			"--words",
+			"founder-prose",
+			"--source",
+			"acme/widgets#12",
+			"--supersedes",
+			"R1",
+		];
+		const record = (rows: object[]) => {
+			const file = path.join(
+				stubs,
+				"config/projects",
+				projectSlug(dir),
+				"s1.jsonl",
+			);
+			fs.mkdirSync(path.dirname(file), { recursive: true });
+			fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join("\n"));
+		};
+		const queued = {
+			type: "attachment",
+			attachment: {
+				type: "queued_command",
+				prompt: typed,
+				commandMode: "prompt",
+				origin: { kind: "human" },
+			},
+		};
+		const direct = {
+			type: "user",
+			origin: { kind: "human" },
+			message: { role: "user", content: typed },
+		};
+
+		it.each([
+			["sent on its own", direct],
+			["sent while the session was working", queued],
+		])("retires the entry when --said quotes a message %s", (_n, row) => {
+			seed([buildOld()]);
+			record([row]);
+			const r = run([...Prose, "--said", "let's reconfigure burn mode"]);
+			expect(r.status, r.stderr).toBe(0);
+			expect(readEntries()).toEqual([
+				expect.objectContaining({ supersedes: ["R1"] }),
+			]);
+		});
+
+		it.each([
+			["words he never typed", "scrap burn mode", direct],
+			[
+				"the session's own words",
+				"let's reconfigure burn mode",
+				{ type: "assistant", message: { role: "assistant", content: typed } },
+			],
+			["nothing", " ", direct],
+		])("refuses when --said quotes %s", (_n, said, row) => {
+			seed([buildOld()]);
+			record([row]);
+			const r = run([...Prose, "--said", said]);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("R1 is a binding ruling");
+		});
 	});
 
 	it("writes the successor naming the old entry, deletes the old one in the same commit, tells each open citer and files the build", () => {

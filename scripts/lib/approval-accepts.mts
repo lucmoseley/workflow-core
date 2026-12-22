@@ -55,6 +55,16 @@ function founderText(rec: TranscriptRecord): string {
 		: text.replace(SHELL_ECHO, " ").trim();
 }
 
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+
+export function isSaidInTranscript(transcript: string, words: string): boolean {
+	const said = flat(words);
+	if (!said) return false;
+	for (const rec of mainChainRecords(transcript, "main"))
+		if (flat(founderText(rec)).includes(said)) return true;
+	return false;
+}
+
 export function askedInTranscript(
 	transcript: string,
 	question: string,
