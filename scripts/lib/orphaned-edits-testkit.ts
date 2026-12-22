@@ -83,10 +83,7 @@ export const readFilings = (): { argv: string[]; body: string }[] =>
 		: [];
 
 export function dirty(rel: string, hours: number, content = "edited\n") {
-	const file = path.join(sb.repo, rel);
-	fs.writeFileSync(file, content);
-	const at = new Date(Date.now() - hours * HOUR);
-	fs.utimesSync(file, at, at);
+	dirtyIn(sb.repo, rel, hours, content);
 }
 
 export function landOnOrigin(...commits: Record<string, string>[]) {
@@ -175,10 +172,7 @@ export function worktreeOf(
 			}),
 		);
 	}
-	const file = path.join(wt, "a.txt");
-	fs.writeFileSync(file, "worktree edit\n");
-	const at = new Date(Date.now() - hours * HOUR);
-	fs.utimesSync(file, at, at);
+	dirtyIn(wt, "a.txt", hours, "worktree edit\n");
 	return fs.realpathSync(wt);
 }
 

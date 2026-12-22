@@ -14,6 +14,7 @@ import {
 	record,
 	repo,
 	run,
+	timesIn,
 	write,
 } from "./lib/concision-backstop-testkit.ts";
 import { seenFrom } from "./lib/core-path-testkit.ts";
@@ -30,7 +31,6 @@ const dispatchShape = () =>
 	fromRepo(() => readRuleText("review-dispatch-shape"));
 const readerDispatch = () =>
 	fromRepo(() => readRuleText("concision-reader-dispatch"));
-const timesIn = (text: string, part: string) => text.split(part).length - 1;
 
 describe("the /implement closing steps — #2031", () => {
 	it("prints them whole on the prose nag of an /implement session", () => {

@@ -14,6 +14,7 @@ import {
 	record,
 	repo,
 	run,
+	timesIn,
 	write,
 } from "./lib/concision-backstop-testkit.ts";
 import { seenFrom } from "./lib/core-path-testkit.ts";
@@ -24,7 +25,6 @@ backstopFixture();
 const fromRepo = <T>(read: () => T) => seenFrom(repo, read);
 const readerDispatch = () =>
 	fromRepo(() => readRuleText("concision-reader-dispatch"));
-const timesIn = (text: string, part: string) => text.split(part).length - 1;
 
 describe("the pass runs in this session — mantahostels#1143, mantahostels#1099", () => {
 	const wroteProse = () => {
