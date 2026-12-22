@@ -1,12 +1,13 @@
 // @vitest-environment node
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runInProcess } from "./lib/run-in-process.js";
+import { readText } from "./lib/file-read.js";
 
-const SCRIPT = path.resolve(__dirname, "record-decline.js");
+const SCRIPT = path.resolve(__dirname, "record-decline.mts");
 
 let dir: string;
 
@@ -32,22 +33,24 @@ const FLAGS = [
 ];
 
 const run = (args: string[]) =>
-	runInProcess(SCRIPT, args, {
+	spawnSync(process.execPath, [SCRIPT, ...args], {
 		cwd: dir,
 		env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+		encoding: "utf8",
 	});
 
 const register = () => path.join(dir, ".claude", "declines", "register.jsonl");
-const rows = () =>
-	fs.existsSync(register())
-		? fs
-				.readFileSync(register(), "utf8")
-				.trim()
+const rows = () => {
+	const read = readText(register());
+	return read.state === "read"
+		? read.data
 				.split("\n")
-				.map((l) => JSON.parse(l))
+				.filter(Boolean)
+				.map((l: string) => JSON.parse(l))
 		: [];
+};
 
-describe("record-decline.js", () => {
+describe("record-decline.mts", () => {
 	it("appends a valid row and prints its id, counting per ticket", () => {
 		const first = run(["8393", ...FLAGS]);
 		expect(first.status).toBe(0);
@@ -78,6 +81,7 @@ describe("record-decline.js", () => {
 		const out = run(["8393", ...args]);
 		expect(out.status).toBe(2);
 		expect(out.stderr).toContain(fault);
+		expect(out.stderr).toContain("usage: node");
 		expect(rows()).toEqual([]);
 	});
 
@@ -93,6 +97,14 @@ describe("record-decline.js", () => {
 			"disposition: one of declined, left, ticketed",
 		);
 		expect(out.stderr).toContain("'../escape'");
+		expect(rows()).toEqual([]);
+	});
+
+	it("refuses a ticket that is not an issue number", () => {
+		const out = run(["next", ...FLAGS]);
+		expect(out.status).toBe(2);
+		expect(out.stderr).toContain("'next' is not an issue number");
+		expect(out.stderr).toContain("usage: node");
 		expect(rows()).toEqual([]);
 	});
 });

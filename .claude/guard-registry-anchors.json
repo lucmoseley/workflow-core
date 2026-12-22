@@ -67,7 +67,7 @@
 	"scripts/guard-main-checkout-job.js": "81f43aa48de31899:6f55157539bc51c9",
 	"scripts/guard-paste-self-match.js": "576df89bc48ad764:6a1cfbe4af993611",
 	"scripts/guard-plugin-gap.js": "c231927ab307b776:a96686bdf2f571f9",
-	"scripts/guard-priced-options.js": "db0590281b66d0d7:7adf1f6b5a8ed373",
+	"scripts/guard-priced-options.js": "328e3fe4804b06a1:7304e3b8d9a6f8b4",
 	"scripts/guard-selection-sum.js": "6a3c8ac9e8174c37:b12d17a82f10026c",
 	"scripts/guard-session-ceiling.js": "2b972a39e771c3b7:120ee5b8a41b4215",
 	"scripts/guard-session-id-prose.js": "7beba1f66577d8f2:267426970445931a",

@@ -64339,7 +64339,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/declined-block.js": [
+		"scripts/lib/declined-block.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -64408,7 +64408,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/declines.js": [
+		"scripts/lib/declines.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -217134,7 +217134,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/record-decline.js": [
+		"scripts/record-decline.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",

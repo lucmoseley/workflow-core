@@ -51,7 +51,7 @@ describe("an approval-worded question", () => {
 		const reason = stop(question(APPROVAL));
 		expect(reason).toContain(REFUSED);
 		expect(reason).toContain("Q1: asks for an approval");
-		expect(reason).toContain("- D<ticket>-<n> <finding>: <reason>");
+		expect(reason).toContain("- <finding>: <reason>");
 	});
 
 	it.each([
@@ -66,7 +66,27 @@ describe("an approval-worded question", () => {
 	});
 
 	it("passes with `**Declined:** none`", () => {
-		expect(stop(question(APPROVAL, "**Declined:** none"))).toBe("");
+		expect(
+			stop(question(APPROVAL, "**Declined:** `site/suspects.html` — none")),
+		).toBe("");
+	});
+
+	it("is refused where its Declined line names no artefact path", () => {
+		expect(stop(question(APPROVAL, "**Declined:** none"))).toContain(
+			"names no artefact path",
+		);
+	});
+
+	it("passes a list set off from its Declined line by a blank line", () => {
+		const block =
+			"**Declined:** `site/suspects.html`\n\n- Overview widths: within the minimum";
+		expect(stop(question(APPROVAL, block))).toBe("");
+	});
+
+	it("is refused where a listed finding's only reason is a link", () => {
+		const block =
+			"**Declined:** `site/suspects.html`\n- Overview widths https://github.com/x/y/issues/1";
+		expect(stop(question(APPROVAL, block))).toContain("give no reason");
 	});
 
 	it("passes with a list of findings, each with its reason", () => {
@@ -94,6 +114,19 @@ describe("a question that asks for no approval", () => {
 			"❓ **Q1** Which typeface for log codes?\n\n" +
 			"(A) Keep Source Sans 3 at 600.\nConfidence: 70% (60% - 80%). One face.\n" +
 			"(B) Use a monospace face.\nConfidence: 30% (20% - 40%). Reads as code.\n" +
+			"Relation: rivals\n\n➡️ (A)";
+		expect(stop(message)).toBe("");
+	});
+
+	it.each([
+		"Must an approval with no declined findings say so?",
+		"Whether a bulk yes may clear an approval that carries declined findings",
+		"Which plugin tag ships next?",
+	])("passes a round about approvals: %s", (title) => {
+		const message =
+			`❓ **Q1** ${title}\n\n` +
+			"(A) A question that asks the founder to approve a render lists its declines.\nConfidence: 70% (60% - 80%). Seen twice.\n" +
+			"(B) Release the next design-vault plugin tag.\nConfidence: 30% (20% - 40%). Faster.\n" +
 			"Relation: rivals\n\n➡️ (A)";
 		expect(stop(message)).toBe("");
 	});
@@ -127,6 +160,17 @@ describe("the decline register cross-check", () => {
 		const block =
 			"**Declined:** `site/suspects.html`\n- D900-1 Overview widths: within the minimum";
 		expect(stop(question(APPROVAL, block))).toBe("");
+	});
+
+	it("counts an id only where the Declined block cites it", () => {
+		writeRows([buildRow("D900-1", ["site/suspects.html"])]);
+		const reason = stop(
+			question(
+				APPROVAL,
+				"D900-1 was fixed upstream.\n\n**Declined:** `site/suspects.html` — none",
+			),
+		);
+		expect(reason).toContain("says `none`, yet");
 	});
 
 	it("does not demand a row whose accepted by is filled", () => {

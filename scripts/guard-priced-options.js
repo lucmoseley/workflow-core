@@ -88,8 +88,8 @@ const {
 const { closeRivalsTurn } = require("./lib/close-rivals");
 const { readRoundRecord, roundCheckTurn } = require("./lib/round-check");
 const { passedNumbers } = require("./lib/refusal-limb");
-const { declinedBlockReason } = require("./lib/declined-block");
-const { readDeclines } = require("./lib/declines");
+const { declinedBlockReason } = require("./lib/declined-block.mts");
+const { readDeclines } = require("./lib/declines.mts");
 const { sessionDir, worktreeRoot } = require("./lib/host-root");
 const { readClaimedIssues } = require("./lib/arbiter-issue-claims");
 
@@ -1355,7 +1355,7 @@ function buildShapeReason(blocks) {
 /**
  * @param {string} message
  * @param {{transcript?: string, verdicts?: Part[],
- *   declines?: () => import("./lib/declined-block").DeclineEvidence}} [evidence]
+ *   declines?: () => import("./lib/declined-block.mts").DeclineEvidence}} [evidence]
  * @param {StatusReading | null} [status]
  * @returns {Part[]}
  */
@@ -1469,9 +1469,9 @@ function rulingParts(sessionId) {
 /**
  * @param {string} sessionId
  * @param {{ cwd?: unknown } | null | undefined} payload
- * @returns {import("./lib/declined-block").DeclineEvidence}
+ * @returns {import("./lib/declined-block.mts").DeclineEvidence}
  */
-function declineEvidence(sessionId, payload) {
+function readDeclineEvidence(sessionId, payload) {
 	return {
 		rows: readDeclines(worktreeRoot(sessionDir(payload ?? {}))),
 		claimed: readClaimedIssues(sessionId),
@@ -1493,7 +1493,7 @@ function judge({ sessionId, message, payload }) {
 			{
 				transcript,
 				verdicts,
-				declines: () => declineEvidence(sessionId, payload),
+				declines: () => readDeclineEvidence(sessionId, payload),
 			},
 			status,
 		);
