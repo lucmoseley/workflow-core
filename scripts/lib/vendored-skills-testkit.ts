@@ -75,7 +75,7 @@ export function build(fx: Fixture): string {
 		vendored[`.agents/skills/${rel}`] = sha256(body);
 
 	const skills = (
-		fx.locked ?? Object.keys(fx.disk).map((r) => r.replace(/\/.*$/s, ""))
+		fx.locked ?? Object.keys(fx.disk).map((r) => String(r.split("/")[0]))
 	)
 		.filter((n, i, a) => a.indexOf(n) === i)
 		.reduce<Record<string, object>>((acc, name) => {
