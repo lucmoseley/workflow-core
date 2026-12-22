@@ -146382,7 +146382,6 @@
 			"scripts/refill-loop-run-start.test.ts",
 			"scripts/refill-loop-run-swap-hold.test.ts",
 			"scripts/refill-loop-run.test.ts",
-			"scripts/review-route.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/run-arm-test.test.ts"
 		],
