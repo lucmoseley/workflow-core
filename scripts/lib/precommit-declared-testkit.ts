@@ -49,10 +49,15 @@ const CLOSURE = [
 	...launchedScripts(`${LIB}\n${Object.values(GATES).join("\n")}`),
 ];
 
+const copies: string[] = [];
+afterAll(() => {
+	for (const dir of copies) fs.rmSync(dir, { recursive: true, force: true });
+});
+
 // #6250
 export function pluginCopy(prefix: string): string {
 	const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-	afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+	copies.push(dir);
 	copyRequireClosure(dir, ROOT, CLOSURE);
 	return dir;
 }
