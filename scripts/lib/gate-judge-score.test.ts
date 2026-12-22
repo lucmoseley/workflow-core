@@ -1,8 +1,10 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { NO_ARRIVAL } from "./gate-judge-fake.ts";
 import {
 	compareReadings,
+	judgeGateRow,
 	judgeRow,
 	quantile,
 	scoreCase,
@@ -12,11 +14,11 @@ import {
 const WAIT = "Re-measure once those records hold 500 ticks.";
 const aWait = { sentence: WAIT, on: "data", window: "500 ticks" };
 
-const buildRow = (reading: unknown, fallback: string | null = null) => ({
+const buildRow = (reading: object | null, fallback: string | null = null) => ({
 	key: "k",
 	ms: 7000,
 	fallback,
-	reading,
+	reading: reading && { arrival: NO_ARRIVAL, ...reading },
 });
 const found = buildRow({
 	waits: [{ ...aWait, basisNamesWindow: false }],
@@ -37,6 +39,27 @@ const classed = (basis: string, cls: string) =>
 		waits: [{ ...aWait, basisNamesWindow: true }],
 		bases: [{ basis, class: cls }],
 	});
+
+describe("a stored reply read against a dated gate", () => {
+	const Gate =
+		"**Gated until:** 2027-01-09 — the credit runs out that morning\n";
+	const arriving = (at: string | null) =>
+		buildRow({ waits: [], bases: [], arrival: { at, words: "" } });
+
+	it("flags a date that opens before the moment read, and no other", () => {
+		expect(judgeGateRow(Gate, arriving("2027-01-09T07:59Z"))?.flagged).toBe(
+			true,
+		);
+		expect(judgeGateRow(Gate, arriving("2027-01-08T16:00Z"))?.flagged).toBe(
+			false,
+		);
+		expect(judgeGateRow(Gate, arriving(null))?.flagged).toBe(false);
+	});
+
+	it("is nothing where the call fell back", () => {
+		expect(judgeGateRow(Gate, fellBack)).toBeNull();
+	});
+});
 
 describe("a stored reply read against its body", () => {
 	it("is nothing where the call fell back or the reply fits no schema", () => {

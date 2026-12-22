@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { calendarDaysSince, witaDay } from "./wita.js";
+import { calendarDaysSince, momentText, witaDay } from "./wita.js";
 
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
@@ -24,6 +24,17 @@ describe("witaDay", () => {
 
 	it("defaults to now and lands on a midnight", () => {
 		expect(witaDay() % 86_400_000).toBe(0);
+	});
+});
+
+describe("momentText", () => {
+	it("gives the UTC moment and the Bali one, with seconds only where there are any", () => {
+		expect(momentText(Date.parse("2027-01-08T16:00:00Z"))).toBe(
+			"2027-01-08T16:00Z (2027-01-09 00:00 Bali time)",
+		);
+		expect(momentText(Date.parse("2027-01-08T16:00:18Z"))).toBe(
+			"2027-01-08T16:00:18Z (2027-01-09 00:00:18 Bali time)",
+		);
 	});
 });
 

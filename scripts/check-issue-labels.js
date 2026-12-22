@@ -31,7 +31,6 @@ const {
 	refLabel,
 } = require("./lib/issue-ref.mts");
 const { readShipped } = require("./lib/shipped-tickets");
-const { now } = require("./lib/clock");
 const {
 	isHeldWithoutReads,
 	readIssueStrict,
@@ -412,11 +411,10 @@ function checkGates(iss, raise, faults) {
 		);
 	const marker = gateMarkerOf(gates);
 	if (!marker) return;
-	const gate = { marker, now: now() };
 	/** @type {Map<string, string>} */
 	const warns = new Map();
 	for (const f of faults) {
-		const w = basisWarn(f, gate);
+		const w = basisWarn(f, { marker });
 		if (w && !warns.has(w.says)) warns.set(w.says, w.fix);
 	}
 	for (const [says, fix] of warns) raise("WARN", "NO-GATE-BASIS", says, fix);

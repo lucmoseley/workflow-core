@@ -45,7 +45,7 @@ function queueIssueFiler({ openIssue, fileIssue, refresh, addLabels }) {
 		const body = `${text.trimEnd()}\n\n${buildStandaloneLine(standalone)}\n`;
 		const found = openIssue(title);
 		if (found !== null) {
-			const gateLines = gateLinesOf(found.body);
+			const gateLines = gateLinesOf(found.body, "on");
 			const kept = gateLines === null ? body : `${body}\n${gateLines}\n`;
 			return {
 				line: `${noun}: ${refresh(found.number, kept)}${relabel(found, addLabels)}`,

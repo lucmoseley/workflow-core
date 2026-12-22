@@ -20,4 +20,12 @@ function calendarDaysSince(day, at = Date.now()) {
 /** @param {number} day @returns {number} */
 const witaDayStart = (day) => day - WITA_OFFSET_MS;
 
-module.exports = { witaDay, witaDayStart, calendarDaysSince };
+/** @param {number} at */
+const isoMinute = (at) =>
+	new Date(at).toISOString().replace(/(?::00)?\.\d{3}Z$/, "");
+
+/** @param {number} at */
+const momentText = (at) =>
+	`${isoMinute(at)}Z (${isoMinute(at + WITA_OFFSET_MS).replace("T", " ")} Bali time)`;
+
+module.exports = { witaDay, witaDayStart, calendarDaysSince, momentText };

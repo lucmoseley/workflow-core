@@ -1,7 +1,7 @@
 const { createHash } = require("node:crypto");
 const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path");
-const { witaDay, witaDayStart } = require("./wita");
+const { witaDay } = require("./wita");
 const { caught } = require("./caught.js");
 const { now: clockNow } = require("./clock.js");
 const {
@@ -98,10 +98,11 @@ function firstLiveMatch(re, body) {
 
 /**
  * @param {string} body
+ * @param {"until"|"on"} kind
  * @returns {string|null}
  */
-function gateLinesOf(body) {
-	const m = firstLiveMatch(GATE_ON_RE, body);
+function gateLinesOf(body, kind) {
+	const m = firstLiveMatch(kind === "until" ? GATE_RE : GATE_ON_RE, body);
 	if (m === null) return null;
 	const gate = m[0].trim();
 	const below = body.slice(m.index + m[0].length);
@@ -394,7 +395,7 @@ function checkSpan(line) {
  * @param {string} body
  * @param {RegExpMatchArray} at
  * @param {{determined?: boolean}} [opts]
- * @returns {{written: string, key: string, index: number}[]}
+ * @returns {{written: string, key: string}[]}
  */
 function durationsIn(body, at, opts = {}) {
 	const skip = checkSpan(at[0]);
@@ -414,13 +415,12 @@ function durationsIn(body, at, opts = {}) {
 			return {
 				written: m[0],
 				key: durationKey(m[1] ?? m[3] ?? "1", unit),
-				index: m.index ?? 0,
 			};
 		});
 }
 
 const basisRule = () =>
-	`Every gate line, and every wait written as prose, carries a \`**Gate basis:**\` line on its own line — beneath the gate line where there is one — and the basis names every window the gate and the waits write, an \`abandon if:\` clause's included (#823). Wait windows are the shortest the data defends (#616, #672). The wording patterns read the basis's form, each window named and a warrant present; a model reading also asks which sentences make work wait and whether each basis derives its window, and refuses a wait or basis it faults. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue. ${require("./rule-text.js").readRuleTextOr("gate-basis-line", "The line is `**Gate basis:** <what sets the window, with its warrant>`", "issue-gate")}`;
+	`Every gate line, and every wait written as prose, carries a \`**Gate basis:**\` line on its own line — beneath the gate line where there is one — and the basis names every window the gate and the waits write, an \`abandon if:\` clause's included (#823). Wait windows are the shortest the data defends (#616, #672). The wording patterns read the basis's form, each window named and a warrant present; a model reading also asks which sentences make work wait whether each basis derives its window and when the thing a dated gate waits for is there, and refuses a wait, basis or date it faults. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue. ${require("./rule-text.js").readRuleTextOr("gate-basis-line", "The line is `**Gate basis:** <what sets the window, with its warrant>`", "issue-gate")}`;
 
 const SHA_WORD_RE = new RegExp(
 	`\\b(?=[0-9a-f]*\\d)(?=[0-9a-f]*[a-f])${SHA_SHAPE}\\b`,
@@ -683,15 +683,13 @@ function followCited(text, m, own, follow) {
  *   cited: {ref: string, reason: CitedReason}[]}} NoWarrantFault
  * @typedef {{kind: "window-mismatch", text: string,
  *   recomputed: {stated: string, computed: string, says: string}}} WindowMismatchFault
- * @typedef {{kind: "early-lapse", text: string,
- *   lapse: {moment: string, ends?: string, holds: string}}} EarlyLapseFault
  * @typedef {{kind: "waiver-undated", text: string}} WaiverUndatedFault
  * @typedef {{kind: "waiver-late", text: string,
  *   late: {date: string, latest: string}}} WaiverLateFault
- * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|EarlyLapseFault|WaiverUndatedFault|WaiverLateFault} BasisFault
+ * @typedef {NoBasisFault|UnnamedWindowFault|NoWarrantFault|WindowMismatchFault|WaiverUndatedFault|WaiverLateFault} BasisFault
  * @typedef {(NoBasisFault|UnnamedWindowFault) & {words: string, window: string}} WordedWaitFault
  * @typedef {WordedWaitFault
- *   |((NoWarrantFault|WindowMismatchFault|EarlyLapseFault|WaiverUndatedFault|WaiverLateFault) & {words: string})} WordedFault
+ *   |((NoWarrantFault|WindowMismatchFault|WaiverUndatedFault|WaiverLateFault) & {words: string})} WordedFault
  */
 /**
  * @template F
@@ -730,7 +728,6 @@ function wordedBasisFaults(body, own, follow) {
 					window: m[0],
 				})),
 			].map((f) => ({ kind: /** @type {const} */ ("no-basis"), ...f })),
-			...earlyLapseFaults(text),
 			...waiverFaults(text),
 		];
 	}
@@ -756,12 +753,7 @@ function wordedBasisFaults(body, own, follow) {
 			const fault = warrantFault(text, m, own, follow);
 			if (fault) faults.set(fault.text.toLowerCase(), fault);
 		}
-	return [
-		...faults.values(),
-		...windowFaults(bases),
-		...earlyLapseFaults(text),
-		...waiverFaults(text),
-	];
+	return [...faults.values(), ...windowFaults(bases), ...waiverFaults(text)];
 }
 
 const WAIVED_RE = buildLineRe("Waived check", `${PAST_BLANKS}${TAIL}`, "gim");
@@ -807,126 +799,6 @@ function waiverDateOf(text) {
 	if (!on && until && gate && !gate.malformed)
 		return { line: until[0].trim(), date: gate.iso };
 	return null;
-}
-
-const MOMENT_RE =
-	/\b(?<day>\d{4}-\d{2}-\d{2})[T ](?<time>\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(?:Z|(?<sign>[+-])(?<hh>\d{2}):?(?<mm>\d{2})| ?UTC(?:(?<utcSign>[+-])(?<utcHh>\d{1,2})(?::?(?<utcMm>\d{2}))?)?| ?(?<wita>WITA))(?![\w:+-])/gi;
-
-/** @param {RegExpMatchArray} t */
-function momentAt(t) {
-	const g = t.groups ?? {};
-	const sign = g.sign ?? g.utcSign ?? (g.wita ? "+" : undefined);
-	const hh = g.hh ?? g.utcHh ?? (g.wita ? "8" : "0");
-	const mm = g.mm ?? g.utcMm ?? "00";
-	const zone = sign ? `${sign}${hh.padStart(2, "0")}:${mm}` : "Z";
-	return Date.parse(`${g.day}T${g.time}${zone}`);
-}
-
-const OPENS_RE =
-	/(?<![\w-])(?:from|after|since|start(?:s|ed|ing)?|begin(?:s|ning)?|open(?:s|ed|ing)?)(?![\w-])/i;
-const CLAUSE_BREAK_RE = /[,;:—–]|\.\s/;
-const CLOSES_AT_MOMENT_RE =
-	/(?:(?<![\w-])(?:until|till|through|by|before|to|ending|expiring|lapsing|closing)|(?:\(|(?<![\w-])(?:and|then|but) )(?:ends?|expires?|lapses?|closes?|runs? out))(?: (?:at|on|in|around|about|roughly|or after|or before|no earlier than|no later than))*\s*$/i;
-const ADDED_RE = /^,? (?:for|plus|\+) $/i;
-
-/**
- * @param {number} at
- * @param {string} key
- */
-function windowEnd(at, key) {
-	const [, count, unit] = /^(\d+)(h|month)$/.exec(key) ?? [];
-	if (!count) throw new Error(`no window end for the duration key ${key}`);
-	const n = Number(count);
-	if (unit === "h") return at + n * 36e5;
-	const end = new Date(at);
-	const day = end.getUTCDate();
-	end.setUTCDate(1);
-	end.setUTCMonth(end.getUTCMonth() + n);
-	const monthDays = new Date(
-		Date.UTC(end.getUTCFullYear(), end.getUTCMonth() + 1, 0),
-	).getUTCDate();
-	end.setUTCDate(Math.min(day, monthDays));
-	return end.getTime();
-}
-
-/**
- * @param {string} text
- * @param {RegExpMatchArray} m
- * @returns {{written: string, at: number, ends?: number}[]}
- */
-function momentsIn(text, m) {
-	const line = m[0];
-	const windows = durationsIn(text, m, { determined: true });
-	return [...line.matchAll(MOMENT_RE)]
-		.filter((t) => !inCodeSpan(text, (m.index ?? 0) + (t.index ?? 0)))
-		.map((t) => {
-			const start = t.index ?? 0;
-			const end = start + t[0].length;
-			const at = momentAt(t);
-			const before = windows
-				.filter((d) => d.index + d.written.length <= start)
-				.filter((d) => {
-					const gap = line.slice(d.index + d.written.length, start);
-					return (
-						OPENS_RE.test(gap) &&
-						!CLOSES_AT_MOMENT_RE.test(gap) &&
-						!CLAUSE_BREAK_RE.test(gap)
-					);
-				})
-				.at(-1);
-			const after = windows.find((d) =>
-				ADDED_RE.test(line.slice(end, d.index)),
-			);
-			const opened = before ?? after;
-			if (!opened) return { written: t[0], at };
-			const from = Math.min(start, opened.index);
-			const to = Math.max(end, opened.index + opened.written.length);
-			return {
-				written: line.slice(from, to),
-				at,
-				ends: windowEnd(at, opened.key),
-			};
-		});
-}
-
-/**
- * @param {string} text
- * @returns {(EarlyLapseFault & {words: string})[]}
- */
-function earlyLapseFaults(text) {
-	const gate = firstLiveMatch(GATE_RE, text);
-	const parsed = gateOf(text);
-	if (!gate || !parsed || parsed.malformed) return [];
-	const lapsesAt = witaDayStart(Date.parse(`${parsed.iso}T00:00:00Z`));
-	const late = [gate, ...liveBases(text)]
-		.flatMap((m) => momentsIn(text, m))
-		.map((t) => ({ ...t, until: t.ends ?? t.at }))
-		.filter((t) => t.until > lapsesAt)
-		.sort((a, b) => b.until - a.until);
-	const [last] = late;
-	if (!last) return [];
-	const line = gate[0].trim();
-	const holds = new Date(witaDay(last.until - 1) + 864e5)
-		.toISOString()
-		.slice(0, 10);
-	return [
-		{
-			kind: "early-lapse",
-			text: line,
-			words: line,
-			lapse: {
-				moment: last.written,
-				...(last.ends === undefined
-					? {}
-					: {
-							ends: new Date(last.ends)
-								.toISOString()
-								.replace(/(?::00)?\.000Z$/, "Z"),
-						}),
-				holds,
-			},
-		},
-	];
 }
 
 /**
@@ -1276,16 +1148,9 @@ const CITED_SAYS = {
 };
 
 /**
- * @param {EarlyLapseFault} f
- * @param {number} at
- */
-const isLapseOwed = (f, at) =>
-	Date.parse(`${f.lapse.holds}T00:00:00Z`) > witaDay(at);
-
-/**
  * @typedef {{before: string, facts: ReturnType<typeof gateFacts>,
  *   untouched: Set<string>, owedWarrant: boolean}} PriorBody
- * @typedef {{marker: string, now: number}} WarnGate
+ * @typedef {{marker: string}} WarnGate
  */
 /**
  * @template {BasisFault} F
@@ -1382,23 +1247,6 @@ const FAULT_KINDS = {
 			says: `date for a waived acceptance check more than ${BOUND_DAYS} days out — ${quotedFault(f)}`,
 			fix: `bring the date within ${BOUND_DAYS} days, or meet the exception ${docPath("agents/issue-tracker.md")} §Gating an issue names`,
 		}),
-	},
-	"early-lapse": {
-		held: (f, { before }) =>
-			earlyLapseFaults(before).some(
-				(was) => was.text === f.text && was.lapse.moment === f.lapse.moment,
-			),
-		refusal: (quoted) =>
-			`${quoted}, whose date is read as a WITA day (UTC+8) and so lapses at 16:00Z the day before, earlier than the moment its own words name`,
-		detail: ({ lapse: l }) =>
-			` (it names ${l.moment}${l.ends ? `, which ends ${l.ends}` : ""}; the date that holds is no earlier than ${l.holds}, or gate on the moment itself with a \`**Gated on:**\` line and a \`check:\` that compares the time)`,
-		warn: (f, { now }) =>
-			isLapseOwed(f, now)
-				? {
-						says: `\`**Gated until:**\` date lapses at its WITA day's start, before the moment it names — ${quotedFault(f)}`,
-						fix: "re-gate to the date that holds, or to a `**Gated on:**` line with a time check",
-					}
-				: null,
 	},
 };
 

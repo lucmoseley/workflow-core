@@ -10,6 +10,7 @@ import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
 import { denyOf, preludeOf } from "./decision-testkit.ts";
+import { WRITE_BOUND_MS } from "./gate-judge.js";
 import {
 	FALLBACK_LEAD,
 	installJudgeFake,
@@ -1297,6 +1298,16 @@ describe("the blank-body limb (mantahostels#3443)", () => {
 	});
 });
 
+const serveArrival = (at: string) => {
+	const config = path.join(dir, "judge-config");
+	fs.mkdirSync(config);
+	const plan = {
+		reading: { waits: [], bases: [], arrival: { at, words: at } },
+	};
+	for (const [k, v] of Object.entries(judgeFake.env(dir, plan, config).env))
+		vi.stubEnv(k, v);
+};
+
 describe("the basis limb (#672)", () => {
 	const create = "gh issue create --title x --label takes:implement";
 	const unbased = "sets a wait with nothing behind it";
@@ -1342,14 +1353,15 @@ describe("the basis limb (#672)", () => {
 	});
 
 	it("heads a refusal whose only fault is an early lapse with the date, not the basis (#6483)", () => {
+		serveArrival("2026-12-02T22:01:18Z");
 		const lapsing = `**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\n**Gate basis:** the deny verdict's 24-hour window, counted from its record (#6222)`;
 		const out = readDenyReason(
 			`${create} --body-file - <<'BODY'\n${lapsing}\nBODY`,
 		);
 		expect(out).toContain(
-			"whose gate date lapses before the moment its own words name",
+			"whose gate date opens before what it waits for is there",
 		);
-		expect(out).toContain("the date that holds is no earlier than 2026-12-04");
+		expect(out).toContain("the first date late enough is 2026-12-04");
 		expect(out).not.toContain(unbased);
 		expect(out).not.toContain("Ask of the window");
 		const unnamedToo = readDenyReason(
@@ -1357,7 +1369,7 @@ describe("the basis limb (#672)", () => {
 		);
 		expect(unnamedToo).toContain("whose gate does not hold up as written");
 		expect(unnamedToo.split("Ask of the window")).toHaveLength(2);
-		expect(unnamedToo).not.toContain("whose gate date lapses");
+		expect(unnamedToo).not.toContain("whose gate date opens");
 		expect(unnamedToo).not.toContain(unbased);
 	});
 
@@ -1394,20 +1406,31 @@ describe("the basis limb (#672)", () => {
 	});
 
 	it("keeps the no-basis header wherever a no-basis fault stands beside another (#6990)", () => {
+		serveArrival("2026-12-02T22:01:18Z");
 		const out = readDenyReason(
 			`${create} --body-file - <<'BODY'\n**Gated until:** 2026-12-03 — the window ends at 2026-12-02T22:01:18Z\nBODY`,
 		);
 		expect(out).toContain(unbased);
-		expect(out).toContain("lapses at 16:00Z the day before");
+		expect(out).toContain("the first date late enough is 2026-12-04");
 		expect(out.split("Ask of the window")).toHaveLength(2);
 	});
 
-	it("allows the same bodies once a basis is written, and a measurement window", () => {
+	it("passes the same bodies once a basis is written, saying when each dated gate opens (#8429)", () => {
 		for (const call of [
 			`${create} --body-file - <<'BODY'\n**Gated until:** 2026-09-29 — a day live\n**Gate basis:** counters live 24 hours (#616)\nBODY`,
+			`${REST_CREATE} -f 'body=**Gated until:** 2026-09-29 — a day live\n**Gate basis:** counters live 24 hours (#616)'`,
+		]) {
+			expect(verdict(call)).toBe("warn");
+			expect(said(call)).toContain(
+				"This gate opens at 2026-09-28T16:00Z (2026-09-29 00:00 Bali time).",
+			);
+		}
+	});
+
+	it("allows a measurement window, and a quoted wait", () => {
+		for (const call of [
 			`${create} --body "80 asks in 30 days"`,
 			`${create} --body-file - <<'BODY'\nquoted as \`after a week\` here\nBODY`,
-			`${REST_CREATE} -f 'body=**Gated until:** 2026-09-29 — a day live\n**Gate basis:** counters live 24 hours (#616)'`,
 		]) {
 			expect(verdict(call)).toBe("allow");
 		}
@@ -2446,7 +2469,7 @@ describe("the model reading's one bound for a call (#4969)", () => {
 		for (const [k, v] of Object.entries(fake.env)) vi.stubEnv(k, v);
 		let t = Date.parse("2026-11-11T00:00:00Z");
 		const clock = () => {
-			t += 36_000;
+			t += WRITE_BOUND_MS - 4000;
 			return t;
 		};
 		const create = `gh issue create --title t --label takes:implement --body '${Wait}\n${OVERRIDE_LINE}'`;
