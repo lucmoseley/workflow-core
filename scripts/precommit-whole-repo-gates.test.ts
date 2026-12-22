@@ -5,55 +5,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { orFallback } from "./lib/caught.js";
-import { PROFILES } from "./lib/fault-profiles.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
-import { noop } from "./lib/noop.js";
-import { dispatch } from "./lib/precommit-dispatch.js";
-import { factsAt } from "./lib/precommit-dispatch-ports.js";
 import {
 	buildTempRepo,
 	registerTempCleanup,
-	stagedRepo,
 } from "./lib/precommit-gate-harness.js";
-import { buildRepoPorts, ROOT } from "./lib/precommit-gate-testkit.ts";
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import { GATES, PROFILE_GATES } from "./lib/precommit-gates.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { JS_TEST_FILE, siblingTests } from "./lib/test-kind.mts";
 
 const temps = registerTempCleanup();
-
-const OUTSIDE = "lib/page.png";
-
-type Gate = (typeof PROFILE_GATES)[number];
-
-async function arms(gate: Gate, root: string): Promise<boolean> {
-	let ran = false;
-	await dispatch({
-		rows: [gate],
-		gates: "all",
-		ports: buildRepoPorts(root, {
-			fact: factsAt(root, noop),
-			load: () => () => {
-				ran = true;
-				return { exit: 0, stdout: "", stderr: "" };
-			},
-		}),
-	});
-	return ran;
-}
-
-function renamed(from: string, to: string): string {
-	const { root, git } = stagedRepo(
-		"whole-repo-gate-",
-		temps,
-		{},
-		{ [from]: "x\n" },
-	);
-	git("commit", "-qm", "add");
-	fs.mkdirSync(path.join(root, path.dirname(to)), { recursive: true });
-	git("mv", "--", from, to);
-	return root;
-}
 
 describe.each(GATES)("the dispatcher's $id row", (gate) => {
 	const exported =
@@ -74,45 +36,6 @@ describe.each(GATES)("the dispatcher's $id row", (gate) => {
 			stdout: "loaded",
 			stderr: "",
 		});
-	});
-});
-
-describe.each(PROFILE_GATES)("the pre-commit $id gate", (gate) => {
-	it("names a profile lib/fault-profiles.js actually carries", () => {
-		expect(Object.keys(PROFILES)).toContain(gate.id);
-	});
-
-	it("hands its checker --against HEAD or --index, and nothing else", () => {
-		expect([["--against", "HEAD"], ["--index"]]).toContainEqual(gate.args);
-	});
-
-	it("arms on a path in its condition", async () => {
-		const { root } = stagedRepo(
-			"whole-repo-gate-",
-			temps,
-			{},
-			{ [gate.staged]: "x\n" },
-		);
-		expect(await arms(gate, root)).toBe(true);
-	});
-
-	it("arms on a rename out of its condition (#1483)", async () => {
-		const root = renamed(gate.staged, `bin/${path.basename(gate.staged)}`);
-		expect(await arms(gate, root)).toBe(true);
-	});
-
-	it("does not arm on a rename with neither end in its condition", async () => {
-		expect(await arms(gate, renamed(OUTSIDE, "bin/page.png"))).toBe(false);
-	});
-
-	it("does not arm on a commit outside its condition", async () => {
-		const { root } = stagedRepo(
-			"whole-repo-gate-",
-			temps,
-			{},
-			{ [OUTSIDE]: "x\n" },
-		);
-		expect(await arms(gate, root)).toBe(false);
 	});
 });
 

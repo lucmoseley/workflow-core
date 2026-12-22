@@ -4,6 +4,6 @@ const held: number[][] = [];
 const BALLAST_LENGTH = 2 ** 22;
 
 export const makeBallast = (): number[] =>
-	Array.from({ length: BALLAST_LENGTH }, (_, i) => i);
+	new Array<number>(BALLAST_LENGTH).fill(0);
 
 export const hold = (): number => held.push(makeBallast());

@@ -8,6 +8,10 @@ export const ROOT = path.resolve(__dirname, "..", "..");
 export const MARKER = /code-edges (loads|caller): /;
 
 export const DECLARING: Record<string, string> = {
+	"scripts/check-guard-registry.test.ts": path.join(
+		ROOT,
+		"scripts/check-guard-registry.test.ts",
+	),
 	"scripts/count-guard-fires.test.ts": path.join(
 		ROOT,
 		"scripts/count-guard-fires.test.ts",
@@ -33,6 +37,10 @@ export const DECLARING: Record<string, string> = {
 		"scripts/lib/guard-core-load.js",
 	),
 	"scripts/lib/guard-judge.js": path.join(ROOT, "scripts/lib/guard-judge.js"),
+	"scripts/lib/hook-bound-prepare-commit-msg.test.ts": path.join(
+		ROOT,
+		"scripts/lib/hook-bound-prepare-commit-msg.test.ts",
+	),
 	"scripts/lib/host-git-guard/git": path.join(
 		ROOT,
 		"scripts/lib/host-git-guard/git",

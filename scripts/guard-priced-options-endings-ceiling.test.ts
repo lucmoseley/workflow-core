@@ -3,16 +3,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { GOOD, GOOD_B } from "./lib/priced-options-guard-testkit.ts";
 import {
 	dir,
+	pricedOptionsSandbox,
 	runInJob,
 	sid,
 	transcriptWith,
-} from "./lib/priced-options-endings-testkit.ts";
-import { GOOD, GOOD_B } from "./lib/priced-options-guard-testkit.ts";
+} from "./lib/priced-options-run-testkit.ts";
 import { EXEMPT_NAMES } from "./lib/priced-options-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { readProgramLibs } from "./lib-closure-fixture.ts";
+
+pricedOptionsSandbox();
 
 describe("the ceiling every shape and filing limb shares (mantahostels#2786)", () => {
 	const unpriced = `${GOOD.replace(`${GOOD_B} `, "")}\n\nneeds input: the expiry period.`;

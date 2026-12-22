@@ -3130,12 +3130,7 @@ function buildDeriver(tracked, given, ledger, parse) {
 		const source = read(t);
 		ledger.warn(untrackedLoads(source, tracked, t));
 		return [
-			[
-				...edgesFor(source, tracked, t, constsOf(t).values()),
-				...(loadsRuleText(source, tracked, t)
-					? ruleEdgesFor(source, tracked)
-					: []),
-			],
+			[...edgesFor(source, tracked, t, constsOf(t).values())],
 			[...importedHelpers(source, t, tracked)],
 			[...directImports(source, t, tracked)],
 		];
@@ -3144,10 +3139,14 @@ function buildDeriver(tracked, given, ledger, parse) {
 		...vitestImports(read(p), p, tracked),
 	]);
 	const coreEdges = buildCoreEdges(tracked, read, { once, parse });
-	const helperLoadsRules = once((h) => loadsRuleText(read(h), tracked, h));
-	/** @param {string} source @param {string[]} helpers */
-	const helperRuleEdges = (source, helpers) =>
-		helpers.some(helperLoadsRules) ? ruleEdgesFor(source, tracked) : [];
+	const loadsRules = once((p) => loadsRuleText(read(p), tracked, p));
+	const ruleIdsOf = once((p) => ruleEdgesFor(read(p), tracked));
+	/** @param {string} t @param {string[]} helpers */
+	const ruleEdges = (t, helpers) => {
+		const loading = helpers.filter(loadsRules);
+		if (loadsRules(t)) return [t, ...helpers].flatMap(ruleIdsOf);
+		return loading.length > 0 ? [t, ...loading].flatMap(ruleIdsOf) : [];
+	};
 	/** @type {(t: string, opts?: { sites?: boolean }) => Derivation} */
 	const derive = (t, { sites: findSites = false } = {}) => {
 		const source = read(t);
@@ -3160,7 +3159,7 @@ function buildDeriver(tracked, given, ledger, parse) {
 			...own,
 			...programReadsOf(t),
 			...helpers.flatMap((h) => helperScan(h).reads).filter((p) => p !== t),
-			...helperRuleEdges(source, helpers),
+			...ruleEdges(t, helpers),
 		]);
 		for (const p of readPatchTargets(found, tracked, read))
 			if (p !== t) found.add(p);

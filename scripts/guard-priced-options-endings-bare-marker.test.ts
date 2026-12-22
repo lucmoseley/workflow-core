@@ -5,17 +5,20 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { markersDir } from "./lib/marker-root.js";
 import {
-	dir,
-	run,
-	runInJob,
-	sid,
-	transcriptWith,
-} from "./lib/priced-options-endings-testkit.ts";
-import {
 	GOOD,
 	LIKELY_TOP,
 	priced,
 } from "./lib/priced-options-guard-testkit.ts";
+import {
+	dir,
+	pricedOptionsSandbox,
+	run,
+	runInJob,
+	sid,
+	transcriptWith,
+} from "./lib/priced-options-run-testkit.ts";
+
+pricedOptionsSandbox();
 
 describe("a status marker carrying nothing after the colon (mantahostels#2013)", () => {
 	const round =
