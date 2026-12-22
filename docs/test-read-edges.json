@@ -5261,6 +5261,8 @@
 			"scripts/count-guard-fires.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/file-claim-rule-order.test.ts",
+			"scripts/lib/file-claim-rules.test.ts",
+			"scripts/lib/file-claim.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/review-tier.test.ts",
 			"scripts/lib/rule-install-cap.test.ts",
@@ -5633,6 +5635,7 @@
 		"docs/agents/rules/manual-sync.txt": [
 			"scripts/count-guard-fires.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
+			"scripts/lib/file-claim-rule-order.test.ts",
 			"scripts/lib/file-claim-rules.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/review-tier.test.ts",
@@ -6108,6 +6111,7 @@
 		"docs/agents/rules/roadmap-edit.txt": [
 			"scripts/count-guard-fires.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
+			"scripts/lib/file-claim-rule-order.test.ts",
 			"scripts/lib/file-claim-rules.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/review-tier.test.ts",
@@ -106859,6 +106863,8 @@
 			"scripts/lib/formatters.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/headless-sessions.test.ts",
+			"scripts/lib/hook-bound-load.test.ts",
+			"scripts/lib/hook-bound-prepare-commit-msg.test.ts",
 			"scripts/lib/hook-bound.test.ts",
 			"scripts/lib/precommit-dispatch.test.ts",
 			"scripts/lib/precommit-gate-harness.test.ts",
@@ -160362,7 +160368,11 @@
 			"scripts/queue-lander-registry-library-moved-reanchor-fails.test.ts",
 			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"scripts/run-pytest-report.test.ts",
+			"scripts/run-pytest-shared-tree.test.ts",
+			"scripts/run-pytest-touched.test.ts",
+			"scripts/run-pytest.test.ts"
 		],
 		"scripts/lib/pytest-collection.js": [
 			"scripts/check-guard-errors.test.ts",
@@ -190485,6 +190495,7 @@
 			"scripts/dispatch-sessions-probe-load.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
+			"scripts/lib/hook-bound-prepare-commit-msg.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
 			"scripts/lib/review-tier-trailer.contract.test.ts",
@@ -218562,7 +218573,11 @@
 			"scripts/refill-loop-run-swap-hold.test.ts",
 			"scripts/refill-loop-run.test.ts",
 			"scripts/rule-fallback-template.test.ts",
-			"scripts/run-pytest-ceiling.test.ts"
+			"scripts/run-pytest-ceiling.test.ts",
+			"scripts/run-pytest-report.test.ts",
+			"scripts/run-pytest-shared-tree.test.ts",
+			"scripts/run-pytest-touched.test.ts",
+			"scripts/run-pytest.test.ts"
 		],
 		"scripts/lib/suite-launch.test.ts": [
 			"scripts/check-guard-errors.test.ts",
@@ -238884,6 +238899,8 @@
 			"scripts/concision-backstop-closing-steps.test.ts",
 			"scripts/concision-backstop-in-session.test.ts",
 			"scripts/concision-backstop-markers-rejection-text.test.ts",
+			"scripts/concision-backstop-sensitive-marker.test.ts",
+			"scripts/concision-backstop-sensitive-narrowed.test.ts",
 			"scripts/concision-backstop-sensitive.test.ts",
 			"scripts/concision-backstop-standards-base.test.ts",
 			"scripts/count-guard-fires.test.ts",
