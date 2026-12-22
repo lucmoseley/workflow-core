@@ -1,7 +1,7 @@
 import { type DeclinedBlock, readDeclinedBlock } from "./declined-block.mts";
 import {
 	citedIds,
-	DECLINES_REL,
+	closingFaults,
 	type DeclineRow,
 	isOpen,
 } from "./declines.mts";
@@ -112,21 +112,6 @@ const isNamed = (reply: string, question: string) =>
 		"i",
 	).test(reply.replace(Q_RANGE, " ").replace(Q_LIST, spellQs));
 
-function rowFaults(
-	rows: readonly DeclineRow[],
-	ids: readonly string[],
-): string[] {
-	return ids.flatMap((id) => {
-		const held = rows.filter((r) => r.id === id);
-		if (held.length === 0) return [`${id} is not a row of ${DECLINES_REL}`];
-		if (held.length > 1)
-			return [`${id} names ${held.length} different rows of ${DECLINES_REL}`];
-		return held
-			.filter((r) => !isOpen(r))
-			.map((r) => `${id} is accepted already, by ${r.acceptedBy}`);
-	});
-}
-
 function blockFaults(
 	{ none, items, text }: DeclinedBlock,
 	{ rows, ids, question }: Accepting,
@@ -136,11 +121,10 @@ function blockFaults(
 		return ids.length > 0
 			? [`${says} said none, so it takes --accepts ${NONE}`]
 			: [];
-	const isAccepted = (id: string) =>
-		rows.some((r) => r.id === id && !isOpen(r));
+	const isClosed = (id: string) => rows.some((r) => r.id === id && !isOpen(r));
 	const cited = citedIds(text);
 	const missing = [...cited].filter((id) => !ids.includes(id));
-	const owed = missing.filter((id) => !isAccepted(id));
+	const owed = missing.filter((id) => !isClosed(id));
 	const extra = ids.filter((id) => !cited.has(id));
 	const isEveryItemCited = items.every((i) => citedIds(i).size > 0);
 	if (ids.length === 0 && !isEveryItemCited)
@@ -179,7 +163,7 @@ export function acceptFaults({
 	...accepting
 }: Accepting & { asked: readonly Asked[] }): string[] {
 	const { rows, ids, question } = accepting;
-	const faults = rowFaults(rows, ids);
+	const faults = closingFaults(rows, ids);
 	if (!question)
 		return [
 			...faults,

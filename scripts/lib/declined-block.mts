@@ -146,7 +146,8 @@ export function declinedBlockReason(
 		"carries a `**Declined:**` block inside its own `❓ **Qn**` block. " +
 		`Its shape: ${SHAPE}. Every open row of ${DECLINES_REL} ` +
 		`on those paths is cited by its id; \`node ${scriptPath("record-decline.mts")}\` ` +
-		"writes a row. Defective:\n\n" +
+		"writes a row, and its `--fixed D<ticket>-<n>=<sha>` closes one whose finding " +
+		"a commit has since fixed. Defective:\n\n" +
 		bad.join("\n") +
 		"\n\nRe-send only the corrected question(s)."
 	);

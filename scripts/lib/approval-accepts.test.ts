@@ -151,8 +151,13 @@ describe("whether the ids are the ones the question cited", () => {
 	it.each([
 		["an unknown id", "D12-7", "D12-7 is not a row of"],
 		["a row already accepted", "D12-3", "D12-3 is accepted already, by R5-1"],
+		["a row since fixed", "D12-4", "D12-4 is fixed already, by commit abc1234"],
 	])("refuses %s", (_name, id, said) => {
-		const rows = [...ROWS, { ...buildDecline("D12-3"), acceptedBy: "R5-1" }];
+		const rows = [
+			...ROWS,
+			{ ...buildDecline("D12-3"), acceptedBy: "R5-1" },
+			{ ...buildDecline("D12-4"), fixedBy: "abc1234" },
+		];
 		const chat = [buildSaid(buildAsk(3, `${id}: a`)), buildTyped("Q3 yes")];
 		expect(faultsOf([id], chat, "3", rows)).toEqual([
 			expect.stringContaining(said),
@@ -168,9 +173,12 @@ describe("whether the ids are the ones the question cited", () => {
 			]);
 	});
 
-	describe("where another approval already accepted a cited row", () => {
+	describe.each([
+		["another approval already accepted", { acceptedBy: "R5-1" }],
+		["a commit has since fixed", { fixedBy: "abc1234" }],
+	])("where %s a cited row", (_closing, closed) => {
 		const rows = [
-			{ ...buildDecline("D12-1"), acceptedBy: "R5-1" },
+			{ ...buildDecline("D12-1"), ...closed },
 			buildDecline("D12-2"),
 		];
 

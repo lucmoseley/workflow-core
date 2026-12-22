@@ -4,11 +4,16 @@ import { exitWith, parseOrExit, usageRefusal } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import {
 	appendDecline,
+	type Closing,
+	closeDeclines,
+	closingFaults,
 	type DeclineRow,
 	normalisePath,
+	readDeclines,
 	rowFaults,
 	TEXT_FIELDS,
 } from "./lib/declines.mts";
+import { gitOrNull, SHA_SHAPE } from "./lib/git.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { scriptPath } from "./lib/script-path.js";
@@ -18,21 +23,73 @@ const flagUsage = TEXT_FIELDS.map(({ flag, hint, required }) =>
 	required ? `${flag} "<${hint}>"` : `[${flag} "<${hint}>"]`,
 ).join(" ");
 
-const USAGE = `usage: node ${scriptPath("record-decline.mts")} <ticket> --path <repo-relative file or folder> [--path …] ${flagUsage}. Records a critic finding not fixed before an approval, and prints its id, D<ticket>-<n>, for the approval question's **Declined:** block.`;
+const USAGE = `usage: node ${scriptPath("record-decline.mts")} <ticket> --path <repo-relative file or folder> [--path …] ${flagUsage}. Records a critic finding not fixed before an approval, and prints its id, D<ticket>-<n>, for the approval question's **Declined:** block.
+       node ${scriptPath("record-decline.mts")} --fixed D<ticket>-<n>=<sha> [--fixed …]. Closes each row whose finding a commit has since fixed.`;
+
+const FIXED_PAIR = new RegExp(`^(D[1-9]\\d*-[1-9]\\d*)=(${SHA_SHAPE})$`);
+
+const refuse = (faults: string[]) =>
+	exitWith(
+		usageRefusal(
+			USAGE,
+			`refused, nothing written:\n${faults.map((f) => `  - ${f}`).join("\n")}`,
+		),
+	);
+
+function closeFixed(pairs: string[]) {
+	const root = worktreeRoot();
+	const faults: string[] = [];
+	const closings = new Map<string, Closing>();
+	for (const pair of pairs) {
+		const [, id, sha] = pair.match(FIXED_PAIR) ?? [];
+		if (!id || !sha) {
+			faults.push(`--fixed takes D<ticket>-<n>=<sha>, not ${pair}`);
+			continue;
+		}
+		if (closings.has(id)) faults.push(`${id} is given twice`);
+		const fixedBy = gitOrNull(
+			["rev-parse", "--verify", "--quiet", `${sha}^{commit}`],
+			{ cwd: root },
+		)?.trim();
+		if (!fixedBy) faults.push(`${sha} is not a commit in this repo`);
+		closings.set(id, { fixedBy: fixedBy ?? "" });
+	}
+	faults.push(...closingFaults(readDeclines(root), [...closings.keys()]));
+	if (faults.length > 0) return refuse(faults);
+	closeDeclines(root, closings);
+	writeFd(1, `${[...closings.keys()].join("\n")}\n`);
+}
 
 function main() {
 	const { flags, lists, positionals } = parseOrExit(process.argv.slice(2), {
 		usage: USAGE,
 		flags: {
 			"--path": "list",
+			"--fixed": "list",
 			...Object.fromEntries(TEXT_FIELDS.map(({ flag }) => [flag, "value"])),
 		},
-		min: 1,
+		max: 1,
 	});
+	const { "--fixed": fixed, ...rowLists } = lists;
+	if (fixed) {
+		const others = [
+			...positionals,
+			...Object.keys(rowLists),
+			...Object.keys(flags),
+		];
+		return others.length > 0
+			? refuse([`--fixed goes alone, not with ${others.join(", ")}`])
+			: closeFixed(fixed);
+	}
 	const ticket = parseIssueNumber(positionals[0]);
 	if (ticket === null)
 		return exitWith(
-			usageRefusal(USAGE, `'${positionals[0]}' is not an issue number`),
+			usageRefusal(
+				USAGE,
+				positionals[0] === undefined
+					? "a ticket or --fixed is required"
+					: `'${positionals[0]}' is not an issue number`,
+			),
 		);
 	const row: Record<string, unknown> = {
 		ticket,
@@ -47,13 +104,7 @@ function main() {
 		date: new Date(now()).toISOString().slice(0, 10),
 	};
 	const faults = rowFaults(row);
-	if (faults.length > 0)
-		return exitWith(
-			usageRefusal(
-				USAGE,
-				`refused, nothing written:\n${faults.map((f) => `  - ${f}`).join("\n")}`,
-			),
-		);
+	if (faults.length > 0) return refuse(faults);
 	const written = appendDecline(worktreeRoot(), row as Omit<DeclineRow, "id">);
 	writeFd(1, `${written.id}\n`);
 }
