@@ -80,7 +80,7 @@ What each alias runs on, rendered from `scripts/lib/model-routing.json`: the one
 
 A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5.6 and Fable 5.2 carry a native 1M window. The `haiku` and `fable` rows, their prices and windows are the CLI 2.1.322 model catalogue's, and a server-side catalogue entry outranks the binary, so re-check after a catalogue change (mantahostels#1112). `sonnet` resolves to Sonnet 5.6 — probed 22 Dec 2026 on CLI 2.1.355. A Sonnet 5.6 session accepts an advisor of Opus 5 or later (code.claude.com/docs/en/advisor, 22 Dec 2026).
 
-**Sonnet 5.6's routing saving is unmeasured here.** It lists at half Opus 5.6's price in every token class. At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache write, 15.9% output at Opus 5.5 prices, #1183), Haiku 5.5 is about 0.04× Opus 5.5 below its 100k-token long-prompt threshold and about 0.18× above it, where this repo's median turn sits (§What the allowance is actually spent on). Fable 5.2 is about 1.5× Opus 5.5 on the same mix.
+**Sonnet 5.6's routing saving is unmeasured here.** At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache write, 15.9% output at Opus 5.5 prices, #1183), Haiku 5.5 is about 0.04× Opus 5.5 below its 100k-token long-prompt threshold and about 0.18× above it, where this repo's median turn sits (§What the allowance is actually spent on). Fable 5.2 is about 1.5× Opus 5.5 on the same mix.
 
 ## Effort
 
