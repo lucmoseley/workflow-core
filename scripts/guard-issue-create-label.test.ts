@@ -185,6 +185,17 @@ describe("the model reading (#4969)", () => {
 		);
 	});
 
+	it("lets a dated gate through, giving the moment it opens as context (#8429)", () => {
+		const out = create(
+			"**Gated until:** 2027-01-09 — a day live\n**Gate basis:** counters live 24 hours (#616)",
+			{ reading: { waits: [], bases: [] } },
+		);
+		expect(out.permissionDecision).toBeUndefined();
+		expect(out.additionalContext).toContain(
+			"This gate opens at 2027-01-08T16:00Z (2027-01-09 00:00 Bali time).",
+		);
+	});
+
 	it("lets a create through whose override gives a reason, saying so as context", () => {
 		const out = create(`Build it.\n\n${Wait}\n${OVERRIDE_LINE}`, found);
 		expect(out.permissionDecision).toBeUndefined();

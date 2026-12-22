@@ -2,8 +2,10 @@ const { entryAt } = require("./list-entry.mts");
 const { buildLineRe } = require("./marker-line.js");
 
 const {
+	dateGateWritten,
 	judgedFaultsAdded,
 	isEitherHeld,
+	lapseFaults,
 	parseReading,
 	readingFaults,
 } = require("./gate-judge.js");
@@ -117,6 +119,21 @@ function scoreCase(c, rows) {
 	};
 }
 
+/**
+ * @param {string} body
+ * @param {Row} row
+ * @returns {{flagged: boolean, at: string|null, words: string}|null}
+ */
+function judgeGateRow(body, row) {
+	const reading = row.fallback === null ? parseReading(row.reading) : null;
+	if (!reading) return null;
+	const { arrival } = reading;
+	return {
+		flagged: lapseFaults(dateGateWritten(body), arrival).length > 0,
+		...arrival,
+	};
+}
+
 /** @param {string} text */
 const cell = (text) => text.replace(/\|/g, "\\|").replace(/\n/g, " ");
 
@@ -186,6 +203,7 @@ function quantile(sorted, q) {
 
 module.exports = {
 	compareReadings,
+	judgeGateRow,
 	judgeRow,
 	quantile,
 	scoreCase,

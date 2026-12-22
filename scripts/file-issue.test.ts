@@ -123,13 +123,18 @@ describe("the model reading (#4969)", () => {
 		expect(readGhCalls()).toEqual([]);
 	});
 
-	it("files a body whose override gives a reason, saying it was honoured, and logs it", () => {
+	it("files a body whose override gives a reason, saying it was honoured and when its dated gate opens, and logs it", () => {
 		setUp();
 		fs.rmSync(callLogPath(), { force: true });
-		const r = judged(`Build it.\n\n${Wait}\n${OVERRIDE_LINE}\n`, waitFound);
+		const gate =
+			"**Gated until:** 2027-01-09 — a day live\n**Gate basis:** counters live 24 hours (#616)";
+		const r = judged(`${gate}\n\n${Wait}\n${OVERRIDE_LINE}\n`, waitFound);
 		expect(r.status).toBe(0);
 		expect(readCreates()).toHaveLength(1);
 		expect(r.stderr).toContain(`${OVERRIDE_LEAD} ("${OVERRIDE_REASON}")`);
+		expect(r.stderr).toContain(
+			"This gate opens at 2027-01-08T16:00Z (2027-01-09 00:00 Bali time).",
+		);
 		expect(readJsonl(callLogPath())?.rows).toEqual([
 			expect.objectContaining({ override: OVERRIDE_REASON }),
 		]);
