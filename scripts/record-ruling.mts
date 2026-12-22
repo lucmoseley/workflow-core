@@ -7,6 +7,7 @@ import {
 	askedInTranscript,
 	parseAccepts,
 	pickAsked,
+	unflaggedFaults,
 } from "./lib/approval-accepts.mts";
 import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
@@ -207,6 +208,7 @@ function readAskedOnIssue(flags: Flags, question: string): Asked | null {
 }
 
 function readAsked(flags: Flags, question: string): Asked[] {
+	// ruling:R8394-1
 	return pickAsked(
 		readAskedOnIssue(flags, question),
 		readAskedInChat(question),
@@ -218,12 +220,16 @@ function acceptsOf(
 	words: string,
 	faults: string[],
 ): string[] | null {
-	if (flags["--accepts"] === undefined) return null;
+	const question = questionOf(flags);
+	const asked = question ? readAsked(flags, question) : [];
+	if (flags["--accepts"] === undefined) {
+		if (words === "accepted-option")
+			faults.push(...unflaggedFaults(question, asked));
+		return null;
+	}
 	if (words !== "accepted-option")
 		faults.push("--accepts goes only with --words accepted-option");
 	const ids = parseAccepts(text(flags, "--accepts"), faults);
-	const question = questionOf(flags);
-	const asked = question ? readAsked(flags, question) : [];
 	faults.push(
 		...acceptFaults({
 			rows: readDeclines(worktreeRoot()),
