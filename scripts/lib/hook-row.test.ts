@@ -81,6 +81,7 @@ describe("buildHookRow", () => {
 				["m", "dispatcher", "1000.10"],
 				["r", "warned", "5", "1", "warn"],
 				["r", "refused", "9", "1", "gate"],
+				["x", "dispatcher"],
 			),
 		);
 
@@ -94,7 +95,7 @@ describe("buildHookRow", () => {
 		});
 	});
 
-	it("names the shell gate the hook stopped in, and pre-commit.local's, as the refusing row", () => {
+	it("names the shell gate that refused, and pre-commit.local's, as the refusing row", () => {
 		const shell = built(
 			{ exit: "1" },
 			spoolOf(
@@ -102,9 +103,14 @@ describe("buildHookRow", () => {
 				["r", "a-row", "5", "0", "gate"],
 				["m", "glue", "1000.20"],
 				["m", "eslint", "1000.30"],
+				["x", "eslint"],
+				["m", "glue", "1000.40"],
 			),
 		).row;
-		const local = built({ exit: "3" }, spoolOf(["m", "local", "1000.30"])).row;
+		const local = built(
+			{ exit: "3" },
+			spoolOf(["m", "local", "1000.30"], ["x", "local"]),
+		).row;
 
 		expect(shell).toMatchObject({
 			refusing_hook: "pre-commit",
@@ -118,10 +124,32 @@ describe("buildHookRow", () => {
 		});
 	});
 
+	it("names the first refusal and counts every one after it", () => {
+		const rowsFirst = built(
+			{ exit: "1" },
+			spoolOf(
+				["m", "dispatcher", "1000.10"],
+				["r", "a-row", "5", "1", "gate"],
+				["r", "b-row", "5", "2", "gate"],
+				["x", "dispatcher"],
+				["m", "eslint", "1000.30"],
+				["x", "eslint"],
+				["m", "local", "1000.40"],
+				["x", "local"],
+			),
+		).row;
+
+		expect(rowsFirst).toMatchObject({
+			refusing_hook: "dispatcher",
+			refusing_row: "a-row",
+			fault_count: 4,
+		});
+	});
+
 	it("calls a run a signal ended killed, never refused, naming where it stopped", () => {
 		const { row } = built(
 			{ exit: "143" },
-			spoolOf(["m", "test-gate", "1000.30"]),
+			spoolOf(["m", "test-gate", "1000.30"], ["x", "test-gate"]),
 		);
 
 		expect(row).toMatchObject({
@@ -142,7 +170,7 @@ describe("buildHookRow", () => {
 	it("calls a run its time budget stopped killed, never refused", () => {
 		const { row } = built(
 			{ exit: "124" },
-			spoolOf(["m", "dispatcher", "1000.30"]),
+			spoolOf(["m", "dispatcher", "1000.30"], ["x", "dispatcher"]),
 		);
 
 		expect(row).toMatchObject({
@@ -152,7 +180,7 @@ describe("buildHookRow", () => {
 	});
 
 	it("takes no context from a spool the dispatcher never wrote to, and calls a merge in progress hand-merge", () => {
-		const spool = parseSpool("m\tbranch\t1000.10\n");
+		const spool = parseSpool("m\tbranch\t1000.10\nx\tbranch\n");
 		const { row } = buildHookRow(
 			{ ...ARGS, exit: "1", gates: "merge" },
 			spool,

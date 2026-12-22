@@ -59,6 +59,11 @@ const {
 } = require("./lib/compaction-set.js");
 const { caught } = require("./lib/caught.js");
 const { withGitReadMemo } = require("./lib/git-read-memo.js");
+const {
+	buildRefusalReport,
+	describeNotRun,
+} = require("./lib/refusal-report.mts");
+const { requireKey } = require("./lib/workflow-core-config.js");
 const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
 const {
@@ -77,9 +82,49 @@ const USAGE = `usage: node ${scriptPath("resolve-ticket.js")} <n> --comment-file
 const REASONS = ["completed", "not planned"];
 
 /** @type {import("./lib/tracker-ops.js").ScriptIo} */
-const io = scriptIo("resolve-ticket");
+const base = scriptIo("resolve-ticket");
+const report = buildRefusalReport("resolve-ticket");
+/** @type {import("./lib/tracker-ops.js").ScriptIo} */
+const io = {
+	...base,
+	out: (text) => base.out(report.keep(text)),
+	warn: (text) => {
+		report.keep(`${text}\n`);
+		base.warn(text);
+	},
+};
 
 const FLAGS = ["--comment-file", "--decision", "--reason"];
+
+/** @type {number[]} */
+const refusedCodes = [];
+
+/** @param {string} text @param {1 | 2} [code] */
+function refuse(text, code = 2) {
+	io.warn(text);
+	refusedCodes.push(code);
+}
+
+/** @param {string} what @param {string} why */
+const printNotRun = (what, why) => io.warn(describeNotRun(what, why));
+
+const TICKET_CHECKS = "every check of the ticket's state";
+
+/** @type {() => never} */
+const failRefused = () => {
+	const count = refusedCodes.length;
+	io.warn(
+		`${count === 1 ? "the fault above refuses" : `the ${count} faults above refuse`} this close. Nothing written.`,
+	);
+	return io.fail(report.save(), Math.max(...refusedCodes));
+};
+
+/** @type {(text: string, code: 1 | 2) => never} */
+const refuseUnread = (text, code) => {
+	refuse(text, code);
+	printNotRun(TICKET_CHECKS, "the ticket could not be judged");
+	return failRefused();
+};
 
 /**
  * @typedef {{n?: number, commentFile?: string, decision?: string,
@@ -189,46 +234,44 @@ function recordsAnsweredRound(comment, n) {
  * @param {number} n
  * @param {boolean} notPlanned
  */
-function checkCommentOrFail(comment, n, notPlanned) {
-	if (!comment.trim()) io.fail("the comment is empty. Nothing written.", 2);
+function checkComment(comment, n, notPlanned) {
+	if (!comment.trim()) {
+		refuse("the comment is empty.");
+		printNotRun("the comment's line checks", "there is no line to read");
+		return;
+	}
 	if (!hasLine(comment, "Bound", "\\S"))
-		io.fail(
-			"the comment has no **Bound:** line, or an empty one — say on that line what you read in full and what you only sampled or cited. Nothing written.",
-			2,
+		refuse(
+			"the comment has no **Bound:** line, or an empty one — say on that line what you read in full and what you only sampled or cited.",
 		);
 	if (recordsAnsweredRound(comment, n) && !REGISTER_CITED.test(comment))
-		io.fail(
-			`the comment records an answered round but cites no rulings-register entry. Record each answered question first (\`node ${scriptPath("record-ruling.mts")} <n> --question <q> …\`, or \`--none "<why>"\` where the answer rules nothing), then name the entry ids it wrote in the comment; where every answer ruled nothing, say so on a \`Rulings: none — keys checked: <key>, …\` line. Nothing written.`,
-			2,
+		refuse(
+			`the comment records an answered round but cites no rulings-register entry. Record each answered question first (\`node ${scriptPath("record-ruling.mts")} <n> --question <q> …\`, or \`--none "<why>"\` where the answer rules nothing), then name the entry ids it wrote in the comment; where every answer ruled nothing, say so on a \`Rulings: none — keys checked: <key>, …\` line.`,
 		);
 	const ticketed = ticketedRefusal(comment);
 	if (ticketed)
-		io.fail(
-			`the comment is a whole-spec review that tickets a finding naming no exception:\n${ticketed} Nothing written.`,
-			2,
+		refuse(
+			`the comment is a whole-spec review that tickets a finding naming no exception:\n${ticketed}`,
 		);
 	const cited = citedLimitRefusal(comment, () =>
 		require("./lib/rulings.mts").loadRegister(worktreeRoot()),
 	);
-	if (cited) io.fail(`the comment carries ${cited} Nothing written.`, 2);
+	if (cited) refuse(`the comment carries ${cited}`);
 	if (notPlanned) return;
 	if (!hasLine(comment, "Values", "\\S"))
-		io.fail(
-			'the comment has no **Values:** line, or an empty one — list on it each value the comment relies on that is house or untraced, "**Values:** <value> — house: #<the ruling that made it a house decision>; <value> — untraced", or "**Values:** none". A sourced value is not listed; its source stays inline. Only a --reason "not planned" close is exempt. Nothing written.',
-			2,
+		refuse(
+			'the comment has no **Values:** line, or an empty one — list on it each value the comment relies on that is house or untraced, "**Values:** <value> — house: #<the ruling that made it a house decision>; <value> — untraced", or "**Values:** none". A sourced value is not listed; its source stays inline. Only a --reason "not planned" close is exempt.',
 		);
 	if (!hasLine(comment, "Practice", "\\S"))
-		io.fail(
-			'the comment has no **Practice:** line, or an empty one — declare the Leading practice call in one of four forms: "**Practice:** ran — <note>", "**Practice:** covered — <note>, <Researched date>", "**Practice:** skipped — <exempt kind>", or "**Practice:** none-fits — nearest <craft>". Only a --reason "not planned" close is exempt. Nothing written.',
-			2,
+		refuse(
+			'the comment has no **Practice:** line, or an empty one — declare the Leading practice call in one of four forms: "**Practice:** ran — <note>", "**Practice:** covered — <note>, <Researched date>", "**Practice:** skipped — <exempt kind>", or "**Practice:** none-fits — nearest <craft>". Only a --reason "not planned" close is exempt.',
 		);
 	if (
 		outstandingLine.hasSha(comment) &&
 		!hasLine(comment, "Door", "(two|one)-way\\b")
 	)
-		io.fail(
-			'the comment names a commit sha but has no **Door:** line reading two-way or one-way — "**Door:** two-way — <what undoing it takes>", or "**Door:** one-way — <which entry on the one-way list in docs/agents/issue-tracker.md>; <what undoing it takes, or that it cannot be undone>". Only a --reason "not planned" close is exempt. Nothing written.',
-			2,
+		refuse(
+			'the comment names a commit sha but has no **Door:** line reading two-way or one-way — "**Door:** two-way — <what undoing it takes>", or "**Door:** one-way — <which entry on the one-way list in docs/agents/issue-tracker.md>; <what undoing it takes, or that it cannot be undone>". Only a --reason "not planned" close is exempt.',
 		);
 }
 
@@ -242,11 +285,10 @@ const REPLY_SKIP = buildLineRe(
  * @param {string} comment
  * @param {Issue} issue
  */
-function checkPracticeKindOrFail(comment, issue) {
+function checkPracticeKind(comment, issue) {
 	if (isDecisionTicket(issue.labels) && REPLY_SKIP.test(comment))
-		io.fail(
-			`#${issue.number} is a decision ticket (${decisionMarks(issue.labels).join(", ")}), and its **Practice:** line declares "skipped — a reply that only answers a question". A decision ticket's resolution is a decision, not a reply: run the research pass ("**Practice:** ran — <note>"), cite a current note ("**Practice:** covered — <note>, <Researched date>"), or name another exempt kind that fits. Nothing written.`,
-			2,
+		refuse(
+			`#${issue.number} is a decision ticket (${decisionMarks(issue.labels).join(", ")}), and its **Practice:** line declares "skipped — a reply that only answers a question". A decision ticket's resolution is a decision, not a reply: run the research pass ("**Practice:** ran — <note>"), cite a current note ("**Practice:** covered — <note>, <Researched date>"), or name another exempt kind that fits.`,
 		);
 }
 
@@ -254,23 +296,31 @@ function checkPracticeKindOrFail(comment, issue) {
  * @param {string} comment
  * @param {Issue} issue
  */
-function checkValuesGuessesOrFail(comment, issue) {
+function checkValuesGuesses(comment, issue) {
 	const refusal = guessRefusal(issue.number, issue.labels, comment);
-	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+	if (refusal) refuse(refusal);
 }
 
 /**
  * @param {string} comment
  * @param {Issue} issue
  */
-function checkConditionsOrFail(comment, issue) {
+function checkConditions(comment, issue) {
 	const refusal = conditionsRefusal(
 		issue.number,
 		issue.body,
 		comment,
 		buildGitTouchReader(worktreeRoot()),
 	);
-	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+	if (refusal) refuse(refusal);
+}
+
+function readTracker() {
+	try {
+		return requireKey("tracker");
+	} catch (e) {
+		return refuseUnread(caught(e).message, 2);
+	}
 }
 
 /**
@@ -283,12 +333,13 @@ function readIssueOrFail(repo, n) {
 	try {
 		issue = readIssue(repo, n);
 	} catch (e) {
-		io.fail(
-			`could not read #${n} from ${repo} (${parseErrLine(e)}). Nothing written.`,
+		return refuseUnread(
+			`could not read #${n} from ${repo} (${parseErrLine(e)}).`,
 			1,
 		);
 	}
-	if (issue.isPullRequest) io.fail(`#${n} is a pull request, not an issue.`, 2);
+	if (issue.isPullRequest)
+		refuseUnread(`#${n} is a pull request, not an issue.`, 2);
 	return issue;
 }
 
@@ -296,18 +347,16 @@ function readIssueOrFail(repo, n) {
  * @param {Issue} issue
  * @param {number} n
  */
-function checkCompletableOrFail(issue, n) {
+function checkCompletable(issue, n) {
 	if (isCardOwnIssue(issue))
-		io.fail(
-			`#${n} is roadmap card ${issue.title.split(" — ")[0]}'s own issue: close it with /card-close ${n}, which marks the card done first — or, abandoning it, re-run with --reason "not planned". Nothing written.`,
-			2,
+		refuse(
+			`#${n} is roadmap card ${issue.title.split(" — ")[0]}'s own issue: close it with /card-close ${n}, which marks the card done first — or, abandoning it, re-run with --reason "not planned".`,
 		);
 
 	const unmet = unmetCriteria(issue.body);
 	if (unmet.length > 0)
-		io.fail(
-			`#${n} has ${unmet.length} unticked acceptance criteri${unmet.length === 1 ? "on" : "a"} with no **waived:** note:\n${unmet.map((i) => `  - [ ] ${i.text}`).join("\n")}\nTick each one you verified (issue-body.js tick), or annotate it **waived:** <why>. Nothing written.`,
-			2,
+		refuse(
+			`#${n} has ${unmet.length} unticked acceptance criteri${unmet.length === 1 ? "on" : "a"} with no **waived:** note:\n${unmet.map((i) => `  - [ ] ${i.text}`).join("\n")}\nTick each one you verified (issue-body.js tick), or annotate it **waived:** <why>.`,
 		);
 }
 
@@ -315,7 +364,7 @@ function checkCompletableOrFail(issue, n) {
  * @param {Issue} issue
  * @param {string} repo
  */
-function checkWaivedFollowupsOrFail(issue, repo) {
+function checkWaivedFollowups(issue, repo) {
 	const { refusal, unchecked, cited } = waivedCheckRefusal(
 		issue.number,
 		issue.body,
@@ -323,22 +372,20 @@ function checkWaivedFollowupsOrFail(issue, repo) {
 	);
 	for (const note of [...unchecked, ...cited])
 		io.out(`#${issue.number}: Waived check line unchecked — ${note}.\n`);
-	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+	if (refusal) refuse(refusal);
 }
 
 /**
  * @param {string} repo
  * @param {number} n
  */
-function checkNoOpenChildOrFail(repo, n) {
+function checkNoOpenChild(repo, n) {
 	let kids;
 	try {
 		kids = readSubIssues(n, repo);
 	} catch (e) {
-		io.fail(
-			`could not read #${n}'s sub-issues (${parseErrLine(e)}). Nothing written.`,
-			1,
-		);
+		refuse(`could not read #${n}'s sub-issues (${parseErrLine(e)}).`, 1);
+		return;
 	}
 	const refusal = openChildrenRefusal(
 		String(n),
@@ -350,7 +397,7 @@ function checkNoOpenChildOrFail(repo, n) {
 			open: isOpenChild(k),
 		})),
 	);
-	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
+	if (refusal) refuse(refusal);
 }
 
 /**
@@ -358,8 +405,8 @@ function checkNoOpenChildOrFail(repo, n) {
  * @param {number} n
  * @returns {() => void}
  */
-function checkCensusOrFail(issue, n) {
-	return checkRefusalOrFail("census", n, () =>
+function checkCensus(issue, n) {
+	return checkRefusal("census", n, () =>
 		readCensusRefusal(worktreeRoot(), n, { since: issue.createdAt }),
 	);
 }
@@ -368,9 +415,9 @@ function checkCensusOrFail(issue, n) {
  * @param {string} comment
  * @param {number} n
  */
-function checkLandedOrFail(comment, n) {
+function checkLanded(comment, n) {
 	if (hasUnlandedLine(comment)) return;
-	checkRefusalOrFail("landing", n, () =>
+	checkRefusal("landing", n, () =>
 		readUnlandedRefusal(worktreeRoot(), n, comment),
 	);
 }
@@ -380,9 +427,9 @@ function checkLandedOrFail(comment, n) {
  * @param {string} repo
  * @param {number} n
  */
-function checkFindingsOrFail(comment, repo, n) {
+function checkFindings(comment, repo, n) {
 	if (!hasRecordMention(comment)) return;
-	checkRefusalOrFail("review record", n, () => ({
+	checkRefusal("review record", n, () => ({
 		refusal: buildFindingsRefusal(
 			n,
 			readTicketComments(repo, n),
@@ -396,11 +443,10 @@ function checkFindingsOrFail(comment, repo, n) {
  * @param {string} comment
  * @param {Issue} issue
  */
-function checkNotAClassOrFail(comment, issue) {
+function checkNotAClass(comment, issue) {
 	if (isNotAClass(comment) && parseSubsystemLine(issue.body) === undefined)
-		io.fail(
-			`the comment carries a **Not a class:** line, but #${issue.number} is no class ticket: its body has no **Subsystem:** line. Drop the line. Nothing written.`,
-			2,
+		refuse(
+			`the comment carries a **Not a class:** line, but #${issue.number} is no class ticket: its body has no **Subsystem:** line. Drop the line.`,
 		);
 }
 
@@ -435,13 +481,13 @@ function recordFindingsClose(repo, issue, reason, comment) {
 /**
  * @param {string} check
  * @param {number} n
- * @param {() => import("./lib/issue-close.js").Refusal} refuse
+ * @param {() => import("./lib/issue-close.js").Refusal} judge
  * @returns {() => void}
  */
-function checkRefusalOrFail(check, n, refuse) {
+function checkRefusal(check, n, judge) {
 	let read;
 	try {
-		read = refuse();
+		read = judge();
 	} catch (e) {
 		// #1876 #3101
 		io.out(
@@ -450,8 +496,9 @@ function checkRefusalOrFail(check, n, refuse) {
 		return noop;
 	}
 	const { refusal, onPass = noop } = read;
-	if (refusal) io.fail(`${refusal} Nothing written.`, 2);
-	return onPass;
+	if (!refusal) return onPass;
+	refuse(refusal);
+	return noop;
 }
 
 /**
@@ -459,7 +506,7 @@ function checkRefusalOrFail(check, n, refuse) {
  * @param {string} repo
  * @param {number} n
  */
-function checkOutstandingOrFail(comment, repo, n) {
+function checkOutstanding(comment, repo, n) {
 	const verdict = outstandingLine.judge(comment, {
 		grammar: "outstanding",
 		tracker: repo,
@@ -468,9 +515,8 @@ function checkOutstandingOrFail(comment, repo, n) {
 	for (const note of verdict.unchecked)
 		io.out(`#${n}: Outstanding open-check skipped — ${note}.\n`);
 	if (!verdict.ok)
-		io.fail(
-			`the comment's **Outstanding:** line does not pass:\n${outstandingLine.buildRefusalText(verdict)} Only a --reason "not planned" close is exempt. Nothing written.`,
-			2,
+		refuse(
+			`the comment's **Outstanding:** line does not pass:\n${outstandingLine.buildRefusalText(verdict)} Only a --reason "not planned" close is exempt.`,
 		);
 }
 
@@ -479,14 +525,16 @@ function checkOutstandingOrFail(comment, repo, n) {
  * @param {number} n
  * @returns {Issue | null}
  */
-function readParentOrFail(issue, n) {
+function readParentOrRefuse(issue, n) {
 	try {
 		return readParent(issue);
 	} catch (e) {
-		return io.fail(
-			`could not read #${n}'s parent (${issue.parentPath}) (${parseErrLine(e)}). Nothing written.`,
+		refuse(
+			`could not read #${n}'s parent (${issue.parentPath}) (${parseErrLine(e)}).`,
 			1,
 		);
+		printNotRun("the map's checks", "they read that parent");
+		return null;
 	}
 }
 
@@ -496,22 +544,20 @@ function readParentOrFail(issue, n) {
  * @param {string | undefined} decision
  * @returns {Issue | null}
  */
-function checkMapOrFail(parent, n, decision) {
-	const map = parent?.labels.includes("wayfinder:map") ? parent : null;
-	if (!map) return map;
+function checkMap(parent, n, decision) {
+	if (!parent?.labels.includes("wayfinder:map")) return null;
 	if (!decision)
-		io.fail(
-			`#${n}'s parent #${map.number} is a map, so --decision "<one-line gist>" is required for its Decisions so far. Nothing written.`,
-			2,
+		refuse(
+			`#${n}'s parent #${parent.number} is a map, so --decision "<one-line gist>" is required for its Decisions so far.`,
 		);
-	if (decision.includes("\n"))
-		io.fail("--decision spans more than one line. Nothing written.", 2);
-	if (!/^##\s+decisions so far\s*$/im.test(map.body))
-		io.fail(
-			`map #${map.number} has no '## Decisions so far' section — add it to the map by hand, then re-run. Nothing written.`,
+	else if (decision.includes("\n"))
+		refuse("--decision spans more than one line.");
+	if (!/^##\s+decisions so far\s*$/im.test(parent.body))
+		refuse(
+			`map #${parent.number} has no '## Decisions so far' section — add it to the map by hand, then re-run.`,
 			1,
 		);
-	return map;
+	return parent;
 }
 
 /**
@@ -641,43 +687,54 @@ function reportNamedGates(repo, issue, parent) {
 	}
 }
 
+/**
+ * @param {string} comment
+ * @param {Issue} issue
+ * @param {string} repo
+ * @param {number} n
+ * @returns {() => void}
+ */
+function checkCompletion(comment, issue, repo, n) {
+	const isOpen = issue.state !== "closed";
+	if (comment.trim()) {
+		checkPracticeKind(comment, issue);
+		checkValuesGuesses(comment, issue);
+		checkConditions(comment, issue);
+		if (isOpen) checkOutstanding(comment, repo, n);
+	}
+	checkCompletable(issue, n);
+	const onCensusPass = checkCensus(issue, n);
+	checkLanded(comment, n);
+	if (isOpen) checkWaivedFollowups(issue, repo);
+	return onCensusPass;
+}
+
 function main() {
 	const a = parseArgs(process.argv.slice(2));
 	const { n } = a;
 	const notPlanned = a.reason === "not planned";
 
 	const comment = readComment(a.commentFile);
-	checkCommentOrFail(comment, n, notPlanned);
+	checkComment(comment, n, notPlanned);
 
-	const repo = io.trackerOrFail();
+	const repo = readTracker();
 
 	const issue = readIssueOrFail(repo, n);
 
 	if (issue.state !== "closed") {
-		checkNoOpenChildOrFail(repo, n);
-		checkFindingsOrFail(comment, repo, n);
-		checkNotAClassOrFail(comment, issue);
+		checkNoOpenChild(repo, n);
+		checkFindings(comment, repo, n);
+		checkNotAClass(comment, issue);
 	}
 
-	/** @type {() => void} */
-	let onCensusPass = noop;
-	if (!notPlanned) {
-		checkPracticeKindOrFail(comment, issue);
-		checkValuesGuessesOrFail(comment, issue);
-		checkCompletableOrFail(issue, n);
-		checkConditionsOrFail(comment, issue);
-		onCensusPass = checkCensusOrFail(issue, n);
-		checkLandedOrFail(comment, n);
-	}
-
-	if (!notPlanned && issue.state !== "closed") {
-		checkOutstandingOrFail(comment, repo, n);
-		checkWaivedFollowupsOrFail(issue, repo);
-	}
+	const onCensusPass = notPlanned
+		? noop
+		: checkCompletion(comment, issue, repo, n);
 
 	const decision = a.decision && issueBody.decisionGist(n, a.decision);
-	const parent = readParentOrFail(issue, n);
-	const map = checkMapOrFail(parent, n, decision);
+	const parent = readParentOrRefuse(issue, n);
+	const map = checkMap(parent, n, decision);
+	if (refusedCodes.length > 0) failRefused();
 
 	if (issue.state === "closed") {
 		io.out(`#${n} is already closed — comment and close skipped.\n`);

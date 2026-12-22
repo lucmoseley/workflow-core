@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { readProjectRuns } from "./lib/commit-runs-testkit.ts";
+import { buildLiveHook, SHOWN_LIVE } from "./lib/real-fd-run-testkit.ts";
 import {
 	checkoutPerCase,
 	commitIn,
@@ -15,12 +16,15 @@ import {
 	queueTip,
 	RANGE_GATE,
 	run,
+	runShowingHooks,
 	tmp,
 	worktree,
 } from "./lib/session-checkout-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 checkoutPerCase();
+
+const ROOT = path.resolve(__dirname, "..");
 
 it("lands a ticket whose second commit fixes the finding its first carried, judging only the final tree (#8106)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
@@ -37,21 +41,33 @@ it("lands a ticket whose second commit fixes the finding its first carried, judg
 	expect(isolatedLeft(dir)).toEqual([]);
 });
 
-it("refuses a final tree the range run refuses, printing the gate's output first and pushing nothing, the merge commit kept (#8106)", () => {
+it("refuses a final tree two gates of the real hook refuse, printing both faults first and pushing nothing, the merge commit kept (#8106)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
-	installHooks({ "pre-commit": RANGE_GATE });
-	commitIn(dir, { "mine.txt": "BAD" }, "mine");
+	commitIn(
+		dir,
+		{
+			"mine.sh": "#!/bin/sh\nif true; then\n        echo hi\nfi\n",
+			".husky/pre-commit.local":
+				'printf "local: planted %s\\n" fault >&2\nexit 1\n',
+		},
+		"mine",
+	);
 	const theirs = landOnOrigin({ "theirs.txt": "t" });
+	installHooks({
+		"pre-commit": `WFC_PLUGIN_ROOT=${shellQuote(ROOT)} exec sh ${shellQuote(path.join(ROOT, ".husky", "pre-commit"))} "$@"`,
+	});
 
-	const r = run(dir, "land");
+	const r = runShowingHooks(dir, ["land"]);
 
 	expect(r.status).toBe(1);
-	const gate = r.stderr.indexOf("range gate: BAD staged");
-	expect(gate).toBeGreaterThan(-1);
+	const format = r.stderr.indexOf("the format gate refused this commit");
+	const local = r.stderr.indexOf("local: planted fault");
+	expect(format).toBeGreaterThan(-1);
+	expect(local).toBeGreaterThan(format);
 	expect(
 		r.stderr.indexOf("the range run refused this ticket's merged tree"),
-	).toBeGreaterThan(gate);
+	).toBeGreaterThan(local);
 	expect(r.stderr).toContain(
 		"nothing was pushed, and any merge commit stays — fix the finding, commit, then land again",
 	);
@@ -93,21 +109,24 @@ it("logs the range run's own hook row and copies its refusing row and file count
 	});
 });
 
-it("refuses a conflict resolved with content the range run refuses (#8106)", () => {
+it("refuses a conflict resolved with content the range run refuses, showing the fault while the hook still runs (#8106, #8308)", () => {
 	expect(run(main, "cut", "one").status).toBe(0);
 	const dir = worktree("one");
 	commitIn(dir, { "shared.txt": "mine" }, "mine");
 	landOnOrigin({ "shared.txt": "theirs" });
 	expect(run(dir, "land").status).toBe(1);
-	installHooks({ "pre-commit": RANGE_GATE });
+	const seen = path.join(tmp, "stderr.txt");
+	installHooks({
+		"pre-commit": `case "$*" in --gates=range) ;; *) exit 0 ;; esac\n[ "$(cat shared.txt)" != BAD ] || {\n${buildLiveHook(seen)}\n}`,
+	});
 	fs.writeFileSync(path.join(dir, "shared.txt"), "BAD");
 	git(dir, "add", "--", "shared.txt");
 	git(dir, "commit", "-q", "--no-edit");
 
-	const r = run(dir, "land");
+	const r = runShowingHooks(dir, ["land"], seen);
 
 	expect(r.status).toBe(1);
-	expect(r.stderr).toContain("range gate: BAD staged");
+	expect(fs.readFileSync(seen, "utf8")).toContain(SHOWN_LIVE);
 	expect(queueTip()).toBe("");
 });
 

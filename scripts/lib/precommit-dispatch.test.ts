@@ -27,6 +27,7 @@ interface StubRow {
 		facts?: string[];
 		unlessFacts?: string[];
 	};
+	needs?: string[];
 	policy: "gate" | "warn";
 	quietPass?: boolean;
 	perCommit?: true;
@@ -200,16 +201,16 @@ describe("arming", () => {
 		expect((await run(rows, { dir: docs })).ran).toEqual(["budget"]);
 	});
 
-	it("refuses as the row's BROKEN where its computed list cannot be read, so no row arms on a guess", async () => {
+	it("refuses as the row's BROKEN where its computed list cannot be read, arming the row on no guess", async () => {
 		const r = await run(
 			[buildRow("lister", { arm: { computed: "gone" } }), buildRow("after")],
 			{ computed: { gone: new Error("the lister is gone") } },
 		);
 		expect(r.exit).toBe(2);
 		expect(r.err).toBe(
-			"pre-commit: the lister gate could not load: the lister is gone\n",
+			"pre-commit: the lister gate could not load: the lister is gone\nafter err\n",
 		);
-		expect(r.ran).toEqual([]);
+		expect(r.ran).toEqual(["after"]);
 	});
 
 	it("goes on past a warn row whose computed list cannot be read, naming it", async () => {
@@ -283,15 +284,31 @@ describe("order and output", () => {
 		expect(r.err).toBe("one err\ntwo err\nthree err\n");
 	});
 
-	it("stops at the first gating red, running nothing after it", async () => {
+	it("runs every row past a gating red, exiting with the first red's code", async () => {
 		const r = await run([
-			buildRow("one"),
-			buildRow("red", { result: { exit: 1, stderr: "FAIL: 1 finding(s)\n" } }),
+			buildRow("red", { result: { exit: 7, stderr: "FAIL: 1 finding(s)\n" } }),
+			buildRow("between"),
+			buildRow("broken", { result: { exit: 2, stderr: "BROKEN\n" } }),
+		]);
+		expect(r.exit).toBe(7);
+		expect(r.ran).toEqual(["red", "between", "broken"]);
+		expect(r.err).toBe("FAIL: 1 finding(s)\nbetween err\nBROKEN\n");
+	});
+
+	it("names a row as not run where one it needs refused, and runs it where that one passed", async () => {
+		const reader = buildRow("reader", { needs: ["source"] });
+		const refused = await run([
+			buildRow("source", { result: { exit: 1 } }),
+			reader,
 			buildRow("after"),
 		]);
-		expect(r.exit).toBe(1);
-		expect(r.ran).toEqual(["one", "red"]);
-		expect(r.err).toBe("one err\nFAIL: 1 finding(s)\n");
+		expect(refused.exit).toBe(1);
+		expect(refused.ran).toEqual(["source", "after"]);
+		expect(refused.err).toBe(
+			"pre-commit: not run: the reader gate, which needs the source gate above to pass.\nafter err\n",
+		);
+		const passed = await run([buildRow("source"), reader]);
+		expect(passed.ran).toEqual(["source", "reader"]);
 	});
 
 	it("passes when every armed row passes", async () => {
@@ -311,7 +328,7 @@ describe("the exit alphabet", () => {
 			buildRow("x"),
 		]);
 		expect(r.exit).toBe(code);
-		expect(r.ran).toEqual(["red"]);
+		expect(r.ran).toEqual(["red", "x"]);
 	});
 });
 
@@ -354,14 +371,16 @@ describe("a caught signal (#5188)", () => {
 });
 
 describe("the failure policy", () => {
-	it("refuses BROKEN on a gate row that throws, naming it, and runs nothing after", async () => {
+	it("refuses BROKEN on a gate row that throws, naming it, and runs the rows after", async () => {
 		const r = await run([
 			buildRow("crash", { throws: "run" }),
 			buildRow("after"),
 		]);
 		expect(r.exit).toBe(2);
-		expect(r.err).toBe("pre-commit: the crash gate threw: crash blew up\n");
-		expect(r.ran).toEqual(["crash"]);
+		expect(r.err).toBe(
+			"pre-commit: the crash gate threw: crash blew up\nafter err\n",
+		);
+		expect(r.ran).toEqual(["crash", "after"]);
 	});
 
 	it("refuses BROKEN on a gate row whose module will not load, naming it", async () => {
@@ -371,9 +390,9 @@ describe("the failure policy", () => {
 		]);
 		expect(r.exit).toBe(2);
 		expect(r.err).toBe(
-			"pre-commit: the gone gate could not load: gone will not load\n",
+			"pre-commit: the gone gate could not load: gone will not load\nafter err\n",
 		);
-		expect(r.ran).toEqual([]);
+		expect(r.ran).toEqual(["after"]);
 	});
 
 	it.each([

@@ -34,26 +34,6 @@ if [ -f .husky/commit-msg.local ]; then
   }
 fi
 
-# #8350
-check_row() {
-  cr_row=$1
-  shift
-  set +e
-  (
-    set -e
-    "$@"
-  )
-  cr_rc=$?
-  set -e
-  cr_verdict=passed
-  [ "$cr_rc" -eq 0 ] || {
-    cr_verdict=refused
-    check_rc=1
-  }
-  [ -z "$cr_row" ] || echo "$cr_row $cr_verdict" >>"$WFC_CHECK_ROWS"
-}
-check_rc=0
-
 dispatch() {
   if [ -n "$route_file" ]; then
     node "$dispatcher" --route-file "$route_file" "$1"
@@ -61,27 +41,33 @@ dispatch() {
     node "$dispatcher" "$1"
   fi
 }
-if [ -n "${WFC_CHECK_ROWS:-}" ]; then
-  check_row "" dispatch "$1"
-else
-  dispatch "$1"
-fi
+check_rc=0
+dispatch "$1" || check_rc=$?
+case "$check_rc" in 129 | 130 | 143) exit "$check_rc" ;; esac
 
 if [ -n "$route_file" ]; then
-  IFS= read -r route <"$route_file" || [ -n "${WFC_CHECK_ROWS:-}" ]
-  : "$route"
-  rm -f "$route_file"
-  run_local() {
-    wfc_local_hook_refuse_missing .husky/commit-msg.local \
-      "commit-msg: .husky/commit-msg.local calls a script this repo does not have:"
-    # shellcheck source=/dev/null
-    . ./.husky/commit-msg.local
-  }
-  if [ -n "${WFC_CHECK_ROWS:-}" ]; then
-    check_row local run_local "$1"
+  if IFS= read -r route <"$route_file"; then
+    : "$route"
+    set +e
+    (
+      set -e
+      wfc_local_hook_refuse_missing .husky/commit-msg.local \
+        "commit-msg: .husky/commit-msg.local calls a script this repo does not have:"
+      # shellcheck source=/dev/null
+      . ./.husky/commit-msg.local
+    )
+    local_rc=$?
+    set -e
+    # #8350
+    if [ -n "${WFC_CHECK_ROWS:-}" ]; then
+      local_verdict=passed
+      [ "$local_rc" -eq 0 ] || local_verdict=refused
+      echo "local $local_verdict" >>"$WFC_CHECK_ROWS"
+    fi
   else
-    run_local "$1"
-    check_rc=$?
+    echo "commit-msg: not run: .husky/commit-msg.local, as the dispatcher named no \$route for it." >&2
+    local_rc=1
   fi
+  [ "$check_rc" -ne 0 ] || check_rc=$local_rc
 fi
 exit "$check_rc"

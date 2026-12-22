@@ -11,11 +11,11 @@ import {
 } from "./lib/precommit-test-stamp-testkit.ts";
 
 it.each([
-	["a plain commit", false],
-	["a --patch commit", true],
+	["a plain commit", false, 3],
+	["a --patch commit", true, 1],
 ] as const)(
 	"leaves no file of its own in the git directory where %s throws after writing its stamp (#1680)",
-	async (_kind, underPatch) => {
+	async (_kind, underPatch, code) => {
 		const f = fixture();
 		const patch = underPatch ? cutPatch(f) : undefined;
 		if (!underPatch) f.edit("a.txt", "changed\n");
@@ -29,7 +29,7 @@ let stamp;
 cp.spawnSync = (cmd, args, opts) => {
 	const r = real(cmd, args, opts);
 	stamp = opts?.env?.WFC_TEST_STAMP ?? stamp;
-	if (cmd === "git" && (args[0] === "commit" || args[0] === "update-ref")) {
+	if (args.includes("commit") || args[0] === "update-ref") {
 		throw new Error(\`thrown after the commit, its stamp \${stamp && fs.existsSync(stamp) ? "written" : "missing"}\`);
 	}
 	return r;
@@ -38,7 +38,7 @@ cp.spawnSync = (cmd, args, opts) => {
 		);
 		const run = f.spawnCommitPaths({ nodeArgs: ["--require", preload], patch });
 		const out = await run.closed;
-		expect(await run.exited, out).toEqual({ code: 1, signal: null });
+		expect(await run.exited, out).toEqual({ code, signal: null });
 		expect(out).toContain("thrown after the commit, its stamp written");
 		await waitLeftCleared(() => f.readLeftInGitDir());
 	},

@@ -13,10 +13,11 @@ import {
 	HOOK,
 	ROOT,
 } from "./precommit-gate-testkit.ts";
+import { runOnRealFds } from "./real-fd-run-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
-export const WIRING = `  ${coreCall("command node", "scripts/mutation-hold-gate.js")} || exit "$?"`;
+export const WIRING = `    ${coreCall("command node", "scripts/mutation-hold-gate.js")} || gate_refuse "$?"`;
 export const HOLD_BLOCK = cutHookBlock('mh_why=""', "fi");
 export const TEST_GATE_OPEN = `if ! range_set && ! lander_batch && ! lander_tested && { tg_cmd="$(${coreCall("node", "scripts/lib/test-gate.js")} commit)" || skip_undeclared; }`;
 export const GATES_END = HOOK.split("\n").find((l) =>
@@ -329,8 +330,9 @@ export const commitPaths = (
 	extra: Record<string, string | undefined> = {},
 ) => {
 	git("config", "core.hooksPath", hooks);
-	return runInProcess(COMMIT_PATHS, ["-m", "land", "--", ...paths], {
+	return runOnRealFds(COMMIT_PATHS, ["-m", "land", "--", ...paths], {
 		cwd: repo,
+		configDir: scratch,
 		env: env(extra),
 	});
 };

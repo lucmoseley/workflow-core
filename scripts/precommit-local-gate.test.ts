@@ -59,11 +59,13 @@ describe("the pre-commit.local load point", () => {
 		expect(r.out.trim()).toBe("REACHED-END");
 	});
 
-	it("refuses the commit on a local gate that exits non-zero, passing on its exit code and output and stopping there", () => {
-		const r = run(fixture({ local: 'echo "local gate ran" >&2\nexit 3\n' }));
+	it("refuses the commit on a local gate that exits non-zero, passing on its exit code and output and stopping the file there", () => {
+		const r = run(
+			fixture({ local: 'echo "local gate ran" >&2\nexit 3\necho after\n' }),
+		);
 		expect(r.status).toBe(3);
 		expect(r.out).toContain("local gate ran");
-		expect(r.out).not.toContain("REACHED-END");
+		expect(r.out).not.toContain("after");
 	});
 
 	it("refuses on a bare failing command, the hook being `sh -e`", () => {
@@ -96,7 +98,6 @@ describe("the pre-commit.local load point", () => {
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("  scripts/x.js");
 		expect(r.out).toContain(WAY_OUT);
-		expect(r.out).not.toContain("REACHED-END");
 	});
 
 	it("names a missing .claude script, and each missing path once", () => {
