@@ -57,6 +57,7 @@ export const buildRound = (n = 1, { close = false, relation = true } = {}) =>
 	"➡ (A).";
 
 export const UNDER = "before the session has researched it";
+export const RESENT = "re-sent with no tool call since this check refused it";
 
 export const { counter, seed } = sessionCounters(() => ({ dir, sid }));
 

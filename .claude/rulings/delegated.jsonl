@@ -65,6 +65,8 @@
 {"id":"R8444-1","issue":8444,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8444#issuecomment-7961645535","governs":[]}
 {"id":"R8445-1","issue":8445,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8445#issuecomment-7963203739","governs":["scripts/record-ruling.mts"]}
 {"id":"R8445-2","issue":8445,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8445#issuecomment-7964164802","governs":["scripts/lib/rulings-write.mts"]}
+{"id":"R8447-1","issue":8447,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8447#issuecomment-7965231007","governs":[]}
+{"id":"R8463-1","issue":8463,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8463#issuecomment-7965682446","governs":["scripts/lib/ruling-anchors.mts","scripts/check-ruling-anchors.mts"]}
 {"id":"R8309-3","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7966330149","governs":["scripts/lib/precommit-row-pool.mts","scripts/lib/launch-charge.js"]}
 {"id":"R8309-4","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7966331742","governs":["scripts/lib/precommit-gates.js"]}
 {"id":"R8309-5","issue":8309,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8309#issuecomment-7966333050","governs":["scripts/precommit-dispatch.js"]}
