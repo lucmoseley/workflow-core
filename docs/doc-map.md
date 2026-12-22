@@ -137,6 +137,7 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/scripts/new-repo-copy-gitignore.test.ts` | New repo copy gitignore.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-mirror.test.ts` | New repo copy mirror.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-refuses.test.ts` | New repo copy refuses.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-copy-rerun.test.ts` | New repo copy rerun.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-clone.test.ts` | New repo copy resume finish clone.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-gitignore.test.ts` | New repo copy resume finish gitignore.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy-resume-finish-init-adopter.test.ts` | New repo copy resume finish init adopter.test — skill | `source-of-truth` | Direct | — |
