@@ -108,7 +108,9 @@ Waits for a suite slot in the shared queue, then runs <command>: a node --test,
 pytest or Python test file, npm run test:py, a declared suiteRunners script,
 or an npm test script that does not run run-vitest.js (#1776). A session's
 command runs in a snapshot of the tree as it stood at launch; one naming a
-gitignored path runs on the live tree (#8402).
+gitignored path the snapshot does not link, a relative path leading outside
+the tree, or an unexpanded shell variable or substitution runs on the live
+tree (#8402).
   --seat  wait once as a part-suite, then run <command>, a driver such as a
           mutation loop, whose \`run-vitest.js <file> --queue\` runs skip the
           queue and wait on the memory rung alone (#2918)
