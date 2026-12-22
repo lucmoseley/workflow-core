@@ -22,7 +22,6 @@ const CHECKS = [
 	["file-ci-time", "check-file-ci-time.js"],
 	["contract-live", "check-contract-live.js"],
 	["pass-store", "check-pass-store.js"],
-	["pick-next-model", "check-pick-next-model.js"],
 	["history-trim", "check-history-trim.js"],
 	["gates", "check-gates.js"],
 	["skill-body-size", "check-skill-body-size.js"],

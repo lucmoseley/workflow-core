@@ -2,7 +2,6 @@ const { childFailure } = require("./child-failure.js");
 const { parseResumed } = require("./bg-resume.js");
 const { shortJobId } = require("./job-paths.js");
 const { transcriptPath } = require("./project-slug.js");
-const { MODEL } = require("./refill-decide.js");
 const { seatIdOf } = require("./refill-seats.js");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { buildErrorText } = require("./caught.js");
@@ -11,7 +10,11 @@ const { buildLaunchRecordReader } = require("./launch-record.js");
 const { buildCarriedNote } = require("./carry-job-files.js");
 const { buildLostNote } = require("./lost-notifications.mts");
 const { stringsOrNull } = require("./json-shape.mts");
-const { parseModelFlag, relaunchFlags } = require("./model-table.js");
+const {
+	loadRouting,
+	parseModelFlag,
+	relaunchFlags,
+} = require("./model-table.js");
 const { buildUnreadNote, withDesignPlugin } = require("./design-pass.mts");
 const { parseFlag } = require("./argv-flag.mts");
 
@@ -149,7 +152,6 @@ function resumeSteps(io) {
 			}
 			const written = io.recordLaunch({
 				issues: [],
-				model: MODEL,
 				prompt: `copy of ${from}`,
 				root,
 				jobId,
@@ -185,7 +187,6 @@ function resumeSteps(io) {
 			if (io.overflowLookup(root)({ jobId: run.jobId })) return null;
 			const written = io.recordLaunch({
 				issues: [],
-				model: MODEL,
 				prompt: `move of ${from}`,
 				root,
 				jobId: run.jobId,
@@ -568,9 +569,13 @@ function resumeSteps(io) {
 		const read = readTranscriptName(l.seat, cwd, sessionId);
 		const name = "name" in read ? read.name : null;
 		log(
-			`no saved launch flags read for ${sessionId}: resumed with the loop's model${name ? " and its transcript's name" : ""}`,
+			`no saved launch flags read for ${sessionId}: resumed with the default session model${name ? " and its transcript's name" : ""}`,
 		);
-		return ["--model", MODEL, ...(name ? ["--name", name] : [])];
+		return [
+			"--model",
+			loadRouting().session,
+			...(name ? ["--name", name] : []),
+		];
 	}
 
 	/**

@@ -103,7 +103,7 @@ describe("a probe hold on the real tick (#3860)", () => {
 		expect(repaired.status).toBe(0);
 		expect(repaired.stdout).toContain("repo hold cleared: probe in");
 		expect(repaired.stdout).not.toContain("could not close");
-		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
+		expect(readLines(at("dispatches"))).toEqual(["/implement 5"]);
 		expect(await readStatus()).toContain("holds:     none open");
 		expect(readFiled()).toHaveLength(1);
 	});

@@ -60,7 +60,6 @@ const { read: readTranscript } = require("./session-transcript.js");
 const { findNewestTranscript, mainChainRecords } = require("./transcript.js");
 const { hasConfig, resolveKey } = require("./workflow-core-config.js");
 const { readLastTypedSeat } = require("./presence.js");
-const { MODEL } = require("./refill-decide.js");
 const { refillFrontier } = require("./refill-frontier.js");
 const { appendTick, concurrencyFiles } = require("./concurrency.js");
 const { appendBreakerEvents, buildLookbackOf } = require("./refill-breaker.js");
@@ -763,7 +762,6 @@ const blockIo = (served) => ({
 	writeLedgerHold: (l, until) =>
 		recordLaunch({
 			issues: l.issues,
-			model: MODEL,
 			prompt: l.prompt,
 			root: l.root,
 			jobId: ledgerJobOf(l),

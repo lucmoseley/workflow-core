@@ -58,7 +58,7 @@ const runDry = () => {
 
 describe("a dry run with overflow seats (#2611)", () => {
 	const dispatch = () =>
-		`${path.join(scripts, "dispatch-sessions.js")} opus /implement 5`;
+		`${path.join(scripts, "dispatch-sessions.js")} /implement 5`;
 
 	it("prints the headless dispatch on the overflow seat once the plan seat is weekly-full", async () => {
 		weekAt(100);
@@ -87,7 +87,6 @@ describe("an overflow session's allowance on the real tick (#3698)", () => {
 		]);
 		recordDispatch({
 			issues: [5],
-			model: "opus",
 			prompt: "/implement 5",
 			root: repo,
 			jobId: job,

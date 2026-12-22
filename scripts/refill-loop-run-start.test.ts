@@ -35,7 +35,7 @@ describe("`set --resume` with no process (#3861)", () => {
 		expect(r.stdout).toContain("not paused");
 		expect(r.stdout).toMatch(/^refill loop started: pid \d+$/m);
 		await untilLoopEnded();
-		expect(readLines(at("dispatches"))).toEqual(["opus /implement 5"]);
+		expect(readLines(at("dispatches"))).toEqual(["/implement 5"]);
 		const after = JSON.parse(fs.readFileSync(loopControlFile(), "utf8"));
 		expect(after.scope).toMatchObject(buildStoredScope());
 		expect(after.paused).toBeUndefined();

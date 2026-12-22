@@ -6,7 +6,6 @@ import { buildCarriedNote } from "./carry-job-files.js";
 import { parkedPromptOf } from "./loop-prompts.js";
 import { buildLostNote } from "./lost-notifications.mts";
 import { transcriptPath } from "./project-slug.js";
-import { MODEL } from "./refill-decide.js";
 import { resumeSteps } from "./refill-resume.js";
 import {
 	ANSWERS,
@@ -302,7 +301,7 @@ describe("resumeOwnId (#4098)", () => {
 		expect(callsTo("writeJobName")).toEqual([]);
 	});
 
-	it("resumes with the loop's model and its transcript's name where its record saved no flags", () => {
+	it("resumes with the routing file's session model and its transcript's name where its record saved no flags", () => {
 		const { steps, callsTo, lines } = fakeIo({
 			readJobRecord: ["working", "working", "working"],
 			hasJobRecord: "present",
@@ -315,7 +314,7 @@ describe("resumeOwnId (#4098)", () => {
 			"--resume",
 			SESSION,
 			"--model",
-			MODEL,
+			"haiku",
 			"--name",
 			ANSWERS.sessionName.named.name,
 			PROMPT,

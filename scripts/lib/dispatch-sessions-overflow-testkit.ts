@@ -74,7 +74,6 @@ export function overflowFixture() {
 			root: fx.dir,
 			issues: [],
 			prompt,
-			model: "opus" as const,
 			seat: seat(),
 			keyVar: KEY_VAR,
 			reason: "overflow" as const,

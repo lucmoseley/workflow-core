@@ -14,7 +14,6 @@ const hoursAgo = (h: number) => new Date(NOW - h * 3_600_000).toISOString();
 const buildEntry = (over: Record<string, unknown> = {}) => ({
 	ts: hoursAgo(0.2),
 	issues: [2],
-	model: "opus",
 	prompt: "/implement 2",
 	session: "launcher",
 	jobId: null,

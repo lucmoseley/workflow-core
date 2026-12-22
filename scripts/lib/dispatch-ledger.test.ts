@@ -28,7 +28,6 @@ afterEach(() => {
 
 const launch = {
 	issues: [341],
-	model: "opus",
 	prompt: "/implement 341",
 };
 const recordOverflow = (

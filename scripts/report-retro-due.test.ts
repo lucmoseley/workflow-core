@@ -113,7 +113,6 @@ describe("the weekly retro trigger", () => {
 		expect(calls).toContain("--label takes:implement");
 		expect(calls).toContain("retro-sweep");
 		expect(calls).toContain("weekly");
-		expect(calls).toContain("plain Opus");
 		expect(output).toContain("issues/999");
 	});
 

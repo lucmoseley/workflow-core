@@ -45,23 +45,29 @@ describe("generate-effort-guide-routing", () => {
 		const text = fs.readFileSync(guide, "utf8");
 		expect(text.startsWith(PROSE)).toBe(true);
 		expect(text.endsWith(`<!-- routing:end -->${AFTER}`)).toBe(true);
-		expect(text).toContain(
-			"| `opus` | `test-opus-2` | `test-opus-1`, `opusish` |",
-		);
-		expect(text).toContain("| `fable` | `test-fable-1` | — |");
-		expect(text).toContain(
-			"**Both modes.** Session model `test-haiku-1[1m]`; every launch and resume takes the standard rows.",
-		);
-		expect(text).toContain("| `sonnet` | `opus` · `test-opus-2` | as asked |");
-		expect(text).toContain(
-			"**Standard mode.** Settings efforts `test-haiku-1` `low`, `test-opus-2` `high`.",
-		);
-		expect(text).toContain(
-			"**Burn mode.** Settings efforts `test-haiku-1` `low`, `test-opus-2` `max`.",
-		);
-		expect(text).toContain("| `haiku` | `fable` · `test-fable-1` | `high` |");
-		expect(text).toContain(
-			"| the `concision-reader` agent type, whatever it names | `haiku` · `test-haiku-1` | `high` |",
+		expect(text.split("\n").filter((l) => l.startsWith("|"))).toEqual([
+			"| Job | Burn off | Burn on |",
+			"|---|---|---|",
+			"| Every session | `test-haiku-1`, `low` | `test-haiku-1`, `low` |",
+			"| Code review | `test-opus-2`, `high` | `test-sonnet-1`, `high` |",
+			"| A subagent naming no model | its parent's | `test-fable-1`, `high` |",
+			"| The `concision-reader` agent type | `test-haiku-1`, `high` | `test-sonnet-1`, `low` |",
+			"| Every `haiku` dispatch | `test-haiku-1`, `low` | `test-fable-1`, `high` |",
+			"| The hook gate judge and every other direct call, every `sonnet` dispatch | `test-opus-2`, as asked, else `high` | `test-sonnet-1`, `max` |",
+			"| Legal and regulatory research, every `opus` dispatch | `test-opus-2`, `high` | `test-sonnet-1`, as asked |",
+			"| Every `fable` dispatch | `test-fable-1`, `max` | `test-haiku-1`, as asked, else `low` |",
+		]);
+	});
+
+	it("renders the shipped routing as one row a job, jobs that run alike sharing it (#8430)", () => {
+		run([], REAL);
+		const rows = fs
+			.readFileSync(guide, "utf8")
+			.split("\n")
+			.filter((l) => l.startsWith("| ") && !l.startsWith("| Job"));
+		expect(rows).toHaveLength(5);
+		expect(rows[3]).toMatch(
+			/concision-reader.*every `haiku` dispatch.*every `sonnet` dispatch/,
 		);
 	});
 
@@ -69,7 +75,7 @@ describe("generate-effort-guide-routing", () => {
 		run([]);
 		expect(run(["--check"]).status).toBe(0);
 		const text = fs.readFileSync(guide, "utf8");
-		fs.writeFileSync(guide, text.replace("`high` |", "`low` |"));
+		fs.writeFileSync(guide, text.replace("`high` |", "`max` |"));
 		const r = run(["--check"]);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("does not match");

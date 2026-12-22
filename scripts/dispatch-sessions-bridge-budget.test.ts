@@ -48,7 +48,7 @@ describe("the interop-bridge probe's shipped budget (mantahostels#3111)", () => 
 			`#!/bin/bash\nprintf '%s\\n' "$1" >> ${shellQuote(sleeps)}\n`,
 			{ mode: 0o755 },
 		);
-		const r = run(["sonnet", "/implement 341"], {
+		const r = run(["/implement 341"], {
 			CLAUDE_INTEROP_REG: reg,
 			CLAUDE_INTEROP_PROBE_TIMEOUT: "",
 			CLAUDE_INTEROP_PROBE_ATTEMPTS: "",
