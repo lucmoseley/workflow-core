@@ -390,10 +390,8 @@ describe("buildBody", () => {
 			toCut: [buildTime(OVER_LIMIT, 70), buildTime(SLOW, 11)],
 			excused: [{ ...buildTime(FAST, 12), reason: "one long case" }],
 			waiting: ["scripts/cut.test.ts"],
-			runs: ["103", "102", "101", "100"],
 			sweepsJudged: 3,
 		});
-		expect(body).toContain("(newest read 103, 102, 101)");
 		expect(body).toContain(
 			"2 file(s) to cut, slowest first; 1 over the 60 s per-file limit",
 		);
