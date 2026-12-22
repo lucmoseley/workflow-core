@@ -1,3 +1,4 @@
+// over 10 s in CI: at half the size, load can hide a quadratic from the growth case, #8184
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
