@@ -24,6 +24,11 @@ import { main } from "./run-vitest.js";
 
 isolateEach();
 
+const attributeShared = (
+	dirty: string[],
+	options: Omit<Parameters<typeof attributeDirty>[1], "ownTree">,
+) => attributeDirty(dirty, { ownTree: false, ...options });
+
 describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", () => {
 	describe("the dirty-tree refusal", () => {
 		it("names this session's own uncommitted files and runs nothing", async () => {
@@ -156,7 +161,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 	describe("attribution", () => {
 		it("bills nothing to a session that cannot be named", () => {
 			expect(
-				attributeDirty(["a", "b"], { ledger: buildLedgerOf(null) }),
+				attributeShared(["a", "b"], { ledger: buildLedgerOf(null) }),
 			).toEqual({
 				mine: [],
 				theirs: ["a", "b"],
@@ -184,7 +189,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("subtracts a path a live neighbour holds", () => {
 			const lock = buildLiveLock("shared.ts");
 			expect(
-				attributeDirty(["shared.ts", "solo.ts"], {
+				attributeShared(["shared.ts", "solo.ts"], {
 					sessionId: "mine",
 					ledger: buildLedgerOf(["shared.ts", "solo.ts"], [lock]),
 				}),
@@ -194,7 +199,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		it("subtracts no path a live neighbour holds in another tree (#4457)", () => {
 			const lock = buildLiveLock("shared.ts", { tree: "/elsewhere" });
 			expect(
-				attributeDirty(["shared.ts"], {
+				attributeShared(["shared.ts"], {
 					sessionId: "mine",
 					tree: "/here",
 					ledger: buildLedgerOf(["shared.ts"], [lock]),
@@ -208,7 +213,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				readLandedBy: () => new Set(["landed.ts"]),
 			};
 			expect(
-				attributeDirty(["landed.ts", "pending.ts", "never.ts"], {
+				attributeShared(["landed.ts", "pending.ts", "never.ts"], {
 					sessionId: "mine",
 					ledger: landed,
 				}),
@@ -225,7 +230,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				},
 			};
 			expect(
-				attributeDirty(["landed.ts"], { sessionId: "mine", ledger: unread })
+				attributeShared(["landed.ts"], { sessionId: "mine", ledger: unread })
 					.mine,
 			).toEqual(["landed.ts"]);
 		});
@@ -261,7 +266,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			vi.stubEnv("CLAUDE_PROJECT_DIR", projectDir);
 			vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(home, ".claude"));
 			expect(
-				attributeDirty(["scripts/bash-written.ts", "scripts/never.ts"], {
+				attributeShared(["scripts/bash-written.ts", "scripts/never.ts"], {
 					sessionId: "bash-session",
 				}),
 			).toEqual({
@@ -274,7 +279,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 		describe("a staged rename (#1791)", () => {
 			it("bills the source with a destination this session wrote", () => {
 				expect(
-					attributeDirty(["new.ts", "old.ts", "gone.ts"], {
+					attributeShared(["new.ts", "old.ts", "gone.ts"], {
 						sessionId: "mine",
 						ledger: buildLedgerOf(["new.ts"]),
 						renames: [{ path: "new.ts", source: "old.ts" }],
@@ -288,7 +293,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			it("bills the destination with a source this session's Bash deleted", () => {
 				expect(
-					attributeDirty(["new.ts", "old.ts"], {
+					attributeShared(["new.ts", "old.ts"], {
 						sessionId: "mine",
 						ledger: {
 							...buildLedgerOf([]),
@@ -306,7 +311,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			it("leaves the source theirs where the destination is not this session's", () => {
 				expect(
-					attributeDirty(["new.ts", "old.ts", "w.ts"], {
+					attributeShared(["new.ts", "old.ts", "w.ts"], {
 						sessionId: "mine",
 						ledger: buildLedgerOf(["w.ts"]),
 						renames: [{ path: "new.ts", source: "old.ts" }],
@@ -323,7 +328,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			it("is mine where quoted after its last commit, and named as quoted", () => {
 				expect(
-					attributeDirty(["q.ts", "other.ts"], {
+					attributeShared(["q.ts", "other.ts"], {
 						sessionId: "mine",
 						ledger: buildQuotes([{ path: "q.ts", at: 2000 }]),
 						committedAt: () => 1000,
@@ -333,7 +338,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			it("is theirs where quoted before its last commit", () => {
 				expect(
-					attributeDirty(["q.ts"], {
+					attributeShared(["q.ts"], {
 						sessionId: "mine",
 						ledger: buildQuotes([{ path: "q.ts", at: 500 }]),
 						committedAt: () => 1000,
@@ -343,7 +348,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			it("counts for nothing without committedAt, the --isolated refusal's call", () => {
 				expect(
-					attributeDirty(["q.ts"], {
+					attributeShared(["q.ts"], {
 						sessionId: "mine",
 						ledger: buildQuotes([{ path: "q.ts", at: 2000 }]),
 					}),
@@ -353,7 +358,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			it("is theirs where a live neighbour holds it", () => {
 				const lock = buildLiveLock("q.ts");
 				expect(
-					attributeDirty(["q.ts"], {
+					attributeShared(["q.ts"], {
 						sessionId: "mine",
 						ledger: {
 							...buildQuotes([{ path: "q.ts", at: 2000 }]),
@@ -366,7 +371,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 
 			it("asks committedAt only of a dirty path the write ledger lacks", () => {
 				const asked: string[] = [];
-				attributeDirty(["q.ts", "w.ts"], {
+				attributeShared(["q.ts", "w.ts"], {
 					sessionId: "mine",
 					ledger: {
 						...buildQuotes([

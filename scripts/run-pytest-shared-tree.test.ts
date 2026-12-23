@@ -54,8 +54,9 @@ describe("a bare run", () => {
 				{ passed: true, scope: buildScope() },
 				0,
 			);
-			await wrap(python, tree, [], Own);
+			const r = await wrap(python, tree, [], Own);
 
+			expect(r.status).toBe(0);
 			expect(readCalls()[0]?.args.slice(6)).toEqual(["scripts/test_scan.py"]);
 		});
 

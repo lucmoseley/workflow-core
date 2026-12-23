@@ -94,9 +94,10 @@ function main(argv = process.argv.slice(2)) {
 				"no session id: pass --session <id> or run inside a session",
 			),
 		);
-	const read = () => readLanding(root, sessionId);
+	/** @param {readonly string[]} waited */
+	const read = (waited) => readLanding(root, sessionId, waited);
 	if (parsed.flags["--wait"] === undefined) {
-		const r = read();
+		const r = read([]);
 		if ("fault" in r) return r.fault;
 		for (const line of r.lines) say(line);
 		return 0;
@@ -116,9 +117,10 @@ function main(argv = process.argv.slice(2)) {
 /**
  * @param {string} root
  * @param {string} sessionId
+ * @param {readonly string[]} waited
  * @returns {Reading|import("./lib/landing-wait.js").Fault}
  */
-function readLanding(root, sessionId) {
+function readLanding(root, sessionId, waited) {
 	const ledgerRoot = arbiterLedger.ledgerRoot();
 	const commits = ledgerRoot
 		? arbiterLedger.readCommitsBy(sessionId, ledgerRoot)
@@ -137,12 +139,13 @@ function readLanding(root, sessionId) {
 	const refKinds = new Map();
 	if (commits.length === 0)
 		lines.push(`Session ${sessionId} made no commit here.`);
-	else
+	const shas = [...new Set([...commits, ...waited])];
+	if (shas.length > 0)
 		try {
 			const tree = readTopLevel(process.cwd()) ?? root;
 			const queue = ownQueueRef(tree, root);
 			const git = fetchedGit(root, tree);
-			for (const entry of commitStates(commits, git)) {
+			for (const entry of commitStates(shas, git)) {
 				lines.push(buildStateLine(entry, git.subjectOf(entry.sha), queue));
 				commitKinds.set(entry.sha, entry.state.kind);
 			}

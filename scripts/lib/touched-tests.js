@@ -17,6 +17,7 @@ const {
 	readChangedPaths,
 	readCommittedEdges,
 	readDefaultChangedBase,
+	readMergeOwn,
 } = require("./changed-selection.js");
 const { readVitestCollected } = require("./vitest-collected.js");
 const { execProgram } = require("./git.js");
@@ -445,19 +446,17 @@ function readTouchedPaths(at, { from, execFn = execProgram, env, ...options }) {
  */
 function readMergeOwnContent(at, changed, env, execFn) {
 	let parents;
-	let ownContent;
+	let isMergeOwn;
 	try {
 		parents = readMergeParents(at, env);
 		if (parents.length === 0) return { changed, merge: { parents } };
-		ownContent = parents.map((p) => new Set(readChangedPaths(at, p, execFn)));
+		isMergeOwn = readMergeOwn(at, parents, execFn);
 	} catch (error) {
 		return { changed, merge: { unread: caught(error).message.trim() } };
 	}
 	const untracked = new Set(readUntrackedFiles(at, execFn) ?? []);
 	return {
-		changed: changed.filter(
-			(p) => untracked.has(p) || ownContent.every((s) => s.has(p)),
-		),
+		changed: changed.filter((p) => untracked.has(p) || isMergeOwn(p)),
 		merge: { parents },
 	};
 }

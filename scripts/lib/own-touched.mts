@@ -1,5 +1,5 @@
 import { readLaunchRoot } from "./launch-snapshot.mts";
-import { ownDefaultWork, unattributedNote } from "./own-selection.js";
+import { buildUnattributedNote, ownDefaultWork } from "./own-selection.js";
 import idSeam from "./session-id.js";
 import { readTouchedBase, selectTouched } from "./touched-tests.js";
 
@@ -19,7 +19,7 @@ export function selectOwnTouched(
 		);
 	return {
 		from,
-		note: unattributedNote(ownWork?.unattributed ?? []),
+		note: buildUnattributedNote(ownWork?.unattributed ?? []),
 		...selectTouched(root, {
 			...options,
 			from,
