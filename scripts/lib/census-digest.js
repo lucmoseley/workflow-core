@@ -718,11 +718,11 @@ function readersAt(
 			if (gated && !isPathAdmitted(file) && !recorded.has(file)) return [];
 			if (built === undefined) {
 				const snap = snapOf();
-				built = { snap, readers: inputReaders(snap, rels, entriesOf) };
+				built = { snap, readers: readReaders(snap, rels, entriesOf) };
 			}
 			const now = built.readers.get(file) ?? [];
 			if (priorOf === undefined || hasFile(built.snap, file)) return now;
-			prior ??= inputReaders(priorOf(), rels, entriesOf);
+			prior ??= readReaders(priorOf(), rels, entriesOf);
 			const known = new Set(now.map(({ rel }) => rel));
 			return [
 				...now,
@@ -730,7 +730,8 @@ function readersAt(
 			];
 		},
 		built: () => built !== undefined,
-		liveReads: () => (built ? readsIn(built.snap, rels, built.readers) : null),
+		liveReads: () =>
+			built ? readReachReads(built.snap, rels, entriesOf, built.readers) : null,
 	};
 }
 
@@ -738,10 +739,13 @@ function readersAt(
  * @param {Snapshot} snap
  * @param {string[]} rels
  * @param {EntriesOf} entriesOf
+ * @param {Map<string, Reader[]>} [readers]
  * @returns {string[]}
  */
-function readReachReads(snap, rels, entriesOf) {
-	return readsIn(snap, rels, inputReaders(snap, rels, entriesOf));
+function readReachReads(snap, rels, entriesOf, readers) {
+	return keptLib().keptReads(snap, askedOf(rels, entriesOf), () =>
+		readsIn(snap, rels, readers ?? readReaders(snap, rels, entriesOf)),
+	);
 }
 
 /**
@@ -772,13 +776,43 @@ function readsIn(snap, rels, readers) {
 const isUnbornFile = (snap, rel) =>
 	!isPathAdmitted(rel) && path.posix.extname(rel) !== "" && !hasFile(snap, rel);
 
+/** @returns {typeof import("./kept-readers.mts")} */
+const keptLib = () => require("./kept-readers.mts");
+
+/**
+ * @param {string[]} rels
+ * @param {EntriesOf} entriesOf
+ * @returns {[rel: string, entries: string[]][]}
+ */
+const askedOf = (rels, entriesOf) =>
+	rels.map((rel) => [rel, [...new Set(entriesOf(rel))].sort()]);
+
 /**
  * @param {Snapshot} snap
  * @param {string[]} rels
  * @param {EntriesOf} entriesOf
  * @returns {Map<string, Reader[]>}
  */
-function inputReaders(snap, rels, entriesOf) {
+function readReaders(snap, rels, entriesOf) {
+	const asked = askedOf(rels, entriesOf);
+	return keptLib().keptReaders(snap, asked, () => inputReaders(snap, asked));
+}
+
+/**
+ * ruling:R8469-1
+ * @param {Snapshot} snap
+ * @returns {Snapshot}
+ */
+const committedOnly = (snap) =>
+	snap.commit === null ? snap : { ...snap, disk: false };
+
+/**
+ * @param {Snapshot} snap
+ * @param {[rel: string, entries: string[]][]} asked
+ * @returns {Map<string, Reader[]>}
+ */
+function inputReaders(snap, asked) {
+	const rels = asked.map(([rel]) => rel);
 	prefetchReach([[snap, rels]]);
 	/** @type {Map<string, string[]>} */
 	const entryReach = new Map();
@@ -791,16 +825,13 @@ function inputReaders(snap, rels, entriesOf) {
 	};
 	/** @type {Map<string, Reader[]>} */
 	const readers = new Map();
-	for (const rel of rels) {
+	for (const [rel, entries] of asked) {
 		const inputs = readInputs(snap, rel);
 		const hashed = new Set([
 			...(inputs?.libs.keys() ?? []),
 			...(inputs?.ruleFiles ?? []),
 		]);
-		const unhashed = [
-			...(inputs?.unhashed ?? []),
-			...reachOf([...new Set(entriesOf(rel))].sort()),
-		];
+		const unhashed = [...(inputs?.unhashed ?? []), ...reachOf(entries)];
 		for (const file of new Set([...hashed, ...unhashed]))
 			readers.set(file, [
 				...(readers.get(file) ?? []),
@@ -887,6 +918,7 @@ const buildReachReadsRemedy = (anchors) =>
 	`No verdict rests on that record: refresh it with  node ${scriptPath(CENSUS_SCRIPT)} --rebaseline --only ${REACH_READS}  and commit ${anchors}.`;
 
 module.exports = {
+	committedOnly,
 	DIGEST_HEX_LENGTH,
 	DigestUnavailable,
 	GIT_MAX_BUFFER,

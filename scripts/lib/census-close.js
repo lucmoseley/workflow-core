@@ -10,6 +10,7 @@ const {
 	REACH_READS,
 	buildDriftList,
 	buildReachReadsRemedy,
+	committedOnly,
 	digestAt,
 	entriesIn,
 	parseReachReads,
@@ -111,7 +112,7 @@ function readExpiryByTicket(
 	// #7726 #7820
 	const live =
 		reachBuilt || commits.length > 0
-			? readReachReads(headSnap(), rels, entriesIn(guards))
+			? readReachReads(committedOnly(headSnap()), rels, entriesIn(guards))
 			: null;
 	const drift = live === null ? null : reachReadsDrift(live, reads);
 	if (commits.length === 0) return { rows: [], reads: drift, reworded: [] };
