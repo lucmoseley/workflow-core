@@ -511,9 +511,28 @@ describe("#8515: a child's window belongs to the machine's children, and the las
 	it("closes, by a later closer, the window of a child that started Chrome, whatever it shows, and Chrome", () => {
 		const { host, deps } = fakeHost({ processes: 9, windows: [page] });
 		track({ processes: 0, windows: [] }, deps).claim();
-		expect(closeIdleChildWindows(deps)).toEqual({ closed: [4], notes: [] });
+		expect(closeIdleChildWindows({ session: sid, ...deps })).toEqual({
+			closed: [4],
+			notes: [],
+		});
 		expect(host.processes).toBe(0);
 	});
+
+	it.each([
+		["another session's child", SIBLING],
+		["the sweep", undefined],
+	])(
+		"leaves a page's window to its own session, where %s ends last",
+		(_, session) => {
+			const { host, deps } = fakeHost({ processes: 9, windows: [page] });
+			track({ processes: 0, windows: [] }, deps).claim();
+			expect(closeIdleChildWindows({ session, ...deps })).toEqual({
+				closed: [],
+				notes: [expect.stringContaining("it shows a page")],
+			});
+			expect(host.windows).toEqual([page]);
+		},
+	);
 
 	it.each([
 		["torn", "{"],

@@ -141,10 +141,10 @@ function reportGivenUp(gone) {
 	});
 }
 
-/** @param {string | null} [profile] */
-function closeIdleWindows(profile) {
+/** @param {{profile?: string | null, session?: string | null}} [ended] */
+function closeIdleWindows(ended) {
 	const { closeIdleChildWindows } = require("./chrome-windows.mts");
-	const { notes } = closeIdleChildWindows({ profile });
+	const { notes } = closeIdleChildWindows(ended);
 	for (const line of notes) writeFd(2, `chrome-close: ${line}\n`);
 }
 
@@ -166,7 +166,8 @@ function settle(record, { outcome, reason }, by, at) {
 				closedAt: at.toISOString(),
 				by,
 			});
-		closeIdleWindows(record.profile);
+		const { profile, session } = record;
+		closeIdleWindows(by === "sweep" ? { profile } : { profile, session });
 		return null;
 	}
 	const next = {
