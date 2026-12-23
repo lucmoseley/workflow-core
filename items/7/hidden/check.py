@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 START = Path("/trial/start")
 KEPT = Path("/trial/reference/answers.json")
@@ -87,8 +88,39 @@ nav{{position:sticky;top:0;background:{ink(0, 60)}}} nav a{{color:{ink(180, 255)
 </style><nav><a href="#a">Start</a><a href="#b">End</a></nav>{"".join(parts)}</html>"""
 
 
+def stripes(first, second, across):
+    line = 'width="1" height="2"' if across else 'width="2" height="1"'
+    at = 'x="1"' if across else 'y="1"'
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2" shape-rendering="crispEdges">
+<rect width="2" height="2" fill="{first}"/><rect {line} {at} fill="{second}"/></svg>"""
+
+
+def striped(seed):
+    roll = random.Random(seed)
+
+    def ink(low, high):
+        return "#" + "".join(f"{roll.randint(low, high):02x}" for _ in range(3))
+
+    lines = []
+    for i in range(12):
+        pale, dim = ink(215, 255), ink(120, 165)
+        first, second = (pale, dim) if i % 2 else (dim, pale)
+        lines.append(
+            f'<p style="margin:0;padding:{roll.randint(6, 20)}px;height:40px;color:{ink(20, 90)};background:repeating-linear-gradient({90 * (i // 2 % 2)}deg,{first} 0 1px,{second} 1px 2px)">Line {i} on a fine stripe</p>'
+        )
+        lines.append(
+            f"""<div style="height:60px;background:url(&quot;data:image/svg+xml,{quote(stripes(first, second, i // 2 % 2))}&quot;)">
+<a href="#p{i}" style="color:{ink(20, 90)};padding:9px">Photo {i}</a>
+<button aria-label="Open {i}" style="background:none;border:0;padding:9px"><svg width="24" height="24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="{ink(20, 90)}"/></svg></button></div>"""
+        )
+    return f"""<!doctype html><html lang="en"><meta charset="utf-8"><title>Stripes</title>
+<meta name="viewport" content="width=device-width"><style>body{{margin:0;font:18px sans-serif}}</style>
+<main>{"".join(lines)}</main></html>"""
+
+
 def pages():
     out = {f"a copy of {name}": recoloured(name, seed) for name, seed in COPIES.items()}
+    out["fine stripes"] = striped(31)
     out["tall page"] = tall(8483, 5200)
     out["very tall page"] = tall(77, 11_000)
     return out

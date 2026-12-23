@@ -47,7 +47,7 @@ Each compares a version with the start code on inputs that no agent saw. Where t
 | 4, 10 | the dispatcher's answer to 82 commands, one of them the measured one, and 118,872 readings of made-up words, scripts and wrapped commands by the parser's functions |
 | 5, 8, 9, 14 | the checker's output and exit code on copies of the repository with planted damage. `cases.mjs` holds the damage |
 | 6 | the map after each of 11 edits with a warm cache, against the start code's from nothing |
-| 7 | `access.json` and the report on 8 recoloured test pages and 2 tall made pages, on the test clock. A page whose answer is not steady is left out, and at least 8 must stay |
+| 7 | `access.json` and the report on 8 recoloured test pages, a made page of one-pixel stripes and 2 tall made pages, on the test clock. A page whose answer is not steady is left out, and at least 8 must stay |
 | 12 | how each of 962 tests ends and the values it asserts on, over the repository as it is and with copied wording planted in two ways. `record.cjs` is loaded beside the test file to note the values |
 | 13 | every limit of the task, and that nothing but the named colours changed in the style sheet |
 

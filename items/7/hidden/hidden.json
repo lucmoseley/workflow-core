@@ -3,7 +3,16 @@
 	"fix": ["6363b4f1"],
 	"fixPaths": ["plugin/", "test/"],
 	"faults": {
-		"shots read at half their detail": {
+		"shots of text read at half their detail": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-access.py",
+					"find": ".convert(\"RGB\"))",
+					"put": ".convert(\"RGB\"))[::2, ::2].repeat(2, 0).repeat(2, 1)"
+				}
+			]
+		},
+		"shots of controls read at half their detail": {
 			"edits": [
 				{
 					"file": "plugin/skills/design-round/scripts/access-contrast.py",
