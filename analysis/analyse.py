@@ -74,6 +74,14 @@ def gaps(data, last_round=None):
     }
 
 
+def rounds_live():
+    try:
+        pid = json.loads((HOME / "rounds.pid").read_text())["pid"]
+        return b"trial.mjs" in pathlib.Path(f"/proc/{pid}/cmdline").read_bytes()
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def load(last_round=None):
     started, done = finished()
     judged = {(r["name"], r["which"]): r["broken"] for r in rows("judged.jsonl")}

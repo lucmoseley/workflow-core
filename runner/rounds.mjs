@@ -262,8 +262,9 @@ async function runAll({
 			const { round } = queue[fits].p;
 			if (!open.has(round)) {
 				open.add(round);
-				stop = await openRound(round);
-				if (stop) continue;
+				const refused = await openRound(round);
+				stop ??= refused;
+				continue;
 			}
 			start(queue.splice(fits, 1)[0]);
 			told = false;

@@ -391,6 +391,31 @@ test("a round held up by memory lets the next round start, but not the one after
 	assert.deepEqual(ids("done"), ["next", "big", "later"]);
 });
 
+test("a pause raised while the next round opens still stands", async () => {
+	reset();
+	let opened = 0;
+	const slowUsage = async () => {
+		if (++opened > 1) await new Promise((r) => setTimeout(r, 300));
+		return { week: 50, session: null };
+	};
+	const refuse = async () => ({
+		status: "void",
+		cause: "seat",
+		minutes: 0,
+		costUsd: 0,
+	});
+	const first = (o) =>
+		o.ask === "ask refused"
+			? new Promise((r) => setTimeout(r, 100)).then(refuse)
+			: run(o);
+	const p = plan(["refused", 1, "none"], ["after", 2, "none"]);
+	assert.equal(
+		await runRounds({ plan: p, ...quiet, run: first, usage: slowUsage }),
+		"seat",
+	);
+	assert.deepEqual(ids("start"), ["refused"]);
+});
+
 test("a signed-out seat pauses the rounds", async () => {
 	reset();
 	const seat = path.join(tmp, "signed-out");
