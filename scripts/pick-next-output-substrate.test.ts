@@ -91,7 +91,9 @@ describe("the substrate-conflict graph (mantahostels#1002)", () => {
 		const pairs = block(r.out).split("merge-test pairs")[1] ?? "";
 		expect(pairs).toMatch(/#1 \+ #2 on docs\/doc-map\.md/);
 		expect(pairs.split("PROPOSED")[0]).not.toMatch(/#3/);
-		expect(block(r.out)).toMatch(/disjoint edit targets .* is\n {2}yours/);
+		expect(block(r.out)).toMatch(
+			/disjoint edit targets, one `takes:` value and no `unclosedLaunch`, is\n {2}yours/,
+		);
 	});
 
 	it("falls back to the paths a cold body names, and says none was predicted", async () => {
