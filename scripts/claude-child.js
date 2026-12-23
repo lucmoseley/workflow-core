@@ -11,17 +11,16 @@ const { noop } = require("./lib/noop.js");
 
 const stamp = () => new Date(now()).toISOString();
 const { readOwnIdentity, readProcStartOf } = require("./lib/arbiter-proc.js");
-const { CHROME_TIMEOUT_MS_A_PAGE } = require("./lib/child-spawn.js");
 const {
 	CLOSE_PROMPT,
 	TRIM_PROMPT,
+	buildChildLimits,
 	chromeOutcome,
 	chromeStandingLines,
 	createTabTally,
 } = require("./lib/chrome-child.js");
 const {
 	MAX_SCREENS,
-	desktopLimits,
 	desktopOutcome,
 	desktopStandingLines,
 } = require("./lib/desktop-child.mts");
@@ -75,7 +74,6 @@ const {
 const { buildChildLaunch, readJobSeatKey } = require("./lib/overflow-key.js");
 const { spawnOutliving } = require("./lib/user-scope.js");
 const { writeFd } = require("./lib/write-fd.js");
-const { envNumber } = require("./lib/env-number.mts");
 const { isObject } = require("./lib/json-shape.mts");
 
 const USAGE = [
@@ -89,8 +87,6 @@ const USAGE = [
 // #1070 guess
 const USAGE_TIMEOUT_MS = 60_000;
 const MAX_PAGES = 6;
-/** @param {number} pages */
-const maxTurns = (pages) => 10 * pages + 5;
 
 /**
  * @param {string} message
@@ -642,7 +638,10 @@ async function runChromeClose(flags) {
  * @param {Record<string, string | true>} flags
  */
 async function launchChrome(seat, flags) {
-	const pages = countOrFail("--pages", flags["--pages"], MAX_PAGES);
+	const limits = buildChildLimits(
+		countOrFail("--pages", flags["--pages"], MAX_PAGES),
+		"WFC_CHROME_CHILD_LIMIT_MS",
+	);
 	const handOver = flags["--hand-over"] === true;
 	const prompt = promptOrFail(flags["--prompt-file"]);
 	const launch = seatLaunch(seat, process.cwd(), CHROME_NEEDS_LOGIN);
@@ -663,18 +662,15 @@ async function launchChrome(seat, flags) {
 				"--disallowedTools",
 				"mcp__claude-in-chrome__file_upload",
 				"--max-turns",
-				String(maxTurns(pages)),
+				String(limits.maxTurns),
 				...STREAM_ARGS,
 				"--append-system-prompt",
-				chromeStandingLines(handOver),
+				chromeStandingLines(handOver, limits),
 			],
 			env,
 			seat,
 			prompt,
-			limitMs: envNumber(
-				"WFC_CHROME_CHILD_LIMIT_MS",
-				CHROME_TIMEOUT_MS_A_PAGE * pages,
-			),
+			limitMs: limits.limitMs,
 			handOver,
 			notes: note ? [note] : [],
 			chromeBefore,
@@ -731,7 +727,7 @@ const desktopSocket = (runId) =>
  */
 function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 	const helperWord = shellQuote(path.join(__dirname, "desktop-helper.mts"));
-	const { maxTurns: turns, limitMs } = desktopLimits(screens);
+	const limits = buildChildLimits(screens, "WFC_DESKTOP_CHILD_LIMIT_MS");
 	/** @type {Awaited<ReturnType<typeof startExecutor>> | undefined} */
 	let executor;
 	/** @type {ReturnType<typeof createHelper> | undefined} */
@@ -756,10 +752,10 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 			"--permission-mode",
 			"dontAsk",
 			"--max-turns",
-			String(turns),
+			String(limits.maxTurns),
 			...STREAM_ARGS,
 			"--append-system-prompt",
-			desktopStandingLines(helperWord, profile !== null),
+			desktopStandingLines(helperWord, profile !== null, limits),
 			...launch.args,
 		],
 		opts: {
@@ -771,7 +767,7 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 			cwd: runDir,
 		},
 		prompt,
-		limitMs: envNumber("WFC_DESKTOP_CHILD_LIMIT_MS", limitMs),
+		limitMs: limits.limitMs,
 		onRow: noop,
 		async setup() {
 			if (profile !== null) chromeBefore = readChromeState();
