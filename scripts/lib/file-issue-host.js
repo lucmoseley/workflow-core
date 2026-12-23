@@ -2,6 +2,8 @@ const fs = require("node:fs");
 const { gh } = require("./gh.js");
 const { runLinkSync } = require("./link-writer.js");
 const { readGateWrite } = require("./gate-judge.js");
+const { readHuman } = require("./founder-act.mts");
+const { JUDGE_BOUND_MS } = require("./judge-call.mts");
 const { now } = require("./check.js");
 const { readFdAll } = require("./read-fd.js");
 const { gitReader } = require("./git.js");
@@ -36,6 +38,13 @@ const buildHostPorts = () => ({
 	gh,
 	link,
 	judge: (body) => readGateWrite(body, { route: "file-issue" }),
+	judgeHuman: (ticket) =>
+		readHuman(ticket, {
+			route: "file-issue",
+			issue: null,
+			leftMs: JUDGE_BOUND_MS,
+			env: process.env,
+		}),
 	readBody: (file) =>
 		file === "-"
 			? readFdAll(0).toString("utf8")
