@@ -12,6 +12,8 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 ## Burn mode — one switch
 
+**While it is on, a job may use as much as it likes: a usage limit the founder agreed for it counts only usage spent while burn mode is off** (#8452). <!-- ruling:R8452-7 -->
+
 **`scripts/burn-mode.sh on`** spends allowance on purpose (#8433): <!-- ruling:R8433-2 -->
 
 - **What runs on Opus runs one effort level higher** — every session started from then on, the code reviewer, legal and regulatory research, and a dispatch that would inherit an Opus session's model. `max` stays `max`. <!-- ruling:R8433-2 -->

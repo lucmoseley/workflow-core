@@ -91,5 +91,6 @@
 {"id":"R8461-2","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983324641","governs":[".claude/skills/pressure-test/SKILL.md"]}
 {"id":"R8461-3","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983420332","governs":[".claude/skills/pressure-test/SKILL.md"]}
 {"id":"R8461-4","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983421363","governs":[".claude/skills/pressure-test/SKILL.md"]}
+{"id":"R8452-6","issue":8452,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8452#issuecomment-7983481191","governs":[]}
 {"id":"R8481-1","issue":8481,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8481#issuecomment-7983848190","governs":[".claude/skills/pressure-test/REMOVAL.md"]}
 {"id":"R8481-2","issue":8481,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8481#issuecomment-7983851521","governs":[".claude/skills/pressure-test/REMOVAL.md"]}
