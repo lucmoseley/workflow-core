@@ -133,9 +133,13 @@ describe("programSource (#3456, #4479, #7530)", () => {
 			{ encoding: "utf8" },
 		);
 		const programs = ["-e", "--eval", "--run"];
+		const attachedOnly = [
+			"--config-file",
+			"--experimental-default-config-file",
+		];
 		const valued = [...help.matchAll(/^ +(-[\w, -]*)=[.[]/gm)]
 			.flatMap(([, names = ""]) => names.split(", "))
-			.filter((flag) => !programs.includes(flag));
+			.filter((flag) => ![...programs, ...attachedOnly].includes(flag));
 		expect(valued).toEqual(
 			expect.arrayContaining(["-C", "--report-dir", "--inspect-port"]),
 		);
@@ -144,6 +148,22 @@ describe("programSource (#3456, #4479, #7530)", () => {
 		);
 		expect(unread).toEqual([]);
 	});
+
+	// https://nodejs.org/docs/latest-v24.x/api/cli.html — `--config-file path` is
+	// not supported, only `--config-file=path`
+	it.each([
+		[["--config-file", "a.js", "x"]],
+		[["--config-file=c.json", "a.js", "x"]],
+		[["--experimental-default-config-file", "a.js", "x"]],
+	])(
+		"reads the word after node's config file flag as the script: %j (#8474)",
+		(words) => {
+			expect(programSource("node", words)).toEqual({
+				source: "script",
+				script: "a.js",
+			});
+		},
+	);
 
 	it.each([
 		[["--run", "test", "a.js"]],

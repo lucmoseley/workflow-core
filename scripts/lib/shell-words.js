@@ -655,6 +655,7 @@ const INTERPRETER_FLAGS = {
 			"--env-file-if-exists",
 			"--experimental-config-file",
 			"--experimental-loader",
+			"--experimental-package-map",
 			"--experimental-sea-config",
 			"--experimental-test-isolation",
 			"--experimental-test-tag-filter",
