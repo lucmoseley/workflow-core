@@ -28,7 +28,8 @@ import { coreRoot } from "./lib/script-path.js";
 childDirFixture();
 
 const LADDER = ".claude/skills/browser-ladder/SKILL.md";
-const ACT_TIERS = readActTiers(path.join(coreRoot(), LADDER));
+const SKILL = fs.readFileSync(path.join(coreRoot(), LADDER), "utf8");
+const ACT_TIERS = readActTiers(SKILL);
 
 describe("desktop", () => {
 	const limitsFor = (screens: number) =>
@@ -115,41 +116,44 @@ describe("desktop", () => {
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
 	});
 
-	it("gives the child every table row of the skill's tier section (#8495)", () => {
+	it("gives the child every table row of the skill's tier section, and the rule on what a named yes lifts (#8495)", () => {
 		writeTurns([[report()]]);
 		expect(desktop(["--screens", "1", "--prompt-file", brief()]).status).toBe(
 			0,
 		);
 		const { argv } = readSeen();
 		const lines = argv[argv.indexOf("--append-system-prompt") + 1];
-		const skill = fs.readFileSync(path.join(coreRoot(), LADDER), "utf8");
-		const rows = (skill.split("## What needs the founder's yes")[1] ?? "")
+		const rows = (SKILL.split("## What needs the founder's yes")[1] ?? "")
 			.split("\n")
 			.filter((line) => line.startsWith("|"));
 		expect(rows.join("\n")).toMatch(/Founder only[\s\S]*A UAC prompt/);
 		for (const tableRow of rows) expect(lines).toContain(tableRow);
+		expect(lines).toContain("Never lifted: pay");
 	});
 
-	it.each([
-		["holds no tier table", "## What needs the founder's yes\n\nNone.\n"],
-		["is missing", null],
-	])(
-		"refuses a launch where the skill file %s, naming the file (#8495)",
-		(_, skill) => {
-			const root = path.join(dir, "core");
-			const file = path.join(root, LADDER);
-			if (skill !== null) {
-				fs.mkdirSync(path.dirname(file), { recursive: true });
-				fs.writeFileSync(file, skill);
-			}
-			const r = desktop(["--screens", "1", "--prompt-file", brief()], {
-				WFC_SCRIPT_ROOT: root,
-			});
-			expect(r.status).toBe(1);
-			expect(r.stderr).toContain(file);
-			expect(hasLaunched()).toBe(false);
+	it.each(["| Tier |", "| Desktop act |"])(
+		"refuses a skill file with no table headed %s (#8495)",
+		(head) => {
+			expect(() =>
+				readActTiers(SKILL.replace(`\n${head}`, "\n| Other |")),
+			).toThrow(`no table headed ${head}`);
 		},
 	);
+
+	it("refuses a launch where the skill file has no tier table, naming the file and the way out (#8495)", () => {
+		const root = path.join(dir, "core");
+		const file = path.join(root, LADDER);
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, "## What needs the founder's yes\n\nNone.\n");
+		const r = desktop(["--screens", "1", "--prompt-file", brief()], {
+			WFC_SCRIPT_ROOT: root,
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(file);
+		expect(r.stderr).toContain("no table headed | Tier |");
+		expect(r.stderr).toContain("Restore the section in that file");
+		expect(hasLaunched()).toBe(false);
+	});
 
 	it("tells the child the limits its launch enforces, an overridden time included, and passes on a near_limit stop (#8494)", () => {
 		writeTurns([[report({ stopReason: "near_limit" })]]);

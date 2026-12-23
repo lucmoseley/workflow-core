@@ -728,10 +728,10 @@ function actTiersOrFail() {
 		"SKILL.md",
 	);
 	try {
-		return readActTiers(file);
+		return readActTiers(fs.readFileSync(file, "utf8"));
 	} catch (e) {
 		return fail(
-			`could not read the desktop child's tier table from ${file} (${caught(e).message}).`,
+			`could not read the desktop child's tier table from ${file} (${caught(e).message}). Restore the section in that file, then launch again.`,
 			1,
 		);
 	}
