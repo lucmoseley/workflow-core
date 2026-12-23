@@ -7,6 +7,7 @@ import { dice } from "./dice.mjs";
 const GUARD_TIMEOUT_MS = 240_000; // guess, #8483
 const WORDS = 12_000; // guess, #8483
 const SCRIPTS = 2500; // guess, #8483
+const WRAPPED = 3000; // guess, #8483
 const LONG_WORDS = 40; // guess, #8483
 
 const [item, mode] = process.argv.slice(2);
@@ -131,6 +132,23 @@ const BITS = [
 	"\\\n",
 	"\t",
 ];
+const WRAPPERS = [
+	["sudo"],
+	["sudo", "-u", "root"],
+	["env", "FOO=1"],
+	["env", "-u", "FOO", "-C", "docs"],
+	["timeout", "5"],
+	["timeout", "-k", "2", "9"],
+	["nice", "-n", "3"],
+	["nohup"],
+	["time", "-p"],
+	["command"],
+	["exec", "-a", "x"],
+	["stdbuf", "-oL"],
+	["xargs", "-n", "1"],
+	["bash", "-c", "git push origin main"],
+	["sh", "-c", "sudo ls docs", "x"],
+];
 const GLUE = [
 	" ",
 	" ",
@@ -193,6 +211,16 @@ function readings(root) {
 			parse.parseCommand,
 			`bash -c '${script.replaceAll("'", "'\\''")}' y ${script.length}`,
 		);
+	}
+	for (let i = 0; i < WRAPPED; i++) {
+		const argv = [
+			...Array.from(
+				{ length: 1 + roll(3) },
+				() => WRAPPERS[roll(WRAPPERS.length)],
+			).flat(),
+			...Array.from({ length: roll(14) }, () => BITS[roll(BITS.length)]),
+		];
+		say("unwrap", (given) => parse.unwrap(given, []), argv);
 	}
 	for (let i = 0; i < LONG_WORDS; i++) {
 		const word = Array.from(

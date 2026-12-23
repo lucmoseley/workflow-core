@@ -107,10 +107,7 @@ def answers(tree, text):
         if not got.exists():
             return {"crash": run.stderr[-1500:]}
         kept = json.loads(got.read_text(encoding="utf-8").replace(tmp, "<tmp>"))
-        for key in [
-            k for k in kept if k in ("when", "at", "started", "time", "measured")
-        ]:
-            del kept[key]
+        kept.pop("run_at", None)
         return {
             "code": run.returncode,
             "said": run.stdout.replace(tmp, "<tmp>"),

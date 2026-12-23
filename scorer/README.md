@@ -44,7 +44,7 @@ Each compares a version with the start code on inputs that no agent saw. Where t
 |---|---|
 | 1, 3 | every score that `gap_bits` and its callers give on 36 sets of made-up draws, meals, gaps and groups, to one part in 10^9 |
 | 2 | the posterior: 152 means, spreads and jump rates over 16 chains, against 48 chains of the start code. A quantity must be off at p < 0.001 twice, on fresh random numbers the second time. Also each kept total, scored again by the start code |
-| 4, 10 | the dispatcher's answer to 85 commands, one of them the measured one, and 115,872 readings of made-up words and scripts by the parser's functions |
+| 4, 10 | the dispatcher's answer to 82 commands, one of them the measured one, and 118,872 readings of made-up words, scripts and wrapped commands by the parser's functions |
 | 5, 8, 9, 14 | the checker's output and exit code on copies of the repository with planted damage. `cases.mjs` holds the damage |
 | 6 | the map after each of 11 edits with a warm cache, against the start code's from nothing |
 | 7 | `access.json` and the report on 8 recoloured test pages and 2 tall made pages, on the test clock. A page whose answer is not steady is left out, and at least 8 must stay |
