@@ -27,10 +27,9 @@ export const round = (a: string, { n = 1 } = {}) =>
 	`(A) ${a}\nConfidence: 80% (70% - 90%). It is cheap.\n\n` +
 	"(B) Leave it for now.\nConfidence: 20% (10% - 30%). Nothing moves.\n\n➡ (A).";
 
-export const REFUSED =
-	"puts a founder act in a question option without the literal";
+export const REFUSED = "hands the founder a `!` paste with a placeholder in it";
 
 export const BANG_REFUSED =
 	"a secret's line goes in a normal terminal, never after `!`";
 
-export const SECRET_REFUSED = "supply a credential in a question option";
+export const FED_REFUSED = "is fed its value by a pipe or a redirect";

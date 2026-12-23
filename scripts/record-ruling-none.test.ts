@@ -67,6 +67,8 @@ describe("paying with --none", () => {
 	it("refuses --none with nothing owed", () => {
 		const r = run(["--none", "nothing"]);
 		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("no reversal in the founder's prose is owed");
+		expect(r.stderr).toContain(
+			"--none pays an owed question: name it with --question <q>",
+		);
 	});
 });

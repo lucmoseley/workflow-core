@@ -2374,7 +2374,7 @@ describe("buildManifest's unseen read sites in a helper the test imports (#6829)
 			).toBeUndefined();
 		});
 
-		it("reports nothing for a segment the caller passes, as founder-wording-host's skill name", () => {
+		it("reports nothing for a segment the caller passes", () => {
 			expect(
 				sitesOf({
 					[T]: imports,

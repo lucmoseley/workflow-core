@@ -106,11 +106,6 @@
 					},
 					{
 						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/inject-founder-wording.js",
-						"timeout": 10
-					},
-					{
-						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/unpark-on-prompt.js || true",
 						"timeout": 10
 					},
@@ -138,7 +133,7 @@
 					{
 						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/../scripts/guard-priced-options.js || true",
-						"timeout": 15
+						"timeout": 30
 					},
 					{
 						"type": "command",

@@ -95,9 +95,9 @@
 			"why": "the frontmatter description removed, so the skill leaves the start listing (#2036)"
 		},
 		".agents/skills/diagnosing-bugs/SKILL.md": {
-			"editedHash": "b7172a485a9d07f62195cafc190eea8bd43132268da1da6ac007f8edec69ab35",
-			"issue": 2036,
-			"why": "the frontmatter description removed, so the skill leaves the start listing"
+			"editedHash": "6f5eb09e94c0b78a0c77bd0eea3c755ac384b341a74e137fb5a741bbe36c87b0",
+			"issue": 8435,
+			"why": "the frontmatter description put back in one line, so the skill is listed and a session reaches for it on a hard or returning bug"
 		},
 		".agents/skills/domain-modeling/ADR-FORMAT.md": {
 			"editedHash": "82dafd57ad313f9291162c8057f68286a5963597b61a00f015209f8d60820aba",

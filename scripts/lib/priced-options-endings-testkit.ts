@@ -19,9 +19,9 @@ export const BUCKET: [string, string, string][] = [
 		"still running",
 	],
 	[
-		"a needs input: trailed by promised work",
-		`${GOOD}\n\nneeds input: the expiry period. I'll then wire it in.`,
-		"promises to keep working",
+		"a needs input: line too long for the classifier",
+		`${GOOD}\n\nneeds input: ${"the expiry period. ".repeat(250)}`,
+		"cannot see the marker at all",
 	],
 	[
 		"a round carrying no needs input: line",

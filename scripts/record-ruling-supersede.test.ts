@@ -37,7 +37,7 @@ describe("superseding and reversing", () => {
 		expect(r.stderr).toContain("--add-to <its entry's id>");
 	});
 
-	describe("on a message of his that uses no reversal wording", () => {
+	describe("on a message of his", () => {
 		const typed = "And let's   reconfigure\nburn mode, please.";
 		const Prose = [
 			"--statement",

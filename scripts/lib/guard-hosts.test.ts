@@ -38,8 +38,6 @@ const HOSTS = {
 		m.buildHostPorts,
 	"find-start-host.js": (m: typeof import("./find-start-host.js")) =>
 		m.buildHostPorts,
-	"founder-wording-host.js": (m: typeof import("./founder-wording-host.js")) =>
-		m.buildHostPorts,
 	"gh-recorder-host.js": (m: typeof import("./gh-recorder-host.js")) =>
 		m.buildHostPorts,
 	"image-budget-host.js": (m: typeof import("./image-budget-host.js")) =>
@@ -64,6 +62,9 @@ const HOSTS = {
 		m.buildHostPorts,
 	"recursive-dot-read-host.js": (
 		m: typeof import("./recursive-dot-read-host.js"),
+	) => m.buildHostPorts,
+	"recurrence-checks-host.mts": (
+		m: typeof import("./recurrence-checks-host.mts"),
 	) => m.buildHostPorts,
 	"registry-atomicity-host.js": (
 		m: typeof import("./registry-atomicity-host.js"),

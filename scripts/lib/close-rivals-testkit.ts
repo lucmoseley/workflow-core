@@ -122,7 +122,7 @@ export const TITLED =
 	"(B) y\nConfidence: 20% (15% - 25%). why";
 export const { counter, seed } = sessionCounters(() => ({ dir, sid }));
 
-export const COMBINABLE = "independent, so any combination is takeable";
+export const COMBINABLE = "combinable";
 
 export const readLogLines = (): Record<string, unknown>[] =>
 	readJsonl(closeLog(dir))?.rows ?? [];

@@ -168,7 +168,7 @@ describe("the secret line it prints", () => {
 describe("the refusal", () => {
 	const reason = () => stop(round("Paste `! <cmd>` and reply done."));
 
-	it("states the whole founder hand-over and asks for the corrected question alone", () => {
+	it("states the whole founder hand-over and asks for the corrected message", () => {
 		const text = reason();
 		expect(text).toMatch(/^A Stop guard refused this turn/);
 		for (const part of [
@@ -181,17 +181,15 @@ describe("the refusal", () => {
 			"paste-ready prompt for a fresh session",
 		])
 			expect(text).toContain(part);
-		expect(text).toMatch(
-			/RE-SEND ONLY THE CORRECTED QUESTION, not the whole round\.$/,
-		);
+		expect(text).toMatch(/RE-SEND THE CORRECTED MESSAGE\.$/);
 	});
 
 	it("points at the rule file where the store will not read (#3189)", () => {
 		const empty = fs.mkdtempSync(path.join(stopRun.dir, "rules-"));
-		const text = stop(round("You run the command above."), {
+		const text = stop(round("Paste `! <cmd>`."), {
 			env: { WFC_RULES_DIR: empty },
 		});
-		expect(text).toContain("Q1 (A): back-reference");
+		expect(text).toContain("Q1 (A): “`! <cmd>`”");
 		expect(text).toContain("act and report rather than asking who does it");
 		expect(text).toContain(
 			`the rule could not be read from ${coreFile("docs/agents/rules/founder-handover.txt")}`,
@@ -203,9 +201,9 @@ describe("the refusal", () => {
 
 	it("names every offending option across rounds", () => {
 		const text = stop(
-			`${round("Paste `! <cmd>`.")}\n\n${round("You run the command above.", { n: 2 })}`,
+			`${round("Paste `! <cmd>`.")}\n\n${round("Paste `! <cmd>`.", { n: 2 })}`,
 		);
-		expect(text).toContain("Q1 (A): placeholder");
-		expect(text).toContain("Q2 (A): back-reference");
+		expect(text).toContain("Q1 (A): “");
+		expect(text).toContain("Q2 (A): “");
 	});
 });

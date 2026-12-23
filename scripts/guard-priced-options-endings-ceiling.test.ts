@@ -78,7 +78,7 @@ describe("a lib that will not load (#2645)", () => {
 			...readProgramLibs(program).map((l) => `lib/${l}`),
 		])
 			fs.copyFileSync(path.join(__dirname, f), path.join(scripts, f));
-		fs.rmSync(path.join(scripts, "lib", "shell-var-name.js"));
+		fs.rmSync(path.join(scripts, "lib", "secret-ask.js"));
 		const runBroken = (input: string) => {
 			const r = runInProcess(path.join(scripts, program), [], {
 				stdin: input,
@@ -91,7 +91,7 @@ describe("a lib that will not load (#2645)", () => {
 
 		const block = JSON.parse(runBroken(JSON.stringify(payload)));
 		expect(block.decision).toBe("block");
-		expect(block.reason).toContain("shell-var-name");
+		expect(block.reason).toContain("secret-ask");
 		expect(
 			runBroken(JSON.stringify({ ...payload, stop_hook_active: true })),
 		).toBe("");

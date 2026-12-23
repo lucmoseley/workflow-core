@@ -41,9 +41,9 @@ describe("the ceiling is reserved by stake tier (mantahostels#3430)", () => {
 
 	it("carries the shape reasons on a mixed turn in the reserved block", () => {
 		spendFourOnShape();
-		const mixed = `${noRound} I'll then wire it in.`;
+		const mixed = `${noRound} ${"Then the next. ".repeat(300)}`;
 		const reason = runInJob(transcriptWith(mixed))?.reason ?? "";
-		expect(reason).toContain("promises to keep working");
+		expect(reason).toContain("cannot see the marker at all");
 		expect(reason).toContain("round above it");
 	});
 

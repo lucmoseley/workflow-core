@@ -28,7 +28,7 @@ Confidence: ${priced(LIKELY_TOP)}. Matches the booking season most members retur
 (B) No expiry at all
 ${GOOD_B} Simplest to explain, but leaves an open liability.
 
-Relation: (A) and (B) conflict on the expiry date itself — a code cannot both lapse and not lapse.
+Relation: rivals — a code cannot both lapse and not lapse.
 
 ➡️ (A).`;
 

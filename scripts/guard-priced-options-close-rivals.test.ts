@@ -43,7 +43,6 @@ import { readRuleText } from "./lib/rule-text.js";
 import { LATER } from "./lib/transcript-testkit.ts";
 
 const NONE_LIKELY = "so none is likely right";
-const YES_NO = "yes/no";
 
 const unknowable = (letter: string) =>
 	`(${letter}) option ${letter}\nConfidence: unknowable — it turns on taste.`;
@@ -121,7 +120,7 @@ describe("which questions are close", () => {
 						["A", "70% (50% - 90%)"],
 						["B", "65% (45% - 85%)"],
 					],
-					{ relation: "independent, so any combination is takeable" },
+					{ relation: "combinable" },
 				),
 			),
 		).toBe("");
@@ -174,7 +173,7 @@ describe("a round whose top option is priced 65 or less (#2228, #2519)", () => {
 				["A", "65% (60% - 70%)"],
 				["B", "35% (30% - 40%)"],
 			],
-			YES_NO,
+			undefined,
 			"low-top",
 		],
 	])(
