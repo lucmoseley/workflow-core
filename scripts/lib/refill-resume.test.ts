@@ -3,7 +3,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FAKE_COPY } from "./bg-resume-fake.ts";
 import { buildCarriedNote } from "./carry-job-files.js";
-import { parkedPromptOf } from "./loop-prompts.js";
+import { MOVED_NOTE, parkedPromptOf } from "./loop-prompts.js";
 import { buildLostNote } from "./lost-notifications.mts";
 import { transcriptPath } from "./project-slug.js";
 import { resumeSteps } from "./refill-resume.js";
@@ -482,7 +482,7 @@ describe("moveSession (#3734, #3736)", () => {
 			headless: {
 				keyVar: KEY_VAR,
 				cwd: ROOT,
-				prompt: PROMPT,
+				prompt: `${PROMPT}\n\n${MOVED_NOTE}`,
 				resume: SESSION,
 				name: "Implement 7: a title",
 				budgetUsd: 40,
