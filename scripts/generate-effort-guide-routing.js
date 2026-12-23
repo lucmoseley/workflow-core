@@ -160,7 +160,7 @@ function buildAuditFiling(routed, { models, issue }) {
 	];
 	return [
 		`cat <<'BODY' | node ${scriptPath("file-issue.js")} ${args.map(shellQuote).join(" ")}`,
-		"Keys: cost-and-models, guards, docs-and-instructions",
+		"Keys: cost-and-models, guards, docs-and-instructions, adopters",
 		"Paths: scripts/lib/model-routing.json, hooks/hooks.json, .claude/skills, .claude/settings.json",
 		"",
 		"## Question",
@@ -173,7 +173,7 @@ function buildAuditFiling(routed, { models, issue }) {
 		"",
 		"## Adopting repos",
 		"",
-		`For each adopting repo that \`node ${scriptPath("check-release-lag.js")}\` lists: do the hooks, skills, prompts and model callers it holds itself need an audit now that work routes to ${listIds(routed)}? Judge each by the test on #8509. Where they do, file one in that repo's own tracker.`,
+		`For each adopting repo that \`node ${scriptPath("check-release-lag.js")}\` lists: do the hooks, skills, prompts and model callers it holds itself need an audit now that work routes to ${listIds(routed)}? Judge each by the test on #8509. Where they do, file one in that repo's own tracker, to run by the method on #8509: plain agents, not the skill, and two blind judges on each finding.`,
 		"BODY",
 	].join("\n");
 }
