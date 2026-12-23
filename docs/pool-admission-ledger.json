@@ -294,6 +294,12 @@
 			"headline": "Before stating, changing or excepting a standard, search the rulings register (`.claude/rulings/register.jsonl`) by key and governed path",
 			"claim": "A session states, changes or carves an exception out of a standard without finding the founder's binding ruling on it, now that no filing reads the whole register",
 			"route": "no-trigger"
+		},
+		{
+			"file": ".claude/output-styles/core-voice.md",
+			"headline": "A message of his that changes a ruling, in any words, is recorded that turn",
+			"claim": "A session acts on a changed ruling and leaves the register stating the old one, because he did not say he was reversing it",
+			"route": "no-trigger"
 		}
 	]
 }
