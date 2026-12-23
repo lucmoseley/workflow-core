@@ -18,7 +18,7 @@ See [tests.md](tests.md) for examples and [mocking.md](mocking.md) for mocking g
 
 A **seam** is the public boundary you test at: the interface where you observe behavior without reaching inside. Tests live at seams, never against internals.
 
-**Test only at seams you have written down.** Before writing any test, settle what the public interface is and which seams to test, and write them down, each with a one-line note on what it catches and what it misses. Then carry on: the choice is yours to make. No test is written at a seam missing from that list. You can't test everything, so choosing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
+**Test only at seams you have written down.** Before writing any test, settle what the public interface is and which seams to test, and write them down, each with a one-line note on what it catches and what it misses. Then carry on: the choice is yours to make. You can't test everything, so choosing the seams up front is how testing effort lands on the critical paths and complex logic instead of every edge case.
 
 When the shape of that interface is itself in question (how deep the module is, where the seam belongs, what the interface should expose), call the Skill tool with "codebase-design" for the vocabulary. It is the shared source of the module, interface, depth, seam, adapter, leverage and locality terms, and it is a reference to consult, not a session to run.
 
