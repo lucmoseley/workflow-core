@@ -604,7 +604,7 @@ describe("queue-run.js", () => {
 			[0, [], false],
 			[SUITE_NOT_RUN_EXIT, [], false],
 		])(
-			"on an exit of %s asks for the refill loop's limits for %j, and prints them on stdout, which both commit routes show last, only on a failure (#8498)",
+			"on an exit of %s asks for the refill loop's limits for %j, and prints them on stdout, only on a failure (#8498)",
 			async (code, asked, printed) => {
 				const f = buildFixture();
 				const sessions: (string | null)[] = [];
@@ -680,7 +680,7 @@ describe("queue-run.js", () => {
 			expect(out.join("")).toMatch(/would not read \(no state\)/);
 		});
 
-		it("records an exit of 75, refused before its suite ran, as not-run where the case above records 1 as red, passing the 75 on (#6051)", async () => {
+		it("records an exit of 75, refused before its suite ran, as not-run, passing the 75 on (#6051)", async () => {
 			const f = buildFixture();
 			const g = gateOptions(f);
 			const done = main(gateRun, g.options);
