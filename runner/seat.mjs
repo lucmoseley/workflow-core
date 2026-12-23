@@ -1,0 +1,46 @@
+import fs from "node:fs";
+import path from "node:path";
+import allowance from "../scripts/lib/allowance.js";
+import { settleSeatTokens } from "../scripts/lib/seat-token.mts";
+import probe from "../scripts/lib/usage-probe.js";
+
+export const seat = () => {
+	const dir = process.env.CLAUDE_CONFIG_DIR;
+	if (!dir)
+		throw new Error("CLAUDE_CONFIG_DIR must name the plan the runs bill");
+	return dir;
+};
+
+export async function accessToken({ needMs, waitMs = 0 }) {
+	const giveUpAt = Date.now() + waitMs;
+	let told = false;
+	while (true) {
+		settleSeatTokens([seat()]);
+		const { claudeAiOauth: o } = JSON.parse(
+			fs.readFileSync(path.join(seat(), ".credentials.json"), "utf8"),
+		);
+		const leftMs = o.expiresAt - Date.now();
+		if (o.accessToken && leftMs >= needMs) return o.accessToken;
+		if (Date.now() >= giveUpAt)
+			throw new Error(
+				`the seat's token has ${Math.round(leftMs / 60_000)} min left and a run needs ${needMs / 60_000}`,
+			);
+		if (!told)
+			console.error(
+				`waiting for the plan's sign-in to renew: ${Math.round(leftMs / 60_000)} min left, ${Math.round(needMs / 60_000)} needed`,
+			);
+		told = true;
+		await new Promise((r) => setTimeout(r, 60_000));
+	}
+}
+
+export async function planUsage(claudeBin) {
+	await probe.probeUsage({ configDir: seat(), claudeBin });
+	const { session, weekly_all } = allowance.readAllowance({
+		configDir: seat(),
+	});
+	return {
+		session: allowance.sizedPercent(session),
+		week: allowance.sizedPercent(weekly_all),
+	};
+}
