@@ -1,19 +1,25 @@
+const { monotonicMs } = require("./clock.js");
+const { windowsSpell } = require("./gate-wait.js");
 const { readAvailableMb, readTotalMb } = require("./meminfo.js");
+const { queueExitLogger } = require("./queue-exit-log.js");
 const { clampedClause, reachableRung, rungMb } = require("./suite-ladder.js");
 const { gateDenies, queueSeat } = require("./suite-queue.js");
 
 const LANDER_ROLE = "lander";
 
 /**
+ * @typedef {{at: number, spell: import("./gate-wait.js").WindowsSpell}} QueuePlace
  * @typedef {{ok: true, spawned: () => void, release: () => void}
- *   | {ok: false, reason: string, memoryShut?: boolean}} Admission
+ *   | {ok: false, reason: string, memoryShut?: boolean, place: QueuePlace}} Admission
  */
 
 /**
  * @param {{chargeMb: number, pollMs?: number, timeoutMs?: number,
  *   gate?: (climbMb: number) => import("./gate-wait.js").GateDenial | null,
  *   memory?: () => import("./meminfo.js").MbResult,
- *   totalMb?: () => number | null, queueDir?: string}} options
+ *   totalMb?: () => number | null, queueDir?: string, queueLog?: string | null,
+ *   signals?: Parameters<typeof queueSeat>[0]["signals"],
+ *   place?: QueuePlace, monoClock?: () => number}} options
  * @returns {Promise<Admission>}
  */
 async function suiteSlot({
@@ -24,10 +30,23 @@ async function suiteSlot({
 	memory = readAvailableMb,
 	totalMb = readTotalMb,
 	queueDir,
+	queueLog = null,
+	signals = true,
+	monoClock = monotonicMs,
+	place = { at: Date.now(), spell: windowsSpell({ clock: monoClock }) },
 }) {
 	const seat = queueSeat({
 		queue: { queueDir },
-		join: { role: LANDER_ROLE, chargeMb },
+		join: { role: LANDER_ROLE, chargeMb, at: place.at },
+		logExit: queueExitLogger({
+			file: queueLog,
+			kind: LANDER_ROLE,
+			session: null,
+			label: LANDER_ROLE,
+			err: process.stderr,
+			background: true,
+		}),
+		signals,
 	});
 	const reach = reachableRung(rungMb(chargeMb), totalMb());
 	let mem = memory();
@@ -47,7 +66,9 @@ async function suiteSlot({
 				};
 			return gate(climbMb);
 		},
-		label: "lander",
+		label: LANDER_ROLE,
+		monoClock,
+		spell: place.spell,
 	});
 	if (outcome !== "refused")
 		return { ok: true, spawned: seat.spawned, release: seat.leave };
@@ -58,6 +79,7 @@ async function suiteSlot({
 		ok: false,
 		reason: `no suite slot by the ceiling (${memoryRead})`,
 		memoryShut,
+		place,
 	};
 }
 

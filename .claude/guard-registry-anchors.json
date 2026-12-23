@@ -99,7 +99,7 @@
 	"scripts/register-doc.js": "3599257ddd69c971:daf875bca168fb45",
 	"scripts/remove-orphaned-worktree.js": "04b04f012580c8b6:89c7047418a09002",
 	"scripts/replay-notify-reports.js": "7f37f1845a89cd45:c482904c850bdc83",
-	"scripts/report-suite-queue-wait.js": "9e062f9e4ea9be6a:22ccbd86ee2991d9",
+	"scripts/report-suite-queue-wait.js": "cefae44bb87e7f7e:aed14c49073762aa",
 	"scripts/review-hold-gate.js": "3c754e4d5cc82211:cb8e8a0c7c774191",
 	"scripts/run-pinned-guards.js": "d74581fdea4804da:d74581fdea4804da",
 	"scripts/run-vitest.js": "4c22520a75f5ad23:4efc8ac1f420e02a",
