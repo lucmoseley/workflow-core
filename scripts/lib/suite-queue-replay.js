@@ -479,7 +479,7 @@ function classOf(e, run) {
 	if (run) return { whole: run.whole, sure: true };
 	if (e.slotFree === false) return { whole: true, sure: true };
 	/* No run matched: the kinds that run whole by default (#2909's guess). */
-	const whole = ["bare", "full", "changed", "other"].includes(e.kind);
+	const whole = ["bare", "full", "changed", "other", "lander"].includes(e.kind);
 	return { whole, sure: false };
 }
 
@@ -1013,7 +1013,9 @@ function waitersOf(logs, w) {
  */
 const waitSpans = (logs, w) => {
 	const { waiters, joined } = waitersOf(logs, w);
-	return [...waiters, ...joined].map((e) => ({ st: e.st, en: e.en }));
+	return [...waiters, ...joined]
+		.filter((e) => !isBackground(e))
+		.map((e) => ({ st: e.st, en: e.en }));
 };
 
 /**
@@ -1175,7 +1177,7 @@ function render(r, w) {
 	const lines = [
 		`# Suite queue wait replay, ${new Date(w.since).toISOString()} to ${new Date(w.until).toISOString()}`,
 		"",
-		`${r.queued} queued waits (${r.exits} exits less ${r.skipped} skipped), ${hours(r.waitS)} h inside the window summed per wait; ${hours(r.sessionWallS)} h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out ${r.background.waits} background waits queued by the after-commit run, ${hours(r.background.waitS)} h, which the limbs still count as load (#6384). ${r.matched} of ${r.matchable} opened or timed-out suite waits matched to their run. At most ${r.peak.n} waited at once, at ${new Date(r.peak.at).toISOString()}. ${r.joined.waits} of the waits joined a queued same-key \`tsc\` run rather than queue their own, ${hours(r.joined.waitS)} h; no limb, run count or match counts them (#5639).`,
+		`${r.queued} queued waits (${r.exits} exits less ${r.skipped} skipped), ${hours(r.waitS)} h inside the window summed per wait; ${hours(r.sessionWallS)} h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out ${r.background.waits} background waits queued by the after-commit run or a lander, ${hours(r.background.waitS)} h, which the limbs still count as load (#6384). ${r.matched} of ${r.matchable} opened or timed-out suite waits matched to their run. At most ${r.peak.n} waited at once, at ${new Date(r.peak.at).toISOString()}. ${r.joined.waits} of the waits joined a queued same-key \`tsc\` run rather than queue their own, ${hours(r.joined.waitS)} h; no limb, run count or match counts them (#5639).`,
 		"",
 		"## Limb",
 		"",

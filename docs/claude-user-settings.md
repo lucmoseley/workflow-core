@@ -386,21 +386,15 @@ Which route to try, when to climb to Chrome, the Chrome child's command and what
 
 ## Claude login for the founder
 
-The founder only clicks Authorize; a session does the rest.
+The founder only presses Authorize, then Copy code. One command, run in the
+background, does the rest:
 
-1. Launch with the browser opener disabled:
-   `BROWSER='C:\Windows\System32\where.exe' WSLENV=BROWSER/w claude.exe auth login --claudeai --email <account>`.
-   Unverified for `claude.exe` as of 8 Oct 2026: its code saves and restores
-   `BROWSER`, and its opener was not read.
-2. Find the waiting process's listening port: `tasklist.exe` for its pid,
-   then the `LISTENING` line for that pid in `netstat.exe -ano`.
-3. Take the printed `https://claude.com/cai/oauth/authorize?...` link, drop
-   `code=true&`, and set
-   `redirect_uri=http%3A%2F%2Flocalhost%3A<port>%2Fcallback`.
-4. Open it with `chrome.exe --profile-directory="<directory>"`, where
-   `<directory>` is the profile signed in to `<account>` in the machine-facts
-   file the user-level `CLAUDE.md` names. Tell the founder which account the
-   tab is in, by its address, never by `Profile N`.
+`node scripts/claude-sign-in.mts --config-dir <dir> --account <email>`
+
+It opens the sign-in page in the Chrome profile signed in to `<email>`, hands
+the copied code to the login, closes the page, and exits 0 once the folder is
+signed in. When it prints that the page is open, tell the founder which account
+the page is in, by its address, never by `Profile N`.
 
 ## What the settings do
 

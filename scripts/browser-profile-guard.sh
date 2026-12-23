@@ -36,10 +36,18 @@ if [[ -n "$email" ]]; then
     [[ -n "$matches" ]] && profile=$matches profile_email=$email
   fi
 fi
+opener='<the workflow-core checkout>/scripts/open-in-chrome.mts'
+sign_in='<the workflow-core checkout>/scripts/claude-sign-in.mts'
+# shellcheck source=scripts/lib/script-path.sh
+if source "${BASH_SOURCE[0]%/*}/lib/script-path.sh" 2>/dev/null; then
+  opener=$(script_path open-in-chrome.mts)
+  sign_in=$(script_path claude-sign-in.mts)
+fi
+opener="node $opener --profile"
 if [[ -n "$profile" ]]; then
-  open_right='Open it with: "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --profile-directory="'"$profile"'" "<url>" — the profile signed in to '"$profile_email"'.'
+  open_right="Open it with: $opener ${profile@Q} '<url>' — the profile signed in to $profile_email."
 else
-  open_right="No single Chrome profile could be matched to this session's account, so pass chrome.exe --profile-directory the one signed in to it."
+  open_right="No single Chrome profile could be matched to this session's account, so open it with: $opener '<the profile directory signed in to that account>' '<url>'."
 fi
 picker='Name a profile to the founder by its account, never by its directory; its number in Chrome'"'"'s profile picker is in the machine note the `browser-ladder` skill names.'
 
@@ -243,8 +251,9 @@ PERL
   run=$cmd
 }
 
-if grep -qiE '(^|[^a-z0-9_.-])chrome\.exe' <<<"$run" && ! grep -qiE -- '--profile-directory' <<<"$cmd"; then
-  deny "chrome.exe without --profile-directory opens whichever profile Chrome picks, not this session's. $open_right $picker"
+launched=$(sed -E 's/(^|[;&|(])[[:space:]]*(grep|rg|ls|stat)[[:space:]][^;&|()`]*/\1/g' <<<"$run")
+if grep -qiE '(^|[^a-z0-9_.-])chrome\.exe' <<<"$launched"; then
+  deny "A page chrome.exe opens directly is on no record, so nothing closes it, and from a background job it may not open at all. $open_right $picker"
 fi
 
 if grep -qiE '(^|[;&|(`][ ]*)([^ ]*/)?(xdg-open|wslview)([ ]|$)|explorer\.exe[^;&|]*https?:|cmd\.exe[^;&|]*start[^;&|]*https?:|start-process[^;&|]*https?:|url\.dll' <<<"$run"; then
@@ -256,6 +265,6 @@ claude_login='claude(\.exe)?"? +auth +login'
 # gh-route-exempt: #5540
 gh_login='gh +auth +login[^;&|]*--web'
 if grep -qiE "($claude_login|$gh_login|npm +login)" <<<"$run" && ! { grep -qF 'WSLENV=BROWSER/w' <<<"$cmd" && grep -qiF 'BROWSER='"'"'C:\Windows\System32\where.exe' <<<"$cmd"; }; then
-  deny "This tool opens the Windows default browser itself, so its tab lands in whichever profile Chrome picks, not this session's. Never hand that to the founder. Prefix it with BROWSER='C:\\Windows\\System32\\where.exe' WSLENV=BROWSER/w to disable the opener, then open its link yourself with chrome.exe --profile-directory; for a Claude login, point redirect_uri at the waiting process's localhost port (method: workflow-core's docs/claude-user-settings.md, Claude login for the founder). $open_right $picker"
+  deny "This tool opens the Windows default browser itself, so its tab lands in whichever profile Chrome picks, not this session's. Never hand that to the founder. Prefix it with BROWSER='C:\\Windows\\System32\\where.exe' WSLENV=BROWSER/w to disable the opener, then open its link yourself. $open_right For a Claude login, run this one command instead: node $sign_in --config-dir <dir> --account <email>. $picker"
 fi
 exit 0

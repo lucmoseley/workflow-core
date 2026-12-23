@@ -69,9 +69,9 @@ export function readChromeProfiles(
 	return { profiles: asObject(cache) ?? {} };
 }
 
-function findChromeProfile(
+export function findChromeProfile(
 	email: string,
-	usersDir: string,
+	usersDir: string = DEFAULT_DEPS.usersDir,
 ): { profile: string } | { why: string } {
 	const read = readChromeProfiles(usersDir);
 	if ("why" in read) return read;

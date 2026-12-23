@@ -12,6 +12,7 @@ const { claudeBin } = require("./claude-bin.js");
 const { readClaudeVersionOrWhy } = require("./claude-version.js");
 const { jobDirPath } = require("./job-paths.js");
 const { configJsonFrom } = require("./config-dir.js");
+const { buildSignInText } = require("./refill-seats.js");
 const { parseJsonl } = require("./jsonl.js");
 const { orFallback } = require("./caught.js");
 const { asObject, isOptionalString, isStrings } = require("./json-shape.mts");
@@ -725,7 +726,7 @@ function prepare(p, run, { issues, nodeModules }) {
 	if (!fs.existsSync(configJsonFrom(run.configDir)))
 		return {
 			ok: false,
-			why: `${run.configDir} holds no .claude.json: log it in first (CLAUDE_CONFIG_DIR=${run.configDir} claude auth login)`,
+			why: `${run.configDir} holds no .claude.json: ${buildSignInText(run.configDir)}`,
 		};
 	const built = p.node(
 		armTasksCli(p.env),

@@ -9,10 +9,12 @@ import { writeRecord } from "./chrome-child-store.js";
 import {
 	closeIdleChildWindows,
 	closeOpenedSince,
+	closeOpenedWindow,
 	closeSessionWindows,
 	readLeftovers,
 	recordAfter,
 	recordBefore,
+	recordOpened,
 	trackChildWindows,
 } from "./chrome-windows.mts";
 
@@ -45,7 +47,8 @@ function fakeHost(start: { processes: number; windows: Win[] }) {
 	return { host, tick, deps: { run, sleep: tick, now, quitWaitMs: 0 } };
 }
 
-const LAUNCH = `"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --profile-directory="Profile 2" "https://example.com" &`;
+const LAUNCH =
+	"node scripts/claude-child.js desktop --config-dir ~/.claude2 --screens 2 --prompt-file p --browser-profile 'Profile 2'";
 
 let root = "";
 const sid = "00000000-0000-4000-8000-000000008188";
@@ -84,10 +87,6 @@ describe("#8188: which commands launch Chrome, and in which profile", () => {
 	it.each([
 		[LAUNCH, "Profile 2"],
 		[
-			`'/mnt/c/.../chrome.exe' --profile-directory=Default about:blank`,
-			"Default",
-		],
-		[
 			"node scripts/claude-child.js desktop --config-dir ~/.claude2 --screens 2 --prompt-file p --browser-profile 'Profile 1'",
 			"Profile 1",
 		],
@@ -111,6 +110,7 @@ describe("#8188: which commands launch Chrome, and in which profile", () => {
 
 	it.each([
 		'powershell.exe -Command "Get-Process chrome"',
+		'node scripts/open-in-chrome.mts --profile "Profile 2" https://example.com',
 		"node scripts/claude-child.js chrome-close --sweep",
 		"grep -n chrome.exe scripts/lib/windows-host.js",
 		"node scripts/claude-child.js chrome --config-dir /h/.claude3 --pages 1 --prompt-file p --hand-over",
@@ -143,64 +143,6 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
 	});
 
-	it("never counts a window that was open before the launch", () => {
-		const founder = { hwnd: 3, title: "Inbox - Google Chrome" };
-		const { host, deps } = fakeHost({ processes: 9, windows: [founder] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		host.windows = [
-			founder,
-			{ hwnd: 8, title: "Example Domain - Google Chrome" },
-		];
-		recordAfter({ root, sid, command: LAUNCH, ...deps });
-		const found = leftovers({ root, sid, ...deps });
-		expect(found?.left.map((w) => w.hwnd)).toEqual([8]);
-		expect(found?.chromeLeft).toBe(0);
-	});
-
-	it("waits for the window a launch opens a few seconds later", () => {
-		const { host, tick, deps } = fakeHost({ processes: 0, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		const late = {
-			...deps,
-			sleep: (ms: number) => {
-				tick(ms);
-				host.processes = 11;
-				host.windows = [{ hwnd: 9, title: "Late - Google Chrome" }];
-			},
-		};
-		recordAfter({ root, sid, command: LAUNCH, ...late });
-		expect(leftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd)).toEqual([
-			9,
-		]);
-	});
-
-	it("claims at stop the window a cold launch made after its own hook gave up", () => {
-		const { host, deps } = fakeHost({ processes: 0, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		recordAfter({ root, sid, command: LAUNCH, ...deps });
-		host.processes = 11;
-		host.windows = [{ hwnd: 9, title: "Slow - Google Chrome" }];
-		const found = leftovers({ root, sid, ...deps });
-		expect(found?.left.map((w) => w.hwnd)).toEqual([9]);
-	});
-
-	it("waits a second, not five, for a launch into a running Chrome", () => {
-		const { tick, deps } = fakeHost({ processes: 2, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		let slept = 0;
-		recordAfter({
-			root,
-			sid,
-			command: LAUNCH,
-			...deps,
-			sleep: (ms) => {
-				slept += ms;
-				tick(ms);
-			},
-		});
-		expect(slept).toBe(1000);
-	});
-
 	it("gives the reason where Chrome cannot be read, for the hook to log", () => {
 		const run = () => {
 			throw new Error("bridge down");
@@ -208,14 +150,6 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		expect(
 			recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, run }),
 		).toContain("bridge down");
-	});
-
-	it("never claims a window that appeared after the launch's claim", () => {
-		const { host, deps } = fakeHost({ processes: 2, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		recordAfter({ root, sid, command: LAUNCH, ...deps });
-		host.windows = [{ hwnd: 9, title: "Someone's - Google Chrome" }];
-		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
 	});
 
 	it("claims nothing for a child launched while Chrome already ran, as anyone may open a window in its minutes", () => {
@@ -320,6 +254,67 @@ describe("#8188: the close helper closes only what the session opened", () => {
 		const end = closeSessionWindows({ root, sid, ...deps });
 		expect(end).toMatchObject({ processes: 0, notes: [] });
 		expect("closed" in end && end.closed.map((w) => w.hwnd)).toEqual([7, 8]);
+	});
+});
+
+describe("#8524: a page the opener opened is the session's to close", () => {
+	const founder = { hwnd: 3, title: "Inbox - Google Chrome", app: "Chrome" };
+	const buildPage = (hwnd: number) => ({
+		hwnd,
+		title: `Page ${hwnd} - Google Chrome`,
+		app: "Chrome.UserData.Profile2",
+	});
+	const openPages = (...hwnds: number[]) => {
+		for (const hwnd of hwnds)
+			recordOpened({
+				root,
+				sid,
+				window: { hwnd, title: "Untitled", profile: "Profile 2" },
+				startedChrome: false,
+			});
+		return fakeHost({
+			processes: 9,
+			windows: [founder, ...hwnds.map(buildPage)],
+		});
+	};
+
+	it("names each at stop by the title it shows then", () => {
+		const { deps } = openPages(7, 8);
+		expect(leftovers({ root, sid, ...deps })?.left).toEqual([
+			{ hwnd: 7, title: "Page 7 - Google Chrome", profile: "Profile 2" },
+			{ hwnd: 8, title: "Page 8 - Google Chrome", profile: "Profile 2" },
+		]);
+	});
+
+	it("closes one alone, leaving the page still in use", () => {
+		const { host, deps } = openPages(7, 8);
+		const end = closeSessionWindows({ root, sid, only: 7, ...deps });
+		expect(end).toMatchObject({ closed: [{ hwnd: 7 }], open: [], notes: [] });
+		expect(host.windows).toEqual([founder, buildPage(8)]);
+	});
+
+	it("closes no window the session did not open, even when named", () => {
+		const { host, deps } = openPages(7);
+		const end = closeSessionWindows({ root, sid, only: 3, ...deps });
+		expect(end).toMatchObject({
+			closed: [],
+			notes: ["window 3 is not an open window this session opened"],
+		});
+		expect(host.windows).toEqual([founder, buildPage(7)]);
+	});
+
+	it("lets its caller close it, and nothing where the number is another profile's window by then", () => {
+		const { host, deps } = openPages(7);
+		const buildOpened = (hwnd: number) => ({
+			...buildPage(hwnd),
+			profile: "Profile 2",
+		});
+		expect(closeOpenedWindow(buildOpened(3), false, deps).closed).toEqual([]);
+		expect(closeOpenedWindow(buildOpened(7), false, deps)).toEqual({
+			closed: [7],
+			notes: [],
+		});
+		expect(host.windows).toEqual([founder]);
 	});
 });
 
@@ -776,31 +771,54 @@ describe("#8515: the launch record reads a child's seat as the shell would", () 
 });
 
 describe("#8190: a read from outside the desktop's session takes seconds and may fail", () => {
-	it("counts the launch wait in elapsed time, as a read from outside the desktop's session takes seconds", () => {
-		const { deps } = fakeHost({ processes: 0, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
-		let reads = 0;
-		const slow = (args: string[]) => {
-			reads++;
-			deps.sleep(2500);
-			return deps.run(args);
-		};
-		recordAfter({ root, sid, command: LAUNCH, ...deps, run: slow });
-		expect(reads).toBe(2);
-	});
-	it("leaves a cold launch's claim to the stop where its read fails", () => {
+	it("says the windows of a launch are not claimed where its read fails, and takes the next launch's", () => {
 		const { host, deps } = fakeHost({ processes: 0, windows: [] });
-		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		const startLaunch = () =>
+			recordBefore({
+				root,
+				sid,
+				command: LAUNCH,
+				seatProfile: noSeat,
+				...deps,
+			});
+		startLaunch();
 		const run = () => {
 			throw new Error("relay gave up");
 		};
 		expect(recordAfter({ root, sid, command: LAUNCH, ...deps, run })).toContain(
-			"claimed at stop",
+			"so this launch's windows are not claimed",
 		);
+		startLaunch();
 		host.processes = 11;
 		host.windows = [{ hwnd: 9, title: "Slow - Google Chrome" }];
+		expect(recordAfter({ root, sid, command: LAUNCH, ...deps })).toBeNull();
 		expect(leftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd)).toEqual([
 			9,
+		]);
+	});
+	it("keeps a page recorded while the stop is reading Chrome", () => {
+		const { deps } = fakeHost({
+			processes: 2,
+			windows: [
+				{ hwnd: 7, title: "One" },
+				{ hwnd: 8, title: "Two" },
+			],
+		});
+		const record = (hwnd: number, title: string) =>
+			recordOpened({
+				root,
+				sid,
+				window: { hwnd, title, profile: "Profile 2" },
+				startedChrome: false,
+			});
+		record(7, "One");
+		const run = (args: string[]) => {
+			record(8, "Two");
+			return deps.run(args);
+		};
+		leftovers({ root, sid, message: "see One", ...deps, run });
+		expect(leftovers({ root, sid, ...deps })?.left.map((w) => w.hwnd)).toEqual([
+			8,
 		]);
 	});
 	it("stops waiting for Chrome to quit on elapsed time, not on its count of polls", () => {
@@ -817,6 +835,6 @@ describe("#8190: a read from outside the desktop's session takes seconds and may
 			return JSON.stringify({ ...out, processes: 3 });
 		};
 		closeSessionWindows({ root, sid, ...deps, run, quitWaitMs: 10_000 });
-		expect(reads).toBe(5);
+		expect(reads).toBe(6);
 	});
 });

@@ -68,7 +68,7 @@ export function recordChildWindow(window: ChildWindow) {
 export const forgetChildWindow = (hwnd: number) =>
 	fs.rmSync(windowFile(hwnd), { force: true });
 
-const profileApp = (profile: string) =>
+export const profileApp = (profile: string) =>
 	profile === "Default"
 		? "Chrome"
 		: `Chrome.UserData.${profile.replaceAll(" ", "")}`;

@@ -2,7 +2,10 @@ param(
 	[Parameter(Position = 0)][string]$Mode,
 	[Parameter(Position = 1, ValueFromRemainingArguments = $true)][long[]]$Hwnds = @(),
 	[string]$Exe,
-	[string]$ProfileDirectory
+	[string]$ProfileDirectory,
+	[string]$App,
+	[string]$Url,
+	[int]$WaitMs
 )
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -92,8 +95,24 @@ if ($Mode -eq 'wake') {
 	Start-Process -FilePath $Exe -ArgumentList "--profile-directory=`"$ProfileDirectory`"", '--no-startup-window'
 	return
 }
-if ($Mode -ne 'list' -and $Mode -ne 'close') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir>" }
+# guess: a tenth of the 4 s a cold Chrome was measured to take, #8188
+$PollMs = 400
+if ($Mode -notin 'list', 'close', 'open') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir> | open -Exe <path> -ProfileDirectory <dir> -App <id> -Url <url> -WaitMs <ms>" }
 $reply = @{}
+if ($Mode -eq 'open') {
+	$reply.wasRunning = @(Get-Process chrome -ErrorAction SilentlyContinue).Count -gt 0
+	$had = @([Wfc.ChromeWindows]::List() | ForEach-Object { $_.hwnd })
+	$launched = Start-Process -FilePath $Exe -ArgumentList "--profile-directory=`"$ProfileDirectory`"", '--new-window', "`"$Url`"" -PassThru
+	# Windows PowerShell reads ExitCode as null unless the handle was taken before the exit:
+	# https://stackoverflow.com/a/23797762
+	$null = $launched.Handle
+	$waited = [Diagnostics.Stopwatch]::StartNew()
+	do {
+		Start-Sleep -Milliseconds $PollMs
+		$reply.opened = [Wfc.ChromeWindows]::List() | Where-Object { $_.app -eq $App -and $_.hwnd -notin $had } | Select-Object -First 1
+		$reply.exit = if ($launched.HasExited) { $launched.ExitCode } else { $null }
+	} until ($reply.opened -or $reply.exit -or $waited.ElapsedMilliseconds -ge $WaitMs)
+}
 if ($Mode -eq 'close') { $reply.posted = @([Wfc.ChromeWindows]::Close($Hwnds)) }
 $reply.processes = @(Get-Process chrome -ErrorAction SilentlyContinue).Count
 $reply.windows = @([Wfc.ChromeWindows]::List())

@@ -66,6 +66,7 @@ describe("the staleness key", () => {
 
 	it("flattens a task-list tick and leaves an [x](url) link alone", () => {
 		expect(bodyHash("* [X] one")).toBe(bodyHash("* [ ] one"));
+		expect(bodyHash("-[x] one")).toBe(bodyHash("-[ ] one"));
 		expect(bodyHash("see [x](http://u) inline")).not.toBe(
 			bodyHash("see [ ](http://u) inline"),
 		);

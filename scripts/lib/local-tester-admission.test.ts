@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,10 +20,11 @@ import {
 } from "./local-tester-testkit.ts";
 import { markersDir } from "./marker-root.js";
 import { writePsStub } from "./ps-stub.js";
+import { queueExitLogPath } from "./queue-exit-log.js";
 import { shellQuote } from "./sh-quote.mts";
 import { EARLYOOM_FLOOR_MB, rungMb } from "./suite-ladder.js";
 import { queueSeat } from "./suite-queue.js";
-import { suiteSlot } from "./suite-slot.js";
+import { type QueuePlace, suiteSlot } from "./suite-slot.js";
 import { admitted } from "./suite-slot-fake.ts";
 import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
@@ -549,5 +551,137 @@ describe("a run with memory held at 1000-1400 MB (#3764)", () => {
 				path.join(markersDir(work), ".lander-memory-holders.jsonl"),
 			),
 		).toBe(false);
+	});
+});
+
+describe("a lander wait refused and asked again (#8525)", () => {
+	// guess: the queue stamps a join in whole ms, #8525
+	const NextStampMs = 5;
+	const buildRoom = () => ({ ok: true as const, mb: Number.MAX_SAFE_INTEGER });
+	const readQueueMarker = () => {
+		const [name] = fs
+			.readdirSync(tmp)
+			.filter((f) => f.startsWith("wfc-suite-queue-"));
+		return JSON.parse(fs.readFileSync(path.join(tmp, String(name)), "utf8"));
+	};
+
+	it("rejoins at the place it was refused from, and a different ask at the back", async () => {
+		const joinedAt: number[] = [];
+		const tester = localTester({
+			root: work,
+			admit: (slot) =>
+				suiteSlot({
+					...slot,
+					gate: () => {
+						joinedAt.push(readQueueMarker().at);
+						return { limb: "count" };
+					},
+					memory: buildRoom,
+					timeoutMs: 0,
+					pollMs: 10,
+					queueDir: tmp,
+				}),
+			exec: recordingExec().exec,
+		});
+		write("b.check.js", "");
+		const bothChecks = commit("a second check");
+		const ask = async (files: string[]) => {
+			await tester.verdict(BATCH0, bothChecks, files);
+			await new Promise((resolve) => setTimeout(resolve, NextStampMs));
+		};
+		await ask(["a.check.js"]);
+		await ask(["a.check.js"]);
+		await ask(["b.check.js"]);
+		const [first, again, other] = joinedAt;
+		expect(again).toBe(first);
+		expect(other).toBeGreaterThan(Number(first));
+	});
+
+	it("carries the Windows spell's count into the next wait", async () => {
+		let clock = 0;
+		const ask = (place?: QueuePlace) =>
+			suiteSlot({
+				...WHOLE,
+				gate: () => {
+					clock += 4 * 60_000;
+					return { limb: "windows", mb: 700 };
+				},
+				memory: buildRoom,
+				timeoutMs: 5 * 60_000,
+				pollMs: 1,
+				queueDir: tmp,
+				monoClock: () => clock,
+				place,
+			});
+		const first = await ask();
+		expect(first.ok).toBe(false);
+		const again = await ask(first.ok ? undefined : first.place);
+		expect(again.ok).toBe(true);
+		if (again.ok) again.release();
+	});
+
+	it("logs a wait a signal ends, and leaves the queue", async () => {
+		const emitter = new EventEmitter();
+		const queueLog = path.join(tmp, "exits.jsonl");
+		const waiting = suiteSlot({
+			...WHOLE,
+			gate: () => {
+				emitter.emit("SIGTERM");
+				return { limb: "count" };
+			},
+			memory: buildRoom,
+			timeoutMs: 0,
+			queueDir: tmp,
+			queueLog,
+			signals: {
+				emitter,
+				exit: (code) => {
+					throw new Error(`exited ${code}`);
+				},
+			},
+		});
+		await expect(waiting).rejects.toThrow("exited 143");
+		expect(JSON.parse(fs.readFileSync(queueLog, "utf8"))).toMatchObject({
+			kind: "lander",
+			reason: "killed",
+			signal: "SIGTERM",
+		});
+		expect(
+			fs.readdirSync(tmp).filter((f) => f.startsWith("wfc-suite-queue-")),
+		).toEqual([]);
+	});
+
+	it("logs each wait with its seconds per limb, as one no session sat through", async () => {
+		let clock = 0;
+		await localTester({
+			root: work,
+			admit: (slot) =>
+				suiteSlot({
+					...slot,
+					gate: () => {
+						clock += 30_000;
+						return { limb: "count" };
+					},
+					memory: buildRoom,
+					timeoutMs: 60_000,
+					pollMs: 1,
+					queueDir: tmp,
+					monoClock: () => clock,
+				}),
+			exec: recordingExec().exec,
+		}).verdict(BATCH0, passing, ["a.check.js"]);
+		const rows = fs
+			.readFileSync(String(queueExitLogPath(work)), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		expect(rows.at(-1)).toMatchObject({
+			kind: "lander",
+			session: null,
+			background: true,
+			reason: "refused",
+			limb: "count",
+			heldS: { count: 60 },
+		});
 	});
 });

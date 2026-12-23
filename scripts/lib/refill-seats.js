@@ -5,7 +5,8 @@ const { caught } = require("./caught.js");
 const { realKey } = require("./deref.js");
 const { readText } = require("./file-read.js");
 const { configDir, seatDir } = require("./config-dir.js");
-const { foldHome, homeDir } = require("./home-path.js");
+const { foldHome, foldHomeWord, homeDir } = require("./home-path.js");
+const { scriptPath } = require("./script-path.js");
 
 /**
  * @typedef {{dir: string, kind: "plan"}} PlanSeat
@@ -215,7 +216,7 @@ const buildSeatName = (seat, home = homeDir()) => foldHome(seat, home);
 
 /** @param {string} seat */
 const buildSignInText = (seat) =>
-	`sign it in with CLAUDE_CONFIG_DIR=${buildSeatName(seat)}, by workflow-core's docs/claude-user-settings.md §Claude login for the founder`;
+	`sign it in with \`node ${scriptPath("claude-sign-in.mts")} --config-dir ${foldHomeWord(seat)} --account <its Claude account>\``;
 
 /**
  * @param {string} seat

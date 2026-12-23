@@ -156,10 +156,11 @@ tab rule under §Safety.
   quit where the session started it** (R8188-1). A desktop child closes its
   own. Chrome children on one profile share a window: the last to end closes
   it once it is blank, and each child names in `notes` any it leaves.
-  For a window opened by a `chrome.exe` launch, run
-  `node scripts/chrome-windows.mts close`: it closes only this session's
-  windows, by `WM_CLOSE`, never a process kill. A window left for the founder
-  is named in the reply by its title.
+  Open any other page with
+  `node scripts/open-in-chrome.mts --profile <directory> <url>`, and run the
+  close command it prints as soon as the page's use ends: it closes that
+  window alone, by `WM_CLOSE`, never a process kill. A window left for the
+  founder is named in the reply by its title.
 - **The one exception is a declared hand-over** (`--hand-over`): it leaves
   exactly one tab, held in its Claude group for 2 h (#5376).
   - Your hand-over names the tab's title and URL and the child's session id,
@@ -293,6 +294,5 @@ agent and no Chrome child ever presses Send, on any yes. <!-- ruling:R7738-350 -
   from the app page's network traffic instead.
 - **The Gmail compose link**, only after step 2 of the send hand-over: <!-- ruling:R7738-359 -->
   `https://mail.google.com/mail/?authuser=<From address>&view=cm&fs=1&to=…&su=…&body=…`,
-  each value URL-encoded. Open it from Bash with the machine note's command for
-  opening a URL in a named Chrome profile, and the profile it maps to the From
-  address — never the system's default browser, and never through a Chrome child.
+  each value URL-encoded. Open it with `node scripts/open-in-chrome.mts` in the
+  profile the machine note maps to the From address — never the system's default browser, and never through a Chrome child.

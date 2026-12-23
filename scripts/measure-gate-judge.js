@@ -257,7 +257,7 @@ function isCorpusIssue(v) {
 const promptKey = () =>
 	crypto
 		.createHash("sha256")
-		.update(buildPrompt(""))
+		.update(buildPrompt("- [x] "))
 		.digest("hex")
 		.slice(0, 12);
 

@@ -165,8 +165,9 @@ describe("a logged-out plan seat (#5940)", () => {
 		expect(JSON.parse(r.stdout).systemMessage).toContain(
 			"REFILL-LOOP-LOGGED-OUT — plan seat ~/.claude2 has been logged out since 2026-11-29T08:00:00.000Z",
 		);
-		expect(r.stdout).toContain("CLAUDE_CONFIG_DIR=~/.claude2");
-		expect(r.stdout).toContain("§Claude login for the founder");
+		expect(r.stdout).toContain(
+			"claude-sign-in.mts --config-dir ~/.claude2 --account",
+		);
 		expect(notify().stdout).not.toContain("REFILL-LOOP-LOGGED-OUT");
 	});
 

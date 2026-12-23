@@ -4,7 +4,10 @@ const { clampedClause } = require("./suite-ladder.js");
 const { scriptPath } = require("./script-path.js");
 const { QUEUE_POLL_MS } = require("./queue-poll.js");
 const { peakClause } = require("./part-suite-peak.js");
-const { describeWindowsHold } = require("./windows-memory.js");
+const {
+	describeWindowsHold,
+	readWindowsShort,
+} = require("./windows-memory.js");
 
 /**
  * @typedef {{ mb?: number, rungMb?: number, climbMb?: number, busy?: number, ladderMb?: number, peak?: import("./part-suite-peak.js").PeakCharge }} MemoryReading
@@ -55,6 +58,35 @@ const QUEUE_TIMEOUT_MS = 40 * 60 * 1000;
 
 // #4852 guess
 const WINDOWS_MAX_HOLD_MS = 10 * 60 * 1000;
+
+/** @typedef {ReturnType<typeof windowsSpell>} WindowsSpell */
+/** @param {{ clock: () => number }} options */
+function windowsSpell({ clock }) {
+	/** @type {number | undefined} */
+	let since;
+	let said = false;
+	const begin = () => {
+		since ??= clock();
+		return since;
+	};
+	return {
+		see: () => {
+			const short = readWindowsShort();
+			if (short) begin();
+			if (short !== false) return;
+			since = undefined;
+			said = false;
+		},
+		/** @returns {{ spellMs: number, isFirst: boolean } | null} */
+		release: () => {
+			const spellMs = clock() - begin();
+			if (spellMs < WINDOWS_MAX_HOLD_MS) return null;
+			const isFirst = !said;
+			said = true;
+			return { spellMs, isFirst };
+		},
+	};
+}
 
 /**
  * @param {GateDenial | null} denial
@@ -351,7 +383,7 @@ function changesOnly(listener) {
 }
 
 /**
- * @param {{ pollMs?: number, timeoutMs?: number, gate: (climbMb: number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void) => GateDenial | null, climbMb?: () => number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, turn?: () => boolean, leave?: () => string|null, hold?: () => Promise<boolean>, admit: () => Admission, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, label?: string, waiting?: string, cap?: string, part?: boolean, onClimbHeld?: (climbMb: number) => void, onHeldS?: (heldS: NonNullable<WaitHold["heldS"]>) => void, sessionCap?: () => SessionCapHold | null, onMemoryRung?: (rungMb: number) => void, onExit?: (reason: WaitExitReason, waitMs: number, heldBy?: WaitHold) => void, monoClock?: () => number, traceLimbs?: boolean, turnHold?: () => TurnHold | undefined, waitedMs?: number } & HoldListeners} options
+ * @param {{ pollMs?: number, timeoutMs?: number, gate: (climbMb: number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void) => GateDenial | null, climbMb?: () => number, onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, turn?: () => boolean, leave?: () => string|null, hold?: () => Promise<boolean>, admit: () => Admission, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, label?: string, waiting?: string, cap?: string, part?: boolean, onClimbHeld?: (climbMb: number) => void, onHeldS?: (heldS: NonNullable<WaitHold["heldS"]>) => void, sessionCap?: () => SessionCapHold | null, onMemoryRung?: (rungMb: number) => void, onExit?: (reason: WaitExitReason, waitMs: number, heldBy?: WaitHold) => void, monoClock?: () => number, traceLimbs?: boolean, turnHold?: () => TurnHold | undefined, waitedMs?: number, spell?: WindowsSpell } & HoldListeners} options
  * @returns {Promise<WaitOutcome>}
  */
 function waitForGate({
@@ -380,6 +412,7 @@ function waitForGate({
 	traceLimbs = false,
 	turnHold = noop,
 	waitedMs = 0,
+	spell = windowsSpell({ clock }),
 	...holdOptions
 }) {
 	/** @type {import("./part-suite-peak.js").PartAdmission | undefined} */
@@ -407,24 +440,15 @@ function waitForGate({
 		rungHeardMb = rungMb;
 		onMemoryRung(rungMb);
 	};
-	/** @type {number | undefined} */
-	let windowsSince;
-	let spellReleased = false;
 	let windowsReleased = false;
 	/** @param {GateDenial | null} denial */
 	const releaseWindows = (denial) => {
-		if (denial?.limb !== "windows") {
-			windowsSince = undefined;
-			spellReleased = false;
-			return denial;
-		}
-		windowsSince ??= clock();
-		if (clock() - windowsSince < WINDOWS_MAX_HOLD_MS) return denial;
-		if (!spellReleased)
+		const release = denial?.limb === "windows" ? spell.release() : null;
+		if (denial?.limb !== "windows" || !release) return denial;
+		if (release.isFirst)
 			out.write(
-				`${label}: the Windows-memory hold released this wait after ${secs()}s, its ${WINDOWS_MAX_HOLD_MS / 60_000}-minute maximum (${describeWindowsHold(denial)}) (#4850)\n`,
+				`${label}: the Windows-memory hold released this wait ${Math.round(release.spellMs / 1000)}s into Windows' spell, past its ${WINDOWS_MAX_HOLD_MS / 60_000}-minute maximum (${describeWindowsHold(denial)}) (#4850)\n`,
 			);
-		spellReleased = true;
 		windowsReleased = true;
 		return null;
 	};
@@ -586,6 +610,7 @@ function waitForGate({
 	};
 	/** @returns {Promise<WaitOutcome>} */
 	const step = () => {
+		spell.see();
 		const capHold = sessionCap();
 		if (capHold) return heldOnCap(capHold);
 		const charged = climbMb();
@@ -609,4 +634,5 @@ module.exports = {
 	buildHoldListeners,
 	isClimbKept,
 	waitForGate,
+	windowsSpell,
 };

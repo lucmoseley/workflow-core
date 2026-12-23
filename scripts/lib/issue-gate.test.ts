@@ -1329,6 +1329,14 @@ describe("a waived acceptance check's runs-by date (#8022)", () => {
 		).toEqual([]);
 	});
 
+	it("raises nothing for a wait whose criterion the edit only ticks (#8522)", () => {
+		const before = "- [ ] Report the rate 3 days after the landing.";
+		const body = before.replace("[ ]", "[x]");
+		const faults = wordedBasisFaults(body);
+		expect(faultsAdded(faults, { body, before: "" })).toHaveLength(1);
+		expect(faultsAdded(faults, { body, before })).toEqual([]);
+	});
+
 	it("leaves a model-raised day fault to the quoted-before rule (#8039)", () => {
 		const vendor =
 			"**Gated until:** 2026-12-20 — vendor reopens\n**Gate basis:** vendor reopens (#4000)";
