@@ -565,7 +565,7 @@ describe("the alarm's figure, each launching session's wall-clock wait (#5740)",
 
 	it("names both figures in the summary", () => {
 		expect(render(replayOf(cfg), buildWindow())).toContain(
-			"1.00 h inside the window summed per wait; 0.63 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 0 background waits queued by the after-commit run, 0.00 h, which the limbs still count as load (#6384).",
+			"1.00 h inside the window summed per wait; 0.63 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 0 background waits queued by the after-commit run or a lander, 0.00 h, which the limbs still count as load (#6384).",
 		);
 	});
 });
@@ -604,7 +604,7 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 
 	it("names the background share apart in the summary", () => {
 		expect(render(replayOf(cfg), buildWindow())).toContain(
-			"0.17 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 1 background waits queued by the after-commit run, 0.50 h, which the limbs still count as load (#6384).",
+			"0.17 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 1 background waits queued by the after-commit run or a lander, 0.50 h, which the limbs still count as load (#6384).",
 		);
 	});
 });

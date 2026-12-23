@@ -106,6 +106,13 @@ function windowsShortfall(read) {
 }
 
 /**
+ * @param {WindowsRead} [read]
+ * @returns {boolean | null}
+ */
+const isWindowsShort = (read = readWindowsMemory()) =>
+	read.state === "fresh" ? windowsShortfall(read) !== null : null;
+
+/**
  * @typedef {{ mb: number, pagesIn?: number }} WindowsHold
  */
 
@@ -161,6 +168,7 @@ module.exports = {
 	describeWindowsHold,
 	buildWindowsUnreadNote,
 	isWindowsFresh,
+	isWindowsShort,
 	minuteLogPath,
 	readWindowsMemory,
 	readWindowsRecorded,

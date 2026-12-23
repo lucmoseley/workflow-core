@@ -267,7 +267,7 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 			/\*\*0\.2 h\*\* of suite queue wait .* over 1 queued run\(s\):/,
 		);
 		expect(out).toContain(
-			"1 background wait(s), queued by the after-commit run, 0.5 h of wait, left out of the figure and the daily series: no session sat through that wait. The kind and session tables below count it (#6384).",
+			"1 background wait(s), queued by the after-commit run or a lander, 0.5 h of wait, left out of the figure and the daily series: no session sat through that wait. The kind and session tables below count it (#6384).",
 		);
 	});
 
