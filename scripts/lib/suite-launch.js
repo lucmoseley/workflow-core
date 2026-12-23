@@ -139,7 +139,8 @@ function declaredRunnerArgs(words, runners) {
  * @returns {OtherSuite | null | undefined}
  */
 function flagSuite({ options, module }, node) {
-	if (node && options.includes("-c")) return null;
+	if (node && (options.includes("-c") || options.includes("--check")))
+		return null;
 	if (node && options.includes("--test")) return "node-test";
 	const name = module?.name;
 	return name === "pytest" || name === "unittest" ? name : undefined;
@@ -163,7 +164,8 @@ function hasNamedTestFiles(words, runners) {
 	// ruling:R8405-1
 	if (operands !== null)
 		return operands.length > 0 && operands.every(isTestFileWord);
-	const [command = "", ...rest] = words;
+	const [command, ...rest] = words;
+	if (command === undefined) return false;
 	const name = afterSlash(command);
 	if (name === "pytest" || name === "py.test") return isNamedPytestRun(rest);
 	const { interpreterProgram } = require("./shell-words.js");
@@ -191,10 +193,11 @@ function isNamedPythonRun({ operandAt, module }, words) {
 		if (module.name === "unittest") return isNamedUnittestRun(argv);
 		return module.name === "pytest" && isNamedPytestRun(argv);
 	}
-	if (operandAt === null) return false;
-	const base = afterSlash(words[operandAt] ?? "");
+	const head = scriptLaunchAt(words, operandAt, true);
+	if (!("script" in head)) return false;
+	const base = afterSlash(head.script);
 	return base === "pytest"
-		? isNamedPytestRun(words.slice(operandAt + 1))
+		? isNamedPytestRun(head.operands)
 		: PY_COLLECTED_TEST.test(base);
 }
 

@@ -312,6 +312,9 @@ describe("a suite behind an interpreter flag that takes a value (#8440)", () => 
 		["python3 -X dev -m pytest tests/", "pytest"],
 		["python3 -mpytest tests/", "pytest"],
 		["python3 -Im pytest tests/", "pytest"],
+		["python3 -mpdb -m pytest tests/", "pytest"],
+		["python3 -m cProfile -o out -m pytest tests/", "pytest"],
+		["python3 -m coverage run -m pytest tests/", "pytest"],
 		["python3 -W ignore -m unittest", "unittest"],
 		["python3 -W ignore .venv/bin/pytest", "pytest"],
 		["python3 -X dev tests/test_a.py", "other"],
@@ -328,6 +331,7 @@ describe("a suite behind an interpreter flag that takes a value (#8440)", () => 
 		"python3 -W ignore tool.py",
 		"python3 -W ignore tool.py -m pytest",
 		"python3 -W ignore -m pip install pytest",
+		"python3 -m pdb tool.py",
 		"python3 -W ignore -c pass -m pytest",
 		"python3 -m",
 	])("reads `%s` as no suite", (command) => {
@@ -345,6 +349,7 @@ describe("a suite behind an interpreter flag that takes a value (#8440)", () => 
 		["python3 -W ignore -m pytest tests/test_a.py", true],
 		["python3 -mpytest tests/test_a.py", true],
 		["python3 -munittest tests.test_a", true],
+		["python3 -mpdb -m pytest tests/test_a.py", true],
 		["python3 -X dev tests/test_a.py", true],
 		["python3 -W ignore .venv/bin/pytest tests/test_a.py", true],
 		["python3 -W ignore -m pytest tests/", false],
@@ -396,6 +401,7 @@ describe("a declared suiteRunners shell script (#8405)", () => {
 		[["sh"]],
 		[["cat", "scripts/test.sh"]],
 		[["node", "-c", "scripts/test.sh"]],
+		[["node", "--check", "scripts/test.sh"]],
 	])("is not run by %j", (words) => {
 		expect(queueable(words)).toBe(false);
 	});
