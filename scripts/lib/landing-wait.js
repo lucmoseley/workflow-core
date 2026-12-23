@@ -8,10 +8,12 @@ const WAIT_POLL_MS = 20_000;
 
 /**
  * @typedef {"landed"|"pending"|"dropped"|"left"} ShaState
- * @typedef {{lines: string[], states: ReadonlyMap<string, ShaState>}} Reading
+ * @typedef {{lines: string[], states: ReadonlyMap<string, ShaState>,
+ *     queueRead: boolean}} Reading
  * @typedef {{fault: number, network: boolean}} Fault
  * @typedef {{kind: "idle"|"landed"|"bound", reading: Reading, ms: number}
- *   | {kind: "dropped", reading: Reading, ms: number, shas: string[]}
+ *   | {kind: "unlanded", reading: Reading, ms: number, dropped: string[],
+ *     withdrawn: string[]}
  *   | {kind: "fault", code: number}} Outcome
  */
 
@@ -44,12 +46,19 @@ const pendingOf = (states) =>
 	[...states].filter(([, s]) => s === "pending").map(([sha]) => sha);
 
 /**
- * @param {() => Reading|Fault} read
+ * @param {readonly string[]} started
+ * @param {Reading} reading
+ */
+const isUndecided = (started, { queueRead, states }) =>
+	!queueRead && started.some((sha) => states.get(sha) !== "landed");
+
+/**
+ * @param {(waited: readonly string[]) => Reading|Fault} read
  * @param {{sleep: (ms: number) => void, elapsed: () => number}} io
  * @returns {Outcome}
  */
 function waitForLanding(read, io) {
-	const first = read();
+	const first = read([]);
 	if ("fault" in first) return { kind: "fault", code: first.fault };
 	let reading = first;
 	const started = pendingOf(reading.states);
@@ -58,17 +67,21 @@ function waitForLanding(read, io) {
 	let last = first;
 	while (io.elapsed() + WAIT_POLL_MS <= WAIT_BOUND_MS) {
 		io.sleep(WAIT_POLL_MS);
-		last = read();
+		last = read(started);
 		if ("fault" in last) {
 			if (!last.network) break;
 			continue;
 		}
 		reading = last;
-		if (pendingOf(reading.states).length === 0)
+		if (
+			pendingOf(reading.states).length === 0 &&
+			!isUndecided(started, reading)
+		)
 			return settled(started, reading, io.elapsed());
 	}
-	return "fault" in last
-		? { kind: "fault", code: last.fault }
+	if ("fault" in last) return { kind: "fault", code: last.fault };
+	return isUndecided(started, last)
+		? { kind: "fault", code: 1 }
 		: { kind: "bound", reading, ms: io.elapsed() };
 }
 
@@ -79,13 +92,14 @@ function waitForLanding(read, io) {
  * @returns {Outcome}
  */
 function settled(started, reading, ms) {
-	const shas = started.filter((sha) => {
+	const by = Object.groupBy(started, (sha) => {
 		const s = reading.states.get(sha);
-		return s === "dropped" || s === "left";
+		return s === "landed" || s === "dropped" ? s : "withdrawn";
 	});
-	return shas.length > 0
-		? { kind: "dropped", reading, ms, shas }
-		: { kind: "landed", reading, ms };
+	const { dropped = [], withdrawn = [] } = by;
+	return dropped.length + withdrawn.length === 0
+		? { kind: "landed", reading, ms }
+		: { kind: "unlanded", reading, ms, dropped, withdrawn };
 }
 
 /** @param {number} ms */
@@ -94,24 +108,50 @@ const minSec = (ms) => {
 	return `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")} s`;
 };
 
-/** @param {Exclude<Outcome, {kind: "fault"}>} o */
-function buildWaitLine(o) {
+/** @param {Extract<Outcome, {kind: "unlanded"}>} o */
+function buildUnlandedLines({ dropped, withdrawn, ms }) {
+	/** @param {string[]} shas */
+	const buildGoneClause = (shas) =>
+		`${shas.map(short).join(", ")} left the queue without landing, after ${minSec(ms)}`;
+	const lines = [];
+	if (dropped.length > 0)
+		lines.push(
+			`wait: dropped — ${buildGoneClause(dropped)}; \`node ${scriptPath("landing-status.js")}\` shows why each was dropped.`,
+		);
+	if (withdrawn.length > 0)
+		lines.push(
+			`wait: withdrawn — ${buildGoneClause(withdrawn)}; neither main nor this worktree's queue ref holds it, and no drop is recorded.`,
+		);
+	return lines;
+}
+
+/**
+ * @param {Exclude<Outcome, {kind: "fault"}>} o
+ * @returns {string[]}
+ */
+function buildWaitLines(o) {
 	switch (o.kind) {
 		case "idle":
-			return "wait: nothing of this session's is queued, so there is nothing to wait for.";
+			return [
+				"wait: nothing of this session's is queued, so there is nothing to wait for.",
+			];
 		case "landed":
-			return `wait: landed — every queued commit is on main, after ${minSec(o.ms)}.`;
-		case "dropped":
-			return `wait: dropped — ${o.shas.map(short).join(", ")} left the queue without landing, after ${minSec(o.ms)}; \`node ${scriptPath("landing-status.js")}\` shows why each was dropped.`;
+			return [
+				`wait: landed — every queued commit is on main, after ${minSec(o.ms)}.`,
+			];
+		case "unlanded":
+			return buildUnlandedLines(o);
 		case "bound":
-			return `wait: bound — still queued after ${minSec(o.ms)}; run it again to keep waiting.`;
+			return [
+				`wait: bound — still queued after ${minSec(o.ms)}; run it again to keep waiting.`,
+			];
 	}
 }
 
 module.exports = {
 	WAIT_BOUND_MS,
 	WAIT_POLL_MS,
-	buildWaitLine,
+	buildWaitLines,
 	shaState,
 	waitForLanding,
 };
