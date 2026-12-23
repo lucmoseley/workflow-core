@@ -1,11 +1,7 @@
+import { hasHeading, rejoinGoverns } from "./governs-list.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe } from "./regex-group.mts";
-import {
-	hasHeading,
-	opensPath,
-	REMOVED_FIELDS,
-	splitPath,
-} from "./rulings.mts";
+import { REMOVED_FIELDS } from "./rulings.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { isJsTestFile } from "./test-kind.mts";
 
@@ -303,24 +299,6 @@ export interface PathPorts {
 	renamed: (rel: string) => string | null;
 }
 
-function joinSplitHeadings(
-	governs: readonly string[],
-	ports: PathPorts,
-): string[] {
-	const out: string[] = [];
-	for (const g of governs) {
-		const prev = out.at(-1);
-		if (
-			prev?.includes("#") &&
-			!opensPath(g) &&
-			!ports.exists(splitPath(g).file)
-		)
-			out[out.length - 1] = `${prev}, ${g.trim()}`;
-		else out.push(g);
-	}
-	return out;
-}
-
 interface Repair {
 	id: string;
 	from: string[];
@@ -351,11 +329,15 @@ export function repairGoverns(
 	ports: PathPorts,
 ): { rows: Row[]; repairs: Repair[] } {
 	const repairs: Repair[] = [];
+	const tree = {
+		has: ports.exists,
+		headings: (rel: string) => ports.headings(rel) ?? [],
+	};
 	const out = rows.map((row) => {
 		if (!Array.isArray(row.governs)) return row;
 		const from = strings(row.governs);
 		const unresolved: string[] = [];
-		const to = joinSplitHeadings(from, ports).map((g) => {
+		const to = rejoinGoverns(from, tree).map((g) => {
 			const r = repairOne(g, ports);
 			if (r.unresolved) unresolved.push(g);
 			return r.to;
