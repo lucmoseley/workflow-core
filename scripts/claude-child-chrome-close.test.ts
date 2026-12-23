@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
 import {
 	ago,
 	buildOverflowJobEnv,
@@ -73,6 +74,36 @@ describe("chrome-close", () => {
 		]);
 		expect(isStdinClosed()).toBe(true);
 	});
+
+	it.each([
+		["the killed child's closer", ["--session", CLOSE_ID]],
+		["the sweep", ["--sweep"]],
+	])(
+		"closes, by %s, the blank window recorded for a child (#8515)",
+		(_, args) => {
+			if (args[0] === "--session")
+				writeRecordFile({ profile: "Profile 1", session: null });
+			resumeWith([CLOSED_ROW, buildResultRow()]);
+			const recorded = path.join(store(), "windows", "4.json");
+			fs.mkdirSync(path.dirname(recorded), { recursive: true });
+			fs.writeFileSync(
+				recorded,
+				JSON.stringify({ hwnd: 4, profile: "Profile 1", session: null }),
+			);
+			const app = "Chrome.UserData.Profile1";
+			const page = { hwnd: 5, title: "Inbox - Google Chrome", app };
+			const desktop = buildFakeDesktop(dir);
+			desktop.write([{ hwnd: 4, title: "New tab - Google Chrome", app }, page]);
+			const r = run(["chrome-close", ...args], {
+				TMPDIR: dir,
+				WFC_NOW: NOW,
+				WFC_POWERSHELL: desktop.writePowershell(),
+			});
+			expect(r).toMatchObject({ status: 0, stderr: "" });
+			expect(desktop.read()).toEqual([page]);
+			expect(fs.existsSync(recorded)).toBe(false);
+		},
+	);
 
 	it("keeps a held record's heldSince on its closed-log line, its hold ignored on --session", () => {
 		const heldSince = NOW;

@@ -33,7 +33,7 @@ function main() {
 	}
 	for (const w of end.closed) writeFd(1, `closed ${windowLabel(w)}\n`);
 	for (const w of end.open) writeFd(1, `still open ${windowLabel(w)}\n`);
-	if (end.note) writeFd(1, `${end.note}\n`);
+	for (const line of end.notes) writeFd(1, `${line}\n`);
 	process.exitCode = end.open.length > 0 ? 1 : 0;
 }
 

@@ -1873,6 +1873,11 @@
 					"id": "chrome-started-left",
 					"kind": "block",
 					"text": "Chrome, which this session started, still runs"
+				},
+				{
+					"id": "chrome-child-tabs-left",
+					"kind": "block",
+					"text": "ended before it closed its tabs"
 				}
 			]
 		},

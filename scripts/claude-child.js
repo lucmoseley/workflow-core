@@ -45,10 +45,9 @@ const {
 	sweep,
 } = require("./lib/chrome-close.js");
 const {
-	childWindowsSince,
-	closeChildLeftovers,
 	closeOpenedSince,
 	readChromeState,
+	trackChildWindows,
 } = require("./lib/chrome-windows.mts");
 const {
 	readChromeProfiles,
@@ -56,6 +55,7 @@ const {
 	wakeChromeProfile,
 } = require("./lib/chrome-profile.mts");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
+const { fromEnv } = require("./lib/session-id.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const { configDirs } = require("./lib/arbiter-store.js");
@@ -241,13 +241,16 @@ function startTrapCloser(sessionId) {
 /**
  * @param {string} sessionId
  * @param {string} seat
+ * @param {string | null} profile
  * @returns {ChildRecord}
  */
-function firstRecord(sessionId, seat) {
+function firstRecord(sessionId, seat, profile) {
 	const me = readOwnIdentity();
 	const record = {
 		sessionId,
 		seat,
+		profile,
+		session: fromEnv(),
 		launcherPid: me.pid,
 		launcherStart: me.procStart,
 		childPid: null,
@@ -395,6 +398,11 @@ function chromeChild({
 	const said = [...notes];
 	const profile = seatProfile(seat);
 	const tally = createTabTally();
+	const windows = trackChildWindows(chromeBefore, {
+		profile,
+		session: fromEnv(),
+		child: sessionId,
+	});
 	/** @type {ChildRecord | undefined} */
 	let record;
 
@@ -449,21 +457,32 @@ function chromeChild({
 		return { ...end, left: [], held: left };
 	};
 
-	const keepWindows = () => {
-		const after = "why" in chromeBefore ? chromeBefore : readChromeState();
-		if ("why" in chromeBefore || "why" in after) {
-			if ("why" in after)
-				said.push(`${after.why}, so no window is kept for closing.`);
-			return;
+	const claimWindows = () => {
+		try {
+			windows.claim();
+		} catch (e) {
+			// #8515
+			said.push(
+				`could not record the child's Chrome window (${caught(e).message}).`,
+			);
 		}
-		const windows = childWindowsSince(chromeBefore, after, profile).map(
-			(w) => w.hwnd,
-		);
-		keep({ windows, startedChrome: chromeBefore.processes === 0 });
 	};
 
-	const keepForCloser = () => {
-		const left = keep();
+	/** @param {{sawEveryTab: boolean, hasTabs: boolean}} ended */
+	const closeWindows = ({ sawEveryTab, hasTabs }) => {
+		try {
+			const end = windows.close({ sawEveryTab });
+			said.push(...end.notes);
+			if (hasTabs && end.tabWindows) keep({ tabWindows: end.tabWindows });
+		} catch (e) {
+			// #8515
+			said.push(
+				`could not close the child's Chrome windows (${caught(e).message}).`,
+			);
+		}
+	};
+
+	const startCloser = () => {
 		try {
 			startTrapCloser(sessionId);
 		} catch (e) {
@@ -472,7 +491,6 @@ function chromeChild({
 				`no closer started (${caught(e).message}); the next session-start sweep closes the tabs.`,
 			);
 		}
-		return left;
 	};
 
 	return {
@@ -482,10 +500,14 @@ function chromeChild({
 		opts: { env },
 		prompt,
 		limitMs,
-		onRow: (row) => tally.read(row),
+		onRow(row) {
+			const had = tally.left().length;
+			tally.read(row);
+			if (had === 0 && tally.left().length > 0) claimWindows();
+		},
 		async setup() {
 			try {
-				record = firstRecord(sessionId, seat);
+				record = firstRecord(sessionId, seat, profile);
 			} catch (e) {
 				return `could not write the child's record (${caught(e).message}).`;
 			}
@@ -500,18 +522,16 @@ function chromeChild({
 		},
 		report(ending, row) {
 			if (ending.kind === "failed" && record) deleteRecord(sessionId);
-			const tabsGone =
-				ending.kind === "failed" ||
-				(ending.kind === "ended" &&
-					ending.left.length === 0 &&
-					ending.held.length === 0);
-			if (tabsGone)
-				said.push(...closeChildLeftovers(chromeBefore, profile).notes);
-			else keepWindows();
 			const { left, held } =
 				ending.kind === "ended"
 					? ending
-					: { left: ending.kind === "killed" ? keepForCloser() : [], held: [] };
+					: { left: ending.kind === "killed" ? keep() : [], held: [] };
+			if (record)
+				closeWindows({
+					sawEveryTab: Boolean(row),
+					hasTabs: left.length + held.length > 0,
+				});
+			if (ending.kind === "killed") startCloser();
 			return chromeOutcome({
 				sessionId,
 				row,

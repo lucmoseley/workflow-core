@@ -153,8 +153,9 @@ tab rule under §Safety.
   to act in, named in its reply by title and URL. **Never close a tab or
   window it did not open.**
 - **Every Chrome window a session opens is closed before it ends, and Chrome
-  quit where the session started it** (R8188-1). The Chrome and desktop
-  children close their own.
+  quit where the session started it** (R8188-1). A desktop child closes its
+  own. Chrome children on one profile share a window: the last to end closes
+  it once it is blank, and each child names in `notes` any it leaves.
   For a window opened by a `chrome.exe` launch, run
   `node scripts/chrome-windows.mts close`: it closes only this session's
   windows, by `WM_CLOSE`, never a process kill. A window left for the founder

@@ -84,14 +84,23 @@ async function judgeWindows(
 		logError("guard-chrome-tabs", found.why, "Chrome's windows unjudged", root);
 		return;
 	}
-	if (!found || (found.left.length === 0 && found.chromeLeft === 0)) return;
+	if (!found) return;
+	const { left, chromeLeft, stranded } = found;
+	if (left.length === 0 && chromeLeft === 0 && stranded.length === 0) return;
 	const close = `node ${scriptPath("chrome-windows.mts")} close --session ${sid}`;
-	const lines = [
-		found.left.length > 0
-			? `This session opened ${found.left.length} Chrome window(s) that are still open: ${found.left.map(windowLabel).join(", ")}.`
-			: `Chrome, which this session started, still runs ${found.chromeLeft} process(es) with no window open.`,
+	const opened = [
+		left.length > 0
+			? `This session opened ${left.length} Chrome window(s) that are still open: ${left.map(windowLabel).join(", ")}.`
+			: `Chrome, which this session started, still runs ${chromeLeft} process(es) with no window open.`,
 		`A session closes every Chrome window it opened, and quits Chrome where it started it. Close them with \`${close}\`: it never kills a process, and closes only windows this session opened.`,
-		"Where you leave a window open on purpose for the founder to act in, name it in your reply by its title exactly as listed above; a window named once stays passed.",
+		"A Chrome child's blank window is never left open. Where you leave a window showing a page open on purpose for the founder to act in, name it in your reply by its title exactly as listed above; a window named once stays passed.",
+	];
+	const lines = [
+		...(left.length > 0 || chromeLeft > 0 ? opened : []),
+		...stranded.map(
+			({ child, window }) =>
+				`A Chrome child this session launched ended before it closed its tabs, and ${windowLabel(window)} is still open on its profile. Close its tabs, and the window with them, with \`node ${scriptPath("claude-child.js")} chrome-close --session ${child}\`.`,
+		),
 	];
 	blockStop({
 		prefix: WINDOWS_NAGGED_PREFIX,
