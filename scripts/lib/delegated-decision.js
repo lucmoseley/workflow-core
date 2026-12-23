@@ -1,10 +1,6 @@
 const fs = require("node:fs");
-const {
-	entryIds,
-	flagList,
-	governsList,
-	parseGoverns,
-} = require("./rulings-cli.mts");
+const { parseGoverns, writeGoverns } = require("./governs-list.mts");
+const { entryIds, governsList } = require("./rulings-cli.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
@@ -82,11 +78,10 @@ function entryFrom(flags, root) {
 	const still = text("--still-caught");
 	if (still !== "yes" && still !== "no")
 		faults.push("--still-caught must be yes or no");
-	const pieces = flagList(flags, "--governs");
-	const isNone = pieces.includes("none");
-	if (isNone && pieces.length > 1)
-		faults.push("--governs is none, or the paths the decision sets, not both");
+	const isNone = text("--governs") === "none";
 	const governs = isNone ? [] : governsList(flags, root, faults);
+	if (governs.includes("none"))
+		faults.push("--governs is none, or the paths the decision sets, not both");
 	const supersedes = entryIds(flags, "--supersedes", faults);
 	if (supersedes.length > 0 && isNone)
 		faults.push(
@@ -138,10 +133,10 @@ const parseList = (body, re, split) => {
 
 /**
  * @param {string} body
- * @param {(piece: string, prev: string) => boolean} startsElement
+ * @param {import("./governs-list.mts").WorkTree} tree
  */
-const parseLists = (body, startsElement) => ({
-	governs: parseList(body, GOVERNS_LINE, (v) => parseGoverns(v, startsElement)),
+const parseLists = (body, tree) => ({
+	governs: parseList(body, GOVERNS_LINE, (v) => parseGoverns(v, tree)),
 	supersedes: parseList(body, SUPERSEDES_LINE, (v) => v.split(/,\s*/)),
 });
 
@@ -159,7 +154,7 @@ const renderComment = (e) =>
 		`- Rung 3, fresh subagent: ${e.rungs.subagent}`,
 		`- Still caught: ${e.stillClose ? "yes" : "no"}`,
 		`- To reverse: ${e.reverse}`,
-		`- Governs: ${e.governs?.length ? e.governs.join(", ") : "none"}`,
+		`- Governs: ${e.governs?.length ? writeGoverns(e.governs) : "none"}`,
 		...(e.supersedes ? [`- Supersedes: ${e.supersedes.join(", ")}`] : []),
 		"",
 	].join("\n");
