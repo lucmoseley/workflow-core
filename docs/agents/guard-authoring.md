@@ -266,7 +266,9 @@ Key on when the event fires and whether it can block.
   model context there too: 34 of 34 compacted transcripts in this repo's corpus,
   an `auto` trigger among them (#1142). THE TRAP: its output is unconditional
   context spend at every start and every compaction, so a check stays silent
-  while things are fine and prints only what the session must act on.
+  while things are fine and prints only what the session must act on. A report on
+  the machine or the repo takes the matcher `^(?!compact$)`; only a hook that
+  gives back a fact the compaction cut runs there (#8489).
 - **`PreCompact`** fires when a session's context is about to be cut, refuses
   nothing, and carries `session_id` and `trigger` (`manual` observed, `auto`
   documented — mantahostels#1804 measured the manual one on 2.1.250). It is the only place

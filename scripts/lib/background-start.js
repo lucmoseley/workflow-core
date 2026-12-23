@@ -38,7 +38,6 @@ const isFounderNotice = (checker) => FOUNDER_NOTICES.has(checker);
  */
 const isFounderNoticeHeld = (checker, source, env = process.env) => {
 	if (!isFounderNotice(checker)) return false;
-	if (source === "compact") return true;
 	return isBackgroundStart(env) && (source === "resume" || !isHisOwnJob(env));
 };
 

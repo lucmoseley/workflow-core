@@ -18,6 +18,51 @@ import { isGuardScript } from "./lib/test-kind.mts";
 // guess, #6217: the neighbouring SessionStart injectors' timeout
 const SHORT_TIMEOUT_S = 10;
 
+// #8489
+const NOT_COMPACT = "^(?!compact$)";
+
+const REPORT_STARTS = ["startup", "resume", "clear", "fork"];
+
+const SESSION_FACTS = [
+	"scripts/export-compile-cache.sh",
+	"scripts/inject-tracker-docs.js",
+	"scripts/inject-job-scratch-path.mts",
+	"scripts/machine-figures.sh",
+	"scripts/inject-compaction-count.js",
+	"scripts/concision-backstop.sh start",
+	"scripts/name-issue-session.sh",
+];
+
+const OPERATOR_REPORTS = [
+	"scripts/replay-notify-reports.js",
+	"scripts/guard-plugin-gap.js",
+	"scripts/check-ci-status.js",
+	"scripts/reap-orphan-hooks.js",
+	"scripts/check-orphan-wait-loops.js",
+	"scripts/check-kernel-stall.js",
+	"scripts/check-release-lag.js",
+	"scripts/check-main-checkout-cutover.js",
+	"scripts/check-interop-latency.js",
+	"scripts/check-refill-loop-stop.js",
+	"scripts/check-idle-efforts.js",
+	"scripts/check-harness-canary.js",
+	"scripts/check-orphaned-edits.js",
+	"scripts/audit-escape-lines.js",
+	"scripts/check-seat-utilisation.js",
+	"scripts/reap-finished-sessions.js",
+];
+
+// code.claude.com/docs/en/hooks §Matcher patterns
+function isStartCovered(matcher: string | undefined, source: string): boolean {
+	if (!matcher || matcher === "*") return true;
+	if (/^[\w\-\s,|]+$/.test(matcher))
+		return matcher
+			.split(/[|,]/)
+			.map((name) => name.trim())
+			.includes(source);
+	return new RegExp(matcher).test(source);
+}
+
 const REGISTERED_ELSEWHERE: Record<string, string> = {};
 
 interface Registration {
@@ -289,13 +334,13 @@ const REGISTRATIONS: Registration[] = [
 	{
 		event: "SessionStart",
 		id: "scripts/replay-notify-reports.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/guard-plugin-gap.js",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
@@ -325,67 +370,67 @@ const REGISTRATIONS: Registration[] = [
 	{
 		event: "SessionStart",
 		id: "scripts/reap-orphan-hooks.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-orphan-wait-loops.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-kernel-stall.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-release-lag.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-main-checkout-cutover.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-interop-latency.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-refill-loop-stop.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-idle-efforts.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-harness-canary.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-orphaned-edits.js --notify --write --hourly",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/audit-escape-lines.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
@@ -433,19 +478,19 @@ const REGISTRATIONS: Registration[] = [
 	{
 		event: "SessionStart",
 		id: "scripts/check-ci-status.js --notify --write",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/check-seat-utilisation.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
 		event: "SessionStart",
 		id: "scripts/reap-finished-sessions.js --notify",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
@@ -518,6 +563,30 @@ describe("hook registrations", () => {
 			expect(buildCommandLine(found[0])).toMatch(
 				/^export NODE_COMPILE_CACHE="[^"]*"; command -v node >\/dev\/null 2>&1 && node .*\/scripts\/inject-job-scratch-path\.mts \|\| true$/,
 			);
+		},
+	);
+
+	describe.each(["hooks/hooks.json", "self-plugin/hooks/hooks.json"])(
+		"the starts %s runs its hooks at (#8489)",
+		(file) => {
+			const settings = JSON.parse(
+				fs.readFileSync(path.join(__dirname, "..", file), "utf8"),
+			);
+			const firedAt = (source: string, scripts: string[]) =>
+				scripts.filter((script) =>
+					registrationsOf("SessionStart", script, settings).some((r) =>
+						isStartCovered(r.matcher, source),
+					),
+				);
+
+			it.each(REPORT_STARTS)("runs every operator report at %s", (source) => {
+				expect(firedAt(source, OPERATOR_REPORTS)).toEqual(OPERATOR_REPORTS);
+			});
+
+			it("runs the hooks that give session facts, and no operator report, at a compaction", () => {
+				expect(firedAt("compact", OPERATOR_REPORTS)).toEqual([]);
+				expect(firedAt("compact", SESSION_FACTS)).toEqual(SESSION_FACTS);
+			});
 		},
 	);
 
