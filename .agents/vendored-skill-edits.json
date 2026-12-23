@@ -140,9 +140,9 @@
 			"why": "a dispatch without an Artefact line now gets one supplied under .claude/tmp/agents/ rather than being denied (#515); the frontmatter description removed, so the skill leaves the start listing (#2036); step 4 posts the findings on their issue, never in docs/research/ (#2335); a subagent, which cannot dispatch, does the job itself, appending to its own Artefact file (#2352); step 5 has a no-fix conclusion on a host tool record installed beside latest version (#4082); step 2 reads a PDF source as text, arXiv by its /html/ page and any other through browse.py pdf, with the Read tool's pages as the fallback (#8234)"
 		},
 		".agents/skills/tdd/SKILL.md": {
-			"editedHash": "6b8c7ee5e88abf083dc7f486f0c65db7f73a3a28a26003d24fa8a29cdc8162e7",
-			"issue": 2036,
-			"why": "the frontmatter description removed, so the skill leaves the start listing (#2036)"
+			"editedHash": "9784e3b0e4858ac86822515378802a17d23e3e4348ceb42072b0629c9da2e74e",
+			"issue": 8499,
+			"why": "the frontmatter description removed, so the skill leaves the start listing (#2036); the session chooses its test seams, writes each down with what it catches and misses, and carries on, where upstream confirms them with the user, since only a house decision reaches the founder (#8499)"
 		},
 		".agents/skills/teach/LEARNING-RECORD-FORMAT.md": {
 			"editedHash": "0ddd3876a860bf4accbf78c3398a6bf7cd168247b34cbc3143a7bbff8de553ba",
