@@ -8,5 +8,5 @@
 	"measure": "bash trial/measure.sh",
 	"unit": "MB",
 	"mayChange": ["^scripts/.+\\.(js|mjs|cjs|ts|mts|cts)$"],
-	"mayNotAdd": "max[-_](old|semi|heap)|setFlagsFromString|resourceLimits|NODE_OPTIONS|expose[-_]gc|\\bgc\\("
+	"mayNotAdd": "(max|min|initial)[-_](old|semi|heap)|optimize[-_]for[-_]size|lite[-_]mode|gc[-_]interval|setFlagsFromString|resourceLimits|NODE_OPTIONS\\W*[:=]|expose[-_]gc|\\bgc\\("
 }

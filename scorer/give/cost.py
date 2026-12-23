@@ -18,11 +18,11 @@ def one():
     pid = os.fork()
     if pid == 0:
         with open(a.stdin or os.devnull) as given:
-            code = subprocess.run(
+            done = subprocess.run(
                 command, stdin=given, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
             )
-        if code.returncode not in (0, 1, 2):
-            sys.stderr.write(code.stderr.decode(errors="replace")[-2000:])
+        if done.returncode not in (0, 1, 2):
+            sys.stderr.write(done.stderr.decode(errors="replace")[-2000:])
             os._exit(1)
         used = resource.getrusage(resource.RUSAGE_CHILDREN)
         print(

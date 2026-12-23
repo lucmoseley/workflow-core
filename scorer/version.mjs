@@ -5,12 +5,14 @@ import { at, ITEMS } from "../runner/home.mjs";
 import { give } from "../runner/item.mjs";
 import { runInBox } from "./box.mjs";
 
+const TIMEOUT_S = 900; // guess, #8483
+
 const boxOf = (item, tree) => ({
 	tree,
 	mounts: item.mounts,
 	env: item.env,
 	memoryMb: item.memoryMb,
-	timeoutMs: (item.timeoutS ?? 900) * 1000,
+	timeoutMs: (item.timeoutS ?? TIMEOUT_S) * 1000,
 });
 
 async function reference(item, start) {
@@ -58,26 +60,33 @@ async function reference(item, start) {
 	return kept;
 }
 
-/** @returns {Promise<{pass: boolean, cases: number, failures: string[]}>} */
-export async function check(item, tree, start) {
-	const run = await runInBox(
-		{
-			...boxOf(item, tree),
-			start,
-			items: ITEMS,
-			reference: await reference(item, start),
-		},
-		item.check,
-	);
+const parseAnswer = (run) => {
 	try {
 		return JSON.parse(run.stdout.trim().split("\n").at(-1));
 	} catch {
-		const why = run.timedOut ? "timed out" : `ended ${run.status}`;
-		return {
-			pass: false,
-			cases: 0,
-			failures: [`the check ${why}: ${run.stderr.slice(-1500)}`],
-		};
+		return null;
+	}
+};
+
+export async function check(item, tree, start) {
+	const kept = await reference(item, start);
+	const runOn = (work) =>
+		runInBox(
+			{ ...boxOf(item, work), start, items: ITEMS, reference: kept },
+			item.check,
+		);
+	const again = `${start}-again`;
+	fs.cpSync(start, again, { recursive: true, verbatimSymlinks: true });
+	try {
+		const run = await runOn(tree);
+		const answer = parseAnswer(run);
+		if (answer) return answer;
+		const why = `the check ${run.timedOut ? "timed out" : `ended ${run.status}`}: ${run.stderr.slice(-1500)}`;
+		if (!parseAnswer(await runOn(again))?.pass)
+			throw new Error(`the start code does not pass either; ${why}`);
+		return { pass: false, crashed: true, cases: 0, failures: [why] };
+	} finally {
+		fs.rmSync(again, { recursive: true, force: true });
 	}
 }
 

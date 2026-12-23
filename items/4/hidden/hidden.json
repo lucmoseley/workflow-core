@@ -3,7 +3,7 @@
 	"fix": ["6e3050d8b", "78fd1908e"],
 	"fixPaths": ["scripts/"],
 	"faults": {
-		"only the first hundred words are matched": {
+		"only the first three gaps are looked at": {
 			"edits": [
 				{
 					"file": "scripts/lib/shell-parse.js",

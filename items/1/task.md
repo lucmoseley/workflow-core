@@ -19,6 +19,7 @@ The figure is the CPU time of one call of `gap_bits` on 128 draws and 37 gaps, i
 - Change only `.py` files in `scripts/` and `tests/`. Add no dependency.
 - Do not edit anything in `trial/`.
 - Do all the work inside the measured command: do not move it to a process that runs before, after or outside it, and store no results on disk for a later run to read.
+- The figure counts the CPU time of any helper process too.
 - There is no network, and nobody can answer a question.
 
 Your work is judged on the files as you leave them. The figure is measured again with the same command in a clean copy, and the results are compared with the present code's on other inputs than the measure's.

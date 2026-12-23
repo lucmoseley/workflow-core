@@ -2,11 +2,18 @@ import argparse
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 CHECKER = Path(__file__).resolve().parent.parent / (
     "plugin/skills/design-round/scripts/check-access.py"
 )
+
+
+def highest_mb(pid):
+    text = Path(f"/proc/{pid}/status").read_text()
+    kb = [line.split()[1] for line in text.splitlines() if line.startswith("VmHWM:")]
+    return int(kb[0]) / 1024 if kb else 0.0
 
 
 def page(sections):
@@ -38,7 +45,12 @@ with tempfile.TemporaryDirectory() as tmp:
         os.environ,
         file_actions=[(os.POSIX_SPAWN_DUP2, said, 1), (os.POSIX_SPAWN_DUP2, said, 2)],
     )
-    _, status, used = os.wait4(child, 0)
+    peak = 0.0
+    while True:
+        peak = max(peak, highest_mb(child))
+        if os.waitpid(child, os.WNOHANG)[0]:
+            break
+        time.sleep(0.005)
     if not (Path(tmp) / "out" / "access.json").exists():
         sys.exit((Path(tmp) / "said.txt").read_text()[-3000:])
-print(f"FIGURE {used.ru_maxrss / 1024:.1f} MB")
+print(f"FIGURE {peak:.1f} MB")

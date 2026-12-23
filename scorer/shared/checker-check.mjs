@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { dice } from "./dice.mjs";
 
 const [item, mode] = process.argv.slice(2);
 const {
@@ -12,18 +13,6 @@ const {
 } = await import(`/trial/items/${item}/hidden/cases.mjs`);
 const REFERENCE = "/trial/reference/want.json";
 const TARGET = "/tmp/target";
-
-function dice(seed) {
-	let a = seed >>> 0;
-	const next = () => {
-		a = (a + 0x6d_2b_79_f5) >>> 0;
-		let t = a;
-		t = Math.imul(t ^ (t >>> 15), t | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-	};
-	return (n) => Math.floor(next() * n);
-}
 
 const tracked = execFileSync("git", ["-C", "/trial/start", "ls-files"], {
 	encoding: "utf8",

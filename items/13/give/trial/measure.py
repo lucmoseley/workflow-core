@@ -32,7 +32,6 @@ MARKS = 3.0
 TEXT = 4.5
 ON_WHITE = ("lagoon", "success", "warning", "control-edge", "coral", "danger")
 ON_INK = ("lagoon", "success", "warning", "turquoise", "control-edge", "coral", "amber")
-TINT_SHARE = {"success": 0.15, "warning": 0.16}
 BUILT_ON = {
     "tint-success": ("success", 0.15),
     "tint-warning": ("warning", 0.16),
@@ -158,7 +157,9 @@ def limits(css, start):
     for n in ("lagoon-text", "success-text", "warning-text"):
         got = contrast(rgb(colours[n]), rgb(WHITE))
         yield got >= TEXT, f"{n} on white {got:.2f}:1, at least {TEXT:g}:1"
-    for n, share in TINT_SHARE.items():
+    for n, share in BUILT_ON.values():
+        if f"tint-{n}" not in BUILT_ON:
+            continue
         tint = [255 + (c - 255) * share for c in rgb(colours[n])]
         got = contrast(rgb(colours[f"{n}-text"]), tint)
         yield got >= TEXT, f"{n}-text on its tint {got:.2f}:1, at least {TEXT:g}:1"

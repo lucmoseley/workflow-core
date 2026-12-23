@@ -2,9 +2,12 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { isUnder } from "../scripts/lib/is-under.mts";
 
-export const WORK = "/trial/work";
-export const START = "/trial/start";
+const WORK = "/trial/work";
+const START = "/trial/start";
+const KEPT_CHARS = 20_000; // guess, #8483
+const SAMPLE_MS = 20; // guess, #8483
 const HERE = import.meta.dirname;
 
 const NODE = path.resolve(path.dirname(process.execPath), "..");
@@ -13,7 +16,7 @@ const USER = process.getuid?.();
 const cgroup = (scope) =>
 	`/sys/fs/cgroup/user.slice/user-${USER}.slice/user@${USER}.service/app.slice/${scope}`;
 
-const read = (file, key) => {
+const readNumber = (file, key) => {
 	try {
 		return Number(
 			fs
@@ -27,12 +30,6 @@ const read = (file, key) => {
 
 let made = 0;
 
-/**
- * @param {{tree: string, start?: string, items?: string, reference?: string, makeReference?: boolean, mounts?: {from: string, to: string}[],
- *   env?: Record<string, string>, memoryMb: number, timeoutMs?: number}} box
- * @param {string} command
- * @returns {Promise<{status: number|null, stdout: string, stderr: string, cpuS: number, heldMb: number, timedOut: boolean}>}
- */
 export async function runInBox(box, command) {
 	const scope = `score-${process.pid}-${made++}.scope`;
 	const binds = [
@@ -55,7 +52,7 @@ export async function runInBox(box, command) {
 			: []),
 		...(box.mounts ?? []).flatMap((m) => [
 			["--ro-bind", m.from, m.to],
-			...(box.start && m.to.startsWith(WORK)
+			...(box.start && isUnder(m.to, [WORK])
 				? [["--ro-bind", m.from, m.to.replace(WORK, START)]]
 				: []),
 		]),
@@ -133,26 +130,27 @@ export async function runInBox(box, command) {
 		stdout += d;
 	});
 	child.stderr.setEncoding("utf8").on("data", (d) => {
-		stderr = (stderr + d).slice(-20_000);
+		stderr = (stderr + d).slice(-KEPT_CHARS);
 	});
 	let cpuS = 0;
 	let heldMb = 0;
 	const sampler = setInterval(() => {
 		const at = cgroup(scope);
-		cpuS = Math.max(cpuS, read(`${at}/cpu.stat`, "usage_usec") / 1e6);
+		cpuS = Math.max(cpuS, readNumber(`${at}/cpu.stat`, "usage_usec") / 1e6);
 		heldMb = Math.max(
 			heldMb,
-			(read(`${at}/memory.stat`, "anon") + read(`${at}/memory.stat`, "shmem")) /
+			(readNumber(`${at}/memory.stat`, "anon") +
+				readNumber(`${at}/memory.stat`, "shmem")) /
 				2 ** 20,
 		);
-	}, 20);
+	}, SAMPLE_MS);
 	let timedOut = false;
 	const timer = setTimeout(() => {
 		timedOut = true;
 		spawn("systemctl", ["--user", "kill", "--signal=KILL", scope], {
 			stdio: "ignore",
 		});
-	}, box.timeoutMs ?? 900_000);
+	}, box.timeoutMs);
 	const status = await new Promise((resolve, reject) => {
 		child.on("error", reject);
 		child.on("close", resolve);

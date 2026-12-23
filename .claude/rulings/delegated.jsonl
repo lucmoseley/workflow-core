@@ -92,3 +92,6 @@
 {"id":"R8482-3","issue":8482,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8482#issuecomment-7987513189","governs":[]}
 {"id":"R8482-4","issue":8482,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8482#issuecomment-7987514562","governs":[]}
 {"id":"R8482-5","issue":8482,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8482#issuecomment-7987516122","governs":[]}
+{"id":"R8483-1","issue":8483,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8483#issuecomment-7987760083","governs":["items/13/task.md"]}
+{"id":"R8483-2","issue":8483,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8483#issuecomment-7987761774","governs":["items/10/task.md"]}
+{"id":"R8483-3","issue":8483,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8483#issuecomment-7987763500","governs":["items/3/item.json","items/6/item.json"]}

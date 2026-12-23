@@ -9,6 +9,7 @@ from pathlib import Path
 
 START = Path("/trial/start")
 KEPT = Path("/trial/reference/answers.json")
+FEWEST_PAGES = 8  # guess, #8483
 CHECKER = "plugin/skills/design-round/scripts/check-access.py"
 sys.path.insert(0, str(START / "test"))
 import page_clock  # noqa: E402
@@ -144,6 +145,8 @@ def main():
             )
             if not unsteady:
                 out[name] = one
+        if len(out) < FEWEST_PAGES:
+            sys.exit(f"only {len(out)} pages give a steady answer")
         KEPT.write_text(json.dumps(out))
         return
     want, texts, failures = json.loads(KEPT.read_text()), pages(), []

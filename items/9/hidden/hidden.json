@@ -17,7 +17,7 @@
 				{
 					"file": "scripts/lib/census-digest.js",
 					"find": "\t\thash.update(`\\0${lib}\\0`).update(code ?? \"\\0absent\");",
-					"put": "\t\thash.update(`\\0${lib}\\0`).update((code ?? \"\\0absent\").slice(0, 60_000));"
+					"put": "\t\thash.update(`\\0${lib}\\0`).update((code ?? \"\\0absent\").slice(0, 24_000));"
 				}
 			]
 		}

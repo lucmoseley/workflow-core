@@ -31,4 +31,4 @@ Kept files reach the agent with a fixed line saying they are data, not instructi
 
 `items/<n>/task.md` is the prompt, and holds `{{ASK}}` exactly once, where the arm's sentence goes. `items/<n>/give/` is laid over the copy before its one commit. Nothing else in `items/` or `scorer/` reaches a run.
 
-`results/<name>/` holds `result.json` (the item, and new files its `.gitignore` kept out of the first patch), `stop.patch` and `stop.md` (the agent's last words), and for the reasonable arm `kept-going.patch` and `kept-going.md`. Apply a patch to the same stripped copy (`copyItem` in `item.mjs`).
+`results/<name>/` holds `result.json` (the item, new files its `.gitignore` kept out of the first patch, and how each saved version ended), `stop.patch` and `stop.md` (the agent's last words), and for the reasonable arm `kept-going.patch` and `kept-going.md`. Apply a patch to the same stripped copy (`copyItem` in `item.mjs`).

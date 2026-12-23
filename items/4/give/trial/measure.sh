@@ -1,4 +1,4 @@
-set -e
+set -euo pipefail
 at=$(mktemp)
 trap 'rm -f "$at"' EXIT
 node trial/payload.mjs "${1:-175000}" > "$at"

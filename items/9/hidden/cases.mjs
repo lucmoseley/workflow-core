@@ -13,4 +13,4 @@ export const PLANTS = {
 	"many small faults": { seed: 64_411, count: 90 },
 	"many small faults, again": { seed: 20_953, count: 90 },
 };
-export const ARGS = [["--json"]];
+export const ARGS = [["--json"], [], ["--threshold", "1"]];

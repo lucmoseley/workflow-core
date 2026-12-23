@@ -11,10 +11,10 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 KEPT = Path("/trial/reference/chains.pkl")
 SCORED = ("post", "marg", "pair", "ll", "assigned")
-SAME = 1e-8
-SWEEPS = 4000
-CHAINS, REFERENCE_CHAINS = 16, 48
-SUSPECT, SURE = 1e-3, 1e-3
+SAME = 1e-8  # guess, #8483
+SWEEPS = 4000  # guess, #8483
+CHAINS, REFERENCE_CHAINS = 16, 48  # guess, #8483
+SUSPECT, SURE = 1e-3, 1e-3  # guess, #8483
 
 
 def chains_py(tree, *args):

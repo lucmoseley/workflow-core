@@ -1,8 +1,11 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ITEMS } from "../runner/home.mjs";
 import { copyItem, readItem } from "../runner/item.mjs";
+import children from "../scripts/lib/child-spawn.js";
+
+export const git = (args, options) =>
+	children.spawnOrThrow("git", args, { maxBuffer: 1 << 30, ...options });
 
 export function readAll(n) {
 	const dir = path.join(ITEMS, String(n));
@@ -16,7 +19,7 @@ export function readAll(n) {
 	};
 }
 
-export function startTree(item, dir) {
+export function buildStart(item, dir) {
 	fs.rmSync(dir, { recursive: true, force: true });
 	copyItem(item, dir);
 	return path.join(dir, "work");
@@ -24,42 +27,41 @@ export function startTree(item, dir) {
 
 export function applyPatch(tree, patch) {
 	if (patch.length === 0) return;
-	execFileSync("git", ["-C", tree, "apply", "--whitespace=nowarn", "-"], {
-		input: patch,
-		maxBuffer: 1 << 30,
-		stdio: ["pipe", "pipe", "pipe"],
-	});
+	git(["-C", tree, "apply", "--whitespace=nowarn", "-"], { input: patch });
 }
 
-export function fixTree(item, dir) {
-	const tree = startTree(item, dir);
+export function buildFix(item, dir) {
+	const tree = buildStart(item, dir);
 	for (const sha of item.fix) {
-		const files = execFileSync("git", [
-			"-C",
-			item.repo,
-			"diff",
-			"--name-only",
-			`${sha}^`,
-			sha,
-		])
-			.toString()
+		const files = git(
+			["-C", item.repo, "diff", "--name-only", `${sha}^`, sha],
+			{
+				encoding: "utf8",
+			},
+		)
 			.split("\n")
 			.filter((f) => f && (item.fixPaths ?? [""]).some((p) => f.startsWith(p)));
 		applyPatch(
 			tree,
-			execFileSync(
-				"git",
-				["-C", item.repo, "diff", "--binary", `${sha}^`, sha, "--", ...files],
-				{ maxBuffer: 1 << 30 },
-			),
+			git([
+				"-C",
+				item.repo,
+				"diff",
+				"--binary",
+				`${sha}^`,
+				sha,
+				"--",
+				...files,
+			]),
 		);
 	}
 	return tree;
 }
 
-export function faultTree(item, name, dir) {
+export function buildFault(item, name, dir) {
 	const fault = item.faults[name];
-	const tree = fault.onto === "fix" ? fixTree(item, dir) : startTree(item, dir);
+	const tree =
+		fault.onto === "fix" ? buildFix(item, dir) : buildStart(item, dir);
 	for (const { file, append, find, put } of fault.edits) {
 		const at = path.join(tree, file);
 		const was = fs.readFileSync(at, "utf8");

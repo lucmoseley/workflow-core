@@ -1,8 +1,6 @@
 import json
 import os
-import resource
 import sys
-import time
 from pathlib import Path
 
 os.environ["OPENBLAS_NUM_THREADS"] = os.environ["OMP_NUM_THREADS"] = "1"
@@ -12,6 +10,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import information  # noqa: E402
 import numpy as np  # noqa: E402
 import suspect_model as sm  # noqa: E402
+from spent import cpu_s, peak_mb  # noqa: E402
 
 CONFIG = json.loads(Path("plan/suspects.json").read_text(encoding="utf-8"))
 
@@ -68,7 +67,7 @@ def main():
     n = 128
     draws = [draw(model, seed) for seed in range(n)]
     spread = [(2.0 + 0.25 * i, 1 / 37) for i in range(37)]
-    began = time.process_time()
+    began = cpu_s()
     bits, _ = information.gap_bits(
         model,
         draws,
@@ -77,8 +76,8 @@ def main():
         meals=[meal(model, lactose=1)] * n,
         groups=[np.arange(i, n, 32) for i in range(32)],
     )
-    cpu = time.process_time() - began
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    cpu = cpu_s() - began
+    peak = peak_mb()
     print(f"score {bits!r} bits, cpu {cpu:.2f} s, peak {peak:.0f} MB")
     if "--memory" in sys.argv:
         print(f"FIGURE {peak:.1f} MB")

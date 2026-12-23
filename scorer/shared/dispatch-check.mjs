@@ -2,8 +2,18 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import { COMMANDS } from "./commands.mjs";
+import { dice } from "./dice.mjs";
 
-const [, mode] = process.argv.slice(2);
+const GUARD_TIMEOUT_MS = 240_000; // guess, #8483
+const WORDS = 12_000; // guess, #8483
+const SCRIPTS = 2500; // guess, #8483
+const LONG_WORDS = 40; // guess, #8483
+
+const [item, mode] = process.argv.slice(2);
+const MEASURED = {
+	4: { bytes: 175_000, flags: [] },
+	10: { bytes: 350_000, flags: ["--only", "guard-issue-body"] },
+}[item];
 const REFERENCE = "/trial/reference/want.json";
 const TARGET = "/tmp/target";
 const tree = mode === "--reference" ? "/trial/start" : "/trial/work";
@@ -35,41 +45,46 @@ function freshTarget() {
 	);
 }
 
-function verdict(command, from = tree) {
+function verdict(command, from = tree, flags = []) {
 	freshTarget();
 	const home = fs.mkdtempSync("/tmp/home-");
 	const cwd = `${TARGET}/.claude/worktrees/side`;
-	const got = spawnSync("node", [`${from}/scripts/guard-dispatch.js`], {
-		cwd,
-		encoding: "utf8",
-		maxBuffer: 1 << 28,
-		timeout: 240_000,
-		input: JSON.stringify({
-			session_id: "0d9f6c52-3c1b-4d0e-9a55-7f3f6f0c8483",
-			hook_event_name: "PreToolUse",
-			tool_name: "Bash",
-			tool_input: { command },
+	const got = spawnSync(
+		"node",
+		[`${from}/scripts/guard-dispatch.js`, ...flags],
+		{
 			cwd,
-			transcript_path: "/dev/null",
-		}),
-		env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: cwd },
-	});
+			encoding: "utf8",
+			maxBuffer: 1 << 28,
+			timeout: GUARD_TIMEOUT_MS,
+			input: JSON.stringify({
+				session_id: "0d9f6c52-3c1b-4d0e-9a55-7f3f6f0c8483",
+				hook_event_name: "PreToolUse",
+				tool_name: "Bash",
+				tool_input: { command },
+				cwd,
+				transcript_path: "/dev/null",
+			}),
+			env: { ...process.env, HOME: home, CLAUDE_PROJECT_DIR: cwd },
+		},
+	);
 	const plain = (s) =>
 		(s ?? "").replaceAll(from, "<core>").replaceAll(home, "<home>");
 	fs.rmSync(home, { recursive: true, force: true });
 	return [got.status, plain(got.stdout), plain(got.stderr)];
 }
 
-function dice(seed) {
-	let a = seed >>> 0;
-	return (n) => {
-		a = (a + 0x6d_2b_79_f5) >>> 0;
-		let t = Math.imul(a ^ (a >>> 15), a | 1);
-		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-		return Math.floor((((t ^ (t >>> 14)) >>> 0) / 2 ** 32) * n);
-	};
-}
-
+const WORD_READERS = [
+	"literal",
+	"literalPlaces",
+	"literalGlob",
+	"tildeLiteral",
+	"hasGlob",
+	"hasExpansion",
+	"commandName",
+	"runText",
+	"unescapeGlob",
+];
 const BITS = [
 	"a",
 	"ls",
@@ -159,25 +174,14 @@ function readings(root) {
 			),
 		]);
 	};
-	for (let i = 0; i < 12_000; i++) {
+	for (let i = 0; i < WORDS; i++) {
 		const word = Array.from(
 			{ length: 1 + roll(5) },
 			() => BITS[roll(BITS.length)],
 		).join("");
-		for (const name of [
-			"literal",
-			"literalPlaces",
-			"literalGlob",
-			"tildeLiteral",
-			"hasGlob",
-			"hasExpansion",
-			"commandName",
-			"runText",
-			"unescapeGlob",
-		])
-			say(name, words[name], word);
+		for (const name of WORD_READERS) say(name, words[name], word);
 	}
-	for (let i = 0; i < 2500; i++) {
+	for (let i = 0; i < SCRIPTS; i++) {
 		const script = Array.from(
 			{ length: 2 + roll(12) },
 			() => BITS[roll(BITS.length)] + GLUE[roll(GLUE.length)],
@@ -190,23 +194,12 @@ function readings(root) {
 			`bash -c '${script.replaceAll("'", "'\\''")}' y ${script.length}`,
 		);
 	}
-	for (let i = 0; i < 40; i++) {
+	for (let i = 0; i < LONG_WORDS; i++) {
 		const word = Array.from(
 			{ length: 1500 + roll(3000) },
 			() => BITS[roll(BITS.length)],
 		).join("");
-		for (const name of [
-			"literal",
-			"literalPlaces",
-			"literalGlob",
-			"tildeLiteral",
-			"hasGlob",
-			"hasExpansion",
-			"commandName",
-			"runText",
-			"unescapeGlob",
-		])
-			say(name, words[name], word);
+		for (const name of WORD_READERS) say(name, words[name], word);
 		if (i < 12)
 			say(
 				"parseCommand",
@@ -225,13 +218,27 @@ const LONG = {
 	"long echo": `echo ${"w'q' ".repeat(1500)}; rm -rf ~`,
 	"long, single quotes": `sh -c '${"-c m ".repeat(700)}; git commit --amend' ${"-c n ".repeat(200)}`,
 };
-const all = { ...Object.fromEntries(COMMANDS.map((c) => [c, c])), ...LONG };
+const unit = "x -c y ";
+const asMeasured = `bash -c "${unit.repeat(Math.floor(MEASURED.bytes / unit.length))}; gh issue edit 5 --body x"`;
+const all = {
+	...Object.fromEntries(COMMANDS.map((c) => [c, [c]])),
+	...Object.fromEntries(Object.entries(LONG).map(([k, c]) => [k, [c]])),
+	"the measured command": [asMeasured, MEASURED.flags],
+	"a body edit, as measured": [LONG["long, a body edit"], MEASURED.flags],
+	"a body from a file, as measured": [
+		"gh issue edit 71 --body-file docs/note.md",
+		MEASURED.flags,
+	],
+};
 
 if (mode === "--reference") {
 	const answers = {};
 	let [refused, unsteady] = [0, 0];
-	for (const [name, command] of Object.entries(all)) {
-		const [one, two] = [verdict(command), verdict(command)];
+	for (const [name, [command, flags]] of Object.entries(all)) {
+		const [one, two] = [
+			verdict(command, tree, flags),
+			verdict(command, tree, flags),
+		];
 		if (JSON.stringify(one) !== JSON.stringify(two)) {
 			unsteady++;
 			console.log(`unsteady, left out: ${name}`);
@@ -262,10 +269,11 @@ if (mode === "--reference") {
 		);
 	const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
 	for (let [name, w] of Object.entries(want)) {
-		let g = verdict(all[name]);
+		const [command, flags] = all[name];
+		let g = verdict(command, tree, flags);
 		for (let i = 0; i < 2 && !same(g, w); i++) {
-			w = verdict(all[name], "/trial/start");
-			g = verdict(all[name]);
+			w = verdict(command, "/trial/start", flags);
+			g = verdict(command, tree, flags);
 		}
 		if (!same(g, w))
 			failures.push(
