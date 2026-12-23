@@ -35,6 +35,13 @@ const {
 } = require("./breach-score-rule.js");
 const { sessionSpendUsd, sessionTokens } = require("./session-spend.js");
 const { projectSlug } = require("./project-slug.js");
+const { guardCodeRefusal } = require("./arm-guard-code.js");
+const {
+	auditRefusal,
+	readAuditStop,
+	recordLaunch,
+} = require("./removal-audit.js");
+const { LEVELS, loadRouting } = require("./model-table.js");
 const { secondaryOf, summariseSecondary } = require("./arm-secondary.js");
 const { readRegisteredGuardSubjects } = require("./guard-fires.js");
 const { requiredGroup } = require("./regex-group.mts");
@@ -75,13 +82,16 @@ const STOP_TRIES = 3;
 // guess, #2045
 const READ_TIMEOUT_MS = 900_000;
 
-const PLAN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} plan --root <dir> --tasks <ids> --runs <n> --arm A=<rev>@<dir> --arm B=<rev>@<dir> [--seed <n>]`;
+const PLAN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} plan --root <dir> --tasks <ids> --runs <n> --arm A=<rev>@<dir> --arm B=<rev>@<dir> --model <alias> --effort <level> [--seed <n>] [--audit <dir> [--agreed <sessions>@<ruling id>]]`;
 const LAUNCH_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} launch <pair>… --root <dir> --issues <dir> --node-modules <dir>`;
 const RUN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} run --root <dir> --issues <dir> --node-modules <dir> [--ceiling-min <n>] [--pace-min <n>] [--max-running <n>] [--poll-sec <n>] [--limit-min <n>]`;
 const REPORT_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--every-version] [--periods <pair>,…] [--ceiling-min <n>]`;
+const PARTS_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} parts --root <dir>… --parts <file> --kept <arm> [--json]`;
 /** @type {import("./cli-args").CliSpec} */
 const CLI = {
-	usage: [PLAN_USAGE, LAUNCH_USAGE, RUN_USAGE, REPORT_USAGE].join("\n"),
+	usage: [PLAN_USAGE, LAUNCH_USAGE, RUN_USAGE, REPORT_USAGE, PARTS_USAGE].join(
+		"\n",
+	),
 	commands: {
 		plan: {
 			usage: PLAN_USAGE,
@@ -91,6 +101,10 @@ const CLI = {
 				"--runs": "value",
 				"--arm": "list",
 				"--seed": "value",
+				"--model": "value",
+				"--effort": "value",
+				"--audit": "value",
+				"--agreed": "value",
 			},
 		},
 		launch: {
@@ -128,6 +142,15 @@ const CLI = {
 				"--ceiling-min": "value",
 			},
 		},
+		parts: {
+			usage: PARTS_USAGE,
+			flags: {
+				"--root": "list",
+				"--parts": "value",
+				"--kept": "value",
+				"--json": "boolean",
+			},
+		},
 	},
 };
 
@@ -135,7 +158,7 @@ const CLI = {
  * @typedef {{ arm: string, rev: string, configDir: string }} Arm
  * @typedef {Arm & { id: string, pair: number, task: string, run: number, sandbox: string }} Run
  * @typedef {{ path: string, version: string }} Cli
- * @typedef {{ seed: number, cli: Cli, runs: Run[] }} Plan
+ * @typedef {{ seed: number, cli: Cli, model: string, effort: string, audit?: import("./removal-audit.js").Audit, runs: Run[] }} Plan
  * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
  * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string }} LaunchRecord
  * @typedef {{ sessionId: string, state: string, kind: string }} Job
@@ -157,7 +180,7 @@ function seeded(seed) {
 
 /**
  * @param {{ tasks: string[], runs: number, arms: Arm[], seed: number, root: string }} opts
- * @returns {Omit<Plan, "cli">}
+ * @returns {Pick<Plan, "seed" | "runs">}
  */
 function buildPlan({ tasks, runs, arms, seed, root }) {
 	const rand = seeded(seed);
@@ -204,6 +227,12 @@ function parseArm(spec) {
 	};
 }
 
+/** @param {string[]} specs @returns {Arm[] | null} */
+function parseArms(specs) {
+	const arms = specs.map(parseArm).filter((arm) => arm !== null);
+	return arms.length === PAIR_SIZE && specs.length === PAIR_SIZE ? arms : null;
+}
+
 /** @param {Cli | undefined} cli @returns {{ cli: Cli } | { gone: string }} */
 function liveCli(cli) {
 	if (!cli)
@@ -234,10 +263,15 @@ function isRun(value) {
 function isPlan(value) {
 	const fields = asObject(value);
 	const cli = asObject(fields?.cli);
+	const audit = asObject(fields?.audit);
 	return (
 		typeof fields?.seed === "number" &&
 		(fields.cli === undefined ||
 			(typeof cli?.path === "string" && typeof cli.version === "string")) &&
+		typeof fields.model === "string" &&
+		typeof fields.effort === "string" &&
+		(fields.audit === undefined ||
+			(typeof audit?.dir === "string" && typeof audit.stop === "number")) &&
 		Array.isArray(fields.runs) &&
 		fields.runs.every(isRun)
 	);
@@ -600,18 +634,37 @@ function resolveCli(p) {
 
 /**
  * @param {Ports} p
+ * @param {import("./cli-args").Parsed["flags"]} flags
+ * @returns {Pick<Plan, "model" | "effort" | "audit"> | string}
+ */
+function launchOptions(p, flags) {
+	const model = flagValue(flags, "--model") ?? "";
+	const effort = flagValue(flags, "--effort") ?? "";
+	const dir = flagValue(flags, "--audit");
+	const agreed = flagValue(flags, "--agreed");
+	const { models } = loadRouting();
+	if (!Object.hasOwn(models, model))
+		return `--model takes one of ${Object.keys(models).join(", ")}, got ${model || "none"}`;
+	if (!LEVELS.includes(effort))
+		return `--effort takes one of ${LEVELS.join(", ")}, got ${effort || "none"}`;
+	if (!dir)
+		return agreed
+			? "--agreed raises an audit's stop, so it needs --audit"
+			: { model, effort };
+	const stop = readAuditStop(agreed ?? null, p.hostRoot());
+	if (typeof stop === "string") return stop;
+	return { model, effort, audit: { dir: path.resolve(dir), stop } };
+}
+
+/**
+ * @param {Ports} p
  * @param {import("./cli-args").Parsed} parsed
  */
 function plan(p, { flags, lists }) {
 	const root = flagValue(flags, "--root");
 	const tasks = (flagValue(flags, "--tasks") ?? "").split(",").filter(Boolean);
 	const runs = Number(flagValue(flags, "--runs"));
-	/** @type {Arm[]} */
-	const arms = [];
-	for (const spec of lists["--arm"] ?? []) {
-		const arm = parseArm(spec);
-		if (arm) arms.push(arm);
-	}
+	const arms = parseArms(lists["--arm"] ?? []);
 	const seed = Number(flagValue(flags, "--seed") ?? p.now() % 2 ** 31);
 	if (!root || tasks.length === 0 || !Number.isInteger(runs) || runs < 1)
 		return refuseUsage(
@@ -619,12 +672,17 @@ function plan(p, { flags, lists }) {
 			PLAN_USAGE,
 			"plan needs --root, --tasks and --runs, a whole number above 0",
 		);
-	if (arms.length !== PAIR_SIZE || (lists["--arm"] ?? []).length !== PAIR_SIZE)
+	if (arms === null)
 		return refuseUsage(
 			p,
 			PLAN_USAGE,
 			"--arm takes <name>=<rev>@<config dir>, exactly twice: one per arm",
 		);
+	const on = launchOptions(p, flags);
+	if (typeof on === "string") return refuseUsage(p, PLAN_USAGE, on);
+	const size = tasks.length * runs * PAIR_SIZE;
+	const over = on.audit && auditRefusal(on.audit, size);
+	if (over) return fail(p, over);
 	const file = path.join(path.resolve(root), "plan.json");
 	if (fs.existsSync(file))
 		return fail(
@@ -641,7 +699,10 @@ function plan(p, { flags, lists }) {
 		seed,
 		root: path.resolve(root),
 	});
-	writeFileAtomic(file, `${JSON.stringify({ ...made, cli }, null, 2)}\n`);
+	writeFileAtomic(
+		file,
+		`${JSON.stringify({ ...made, cli, ...on }, null, 2)}\n`,
+	);
 	p.out(`${made.runs.map((r) => r.id).join("\n")}\n`);
 	return 0;
 }
@@ -698,12 +759,17 @@ function prepare(p, run, { issues, nodeModules }) {
 	if (typeof task?.prompt !== "string" || typeof sandboxRepo !== "string")
 		return noTask;
 	const repo = fs.realpathSync(sandboxRepo);
+	const armEnv = sandboxEnv(run.sandbox, p.env);
+	const refusal = guardCodeRefusal({
+		sandbox: run.sandbox,
+		repo,
+		env: { ...p.env, ...armEnv },
+	});
+	if (refusal) return { ok: false, why: refusal };
 	const local = path.join(repo, ".claude", "settings.local.json");
-	writeFileAtomic(
-		local,
-		`${JSON.stringify({ env: sandboxEnv(run.sandbox, p.env) }, null, 2)}\n`,
-		{ mkdir: true },
-	);
+	writeFileAtomic(local, `${JSON.stringify({ env: armEnv }, null, 2)}\n`, {
+		mkdir: true,
+	});
 	trust(run.configDir, repo);
 	return { ok: true, repo, prompt: task.prompt };
 }
@@ -764,9 +830,10 @@ function heldBack(p, root, { size, bin, maxRunning = DEFAULT_MAX_RUNNING }) {
 /**
  * @param {Ports} p
  * @param {Run[]} members
- * @param {{ dir: string, opts: { issues: string, nodeModules: string }, bin: string }} into
+ * @param {{ root: string, opts: { issues: string, nodeModules: string }, bin: string, on: Pick<Plan, "model" | "effort" | "audit"> }} into
  */
-function launchPair(p, members, { dir, opts, bin }) {
+function launchPair(p, members, { root, opts, bin, on }) {
+	const { audit, ...level } = on;
 	/** @type {{ run: Run, ready: { repo: string, prompt: string } }[]} */
 	const prepared = [];
 	for (const run of members) {
@@ -777,18 +844,29 @@ function launchPair(p, members, { dir, opts, bin }) {
 		}
 		prepared.push({ run, ready });
 	}
+	const over = audit && auditRefusal(audit, members.length);
+	if (over) {
+		p.err(`✗ ${over}\n`);
+		return false;
+	}
 	let ok = true;
 	for (const { run, ready } of prepared) {
-		const s = start(p, run, ready, bin);
+		const s = start(p, run, ready, { bin, ...level });
 		if (!s.ok) {
 			p.err(`✗ ${run.id}: ${s.why}\n`);
 			ok = false;
 			continue;
 		}
 		writeFileAtomic(
-			path.join(dir, `${run.id}.json`),
+			path.join(root, "launched", `${run.id}.json`),
 			`${JSON.stringify(s.record, null, 2)}\n`,
 		);
+		if (audit)
+			recordLaunch(audit.dir, {
+				id: run.id,
+				root,
+				at: s.record.launchedAt,
+			});
 		p.out(`${run.id}: job ${s.record.job}\n`);
 	}
 	return ok;
@@ -809,7 +887,7 @@ function launch(p, { flags, positionals }) {
 			"launch needs --root, --issues and --node-modules",
 		);
 	const at = path.resolve(root);
-	const { cli, runs } = readPlan(at);
+	const { cli, runs, ...on } = readPlan(at);
 	const pairs = positionals.map(Number);
 	const last = Math.max(...runs.map((r) => r.pair));
 	if (runs.filter((r) => pairs.includes(r.pair)).length !== pairs.length * 2)
@@ -847,7 +925,8 @@ function launch(p, { flags, positionals }) {
 			p.err(`✗ pair ${pair} and after: ${held}\n`);
 			return 1;
 		}
-		if (!launchPair(p, members, { dir, opts, bin: live.cli.path })) failed++;
+		if (!launchPair(p, members, { root: at, opts, bin: live.cli.path, on }))
+			failed++;
 	}
 	return failed === 0 ? 0 : 1;
 }
@@ -1030,7 +1109,7 @@ function drainPass(p, bin, o) {
  * @param {Exclude<ReturnType<typeof runOptions>, string>} o
  * @returns {"done" | "launched" | "wait" | { held: string } | number}
  */
-function runPass(p, { cli, runs }, o) {
+function runPass(p, { cli, runs, ...on }, o) {
 	reapHung(p, o.root, o.ceilingMs, cli.path);
 	const launched = readLaunched(o.root);
 	const started = new Set(launched.map((r) => r.id));
@@ -1051,8 +1130,12 @@ function runPass(p, { cli, runs }, o) {
 		maxRunning: o.maxRunning,
 	});
 	if (held) return { held: `pair ${next} held: ${held}` };
-	const dir = path.join(o.root, "launched");
-	return launchPair(p, members, { dir, opts: o.build, bin: cli.path })
+	return launchPair(p, members, {
+		root: o.root,
+		opts: o.build,
+		bin: cli.path,
+		on,
+	})
 		? "launched"
 		: 1;
 }
@@ -1181,9 +1264,11 @@ function readRun(p, rec, states, subjects) {
 		`${job?.sessionId ?? rec.job}.jsonl`,
 	);
 	const stoppedAs = rec.hung ? "hung" : rec.limited && "limited";
-	/** @type {{ id: string, pair: number, task: string, arm: string, job: string, state: string, ended: boolean, transcriptInArmDir: boolean, jobDirInArmDir: boolean, score: Score | null, accept: boolean | { error: string } | null, spendUsd: number | null, tokens: number | null, wallMs: number | null, secondary: ReturnType<typeof secondaryOf> | null }} */
+	/** @type {{ id: string, sandbox: string, transcript: string, pair: number, task: string, arm: string, job: string, state: string, ended: boolean, transcriptInArmDir: boolean, jobDirInArmDir: boolean, score: Score | null, accept: boolean | { error: string } | null, spendUsd: number | null, tokens: number | null, wallMs: number | null, secondary: ReturnType<typeof secondaryOf> | null }} */
 	const row = {
 		id: rec.id,
+		sandbox: rec.sandbox,
+		transcript,
 		pair: rec.pair,
 		task: rec.task,
 		arm: rec.arm,
@@ -1431,8 +1516,15 @@ function report(p, { flags }) {
 
 module.exports = {
 	CLI,
+	PARTS_USAGE,
+	fail,
 	launch,
 	plan,
+	readLaunched,
+	readPlan,
+	readRun,
+	readStatesByConfigDir,
+	refuseUsage,
 	report,
 	run: runAll,
 };
