@@ -18,7 +18,7 @@ const replayLib = (): typeof import("./census-replay.mts") =>
 const digestLib = (): typeof import("./census-digest.js") =>
 	require("./census-digest.js");
 
-export interface AnchoredRow {
+interface AnchoredRow {
 	anchoredAt?: string;
 	payloads?: unknown;
 }
@@ -227,7 +227,7 @@ export function replayVerdicts(
 	return settlePlan(root, at, plan, { ceiling, ownMoved });
 }
 
-export interface Tip {
+interface Tip {
 	tip: Snapshot;
 	rev?: string;
 }
