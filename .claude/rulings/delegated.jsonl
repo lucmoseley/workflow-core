@@ -82,3 +82,4 @@
 {"id":"R8431-2","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973108130","governs":["scripts/lib/founder-act.js"]}
 {"id":"R8441-1","issue":8441,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8441#issuecomment-7974546100","governs":[]}
 {"id":"R8475-1","issue":8475,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8475#issuecomment-7975598569","governs":[]}
+{"id":"R8479-1","issue":8479,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8479#issuecomment-7983855028","governs":["scripts/report-suite-queue-wait.js"],"supersedes":["R8409-1"]}
