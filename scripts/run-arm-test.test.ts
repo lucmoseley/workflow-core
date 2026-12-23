@@ -249,11 +249,11 @@ describe("the pilot's statistics", () => {
 });
 
 describe("run", () => {
-	const loopStub = (jobs: string[]) => {
+	const loopStub = (jobs: string[], state = "working") => {
 		const stops = path.join(tmp, "stops.log");
 		const file = writeClaudeStub(path.join(tmp, "claude"), [
 			VERSION_BRANCH,
-			buildAgentsBranch(jobs.map((id) => buildJobRow(id, "working"))),
+			buildAgentsBranch(jobs.map((id) => buildJobRow(id, state))),
 			buildStopBranch(stops),
 		]);
 		loggedIn();
@@ -311,6 +311,40 @@ describe("run", () => {
 		);
 		expect(typeof rec.hung).toBe("string");
 	});
+
+	it.each([
+		[11, ["blocked", "blocked"], 2],
+		[1, [undefined, undefined], 0],
+	])(
+		"stops an ended run once its transcript is %i minutes quiet, keeping the state it ended in: %j (#8506)",
+		(quietMin, released, stopped) => {
+			const root = path.join(tmp, "p");
+			expect(run(planArgs(root, "3")).code).toBe(0);
+			const { dir, runs, jobs } = seedLaunched(root, 42);
+			const { env, stops } = loopStub(jobs, "blocked");
+			const wrote = new Date(Date.now() - quietMin * 60_000);
+			for (const [i, x] of runs.slice(0, 2).entries()) {
+				const at = path.join(x.configDir, "projects", projectSlug(tmp));
+				fs.mkdirSync(at, { recursive: true });
+				const transcript = path.join(at, `s-j${i}.jsonl`);
+				fs.writeFileSync(transcript, "");
+				fs.utimesSync(transcript, wrote, wrote);
+			}
+			expect(run(runArgs(root), env).code).toBe(0);
+			const recs = runs
+				.slice(0, 2)
+				.map((x: { id: string }) =>
+					JSON.parse(fs.readFileSync(path.join(dir, `${x.id}.json`), "utf8")),
+				);
+			expect(recs.map((rec: { released?: string }) => rec.released)).toEqual(
+				released,
+			);
+			const asked = fs.existsSync(stops)
+				? fs.readFileSync(stops, "utf8").trim().split("\n").length
+				: 0;
+			expect(asked).toBe(stopped);
+		},
+	);
 });
 
 const estimate = <T extends object>(r: T | { error: string }): T => {
