@@ -8,6 +8,7 @@ const {
 } = require("./always-loaded-pool.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { trimEndRun } = require("./trim-run.mts");
+const { sectionRange } = require("./markdown-section.mts");
 const { escapeTableCell, tableRowCells } = require("./markdown-table.mts");
 const { cutAt } = require("./cut-at.js");
 const { byCodeUnit } = require("./by-code-unit.js");
@@ -1299,17 +1300,6 @@ function cachedGitShow(root) {
 /** @param {string} text */
 function roundedSectionBWords(text) {
 	return Math.round(sectionBWords(text) / 1000) * 1000;
-}
-
-/**
- * @param {string[]} lines
- * @param {RegExp} heading
- */
-function sectionRange(lines, heading) {
-	const start = lines.findIndex((l) => heading.test(l));
-	if (start === -1) return null;
-	const rest = lines.slice(start + 1).findIndex((l) => /^## /.test(l));
-	return { start, end: rest === -1 ? lines.length : start + 1 + rest };
 }
 
 /** @param {string[]} lines */
