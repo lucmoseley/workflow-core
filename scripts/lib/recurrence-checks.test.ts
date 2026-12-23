@@ -9,7 +9,7 @@ import { freshSandbox } from "./arbiter-testkit.ts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { latchesAt, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { fakeKitContext } from "./kit-context-fake.ts";
-import { decide } from "./recurrence-checks.js";
+import { decide } from "./recurrence-checks.mts";
 import { UPSTREAM_TRACKER } from "./workflow-core-config.js";
 
 const emptyRepo = defineTemplate(emptyRepoTemplate);

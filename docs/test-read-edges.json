@@ -151425,7 +151425,7 @@
 			"scripts/run-vitest-touched.test.ts",
 			"scripts/run-vitest.test.ts"
 		],
-		"scripts/lib/message-meaning.js": [
+		"scripts/lib/message-meaning.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -190108,7 +190108,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/recurrence-checks-host.js": [
+		"scripts/lib/recurrence-checks-host.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -190192,7 +190192,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/recurrence-checks.js": [
+		"scripts/lib/recurrence-checks.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -273522,7 +273522,7 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
-		"scripts/measure-message-meaning.js": [
+		"scripts/measure-message-meaning.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",

@@ -1,40 +1,42 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
-const path = require("node:path");
-const { caught } = require("./lib/caught.js");
-const { parseOrCode } = require("./lib/cli-args.js");
-const { quantile } = require("./lib/gate-judge-score.js");
-const { askMeaning } = require("./lib/message-meaning.js");
-const { scriptPath } = require("./lib/script-path.js");
-const { writeFd } = require("./lib/write-fd.js");
+import fs from "node:fs";
+import path from "node:path";
+import { caught } from "./lib/caught.js";
+import { parseOrCode } from "./lib/cli-args.js";
+import { quantile } from "./lib/gate-judge-score.js";
+import { askMeaning, type Meaning } from "./lib/message-meaning.mts";
+import { scriptPath } from "./lib/script-path.js";
+import { writeFd } from "./lib/write-fd.js";
 
-const USAGE = `usage: node ${scriptPath("measure-message-meaning.js")} [--runs <n>]`;
-const CASES = path.join(__dirname, "fixtures", "message-meaning-cases.json");
+const USAGE = `usage: node ${scriptPath("measure-message-meaning.mts")} [--runs <n>]`;
+const CASES = path.join(
+	import.meta.dirname,
+	"fixtures",
+	"message-meaning-cases.json",
+);
 
-/**
- * @typedef {import("./lib/message-meaning.js").Meaning} Meaning
- * @typedef {{secret?: boolean, stepsElsewhere?: boolean, approval?: string[],
- *   whoActs?: string[]}} Want
- * @typedef {{id: string, text: string, want: Want}} Case
- */
+interface Want {
+	secret?: boolean;
+	stepsElsewhere?: boolean;
+	approval?: string[];
+	whoActs?: string[];
+}
+interface Case {
+	id: string;
+	text: string;
+	want: Want;
+}
 
-/** @param {string} text */
-const out = (text) => writeFd(1, `${text}\n`);
+const out = (text: string) => writeFd(1, `${text}\n`);
 
-/** @param {string} text */
-function measureOne(text) {
+function measureOne(text: string) {
 	const startedAt = Date.now();
 	const read = askMeaning(text);
 	return { ms: Date.now() - startedAt, read };
 }
 
-/**
- * @param {Want} want
- * @param {Meaning} meaning
- * @returns {string[]}
- */
-function wrongFields(want, meaning) {
+function wrongFields(want: Want, meaning: Meaning): string[] {
 	const got = {
 		secret: Boolean(meaning.secret),
 		stepsElsewhere: Boolean(meaning.stepsElsewhere),
@@ -44,18 +46,16 @@ function wrongFields(want, meaning) {
 	return Object.entries(want)
 		.filter(
 			([field, value]) =>
-				JSON.stringify(value) !==
-				JSON.stringify(got[/** @type {keyof Meaning} */ (field)]),
+				JSON.stringify(value) !== JSON.stringify(got[field as keyof Meaning]),
 		)
 		.map(([field]) => field);
 }
 
-/** @param {number} runs */
-function measure(runs) {
-	/** @type {{cases: Case[]}} */
-	const { cases } = JSON.parse(fs.readFileSync(CASES, "utf8"));
-	/** @type {number[]} */
-	const times = [];
+function measure(runs: number): number {
+	const { cases }: { cases: Case[] } = JSON.parse(
+		fs.readFileSync(CASES, "utf8"),
+	);
+	const times: number[] = [];
 	let wrong = 0;
 	for (const { id, text, want } of cases)
 		for (let run = 1; run <= runs; run++) {
@@ -70,15 +70,14 @@ function measure(runs) {
 			out(`${id} run ${run}: ${faults.join(", ")}`);
 		}
 	times.sort((a, b) => a - b);
-	const seconds = (/** @type {number} */ q) =>
-		(quantile(times, q) / 1000).toFixed(1);
+	const seconds = (q: number) => (quantile(times, q) / 1000).toFixed(1);
 	out(
 		`${wrong} of ${times.length} readings wrong; median ${seconds(0.5)} s, p90 ${seconds(0.9)} s, max ${seconds(1)} s`,
 	);
 	return wrong > 0 ? 1 : 0;
 }
 
-function main() {
+function main(): number {
 	const parsed = parseOrCode(process.argv.slice(2), {
 		usage: USAGE,
 		flags: { "--runs": "value" },

@@ -140,11 +140,11 @@
 		},
 		{
 			"name": "inject-recurrence-checks",
-			"core": "recurrence-checks.js",
+			"core": "recurrence-checks.mts",
 			"tools": "Skill",
 			"failure": "open",
 			"tree": "host",
-			"host": "recurrence-checks-host.js"
+			"host": "recurrence-checks-host.mts"
 		},
 		{
 			"name": "guard-tracker-rules",

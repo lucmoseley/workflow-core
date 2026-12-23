@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { type JudgeFakePlan, judgeServe } from "./gate-judge-fake.ts";
-import { askMeaning, mayAskFounder } from "./message-meaning.js";
+import { askMeaning, mayAskFounder } from "./message-meaning.mts";
 
 const NO = { yes: false, quote: "" };
 const NONE = { secret: NO, approval: [], whoActs: [], stepsElsewhere: NO };

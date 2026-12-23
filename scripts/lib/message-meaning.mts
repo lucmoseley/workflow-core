@@ -1,18 +1,18 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { ignoreFailure } = require("./caught.js");
-const { now } = require("./check.js");
-const { askJudge } = require("./gate-judge-mode.js");
-const { hostRoot } = require("./host-root.js");
-const { isObject } = require("./json-shape.mts");
-const { markersDir } = require("./marker-root.js");
-const { splitQuestions } = require("./round-marker.js");
-const { parseStatus } = require("./status-marker.js");
+import fs from "node:fs";
+import path from "node:path";
+import { ignoreFailure } from "./caught.js";
+import { now } from "./check.js";
+import { askJudge, type JudgePort } from "./gate-judge-mode.js";
+import { hostRoot } from "./host-root.js";
+import { isObject } from "./json-shape.mts";
+import { markersDir } from "./marker-root.js";
+import { splitQuestions } from "./round-marker.js";
+import { parseStatus } from "./status-marker.js";
 
 // measured p99 8.8 s, max 9.9 s of 663 calls, #8435
 const BOUND_MS = 15_000;
 
-const CALL_LOG = ".message-meaning-calls.jsonl";
+export const CALL_LOG = ".message-meaning-calls.jsonl";
 
 const MESSAGE_OPEN = "<message>";
 const MESSAGE_CLOSE = "</message>";
@@ -62,32 +62,30 @@ const SCHEMA = {
 	},
 };
 
-/**
- * @typedef {Map<string, string>} QuotesByQuestion
- * @typedef {{secret: string, approval: QuotesByQuestion,
- *   whoActs: QuotesByQuestion, stepsElsewhere: string}} Meaning
- */
+type QuotesByQuestion = Map<string, string>;
+export interface Meaning {
+	secret: string;
+	approval: QuotesByQuestion;
+	whoActs: QuotesByQuestion;
+	stepsElsewhere: string;
+}
 
-/** @type {Meaning} */
-const NOTHING_READ = {
+export const NOTHING_READ: Meaning = {
 	secret: "",
 	approval: new Map(),
 	whoActs: new Map(),
 	stepsElsewhere: "",
 };
 
-/** @param {unknown} v @returns {string|null} */
-function parseFinding(v) {
+function parseFinding(v: unknown): string | null {
 	if (!isObject(v) || typeof v.yes !== "boolean") return null;
 	if (typeof v.quote !== "string") return null;
 	return v.yes ? v.quote.trim() || "(no words quoted)" : "";
 }
 
-/** @param {unknown} v @returns {QuotesByQuestion|null} */
-function parseNumbered(v) {
+function parseNumbered(v: unknown): QuotesByQuestion | null {
 	if (!Array.isArray(v)) return null;
-	/** @type {QuotesByQuestion} */
-	const out = new Map();
+	const out: QuotesByQuestion = new Map();
 	for (const item of v) {
 		if (!isObject(item) || typeof item.question !== "string") return null;
 		if (typeof item.quote !== "string") return null;
@@ -97,8 +95,7 @@ function parseNumbered(v) {
 	return out;
 }
 
-/** @param {unknown} value @returns {Meaning|null} */
-function parseMeaning(value) {
+function parseMeaning(value: unknown): Meaning | null {
 	if (!isObject(value)) return null;
 	const secret = parseFinding(value.secret);
 	const approval = parseNumbered(value.approval);
@@ -109,25 +106,19 @@ function parseMeaning(value) {
 	return { secret, approval, whoActs, stepsElsewhere };
 }
 
-/** @param {string} message */
-const buildPrompt = (message) =>
+const buildPrompt = (message: string) =>
 	`${QUESTION}\n${MESSAGE_OPEN}\n${message}\n${MESSAGE_CLOSE}\n`;
 
 const TAIL_REFS = /waits on you:\s*#\d/i;
 
-/**
- * @param {string} message
- * @returns {boolean}
- */
-function mayAskFounder(message) {
+export function mayAskFounder(message: string): boolean {
 	if (splitQuestions(message).length > 0) return true;
 	const marker = parseStatus(message).governing;
 	if (!marker || marker.name === "needs input:") return true;
 	return marker.name === "result:" && TAIL_REFS.test(marker.payload);
 }
 
-/** @param {Record<string, unknown>} record */
-const logCall = (record) =>
+const logCall = (record: Record<string, unknown>) =>
 	ignoreFailure(() =>
 		fs.appendFileSync(
 			path.join(markersDir(hostRoot()), CALL_LOG),
@@ -135,13 +126,13 @@ const logCall = (record) =>
 		),
 	);
 
-/**
- * @param {string} message
- * @param {{env?: NodeJS.ProcessEnv,
- *   judge?: import("./gate-judge-mode.js").JudgePort}} [opts]
- * @returns {{reading: Meaning}|{why: string}}
- */
-const askMeaning = (message, { env = process.env, judge } = {}) =>
+export const askMeaning = (
+	message: string,
+	{
+		env = process.env,
+		judge,
+	}: { env?: NodeJS.ProcessEnv; judge?: JudgePort } = {},
+): { reading: Meaning } | { why: string } =>
 	askJudge(buildPrompt(message), {
 		boundMs: BOUND_MS,
 		env,
@@ -150,12 +141,7 @@ const askMeaning = (message, { env = process.env, judge } = {}) =>
 		judge,
 	});
 
-/**
- * @param {string} message
- * @param {string} sessionId
- * @returns {Meaning}
- */
-function readMeaning(message, sessionId) {
+export function readMeaning(message: string, sessionId: string): Meaning {
 	const { env } = process;
 	if (env.WFC_GATE_JUDGE === "off" && env.VITEST_WORKER_ID) return NOTHING_READ;
 	if (!mayAskFounder(message)) return NOTHING_READ;
@@ -174,12 +160,3 @@ function readMeaning(message, sessionId) {
 	});
 	return meaning;
 }
-
-module.exports = {
-	askMeaning,
-	BOUND_MS,
-	CALL_LOG,
-	mayAskFounder,
-	NOTHING_READ,
-	readMeaning,
-};

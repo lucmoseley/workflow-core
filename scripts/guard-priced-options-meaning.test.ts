@@ -10,7 +10,7 @@ import {
 } from "./lib/gate-judge-fake.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { markersDir } from "./lib/marker-root.js";
-import { CALL_LOG } from "./lib/message-meaning.js";
+import { CALL_LOG } from "./lib/message-meaning.mts";
 
 const judgeFake = installJudgeFake();
 

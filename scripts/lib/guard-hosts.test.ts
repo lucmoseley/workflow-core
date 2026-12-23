@@ -63,8 +63,8 @@ const HOSTS = {
 	"recursive-dot-read-host.js": (
 		m: typeof import("./recursive-dot-read-host.js"),
 	) => m.buildHostPorts,
-	"recurrence-checks-host.js": (
-		m: typeof import("./recurrence-checks-host.js"),
+	"recurrence-checks-host.mts": (
+		m: typeof import("./recurrence-checks-host.mts"),
 	) => m.buildHostPorts,
 	"registry-atomicity-host.js": (
 		m: typeof import("./registry-atomicity-host.js"),

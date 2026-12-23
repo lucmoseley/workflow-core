@@ -1,11 +1,15 @@
-/**
- * @typedef {{ trackers: string[], ownMissing: boolean }} Corpus
- * @typedef {Pick<import("./core-contract.js").CoreContext, "told"> & {
- *   log: (what: string, detail?: string) => void,
- *   ruleText: (id: string) => string,
- *   corpus: () => Corpus,
- * }} SkillContext
- */
+import type { CoreContext } from "./core-contract.js";
+import type { Decision } from "./guard-entry.js";
+
+interface Corpus {
+	trackers: string[];
+	ownMissing: boolean;
+}
+export interface SkillContext extends Pick<CoreContext, "told"> {
+	log: (what: string, detail?: string) => void;
+	ruleText: (id: string) => string;
+	corpus: () => Corpus;
+}
 
 const RULE = "recurrence-checks";
 const SKILL = "diagnosing-bugs";
@@ -13,10 +17,7 @@ const PREFIX =
 	"Applies only if this fault, or one like it, was fixed or ticketed before; otherwise ignore.";
 const KEY = "declare `corpus` in `.claude/workflow-core.json`";
 
-/**
- * @param {SkillContext} ctx
- */
-function corpusText(ctx) {
+function corpusText(ctx: SkillContext): string {
 	try {
 		const { trackers, ownMissing } = ctx.corpus();
 		const named = trackers.map((t) => `\`${t}\``).join(", ");
@@ -30,15 +31,13 @@ function corpusText(ctx) {
 	}
 }
 
-/**
- * @param {string} skill
- * @param {SkillContext} ctx
- * @returns {import("./guard-entry.js").Decision | null}
- */
-function decide(skill, ctx) {
+export const field = "skill";
+export const noun = "skill call";
+
+export function decide(skill: string, ctx: SkillContext): Decision | null {
 	if (skill !== SKILL && !skill.endsWith(`:${SKILL}`)) return null;
 	if (ctx.told(RULE)) return null;
-	let text;
+	let text: string;
 	try {
 		text = ctx.ruleText(RULE);
 	} catch {
@@ -54,9 +53,3 @@ function decide(skill, ctx) {
 		latchAfter: RULE,
 	};
 }
-
-module.exports = {
-	field: "skill",
-	noun: "skill call",
-	decide,
-};

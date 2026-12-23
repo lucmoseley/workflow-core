@@ -42,7 +42,7 @@ const {
 	hasBangSecretRoute,
 	hasFedSecretRoute,
 } = require("./lib/secret-ask");
-const { NOTHING_READ, readMeaning } = require("./lib/message-meaning.js");
+const { NOTHING_READ, readMeaning } = require("./lib/message-meaning.mts");
 const {
 	readOutputStylePath,
 	resolveKey,
@@ -354,7 +354,7 @@ function placeholderPastes(message) {
 
 /**
  * @param {string} message
- * @param {import("./lib/message-meaning.js").Meaning} meaning
+ * @param {import("./lib/message-meaning.mts").Meaning} meaning
  * @returns {string}
  */
 function founderActRefusal(message, { secret, stepsElsewhere }) {
@@ -442,7 +442,7 @@ function corpusTrackers() {
 
 /**
  * @param {string} message
- * @param {import("./lib/message-meaning.js").Meaning} meaning
+ * @param {import("./lib/message-meaning.mts").Meaning} meaning
  * @param {{ruleShown?: boolean}} [opts]
  * @returns {string}
  */
@@ -1080,7 +1080,7 @@ function buildShapeReason(blocks) {
 /**
  * @param {string} message
  * @param {{transcript?: string, verdicts?: Part[],
- *   meaning?: import("./lib/message-meaning.js").Meaning,
+ *   meaning?: import("./lib/message-meaning.mts").Meaning,
  *   declines?: () => import("./lib/declined-block.mts").DeclineEvidence}} [evidence]
  * @param {StatusReading | null} [status]
  * @returns {Part[]}
