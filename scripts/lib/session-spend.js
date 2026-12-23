@@ -9,22 +9,27 @@ const { asObject } = require("./json-shape.mts");
 
 /** @typedef {import("./transcript.js").TranscriptRecord} TranscriptRecord */
 
-/** @typedef {readonly [number, number, number, number, number]} Price */
+/** @typedef {readonly [input: number, output: number, write5m: number, write1h: number, cacheRead: number]} UsdPerMtok */
 
+/** @typedef {{ rates: UsdPerMtok, longPrompt?: { overTokens: number, rates: UsdPerMtok } }} Price */
+
+// Every row: https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-23
 /** @type {Readonly<Record<string, Price>>} */
 const PRICES = {
-	"claude-opus-5-6": [4, 20, 5, 8, 0.2],
-	"claude-opus-5-5": [4, 20, 5, 8, 0.2],
-	"claude-sonnet-5-6": [2, 10, 2.5, 4, 0.1],
-	"claude-sonnet-5": [2, 10, 2.5, 4, 0.2],
-};
-
-/** @type {Readonly<Record<string, Price>>} */
-const LIST_PRICES = {
-	...PRICES,
-	"claude-fable-5-1": [10, 50, 12.5, 20, 0.25],
-	"claude-haiku-4-5": [1, 5, 1.25, 2, 0.1],
-	"claude-opus-5": [5, 25, 6.25, 10, 0.5],
+	"claude-fable-5-2": { rates: [8, 40, 10, 16, 0.2] },
+	"claude-fable-5-1": { rates: [10, 50, 12.5, 20, 0.25] },
+	"claude-fable-5": { rates: [10, 50, 12.5, 20, 1] },
+	"claude-opus-5-6": { rates: [4, 20, 5, 8, 0.2] },
+	"claude-opus-5-5": { rates: [4, 20, 5, 8, 0.2] },
+	"claude-opus-5": { rates: [5, 25, 6.25, 10, 0.5] },
+	"claude-sonnet-5-6": { rates: [2, 10, 2.5, 4, 0.1] },
+	"claude-sonnet-5-5": { rates: [2, 10, 2.5, 4, 0.1] },
+	"claude-sonnet-5": { rates: [2, 10, 2.5, 4, 0.2] },
+	"claude-haiku-5-5": {
+		rates: [0.1, 0.5, 0.125, 0.2, 0.01],
+		longPrompt: { overTokens: 100_000, rates: [0.5, 2.5, 0.625, 1, 0.05] },
+	},
+	"claude-haiku-4-5": { rates: [1, 5, 1.25, 2, 0.1] },
 };
 
 const TOKEN_FIELDS = [
@@ -125,23 +130,21 @@ const FRESH_LAUNCH_MS = 10 * 60 * 1000;
 
 /**
  * @param {string | null | undefined} model
- * @param {Readonly<Record<string, Price>>} [prices]
  * @returns {Price | null}
  */
-function priceFor(model, prices = PRICES) {
+function priceFor(model) {
 	if (!model) return null;
-	for (const [prefix, p] of Object.entries(prices))
-		if (model.startsWith(prefix)) return p;
-	return null;
+	const id = model.replace(/\[1m\]$/, "").replace(/-\d{8}$/, "");
+	return PRICES[id] ?? null;
 }
 
 /**
  * @param {string} file
- * @param {{ window?: { fromMs: number, toMs: number }, prices?: Readonly<Record<string, Price>> }} [opts]
+ * @param {{ window?: { fromMs: number, toMs: number } }} [opts]
  * @returns {{ usd: number, unpriced: number }}
  */
-function fileSpend(file, { window, prices = PRICES } = {}) {
-	return spendOf(readFileRequests(file, window).values(), prices);
+function fileSpend(file, { window } = {}) {
+	return spendOf(readFileRequests(file, window).values());
 }
 
 const NO_REQUEST_ID = "__norid__";
@@ -195,14 +198,13 @@ function usageRecordOf(r, window) {
 
 /**
  * @param {Iterable<RequestUsage>} requests
- * @param {Readonly<Record<string, Price>>} prices
  * @returns {{ usd: number, unpriced: number }}
  */
-function spendOf(requests, prices) {
+function spendOf(requests) {
 	let usd = 0;
 	let unpriced = 0;
 	for (const { usage, model } of requests) {
-		const p = priceFor(model, prices);
+		const p = priceFor(model);
 		if (!p) {
 			if (hasUsage(usage)) unpriced++;
 			continue;
@@ -218,8 +220,14 @@ function spendOf(requests, prices) {
  */
 function requestUsd(usage, price) {
 	const tokens = pricedTokens(usage);
+	const [input, , w5m, w1h, cacheRead] = tokens;
+	const { longPrompt } = price;
+	const rates =
+		longPrompt && input + w5m + w1h + cacheRead > longPrompt.overTokens
+			? longPrompt.rates
+			: price.rates;
 	return (
-		price.reduce(
+		rates.reduce(
 			(sum, rate, i) =>
 				sum + entryAt(tokens, i, "token count for a price") * rate,
 			0,
@@ -251,7 +259,7 @@ function readChainSpendUsd(mainFiles) {
 			const cur = mergeRequest(best, key, req.usage);
 			cur.model = req.model || cur.model;
 		}
-	return spendOf(best.values(), PRICES).usd;
+	return spendOf(best.values()).usd;
 }
 
 /** @typedef {{ atMs: number, usd: number }} SpendEvent */
@@ -421,7 +429,6 @@ function runningRemainders({ agents, table, configDir, now = Date.now() }) {
 }
 
 module.exports = {
-	LIST_PRICES,
 	priceFor,
 	readCostTableIn,
 	SESSION_COST_TABLE,

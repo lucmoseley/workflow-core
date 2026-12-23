@@ -58,7 +58,7 @@ describe("measure-session-cost.js", () => {
 	it("prices every matched session on either ledger spelling, skipping an unpriced model", () => {
 		transcript("aaaaaa11-0000", [turn("r1", "claude-sonnet-5", 100_000)]);
 		transcript("bbbbbb22-0000", [turn("r1", "claude-sonnet-5", 300_000)]);
-		transcript("cccccc33-0000", [turn("r1", "claude-haiku-4-5", 900_000)]);
+		transcript("cccccc33-0000", [turn("r1", "claude-unknown-9", 900_000)]);
 		ledger([
 			"backgrounded·\u001b[36maaaaaa11\u001b[39m",
 			"bbbbbb22",

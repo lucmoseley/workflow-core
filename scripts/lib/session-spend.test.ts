@@ -3,10 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import routing from "./model-routing.json" with { type: "json" };
 import {
 	fileSpend,
-	LIST_PRICES,
 	landedShare,
+	priceFor,
 	readCostTable,
 	readSessionSpendEvents,
 	runningRemainders,
@@ -51,7 +52,7 @@ describe("sessionSpendUsd", () => {
 					cache_creation_input_tokens: 1_000_000,
 					cache_read_input_tokens: 1_000_000,
 				}),
-				turn("r3", "claude-haiku-4-5", { output_tokens: 1_000_000 }),
+				turn("r3", "claude-unknown-9", { output_tokens: 1_000_000 }),
 				'{"type":"user"}',
 				"not json",
 			].join("\n"),
@@ -87,6 +88,25 @@ describe("sessionSpendUsd", () => {
 	});
 });
 
+describe("priceFor", () => {
+	const routed = Object.values(routing.models).flatMap(({ id, also }) => [
+		id,
+		...also,
+	]);
+
+	it.each(routed)("has a row for routed model %s", (id) => {
+		expect(priceFor(id)).not.toBeNull();
+	});
+
+	it("matches a row on the whole id, or the id with a date or [1m] after it", () => {
+		const row = priceFor("claude-sonnet-5");
+		expect(priceFor("claude-sonnet-5-20260630")).toBe(row);
+		expect(priceFor("claude-sonnet-5[1m]")).toBe(row);
+		expect(priceFor("claude-sonnet-5-5")).not.toBe(row);
+		expect(priceFor("claude-sonnet-5-9")).toBeNull();
+	});
+});
+
 describe("fileSpend", () => {
 	const assistantAt = (requestId: string, model: string, timestamp: string) =>
 		JSON.stringify({
@@ -103,7 +123,7 @@ describe("fileSpend", () => {
 			[
 				assistantAt("r1", "claude-sonnet-5", "2026-09-26T00:00:00Z"),
 				assistantAt("r2", "claude-sonnet-5", "2026-09-26T02:00:00Z"),
-				assistantAt("r3", "claude-fable-5-1", "2026-09-26T00:30:00Z"),
+				assistantAt("r3", "claude-unknown-9", "2026-09-26T00:30:00Z"),
 				JSON.stringify({
 					type: "assistant",
 					requestId: "r4",
@@ -117,22 +137,24 @@ describe("fileSpend", () => {
 			toMs: Date.parse("2026-09-26T01:00:00Z"),
 		};
 		expect(fileSpend(file, { window })).toEqual({ usd: 10, unpriced: 1 });
-		expect(fileSpend(file, { window, prices: LIST_PRICES })).toEqual({
-			usd: 60,
-			unpriced: 0,
-		});
 	});
 
-	it("prices Opus 5.5 at its own rate, not Opus 5's, under the list table", () => {
-		const file = path.join(dir, "s.jsonl");
-		fs.writeFileSync(
-			file,
-			[
-				assistantAt("r1", "claude-opus-5-5", "2026-09-26T00:00:00Z"),
-				assistantAt("r2", "claude-opus-5", "2026-09-26T00:00:00Z"),
-			].join("\n"),
-		);
-		expect(fileSpend(file, { prices: LIST_PRICES }).usd).toBeCloseTo(45, 6);
+	it("prices the whole of a Haiku 5.5 request at the higher rates once its prompt, cache included, passes 100,000 tokens", () => {
+		const usdOf = (cacheRead: number) => {
+			const file = path.join(dir, "s.jsonl");
+			fs.writeFileSync(
+				file,
+				turn("r1", "claude-haiku-5-5", {
+					input_tokens: 10_000,
+					output_tokens: 10_000,
+					cache_creation_input_tokens: 10_000,
+					cache_read_input_tokens: cacheRead,
+				}),
+			);
+			return fileSpend(file).usd;
+		};
+		expect(usdOf(80_000)).toBeCloseTo(0.008_05, 9);
+		expect(usdOf(80_001)).toBeCloseTo(0.040_25, 6);
 	});
 
 	it("prices each cache write at its own TTL, the max of each across a requestId's records", () => {

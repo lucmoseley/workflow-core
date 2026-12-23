@@ -8,7 +8,7 @@ const { caught } = require("./lib/caught.js");
 const { readDeclaredOverflowLookup } = require("./lib/dispatch-ledger.js");
 const { seatsFrom } = require("./lib/seat-args");
 const { parseOrCode } = require("./lib/cli-args");
-const { fileSpend, LIST_PRICES } = require("./lib/session-spend");
+const { fileSpend } = require("./lib/session-spend");
 
 const HOUR_MS = 60 * 60 * 1000;
 const SPANS = /** @type {const} */ ({
@@ -114,7 +114,7 @@ function spendIn(files, window) {
 	let usd = 0;
 	let unpriced = 0;
 	for (const f of files) {
-		const s = fileSpend(f, { window, prices: LIST_PRICES });
+		const s = fileSpend(f, { window });
 		usd += s.usd;
 		unpriced += s.unpriced;
 	}
