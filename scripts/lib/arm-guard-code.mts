@@ -1,21 +1,16 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { HOST_SETTINGS, SELF_PLUGIN_HOOKS } = require("./core-hooks.js");
-const { dataOrThrow, readJson } = require("./file-read.js");
-const { isUnder } = require("./is-under.mts");
-const { asObject, objectsIn } = require("./json-shape.mts");
+import fs from "node:fs";
+import path from "node:path";
+import { HOST_SETTINGS, SELF_PLUGIN_HOOKS } from "./core-hooks.js";
+import { dataOrThrow, readJson } from "./file-read.js";
+import { isUnder } from "./is-under.mts";
+import { asObject, objectsIn } from "./json-shape.mts";
 
-/** @param {string} sandbox */
-const guardCodeDirIn = (sandbox) => path.join(sandbox, "guard-code");
+export const guardCodeDirIn = (sandbox: string) =>
+	path.join(sandbox, "guard-code");
 
-/** @param {string} sandbox */
-const firedDirIn = (sandbox) => path.join(sandbox, "fired");
+export const firedDirIn = (sandbox: string) => path.join(sandbox, "fired");
 
-/**
- * @param {string} sandbox
- * @returns {{ WFC_GUARD_CODE_DIR: string, WFC_ARM_FIRED_DIR: string }}
- */
-const armGuardEnv = (sandbox) => ({
+export const buildArmGuardEnv = (sandbox: string) => ({
 	WFC_GUARD_CODE_DIR: guardCodeDirIn(sandbox),
 	WFC_ARM_FIRED_DIR: firedDirIn(sandbox),
 });
@@ -23,22 +18,16 @@ const armGuardEnv = (sandbox) => ({
 const PINNED_ENTRY = /run-pinned-guards\.js\s+(\S+)/g;
 const VARIABLE = /\$\{(\w+)(?::-([^}]*))?\}|\$(\w+)/g;
 
-/**
- * @param {string} word
- * @param {NodeJS.ProcessEnv} env
- * @returns {string}
- */
-const expand = (word, env) =>
+const expand = (word: string, env: NodeJS.ProcessEnv): string =>
 	word
 		.replaceAll('"', "")
 		.replace(
 			VARIABLE,
-			(_, braced, fallback, bare) =>
-				env[braced ?? bare] || expand(fallback ?? "", env),
+			(_, braced?: string, fallback?: string, bare?: string) =>
+				env[braced ?? bare ?? ""] || expand(fallback ?? "", env),
 		);
 
-/** @param {string} file @returns {string[]} */
-function hookCommandsIn(file) {
+function hookCommandsIn(file: string): string[] {
 	const hooks = asObject(asObject(dataOrThrow(readJson(file)))?.hooks) ?? {};
 	return Object.values(hooks)
 		.flatMap((groups) => (Array.isArray(groups) ? objectsIn(groups) : []))
@@ -46,11 +35,17 @@ function hookCommandsIn(file) {
 		.flatMap((h) => (typeof h.command === "string" ? [h.command] : []));
 }
 
-/**
- * @param {{ sandbox: string, repo: string, env: NodeJS.ProcessEnv }} arm
- * @returns {string | null}
- */
-function guardCodeRefusal({ sandbox, repo, env }) {
+interface ArmSandbox {
+	sandbox: string;
+	repo: string;
+	env: NodeJS.ProcessEnv;
+}
+
+export function guardCodeRefusal({
+	sandbox,
+	repo,
+	env,
+}: ArmSandbox): string | null {
 	const root = fs.realpathSync(sandbox);
 	const entries = [HOST_SETTINGS, SELF_PLUGIN_HOOKS]
 		.flatMap((rel) => hookCommandsIn(path.join(repo, rel)))
@@ -65,5 +60,3 @@ function guardCodeRefusal({ sandbox, repo, env }) {
 	}
 	return null;
 }
-
-module.exports = { armGuardEnv, firedDirIn, guardCodeDirIn, guardCodeRefusal };

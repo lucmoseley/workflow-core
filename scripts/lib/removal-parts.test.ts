@@ -10,7 +10,7 @@ import { upperRate } from "./arm-stats.js";
 import { parse } from "./cli-args.js";
 import { noop } from "./noop.js";
 import { projectSlug } from "./project-slug.js";
-import { reportParts } from "./removal-parts.js";
+import { reportParts } from "./removal-parts.mts";
 import { CLI } from "./run-arm.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");

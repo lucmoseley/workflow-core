@@ -43167,7 +43167,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/arm-guard-code.js": [
+		"scripts/lib/arm-guard-code.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -113773,7 +113773,6 @@
 			"scripts/lib/project-slug-scan.test.ts",
 			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
 			"scripts/lib/review-suffix.test.ts",
-			"scripts/lib/run-arm.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
@@ -206675,7 +206674,7 @@
 			"scripts/session-checkout.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
-		"scripts/lib/removal-audit.js": [
+		"scripts/lib/removal-audit.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -206761,7 +206760,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/removal-parts.js": [
+		"scripts/lib/removal-parts.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -206928,7 +206927,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/removal-report.js": [
+		"scripts/lib/removal-report.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",

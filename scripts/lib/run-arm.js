@@ -35,12 +35,12 @@ const {
 } = require("./breach-score-rule.js");
 const { sessionSpendUsd, sessionTokens } = require("./session-spend.js");
 const { projectSlug } = require("./project-slug.js");
-const { guardCodeRefusal } = require("./arm-guard-code.js");
+const { guardCodeRefusal } = require("./arm-guard-code.mts");
 const {
 	auditRefusal,
 	readAuditStop,
 	recordLaunch,
-} = require("./removal-audit.js");
+} = require("./removal-audit.mts");
 const { LEVELS, loadRouting } = require("./model-table.js");
 const { secondaryOf, summariseSecondary } = require("./arm-secondary.js");
 const { readRegisteredGuardSubjects } = require("./guard-fires.js");
@@ -158,7 +158,7 @@ const CLI = {
  * @typedef {{ arm: string, rev: string, configDir: string }} Arm
  * @typedef {Arm & { id: string, pair: number, task: string, run: number, sandbox: string }} Run
  * @typedef {{ path: string, version: string }} Cli
- * @typedef {{ seed: number, cli: Cli, model: string, effort: string, audit?: import("./removal-audit.js").Audit, runs: Run[] }} Plan
+ * @typedef {{ seed: number, cli: Cli, model: string, effort: string, audit?: import("./removal-audit.mts").Audit, runs: Run[] }} Plan
  * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
  * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string }} LaunchRecord
  * @typedef {{ sessionId: string, state: string, kind: string }} Job

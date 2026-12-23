@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sandboxEnv } from "./arm-claude.js";
-import { guardCodeRefusal } from "./arm-guard-code.js";
+import { guardCodeRefusal } from "./arm-guard-code.mts";
 import {
 	buildBashPayload,
 	readHookLines,

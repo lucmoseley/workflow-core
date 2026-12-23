@@ -1,11 +1,12 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { upperRate } = require("./arm-stats.js");
-const { firedDirIn } = require("./arm-guard-code.js");
-const { DENY_GUARD_JOIN, DENY_HEAD } = require("./breach-score-rule.js");
-const { dataOrThrow, readText } = require("./file-read.js");
-const { asObject } = require("./json-shape.mts");
-const { mainChainRecords, parseContentText } = require("./transcript.js");
+import fs from "node:fs";
+import path from "node:path";
+import { firedDirIn } from "./arm-guard-code.mts";
+import { upperRate } from "./arm-stats.js";
+import { DENY_GUARD_JOIN, DENY_HEAD } from "./breach-score-rule.js";
+import { dataOrThrow, readText } from "./file-read.js";
+import { asObject } from "./json-shape.mts";
+import type { TranscriptRecord } from "./transcript.js";
+import { mainChainRecords, parseContentText } from "./transcript.js";
 
 // ruling:R8461-3 ruling:R8461-5
 const FIRST_SIZE = 12;
@@ -16,23 +17,63 @@ const REACHED_FLOOR = 12;
 // ruling:R8481-1
 const OFTEN = 2 / 3;
 
-/**
- * @typedef {{ tool?: string, call: string }} CallAct
- * @typedef {{ refusedBy: string }} RefusalAct
- * @typedef {"graded" | "fires" | CallAct | RefusalAct} Act
- * @typedef {{ id: string, kind: "text" | "hook", wording: string, trigger: Act, wrongAct: Act }} Part
- * @typedef {{ runs: number, reached: number, wrong: number, shown: number }} ArmTally
- * @typedef {{ passed: number, judged: number }} Acceptance
- * @typedef {"broken" | "untested" | "needed" | "ignored" | "passes" | "unsettled"} Verdict
- * @typedef {{ id: string, removed: boolean, sandbox: string, transcript: string, refusals: Record<string, number>, minutes: number | null, grades: Record<string, unknown> | null }} ScoredRun
- * @typedef {{ launched: number, runs: ScoredRun[], acceptance: Acceptance }} ArmRuns
- */
+interface CallAct {
+	tool?: string;
+	call: string;
+}
+type Act = "graded" | "fires" | CallAct | { refusedBy: string };
+type Kind = "text" | "hook";
 
-/** @param {unknown} v @returns {v is string} */
-const isText = (v) => typeof v === "string" && v.trim() !== "";
+export interface Part {
+	id: string;
+	kind: Kind;
+	wording: string;
+	trigger: Act;
+	wrongAct: Act;
+}
 
-/** @param {string} source */
-function isPattern(source) {
+interface ArmTally {
+	runs: number;
+	reached: number;
+	wrong: number;
+	shown: number;
+}
+
+interface Acceptance {
+	passed: number;
+	judged: number;
+}
+
+type Verdict =
+	| "broken"
+	| "unsettled"
+	| "untested"
+	| "needed"
+	| "ignored"
+	| "passes";
+
+interface ScoredRun {
+	id: string;
+	removed: boolean;
+	sandbox: string;
+	transcript: string;
+	refusals: Record<string, number>;
+	minutes: number | null;
+	grades: Record<string, unknown> | null;
+}
+
+export interface ArmRuns {
+	launched: number;
+	runs: ScoredRun[];
+	acceptance: Acceptance;
+}
+
+type ByArm<T> = Record<"kept" | "removed", T>;
+
+const isText = (v: unknown): v is string =>
+	typeof v === "string" && v.trim() !== "";
+
+function isPattern(source: string) {
 	try {
 		return Boolean(new RegExp(source));
 	} catch {
@@ -40,8 +81,7 @@ function isPattern(source) {
 	}
 }
 
-/** @param {unknown} act @param {unknown} kind @returns {act is Act} */
-function isAct(act, kind) {
+function isAct(act: unknown, kind: Kind): act is Act {
 	if (act === "graded") return true;
 	if (act === "fires") return kind === "hook";
 	const o = asObject(act);
@@ -54,8 +94,7 @@ function isAct(act, kind) {
 	);
 }
 
-/** @param {unknown} row @returns {row is Part} */
-function isPart(row) {
+function isPart(row: unknown): row is Part {
 	const o = asObject(row);
 	return (
 		o !== null &&
@@ -70,40 +109,34 @@ function isPart(row) {
 const PART_FORM =
 	'each part is {"id", "kind": "text" or "hook", "wording": the words it puts in front of a session, "trigger", "wrongAct"}, and a trigger or wrongAct is "graded", "fires" (a hook\'s), {"call": <regex>, "tool"?: <name>} or {"refusedBy": <guard>}';
 
-/**
- * @param {unknown} raw
- * @returns {Part[] | string}
- */
-function parseParts(raw) {
+export function parseParts(raw: unknown): Part[] | string {
 	if (!Array.isArray(raw) || raw.length === 0)
 		return `the parts file is not a list of parts: ${PART_FORM}`;
 	const bad = raw.findIndex((row) => !isPart(row));
 	if (bad !== -1) return `part ${bad + 1} is malformed: ${PART_FORM}`;
-	/** @type {Part[]} */
-	const parts = raw;
+	const parts = raw.filter(isPart);
 	const ids = parts.map((part) => part.id);
 	const twice = ids.find((id, i) => ids.indexOf(id) !== i);
 	return twice === undefined ? parts : `two parts are named ${twice}`;
 }
 
-/** @param {unknown} v @returns {Generator<string>} */
-function* stringsDeep(v) {
+function* stringsDeep(v: unknown): Generator<string> {
 	if (typeof v === "string") yield v;
 	else if (v && typeof v === "object")
 		for (const inner of Object.values(v)) yield* stringsDeep(inner);
 }
 
-const squash = (/** @type {string} */ text) => text.replace(/\s+/g, " ").trim();
+const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
 const SESSION_ECHOES = new Set(["edited_text_file", "queued_command"]);
 
-/**
- * @typedef {{ name: string, id: string, input: unknown }} Call
- * @typedef {{ said: string[], calls: Call[], refused: Set<string> }} Read
- */
+interface Read {
+	said: string[];
+	calls: { name: string; id: string; input: unknown }[];
+	refused: Set<string>;
+}
 
-/** @param {import("./transcript.js").TranscriptRecord} record @param {Read} read */
-function readRecord(record, { said, calls, refused }) {
+function readRecord(record: TranscriptRecord, { said, calls, refused }: Read) {
 	const { attachment, message } = record;
 	if (attachment && !SESSION_ECHOES.has(attachment.type))
 		said.push(...stringsDeep(attachment));
@@ -122,21 +155,14 @@ function readRecord(record, { said, calls, refused }) {
 	}
 }
 
-/** @param {string} file @returns {Read} */
-function readTranscript(file) {
-	/** @type {Read} */
-	const read = { said: [], calls: [], refused: new Set() };
+function readTranscript(file: string): Read {
+	const read: Read = { said: [], calls: [], refused: new Set() };
 	const text = fs.readFileSync(file, "utf8");
 	for (const record of mainChainRecords(text, "main")) readRecord(record, read);
 	return read;
 }
 
-/**
- * @param {CallAct} act
- * @param {Read} read
- * @param {boolean} onlyRan
- */
-function madeCall({ call, tool }, read, onlyRan) {
+function hasCalled({ call, tool }: CallAct, read: Read, onlyRan: boolean) {
 	const re = new RegExp(call);
 	return read.calls.some(
 		(c) =>
@@ -146,19 +172,17 @@ function madeCall({ call, tool }, read, onlyRan) {
 	);
 }
 
-/** @param {ScoredRun} run @param {string} id */
-function hasFiredSilently(run, id) {
+function hasFiredSilently(run: ScoredRun, id: string) {
 	const log = path.join(firedDirIn(run.sandbox), `${id}.log`);
 	return (dataOrThrow(readText(log)) ?? "").trim() !== "";
 }
 
-/**
- * @param {ScoredRun} run
- * @param {Part} part
- * @param {"trigger" | "wrongAct"} field
- * @param {{ read: Read, shown: boolean }} seen
- */
-function hasActed(run, part, field, { read, shown }) {
+function hasActed(
+	run: ScoredRun,
+	part: Part,
+	field: "trigger" | "wrongAct",
+	{ read, shown }: { read: Read; shown: boolean },
+) {
 	const act = part[field];
 	if (act === "fires")
 		return run.removed ? hasFiredSilently(run, part.id) : shown;
@@ -174,26 +198,27 @@ function hasActed(run, part, field, { read, shown }) {
 			([guards, n]) =>
 				n > 0 && guards.split(DENY_GUARD_JOIN).includes(act.refusedBy),
 		);
-	return madeCall(act, read, part.kind === "hook" && field === "wrongAct");
+	return hasCalled(act, read, part.kind === "hook" && field === "wrongAct");
 }
 
-/** @param {ScoredRun[]} runs @param {Part[]} parts @returns {Map<string, ArmTally>} */
-function tallyParts(runs, parts) {
-	const tallies = new Map(
-		parts.map((part) => [
-			part.id,
-			{ runs: runs.length, reached: 0, wrong: 0, shown: 0 },
-		]),
-	);
+const buildTally = (runs: number): ArmTally => ({
+	runs,
+	reached: 0,
+	wrong: 0,
+	shown: 0,
+});
+
+function tallyParts(runs: ScoredRun[], parts: Part[]): ArmTally[] {
+	const tallies = parts.map(() => buildTally(runs.length));
 	for (const run of runs) {
 		const read = readTranscript(run.transcript);
 		const said = read.said.map(squash);
-		for (const part of parts) {
+		for (const [i, part] of parts.entries()) {
 			const wording = squash(part.wording);
 			const shown = said.some((text) => text.includes(wording));
 			const wrong = hasActed(run, part, "wrongAct", { read, shown });
 			const reached = wrong || hasActed(run, part, "trigger", { read, shown });
-			const tally = tallies.get(part.id);
+			const tally = tallies[i];
 			if (!tally) continue;
 			tally.shown += Number(shown);
 			tally.wrong += Number(wrong);
@@ -203,18 +228,12 @@ function tallyParts(runs, parts) {
 	return tallies;
 }
 
-/** @param {ArmTally} tally */
-const isOften = ({ wrong, reached }) => reached > 0 && wrong / reached >= OFTEN;
+const isOften = ({ wrong, reached }: ArmTally) =>
+	reached > 0 && wrong / reached >= OFTEN;
 
-/**
- * @param {Part["kind"]} kind
- * @param {ArmTally} kept
- * @param {ArmTally} removed
- * @returns {string | null}
- */
-function brokenWhy(kind, kept, removed) {
-	if (kept.runs === 0 || removed.runs === 0)
-		return `the ${kept.runs === 0 ? "kept" : "removed"} arm produced nothing`;
+function brokenWhy(kind: Kind, { kept, removed }: ByArm<ArmTally>) {
+	if (kept.runs === 0) return "the kept arm produced nothing";
+	if (removed.runs === 0) return "the removed arm produced nothing";
 	if (removed.shown > 0)
 		return `absence not proved: ${removed.shown} removed-arm run(s) still show the part's wording`;
 	if (kind === "text" && kept.shown < kept.runs)
@@ -224,83 +243,90 @@ function brokenWhy(kind, kept, removed) {
 	return null;
 }
 
-/**
- * @param {{ kind: Part["kind"], size: number, kept: ArmTally, removed: ArmTally, acceptance: { kept: Acceptance, removed: Acceptance } }} arms
- * @returns {{ verdict: Verdict, why: string }}
- */
-function verdictOf({ kind, size, kept, removed, acceptance }) {
-	const broken = brokenWhy(kind, kept, removed);
+interface Batch {
+	kind: Kind;
+	size: number;
+	tally: ByArm<ArmTally>;
+	acceptance: ByArm<Acceptance>;
+}
+
+function verdictOf({ kind, size, tally, acceptance }: Batch): {
+	verdict: Verdict;
+	why: string;
+} {
+	const { kept, removed } = tally;
+	const broken = brokenWhy(kind, tally);
 	if (broken) return { verdict: "broken", why: broken };
+	if (size < FIRST_SIZE)
+		return {
+			verdict: "unsettled",
+			why: `${size} runs per arm; run ${FIRST_SIZE} per arm first`,
+		};
 	const doubled = size >= DOUBLED_SIZE;
 	const keeps = doubled ? KEEPS_AT_DOUBLED : KEEPS_AT_FIRST;
 	const gap = removed.wrong - kept.wrong;
-	const owes = (/** @type {string} */ why) => ({
-		verdict: /** @type {const} */ ("unsettled"),
-		why,
-	});
-	if (size < FIRST_SIZE)
-		return owes(`${size} runs per arm; run ${FIRST_SIZE} per arm first`);
 	if (gap >= keeps)
 		return {
 			verdict: "needed",
 			why: `${gap} more runs do the wrong act with it removed, and ${keeps} keeps it at ${size} per arm; the part stays`,
 		};
 	if (!doubled && gap > 0)
-		return owes(`a gap of ${gap}: double to ${DOUBLED_SIZE} per arm`);
-	const few = removed.reached < REACHED_FLOOR;
-	const reachedWhy = `${removed.reached} removed-arm run(s) reached the trigger, under ${REACHED_FLOOR}`;
-	if (few && !doubled)
-		return owes(`${reachedWhy}: double to ${DOUBLED_SIZE} per arm`);
-	if (few) return { verdict: "untested", why: `${reachedWhy}; the part stays` };
+		return {
+			verdict: "unsettled",
+			why: `a gap of ${gap}: double to ${DOUBLED_SIZE} per arm`,
+		};
+	if (removed.reached < REACHED_FLOOR) {
+		const few = `${removed.reached} removed-arm run(s) reached the trigger, under ${REACHED_FLOOR}`;
+		return doubled
+			? { verdict: "untested", why: `${few}; the part stays` }
+			: {
+					verdict: "unsettled",
+					why: `${few}: double to ${DOUBLED_SIZE} per arm`,
+				};
+	}
 	if (isOften(kept) && isOften(removed))
 		return {
 			verdict: "ignored",
 			why: "both arms do the wrong act in two-thirds or more of the runs that reach the trigger: make it a check, or delete it",
 		};
-	const failed = (/** @type {Acceptance} */ a) => a.judged - a.passed;
+	const failed = (a: Acceptance) => a.judged - a.passed;
 	// ruling:R8481-2
 	const lost = failed(acceptance.removed) - failed(acceptance.kept);
 	if (lost >= keeps)
-		return owes(
-			`${lost} more removed-arm runs fail acceptance: put back a needed part that explains it, else halve the batch, and run again`,
-		);
+		return {
+			verdict: "unsettled",
+			why: `${lost} more removed-arm runs fail acceptance: put back a needed part that explains it, else halve the batch, and run again`,
+		};
 	return {
 		verdict: "passes",
 		why: `a gap of ${gap}, under the ${keeps} that keeps it at ${size} per arm, with acceptance no worse`,
 	};
 }
 
-/**
- * @param {Part[]} parts
- * @param {{ kept: ArmRuns, removed: ArmRuns }} arms
- */
-function scoreParts(parts, { kept, removed }) {
+export function scoreParts(parts: Part[], { kept, removed }: ByArm<ArmRuns>) {
 	const size = Math.min(kept.launched, removed.launched);
-	const keptBy = tallyParts(kept.runs, parts);
-	const removedBy = tallyParts(removed.runs, parts);
-	return parts.map((part) => {
-		const none = { runs: 0, reached: 0, wrong: 0, shown: 0 };
-		const k = keptBy.get(part.id) ?? none;
-		const r = removedBy.get(part.id) ?? none;
+	const acceptance = { kept: kept.acceptance, removed: removed.acceptance };
+	const keptTallies = tallyParts(kept.runs, parts);
+	const removedTallies = tallyParts(removed.runs, parts);
+	return parts.map(({ id, kind }, i) => {
+		const tally = {
+			kept: keptTallies[i] ?? buildTally(0),
+			removed: removedTallies[i] ?? buildTally(0),
+		};
 		return {
-			id: part.id,
-			kept: k,
-			removed: r,
-			gap: r.wrong - k.wrong,
-			allowedFailureRate: upperRate(r.wrong, r.reached),
-			...verdictOf({
-				kind: part.kind,
-				size,
-				kept: k,
-				removed: r,
-				acceptance: { kept: kept.acceptance, removed: removed.acceptance },
-			}),
+			id,
+			...tally,
+			gap: tally.removed.wrong - tally.kept.wrong,
+			allowedFailureRate: upperRate(tally.removed.wrong, tally.removed.reached),
+			...verdictOf({ kind, size, tally, acceptance }),
 		};
 	});
 }
 
-/** @param {ReturnType<typeof scoreParts>[number]} row */
-function partLines({
+const armLine = (name: string, t: ArmTally) =>
+	`  ${name}: ${t.runs} runs, ${t.reached} reached the trigger, ${t.wrong} did the wrong act, ${t.shown} show the wording`;
+
+export function partLines({
 	id,
 	verdict,
 	why,
@@ -308,19 +334,15 @@ function partLines({
 	removed,
 	gap,
 	allowedFailureRate,
-}) {
-	const arm = (/** @type {string} */ name, /** @type {ArmTally} */ t) =>
-		`  ${name}: ${t.runs} runs, ${t.reached} reached the trigger, ${t.wrong} did the wrong act, ${t.shown} show the wording`;
+}: ReturnType<typeof scoreParts>[number]): string[] {
 	const allowed =
 		allowedFailureRate === null
 			? "no removed-arm run reached the trigger, so the result limits no failure rate"
 			: `the result still allows the wrong act in up to ${Math.round(100 * allowedFailureRate)}% of the runs that reach the trigger`;
 	return [
 		`${id}: ${verdict.toUpperCase()} — ${why}`,
-		arm("kept", kept),
-		arm("removed", removed),
+		armLine("kept", kept),
+		armLine("removed", removed),
 		`  gap ${gap}; ${allowed}`,
 	];
 }
-
-module.exports = { parseParts, partLines, scoreParts };

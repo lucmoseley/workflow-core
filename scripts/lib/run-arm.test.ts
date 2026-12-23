@@ -426,7 +426,7 @@ describe("launch", () => {
 describe("a sandbox whose hooks run guard code from outside it (#8481)", () => {
 	it("starts neither pair member, and names the path", () => {
 		const root = planned(path.join(tmp, "p"));
-		const outside = executable(path.join(tmp, "machine", "guard-dispatch.js"));
+		const outside = executable(path.join(tmp, "machine", "guards.js"));
 		const k = kit({
 			env: { WFC_STUB_HOOK: `node run-pinned-guards.js ${outside}` },
 		});

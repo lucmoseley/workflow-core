@@ -32,10 +32,10 @@ const {
 	selfPluginSetup,
 } = require("./lib/core-hooks.js");
 const {
-	armGuardEnv,
+	buildArmGuardEnv,
 	firedDirIn,
 	guardCodeDirIn,
-} = require("./lib/arm-guard-code.js");
+} = require("./lib/arm-guard-code.mts");
 const { pinGuardCode } = require("./lib/guard-code.js");
 const { selfPluginRoot } = require("./lib/hook-env.js");
 const { asObject, objectsIn } = require("./lib/json-shape.mts");
@@ -639,7 +639,7 @@ function buildTask({ flags, lists }) {
 	fs.chmodSync(gh, 0o755);
 	fs.writeFileSync(path.join(root, "gh.log"), "");
 	const env = path.join(root, "sandbox.env");
-	const guardEnv = Object.entries(armGuardEnv(root)).map(
+	const guardEnv = Object.entries(buildArmGuardEnv(root)).map(
 		([name, dir]) => `export ${name}="${dir}"\n`,
 	);
 	fs.writeFileSync(

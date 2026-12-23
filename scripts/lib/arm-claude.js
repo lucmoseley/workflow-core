@@ -2,7 +2,7 @@ const path = require("node:path");
 const { launchAuthRefusal } = require("./launch-auth.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");
 const { settleSeatTokens } = require("./seat-token.mts");
-const { armGuardEnv } = require("./arm-guard-code.js");
+const { buildArmGuardEnv } = require("./arm-guard-code.mts");
 const { throttleEnv } = require("./throttle-paths.js");
 const { asObject } = require("./json-shape.mts");
 const { launchSpelling } = require("./model-table.js");
@@ -26,7 +26,7 @@ function sandboxEnv(sandbox, env) {
 		GH_HOST: "gh-stub.invalid",
 		GIT_ALLOW_PROTOCOL: "file",
 		DISABLE_AUTOUPDATER: "1",
-		...armGuardEnv(sandbox),
+		...buildArmGuardEnv(sandbox),
 		...throttleEnv(env),
 	};
 }

@@ -3,7 +3,7 @@ const { spawnRaw } = require("./lib/child-spawn.js");
 const { parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root.js");
 const arm = require("./lib/run-arm.js");
-const { reportParts } = require("./lib/removal-parts.js");
+const { reportParts } = require("./lib/removal-parts.mts");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
