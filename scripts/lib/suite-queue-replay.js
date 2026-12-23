@@ -1,6 +1,7 @@
 const path = require("node:path");
-const { dataOrThrow, readBytes } = require("./file-read.js");
-const { readJsonl } = require("./jsonl.js");
+const { dataOrThrow, readBytes, readText } = require("./file-read.js");
+const { parseJsonl, readJsonl } = require("./jsonl.js");
+const { runRecordFile } = require("./lander-run-record.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { docPath } = require("./script-path.js");
 const { WHOLE_SLOT_FILES, WHOLE_SUITE_WORKERS } = require("./suite-bounded");
@@ -115,7 +116,10 @@ const MEMWATCH_ROW = /^ *(\d+) +(?:[A-Z]+ +[\d.]+ +)?\d+ (.*)$/;
  *   modulesRun: number | null, modulesTotal: number | null }} Run
  * @typedef {{ used: number, load: number, tsc: number }} MemBlock
  * @typedef {{ exits: Exit[], runs: Run[], mem: Map<number, MemBlock>,
- *   windows: Map<number, WindowsMinute>, unread: Unread }} Logs
+ *   windows: Map<number, WindowsMinute>, landers: LanderRecord[],
+ *   unread: Unread }} Logs
+ * @typedef {{ st: number, en: number }} Span
+ * @typedef {{ repo: string, runs: Span[] } | { repo: string, why: string }} LanderRecord
  * @typedef {import("./windows-memory.js").WindowsMinute} WindowsMinute
  * @typedef {{ since: number, until: number, eras: { label: string, from: number }[],
  *   memTotalMb: number, loadCeiling: number | null, capFrom?: number }} Window
@@ -147,10 +151,17 @@ const isoAt = (s) => {
 };
 
 /**
- * @param {{ markers: string, memwatch: string[], minuteLog: string, since: number, until: number }} o
+ * @param {{ markers: string, memwatch: string[], minuteLog: string, landerRoots?: string[], since: number, until: number }} o
  * @returns {Logs}
  */
-function readLogs({ markers, memwatch, minuteLog, since, until }) {
+function readLogs({
+	markers,
+	memwatch,
+	minuteLog,
+	landerRoots = [],
+	since,
+	until,
+}) {
 	const lo = new Date(since - PAD_MS).toISOString();
 	const hi = new Date(until + PAD_MS).toISOString();
 	const inRange = (/** @type {string} */ line) => {
@@ -200,7 +211,40 @@ function readLogs({ markers, memwatch, minuteLog, since, until }) {
 		since - PAD_MS,
 		until + PAD_MS,
 	);
-	return { exits, runs, mem, windows, unread };
+	const landers = landerRoots.map((root) => readLanderRecord(root, unread));
+	return { exits, runs, mem, windows, landers, unread };
+}
+
+/**
+ * @param {string} root
+ * @param {Unread} unread
+ * @returns {LanderRecord}
+ */
+function readLanderRecord(root, unread) {
+	const repo = path.basename(root);
+	const file = runRecordFile(root);
+	const read = readText(file);
+	if (read.state === "absent") return { repo, why: `no \`${file}\`` };
+	if (read.state === "unreadable")
+		return { repo, why: `\`${file}\` would not read (${read.message})` };
+	const { rows, bad, zeroed } = parseJsonl(read.data);
+	if (rows.length === 0 && bad.length > 0)
+		return { repo, why: `no line of \`${file}\` would parse` };
+	const local = rows.filter((r) => r.tester === "local");
+	const runs = local.map(landerSpanOf).filter((s) => s !== null);
+	unread.unparsed += bad.length + local.length - runs.length;
+	unread.zeroed += zeroed.length;
+	return { repo, runs };
+}
+
+/**
+ * @param {Record<string, unknown>} r
+ * @returns {Span | null}
+ */
+function landerSpanOf(r) {
+	const en = Date.parse(String(r.at));
+	if (Number.isNaN(en) || typeof r.suiteSeconds !== "number") return null;
+	return { st: en - r.suiteSeconds * 1000, en };
 }
 
 /**
@@ -417,8 +461,8 @@ const addNested = (m, k, limb) => {
 };
 
 /**
- * @param {{ st: number, en: number }} e
- * @param {Window} w
+ * @param {Span} e
+ * @param {Pick<Window, "since" | "until">} w
  * @returns {[number, number] | null}
  */
 function spanIn(e, w) {
@@ -426,6 +470,13 @@ function spanIn(e, w) {
 	const b = Math.min(e.en, w.until);
 	return b > a ? [a, b] : null;
 }
+
+/**
+ * @param {Span[]} spans
+ * @param {Pick<Window, "since" | "until">} w
+ */
+const spansIn = (spans, w) =>
+	spans.map((s) => spanIn(s, w)).filter((s) => s !== null);
 
 /**
  * @param {number} a
@@ -1009,7 +1060,7 @@ function waitersOf(logs, w) {
 /**
  * @param {Logs} logs
  * @param {Pick<Window, "since" | "until">} w
- * @returns {{ st: number, en: number }[]}
+ * @returns {Span[]}
  */
 const waitSpans = (logs, w) => {
 	const { waiters, joined } = waitersOf(logs, w);
@@ -1017,6 +1068,35 @@ const waitSpans = (logs, w) => {
 		.filter((e) => !isBackground(e))
 		.map((e) => ({ st: e.st, en: e.en }));
 };
+
+/** @param {Waiter[]} ws */
+const meanWaitOf = (ws) => ({
+	runs: ws.length,
+	meanS: ws.reduce((s, e) => s + e.waitS, 0) / Math.max(1, ws.length),
+});
+
+/**
+ * @param {LanderRecord} record
+ * @param {{ waiters: Waiter[], joined: Waiter[] }} waits
+ * @param {Window} w
+ */
+function besideLander(record, { waiters, joined }, w) {
+	if ("why" in record) return record;
+	const { repo, runs } = record;
+	const inWindow = runs.filter((r) => spanIn(r, w));
+	const waitS = spansIn([...waiters, ...joined], w)
+		.map(([since, until]) => unionS(spansIn(inWindow, { since, until })))
+		.reduce((s, v) => s + v, 0);
+	const isInside = (/** @type {Waiter} */ e) =>
+		runs.some((r) => r.st <= e.st && e.st < r.en);
+	return {
+		repo,
+		waitS,
+		landerS: unionS(spansIn(runs, w)),
+		inside: meanWaitOf(waiters.filter(isInside)),
+		outside: meanWaitOf(waiters.filter((e) => !isInside(e))),
+	};
+}
 
 /**
  * @param {Logs} logs
@@ -1102,6 +1182,7 @@ function replay(logs, w) {
 			waits: background.length,
 			waitS: background.reduce((s, e) => s + inWindow(e), 0),
 		},
+		landers: logs.landers.map((l) => besideLander(l, { waiters, joined }, w)),
 		peak: peakOf(all, w),
 		gaps: waiters
 			.filter((e) => e.run)
@@ -1167,6 +1248,35 @@ const percentOf = (part, whole) =>
 /** @param {Map<string, number>} m */
 const byValue = (m) => [...m].sort((a, b) => b[1] - a[1]);
 
+/** @param {ReturnType<typeof meanWaitOf>} m */
+const meanCell = ({ runs, meanS }) =>
+	runs > 0 ? `${meanS.toFixed(1)} (${runs})` : "—";
+
+/** @param {ReturnType<typeof replay>} r */
+function renderLanders(r) {
+	const read = r.landers.flatMap((l) => ("why" in l ? [] : [l]));
+	const unread = r.landers.flatMap((l) => ("why" in l ? [l] : []));
+	const lines = ["", "## Beside a local lander's suite", ""];
+	if (r.landers.length === 0)
+		lines.push("No repo's lander record was looked for: no checkout found.");
+	if (read.length > 0)
+		lines.push(
+			`How much of the ${hours(r.waitS)} h summed wait fell while each repo's lander ran its suite on this machine, by that repo's lander run record. Repos overlap, so the rows do not add up. The means are over whole waits, by whether the run joined the queue inside one of the lander's runs, the count of runs in brackets.`,
+			"",
+			"| Repo | Wait inside its lander's runs (h) | Its lander's runs (h) | Mean wait, joined inside (s) | Mean wait, joined outside (s) |",
+			"| --- | --- | --- | --- | --- |",
+			...read.map(
+				(l) =>
+					`| ${l.repo} | ${hours(l.waitS)} | ${hours(l.landerS)} | ${meanCell(l.inside)} | ${meanCell(l.outside)} |`,
+			),
+		);
+	if (read.length > 0 && unread.length > 0) lines.push("");
+	lines.push(
+		...unread.map((l) => `- ${l.repo}: not known, not zero: ${l.why}.`),
+	);
+	return lines;
+}
+
 /**
  * @param {ReturnType<typeof replay>} r
  * @param {Window} w
@@ -1225,6 +1335,7 @@ function render(r, w) {
 		...byValue(r.holderSession)
 			.slice(0, TOP)
 			.map(([k, v]) => `- \`${k}\`: ${hours(v)} h`),
+		...renderLanders(r),
 	];
 	if (r.eraWait.length > 0)
 		lines.push(
@@ -1271,6 +1382,7 @@ function render(r, w) {
 		"- tsc-count reads a `tsc` as lib/tsc-slot.js does since 27 Oct 2026 15:26 UTC (#3276); before then the gate also counted a queued `--tsc` waiter, so a wait it held then reads here as open or tsc-fifo.",
 		"- A `tsc` admission is matched to no run, so it holds no `admitted` limb, neither a younger `tsc` waiter's nor a suite waiter's (#3203).",
 		"- The lander's own queue wait is not in the exits log; its runs count here only as slot holders and busy workers.",
+		"- A lander run is taken to start its suite seconds before its logged end. Those seconds leave out any wait between its shards, so its hours, and the waits inside them, are lower bounds.",
 		...(r.unread.absent.length > 0
 			? [
 					`- Not found, so read as empty: ${r.unread.absent.map((f) => `\`${f}\``).join(", ")}.`,
