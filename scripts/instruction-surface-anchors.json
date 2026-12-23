@@ -3196,8 +3196,9 @@
 			"ownDigest": "40c7024f7e5572a0"
 		},
 		"scripts/browser-profile-guard.sh": {
-			"digest": "9780d40a6e45fd42",
-			"anchoredAt": "3a409f2478dfc54e27b94e7b2f964c04f2f7fb4a",
+			"digest": "5b9fc9cf9ea01401",
+			"ownDigest": "5b9fc9cf9ea01401",
+			"anchoredAt": "f5001989a3a7ce182eb9a99532a44d67aab6201e",
 			"verdict": "at need (a Bash call whose run text would open a page in Chrome or the Windows default browser itself, before it runs). Measured under #8524 as the script under bash; derived means CLAUDE_CONFIG_DIR a fixture `.claude.json` naming a 19-character address and BROWSER_GUARD_WINDOWS_USERS a fixture holding one `Local State` whose `Profile 3` is signed in to it, underived no `.claude.json`. Figures are whole hook stdout, derived then underived, and scale with the address and profile names. Refused: `chrome.exe https://example.com`, with or without `--profile-directory`, 550 B and 613 B; `xdg-open https://example.com` 543 B and 606 B; `gh auth login --web` and `npm login` 831 B and 894 B. 0 B for `grep chrome.exe docs` and for `node scripts/open-in-chrome.mts --profile 'Profile 3' 'https://example.com'`. With no lib/config-dir.sh beside it, with no jq on PATH, or on a payload that is not a JSON object, it passes with 0 B stdout and one stderr line naming why. It runs as the guard-browser-profile core of `guard-dispatch.js` (lib/browser-profile.js tests the trigger in process and starts the script on a hit) through the `PreToolUse scripts/run-pinned-guards.js` entry, with no hook entry of its own.",
 			"selfSufficient": "yes — each refusal says what is wrong with the launch, gives the `open-in-chrome.mts` command with the derived profile and the account it is signed in to, or underived tells the session to pass the one signed in to it, and how to name a profile to the founder; the login limb adds the BROWSER/WSLENV prefix that disables the tool's own opener and the `claude-sign-in.mts` command for a Claude login.",
 			"source": "#5389, #5418, #5540, #6129, #7387, #8524",
@@ -3223,8 +3224,7 @@
 						"BROWSER_GUARD_WINDOWS_USERS": "$STATE/users"
 					}
 				}
-			],
-			"ownDigest": "9780d40a6e45fd42"
+			]
 		},
 		"scripts/practice-guard.sh": {
 			"digest": "63eae2fc1b60f8e5",
