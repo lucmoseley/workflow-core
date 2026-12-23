@@ -31,6 +31,7 @@ const WINDOWS_EXTENSIONS = /\.(ps1|psm1|vbs|cmd|bat)\b/i;
 const DESKTOP_HELPER = "scripts/desktop-helper.ps1";
 const CHROME_WINDOWS = "scripts/chrome-windows.ps1";
 const DESKTOP_SESSION = "scripts/lib/desktop-session.ps1";
+const COPIED_CODE = "scripts/copied-code.ps1";
 
 describe("Windows-side script tooling is declined (mantahostels#1131)", () => {
 	it("still covers exactly the surface the decline measured", () => {
@@ -49,16 +50,18 @@ describe("Windows-side script tooling is declined (mantahostels#1131)", () => {
 					!f.startsWith("scripts/win-interop-watchdog/") &&
 					f !== DESKTOP_HELPER &&
 					f !== CHROME_WINDOWS &&
-					f !== DESKTOP_SESSION,
+					f !== DESKTOP_SESSION &&
+					f !== COPIED_CODE,
 			);
 			expect(
 				found,
-				`${ext} outside the watchdog directory, the desktop helper, the Chrome window lister and the desktop-session relay`,
+				`${ext} outside the watchdog directory, the desktop helper, the Chrome window lister, the desktop-session relay and the copied-code reader`,
 			).toEqual([]);
 		}
 		expect(readTracked(DESKTOP_HELPER)).toEqual([DESKTOP_HELPER]);
 		expect(readTracked(CHROME_WINDOWS)).toEqual([CHROME_WINDOWS]);
 		expect(readTracked(DESKTOP_SESSION)).toEqual([DESKTOP_SESSION]);
+		expect(readTracked(COPIED_CODE)).toEqual([COPIED_CODE]);
 	});
 
 	it("declares no PowerShell or VBScript checker as a dependency", () => {

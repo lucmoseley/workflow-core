@@ -403,7 +403,7 @@ describe("read-console-credit.js", () => {
 			}),
 		});
 		expect(readConsoleLog(buildSeat()).failure).toContain(
-			"§Claude login for the founder.",
+			"claude-sign-in.mts --config-dir",
 		);
 	});
 

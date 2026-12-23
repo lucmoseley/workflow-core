@@ -71,7 +71,7 @@ const guardProfile = (users: string, seat: string): string | null => {
 	});
 	const reason: string = JSON.parse(r.stdout).hookSpecificOutput
 		.permissionDecisionReason;
-	return reason.match(/--profile-directory="([^"]+)"/)?.[1] ?? null;
+	return reason.match(/--profile '([^'<]+)' /)?.[1] ?? null;
 };
 
 describe("the guard and chrome-profile.mts match a seat to the same profile (#6129)", () => {

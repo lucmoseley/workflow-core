@@ -1336,7 +1336,7 @@
 					"id": "bare-chrome",
 					"core": "guard-browser-profile",
 					"kind": "deny",
-					"text": "chrome.exe without --profile-directory opens whichever profile"
+					"text": "A page chrome.exe opens directly is on no record"
 				},
 				{
 					"id": "default-browser",

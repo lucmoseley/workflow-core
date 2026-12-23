@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const nodePath = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { requiredGroup } = require("./regex-group.mts");
+const { emptyTicks } = require("./ticket-criteria.js");
 const { caught, ignoreFailure } = require("./caught.js");
 const {
 	asObject,
@@ -51,16 +52,12 @@ const entryPath = (root, n) =>
 	nodePath.join(cacheDir(root), `${Number(n)}.json`);
 
 /** @param {string|null|undefined} body */
-const normaliseBody = (body) =>
-	String(body ?? "").replace(
-		/^([^\S\n\r\u2028\u2029]*[-*]\s*)\[[xX]\]/gm,
-		"$1[ ]",
-	);
-
-/** @param {string|null|undefined} body */
 // lucmoseley/mantahostels#385
 const bodyHash = (body) =>
-	crypto.createHash("sha256").update(normaliseBody(body)).digest("hex");
+	crypto
+		.createHash("sha256")
+		.update(emptyTicks(body ?? ""))
+		.digest("hex");
 
 const PREDICTED_SIZES = ["small", "medium", "large"];
 

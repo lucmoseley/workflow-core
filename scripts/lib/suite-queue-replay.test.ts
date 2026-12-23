@@ -13,7 +13,7 @@ import {
 	WHOLE_SUITE_MAX,
 } from "./suite-ladder.js";
 import { PART_PASS_AGE_MS, turnOf } from "./suite-queue.js";
-import { readLogs, render, replay } from "./suite-queue-replay.js";
+import { readLogs, render, replay, waitSpans } from "./suite-queue-replay.js";
 
 const peak5 = chargeMb({ kind: "tsc", major: 5 });
 const rung5 = rungMb(peak5);
@@ -565,7 +565,7 @@ describe("the alarm's figure, each launching session's wall-clock wait (#5740)",
 
 	it("names both figures in the summary", () => {
 		expect(render(replayOf(cfg), buildWindow())).toContain(
-			"1.00 h inside the window summed per wait; 0.63 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 0 background waits queued by the after-commit run, 0.00 h, which the limbs still count as load (#6384).",
+			"1.00 h inside the window summed per wait; 0.63 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 0 background waits queued by the after-commit run or a lander, 0.00 h, which the limbs still count as load (#6384).",
 		);
 	});
 });
@@ -602,9 +602,22 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 		expect(r.limb.get("tsc-fifo")).toBe(10 * 60);
 	});
 
+	it("leaves it out of the wait spans the throughput readout divides by session time (#8525)", () => {
+		const logs = {
+			exits: cfg.waiters.map(buildExit),
+			runs: [],
+			mem: new Map(),
+			windows: new Map(),
+			unread: { absent: [], unparsed: 0, zeroed: 0 },
+		};
+		expect(waitSpans(logs, buildWindow())).toEqual([
+			{ st: T0 + 20 * MIN, en: T0 + 30 * MIN },
+		]);
+	});
+
 	it("names the background share apart in the summary", () => {
 		expect(render(replayOf(cfg), buildWindow())).toContain(
-			"0.17 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 1 background waits queued by the after-commit run, 0.50 h, which the limbs still count as load (#6384).",
+			"0.17 h as each launching session's wall-clock wait, its overlapping waits counted once, the figure the queue-wait alarm compares to its limit (#5740), leaving out 1 background waits queued by the after-commit run or a lander, 0.50 h, which the limbs still count as load (#6384).",
 		);
 	});
 });

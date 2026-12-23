@@ -267,7 +267,7 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 			/\*\*0\.2 h\*\* of suite queue wait .* over 1 queued run\(s\):/,
 		);
 		expect(out).toContain(
-			"1 background wait(s), queued by the after-commit run, 0.5 h of wait, left out of the figure and the daily series: no session sat through that wait. The kind and session tables below count it (#6384).",
+			"1 background wait(s), queued by the after-commit run or a lander, 0.5 h of wait, left out of the figure and the daily series: no session sat through that wait. The kind table below counts it, and the session table where a session launched it (#6384).",
 		);
 	});
 
@@ -276,6 +276,20 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 		expect(out).toMatch(/\| \d{4}-\d{2}-\d{2} \(to now\) \| 1 \| 0\.2 \|/);
 		expect(out).toContain("| `tsc` | 2 | 0.7 |");
 		expect(out).toContain("| `a` | 2 | 0.7 |");
+	});
+
+	it("keeps a lander's wait, which no session launched, out of the session table and in the kind table (#8525); 'leaves it out of the daily series…' holds the passing pair", () => {
+		log({
+			at: NOW - HOUR,
+			waitS: 2400,
+			kind: "lander",
+			session: null,
+			pid: 4,
+			background: true,
+		});
+		const out = dryRun();
+		expect(out).toContain("| `lander` | 1 | 0.7 |");
+		expect(out).not.toContain("(no session)");
 	});
 
 	it("counts a session's own wait that joined it", () => {
