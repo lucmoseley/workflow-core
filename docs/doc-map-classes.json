@@ -952,6 +952,24 @@
 		],
 		"reader": "agent"
 	},
+	".claude/skills/pick-next/references/band-read.md": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null,
+		"reader": "agent"
+	},
+	".claude/skills/pick-next/references/bundle-session.md": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null,
+		"reader": "agent"
+	},
 	".claude/skills/pick-next/references/measured-figures.md": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",
@@ -969,6 +987,15 @@
 				"gloss": "mantahostels#1094's measurement — the two the figures are read off"
 			}
 		],
+		"reader": "agent"
+	},
+	".claude/skills/pick-next/references/roadmap-file.md": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": null,
 		"reader": "agent"
 	},
 	".claude/skills/pressure-test/REMOVAL.md": {
