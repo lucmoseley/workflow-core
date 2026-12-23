@@ -1157,9 +1157,9 @@ function printGraphMergeable(graph) {
 	if (graph.mergeable.length > 0) {
 		writeFd(
 			1,
-			"\n  merge-test pairs — same file and both sized small, which is TWO of the\n" +
-				"  three limbs (mantahostels#503). The third, disjoint edit targets (§B15 vs §B17), is\n" +
-				"  yours from the band read:\n",
+			"\n  merge-test pairs — same file and both sized small. The rest of §5's merge\n" +
+				"  test, disjoint edit targets, one `takes:` value and no `unclosedLaunch`, is\n" +
+				"  yours:\n",
 		);
 		for (const m of graph.mergeable.slice(0, GRAPH_PRINT_CAP))
 			writeFd(1, `    #${m.a} + #${m.b} on ${m.paths.join(", ")}\n`);

@@ -189,8 +189,8 @@ export function subsystemOf(file: string, map: SubsystemMap): string {
 	for (const [name, patterns] of map)
 		if (patterns.some((re) => re.test(file))) return name;
 	if (file === HOST_FILE) return HOST_FILE;
-	const named = file.endsWith("/SKILL.md") ? path.dirname(file) : file; // ruling:R8520-1
-	return normaliseCodeWord(path.basename(named));
+	const namingPath = file.endsWith("/SKILL.md") ? path.dirname(file) : file; // ruling:R8520-1
+	return normaliseCodeWord(path.basename(namingPath));
 }
 
 interface Sighted {

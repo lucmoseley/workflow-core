@@ -1,7 +1,7 @@
 # pick-next — measured figures (reference)
 
-The evidence appendix to `.claude/skills/pick-next/SKILL.md` — measurement
-the readings and verdicts behind its figures.
+The evidence appendix to `.claude/skills/pick-next/SKILL.md`: the readings and
+verdicts behind its figures.
 
 Every figure this loop rests on, with what invalidates it. Quote none of them
 without the condition beside it.
@@ -263,7 +263,7 @@ uncapped. **Never take contention from the printed count** — past 20 it says o
 **The conflict graph was wrong in both directions about one file** on the mantahostels#1012
 run — `docs/reference-roadmap.html`. It dropped candidates for naming a file a
 higher-ranked candidate already named — but a `wayfinder:grilling` issue does
-not write the roadmap at all, it cites it (§5's third bucket; mantahostels#1074), so four
+not write the roadmap at all, it cites it (`roadmap-file.md`; mantahostels#1074), so four
 exclusions were overturned by hand; and it missed mantahostels#983, whose body-named write-set was
 `AGENTS.md` alone while its real substrate is the roadmap.
 The script does not derive the substrate/stamp split: mantahostels#506 bars it, and the
@@ -331,16 +331,16 @@ exact on, is a *stamp*, which disqualifies nothing (§5), and elsewhere the grep
 is imprecise — the silent side of §5's asymmetry. Reordering buys no time
 either: the bands run in parallel, so a smaller set costs the same wall clock,
 and splitting the *band read* into two rounds would serialise them — which is
-not §6's two-wave **dispatch**, whose first wave launches while the read runs.
+not the two-wave **dispatch**, whose first wave launches while the read runs.
 Aim any future attempt at the cold-re-pick cost at **tokens and subagent
 count**, which is where mantahostels#588 located it, never at wall clock.
 
-**Why no `ListAgents` poll during the band-read watch** (§4). The harness wakes
+**Why no `ListAgents` poll during the band-read watch** (`band-read.md`). The harness wakes
 you on completion, nothing you run makes it arrive sooner, and the elapsed time
 `ListAgents` prints goes stale, so a poll cannot even tell you whether an agent
 is progressing.
 
-**What mantahostels#1486 measured about wave 1** (§4). Every session in the set waited on a
+**What mantahostels#1486 measured about wave 1** (`band-read.md`). Every session in the set waited on a
 band read most of them were never candidates for.
 
 **Why release is not batched** (§5). Handing out a set, then waiting for all
@@ -359,14 +359,14 @@ session that never starts strands a claim with no holder). **A live trigger:**
 splitting `docs/doc-map.md` so §B entries stop contending, an authority-model
 change, **is to be raised if the stamp queue keeps biting.**
 
-**Why a card-count proxy fails** (§5). mantahostels#858 (adopt a trimmed unslop tells list
+**Why a card-count proxy fails** (`roadmap-file.md`). mantahostels#858 (adopt a trimmed unslop tells list
 into the brand sheet) names three cards and is a stamp; mantahostels#917 (concision findings
 on two cards) names two and is substrate.
 
-**How large the roadmap's non-writer bucket is** (§5). Nine of the 22 issues the
+**How large the roadmap's non-writer bucket is** (`roadmap-file.md`). Nine of the 22 issues the
 graph predicts write the roadmap pair only *cite* the path.
 
-**The roadmap pair has never moved apart** (§5, mantahostels#1075). In 172 commits touching
+**The roadmap pair has never moved apart** (`roadmap-file.md`, mantahostels#1075). In 172 commits touching
 `docs/roadmap-digest.md`, every one also touched `docs/reference-roadmap.html`;
 none has ever moved alone.
 

@@ -108,7 +108,7 @@ runCheck({
 			"  Two rows per count, and --require-quiet is what makes a row trustworthy: mantahostels#954's ladder was set from rows a neighbouring session moved memory under (mantahostels#1841).",
 		);
 		ctx.say(
-			"  Then restate, all five: docs/environment.md (owner), docs/agents/guard-registry.md §Machine limits, .claude/skills/pick-next/SKILL.md §5, SUITE_DIP_MB, SUITE_MAX and SUITE_LADDER_MEASURED_AT in scripts/lib/suite-ladder.js, and suite-concurrency-ladder in docs/machinery-superseded.json.",
+			"  Then restate, all four: docs/environment.md (owner), docs/agents/guard-registry.md §Machine limits, SUITE_DIP_MB, SUITE_MAX and SUITE_LADDER_MEASURED_AT in scripts/lib/suite-ladder.js, and suite-concurrency-ladder in docs/machinery-superseded.json.",
 		);
 		return { noun: "drifted ladder", count: 1, data };
 	},
