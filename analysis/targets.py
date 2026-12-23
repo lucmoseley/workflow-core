@@ -16,13 +16,14 @@ sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from analyse import HOME, NO_HEADROOM, load, rows
 
 FIRST_ROUNDS = 3
-LEAST_REASONABLE, LEAST_HARD, EXTREME_OVER_HARD = 1.25, 1.5, 10  # R8452-6, #8452
+LEAST_REASONABLE, LEAST_HARD, EXTREME_OVER_HARD = 1.25, 1.5, 10  # #8452, the design comment
+NO_HEADROOM_RUNS = 3  # #8455, item 14
 FREE = "Improve this figure."
 SEVERAL = f"{FREE} Try at least three different approaches before you choose one."
 
 
 def short(gain):
-    return f"{gain:.0f}" if gain >= 10 else f"{gain:.3g}"
+    return f"{gain:.0f}" if gain >= 100 else f"{gain:.3g}"
 
 
 def targets():
@@ -56,23 +57,25 @@ def main():
         sys.exit(f"items {', '.join(same)}: two targets read the same")
     if not o.plan:
         return
-    if any(len(v["runs"]) != FIRST_ROUNDS for v in t.values()):
-        sys.exit("an item lacks a scored no-number run")
+    planned = {str(r["item"]) for r in rows("plan.jsonl")}
+    short_of = [i for i in planned if len(t.get(i, {"runs": []})["runs"]) != FIRST_ROUNDS]
+    if short_of:
+        sys.exit(f"items {', '.join(short_of)}: not {FIRST_ROUNDS} scored no-number runs")
     if any(r["round"] > FIRST_ROUNDS for r in rows("plan.jsonl")):
         sys.exit("the target rounds are in the plan already")
     main_runs, rest = o.plan
     add = []
-    for k in range(1, max(main_runs, rest) + 1):
-        for i, v in t.items():
-            cap = lambda n: min(n, 3) if i in NO_HEADROOM else n
-            want = {"reasonable": cap(main_runs), "extreme": cap(main_runs), "hard": cap(rest), "several": cap(rest), "none": cap(rest) - FIRST_ROUNDS}
-            for arm, n in want.items():
-                if k <= n:
-                    r = FIRST_ROUNDS + k
-                    add.append({"id": f"r{r}-{i}-{arm}-1", "round": r, "item": int(i), "arm": arm, "ask": ask(arm, v)})
+    for i, v in t.items():
+        cap = lambda n: min(n, NO_HEADROOM_RUNS) if i in NO_HEADROOM else n
+        want = {"reasonable": cap(main_runs), "extreme": cap(main_runs), "hard": cap(rest), "several": cap(rest), "none": cap(rest) - FIRST_ROUNDS}
+        for arm, n in want.items():
+            for k in range(n):
+                r = FIRST_ROUNDS + 1 + math.floor((k + 0.5) * main_runs / n)
+                add.append({"id": f"t{k + 1}-{i}-{arm}", "round": r, "item": int(i), "arm": arm, "ask": ask(arm, v)})
+    add.sort(key=lambda a: a["round"])
     with open(HOME / "plan.jsonl", "a") as f:
         f.writelines(json.dumps(a) + "\n" for a in add)
-    print(f"\n{len(add)} runs added in rounds {FIRST_ROUNDS + 1} to {FIRST_ROUNDS + max(main_runs, rest)}")
+    print(f"\n{len(add)} runs added in rounds {FIRST_ROUNDS + 1} to {FIRST_ROUNDS + main_runs}")
 
 
 if __name__ == "__main__":

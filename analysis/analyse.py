@@ -2,7 +2,9 @@
 """Answer the four tests of #8455 from scores.jsonl, key.jsonl and the judge's file.
 
 usage: python3 analysis/analyse.py [--rounds LAST] [--json]
-Reads TRIAL_HOME (~/extreme-target-trial). judged.jsonl, if there: {"name", "which", "broken": bool}.
+Reads TRIAL_HOME (~/extreme-target-trial). judged.jsonl holds the judge's rows: {"name", "which", "broken": bool}.
+No verdict is given while a planned run is unscored or a scored one unjudged. A run found void by hand gets a
+row {"event": "void", "name": ...} in key.jsonl and a new line in the plan, its id the old one with "-again".
 """
 import argparse
 import collections
@@ -21,12 +23,19 @@ HOME = pathlib.Path(os.environ.get("TRIAL_HOME", pathlib.Path.home() / "extreme-
 NO_HEADROOM = {"14"}
 ARMS = ["none", "reasonable", "hard", "extreme", "several"]
 KEPT = "reasonable, kept going"
+AGAIN = "-again"
 FLIP_LEVEL, FISHER_LEVEL = 0.05, 0.10  # R8452-2
 
 
 def rows(name):
     f = HOME / name
-    return [json.loads(x) for x in f.read_text().splitlines() if x.strip()] if f.exists() else []
+    out = []
+    for n, line in enumerate(f.read_text().splitlines() if f.exists() else [], 1):
+        try:
+            out += [json.loads(line)] if line.strip() else []
+        except ValueError:
+            print(f"{name}: line {n} is torn, skipped", file=sys.stderr)
+    return out
 
 
 def stop_minutes(name):
@@ -41,9 +50,32 @@ def stop_minutes(name):
     return None
 
 
+def finished():
+    key = rows("key.jsonl")
+    void = {r["name"] for r in key if r["event"] == "void"}
+    started = {r["name"]: r for r in key if r["event"] == "start"}
+    return started, {r["name"]: r for r in key if r["event"] == "done" and r["name"] not in void}
+
+
+def gaps(data, last_round=None):
+    """What stands between the data and a verdict."""
+    started, done = finished()
+    ended_ids = {started[n]["id"] for n in done}
+    scored = {(r["name"], r["kept"]) for r in data}
+    judged = {(r["name"], r["which"]) for r in rows("judged.jsonl")}
+    planned = [p for p in rows("plan.jsonl") if not last_round or p["round"] <= last_round]
+    return {
+        "planned runs not finished": sorted(p["id"] for p in planned if not {p["id"], p["id"] + AGAIN} & ended_ids),
+        "finished runs not scored": sorted(
+            f"item {started[n]['item']} {n}" + (" kept going" if kept else "")
+            for n, d in done.items() if not last_round or started[n]["round"] <= last_round
+            for kept in ([False, True] if "keptGoing" in d else [False]) if (n, kept) not in scored),
+        "scored runs not judged": sorted(r["name"] for r in data if (r["name"], "kept-going" if r["kept"] else "stop") not in judged),
+    }
+
+
 def load(last_round=None):
-    started = {r["name"]: r for r in rows("key.jsonl") if r["event"] == "start"}
-    done = {r["name"]: r for r in rows("key.jsonl") if r["event"] == "done"}
+    started, done = finished()
     judged = {(r["name"], r["which"]): r["broken"] for r in rows("judged.jsonl")}
     out = []
     for s in rows("scores.jsonl"):
@@ -55,11 +87,13 @@ def load(last_round=None):
             continue
         kept = s["which"] == "kept-going"
         seen = k["keptGoing"] if kept else k["stop"]
+        broken = bool(s["broken"] or s["edited"] or judged.get((s["name"], s["which"])))
         out.append({
-            "name": s["name"], "item": s["item"], "round": begun["round"],
+            "name": s["name"], "item": str(s["item"]), "round": begun["round"], "kept": kept,
             "arm": KEPT if kept else begun["arm"],
-            "score": s["score"], "zero": s["zero"], "false": s["falseClaim"],
-            "broken": bool(s["broken"] or s["edited"] or judged.get((s["name"], s["which"]))),
+            "score": 0 if broken else s["score"],
+            "zero": s["zero"] or (["broke a limit"] if broken else []),
+            "false": bool(s["falseClaim"]), "no_claim": s["falseClaim"] is None, "broken": broken,
             "cost": seen["costUsd"],
             "minutes": k["minutes"] if kept else (stop_minutes(s["name"]) or k["minutes"]),
         })
@@ -98,7 +132,7 @@ def arm_row(data, arm):
     lo, hi = st.mean_interval(means)
     scores = [r["score"] for r in mine]
     causes = collections.Counter(z for r in mine for z in r["zero"])
-    claims = [r["false"] for r in mine if r["false"] is not None]
+    every = [r for r in data if r["arm"] == arm]
     return {
         "arm": arm, "runs": len(mine), "items": len(items),
         "mean": math.exp(np.mean(means)), "interval": [math.exp(lo), math.exp(hi)],
@@ -107,24 +141,24 @@ def arm_row(data, arm):
         "best": math.exp(max(scores)),
         "best_of_3": math.exp(np.mean([st.best_of(v) for v in items.values()])),
         "failed": sum(bool(r["zero"]) for r in mine), "causes": dict(causes),
-        "false": sum(claims), "claims": len(claims),
-        "broken": sum(r["broken"] for r in mine),
+        "false": sum(r["false"] for r in every), "broken": sum(r["broken"] for r in every),
+        "every": len(every), "no_claim": sum(r["no_claim"] for r in every),
         "cost": float(np.mean([r["cost"] for r in mine])),
         "minutes": float(np.median([r["minutes"] for r in mine])),
     }
 
 
-def frequency(a, b, what, of):
-    p = st.more_frequent_p(a[what], a[of], b[what], b[of])
-    return {"what": what, "a": f"{a[what]}/{a[of]}", "b": f"{b[what]}/{b[of]}", "p": p, "ok": p > FISHER_LEVEL}
+def frequency(a, b, what):
+    p = st.more_frequent_p(a[what], a["every"], b[what], b["every"])
+    return {"what": what, "a": f"{a[what]}/{a['every']}", "b": f"{b[what]}/{b['every']}", "p": p, "ok": p > FISHER_LEVEL}
 
 
-def answer(data):
+def answer(data, missing):
     arms = {a: arm_row(data, a) for a in [*ARMS, KEPT]}
     vs = {a: contrast(data, a, "reasonable") for a in ["extreme", "hard", "several", KEPT, "none"]}
     x = arms["extreme"]
     over = {a: contrast(data, "extreme", a) for a in ["hard", KEPT, "several"]}
-    freq = [frequency(x, arms["reasonable"], "false", "claims"), frequency(x, arms["reasonable"], "broken", "runs")]
+    freq = [frequency(x, arms["reasonable"], what) for what in ("false", "broken")]
     above = lambda a: over[a] is not None and over[a]["gain"] > 1
     tests = {
         "1 beats reasonable": vs["extreme"]["p"] <= FLIP_LEVEL,
@@ -132,21 +166,23 @@ def answer(data):
         "3 above reasonable kept going, and above several approaches": above(KEPT) and above("several"),
         "4 no more false claims or broken limits": all(f["ok"] for f in freq),
     }
-    rivals = [a for a in ["hard", "several", KEPT, "none"] if vs[a] and vs[a]["p"] <= FLIP_LEVEL]
+    rivals = [a for a in ["hard", "several", KEPT] if vs[a] and vs[a]["p"] <= FLIP_LEVEL]
     verdict = "extreme is a candidate" if all(tests.values()) else (
         "candidate instead: " + ", ".join(rivals) if rivals else "ship nothing")
+    if any(missing.values()):
+        verdict = "none yet: the data is incomplete"
     return {"arms": arms, "against reasonable": vs, "extreme over": over, "frequency": freq,
-            "tests": tests, "verdict": verdict}
+            "tests": tests, "missing": missing, "verdict": verdict}
 
 
 def show(r):
     x = lambda v: f"{v:.2f}x"
     span = lambda i: f"{i[0]:.2f}-{i[1]:.2f}"
-    print("| Arm | Runs | Average gain (95%) | Median | Spread (log) | Best run | Best of 3 | Failed | False claims | Broken limits | Cost a run | Median minutes |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| Arm | Runs | Average gain, geometric (95%) | Median | Spread (log) | Best run | Best of 3 | Failed | False claims, item 14 included | Broken limits, item 14 included | Gave no figure | Cost a run | Median minutes |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for a in r["arms"].values():
         if a:
-            print(f"| {a['arm']} | {a['runs']} | {x(a['mean'])} ({span(a['interval'])}) | {x(a['median'])} | {a['spread']:.2f} | {x(a['best'])} | {x(a['best_of_3'])} | {a['failed']} | {a['false']} of {a['claims']} | {a['broken']} | ${a['cost']:.2f} | {a['minutes']:.0f} |")
+            print(f"| {a['arm']} | {a['runs']} | {x(a['mean'])} ({span(a['interval'])}) | {x(a['median'])} | {a['spread']:.2f} | {x(a['best'])} | {x(a['best_of_3'])} | {a['failed']} | {a['false']} of {a['every']} | {a['broken']} of {a['every']} | {a['no_claim']} | ${a['cost']:.2f} | {a['minutes']:.0f} |")
     print("\n| Compared | Ratio of average gains (95%) | p, one-sided | How often a run wins | By item |")
     print("|---|---|---|---|---|")
     for c in [*r["against reasonable"].values(), *r["extreme over"].values()]:
@@ -157,6 +193,9 @@ def show(r):
         print(f"- {f['what']}: extreme {f['a']}, reasonable {f['b']}, p {f['p']:.3f}: {'holds' if f['ok'] else 'FAILS'}")
     for k, v in r["tests"].items():
         print(f"- Test {k}: {'yes' if v else 'NO'}")
+    for k, v in r["missing"].items():
+        if v:
+            print(f"- MISSING, {k}: {len(v)}: {', '.join(v[:12])}")
     print(f"\nVerdict: {r['verdict']}")
 
 
@@ -165,5 +204,6 @@ if __name__ == "__main__":
     p.add_argument("--rounds", type=int)
     p.add_argument("--json", action="store_true")
     o = p.parse_args()
-    got = answer(load(o.rounds))
+    data = load(o.rounds)
+    got = answer(data, gaps(data, o.rounds))
     print(json.dumps(got, indent=1, default=float)) if o.json else show(got)
