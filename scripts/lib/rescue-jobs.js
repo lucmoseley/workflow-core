@@ -166,9 +166,32 @@ function readJobs(dir) {
 	return { jobs, unreadable };
 }
 
-/** @param {TranscriptRecord[]} records */
-function extractNarration(records) {
-	return records.flatMap(buildNarrationLines).join("\n");
+/** @typedef {(text: string, max: number) => string} Clip */
+
+/** @type {Clip} */
+function clip(text, max) {
+	return text.length > max
+		? `${text.slice(0, max)}… [${max} of ${text.length} characters shown]`
+		: text;
+}
+
+/**
+ * @param {TranscriptRecord[]} records
+ * @param {string} transcriptPath
+ */
+function extractNarration(records, transcriptPath) {
+	let cut = false;
+	/** @type {Clip} */
+	const clipNoting = (text, max) => {
+		if (text.length > max) cut = true;
+		return clip(text, max);
+	};
+	const lines = records.flatMap((j) => buildNarrationLines(j, clipNoting));
+	if (cut)
+		lines.push(
+			`[The full text of each cut line above is in ${transcriptPath}]`,
+		);
+	return lines.join("\n");
 }
 
 /**
@@ -200,9 +223,10 @@ function bashCommands(records) {
 
 /**
  * @param {TranscriptRecord} j
+ * @param {Clip} clipText
  * @returns {string[]}
  */
-function buildNarrationLines(j) {
+function buildNarrationLines(j, clipText) {
 	/** @type {string[]} */
 	const out = [];
 	if (
@@ -212,7 +236,7 @@ function buildNarrationLines(j) {
 		!j.message.content.startsWith("<") &&
 		!isPrefixedPrompt(j.message.content)
 	) {
-		out.push(`USER: ${j.message.content.slice(0, USER_TURN_CHARS)}`);
+		out.push(`USER: ${clipText(j.message.content, USER_TURN_CHARS)}`);
 	}
 	if (j.type !== "assistant" || !j.message || !Array.isArray(j.message.content))
 		return out;
@@ -223,17 +247,20 @@ function buildNarrationLines(j) {
 		.trim();
 	if (text) out.push(`A: ${text}`);
 	for (const c of j.message.content)
-		if (c.type === "tool_use") out.push(toolSignature(c));
+		if (c.type === "tool_use") out.push(toolSignature(c, clipText));
 	return out;
 }
 
-/** @param {TranscriptBlock} c */
-function toolSignature(c) {
+/**
+ * @param {TranscriptBlock} c
+ * @param {Clip} clipText
+ */
+function toolSignature(c, clipText) {
 	let detail;
 	if (c.name === "Bash")
-		detail = (c.input.command || "").slice(0, BASH_CHARS).replace(/\n/g, " ");
+		detail = clipText((c.input.command || "").replace(/\n/g, " "), BASH_CHARS);
 	else if (c.input.file_path) detail = c.input.file_path;
-	else detail = JSON.stringify(c.input).slice(0, OTHER_INPUT_CHARS);
+	else detail = clipText(JSON.stringify(c.input), OTHER_INPUT_CHARS);
 	return `  [${c.name}] ${detail}`;
 }
 
@@ -467,8 +494,8 @@ function listJobs(io, args, ports) {
 		io.out(
 			`  ${j.short}  ${j.state.padEnd(8)}  ${j.intent || "(no intent)"}\n`,
 		);
-		io.out(`      ${j.name.slice(0, 76)}\n`);
-		if (j.detail) io.out(`      detail: ${j.detail.slice(0, 90)}\n`);
+		io.out(`      ${clip(j.name, 76)}\n`);
+		if (j.detail) io.out(`      detail: ${clip(j.detail, 90)}\n`);
 		/** @type {string} */
 		let liveness;
 		if (live === null) liveness = "liveness unreadable";
@@ -506,7 +533,7 @@ function snapshotJob(io, dir, out, j) {
 		return { job: j, narrationBytes: 0 };
 	writeFileAtomic(path.join(out, `${j.short}.transcript.jsonl`), transcript);
 	const records = readTranscriptRecords(j.transcript);
-	const narration = extractNarration(records);
+	const narration = extractNarration(records, j.transcript);
 	writeFileAtomic(path.join(out, `${j.short}.narration.txt`), narration);
 	const attempted = readCommitsAttempted(io, bashCommands(records), j.cwd);
 	return {
@@ -556,7 +583,7 @@ function snapshotJobs(io, args, ports) {
 		const { job, narrationBytes } = snapshotJob(io, dir, out, j);
 		index.push(job);
 		io.out(
-			`  ${job.short}  ${job.intent || job.name.slice(0, 40)}  narration ${narrationBytes}B\n`,
+			`  ${job.short}  ${job.intent || clip(job.name, 40)}  narration ${narrationBytes}B\n`,
 		);
 	}
 	writeFileAtomic(
