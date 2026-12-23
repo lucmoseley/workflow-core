@@ -1,6 +1,6 @@
 ---
 name: pressure-test
-description: "Pressure-testing an agent-facing rule on a baseline agent, and scoring a skill or method that generates or judges output against a plain agent. Use before shipping a new skill, a change to what a skill outputs or how it judges, a CLAUDE.md or AGENTS.md line, or a doc a skill points at."
+description: "Pressure-testing an agent-facing rule on a baseline agent, and scoring a skill or method that generates or judges output against a plain agent, and testing whether a rule, hook, reminder or limit can be removed. Use before cutting one, or before shipping a new skill, a change to what a skill outputs or how it judges, a CLAUDE.md or AGENTS.md line, or a doc a skill points at."
 ---
 
 # pressure-test
@@ -14,6 +14,9 @@ done-conditions — live in `.claude/skills/writing-for-agents/SKILL.md`, vendor
 from `mattpocock/skills` and re-pulled. Read it for the prose; this skill decides
 whether the prose works. Point at it rather than copying it here: a copy goes
 stale on the next vendor pull and the two then disagree.
+
+**Removing a part rather than adding one?** Follow <!-- ruling:R8461-2 -->
+`.claude/skills/pressure-test/REMOVAL.md` instead of the loop below.
 
 ## The loop
 

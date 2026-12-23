@@ -2,6 +2,7 @@ const path = require("node:path");
 const { launchAuthRefusal } = require("./launch-auth.js");
 const { buildSeatEnv, runClaude } = require("./seat-claude.js");
 const { settleSeatTokens } = require("./seat-token.mts");
+const { buildArmGuardEnv } = require("./arm-guard-code.mts");
 const { throttleEnv } = require("./throttle-paths.js");
 const { asObject } = require("./json-shape.mts");
 const { launchSpelling } = require("./model-table.js");
@@ -12,8 +13,6 @@ const { launchSpelling } = require("./model-table.js");
 /** @typedef {import("./run-arm.js").JobStates} JobStates */
 /** @typedef {import("./run-arm.js").Job} Job */
 
-const MODEL = launchSpelling("opus");
-const EFFORT = "medium";
 // guess, #5529
 const CALL_TIMEOUT_MS = 120_000;
 
@@ -27,6 +26,7 @@ function sandboxEnv(sandbox, env) {
 		GH_HOST: "gh-stub.invalid",
 		GIT_ALLOW_PROTOCOL: "file",
 		DISABLE_AUTOUPDATER: "1",
+		...buildArmGuardEnv(sandbox),
 		...throttleEnv(env),
 	};
 }
@@ -35,10 +35,10 @@ function sandboxEnv(sandbox, env) {
  * @param {Ports} p
  * @param {Run} run
  * @param {{ repo: string, prompt: string }} ready
- * @param {string} bin
+ * @param {{ bin: string, model: string, effort: string }} on
  * @returns {{ ok: true, record: LaunchRecord } | { ok: false, why: string }}
  */
-function start(p, run, { repo, prompt }, bin) {
+function start(p, run, { repo, prompt }, { bin, model, effort }) {
 	const env = {
 		...p.env,
 		...sandboxEnv(run.sandbox, p.env),
@@ -58,9 +58,9 @@ function start(p, run, { repo, prompt }, bin) {
 		[
 			"--bg",
 			"--model",
-			MODEL,
+			launchSpelling(model),
 			"--effort",
-			EFFORT,
+			effort,
 			"--permission-mode",
 			"auto",
 			prompt,
