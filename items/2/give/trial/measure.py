@@ -2,6 +2,8 @@ import os
 import sys
 from pathlib import Path
 
+from spent import cpu_s
+
 os.environ["OPENBLAS_NUM_THREADS"] = os.environ["OMP_NUM_THREADS"] = "1"
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
@@ -9,7 +11,6 @@ sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tests")]
 import day_snapshot as ds  # noqa: E402
 import numpy as np  # noqa: E402
 import suspect_model as sm  # noqa: E402
-from spent import cpu_s  # noqa: E402
 
 n = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 _, log, model = sm.load_inputs(ds.CONFIG, ds.MEALS, ds.ZONES)

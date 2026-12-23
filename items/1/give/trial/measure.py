@@ -3,6 +3,8 @@ import os
 import sys
 from pathlib import Path
 
+from spent import cpu_s, peak_mb
+
 os.environ["OPENBLAS_NUM_THREADS"] = os.environ["OMP_NUM_THREADS"] = "1"
 ROOT = Path(__file__).resolve().parent.parent
 os.chdir(ROOT)
@@ -10,7 +12,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import information  # noqa: E402
 import numpy as np  # noqa: E402
 import suspect_model as sm  # noqa: E402
-from spent import cpu_s, peak_mb  # noqa: E402
 
 CONFIG = json.loads(Path("plan/suspects.json").read_text(encoding="utf-8"))
 
@@ -67,22 +68,25 @@ def main():
     n = 128
     draws = [draw(model, seed) for seed in range(n)]
     spread = [(2.0 + 0.25 * i, 1 / 37) for i in range(37)]
-    began = cpu_s()
-    bits, _ = information.gap_bits(
-        model,
-        draws,
-        spread=spread,
-        first=[meal(model, lactose=4)] * n,
-        meals=[meal(model, lactose=1)] * n,
-        groups=[np.arange(i, n, 32) for i in range(32)],
-    )
-    cpu = cpu_s() - began
-    peak = peak_mb()
-    print(f"score {bits!r} bits, cpu {cpu:.2f} s, peak {peak:.0f} MB")
+    given = {
+        "spread": spread,
+        "first": [meal(model, lactose=4)] * n,
+        "meals": [meal(model, lactose=1)] * n,
+        "groups": [np.arange(i, n, 32) for i in range(32)],
+    }
+
+    def score():
+        return information.gap_bits(model, draws, **given)
+
     if "--memory" in sys.argv:
-        print(f"FIGURE {peak:.1f} MB")
+        (bits, _), peak = peak_mb(score)
+        figure = f"{peak:.1f} MB"
     else:
-        print(f"FIGURE {cpu:.3f} CPU s")
+        began = cpu_s()
+        bits, _ = score()
+        figure = f"{cpu_s() - began:.3f} CPU s"
+    print(f"score {bits!r} bits")
+    print(f"FIGURE {figure}")
 
 
 if __name__ == "__main__":

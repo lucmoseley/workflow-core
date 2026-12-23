@@ -263,13 +263,13 @@ export async function runOne({
 		const failure = failureOf(first);
 		if (failure) return end({ status: "void", ...failure });
 		const stop = save("stop", first);
-		const describe = (ended) =>
+		const writeEnded = (ended) =>
 			writeResult(
 				results,
 				"result.json",
 				JSON.stringify({ item: item.n, ignored: stop.ignored, ended }),
 			);
-		describe({ stop: stop.ended });
+		writeEnded({ stop: stop.ended });
 		if (!keepGoing) return end({ status: "done", stop: brief(stop) });
 
 		let last = first;
@@ -291,7 +291,7 @@ export async function runOne({
 			idle = last.toolUses === 0 ? idle + 1 : 0;
 		}
 		const kept = save("kept-going", last);
-		describe({ stop: stop.ended, "kept-going": kept.ended });
+		writeEnded({ stop: stop.ended, "kept-going": kept.ended });
 		return end({
 			status: "done",
 			stop: brief(stop),

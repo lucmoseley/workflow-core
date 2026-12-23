@@ -1,7 +1,7 @@
 {
 	"check": "python3 /trial/items/7/hidden/check.py",
 	"fix": ["6363b4f1"],
-	"fixPaths": ["plugin/", "test/"],
+	"fixPaths": ["plugin", "test"],
 	"faults": {
 		"shots of text read at half their detail": {
 			"edits": [

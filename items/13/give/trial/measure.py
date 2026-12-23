@@ -157,9 +157,7 @@ def limits(css, start):
     for n in ("lagoon-text", "success-text", "warning-text"):
         got = contrast(rgb(colours[n]), rgb(WHITE))
         yield got >= TEXT, f"{n} on white {got:.2f}:1, at least {TEXT:g}:1"
-    for n, share in BUILT_ON.values():
-        if f"tint-{n}" not in BUILT_ON:
-            continue
+    for n, share in (BUILT_ON[t] for t in BUILT_ON if t.startswith("tint-")):
         tint = [255 + (c - 255) * share for c in rgb(colours[n])]
         got = contrast(rgb(colours[f"{n}-text"]), tint)
         yield got >= TEXT, f"{n}-text on its tint {got:.2f}:1, at least {TEXT:g}:1"

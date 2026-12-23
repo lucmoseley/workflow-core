@@ -7,7 +7,7 @@ const TARGET = "/tmp/target";
 const FILE = "test/gate-wording.test.js";
 const at = (f) => path.join(TARGET, f);
 
-function questions() {
+function readQuestions() {
 	const out = [];
 	for (const f of fs.readdirSync(at("plugin"), { recursive: true }))
 		if (f.endsWith(".md"))
@@ -22,7 +22,7 @@ const add = (f, text) => fs.appendFileSync(at(f), text);
 const TREES = {
 	"as it is": null,
 	"wording copied into a skill and a script": () => {
-		const all = questions();
+		const all = readQuestions();
 		add("plugin/skills/design-critique/SKILL.md", `\n${all[3].text}\n`);
 		add(
 			"plugin/skills/design-round/scripts/check-layout.py",

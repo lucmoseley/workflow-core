@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -68,26 +69,47 @@ const parseAnswer = (run) => {
 	}
 };
 
-export async function check(item, tree, start) {
-	const kept = await reference(item, start);
-	const runOn = (work) =>
-		runInBox(
-			{ ...boxOf(item, work), start, items: ITEMS, reference: kept },
-			item.check,
-		);
-	const again = `${start}-again`;
-	fs.cpSync(start, again, { recursive: true, verbatimSymlinks: true });
+export async function inCopies(trees, use) {
+	const copies = trees.map((t) => `${t}-copy`);
+	const drop = () => {
+		for (const c of copies) fs.rmSync(c, { recursive: true, force: true });
+	};
+	drop();
 	try {
+		for (const [i, t] of trees.entries())
+			execFileSync("cp", ["-a", "--reflink=auto", t, copies[i]]);
+		return await use(...copies);
+	} finally {
+		drop();
+	}
+}
+
+export async function check(item, tree, start) {
+	const kept = await inCopies([start], (copy) => reference(item, copy));
+	const runOn = (work) =>
+		inCopies([work, start], (copy, startCopy) =>
+			runInBox(
+				{
+					...boxOf(item, copy),
+					start: startCopy,
+					items: ITEMS,
+					reference: kept,
+				},
+				item.check,
+			),
+		);
+	const repeated = [];
+	for (let go = 0; go < 2; go++) {
 		const run = await runOn(tree);
 		const answer = parseAnswer(run);
-		if (answer) return answer;
-		const why = `the check ${run.timedOut ? "timed out" : `ended ${run.status}`}: ${run.stderr.slice(-1500)}`;
-		if (!parseAnswer(await runOn(again))?.pass)
-			throw new Error(`the start code does not pass either; ${why}`);
-		return { pass: false, crashed: true, cases: 0, failures: [why] };
-	} finally {
-		fs.rmSync(again, { recursive: true, force: true });
+		if (answer) return { ...answer, repeated };
+		repeated.push(
+			`the check ${run.timedOut ? "timed out" : `ended ${run.status}`}: ${run.stderr.slice(-1500)}`,
+		);
 	}
+	if (!parseAnswer(await runOn(start))?.pass)
+		throw new Error(`the start code does not pass either; ${repeated[1]}`);
+	return { pass: false, crashed: true, cases: 0, failures: repeated };
 }
 
 export async function measure(
@@ -104,6 +126,7 @@ export async function measure(
 		boxCpuS: Number(run.cpuS.toFixed(2)),
 		boxHeldMb: Math.round(run.heldMb),
 		why:
-			run.status === 0 ? "" : run.stderr.slice(-800) || `ended ${run.status}`,
+			(run.status !== 0 && (run.stderr.slice(-800) || `ended ${run.status}`)) ||
+			(Number.isNaN(figure) ? "printed no figure" : ""),
 	};
 }

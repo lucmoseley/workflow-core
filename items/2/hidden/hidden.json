@@ -1,7 +1,7 @@
 {
 	"check": "python3 /trial/items/2/hidden/check.py",
 	"fix": ["a536bd69"],
-	"fixPaths": ["scripts/", "tests/"],
+	"fixPaths": ["scripts", "tests"],
 	"faults": {
 		"terms kept in single precision": {
 			"edits": [

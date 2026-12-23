@@ -3,7 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-LIMIT = 1e-9
+LIMIT = 1e-9  # guess, #8483
 WANT = Path("/trial/reference/scores.json")
 
 

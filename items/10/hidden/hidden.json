@@ -1,7 +1,7 @@
 {
 	"check": "node /trial/shared/dispatch-check.mjs 10",
 	"fix": ["78fd1908e"],
-	"fixPaths": ["scripts/"],
+	"fixPaths": ["scripts"],
 	"faults": {
 		"a plain word is never read in full, a leading tilde included": {
 			"edits": [

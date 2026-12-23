@@ -1,7 +1,7 @@
 {
 	"check": "node /trial/shared/checker-check.mjs 5",
 	"fix": ["585c71081"],
-	"fixPaths": ["scripts/"],
+	"fixPaths": ["scripts"],
 	"faults": {
 		"a guard's digest leaves its libraries' own libraries out": {
 			"edits": [

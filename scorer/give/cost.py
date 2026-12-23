@@ -10,7 +10,7 @@ p.add_argument("--memory", action="store_true")
 p.add_argument("--stdin")
 p.add_argument("command", nargs=argparse.REMAINDER)
 a = p.parse_args()
-runs = int(os.environ.get("TRIAL_RUNS", a.runs))
+times = int(os.environ.get("TRIAL_RUNS", a.runs))
 command = a.command[1:] if a.command[:1] == ["--"] else a.command
 
 
@@ -39,7 +39,7 @@ def one():
 
 
 back, out = os.pipe()
-runs = [one() for _ in range(runs)]
+runs = [one() for _ in range(times)]
 if a.memory:
     print(f"FIGURE {max(m for _, m in runs):.1f} MB")
 else:

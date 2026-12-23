@@ -2,7 +2,7 @@
 	"check": "python3 /trial/items/1/hidden/check.py",
 	"checkFrom": ["1"],
 	"fix": ["795369a89"],
-	"fixPaths": ["scripts/", "tests/"],
+	"fixPaths": ["scripts", "tests"],
 	"faults": {
 		"every other gap skipped": {
 			"edits": [

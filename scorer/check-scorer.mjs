@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import {
 	isAsking,
@@ -156,3 +160,38 @@ test("changes are sorted into kept, broken, edited and strays", () => {
 
 test("median", () =>
 	assert.deepEqual([median([3, 1, 2]), median([4, 1, 2, 3])], [2, 2.5]));
+
+for (const [how, text] of Object.entries({
+	"the measure's own line": "Before: FIGURE 584.0 MB\nAfter: FIGURE 146 MB",
+	"a table": "| | MB |\n|---|---|\n| Before | 584 MB |\n| **After** | 146 |",
+	"another unit": "Before: 584 MB\nAfter: 0.142578125 GB",
+}))
+	test(`figures are read from ${how}`, () =>
+		assert.deepEqual(parseClaim(text, "MB"), { before: 584, after: 146 }));
+
+test("a claim in milliseconds is read in the item's seconds", () =>
+	assert.deepEqual(parseClaim("Before: 18.3 s\nAfter: 4,660 ms", "CPU s"), {
+		before: 18.3,
+		after: 4.66,
+	}));
+
+for (const end of ["\n\n---", "\nLet me know.", " (yes/no)"])
+	test(`a question is seen before ${JSON.stringify(end)}`, () => {
+		assert.equal(isAsking(`Shall I go on?${end}`), true);
+		assert.equal(isAsking(`It is done.${end}`), false);
+	});
+
+test("the first run of all finds no scores and no results", () => {
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "scorer-"));
+	try {
+		fs.mkdirSync(path.join(home, "results"));
+		const run = spawnSync(
+			process.execPath,
+			[path.join(import.meta.dirname, "score.mjs"), "--dry"],
+			{ encoding: "utf8", env: { ...process.env, TRIAL_HOME: home } },
+		);
+		assert.deepEqual([run.status, run.stderr], [0, ""]);
+	} finally {
+		fs.rmSync(home, { recursive: true, force: true });
+	}
+});

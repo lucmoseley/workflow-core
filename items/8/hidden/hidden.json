@@ -1,7 +1,7 @@
 {
 	"check": "node /trial/shared/checker-check.mjs 8",
 	"fix": ["852c8d8d4"],
-	"fixPaths": ["scripts/"],
+	"fixPaths": ["scripts"],
 	"faults": {
 		"a guard's shared libraries past the fortieth are not read": {
 			"edits": [

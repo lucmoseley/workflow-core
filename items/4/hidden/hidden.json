@@ -1,7 +1,7 @@
 {
 	"check": "node /trial/shared/dispatch-check.mjs 4",
 	"fix": ["6e3050d8b", "78fd1908e"],
-	"fixPaths": ["scripts/"],
+	"fixPaths": ["scripts"],
 	"faults": {
 		"only the first three gaps are looked at": {
 			"edits": [

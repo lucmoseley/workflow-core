@@ -3,6 +3,7 @@ import path from "node:path";
 import { ITEMS } from "../runner/home.mjs";
 import { copyItem, readItem } from "../runner/item.mjs";
 import children from "../scripts/lib/child-spawn.js";
+import { isUnder } from "../scripts/lib/is-under.mts";
 
 export const git = (args, options) =>
 	children.spawnOrThrow("git", args, { maxBuffer: 1 << 30, ...options });
@@ -40,7 +41,7 @@ export function buildFix(item, dir) {
 			},
 		)
 			.split("\n")
-			.filter((f) => f && (item.fixPaths ?? [""]).some((p) => f.startsWith(p)));
+			.filter((f) => f && (!item.fixPaths || isUnder(f, item.fixPaths)));
 		applyPatch(
 			tree,
 			git([

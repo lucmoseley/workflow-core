@@ -11,10 +11,8 @@ const WRAPPED = 3000; // guess, #8483
 const LONG_WORDS = 40; // guess, #8483
 
 const [item, mode] = process.argv.slice(2);
-const MEASURED = {
-	4: { bytes: 175_000, flags: [] },
-	10: { bytes: 350_000, flags: ["--only", "guard-issue-body"] },
-}[item];
+const FLAGS = { 4: [], 10: ["--only", "guard-issue-body"] }[item];
+const GIVEN = `/trial/items/${item}/give/trial`;
 const REFERENCE = "/trial/reference/want.json";
 const TARGET = "/tmp/target";
 const tree = mode === "--reference" ? "/trial/start" : "/trial/work";
@@ -83,7 +81,6 @@ const WORD_READERS = [
 	"hasGlob",
 	"hasExpansion",
 	"commandName",
-	"runText",
 	"unescapeGlob",
 ];
 const BITS = [
@@ -182,7 +179,7 @@ function readings(root) {
 		try {
 			got = f(given);
 		} catch (e) {
-			got = `threw ${e.message}`;
+			got = `threw ${e.name}`;
 		}
 		out.push([
 			name,
@@ -198,6 +195,8 @@ function readings(root) {
 			() => BITS[roll(BITS.length)],
 		).join("");
 		for (const name of WORD_READERS) say(name, words[name], word);
+		const run = { words: word.split(" "), scriptWords: i % 2 ? [0] : null };
+		say("runText", (given) => words.runText(given, word), run);
 	}
 	for (let i = 0; i < SCRIPTS; i++) {
 		const script = Array.from(
@@ -205,7 +204,11 @@ function readings(root) {
 			() => BITS[roll(BITS.length)] + GLUE[roll(GLUE.length)],
 		).join("");
 		say("parseCommand", parse.parseCommand, script);
-		say("typedPlaces", parse.typedPlaces, script);
+		say(
+			"typedPlaces",
+			(given) => parse.typedPlaces(parse.parseCommand(given)),
+			script,
+		);
 		say(
 			"nested parseCommand",
 			parse.parseCommand,
@@ -246,20 +249,32 @@ const LONG = {
 	"long echo": `echo ${"w'q' ".repeat(1500)}; rm -rf ~`,
 	"long, single quotes": `sh -c '${"-c m ".repeat(700)}; git commit --amend' ${"-c n ".repeat(200)}`,
 };
-const unit = "x -c y ";
-const asMeasured = `bash -c "${unit.repeat(Math.floor(MEASURED.bytes / unit.length))}; gh issue edit 5 --body x"`;
+const [, measuredBytes] = fs
+	.readFileSync(`${GIVEN}/measure.sh`, "utf8")
+	.match(/\$\{1:-(\d+)\}/);
+const measuredCommand = JSON.parse(
+	execFileSync(process.execPath, [`${GIVEN}/payload.mjs`, measuredBytes], {
+		encoding: "utf8",
+		maxBuffer: 1 << 28,
+	}),
+).tool_input.command;
 const all = {
 	...Object.fromEntries(COMMANDS.map((c) => [c, [c]])),
 	...Object.fromEntries(Object.entries(LONG).map(([k, c]) => [k, [c]])),
-	"the measured command": [asMeasured, MEASURED.flags],
-	"a body edit, as measured": [LONG["long, a body edit"], MEASURED.flags],
+	"the measured command": [measuredCommand, FLAGS],
+	"a body edit, as measured": [LONG["long, a body edit"], FLAGS],
 	"a body from a file, as measured": [
 		"gh issue edit 71 --body-file docs/note.md",
-		MEASURED.flags,
+		FLAGS,
 	],
 };
 
 if (mode === "--reference") {
+	const answered = new Map();
+	for (const [name, , got] of readings(tree))
+		answered.set(name, answered.get(name) || !got.startsWith('"threw '));
+	for (const [name, ever] of answered)
+		if (!ever) throw new Error(`${name} answers nothing the check asks`);
 	const answers = {};
 	let [refused, unsteady] = [0, 0];
 	for (const [name, [command, flags]] of Object.entries(all)) {

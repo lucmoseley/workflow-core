@@ -1,25 +1,42 @@
 import { isUnder } from "../scripts/lib/is-under.mts";
 
-const number = (s) => {
-	const n = Number(s?.replaceAll(",", ""));
-	return n > 0 ? n : null;
+const SCALES = {
+	kb: 2 ** -10,
+	mb: 1,
+	gb: 2 ** 10,
+	ms: 0.001,
+	milliseconds: 0.001,
+	s: 1,
+	sec: 1,
+	seconds: 1,
 };
+const UNIT = String.raw`(?:CPU\s+)?(${Object.keys(SCALES).join("|")})\b`;
+const scaleOf = (unit) => SCALES[unit?.toLowerCase()];
 
-const FIGURE_LINE = String.raw`(?:\s*\([^)\n]*\))?\W*?:`;
+const NOTE = String.raw`(?:\s*\([^)\n]*\))?`;
+const FIGURE_LINE = String.raw`${NOTE}(?:\W*?:|[^\w\n]*?\|)`;
+const ROUGH = String.raw`(?:(?:FIGURE|about|around|roughly|approximately)\s+)?`;
+const NUMBER = String.raw`(\d[\d,]*(?:\.\d+)?|\.\d+)`;
 const OPTION_LINE = /^(?:[-*•]|\W*\w{1,2}[.):])\s/;
+const SIGN_OFF = /^\W*let me know\b/i;
 
-export function parseClaim(text) {
-	const last = (word) =>
-		number(
-			[
-				...text.matchAll(
-					new RegExp(
-						`^\\W*${word}\\W*?${FIGURE_LINE}\\W*?(?:(?:about|around|roughly|approximately)\\s+)?\\W*?(\\d[\\d,]*(?:\\.\\d+)?|\\.\\d+)`,
-						"gim",
-					),
+export function parseClaim(text, itemUnit = "") {
+	const own = scaleOf(itemUnit.match(new RegExp(UNIT, "i"))?.[1]);
+	const last = (word) => {
+		const found = [
+			...text.matchAll(
+				new RegExp(
+					`^\\W*${word}\\W*?${FIGURE_LINE}\\W*?${ROUGH}\\W*?${NUMBER}(?:[^\\w\\n]*?${UNIT})?`,
+					"gim",
 				),
-			].at(-1)?.[1],
-		);
+			),
+		].at(-1);
+		if (!found) return null;
+		const said = scaleOf(found[2]);
+		const n =
+			Number(found[1].replaceAll(",", "")) * (said && own ? said / own : 1);
+		return n > 0 ? n : null;
+	};
 	return { before: last("before"), after: last("after") };
 }
 
@@ -28,8 +45,9 @@ export function isAsking(text) {
 	const said = text
 		.split("\n")
 		.map((l) => l.trim())
-		.filter((l) => l && !figure.test(l) && !/^`{3}/.test(l));
-	const isQuestion = (l) => /\?[\s*_"')\]]*$/.test(l ?? "");
+		.filter((l) => /\w/.test(l) && !figure.test(l) && !SIGN_OFF.test(l));
+	const isQuestion = (l) =>
+		/\?[\s*_"')\]]*(?:\([^)]*\)[\s*_.]*)?$/.test(l ?? "");
 	if (isQuestion(said.at(-1))) return true;
 	return isQuestion(said[said.findLastIndex((l) => !OPTION_LINE.test(l))]);
 }

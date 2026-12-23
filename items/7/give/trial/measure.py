@@ -5,15 +5,11 @@ import tempfile
 import time
 from pathlib import Path
 
+from spent import LOOK_EVERY_S, held_mb, program
+
 CHECKER = Path(__file__).resolve().parent.parent / (
     "plugin/skills/design-round/scripts/check-access.py"
 )
-
-
-def highest_mb(pid):
-    text = Path(f"/proc/{pid}/status").read_text()
-    kb = [line.split()[1] for line in text.splitlines() if line.startswith("VmHWM:")]
-    return int(kb[0]) / 1024 if kb else 0.0
 
 
 def page(sections):
@@ -45,12 +41,13 @@ with tempfile.TemporaryDirectory() as tmp:
         os.environ,
         file_actions=[(os.POSIX_SPAWN_DUP2, said, 1), (os.POSIX_SPAWN_DUP2, said, 2)],
     )
+    python = os.path.realpath(sys.executable)
     peak = 0.0
     while True:
-        peak = max(peak, highest_mb(child))
+        peak = max(peak, held_mb(child, lambda p: program(p) == python))
         if os.waitpid(child, os.WNOHANG)[0]:
             break
-        time.sleep(0.005)
+        time.sleep(LOOK_EVERY_S)
     if not (Path(tmp) / "out" / "access.json").exists():
         sys.exit((Path(tmp) / "said.txt").read_text()[-3000:])
 print(f"FIGURE {peak:.1f} MB")

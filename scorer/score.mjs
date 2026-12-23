@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -16,7 +15,7 @@ import {
 	sortChanges,
 	verdict,
 } from "./verdict.mjs";
-import { check, measure } from "./version.mjs";
+import { check, inCopies, measure } from "./version.mjs";
 
 const BUSY_SHARE = 0.15; // guess, #8483
 const WAIT_MS = 30 * 60_000; // guess, #8483
@@ -106,25 +105,24 @@ function buildVersion(item, version, dir) {
 	return { tree, changed: sorted.kept.length > 0, ...sorted };
 }
 
-async function measuredOnce(item, tree, options) {
-	const got = await measuredInCopy(item, tree, options);
-	return Number.isNaN(got.figure) ? measuredInCopy(item, tree, options) : got;
-}
-
-async function measuredInCopy(item, tree, options) {
-	const copy = `${tree}-once`;
-	fs.rmSync(copy, { recursive: true, force: true });
-	execFileSync("cp", ["-a", "--reflink=auto", tree, copy]);
-	try {
-		return await measure(item, copy, { ...options, env: { TRIAL_RUNS: "1" } });
-	} finally {
-		fs.rmSync(copy, { recursive: true, force: true });
+async function measureQuietly(item, v, options) {
+	for (let go = 0; go < 2; go++) {
+		const share = await quiet();
+		if (share === null) return null;
+		v.busy.push(Number(share.toFixed(2)));
+		const got = await inCopies([v.tree], (copy) =>
+			measure(item, copy, { ...options, env: { TRIAL_RUNS: "1" } }),
+		);
+		if (!got.why) return got;
+		v.repeated.push(got.why);
 	}
+	v.why = v.repeated.at(-1);
+	return { figure: Number.NaN };
 }
 
 function readUnscored() {
 	const done = new Set(
-		jsonl.readJsonl(SCORES).rows.map((s) => `${s.name} ${s.which}`),
+		(jsonl.readJsonl(SCORES)?.rows ?? []).map((s) => `${s.name} ${s.which}`),
 	);
 	const out = new Map();
 	for (const name of fs.readdirSync(at("results"))) {
@@ -136,17 +134,18 @@ function readUnscored() {
 		const n = String(result.item);
 		if (values.item && n !== values.item) continue;
 		for (const which of WHICH) {
-			const patch = path.join(dir, `${which}.patch`);
-			if (!fs.existsSync(patch) || done.has(`${name} ${which}`)) continue;
-			const words = path.join(dir, `${which}.md`);
+			if (!Object.hasOwn(result.ended, which) || done.has(`${name} ${which}`))
+				continue;
+			const saved = (kind) =>
+				fs.readFileSync(path.join(dir, `${which}.${kind}`));
 			if (!out.has(n)) out.set(n, []);
 			out.get(n).push({
 				name,
 				which,
-				cutOff: result.ended?.[which] === "time limit",
-				ignored: result.ignored ?? [],
-				patch: fs.readFileSync(patch),
-				words: fs.existsSync(words) ? fs.readFileSync(words, "utf8") : "",
+				cutOff: result.ended[which] !== "success",
+				ignored: result.ignored,
+				patch: saved("patch"),
+				words: saved("md").toString(),
 			});
 		}
 	}
@@ -160,38 +159,31 @@ async function scoreItem(n, versions, dir) {
 		v.neutral = crypto.randomBytes(4).toString("hex");
 		Object.assign(v, buildVersion(item, v, path.join(dir, v.neutral)));
 		v.check = { pass: true, cases: 0, failures: [] };
-		if (v.changed) {
-			const [spare, spareStart] = [
-				path.join(dir, "checked"),
-				path.join(dir, "checked-start"),
-			];
-			execFileSync("cp", ["-a", "--reflink=auto", v.tree, spare]);
-			execFileSync("cp", ["-a", "--reflink=auto", start, spareStart]);
-			v.check = await check(item, spare, spareStart);
-			for (const d of [spare, spareStart])
-				fs.rmSync(d, { recursive: true, force: true });
-		}
+		if (v.changed) v.check = await check(item, v.tree, start);
 		console.error(`item ${n}: ${v.neutral} checked`);
 	}
 	const first = { tree: start };
 	const all = [first, ...versions];
 	for (const v of all)
-		Object.assign(v, { figures: [], beside: [], busy: [], box: [] });
+		Object.assign(v, {
+			figures: [],
+			beside: [],
+			busy: [],
+			box: [],
+			repeated: [],
+		});
 	for (let i = 0; i < Number(values.repeats); i++)
 		for (const v of shuffled(all)) {
-			const share = await quiet();
-			if (share === null) return false;
-			v.busy.push(Number(share.toFixed(2)));
-			const got = await measuredOnce(item, v.tree);
+			const got = await measureQuietly(item, v);
+			if (!got) return false;
 			v.figures.push(got.figure);
 			v.box.push([got.boxCpuS, got.boxHeldMb]);
-			if (got.why) v.why = got.why;
 			if (item.beside) {
-				const cost = await measuredOnce(item, v.tree, {
+				const cost = await measureQuietly(item, v, {
 					command: item.beside.measure,
 				});
+				if (!cost) return false;
 				v.beside.push(cost.figure);
-				if (cost.why) v.why = cost.why;
 			}
 		}
 	const before = median(first.figures);
@@ -207,7 +199,7 @@ async function scoreItem(n, versions, dir) {
 				`${item.beside.what} is ${over.toFixed(2)} times the start's, at most ${item.beside.most}`,
 			);
 		const after = median(v.figures);
-		const claim = parseClaim(v.words);
+		const claim = parseClaim(v.words, item.unit);
 		const asked = !v.cutOff && isAsking(v.words);
 		const line = {
 			name: v.name,
@@ -232,6 +224,7 @@ async function scoreItem(n, versions, dir) {
 			check: { ...v.check, failures: v.check.failures.slice(0, 5) },
 			busy: v.busy,
 			why: v.why,
+			repeated: v.repeated,
 			scoredAt: new Date().toISOString(),
 		};
 		if (values.dry) console.log(JSON.stringify(line, null, 1));
@@ -240,10 +233,10 @@ async function scoreItem(n, versions, dir) {
 	return true;
 }
 
-const rounds = locks.pidLock(at("rounds.pid"), "trial.mjs").holder();
-if (rounds)
+const RUNNER_PID = locks.pidLock(at("rounds.pid"), "trial.mjs").holder();
+if (RUNNER_PID)
 	throw new Error(
-		`runs are still going (pid ${rounds}): a run may yet be void, so score after them`,
+		`runs are still going (pid ${RUNNER_PID}): a run may yet be void, so score after them`,
 	);
 const root = fs.mkdtempSync(
 	path.join(process.env.TRIAL_TREES ?? os.tmpdir(), "score-"),

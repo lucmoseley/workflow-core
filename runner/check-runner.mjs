@@ -139,6 +139,9 @@ test("a plain arm stops at the first stop; the arm is in the key and not in the 
 		"stop.patch",
 	]);
 	assert.doesNotMatch(result(done.name, "result.json"), /extreme/);
+	assert.deepEqual(JSON.parse(result(done.name, "result.json")).ended, {
+		stop: "success",
+	});
 	assert.equal(done.costUsd, 1);
 });
 

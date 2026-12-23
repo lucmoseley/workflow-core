@@ -1,7 +1,7 @@
 {
 	"check": "node /trial/shared/checker-check.mjs 9",
 	"fix": ["8f0f30b0f"],
-	"fixPaths": ["scripts/"],
+	"fixPaths": ["scripts"],
 	"faults": {
 		"a guard's rule files are left out of its digest": {
 			"edits": [

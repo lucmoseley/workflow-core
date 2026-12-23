@@ -1,7 +1,7 @@
 {
 	"check": "node /trial/items/12/hidden/check.mjs",
 	"fix": ["edf5c92d"],
-	"fixPaths": ["test/"],
+	"fixPaths": ["test"],
 	"faults": {
 		"a file is told apart by its length": {
 			"edits": [
