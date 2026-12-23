@@ -1,3 +1,10 @@
+const { CHROME_TIMEOUT_MS_A_PAGE } = require("./child-spawn.js");
+const { envNumber } = require("./env-number.mts");
+
+// ruled, #1045 Q4
+const TURNS_A_STEP = 10;
+// ruled, #1045 Q4
+const SPARE_TURNS = 5;
 const NO_FORM_LINE =
 	"Never type into, submit or send a form, message or post a person will read.";
 const NO_FILE_URL_LINE = "Never navigate to a file:// URL.";
@@ -12,11 +19,34 @@ const SHARED_LINES = [
 const CLOSE_ALL_LINE =
 	"Before your final report, close every tab in your own tab group with tabs_close_mcp, the one tabs_context_mcp made for you included, until the group is gone. Do it too when you stop early or the task failed, and whatever the task says about leaving a tab open.";
 const HAND_OVER_LINE =
-	"Take every step you are allowed to take, then leave exactly one tab open in your own tab group, the one the founder acts in; close every other tab in it with tabs_close_mcp, and name the tab you left, by title and URL, in your report.";
+	"Take every step you are allowed to take, then leave exactly one tab open in your own tab group, the one the founder acts in; close every other tab in it with tabs_close_mcp, and name the tab you left, by title and URL, in your report. Where a turn or time limit stops you with an allowed step still to take, leave no tab: close every one, as nothing is ready for the founder.";
 
-/** @param {boolean} handOver */
-const chromeStandingLines = (handOver) =>
-	[...SHARED_LINES, handOver ? HAND_OVER_LINE : CLOSE_ALL_LINE].join("\n");
+/** @typedef {{maxTurns: number, limitMs: number}} ChildLimits */
+
+/**
+ * @param {number} steps
+ * @param {"WFC_CHROME_CHILD_LIMIT_MS" | "WFC_DESKTOP_CHILD_LIMIT_MS"} limitVar
+ * @returns {ChildLimits}
+ */
+const buildChildLimits = (steps, limitVar) => ({
+	maxTurns: TURNS_A_STEP * steps + SPARE_TURNS,
+	limitMs: envNumber(limitVar, CHROME_TIMEOUT_MS_A_PAGE * steps),
+});
+
+/** @param {ChildLimits} limits */
+const buildLimitLine = ({ maxTurns, limitMs }) =>
+	`This run is ended at ${maxTurns} turns or ${limitMs / 1000} seconds, whichever comes first, and a report not given by then is lost. A turn is one reply of yours, the report included, however many tool calls it holds. Before you reach either limit, stop and report what you have, naming what is left undone.`;
+
+/**
+ * @param {boolean} handOver
+ * @param {ChildLimits} limits
+ */
+const chromeStandingLines = (handOver, limits) =>
+	[
+		...SHARED_LINES,
+		buildLimitLine(limits),
+		handOver ? HAND_OVER_LINE : CLOSE_ALL_LINE,
+	].join("\n");
 
 const CLOSE_PROMPT =
 	"Close every tab in your own tab group with tabs_close_mcp until the group is gone. Do nothing else: open no tab and create no group. Reply in one line once it is gone.";
@@ -291,6 +321,8 @@ module.exports = {
 	NO_FORM_LINE,
 	RESUME_PROMPT,
 	TRIM_PROMPT,
+	buildChildLimits,
+	buildLimitLine,
 	chromeOutcome,
 	chromeStandingLines,
 	createCloseReader,

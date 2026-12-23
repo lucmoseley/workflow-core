@@ -55,6 +55,7 @@ export const STOP_REASONS = [
 	"failed_twice",
 	"refused_tier",
 	"refused_helper",
+	"near_limit", // ruling:R8494-1
 ] as const;
 
 interface Brief {

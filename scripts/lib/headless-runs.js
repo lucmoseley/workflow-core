@@ -39,7 +39,7 @@ const CREDIT_REFUSAL = /credit balance is too low|billing_error/i;
  *   startedAt: number, state: "working", kind: "headless", seat: string,
  *   founderReply?: true}} HeadlessAgent
  * @typedef {object} EndResult
- * @property {"running"|"success"|"error"|"key-exhausted"|"killed"} outcome
+ * @property {"running"|"success"|"error"|"key-exhausted"|"budget-spent"|"killed"} outcome
  * @property {number|null} costUsd
  * @property {string} sessionId
  */
@@ -246,6 +246,8 @@ function readEndResult(run) {
 	if (CREDIT_REFUSAL.test(`${failed} ${stderr}`))
 		return { outcome: "key-exhausted", ...base };
 	if (!last) return { outcome: "killed", ...base };
+	if (last.subtype === "error_max_budget_usd")
+		return { outcome: "budget-spent", ...base };
 	return { outcome: last.is_error ? "error" : "success", ...base };
 }
 

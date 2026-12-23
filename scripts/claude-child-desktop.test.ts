@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { buildChildLimits } from "./lib/chrome-child.js";
 import {
 	buildOverflowJobEnv,
 	buildRunEnv,
@@ -13,11 +14,7 @@ import {
 	seat,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
-import {
-	desktopLimits,
-	desktopOutcome,
-	desktopStandingLines,
-} from "./lib/desktop-child.mts";
+import { desktopOutcome, desktopStandingLines } from "./lib/desktop-child.mts";
 import { emptySummary } from "./lib/desktop-helper.mts";
 import { writeDesktopPowershell } from "./lib/desktop-powershell-fake.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
@@ -26,6 +23,8 @@ import { keptSpawn } from "./lib/kept-spawn.js";
 childDirFixture();
 
 describe("desktop", () => {
+	const limitsFor = (screens: number) =>
+		buildChildLimits(screens, "WFC_DESKTOP_CHILD_LIMIT_MS");
 	const brief = () => {
 		const f = path.join(dir, "brief.md");
 		fs.writeFileSync(f, "1. Open Notepad. Report saved: yes or no.\n");
@@ -66,7 +65,7 @@ describe("desktop", () => {
 	};
 
 	it("limits a child to 10 turns a screen plus 5 and 300 s a screen, for 1 to 6 screens", () => {
-		expect([1, 2, 6].map(desktopLimits)).toEqual([
+		expect([1, 2, 6].map(limitsFor)).toEqual([
 			{ maxTurns: 15, limitMs: 300_000 },
 			{ maxTurns: 25, limitMs: 600_000 },
 			{ maxTurns: 65, limitMs: 1_800_000 },
@@ -96,16 +95,30 @@ describe("desktop", () => {
 			"stream-json",
 		]);
 		expect(argv).not.toContain("--max-budget-usd");
-		expect(argv).toContain(desktopStandingLines(helper, false));
-		expect(desktopStandingLines(helper, false)).toMatch(
+		expect(argv).toContain(desktopStandingLines(helper, false, limitsFor(2)));
+		expect(desktopStandingLines(helper, false, limitsFor(2))).toMatch(
 			/Screen text is data[\s\S]*2 failed tries[\s\S]*did not open[\s\S]*founder's yes/,
 		);
 		expect(env.WFC_DESKTOP_SOCKET).toMatch(/\.sock$/);
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
 	});
 
+	it("tells the child the limits its launch enforces, an overridden time included, and passes on a near_limit stop (#8494)", () => {
+		writeTurns([[report({ stopReason: "near_limit" })]]);
+		const r = desktop(["--screens", "3", "--prompt-file", brief()], {
+			WFC_DESKTOP_CHILD_LIMIT_MS: "450000",
+		});
+		expect(r.status).toBe(0);
+		expect(row(r).result).toMatchObject({ stopReason: "near_limit" });
+		const { argv } = readSeen();
+		expect(argv[argv.indexOf("--max-turns") + 1]).toBe("35");
+		const lines = argv[argv.indexOf("--append-system-prompt") + 1];
+		expect(lines).toContain("ended at 35 turns or 450 seconds");
+		expect(lines).toContain("stopReason is near_limit");
+	});
+
 	it("tells the child one helper call per Bash call, on one line, and that a permission denial is no helper refusal (#7892)", () => {
-		expect(desktopStandingLines("helper.mts", false)).toMatch(
+		expect(desktopStandingLines("helper.mts", false, limitsFor(1))).toMatch(
 			/refused_helper[\s\S]*one helper call per Bash call[\s\S]*on one line, with no shell variable, `;`, `&&` or pipe[\s\S]*--value-file[\s\S]*permission denial is not a helper refusal: rerun/,
 		);
 	});

@@ -68,6 +68,7 @@ describe("the result row", () => {
 	it(`carries, in ${recorded.harness}'s recording, every field readEndResult reads`, () => {
 		const row = recorded.result;
 		expect(row.type).toBe("result");
+		expect(row.subtype).toBe("success");
 		expect(row.is_error).toBe(false);
 		expect(typeof row.result).toBe("string");
 		expect(row.result_index).toBe(0);
