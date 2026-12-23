@@ -52,7 +52,7 @@ const OPERATOR_REPORTS = [
 	"scripts/reap-finished-sessions.js",
 ];
 
-// code.claude.com/docs/en/hooks §Matcher patterns
+// a plain name list matches whole names, anything else is an unanchored regexp: https://code.claude.com/docs/en/hooks#matcher-patterns
 function isStartCovered(matcher: string | undefined, source: string): boolean {
 	if (!matcher || matcher === "*") return true;
 	if (/^[\w\-\s,|]+$/.test(matcher))
