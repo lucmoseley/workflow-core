@@ -8,6 +8,8 @@ const AREA_FILES = [
 	"scripts/lib/shell-parse.js",
 	"scripts/guard-branch-publish.js",
 	"scripts/hook-escape.js",
+	".claude/skills/retro-sweep/SKILL.md",
+	".agents/skills/tdd/SKILL.md",
 ];
 
 const areaRepo = defineTemplate((dir) => {

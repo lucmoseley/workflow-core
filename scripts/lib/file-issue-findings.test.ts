@@ -137,6 +137,13 @@ describe("logging a finding", () => {
 		expect(r.stdout).toContain("subsystem `branch-publish`.");
 	});
 
+	it("names a SKILL.md by its skill's folder, so two skills are two subsystems (#8520)", () => {
+		const own = log([".claude/skills/retro-sweep/SKILL.md", "-", "wording"]);
+		expect(own.stdout).toContain("subsystem `retro-sweep`.");
+		const vendored = log([".agents/skills/tdd/SKILL.md", "-", "wording"]);
+		expect(vendored.stdout).toContain("subsystem `tdd`.");
+	});
+
 	it("names a file under no subsystem pattern as its own subsystem, by its stem", () => {
 		const r = log(["scripts/hook-escape.js", "-", "tidy"]);
 		expect(r.stdout).toContain("subsystem `hook-escape`");
