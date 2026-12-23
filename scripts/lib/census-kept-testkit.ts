@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { dataOrNull, readText } from "./file-read.js";
 import { type GitCeiling, NO_CEILING } from "./git-ceiling.js";
 
 const TREE_CALL = /^git (init|checkout|clean)/;
@@ -18,9 +19,7 @@ export function watchReplays(dirOf: () => string) {
 		ceiling,
 		ranFile,
 		takeRuns: (): string[] => {
-			const ran = fs.existsSync(ranFile())
-				? fs.readFileSync(ranFile(), "utf8")
-				: "";
+			const ran = dataOrNull(readText(ranFile())) ?? "";
 			fs.rmSync(ranFile(), { force: true });
 			return ran.split("\n").filter(Boolean);
 		},

@@ -1,3 +1,4 @@
+// #8470
 // @vitest-environment node
 
 import fs from "node:fs";
@@ -281,6 +282,16 @@ describe("a payload reading what its key leaves out (#8470)", () => {
 });
 
 describe("a payload killed before it finishes (#8470)", () => {
+	it("leaves a move both sides printed standing where its confirming run is killed", () => {
+		const cutLater = buildCounted(
+			"cut-later",
+			`${RECORD} if (fs.readFileSync(process.env.RAN, "utf8").split("\\n").length > 3) process.kill(process.pid, "SIGKILL"); process.stdout.write(fs.readFileSync("scripts/a.txt", "utf8"))`,
+		);
+		const moved = { [REL]: ["cut-later"] };
+		expect(settleAt("HEAD", "HEAD^", cutLater)).toEqual(moved);
+		expect(takeRuns()).toHaveLength(4);
+	});
+
 	const buildKilled = (times: number) =>
 		buildCounted(
 			"killed",
