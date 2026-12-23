@@ -61,7 +61,7 @@ function fetchedGit(root, tree) {
 	fetchShared(root);
 	return {
 		pushed: pushedRef({ tree }),
-		isOn: (ref, sha) => isAncestor(root, sha, ref),
+		isOn: (ref, sha) => isAncestor(tree, sha, ref),
 		subjectOf: (sha) => readGit(root, ["log", "-1", "--format=%s", sha]).trim(),
 	};
 }

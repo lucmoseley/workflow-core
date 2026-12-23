@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-const { caught, parseErrorText } = require("./lib/caught.js");
-const { now } = require("./lib/check.js");
 const arbiterLedger = require("./lib/arbiter-ledger.js");
 const {
 	flagValue,
@@ -8,43 +6,18 @@ const {
 	printExit,
 	usageRefusal,
 } = require("./lib/cli-args.js");
-const { readTopLevel } = require("./lib/git-tree.js");
-const {
-	commitStates,
-	fetchedGit,
-	buildStateLine,
-} = require("./lib/landing-status.js");
-const { ownQueueRef } = require("./lib/landing-refs.js");
-const {
-	buildHeldLine,
-	buildUnreadLine,
-	readHeldExit,
-} = require("./lib/landing-stall.js");
-const { buildQueueLine, queueGaugeOf } = require("./lib/queue-gauge.js");
-const { queueGit } = require("./lib/queue-lander-adapters.js");
-const { queueLogFile, readQueueRows } = require("./lib/queue-log.js");
-const {
-	buildQueueRefLine,
-	readQueueRefStates,
-} = require("./lib/queue-ref-status.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { repoRoot } = require("./lib/git.js");
 const { writeFd } = require("./lib/write-fd.js");
-const { isNetworkFault } = require("./lib/network-fault.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
+const { readLanding } = require("./lib/landing-reading.js");
 const {
 	WAIT_BOUND_MS,
 	WAIT_POLL_MS,
-	buildWaitLine,
-	shaState,
+	buildWaitLines,
 	waitForLanding,
 } = require("./lib/landing-wait.js");
 const { fromEnv } = require("./lib/session-id.js");
-
-/**
- * @typedef {import("./lib/landing-wait.js").Reading} Reading
- * @typedef {import("./lib/landing-wait.js").ShaState} ShaState
- */
 
 const USAGE = `usage: node ${scriptPath("landing-status.js")} [--session <id>] [--wait [--for <step>]]
   the session defaults to CLAUDE_CODE_SESSION_ID
@@ -95,7 +68,17 @@ function main(argv = process.argv.slice(2)) {
 			),
 		);
 	/** @param {readonly string[]} waited */
-	const read = (waited) => readLanding(root, sessionId, waited);
+	const read = (waited) =>
+		readLanding(
+			{
+				root,
+				cwd: process.cwd(),
+				sessionId,
+				ledgerRoot: arbiterLedger.ledgerRoot(),
+				fail,
+			},
+			waited,
+		);
 	if (parsed.flags["--wait"] === undefined) {
 		const r = read([]);
 		if ("fault" in r) return r.fault;
@@ -110,83 +93,8 @@ function main(argv = process.argv.slice(2)) {
 	});
 	if (o.kind === "fault") return o.code;
 	for (const line of o.reading.lines) say(line);
-	say(buildWaitLine(o));
+	for (const line of buildWaitLines(o)) say(line);
 	return 0;
-}
-
-/**
- * @param {string} root
- * @param {string} sessionId
- * @param {readonly string[]} waited
- * @returns {Reading|import("./lib/landing-wait.js").Fault}
- */
-function readLanding(root, sessionId, waited) {
-	const ledgerRoot = arbiterLedger.ledgerRoot();
-	const commits = ledgerRoot
-		? arbiterLedger.readCommitsBy(sessionId, ledgerRoot)
-		: null;
-	if (!commits) {
-		fail(
-			`the commit ledger of session ${sessionId} would not read; no state claimed`,
-		);
-		return { fault: 1, network: false };
-	}
-	/** @type {string[]} */
-	const lines = [];
-	/** @type {Map<string, import("./lib/landing-status.js").CommitState["kind"]>} */
-	const commitKinds = new Map();
-	/** @type {Map<string, import("./lib/queue-ref-status.js").RefState["state"]>} */
-	const refKinds = new Map();
-	if (commits.length === 0)
-		lines.push(`Session ${sessionId} made no commit here.`);
-	const shas = [...new Set([...commits, ...waited])];
-	if (shas.length > 0)
-		try {
-			const tree = readTopLevel(process.cwd()) ?? root;
-			const queue = ownQueueRef(tree, root);
-			const git = fetchedGit(root, tree);
-			for (const entry of commitStates(shas, git)) {
-				lines.push(buildStateLine(entry, git.subjectOf(entry.sha), queue));
-				commitKinds.set(entry.sha, entry.state.kind);
-			}
-		} catch (err) {
-			const e = caught(err);
-			fail(
-				`could not read origin's main and queue refs: ${String(e.stderr || e.message).trim()}\nNo state claimed. Check \`git fetch origin\` works.`,
-			);
-			return { fault: 1, network: isNetworkFault(err) };
-		}
-	pushQueueLines(root, lines, refKinds);
-	/** @type {Map<string, ShaState>} */
-	const states = new Map();
-	for (const sha of new Set([...commitKinds.keys(), ...refKinds.keys()])) {
-		const s = shaState(commitKinds.get(sha), refKinds.get(sha));
-		if (s) states.set(sha, s);
-	}
-	return { lines, states };
-}
-
-/**
- * @param {string} root
- * @param {string[]} lines
- * @param {Map<string, import("./lib/queue-ref-status.js").RefState["state"]>} refKinds
- */
-function pushQueueLines(root, lines, refKinds) {
-	try {
-		const refs = queueGit(root).refs();
-		const rows = readQueueRows(queueLogFile(root));
-		const tree = readTopLevel(process.cwd());
-		for (const s of readQueueRefStates(root, tree, refs, rows)) {
-			lines.push(buildQueueRefLine(s));
-			refKinds.set(s.sha, s.state);
-		}
-		const held = readHeldExit(root, now());
-		if (held.kind === "held") lines.push(`held: ${buildHeldLine(held)}`);
-		if (held.kind === "unread") fail(buildUnreadLine(held));
-		lines.push(buildQueueLine(queueGaugeOf(refs.queue, rows, now())));
-	} catch (err) {
-		fail(`could not read the landing queue: ${parseErrorText(err)}`);
-	}
 }
 
 if (require.main === module) process.exit(main());

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { expect, it } from "vitest";
 import {
-	buildWaitLine,
+	buildWaitLines,
 	shaState,
 	WAIT_BOUND_MS,
 	WAIT_POLL_MS,
@@ -27,7 +27,7 @@ const scripted = (...steps: Step[]) => {
 		if ("fault" in step && typeof step.fault === "number")
 			return { fault: step.fault, network: step.network === true };
 		const states = new Map(Object.entries(step as Record<string, ShaState>));
-		return { lines: [`read ${reads}`], states };
+		return { lines: [`read ${reads}`], states, queueRead: true };
 	};
 	const io = {
 		sleep: (ms: number) => {
@@ -46,9 +46,9 @@ it("exits at once, reading once, where nothing is queued", () => {
 	expect(o.kind).toBe("idle");
 	expect(s.reads()).toBe(1);
 	if (o.kind === "fault") throw new Error("fault");
-	expect(buildWaitLine(o)).toBe(
+	expect(buildWaitLines(o)).toEqual([
 		"wait: nothing of this session's is queued, so there is nothing to wait for.",
-	);
+	]);
 });
 
 it("exits landed on the first reading with every queued sha on main", () => {
@@ -64,42 +64,48 @@ it("exits landed on the first reading with every queued sha on main", () => {
 	expect(s.reads()).toBe(3);
 	if (o.kind !== "landed") throw new Error(o.kind);
 	expect(o.reading.lines).toEqual(["read 3"]);
-	expect(buildWaitLine(o)).toBe(
+	expect(buildWaitLines(o)).toEqual([
 		"wait: landed — every queued commit is on main, after 0 min 40 s.",
-	);
+	]);
 });
 
-it.each([
-	["a dropped stay", "dropped"],
-	["a commit that fell off its queue ref", "left"],
-] as [string, ShaState][])("exits dropped on %s, naming the sha", (_, gone) => {
+it("exits dropped on a dropped stay, naming the sha", () => {
 	const s = scripted(
 		{ [A]: "pending", [B]: "pending" },
-		{ [A]: gone, [B]: "landed" },
+		{ [A]: "dropped", [B]: "landed" },
 	);
 
 	const o = waitForLanding(s.read, s.io);
 
 	expect(o).toMatchObject({ kind: "unlanded", dropped: [A], withdrawn: [] });
 	if (o.kind !== "unlanded") throw new Error(o.kind);
-	expect(buildWaitLine(o)).toMatch(
+	expect(buildWaitLines(o).join("\n")).toMatch(
 		new RegExp(
 			`^wait: dropped — ${A.slice(0, 9)} left the queue without landing, after 0 min 20 s; \`node \\S*landing-status\\.js\` shows why each was dropped\\.$`,
 		),
 	);
 });
 
-it("exits withdrawn on a sha the last reading lacks, never landed (#8471)", () => {
-	const s = scripted({ [A]: "pending", [B]: "pending" }, { [B]: "landed" });
+it.each([
+	["the last reading lacks", {}],
+	["HEAD still holds off its queue ref", { [A]: "left" }],
+] as [string, Record<string, ShaState>][])(
+	"exits withdrawn on a sha %s, paired with 'exits landed on the first reading with every queued sha on main' (#8471)",
+	(_, gone) => {
+		const s = scripted(
+			{ [A]: "pending", [B]: "pending" },
+			{ ...gone, [B]: "landed" },
+		);
 
-	const o = waitForLanding(s.read, s.io);
+		const o = waitForLanding(s.read, s.io);
 
-	expect(o).toMatchObject({ kind: "unlanded", dropped: [], withdrawn: [A] });
-	if (o.kind !== "unlanded") throw new Error(o.kind);
-	expect(buildWaitLine(o)).toBe(
-		`wait: withdrawn — ${A.slice(0, 9)} left the queue without landing, after 0 min 20 s; neither main, this worktree's queue ref nor its HEAD holds it.`,
-	);
-});
+		expect(o).toMatchObject({ kind: "unlanded", dropped: [], withdrawn: [A] });
+		if (o.kind !== "unlanded") throw new Error(o.kind);
+		expect(buildWaitLines(o)).toEqual([
+			`wait: withdrawn — ${A.slice(0, 9)} left the queue without landing, after 0 min 20 s; neither main nor this worktree's queue ref holds it, and no drop is recorded.`,
+		]);
+	},
+);
 
 it("gives a dropped and a withdrawn sha a line each (#8471)", () => {
 	const s = scripted({ [A]: "pending", [B]: "pending" }, { [B]: "dropped" });
@@ -107,7 +113,7 @@ it("gives a dropped and a withdrawn sha a line each (#8471)", () => {
 	const o = waitForLanding(s.read, s.io);
 
 	if (o.kind !== "unlanded") throw new Error(o.kind);
-	const lines = buildWaitLine(o).split("\n");
+	const lines = buildWaitLines(o);
 	expect(lines).toHaveLength(2);
 	expect(lines[0]).toContain(`wait: dropped — ${B.slice(0, 9)} `);
 	expect(lines[1]).toContain(`wait: withdrawn — ${A.slice(0, 9)} `);
@@ -148,9 +154,9 @@ it("exits on its bound, under the 15-minute Bash wait, still queued", () => {
 	if (o.kind !== "bound") throw new Error(o.kind);
 	expect(o.ms).toBeLessThanOrEqual(WAIT_BOUND_MS);
 	expect(o.ms + WAIT_POLL_MS).toBeGreaterThan(WAIT_BOUND_MS);
-	expect(buildWaitLine(o)).toBe(
+	expect(buildWaitLines(o)).toEqual([
 		"wait: bound — still queued after 14 min 00 s; run it again to keep waiting.",
-	);
+	]);
 });
 
 it("stops on a failed first read with its exit code", () => {
@@ -171,6 +177,42 @@ it("returns a mid-wait network fault still failing at the bound", () => {
 
 	expect(waitForLanding(s.read, s.io)).toEqual({ kind: "fault", code: 1 });
 	expect(s.reads()).toBeGreaterThan(2);
+});
+
+const buildHalfReading = (states: Record<string, ShaState>) => ({
+	lines: [],
+	states: new Map(Object.entries(states)),
+	queueRead: false,
+});
+
+it("polls on where the queue half would not read, naming the drop once it does (#8471)", () => {
+	const s = scripted({ [A]: "pending" }, { [A]: "dropped" });
+	let reads = 0;
+	const read = (shas: readonly string[]) =>
+		++reads === 2 ? buildHalfReading({}) : s.read(shas);
+
+	const o = waitForLanding(read, s.io);
+
+	expect(reads).toBe(3);
+	expect(o).toMatchObject({ kind: "unlanded", dropped: [A], withdrawn: [] });
+});
+
+it("exits landed on commits read on main though the queue half would not read (#8471)", () => {
+	const s = scripted({ [A]: "pending" });
+	let reads = 0;
+	const read = (shas: readonly string[]) =>
+		++reads === 1 ? s.read(shas) : buildHalfReading({ [A]: "landed" });
+
+	expect(waitForLanding(read, s.io).kind).toBe("landed");
+});
+
+it("exits on a fault where the queue half never reads, claiming no outcome (#8471)", () => {
+	const s = scripted({ [A]: "pending" });
+	let reads = 0;
+	const read = (shas: readonly string[]) =>
+		++reads === 1 ? s.read(shas) : buildHalfReading({});
+
+	expect(waitForLanding(read, s.io)).toEqual({ kind: "fault", code: 1 });
 });
 
 it("stops at once on a mid-wait fault no retry fixes", () => {
