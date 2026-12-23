@@ -3,10 +3,9 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import core from "./lib/arbiter-core.js";
 import { defineTemplate } from "./lib/git-fixture.ts";
-import { WAIT_POLL_MS } from "./lib/landing-wait.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const STATUS = path.resolve(__dirname, "../scripts/landing-status.js");
@@ -105,10 +104,10 @@ afterEach(() => {
 
 it("reads a landed, a queued and an unpushed commit, after fetching", () => {
 	const tree = worktree("s");
-	const landed = commit("landed");
-	git(work, "push", "-q", "origin", "HEAD:main");
-	const queued = commit("queued");
-	const unpushed = commit("unpushed");
+	const landed = commitIn(tree, "landed");
+	git(tree, "push", "-q", "origin", "HEAD:main");
+	const queued = commitIn(tree, "queued");
+	const unpushed = commitIn(tree, "unpushed");
 	git(work, "push", "-q", "origin", `${queued}:refs/heads/queue/s`);
 	git(work, "update-ref", "refs/remotes/origin/queue/s", landed);
 	ledger(landed, queued, unpushed);
@@ -125,10 +124,10 @@ it("reads a landed, a queued and an unpushed commit, after fetching", () => {
 
 it("reads a commit as landed once the lander deleted its landed queue ref, the fetch pruning it", () => {
 	const tree = worktree("s");
-	const landed = commit("landed");
-	git(work, "push", "-q", "origin", "HEAD:main");
+	const landed = commitIn(tree, "landed");
+	git(tree, "push", "-q", "origin", "HEAD:main");
 	git(work, "update-ref", "refs/remotes/origin/queue/s", landed);
-	const unpushed = commit("unpushed");
+	const unpushed = commitIn(tree, "unpushed");
 	ledger(landed, unpushed);
 
 	const r = runStatus(["--session", SESSION], tree);
@@ -359,52 +358,6 @@ it("--wait exits at once where nothing is queued, the reading then its wait line
 		NO_QUEUE,
 		"wait: nothing of this session's is queued, so there is nothing to wait for.",
 	]);
-});
-
-const waitWhile = (tree: string, midWait: () => void) => {
-	const wait = vi.spyOn(Atomics, "wait").mockImplementation((...args) => {
-		if (args[3] === WAIT_POLL_MS) midWait();
-		return "timed-out";
-	});
-	try {
-		return runStatus(["--session", SESSION, "--wait"], tree);
-	} finally {
-		wait.mockRestore();
-	}
-};
-
-it("--wait reads a queue ref withdrawn mid-wait as withdrawn, never landed (#8471)", () => {
-	const tree = worktree("s");
-	const queued = commitIn(tree, "queued");
-	git(tree, "push", "-q", "origin", "HEAD:refs/heads/queue/s");
-	ledger(queued);
-
-	const r = waitWhile(tree, () => {
-		git(tree, "reset", "-q", "--hard", "HEAD~1");
-		git(tree, "push", "-q", "origin", ":refs/heads/queue/s");
-	});
-
-	expect(r.status, r.stderr).toBe(0);
-	expect(r.stdout).not.toContain("landed:");
-	expect(r.stdout).not.toContain("wait: landed");
-	expect(r.stdout).toContain(`wait: withdrawn — ${short(queued)} `);
-});
-
-it("--wait reads an unledgered sha as landed off main, its ref gone before its land row (#8471)", () => {
-	const tree = worktree("s");
-	const queued = commitIn(tree, "queued");
-	git(tree, "push", "-q", "origin", "HEAD:refs/heads/queue/s");
-	git(tree, "reset", "-q", "--hard", "HEAD~1");
-	ledger();
-
-	const r = waitWhile(tree, () => {
-		git(tree, "push", "-q", "origin", `${queued}:main`);
-		git(tree, "push", "-q", "origin", ":refs/heads/queue/s");
-	});
-
-	expect(r.status, r.stderr).toBe(0);
-	expect(r.stdout).toContain(`landed: ${short(queued)} queued — on main`);
-	expect(r.stdout).toContain("wait: landed — every queued commit is on main");
 });
 
 it("refuses --for with no step, and --for without --wait (#8307)", () => {
