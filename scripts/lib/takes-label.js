@@ -71,6 +71,12 @@ const BARRED_ACT =
 	/[Nn]o (agent|session) (may|can)|[Aa]n agent (may not|cannot|is not permitted|is barred)|[Aa]gents? (are|is) (barred|not permitted)|(may not|cannot) be [a-z]+ by (an agent|a session)|[Nn]o agent is (allowed|permitted)/;
 
 /** @returns {string} */
+const readRepoFileAct = () =>
+	require("./rule-text.js").readRuleTextOr(
+		"repo-file-act",
+		"An act that ends in a repo file is never an outside act",
+		"takes-label",
+	);
 const readFounderActs = () =>
 	require("./rule-text.js").readRuleTextOr(
 		"founder-acts",
@@ -78,63 +84,11 @@ const readFounderActs = () =>
 		"takes-label",
 	);
 
-const PLACE_WORDS = "phone|in[ -]person|phone app|iphone";
-const DEED_WORDS =
-	"pay|payment|buy|purchase|subscribe|sign|signature|terms|delete|install|invite|invitation|grant|authorise|authorize|oauth|captcha|card|one-time code|two-factor|2fa|otp|verification|call|refused|send|email|e-mail|message|reply|post|submit|apply|application|register|registration|linkedin|profile|form";
-const DEED_IRREGULAR =
-	"paid|bought|purchasing|subscribing|deleting|inviting|authorising|authorizing|phoning|messaging|replied|replies|applied|applies";
-/** @param {string} words */
-const buildWholeWordSource = (words) =>
-	`(?<![a-z0-9])(?:${words})(?:s|es|d|ed|ing|ted|ting)?(?![a-z0-9])`;
-const FOUNDER_DEED_WORD = new RegExp(
-	`${buildWholeWordSource(DEED_WORDS)}|(?<![a-z0-9])(?:${DEED_IRREGULAR})(?![a-z0-9])`,
-	"i",
-);
-const FOUNDER_ACT_WORD = new RegExp(
-	`${FOUNDER_DEED_WORD.source}|${buildWholeWordSource(PLACE_WORDS)}`,
-	"gi",
-);
-const REFUSED_WORD = /^refused$/i;
-
-const OBSERVE_WORD = new RegExp(
-	`${buildWholeWordSource("look|listen|hear|see|watch|observe|notice|confirm|check|read|verify|view|inspect|ensure|make sure")}|(?<![a-z0-9])(?:heard|seen|saw|verified|verifies|verifying)(?![a-z0-9])`,
-	"i",
-);
-
-const SESSION_SURFACE =
-	/(?<![a-z0-9])(agents? view|wc[1-3]|sessions?|terminals?|desktop app(?:lication)?s?)(?![a-z0-9])/i;
-const SESSION_SURFACE_ALL = new RegExp(SESSION_SURFACE.source, "gi");
-const CLAUDE_CODE_GATE =
-	/(?<![a-z0-9_])(?:trust\s+(?:prompts?|dialogs?)|workspace[- ]trust|trust\s+(?:the|this)\s+(?:folder|files|workspace)|permission\s+prompts?|claude_config_dir)(?![a-z0-9_])/i;
-const SCREEN_DOABLE =
-	/^(?:send|email|e-mail|message|messaging|reply|replied|replies|post|submit|form|call|phone|phoning|refused)/i;
-
-const CLAUSE_BREAK =
-	/(?:[,;—]\s*|(?<!\s)\s+(?=(?:and|then)\s))(?:(?:and|then)\s+)*/gi;
-const REPORT_BACK =
-	/^(?:reply|replies|report|post|comment|log|record|paste|message|note|send|share|tell)\b(?:\s+with\b(?![^,;—]*\bto\b)|[^,;—]*\bme\b|[^,;—]*\b(?:here|(?:this|the) (?:issue|ticket|session|thread))[\s.]*$)/i;
-
-/**
- * @param {string} line
- * @returns {string}
- */
-function actPart(line) {
-	const breaks = [...line.matchAll(CLAUSE_BREAK)];
-	for (const [k, brk] of breaks.entries()) {
-		const start = brk.index + brk[0].length;
-		const end = breaks[k + 1]?.index ?? line.length;
-		if (REPORT_BACK.test(line.slice(start, end)))
-			return line.slice(0, brk.index);
-	}
-	return line;
-}
-
 const TRIED_LINE = /^[ \t]*(\*\*)?Tried(:\*\*|\*\*:|:)/;
 const LIST_ITEM = /^([ \t]*)([-*+]|[0-9]+[.)])[ \t]+\S/;
 const TRIED_MIN = 3;
 // guess: the ladder names two routes for a screen, #4142
 const TRIED_MIN_ROUTES = 2;
-const TRIED_WAY = `add a **Tried:** line followed directly by at least ${TRIED_MIN} list items, one per different method you actually ran and what it showed`;
 
 /**
  * @param {string[]} following
@@ -183,146 +137,184 @@ const PROFILE_UNREACHED =
 	/not connected|no (?:connected )?browsers?\b|out of usage|no launchable seat/i;
 const CLAUDE_SETTINGS_PAGE =
 	/claude\.ai\/(?:settings\b|code\b(?!\/\w))|\bcloud environments?\b|claude\.ai\b[^\n]*\b(?:settings|billing)\b|\b(?:settings|billing)\b[^\n]*\bclaude\.ai\b/i;
-const CHROME_PROFILE_NAME = /\bChrome profile\b|\bprofile \d+\b/gi;
 const DESKTOP_CHILD_ITEM = /desktop child|claude-child(?:\.js)? desktop\b/i;
 
 // #8345
 /**
- * @param {string} act
+ * @param {string} line
  * @param {string[]} items
  * @returns {boolean}
  */
-const desktopUntried = (act, items) =>
+const isDesktopUntried = (line, items) =>
 	runsOnWsl() &&
-	founderActWords(act.replace(CHROME_PROFILE_NAME, " ")).length === 0 &&
-	(CLAUDE_SETTINGS_PAGE.test(act) ||
+	(CLAUDE_SETTINGS_PAGE.test(line) ||
 		items.some(
 			(i) => CHROME_CHILD_ITEM.test(i) && PROFILE_UNREACHED.test(i),
 		)) &&
 	!items.some((i) => DESKTOP_CHILD_ITEM.test(i));
 
-const BANG_STEP = /^[ \t]*! \S/m;
-const RUN_COMMAND =
-	/(?<![a-z0-9])(?:run|runs|running|type|types|typing|paste|pastes|pasting|execute|executes|executing)(?![a-z0-9])[^.;]*?`[^`\n]+`/i;
-const CODE_SPAN = /`[^`\n]*`/g;
-const SHELL_COMMAND = /^(?:[A-Z_][A-Z0-9_]*=\S*\s+)*[a-z][\w.-]*\s+\S/;
-const COMMAND_DOABLE = /^(?:delet|refused)/i; // ruling:R8278-1
-
-/**
- * @param {string} act
- * @returns {string[]}
- */
-const founderActWords = (act) =>
-	[...act.replace(SESSION_SURFACE_ALL, " ").matchAll(FOUNDER_ACT_WORD)].map(
-		(m) => m[0],
-	);
-
-/**
- * @param {string} act
- * @returns {boolean}
- */
-const namesCommand = (act) =>
-	(act.match(CODE_SPAN) ?? []).some((span) =>
-		SHELL_COMMAND.test(span.slice(1, -1)),
-	);
-
-/**
- * @param {string} body
- * @param {string} line
- * @returns {boolean}
- */
-function isCommandStep(body, line) {
-	if (CLAUDE_CODE_GATE.test(line)) return false;
-	const act = actPart(line);
-	if (!BANG_STEP.test(body) && !RUN_COMMAND.test(line) && !namesCommand(act))
-		return false;
-	return founderActWords(act.replace(CODE_SPAN, " ")).every((w) =>
-		COMMAND_DOABLE.test(w),
-	);
-}
-
-const COMMAND_STEP_FAULT = {
-	says: "hands the founder only a command to run in Claude Code — a `! ` paste, or a backticked command the Outside line tells him to run — and names no act of his own outside it (COMMAND-STEP)",
-	fix: "A command a `! ` paste runs is the session's, not an outside act, and no `Tried:` list makes it one. Relabel takes:wayfinder: the session asks his yes in a round, then runs the command or hands him the `! ` paste (`rule:founder-handover`).",
-};
-
 const CLOSE_WHEN_MARKER = "Close when:";
 const CLOSE_WHEN_LINE = /Close when:[ \t*]*[^\s*]/;
 
 /**
- * @param {string} body
- * @returns {{fault: "NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"COMMAND-STEP"|"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|"DESKTOP-UNTRIED", line: string}|null}
+ * @typedef {{min: number, fault: HumanFault, tries: string, says: string}} SurfaceTries
  */
-function outsideLineFault(body) {
-	const line = OUTSIDE_TEXT.exec(body)?.[0] ?? "";
-	if (!OUTSIDE_LINE.test(body)) return { fault: "NO-OUTSIDE-ACT", line };
-	if (BARRED_ACT.test(line)) return { fault: "BARRED-NOT-IMPOSSIBLE", line };
-	if (REPO_FILE_ACT.test(line)) return { fault: "REPO-FILE-ACT", line };
-	if (isCommandStep(body, line)) return { fault: "COMMAND-STEP", line };
-	const act = actPart(line);
-	const items = triedItems(body);
-	const fault = actFault(act, items.length);
-	if (fault) return { fault, line };
-	return desktopUntried(act, items) ? { fault: "DESKTOP-UNTRIED", line } : null;
-}
 
-/**
- * @param {string} act
- * @param {number} tried
- * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
- */
-function actFault(act, tried) {
-	const words = founderActWords(act);
-	if (CLAUDE_CODE_GATE.test(act) && words.every((w) => REFUSED_WORD.test(w)))
-		return tried < TRIED_MIN_ROUTES ? "REFUSED-UNTRIED" : null;
-	return actWordFault(act, tried, words);
-}
-
-/**
- * @param {string} act
- * @param {number} tried
- * @param {string[]} words
- * @returns {"SURFACE-UNTRIED"|"NOT-A-FOUNDER-ACT"|"OBSERVE-ONLY"|"REFUSED-UNTRIED"|null}
- */
-function actWordFault(act, tried, words) {
-	const observeOnly = OBSERVE_WORD.test(act) && !FOUNDER_DEED_WORD.test(act);
-	if (SESSION_SURFACE.test(act) && words.every((w) => SCREEN_DOABLE.test(w))) {
-		if (tried < TRIED_MIN_ROUTES) return "SURFACE-UNTRIED";
-		return observeOnly && tried < TRIED_MIN ? "OBSERVE-ONLY" : null;
-	}
-	if (tried >= TRIED_MIN) return null;
-	if (words.length === 0) return "NOT-A-FOUNDER-ACT";
-	if (observeOnly) return "OBSERVE-ONLY";
-	if (words.every((w) => REFUSED_WORD.test(w)) && tried < TRIED_MIN_ROUTES)
-		return "REFUSED-UNTRIED";
-	return null;
-}
-
-const TRIED_LIST = `a **Tried:** line followed directly by at least ${TRIED_MIN_ROUTES} list items`;
-const UNTRIED_CITE = "(#4142, ruled on #3720)";
-const UNTRIED_FAULTS = {
-	"SURFACE-UNTRIED": {
+/** @satisfies {Record<import("./founder-act.mts").Surface, SurfaceTries|null>} */
+const SURFACE_TRIES = {
+	website: {
+		min: TRIED_MIN, // ruling:R7738-352
+		fault: "WEBSITE-UNTRIED",
+		tries: "methods",
+		says: "names a website job none of the founder's own acts covers",
+	},
+	screen: {
+		min: TRIED_MIN_ROUTES, // ruling:R7944-8
+		fault: "SURFACE-UNTRIED",
+		tries: "routes",
 		says: "names a screen a session can drive — a terminal, the agents view, a session or a desktop app — and no act a session cannot do there", // ruling:R7944-8
-		fix: `Run the browser-ladder skill's routes for that screen; where they fail, add ${TRIED_LIST}, one per route and what it showed (\`rule:takes-label-nuances\`).`,
-		cite: UNTRIED_CITE,
+	},
+	refused: {
+		min: TRIED_MIN_ROUTES,
+		fault: "REFUSED-UNTRIED",
+		tries: "calls",
+		says: "names an act the permission check refused and no other act of the founder's",
+	},
+	none: null,
+};
+
+/** @type {Record<import("./founder-act.mts").FounderActReading["whose"], HumanFault|null>} */
+const WHOSE_FAULT = {
+	founder: null,
+	session: "SESSION-STEP", // ruling:R8431-1
+};
+
+const RELABEL_WAY =
+	"relabel it takes:wayfinder where the step waits on his yes — the session asks in a round, then acts — or takes:implement where it does not";
+const FOUNDER_ACT_OVERRIDE_LABEL = "Founder act override";
+const OVERRIDE_WAY = `Where the reading is wrong, add a \`**${FOUNDER_ACT_OVERRIDE_LABEL}:** <why it is wrong>\` line to the body: it clears the reading and is listed for review by \`check-issue-labels.js\`.`;
+/** @param {SurfaceTries} tries */
+const untriedSays = ({ min, tries, says }) =>
+	`Outside line ${says}, and its body lists no ${min} ${tries} tried`;
+/** @param {SurfaceTries} tries @param {string} each */
+const buildTriedList = ({ min }, each) =>
+	`a **Tried:** line followed directly by at least ${min} list items, one per ${each}`;
+
+/**
+ * @typedef {"NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"NO-CLOSE-WHEN"
+ *   |"SESSION-STEP"|"WEBSITE-UNTRIED"|"SURFACE-UNTRIED"|"REFUSED-UNTRIED"
+ *   |"DESKTOP-UNTRIED"} HumanFault
+ * @typedef {{fault: HumanFault, line: string, why: string|null}} HumanFound
+ */
+
+/** @type {Record<HumanFault, {says: string, fix: () => string}>} */
+const HUMAN_FAULTS = {
+	"NO-OUTSIDE-ACT": {
+		says: "body names no act performed outside Claude Code",
+		fix: () =>
+			`Add it on its own line — **${OUTSIDE_MARKER}** <the act, in plain words> — naming one of the founder's own acts (#1077): ${readFounderActs()}. If you can honestly write none, the label is wrong.`,
+	},
+	"BARRED-NOT-IMPOSSIBLE": {
+		says: "Outside line names a prohibition rather than an act",
+		fix: () =>
+			`Being barred is not being impossible: check that the bar is real — for a file \`test -w <path>\`, for a rule its own text. A real bar is takes:wayfinder, to rule on it; an unreal one is takes:implement. The line names what the founder does, one of his own acts (#1077): ${readFounderActs()}.`,
+	},
+	"REPO-FILE-ACT": {
+		says: "Outside line's act produces a file in this repository",
+		fix: () =>
+			`${readRepoFileAct()} (mantahostels#3503). The file is takes:implement; the founder's review of it is takes:wayfinder. Where a real outside act remains, drop the tool and the path from the Outside line.`,
+	},
+	"NO-CLOSE-WHEN": {
+		says: `body has no **${CLOSE_WHEN_MARKER}** line`,
+		fix: () =>
+			`Add it — ${require("./rule-text.js").readRuleTextOr("close-when-line", "**Close when:** <what finishes it>", "takes-label")} Template: ${scriptPath("lib/rule-text.sh")} founder-deliverable.`,
+	},
+	"SESSION-STEP": {
+		says: "step is a session's to do, not the founder's",
+		fix: () => `An agent can do it: ${RELABEL_WAY}. ${OVERRIDE_WAY}`,
+	},
+	"WEBSITE-UNTRIED": {
+		says: untriedSays(SURFACE_TRIES.website),
+		fix: () =>
+			`Name the act of his own the job needs, or add ${buildTriedList(SURFACE_TRIES.website, "different method, actually run, and what it showed")}. Where a session can do the step, ${RELABEL_WAY}. ${OVERRIDE_WAY}`,
+	},
+	"SURFACE-UNTRIED": {
+		says: untriedSays(SURFACE_TRIES.screen),
+		fix: () =>
+			`Run the browser-ladder skill's routes for that screen; where they fail, add ${buildTriedList(SURFACE_TRIES.screen, "route and what it showed")}. Where a session can do the step, ${RELABEL_WAY}. ${OVERRIDE_WAY}`,
 	},
 	"REFUSED-UNTRIED": {
-		says: "names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
-		fix: `Add ${TRIED_LIST}, one per call and what the permission check said (\`rule:founder-handover\`, its auto-mode paragraph).`,
-		cite: UNTRIED_CITE,
+		says: untriedSays(SURFACE_TRIES.refused),
+		fix: () =>
+			`Add ${buildTriedList(SURFACE_TRIES.refused, "call and what the permission check said")} (\`rule:founder-handover\`, its auto-mode paragraph). ${OVERRIDE_WAY}`,
 	},
 	"DESKTOP-UNTRIED": {
-		says: "names a website job the desktop child serves on WSL — a claude.ai settings page, or one no Chrome child reached the profile for — and its **Tried:** list names no desktop child run",
-		fix: `Run \`node ${scriptPath("claude-child.js")} desktop --browser-profile <profile>\` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its \`stopReason\`.`,
-		cite: "(#8345)",
+		says: "step is a website job the desktop child serves on WSL — a claude.ai settings page, or one no Chrome child reached the profile for — and its **Tried:** list names no desktop child run",
+		fix: () =>
+			`Run \`node ${scriptPath("claude-child.js")} desktop --browser-profile <profile>\` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its \`stopReason\` (#8345). ${OVERRIDE_WAY}`,
 	},
 };
 
 /**
- * @param {string} fault
- * @returns {fault is keyof typeof UNTRIED_FAULTS}
+ * @param {string} body
+ * @param {string} line
+ * @returns {HumanFault|null}
  */
-const isUntriedFault = (fault) => Object.hasOwn(UNTRIED_FAULTS, fault);
+function scriptFault(body, line) {
+	if (!OUTSIDE_LINE.test(body)) return "NO-OUTSIDE-ACT";
+	if (BARRED_ACT.test(line)) return "BARRED-NOT-IMPOSSIBLE";
+	if (REPO_FILE_ACT.test(line)) return "REPO-FILE-ACT";
+	return CLOSE_WHEN_LINE.test(body) ? null : "NO-CLOSE-WHEN";
+}
+
+/**
+ * @param {string} body
+ * @param {string} line
+ * @param {import("./founder-act.mts").FounderActReading} reading
+ * @returns {HumanFault|null}
+ */
+function readingFault(body, line, { whose, surface }) {
+	const owed = SURFACE_TRIES[surface];
+	if (!owed) return WHOSE_FAULT[whose];
+	const items = triedItems(body);
+	if (items.length < owed.min) return owed.fault;
+	return surface === "website" && isDesktopUntried(line, items)
+		? "DESKTOP-UNTRIED"
+		: null;
+}
+
+/**
+ * @param {string} body
+ * @param {import("./founder-act.mts").FounderActReading|null} reading
+ * @returns {HumanFound|null}
+ */
+function humanFault(body, reading) {
+	const line = OUTSIDE_TEXT.exec(body)?.[0] ?? "";
+	const scripted = scriptFault(body, line);
+	if (scripted) return { fault: scripted, line, why: null };
+	const read = reading && readingFault(body, line, reading);
+	return read ? { fault: read, line, why: reading.why } : null;
+}
+
+/** @param {HumanFound} found */
+const quoteReading = ({ why }) =>
+	why === null ? "" : `The model reading of it: "${why}"`;
+
+/**
+ * @param {HumanFound} found
+ * @returns {string}
+ */
+function humanRefusal(found) {
+	const { says, fix } = HUMAN_FAULTS[found.fault];
+	return [
+		`takes:human, but the ${says}${found.line ? `: "${found.line}"` : ""}.`,
+		quoteReading(found),
+		fix(),
+		`Rule: ${docPath("agents/triage-labels.md")} §\`takes:\`, the nuances block.`,
+	]
+		.filter(Boolean)
+		.join(" ");
+}
 
 /**
  * @param {string[]} labels
@@ -341,49 +333,26 @@ function takesRefusal(labels, body) {
 		return `${label} is not a takes: value. Use one of the seven: ${seven}.`;
 	if (label !== takesLabel("human")) return null;
 
-	const rule = `Rule: ${docPath("agents/triage-labels.md")} §\`takes:\`, the nuances block.`;
-	const acts = readFounderActs();
-	const triedWayOut = `for a website job no act on that list covers, ${TRIED_WAY}`;
-	const found = outsideLineFault(body);
-	if (!found)
-		return CLOSE_WHEN_LINE.test(body)
-			? null
-			: `takes:human, but the body has no **${CLOSE_WHEN_MARKER}** line. Add it — ${require("./rule-text.js").readRuleTextOr("close-when-line", "**Close when:** <what finishes it>", "takes-label")} Template: ${scriptPath("lib/rule-text.sh")} founder-deliverable.`;
-	if (found.fault === "NO-OUTSIDE-ACT")
-		return `takes:human, but the body names no act performed outside Claude Code. Add it on its own line — **${OUTSIDE_MARKER}** <the act, in plain words>, one of the founder's own acts this message closes on. Or, ${triedWayOut}. If you can honestly write neither, the label is wrong. ${rule} The founder's own acts (#1077): ${acts}`;
-	if (found.fault === "NOT-A-FOUNDER-ACT")
-		return `takes:human, but the Outside line names none of the founder's own acts: "${found.line}". Two ways out: name the act from that list, which this message closes on, on the Outside line, or, ${triedWayOut}. Neither true means an agent can do it, and the label is wrong. ${rule} The acts are (#1077): ${acts}`;
-	if (isUntriedFault(found.fault)) {
-		const { says, fix } = UNTRIED_FAULTS[found.fault];
-		return `takes:human, but the Outside line ${says}: "${found.line}". ${fix} ${rule}`;
-	}
-	if (found.fault === "COMMAND-STEP")
-		return `takes:human, but the body ${COMMAND_STEP_FAULT.says}: "${found.line}". ${COMMAND_STEP_FAULT.fix} ${rule}`;
-	if (found.fault === "OBSERVE-ONLY")
-		return `takes:human, but the Outside line's only founder part is to observe a result: "${found.line}". Try what ${scriptPath("lib/rule-text.sh")} observe-first names; only where every route failed, ${TRIED_WAY}.`;
-	if (found.fault === "BARRED-NOT-IMPOSSIBLE")
-		return `takes:human, but the Outside line names a prohibition rather than an act: "${found.line}". Being barred is not being impossible — a real bar is takes:wayfinder, to rule on it; an unreal one is takes:implement. The line names what the founder does, one of his own acts. ${rule} The founder's own acts (#1077): ${acts}`;
-	return `takes:human, but the Outside line's act produces a file in this repository: "${found.line}". The file is takes:implement; the founder's review of it is takes:wayfinder. ${rule}`;
+	const found = humanFault(body, null);
+	return found && humanRefusal(found);
 }
 
 module.exports = {
-	CLOSE_WHEN_LINE,
-	CLOSE_WHEN_MARKER,
-	COMMAND_STEP_FAULT,
 	COMMAND_VALUES,
+	FOUNDER_ACT_OVERRIDE_LABEL,
+	HUMAN_FAULTS,
+	OVERRIDE_WAY,
 	NO_COMMAND_VALUES,
 	OUTSIDE_MARKER,
 	TAKES_PREFIX,
 	TAKES_VALUES,
 	TRIED_MIN,
-	TRIED_MIN_ROUTES,
-	TRIED_WAY,
-	outsideLineFault,
+	humanFault,
+	humanRefusal,
 	loneCommandOf,
+	quoteReading,
 	takesLabel,
 	takesOf,
 	takesRefusal,
 	takesValue,
-	isUntriedFault,
-	UNTRIED_FAULTS,
 };

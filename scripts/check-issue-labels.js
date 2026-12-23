@@ -18,10 +18,9 @@ const { worktreeRoot } = require("./lib/host-root");
 const {
 	resolveGate,
 	basisWarn,
-	judgeOverrideOf,
+	FOUNDER_ACT_OVERRIDE,
+	GATE_OVERRIDE,
 	overrideFingerprint,
-	overrideReviewOf,
-	overrideReviewedLine,
 	gateRefsOf,
 } = require("./lib/issue-gate");
 const { readBasisFaults, unreadNote } = require("./lib/basis-cited-read");
@@ -59,18 +58,15 @@ const {
 	stringOrEmpty,
 	stringOrUndefined,
 } = require("./lib/json-shape.mts");
+const { readHuman } = require("./lib/founder-act.mts");
 const { scriptPath } = require("./lib/script-path");
 const {
-	CLOSE_WHEN_LINE,
-	CLOSE_WHEN_MARKER,
 	COMMAND_VALUES,
-	OUTSIDE_MARKER,
+	HUMAN_FAULTS,
+	OVERRIDE_WAY,
 	TRIED_MIN,
-	TRIED_MIN_ROUTES,
-	COMMAND_STEP_FAULT,
-	outsideLineFault,
+	quoteReading,
 	takesLabel,
-	UNTRIED_FAULTS,
 } = require("./lib/takes-label");
 
 const HUMAN_LABEL = takesLabel("human");
@@ -78,50 +74,6 @@ const CHILDREN_LABEL = takesLabel("children");
 
 const FOUNDER_COMMAND_GATE =
 	/\bfounder\b[^—.;]*?\b(types?|typing|runs?|running|invokes?|fires?|launches?)\b[^—.;]*?[\s`(]\/([a-z][a-z0-9-]*)/i;
-/** @type {Record<NonNullable<ReturnType<typeof outsideLineFault>>["fault"] | "NO-CLOSE-WHEN", [string, string]>} */
-const HUMAN_FAULTS = {
-	"NO-OUTSIDE-ACT": [
-		`takes:human whose body has no \`${OUTSIDE_MARKER}\` line naming the act`,
-		"add the line naming the act, or relabel it if you cannot name one",
-	],
-	"BARRED-NOT-IMPOSSIBLE": [
-		"takes:human whose Outside line names a prohibition rather than an act",
-		"test the bar rather than restating it — `test -w <path>`, or read the rule; a real bar is takes:wayfinder, an unreal one takes:implement",
-	],
-	"REPO-FILE-ACT": [
-		"takes:human whose outside act produces a file in this repository",
-		"an agent writes the file and the founder reviews it — relabel takes:implement, or takes:wayfinder for the review",
-	],
-	"COMMAND-STEP": [
-		"takes:human whose only founder step is a command run in Claude Code — a `! ` paste, or a command the Outside line tells him to run",
-		COMMAND_STEP_FAULT.fix,
-	],
-	"SURFACE-UNTRIED": [
-		`takes:human whose Outside line names a screen a session can drive, and whose body lists no ${TRIED_MIN_ROUTES} routes tried`,
-		UNTRIED_FAULTS["SURFACE-UNTRIED"].fix,
-	],
-	"REFUSED-UNTRIED": [
-		`takes:human whose Outside line's only founder act is a refused one or a Claude Code consent gate, and whose body lists no ${TRIED_MIN_ROUTES} calls tried`,
-		UNTRIED_FAULTS["REFUSED-UNTRIED"].fix,
-	],
-	"DESKTOP-UNTRIED": [
-		"takes:human on WSL for a claude.ai settings page, or a website job no Chrome child reached the profile for, whose **Tried:** list names no desktop child run",
-		UNTRIED_FAULTS["DESKTOP-UNTRIED"].fix,
-	],
-	"NOT-A-FOUNDER-ACT": [
-		`takes:human whose Outside line names none of the founder's own acts, and whose body lists no ${TRIED_MIN} methods tried`,
-		`name the act from the list in docs/agents/triage-labels.md §\`takes:\`, or add a \`Tried:\` list of at least ${TRIED_MIN} methods run; neither true, an agent can do it — relabel takes:implement (#1077)`, // ruling:R7738-352
-	],
-	"OBSERVE-ONLY": [
-		`takes:human whose Outside line's only founder part is to observe a result, and whose body lists no ${TRIED_MIN} methods tried`,
-		`try what \`${scriptPath("lib/rule-text.sh")} observe-first\` names and close on it; only where every route failed, add a \`Tried:\` list of at least ${TRIED_MIN} methods run (#4114)`,
-	],
-	"NO-CLOSE-WHEN": [
-		`takes:human whose body has no \`**${CLOSE_WHEN_MARKER}**\` line saying what finishes it`,
-		`append the line — what finishes it, and what the closing comment records (${scriptPath("lib/rule-text.sh")} founder-deliverable)`,
-	],
-};
-
 /** @param {string} name */
 const isCommand = (name) =>
 	COMMAND_VALUES.includes(name) ||
@@ -339,14 +291,68 @@ function checkContradictions(own, steps, raise) {
 		raise("FAIL", "CONTRADICTED", describePair(c), PAIR_FIX);
 }
 
-/** @param {Issue} iss @param {string[]} own @param {Raise} raise */
-function checkHumanBody(iss, own, raise) {
-	const isHumanErrand = own.includes(HUMAN_LABEL);
-	const humanBody = String(iss.body ?? "");
-	const human = isHumanErrand ? outsideLineFault(humanBody) : null;
-	if (human) raise("FAIL", human.fault, ...HUMAN_FAULTS[human.fault]);
-	else if (isHumanErrand && !CLOSE_WHEN_LINE.test(humanBody))
-		raise("FAIL", "NO-CLOSE-WHEN", ...HUMAN_FAULTS["NO-CLOSE-WHEN"]);
+/** @type {Partial<Record<import("./lib/takes-label").HumanFault, string>>} */
+const SWEEP_FIXES = {
+	"WEBSITE-UNTRIED": [
+		`name the act from the list in docs/agents/triage-labels.md §\`takes:\`, or add a \`Tried:\` list of at least ${TRIED_MIN} methods run; neither true, an agent can do it — relabel takes:implement (#1077)`, // ruling:R7738-352
+		OVERRIDE_WAY,
+	].join(". "),
+};
+
+/**
+ * @param {import("./lib/takes-label").HumanFound|null} found
+ * @param {Raise} raise
+ */
+function checkHumanBody(found, raise) {
+	if (!found) return;
+	const { says, fix } = HUMAN_FAULTS[found.fault];
+	raise(
+		"FAIL",
+		found.fault,
+		[`takes:human whose ${says}`, quoteReading(found)]
+			.filter(Boolean)
+			.join(". "),
+		SWEEP_FIXES[found.fault] ?? fix(),
+	);
+}
+
+// guess, over a measured 3.3 s median reading, #8431
+const HUMAN_READ_MS = 60_000;
+
+/**
+ * @param {Issue[]} issues
+ * @param {Ctx} ctx
+ * @returns {Map<number, import("./lib/takes-label").HumanFound>}
+ */
+function readHumans(issues, ctx) {
+	const until = Date.now() + HUMAN_READ_MS;
+	/** @type {Map<number, import("./lib/takes-label").HumanFound>} */
+	const found = new Map();
+	/** @type {string[]} */
+	const unread = [];
+	let why = "";
+	for (const iss of issues) {
+		if (iss.pull_request || iss.state !== "open") continue;
+		if (!namesOf(iss).includes(HUMAN_LABEL)) continue;
+		const read = readHuman(
+			{ title: iss.title, body: iss.body },
+			{
+				route: "issue-labels",
+				issue: iss.number,
+				leftMs: until - Date.now(),
+				env: process.env,
+			},
+		);
+		if (read.kind === "refused") found.set(iss.number, read.found);
+		if (read.kind !== "unread") continue;
+		unread.push(`#${iss.number}`);
+		why ||= read.why;
+	}
+	if (unread.length > 0)
+		ctx.say(
+			`Unread: whose act ${unread.join(", ")} names (${why}). The next run reads them.\n`,
+		);
+	return found;
 }
 
 /**
@@ -442,22 +448,44 @@ function checkShippedGate(iss, raise, shipped) {
 }
 
 /**
+ * @type {{override: import("./lib/issue-gate").Override, tag: string,
+ *   reading: string, right: string}[]}
+ */
+const OVERRIDES = [
+	{
+		override: GATE_OVERRIDE,
+		tag: "GATE-JUDGE-OVERRIDE",
+		reading: "the gate judge's model reading of this body",
+		right: "give the wait a `**Gate basis:**` that derives its window",
+	},
+	{
+		override: FOUNDER_ACT_OVERRIDE,
+		tag: "FOUNDER-ACT-OVERRIDE",
+		reading: "the model reading of whose act this ticket names",
+		right:
+			"relabel it takes:wayfinder or takes:implement, or list the methods tried",
+	},
+];
+
+/**
  * @param {{body?: string|null}} iss
  * @param {Raise} raise
  */
-function checkJudgeOverride(iss, raise) {
+function checkJudgeOverrides(iss, raise) {
 	const body = iss.body ?? "";
-	const reason = judgeOverrideOf(body)?.reason;
-	if (!reason) return;
-	const fingerprint = overrideFingerprint(reason);
-	const reviewed = overrideReviewOf(body);
-	if (reviewed === fingerprint) return;
-	raise(
-		"WARN",
-		"GATE-JUDGE-OVERRIDE",
-		`a session overrode the gate judge's model reading of this body — "${reason}"${reviewed ? ` (its reviewed line records ${reviewed}, which does not match this reason)` : ""}`,
-		`read the body against the reason: where the model was right, give the wait a \`**Gate basis:**\` that derives its window and delete the override line and any reviewed line; where it was wrong, leave the override line and add or replace beneath it \`${overrideReviewedLine(fingerprint)}\``,
-	);
+	for (const { override, tag, reading, right } of OVERRIDES) {
+		const reason = override.readLine(body)?.reason;
+		if (!reason) continue;
+		const fingerprint = overrideFingerprint(reason);
+		const reviewed = override.readReview(body);
+		if (reviewed === fingerprint) continue;
+		raise(
+			"WARN",
+			tag,
+			`a session overrode ${reading} — "${reason}"${reviewed ? ` (its reviewed line records ${reviewed}, which does not match this reason)` : ""}`,
+			`read the body against the reason: where the model was right, ${right} and delete the override line and any reviewed line; where it was wrong, leave the override line and add or replace beneath it \`${override.buildReviewedLine(fingerprint)}\``,
+		);
+	}
 }
 
 /** @param {Issue} iss @param {string[]} own @param {Raise} raise */
@@ -537,6 +565,7 @@ function checkSpeccedBrief(iss, own, specs, raise) {
  * @param {string[]} own
  * @param {ChildCounts & {gateFaults: Map<number,
  *   import("./lib/issue-gate").BasisFault[]>,
+ *   humans: ReturnType<typeof readHumans>,
  *   shipped: ReturnType<typeof readShipped>}} counts
  * @param {Raise} raise
  */
@@ -552,10 +581,10 @@ function checkTakesFaults(iss, own, counts, raise) {
 		},
 		raise,
 	);
-	checkHumanBody(iss, own, raise);
+	checkHumanBody(counts.humans.get(iss.number) ?? null, raise);
 	checkGates(iss, raise, counts.gateFaults.get(iss.number) ?? []);
 	checkShippedGate(iss, raise, counts.shipped);
-	checkJudgeOverride(iss, raise);
+	checkJudgeOverrides(iss, raise);
 	checkHumanIdle(iss, own, raise);
 	checkContainer(iss, own, children, raise);
 	checkSpeccedBrief(iss, own, counts.openSpecs.get(iss.number) || 0, raise);
@@ -726,6 +755,7 @@ const SPEC = {
 		const counts = {
 			...countOpenChildren(issues),
 			gateFaults: readGateCitations(issues, ctx),
+			humans: readHumans(issues, ctx),
 			shipped: readShipped(worktreeRoot()),
 		};
 		if (counts.shipped && "unread" in counts.shipped)
