@@ -76,3 +76,5 @@
 {"id":"R8423-3","issue":8423,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8423#issuecomment-7968963711","governs":[]}
 {"id":"R8459-1","issue":8459,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8459#issuecomment-7970547765","governs":[]}
 {"id":"R8184-1","issue":8184,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8184#issuecomment-7970630280","governs":["scripts/lib/file-ci-time.js"]}
+{"id":"R8431-1","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973107161","governs":["scripts/lib/takes-label.js","scripts/lib/founder-act.js"],"supersedes":["R8278-1"]}
+{"id":"R8431-2","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973108130","governs":["scripts/lib/founder-act.js"]}

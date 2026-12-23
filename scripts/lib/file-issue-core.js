@@ -25,7 +25,7 @@ const {
 } = require("./size-line-check.js");
 const { readSubIssues } = require("./issue-tree.js");
 const { labelNames, objectsOrThrow } = require("./json-shape.mts");
-const { takesLabel, takesRefusal } = require("./takes-label.js");
+const { humanRefusal, takesLabel, takesRefusal } = require("./takes-label.js");
 const {
 	selfWorkedRefusal,
 	selfWorkedTakes,
@@ -117,6 +117,8 @@ const SPEC = {
  * @property {(repo: string, parent: number, child: number) =>
  *   {ok: string, warning?: string} | {error: string}} link
  * @property {(body: string) => {refusal: string|null, advice: string}} judge
+ * @property {(ticket: import("./founder-act.mts").Ticket) =>
+ *   import("./founder-act.mts").HumanRead} judgeHuman
  * @property {(file: string) => string} readBody
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
@@ -441,7 +443,15 @@ function logFinding(io, ports, parsed) {
 		const body = readFilingBody(io, ports, given);
 		if (isStop(body)) return body;
 		const takes = takesRefusal(given.labels, body);
-		return takes ? io.fail(`${takes} Nothing logged.`, 2) : body;
+		if (takes) return io.fail(`${takes} Nothing logged.`, 2);
+		return (
+			checkWhoseAct(io, ports, {
+				title: /** @type {string} */ (given.title),
+				body,
+				labels: given.labels,
+				nothing: "Nothing logged.",
+			}) ?? body
+		);
 	});
 	if (isStop(read)) return read;
 	const { opts, body, repo, declared, labels } = read;
@@ -723,12 +733,15 @@ function fileAndPlace(
 		standalone: hasOwnStandalone ? undefined : opts.standalone,
 		declared,
 	});
-	const created = create(io, ports, {
-		repo,
-		title: /** @type {string} */ (opts.title),
+	const title = /** @type {string} */ (opts.title);
+	const humanStop = checkWhoseAct(io, ports, {
+		title,
+		body: filedBody,
 		labels,
-		filedBody,
+		nothing: "Nothing filed.",
 	});
+	if (humanStop) return humanStop;
+	const created = create(io, ports, { repo, title, labels, filedBody });
 	if (isStop(created)) return created;
 	const { n, url } = created;
 	recordOwnAct("file", repo, n);
@@ -739,6 +752,29 @@ function fileAndPlace(
 	const logStop = logSignature(io, ports, pending, `${repo}#${n}`);
 	if (logStop) return logStop;
 
+	return placeFiled(io, ports, {
+		opts,
+		repo,
+		parent,
+		n,
+		labels,
+		hasOwnStandalone,
+	});
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {Pick<Exclude<ReturnType<typeof checkFiling>, Stop>,
+ *   "opts"|"repo"|"parent"|"labels"> & {n: number,
+ *   hasOwnStandalone: boolean}} filed
+ * @returns {Stop | null}
+ */
+function placeFiled(
+	io,
+	ports,
+	{ opts, repo, parent, n, labels, hasOwnStandalone },
+) {
 	const sessionId = ports.sessionId();
 	const willClaim =
 		opts.assignSelf || (labels.includes(MAP_LABEL) && sessionId !== null);
@@ -875,6 +911,22 @@ function checkBody(io, ports, { repo, labels, body, title }) {
 	if (checks.refusals.length > 0)
 		return io.fail(`Nothing filed: ${checks.refusals.join(" ")}`, 2);
 	return checkRulings(io, ports, body);
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {{title: string, body: string, labels: readonly string[],
+ *   nothing: string}} ticket
+ * @returns {Stop | null}
+ */
+function checkWhoseAct(io, ports, { title, body, labels, nothing }) {
+	if (!labels.includes(HUMAN_LABEL)) return null;
+	const read = ports.judgeHuman({ title, body });
+	if (read.kind === "refused")
+		return io.fail(`${humanRefusal(read.found)} ${nothing}`, 2);
+	if ("note" in read) io.raw(`${read.note}\n\n`);
+	return null;
 }
 
 /**

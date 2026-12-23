@@ -8,9 +8,11 @@ import { fileIssueGh, NEW } from "./file-issue-gh-fake.ts";
 import { answerLink } from "./file-issue-link-fake.ts";
 import { readSubsystemMap } from "./findings-log.mts";
 import { memoryFindingsStore } from "./findings-log-store-fake.ts";
+import { readHuman } from "./founder-act.mts";
 import { readGateWrite } from "./gate-judge.js";
 import type { StubGh } from "./gh-stub.ts";
 import { ORIGINS } from "./issue-origin.js";
+import { JUDGE_BOUND_MS } from "./judge-call.mts";
 import { MARKERS_REL } from "./marker-root.js";
 import { loadRegister } from "./rulings.mts";
 import { runInProcess } from "./run-in-process.js";
@@ -233,6 +235,13 @@ export function fileIssueKit(stubGh?: (dir: string) => StubGh) {
 				);
 			},
 			judge: (body) => readGateWrite(body, { route: "file-issue" }),
+			judgeHuman: (ticket) =>
+				readHuman(ticket, {
+					route: "file-issue",
+					issue: null,
+					leftMs: JUDGE_BOUND_MS,
+					env: process.env,
+				}),
 			readBody: (file) =>
 				file === "-" ? stdin : fs.readFileSync(file, "utf8"),
 			readCommit: () => ({ ok: true, sha: null }),

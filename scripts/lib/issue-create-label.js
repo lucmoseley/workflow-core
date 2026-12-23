@@ -1,3 +1,4 @@
+const { readHuman } = require("./founder-act.mts");
 const { WRITE_BOUND_MS, readGateWrite } = require("./gate-judge.js");
 const {
 	MAP_LABEL,
@@ -37,14 +38,11 @@ const {
 const { ghRuns, parseCommand } = require("./shell-parse.js");
 const { literal, scanFlags } = require("./shell-words.js");
 const {
-	CLOSE_WHEN_LINE,
+	HUMAN_FAULTS,
+	OUTSIDE_MARKER,
 	TAKES_VALUES,
 	TRIED_MIN,
-	TRIED_WAY,
-	COMMAND_STEP_FAULT,
-	isUntriedFault,
-	outsideLineFault,
-	UNTRIED_FAULTS,
+	quoteReading,
 } = require("./takes-label.js");
 const { scratchStepRefusal } = require("./scratch-step.mts");
 const { trimEndRun } = require("./trim-run.mts");
@@ -69,8 +67,6 @@ const {
  * @typedef {import("./gh-body.js").Body} Body
  * @typedef {import("./gh-body.js").BodyEnv} BodyEnv
  */
-
-const HUMAN_MARKER = "Outside Claude Code:";
 
 // guess, #2796
 const FETCH_CAP = 2;
@@ -418,7 +414,7 @@ function judgeBody(run, echoed, { body, route, repo }) {
 		deny(
 			run.ctx,
 			echoed,
-			`This files an issue whose body reviews its own gate-judge override: @CMD@
+			`This files an issue whose body reviews its own override: @CMD@
 
 It carries ${selfReview}`,
 		);
@@ -597,7 +593,7 @@ A website job no act on that list covers adds a **Tried:** list of at least ${TR
 
 Add the act to the body, on its own line:
 
-  **${HUMAN_MARKER}** <the act, in plain words>
+  **${OUTSIDE_MARKER}** <the act, in plain words>
 
 IF YOU CANNOT WRITE THAT LINE HONESTLY, THE LABEL IS WRONG. Being barred is not the same as being impossible:
 
@@ -629,7 +625,12 @@ function judgeHumanBody(run, echoed, made) {
   <the body, with its **Outside Claude Code:** and **Close when:** lines>
   BODY`,
 		});
-	judgeHumanText(run, echoed, made.body.text, "creates a `takes:human` issue");
+	judgeHumanText(
+		run,
+		echoed,
+		{ title: made.title, body: made.body.text, issue: null },
+		"creates a `takes:human` issue",
+	);
 }
 
 /**
@@ -650,126 +651,50 @@ ${humanRule(run.ctx)}`,
 	);
 }
 
+/** @type {Partial<Record<import("./takes-label.js").HumanFault, (ctx: Run["ctx"]) => string>>} */
+const HUMAN_FAULT_RULES = {
+	"NO-OUTSIDE-ACT": humanRule,
+	"NO-CLOSE-WHEN": deliverableRule,
+};
+
+/** @param {Run} run @param {import("./takes-label.js").HumanFound} found */
+const ruleFor = (run, { fault }) =>
+	HUMAN_FAULT_RULES[fault]?.(run.ctx) ??
+	"Rule: docs/agents/triage-labels.md §`takes:`, the nuances block.";
+
 /**
  * @param {Run} run
  * @param {Echoed} echoed
- * @param {string} body
+ * @param {import("./founder-act.mts").Ticket & {issue: number|null}} ticket
  * @param {string} verb
  */
-function judgeHumanText(run, echoed, body, verb) {
-	const found = outsideLineFault(body);
-	if (found?.fault === "NO-OUTSIDE-ACT")
+function judgeHumanText(run, echoed, { issue, ...ticket }, verb) {
+	const startedAt = run.ctx.now();
+	const read = readHuman(ticket, {
+		route: "create-guard",
+		issue,
+		leftMs: run.leftMs,
+		env: run.ctx.vars,
+	});
+	run.leftMs -= run.ctx.now() - startedAt;
+	if (read.kind === "refused") {
+		const { found } = read;
+		const { says, fix } = HUMAN_FAULTS[found.fault];
 		deny(
 			run.ctx,
 			echoed,
-			`This ${verb} whose body names no act performed outside Claude Code: @CMD@
-
-${humanRule(run.ctx)}`,
+			[
+				`This ${verb} whose ${says}: @CMD@`,
+				found.line && `  ${found.line}`,
+				quoteReading(found),
+				found.fault !== "NO-OUTSIDE-ACT" && fix(),
+				ruleFor(run, found),
+			]
+				.filter(Boolean)
+				.join("\n\n"),
 		);
-	if (found?.fault === "BARRED-NOT-IMPOSSIBLE")
-		deny(
-			run.ctx,
-			echoed,
-			`This ${verb} whose Outside line names a prohibition rather than an act: @CMD@
-
-  ${found.line}
-
-BEING BARRED IS NOT BEING IMPOSSIBLE (mantahostels#2775). The Outside line names what the founder DOES outside Claude Code, one of his own acts (#1077): ${readActsLine(run.ctx)}
-
-Before relabelling, TEST the bar rather than restating it:
-
-  - a file you believe unwritable   → \`test -w <path>\`; a home-directory file usually is
-  - a rule you believe forbids it   → read the rule; most name a surface, not a filesystem
-  - a command wanting a password    → the founder types \`! <cmd>\` IN Claude Code
-
-If the bar is real, it is a repo rule and the issue is \`takes:wayfinder\`, to rule on it. If the bar is not real, the issue is \`takes:implement\`.
-
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (mantahostels#2775, #140).`,
-		);
-	if (found?.fault === "REPO-FILE-ACT")
-		deny(
-			run.ctx,
-			echoed,
-			`This ${verb} whose outside act produces a file in this repository: @CMD@
-
-  ${found.line}
-
-The rule (mantahostels#3503): ${ruleOrFallback(run.ctx, "repo-file-act", "An act that ends in a repo file is never an outside act")}
-
-  - the file itself                              → takes:implement, and an agent writes it
-  - the founder's taste on what the agent drew  → takes:wayfinder, a review in session
-
-Relabel, and drop the tool and the path from the Outside line if a real outside act remains.
-
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (mantahostels#3555).`,
-		);
-	if (found?.fault === "COMMAND-STEP")
-		deny(
-			run.ctx,
-			echoed,
-			`This ${verb} whose body ${COMMAND_STEP_FAULT.says}: @CMD@
-
-  ${found.line}
-
-${COMMAND_STEP_FAULT.fix}
-
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#8278).`,
-		);
-	if (found && isUntriedFault(found.fault))
-		deny(
-			run.ctx,
-			echoed,
-			`This ${verb} whose Outside line ${UNTRIED_FAULTS[found.fault].says}: @CMD@
-
-  ${found.line}
-
-${UNTRIED_FAULTS[found.fault].fix}
-
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block ${UNTRIED_FAULTS[found.fault].cite}.`,
-		);
-	if (found?.fault === "OBSERVE-ONLY")
-		deny(
-			run.ctx,
-			echoed,
-			`This ${verb} whose Outside line's only founder part is to observe a result: @CMD@
-
-  ${found.line}
-
-A place the act happens, the desktop app or his phone, is not an act. Only where every route below failed, ${TRIED_WAY}.
-
-${ruleOrFallback(run.ctx, "observe-first", "A check by eye or ear is the session's to try first, closing on its own evidence")}`,
-		);
-	if (found?.fault === "NOT-A-FOUNDER-ACT")
-		deny(
-			run.ctx,
-			echoed,
-			`This ${verb} whose Outside line names none of the founder's own acts: @CMD@
-
-  ${found.line}
-
-The acts are: ${readActsLine(run.ctx)}
-
-Two ways out:
-
-  - name the act from that list on the Outside line
-  - or, for a website job no act on it covers, ${TRIED_WAY}
-
-Neither true means an agent can do it, and the label is wrong.
-
-Rule: docs/agents/triage-labels.md §\`takes:\`, the nuances block (#1077, #1097).`,
-		);
-	if (!CLOSE_WHEN_LINE.test(body))
-		deny(
-			run.ctx,
-			echoed,
-			`This ${verb} whose body has no **Close when:** line: @CMD@
-
-Every founder errand says when it is finished (#983). Add it to the body, on its own line:
-
-  ${ruleOrFallback(run.ctx, "close-when-line", "**Close when:** <what finishes it>")}
-
-${deliverableRule(run.ctx)}`,
-		);
+	}
+	if ("note" in read) run.checkNotes.push(read.note);
 	run.humanApplied = true;
 }
 
@@ -870,7 +795,12 @@ function judgeEdit(run, cmd, args, repo) {
 		if (edit.body.hidden) denyUnreadRelabel(run, cmd);
 		const word = edit.numbers[0];
 		const first = (word && issueWord(word, run.parsed.spans)?.number) || word;
-		judgeHumanText(run, cmd, edit.body.text, `${APPLIES_HUMAN}${first ?? "?"}`);
+		judgeHumanText(
+			run,
+			cmd,
+			{ title: null, body: edit.body.text, issue: Number(first) || null },
+			`${APPLIES_HUMAN}${first ?? "?"}`,
+		);
 	}
 	for (const entry of edit.numbers.entries())
 		judgeEditNumber(run, cmd, edit, entry);
@@ -905,7 +835,12 @@ function judgeEditNumber(run, cmd, edit, [i, word]) {
 			`could not fetch #${ref.number}'s ${bodyUnread ? "body and labels" : "labels"} for a ${noun} — relabel allowed unchecked`,
 		);
 	if (bodyUnread)
-		judgeHumanText(run, cmd, issue.body, `${APPLIES_HUMAN}${ref.number}`);
+		judgeHumanText(
+			run,
+			cmd,
+			{ title: issue.title, body: issue.body, issue: Number(ref.number) },
+			`${APPLIES_HUMAN}${ref.number}`,
+		);
 	if (edit.removeHidden)
 		return open(
 			run.ctx,
@@ -1042,24 +977,30 @@ const isLabelName = (n) => typeof n === "string";
  * @param {Command} cmd
  * @param {string} number
  * @param {string} repo
- * @returns {{ body: string, labels: string[] } | null}
+ * @returns {{ title: string | null, body: string, labels: string[] } | null}
  */
 function fetchIssue(run, cmd, number, repo) {
 	const args = ["issue", "view", number];
 	if (repo) args.push("--repo", repo);
-	args.push("--json", "body,labels");
+	args.push("--json", "title,body,labels");
 	const { ctx } = run;
 	const dir = cmd.cwd && ctx.isDir(cmd.cwd) ? cmd.cwd : ctx.fallbackCwd;
 	try {
 		/** @type {unknown} */
 		const got = JSON.parse(ctx.gh(args, dir));
-		const { body, labels } =
-			/** @type {{ body?: unknown, labels?: unknown }} */ (got ?? {});
+		const { title, body, labels } =
+			/** @type {{ title?: unknown, body?: unknown, labels?: unknown }} */ (
+				got ?? {}
+			);
 		if (typeof body !== "string" || !Array.isArray(labels)) return null;
 		/** @type {unknown[]} */
 		const names = labels.map((l) => l?.name);
 		if (!names.every(isLabelName)) return null;
-		return { body: trimEndRun(body, "\n"), labels: names };
+		return {
+			title: typeof title === "string" ? title : null,
+			body: trimEndRun(body, "\n"),
+			labels: names,
+		};
 	} catch {
 		return null;
 	}
