@@ -2421,6 +2421,7 @@ describe("the takes:human verdict on both writes (#1097, #8431)", () => {
 			const reason = readDenyReason(call, { body });
 			expect(readFaultsSaid(reason)).toEqual(["SESSION-STEP"]);
 			expect(reason).toContain(`"${why}"`);
+			expect(reason).toContain("A CHECK BY EYE OR EAR IS YOURS FIRST");
 		}
 	});
 

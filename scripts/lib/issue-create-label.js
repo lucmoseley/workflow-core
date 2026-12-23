@@ -606,6 +606,14 @@ ${valuesLine()}`,
 }
 
 /** @param {LabelContext} ctx */
+const observeRule = (ctx) =>
+	ruleOrFallback(
+		ctx,
+		"observe-first",
+		"A check by eye or ear is the session's to try first, closing on its own evidence",
+	);
+
+/** @param {LabelContext} ctx */
 const humanRule = (ctx) =>
 	`\`takes:human\` means the next action happens OUTSIDE Claude Code ENTIRELY. It is picked from the next ACTION, never from the subject. Name the concrete outside act, one of the founder's own (#1077):
 
@@ -677,6 +685,7 @@ ${humanRule(run.ctx)}`,
 const HUMAN_FAULT_RULES = {
 	"NO-OUTSIDE-ACT": humanRule,
 	"NO-CLOSE-WHEN": deliverableRule,
+	"SESSION-STEP": observeRule,
 };
 
 /** @param {Run} run @param {import("./takes-label.js").HumanFound} found */
