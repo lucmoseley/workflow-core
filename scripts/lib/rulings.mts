@@ -5,8 +5,9 @@ import {
 	hasHeading,
 	isMarkdown,
 	isPathForm,
-	readGoverns,
+	parseGoverns,
 	splitPath,
+	writeGoverns,
 } from "./governs-list.mts";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
@@ -552,7 +553,7 @@ function parseRulings(text: string): RulingsLine | null {
 
 export const parsePathsLine = (text: string): Touch[] =>
 	parseLabelled(text, PATHS_LABEL)
-		.flatMap((line) => readGoverns(line, null))
+		.flatMap((line) => parseGoverns(line, null))
 		.map((spec) => {
 			const { file, heading } = splitPath(spec);
 			return { path: file, headings: heading === null ? null : [heading] };
@@ -583,7 +584,7 @@ function parseArtefact(
 }
 
 export const describeEntry = (e: Entry) =>
-	`${e.id} (${classLabel(e)}${e.keys.length > 0 ? `; keys: ${e.keys.join(", ")}` : ""}${e.governs.length > 0 ? `; governs: ${e.governs.join(", ")}` : ""}) — "${e.statement}" — ${e.source}`;
+	`${e.id} (${classLabel(e)}${e.keys.length > 0 ? `; keys: ${e.keys.join(", ")}` : ""}${e.governs.length > 0 ? `; governs: ${writeGoverns(e.governs)}` : ""}) — "${e.statement}" — ${e.source}`;
 
 const unlistedKeys = (reg: Register, keys: readonly string[]) =>
 	keys.filter((k) => !(k in reg.keys));

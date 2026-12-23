@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
-import { readGoverns } from "./governs-list.mts";
+import { parseGoverns } from "./governs-list.mts";
 import { readWorkTree } from "./rulings-cli.mts";
 
 let dir = "";
@@ -24,7 +24,7 @@ describe("reading a posted governs line back on the work tree (#8173)", () => {
 	const read = (line: string) => {
 		const tree = readWorkTree(dir);
 		if (typeof tree === "string") throw new Error(tree);
-		return readGoverns(line, tree);
+		return parseGoverns(line, tree);
 	};
 
 	it.each([

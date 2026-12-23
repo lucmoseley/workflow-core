@@ -7,7 +7,7 @@ import {
 	isHeadingIn,
 	isMarkdown,
 	opensPath,
-	readTypedGoverns,
+	parseTypedGoverns,
 	splitPath,
 	type WorkTree,
 } from "./governs-list.mts";
@@ -90,7 +90,7 @@ export function governsList(
 		if (text) faults.push(tree);
 		return [];
 	}
-	const { governs, faults: twoWays } = readTypedGoverns(text, tree);
+	const { governs, faults: twoWays } = parseTypedGoverns(text, tree);
 	faults.push(...twoWays, ...governsFaults(tree, governs, "--governs names"));
 	return governs;
 }

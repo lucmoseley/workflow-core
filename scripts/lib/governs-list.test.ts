@@ -1,18 +1,28 @@
 // @vitest-environment node
 
+import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-	readGoverns,
-	readTypedGoverns,
+	parseGoverns,
+	parseTypedGoverns,
 	rejoinGoverns,
 	splitPath,
 	writeGoverns,
 } from "./governs-list.mts";
-import { loadRegister, requiredFor } from "./rulings.mts";
+import { parseRegister, requiredFor } from "./rulings.mts";
 import { buildPathsLine } from "./rulings-lines.mts";
 
-const REGISTER = loadRegister(path.join(__dirname, "..", ".."));
+const REGISTER = parseRegister(
+	fs.readFileSync(
+		path.join(__dirname, "..", "..", ".claude", "rulings", "register.jsonl"),
+		"utf8",
+	),
+	fs.readFileSync(
+		path.join(__dirname, "..", "..", ".claude", "rulings", "keys.json"),
+		"utf8",
+	),
+);
 const GOVERNED = REGISTER.entries.flatMap((entry) =>
 	entry.governs.map((element) => ({ entry, element })),
 );
@@ -35,12 +45,12 @@ describe("a governs list written to text and read back (#8441)", () => {
 	it("reads the register's whole list back, with a work tree and with none", () => {
 		const all = GOVERNED.map((g) => g.element);
 		const text = writeGoverns(all);
-		expect(readGoverns(text, null)).toEqual(all);
-		expect(readGoverns(text, buildTree({}))).toEqual(all);
+		expect(parseGoverns(text, null)).toEqual(all);
+		expect(parseGoverns(text, buildTree({}))).toEqual(all);
 		const tree = buildTree(
 			Object.fromEntries(all.map((g) => [splitPath(g).file, []])),
 		);
-		expect(readTypedGoverns(text, tree)).toEqual({ governs: all, faults: [] });
+		expect(parseTypedGoverns(text, tree)).toEqual({ governs: all, faults: [] });
 	});
 
 	it.each([
@@ -63,8 +73,8 @@ describe("a governs list written to text and read back (#8441)", () => {
 		(_name, element, text) => {
 			expect(writeGoverns([element])).toBe(text);
 			const list = ["docs/a.md#Rules", element, "docs/b.md"];
-			expect(readGoverns(writeGoverns(list), null)).toEqual(list);
-			expect(readGoverns(writeGoverns(list), buildTree({}))).toEqual(list);
+			expect(parseGoverns(writeGoverns(list), null)).toEqual(list);
+			expect(parseGoverns(writeGoverns(list), buildTree({}))).toEqual(list);
 		},
 	);
 });
@@ -86,7 +96,7 @@ describe("a Paths: line typed by hand, read with no work tree (#8441)", () => {
 			["docs/x.md#Three plans, one shared config"],
 		],
 	])("reads %s", (line, want) => {
-		expect(readGoverns(line, null)).toEqual(want);
+		expect(parseGoverns(line, null)).toEqual(want);
 	});
 });
 

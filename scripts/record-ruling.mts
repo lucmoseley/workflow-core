@@ -53,7 +53,7 @@ import {
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
-import { buildPathsLine } from "./lib/rulings-lines.mts";
+import { buildKeysLine, buildPathsLine } from "./lib/rulings-lines.mts";
 import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
 	addDebt,
@@ -527,7 +527,7 @@ ${olds.map(describeEntry).join("; ")} ${olds.length > 1 ? "are" : "is"} ${as} by
 - [ ] Each governed path below honours ${successor.id}, and its commit names it on a \`Rulings:\` trailer.
 
 Rulings: ${cited.join(", ")}
-${buildPathsLine(paths)}${successor.keys.length > 0 ? `\nKeys: ${successor.keys.join(", ")}` : ""}
+${buildPathsLine(paths)}${successor.keys.length > 0 ? `\n${buildKeysLine(successor.keys)}` : ""}
 `;
 	const reg = parseRegister(texts.register, texts.keys);
 	const ids = [

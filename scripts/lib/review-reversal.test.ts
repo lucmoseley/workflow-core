@@ -140,7 +140,7 @@ describe("the record-ruling command a reversal ticket prints (#8443)", () => {
 			entry: { ...entry, id: "R42-1", governs },
 		});
 		const command =
-			/`node (\S+record-ruling\.mts [^`]+)`/.exec(body)?.[1] ?? "";
+			/`node (\S+record-ruling\.mts (?:[^`]|``)+)`/.exec(body)?.[1] ?? "";
 		return execFileSync(
 			"sh",
 			["-c", `printf '%s\\0' ${command.replaceAll("<this ticket>", "77")}`],
@@ -171,7 +171,7 @@ describe("the record-ruling command a reversal ticket prints (#8443)", () => {
 		expect(printedFlags(["docs/b.md", heading])).toEqual([
 			...before,
 			"--governs",
-			`docs/b.md,${heading}`,
+			`docs/b.md, \`\`${heading}\`\``,
 			...after,
 		]);
 	});

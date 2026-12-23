@@ -1,3 +1,4 @@
+import { entryAt } from "./list-entry.mts";
 import { escapeRe } from "./regex-group.mts";
 
 export interface WorkTree {
@@ -37,9 +38,7 @@ export function splitPath(spec: string): {
 
 const fileOf = (spec: string) => spec.trim().split("#")[0] ?? "";
 
-const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec)); // ruling:R8375-2
-
-export { isPathForm };
+export const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec)); // ruling:R8375-2
 
 const hasPathMark = (text: string) => /[./]/.test(text);
 
@@ -63,7 +62,7 @@ function unwrap(text: string): string {
 	return ticks % 2 === 1 ? opened.replace(/`$/, "") : opened;
 }
 
-function readSpan(text: string): { element: string; rest: string } | null {
+function parseSpan(text: string): { element: string; rest: string } | null {
 	const fence = /^``+/.exec(text)?.[0];
 	if (!fence) return null;
 	const inside = text.slice(fence.length);
@@ -79,13 +78,16 @@ function splitPieces(text: string): Piece[] {
 	const pieces: Piece[] = [];
 	let rest = text.trim();
 	while (rest) {
-		const span = readSpan(rest);
-		const [bare = ""] = rest.split(",", 1);
+		const span = parseSpan(rest);
+		const bare = entryAt(rest.split(",", 1), 0, "a list's first piece");
 		pieces.push({ text: span?.element ?? bare.trim(), isWhole: span !== null });
 		rest = (span?.rest ?? rest.slice(bare.length + 1)).trim();
 	}
 	return pieces.filter((p) => p.text);
 }
+
+const canContinue = (prev: Piece | undefined, next: Piece): prev is Piece =>
+	prev?.text.includes("#") === true && !prev.isWhole && !next.isWhole;
 
 function joinPieces(
 	pieces: readonly Piece[],
@@ -94,12 +96,7 @@ function joinPieces(
 	const out: Piece[] = [];
 	for (const piece of pieces) {
 		const prev = out.at(-1);
-		if (
-			!prev?.text.includes("#") ||
-			prev.isWhole ||
-			piece.isWhole ||
-			startsElement(piece.text, prev.text)
-		)
+		if (!canContinue(prev, piece) || startsElement(piece.text, prev.text))
 			out.push(piece);
 		else
 			out[out.length - 1] = {
@@ -124,17 +121,19 @@ function headingEndedBy(tree: WorkTree, piece: string, prev: string) {
 
 const opensElement = (tree: WorkTree | null): StartsElement =>
 	tree === null
-		? (piece) => isPathForm(piece) || hasPathMark(piece.split(/\s/, 1)[0] ?? "")
+		? (piece) =>
+				isPathForm(piece) ||
+				hasPathMark(entryAt(piece.split(/\s/, 1), 0, "a piece's first word"))
 		: (piece, prev) =>
 				isFileIn(tree, piece) ||
 				(opensPath(piece) && headingEndedBy(tree, piece, prev) === null);
 
-export const readGoverns = (text: string, tree: WorkTree | null): string[] =>
+export const parseGoverns = (text: string, tree: WorkTree | null): string[] =>
 	joinPieces(splitPieces(text), opensElement(tree))
 		.map(elementOf)
 		.filter(Boolean);
 
-export function readTypedGoverns(
+export function parseTypedGoverns(
 	text: string,
 	tree: WorkTree,
 ): { governs: string[]; faults: string[] } {
@@ -143,8 +142,12 @@ export function readTypedGoverns(
 	);
 	const faults = joined.flatMap((element, i) => {
 		const prev = joined[i - 1];
-		if (!prev?.text.includes("#") || prev.isWhole || element.isWhole) return [];
-		const [piece = ""] = element.text.split(",", 1);
+		if (!canContinue(prev, element)) return [];
+		const piece = entryAt(
+			element.text.split(",", 1),
+			0,
+			"an element's first piece",
+		);
 		const ended = headingEndedBy(tree, piece, prev.text);
 		return ended
 			? [

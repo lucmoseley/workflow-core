@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { readGoverns, writeGoverns } = require("./governs-list.mts");
+const { parseGoverns, writeGoverns } = require("./governs-list.mts");
 const { entryIds, governsList } = require("./rulings-cli.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
@@ -136,7 +136,7 @@ const parseList = (body, re, split) => {
  * @param {import("./governs-list.mts").WorkTree} tree
  */
 const parseLists = (body, tree) => ({
-	governs: parseList(body, GOVERNS_LINE, (v) => readGoverns(v, tree)),
+	governs: parseList(body, GOVERNS_LINE, (v) => parseGoverns(v, tree)),
 	supersedes: parseList(body, SUPERSEDES_LINE, (v) => v.split(/,\s*/)),
 });
 
