@@ -16,6 +16,8 @@ const TWIN_CHECK = `A copy or the original of this session may be live beside yo
 const BOOT_PROMPT = `${LOOP_PROMPT_PREFIX}resume — a restart killed your session while it was running. ${TWIN_CHECK} ${LIMIT_LOSS}`;
 const LIMIT_PROMPT = `${LOOP_PROMPT_PREFIX}resume — your seat's usage limit stopped you and has since reset, so you were resumed on the same seat. ${LIMIT_LOSS}`;
 const MOVED_PROMPT = `${LOOP_PROMPT_PREFIX}resume — your seat's usage limit stopped you, so you were moved to another seat, in the same directory and under the same session id. ${LIMIT_LOSS}`;
+const MOVED_NOTE =
+	"Your reasoning from before the move may be missing: check a decision against the ticket and the diff before you build on it.";
 const HOLD_PROMPT = `${LOOP_PROMPT_PREFIX}resume — the repo hold you parked on has cleared. Check the founder act you were waiting on now reads done, then continue your task.`;
 const PARK_STEPS =
 	"Where you parked on a question round or an act you handed him, make no tool call and post nothing to the issue. A round you do not re-print: point at it by number, ending `needs input: Qn above — <the decision> — waits on you: #N` under your `waits on you:` block. An act you repeat as it stands. Where you parked on neither and were waiting on him, post your question on the issue as a `❓ **Qn**` round carrying a `**Hand-off:**` and point at it as above; where you were waiting on nothing, continue your task. A tool call since this resume owes a fresh hand-off on the issue.";
@@ -64,6 +66,7 @@ module.exports = {
 	IDLE_PROMPT,
 	HOLD_PROMPT,
 	LIMIT_PROMPT,
+	MOVED_NOTE,
 	MOVED_PROMPT,
 	SYNTHETIC_PROMPT,
 	hasNothingToRepeat,

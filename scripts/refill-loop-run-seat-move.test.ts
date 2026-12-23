@@ -8,7 +8,7 @@ import { buildRekeyedResponse, FAKE_COPY } from "./lib/bg-resume-fake.ts";
 import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub.ts";
 import { ledgerPath, readOverflowLookup } from "./lib/dispatch-ledger.js";
 import { foldHome } from "./lib/home-path.js";
-import { MOVED_PROMPT } from "./lib/loop-prompts.js";
+import { MOVED_NOTE, MOVED_PROMPT } from "./lib/loop-prompts.js";
 import { projectSlug } from "./lib/project-slug.js";
 import {
 	at,
@@ -138,7 +138,9 @@ describe("a session held on its seat's limit (#3735)", () => {
 			);
 			const r = await oneTick(LIMIT_HELD_RUN, 1);
 			expect(r.status).toBe(0);
-			expect(fs.readFileSync(at("prompt-seen"), "utf8")).toBe(MOVED_PROMPT);
+			expect(fs.readFileSync(at("prompt-seen"), "utf8")).toBe(
+				`${MOVED_PROMPT}\n\n${MOVED_NOTE}`,
+			);
 			expect(readLines(at("calls"))).toEqual([
 				`stop ${LIMIT_HELD_JOB} in ${seat}`,
 				`rm ${Short} in ${target()}`,
