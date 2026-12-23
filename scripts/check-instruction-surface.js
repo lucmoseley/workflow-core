@@ -824,7 +824,7 @@ function refuseVaryingPayloads(ctx, tree, baseline, { only, rev, file }) {
 	if (sha === null) return;
 	const anchors = path.relative(tree.root, file);
 	const snap = tree.readSnapAt(rev);
-	/** @type {Record<string, import("./lib/census-replay.mts").Payload[]>} */
+	/** @type {Record<string, import("./lib/replay-tree.mts").Payload[]>} */
 	const rows = {};
 	let varying;
 	try {

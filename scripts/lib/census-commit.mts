@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import type { Snapshot } from "./census-digest.js";
 import {
+	committedOnly,
 	digestAt,
 	entriesIn,
 	ownDigestAt,
@@ -115,11 +116,15 @@ export function readReach(
 			.map((sha) => readSnapshot(root, sha, { ceiling, disk: false })),
 	);
 	const anchored = Object.keys(guards);
-	const { readersOf, built, liveReads } = readersAt(after, anchored, {
-		entriesOf: entriesIn(guards),
-		reads,
-		priorOf: before,
-	});
+	const { readersOf, built, liveReads } = readersAt(
+		() => committedOnly(after()),
+		anchored,
+		{
+			entriesOf: entriesIn(guards),
+			reads,
+			priorOf: before,
+		},
+	);
 	const through = new Map<string, string[]>();
 	const throughUnhashed = new Map<string, string[]>();
 	const add = (to: Map<string, string[]>, rel: string, file: string) =>
