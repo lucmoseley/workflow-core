@@ -109,3 +109,4 @@
 {"id":"R8525-1","issue":8525,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8525#issuecomment-8007464427","governs":[]}
 {"id":"R8522-1","issue":8522,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8522#issuecomment-8009586040","governs":["scripts/lib/gate-judge.js"]}
 {"id":"R8508-1","issue":8508,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8508#issuecomment-8010247744","governs":[]}
+{"id":"R8519-1","issue":8519,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8519#issuecomment-8012838496","governs":[]}
