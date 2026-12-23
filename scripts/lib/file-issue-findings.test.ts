@@ -137,7 +137,7 @@ describe("logging a finding", () => {
 		expect(r.stdout).toContain("subsystem `branch-publish`.");
 	});
 
-	it("names a SKILL.md by its skill's folder, so two skills are two subsystems (#8520)", () => {
+	it("names a SKILL.md by its skill's folder, so two skills are two subsystems (#8520; positive pair: raises one class ticket on the fifth distinct fingerprint in a subsystem)", () => {
 		const own = log([".claude/skills/retro-sweep/SKILL.md", "-", "wording"]);
 		expect(own.stdout).toContain("subsystem `retro-sweep`.");
 		const vendored = log([".agents/skills/tdd/SKILL.md", "-", "wording"]);
