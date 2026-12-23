@@ -180,9 +180,9 @@ describe("threadMessage — the one Duet message that starts the day's threads (
 		expect(msg).toContain("=== TICKET 7819:");
 	});
 
-	it("approves the brief's install, tests, commit and push up front, so no thread stops to ask", () => {
+	it("approves every step the brief orders up front, so no thread stops to ask (#8438)", () => {
 		expect(msg).toContain(
-			"its npm ci, tests, commits and push to its own queue/duet branch are approved, so do not stop to ask for them",
+			"every step that brief orders is approved, npm ci and the push to queue/duet-<your ticket number> included, so do not ask leave for one; where it says stop or push nothing, do that",
 		);
 	});
 });
