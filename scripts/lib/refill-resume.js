@@ -4,6 +4,7 @@ const { shortJobId } = require("./job-paths.js");
 const { transcriptPath } = require("./project-slug.js");
 const { seatIdOf } = require("./refill-seats.js");
 const { buildSeatEnv } = require("./seat-claude.js");
+const { MOVED_NOTE } = require("./loop-prompts.js");
 const { buildErrorText } = require("./caught.js");
 const { movedOnto } = require("./refill-limits.js");
 const { buildLaunchRecordReader } = require("./launch-record.js");
@@ -79,6 +80,20 @@ function savedFlagsOf(rec) {
 }
 
 const ADOPTED_WHY = "found after a kill, the harness's reason lost with it";
+
+/**
+ * @param {string} prompt
+ * @param {{move?: MoveTarget, carry: Carry, lost: LostNotification[]}} how
+ */
+const buildResumePrompt = (prompt, { move, carry, lost }) =>
+	[
+		prompt,
+		move ? MOVED_NOTE : "",
+		"why" in carry ? "" : buildCarriedNote(carry.carried),
+		buildLostNote(lost),
+	]
+		.filter(Boolean)
+		.join("\n\n");
 
 /** @param {ResumeIo} io */
 function resumeSteps(io) {
@@ -408,13 +423,7 @@ function resumeSteps(io) {
 				`${sessionId}'s job files not carried before its resume: ${carry.why}`,
 			);
 		const lost = moved.lost ?? readLost(l.seat, cwd, sessionId);
-		const told = [
-			prompt,
-			"why" in carry ? "" : buildCarriedNote(carry.carried),
-			buildLostNote(lost),
-		]
-			.filter(Boolean)
-			.join("\n\n");
+		const told = buildResumePrompt(prompt, { move, carry, lost });
 		if (l.keyVar)
 			return resumeHeadless({ ...l, keyVar: l.keyVar }, told, {
 				sessionId,
