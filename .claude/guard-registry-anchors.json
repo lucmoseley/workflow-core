@@ -86,7 +86,7 @@
 	"scripts/mark-ruling-owed.mts": "d57b659b2acbba3c:efb61f4e6d6005bb",
 	"scripts/measure-turn-band.js": "4208f41e0a03f424:52bd08d2492b3874",
 	"scripts/name-issue-session.sh": "1d69a71ed88fd77d:66a34d1b7d02c8d5",
-	"scripts/open-in-chrome.mts": "b08ee66832ad008d:21721ccc8d7cb126",
+	"scripts/open-in-chrome.mts": "b26c812cc11adb53:4f5da36b4b28c9c4",
 	"scripts/park-on-round.js": "6657db0d434e8a34:d572161d0c80b640",
 	"scripts/practice-guard.sh": "d6ba8a4ba46015d8:1413ef33bf00c184",
 	"scripts/queue-run.js": "b03b3aaefa0667e5:ba825bb506c750bd",
