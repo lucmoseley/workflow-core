@@ -4,16 +4,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
-	type: "json",
-};
 import { freshSandbox } from "./arbiter-testkit.ts";
 import { runWorkWithinHangTimeout } from "./child-work-testkit.ts";
 import { denyOf, preludeOf } from "./decision-testkit.ts";
+import {
+	buildReadingPlan,
+	ROUTE_BODIES,
+	readFaultsSaid,
+	readFounderActCalls,
+} from "./founder-act-reading-testkit.ts";
 import { WRITE_BOUND_MS } from "./gate-judge.js";
 import {
 	FALLBACK_LEAD,
 	installJudgeFake,
+	type JudgeFakePlan,
 	OVERRIDE_LEAD,
 	OVERRIDE_LINE,
 	readJudgeCalls,
@@ -34,12 +38,7 @@ import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
 import { shellQuote } from "./sh-quote.mts";
-import {
-	CLOSE_WHEN_LINE,
-	outsideLineFault,
-	takesRefusal,
-} from "./takes-label.js";
-import { WSL_KERNEL, writeOsrelease } from "./wsl-fake.ts";
+import { takesRefusal } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
 
@@ -1726,9 +1725,7 @@ describe("the relocated rule reaches the session that trips the guard", () => {
 			readDenyReason(
 				'gh issue create --label takes:human --body "**Outside Claude Code:** draw the logo in Inkscape"',
 			),
-		).toContain(
-			`The rule (mantahostels#3503): ${readRuleText("repo-file-act")}`,
-		);
+		).toContain(readRuleText("repo-file-act"));
 	});
 
 	it.each([
@@ -1762,7 +1759,7 @@ describe("the barred limb (#140)", () => {
 		expect(verdict(call)).toBe("deny");
 		expect(readDenyReason(call)).toContain(barred);
 		expect(readDenyReason(call)).toContain(
-			"BEING BARRED IS NOT BEING IMPOSSIBLE",
+			"Being barred is not being impossible",
 		);
 	});
 
@@ -1818,7 +1815,7 @@ describe("the barred limb (#140)", () => {
 });
 
 describe("the repo-file limb (mantahostels#3555)", () => {
-	const repo = "whose outside act produces a file in this repository";
+	const repo = "whose Outside line's act produces a file in this repository";
 	const create = (line: string) =>
 		`gh issue create --title x --label takes:human --body '**Outside Claude Code:** ${line}${CLOSE}'`;
 
@@ -1931,7 +1928,7 @@ describe("the edit route (mantahostels#3555)", () => {
 		const call = "gh issue edit 12 --add-label takes:human";
 		expect(verdict(call, shared, env({ body: repoFile }))).toBe("deny");
 		expect(readDenyReason(call, env({ body: repoFile }))).toContain(
-			"applies `takes:human` to #12 whose outside act produces a file",
+			"applies `takes:human` to #12 whose Outside line's act produces a file",
 		);
 	});
 
@@ -1960,7 +1957,7 @@ describe("the edit route (mantahostels#3555)", () => {
 		expect(
 			verdict("gh issue edit '#12' --add-label takes:human", shared, e),
 		).toBe("deny");
-		expect(calls[0]).toMatch(/^issue view 12 --json body,labels /);
+		expect(calls[0]).toMatch(/^issue view 12 --json title,body,labels /);
 		calls.length = 0;
 		expect(
 			verdict("gh issue edit 12/ --add-label takes:human", shared, e),
@@ -2062,7 +2059,7 @@ describe("the edit route (mantahostels#3555)", () => {
 			),
 		).toBe("allow");
 		expect(calls.map((c) => c.split(" (in")[0])).toEqual([
-			"issue view 12 --json body,labels",
+			"issue view 12 --json title,body,labels",
 		]);
 	});
 
@@ -2339,7 +2336,7 @@ describe("the Close-when limb (#983)", () => {
 		fs.writeFileSync(path.join(rules, "close-when-line.txt"), "CLOSE LINE.\n");
 		vi.stubEnv("WFC_RULES_DIR", rules);
 		try {
-			expect(readDenyReason(create(act))).toContain("  CLOSE LINE.\n");
+			expect(readDenyReason(create(act))).toContain("Add it — CLOSE LINE.");
 		} finally {
 			fs.rmSync(rules, { recursive: true, force: true });
 		}
@@ -2386,78 +2383,55 @@ describe("the Close-when limb (#983)", () => {
 	});
 });
 
-describe("the founder-act limb (#1097)", () => {
-	const refusalPhrase: Record<string, string> = {
-		"NO-OUTSIDE-ACT": "names no act performed outside Claude Code",
-		"BARRED-NOT-IMPOSSIBLE": "names a prohibition rather than an act",
-		"REPO-FILE-ACT": "produces a file in this repository",
-		"NOT-A-FOUNDER-ACT": "names none of the founder's own acts",
-		"COMMAND-STEP": "hands the founder only a command to run in Claude Code",
-		"SURFACE-UNTRIED": "names a screen a session can drive",
-		"REFUSED-UNTRIED":
-			"names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
-		"OBSERVE-ONLY": "only founder part is to observe a result",
-		"NO-CLOSE-WHEN": "has no **Close when:** line",
-	};
+describe("the takes:human verdict on both writes (#1097, #8431)", () => {
 	const create = (body: string) =>
 		`cat <<'BODY' | gh issue create --title x --label takes:human --body-file -\n${body}\nBODY`;
 	const relabel = "gh issue edit 12 --add-label takes:human";
-	const buildEnv = (body: string): Gh => ({ body });
-	const libVerdict = (body: string) =>
-		outsideLineFault(body)?.fault ??
-		(CLOSE_WHEN_LINE.test(body) ? "pass" : "NO-CLOSE-WHEN");
+	const inline = (body: string) => `${relabel} --body ${shellQuote(body)}`;
+	const serve = (plan: JudgeFakePlan) => {
+		vi.stubEnv("CLAUDE_PROJECT_DIR", dir);
+		const fake = judgeFake.env(dir, plan, dir);
+		for (const [k, v] of Object.entries(fake.env)) vi.stubEnv(k, v);
+		return fake.log;
+	};
 
-	it.each(HUMAN_BODIES)("$reason", ({ body, verdict: want }) => {
-		expect(libVerdict(body)).toBe(want);
-		for (const [call, e] of [
-			[create(body), {}],
-			[relabel, buildEnv(body)],
-		] as const) {
-			if (want === "pass") {
-				expect(verdict(call, shared, e)).toBe("allow");
-				continue;
-			}
-			const reason = readDenyReason(call, e);
-			for (const [tag, phrase] of Object.entries(refusalPhrase))
-				if (tag === want) expect(reason).toContain(phrase);
-				else expect(reason).not.toContain(phrase);
-		}
+	const [passed, refused] = [true, false].map((passes) =>
+		ROUTE_BODIES.filter((b) => (b.verdict === "pass") === passes),
+	);
+
+	it.each(passed)("$reason", ({ body, reading }) => {
+		const log = serve(buildReadingPlan(reading));
+		expect(verdict(create(body))).not.toBe("deny");
+		expect(readFounderActCalls(log).at(0)?.stdin).toContain("Title: x\n");
 	});
 
-	it("sends a WSL claude.ai settings page to the desktop child (#8345)", () => {
-		vi.stubEnv(
-			"WFC_PROC",
-			writeOsrelease(
-				fs.mkdtempSync(path.join(os.tmpdir(), "issue-create-label-proc-")),
-				WSL_KERNEL,
-			),
-		);
-		const body = [
-			"**Outside Claude Code:** add a domain at claude.ai/code, a website job a session could not reach.",
-			"**Tried:**",
-			"- WebFetch: login wall",
-			"- browse.py text: login wall",
-			"- Playwright headed: login wall",
-			"**Close when:** done",
-		].join("\n");
+	it.each(refused)("$reason", ({ body, verdict: fault, reading }) => {
+		const log = serve(buildReadingPlan(reading));
 		const reason = readDenyReason(create(body));
-		expect(reason).toContain("names no desktop child run");
-		expect(reason).toContain(`${scriptPath("claude-child.js")} desktop`);
-		expect(reason).toContain("the nuances block (#8345)");
+		expect(readFaultsSaid(reason)).toEqual([fault]);
+		expect(reason).toContain(reading?.why ?? "");
+		expect(readFounderActCalls(log)).toHaveLength(reading ? 1 : 0);
 	});
 
-	it("quotes the act list and names both ways out", () => {
-		const body =
-			"**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n**Close when:** done";
-		for (const [call, e] of [
-			[create(body), {}],
-			[relabel, buildEnv(body)],
-		] as const) {
-			const reason = readDenyReason(call, e);
-			expect(reason).toContain(`The acts are: ${readRuleText("founder-acts")}`);
-			expect(reason).toContain("name the act from that list");
-			expect(reason).toContain("add a **Tried:** line");
+	it("refuses a session's step on a relabel, the body fetched or written inline", () => {
+		const why = "one command does it";
+		serve(buildReadingPlan({ whose: "session", surface: "none", why }));
+		const body = "**Outside Claude Code:** remove it.\n\n**Close when:** gone.";
+		for (const call of [relabel, inline(body)]) {
+			const reason = readDenyReason(call, { body });
+			expect(readFaultsSaid(reason)).toEqual(["SESSION-STEP"]);
+			expect(reason).toContain(`"${why}"`);
+			expect(reason).toContain("A CHECK BY EYE OR EAR IS YOURS FIRST");
 		}
+	});
+
+	it("lets a write through with a note where the reading fails", () => {
+		serve({ exit: 1 });
+		const body = "**Outside Claude Code:** pay it.\n\n**Close when:** paid.";
+		for (const call of [create(body), relabel])
+			expect(said(call, shared, { body })).toContain(
+				"did not run: the judge exited 1",
+			);
 	});
 
 	it.each([
@@ -2466,15 +2440,11 @@ describe("the founder-act limb (#1097)", () => {
 			"names a prohibition",
 			"**Outside Claude Code:** edit it, which no agent may do.",
 		],
-	])(
-		"names the list, not the examples it once gave, where the body %s (#1097)",
-		(_, body) => {
-			const reason = readDenyReason(create(`${body}${CLOSE}`));
-			expect(reason).toContain(readRuleText("founder-acts"));
-			expect(reason).not.toContain("click through a third-party dashboard");
-			expect(reason).not.toContain("read a setting off your own phone");
-		},
-	);
+	])("quotes the act list where the body %s (#1097)", (_, body) => {
+		expect(readDenyReason(create(`${body}${CLOSE}`))).toContain(
+			readRuleText("founder-acts"),
+		);
+	});
 });
 
 describe("a session in its own worktree (#4242)", () => {

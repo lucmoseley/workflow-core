@@ -11,6 +11,7 @@ const {
 } = require("./gate-projection.js");
 const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
+const { FOUNDER_ACT_OVERRIDE_LABEL } = require("./takes-label.js");
 const { buildLineRe } = require("./marker-line.js");
 const {
 	namedRepo,
@@ -250,29 +251,8 @@ function basisOf(body) {
 	return firstLiveMatch(BASIS_RE, String(body || ""))?.[1] || null;
 }
 
-const OVERRIDE_RE = buildLineRe(
-	"Gate judge override",
-	`${PAST_BLANKS}((?:${TAIL})?)[ \\t]*$`,
-	"gim",
-);
-
-/**
- * @param {string} body
- * @returns {{reason: string}|null}
- */
-function judgeOverrideOf(body) {
-	const m = firstLiveMatch(OVERRIDE_RE, String(body || ""));
-	return m ? { reason: requiredGroup(m, 1, OVERRIDE_RE).trim() } : null;
-}
-
-const OVERRIDE_REVIEWED_LEAD = "**Gate judge override reviewed:**";
 // guess, #5673
 const OVERRIDE_KEY_LENGTH = 8;
-const OVERRIDE_REVIEWED_RE = buildLineRe(
-	"Gate judge override reviewed",
-	`${PAST_BLANKS}([0-9a-f]{${OVERRIDE_KEY_LENGTH}})[ \\t]+—[ \\t]*\\S.*—[ \\t]*\\S`,
-	"gim",
-);
 
 /** @param {string} reason */
 function overrideFingerprint(reason) {
@@ -282,33 +262,77 @@ function overrideFingerprint(reason) {
 		.slice(0, OVERRIDE_KEY_LENGTH);
 }
 
-/** @param {string} key */
-const overrideReviewedLine = (key) =>
-	`${OVERRIDE_REVIEWED_LEAD} ${key} — <date> — <where the review is recorded>`;
-
-/**
- * @param {string} body
- * @returns {string|null}
- */
-function overrideReviewOf(body) {
-	const m = firstLiveMatch(OVERRIDE_REVIEWED_RE, String(body || ""));
-	return m ? requiredGroup(m, 1, OVERRIDE_REVIEWED_RE).toLowerCase() : null;
+/** @param {string} label */
+function buildOverride(label) {
+	const line = buildLineRe(
+		label,
+		`${PAST_BLANKS}((?:${TAIL})?)[ \\t]*$`,
+		"gim",
+	);
+	const reviewed = buildLineRe(
+		`${label} reviewed`,
+		`${PAST_BLANKS}([0-9a-f]{${OVERRIDE_KEY_LENGTH}})[ \\t]+—[ \\t]*\\S.*—[ \\t]*\\S`,
+		"gim",
+	);
+	const reviewedLead = `**${label} reviewed:**`;
+	return {
+		label,
+		reviewedLead,
+		/**
+		 * @param {string} body
+		 * @returns {{reason: string}|null}
+		 */
+		readLine(body) {
+			const m = firstLiveMatch(line, String(body || ""));
+			return m ? { reason: requiredGroup(m, 1, line).trim() } : null;
+		},
+		/**
+		 * @param {string} body
+		 * @returns {string|null}
+		 */
+		readReview(body) {
+			const m = firstLiveMatch(reviewed, String(body || ""));
+			return m ? requiredGroup(m, 1, reviewed).toLowerCase() : null;
+		},
+		/** @param {string} key */
+		buildReviewedLine: (key) =>
+			`${reviewedLead} ${key} — <date> — <where the review is recorded>`,
+	};
 }
+
+/** @typedef {ReturnType<typeof buildOverride>} Override */
+
+const GATE_OVERRIDE = buildOverride("Gate judge override");
+const FOUNDER_ACT_OVERRIDE = buildOverride(FOUNDER_ACT_OVERRIDE_LABEL);
 
 /**
  * #5674
+ * @param {Override} override
+ * @param {string} body
+ * @param {string} before
+ * @returns {boolean}
+ */
+function isSelfReviewed(override, body, before) {
+	const reason = override.readLine(body)?.reason;
+	if (!reason) return false;
+	const key = overrideFingerprint(reason);
+	if (override.readReview(body) !== key) return false;
+	const was = override.readLine(before)?.reason;
+	return !(was && overrideFingerprint(was) === key);
+}
+
+/**
  * @param {string} body
  * @param {string} [before]
  * @returns {string|null}
  */
 function selfReviewRefusal(body, before = "") {
-	const reason = judgeOverrideOf(body)?.reason;
-	if (!reason) return null;
-	const key = overrideFingerprint(reason);
-	if (overrideReviewOf(body) !== key) return null;
-	const was = judgeOverrideOf(before)?.reason;
-	if (was && overrideFingerprint(was) === key) return null;
-	return `a \`${OVERRIDE_REVIEWED_LEAD}\` line keyed to the \`**Gate judge override:**\` line this same write adds or edits, so the override would never be listed for review. Write the override alone; the review that finds it right adds the reviewed line in a later edit.`;
+	const found = [GATE_OVERRIDE, FOUNDER_ACT_OVERRIDE].find((o) =>
+		isSelfReviewed(o, body, before),
+	);
+	return found
+		? `a \`${found.reviewedLead}\` line keyed to the \`**${found.label}:**\` line this same write adds or edits, so the override would never be listed for review. Write the override alone; the review that finds it right adds the reviewed line in a later edit.`
+		: null;
 }
 
 const COUNT_WORDS = [
@@ -1398,6 +1422,8 @@ function secondMapVerdict(labels, readMaps) {
 }
 
 module.exports = {
+	FOUNDER_ACT_OVERRIDE,
+	GATE_OVERRIDE,
 	BASIS_LABEL,
 	MISMATCH_FIX,
 	ON_LABEL,
@@ -1419,10 +1445,7 @@ module.exports = {
 	basisWarn,
 	basisRule,
 	gateFacts,
-	judgeOverrideOf,
 	overrideFingerprint,
-	overrideReviewOf,
-	overrideReviewedLine,
 	selfReviewRefusal,
 	otherIssueRefs,
 	gateRuleHandover,

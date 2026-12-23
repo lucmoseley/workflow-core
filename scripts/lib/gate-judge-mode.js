@@ -1,9 +1,6 @@
 const path = require("node:path");
-const { readJobRow } = require("./burn-mode.js");
-const { caught } = require("./caught.js");
 const { spawnRaw } = require("./child-spawn.js");
 const { configDirFrom } = require("./config-dir.js");
-const { isObject } = require("./json-shape.mts");
 
 const WAIT_ON = /** @type {const} */ (["time", "data"]);
 const BASIS_CLASSES = /** @type {const} */ ([
@@ -124,74 +121,7 @@ const JUDGE_TIMEOUT_EXIT = /** @type {const} */ (124);
 /* guess, #7589 */
 const JUDGE_REFUSED_EXIT = /** @type {const} */ (125);
 
-/** @param {string} stderr */
-const lastLine = (stderr) =>
-	(stderr.trim().split("\n").at(-1) ?? "").replace(/^claude-child: /, "");
-
-/**
- * @typedef {{status: number|null, signal: NodeJS.Signals|null, error?: Error,
- *   stdout: string, stderr: string}} JudgeRun
- * @typedef {(prompt: string, opts: {boundMs: number, env: NodeJS.ProcessEnv})
- *   => JudgeRun} JudgePort
- */
-
-/**
- * @param {JudgeRun} r
- * @param {number} boundMs
- * @returns {string | null}
- */
-function nameLaunchFault(r, boundMs) {
-	const bound = `${Math.round(boundMs / 100) / 10} s`;
-	if (r.error && caught(r.error).code !== "ETIMEDOUT")
-		return `the launcher did not run: ${caught(r.error).message}`;
-	if (r.error || r.signal || r.status === JUDGE_TIMEOUT_EXIT)
-		return `the judge did not answer within ${bound}`;
-	if (r.status === JUDGE_REFUSED_EXIT)
-		return `the launch was refused: ${lastLine(r.stderr)}`;
-	if (r.status !== 0)
-		return `the judge exited ${r.status}${r.stderr.trim() ? `: ${lastLine(r.stderr)}` : ""}`;
-	return null;
-}
-
-/**
- * @template T
- * @param {string} prompt
- * @param {{boundMs: number, env: NodeJS.ProcessEnv, schema: object,
- *   parse: (value: unknown) => T|null, judge?: JudgePort}} opts
- * @returns {{reading: T}|{why: string}}
- */
-function askJudge(prompt, { boundMs, env, schema, parse, judge }) {
-	const launch =
-		judge ??
-		((text, opts) => spawnJudge(text, { ...opts, ...readJobRow(env), schema }));
-	/** @type {JudgeRun} */
-	let r;
-	try {
-		r = launch(prompt, { boundMs, env });
-	} catch (e) {
-		return { why: `the judge was not launched: ${caught(e).message}` };
-	}
-	const why = nameLaunchFault(r, boundMs);
-	if (why) return { why };
-	/** @type {unknown} */
-	let row;
-	try {
-		row = JSON.parse(r.stdout);
-	} catch {
-		return { why: "the judge's reply was not JSON" };
-	}
-	if (!isObject(row) || row.is_error === true)
-		return {
-			why: `the judge's call failed${isObject(row) && typeof row.result === "string" ? `: ${row.result.split("\n")[0]}` : ""}`,
-		};
-	const reading = parse(row.structured_output);
-	return reading
-		? { reading }
-		: { why: "the judge's reply did not fit its schema" };
-}
-
 module.exports = {
-	askJudge,
 	BASIS_CLASSES,
 	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,

@@ -996,7 +996,7 @@
 					"id": "human-no-act",
 					"core": "guard-issue-create-label",
 					"kind": "deny",
-					"text": "whose body names no act performed outside Claude Code"
+					"text": "body names no act performed outside Claude Code"
 				},
 				{
 					"id": "edit-human-no-act",
@@ -1008,7 +1008,7 @@
 					"id": "repo-file-act",
 					"core": "guard-issue-create-label",
 					"kind": "deny",
-					"text": "whose outside act produces a file in this repository"
+					"text": "act produces a file in this repository"
 				},
 				{
 					"id": "uncalled-card",

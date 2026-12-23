@@ -1,11 +1,11 @@
-import fs from "node:fs";
-import path from "node:path";
-import { ignoreFailure } from "./caught.js";
-import { now } from "./check.js";
-import { askJudge, type JudgePort } from "./gate-judge-mode.js";
-import { hostRoot } from "./host-root.js";
 import { isObject } from "./json-shape.mts";
-import { markersDir } from "./marker-root.js";
+import {
+	callJudge,
+	isJudgeOff,
+	type JudgePort,
+	launchJudge,
+	logCall,
+} from "./judge-call.mts";
 import { splitQuestions } from "./round-marker.js";
 import { parseStatus } from "./status-marker.js";
 
@@ -118,22 +118,14 @@ export function mayAskFounder(message: string): boolean {
 	return marker.name === "result:" && TAIL_REFS.test(marker.payload);
 }
 
-const logCall = (record: Record<string, unknown>) =>
-	ignoreFailure(() =>
-		fs.appendFileSync(
-			path.join(markersDir(hostRoot()), CALL_LOG),
-			`${JSON.stringify({ at: new Date(now()).toISOString(), ...record })}\n`,
-		),
-	);
-
 export const askMeaning = (
 	message: string,
 	{
 		env = process.env,
-		judge,
+		judge = launchJudge,
 	}: { env?: NodeJS.ProcessEnv; judge?: JudgePort } = {},
 ): { reading: Meaning } | { why: string } =>
-	askJudge(buildPrompt(message), {
+	callJudge(buildPrompt(message), {
 		boundMs: BOUND_MS,
 		env,
 		schema: SCHEMA,
@@ -143,12 +135,12 @@ export const askMeaning = (
 
 export function readMeaning(message: string, sessionId: string): Meaning {
 	const { env } = process;
-	if (env.WFC_GATE_JUDGE === "off" && env.VITEST_WORKER_ID) return NOTHING_READ;
+	if (isJudgeOff(env)) return NOTHING_READ;
 	if (!mayAskFounder(message)) return NOTHING_READ;
 	const startedAt = Date.now();
 	const read = askMeaning(message);
 	const meaning = "reading" in read ? read.reading : NOTHING_READ;
-	logCall({
+	logCall(CALL_LOG, {
 		session: sessionId,
 		ms: Date.now() - startedAt,
 		fallback: "why" in read ? read.why : null,

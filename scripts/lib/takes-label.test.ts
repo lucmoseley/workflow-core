@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
-	outsideLineFault,
+	HUMAN_FAULTS,
+	humanFault,
 	takesLabel,
 	takesRefusal,
 	takesValue,
@@ -90,6 +91,11 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 		"add `nirvanalife.com` to the `food-log` environment's allowed domains at claude.ai/code, a website job a session could not reach.";
 	const dashboard =
 		"change the alert threshold on the supplier's dashboard, a website job a session could not reach.";
+	const website = {
+		whose: "session",
+		surface: "website",
+		why: "no session reached it",
+	} as const;
 	const unreached = [
 		'Chrome child, `~/.claude3`: "Browser extension is not connected", twice',
 		"Chrome child, `~/.claude2`: the same; no connected browsers listed",
@@ -105,17 +111,17 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 
 	it("refuses a Chrome child that never reached the profile", () => {
 		onKernel(WSL_KERNEL);
-		expect(outsideLineFault(body(dashboard, unreached))?.fault).toBe(
+		expect(humanFault(body(dashboard, unreached), website)?.fault).toBe(
 			"DESKTOP-UNTRIED",
 		);
-		expect(takesRefusal(["takes:human"], body(dashboard, unreached))).toContain(
+		expect(HUMAN_FAULTS["DESKTOP-UNTRIED"].fix()).toContain(
 			"claude-child.js desktop",
 		);
 	});
 
 	it("refuses a claude.ai page with no Chrome child run", () => {
 		onKernel(WSL_KERNEL);
-		expect(outsideLineFault(body(settings, elsewhere))?.fault).toBe(
+		expect(humanFault(body(settings, elsewhere), website)?.fault).toBe(
 			"DESKTOP-UNTRIED",
 		);
 	});
@@ -123,11 +129,12 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	it("refuses a settings page named without claude.ai, in a named Chrome profile", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(
+			humanFault(
 				body(
 					"add a domain under Settings › Code › Cloud environments in Chrome Profile 1, a website job a session could not reach.",
 					elsewhere,
 				),
+				website,
 			)?.fault,
 		).toBe("DESKTOP-UNTRIED");
 	});
@@ -135,11 +142,12 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	it("refuses a Chrome child out of usage", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(
+			humanFault(
 				body(dashboard, [
 					"Chrome child: out of usage on every seat",
 					...elsewhere.slice(1),
 				]),
+				website,
 			)?.fault,
 		).toBe("DESKTOP-UNTRIED");
 	});
@@ -147,8 +155,9 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	it("refuses a settings page named before claude.ai", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(
+			humanFault(
 				body("check the plan under Billing on claude.ai.", elsewhere),
+				website,
 			)?.fault,
 		).toBe("DESKTOP-UNTRIED");
 	});
@@ -156,11 +165,12 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	it("passes a cloud session page under claude.ai/code", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(
+			humanFault(
 				body(
 					"review and merge the diff in the cloud session at claude.ai/code/session_01abc.",
 					elsewhere,
 				),
+				website,
 			),
 		).toBeNull();
 	});
@@ -168,8 +178,9 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	it("passes a claude.ai page that is no settings page", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(
+			humanFault(
 				body("rename the project at claude.ai/project/abc.", elsewhere),
+				website,
 			),
 		).toBeNull();
 	});
@@ -177,33 +188,36 @@ describe("a WSL website-job hand-back's desktop-child run (#8345)", () => {
 	it("passes once the list names a desktop child run", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(body(settings, [...unreached, desktop])),
+			humanFault(body(settings, [...unreached, desktop]), website),
 		).toBeNull();
 	});
 
 	it("passes off WSL, where there is no desktop child", () => {
 		onKernel("6.8.0-45-generic");
-		expect(outsideLineFault(body(settings, unreached))).toBeNull();
+		expect(humanFault(body(settings, unreached), website)).toBeNull();
 	});
 
 	it("leaves a founder act's list alone", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(
-				body("pay the invoice at the supplier's portal.", unreached),
-			),
+			humanFault(body("pay at the supplier's portal.", unreached), {
+				...website,
+				whose: "founder",
+				surface: "none",
+			}),
 		).toBeNull();
 	});
 
 	it("passes a bot wall a Chrome child met", () => {
 		onKernel(WSL_KERNEL);
 		expect(
-			outsideLineFault(
+			humanFault(
 				body("look up the dorm prices on the Bunkward site.", [
 					"WebFetch: 403",
 					"browse.py text: Cloudflare challenge",
 					"Chrome child, 15 turns: Turnstile did not clear",
 				]),
+				website,
 			),
 		).toBeNull();
 	});

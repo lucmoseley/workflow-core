@@ -1,15 +1,17 @@
-const fs = require("node:fs");
-const path = require("node:path");
-const { ignoreFailure } = require("./caught.js");
-const { hostRoot } = require("./host-root.js");
-const { markersDir } = require("./marker-root.js");
 const {
-	askJudge,
 	BASIS_CLASSES,
 	JUDGE_SCHEMA,
 	WAIT_ON,
 } = require("./gate-judge-mode.js");
-const { now } = require("./check.js");
+const {
+	JUDGE_BOUND_MS,
+	MIN_BOUND_MS,
+	TOO_LITTLE_TIME,
+	callJudge,
+	launchJudge,
+	isJudgeOff,
+	logCall,
+} = require("./judge-call.mts");
 const {
 	CITED_BOUND_MS,
 	readBasisFaults,
@@ -17,6 +19,7 @@ const {
 } = require("./basis-cited-read.js");
 const {
 	BASIS_LABEL,
+	GATE_OVERRIDE,
 	basisRefusal,
 	basisRule,
 	faultsAdded,
@@ -25,7 +28,6 @@ const {
 	gateLinesOf,
 	gateOf,
 	isLiveQuote,
-	judgeOverrideOf,
 	otherIssueRefs,
 	wordedBasisFaults,
 } = require("./issue-gate.js");
@@ -34,10 +36,9 @@ const { buildLineRe } = require("./marker-line.js");
 const { parseInstant } = require("./window-arg.mts");
 const { momentText, witaDay, witaDayStart } = require("./wita.js");
 
-// measured 23 of 328 dated-gate calls over 30 s, 5 over 40 s, #8429
-const JUDGE_BOUND_MS = 40_000; // ruling:R8429-1
-
 const WRITE_BOUND_MS = CITED_BOUND_MS + JUDGE_BOUND_MS;
+
+const GATE_CALL_LOG = ".gate-judge-calls.jsonl";
 
 const BODY_OPEN = "<issue-body>";
 const BODY_CLOSE = "</issue-body>";
@@ -155,24 +156,10 @@ function parseReading(value) {
 }
 
 /**
- * @typedef {import("./gate-judge-mode.js").JudgePort} JudgePort
+ * @typedef {import("./judge-call.mts").JudgePort} JudgePort
  * @typedef {import("./basis-cited-read.js").GhRun} GhRun
  * @typedef {{judge?: JudgePort, cited?: GhRun}} GatePorts
  */
-
-/**
- * @param {string} body
- * @param {{boundMs: number, env?: NodeJS.ProcessEnv, judge?: JudgePort}} opts
- * @returns {{reading: Reading}|{why: string}}
- */
-const readJudge = (body, { boundMs, env = process.env, judge }) =>
-	askJudge(buildPrompt(body), {
-		boundMs,
-		env,
-		schema: JUDGE_SCHEMA,
-		parse: parseReading,
-		judge,
-	});
 
 const BASIS_MARKER = buildLineRe(BASIS_LABEL, "", "i");
 
@@ -352,13 +339,26 @@ function judgedFaultsAdded(patterns, model, write) {
  */
 function judgedBasisFaults(
 	body,
-	{ own, before, boundMs = JUDGE_BOUND_MS, env, patterns: given, judge },
+	{
+		own,
+		before,
+		boundMs = JUDGE_BOUND_MS,
+		env = process.env,
+		patterns: given,
+		judge = launchJudge,
+	},
 ) {
 	const text = String(body || "");
 	const write = { body: text, before };
 	const patterns = given ?? wordedBasisFaults(text, own);
 	const startedAt = Date.now();
-	const read = readJudge(text, { boundMs, env, judge });
+	const read = callJudge(buildPrompt(text), {
+		schema: JUDGE_SCHEMA,
+		parse: parseReading,
+		boundMs,
+		env,
+		judge,
+	});
 	const ms = Date.now() - startedAt;
 	if ("why" in read)
 		return {
@@ -428,16 +428,6 @@ const findings = (model) => model.map((f) => `- ${modelFinding(f)}`).join("\n");
 const overrideNote = (reason, model) =>
 	`${OVERRIDE_LEAD} ("${reason}"): ${model.length > 0 ? `it clears the model reading's faults on this body:\n${findings(model)}\n` : "the model reading raised no fault on this body. "}It clears no wording-pattern fault, and \`scripts/check-issue-labels.js\` lists the issue for review as GATE-JUDGE-OVERRIDE.`;
 
-/** @param {Record<string, unknown>} record */
-function logCall(record) {
-	ignoreFailure(() =>
-		fs.appendFileSync(
-			path.join(markersDir(hostRoot()), ".gate-judge-calls.jsonl"),
-			`${JSON.stringify({ at: new Date(now()).toISOString(), ...record })}\n`,
-		),
-	);
-}
-
 /**
  * @template {JudgedFault} F
  * @param {F} f
@@ -445,9 +435,6 @@ function logCall(record) {
  */
 const unmarked = ({ by: _by, ...f }) =>
 	/** @type {ReturnType<typeof unmarked<F>>} */ (f);
-
-// measured median 4.6 s, fastest 2.8 s of 153 calls, #8433
-const MIN_BOUND_MS = 5000;
 
 /**
  * @param {string} body
@@ -576,12 +563,10 @@ function readGateWrite(
 		/** @type {Parameters<typeof answer>[1]} */ reading,
 		/** @type {Parameters<typeof answer>[2]} */ overrideLine,
 	) => answer(faults, reading, overrideLine, notes);
-	// #5011
-	if (env.WFC_GATE_JUDGE === "off" && env.VITEST_WORKER_ID)
-		return answered(patternsAdded, null, null);
-	const override = judgeOverrideOf(body);
+	if (isJudgeOff(env)) return answered(patternsAdded, null, null);
+	const override = GATE_OVERRIDE.readLine(body);
 	const log = (/** @type {Record<string, unknown>} */ record) =>
-		logCall({
+		logCall(GATE_CALL_LOG, {
 			route,
 			issue: own ?? null,
 			...record,
@@ -589,7 +574,7 @@ function readGateWrite(
 			override: override?.reason || null,
 		});
 	if (boundMs < MIN_BOUND_MS) {
-		const fallback = "too little of the hook's time was left for it";
+		const fallback = TOO_LITTLE_TIME;
 		log({ patterns: patternsAdded, model: [], ms: 0, dropped: 0, fallback });
 		return answered(patternsAdded, { fallback }, override);
 	}

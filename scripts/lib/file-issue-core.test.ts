@@ -3,9 +3,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
-	type: "json",
-};
 import { issueClaims, store } from "./arbiter-testkit.ts";
 import { FileIssueCrash } from "./file-issue-core.js";
 import { NEW } from "./file-issue-gh-fake.ts";
@@ -23,6 +20,12 @@ import {
 } from "./file-issue-testkit.ts";
 import { findFiledLine } from "./filed-line.js";
 import {
+	buildReadingPlan,
+	ROUTE_BODIES,
+	readFaultsSaid,
+	readFounderActCalls,
+} from "./founder-act-reading-testkit.ts";
+import {
 	callLogPath,
 	installJudgeFake,
 	type JudgeFakePlan,
@@ -33,7 +36,6 @@ import {
 import { UNFILLED_DESTINATION as UNFILLED } from "./issue-gate.js";
 import { readJsonl } from "./jsonl.js";
 import { readRuleText } from "./rule-text.js";
-import { TRIED_MIN } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
 
@@ -215,16 +217,12 @@ describe("the body", () => {
 });
 
 describe("takes:human — the create guard's Outside-line tests", () => {
-	const triedWayOut = `**Tried:** line followed directly by at least ${TRIED_MIN}`;
 	it.each([
 		{
 			name: "no Outside line",
 			body: "Just do it.",
 			said: "names no act performed outside Claude Code",
-			wayOuts: [
-				"If you can honestly write neither, the label is wrong",
-				triedWayOut,
-			],
+			wayOuts: ["If you can honestly write none, the label is wrong"],
 			quotesActs: true,
 		},
 		{
@@ -238,7 +236,7 @@ describe("takes:human — the create guard's Outside-line tests", () => {
 			name: "an Outside line naming a prohibition",
 			body: "**Outside Claude Code:** no agent may edit the settings file",
 			said: "names a prohibition rather than an act",
-			wayOuts: ["a real bar is takes:wayfinder"],
+			wayOuts: ["A real bar is takes:wayfinder"],
 			quotesActs: true,
 		},
 	])(
@@ -265,47 +263,37 @@ describe("takes:human — the create guard's Outside-line tests", () => {
 	});
 });
 
-const REFUSAL_PHRASE: Record<string, string> = {
-	"NO-OUTSIDE-ACT": "names no act performed outside Claude Code",
-	"BARRED-NOT-IMPOSSIBLE": "names a prohibition rather than an act",
-	"REPO-FILE-ACT": "produces a file in this repository",
-	"NOT-A-FOUNDER-ACT": "names none of the founder's own acts",
-	"COMMAND-STEP": "hands the founder only a command to run in Claude Code",
-	"SURFACE-UNTRIED": "names a screen a session can drive",
-	"REFUSED-UNTRIED":
-		"names a refused act, or a Claude Code consent gate (a trust or permission prompt), as its only founder act",
-	"OBSERVE-ONLY": "only founder part is to observe a result",
-	"NO-CLOSE-WHEN": "has no **Close when:** line",
-};
-
-describe("takes:human — the shared table of bodies (#1095)", () => {
-	it.each(HUMAN_BODIES)("$reason", ({ body, verdict }) => {
+describe("takes:human — the verdict on a filing (#1095, #8431)", () => {
+	it.each(ROUTE_BODIES)("$reason", ({ body, verdict, reading }) => {
 		setUp();
-		const r = run(filing(["takes:human"]), { stdin: `${body}\n` });
+		const { log, env } = judgeFake.env(sb.dir, buildReadingPlan(reading));
+		const r = run(filing(["takes:human"]), {
+			stdin: `${body}\n`,
+			extraEnv: env,
+		});
 		if (verdict === "pass") {
-			expect(r.status).toBe(0);
+			expect(r.status, r.stderr).toBe(0);
 			expect(readCreates()).toHaveLength(1);
 			return;
 		}
 		expect(r.status).toBe(2);
-		expect(readGhCalls()).toEqual([]);
-		for (const [tag, said] of Object.entries(REFUSAL_PHRASE))
-			if (tag === verdict) expect(r.stderr).toContain(said);
-			else expect(r.stderr).not.toContain(said);
+		expect(readCreates()).toEqual([]);
+		expect(readFaultsSaid(r.stderr)).toEqual([verdict]);
+		if (reading) expect(r.stderr).toContain(`"${reading.why}"`);
+		expect(readFounderActCalls(log)).toHaveLength(reading ? 1 : 0);
 	});
 
-	it("quotes the act list and names both ways out", () => {
+	it("files one whose reading fails, saying so", () => {
 		setUp();
 		const r = run(filing(["takes:human"]), {
 			stdin:
-				"**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n",
+				"**Outside Claude Code:** pay the invoice.\n\n**Close when:** paid.\n",
+			extraEnv: judgeFake.env(sb.dir, { exit: 1 }).env,
 		});
-		expect(r.status).toBe(2);
-		expect(readGhCalls()).toEqual([]);
-		expect(r.stderr).toContain(ACTS);
-		expect(r.stderr).toContain("name the act from that list");
-		expect(r.stderr).toContain(
-			`**Tried:** line followed directly by at least ${TRIED_MIN}`,
+		expect(r.status, r.stderr).toBe(0);
+		expect(readCreates()).toHaveLength(1);
+		expect(`${r.stdout}${r.stderr}`).toContain(
+			"did not run: the judge exited 1",
 		);
 	});
 });
