@@ -29,6 +29,7 @@ const STUCK_STATES = new Set(["blocked", "running", "working", "needs_input"]);
 const USER_TURN_CHARS = 600;
 const BASH_CHARS = 140;
 const OTHER_INPUT_CHARS = 100;
+const JOB_DETAIL_CHARS = 90;
 
 /** @typedef {{ _: string[] } & Record<string, string | true | string[]>} ParsedArgs */
 /** @typedef {import("./tracker-ops.js").BufferedIo} BufferedIo */
@@ -166,13 +167,19 @@ function readJobs(dir) {
 	return { jobs, unreadable };
 }
 
-/** @typedef {(text: string, max: number) => string} Clip */
+/** @typedef {{ text: string, cut: boolean }} Clipped */
 
-/** @type {Clip} */
+/**
+ * @param {string} text
+ * @param {number} max
+ * @returns {Clipped}
+ */
 function clip(text, max) {
-	return text.length > max
-		? `${text.slice(0, max)}… [${max} of ${text.length} characters shown]`
-		: text;
+	if (text.length <= max) return { text, cut: false };
+	return {
+		text: `${text.slice(0, max)}… [${max} of ${text.length} characters shown]`,
+		cut: true,
+	};
 }
 
 /**
@@ -180,18 +187,11 @@ function clip(text, max) {
  * @param {string} transcriptPath
  */
 function extractNarration(records, transcriptPath) {
-	let cut = false;
-	/** @type {Clip} */
-	const clipNoting = (text, max) => {
-		if (text.length > max) cut = true;
-		return clip(text, max);
-	};
-	const lines = records.flatMap((j) => buildNarrationLines(j, clipNoting));
-	if (cut)
-		lines.push(
-			`[The full text of each cut line above is in ${transcriptPath}]`,
-		);
-	return lines.join("\n");
+	const lines = records.flatMap(buildNarrationLines);
+	const pointer = lines.some((l) => l.cut)
+		? [`[The full text of each cut line below is in ${transcriptPath}]`]
+		: [];
+	return [...pointer, ...lines.map((l) => l.text)].join("\n");
 }
 
 /**
@@ -223,11 +223,10 @@ function bashCommands(records) {
 
 /**
  * @param {TranscriptRecord} j
- * @param {Clip} clipText
- * @returns {string[]}
+ * @returns {Clipped[]}
  */
-function buildNarrationLines(j, clipText) {
-	/** @type {string[]} */
+function buildNarrationLines(j) {
+	/** @type {Clipped[]} */
 	const out = [];
 	if (
 		j.type === "user" &&
@@ -236,7 +235,8 @@ function buildNarrationLines(j, clipText) {
 		!j.message.content.startsWith("<") &&
 		!isPrefixedPrompt(j.message.content)
 	) {
-		out.push(`USER: ${clipText(j.message.content, USER_TURN_CHARS)}`);
+		const turn = clip(j.message.content, USER_TURN_CHARS);
+		out.push({ ...turn, text: `USER: ${turn.text}` });
 	}
 	if (j.type !== "assistant" || !j.message || !Array.isArray(j.message.content))
 		return out;
@@ -245,23 +245,30 @@ function buildNarrationLines(j, clipText) {
 		.map((/** @type {ContentBlock} */ c) => c.text || "")
 		.join("\n")
 		.trim();
-	if (text) out.push(`A: ${text}`);
+	if (text) out.push({ text: `A: ${text}`, cut: false });
 	for (const c of j.message.content)
-		if (c.type === "tool_use") out.push(toolSignature(c, clipText));
+		if (c.type === "tool_use") out.push(toolSignature(c));
 	return out;
 }
 
 /**
  * @param {TranscriptBlock} c
- * @param {Clip} clipText
+ * @returns {Clipped}
  */
-function toolSignature(c, clipText) {
-	let detail;
+function toolSignature(c) {
+	const detail = toolDetail(c);
+	return { ...detail, text: `  [${c.name}] ${detail.text}` };
+}
+
+/**
+ * @param {TranscriptBlock} c
+ * @returns {Clipped}
+ */
+function toolDetail(c) {
 	if (c.name === "Bash")
-		detail = clipText((c.input.command || "").replace(/\n/g, " "), BASH_CHARS);
-	else if (c.input.file_path) detail = c.input.file_path;
-	else detail = clipText(JSON.stringify(c.input), OTHER_INPUT_CHARS);
-	return `  [${c.name}] ${detail}`;
+		return clip((c.input.command || "").replace(/\n/g, " "), BASH_CHARS);
+	if (c.input.file_path) return { text: c.input.file_path, cut: false };
+	return clip(JSON.stringify(c.input), OTHER_INPUT_CHARS);
 }
 
 const WRITE_LINE = /^ {2}\[(?:Write|Edit)\] (.+)$/;
@@ -494,8 +501,9 @@ function listJobs(io, args, ports) {
 		io.out(
 			`  ${j.short}  ${j.state.padEnd(8)}  ${j.intent || "(no intent)"}\n`,
 		);
-		io.out(`      ${clip(j.name, 76)}\n`);
-		if (j.detail) io.out(`      detail: ${clip(j.detail, 90)}\n`);
+		io.out(`      ${j.name}\n`);
+		if (j.detail)
+			io.out(`      detail: ${clip(j.detail, JOB_DETAIL_CHARS).text}\n`);
 		/** @type {string} */
 		let liveness;
 		if (live === null) liveness = "liveness unreadable";
@@ -583,7 +591,7 @@ function snapshotJobs(io, args, ports) {
 		const { job, narrationBytes } = snapshotJob(io, dir, out, j);
 		index.push(job);
 		io.out(
-			`  ${job.short}  ${job.intent || clip(job.name, 40)}  narration ${narrationBytes}B\n`,
+			`  ${job.short}  ${job.intent || job.name}  narration ${narrationBytes}B\n`,
 		);
 	}
 	writeFileAtomic(
