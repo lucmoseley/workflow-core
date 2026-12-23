@@ -31,7 +31,7 @@ const {
 const buildReplayOnlyCeiling = () => ({
 	msLeft: () => Number.POSITIVE_INFINITY,
 	git: (args: string[], opts: object, what: string) => {
-		if (what === "git clone --shared")
+		if (what === "git init")
 			throw new CeilingPassed("the replay passed its ceiling");
 		return NO_CEILING.git(args, opts, what);
 	},

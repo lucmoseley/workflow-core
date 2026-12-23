@@ -44,7 +44,7 @@ export interface Ticket {
 	body: string;
 }
 
-// guess, scored at this length, #8431
+// guess, #8431
 const BODY_CHARS = 6000;
 
 const buildFounderActPrompt = ({ title, body }: Ticket) =>
@@ -172,6 +172,6 @@ export function readHuman(
 	if (!found || !reason) return toVerdict(found); // ruling:R8431-2
 	return {
 		kind: "overridden",
-		note: `${FOUNDER_ACT_OVERRIDE.label} honoured ("${reason}"), clearing ${found.fault}: "${found.why}". \`check-issue-labels.js\` lists it for review.`,
+		note: `${FOUNDER_ACT_OVERRIDE.label} honoured ("${reason}"), clearing ${found.fault}: "${found.why}".`,
 	};
 }

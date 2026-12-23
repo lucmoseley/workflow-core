@@ -1,3 +1,4 @@
+import { writeGoverns } from "./governs-list.mts";
 import { fencedLines, withoutFences } from "./markdown-fence.mts";
 import { requiredGroup } from "./regex-group.mts";
 
@@ -27,7 +28,7 @@ export const buildKeysLine = (keys: Iterable<string>) =>
 	`Keys: ${[...keys].join(", ")}`;
 
 export const buildPathsLine = (paths: Iterable<string>) =>
-	`Paths: ${[...paths].join(", ")}`;
+	`Paths: ${writeGoverns(paths)}`;
 
 function dropLabelledLines(body: string, labels: RegExp[]) {
 	const lines = body.split("\n");

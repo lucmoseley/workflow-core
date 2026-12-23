@@ -86,6 +86,14 @@ describe("superseding and reversing", () => {
 		);
 	});
 
+	it("names a governed heading holding a comma whole on the build ticket's Paths: line (#8441)", () => {
+		seed([buildOld({ governs: ["guides/a.html#Doses, 2.5kg"] })]);
+		expect(run([...answered(), "--supersedes", "R1"]).status).toBe(0);
+		expect(String(readCalls().find((c) => c.create)?.body)).toContain(
+			"Paths: ``guides/a.html#Doses, 2.5kg``\n",
+		);
+	});
+
 	it("refuses a --reverses list that names no id", () => {
 		seed([buildOld()]);
 		const r = run([...answered(), "--reverses", ","]);

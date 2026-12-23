@@ -1,28 +1,22 @@
-import fs from "node:fs";
 import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
-import { pidAlive } from "./arbiter-proc.js";
-import { ignoreFailure } from "./caught.js";
 import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
 import { relativeUnder } from "./is-under.mts";
 import { asObject, isStringRecord, isStrings } from "./json-shape.mts";
+import type { KeptOutput, KeptOutputs, ReplayHost } from "./kept-outputs.mts";
+import {
+	areConfirmedTogether,
+	openKeptOutputs,
+	payloadKey,
+	readReplayHost,
+	THIS_RUN,
+} from "./kept-outputs.mts";
 import { entryAt } from "./list-entry.mts";
-import { escapeRe, requiredGroup } from "./regex-group.mts";
-import type { Job, JobResult } from "./spawn-all.js";
-import { spawnAllSync } from "./spawn-all.js";
+import type { Cut, Entry, Payload } from "./replay-tree.mts";
+import { TREE, withReplayTree } from "./replay-tree.mts";
 import { isProgramPath } from "./test-kind.mts";
-
-export interface Payload {
-	name: string;
-	argv: [string, ...string[]];
-	stdin: unknown;
-	env?: Record<string, string>;
-	files?: Record<string, string>;
-	mask?: RegExp[];
-}
 
 export class PayloadFault extends Error {
 	readonly unfinished: boolean;
@@ -36,15 +30,10 @@ export class PayloadFault extends Error {
 	}
 }
 
-// guess, #7020: the 10s most hook entries in hooks/hooks.json carry
-const PAYLOAD_TIMEOUT_MS = 10_000;
 const SHAPE =
 	"a row's payloads are a list of { name, argv, stdin, env?, files?, mask? }: argv runs from the tree's root, a leading node as node itself, and a shell's -c script runs at least one program path under the tree; $TREE and $STATE in stdin, env and files name the tree and the payload's own fresh state directory, which holds HOME, TMPDIR, CLAUDE_CONFIG_DIR and the files, a file opening on #! executable, as a WFC_GH stub needs; each mask regex blanks a per-call tag in stdout";
 const shapeFault = (fault: string, options?: ErrorOptions) =>
 	new PayloadFault(`${fault} (${SHAPE})`, options);
-const LEFTOVER_PREFIX = "census-replay-";
-const LEFTOVER_NAME = new RegExp(`^${escapeRe(LEFTOVER_PREFIX)}(\\d+)-`);
-
 function recordOf(
 	value: unknown,
 	where: string,
@@ -77,15 +66,12 @@ function masksOf(raw: unknown, where: string): RegExp[] | undefined {
 	});
 }
 
-const NODE = "node";
 const require = createRequire(import.meta.url);
 // #7884
 const shellParse = (): typeof import("./shell-parse.js") =>
 	require("./shell-parse.js");
 const shellWords = (): typeof import("./shell-words.js") =>
 	require("./shell-words.js");
-const TREE = "$TREE";
-const STATE = "$STATE";
 const TREE_ROOT = "/census-replay-tree";
 
 const isShell = (head: string) => {
@@ -146,15 +132,21 @@ const programAt = (entry: string | undefined): string[] =>
 		? [path.posix.normalize(entry)]
 		: [];
 
+const entryPrograms = new WeakMap<unknown[], string[]>();
+
 export function entryProgramsOf(raw: unknown): string[] {
 	if (!Array.isArray(raw)) return [];
-	return raw.flatMap((item) => {
+	const known = entryPrograms.get(raw);
+	if (known) return known;
+	const programs = raw.flatMap((item) => {
 		const payload = asObject(item);
 		const argv = payload?.argv;
 		if (!isStrings(argv)) return [];
 		const env = isStringRecord(payload?.env) ? payload.env : {};
 		return programsRun(argv, treeVars(env)).flatMap(programAt);
 	});
+	entryPrograms.set(raw, programs);
+	return programs;
 }
 
 export function payloadsOf(rel: string, raw: unknown): Payload[] {
@@ -187,93 +179,9 @@ export function payloadsOf(rel: string, raw: unknown): Payload[] {
 	});
 }
 
-interface Place {
-	tree: string;
-	state: string;
-}
-
-const fill = (text: string, { tree, state }: Place): string =>
-	text.replaceAll(TREE, tree).replaceAll(STATE, state);
-
-const fillAll = (
-	record: Record<string, string> | undefined,
-	at: Place,
-): Record<string, string> =>
-	Object.fromEntries(
-		Object.entries(record ?? {}).map(([k, v]) => [k, fill(v, at)]),
-	);
-
-function writePayloadState(payload: Payload, at: Place): void {
-	for (const sub of ["home", "tmp", "config"])
-		fs.mkdirSync(path.join(at.state, sub), { recursive: true });
-	for (const [rel, text] of Object.entries(fillAll(payload.files, at))) {
-		const file = path.join(at.state, rel);
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.writeFileSync(file, text, {
-			mode: text.startsWith("#!") ? 0o755 : 0o644,
-		});
-	}
-}
-
-function buildJob(payload: Payload, at: Place, timeoutMs: number): Job {
-	const [head, ...args] = payload.argv;
-	return {
-		file: head === NODE ? process.execPath : head,
-		args,
-		cwd: at.tree,
-		env: {
-			PATH: process.env.PATH ?? "",
-			HOME: path.join(at.state, "home"),
-			TMPDIR: path.join(at.state, "tmp"),
-			CLAUDE_CONFIG_DIR: path.join(at.state, "config"),
-			CLAUDE_PROJECT_DIR: at.tree,
-			CLAUDE_PLUGIN_ROOT: at.tree,
-			...fillAll(payload.env, at),
-		},
-		input: fill(
-			typeof payload.stdin === "string"
-				? payload.stdin
-				: JSON.stringify(payload.stdin),
-			at,
-		),
-		timeoutMs,
-	};
-}
-
-function sweepLeftovers(): void {
-	const tmp = os.tmpdir();
-	for (const base of fs.readdirSync(tmp)) {
-		const m = LEFTOVER_NAME.exec(base);
-		if (m && !pidAlive(Number(requiredGroup(m, 1, LEFTOVER_NAME))))
-			fs.rmSync(path.join(tmp, base), { recursive: true, force: true });
-	}
-}
-
-function outputOf({ rel, payload }: Entry, r: JobResult, side: string): string {
-	if (r.error || r.signal !== null) {
-		const why = r.stderr.trim();
-		throw new PayloadFault(
-			`${rel}'s payload ${payload.name} did not finish at ${side}: ${r.error ? r.error.message : `killed by ${r.signal}`}${why ? `: ${why}` : ""}`,
-			{ unfinished: true },
-		);
-	}
-	const stdout = (payload.mask ?? []).reduce(
-		(out, re) => out.replace(re, "<masked>"),
-		r.stdout,
-	);
-	return `exit ${r.status}\0${stdout}`;
-}
-
 export interface ReplayRow {
 	anchor: string;
 	payloads: Payload[];
-}
-
-interface Entry {
-	rel: string;
-	anchor: string;
-	payload: Payload;
-	index: number;
 }
 
 interface Outcome {
@@ -343,124 +251,202 @@ interface Settled {
 	passed: InstanceType<typeof CeilingPassed> | null;
 }
 
-type Git = (args: string[], what: string) => string;
-
-interface ReplayTree {
-	runSide: (at: string, side: string, picked: Entry[]) => Map<Entry, string>;
+function unfinishedFault(
+	{ entry: { rel, payload }, result: r }: Cut,
+	side: string,
+): PayloadFault {
+	const why = r.stderr.trim();
+	return new PayloadFault(
+		`${rel}'s payload ${payload.name} did not finish at ${side}: ${r.error ? r.error.message : `killed by ${r.signal}`}${why ? `: ${why}` : ""}`,
+		{ unfinished: true },
+	);
 }
 
-function withReplayTree<T>(
+type RunSide = (
+	at: string,
+	side: string,
+	picked: Entry[],
+	keep?: (finished: Map<Entry, string>) => void,
+) => Map<Entry, string>;
+
+function withReplay<T>(
 	root: string,
-	ceiling: GitCeiling,
+	{ searchPath, ceiling }: { searchPath: string; ceiling: GitCeiling },
 	count: number,
-	use: (replay: ReplayTree) => T,
+	use: (runSide: RunSide) => T,
 ): T {
-	const git: Git = (args, what) =>
-		String(
-			ceiling.git(
-				["-C", root, ...args],
-				{ encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-				what,
-			),
-		);
-	ignoreFailure(sweepLeftovers);
-	const scratch = fs.mkdtempSync(
-		path.join(os.tmpdir(), `${LEFTOVER_PREFIX}${process.pid}-`),
-	);
-	const tree = path.join(scratch, "tree");
-	try {
-		git(
-			["clone", "--quiet", "--shared", "--no-checkout", root, tree],
-			"git clone --shared",
-		);
-		const modules = path.join(root, "node_modules");
-		if (fs.existsSync(modules))
-			fs.symlinkSync(modules, path.join(tree, "node_modules"));
-		const runSide = (at: string, side: string, picked: Entry[]) => {
-			git(
-				["-C", tree, "checkout", "--detach", "--quiet", at],
-				`git checkout ${side}`,
+	return withReplayTree(root, { searchPath, ceiling }, (tree) =>
+		use((at, side, picked, keep) => {
+			const finished = new Map<Entry, string>();
+			const run = (entries: Entry[]): Cut[] => {
+				const ran = tree.runSide(at, side, entries);
+				keep?.(ran.finished);
+				for (const [entry, output] of ran.finished) finished.set(entry, output);
+				return ran.cut;
+			};
+			const left = run(picked).flatMap(
+				(killed) => (ceiling.msLeft() > 0 ? run([killed.entry]) : [killed]), // ruling:R8469-1
 			);
-			git(["-C", tree, "clean", "-ffdxq", "-e", "/node_modules"], "git clean");
-			const stateRoot = path.join(scratch, "state");
-			fs.rmSync(stateRoot, { recursive: true, force: true });
-			const timeoutMs = Math.max(
-				1,
-				Math.min(PAYLOAD_TIMEOUT_MS, ceiling.msLeft()),
-			);
-			const jobs = picked.map((entry) => {
-				const { payload } = entry;
-				const place = {
-					tree,
-					state: path.join(stateRoot, String(entry.index)),
-				};
-				writePayloadState(payload, place);
-				return buildJob(payload, place, timeoutMs);
-			});
-			const results = spawnAllSync(jobs);
 			if (ceiling.msLeft() <= 0)
 				throw new CeilingPassed(
 					`the census replay passed its ceiling replaying ${count} payloads`,
 				);
-			return new Map(
-				picked.map((entry, i) => [
-					entry,
-					outputOf(entry, entryAt(results, i, "replay result"), side),
-				]),
-			);
-		};
-		return use({ runSide });
-	} finally {
-		fs.rmSync(scratch, { recursive: true, force: true });
-	}
+			const [cut] = left;
+			if (cut) throw unfinishedFault(cut, side);
+			return finished;
+		}),
+	);
 }
 
 const entriesOf = (rows: Record<string, ReplayRow>): Entry[] =>
-	Object.entries(rows)
-		.flatMap(([rel, { anchor, payloads }]) =>
-			payloads.map((payload) => ({ rel, anchor, payload })),
-		)
-		.map((entry, index) => ({ ...entry, index }));
+	Object.entries(rows).flatMap(([rel, { anchor, payloads }]) =>
+		payloads.map((payload) => ({
+			rel,
+			anchor,
+			payload,
+			key: payloadKey(rel, payload),
+		})),
+	);
+
+interface Side {
+	at: string;
+	side: string;
+	got: Map<Entry, KeptOutput>;
+}
+
+const forKeeping = (outputs: Map<Entry, string>): Map<string, KeptOutput> =>
+	new Map(
+		[...outputs].map(([{ key }, output]) => [key, { output, confirmedIn: [] }]),
+	);
+
+function readSide(
+	runSide: RunSide,
+	kept: KeptOutputs,
+	{ at, side }: Omit<Side, "got">,
+	picked: Entry[],
+): Side {
+	const got = new Map<Entry, KeptOutput>();
+	const held = kept.read(at);
+	const left: Entry[] = [];
+	for (const entry of picked) {
+		const known = held.get(entry.key);
+		if (known) got.set(entry, known);
+		else left.push(entry);
+	}
+	if (left.length > 0)
+		for (const [entry, output] of runSide(at, side, left, (finished) =>
+			kept.write(at, forKeeping(finished)),
+		))
+			got.set(entry, { output, confirmedIn: [] });
+	return { at, side, got };
+}
+
+function heldFor({ got, side }: Side, entry: Entry): KeptOutput {
+	const held = got.get(entry);
+	if (held === undefined)
+		throw new Error(
+			`${entry.rel}'s payload ${entry.payload.name} has no output at ${side}`,
+		);
+	return held;
+}
+
+function runAgain(runSide: RunSide, ran: Side, doubted: Entry[]): Side {
+	const left = doubted.filter(
+		(entry) => !heldFor(ran, entry).confirmedIn.includes(THIS_RUN),
+	);
+	if (left.length === 0) return ran;
+	const got = new Map(ran.got);
+	for (const [entry, output] of runSide(ran.at, ran.side, left)) {
+		const held = heldFor(ran, entry);
+		const confirmedIn = held.output === output ? held.confirmedIn : [];
+		got.set(entry, { output, confirmedIn: [...confirmedIn, THIS_RUN] });
+	}
+	return { ...ran, got };
+}
+
+const isCutShort = (e: unknown) =>
+	e instanceof CeilingPassed || (e instanceof PayloadFault && e.unfinished);
+
+// #8470
+function confirmMoves(
+	runSide: RunSide,
+	kept: KeptOutputs,
+	[a, b]: [Side, Side],
+	picked: Entry[],
+): [Side, Side] {
+	const doubted = picked.filter((entry) => {
+		const was = heldFor(a, entry);
+		const now = heldFor(b, entry);
+		return was.output !== now.output && !areConfirmedTogether(was, now);
+	});
+	if (doubted.length === 0) return [a, b];
+	let again: [Side, Side];
+	try {
+		again = [runAgain(runSide, a, doubted), runAgain(runSide, b, doubted)];
+	} catch (e) {
+		if (isCutShort(e)) return [a, b];
+		throw e;
+	}
+	const isSteady = (entry: Entry) =>
+		heldFor(again[0], entry).output === heldFor(a, entry).output &&
+		heldFor(again[1], entry).output === heldFor(b, entry).output;
+	for (const side of again)
+		kept.write(
+			side.at,
+			new Map(
+				doubted.map((entry) => [
+					entry.key,
+					isSteady(entry) ? heldFor(side, entry) : null,
+				]),
+			),
+		);
+	return again;
+}
 
 // #7795
 export function replaySettled(
 	root: string,
 	{ sha, rev }: { sha: string; rev: string },
 	rows: Record<string, ReplayRow>,
-	{ ceiling }: { ceiling: GitCeiling },
+	{ ceiling, ...on }: { ceiling: GitCeiling; host?: ReplayHost },
 ): Settled {
 	const entries = entriesOf(rows);
 	if (entries.length === 0) return { moved: {}, unreplayed: [], passed: null };
 	const moved: Record<string, MovedPayload[]> = {};
 	const anchors = [...new Set(entries.map((e) => e.anchor))];
+	const host = on.host ?? readReplayHost(root);
+	const kept = openKeptOutputs(root, host); // ruling:R8469-1
 	let firstUnreplayed = 0;
 	try {
-		return withReplayTree(root, ceiling, entries.length, ({ runSide }) => {
-			const after = runSide(sha, rev, entries);
-			for (const anchor of anchors) {
-				const picked = entries.filter((e) => e.anchor === anchor);
-				const before = runSide(
-					anchor,
-					`its anchor ${anchor.slice(0, SHORT_SHA)}`,
-					picked,
-				);
-				for (const entry of picked) {
-					const was = before.get(entry) ?? "";
-					const now = after.get(entry) ?? "";
-					if (was !== now)
-						moved[entry.rel] = [
-							...(moved[entry.rel] ?? []),
-							{
-								name: entry.payload.name,
-								was: outcomeOf(was),
-								now: outcomeOf(now),
-							},
-						];
+		return withReplay(
+			root,
+			{ searchPath: host.path, ceiling },
+			entries.length,
+			(runSide) => {
+				const after = readSide(runSide, kept, { at: sha, side: rev }, entries);
+				for (const anchor of anchors) {
+					const picked = entries.filter((e) => e.anchor === anchor);
+					const side = `its anchor ${anchor.slice(0, SHORT_SHA)}`;
+					const read = readSide(runSide, kept, { at: anchor, side }, picked);
+					const [now, was] = confirmMoves(runSide, kept, [after, read], picked);
+					for (const entry of picked) {
+						const wasOutput = heldFor(was, entry).output;
+						const nowOutput = heldFor(now, entry).output;
+						if (wasOutput !== nowOutput)
+							moved[entry.rel] = [
+								...(moved[entry.rel] ?? []),
+								{
+									name: entry.payload.name,
+									was: outcomeOf(wasOutput),
+									now: outcomeOf(nowOutput),
+								},
+							];
+					}
+					firstUnreplayed += 1;
 				}
-				firstUnreplayed += 1;
-			}
-			return { moved, unreplayed: [], passed: null };
-		});
+				return { moved, unreplayed: [], passed: null };
+			},
+		);
 	} catch (e) {
 		if (!(e instanceof CeilingPassed)) throw e;
 		const cut = anchors.slice(firstUnreplayed);
@@ -504,7 +490,8 @@ export function replayTwice(
 		),
 	);
 	if (entries.length === 0) return {};
-	return withReplayTree(root, ceiling, 2 * entries.length, ({ runSide }) => {
+	const hosted = { searchPath: readReplayHost(root).path, ceiling };
+	return withReplay(root, hosted, 2 * entries.length, (runSide) => {
 		const first = runSide(sha, rev, entries);
 		const second = runSide(sha, rev, entries);
 		const varying: Record<string, Varying> = {};

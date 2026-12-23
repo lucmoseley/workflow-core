@@ -9,6 +9,7 @@ import {
 	isQueueable,
 	isSnapshotLaunch,
 	isWholePytestRun,
+	otherSuiteOf,
 	suiteLaunchKind,
 } from "./suite-launch.js";
 import { PY_COLLECTED_TEST } from "./test-kind.mts";
@@ -292,6 +293,72 @@ describe("hasNamedTestFiles on `python3 -m unittest` (#5450)", () => {
 	});
 });
 
+describe("a suite behind an interpreter flag that takes a value (#8440)", () => {
+	const suiteOf = (command: string) =>
+		otherSuiteOf(command.split(" "), () => []);
+	const named = (command: string) =>
+		hasNamedTestFiles(command.split(" "), () => []);
+
+	it.each([
+		["node --import=tsx --test a.test.ts", "node-test"],
+		["node --import tsx --test a.test.ts", "node-test"],
+		["nodejs --import tsx --test a.test.ts", "node-test"],
+		["node -r ./s.js --test", "node-test"],
+		["node -C dev --test", "node-test"],
+		["node --env-file .env --test", "node-test"],
+		["node --test-reporter spec --test", "node-test"],
+		["python3 -m pytest tests/", "pytest"],
+		["python3 -W ignore -m pytest tests/", "pytest"],
+		["python3 -X dev -m pytest tests/", "pytest"],
+		["python3 -mpytest tests/", "pytest"],
+		["python3 -Im pytest tests/", "pytest"],
+		["python3 -mpdb -m pytest tests/", "pytest"],
+		["python3 -m cProfile -o out -m pytest tests/", "pytest"],
+		["python3 -m coverage run -m pytest tests/", "pytest"],
+		["python3 -W ignore -m unittest", "unittest"],
+		["python3 -W ignore .venv/bin/pytest", "pytest"],
+		["python3 -X dev tests/test_a.py", "other"],
+	])("reads `%s` as %s", (command, suite) => {
+		expect(suiteOf(command)).toBe(suite);
+	});
+
+	it.each([
+		"node --import tsx script.js",
+		"node --import tsx script.js --test",
+		"node --import tsx -e 0 --test",
+		"node -c a.js --test",
+		"node --import --test",
+		"python3 -W ignore tool.py",
+		"python3 -W ignore tool.py -m pytest",
+		"python3 -W ignore -m pip install pytest",
+		"python3 -m pdb tool.py",
+		"python3 -W ignore -c pass -m pytest",
+		"python3 -m",
+	])("reads `%s` as no suite", (command) => {
+		expect(suiteOf(command)).toBeNull();
+	});
+
+	it.each([
+		["node --import tsx --test a.test.ts", true],
+		["node --test --import tsx a.test.ts", true],
+		["node --test --test-reporter spec a.test.ts", true],
+		["node --test --test-name-pattern a.test.ts", false],
+		["node --import tsx --test", false],
+		["node --import tsx a.test.ts", false],
+		["node --import tsx --test a.test.ts lib", false],
+		["python3 -W ignore -m pytest tests/test_a.py", true],
+		["python3 -mpytest tests/test_a.py", true],
+		["python3 -munittest tests.test_a", true],
+		["python3 -mpdb -m pytest tests/test_a.py", true],
+		["python3 -X dev tests/test_a.py", true],
+		["python3 -W ignore .venv/bin/pytest tests/test_a.py", true],
+		["python3 -W ignore -m pytest tests/", false],
+		["python3 -mpytest", false],
+	])("reads `%s` as a part-suite: %s", (command, part) => {
+		expect(named(command)).toBe(part);
+	});
+});
+
 describe("isQueueable", () => {
 	it("takes `npm run test:py`, whose queue is queue-run.js (#4775)", () => {
 		expect(isQueueable(["npm", "run", "test:py", "--", "scripts"], ports)).toBe(
@@ -333,6 +400,8 @@ describe("a declared suiteRunners shell script (#8405)", () => {
 		[["bash", "-o", "noexec", "scripts/test.sh"]],
 		[["sh"]],
 		[["cat", "scripts/test.sh"]],
+		[["node", "-c", "scripts/test.sh"]],
+		[["node", "--check", "scripts/test.sh"]],
 	])("is not run by %j", (words) => {
 		expect(queueable(words)).toBe(false);
 	});

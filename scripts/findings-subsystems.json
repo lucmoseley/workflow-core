@@ -10,6 +10,11 @@
 		"scripts/instruction-surface-anchors.json",
 		"scripts/census/**",
 		"scripts/lib/census-*",
+		"scripts/lib/code-version.mts",
+		"scripts/lib/kept-outputs.mts",
+		"scripts/lib/kept-readers.mts",
+		"scripts/lib/replay-tree.mts",
+		"scripts/lib/result-store.mts",
 		"scripts/lib/check-instruction-surface*"
 	],
 	"test-speed": [

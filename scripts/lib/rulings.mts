@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { readText } from "./file-read.js";
+import {
+	hasHeading,
+	isMarkdown,
+	isPathForm,
+	parseGoverns,
+	splitPath,
+	writeGoverns,
+} from "./governs-list.mts";
 import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
@@ -141,13 +149,6 @@ const keysOf = (row: Record<string, unknown>) =>
 	isWords(row.keys) ? row.keys : [];
 
 type Row = Record<string, unknown>;
-
-const fileOf = (spec: string) => spec.trim().split("#")[0] ?? "";
-
-const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec)); // ruling:R8375-2
-
-export const opensPath = (spec: string) =>
-	isPathForm(spec) && /[./]/.test(fileOf(spec));
 
 const pathless = (governs: readonly string[]) =>
 	governs.filter((g) => !isPathForm(g));
@@ -374,29 +375,6 @@ export function watermarkLine(reg: Register): string | null {
 	return `Back-fill incomplete (${sourceMark(w.issues, "closed issues")}): the register may be missing rulings, so a match here is not an all-clear.`;
 }
 
-export const headingSlug = (s: string) =>
-	s
-		.toLowerCase()
-		.replace(/[`*_]/g, "")
-		.split(/[^a-z0-9]+/)
-		.filter(Boolean)
-		.join("-");
-
-export function splitPath(spec: string): {
-	file: string;
-	heading: string | null;
-} {
-	const hash = spec.indexOf("#");
-	return hash < 0
-		? { file: spec, heading: null }
-		: { file: spec.slice(0, hash), heading: spec.slice(hash + 1) };
-}
-
-export const isMarkdown = (file: string) => /\.md$/i.test(file);
-
-export const hasHeading = (headings: readonly string[], heading: string) =>
-	headings.some((h) => headingSlug(h) === headingSlug(heading));
-
 function isGoverning(gov: string, touch: Touch): boolean {
 	const { file, heading } = splitPath(gov);
 	if (file !== touch.path) return false;
@@ -575,7 +553,7 @@ function parseRulings(text: string): RulingsLine | null {
 
 export const parsePathsLine = (text: string): Touch[] =>
 	parseLabelled(text, PATHS_LABEL)
-		.flatMap(parseList)
+		.flatMap((line) => parseGoverns(line, null))
 		.map((spec) => {
 			const { file, heading } = splitPath(spec);
 			return { path: file, headings: heading === null ? null : [heading] };
@@ -606,7 +584,7 @@ function parseArtefact(
 }
 
 export const describeEntry = (e: Entry) =>
-	`${e.id} (${classLabel(e)}${e.keys.length > 0 ? `; keys: ${e.keys.join(", ")}` : ""}${e.governs.length > 0 ? `; governs: ${e.governs.join(", ")}` : ""}) — "${e.statement}" — ${e.source}`;
+	`${e.id} (${classLabel(e)}${e.keys.length > 0 ? `; keys: ${e.keys.join(", ")}` : ""}${e.governs.length > 0 ? `; governs: ${writeGoverns(e.governs)}` : ""}) — "${e.statement}" — ${e.source}`;
 
 const unlistedKeys = (reg: Register, keys: readonly string[]) =>
 	keys.filter((k) => !(k in reg.keys));
