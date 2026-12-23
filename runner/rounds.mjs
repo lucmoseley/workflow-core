@@ -16,7 +16,7 @@ const EARLYOOM_MB = 794; // measured, #5310: 8% of the 9930 MB cap
 const MARGIN_MB = 300; // guess, #2221
 export const FLOOR_MB = EARLYOOM_MB + MARGIN_MB;
 const AT_ONCE = 2; // guess, #8482: 8836 MB above the floor holds two 3000 MB limits
-const OFF_LIMIT_USD = 945; // ruled, #8452 Q1: 27 points at about $35
+const OFF_LIMIT_USD = 945; // guess, #8452: the ruled 27 points of a week at about $35 a point
 const VOIDS_PER_RUN = 2; // guess, #8482
 const POLL_MS = 5000; // guess, #8482
 
