@@ -7,7 +7,7 @@ const {
 } = require("./echo-chain.js");
 const { textOf } = require("./guard-entry.js");
 const {
-	PARENT_WAIT,
+	PARENT_TURN,
 	SUBAGENT_WAIT,
 	WAIT_SLOT,
 	withWait,
@@ -69,7 +69,7 @@ function decide(_session, ctx) {
 	if (!recorded(ctx, name, sig, record)) return null;
 	const waiting =
 		ctx.agentLabel === "main"
-			? `If you are waiting on a background job or a subagent: END THE TURN — ${PARENT_WAIT}, so a repeat buys nothing. Say in one line what you are waiting for, then stop producing output.`
+			? `If you are waiting on a background job or a subagent, a repeat buys nothing. ${PARENT_TURN}`
 			: `If you are waiting on a background job, ${SUBAGENT_WAIT}`;
 	return { deny: ctx.corePaths(withWait(REASON, waiting)) };
 }

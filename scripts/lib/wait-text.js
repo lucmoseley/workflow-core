@@ -1,6 +1,8 @@
 const PARENT_WAIT =
 	"the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845)";
 
+const PARENT_TURN = `If this session is itself a background job, hold the turn (\`rule:job-holds-turn\`): work on while other work remains, then wait in the foreground. If not, end the turn on one line starting \`waiting:\`, with no tool call: ${PARENT_WAIT}. Say nothing else about waiting.`;
+
 // measured: net −0.41 pt blocked at 15 s against 30 s, 6 – 12 Dec, #7973
 const SNAPSHOT_RUN_TIMEOUT_MS = 15_000;
 
@@ -16,6 +18,7 @@ const withWait = (template, wait) => template.replace(WAIT_SLOT, () => wait);
 
 module.exports = {
 	MOVED_RUN_WAIT,
+	PARENT_TURN,
 	PARENT_WAIT,
 	SNAPSHOT_RUN_TIMEOUT_MS,
 	SUBAGENT_WAIT,

@@ -2,7 +2,7 @@ const { scratchDir, tabRecords, textOf } = require("./guard-entry.js");
 const { ruleOrFallback } = require("./guard-verdict.js");
 const { segment } = require("./review-suffix.js");
 const {
-	PARENT_WAIT,
+	PARENT_TURN,
 	SNAPSHOT_RUN_TIMEOUT_MS,
 	SUBAGENT_WAIT,
 	WAIT_SLOT,
@@ -34,11 +34,12 @@ const JOB_BEAT = /bg-run\.sh[ \t\n\v\f\r]+check([ \t\n\v\f\r]|$)/;
 const WATCH =
 	"node scripts/watch-artefact.js <artefact> 120 --log <output_file>";
 
-const NOOP_REASON = `Ending a turn is not a tool call. A no-op command like \`true\` re-invokes this session — which is why the loop it is meant to break keeps going. End the turn by emitting your final text with NO tool call at all, and stop: ${WAIT_SLOT}, so each no-op is a full-context turn spent learning nothing.`;
-const READ_REASON = `Instead: a subagent, one backgrounded \`${WATCH}\`; a touched suite, in the foreground with \`timeout: ${SNAPSHOT_RUN_TIMEOUT_MS}\`; a bg-run.sh job, \`scripts/bg-run.sh wait <name>\`. Then end the turn (a job: \`rule:job-holds-turn\`).
-Re-reading a background job's output file is a wait loop: ${WAIT_SLOT}, so each re-read is a full-context turn spent for nothing.`; // ruling:R8193-5
-const AGENTS_REASON = `Instead: one backgrounded \`${WATCH}\`, then end the turn (a job: \`rule:job-holds-turn\`).
-Polling ListAgents. ${capital(spelt(ALLOWANCE.agents))} calls already in the last ${WINDOW_TEXT} is the shape of a wait loop: ${WAIT_SLOT}, so each poll is a full-context turn spent for nothing. Never narrate "waiting". The elapsed-time column is stale, so the poll does not read true either.`;
+const NOOP_REASON = `Ending a turn is not a tool call. A no-op command like \`true\` re-invokes this session — which is why the loop it is meant to break keeps going. A turn ends on your final text with NO tool call at all; each no-op is a full-context turn spent learning nothing.
+Waiting on something? ${WAIT_SLOT}`;
+const READ_REASON = `Instead: a subagent, one backgrounded \`${WATCH}\`; a touched suite, in the foreground with \`timeout: ${SNAPSHOT_RUN_TIMEOUT_MS}\`; a bg-run.sh job, \`scripts/bg-run.sh wait <name>\`. ${WAIT_SLOT}
+Re-reading a background job's output file is a wait loop, each re-read a full-context turn spent for nothing.`; // ruling:R8193-5
+const AGENTS_REASON = `Instead: one backgrounded \`${WATCH}\`. ${WAIT_SLOT}
+Polling ListAgents. ${capital(spelt(ALLOWANCE.agents))} calls already in the last ${WINDOW_TEXT} is the shape of a wait loop, each poll a full-context turn spent for nothing. The elapsed-time column is stale, so the poll does not read true either.`;
 
 const PARENT_REASON = {
 	noop: NOOP_REASON,
@@ -141,7 +142,7 @@ function overText(r, subagent, ctx) {
 		const head = `${lead}: more than ${r.allowance} inside ${WINDOW_TEXT}. This one runs;`;
 		if (!subagent)
 			return {
-				warning: `${head} ${next}. Act on what it says: ${ceiling} Meanwhile end the turn — the backgrounded watch is what wakes this session, and it cannot while a tool call of yours is in flight.`,
+				warning: `${head} ${next}. Act on what it says: ${ceiling} ${PARENT_TURN}`,
 			};
 		return {
 			warning:
@@ -153,7 +154,7 @@ function overText(r, subagent, ctx) {
 	if (subagent)
 		return { reason: `Instead: ${SUBAGENT_WAIT}\n${SUBAGENT_WHY[r.kind]}` };
 	return {
-		reason: withWait(PARENT_REASON[r.kind], PARENT_WAIT),
+		reason: withWait(PARENT_REASON[r.kind], PARENT_TURN),
 	};
 }
 
