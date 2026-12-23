@@ -36,6 +36,8 @@ node --test scorer/check-scorer.mjs      # the scoring rules' own tests
 
 Chosen limits: item 13's colours may each move 6 CIEDE2000, `lagoon-text` and `ink` none <!-- ruling:R8483-1 -->; item 10 may set no heap flag <!-- ruling:R8483-2 -->; item 3's CPU time may double and item 6's run with no cache may cost 1.5 times today's <!-- ruling:R8483-3 -->.
 
+The scorer calls a machine quiet under 15% busy <!-- ruling:R8483-4 -->.
+
 ## The hidden checks
 
 Each compares a version with the start code on inputs that no agent saw. Where the two differ, checks of items 4, 5, 8, 9, 10 and 14 ask the start code again on the spot, as the date or the machine's load moves some of its answers.
