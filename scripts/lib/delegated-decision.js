@@ -1,10 +1,11 @@
 const fs = require("node:fs");
 const {
-	entryIds,
-	flagList,
-	governsList,
+	isMarkdown,
 	parseGoverns,
-} = require("./rulings-cli.mts");
+	splitPath,
+	writeGoverns,
+} = require("./governs-list.mts");
+const { entryIds, flagList, governsList } = require("./rulings-cli.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
@@ -54,6 +55,10 @@ function parseFigure(raw) {
 	return m && Number(m[1]) <= 100 ? Number(m[1]) : null;
 }
 
+/** @param {string} element */
+const endsOnBareNone = (element) =>
+	/(?:^|,)\s*none$/.test(element) && !isMarkdown(splitPath(element).file);
+
 /**
  * @param {Record<string, string | true>} flags
  * @param {string} root
@@ -82,11 +87,10 @@ function entryFrom(flags, root) {
 	const still = text("--still-caught");
 	if (still !== "yes" && still !== "no")
 		faults.push("--still-caught must be yes or no");
-	const pieces = flagList(flags, "--governs");
-	const isNone = pieces.includes("none");
-	if (isNone && pieces.length > 1)
-		faults.push("--governs is none, or the paths the decision sets, not both");
+	const isNone = flagList(flags, "--governs").join() === "none";
 	const governs = isNone ? [] : governsList(flags, root, faults);
+	if (governs.some(endsOnBareNone))
+		faults.push("--governs is none, or the paths the decision sets, not both");
 	const supersedes = entryIds(flags, "--supersedes", faults);
 	if (supersedes.length > 0 && isNone)
 		faults.push(
@@ -138,10 +142,10 @@ const parseList = (body, re, split) => {
 
 /**
  * @param {string} body
- * @param {(piece: string, prev: string) => boolean} startsElement
+ * @param {import("./governs-list.mts").WorkTree} tree
  */
-const parseLists = (body, startsElement) => ({
-	governs: parseList(body, GOVERNS_LINE, (v) => parseGoverns(v, startsElement)),
+const parseLists = (body, tree) => ({
+	governs: parseList(body, GOVERNS_LINE, (v) => parseGoverns(v, tree)),
 	supersedes: parseList(body, SUPERSEDES_LINE, (v) => v.split(/,\s*/)),
 });
 
@@ -159,7 +163,7 @@ const renderComment = (e) =>
 		`- Rung 3, fresh subagent: ${e.rungs.subagent}`,
 		`- Still caught: ${e.stillClose ? "yes" : "no"}`,
 		`- To reverse: ${e.reverse}`,
-		`- Governs: ${e.governs?.length ? e.governs.join(", ") : "none"}`,
+		`- Governs: ${e.governs?.length ? writeGoverns(e.governs) : "none"}`,
 		...(e.supersedes ? [`- Supersedes: ${e.supersedes.join(", ")}`] : []),
 		"",
 	].join("\n");

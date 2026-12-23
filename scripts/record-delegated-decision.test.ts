@@ -383,6 +383,31 @@ describe("a governs list split and checked on the work tree (#8377)", () => {
 		writeDoc("plan/routine.md", "## Doses, 2.5kg\n");
 		expect(governing("plan/routine.md#Doses, 2.5kg").status).toBe(0);
 		expect(readLedger()[0].governs).toEqual(["plan/routine.md#Doses, 2.5kg"]);
+		expect(readPosted()[0].body).toContain(
+			"- Governs: ``plan/routine.md#Doses, 2.5kg``\n",
+		);
+	});
+
+	it("records a heading whose comma piece is the word none (#8441)", () => {
+		writeDoc("plan/routine.md", "## All, none\n");
+		expect(governing("plan/routine.md#All, none").status).toBe(0);
+		expect(readLedger()[0].governs).toEqual(["plan/routine.md#All, none"]);
+	});
+
+	it.each(["docs/a.md, none", "docs/a.html#Section, none"])(
+		"refuses none beside a path: %s",
+		(governs) => {
+			writeDoc("docs/a.md");
+			writeDoc("docs/a.html");
+			const r = governing(governs);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("--governs is none, or the paths");
+		},
+	);
+
+	it("reads none before a trailing comma as none", () => {
+		expect(governing("none,").status).toBe(0);
+		expect(readLedger()[0].governs).toEqual([]);
 	});
 
 	it("refuses a heading the file does not hold, naming it", () => {

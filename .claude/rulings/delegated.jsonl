@@ -58,7 +58,7 @@
 {"id":"R8428-2","issue":8428,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8428#issuecomment-7951328004","governs":[]}
 {"id":"R8424-1","issue":8424,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8424#issuecomment-7951345914","governs":["scripts/lib/takes-label.js"]}
 {"id":"R8424-2","issue":8424,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8424#issuecomment-7951347719","governs":["scripts/lib/issue-gate.js"]}
-{"id":"R8429-1","issue":8429,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8429#issuecomment-7953133068","governs":["scripts/lib/gate-judge.js"]}
+{"id":"R8429-1","issue":8429,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8429#issuecomment-7953133068","governs":["scripts/lib/judge-call.mts"]}
 {"id":"R8104-1","issue":8104,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8104#issuecomment-7955617599","governs":["scripts/measure_cut_verify.py"]}
 {"id":"R8104-2","issue":8104,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8104#issuecomment-7956268519","governs":["scripts/measure_cut_verify.py"],"supersedes":["R8104-1"]}
 {"id":"R8439-1","issue":8439,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8439#issuecomment-7956701585","governs":["docs/data/machinery-units.json"]}
@@ -79,3 +79,5 @@
 {"id":"R8469-1","issue":8469,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8469#issuecomment-7972222928","governs":["scripts/lib/census-replay.mts","scripts/lib/census-digest.js"]}
 {"id":"R8431-1","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973107161","governs":["scripts/lib/takes-label.js","scripts/lib/founder-act.js"],"supersedes":["R8278-1"]}
 {"id":"R8431-2","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973108130","governs":["scripts/lib/founder-act.js"]}
+{"id":"R8441-1","issue":8441,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8441#issuecomment-7974546100","governs":[]}
+{"id":"R8475-1","issue":8475,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8475#issuecomment-7975598569","governs":[]}

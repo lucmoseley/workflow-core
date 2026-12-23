@@ -645,6 +645,24 @@ const INTERPRETER_FLAGS = {
 			"--input-type",
 			"--env-file",
 			"--title",
+			"--test-concurrency",
+			"--test-coverage-branches",
+			"--test-coverage-exclude",
+			"--test-coverage-functions",
+			"--test-coverage-include",
+			"--test-coverage-lines",
+			"--test-global-setup",
+			"--test-isolation",
+			"--experimental-test-isolation",
+			"--experimental-test-tag-filter",
+			"--test-name-pattern",
+			"--test-random-seed",
+			"--test-reporter",
+			"--test-reporter-destination",
+			"--test-rerun-failures",
+			"--test-shard",
+			"--test-skip-pattern",
+			"--test-timeout",
 		]),
 		bundles: false,
 		plus: false,
@@ -687,21 +705,87 @@ function interpreterFlags(name) {
 /**
  * @param {InterpreterFlags} flags
  * @param {string} word
- * @returns {{ source: ProgramSource } | { takesNext: boolean }}
+ * @returns {{ source: ProgramSource, attached: string } | { takesNext: boolean }}
  */
 function parseOption(flags, word) {
-	if (word === "-") return { source: "stdin" };
-	const names =
-		flags.bundles && !word.startsWith("--")
-			? [...word.slice(1)].map((c) => `-${c}`)
-			: [word.split("=")[0] ?? word];
+	if (word === "-") return { source: "stdin", attached: "" };
+	const bundled = flags.bundles && !word.startsWith("--");
+	const names = bundled
+		? [...word.slice(1)].map((c) => `-${c}`)
+		: [word.split("=")[0] ?? word];
 	for (const [at, name] of names.entries()) {
 		const source = flags.program[name];
-		if (source) return { source };
+		if (source) return { source, attached: bundled ? word.slice(at + 2) : "" };
 		if (flags.valued.has(name))
 			return { takesNext: at === names.length - 1 && !word.includes("=") };
 	}
 	return { takesNext: false };
+}
+
+/**
+ * @typedef {object} InterpreterProgram
+ * @property {ProgramSource} source
+ * @property {string[]} options
+ * @property {number | null} operandAt
+ * @property {{ name: string | undefined, argsAt: number } | null} module
+ */
+
+/**
+ * @param {string} interpreter
+ * @param {string[]} words
+ * @returns {InterpreterProgram | null}
+ */
+function interpreterProgram(interpreter, words) {
+	const flags = interpreterFlags(interpreter);
+	if (!flags || flags === SHELL_FLAGS) return null;
+	/** @type {string[]} */
+	const options = [];
+	let i = 0;
+	for (; i < words.length; i++) {
+		const word = words[i];
+		if (word === "--") return operandProgram(words, i + 1, options);
+		if (word === undefined || !isOption(flags, word)) break;
+		const option = parseOption(flags, word);
+		if ("source" in option) {
+			const { source, attached } = option;
+			const module =
+				source === "script" ? moduleAt(words, i + 1, attached) : null;
+			return { source, options, operandAt: null, module };
+		}
+		options.push(word);
+		if (option.takesNext) i++;
+	}
+	return operandProgram(words, i, options);
+}
+
+/**
+ * @param {string[]} words
+ * @param {number} at
+ * @param {string[]} options
+ * @returns {InterpreterProgram}
+ */
+function operandProgram(words, at, options) {
+	const { source } = scriptAt(words, at);
+	const operandAt = source === "script" ? at : null;
+	return { source, options, operandAt, module: null };
+}
+
+const MODULE_RUNNERS = new Set(["pdb", "cProfile", "coverage"]);
+
+/**
+ * @param {string[]} words
+ * @param {number} next
+ * @param {string} attached
+ * @returns {NonNullable<InterpreterProgram["module"]>}
+ */
+function moduleAt(words, next, attached) {
+	const name = attached || words[next];
+	const argsAt = attached ? next : next + 1;
+	if (name !== undefined && MODULE_RUNNERS.has(name))
+		for (const [at, word] of words.entries())
+			if (at >= argsAt && word.startsWith("-m"))
+				return moduleAt(words, at + 1, word.slice(2));
+	return { name, argsAt };
 }
 
 /**
@@ -710,19 +794,12 @@ function parseOption(flags, word) {
  * @returns {{ source: ProgramSource, script?: string } | null}
  */
 function programSource(interpreter, words) {
-	const flags = interpreterFlags(interpreter);
-	if (!flags) return null;
-	if (flags === SHELL_FLAGS) return shellProgramSource(words);
-	for (let i = 0; i < words.length; i++) {
-		const word = words[i];
-		if (word === undefined) break;
-		if (word === "--") return scriptAt(words, i + 1);
-		if (!isOption(flags, word)) return operandSource(word);
-		const option = parseOption(flags, word);
-		if ("source" in option) return { source: option.source };
-		if (option.takesNext) i++;
-	}
-	return { source: "stdin" };
+	if (SHELLS.includes(interpreter)) return shellProgramSource(words);
+	const program = interpreterProgram(interpreter, words);
+	if (!program) return null;
+	const { source, operandAt } = program;
+	const script = operandAt === null ? undefined : words[operandAt];
+	return script === undefined ? { source } : { source, script };
 }
 
 /**
@@ -1930,6 +2007,7 @@ module.exports = {
 	commandName,
 	typedWord,
 	programSource,
+	interpreterProgram,
 	STDIN_PATHS,
 	shellScriptAt,
 	shellStringAt,

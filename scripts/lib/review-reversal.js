@@ -1,3 +1,4 @@
+const { writeGoverns } = require("./governs-list.mts");
 const { commentLink, quoted } = require("./morning-review.js");
 const { STANDARDS_DOCS } = require("./primitives-table.js");
 const { requiredGroup } = require("./regex-group.mts");
@@ -67,7 +68,7 @@ function pendingRequests(comments) {
  * @returns {{title: string, body: string}}
  */
 function buildReversalTicket({ review, request, entry: e }) {
-	const governs = (e.governs ?? []).join(",");
+	const governs = writeGoverns(e.governs ?? []);
 	const governsFlag = governs ? ` --governs ${shellQuote(governs)}` : "";
 	const record = e.id
 		? [
