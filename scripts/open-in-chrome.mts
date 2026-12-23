@@ -8,7 +8,7 @@ import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = [
 	`Usage: node ${scriptPath("open-in-chrome.mts")} --profile <directory> <url>`,
-	"Opens the page in a Chrome window of its own on the founder's desktop and records it as this session's, which closes it once its use ends.",
+	"Opens the page in a Chrome window of its own on the founder's desktop and records it as this session's.",
 ].join("\n");
 
 function main() {
