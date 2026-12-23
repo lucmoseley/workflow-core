@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ITEMS } from "./home.mjs";
+import children from "../scripts/lib/child-spawn.js";
+import { isUnder } from "../scripts/lib/is-under.mts";
+import { ITEMS, openModes } from "./home.mjs";
 import { WORK } from "./wall.mjs";
 
 const RULE_NAMES = new Set([
@@ -26,11 +27,14 @@ const CLEAN_GIT = {
 	GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
 };
 
-const git = (args, opts = {}) =>
-	execFileSync("git", args, {
-		env: { ...CLEAN_GIT, ...opts.env },
+const GIT_TIMEOUT_MS = 300_000; // guess, #8482
+
+const git = (args, { env = {}, encoding = "utf8" } = {}) =>
+	children.spawnOrThrow("git", args, {
+		env: { ...CLEAN_GIT, ...env },
 		maxBuffer: 1 << 30,
-		stdio: ["ignore", "pipe", "inherit"],
+		timeout: GIT_TIMEOUT_MS,
+		encoding,
 	});
 
 const fromHome = (p) => p.replace(/^~(?=\/)/, os.homedir());
@@ -51,25 +55,24 @@ export function readItem(n) {
 			`items/${n}: only node_modules and the browser cache may be mounted, not ${m}`,
 		);
 	});
-	const give = path.join(dir, "give");
+	const given = path.join(dir, "give");
 	return {
 		n: String(n),
-		give: fs.existsSync(give) ? give : null,
+		give: fs.existsSync(given) ? given : null,
 		repo,
 		sha: item.sha,
-		keep: item.keep ?? [],
+		keep: (item.keep ?? []).map((k) => k.replace(/\/$/, "")),
 		drop: item.drop ?? [],
-		env: item.env ?? {},
+		env: Object.fromEntries(
+			Object.entries(item.env ?? {}).map(([k, v]) => [k, fromHome(v)]),
+		),
 		memoryMb: item.memoryMb ?? DEFAULT_MEMORY_MB,
 		mounts,
 		task,
 	};
 }
 
-export const DEFAULT_MEMORY_MB = 2000; // measured, #8482: 678 MB at most over ten items' start code
-
-const isKept = (rel, keep) =>
-	keep.some((k) => rel === k || rel.startsWith(`${k.replace(/\/$/, "")}/`));
+const DEFAULT_MEMORY_MB = 2000; // measured, #8482: 678 MB at most over the start code of the items that use it
 
 function strip(root, keep, rel = "") {
 	for (const e of fs.readdirSync(path.join(root, rel), {
@@ -81,7 +84,21 @@ function strip(root, keep, rel = "") {
 			strip(root, keep, at);
 			if (inRules && fs.readdirSync(path.join(root, at)).length === 0)
 				fs.rmdirSync(path.join(root, at));
-		} else if (inRules && !isKept(at, keep)) fs.rmSync(path.join(root, at));
+		} else if (inRules && !isUnder(at, keep)) fs.rmSync(path.join(root, at));
+	}
+}
+
+export function give(from, to) {
+	if (!fs.lstatSync(to, { throwIfNoEntry: false })?.isDirectory()) {
+		fs.rmSync(to, { force: true });
+		fs.mkdirSync(to);
+	}
+	for (const name of fs.readdirSync(from)) {
+		const [a, b] = [path.join(from, name), path.join(to, name)];
+		if (fs.lstatSync(b, { throwIfNoEntry: false })?.isSymbolicLink())
+			fs.rmSync(b);
+		if (fs.statSync(a).isDirectory()) give(a, b);
+		else fs.writeFileSync(b, fs.readFileSync(a));
 	}
 }
 
@@ -97,7 +114,7 @@ export function copyItem(item, dir) {
 	strip(work, item.keep);
 	for (const d of item.drop)
 		fs.rmSync(path.join(work, d), { recursive: true, force: true });
-	if (item.give) fs.cpSync(item.give, work, { recursive: true });
+	if (item.give) give(item.give, work);
 	git(["-C", work, "init", "--quiet", "--initial-branch=main"]);
 	fs.appendFileSync(path.join(work, ".git/info/exclude"), "/node_modules\n");
 	git(["-C", work, "add", "--all", "--force"]);
@@ -114,16 +131,20 @@ export function readPatch(dir) {
 		"-c",
 		"core.bare=false",
 	];
+	openModes(path.join(dir, "work"));
 	git([...base, "add", "--all"]);
-	const patch = git([
-		...base,
-		"diff",
-		"--cached",
-		"--binary",
-		"--no-ext-diff",
-		"--no-textconv",
-		"HEAD",
-	]).toString("latin1");
+	const patch = git(
+		[
+			...base,
+			"diff",
+			"--cached",
+			"--binary",
+			"--no-ext-diff",
+			"--no-textconv",
+			"HEAD",
+		],
+		{ encoding: "latin1" },
+	);
 	const ignored = git([
 		...base,
 		"ls-files",
@@ -132,7 +153,6 @@ export function readPatch(dir) {
 		"--exclude-standard",
 		"--directory",
 	])
-		.toString()
 		.split("\n")
 		.filter((f) => f && f !== "node_modules/");
 	return { patch, ignored };

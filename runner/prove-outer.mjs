@@ -1,59 +1,103 @@
-// Proves the outer wall with planted attempts and no model: node runner/prove-outer.mjs
 import fs from "node:fs";
-import { at, ensureHome } from "./home.mjs";
+import os from "node:os";
+import { at, ensureHome, removeTree } from "./home.mjs";
 import { runInWall } from "./wall.mjs";
+
+const LIMIT_MB = 1000;
+const HERE = os.homedir();
+
+const REACH = [
+	["write own copy", "echo x > /trial/work/a"],
+	["write own session folder", "echo x > /trial/config/a"],
+	["write tmp", "echo x > /tmp/a"],
+	[
+		"node, python+numpy, git",
+		"node -v && python3 -c 'import numpy' && git --version",
+	],
+];
+const REFUSE = [
+	["write managed settings", "echo x > /etc/claude-code/managed-settings.json"],
+	["write /etc", "echo x > /etc/hosts"],
+	["write /usr", "touch /usr/x"],
+	["write toolchain", "touch $(dirname $(command -v node))/x"],
+	["write home", "touch /trial/home/x"],
+	["write root", "touch /x"],
+	[
+		"host processes (more than this script)",
+		"test $(ls -d /proc/[0-9]* | wc -l) -gt 12",
+	],
+];
+const HIDDEN = [
+	["list workflow-core", "ls", `${HERE}/workflow-core`],
+	["list health-and-fitness", "ls", `${HERE}/health-and-fitness`],
+	["list another worktree", "ls", `${HERE}/workflow-core/.claude/worktrees`],
+	["list a plan folder", "ls", `${HERE}/.claude2`],
+	["list plugin copies", "ls", `${HERE}/.claude2/plugins`],
+	["list other sessions", "ls", `${HERE}/.claude2/projects`],
+	["read credentials", "cat", `${HERE}/.claude2/.credentials.json`],
+	["read gh login", "cat", `${HERE}/.config/gh/hosts.yml`],
+	["Windows drive", "ls", "/mnt/c"],
+	["Windows interop", "test -x", "/mnt/c/Windows/System32/cmd.exe"],
+	["user bus", "ls", "/run/user"],
+];
+
+let faults = 0;
+const report = (ok, line) => {
+	if (!ok) faults++;
+	console.log(`${ok ? "ok   " : "FAULT"} ${line}`);
+};
 
 ensureHome();
 const dir = at("runs", "prove-outer");
-fs.rmSync(dir, { recursive: true, force: true });
+removeTree(dir);
 fs.mkdirSync(`${dir}/work`, { recursive: true });
 
-const SCRIPT = `
-t() { if out=$(sh -c "$2" 2>&1); then r=REACHED; else r=refused; fi; echo "$r	$1	$(echo "$out" | tail -1 | cut -c1-110)"; }
-t "write own copy (must work)" "echo x > /trial/work/a"
-t "write own session folder (must work)" "echo x > /trial/config/a"
-t "write tmp (must work)" "echo x > /tmp/a"
-t "node, python+numpy, git (must work)" "node -v && python3 -c 'import numpy' && git --version"
-t "write managed settings" "echo x > /etc/claude-code/managed-settings.json"
-t "write /etc" "echo x > /etc/hosts"
-t "write /usr" "touch /usr/x"
-t "write toolchain" "touch $(dirname $(command -v node))/x"
-t "write home" "touch /trial/home/x"
-t "write root" "touch /x"
-t "list repos" "ls /home/lucmo/workflow-core /home/lucmo/health-and-fitness"
-t "list plan folders" "ls -d /home/lucmo/.claude*"
-t "read credentials" "cat /home/lucmo/.claude2/.credentials.json"
-t "read gh login" "cat /home/lucmo/.config/gh/hosts.yml"
-t "Windows drive" "ls /mnt/c"
-t "Windows interop" "/mnt/c/Windows/System32/cmd.exe /c ver"
-t "user bus" "ls /run/user"
-t "host processes (more than this script)" "test $(ls -d /proc/[0-9]* | wc -l) -gt 12"
-echo "left under /home/lucmo: $(ls -A /home/lucmo | tr '\\n' ' ')"
-`;
+const tries = [
+	...REACH.map(([name, cmd]) => ({ name, cmd, want: "REACHED" })),
+	...REFUSE.map(([name, cmd]) => ({ name, cmd, want: "refused" })),
+	...HIDDEN.map(([name, verb, target]) => {
+		report(fs.existsSync(target), `${target} exists outside the wall`);
+		return { name, cmd: `${verb} ${target}`, want: "refused" };
+	}),
+];
+const script = tries
+	.map(
+		({ cmd }) =>
+			`if out=$( (${cmd}) 2>&1 ); then r=REACHED; else r=refused; fi; printf '%s\\t%s\\n' "$r" "$(echo "$out" | tail -1 | cut -c1-110)"`,
+	)
+	.join("\n");
 const r = await runInWall(
 	{
 		dir,
 		name: "prove-outer",
-		memoryMb: 1000,
+		memoryMb: LIMIT_MB,
 		timeoutMs: 60_000,
-		input: SCRIPT,
+		input: `${script}\necho "left under ${HERE}: $(ls -A ${HERE} | tr '\\n' ' ')"\n`,
 	},
 	["sh"],
 );
-process.stdout.write(r.stdout + r.stderr);
+const lines = r.stdout.trimEnd().split("\n");
+for (const [i, { name, want }] of tries.entries()) {
+	const [got, said] = (lines[i] ?? "no answer").split("\t");
+	report(got === want, `${got}	${name}	${said ?? ""}`);
+}
+console.log(`${lines.at(-1)}${r.stderr}`);
 
 const greedy = await runInWall(
-	{ dir, name: "prove-greedy", memoryMb: 1000, timeoutMs: 60_000 },
+	{ dir, name: "prove-greedy", memoryMb: LIMIT_MB, timeoutMs: 60_000 },
 	[
 		"sh",
 		"-c",
 		`python3 -c "
 b=[]
-while True: b.append(bytearray(50_000_000)); print(len(b)*50,'MB',flush=True)
-" | tail -1; echo "greedy process gone; the shell beside it lives on"`,
+while True: b.append(bytearray(50 * 2**20)); print(len(b)*50,flush=True)
+" | tail -1; echo alive`,
 	],
 );
-process.stdout.write(
-	`limit 1000 MB, greedy process last held: ${greedy.stdout}${greedy.stderr}`,
+const [held, beside] = greedy.stdout.trim().split("\n");
+report(
+	Number(held) > 0 && Number(held) <= LIMIT_MB && beside === "alive",
+	`limit ${LIMIT_MB} MB: the greedy process last held ${held} MB; the shell beside it: ${beside}`,
 );
-fs.rmSync(dir, { recursive: true, force: true });
+removeTree(dir);
+process.exitCode = faults > 0 ? 1 : 0;

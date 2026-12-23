@@ -2,6 +2,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import claudeBins from "../scripts/lib/claude-bin.js";
+import nothing from "../scripts/lib/noop.js";
 import { at } from "./home.mjs";
 
 export const WORK = "/trial/work";
@@ -9,7 +11,7 @@ export const TOOLS = ["Bash", "Edit", "Read", "Write"];
 // EndConversation cannot be removed by --tools (https://code.claude.com/docs/en/cli-reference)
 export const TOOLS_ALLOWED_AT_START = [...TOOLS, "EndConversation"];
 
-export const MANAGED_SETTINGS = {
+const MANAGED_SETTINGS = {
 	permissions: {
 		defaultMode: "dontAsk",
 		disableBypassPermissionsMode: "disable",
@@ -25,6 +27,7 @@ export const MANAGED_SETTINGS = {
 	},
 	allowManagedPermissionRulesOnly: true,
 	disableAllHooks: true,
+	switchModelsOnFlag: false,
 	sandbox: {
 		enabled: true,
 		failIfUnavailable: true,
@@ -43,15 +46,27 @@ export const MANAGED_SETTINGS = {
 	},
 };
 
+const PROCESSES = 512; // guess, #8482
+const SAMPLE_MS = 1000; // guess, #8482
+const MIB = 1024 ** 2;
+
 const SOCAT_RUN = `#!/bin/sh
 LD_LIBRARY_PATH=/trial/socat/usr/lib/${os.arch() === "arm64" ? "aarch64" : "x86_64"}-linux-gnu exec /trial/socat/usr/bin/socat "$@"
 `;
+
+const readOnPath = (name) =>
+	path.isAbsolute(name)
+		? name
+		: (process.env.PATH ?? "")
+				.split(":")
+				.map((d) => path.join(d, name))
+				.find((f) => fs.existsSync(f));
 
 export function pinnedClaude() {
 	const vendor = at("vendor");
 	const pinned = fs.readdirSync(vendor).find((f) => /^claude-\d/.test(f));
 	if (pinned) return path.join(vendor, pinned);
-	const live = fs.realpathSync(path.join(os.homedir(), ".local/bin/claude"));
+	const live = fs.realpathSync(readOnPath(claudeBins.claudeBin()));
 	const to = path.join(vendor, `claude-${path.basename(live)}`);
 	const part = path.join(vendor, "part");
 	fs.copyFileSync(live, part);
@@ -73,23 +88,13 @@ function etcBinds() {
 		.flatMap((name) => ["--ro-bind", `/etc/${name}`, `/etc/${name}`]);
 }
 
-/**
- * @param {{dir: string, mounts?: {from: string, to: string}[], claude?: string,
- *   settings?: object, socat?: boolean}} run
- */
-export function wallArgs({
-	dir,
-	mounts = [],
-	claude = pinnedClaude(),
-	settings = MANAGED_SETTINGS,
-	socat = true,
-}) {
+function wallArgs({ dir, mounts = [], claude = pinnedClaude(), socat = true }) {
 	const managed = path.join(dir, "managed");
 	fs.mkdirSync(managed, { recursive: true });
 	fs.mkdirSync(path.join(dir, "config"), { recursive: true });
 	fs.writeFileSync(
 		path.join(managed, "managed-settings.json"),
-		JSON.stringify(settings, null, 2),
+		JSON.stringify(MANAGED_SETTINGS, null, 2),
 	);
 	const socatDir = at("vendor", "socat");
 	if (socat && !fs.existsSync(path.join(socatDir, "run")))
@@ -160,7 +165,6 @@ export function wallArgs({
 	];
 }
 
-/** @param {{token?: string, env?: Record<string, string>}} opts */
 function wallEnv({ token, env = {} }) {
 	const { node, conda } = toolchain();
 	const bins = [
@@ -172,7 +176,6 @@ function wallEnv({ token, env = {} }) {
 		"/bin",
 	];
 	return {
-		// `systemd-run --user` needs these two
 		XDG_RUNTIME_DIR:
 			process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.()}`,
 		DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS ?? "",
@@ -189,6 +192,7 @@ function wallEnv({ token, env = {} }) {
 		CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1",
 		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
 		ENABLE_CLAUDEAI_MCP_SERVERS: "false",
+		CLAUDE_CODE_DISABLE_REFUSAL_FALLBACK: "1",
 		DISABLE_UPDATES: "1",
 		...env,
 		...(token ? { CLAUDE_CODE_OAUTH_TOKEN: token } : {}),
@@ -196,15 +200,15 @@ function wallEnv({ token, env = {} }) {
 }
 
 const UID = process.getuid?.();
-export const cgroupOf = (scope) =>
+const cgroupOf = (scope) =>
 	`/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service/app.slice/${scope}`;
 
 function readCgroup(scope, file, keys) {
-	let text = "";
+	let text;
 	try {
 		text = fs.readFileSync(`${cgroupOf(scope)}/${file}`, "utf8");
 	} catch {
-		return 0;
+		return null;
 	}
 	return keys.reduce(
 		(sum, key) =>
@@ -213,16 +217,11 @@ function readCgroup(scope, file, keys) {
 	);
 }
 
-export const heldBytes = (scope) =>
-	readCgroup(scope, "memory.stat", ["anon", "shmem"]);
+export function readHeldMb(scope) {
+	const bytes = readCgroup(scope, "memory.stat", ["anon", "shmem"]);
+	return bytes === null ? null : Math.round(bytes / MIB);
+}
 
-/**
- * @param {Parameters<typeof wallArgs>[0] & {name: string, memoryMb: number,
- *   token?: string, env?: Record<string, string>, timeoutMs: number,
- *   input?: string, onLine?: (line: string, stop: () => void) => void,
- *   started?: (scope: string) => void}} run
- * @param {string[]} command
- */
 export async function runInWall(run, command) {
 	const scope = `trial-${run.name}-${Date.now()}.scope`;
 	const child = spawn(
@@ -240,7 +239,7 @@ export async function runInWall(run, command) {
 			"-p",
 			"OOMPolicy=continue",
 			"-p",
-			"TasksMax=512",
+			`TasksMax=${PROCESSES}`,
 			"/usr/bin/bwrap",
 			...wallArgs(run),
 			"--",
@@ -252,13 +251,13 @@ export async function runInWall(run, command) {
 	let heldMb = 0;
 	let oomKills = 0;
 	const sampler = setInterval(() => {
-		heldMb = Math.max(heldMb, Math.round(heldBytes(scope) / 1e6));
+		heldMb = Math.max(heldMb, readHeldMb(scope) ?? 0);
 		oomKills = Math.max(
 			oomKills,
-			readCgroup(scope, "memory.events", ["oom_kill"]),
+			readCgroup(scope, "memory.events", ["oom_kill"]) ?? 0,
 		);
-	}, 1000);
-	child.stdin.on("error", () => undefined);
+	}, SAMPLE_MS);
+	child.stdin.on("error", nothing.noop);
 	child.stdin.end(run.input ?? "");
 	let timedOut = false;
 	const timer = setTimeout(() => {

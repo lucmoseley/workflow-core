@@ -4,14 +4,18 @@ import allowance from "../scripts/lib/allowance.js";
 import { settleSeatTokens } from "../scripts/lib/seat-token.mts";
 import probe from "../scripts/lib/usage-probe.js";
 
+export class SeatError extends Error {}
+
 export const seat = () => {
 	const dir = process.env.CLAUDE_CONFIG_DIR;
 	if (!dir)
-		throw new Error("CLAUDE_CONFIG_DIR must name the plan the runs bill");
+		throw new SeatError("CLAUDE_CONFIG_DIR must name the seat the runs bill");
 	return dir;
 };
 
-export async function accessToken({ needMs, waitMs = 0 }) {
+const POLL_MS = 60_000; // guess, #8482
+
+export async function readAccessToken({ needMs, waitMs = 0 }) {
 	const giveUpAt = Date.now() + waitMs;
 	let told = false;
 	while (true) {
@@ -22,22 +26,28 @@ export async function accessToken({ needMs, waitMs = 0 }) {
 		const leftMs = o.expiresAt - Date.now();
 		if (o.accessToken && leftMs >= needMs) return o.accessToken;
 		if (Date.now() >= giveUpAt)
-			throw new Error(
-				`the seat's token has ${Math.round(leftMs / 60_000)} min left and a run needs ${needMs / 60_000}`,
+			throw new SeatError(
+				`the seat's token has ${Math.round(leftMs / 60_000)} min left and a run needs ${Math.round(needMs / 60_000)}`,
 			);
 		if (!told)
 			console.error(
-				`waiting for the plan's sign-in to renew: ${Math.round(leftMs / 60_000)} min left, ${Math.round(needMs / 60_000)} needed`,
+				`waiting for the seat's sign-in to renew: ${Math.round(leftMs / 60_000)} min left, ${Math.round(needMs / 60_000)} needed`,
 			);
 		told = true;
-		await new Promise((r) => setTimeout(r, 60_000));
+		await new Promise((r) => setTimeout(r, POLL_MS));
 	}
 }
 
-export async function planUsage(claudeBin) {
-	await probe.probeUsage({ configDir: seat(), claudeBin });
+export async function readSeatUsage(claudeBin) {
+	const { text, outcome, error } = await probe.probeUsage({
+		configDir: seat(),
+		claudeBin,
+	});
+	if (error || outcome === "timed-out")
+		console.error(`the usage read failed: ${error ?? outcome}`);
 	const { session, weekly_all } = allowance.readAllowance({
 		configDir: seat(),
+		usageText: text,
 	});
 	return {
 		session: allowance.sizedPercent(session),

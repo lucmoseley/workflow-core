@@ -1,19 +1,29 @@
-// node --test runner/runner.test.mjs: a stand-in for claude, no model and no spend.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
 const REAL_VENDOR = path.join(os.homedir(), "extreme-target-trial/vendor");
-const tmp = fs.mkdtempSync(path.join(os.homedir(), ".trial-test-"));
-process.env.TRIAL_HOME = path.join(tmp, "home");
-process.env.TRIAL_ITEMS = path.join(tmp, "items");
-process.env.WFC_BURN_MARKER = path.join(tmp, "burn");
-fs.mkdirSync(process.env.TRIAL_HOME);
-fs.symlinkSync(REAL_VENDOR, path.join(process.env.TRIAL_HOME, "vendor"));
-process.on("exit", () => fs.rmSync(tmp, { recursive: true, force: true }));
+const tmp = process.env.TRIAL_CHECK_DIR;
+if (!tmp) {
+	const dir = fs.mkdtempSync(path.join(os.homedir(), ".trial-check-"));
+	fs.mkdirSync(path.join(dir, "home"));
+	fs.symlinkSync(REAL_VENDOR, path.join(dir, "home/vendor"));
+	const { status } = spawnSync(process.execPath, [import.meta.filename], {
+		stdio: "inherit",
+		env: {
+			...process.env,
+			TRIAL_CHECK_DIR: dir,
+			TRIAL_HOME: path.join(dir, "home"),
+			TRIAL_ITEMS: path.join(dir, "items"),
+			WFC_BURN_MARKER: path.join(dir, "burn"),
+		},
+	});
+	fs.rmSync(dir, { recursive: true, force: true });
+	process.exit(status ?? 1);
+}
 
 const repo = path.join(tmp, "repo");
 fs.mkdirSync(path.join(repo, ".claude/rules"), { recursive: true });
@@ -45,7 +55,12 @@ cat > /tmp/prompt
 n=$(cat /trial/config/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > /trial/config/n
 [ -n "$FAKE_SLEEP" ] && sleep $FAKE_SLEEP
 [ $n -le 3 ] && echo "turn $n: $(cat /tmp/prompt)" >> slow.txt
+[ -n "$FAKE_SHUT" ] && { mkdir shut; echo x > shut/a; echo x > none; chmod 000 none; chmod 555 shut; }
+[ -n "$FAKE_DIE" ] && exit 1
 echo '{"type":"system","subtype":"init","tools":["Bash","Edit","Read","Write"],"mcp_servers":[],"permissionMode":"dontAsk","sandbox_enabled":true,"model":"claude-opus-5-6"}'
+model=$FAKE_MODEL; [ -n "$model" ] || model=claude-opus-5-6
+echo '{"type":"assistant","message":{"model":"'$model'","content":[]}}'
+[ -n "$FAKE_HANG" ] && sleep 60
 echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":'$n',"result":"report '$n'"}'
 `,
 	{ mode: 0o755 },
@@ -53,10 +68,16 @@ echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total
 
 const { copyItem, readItem } = await import("./item.mjs");
 const { runOne, wallBreach } = await import("./run-one.mjs");
-const { fits, offUsd, readKey, runRounds } = await import("./rounds.mjs");
-const run = (o) => runOne({ ...o, claude: fake, getToken: async () => "none" });
+const { hasRoom, offUsd, readKey, runRounds } = await import("./rounds.mjs");
+const run = (o) => runOne({ getToken: async () => "none", ...o, claude: fake });
 const usage = async () => ({ week: 50, session: null });
-const quiet = { usage, run, say: () => undefined, pollMs: 50 };
+const quiet = {
+	usage,
+	run,
+	freeMb: () => 8000,
+	say: () => undefined,
+	pollMs: 50,
+};
 const plan = (...rows) =>
 	rows.map(([id, round, arm]) => ({
 		id,
@@ -65,14 +86,14 @@ const plan = (...rows) =>
 		arm,
 		ask: `ask ${id}`,
 	}));
-const home = (...p) => path.join(process.env.TRIAL_HOME, ...p);
+const home = (...p) => path.join(tmp, "home", ...p);
 const reset = () => {
 	for (const f of ["key.jsonl", "results"])
 		fs.rmSync(home(f), { recursive: true, force: true });
 };
 const result = (name, f) => fs.readFileSync(home("results", name, f), "utf8");
-const burnOn = () => fs.writeFileSync(process.env.WFC_BURN_MARKER, "");
-const burnOff = () => fs.rmSync(process.env.WFC_BURN_MARKER, { force: true });
+const burnOn = () => fs.writeFileSync(path.join(tmp, "burn"), "");
+const burnOff = () => fs.rmSync(path.join(tmp, "burn"), { force: true });
 const ids = (event) =>
 	readKey()
 		.filter((r) => r.event === event)
@@ -156,7 +177,7 @@ test("a SIGKILL of the runner takes the agent with it, and the next start finish
 			`
 		const { runRounds, readPlan } = await import("${import.meta.dirname}/rounds.mjs");
 		const { runOne } = await import("${import.meta.dirname}/run-one.mjs");
-		await runRounds({ plan: readPlan("${planFile}"), usage: async () => ({}), run: (o) => runOne({ ...o, item: { ...o.item, env: { FAKE_SLEEP: "60.25" } }, claude: "${fake}", getToken: async () => "none" }) });`,
+		await runRounds({ plan: readPlan("${planFile}"), usage: async () => ({}), freeMb: () => 8000, run: (o) => runOne({ ...o, item: { ...o.item, env: { FAKE_SLEEP: "60.25" } }, claude: "${fake}", getToken: async () => "none" }) });`,
 		],
 		{ env: process.env, stdio: "ignore" },
 	);
@@ -204,7 +225,7 @@ test("usage counts only while burn mode is off, and the limit pauses before the 
 	assert.equal(offUsd(readKey()), 1);
 });
 
-test("a round waits for the plan at its limit, and never changes plan half way", async () => {
+test("a round waits for the seat at its limit, and never changes seat half way", async () => {
 	reset();
 	burnOn();
 	const p = plan(["h", 1, "none"], ["i", 1, "none"], ["j", 2, "none"]);
@@ -212,18 +233,16 @@ test("a round waits for the plan at its limit, and never changes plan half way",
 	assert.equal(await runRounds({ plan: p, ...quiet, usage: full }), "seat");
 	assert.deepEqual(ids("start"), []);
 	await runRounds({ plan: p.slice(0, 1), ...quiet });
-	const mine = process.env.CLAUDE_CONFIG_DIR;
-	process.env.CLAUDE_CONFIG_DIR = path.join(tmp, "other-plan");
-	assert.equal(await runRounds({ plan: p, ...quiet }), "seat");
-	assert.equal(await runRounds({ plan: p.slice(2), ...quiet }), "finished");
-	process.env.CLAUDE_CONFIG_DIR = mine;
+	const other = { ...quiet, mySeat: path.join(tmp, "other-seat") };
+	assert.equal(await runRounds({ plan: p, ...other }), "seat");
+	assert.equal(await runRounds({ plan: p.slice(2), ...other }), "finished");
 	assert.deepEqual(ids("done"), ["h", "j"]);
 });
 
 test("a run starts only where every live run could reach its limit above the floor", () => {
 	const live = [{ limitMb: 2000, heldMb: 500 }];
-	assert.equal(fits({ availableMb: 4594, live, limitMb: 2000 }), true);
-	assert.equal(fits({ availableMb: 4593, live, limitMb: 2000 }), false);
+	assert.equal(hasRoom({ freeMb: 4594, live, limitMb: 2000 }), true);
+	assert.equal(hasRoom({ freeMb: 4593, live, limitMb: 2000 }), false);
 });
 
 test("a start-up event with a tool, server or plugin past the wall stops the run", () => {
@@ -250,4 +269,67 @@ test("a start-up event with a tool, server or plugin past the wall stops the run
 		wallBreach({ ...ok, plugins: [{ name: "a", path: "/x" }] }),
 		/plugins/,
 	);
+});
+
+const runWith = (env, more = {}) =>
+	run({
+		item: { ...readItem(1), env },
+		ask: "ask",
+		keepGoing: false,
+		...more,
+	});
+
+test("a run answered by another model is void", async () => {
+	const r = await runWith({ FAKE_MODEL: "claude-opus-4-8" });
+	assert.equal(r.status, "void");
+	assert.equal(r.cause, "model");
+	assert.match(r.why, /claude-opus-4-8/);
+});
+
+test("a run cut off by its time limit is saved and charged its whole budget", async () => {
+	const r = await runWith({ FAKE_HANG: "1" }, { limitMs: 3000 });
+	assert.equal(r.status, "done");
+	assert.equal(r.stop.ended, "time limit");
+	assert.equal(r.costUsd, 5);
+});
+
+test("a run with no start-up event is void", async () => {
+	const r = await runWith({ FAKE_DIE: "1" });
+	assert.deepEqual([r.status, r.cause, r.costUsd], ["void", "runner", 0]);
+});
+
+test("folders and files the agent closed are still saved and removed", async () => {
+	const r = await runWith({ FAKE_SHUT: "1" }, { name: "shut" });
+	assert.equal(r.status, "done");
+	assert.match(result("shut", "stop.patch"), /b\/shut\/a/);
+	assert.equal(fs.existsSync(home("runs", "shut")), false);
+});
+
+test("waiting for a token does not use up the run's time", async () => {
+	const slow = () =>
+		new Promise((done) => {
+			setTimeout(() => done("none"), 4000);
+		});
+	const r = await runWith({}, { limitMs: 3000, getToken: slow });
+	assert.equal(r.stop.ended, "success");
+});
+
+test("a torn last line in the key is skipped and does not spoil the next row", async () => {
+	reset();
+	fs.writeFileSync(home("key.jsonl"), '{"event":"do');
+	await runRounds({ plan: plan(["t", 1, "none"]), ...quiet });
+	assert.deepEqual(ids("done"), ["t"]);
+});
+
+test("the command refuses a bad value, a missing flag and no command with exit 2", () => {
+	const trial = (...args) =>
+		spawnSync(process.execPath, [
+			path.join(import.meta.dirname, "trial.mjs"),
+			...args,
+		]).status;
+	assert.equal(trial("rounds", "--plan", "x", "--at-once", "nought"), 2);
+	assert.equal(trial("rounds", "--plan", "x", "--off-limit-usd", "0"), 2);
+	assert.equal(trial("run", "--item", "1"), 2);
+	assert.equal(trial(), 2);
+	assert.equal(trial("status"), 0);
 });
