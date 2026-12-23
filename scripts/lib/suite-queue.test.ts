@@ -2902,11 +2902,20 @@ describe("the Windows-memory hold, against the real gate (#4557)", () => {
 			timeoutMs = 60_000,
 			turnShutAt,
 			pollMs,
-		}: { timeoutMs?: number; turnShutAt?: number; pollMs?: number } = {},
+			guestShortOn = [],
+		}: {
+			timeoutMs?: number;
+			turnShutAt?: number;
+			pollMs?: number;
+			guestShortOn?: number[];
+		} = {},
 	) => {
 		const dir = qdir();
 		const meminfo = path.join(dir, "meminfo");
-		fs.writeFileSync(meminfo, `MemAvailable: ${20_000 * 1024} kB\n`);
+		const writeGuest = (mb: number) =>
+			fs.writeFileSync(meminfo, `MemAvailable: ${mb * 1024} kB\n`);
+		writeGuest(20_000);
+		let polls = 0;
 		vi.stubEnv("WFC_MEMINFO", meminfo);
 		vi.stubEnv("WFC_PS", writePsStub(dir, []));
 		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
@@ -2947,6 +2956,8 @@ describe("the Windows-memory hold, against the real gate (#4557)", () => {
 				clock += ms;
 				const next = frees.shift();
 				if (next !== undefined) write(next);
+				polls += 1;
+				writeGuest(guestShortOn.includes(polls) ? 100 : 20_000);
 				return Promise.resolve();
 			},
 			traceLimbs: true,
@@ -2991,8 +3002,53 @@ describe("the Windows-memory hold, against the real gate (#4557)", () => {
 		expect(exitHeld).toMatchObject({ windowsReleased: true });
 		expect(said.match(/released this wait/g)).toHaveLength(1);
 		expect(said).toContain(
-			"the Windows-memory hold released this wait after 600s, its 10-minute maximum (Windows itself has 700 MB free (memwatch's win_avail_mb), under its 750 MB floor) (#4850)",
+			"the Windows-memory hold released this wait 600s into Windows' spell, past its 10-minute maximum (Windows itself has 700 MB free (memwatch's win_avail_mb), under its 750 MB floor) (#4850)",
 		);
+	});
+
+	it("counts the maximum over the Windows spell, through a poll the guest's memory denies (#8525); 'starts the maximum afresh…' holds the passing pair", async () => {
+		const { outcome, said, exitHeld } = await waitOn(700, [], {
+			timeoutMs: 30 * 60_000,
+			pollMs: minutePolls,
+			guestShortOn: [5],
+		});
+		expect(outcome).toBe("run");
+		expect(said).toContain("released this wait 600s into Windows' spell");
+		expect(exitHeld).toMatchObject({
+			windowsReleased: true,
+			heldS: { windows: 540, memory: 60 },
+		});
+	});
+
+	it("keeps a released wait released through a memory denial while Windows stays short (#8525); 'holds a released wait again…' is the passing pair", async () => {
+		const { said, exitHeld } = await waitOn(700, [], {
+			timeoutMs: 15 * 60_000,
+			turnShutAt: 700,
+			pollMs: minutePolls,
+			guestShortOn: [12],
+		});
+		expect(said.match(/released this wait/g)).toHaveLength(1);
+		expect(exitHeld).toMatchObject({
+			heldS: { windows: 600, memory: 60, turn: 240 },
+		});
+	});
+
+	it("holds a released wait again once Windows clears and falls short, and says the second release (#8525)", async () => {
+		const pollMs = 2 * minutePolls;
+		const { said, exitHeld } = await waitOn(
+			700,
+			[700, 700, 700, 700, 700, 1500, 700],
+			{
+				timeoutMs: 26 * 60_000,
+				turnShutAt: 700,
+				pollMs,
+				guestShortOn: [6],
+			},
+		);
+		expect(said.match(/released this wait/g)).toHaveLength(2);
+		expect(exitHeld).toMatchObject({
+			heldS: { windows: 1200, memory: 120, turn: 240 },
+		});
 	});
 
 	it("starts the maximum afresh once Windows clears between spells (#4850)", async () => {

@@ -33,6 +33,7 @@ const {
 } = require("./issue-gate.js");
 const { isObject } = require("./json-shape.mts");
 const { buildLineRe } = require("./marker-line.js");
+const { emptyTicks } = require("./ticket-criteria.js");
 const { parseInstant } = require("./window-arg.mts");
 const { momentText, witaDay, witaDayStart } = require("./wita.js");
 
@@ -98,7 +99,7 @@ Where the body has no such line, "at" is null.
 
 /** @param {string} body */
 const buildPrompt = (body) =>
-	`${QUESTION}\n${BODY_OPEN}\n${body}\n${BODY_CLOSE}\n`;
+	`${QUESTION}\n${BODY_OPEN}\n${emptyTicks(body)}\n${BODY_CLOSE}\n`; // ruling:R8522-1
 
 /**
  * @typedef {{sentence: string, on: "time"|"data", window: string, basisNamesWindow: boolean}} JudgedWait
@@ -169,9 +170,14 @@ const BASIS_MARKER = buildLineRe(BASIS_LABEL, "", "i");
  * @param {ReturnType<typeof gateFacts>} facts
  */
 function liveQuotes(body, reading, facts) {
-	const waits = reading.waits.filter((w) =>
-		isLiveQuote(body, w.sentence, w.window.trim(), facts.isLiveAt),
-	);
+	const emptied = emptyTicks(body); // ruling:R8522-1
+	const waits = reading.waits.flatMap((w) => {
+		const quote = emptyTicks(w.sentence);
+		if (!isLiveQuote(emptied, quote, w.window.trim(), facts.isLiveAt))
+			return [];
+		const at = emptied.indexOf(quote);
+		return [{ ...w, sentence: body.slice(at, at + quote.length) }];
+	});
 	const bases = reading.bases.flatMap((b) => {
 		const quote = b.basis.trim().replace(BASIS_MARKER, "").trim();
 		if (!quote) return [];

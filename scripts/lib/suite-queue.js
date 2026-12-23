@@ -654,7 +654,7 @@ function readMarkers(dir, fsImpl = fs) {
 }
 
 /**
- * @param {{ queueDir?: string, queueFs?: typeof fs, pid?: number, clock?: () => number, role?: string, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv }} [options]
+ * @param {{ queueDir?: string, queueFs?: typeof fs, pid?: number, clock?: () => number, at?: number, role?: string, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv }} [options]
  * @returns {{ file: string, placeSession: string | null }}
  */
 function queueJoin({
@@ -662,6 +662,7 @@ function queueJoin({
 	queueFs = fs,
 	pid = process.pid,
 	clock = Date.now,
+	at = clock(),
 	role,
 	chargeMb,
 	weight,
@@ -679,7 +680,7 @@ function queueJoin({
 			file,
 			JSON.stringify({
 				pid,
-				at: clock(),
+				at,
 				start: readStartTimeOf(pid),
 				...(role ? { role } : {}),
 				...(chargeMb === undefined ? {} : { chargeMb }),
@@ -1439,7 +1440,7 @@ function releaseOnSignal(host, signal, code) {
 }
 
 /**
- * @param {{ queue?: QueueOptions & ClimbOptions, join?: false | { role?: string, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv, clock?: () => number }, waitedMs?: number, turn?: () => boolean, logExit?: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra: object) => void, signals?: true | { emitter?: SignalEmitter, exit?: (code: number) => void, onSignal?: (signal: NodeJS.Signals, code: number) => boolean } }} options
+ * @param {{ queue?: QueueOptions & ClimbOptions, join?: false | { role?: string, at?: number, chargeMb?: number, weight?: import("./suite-handoff.js").CarriedWeight, kind?: PartKind, holder?: SeatHolder | TscHolder, session?: string | null, env?: NodeJS.ProcessEnv, clock?: () => number }, waitedMs?: number, turn?: () => boolean, logExit?: (reason: import("./queue-exit-log.js").QueueExitReason, waitMs: number, extra: object) => void, signals?: true | { emitter?: SignalEmitter, exit?: (code: number) => void, onSignal?: (signal: NodeJS.Signals, code: number) => boolean } }} options
  */
 function queueSeat({
 	queue = {},

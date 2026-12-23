@@ -29,6 +29,7 @@ const {
 	isWholeLanderRun,
 } = require("./launch-charge.js");
 const { readLiveCharged } = require("./suite-queue.js");
+const { queueExitLogPath } = require("./queue-exit-log.js");
 const { LANDER_ROLE, suiteSlot } = require("./suite-slot.js");
 const { LANDER_WORKTREE } = require("./worktree-dirs.js");
 const { readConfig, wholeRunShardCount } = require("./workflow-core-config.js");
@@ -71,7 +72,7 @@ const STAMP = path.join("node_modules", ".lander-lock-hash");
  *   env?: NodeJS.ProcessEnv}) => void} Exec
  * @typedef {object} LocalTesterOptions
  * @property {string} root
- * @property {(slot: {chargeMb: number}) => Promise<Admission>} [admit]
+ * @property {(slot: {chargeMb: number, queueLog: string|null, place: import("./suite-slot.js").QueuePlace|undefined}) => Promise<Admission>} [admit]
  * @property {Exec} [exec]
  * @property {string} [pytest]
  * @property {(pid: number) => number} [treePss]
@@ -558,6 +559,9 @@ function localTester({
 	beat = noop,
 }) {
 	const dir = path.join(root, LANDER_WORKTREE);
+	const queueLog = queueExitLogPath(root);
+	/** @type {{ask: string, place: import("./suite-slot.js").QueuePlace} | null} */
+	let refused = null;
 	return {
 		repeatsSuite: true,
 		async verdict(_place, sha, files = []) {
@@ -569,7 +573,13 @@ function localTester({
 			const kind = files.length > 0 ? "named" : "whole";
 			const tally = { ran: 0, peakKb: 0, samples: 0 };
 			const chargeMb = landerChargeMb(root, files);
-			const watched = watchMemoryShut(() => admit({ chargeMb }));
+			const ask = [sha, ...files].join("\n");
+			const watched = watchMemoryShut(async () => {
+				const place = refused?.ask === ask ? refused.place : undefined;
+				const slot = await admit({ chargeMb, queueLog, place });
+				refused = slot.ok ? null : { ask, place: slot.place };
+				return slot;
+			});
 			const verdict = await runEach(groups, checkout, {
 				admit: watched.admit,
 				treePss,

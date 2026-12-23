@@ -44,7 +44,7 @@ function markersFile(root, name) {
 }
 
 /**
- * @param {{ file: string|null, kind: string, lane?: import("./part-suite-peak.js").PartKind, slotFree?: boolean, session: string|null, label: string, err: { write: (s: string) => unknown }, env?: NodeJS.ProcessEnv }} waiter
+ * @param {{ file: string|null, kind: string, lane?: import("./part-suite-peak.js").PartKind, slotFree?: boolean, session: string|null, label: string, err: { write: (s: string) => unknown }, env?: NodeJS.ProcessEnv, background?: boolean }} waiter
  * @returns {(reason: QueueExitReason, waitMs: number, extra?: object) => void}
  */
 function queueExitLogger({
@@ -56,6 +56,7 @@ function queueExitLogger({
 	label,
 	err,
 	env = process.env,
+	background = env[BACKGROUND_ENV] === "1",
 }) {
 	return (reason, waitMs, extra = {}) => {
 		const landed = appendRetained(
@@ -70,7 +71,7 @@ function queueExitLogger({
 				session,
 				empty: reason === "left",
 				pid: process.pid,
-				...(env[BACKGROUND_ENV] === "1" ? { background: true } : {}),
+				...(background ? { background } : {}),
 				...seedField(kind, env),
 				...extra,
 			},

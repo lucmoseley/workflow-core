@@ -47,6 +47,13 @@ function taskItems(md) {
 	return items;
 }
 
+/** @param {string} md */
+const emptyTicks = (md) =>
+	md.replace(
+		/^([^\S\n\r\u2028\u2029]*[-*+][^\S\n\r\u2028\u2029]*)\[[xX]\]/gm,
+		"$1[ ]",
+	);
+
 /** @param {{ticked: boolean, waived: boolean}} item */
 const isUnmet = (item) => !item.ticked && !item.waived;
 
@@ -89,6 +96,7 @@ function tickBeforeClose(n, body, criterion, refresh) {
 
 module.exports = {
 	criteriaSection,
+	emptyTicks,
 	isUnmet,
 	taskItems,
 	tickBeforeClose,
