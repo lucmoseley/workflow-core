@@ -170,6 +170,10 @@ function buildAuditFiling(routed, { models, issue }) {
 		"## Method",
 		"",
 		`Run \`/claude-api harness-audit\` by the method on #${issue}: the same brief, arms and scoring.`,
+		"",
+		"## Adopting repos",
+		"",
+		`For each adopting repo that \`node ${scriptPath("check-release-lag.js")}\` lists: do the hooks, skills, prompts and model callers it holds itself need an audit now that work routes to ${listIds(routed)}? Judge each by the test on #8509. Where they do, file one in that repo's own tracker.`,
 		"BODY",
 	].join("\n");
 }

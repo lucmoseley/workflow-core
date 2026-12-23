@@ -186,6 +186,14 @@ describe("the harness audit owed on a change of routed models (#8460)", () => {
 		expect(filing.readCreates()).toHaveLength(1);
 	});
 
+	it("asks which adopting repos need an audit of their own, each filed in that repo's tracker (#8514)", () => {
+		const { body } = readFiling(renderAndCheck(moveOpus).stderr);
+		const adopters = body.split("## Adopting repos")[1] ?? "";
+		expect(adopters).toMatch(/for each adopting repo.*test-opus-3.*\?/i);
+		expect(adopters).toContain("file one in that repo's own tracker");
+		expect(adopters).toContain("#8509");
+	});
+
 	it("says what to do where the filer lists a similar open issue, and the flag it names files the audit", () => {
 		const { stderr } = renderAndCheck(moveOpus);
 		expect(stderr).toContain("otherwise add the `--distinct-from` it prints");
