@@ -147,6 +147,10 @@ const planArgs = (root: string, seed: string) => [
 	`B=revB@${path.join(tmp, "cfg-b")}`,
 	"--seed",
 	seed,
+	"--model",
+	"sonnet",
+	"--effort",
+	"high",
 ];
 
 const readPlan = (root: string) =>
@@ -214,16 +218,29 @@ describe("plan", () => {
 		}
 	});
 
-	it("refuses a run count under 1 or a single --arm with exit 2 and the plan usage, writing nothing", () => {
+	it("refuses a run count under 1, a single --arm, no model, an unknown effort or --agreed without --audit with exit 2 and the plan usage, writing nothing", () => {
 		const root = path.join(tmp, "p");
 		const k = kit();
 		const zero = planArgs(root, "1").map((a) => (a === "3" ? "0" : a));
-		const oneArm = planArgs(root, "1").slice(0, -4);
+		const oneArm = planArgs(root, "1").filter(
+			(a, i, all) => !a.startsWith("B=") && !all[i + 1]?.startsWith("B="),
+		);
+		const noModel = planArgs(root, "1").slice(0, -4);
+		const badEffort = [...planArgs(root, "1").slice(0, -1), "huge"];
 		for (const [args, says] of [
 			[zero, "plan needs --root, --tasks and --runs, a whole number above 0"],
 			[
 				oneArm,
 				"--arm takes <name>=<rev>@<config dir>, exactly twice: one per arm",
+			],
+			[noModel, "--model takes one of haiku, sonnet, opus, fable, got none"],
+			[
+				badEffort,
+				"--effort takes one of low, medium, high, xhigh, max, got huge",
+			],
+			[
+				[...planArgs(root, "1"), "--agreed", "150@R1-1"],
+				"--agreed raises an audit's stop, so it needs --audit",
 			],
 		] as const) {
 			const r = k.run([...args]);
@@ -231,6 +248,15 @@ describe("plan", () => {
 			expect(r.err).toContain(`${says}\n\nUsage: node `);
 			expect(r.err).toContain("run-arm-test.js plan --root <dir>");
 		}
+		expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
+	});
+
+	it("gives no two arms one config dir (#8481)", () => {
+		const root = path.join(tmp, "p");
+		const args = planArgs(root, "1").map((a) => a.replace("cfg-b", "cfg-a"));
+		const r = kit().run(args);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain("give each arm its own config dir");
 		expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
 	});
 
@@ -403,6 +429,99 @@ describe("launch", () => {
 		expect(r.code).toBe(1);
 		expect(r.err).toContain("stub build failure");
 		expect(k.fake.launches).toHaveLength(0);
+	});
+});
+
+describe("a sandbox whose hooks run guard code from outside it (#8481)", () => {
+	it("starts neither pair member, and names the path", () => {
+		const root = planned(path.join(tmp, "p"));
+		const outside = executable(path.join(tmp, "machine", "guards.js"));
+		const k = kit({
+			env: { WFC_STUB_HOOK: `node run-pinned-guards.js ${outside}` },
+		});
+		const r = k.run([
+			"launch",
+			"1",
+			"--root",
+			root,
+			"--issues",
+			tmp,
+			"--node-modules",
+			tmp,
+		]);
+		expect(r.code).toBe(1);
+		expect(r.err).toContain(`outside the sandbox, at ${outside}`);
+		expect(k.fake.launches).toHaveLength(0);
+	});
+});
+
+describe("an audit's stop (#8481)", () => {
+	const auditArgs = (root: string, audit: string, ...more: string[]) => [
+		...planArgs(root, "3"),
+		"--audit",
+		audit,
+		...more,
+	];
+	const launchPair = (root: string, pair: string) => [
+		"launch",
+		pair,
+		"--root",
+		root,
+		"--issues",
+		tmp,
+		"--node-modules",
+		tmp,
+	];
+	const spend = (audit: string, sessions: number) => {
+		fs.mkdirSync(audit, { recursive: true });
+		fs.writeFileSync(
+			path.join(audit, "launches.jsonl"),
+			'{"id":"earlier"}\n'.repeat(sessions),
+		);
+	};
+
+	it("counts each session a launch starts, starts the pair that reaches 100, and refuses the one past it", () => {
+		const audit = path.join(tmp, "audit");
+		const root = path.join(tmp, "p");
+		const k = kit({ listing: (_n, jobs) => rowsOf(jobs, "done") });
+		planned(root, {
+			...k,
+			run: (args) => k.run([...args, "--audit", audit]),
+		});
+		spend(audit, 98);
+		expect(k.run(launchPair(root, "1")).code).toBe(0);
+		expect(k.fake.launches).toHaveLength(2);
+		const past = k.run(launchPair(root, "2"));
+		expect(past.code).toBe(1);
+		expect(past.err).toContain(
+			`the audit in ${audit} has launched 100 of its 100 sessions, so 2 more would pass its stop`,
+		);
+		expect(k.fake.launches).toHaveLength(2);
+	});
+
+	it("refuses a plan the audit has no room for, writing nothing", () => {
+		const audit = path.join(tmp, "audit");
+		const root = path.join(tmp, "p");
+		spend(audit, 89);
+		const r = kit().run(auditArgs(root, audit));
+		expect(r.code).toBe(1);
+		expect(r.err).toContain("launched 89 of its 100 sessions, so 12 more");
+		expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
+	});
+
+	it("raises the stop only on a ruling the register holds", () => {
+		const r = kit().run(
+			auditArgs(
+				path.join(tmp, "p"),
+				path.join(tmp, "audit"),
+				"--agreed",
+				"150@R1-999",
+			),
+		);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain(
+			"--agreed names R1-999, which the rulings register lacks",
+		);
 	});
 });
 

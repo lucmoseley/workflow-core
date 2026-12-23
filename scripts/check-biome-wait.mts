@@ -5,7 +5,6 @@ import {
 	type BiomeWait,
 	biomeWaitLogPath,
 	CONFIDENCE,
-	clopperPearsonFloor,
 	FALSE_REFUSAL_RATE,
 	MAX_BOUNDS_TAIL_RUNS,
 	readBiomeWaits,
@@ -14,6 +13,7 @@ import {
 import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
+import { clopperPearsonFloor } from "./lib/clopper-pearson.mts";
 import { hostRoot } from "./lib/host-root.js";
 
 const BOUND = "`BIOME_WAIT_MS` in `scripts/lib/biome-wait-log.mts`";
@@ -90,7 +90,9 @@ export const SPEC: CheckSpec = {
 			highestCensored: highest.outcome === "refused",
 			boundMs: BIOME_WAIT_MS,
 		};
-		if (clopperPearsonFloor(refused, rows.length) > FALSE_REFUSAL_RATE) {
+		if (
+			clopperPearsonFloor(refused, rows.length, CONFIDENCE) > FALSE_REFUSAL_RATE
+		) {
 			const line = `${counts}: ${refusedText}, a refusal rate above ${FALSE_REFUSAL_RATE * 100}% ${AT} confidence; the ${PCT} wait is ${waitText(tail)}. Read each refusal's MemAvailable and climb in ${file}: raise the bound only where the waits that launched sit near it, else the load is the cause (#7307)${aside}.`;
 			ctx.warn("REFUSING", line);
 			ctx.say(line);

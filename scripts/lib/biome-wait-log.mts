@@ -13,8 +13,6 @@ const BIOME_WAIT_RETAIN_MS = 30 * DAY_MS;
 export const FALSE_REFUSAL_RATE = 0.001;
 // guess, #7307
 export const CONFIDENCE = 0.95;
-// guess, #7307
-const BISECTION_STEPS = 64;
 
 interface WaitEnd {
 	mb: number;
@@ -67,26 +65,4 @@ export function tailWait(rows: readonly BiomeWait[]): BiomeWait {
 	const sorted = [...rows].sort((a, b) => a.waitedMs - b.waitedMs);
 	const rank = Math.ceil((1 - FALSE_REFUSAL_RATE) * sorted.length) - 1;
 	return sorted[Math.max(rank, 0)] as BiomeWait;
-}
-
-function binomialAtLeast(k: number, n: number, p: number): number {
-	let below = 0;
-	let pmf = (1 - p) ** n;
-	for (let i = 0; i < k; i++) {
-		below += pmf;
-		pmf *= ((n - i) / (i + 1)) * (p / (1 - p));
-	}
-	return 1 - below;
-}
-
-export function clopperPearsonFloor(k: number, n: number): number {
-	if (k === 0) return 0;
-	let lo = 0;
-	let hi = 1;
-	for (let i = 0; i < BISECTION_STEPS; i++) {
-		const mid = (lo + hi) / 2;
-		if (binomialAtLeast(k, n, mid) < 1 - CONFIDENCE) lo = mid;
-		else hi = mid;
-	}
-	return lo;
 }

@@ -1,6 +1,7 @@
 import cp from "node:child_process";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
 import { pidAlive } from "./arbiter-proc.js";
 import { caught } from "./caught.js";
 import { asObject, isStrings } from "./json-shape.mts";
@@ -191,11 +192,12 @@ export function startWaitRender(
 		if (settling && phase === "locked-out" && result === null)
 			child.kill("SIGTERM");
 	};
-	let pending = "";
-	child.stdio[3]?.on("data", (chunk) => {
-		pending += String(chunk);
-		const lines = pending.split("\n");
-		pending = lines.pop() ?? "";
+	let pending: string[] = [];
+	const readAnswer = (chunk: string) => {
+		pending.push(chunk);
+		if (!chunk.includes("\n")) return;
+		const lines = pending.join("").split("\n");
+		pending = [lines.pop() ?? ""];
 		for (const text of lines) {
 			const parsed = parseLine(parseJsonlRow(text));
 			if (parsed === null) continue;
@@ -203,7 +205,10 @@ export function startWaitRender(
 			else result = parsed;
 		}
 		withdrawIfHeld();
-	});
+	};
+	const answer = child.stdio[3];
+	if (answer instanceof Readable)
+		answer.setEncoding("utf8").on("data", readAnswer);
 	child.stdin?.on("error", noop);
 	child.stdin?.end(JSON.stringify({ ...request, parent: process.pid }));
 	return {

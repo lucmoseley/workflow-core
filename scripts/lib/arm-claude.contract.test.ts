@@ -119,7 +119,7 @@ const verdicts = (side: Side) => {
 			sandbox,
 		},
 		{ repo: dir, prompt: "/implement 1" },
-		side.bin,
+		{ bin: side.bin, model: "opus", effort: "medium" },
 	);
 	return {
 		version: "version" in version,

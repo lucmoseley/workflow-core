@@ -267,6 +267,7 @@ function armSe(xs, w, e) {
 /**
  * @param {number} b
  * @param {number} se
+ * @returns {{ ratio: number, ci95: [number, number], p: number | null, logSe: number }}
  */
 const ratioOf = (b, se) => ({
 	ratio: Math.exp(b),

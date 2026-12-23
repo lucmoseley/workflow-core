@@ -22,5 +22,14 @@ export function requiredGroup(
 	return g;
 }
 
+export function isPattern(v: unknown): v is string {
+	if (typeof v !== "string") return false;
+	try {
+		return Boolean(new RegExp(v));
+	} catch {
+		return false;
+	}
+}
+
 export const escapeRe = (s: string): string =>
 	s.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
