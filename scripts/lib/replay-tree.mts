@@ -68,7 +68,7 @@ function writePayloadState(payload: Payload, at: Place): void {
 function buildJob(
 	payload: Payload,
 	at: Place,
-	{ PATH, timeoutMs }: { PATH: string; timeoutMs: number },
+	{ searchPath, timeoutMs }: { searchPath: string; timeoutMs: number },
 ): Job {
 	const [head, ...args] = payload.argv;
 	return {
@@ -76,7 +76,7 @@ function buildJob(
 		args,
 		cwd: at.tree,
 		env: {
-			PATH,
+			PATH: searchPath,
 			HOME: path.join(at.state, "home"),
 			TMPDIR: path.join(at.state, "tmp"),
 			CLAUDE_CONFIG_DIR: path.join(at.state, "config"),
@@ -128,23 +128,24 @@ export interface Cut {
 
 interface SideRun {
 	finished: Map<Entry, string>;
-	cut: Cut | undefined;
+	cut: Cut[];
 }
 
-export interface ReplayTree {
+interface ReplayTree {
 	runSide: (at: string, side: string, picked: Entry[]) => SideRun;
 }
 
 interface Host {
-	PATH: string;
+	searchPath: string;
 	ceiling: GitCeiling;
 }
 
+// guess, #8470: enough of a payload's key to tell a census's 113 payloads apart
 const STATE_NAME_HEX = 12;
 
 export function withReplayTree<T>(
 	root: string,
-	{ PATH, ceiling }: Host,
+	{ searchPath, ceiling }: Host,
 	use: (replay: ReplayTree) => T,
 ): T {
 	let scratch: string | undefined;
@@ -203,7 +204,7 @@ export function withReplayTree<T>(
 		const jobs = picked.map((entry) => {
 			const place = placeOf(entry);
 			writePayloadState(entry.payload, place);
-			return buildJob(entry.payload, place, { PATH, timeoutMs });
+			return buildJob(entry.payload, place, { searchPath, timeoutMs });
 		});
 		const results = spawnAllSync(jobs);
 		return picked.map((entry, i) => ({
@@ -213,11 +214,7 @@ export function withReplayTree<T>(
 	};
 	const runSide: ReplayTree["runSide"] = (at, side, picked) => {
 		const placeOf = checkOut(at, side);
-		const ran = runJobs(picked, placeOf).flatMap((first) =>
-			isUnfinished(first.result) && ceiling.msLeft() > 0
-				? runJobs([first.entry], checkOut(at, side))
-				: [first],
-		);
+		const ran = runJobs(picked, placeOf);
 		const finished = new Map(
 			ran
 				.filter(({ result }) => !isUnfinished(result))
@@ -226,7 +223,7 @@ export function withReplayTree<T>(
 					outputOf(entry, result, placeOf(entry)),
 				]),
 		);
-		return { finished, cut: ran.find(({ result }) => isUnfinished(result)) };
+		return { finished, cut: ran.filter(({ result }) => isUnfinished(result)) };
 	};
 	try {
 		return use({ runSide });

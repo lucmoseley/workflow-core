@@ -9,10 +9,13 @@ import { noop } from "./noop.js";
 
 const ENTRY_EXT = ".json";
 
-// guess, #8470: the share cleared at once, so a full store is not listed and sorted on every write
+// measured 2026-12-22, #8470: a week of main holds 1,142 commits touching scripts/, and one commit's reader map is 61 KB
+export const COMMITS_KEPT = 1500;
+
+// guess, #8470: the share cleared at once, so a full store is not sorted on every write
 const CLEARED_SHARE = 0.1;
 
-export interface ResultStore {
+interface ResultStore {
 	read: (key: unknown) => unknown;
 	write: (key: unknown, value: unknown) => void;
 }
@@ -40,12 +43,22 @@ function evictOldest(dir: string, limit: number): void {
 
 const NO_STORE: ResultStore = { read: () => undefined, write: noop };
 
+const commonDirs = new Map<string, string | null>();
+
+function readCommonDir(cwd: string): string | null {
+	const held = commonDirs.get(cwd);
+	if (held !== undefined) return held;
+	const common = gitCommonDir(cwd);
+	commonDirs.set(cwd, common);
+	return common;
+}
+
 export function openResultStore(
 	cwd: string,
 	name: string,
 	limit: number,
 ): ResultStore {
-	const common = gitCommonDir(cwd);
+	const common = readCommonDir(cwd);
 	if (common === null) return NO_STORE;
 	const dir = path.join(common, "workflow-core", name);
 	const fileOf = (key: unknown) => path.join(dir, hashOf(key) + ENTRY_EXT);

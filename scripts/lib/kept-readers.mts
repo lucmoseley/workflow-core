@@ -1,24 +1,23 @@
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { orFallback } from "./caught.js";
 import type { Reader, Snapshot } from "./census-digest.js";
 import { codeVersion } from "./code-version.mts";
 import { asObject, isStrings } from "./json-shape.mts";
-import { hashOf, openResultStore } from "./result-store.mts";
-
-// measured 2026-12-22, #8470: a week of main holds 1,142 commits touching scripts/, and one map is 61 KB
-const MAP_LIMIT = 1500;
+import { once } from "./once.mts";
+import { COMMITS_KEPT, hashOf, openResultStore } from "./result-store.mts";
 
 const DIGEST_CODE = "lib/census-digest.js";
 
 type Readers = Map<string, Reader[]>;
 
-function installedVersion(name: string): string | null {
+type Asked = [rel: string, entries: string[]][];
+
+function readInstalledVersion(name: string): string | null {
 	const inPackage = path.join("node_modules", name);
 	for (const from of [
 		path.join(process.cwd(), "package.json"),
-		fileURLToPath(import.meta.url),
+		import.meta.filename,
 	]) {
 		const load = createRequire(from);
 		const version = orFallback(() => {
@@ -32,19 +31,31 @@ function installedVersion(name: string): string | null {
 	return null;
 }
 
-const readDigestHost = () => ({
+const readDigestHost = once(() => ({
 	code: codeVersion(DIGEST_CODE),
-	typescript: installedVersion("typescript"),
-	shfmt: process.env.WFC_SHFMT ?? installedVersion("@wasm-fmt/shfmt"),
-});
+	typescript: readInstalledVersion("typescript"),
+	shfmt: process.env.WFC_SHFMT || readInstalledVersion("@wasm-fmt/shfmt"),
+}));
 
 const packReaders = (readers: Readers, rels: string[]) => {
 	const at = new Map(rels.map((rel, i) => [rel, i]));
+	const placeOf = (rel: string) => {
+		const place = at.get(rel);
+		if (place === undefined)
+			throw new Error(`${rel} reads a file but is not on the guard list`);
+		return place;
+	};
 	return [...readers].map(([file, by]) => [
 		file,
-		by.map(({ rel, unhashed }) => 2 * (at.get(rel) ?? 0) + (unhashed ? 1 : 0)),
+		by.map(({ rel, unhashed }) => 2 * placeOf(rel) + (unhashed ? 1 : 0)),
 	]);
 };
+
+function unpackReader(code: unknown, rels: string[]): Reader | undefined {
+	if (typeof code !== "number") return undefined;
+	const rel = rels[Math.floor(code / 2)];
+	return rel === undefined ? undefined : { rel, unhashed: code % 2 === 1 };
+}
 
 function unpackReaders(value: unknown, rels: string[]): Readers | undefined {
 	if (!Array.isArray(value)) return undefined;
@@ -53,12 +64,8 @@ function unpackReaders(value: unknown, rels: string[]): Readers | undefined {
 		if (!Array.isArray(row)) return undefined;
 		const [file, by]: unknown[] = row;
 		if (typeof file !== "string" || !Array.isArray(by)) return undefined;
-		const named: Reader[] = [];
-		for (const code of by) {
-			const rel = rels[Math.floor(Number(code) / 2)];
-			if (rel === undefined) return undefined;
-			named.push({ rel, unhashed: Number(code) % 2 === 1 });
-		}
+		const named = by.flatMap((code) => unpackReader(code, rels) ?? []);
+		if (named.length < by.length) return undefined;
 		readers.set(file, named);
 	}
 	return readers;
@@ -70,19 +77,22 @@ const isDecidedByCommit = ({ commit, disk }: Snapshot) =>
 // ruling:R8469-1
 function keep<T>(
 	snap: Snapshot,
-	asked: unknown[],
 	{
+		store: name,
+		asked,
 		read,
 		unpack,
 		pack,
 	}: {
+		store: string;
+		asked: Asked;
 		read: () => T;
 		unpack: (value: unknown) => T | undefined;
 		pack: (value: T) => unknown;
 	},
 ): T {
 	if (!isDecidedByCommit(snap)) return read();
-	const store = openResultStore(snap.root, "census-readers", MAP_LIMIT);
+	const store = openResultStore(snap.root, name, COMMITS_KEPT);
 	const key = {
 		commit: snap.commit,
 		asked: hashOf(asked),
@@ -95,15 +105,15 @@ function keep<T>(
 	return value;
 }
 
-type Asked = [rel: string, entries: string[]][];
-
 export const keptReaders = (
 	snap: Snapshot,
 	asked: Asked,
 	read: () => Readers,
 ): Readers => {
 	const rels = asked.map(([rel]) => rel);
-	return keep(snap, ["readers", asked], {
+	return keep(snap, {
+		store: "census-readers",
+		asked,
 		read,
 		unpack: (value) => unpackReaders(value, rels),
 		pack: (readers) => packReaders(readers, rels),
@@ -115,7 +125,9 @@ export const keptReads = (
 	asked: Asked,
 	read: () => string[],
 ): string[] =>
-	keep(snap, ["reads", asked], {
+	keep(snap, {
+		store: "census-reads",
+		asked,
 		read,
 		unpack: (value) => (isStrings(value) ? value : undefined),
 		pack: (reads) => reads,

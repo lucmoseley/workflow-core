@@ -7,7 +7,7 @@ import { relativeUnder } from "./is-under.mts";
 import { asObject, isStringRecord, isStrings } from "./json-shape.mts";
 import type { KeptOutput, KeptOutputs, ReplayHost } from "./kept-outputs.mts";
 import {
-	isSameRun,
+	areConfirmedTogether,
 	openKeptOutputs,
 	payloadKey,
 	readReplayHost,
@@ -132,15 +132,21 @@ const programAt = (entry: string | undefined): string[] =>
 		? [path.posix.normalize(entry)]
 		: [];
 
+const entryPrograms = new WeakMap<unknown[], string[]>();
+
 export function entryProgramsOf(raw: unknown): string[] {
 	if (!Array.isArray(raw)) return [];
-	return raw.flatMap((item) => {
+	const known = entryPrograms.get(raw);
+	if (known) return known;
+	const programs = raw.flatMap((item) => {
 		const payload = asObject(item);
 		const argv = payload?.argv;
 		if (!isStrings(argv)) return [];
 		const env = isStringRecord(payload?.env) ? payload.env : {};
 		return programsRun(argv, treeVars(env)).flatMap(programAt);
 	});
+	entryPrograms.set(raw, programs);
+	return programs;
 }
 
 export function payloadsOf(rel: string, raw: unknown): Payload[] {
@@ -265,18 +271,27 @@ type RunSide = (
 
 function withReplay<T>(
 	root: string,
-	{ PATH, ceiling }: { PATH: string; ceiling: GitCeiling },
+	{ searchPath, ceiling }: { searchPath: string; ceiling: GitCeiling },
 	count: number,
 	use: (runSide: RunSide) => T,
 ): T {
-	return withReplayTree(root, { PATH, ceiling }, (tree) =>
+	return withReplayTree(root, { searchPath, ceiling }, (tree) =>
 		use((at, side, picked, keep) => {
-			const { finished, cut } = tree.runSide(at, side, picked);
-			keep?.(finished);
+			const finished = new Map<Entry, string>();
+			const run = (entries: Entry[]): Cut[] => {
+				const ran = tree.runSide(at, side, entries);
+				keep?.(ran.finished);
+				for (const [entry, output] of ran.finished) finished.set(entry, output);
+				return ran.cut;
+			};
+			const left = run(picked).flatMap(
+				(killed) => (ceiling.msLeft() > 0 ? run([killed.entry]) : [killed]), // ruling:R8469-1
+			);
 			if (ceiling.msLeft() <= 0)
 				throw new CeilingPassed(
 					`the census replay passed its ceiling replaying ${count} payloads`,
 				);
+			const [cut] = left;
 			if (cut) throw unfinishedFault(cut, side);
 			return finished;
 		}),
@@ -301,10 +316,7 @@ interface Side {
 
 const forKeeping = (outputs: Map<Entry, string>): Map<string, KeptOutput> =>
 	new Map(
-		[...outputs].map(([{ key }, output]) => [
-			key,
-			{ output, runs: [THIS_RUN] },
-		]),
+		[...outputs].map(([{ key }, output]) => [key, { output, confirmedIn: [] }]),
 	);
 
 function readSide(
@@ -325,52 +337,64 @@ function readSide(
 		for (const [entry, output] of runSide(at, side, left, (finished) =>
 			kept.write(at, forKeeping(finished)),
 		))
-			got.set(entry, { output, runs: [THIS_RUN] });
+			got.set(entry, { output, confirmedIn: [] });
 	return { at, side, got };
 }
 
-const heldFor = ({ got }: Side, entry: Entry): KeptOutput =>
-	got.get(entry) ?? { output: "", runs: [] };
+function heldFor({ got, side }: Side, entry: Entry): KeptOutput {
+	const held = got.get(entry);
+	if (held === undefined)
+		throw new Error(
+			`${entry.rel}'s payload ${entry.payload.name} has no output at ${side}`,
+		);
+	return held;
+}
+
+function runAgain(runSide: RunSide, ran: Side, doubted: Entry[]): Side {
+	const left = doubted.filter(
+		(entry) => !heldFor(ran, entry).confirmedIn.includes(THIS_RUN),
+	);
+	if (left.length === 0) return ran;
+	const got = new Map(ran.got);
+	for (const [entry, output] of runSide(ran.at, ran.side, left)) {
+		const held = heldFor(ran, entry);
+		const confirmedIn = held.output === output ? held.confirmedIn : [];
+		got.set(entry, { output, confirmedIn: [...confirmedIn, THIS_RUN] });
+	}
+	return { ...ran, got };
+}
 
 // #8470
-function recheckAcrossRuns(
+function confirmMoves(
 	runSide: RunSide,
 	kept: KeptOutputs,
-	sides: [Side, Side],
+	[a, b]: [Side, Side],
 	picked: Entry[],
-): void {
-	const [a, b] = sides;
+): [Side, Side] {
 	const doubted = picked.filter((entry) => {
 		const was = heldFor(a, entry);
 		const now = heldFor(b, entry);
-		return was.output !== now.output && !isSameRun(was, now);
+		return was.output !== now.output && !areConfirmedTogether(was, now);
 	});
-	const varying = new Set<Entry>();
-	for (const { at, side, got } of sides) {
-		const again = doubted.filter(
-			(entry) => !got.get(entry)?.runs.includes(THIS_RUN),
-		);
-		if (again.length === 0) continue;
-		for (const [entry, output] of runSide(at, side, again)) {
-			const held = got.get(entry);
-			const isSteady = held?.output === output;
-			if (!isSteady) varying.add(entry);
-			got.set(entry, {
-				output,
-				runs: [...(isSteady ? held.runs : []), THIS_RUN],
-			});
-		}
-	}
-	for (const side of sides)
+	if (doubted.length === 0) return [a, b];
+	const again: [Side, Side] = [
+		runAgain(runSide, a, doubted),
+		runAgain(runSide, b, doubted),
+	];
+	const isSteady = (entry: Entry) =>
+		heldFor(again[0], entry).output === heldFor(a, entry).output &&
+		heldFor(again[1], entry).output === heldFor(b, entry).output;
+	for (const side of again)
 		kept.write(
 			side.at,
 			new Map(
 				doubted.map((entry) => [
 					entry.key,
-					varying.has(entry) ? null : heldFor(side, entry),
+					isSteady(entry) ? heldFor(side, entry) : null,
 				]),
 			),
 		);
+	return again;
 }
 
 // #7795
@@ -390,25 +414,25 @@ export function replaySettled(
 	try {
 		return withReplay(
 			root,
-			{ PATH: host.path, ceiling },
+			{ searchPath: host.path, ceiling },
 			entries.length,
 			(runSide) => {
 				const after = readSide(runSide, kept, { at: sha, side: rev }, entries);
 				for (const anchor of anchors) {
 					const picked = entries.filter((e) => e.anchor === anchor);
 					const side = `its anchor ${anchor.slice(0, SHORT_SHA)}`;
-					const before = readSide(runSide, kept, { at: anchor, side }, picked);
-					recheckAcrossRuns(runSide, kept, [after, before], picked);
+					const read = readSide(runSide, kept, { at: anchor, side }, picked);
+					const [now, was] = confirmMoves(runSide, kept, [after, read], picked);
 					for (const entry of picked) {
-						const was = heldFor(before, entry).output;
-						const now = heldFor(after, entry).output;
-						if (was !== now)
+						const before = heldFor(was, entry).output;
+						const at = heldFor(now, entry).output;
+						if (before !== at)
 							moved[entry.rel] = [
 								...(moved[entry.rel] ?? []),
 								{
 									name: entry.payload.name,
-									was: outcomeOf(was),
-									now: outcomeOf(now),
+									was: outcomeOf(before),
+									now: outcomeOf(at),
 								},
 							];
 					}
@@ -460,7 +484,7 @@ export function replayTwice(
 		),
 	);
 	if (entries.length === 0) return {};
-	const hosted = { PATH: readReplayHost(root).path, ceiling };
+	const hosted = { searchPath: readReplayHost(root).path, ceiling };
 	return withReplay(root, hosted, 2 * entries.length, (runSide) => {
 		const first = runSide(sha, rev, entries);
 		const second = runSide(sha, rev, entries);

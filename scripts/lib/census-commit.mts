@@ -31,6 +31,7 @@ import {
 } from "./census-row.mts";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
+import { once } from "./once.mts";
 
 const require = createRequire(import.meta.url);
 // #6526
@@ -79,14 +80,6 @@ interface FaultMove {
 export type CommitRow<R extends MeasuredRow> =
 	| SoundRow<R>
 	| (Omit<SoundRow<R>, "move"> & FaultMove);
-
-function once<T>(read: () => T): () => T {
-	let held: { value: T } | undefined;
-	return () => {
-		held ??= { value: read() };
-		return held.value;
-	};
-}
 
 function readParents(root: string, rev: string, ceiling: GitCeiling): string[] {
 	return String(

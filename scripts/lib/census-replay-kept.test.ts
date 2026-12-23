@@ -2,33 +2,31 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { watchReplays } from "./census-kept-testkit.ts";
 import { payloadsOf, replaySettled, replayTwice } from "./census-replay.mts";
 import { commit, dir, named, shaOf } from "./census-replay-testkit.ts";
-import { type GitCeiling, NO_CEILING } from "./git-ceiling.js";
-import { type ReplayHost, readReplayHost } from "./kept-outputs.mts";
+import { configDir } from "./config-dir.js";
+import { CeilingPassed } from "./git-ceiling.js";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import {
+	openKeptOutputs,
+	payloadKey,
+	type ReplayHost,
+	readReplayHost,
+} from "./kept-outputs.mts";
+import { gitIn, writeIn } from "./repo-tree-testkit.ts";
 
 const REL = "scripts/guard.js";
 
-let asked: string[];
+const { ceiling, ranFile, takeRuns, takeTreeCalls, storeDir } = watchReplays(
+	() => dir,
+);
 
-const watching: GitCeiling = {
-	git: (args, opts, what) => {
-		asked.push(what);
-		return NO_CEILING.git(args, opts, what);
-	},
-	msLeft: NO_CEILING.msLeft,
-};
-
-const ranFile = () => path.join(dir, ".git", "ran");
-
-const countRuns = () => {
-	const ran = fs.existsSync(ranFile())
-		? fs.readFileSync(ranFile(), "utf8")
-		: "";
-	fs.rmSync(ranFile(), { force: true });
-	return ran.split("\n").filter(Boolean);
-};
+const readStoredOutputs = () =>
+	fs
+		.readdirSync(storeDir("census-outputs"))
+		.map((name) => path.join(storeDir("census-outputs"), name));
 
 const buildCounted = (name: string, script: string, extra = {}) => ({
 	name,
@@ -57,40 +55,46 @@ const settleAt = (
 			{
 				[REL]: { anchor: shaOf(anchor), payloads: payloadsOf(REL, [payload]) },
 			},
-			{ ceiling: watching, ...(host && { host }) },
+			{ ceiling, ...(host && { host }) },
 		).moved,
 	);
 
-const storeDir = () =>
-	path.join(dir, ".git", "workflow-core", "census-outputs");
+const twoCommits = defineTemplate((at) => {
+	identityRepoTemplate(at);
+	for (const body of ["one\n", "two\n"]) {
+		writeIn(at, "scripts/a.txt", body);
+		gitIn(at, "add", "-A");
+		gitIn(at, "commit", "-q", "-m", "scripts/a.txt");
+	}
+});
 
 beforeEach(() => {
-	asked = [];
-	commit("scripts/a.txt", "one\n");
-	commit("scripts/a.txt", "two\n");
+	takeTreeCalls();
+	twoCommits.instantiate(dir);
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("replaySettled over kept outputs (#8470)", () => {
 	it("runs no payload, checkout or init where every output is kept", () => {
 		expect(settleAt("HEAD", "HEAD^")).toEqual({});
-		expect(countRuns()).toEqual(["two", "one"]);
-		expect(asked).toContain("git init");
-		asked = [];
+		expect(takeRuns()).toEqual(["two", "one"]);
+		expect(takeTreeCalls()).toContain("git init");
 		expect(settleAt("HEAD", "HEAD^")).toEqual({});
-		expect(countRuns()).toEqual([]);
-		expect(asked).toEqual([]);
+		expect(takeRuns()).toEqual([]);
+		expect(takeTreeCalls()).toEqual([]);
 	});
 
 	it("runs only the new commit's side against an anchor already replayed", () => {
 		settleAt("HEAD", "HEAD^");
 		commit("scripts/a.txt", "three\n");
-		countRuns();
-		asked = [];
+		takeRuns();
+		takeTreeCalls();
 		settleAt("HEAD", "HEAD~2");
-		expect(countRuns()).toEqual(["three"]);
-		expect(asked.filter((what) => what.startsWith("git checkout"))).toEqual([
-			"git checkout HEAD",
-		]);
+		expect(takeRuns()).toEqual(["three"]);
+		expect(
+			takeTreeCalls().filter((what) => what.startsWith("git checkout")),
+		).toEqual(["git checkout HEAD"]);
 	});
 
 	it("still names a payload whose output moved, from kept outputs alone", () => {
@@ -100,47 +104,50 @@ describe("replaySettled over kept outputs (#8470)", () => {
 		);
 		const first = settleAt("HEAD", "HEAD^", read);
 		expect(first).toEqual({ [REL]: ["read"] });
-		countRuns();
+		takeRuns();
 		expect(settleAt("HEAD", "HEAD^", read)).toEqual(first);
-		expect(countRuns()).toEqual([]);
+		expect(takeRuns()).toEqual([]);
+	});
+
+	it("runs again on a changed host or a changed payload", () => {
+		settleAt("HEAD", "HEAD^");
+		takeRuns();
+		settleAt("HEAD", "HEAD^", buildReading(), {
+			...readReplayHost(dir),
+			code: "another version",
+		});
+		expect(takeRuns()).toEqual(["two", "one"]);
+		settleAt("HEAD", "HEAD^", buildReading({ stdin: "other" }));
+		expect(takeRuns()).toEqual(["two", "one"]);
 	});
 
 	it.each([
 		["Node version", { node: "v0.0.0" }],
 		["installed modules", { modules: "another lockfile" }],
 		["replay code", { code: "another version" }],
-		["PATH", { path: `${path.dirname(process.execPath)}:/usr/bin:/bin` }],
-	])("runs again on a changed %s", (_, changed) => {
-		settleAt("HEAD", "HEAD^");
-		countRuns();
-		settleAt("HEAD", "HEAD^", buildReading(), {
-			...readReplayHost(dir),
-			...changed,
-		});
-		expect(countRuns()).toEqual(["two", "one"]);
+		["platform", { platform: "another machine" }],
+		["PATH", { path: "/bin" }],
+	])("misses on a changed %s", (_, changed) => {
+		const host = readReplayHost(dir);
+		const outputs = new Map([["key", { output: "said", confirmedIn: [] }]]);
+		openKeptOutputs(dir, host).write("sha", outputs);
+		expect(openKeptOutputs(dir, host).read("sha")).toEqual(outputs);
+		const other = openKeptOutputs(dir, { ...host, ...changed });
+		expect(other.read("sha").size).toBe(0);
 	});
 
-	it.each([
-		[
-			"argv",
-			{ argv: ["node", "-e", `const fs = require("node:fs");${RECORD}`] },
-		],
-		["stdin", { stdin: "other" }],
-		["files", { files: { "f.txt": "f" } }],
-		["mask", { mask: ["s"] }],
-	])("runs again on a changed %s", (_, changed) => {
-		settleAt("HEAD", "HEAD^");
-		countRuns();
-		settleAt("HEAD", "HEAD^", buildReading(changed));
-		expect(countRuns()).toEqual(["two", "one"]);
-	});
-
-	it("runs again on a changed env", () => {
-		settleAt("HEAD", "HEAD^");
-		countRuns();
-		const env = { RAN: ranFile(), MORE: "1" };
-		settleAt("HEAD", "HEAD^", buildReading({ env }));
-		expect(countRuns()).toEqual(["two", "one"]);
+	it("gives each part of a payload a say in its key", () => {
+		const keys = [
+			{},
+			{ argv: ["node"] },
+			{ stdin: "other" },
+			{ env: { MORE: "1" } },
+			{ files: { "f.txt": "f" } },
+			{ mask: ["s"] },
+		].flatMap((changed) =>
+			payloadsOf(REL, [buildReading(changed)]).map((p) => payloadKey(REL, p)),
+		);
+		expect(new Set(keys).size).toBe(6);
 	});
 
 	it("keys on the lockfile of the installed modules, and keeps nothing where they carry none", () => {
@@ -149,7 +156,7 @@ describe("replaySettled over kept outputs (#8470)", () => {
 		fs.mkdirSync(path.dirname(lock));
 		expect(readReplayHost(dir).modules).toBeNull();
 		settleAt("HEAD", "HEAD^");
-		expect(fs.existsSync(storeDir())).toBe(false);
+		expect(fs.existsSync(storeDir("census-outputs"))).toBe(false);
 		fs.writeFileSync(lock, "{}");
 		const before = readReplayHost(dir).modules;
 		fs.writeFileSync(lock, '{ "packages": {} }');
@@ -168,29 +175,38 @@ describe("replaySettled over kept outputs (#8470)", () => {
 		],
 	])("reads an entry %s as a miss", (_, spoil) => {
 		settleAt("HEAD", "HEAD^");
-		countRuns();
-		for (const name of fs.readdirSync(storeDir()))
-			spoil(path.join(storeDir(), name));
+		takeRuns();
+		readStoredOutputs().forEach(spoil);
 		expect(settleAt("HEAD", "HEAD^")).toEqual({});
-		expect(countRuns()).toEqual(["two", "one"]);
+		expect(takeRuns()).toEqual(["two", "one"]);
 	});
 
 	it("gives its verdict where the store cannot be written", () => {
 		fs.writeFileSync(path.join(dir, ".git", "workflow-core"), "a file");
 		expect(settleAt("HEAD", "HEAD^")).toEqual({});
 		expect(settleAt("HEAD", "HEAD^")).toEqual({});
-		expect(countRuns()).toEqual(["two", "one", "two", "one"]);
+		expect(takeRuns()).toEqual(["two", "one", "two", "one"]);
+	});
+
+	it("reuses outputs across the PATHs a git hook, npm and a session each give", () => {
+		settleAt("HEAD", "HEAD^");
+		takeRuns();
+		const added = [
+			"node_modules/.bin",
+			"/usr/lib/git-core",
+			path.join(dir, "node_modules", ".bin"),
+			path.join(configDir(), "rm-guard", "abc"),
+		];
+		vi.stubEnv("PATH", [...added, process.env.PATH].join(path.delimiter));
+		settleAt("HEAD", "HEAD^");
+		expect(takeRuns()).toEqual([]);
 	});
 
 	it("shares outputs across the repo's worktrees", () => {
 		settleAt("HEAD", "HEAD^");
-		countRuns();
+		takeRuns();
 		const other = path.join(dir, "other");
-		NO_CEILING.git(
-			["-C", dir, "worktree", "add", "--detach", "--quiet", other],
-			{},
-			"",
-		);
+		gitIn(dir, "worktree", "add", "--detach", "--quiet", other);
 		replaySettled(
 			other,
 			{ sha: shaOf("HEAD"), rev: "HEAD" },
@@ -200,9 +216,9 @@ describe("replaySettled over kept outputs (#8470)", () => {
 					payloads: payloadsOf(REL, [buildReading()]),
 				},
 			},
-			{ ceiling: watching },
+			{ ceiling },
 		);
-		expect(countRuns()).toEqual([]);
+		expect(takeRuns()).toEqual([]);
 	});
 });
 
@@ -214,12 +230,11 @@ describe("a payload reading what its key leaves out (#8470)", () => {
 			"outside",
 			`${RECORD} process.stdout.write(fs.readFileSync(${JSON.stringify(outside())}, "utf8"))`,
 		);
-	const relabelRuns = () => {
-		for (const name of fs.readdirSync(storeDir())) {
-			const file = path.join(storeDir(), name);
+	const ageConfirmations = () => {
+		for (const file of readStoredOutputs()) {
 			const { key, value } = JSON.parse(fs.readFileSync(file, "utf8"));
-			for (const entry of Object.values<{ runs: string[] }>(value))
-				entry.runs = ["an earlier run"];
+			for (const entry of Object.values<{ confirmedIn: string[] }>(value))
+				entry.confirmedIn = ["an earlier run"];
 			fs.writeFileSync(file, JSON.stringify({ key, value }));
 		}
 	};
@@ -227,31 +242,41 @@ describe("a payload reading what its key leaves out (#8470)", () => {
 	it("is not called moved for a change outside the two commits, and is not kept", () => {
 		fs.writeFileSync(outside(), "morning");
 		expect(settleAt("HEAD", "HEAD^", buildOutside())).toEqual({});
-		relabelRuns();
 		commit("scripts/a.txt", "three\n");
 		fs.writeFileSync(outside(), "evening");
-		countRuns();
+		takeRuns();
 		expect(settleAt("HEAD", "HEAD~2", buildOutside())).toEqual({});
-		expect(countRuns()).toEqual(["three", "one"]);
+		expect(takeRuns()).toEqual(["three", "three", "one"]);
 		expect(settleAt("HEAD", "HEAD~2", buildOutside())).toEqual({});
-		expect(countRuns()).toEqual(["three", "one"]);
+		expect(takeRuns()).toEqual(["three", "one"]);
 	});
 
-	it("runs a kept anchor once more to confirm a move, then never again", () => {
+	it("is not called moved for one odd output, and is not kept", () => {
+		const flickering = buildCounted(
+			"flickering",
+			`${RECORD} const ran = fs.readFileSync(process.env.RAN, "utf8").split("\\n").length - 1; process.stdout.write(ran === 2 ? "odd" : "even")`,
+		);
+		expect(settleAt("HEAD", "HEAD^", flickering)).toEqual({});
+		expect(takeRuns()).toEqual(["two", "one", "two", "one"]);
+		expect(settleAt("HEAD", "HEAD^", flickering)).toEqual({});
+		expect(takeRuns()).toHaveLength(4);
+	});
+
+	it("is run once more on each side to confirm a move, then never again", () => {
 		const read = buildCounted(
 			"read",
 			`${RECORD} process.stdout.write(fs.readFileSync("scripts/a.txt", "utf8"))`,
 		);
 		settleAt("HEAD", "HEAD^", read);
-		relabelRuns();
+		ageConfirmations();
 		commit("scripts/a.txt", "three\n");
-		countRuns();
+		takeRuns();
 		const moved = { [REL]: ["read"] };
 		expect(settleAt("HEAD", "HEAD~2", read)).toEqual(moved);
-		expect(countRuns()).toEqual(["three", "one"]);
+		expect(takeRuns()).toEqual(["three", "three", "one"]);
 		expect(settleAt("HEAD", "HEAD~2", read)).toEqual(moved);
 		expect(settleAt("HEAD^", "HEAD~2", read)).toEqual(moved);
-		expect(countRuns()).toEqual([]);
+		expect(takeRuns()).toEqual([]);
 	});
 });
 
@@ -264,42 +289,58 @@ describe("a payload killed before it finishes (#8470)", () => {
 
 	it("gives its verdict from one more run", () => {
 		expect(settleAt("HEAD", "HEAD^", buildKilled(1))).toEqual({});
-		expect(countRuns()).toEqual(["two", "two", "one"]);
+		expect(takeRuns()).toEqual(["two", "two", "one"]);
 		expect(settleAt("HEAD", "HEAD^", buildKilled(1))).toEqual({});
-		expect(countRuns()).toEqual([]);
+		expect(takeRuns()).toEqual([]);
 	});
 
 	it("refuses as unfinished, and is not kept, where that run is killed too", () => {
 		expect(() => settleAt("HEAD", "HEAD^", buildKilled(2))).toThrow(
 			expect.objectContaining({ unfinished: true }),
 		);
-		expect(countRuns()).toEqual(["two", "two"]);
+		expect(takeRuns()).toEqual(["two", "two"]);
 		expect(() => settleAt("HEAD", "HEAD^", buildKilled(2))).toThrow(
 			"did not finish at HEAD: killed by SIGKILL",
 		);
 	});
 
-	it("keeps what finished beside it", () => {
-		const alwaysKilled = buildCounted(
-			"killed",
-			'process.kill(process.pid, "SIGKILL")',
-		);
-		const settle = () =>
-			replaySettled(
-				dir,
-				{ sha: shaOf("HEAD"), rev: "HEAD" },
-				{
-					[REL]: {
-						anchor: shaOf("HEAD^"),
-						payloads: payloadsOf(REL, [buildReading(), alwaysKilled]),
-					},
+	const settleBeside = (at = ceiling) =>
+		replaySettled(
+			dir,
+			{ sha: shaOf("HEAD"), rev: "HEAD" },
+			{
+				[REL]: {
+					anchor: shaOf("HEAD^"),
+					payloads: payloadsOf(REL, [
+						buildReading(),
+						buildCounted("killed", 'process.kill(process.pid, "SIGKILL")'),
+					]),
 				},
-				{ ceiling: watching },
-			);
-		expect(settle).toThrow("killed by SIGKILL");
-		expect(countRuns()).toEqual(["two"]);
-		expect(settle).toThrow("killed by SIGKILL");
-		expect(countRuns()).toEqual([]);
+			},
+			{ ceiling: at },
+		);
+
+	it("leaves what finished beside it kept", () => {
+		expect(settleBeside).toThrow("killed by SIGKILL");
+		expect(takeRuns()).toEqual(["two"]);
+		expect(settleBeside).toThrow("killed by SIGKILL");
+		expect(takeRuns()).toEqual([]);
+	});
+
+	it("leaves what finished beside it kept where the ceiling passes before its second run", () => {
+		let checkouts = 0;
+		const { passed } = settleBeside({
+			...ceiling,
+			git: (args, opts, what) => {
+				if (what.startsWith("git checkout")) checkouts += 1;
+				if (checkouts > 1) throw new CeilingPassed("out of time");
+				return ceiling.git(args, opts, what);
+			},
+		});
+		expect(passed).toBeInstanceOf(CeilingPassed);
+		expect(takeRuns()).toEqual(["two"]);
+		settleAt("HEAD", "HEAD^");
+		expect(takeRuns()).toEqual(["one"]);
 	});
 });
 
@@ -310,14 +351,14 @@ describe("replayTwice (#8470)", () => {
 			`${RECORD} process.stdout.write(fs.readFileSync(process.env.RAN, "utf8"))`,
 		);
 		settleAt("HEAD", "HEAD^", varying);
-		countRuns();
+		takeRuns();
 		const found = replayTwice(
 			dir,
 			{ sha: shaOf("HEAD"), rev: "HEAD" },
 			{ [REL]: payloadsOf(REL, [varying]) },
-			{ ceiling: watching },
+			{ ceiling },
 		);
 		expect(found[REL]).toMatchObject({ payload: "varying" });
-		expect(countRuns()).toEqual(["two", "two"]);
+		expect(takeRuns()).toEqual(["two", "two"]);
 	});
 });

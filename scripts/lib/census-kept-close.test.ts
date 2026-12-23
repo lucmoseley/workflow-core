@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { readCensusRefusal } from "./census-close.js";
 import { readReach } from "./census-commit.mts";
 import {
@@ -17,52 +17,26 @@ import {
 	putWord,
 	setUpMeasuredRepo,
 } from "./census-commit-testkit.ts";
-import { type GitCeiling, NO_CEILING } from "./git-ceiling.js";
+import { watchReplays } from "./census-kept-testkit.ts";
+import { NO_CEILING } from "./git-ceiling.js";
 import { writeIn } from "./repo-tree-testkit.ts";
 
 const ANCHORS = "scripts/instruction-surface-anchors.json";
 
 setUpMeasuredRepo();
 
-let asked: string[];
-
-const watching: GitCeiling = {
-	git: (args, opts, what) => {
-		asked.push(what);
-		return NO_CEILING.git(args, opts, what);
-	},
-	msLeft: NO_CEILING.msLeft,
-};
-
-const TREE_CALL = /^git (init|checkout|clean)/;
-
-const takeTreeCalls = () => asked.splice(0).filter((w) => TREE_CALL.test(w));
-
-const ranFile = () => path.join(dir, ".git", "ran");
-
-const countRuns = () => {
-	const ran = fs.existsSync(ranFile())
-		? fs.readFileSync(ranFile(), "utf8").length
-		: 0;
-	fs.rmSync(ranFile(), { force: true });
-	return ran;
-};
+const { ceiling, ranFile, takeRuns, takeTreeCalls, storeDir } = watchReplays(
+	() => dir,
+);
 
 const buildCountedPayloads = () => [
 	{
 		name: "says",
-		argv: ["sh", "-c", `printf . >> "$RAN"; node ${GUARD}`],
+		argv: ["sh", "-c", `echo ran >> "$RAN"; node ${GUARD}`],
 		stdin: "",
 		env: { RAN: ranFile() },
 	},
 ];
-
-const storeDir = (name: string) =>
-	path.join(dir, ".git", "workflow-core", name);
-
-beforeEach(() => {
-	asked = [];
-});
 
 describe("a close over commits already replayed (#8470)", () => {
 	const anchor = () => {
@@ -78,16 +52,16 @@ describe("a close over commits already replayed (#8470)", () => {
 	const close = () =>
 		readCensusRefusal(dir, 12, {
 			since: "2020-01-01T00:00:00Z",
-			ceiling: watching,
+			ceiling,
 		}).refusal;
 
 	it("runs nothing the after-commit check ran, and a second close runs nothing at all", () => {
 		const row = anchor();
 		changeQuietly("first");
 		owesAtHead(row);
-		expect(countRuns()).toBe(2);
+		expect(takeRuns()).toHaveLength(2);
 		expect(close()).toBe("");
-		expect(countRuns()).toBe(0);
+		expect(takeRuns()).toHaveLength(0);
 		expect(takeTreeCalls()).toEqual([]);
 	});
 
@@ -95,16 +69,16 @@ describe("a close over commits already replayed (#8470)", () => {
 		anchor();
 		changeQuietly("first");
 		expect(close()).toBe("");
-		expect(countRuns()).toBe(2);
+		expect(takeRuns()).toHaveLength(2);
 		changeQuietly("second");
-		asked = [];
+		takeTreeCalls();
 		expect(close()).toBe("");
-		expect(countRuns()).toBe(1);
+		expect(takeRuns()).toHaveLength(1);
 		expect(takeTreeCalls().filter((w) => w.includes("checkout"))).toHaveLength(
 			1,
 		);
 		expect(close()).toBe("");
-		expect(countRuns()).toBe(0);
+		expect(takeRuns()).toHaveLength(0);
 		expect(takeTreeCalls()).toEqual([]);
 	});
 
@@ -114,18 +88,18 @@ describe("a close over commits already replayed (#8470)", () => {
 		commitAll("Break the guard (#12)");
 		const first = close();
 		expect(first).toContain(GUARD);
-		countRuns();
+		takeRuns();
 		expect(close()).toBe(first);
-		expect(countRuns()).toBe(0);
+		expect(takeRuns()).toHaveLength(0);
 	});
 });
 
 describe("readReach over kept reader maps (#8470)", () => {
 	const reach = (row = anchorRow()) =>
 		readReach(dir, buildHeadCommit(), buildCensus(row), NO_CEILING);
-	const storedMaps = () => fs.readdirSync(storeDir("census-readers"));
+	const readStoredMaps = () => fs.readdirSync(storeDir("census-readers"));
 	const emptyMaps = () => {
-		for (const name of storedMaps()) {
+		for (const name of readStoredMaps()) {
 			const file = path.join(storeDir("census-readers"), name);
 			const { key } = JSON.parse(fs.readFileSync(file, "utf8"));
 			fs.writeFileSync(file, JSON.stringify({ key, value: [] }));
@@ -149,7 +123,7 @@ describe("readReach over kept reader maps (#8470)", () => {
 			{ name: "other", argv: ["node", "scripts/lib/said.js"], stdin: "" },
 		]);
 		expect(reach(row).rels).toEqual([GUARD]);
-		for (const name of storedMaps())
+		for (const name of readStoredMaps())
 			fs.writeFileSync(path.join(storeDir("census-readers"), name), "{");
 		expect(reach().rels).toEqual([GUARD]);
 	});
