@@ -2,6 +2,7 @@ const { commentLink, quoted } = require("./morning-review.js");
 const { STANDARDS_DOCS } = require("./primitives-table.js");
 const { requiredGroup } = require("./regex-group.mts");
 const { scriptPath } = require("./script-path.js");
+const { shellQuote } = require("./sh-quote.mts");
 
 const REQUEST = /^[ \t]*reverse\b(.*)$/gim;
 const NUMBERS =
@@ -66,9 +67,11 @@ function pendingRequests(comments) {
  * @returns {{title: string, body: string}}
  */
 function buildReversalTicket({ review, request, entry: e }) {
+	const governs = (e.governs ?? []).join(",");
+	const governsFlag = governs ? ` --governs ${shellQuote(governs)}` : "";
 	const record = e.id
 		? [
-				`- [ ] First, the reversal is recorded in the rulings register, superseding the decision's id ${e.id}: \`node ${scriptPath("record-ruling.mts")} <this ticket> --reverses ${e.id} --words founder-words --statement "<the runner-up, as built>" --source "${request.commentUrl}" --governs ${(e.governs ?? []).join(",")} --build-ticket <this ticket>\`; each line anchored \`ruling:${e.id}\` is re-anchored to the new id in a commit carrying \`Supersedes: ${e.id} -> <the new id>\``,
+				`- [ ] First, the reversal is recorded in the rulings register, superseding the decision's id ${e.id}: \`node ${scriptPath("record-ruling.mts")} <this ticket> --reverses ${e.id} --words founder-words --statement "<the runner-up, as built>" --source "${request.commentUrl}"${governsFlag} --build-ticket <this ticket>\`; each line anchored \`ruling:${e.id}\` is re-anchored to the new id in a commit carrying \`Supersedes: ${e.id} -> <the new id>\``,
 			]
 		: [];
 	return {

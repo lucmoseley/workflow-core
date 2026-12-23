@@ -136,28 +136,6 @@ describe.each(SUITES)("listing $suite's touched tests", (row) => {
 		expect(fs.existsSync(ledgerOf(dir))).toBe(false);
 	});
 
-	describe("with a session id, after a Bash route no ledger records wrote the files", () => {
-		const edited = ["bot/a.js", "scripts/scan.py"];
-
-		it("selects their tests in a linked worktree", () => {
-			const dir = cutWorktree(repo());
-			for (const f of edited) fs.appendFileSync(path.join(dir, f), "\n");
-			const r = listAs("bash-route", dir, suite);
-			expect(r.files, r.stderr).toEqual(touched);
-			expect(r.stderr).not.toContain("NOT SELECTED FOR");
-		});
-
-		it("names them on stderr in a shared checkout", () => {
-			const dir = repo(...edited);
-			fs.writeFileSync(path.join(dir, "bot/new.test.js"), "\n");
-			const r = listAs("bash-route", dir, suite);
-			expect(r).toMatchObject({ status: 0, stdout: "" });
-			expect(r.stderr).toContain("NOT SELECTED FOR — 3 uncommitted file(s)");
-			for (const f of [...edited, "bot/new.test.js"])
-				expect(r.stderr).toContain(`\n  ${f}\n`);
-		});
-	});
-
 	it("cuts to a measured time bound, which --unbounded lifts", () => {
 		const dir = repo("scripts/scan.py", "bot/a.js");
 		writeKilledRuns(dir, suite);
@@ -173,6 +151,33 @@ describe.each(SUITES)("listing $suite's touched tests", (row) => {
 		const dir = repo(hub);
 		expect(list(dir, suite).files).toHaveLength(120);
 		expect(list(dir, suite, "--unbounded").files).toEqual(hubReaders);
+	});
+});
+
+describe("with a session id, after a Bash route no ledger records wrote the files (#8432)", () => {
+	const edited = ["bot/a.js", "scripts/scan.py"];
+
+	it("selects their tests in a linked worktree", () => {
+		const dir = cutWorktree(repo());
+		for (const f of edited) fs.appendFileSync(path.join(dir, f), "\n");
+		const r = listAs("bash-route", dir, "pytest");
+		expect(r.status, r.stderr).toBe(0);
+		expect(r.files).toEqual([
+			"scripts/test_scan.py",
+			"scripts/test_scan_more.py",
+		]);
+		expect(r.stderr).not.toContain("NOT SELECTED FOR");
+	});
+
+	it("names them on stderr in a shared checkout, with the way to run their tests", () => {
+		const dir = repo(...edited);
+		fs.writeFileSync(path.join(dir, "bot/new.test.js"), "\n");
+		const r = listAs("bash-route", dir, "pytest");
+		expect(r).toMatchObject({ status: 0, stdout: "" });
+		expect(r.stderr).toContain("NOT SELECTED FOR — 3 uncommitted file(s)");
+		expect(r.stderr).toContain("run its tests by name");
+		for (const f of [...edited, "bot/new.test.js"])
+			expect(r.stderr).toContain(`\n  ${f}\n`);
 	});
 });
 

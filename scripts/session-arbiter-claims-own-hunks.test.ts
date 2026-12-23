@@ -72,7 +72,8 @@ describe("releasing once the holder's own hunks have landed (#2148)", () => {
 	});
 
 	describe("the overlay's attribution after it", () => {
-		const mine = () => attributeDirty([notes], { sessionId: "alice" }).mine;
+		const mine = () =>
+			attributeDirty([notes], { sessionId: "alice", ownTree: false }).mine;
 		const releaseCommitted = () =>
 			cli(["release-committed", notes], { CLAUDE_CODE_SESSION_ID: "alice" });
 

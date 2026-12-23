@@ -323,6 +323,17 @@ function readChangedPaths(root, ref, execFn) {
 	return parseNonEmptyLines(String(out ?? ""));
 }
 
+/**
+ * @param {string} root
+ * @param {string[]} parents
+ * @param {ExecFn} execFn
+ * @returns {(p: string) => boolean}
+ */
+function readMergeOwn(root, parents, execFn) {
+	const sides = parents.map((p) => new Set(readChangedPaths(root, p, execFn)));
+	return (p) => sides.every((side) => side.has(p));
+}
+
 /** @param {string} out */
 const parseNonEmptyLines = (out) =>
 	out
@@ -790,6 +801,7 @@ module.exports = {
 	readCommittedEdges,
 	readDefaultChangedBase,
 	readDiffNames,
+	readMergeOwn,
 	expandChanged,
 	isChangedOnlyArgv,
 	liveEdges,

@@ -43,6 +43,7 @@ const {
 	TAKES_VALUES,
 	TRIED_MIN,
 	quoteReading,
+	takesRefusal,
 } = require("./takes-label.js");
 const { scratchStepRefusal } = require("./scratch-step.mts");
 const { trimEndRun } = require("./trim-run.mts");
@@ -225,7 +226,10 @@ const isJudged = (run, cmd) =>
 		if (verb === "create") return true;
 		if (verb !== "edit") return false;
 		const edit = scanEdit(run, gh.args.slice(2), gh.repo);
-		return edit !== null && (isHumanRelabel(edit) || hasPairLabel(edit.labels));
+		return (
+			edit !== null &&
+			(edit.addHidden || isHumanRelabel(edit) || hasPairLabel(edit.labels))
+		);
 	});
 
 /**
@@ -508,6 +512,8 @@ function judgeLabels(run, echoed, made) {
 		if (!TAKES_VALUES.includes(value))
 			denyInvalid(run, echoed, value, made.route.cost);
 	}
+	const distinct = [...new Set(takes)];
+	if (distinct.length > 1) denyMany(run, echoed, distinct);
 	const [pair] = contradictionsIn(made.labels, NEW_ISSUE);
 	if (pair) denyPair(run, echoed, "creates an issue carrying", pair);
 	if (takes.includes("takes:human")) return judgeHumanBody(run, echoed, made);
@@ -517,6 +523,22 @@ function judgeLabels(run, echoed, made) {
 		.map((l) => ` ${flag} ${shellQuote(`${key}${l}`)}`)
 		.join("");
 	denyMissing(run, echoed, `${fix}${labelFlags}`);
+}
+
+/**
+ * @param {Run} run
+ * @param {Echoed} echoed
+ * @param {string[]} takes
+ * @returns {never}
+ */
+function denyMany(run, echoed, takes) {
+	return deny(
+		run.ctx,
+		echoed,
+		`This creates an issue with more than one \`takes:\` label: @CMD@
+
+It carries ${takesRefusal(takes, "")}`,
+	);
 }
 
 /**
@@ -780,6 +802,19 @@ ${v.refusal}`,
 function judgeEdit(run, cmd, args, repo) {
 	const edit = scanEdit(run, args, repo);
 	if (!edit) return;
+	judgeRelabel(run, cmd, edit);
+	if (edit.addHidden)
+		run.ctx.log(
+			"could not read an --add-label value on a gh issue edit — relabel allowed unchecked",
+		);
+}
+
+/**
+ * @param {Run} run
+ * @param {Command} cmd
+ * @param {Edit} edit
+ */
+function judgeRelabel(run, cmd, edit) {
 	const human = isHumanRelabel(edit);
 	if (!human && !hasPairLabel(edit.labels)) return;
 	const [added] = pairsIn(edit.labels).filter((c) => !c.when);
@@ -888,6 +923,7 @@ const unreadNumber = (noun) =>
  * @typedef {object} Edit
  * @property {Run} run
  * @property {string[]} labels
+ * @property {boolean} addHidden
  * @property {string[]} removed
  * @property {boolean} removeHidden
  * @property {string[]} numbers
@@ -917,7 +953,7 @@ const EDIT_READS = new Map([
 	[
 		"--add-label",
 		(/** @type {Edit} */ edit, /** @type {string} */ value) => {
-			pushLabel(edit.run, edit.labels, value);
+			if (!pushLabel(edit.run, edit.labels, value)) edit.addHidden = true;
 		},
 	],
 	[
@@ -945,6 +981,7 @@ function scanEdit(run, args, repo) {
 	const edit = {
 		run,
 		labels: [],
+		addHidden: false,
 		removed: [],
 		removeHidden: false,
 		numbers: [],

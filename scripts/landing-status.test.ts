@@ -104,10 +104,10 @@ afterEach(() => {
 
 it("reads a landed, a queued and an unpushed commit, after fetching", () => {
 	const tree = worktree("s");
-	const landed = commit("landed");
-	git(work, "push", "-q", "origin", "HEAD:main");
-	const queued = commit("queued");
-	const unpushed = commit("unpushed");
+	const landed = commitIn(tree, "landed");
+	git(tree, "push", "-q", "origin", "HEAD:main");
+	const queued = commitIn(tree, "queued");
+	const unpushed = commitIn(tree, "unpushed");
 	git(work, "push", "-q", "origin", `${queued}:refs/heads/queue/s`);
 	git(work, "update-ref", "refs/remotes/origin/queue/s", landed);
 	ledger(landed, queued, unpushed);
@@ -124,10 +124,10 @@ it("reads a landed, a queued and an unpushed commit, after fetching", () => {
 
 it("reads a commit as landed once the lander deleted its landed queue ref, the fetch pruning it", () => {
 	const tree = worktree("s");
-	const landed = commit("landed");
-	git(work, "push", "-q", "origin", "HEAD:main");
+	const landed = commitIn(tree, "landed");
+	git(tree, "push", "-q", "origin", "HEAD:main");
 	git(work, "update-ref", "refs/remotes/origin/queue/s", landed);
-	const unpushed = commit("unpushed");
+	const unpushed = commitIn(tree, "unpushed");
 	ledger(landed, unpushed);
 
 	const r = runStatus(["--session", SESSION], tree);

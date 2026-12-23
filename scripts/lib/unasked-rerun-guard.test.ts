@@ -406,6 +406,12 @@ describe("from a session in a linked worktree, the certificates are the main che
 		expect(rerun().output?.permissionDecision).toBe("deny");
 	});
 
+	it("allows it over an uncommitted edit no ledger records, which that certificate did not test (#8432)", () => {
+		certify(at.main);
+		fs.writeFileSync(path.join(at.worktree, "a.js"), "edited\n");
+		expect(rerun().output).toBeNull();
+	});
+
 	it("allows it where only the worktree's own store holds the certificate", () => {
 		certify(at.worktree);
 		const r = rerun();

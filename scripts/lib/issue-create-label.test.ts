@@ -38,6 +38,7 @@ import { fakeKitContext } from "./kit-context-fake.ts";
 import { readRuleText } from "./rule-text.js";
 import { resolveScriptPaths, scriptPath } from "./script-path.js";
 import { shellQuote } from "./sh-quote.mts";
+import { takesRefusal } from "./takes-label.js";
 
 const judgeFake = installJudgeFake();
 
@@ -212,6 +213,19 @@ describe("the creates it denies", () => {
 		expect(readDenyReason(call)).toContain(INVALID);
 	});
 
+	it("denies a create carrying two takes: labels, in one flag, two flags or two api fields (#8442)", () => {
+		for (const call of [
+			"gh issue create --title T --body b --label takes:implement,takes:triage",
+			"gh issue create --title T --body b --label takes:implement --label takes:triage",
+			`${REST_CREATE} -f 'labels[]=takes:triage'`,
+		]) {
+			expect(verdict(call)).toBe("deny");
+			expect(readDenyReason(call)).toContain(
+				takesRefusal(["takes:implement", "takes:triage"], ""),
+			);
+		}
+	});
+
 	it("denies a create hidden behind a chain or a subshell", () => {
 		for (const call of [
 			'npm run test && gh issue create --title "x"',
@@ -289,6 +303,17 @@ describe("the creates it denies", () => {
 });
 
 describe("the creates it allows", () => {
+	it("allows one takes: label, given once or repeated (#8442)", () => {
+		for (const labels of [
+			"--label takes:implement",
+			"--label takes:implement --label takes:implement",
+		])
+			expect(verdict(`gh issue create --title T --body b ${labels}`)).toBe(
+				"allow",
+			);
+		expect(readFaults()).toEqual([]);
+	});
+
 	it("allows every spelling of a valid takes: label", () => {
 		for (const flag of [
 			"--label takes:implement",
@@ -2114,6 +2139,8 @@ describe("the edit route (mantahostels#3555)", () => {
 });
 
 describe("a contradicted label pair (#5935)", () => {
+	const unreadAdd =
+		"could not read an --add-label value on a gh issue edit — relabel allowed unchecked";
 	const SpecWhy =
 		"takes:implement on a kind:spec — a spec is a parent document, not a unit of work";
 	const create = (labels: string) =>
@@ -2226,6 +2253,27 @@ describe("a contradicted label pair (#5935)", () => {
 		);
 		expect(readDenyReason(call)).toContain(SpecWhy);
 		expect(calls).toEqual([]);
+	});
+
+	it("fails open, recorded, on an --add-label value it cannot read (#8442)", () => {
+		expect(verdict('gh issue edit 5 --add-label "$L"')).toBe("allow");
+		expect(calls).toEqual([]);
+		expect(readFaults()).toEqual([unreadAdd]);
+	});
+
+	it("still judges the labels it can read beside an --add-label it cannot (#8442)", () => {
+		const e: Gh = { body: "Fill the gaps." };
+		const call = 'gh issue edit 12 --add-label "$L" --add-label';
+		expect(verdict(`${call} takes:human`, shared, e)).toBe("deny");
+		expect(readFaults()).toEqual([]);
+		expect(verdict(`${call} takes:implement`, shared, e)).toBe("allow");
+		expect(readFaults()).toEqual([unreadAdd]);
+	});
+
+	it("still judges a create chained after an --add-label it cannot read (#8442)", () => {
+		expect(
+			verdict('gh issue edit 5 --add-label "$L" && gh issue create --title x'),
+		).toBe("deny");
 	});
 
 	it("fails open, recorded, on a --remove-label value it cannot read", () => {

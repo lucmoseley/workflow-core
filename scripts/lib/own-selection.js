@@ -20,7 +20,9 @@ const {
 const {
 	readDefaultChangedBase,
 	readDiffNames,
+	readMergeOwn,
 } = require("./changed-selection.js");
+const { readMergeParents } = require("./merge-heads.js");
 
 /** @typedef {import("./dirty-tree.js").ExecFn} ExecFn */
 
@@ -38,7 +40,8 @@ const {
  * @param {string[]} dirty
  * @param {{ sessionId?: string|null, ledger?: Ledger, untracked?: string[],
  *   renames?: { path: string, source: string }[], tree?: string,
- *   committedAt?: (p: string) => number, ownTree?: boolean }} options
+ *   committedAt?: (p: string) => number, ownTree: boolean,
+ *   mergedIn?: string[] }} options
  * @returns {{ mine: string[], theirs: string[], quoted: string[] }}
  */
 function attributeDirty(
@@ -50,7 +53,8 @@ function attributeDirty(
 		renames = [],
 		tree = arbiterStore.treeRoot(),
 		committedAt,
-		ownTree = false,
+		ownTree,
+		mergedIn = [],
 	},
 ) {
 	const byLedger = attributeByLedger(dirty, {
@@ -62,8 +66,10 @@ function attributeDirty(
 		committedAt,
 	});
 	if (!ownTree || !sessionId) return byLedger;
+	const taken = new Set(mergedIn);
+	const own = [...dirty, ...untracked].filter((p) => !taken.has(p));
 	return {
-		mine: [...new Set([...byLedger.mine, ...dirty, ...untracked])].sort(),
+		mine: [...new Set([...byLedger.mine, ...own])].sort(),
 		theirs: [],
 		quoted: byLedger.quoted,
 	};
@@ -178,6 +184,22 @@ const lastCommitAt = (root, execFn) => (rel) =>
 
 /**
  * @param {string} root
+ * @param {string} writtenIn
+ * @param {string[]} dirty
+ * @param {ExecFn} execFn
+ * @returns {string[]}
+ */
+function readMergedIn(root, writtenIn, dirty, execFn) {
+	try {
+		const isMergeOwn = readMergeOwn(root, readMergeParents(writtenIn), execFn);
+		return dirty.filter((p) => !isMergeOwn(p));
+	} catch {
+		return [];
+	}
+}
+
+/**
+ * @param {string} root
  * @param {string} head
  * @param {string[]} mine
  * @param {ExecFn} [execFn]
@@ -194,8 +216,8 @@ function overlayCommit(root, head, mine, execFn = execProgram) {
 		GIT_COMMITTER_NAME: "overlay-commit",
 		GIT_COMMITTER_EMAIL: "overlay-commit@localhost",
 	};
-	/** @param {string[]} args */
-	const run = (args) =>
+	/** @param {string[]} args @param {string} [input] */
+	const run = (args, input = "") =>
 		String(
 			execFn(
 				gitBinary(),
@@ -205,7 +227,8 @@ function overlayCommit(root, head, mine, execFn = execProgram) {
 						cwd: root,
 						env,
 						encoding: "utf8",
-						stdio: ["ignore", "pipe", "ignore"],
+						input,
+						stdio: ["pipe", "pipe", "ignore"],
 						timeout: GIT_TIMEOUT_MS,
 					},
 					args,
@@ -214,7 +237,10 @@ function overlayCommit(root, head, mine, execFn = execProgram) {
 		).trim();
 	try {
 		run(["read-tree", head]);
-		run(["add", "-A", "--", ...mine]);
+		run(
+			["update-index", "--add", "--remove", "--replace", "-z", "--stdin"],
+			mine.map((p) => `${p}\0`).join(""),
+		);
 		return run([
 			"commit-tree",
 			run(["write-tree"]),
@@ -249,6 +275,7 @@ function ownSelection(
 	const head = gitRead(["rev-parse", "HEAD"], root, execFn)?.trim();
 	if (status === null || !head) return null;
 	const untracked = readUntrackedFiles(root, execFn) ?? [];
+	const ownTree = isLinkedWorktree(writtenIn, execFn);
 	const { mine } = attributeDirty(status.dirty, {
 		sessionId,
 		untracked,
@@ -256,7 +283,10 @@ function ownSelection(
 		ledger,
 		tree: writtenIn,
 		committedAt: lastCommitAt(root, execFn),
-		ownTree: isLinkedWorktree(writtenIn, execFn),
+		ownTree,
+		mergedIn: ownTree
+			? readMergedIn(root, writtenIn, status.dirty, execFn)
+			: [],
 	});
 	const owned = new Set(mine);
 	const tip = overlayCommit(root, head, mine, execFn);
@@ -272,9 +302,9 @@ function ownSelection(
 		base,
 		tip,
 		mine,
-		unattributed: [...status.dirty, ...untracked]
-			.filter((p) => !owned.has(p))
-			.sort(),
+		unattributed: ownTree
+			? []
+			: [...status.dirty, ...untracked].filter((p) => !owned.has(p)).sort(),
 		uncommitted:
 			mine.length > 0 ? readDiffNames(root, "HEAD", tip, execFn) : [],
 		net: readDiffNames(root, base, tip, execFn),
@@ -311,7 +341,7 @@ function ownDefaultWork(root, sessionId, seams) {
  * @param {string[]} paths
  * @returns {string}
  */
-function unattributedNote(paths) {
+function buildUnattributedNote(paths) {
 	if (paths.length === 0) return "";
 	const lines = [
 		`NOT SELECTED FOR — ${paths.length} uncommitted file(s) in this shared checkout are not on record as this session's writes, or another session holds them, so no test is selected for them. Where one is yours, run its tests by name (#8432):`,
@@ -324,5 +354,5 @@ module.exports = {
 	attributeDirty,
 	ownDefaultWork,
 	ownSelection,
-	unattributedNote,
+	buildUnattributedNote,
 };
