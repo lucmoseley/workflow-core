@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readBudgetNotice } from "./budget-notice.js";
+import { readBudgetNotice } from "./budget-notice.mts";
 import { appendGateRun, gateRunLogPath } from "./gate-seat.js";
 import { defineTemplate, mkScratchDir } from "./git-fixture.ts";
 import { noop } from "./noop.js";
@@ -85,6 +85,14 @@ describe("readBudgetNotice (#8498)", () => {
 		record("looped", ["red"]);
 		expect(readBudgetNotice("looped", noop)).toContain(
 			"Its count is not judged: its checkout declares no commands.test",
+		);
+	});
+
+	it("gives the limits and says the count is not judged where the gate-run log will not read", () => {
+		updateState((s) => ({ ...s, launches: [buildLaunch()] }), noop);
+		fs.mkdirSync(String(gateRunLogPath(root)), { recursive: true });
+		expect(readBudgetNotice("looped", noop)).toMatch(
+			/failed whole-suite gate runs in a row.+Its count is not judged: no gate-run record of it reads/,
 		);
 	});
 

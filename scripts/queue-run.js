@@ -264,7 +264,7 @@ const suiteRefusedWith = (why) => (words) => {
  *   ticket?: number | null,
  *   treeSample?: (pid: number) => { kb: number, pids: number[] },
  *   gatePidsDir?: string,
- *   budgetNotice?: typeof import("./lib/budget-notice.js").readBudgetNotice,
+ *   budgetNotice?: typeof import("./lib/budget-notice.mts").readBudgetNotice,
  *   schedule?: Parameters<typeof armCeiling>[0]["schedule"],
  *   sampleMs?: number,
  *   inSuite?: () => boolean,
@@ -1263,16 +1263,16 @@ function recordGateRun(options, err, holder, measured) {
 
 /**
  * @param {Options} options
- * @param {Out} err
  * @param {string | null} session
  */
-function sayBudget(options, err, session) {
+function sayBudget(options, session) {
+	const out = options.stdout ?? STDOUT;
 	/** @param {string} line */
-	const say = (line) => err.write(`${LABEL}: ${line}\n`);
+	const say = (line) => out.write(`${LABEL}: ${line}\n`);
 	try {
 		const read =
 			options.budgetNotice ??
-			require("./lib/budget-notice.js").readBudgetNotice;
+			require("./lib/budget-notice.mts").readBudgetNotice;
 		const notice = read(session, say);
 		if (notice !== null) say(notice);
 	} catch (error) {
@@ -1423,7 +1423,7 @@ function spawnGate({
 			...(chose === null ? {} : { selection: chose }),
 		});
 		if (outcome === "red" || outcome === "ceiling")
-			sayBudget(options, err, holder.session);
+			sayBudget(options, holder.session);
 		finish(code);
 		row?.close(code, { ceiling: outcome === "ceiling" });
 	};

@@ -17,6 +17,8 @@ import {
 	emptyRepo,
 	tick,
 } from "./lib/queue-run-testkit.ts";
+import { BUDGET_RULE } from "./lib/refill-budget.js";
+import { updateState } from "./lib/refill-state.js";
 import { readRunFiles } from "./lib/run-memory.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { WHOLE_SUITE_WORKERS } from "./lib/suite-bounded.js";
@@ -602,11 +604,13 @@ describe("queue-run.js", () => {
 			[0, [], false],
 			[SUITE_NOT_RUN_EXIT, [], false],
 		])(
-			"on an exit of %s asks for the refill loop's limits for %j, and prints them only on a failure (#8498)",
+			"on an exit of %s asks for the refill loop's limits for %j, and prints them on stdout, which both commit routes show last, only on a failure (#8498)",
 			async (code, asked, printed) => {
 				const f = buildFixture();
 				const sessions: (string | null)[] = [];
+				const out: string[] = [];
 				const { options, readGates } = gateOptions(f, {
+					stdout: { write: (s: string) => out.push(s) },
 					budgetNotice: (session: string | null) => {
 						sessions.push(session);
 						return `after ${readGates().length} recorded, 1 of 4`;
@@ -618,15 +622,52 @@ describe("queue-run.js", () => {
 				f.spawned[0].child.emit("exit", code, null);
 				expect(await done).toBe(code);
 				expect(sessions).toEqual(asked);
-				expect(f.err.join("").includes("after 1 recorded, 1 of 4")).toBe(
-					printed,
-				);
+				expect(out.join("").includes("after 1 recorded, 1 of 4")).toBe(printed);
 			},
 		);
 
+		it("prints the refill loop's limits, off its own state file, on a failed run of a session it launched (#8498)", async () => {
+			const f = buildFixture();
+			const refill = path.join(f.dir, "refill");
+			fs.mkdirSync(refill);
+			vi.stubEnv("WFC_REFILL_DIR", refill);
+			updateState(
+				(s) => ({
+					...s,
+					launches: [
+						{
+							root: f.dir,
+							issues: [77],
+							prompt: "/implement 77",
+							seat: path.join(f.dir, "seat"),
+							jobId: "job77",
+							sessionId: "s1",
+							launchedAt: Date.now() - 60_000,
+							finishedAt: null,
+						},
+					],
+				}),
+				noop,
+			);
+			const out: string[] = [];
+			const { options } = gateOptions(f, {
+				stdout: { write: (s: string) => out.push(s) },
+			});
+			const done = main(gateRun, options);
+			await tick();
+			f.spawned[0].child.emit("spawn");
+			f.spawned[0].child.emit("exit", 1, null);
+			expect(await done).toBe(1);
+			expect(out.join("")).toContain(
+				`parks it at ${BUDGET_RULE.streakLimit} failed whole-suite gate runs in a row, or ${BUDGET_RULE.backstopRuns} whole-suite gate runs in all`,
+			);
+		});
+
 		it("closes a failed run with its own exit where the refill loop's limits throw (#8498)", async () => {
 			const f = buildFixture();
+			const out: string[] = [];
 			const { options } = gateOptions(f, {
+				stdout: { write: (s: string) => out.push(s) },
 				budgetNotice: () => {
 					throw new Error("no state");
 				},
@@ -636,7 +677,7 @@ describe("queue-run.js", () => {
 			f.spawned[0].child.emit("spawn");
 			f.spawned[0].child.emit("exit", 1, null);
 			expect(await done).toBe(1);
-			expect(f.err.join("")).toMatch(/would not read \(no state\)/);
+			expect(out.join("")).toMatch(/would not read \(no state\)/);
 		});
 
 		it("records an exit of 75, refused before its suite ran, as not-run where the case above records 1 as red, passing the 75 on (#6051)", async () => {

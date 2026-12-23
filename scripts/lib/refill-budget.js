@@ -145,11 +145,12 @@ function launchCountOf(l, read) {
 /**
  * @param {LoopLaunch} l
  * @param {ThroughputRead} read
- * @returns {string|null}
+ * @returns {string}
  */
 function buildBudgetNotice(l, read) {
-	const count = launchCountOf(l, read);
-	if (count === null) return null;
+	const count = launchCountOf(l, read) ?? {
+		note: "not judged: no gate-run record of it reads",
+	};
 	const sofar =
 		"note" in count
 			? `Its count is ${count.note}`
