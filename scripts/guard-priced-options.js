@@ -13,8 +13,6 @@ const fs = require("node:fs");
 const hookMessage = require("./lib/hook-message");
 const { owedFile } = require("./lib/rulings-paths.mts");
 const hookBlock = require("./lib/hook-block");
-const { founderPointer } = require("./lib/founder-pointer.js");
-const { beforeMatch } = require("./lib/cut-at.js");
 const {
 	groupByPrefix,
 	isLive,
@@ -28,30 +26,23 @@ const { parseStatus } = require("./lib/status-marker");
 const { isBackgroundJob } = require("./lib/job-paths");
 const { INVENTORY } = require("./lib/inventory-format");
 /** @typedef {import("./lib/status-marker").StatusReading} StatusReading */
-const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
+const { requiredGroup } = require("./lib/regex-group.mts");
 const {
-	OPTION_LABEL_PREFIX,
 	OPTION_LABEL,
 	PRICED,
 	CONFIDENCE_ANY,
-	RELATION_LINE,
-	COMBINABLE,
 	splitQuestions,
 	optionSpans,
 	parseOptionBody,
-	parseRelationLine,
+	parseRelation,
 	isRivalSet,
 } = require("./lib/round-marker");
 const {
 	codeSpans,
-	CLAUSE_REACH,
-	hasSecretRoute,
 	hasBangSecretRoute,
-	ROUTE_SHAPE,
-	withoutConfidence,
-	askPhrase,
-	proseAsk,
+	hasFedSecretRoute,
 } = require("./lib/secret-ask");
+const { NOTHING_READ, readMeaning } = require("./lib/message-meaning.js");
 const {
 	readOutputStylePath,
 	resolveKey,
@@ -103,12 +94,12 @@ const UNPRICEABLE_WORDS = [
 	"not quantifiable",
 	"subjective",
 ];
-const UNPRICEABLE = new RegExp(`\\b(${UNPRICEABLE_WORDS.join("|")})\\b`, "i");
+const UNPRICEABLE = new RegExp(
+	`^\\s*[*_]*Confidence\\b.*\\b(?:${UNPRICEABLE_WORDS.join("|")})\\b`,
+	"im",
+);
 
 const CLASSIFIER_TAIL_CHARS = 4000;
-
-const FORWARD_WORK =
-	/\bI(?:'ll|'d| will| can| could)\s+(?:then\s+|also\s+)?(build|write|draft|set|apply|implement|create|add|make|run|do|open|file|commit|push|start|wire|land|finish|carry)\b/i;
 
 /**
  * @param {StatusReading} status
@@ -163,7 +154,6 @@ function isPriced(o) {
  * @returns {string[]}
  */
 function unletteredDefects(lines) {
-	const body = lines.join("\n");
 	const numbered = lines.filter((l) => NUMBERED_ITEM.test(l)).length;
 	const bulleted = lines.filter((l) => BULLET_ITEM.test(l)).length;
 	if (numbered >= 2 || bulleted >= 2) {
@@ -173,15 +163,12 @@ function unletteredDefects(lines) {
 				" list instead of lettered (A)/(B)/(C) options, so none of them is priced",
 		];
 	}
-	if (!UNPRICEABLE.test(body)) {
-		return [
-			"it offers no lettered options at all. A question put to the founder " +
-				"enumerates its answers as priced options — a yes/no is (A) yes and " +
-				"(B) no, both priced. Obviousness is not an exemption and there is no " +
-				"stakes threshold",
-		];
-	}
-	return [];
+	return [
+		"it offers no lettered options at all. A question put to the founder " +
+			"enumerates its answers as priced options — a yes/no is (A) yes and " +
+			"(B) no, both priced. Obviousness is not an exemption and there is no " +
+			"stakes threshold",
+	];
 }
 
 /** @param {{ letter: string, span: string }[]} labelled */
@@ -267,14 +254,13 @@ function letteredDefects(lines, labelled) {
 		);
 	}
 
-	const declared = lines.some((l) => RELATION_LINE.test(l));
-	if (!declared) {
+	if (parseRelation(lines) === null) {
 		defects.push(
-			"it states no relation between its options. Lettered options read as " +
-				"rivals for one slot, so a set that could be taken together is " +
-				"answered by picking one of them. Add a line of its own, opening " +
-				"`Relation:`, saying which pairs actually conflict and on what \u2014 " +
-				"or that the options are independent",
+			"it states no relation between its options. Add a line of its own: " +
+				"`Relation: rivals` where only one option can be taken, or " +
+				"`Relation: combinable` where more than one can. Those two words are " +
+				"the only ones read; where some options conflict and others combine, " +
+				"split them into two questions",
 		);
 	}
 
@@ -284,7 +270,7 @@ function letteredDefects(lines, labelled) {
 			`its \`Relation:\` line declares the options rivals, but their figures sum to ${sum}%. ` +
 				"Rivals' figures are the probability each option is the right choice, so " +
 				"they sum to 100% — re-derive them as one split, or, where two options " +
-				"can in fact be taken together, say so on the `Relation:` line",
+				"can in fact be taken together, write `Relation: combinable`",
 		);
 	}
 	return defects;
@@ -340,202 +326,80 @@ function defectsIn(block) {
 
 const FENCED_BANG = String.raw`\x60{3}[^\n]*\n\s*${BANG}`;
 
-const FOUNDER_ACT_CUES = [
-	new RegExp(String.raw`\x60${BANG}[^\x60]*\x60|${FENCED_BANG}`),
-	/\byou(?:'d| would| will|'ll| can| could)?\s+(?:then\s+|just\s+)?(?:paste|type|run|click|open|apply|edit)\b/i,
-	/\bpaste\b/i,
-	/\byourself\b/i,
-	/\b(?:in|from)\s+a\s+(?:normal|separate|regular|plain)\s+terminal\b/i,
-	/\bopen\s+(?:this|that|the)\s+(?:URL|link)\b/i,
-	/\b(?:in|from|into)\s+your\s+(?:own\s+)?(?:terminal|shell|browser|session|dashboard)\b/i,
-	/\bother repo(?:sitory)?'s session\b/i,
-];
 const PLACEHOLDER = /<[A-Za-z][^<>\n]*>|(?<!\S)\.\.\.|…/;
 const BANG_LINE = new RegExp(String.raw`^\x60${BANG}|^${FENCED_BANG}`);
-const HANDED_NOUNS = [
-	"command",
-	"line",
-	"prompt",
-	"step",
-	"text",
-	"snippet",
-	"one-liner",
-];
-const nounGroup = (/** @type {string[]} */ nouns) => `(?:${nouns.join("|")})s?`;
-const HANDED_TEXT = nounGroup(HANDED_NOUNS);
-const POINTED_NOUNS = ["block", "code", "patch", "diff", "script"];
-const TICKET_HELD_TEXT = nounGroup([...HANDED_NOUNS, ...POINTED_NOUNS]);
-const ISSUE_HELD_TEXT = nounGroup(
-	[...HANDED_NOUNS, ...POINTED_NOUNS].filter((noun) => noun !== "prompt"),
-);
-const BACK_REFERENCE = new RegExp(
-	[
-		String.raw`\b${HANDED_TEXT}\b[^.\n\x60]{0,${CLAUSE_REACH}}?\b(?:above|earlier|previous(?:ly)?|as before|I (?:gave|posted|sent))\b`,
-		String.raw`\b(?:above|earlier|previous|prior)\s+(?:\w+\s+)?${HANDED_TEXT}\b`,
-		String.raw`(?<![#\w-])issuecomment-\d+`,
-		String.raw`\b${TICKET_HELD_TEXT}\s+(?:in|at|from|on)\s+(?:(?:my|the|that|this|your)\s+)?(?:\S+\s+)?comment\b`,
-		String.raw`\b(?:in|from|at)\s+my\s+(?:\w+\s+)?comment\s+on\b`,
-		String.raw`\b(?:${ISSUE_HELD_TEXT}|I (?:gave|posted|sent|wrote))\s+(?:in|at|from|on)\s+\x60?(?:(?:issue\s+)?#\d+|https?://\S*/(?:issues|pull)/\d+)`,
-	].join("|"),
-	"i",
-);
-
-const LETTER_REF = /\(([A-Z])\)/g;
-
-/**
- * @param {string} body
- * @param {Map<string, string>} siblings
- * @returns {{ phrase: string, bang: boolean } | undefined}
- */
-function secretAsk(body, siblings) {
-	const text = withoutConfidence(body);
-	const read = [
-		text,
-		...[...text.matchAll(LETTER_REF)]
-			.slice(1)
-			.map((m) => siblings.get(requiredGroup(m, 1, LETTER_REF)) ?? ""),
-	];
-	if (read.some(hasSecretRoute)) return;
-	const phrase = askPhrase(text);
-	if (!phrase) return;
-	return { phrase, bang: read.some(hasBangSecretRoute) };
-}
-
+// ruling:R8435-2
+const MISREAD =
+	"A model read this in the message: where it misread, reword until the " +
+	"words cannot be taken that way.";
 /** @param {string} phrase */
 const quoted = (phrase) => `“${phrase.replace(/\s+/g, " ").slice(0, 80)}”`;
 
 /**
- * @param {string} number
- * @param {string} letter
- * @param {string} phrase
- * @param {string} [kind]
+ * @param {string} message
+ * @returns {string[]}
  */
-const buildFlaggedLine = (number, letter, phrase, kind) =>
-	`Q${number} (${letter}): ${kind ? `${kind} ` : ""}${quoted(phrase)}`;
-
-/**
- * @param {string} number
- * @param {string} letter
- * @param {{ phrase: string, bang: boolean }} secret
- */
-const secretFlag = (number, letter, secret) =>
-	buildFlaggedLine(number, letter, secret.phrase) +
-	(secret.bang ? " — its `write-secret.js` line follows `!`" : "");
-
-/**
- * @param {string} number
- * @param {string} letter
- * @param {string} span
- * @returns {string | undefined}
- */
-function handedTextFlag(number, letter, span) {
-	if (!FOUNDER_ACT_CUES.some((cue) => cue.test(span))) return;
-	const codes = codeSpans(span).map((code) => code.text);
-	const placeholder = codes.find((code) => PLACEHOLDER.test(code));
-	const literal = codes.some((code) => BANG_LINE.test(code));
-	const phrase =
-		placeholder ?? (literal ? undefined : span.match(BACK_REFERENCE)?.[0]);
-	if (!phrase) return;
-	return buildFlaggedLine(
-		number,
-		letter,
-		phrase,
-		placeholder ? "placeholder" : "back-reference",
-	);
-}
-
-/**
- * @param {string[]} flagged
- * @param {string[]} secrets
- * @param {{ prose: string | undefined, bang: boolean, pointer: string | undefined }} found
- * @returns {string}
- */
-function buildFounderActReason(flagged, secrets, { prose, bang, pointer }) {
-	/** @type {string[]} */
-	const leads = [];
-	if (pointer)
-		leads.push(
-			"This turn sends the founder away for his steps — to the tracker, or " +
-				"back to something given earlier:\n\n" +
-				`${quoted(pointer)}\n\n` +
-				"Write every step into this message instead (#4058).",
-		);
-	if (flagged.length > 0)
-		leads.push(
-			"This turn puts a founder act in a question option without the literal " +
-				"text he would paste, type, run, click or open:\n\n" +
-				flagged.join("\n"),
-		);
-	if (secrets.length > 0)
-		leads.push(
-			"This turn has the founder supply a credential in a question option by " +
-				"a route other than `write-secret.js`, so its value can land in the " +
-				"chat, a command line or this session's log — follow the SECRET " +
-				"paragraph below:\n\n" +
-				secrets.join("\n"),
-		);
-	if (prose)
-		leads.push(
-			"This turn's prose has the founder supply a credential, and no code " +
-				"span in it is the `write-secret.js` route alone — `" +
-				ROUTE_SHAPE +
-				"`, " +
-				"nothing beside it, and no line anywhere piping into it, exporting " +
-				"a credential or copying `.env` — so its value can " +
-				"land in the chat, a command line or this session's log — follow " +
-				"the SECRET paragraph below:\n\n" +
-				`${quoted(prose)}\n\n` +
-				"Where that sentence asks for no credential, reword it so it does " +
-				"not read as one.",
-		);
-	if (bang)
-		leads.push(
-			"A `write-secret.js` line after `!` runs on a stdin that is no " +
-				"terminal, so no hidden prompt can show (#2554): a secret's line " +
-				"goes in a normal terminal, never after `!`.",
-		);
-	return (
-		leads.join("\n\n") +
-		"\n\n" +
-		readHandoverRule() +
-		(prose || pointer
-			? "\n\nRE-SEND THE CORRECTED MESSAGE."
-			: "\n\nRE-SEND ONLY THE CORRECTED QUESTION, not the whole round.")
+function placeholderPastes(message) {
+	return splitQuestions(message).flatMap((block) =>
+		optionSpans(block.lines).flatMap((option) => {
+			const paste = codeSpans(parseOptionBody(option.span)).find(
+				({ text }) => BANG_LINE.test(text) && PLACEHOLDER.test(text),
+			);
+			return paste
+				? [`Q${block.number} (${option.letter}): ${quoted(paste.text)}`]
+				: [];
+		}),
 	);
 }
 
 /**
  * @param {string} message
+ * @param {import("./lib/message-meaning.js").Meaning} meaning
  * @returns {string}
  */
-function founderActRefusal(message) {
+function founderActRefusal(message, { secret, stepsElsewhere }) {
 	/** @type {string[]} */
-	const flagged = [];
-	/** @type {string[]} */
-	const secrets = [];
-	let bang = false;
-	for (const block of splitQuestions(message)) {
-		const options = optionSpans(block.lines);
-		const bodies = new Map(
-			options.map((o) => [o.letter, parseOptionBody(o.span)]),
+	const leads = [];
+	if (stepsElsewhere)
+		leads.push(
+			"This turn sends the founder away for his steps — to the tracker, a " +
+				"file, or back to something given earlier:\n\n" +
+				`${quoted(stepsElsewhere)}\n\n` +
+				"Write every step into this message instead (#4058).",
 		);
-		for (const option of options) {
-			const span = parseOptionBody(option.span);
-			const secret = secretAsk(span, bodies);
-			if (secret) {
-				secrets.push(secretFlag(block.number, option.letter, secret));
-				bang ||= secret.bang;
-			}
-			const handed = handedTextFlag(block.number, option.letter, span);
-			if (handed) flagged.push(handed);
-		}
-	}
-	const prose = proseAsk(message);
-	const pointer = founderPointer(message);
-	if (flagged.length === 0 && secrets.length === 0 && !prose && !pointer)
-		return "";
-	if (prose) bang ||= hasBangSecretRoute(message);
-	return buildFounderActReason(flagged, secrets, { prose, bang, pointer });
+	const pastes = placeholderPastes(message);
+	if (pastes.length > 0)
+		leads.push(
+			"This turn hands the founder a `!` paste with a placeholder in it, " +
+				"where he needs the literal text:\n\n" +
+				pastes.join("\n"),
+		);
+	if (secret)
+		leads.push(
+			"This turn has the founder give a credential's value by a route that " +
+				"leaves it in the chat, a command line or a file — follow the SECRET " +
+				"paragraph below:\n\n" +
+				quoted(secret),
+		);
+	if (hasBangSecretRoute(message))
+		leads.push(
+			"A `write-secret.js` line after `!` runs on a stdin that is no " +
+				"terminal, so no hidden prompt can show (#2554): a secret's line " +
+				"goes in a normal terminal, never after `!`.",
+		);
+	if (hasFedSecretRoute(message))
+		leads.push(
+			"This turn's `write-secret.js` line is fed its value by a pipe or a " +
+				"redirect, which puts the value in a command line or a file: hand " +
+				"over the line alone, and it asks for the value with typing hidden.",
+		);
+	if (leads.length === 0) return "";
+	return (
+		`${leads.join("\n\n")}\n\n` +
+		(secret || stepsElsewhere ? `${MISREAD}\n\n` : "") +
+		readHandoverRule() +
+		"\n\nRE-SEND THE CORRECTED MESSAGE."
+	);
 }
 
 /** @returns {string} */
@@ -561,11 +425,6 @@ function readHandoverRule() {
 	);
 }
 
-const FOUNDER_LEADS = ["You", "Founder"];
-const AGENT_LEAD =
-	/^(?:I(?:'ll|'d|'m)?|Me|Let me|The agent|This session)(?![\w'])/;
-const AGENT_ABANDONS =
-	/^(?:I(?:'ll|'d)?|Let me)\s+(?:revert|discard|undo|drop|leave|stop|skip|defer|abandon|file)\b/;
 const BLOCKED_LINE =
 	/^\s{0,3}(?:\*\*)?Blocked(?:\*\*)?:(?:\*\*)?\s*(?!\*\*\s*$)\S/i;
 
@@ -581,52 +440,19 @@ function corpusTrackers() {
 	}
 }
 
-/** @returns {RegExp} */
-function buildFounderLead() {
-	const names = [...FOUNDER_LEADS];
-	try {
-		const declared = resolveKey("founder");
-		if (typeof declared === "string" && declared.trim()) {
-			const name = declared.trim();
-			names.push(name, beforeMatch(name, /\s/));
-		}
-	} catch (e) {
-		failOpenLogger("guard-priced-options actor-only")?.(
-			`founder name unreadable: ${e} — You/Founder only`,
-		);
-	}
-	return new RegExp(`^(?:${names.map(escapeRe).join("|")})(?![\\w])`);
-}
-
 /**
  * @param {string} message
+ * @param {import("./lib/message-meaning.js").Meaning} meaning
  * @param {{ruleShown?: boolean}} [opts]
  * @returns {string}
  */
-function actorOnlyRound(message, { ruleShown = false } = {}) {
-	/** @type {string[]} */
-	const flagged = [];
-	const founder = buildFounderLead();
-	for (const block of splitQuestions(message)) {
-		if (block.lines.some((l) => BLOCKED_LINE.test(l))) continue;
-		if (COMBINABLE.test(parseRelationLine(block.lines))) continue;
-		const leads = optionSpans(block.lines).map((option) => ({
-			letter: option.letter,
-			head: option.line
-				.replace(OPTION_LABEL_PREFIX, "")
-				.replace(/^[*_]+/, "")
-				.replace(/\u2019/g, "'"),
-		}));
-		if (leads.length < 2) continue;
-		const theirs = leads.find((o) => founder.test(o.head));
-		const ours = leads.find(
-			(o) => AGENT_LEAD.test(o.head) && !AGENT_ABANDONS.test(o.head),
-		);
-		if (!theirs || !ours) continue;
-		const quote = (/** @type {{letter: string, head: string}} */ o) =>
-			`(${o.letter}) “${o.head.replace(/\s+/g, " ").slice(0, 60)}”`;
-		flagged.push(`Q${block.number}: ${quote(theirs)} against ${quote(ours)}`);
-	}
+function actorOnlyRound(message, { whoActs }, { ruleShown = false } = {}) {
+	const flagged = splitQuestions(message).flatMap(({ number, lines }) => {
+		const words = whoActs.get(number);
+		return words === undefined || lines.some((l) => BLOCKED_LINE.test(l))
+			? []
+			: [`Q${number}: ${quoted(words)}`];
+	});
 	if (flagged.length === 0) return "";
 	return (
 		"This turn asks the founder who performs an act — one option has him do " +
@@ -634,7 +460,8 @@ function actorOnlyRound(message, { ruleShown = false } = {}) {
 		flagged.join("\n") +
 		"\n\nWhere nothing stops you, do not ask: act, then report what you " +
 		"did. Where something does, keep the question and add the `Blocked:` " +
-		"line the founder hand-over in this block states." +
+		"line the founder hand-over in this block states. " +
+		MISREAD +
 		(ruleShown ? "" : `\n\n${readHandoverRule()}`) +
 		"\n\nRE-SEND ONLY THE CORRECTED QUESTION, not the whole round."
 	);
@@ -787,32 +614,16 @@ function needsInputUndercut(status) {
 	if (m.below.trim()) return "";
 
 	const { fromEnd } = m;
-	if (fromEnd > CLASSIFIER_TAIL_CHARS) {
-		return (
-			"This turn's `needs input:` line is " +
-			fromEnd +
-			" characters from the end, and the job-status classifier is given only " +
-			"the last " +
-			CLASSIFIER_TAIL_CHARS +
-			", so it cannot see the marker at all. Keep the marker's own line " +
-			`short, naming the decision and its \`${INVENTORY.refsTail}\` tail, nothing ` +
-			"else, and put what it " +
-			"summarises above it."
-		);
-	}
-
-	const found = FORWARD_WORK.exec(m.line);
-	if (!found) return "";
-
+	if (fromEnd <= CLASSIFIER_TAIL_CHARS) return "";
 	return (
-		'This turn writes `needs input:` and then promises to keep working — "' +
-		found[0] +
-		'". The job-status classifier reads this message text alone and takes the ' +
-		"strongest signal in it, so a marker trailed by work you are about to do " +
-		"reads as a session still running and the job stays Working while it " +
-		"waits on the founder. State the promise above the marker, in the past or " +
-		"conditional, and end on the marker asking only for the decision:\n\n" +
-		INVENTORY.needsInputLine
+		"This turn's `needs input:` line is " +
+		fromEnd +
+		" characters from the end, and the job-status classifier is given only " +
+		"the last " +
+		CLASSIFIER_TAIL_CHARS +
+		", so it cannot see the marker at all. Keep the marker's own line " +
+		`short, naming the decision and its \`${INVENTORY.refsTail}\` tail, nothing ` +
+		"else, and put what it summarises above it."
 	);
 }
 
@@ -1162,7 +973,7 @@ function needsInputWithoutRound(message, status, transcript) {
 		"decision put as prose is one he cannot answer with a letter. Put it as a " +
 		"round instead:\n\n" +
 		"\u2753 **Q1** \u2014 <the decision, in one line>\n\n" +
-		"Relation: <how the options relate \u2014 rivals for one slot, or combinable>\n\n" +
+		"Relation: <rivals, where only one can be taken, or combinable>\n\n" +
 		"(A) <option>\n" +
 		"Confidence: 70% (60% - 80%). <what drives it, one clause>\n\n" +
 		"(B) <option>\n" +
@@ -1235,8 +1046,9 @@ function formatReason(count, bad) {
 		"already read the rest. End the turn with the mandatory `needs input:` " +
 		"line enumerating EVERY open question in the round, a few words each, " +
 		`then its \`${INVENTORY.refsTail}\` tail.\n\n` +
-		"The only escape is declaring a figure genuinely ungroundable: in place " +
-		"of the option's figure, write one of these words and say why — " +
+		"The only escape is declaring a figure genuinely ungroundable: on the " +
+		"option's own `Confidence` line, in place of the figure, write one of " +
+		"these words and say why — " +
 		UNPRICEABLE_WORDS.map((w) => `\`${w}\``).join(", ") +
 		". Omitting the price is never the escape, and neither is a figure you " +
 		"made up to satisfy this check."
@@ -1268,6 +1080,7 @@ function buildShapeReason(blocks) {
 /**
  * @param {string} message
  * @param {{transcript?: string, verdicts?: Part[],
+ *   meaning?: import("./lib/message-meaning.js").Meaning,
  *   declines?: () => import("./lib/declined-block.mts").DeclineEvidence}} [evidence]
  * @param {StatusReading | null} [status]
  * @returns {Part[]}
@@ -1281,7 +1094,8 @@ function reviewParts(message, evidence = {}, status = jobStatus(message)) {
 	};
 
 	const blocks = splitQuestions(message);
-	const founderAct = founderActRefusal(message);
+	const meaning = evidence.meaning ?? NOTHING_READ;
+	const founderAct = founderActRefusal(message, meaning);
 	if (blocks.length > 0) {
 		push(SHAPE_PREFIX, buildShapeReason(blocks));
 		for (const { prefix, reason } of evidence.verdicts ?? [])
@@ -1289,13 +1103,14 @@ function reviewParts(message, evidence = {}, status = jobStatus(message)) {
 		push(FOUNDER_ACT_PREFIX, founderAct);
 		push(
 			ACTOR_ONLY_PREFIX,
-			actorOnlyRound(message, { ruleShown: Boolean(founderAct) }),
+			actorOnlyRound(message, meaning, { ruleShown: Boolean(founderAct) }),
 		);
 		push(RECURRENCE_PREFIX, recurrenceRound(message, evidence.transcript));
 		push(
 			DECLINED_PREFIX,
 			declinedBlockReason(
 				message,
+				meaning.approval,
 				evidence.declines ?? (() => ({ rows: [], claimed: [] })),
 			),
 		);
@@ -1394,6 +1209,7 @@ function judge({ sessionId, message, payload }) {
 	const unlettered = status
 		? needsInputWithoutRound(message, status, transcript)
 		: "";
+	const meaning = readMeaning(message, sessionId);
 	/** @param {Part[]} verdicts */
 	const partsWith = (verdicts) => {
 		const parts = reviewParts(
@@ -1401,6 +1217,7 @@ function judge({ sessionId, message, payload }) {
 			{
 				transcript,
 				verdicts,
+				meaning,
 				declines: () => readDeclineEvidence(sessionId, payload),
 			},
 			status,

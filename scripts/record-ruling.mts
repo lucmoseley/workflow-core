@@ -628,13 +628,7 @@ function buildFaults(flags: Flags, reg: Register, built: Built) {
 
 function answerWant(flags: Flags): Want | null {
 	const q = questionOf(flags);
-	if (q) return { question: q };
-	const proseRetire =
-		text(flags, "--words") === "founder-prose" &&
-		(flags["--supersedes"] !== undefined || flags["--reverses"] !== undefined);
-	return flags["--none"] !== undefined || proseRetire
-		? { cause: "reversal" }
-		: null;
+	return q ? { question: q } : null;
 }
 
 function wantOf(flags: Flags, issue: number, sid: string): Want | null {

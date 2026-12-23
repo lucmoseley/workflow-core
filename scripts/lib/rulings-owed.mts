@@ -12,7 +12,7 @@ import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import { digestOf, type Register } from "./rulings.mts";
 import { ID, owedFile, PAID_REL } from "./rulings-paths.mts";
 
-const CAUSES = ["round", "reversal", "github", "delegated", "filing"] as const;
+const CAUSES = ["round", "github", "delegated", "filing"] as const;
 type Cause = (typeof CAUSES)[number];
 
 export interface Debt {
@@ -77,7 +77,6 @@ const questionList = (qs: readonly string[]) =>
 
 export type Want =
 	| { question: string }
-	| { cause: "reversal" }
 	| { cause: "delegated"; issue: number }
 	| { cause: "filing"; repo: string; issue: number };
 
@@ -86,11 +85,9 @@ const wants = (want: Want) => (d: Debt) => {
 		return asksQuestions(d) && d.questions.includes(want.question);
 	if (want.cause === "delegated")
 		return d.cause === "delegated" && d.source === delegatedSource(want.issue);
-	if (want.cause === "filing")
-		return (
-			d.cause === "filing" && d.source === filingSource(want.repo, want.issue)
-		);
-	return d.cause === "reversal";
+	return (
+		d.cause === "filing" && d.source === filingSource(want.repo, want.issue)
+	);
 };
 
 export const delegatedSource = (issue: number) => `you decide, #${issue}`;
@@ -108,8 +105,6 @@ export const findDebt = (debts: readonly Debt[], want: Want) =>
 
 function unpaidWhy(want: Want): string {
 	if ("question" in want) return `no owed round asks Q${want.question}`;
-	if (want.cause === "reversal")
-		return "no reversal in the founder's prose is owed";
 	if (want.cause === "filing")
 		return `no ticket ${want.repo}#${want.issue} filed from the founder's words is owed`;
 	return `no "you decide" answer on #${want.issue} is owed`;
@@ -150,7 +145,6 @@ export function payDebt(sessionId: string, want: Want, root?: string): Payment {
 
 const CAUSE_TEXT: Record<Cause, string> = {
 	round: "an answered round",
-	reversal: "a reversal in the founder's prose",
 	github: "a round answered on GitHub",
 	delegated: "a choice the founder handed to you",
 	filing: "a ticket filed from the founder's words",
@@ -358,12 +352,6 @@ export function pointerDebt(
 		asks: printedAsks(transcript, questions),
 	};
 }
-
-export const reversalDebt = (prompt: string): Omit<Debt, "at"> => ({
-	cause: "reversal",
-	source: `prose ${digestOf(prompt)}`,
-	questions: [],
-});
 
 export const isFounderComment = (
 	c: IssueComment,

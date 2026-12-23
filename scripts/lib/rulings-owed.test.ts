@@ -187,21 +187,13 @@ describe("paying an owed entry", () => {
 		});
 	});
 
-	it("pays a reversal only by a reversal, never by a question's answer", () => {
-		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
-		expect(payDebt("s1", { question: "1" }, dir)).toHaveProperty("why");
-		expect(payDebt("s1", { cause: "reversal" }, dir)).toMatchObject({
-			paid: { source: "prose x" },
-		});
-	});
-
 	it("leaves a 'you decide' owed to its issue's delegated decision alone", () => {
 		addDebt(
 			"s1",
 			{ cause: "delegated", source: delegatedSource(7), questions: [] },
 			dir,
 		);
-		expect(payDebt("s1", { cause: "reversal" }, dir)).toHaveProperty("why");
+		expect(payDebt("s1", { question: "7" }, dir)).toHaveProperty("why");
 		expect(payDebt("s1", { cause: "delegated", issue: 8 }, dir)).toHaveProperty(
 			"why",
 		);
@@ -216,8 +208,8 @@ describe("paying an owed entry", () => {
 			{ cause: "from-a-newer-tree", source: "n", questions: [] },
 			dir,
 		);
-		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
-		payDebt("s1", { cause: "reversal" }, dir);
+		addDebt("s1", { cause: "round", source: "r", questions: ["1"] }, dir);
+		payDebt("s1", { question: "1" }, dir);
 		expect(readOwed("s1", dir)).toEqual([
 			expect.objectContaining({ cause: "from-a-newer-tree", source: "n" }),
 		]);

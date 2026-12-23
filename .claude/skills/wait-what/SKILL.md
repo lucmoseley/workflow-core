@@ -1,7 +1,6 @@
 ---
 name: wait-what
-description: Stop. That last message did not land — re-pitch it.
-disable-model-invocation: true
+description: Re-pitch your last message in plain words. Use when the founder did not follow it, or wants it shorter or simpler.
 ---
 
 Wait — I don't understand where you've got to. Re-pitch it.

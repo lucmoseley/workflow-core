@@ -1,14 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-	codeSpans,
-	hasSecretRoute,
-	proseAsk,
-	replaceCodeSpans,
-} from "./secret-ask.js";
-
-const ROUTE = "node scripts/write-secret.js API_KEY";
-const ASK = "Paste your API key here";
+import { codeSpans, replaceCodeSpans } from "./secret-ask.js";
 
 describe("codeSpans", () => {
 	it("reads fenced blocks and the inline spans outside them, in text order", () => {
@@ -46,30 +38,4 @@ describe("codeSpans", () => {
 			"a inline\nfence\nb",
 		);
 	});
-});
-
-describe("hasSecretRoute", () => {
-	it("reads the route in a list item's fence", () => {
-		expect(hasSecretRoute(`- \`\`\`sh\n  ${ROUTE}\n  \`\`\``)).toBe(true);
-	});
-
-	it("reads a line the opener's character does not close as part of the command", () => {
-		expect(hasSecretRoute(`\`\`\`sh\n${ROUTE}\n~~~`)).toBe(false);
-	});
-});
-
-describe("proseAsk", () => {
-	it.each([[`\`\`\`\n${ASK}\n\`\`\``], [`- \`\`\`\n  ${ASK}\n  \`\`\``]])(
-		"reads no ask inside the closed fence %j",
-		(text) => {
-			expect(proseAsk(text)).toBeUndefined();
-		},
-	);
-
-	it.each([[`\`\`\`\n${ASK}`], [`\`\`\`\nx\n~~~\n${ASK}\n~~~`]])(
-		"reads the ask inside the unclosed fence %j as prose",
-		(text) => {
-			expect(proseAsk(text)).toBe("Paste your API key");
-		},
-	);
 });

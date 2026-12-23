@@ -1,15 +1,12 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { readJobRow } = require("./burn-mode.js");
-const { caught, ignoreFailure } = require("./caught.js");
+const { ignoreFailure } = require("./caught.js");
 const { hostRoot } = require("./host-root.js");
 const { markersDir } = require("./marker-root.js");
 const {
+	askJudge,
 	BASIS_CLASSES,
-	JUDGE_REFUSED_EXIT,
 	JUDGE_SCHEMA,
-	JUDGE_TIMEOUT_EXIT,
-	spawnJudge,
 	WAIT_ON,
 } = require("./gate-judge-mode.js");
 const { now } = require("./check.js");
@@ -157,77 +154,25 @@ function parseReading(value) {
 	return fits ? /** @type {Reading} */ (value) : null;
 }
 
-/** @param {string} stderr */
-const lastLine = (stderr) =>
-	(stderr.trim().split("\n").at(-1) ?? "").replace(/^claude-child: /, "");
-
 /**
- * @typedef {{status: number|null, signal: NodeJS.Signals|null, error?: Error,
- *   stdout: string, stderr: string}} JudgeRun
- * @typedef {(prompt: string, opts: {boundMs: number, env: NodeJS.ProcessEnv})
- *   => JudgeRun} JudgePort
+ * @typedef {import("./gate-judge-mode.js").JudgePort} JudgePort
  * @typedef {import("./basis-cited-read.js").GhRun} GhRun
  * @typedef {{judge?: JudgePort, cited?: GhRun}} GatePorts
  */
-
-/** @type {JudgePort} */
-const launchJudge = (prompt, { boundMs, env }) =>
-	spawnJudge(prompt, {
-		boundMs,
-		env,
-		...readJobRow(env),
-		schema: JUDGE_SCHEMA,
-	});
-
-/**
- * @param {ReturnType<JudgePort>} r
- * @param {number} boundMs
- * @returns {string | null}
- */
-function nameLaunchFault(r, boundMs) {
-	const bound = `${Math.round(boundMs / 100) / 10} s`;
-	if (r.error && caught(r.error).code !== "ETIMEDOUT")
-		return `the launcher did not run: ${caught(r.error).message}`;
-	if (r.error || r.signal || r.status === JUDGE_TIMEOUT_EXIT)
-		return `the judge did not answer within ${bound}`;
-	if (r.status === JUDGE_REFUSED_EXIT)
-		return `the launch was refused: ${lastLine(r.stderr)}`;
-	if (r.status !== 0)
-		return `the judge exited ${r.status}${r.stderr.trim() ? `: ${lastLine(r.stderr)}` : ""}`;
-	return null;
-}
 
 /**
  * @param {string} body
  * @param {{boundMs: number, env?: NodeJS.ProcessEnv, judge?: JudgePort}} opts
  * @returns {{reading: Reading}|{why: string}}
  */
-function readJudge(body, { boundMs, env = process.env, judge = launchJudge }) {
-	/** @type {ReturnType<JudgePort>} */
-	let r;
-	try {
-		r = judge(buildPrompt(body), { boundMs, env });
-	} catch (e) {
-		return { why: `the judge was not launched: ${caught(e).message}` };
-	}
-	const why = nameLaunchFault(r, boundMs);
-	if (why) return { why };
-	/** @type {unknown} */
-	let row;
-	try {
-		row = JSON.parse(r.stdout);
-	} catch {
-		return { why: "the judge's reply was not JSON" };
-	}
-	if (!isObject(row) || row.is_error === true)
-		return {
-			why: `the judge's call failed${isObject(row) && typeof row.result === "string" ? `: ${row.result.split("\n")[0]}` : ""}`,
-		};
-	const reading = parseReading(row.structured_output);
-	return reading
-		? { reading }
-		: { why: "the judge's reply did not fit its schema" };
-}
+const readJudge = (body, { boundMs, env = process.env, judge }) =>
+	askJudge(buildPrompt(body), {
+		boundMs,
+		env,
+		schema: JUDGE_SCHEMA,
+		parse: parseReading,
+		judge,
+	});
 
 const BASIS_MARKER = buildLineRe(BASIS_LABEL, "", "i");
 

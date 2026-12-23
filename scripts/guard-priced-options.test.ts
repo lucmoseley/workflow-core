@@ -210,7 +210,7 @@ Confidence: unknowable — no published service standard exists.
 (B) Longer
 Confidence: unknowable — same reason.
 
-Relation: (A) and (B) are mutually exclusive — the answer is one date or the other.
+Relation: rivals — the answer is one date or the other.
 
 ➡️ Plan for (B).`;
 		expect(run(transcriptWith(text))).toBeNull();
@@ -222,6 +222,22 @@ Relation: (A) and (B) are mutually exclusive — the answer is one date or the o
 			"Confidence: genuinely ungroundable.",
 		);
 		expect(run(transcriptWith(text))).toBeNull();
+	});
+
+	it.each([
+		[
+			"in an option's own prose",
+			GOOD.replace(
+				`${GOOD_B} Simplest to explain, but leaves an open liability.`,
+				"Which reads better is subjective.",
+			),
+		],
+		[
+			"in a question with no options",
+			"❓ **Q1** - **Name**: The choice is subjective. Which name?\n\n➡️ Keep it.",
+		],
+	])("takes no escape word %s", (_where, text) => {
+		expect(run(transcriptWith(text))?.reason).toContain("Q1:");
 	});
 
 	describe("as the refusal teaches it (#1008)", () => {
@@ -263,7 +279,7 @@ Confidence: unknowable — no published service standard.
 (B) Longer
 Because it feels slow.
 
-Relation: (A) and (B) conflict on the date.
+Relation: rivals.
 
 ➡️ (B).`;
 		expect(run(transcriptWith(text))?.reason).toContain(

@@ -129,16 +129,8 @@ describe("a round carrying a Blocked: line", () => {
 });
 
 describe("a round with no Blocked: line", () => {
-	it("is left to the actor-only limb, which refuses it", () => {
-		const reason = stop(round({ blocked: "", a: "I script the deploy." }));
-		expect(reason).toContain("asks the founder who performs an act");
-		expect(reason).not.toContain(REFUSED);
-	});
-
-	it("passes when it is not a you-or-me round", () => {
-		expect(
-			stop(round({ blocked: "", a: "Deploy now.", b: "Deploy later." })),
-		).toBe("");
+	it("is not checked for a Recurrence: line", () => {
+		expect(stop(round({ blocked: "" }))).toBe("");
 	});
 });
 

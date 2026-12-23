@@ -56,36 +56,18 @@ describe("the needs-input marker a background job owes (mantahostels#785)", () =
 	});
 });
 
-describe("a needs input: the message then undercuts (mantahostels#85)", () => {
+describe("where a needs input: sits (mantahostels#85)", () => {
 	const ask =
 		"Two options, both priced above.\n\nneeds input: pick a schedule (A, B or C)";
 
-	it("blocks a marker that promises the session will keep working, quoting the promise", () => {
-		const text = `${ask}. I'll then build the gate and set the date.`;
-		const reason = runInJob(transcriptWith(text))?.reason ?? "";
-		expect(reason).toContain("promises to keep working");
-		expect(reason).toContain("I'll then build");
-	});
-
-	it("hands a promise in a paragraph BELOW the marker to the placement check", () => {
+	it("hands a paragraph BELOW the marker to the placement check", () => {
 		const text = `${ask}.\n\nOnce you answer I will draft the chase email.`;
 		const reason = runInJob(transcriptWith(text))?.reason ?? "";
 		expect(reason).toContain("characters sit below it");
-		expect(reason).not.toContain("promises to keep working");
 	});
 
 	it("allows a marker that asks for the decision and stops", () => {
 		expect(runInJob(transcriptWith(withRound(`${ask}.`)))).toBeNull();
-	});
-
-	it("allows the promise when it sits above the marker", () => {
-		const text = `With a schedule chosen I will build the gate.\n\n${ask}.`;
-		expect(runInJob(transcriptWith(withRound(text)))).toBeNull();
-	});
-
-	it("does not read a first person that is not a promise of work", () => {
-		const text = `${ask}. I can't tell which you'd prefer and I'd rather not guess.`;
-		expect(runInJob(transcriptWith(withRound(text)))).toBeNull();
 	});
 
 	it("blocks a marker whose own line runs past the window, giving its distance from the end in characters", () => {
@@ -103,7 +85,7 @@ describe("a needs input: the message then undercuts (mantahostels#85)", () => {
 	});
 
 	it("does not fire in an interactive session, which has no status line", () => {
-		const text = `${ask}. I'll then build the gate and set the date.`;
+		const text = `${ask}. ${"pick one of these and then. ".repeat(200)}`;
 		expect(run(transcriptWith(text))).toBeNull();
 	});
 
@@ -118,7 +100,6 @@ describe("a needs input: the message then undercuts (mantahostels#85)", () => {
 			runInJob(transcriptWith("Landed the fix. I'll push it next."))?.reason ??
 			"";
 		expect(reason).toContain("neither status marker");
-		expect(reason).not.toContain("promises to keep working");
 	});
 });
 

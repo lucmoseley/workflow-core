@@ -156,7 +156,7 @@ Outside it: a flag passed straight to `git`, `gh` or `journalctl`, which keeps t
 
 **Every code kind but shell and Python.** Code that reads a skill, agent, output-style or other markdown file's frontmatter calls `splitFrontmatter` or `frontmatterValue` in `scripts/lib/frontmatter.mts`, which agree on a BOM, CRLF, a closing fence with trailing blanks and a `---` in the body. A hand-written fence split or `^key:` regex is the breach (#7391). A program that validates the block as YAML takes `splitFrontmatter`'s text and hands it to js-yaml, as `scripts/check-skill-frontmatter.js` does.
 
-Outside it: a test that reads a fixture's or shipped file's frontmatter by hand as an oracle independent of the reader, such as `scripts/lib/founder-wording.test.ts`'s fence strip.
+Outside it: a test that reads a fixture's or shipped file's frontmatter by hand as an oracle independent of the reader.
 
 ### §LG19 · A bash command line is split, in Python, through the one splitter — **hard**
 
