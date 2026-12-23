@@ -88,7 +88,12 @@ describe("chrome-close", () => {
 			fs.mkdirSync(path.dirname(recorded), { recursive: true });
 			fs.writeFileSync(
 				recorded,
-				JSON.stringify({ hwnd: 4, profile: "Profile 1", session: null }),
+				JSON.stringify({
+					hwnd: 4,
+					profile: "Profile 1",
+					session: null,
+					startedChrome: false,
+				}),
 			);
 			const app = "Chrome.UserData.Profile1";
 			const page = { hwnd: 5, title: "Inbox - Google Chrome", app };

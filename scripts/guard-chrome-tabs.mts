@@ -85,8 +85,9 @@ async function judgeWindows(
 		return;
 	}
 	if (!found) return;
-	const { left, chromeLeft, stranded } = found;
-	if (left.length === 0 && chromeLeft === 0 && stranded.length === 0) return;
+	const { left, paged, chromeLeft, stranded } = found;
+	const isClear = [left, paged, stranded].every((held) => held.length === 0);
+	if (isClear && chromeLeft === 0) return;
 	const close = `node ${scriptPath("chrome-windows.mts")} close --session ${sid}`;
 	const opened = [
 		left.length > 0
@@ -97,6 +98,10 @@ async function judgeWindows(
 	];
 	const lines = [
 		...(left.length > 0 || chromeLeft > 0 ? opened : []),
+		...paged.map(
+			(w) =>
+				`A Chrome child this session launched opened Chrome window ${windowLabel(w)}, which still shows a page, so no command closes it. Close the page where it is yours, or name the window in your reply by its title exactly as given here; a window named once stays passed.`,
+		),
 		...stranded.map(
 			({ child, window }) =>
 				`A Chrome child this session launched ended before it closed its tabs, and ${windowLabel(window)} is still open on its profile. Close its tabs, and the window with them, with \`node ${scriptPath("claude-child.js")} chrome-close --session ${child}\`.`,
