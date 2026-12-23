@@ -12,7 +12,7 @@ import type { CoreDecision } from "./core-contract.js";
 import { fakeTreeClassifier } from "./git-tree-fake.js";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
 import { kitContext } from "./kit-context.js";
-import { PARENT_TURN, WAIT_SLOT } from "./wait-text.js";
+import { PARENT_WAIT } from "./wait-text.js";
 
 let dir: string;
 let tmp: string;
@@ -459,7 +459,7 @@ describe("the two timed watches do not spend each other's allowance (mantahostel
 		fs.writeFileSync(path.join(rules, "job-wait-ceiling.txt"), "CEILING.\n");
 		vi.stubEnv("WFC_RULES_DIR", rules);
 		expect(expectWarn(bash(beat))).toContain(
-			"Act on what it says: CEILING. If this session is",
+			"Act on what it says: CEILING. A background-job session holds",
 		);
 	});
 
@@ -596,8 +596,7 @@ describe("a subagent is counted, and told, as itself (#1169)", () => {
 
 	it("gives each parent text the shared waiting instruction (#1779, #8491)", () => {
 		for (const reason of Object.values(texts())) {
-			expect(reason).toContain(PARENT_TURN);
-			expect(reason).not.toContain(WAIT_SLOT);
+			expect(reason).toContain(PARENT_WAIT);
 		}
 	});
 
@@ -605,12 +604,12 @@ describe("a subagent is counted, and told, as itself (#1169)", () => {
 		expect({ parent: texts(), subagent: texts("a1") }).toEqual({
 			parent: {
 				check:
-					"Timed checks under two minutes apart: more than 3 inside five minutes. This one runs; replace the next with one backgrounded `node scripts/watch-artefact.js <artefact> 120 --log <output_file>`. Act on what it says: its `STALLED` or `MISSING` means abandon that agent. If this session is itself a background job, hold the turn (`rule:job-holds-turn`): work on while other work remains, then wait in the foreground. If not, end the turn on one line starting `waiting:`, with no tool call: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845). Say nothing else about waiting.",
-				beat: "Timed job beats under two minutes apart: more than 3 inside five minutes. This one runs; space the next to `sleep 120` or more. Act on what it says: STOP WAITING ONLY ON A BEAT NO NEWER THAN THE LAST LANDING'S, or on KILLED or UNKNOWN twice — then say the job is lost and proceed without it. If this session is itself a background job, hold the turn (`rule:job-holds-turn`): work on while other work remains, then wait in the foreground. If not, end the turn on one line starting `waiting:`, with no tool call: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845). Say nothing else about waiting.",
-				noop: "Ending a turn is not a tool call. A no-op command like `true` re-invokes this session — which is why the loop it is meant to break keeps going. A turn ends on your final text with NO tool call at all; each no-op is a full-context turn spent learning nothing.\nWaiting on something? If this session is itself a background job, hold the turn (`rule:job-holds-turn`): work on while other work remains, then wait in the foreground. If not, end the turn on one line starting `waiting:`, with no tool call: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845). Say nothing else about waiting.",
-				read: "Instead: a subagent, one backgrounded `node scripts/watch-artefact.js <artefact> 120 --log <output_file>`; a touched suite, in the foreground with `timeout: 15000`; a bg-run.sh job, `scripts/bg-run.sh wait <name>`. If this session is itself a background job, hold the turn (`rule:job-holds-turn`): work on while other work remains, then wait in the foreground. If not, end the turn on one line starting `waiting:`, with no tool call: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845). Say nothing else about waiting.\nRe-reading a background job's output file is a wait loop, each re-read a full-context turn spent for nothing.",
+					"Timed checks under two minutes apart: more than 3 inside five minutes. This one runs; replace the next with one backgrounded `node scripts/watch-artefact.js <artefact> 120 --log <output_file>`. Act on what it says: its `STALLED` or `MISSING` means abandon that agent. A background-job session holds the turn (`rule:job-holds-turn`); others end the turn on a `waiting:` line saying for what.",
+				beat: "Timed job beats under two minutes apart: more than 3 inside five minutes. This one runs; space the next to `sleep 120` or more. Act on what it says: STOP WAITING ONLY ON A BEAT NO NEWER THAN THE LAST LANDING'S, or on KILLED or UNKNOWN twice — then say the job is lost and proceed without it. A background-job session holds the turn (`rule:job-holds-turn`); others end the turn on a `waiting:` line saying for what.",
+				noop: "Ending a turn is not a tool call. A no-op command like `true` re-invokes this session — which is why the loop it is meant to break keeps going. Finished: your final text, NO tool call. Waiting: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845). A background-job session holds the turn (`rule:job-holds-turn`); others end the turn on a `waiting:` line saying for what.",
+				read: "Instead: a subagent, backgrounded `node scripts/watch-artefact.js <artefact> 120 --log <output_file>`; a touched suite, foreground with `timeout: 15000`; a bg-run.sh job, `scripts/bg-run.sh wait <name>`. A background-job session holds the turn (`rule:job-holds-turn`); others end the turn on a `waiting:` line saying for what.\nRe-reading a background job's output file is a wait loop: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845).",
 				agents:
-					"Instead: one backgrounded `node scripts/watch-artefact.js <artefact> 120 --log <output_file>`. If this session is itself a background job, hold the turn (`rule:job-holds-turn`): work on while other work remains, then wait in the foreground. If not, end the turn on one line starting `waiting:`, with no tool call: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845). Say nothing else about waiting.\nPolling ListAgents. Two calls already in the last five minutes is the shape of a wait loop, each poll a full-context turn spent for nothing. The elapsed-time column is stale, so the poll does not read true either.",
+					"Instead: one backgrounded `node scripts/watch-artefact.js <artefact> 120 --log <output_file>`. A background-job session holds the turn (`rule:job-holds-turn`); others end the turn on a `waiting:` line saying for what.\nPolling ListAgents. Two calls already in the last five minutes is the shape of a wait loop: the completion notification wakes the session or, arriving mid-call, is folded into the next tool result (97%, #845). The elapsed-time column is stale, so the poll does not read true either.",
 			},
 			subagent: {
 				check:

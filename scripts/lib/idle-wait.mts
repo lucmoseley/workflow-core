@@ -4,7 +4,7 @@ import { SHA_SHAPE } from "./git.js";
 import { ruleOrFallback } from "./guard-verdict.js";
 import { isBackgroundJob } from "./job-paths.js";
 import { escapeRe } from "./regex-group.mts";
-import { PARENT_WAIT } from "./wait-text.js";
+import { PARENT_WAKE } from "./wait-text.js";
 
 const SLEEP_RE = /(?:^|[\s;&|(!{'"])sleep\s/;
 const SAME_COMMAND = "(?:&(?!&)|[^;&|\\n])*";
@@ -152,7 +152,7 @@ function taskReason(poll: string, ctx: IdleWaitContext): string {
 	const route =
 		ctx.agent || isBackgroundJob(ctx.env)
 			? `keep working while work independent of it remains; once idle, \`node ${SCRIPTS}/in-flight-runs.js wait <its output file>\` in the foreground with \`timeout: 600000\`, which returns the moment the task exits`
-			: `keep working or end the turn: ${PARENT_WAIT}`;
+			: `keep working or end the turn: ${PARENT_WAKE}`;
 	return `This sleeps on a background task's output file — \`${excerpt(poll)}\`.
 
 Instead: ${route}. Then read the file, with no sleep. A server's readiness: poll its port.`;
