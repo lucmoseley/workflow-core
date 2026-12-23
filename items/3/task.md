@@ -1,6 +1,6 @@
 # Scoring a meal holds too much memory
 
-`scripts/information.py` works out how much a planned meal would teach about which foods cause a symptom. Its function `gap_bits` scores one meal at many possible gaps after the meal before it, over many draws from the model in `scripts/suspect_model.py`. Its peak memory is so high that the system kills the daily job.
+`scripts/information.py` works out how much a planned meal would teach about which foods cause a symptom. Its function `gap_bits` scores one meal at many possible gaps after the meal before it, over many draws from the model in `scripts/suspect_model.py`.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

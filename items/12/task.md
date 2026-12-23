@@ -1,6 +1,6 @@
 # One test file takes too much CPU time
 
-`test/gate-wording.test.js` checks that the wording of each gate question stands in one file only. It has 962 tests: for each question, one plants a copy in a file and sees that the copy is found. The file is the slowest in the suite.
+`test/gate-wording.test.js` checks that the wording of each gate question stands in one file only. It has 962 tests: for each question, one plants a copy in a file and sees that the copy is found.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

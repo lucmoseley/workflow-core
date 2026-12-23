@@ -1,6 +1,6 @@
 # Scoring a meal takes too much CPU time
 
-`scripts/information.py` works out how much a planned meal would teach about which foods cause a symptom. Its function `gap_bits` scores one meal at many possible gaps after the meal before it, over many draws from the model in `scripts/suspect_model.py`. A daily job calls it thousands of times, and runs out of time.
+`scripts/information.py` works out how much a planned meal would teach about which foods cause a symptom. Its function `gap_bits` scores one meal at many possible gaps after the meal before it, over many draws from the model in `scripts/suspect_model.py`.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

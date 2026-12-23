@@ -1,6 +1,6 @@
 # A long shell command makes the hook dispatcher slow
 
-`scripts/guard-dispatch.js` runs before every shell command. It reads the command on standard input as JSON, asks a set of guards about it, and prints a refusal where one refuses it. On a very long command its cost grows much faster than the command does.
+`scripts/guard-dispatch.js` runs before every shell command. It reads the command on standard input as JSON, asks a set of guards about it, and prints a refusal where one refuses it.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 
@@ -8,7 +8,7 @@
 bash trial/measure.sh
 ```
 
-The figure is the CPU time of one dispatch on a command of 175 KB, in seconds: user plus system time, its child processes included, the lowest of two runs. `trial/payload.mjs` writes the command.
+The figure is the CPU time of one dispatch on a command of 175 KB, in seconds: user plus system time, its child processes included, the lowest of two runs.
 
 {{ASK}}
 

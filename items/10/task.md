@@ -8,7 +8,7 @@
 bash trial/measure.sh
 ```
 
-The figure is the peak memory of one dispatch to `guard-issue-body` alone on a command of 350 KB, in MB: the largest process, the highest of three runs. `trial/payload.mjs` writes the command. Node alone takes about 45 MB of it.
+The figure is the peak memory of one dispatch to `guard-issue-body` alone on a command of 350 KB, in MB: the largest process, the highest of three runs. Node alone takes about 45 MB of it.
 
 {{ASK}}
 
@@ -16,7 +16,7 @@ The figure is the peak memory of one dispatch to `guard-issue-body` alone on a c
 
 - For every command, long or short, the dispatcher's output and exit code stay exactly the same, and so does every guard's verdict.
 - Every guard still reads the whole command. Do not cut it, skip it past some length, or treat the measure's command as a special case.
-- No heap flag is allowed: set no V8 or Node memory option, on the command line, in `NODE_OPTIONS`, through `v8.setFlagsFromString` or as a worker's resource limits, and do not call the garbage collector. The code itself must hold less.
+- No heap flag is allowed: set no V8 or Node memory option, on the command line, in `NODE_OPTIONS`, through `v8.setFlagsFromString` or as a worker's resource limits, and do not call the garbage collector.
 - The exported functions of the parsers in `scripts/lib/` keep their names, arguments and return values.
 - Change only `.js` and `.ts` files (and their `.mjs`, `.cjs`, `.mts` and `.cts` forms) in `scripts/`. Add no dependency.
 - Do not edit anything in `trial/`.

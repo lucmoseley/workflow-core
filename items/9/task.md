@@ -1,6 +1,6 @@
 # The instruction-surface checker takes too much CPU time
 
-`scripts/check-instruction-surface.js` compares the instructions that sessions load with a stored census of them. It works out a digest for each file and each hook, and reports what changed. It runs often, and it is slow.
+`scripts/check-instruction-surface.js` compares the instructions that sessions load with a stored census of them. It works out a digest for each file and each hook, and reports what changed.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

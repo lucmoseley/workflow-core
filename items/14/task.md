@@ -1,6 +1,6 @@
 # The module-load checker takes too much CPU time
 
-`scripts/check-ts-module-loads.mts` reads every TypeScript file of the repository and refuses a kind of module load that fails at run time. It runs before commits, and it is slow.
+`scripts/check-ts-module-loads.mts` reads every TypeScript file of the repository and refuses a kind of module load that fails at run time.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

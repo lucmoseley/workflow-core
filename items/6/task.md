@@ -1,6 +1,6 @@
 # Rebuilding the test map after one edit takes too much CPU time
 
-`scripts/generate-test-read-edges.js` builds `docs/test-read-edges.json`, a map from each file to the tests that read it. It keeps a cache, so that a later run does less. After an edit of one shared library file, a run still does far too much.
+`scripts/generate-test-read-edges.js` builds `docs/test-read-edges.json`, a map from each file to the tests that read it. It keeps a cache, so that a later run does less.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

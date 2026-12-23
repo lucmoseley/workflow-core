@@ -1,6 +1,6 @@
 # The context-budget checker takes too much CPU time
 
-`scripts/check-context-budget.js` works out how many bytes of instructions each session loads, and reports what is over its limit. For that it reads the documents and works out what each hook can print. It runs often, and it is slow.
+`scripts/check-context-budget.js` works out how many bytes of instructions each session loads, and reports what is over its limit.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

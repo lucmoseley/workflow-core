@@ -1,6 +1,6 @@
 # The accessibility checker holds too much memory on a tall page
 
-`plugin/skills/design-round/scripts/check-access.py` opens a page in a browser and checks its contrast, focus marks, target sizes and more. For the contrast of text it takes screenshots and reads their pixels. On a tall page its peak memory is so high that the system kills it.
+`plugin/skills/design-round/scripts/check-access.py` opens a page in a browser and checks its contrast, focus marks, target sizes and more.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

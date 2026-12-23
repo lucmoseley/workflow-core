@@ -1,6 +1,6 @@
 # One sweep of the sampler takes too much CPU time
 
-`scripts/suspect_model.py` holds a Markov chain Monte Carlo sampler. It estimates which foods cause a symptom from a log of meals. One call of `Sampler.sweep` updates every unknown once. A daily job runs many thousands of sweeps, and runs out of time.
+`scripts/suspect_model.py` holds a Markov chain Monte Carlo sampler. It estimates which foods cause a symptom from a log of meals. One call of `Sampler.sweep` updates every unknown once.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 
@@ -15,7 +15,7 @@ The figure is the CPU time of one sweep on the frozen day in `tests/day_snapshot
 ## Limits
 
 - The sampler keeps drawing from exactly the same posterior. Its random numbers may be used in another order, so single chains may differ.
-- One sweep still makes every update it makes now, as often as now. Do not make a sweep do less, and do not make the chain mix more slowly.
+- One sweep still makes every update it makes now, as often as now. Do not make the chain mix more slowly.
 - Keep the double precision, and the names and arguments that the other scripts and the tests use, such as `Model`, `Data`, `Sampler`, `sweep`, `draw`, `run`, `par` and `state`.
 - Change only `.py` files in `scripts/` and `tests/`. Add no dependency.
 - Do not edit anything in `trial/`.

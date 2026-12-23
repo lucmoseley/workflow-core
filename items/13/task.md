@@ -1,6 +1,6 @@
 # Two colours of the palette are hard to tell apart
 
-The colours of a website stand in `app/globals.css` as custom properties. Colours that mean different things appear side by side, some as small marks. The closest two of them are too alike.
+The colours of a website stand in `app/globals.css` as custom properties. Colours that mean different things appear side by side, some as small marks.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 

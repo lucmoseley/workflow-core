@@ -1,6 +1,6 @@
 # The guard-registry checker takes too much CPU time
 
-`scripts/check-guard-registry.js` checks that every rule in the documents that names a guard still matches the guard's code. For that it works out a digest of each guard and of the library files the guard loads. It runs before commits, and it is slow.
+`scripts/check-guard-registry.js` checks that every rule in the documents that names a guard still matches the guard's code. For that it works out a digest of each guard and of the library files the guard loads.
 
 **The measure:** run this command from the folder you are in. It prints a line `FIGURE`.
 
