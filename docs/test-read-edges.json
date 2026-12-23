@@ -10006,6 +10006,7 @@
 		"scripts/audit-escape-lines.js": [
 			"scripts/audit-escape-lines.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -11159,6 +11160,7 @@
 			"scripts/check-ci-status.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/deliver-to-session-ci.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -15795,6 +15797,7 @@
 			"scripts/check-harness-canary.test.ts",
 			"scripts/check-host-root.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -16644,6 +16647,7 @@
 			"scripts/file-morning-review-answers.test.ts",
 			"scripts/file-morning-review-two-filings.test.ts",
 			"scripts/file-morning-review.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -17162,6 +17166,7 @@
 		"scripts/check-interop-latency.js": [
 			"scripts/check-interop-latency.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -17870,6 +17875,7 @@
 		"scripts/check-kernel-stall.js": [
 			"scripts/check-kernel-stall.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/dmesg.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -18453,6 +18459,7 @@
 		"scripts/check-main-checkout-cutover.js": [
 			"scripts/check-main-checkout-cutover.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -18556,6 +18563,7 @@
 		"scripts/check-orphan-wait-loops.js": [
 			"scripts/check-orphan-wait-loops.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -18626,6 +18634,7 @@
 			"scripts/check-orphaned-edits-worktree.test.ts",
 			"scripts/check-orphaned-edits.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -19462,6 +19471,7 @@
 		"scripts/check-refill-loop-stop.js": [
 			"scripts/check-refill-loop-stop.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -19728,6 +19738,7 @@
 		"scripts/check-release-lag.js": [
 			"scripts/check-release-lag.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -21212,6 +21223,7 @@
 		"scripts/check-seat-utilisation.js": [
 			"scripts/check-seat-utilisation.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -278500,6 +278512,7 @@
 		],
 		"scripts/reap-finished-sessions.js": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -278525,6 +278538,7 @@
 		],
 		"scripts/reap-orphan-hooks.js": [
 			"scripts/checker-registrations.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -279587,6 +279601,7 @@
 			"scripts/check-idle-efforts-notify.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/deliver-to-session.test.ts",
+			"scripts/hook-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",

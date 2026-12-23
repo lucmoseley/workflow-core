@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TYPECHECK_WAIT_MS } from "./lib/after-commit-notice-host.mts";
+import { isToolCovered } from "./lib/core-hooks.js";
 import {
 	allRegistrations,
 	buildCommandLine,
@@ -23,7 +24,7 @@ const NOT_COMPACT = "^(?!compact$)";
 
 const REPORT_STARTS = ["startup", "resume", "clear", "fork"];
 
-const SESSION_FACTS = [
+const SESSION_FACT_HOOKS = [
 	"scripts/export-compile-cache.sh",
 	"scripts/inject-tracker-docs.js",
 	"scripts/inject-job-scratch-path.mts",
@@ -50,18 +51,13 @@ const OPERATOR_REPORTS = [
 	"scripts/audit-escape-lines.js",
 	"scripts/check-seat-utilisation.js",
 	"scripts/reap-finished-sessions.js",
+	"scripts/session-start-sweeps.sh",
 ];
 
-// a plain name list matches whole names, anything else is an unanchored regexp: https://code.claude.com/docs/en/hooks#matcher-patterns
-function isStartCovered(matcher: string | undefined, source: string): boolean {
-	if (!matcher || matcher === "*") return true;
-	if (/^[\w\-\s,|]+$/.test(matcher))
-		return matcher
-			.split(/[|,]/)
-			.map((name) => name.trim())
-			.includes(source);
-	return new RegExp(matcher).test(source);
-}
+const SILENT_HOOKS = [
+	"scripts/session-arbiter.js prune-markers --detach",
+	"scripts/write-self-plugin-marker.sh",
+];
 
 const REGISTERED_ELSEWHERE: Record<string, string> = {};
 
@@ -442,7 +438,7 @@ const REGISTRATIONS: Registration[] = [
 	{
 		event: "SessionStart",
 		id: "scripts/session-start-sweeps.sh",
-		matcher: null,
+		matcher: NOT_COMPACT,
 		covers: [],
 	},
 	{
@@ -575,7 +571,7 @@ describe("hook registrations", () => {
 			const firedAt = (source: string, scripts: string[]) =>
 				scripts.filter((script) =>
 					registrationsOf("SessionStart", script, settings).some((r) =>
-						isStartCovered(r.matcher, source),
+						isToolCovered(r.matcher, source),
 					),
 				);
 
@@ -585,7 +581,21 @@ describe("hook registrations", () => {
 
 			it("runs the hooks that give session facts, and no operator report, at a compaction", () => {
 				expect(firedAt("compact", OPERATOR_REPORTS)).toEqual([]);
-				expect(firedAt("compact", SESSION_FACTS)).toEqual(SESSION_FACTS);
+				expect(firedAt("compact", SESSION_FACT_HOOKS)).toEqual(
+					SESSION_FACT_HOOKS,
+				);
+			});
+
+			it("runs no other hook at a compaction but the silent ones", () => {
+				const named = [...SESSION_FACT_HOOKS, ...SILENT_HOOKS];
+				const unnamed = allRegistrations(settings)
+					.filter(
+						(r) =>
+							r.event === "SessionStart" && isToolCovered(r.matcher, "compact"),
+					)
+					.map(buildCommandLine)
+					.filter((line) => !named.some((script) => line.includes(script)));
+				expect(unnamed).toEqual([]);
 			});
 		},
 	);
