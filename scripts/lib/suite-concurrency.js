@@ -41,10 +41,9 @@ const {
 	weighFiles,
 } = require("./suite-bounded.js");
 const {
-	afterSlash,
 	launchOwnWords,
 	isWholePytestRun,
-	npmScriptOf,
+	packageScriptOf,
 	hasNamedTestFiles,
 	pytestPathWords,
 	suiteLaunchKind,
@@ -235,7 +234,6 @@ function queuedLaunch(segment, spans, queueRun) {
  * @property {number | null} files
  * @typedef {object} Judged
  * @property {string} segment
- * @property {string[]} words
  * @property {Subject} s
  * @property {number} mb
  * @property {number} readMb
@@ -322,10 +320,10 @@ function prePass(st, parsed) {
 function launchKey(given) {
 	const words = [...given];
 	if (words.at(-1) === "--") words.pop();
-	const run = npmScriptOf(words);
+	const run = packageScriptOf(words);
 	const key = run
 		? [
-				afterSlash(words[0] ?? ""),
+				"npm",
 				...run.elsewhereOptions,
 				"run",
 				run.script,
@@ -769,7 +767,7 @@ function chargeOf(st, s, { busy, queued }) {
  * @returns {Judged}
  */
 function judgedOf(st, at, s, readMb) {
-	const { segment, words } = at;
+	const { segment } = at;
 	const launchText = runText(at, segment);
 	const running = readRunning(st, s);
 	const busy = running?.workers ?? 0;
@@ -782,7 +780,6 @@ function judgedOf(st, at, s, readMb) {
 	});
 	return {
 		segment,
-		words,
 		s,
 		mb: readMb - climbMb,
 		readMb,
@@ -836,10 +833,9 @@ function watcherFix(st, j, watchLever) {
 function queueFix(st, j) {
 	const viaQueueRun = j.s.other || j.s.plain;
 	const typed = unqueued(j.typedLaunch);
+	const takesDash = j.s.launchKind === "npm-vitest";
 	const flag =
-		j.words[0] === "npm" && !typed.split(" ").includes("--")
-			? " -- --queue"
-			: " --queue";
+		takesDash && !typed.split(" ").includes("--") ? " -- --queue" : " --queue";
 	const launch = viaQueueRun
 		? queuedLaunch(j.launchText, st.spans, st.ctx.scriptPath("queue-run.js"))
 		: `${typed}${flag}`;

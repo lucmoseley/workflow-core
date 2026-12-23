@@ -225,6 +225,36 @@ describe("suiteLaunchKind", () => {
 		expect(kindOf("npm run --silent")).toBe("none");
 	});
 
+	it.each([
+		["node --run test", "npm-vitest|test|[]"],
+		["node --run=test:changed", "npm-vitest|test:changed|[]"],
+		["nodejs --run test:py", "npm-py|test:py|[]"],
+		["node --run test:watch", "npm-watch|test:watch|[]"],
+		["node --env-file .env --run test", "npm-vitest|test|[]"],
+		["node --run test a.test.ts", "npm-vitest|test|[]"],
+		[
+			"node --run test b.test.ts -- a.test.ts --full",
+			"npm-vitest|test|[a.test.ts --full]",
+		],
+		["node --run test --test a.test.ts", "npm-vitest|test|[]"],
+		["node --test --run test", "npm-vitest|test|[]"],
+		["node --check --run test", "npm-vitest|test|[]"],
+		["node scripts/queue-run.js -- node --run test", "other||[]|queued"],
+		["node --run build", "none"],
+		["node --test --run build", "none"],
+		["node --run pytest", "none"],
+		["node --run coverage -- -m pytest", "none"],
+	])("reads %s as npm's run of that script: %s (#8474)", (command, kind) => {
+		expect(kindOf(command)).toBe(kind);
+	});
+
+	it.each(["node --run", "node a.js --run test", "node -- --run test"])(
+		"reads %s, where node runs no package script, as no launch (#8474)",
+		(command) => {
+			expect(kindOf(command)).toBe("none");
+		},
+	);
+
 	it("reads each segment on its own", () => {
 		expect(kindOf("npm run build && pytest")).toBe("none\nother||[]");
 	});
@@ -264,10 +294,11 @@ describe("isWholePytestRun (#4775)", () => {
 	});
 });
 
-describe("hasNamedTestFiles on `python3 -m unittest` (#5450)", () => {
-	const named = (command: string) =>
-		hasNamedTestFiles(command.split(" "), () => []);
+const suiteOf = (command: string) => otherSuiteOf(command.split(" "), () => []);
+const named = (command: string) =>
+	hasNamedTestFiles(command.split(" "), () => []);
 
+describe("hasNamedTestFiles on `python3 -m unittest` (#5450)", () => {
 	it.each([
 		"python3 -m unittest tests.test_picker tests.test_bot",
 		"python3 -m unittest tests.test_picker.PickerTest.test_one",
@@ -294,11 +325,6 @@ describe("hasNamedTestFiles on `python3 -m unittest` (#5450)", () => {
 });
 
 describe("a suite behind an interpreter flag that takes a value (#8440)", () => {
-	const suiteOf = (command: string) =>
-		otherSuiteOf(command.split(" "), () => []);
-	const named = (command: string) =>
-		hasNamedTestFiles(command.split(" "), () => []);
-
 	it.each([
 		["node --import=tsx --test a.test.ts", "node-test"],
 		["node --import tsx --test a.test.ts", "node-test"],
@@ -354,6 +380,43 @@ describe("a suite behind an interpreter flag that takes a value (#8440)", () => 
 		["python3 -W ignore .venv/bin/pytest tests/test_a.py", true],
 		["python3 -W ignore -m pytest tests/", false],
 		["python3 -mpytest", false],
+	])("reads `%s` as a part-suite: %s", (command, part) => {
+		expect(named(command)).toBe(part);
+	});
+});
+
+describe("a suite behind node flags outside the test runner's (#8474)", () => {
+	it.each([
+		"node --env-file-if-exists .env --test a.test.ts",
+		"node --watch-path src --test a.test.ts",
+		"node --disable-warning X --test a.test.ts",
+	])("reads `%s` as node's test runner", (command) => {
+		expect(suiteOf(command)).toBe("node-test");
+	});
+});
+
+describe("coverage's own command reads as `python3 -m coverage` (#8474)", () => {
+	it.each([
+		["coverage run -m pytest tests/", "pytest"],
+		[".venv/bin/coverage run --source=src -m unittest", "unittest"],
+		["python3 -X dev .venv/bin/coverage run -m pytest tests/", "pytest"],
+	])("reads `%s` as %s", (command, suite) => {
+		expect(suiteOf(command)).toBe(suite);
+	});
+
+	it.each([
+		"coverage",
+		"coverage report -m",
+		"coverage run tool.py",
+		"python3 tool.py coverage run -m pytest",
+	])("reads `%s` as no suite", (command) => {
+		expect(suiteOf(command)).toBeNull();
+	});
+
+	it.each([
+		["coverage run -m pytest tests/test_a.py", true],
+		["python3 .venv/bin/coverage run -m pytest tests/test_a.py", true],
+		["coverage run -m pytest tests/", false],
 	])("reads `%s` as a part-suite: %s", (command, part) => {
 		expect(named(command)).toBe(part);
 	});

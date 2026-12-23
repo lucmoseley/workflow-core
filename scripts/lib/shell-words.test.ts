@@ -126,19 +126,51 @@ describe("programSource (#3456, #4479, #7530)", () => {
 		});
 	});
 
-	it("skips the value of every test-runner flag `node --help` gives one (#8440)", () => {
+	it("skips the value of every flag `node --help` gives one (#8440, #8474)", () => {
 		const help = keptSpawn("boundary").execFileSync(
 			process.execPath,
 			["--help"],
 			{ encoding: "utf8" },
 		);
-		const valued = help.match(/--(?:experimental-)?test[\w-]*(?==\.\.\.)/g);
-		expect(valued).toContain("--test-reporter");
-		for (const flag of valued ?? [])
-			expect(programSource("node", [flag, "x", "a.js"]), flag).toEqual({
+		const programs = ["-e", "--eval", "--run"];
+		const attachedOnly = [
+			"--config-file",
+			"--experimental-default-config-file",
+		];
+		const valued = [...help.matchAll(/^ +(-[\w, -]*)=[.[]/gm)]
+			.flatMap(([, names = ""]) => names.split(", "))
+			.filter((flag) => ![...programs, ...attachedOnly].includes(flag));
+		expect(valued).toEqual(
+			expect.arrayContaining(["-C", "--report-dir", "--inspect-port"]),
+		);
+		const unread = valued.filter(
+			(flag) => programSource("node", [flag, "x", "a.js"])?.script !== "a.js",
+		);
+		expect(unread).toEqual([]);
+	});
+
+	// https://nodejs.org/docs/latest-v24.x/api/cli.html — `--config-file path` is
+	// not supported, only `--config-file=path`
+	it.each([
+		[["--config-file", "a.js", "x"]],
+		[["--config-file=c.json", "a.js", "x"]],
+		[["--experimental-default-config-file", "a.js", "x"]],
+	])(
+		"reads the word after node's config file flag as the script: %j (#8474)",
+		(words) => {
+			expect(programSource("node", words)).toEqual({
 				source: "script",
 				script: "a.js",
 			});
+		},
+	);
+
+	it.each([
+		[["--run", "test", "a.js"]],
+		[["--run=test", "a.js"]],
+		[["--no-warnings", "--run", "test"]],
+	])("names no script file for `node --run`: %j (#8474)", (words) => {
+		expect(programSource("node", words)).toEqual({ source: "script" });
 	});
 });
 

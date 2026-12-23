@@ -96,7 +96,12 @@
 			"failure": "open",
 			"tree": "session",
 			"host": "suite-background-host.js",
-			"if": ["Bash(*npm *)", "Bash(*run-vitest.js*)", "Bash(*queue-run.js*)"]
+			"if": [
+				"Bash(*npm *)",
+				"Bash(*node*--run*)",
+				"Bash(*run-vitest.js*)",
+				"Bash(*queue-run.js*)"
+			]
 		},
 		{
 			"name": "guard-sweep-fire",
@@ -378,6 +383,7 @@
 				"Bash(*next *)",
 				"Bash(*python*)",
 				"Bash(*pytest*)",
+				"Bash(*coverage *)",
 				"Bash(*npx *)",
 				"Bash(*yarn *)",
 				"Bash(*pnpm *)",
@@ -395,7 +401,7 @@
 			"failure": "closed",
 			"tree": "both",
 			"host": "unasked-rerun-guard-host.js",
-			"if": ["Bash(*npm *)"]
+			"if": ["Bash(*npm *)", "Bash(*node*--run*)"]
 		},
 		{
 			"name": "guard-vitest-wrapper",
