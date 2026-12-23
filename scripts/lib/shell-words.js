@@ -633,18 +633,55 @@ const INTERPRETER_FLAGS = {
 			"-p": "inline",
 			"--print": "inline",
 			"-pe": "inline",
+			"--run": "script",
 		},
 		valued: new Set([
-			"-r",
-			"--require",
-			"--import",
-			"--loader",
-			"--experimental-loader",
 			"-C",
+			"-r",
+			"--allow-fs-read",
+			"--allow-fs-write",
+			"--build-snapshot-config",
 			"--conditions",
-			"--input-type",
+			"--cpu-prof-dir",
+			"--cpu-prof-interval",
+			"--cpu-prof-name",
+			"--debug-port",
+			"--diagnostic-dir",
+			"--disable-proto",
+			"--disable-warning",
+			"--dns-result-order",
 			"--env-file",
-			"--title",
+			"--env-file-if-exists",
+			"--experimental-config-file",
+			"--experimental-loader",
+			"--experimental-sea-config",
+			"--experimental-test-isolation",
+			"--experimental-test-tag-filter",
+			"--heap-prof-dir",
+			"--heap-prof-interval",
+			"--heap-prof-name",
+			"--heapsnapshot-near-heap-limit",
+			"--heapsnapshot-signal",
+			"--icu-data-dir",
+			"--import",
+			"--input-type",
+			"--inspect-port",
+			"--inspect-publish-uid",
+			"--loader",
+			"--localstorage-file",
+			"--max-http-header-size",
+			"--max-old-space-size-percentage",
+			"--network-family-autoselection-attempt-timeout",
+			"--openssl-config",
+			"--redirect-warnings",
+			"--report-dir",
+			"--report-directory",
+			"--report-filename",
+			"--report-signal",
+			"--require",
+			"--secure-heap",
+			"--secure-heap-min",
+			"--snapshot-blob",
 			"--test-concurrency",
 			"--test-coverage-branches",
 			"--test-coverage-exclude",
@@ -653,8 +690,6 @@ const INTERPRETER_FLAGS = {
 			"--test-coverage-lines",
 			"--test-global-setup",
 			"--test-isolation",
-			"--experimental-test-isolation",
-			"--experimental-test-tag-filter",
 			"--test-name-pattern",
 			"--test-random-seed",
 			"--test-reporter",
@@ -663,6 +698,17 @@ const INTERPRETER_FLAGS = {
 			"--test-shard",
 			"--test-skip-pattern",
 			"--test-timeout",
+			"--title",
+			"--tls-cipher-list",
+			"--tls-keylog",
+			"--trace-event-categories",
+			"--trace-event-file-pattern",
+			"--trace-require-module",
+			"--unhandled-rejections",
+			"--use-largepages",
+			"--v8-pool-size",
+			"--watch-kill-signal",
+			"--watch-path",
 		]),
 		bundles: false,
 		plus: false,
@@ -705,17 +751,21 @@ function interpreterFlags(name) {
 /**
  * @param {InterpreterFlags} flags
  * @param {string} word
- * @returns {{ source: ProgramSource, attached: string } | { takesNext: boolean }}
+ * @returns {{ source: ProgramSource, name: string, attached: string }
+ *   | { takesNext: boolean }}
  */
 function parseOption(flags, word) {
-	if (word === "-") return { source: "stdin", attached: "" };
+	if (word === "-") return { source: "stdin", name: word, attached: "" };
 	const bundled = flags.bundles && !word.startsWith("--");
 	const names = bundled
 		? [...word.slice(1)].map((c) => `-${c}`)
 		: [word.split("=")[0] ?? word];
 	for (const [at, name] of names.entries()) {
 		const source = flags.program[name];
-		if (source) return { source, attached: bundled ? word.slice(at + 2) : "" };
+		if (source) {
+			const attached = word.slice(bundled ? at + 2 : name.length + 1);
+			return { source, name, attached };
+		}
 		if (flags.valued.has(name))
 			return { takesNext: at === names.length - 1 && !word.includes("=") };
 	}
@@ -723,11 +773,13 @@ function parseOption(flags, word) {
 }
 
 /**
+ * @typedef {{ name: string | undefined, argsAt: number }} NamedProgram
  * @typedef {object} InterpreterProgram
  * @property {ProgramSource} source
  * @property {string[]} options
  * @property {number | null} operandAt
- * @property {{ name: string | undefined, argsAt: number } | null} module
+ * @property {NamedProgram | null} module
+ * @property {NamedProgram | null} packageScript
  */
 
 /**
@@ -746,17 +798,27 @@ function interpreterProgram(interpreter, words) {
 		if (word === "--") return operandProgram(words, i + 1, options);
 		if (word === undefined || !isOption(flags, word)) break;
 		const option = parseOption(flags, word);
-		if ("source" in option) {
-			const { source, attached } = option;
-			const module =
-				source === "script" ? moduleAt(words, i + 1, attached) : null;
-			return { source, options, operandAt: null, module };
-		}
+		if ("source" in option) return flagProgram(words, i + 1, option, options);
 		options.push(word);
 		if (option.takesNext) i++;
 	}
 	return operandProgram(words, i, options);
 }
+
+/**
+ * @param {string[]} words
+ * @param {number} next
+ * @param {{ source: ProgramSource, name: string, attached: string }} flag
+ * @param {string[]} options
+ * @returns {InterpreterProgram}
+ */
+const flagProgram = (words, next, { source, name, attached }, options) => ({
+	source,
+	options,
+	operandAt: null,
+	module: name === "-m" ? moduleAt(words, next, attached) : null,
+	packageScript: name === "--run" ? namedAt(words, next, attached) : null,
+});
 
 /**
  * @param {string[]} words
@@ -767,7 +829,7 @@ function interpreterProgram(interpreter, words) {
 function operandProgram(words, at, options) {
 	const { source } = scriptAt(words, at);
 	const operandAt = source === "script" ? at : null;
-	return { source, options, operandAt, module: null };
+	return { source, options, operandAt, module: null, packageScript: null };
 }
 
 const MODULE_RUNNERS = new Set(["pdb", "cProfile", "coverage"]);
@@ -776,11 +838,21 @@ const MODULE_RUNNERS = new Set(["pdb", "cProfile", "coverage"]);
  * @param {string[]} words
  * @param {number} next
  * @param {string} attached
- * @returns {NonNullable<InterpreterProgram["module"]>}
+ * @returns {NamedProgram}
+ */
+const namedAt = (words, next, attached) =>
+	attached
+		? { name: attached, argsAt: next }
+		: { name: words[next], argsAt: next + 1 };
+
+/**
+ * @param {string[]} words
+ * @param {number} next
+ * @param {string} attached
+ * @returns {NamedProgram}
  */
 function moduleAt(words, next, attached) {
-	const name = attached || words[next];
-	const argsAt = attached ? next : next + 1;
+	const { name, argsAt } = namedAt(words, next, attached);
 	if (name !== undefined && MODULE_RUNNERS.has(name))
 		for (const [at, word] of words.entries())
 			if (at >= argsAt && word.startsWith("-m"))

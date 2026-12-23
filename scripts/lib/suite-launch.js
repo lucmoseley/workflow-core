@@ -48,17 +48,45 @@ const buildOtherLaunch = (queued) => ({
 /** @param {string} name */
 const isNodeName = (name) => name === "node" || name === "nodejs";
 
+/** @param {string} name */
+const isPythonName = (name) => name === "python" || /^python[0-9]/.test(name);
+
+// https://coverage.readthedocs.io/en/latest/cmd.html — installed as `coverage`,
+// `coverage3` and `coverage-3.x`
+const COVERAGE_COMMAND = /^coverage(?:3|-3\.[0-9]+)?$/;
+
+/**
+ * @param {string[]} words
+ * @returns {string[]}
+ */
+function coverageAsModule(words) {
+	const [command, ...rest] = words;
+	if (command === undefined) return words;
+	const name = afterSlash(command);
+	let at = 0;
+	if (isPythonName(name)) {
+		const { interpreterProgram } = require("./shell-words.js");
+		const operandAt = interpreterProgram(name, rest)?.operandAt ?? null;
+		if (operandAt === null) return words;
+		at = operandAt + 1;
+	}
+	const script = words[at];
+	return script !== undefined && COVERAGE_COMMAND.test(afterSlash(script))
+		? ["python3", "-m", "coverage", ...words.slice(at + 1)]
+		: words;
+}
+
 /**
  * @typedef {{ script: string, operands: string[], python: boolean }} ScriptLaunch
  * @typedef {import("./shell-words.js").InterpreterProgram} InterpreterProgram
  */
 
 /**
- * @param {string[]} words
+ * @param {string[]} given
  * @returns {{ suite: OtherSuite | null } | ScriptLaunch}
  */
-function launchHead(words) {
-	const [command, ...rest] = words;
+function launchHead(given) {
+	const [command, ...rest] = coverageAsModule(given);
 	if (command === undefined) return { suite: null };
 	const name = afterSlash(command);
 	if (name === "pytest" || name === "py.test") return { suite: "pytest" };
@@ -70,8 +98,8 @@ function launchHead(words) {
 	if (SHELLS.includes(name))
 		return scriptLaunchAt(rest, shellScriptAt(rest), false);
 	const node = isNodeName(name);
-	const python = name === "python" || /^python[0-9]/.test(name);
-	const program = node || python ? interpreterProgram(name, rest) : null;
+	const program =
+		node || isPythonName(name) ? interpreterProgram(name, rest) : null;
 	return program
 		? interpreterHead(program, rest, node)
 		: { script: command, operands: rest, python: false };
@@ -138,7 +166,8 @@ function declaredRunnerArgs(words, runners) {
  * @param {boolean} node
  * @returns {OtherSuite | null | undefined}
  */
-function flagSuite({ options, module }, node) {
+function flagSuite({ options, module, packageScript }, node) {
+	if (packageScript) return null;
 	if (node && (options.includes("-c") || options.includes("--check")))
 		return null;
 	if (node && options.includes("--test")) return "node-test";
@@ -164,7 +193,7 @@ function hasNamedTestFiles(words, runners) {
 	// ruling:R8405-1
 	if (operands !== null)
 		return operands.length > 0 && operands.every(isTestFileWord);
-	const [command, ...rest] = words;
+	const [command, ...rest] = coverageAsModule(words);
 	if (command === undefined) return false;
 	const name = afterSlash(command);
 	if (name === "pytest" || name === "py.test") return isNamedPytestRun(rest);
@@ -248,9 +277,11 @@ const SCRIPT_KINDS = {
 function suiteLaunchKind(words, ports) {
 	if (words.length === 0) return null;
 	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(false);
-	const a0 = afterSlash(words[0] ?? "");
-	if (a0 === "node") return nodeLaunch(words, ports);
-	return a0 === "npm" ? npmLaunch(words) : null;
+	const run = packageScriptOf(words);
+	if (run) return packageScriptLaunch(run);
+	return afterSlash(words[0] ?? "") === "node"
+		? nodeLaunch(words, ports)
+		: null;
 }
 
 /**
@@ -276,15 +307,43 @@ function nodeLaunch(words, ports) {
 	return w1.endsWith("/run-vitest.js") ? buildNodeLaunch("wrapper") : null;
 }
 
+/**
+ * @typedef {{ script: string, ownAt: number[],
+ *   elsewhereOptions: string[] }} PackageScriptRun
+ */
+
+/**
+ * @param {string[]} words
+ * @returns {PackageScriptRun | null}
+ */
+function packageScriptOf(words) {
+	const name = afterSlash(words[0] ?? "");
+	if (name === "npm") return npmScriptOf(words);
+	return isNodeName(name) ? nodeScriptOf(name, words) : null;
+}
+
+// https://nodejs.org/api/cli.html#--run — a script gets only the words after `--`
+/**
+ * @param {string} name
+ * @param {string[]} words
+ * @returns {PackageScriptRun | null}
+ */
+function nodeScriptOf(name, words) {
+	const { interpreterProgram } = require("./shell-words.js");
+	const run = interpreterProgram(name, words.slice(1))?.packageScript;
+	if (run?.name === undefined) return null;
+	const dash = words.indexOf("--", run.argsAt + 1);
+	const ownAt = dash < 0 ? [] : span(dash + 1, words.length);
+	return { script: run.name, ownAt, elsewhereOptions: [] };
+}
+
 // https://docs.npmjs.com/cli/v11/commands/npm-run-script — a script gets only
 // the operands after its name and every word after `--`
 /**
  * @param {string[]} words
- * @returns {{ script: string, ownAt: number[],
- *   elsewhereOptions: string[] } | null}
+ * @returns {PackageScriptRun | null}
  */
 function npmScriptOf(words) {
-	if (afterSlash(words[0] ?? "") !== "npm") return null;
 	if (words[1] === "test:py")
 		return {
 			script: "test:py",
@@ -310,15 +369,12 @@ function npmScriptOf(words) {
 /** @param {{ value: string, from: { value: string } }} operand */
 const typedAsOperand = ({ value, from }) => value === from.value;
 
-/** @param {string[]} words @returns {Launch | null} */
-function npmLaunch(words) {
-	const run = npmScriptOf(words);
-	const kind =
-		run && Object.hasOwn(SCRIPT_KINDS, run.script)
-			? SCRIPT_KINDS[run.script]
-			: undefined;
-	if (!run || !kind) return null;
-	const { script, ownAt, elsewhereOptions } = run;
+/** @param {PackageScriptRun} run @returns {Launch | null} */
+function packageScriptLaunch({ script, ownAt, elsewhereOptions }) {
+	const kind = Object.hasOwn(SCRIPT_KINDS, script)
+		? SCRIPT_KINDS[script]
+		: undefined;
+	if (!kind) return null;
 	const elsewhere = elsewhereOptions.length > 0;
 	return { kind, script, ownAt, elsewhere, queued: false };
 }
@@ -578,7 +634,7 @@ module.exports = {
 	afterSlash,
 	isOtherRunner,
 	launchOwnWords,
-	npmScriptOf,
+	packageScriptOf,
 	suiteLaunchKind,
 	isQueueable,
 	isWholePytestRun,

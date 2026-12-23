@@ -1159,6 +1159,7 @@ describe("reads npm's aliases as the launch `npm test` is (#4032)", () => {
 		"npm runScript test",
 		"npm run-s test",
 		"npm run-script test",
+		"node --run test",
 	])(
 		"%s draws npm test's memory-rung and count-cap denies, its Run instead keeping the spelling",
 		(command) => {
@@ -2598,6 +2599,7 @@ describe("an adopter's whole-suite launch is handed rule:targeted-runs (#2237)",
 		["npm --silent test", "an npm option before `test` (#6059)"],
 		["npm run test --silent", "an npm option after the script (#6065)"],
 		["npm run test --queue", "`--queue` after the script, npm's own (#6065)"],
+		["node --run test", "node's own script runner (#8474)"],
 	])("%s is told — %s", (command) => {
 		expect(told(command, adopter())).toBe(true);
 	});

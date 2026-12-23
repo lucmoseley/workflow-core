@@ -41,10 +41,9 @@ const {
 	weighFiles,
 } = require("./suite-bounded.js");
 const {
-	afterSlash,
 	launchOwnWords,
 	isWholePytestRun,
-	npmScriptOf,
+	packageScriptOf,
 	hasNamedTestFiles,
 	pytestPathWords,
 	suiteLaunchKind,
@@ -322,10 +321,10 @@ function prePass(st, parsed) {
 function launchKey(given) {
 	const words = [...given];
 	if (words.at(-1) === "--") words.pop();
-	const run = npmScriptOf(words);
+	const run = packageScriptOf(words);
 	const key = run
 		? [
-				afterSlash(words[0] ?? ""),
+				"npm",
 				...run.elsewhereOptions,
 				"run",
 				run.script,
@@ -836,10 +835,9 @@ function watcherFix(st, j, watchLever) {
 function queueFix(st, j) {
 	const viaQueueRun = j.s.other || j.s.plain;
 	const typed = unqueued(j.typedLaunch);
+	const takesDash = j.words[0] === "npm" || packageScriptOf(j.words) !== null;
 	const flag =
-		j.words[0] === "npm" && !typed.split(" ").includes("--")
-			? " -- --queue"
-			: " --queue";
+		takesDash && !typed.split(" ").includes("--") ? " -- --queue" : " --queue";
 	const launch = viaQueueRun
 		? queuedLaunch(j.launchText, st.spans, st.ctx.scriptPath("queue-run.js"))
 		: `${typed}${flag}`;

@@ -225,6 +225,32 @@ describe("suiteLaunchKind", () => {
 		expect(kindOf("npm run --silent")).toBe("none");
 	});
 
+	it.each([
+		["node --run test", "npm-vitest|test|[]"],
+		["node --run=test:changed", "npm-vitest|test:changed|[]"],
+		["nodejs --run test:py", "npm-py|test:py|[]"],
+		["node --run test:watch", "npm-watch|test:watch|[]"],
+		["node --env-file .env --run test", "npm-vitest|test|[]"],
+		["node --run test a.test.ts", "npm-vitest|test|[]"],
+		[
+			"node --run test b.test.ts -- a.test.ts --full",
+			"npm-vitest|test|[a.test.ts --full]",
+		],
+		["node --run test --test a.test.ts", "npm-vitest|test|[]"],
+		["node --test --run test", "npm-vitest|test|[]"],
+		["node --check --run test", "npm-vitest|test|[]"],
+		["node scripts/queue-run.js -- node --run test", "other||[]|queued"],
+		["node --run build", "none"],
+		["node --test --run build", "none"],
+		["node --run pytest", "none"],
+		["node --run coverage -- -m pytest", "none"],
+		["node --run", "none"],
+		["node a.js --run test", "none"],
+		["node -- --run test", "none"],
+	])("reads %s as npm's run of that script: %s (#8474)", (command, kind) => {
+		expect(kindOf(command)).toBe(kind);
+	});
+
 	it("reads each segment on its own", () => {
 		expect(kindOf("npm run build && pytest")).toBe("none\nother||[]");
 	});
@@ -318,6 +344,14 @@ describe("a suite behind an interpreter flag that takes a value (#8440)", () => 
 		["python3 -W ignore -m unittest", "unittest"],
 		["python3 -W ignore .venv/bin/pytest", "pytest"],
 		["python3 -X dev tests/test_a.py", "other"],
+		["node --env-file-if-exists .env --test a.test.ts", "node-test"],
+		["node --watch-path src --test a.test.ts", "node-test"],
+		["node --disable-warning X --test a.test.ts", "node-test"],
+		["coverage run -m pytest tests/", "pytest"],
+		["coverage3 run -m pytest tests/", "pytest"],
+		["coverage-3.12 run -m pytest tests/", "pytest"],
+		[".venv/bin/coverage run --source=src -m unittest", "unittest"],
+		["python3 -X dev .venv/bin/coverage run -m pytest tests/", "pytest"],
 	])("reads `%s` as %s", (command, suite) => {
 		expect(suiteOf(command)).toBe(suite);
 	});
@@ -334,6 +368,10 @@ describe("a suite behind an interpreter flag that takes a value (#8440)", () => 
 		"python3 -m pdb tool.py",
 		"python3 -W ignore -c pass -m pytest",
 		"python3 -m",
+		"coverage",
+		"coverage report -m",
+		"coverage run tool.py",
+		"python3 tool.py coverage run -m pytest",
 	])("reads `%s` as no suite", (command) => {
 		expect(suiteOf(command)).toBeNull();
 	});
@@ -354,6 +392,9 @@ describe("a suite behind an interpreter flag that takes a value (#8440)", () => 
 		["python3 -W ignore .venv/bin/pytest tests/test_a.py", true],
 		["python3 -W ignore -m pytest tests/", false],
 		["python3 -mpytest", false],
+		["coverage run -m pytest tests/test_a.py", true],
+		["python3 .venv/bin/coverage run -m pytest tests/test_a.py", true],
+		["coverage run -m pytest tests/", false],
 	])("reads `%s` as a part-suite: %s", (command, part) => {
 		expect(named(command)).toBe(part);
 	});
