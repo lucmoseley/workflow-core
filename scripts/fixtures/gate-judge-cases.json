@@ -3328,7 +3328,7 @@
 			"label": "non-wait",
 			"kind": "other-issue",
 			"part": "held-out",
-			"text": "Standalone: found while measuring mantahostels#3987, which waits on this fix reaching a pinned release.",
+			"text": "Standalone: found while measuring #3987, which waits on this fix reaching a pinned release.",
 			"note": "also event-gate"
 		},
 		{
