@@ -179,6 +179,12 @@ describe("threadMessage — the one Duet message that starts the day's threads (
 		expect(msg).toContain("Line two");
 		expect(msg).toContain("=== TICKET 7819:");
 	});
+
+	it("approves every step the brief orders up front, so no thread stops to ask (#8438)", () => {
+		expect(msg).toContain(
+			"every step that brief orders is approved, npm ci and the push to queue/duet-<your ticket number> included, so do not ask leave for one; where it says stop or push nothing, do that",
+		);
+	});
 });
 
 describe("gateLines — the gate that holds a handed-off ticket off the frontier", () => {

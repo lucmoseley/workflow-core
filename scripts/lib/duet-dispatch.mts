@@ -155,6 +155,7 @@ export function threadMessage(
 		"Give each thread this instruction and its own ticket text only. " +
 		"INSTRUCTION FOR EACH THREAD: attach only the repository lucmoseley/workflow-core; " +
 		`clone it with full history, not shallow; read ${brief} on its main branch and follow it exactly for your ticket number; ` +
+		"every step that brief orders is approved, npm ci and the push to queue/duet-<your ticket number> included, so do not ask leave for one; where it says stop or push nothing, do that; " +
 		"end with the report that brief asks for as your final message.";
 	const parts = tickets.map(
 		(t) => `=== TICKET ${t.number}: ${oneLine(t.title)} — ${oneLine(t.body)}`,

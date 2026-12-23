@@ -23,7 +23,7 @@ GitHub Issues on this repo, via `gh`. **Run `gh` in the foreground, and re-run a
 
 ## Committing and pushing
 
-- **A push to your session's queue ref is your own act, never asked of {{founder}}; after it, in an interactive session, run `node scripts/landing-status.js --wait` in the background — it exits once each commit has landed on `main` or been dropped, so no timer is guessed. There `result:` never rests on a queue push alone; a background job ends on `result:` once its commits are queued, naming them as queued, not on `main`, and waits on the landing only where its next step needs them there, named in `--for`.** **Enforced**: `guard-dispatch.js` refuses a job's landing poll or `--wait` without it.
+- **A push to your session's queue ref is your own act, never asked of {{founder}}; after it, in an interactive session, run `node scripts/landing-status.js --wait` in the background — it exits once each commit has landed on `main` or left the queue without landing, so no timer is guessed. There `result:` never rests on a queue push alone; a background job ends on `result:` once its commits are queued, naming them as queued, not on `main`, and waits on the landing only where its next step needs them there, named in `--for`.** **Enforced**: `guard-dispatch.js` refuses a job's landing poll or `--wait` without it.
 - **Show the diff of each change before committing it.** Unenforced.
 - **Write scope is this repository.** Never write to an external surface unless the instruction names it.
 

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { basisFaults } from "./issue-gate.js";
 import {
@@ -128,6 +129,51 @@ describe("buildReversalTicket", () => {
 		expect(long.title).toBe(
 			`Reverse a delegated decision on #42: ${"x".repeat(79)}…`,
 		);
+	});
+});
+
+describe("the record-ruling command a reversal ticket prints (#8443)", () => {
+	const printedFlags = (governs: string[]) => {
+		const { body } = buildReversalTicket({
+			review: { repo: "acme/wfc", number: 900 },
+			request: { commentUrl: REQ, n: 2 },
+			entry: { ...entry, id: "R42-1", governs },
+		});
+		const command =
+			/`node (\S+record-ruling\.mts [^`]+)`/.exec(body)?.[1] ?? "";
+		return execFileSync(
+			"sh",
+			["-c", `printf '%s\\0' ${command.replaceAll("<this ticket>", "77")}`],
+			{ encoding: "utf8" },
+		)
+			.split("\0")
+			.slice(1, -1);
+	};
+	const before = [
+		"77",
+		"--reverses",
+		"R42-1",
+		"--words",
+		"founder-words",
+		"--statement",
+		"<the runner-up, as built>",
+		"--source",
+		REQ,
+	];
+	const after = ["--build-ticket", "77"];
+
+	it("leaves --governs out where the decision governs nothing", () => {
+		expect(printedFlags([])).toEqual([...before, ...after]);
+	});
+
+	it("hands a heading holding spaces, a comma and parentheses over whole", () => {
+		const heading = "docs/a.md#4. Trigger lines, not facts (acme/mh#639)";
+		expect(printedFlags(["docs/b.md", heading])).toEqual([
+			...before,
+			"--governs",
+			`docs/b.md,${heading}`,
+			...after,
+		]);
 	});
 });
 

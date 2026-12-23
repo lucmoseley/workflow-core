@@ -95,6 +95,29 @@ describe("check-ruling-ids (#8371)", () => {
 		);
 	});
 
+	it("refuses a row of either ledger that is not a JSON object, naming its file and line (#8467)", () => {
+		writeRegister(dir, [buildEntry("R7-1")], {});
+		writeDelegated(dir, [buildDelegatedRow("R7-2")]);
+		expect(commit("Seed").status).toBe(0);
+		writeDelegated(dir, [
+			buildDelegatedRow("R7-2"),
+			"||||||| 45c7766649",
+			buildDelegatedRow("R7-3"),
+		]);
+		const delegated = commit("Merge a decision");
+		expect(delegated.status).toBe(1);
+		expect(delegated.out).toContain(`${LEDGER} line 2: not a JSON object`);
+		ledger("R7-2", "R7-3");
+		writeRegister(dir, [buildEntry("R7-1"), "[]"], {});
+		const register = commit("Merge a ruling");
+		expect(register.status).toBe(1);
+		expect(register.out).toContain(
+			".claude/rulings/register.jsonl line 2: not a JSON object",
+		);
+		writeRegister(dir, [buildEntry("R7-1")], {});
+		expect(commit("Merge a decision").status).toBe(0);
+	});
+
 	it("runs on the lander's merge gates, and only where a commit stages either file", () => {
 		const row = GATES.find((g) => g.id === "ruling-ids");
 		expect(["merge", "every"]).toContain(row?.lander);
