@@ -29,7 +29,7 @@ const FAILED_BACKOFF_MS = 6 * 60 * 60 * 1000;
  *   startedAt: string, attempts: number, lastAttemptAt?: string,
  *   lastReason?: string, tabs?: HeldTab[],
  *   heldSince?: string, heldTab?: HeldTab,
- *   windows?: number[], startedChrome?: boolean,
+ *   profile?: string | null, session?: string | null,
  * }} ChildRecord
  * @typedef {ChildRecord & {givenUpAt: string, reason: string}} GivenUpRecord
  * @typedef {{sessionId: string, heldSince?: string, closedAt: string,
@@ -236,6 +236,7 @@ module.exports = {
 	readLastSweep,
 	readRecord,
 	recordLock,
+	storeDir,
 	sweepSkip,
 	writeLastSweep,
 	writeRecord,

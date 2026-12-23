@@ -30,6 +30,7 @@ import {
 	store,
 	writeRecordFile,
 } from "./lib/claude-child-testkit.ts";
+import { writeFakeBin } from "./lib/fake-bin.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
 
 childDirFixture();
@@ -73,6 +74,45 @@ describe("chrome-close", () => {
 		]);
 		expect(isStdinClosed()).toBe(true);
 	});
+
+	it.each([
+		["the killed child's closer", ["--session", CLOSE_ID]],
+		["the sweep", ["--sweep"]],
+	])(
+		"closes, by %s, the blank window recorded for a child (#8515)",
+		(_, args) => {
+			if (args[0] === "--session")
+				writeRecordFile({ profile: "Profile 1", session: null });
+			resumeWith([CLOSED_ROW, buildResultRow()]);
+			const recorded = path.join(store(), "windows", "4.json");
+			fs.mkdirSync(path.dirname(recorded), { recursive: true });
+			fs.writeFileSync(
+				recorded,
+				JSON.stringify({ hwnd: 4, profile: "Profile 1", session: null }),
+			);
+			const closed = path.join(dir, "closed");
+			const blank = {
+				hwnd: 4,
+				title: "New tab - Google Chrome",
+				app: "Chrome.UserData.Profile1",
+			};
+			const r = run(["chrome-close", ...args], {
+				TMPDIR: dir,
+				WFC_NOW: NOW,
+				WFC_POWERSHELL: writeFakeBin(
+					path.join(dir, "bin"),
+					"powershell",
+					`relayed=$(while [ $# -gt 1 ]; do [ "$1" = -Argv ] && printf %s "$2" | base64 -d; shift; done)
+case "$relayed" in *'"close","4"'*) touch ${closed};; esac
+[ -e ${closed} ] && windows='[]' || windows='${JSON.stringify([blank])}'
+printf '{"processes":2,"windows":%s}' "$windows"`,
+				),
+			});
+			expect(r.status).toBe(0);
+			expect(fs.existsSync(closed)).toBe(true);
+			expect(fs.existsSync(recorded)).toBe(false);
+		},
+	);
 
 	it("keeps a held record's heldSince on its closed-log line, its hold ignored on --session", () => {
 		const heldSince = NOW;

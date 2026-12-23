@@ -201,6 +201,38 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 		expect(out?.reason).not.toContain("window 7");
 	});
 
+	it("refuses the stop for a killed child's window, naming the command that closes its tabs (#8515)", async () => {
+		const window = {
+			hwnd: 9,
+			title: "Plans - Google Chrome",
+			app: "Chrome.UserData.Profile1",
+		};
+		const env = seedWindows(
+			{ ...opened, opened: [] },
+			{ processes: 11, windows: [window] },
+		);
+		const store = path.join(dir, "seat/chrome-children");
+		fs.mkdirSync(path.join(store, "windows"), { recursive: true });
+		fs.writeFileSync(
+			path.join(store, "windows/9.json"),
+			JSON.stringify({ hwnd: 9, profile: "Profile 1", session: sid }),
+		);
+		const child = "00000000-0000-4000-8000-0000000000c1";
+		fs.writeFileSync(
+			path.join(store, `${child}.json`),
+			JSON.stringify({ sessionId: child, profile: "Profile 1", session: sid }),
+		);
+		const out = await stopWith({
+			...env,
+			CLAUDE_CONFIG_DIR: path.join(dir, "seat"),
+		});
+		expect(out?.reason).toContain(
+			'"Plans - Google Chrome" (profile Profile 1, window 9)',
+		);
+		expect(out?.reason).toContain(`chrome-close --session ${child}`);
+		expect(out?.reason).not.toContain("chrome-windows.mts close");
+	});
+
 	it("passes once the window is closed and Chrome, which it started, is gone", async () => {
 		const env = seedWindows(opened, {
 			processes: 0,

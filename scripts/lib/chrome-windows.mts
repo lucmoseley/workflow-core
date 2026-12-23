@@ -2,8 +2,21 @@ import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import { spawnRaw } from "./child-spawn.js";
+import type { ChildRecord } from "./chrome-child-store.js";
+import {
+	forgetChildWindow,
+	forgetGone,
+	isInProfile,
+	judgeChildWindows,
+	listChildWindows,
+	listKilledChildren,
+	mayShareProfile,
+	recordChildWindow,
+	type ShownChildWindow,
+} from "./chrome-child-windows.mts";
 import { inDesktopSession } from "./desktop-session.mts";
 import { readText } from "./file-read.js";
+import { expandShellHome, homeDir } from "./home-path.js";
 import { budgetMs } from "./hook-deadline.js";
 import { asObject, isStringOrNull } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
@@ -25,12 +38,12 @@ const READ_RESERVE_MS = 1500;
 const SCRIPT = path.join(import.meta.dirname, "..", "chrome-windows.ps1");
 const PREFIX = ".chrome-windows-";
 
-interface ChromeWindow {
+export interface ChromeWindow {
 	hwnd: number;
 	title: string;
 	app?: string;
 }
-interface ChromeState {
+export interface ChromeState {
 	processes: number;
 	windows: ChromeWindow[];
 }
@@ -159,15 +172,6 @@ function windowsSince(before: ChromeState, after: ChromeState): ChromeWindow[] {
 	return after.windows.filter((w) => !had.has(w.hwnd));
 }
 
-const profileApp = (profile: string) =>
-	profile === "Default"
-		? "Chrome"
-		: `Chrome.UserData.${profile.replaceAll(" ", "")}`;
-
-// measured: an emptied window in this machine's English Chrome 158 reads "New tab - Google Chrome", #8302
-const BLANK_TITLE = /^New tab( - |$)/i;
-const isBlank = (w: ChromeWindow) => BLANK_TITLE.test(w.title);
-
 export function childWindowsSince(
 	before: ChromeState,
 	after: ChromeState,
@@ -175,7 +179,7 @@ export function childWindowsSince(
 ): ChromeWindow[] {
 	const opened = windowsSince(before, after);
 	if (profile === null) return before.processes === 0 ? opened : [];
-	return opened.filter((w) => w.app === profileApp(profile));
+	return opened.filter((w) => isInProfile(w, profile));
 }
 
 const unread = ({ why }: Why): Closed => ({
@@ -183,38 +187,87 @@ const unread = ({ why }: Why): Closed => ({
 	notes: [`${why}, so no window was closed.`],
 });
 
-export function closeChildLeftovers(
+export function trackChildWindows(
 	before: ChromeState | Why,
-	profile: string | null,
-	deps: Deps = {},
-): Closed {
-	if ("why" in before) return unread(before);
-	const now = readChromeState(deps);
-	if ("why" in now) return unread(now);
-	return closeChildOwned(
-		childWindowsSince(before, now, profile),
-		before.processes === 0,
-		now,
-		deps,
-	);
+	{
+		profile,
+		session,
+		child,
+		...deps
+	}: { profile: string | null; session: string | null; child: string } & Deps,
+) {
+	let known = before;
+	let unclaimed = false;
+	const claimIn = (state: ChromeState) => {
+		if ("why" in known) return;
+		for (const { hwnd } of childWindowsSince(known, state, profile))
+			recordChildWindow({ hwnd, profile, session });
+		known = { processes: known.processes, windows: state.windows };
+		unclaimed = false;
+	};
+	return {
+		claim() {
+			if ("why" in known) return;
+			unclaimed = true;
+			const state = readChromeState(deps);
+			if (!("why" in state)) claimIn(state);
+		},
+		close({ sawEveryTab }: { sawEveryTab: boolean }): Closed {
+			const { closed, notes } = closeIdleChildWindows({
+				profile,
+				self: child,
+				startedChrome: !("why" in before) && before.processes === 0,
+				onRead: (state) => {
+					if (unclaimed || !sawEveryTab) claimIn(state);
+				},
+				...deps,
+			});
+			return {
+				closed,
+				notes:
+					"why" in before
+						? [`${before.why}, so a window it opened may stay open.`, ...notes]
+						: notes,
+			};
+		},
+	};
 }
 
-function closeChildOwned(
-	windows: ChromeWindow[],
-	startedChrome: boolean,
-	now: ChromeState,
-	deps: Deps,
-): Closed {
-	const surelyNotSomeonesPage = startedChrome
-		? windows
-		: windows.filter(isBlank);
-	return closeOwned(
-		surelyNotSomeonesPage.map((w) => w.hwnd),
-		startedChrome,
-		now,
+export function closeIdleChildWindows({
+	profile = null,
+	self = null,
+	startedChrome = false,
+	onRead,
+	...deps
+}: {
+	profile?: string | null;
+	self?: string | null;
+	startedChrome?: boolean;
+	onRead?: (state: ChromeState) => void;
+} & Deps = {}): Closed {
+	const listed = listChildWindows();
+	if (listed.length === 0 && !onRead) return { closed: [], notes: [] };
+	const state = readChromeState(deps);
+	if ("why" in state) return unread(state);
+	forgetGone(listed, state);
+	onRead?.(state);
+	const { idle, kept } = judgeChildWindows(
+		listChildWindows().filter((w) => mayShareProfile(w.profile, profile)),
+		state,
+		self,
+	);
+	const end = closeOwned(
+		idle.map((w) => w.hwnd),
+		startedChrome && kept.length === 0,
+		state,
 		deps,
 	);
+	end.closed.forEach(forgetChildWindow);
+	return { closed: end.closed, notes: [...kept.map(keptNote), ...end.notes] };
 }
+
+const keptNote = ({ window, why }: { window: ShownChildWindow; why: string }) =>
+	`Chrome window ${windowLabel(window)}, which a Chrome child opened, stays open: ${why}.`;
 
 export function closeOpenedSince(
 	before: ChromeState | Why,
@@ -223,26 +276,13 @@ export function closeOpenedSince(
 	if ("why" in before) return unread(before);
 	const now = readChromeState(deps);
 	if ("why" in now) return unread(now);
-	const opened = windowsSince(before, now).filter((w) => only.has(w.hwnd));
+	const childs = new Set(listChildWindows().map((w) => w.hwnd));
+	const opened = windowsSince(before, now).filter(
+		(w) => only.has(w.hwnd) && !childs.has(w.hwnd),
+	);
 	return closeOwned(
 		opened.map((w) => w.hwnd),
 		before.processes === 0,
-		now,
-		deps,
-	);
-}
-
-export function closeKept(
-	hwnds: number[],
-	startedChrome: boolean,
-	deps: Deps = {},
-): Closed {
-	const now = readChromeState(deps);
-	if ("why" in now) return unread(now);
-	const kept = new Set(hwnds);
-	return closeChildOwned(
-		now.windows.filter((w) => kept.has(w.hwnd)),
-		startedChrome,
 		now,
 		deps,
 	);
@@ -301,7 +341,7 @@ const pick = (m: RegExpExecArray | null) =>
 function launchOf(
 	command: string,
 	seatProfile: (seat: string) => string | null,
-): { profile: string | null; child: boolean } | null {
+): { profile: string | null; child: boolean; why?: string } | null {
 	if (CHROME_EXE.test(command))
 		return { profile: pick(PROFILE_DIR.exec(command)), child: false };
 	const child = CHILD.exec(command);
@@ -310,7 +350,17 @@ function launchOf(
 		return { profile: pick(BROWSER_PROFILE.exec(command)), child: true };
 	if (HAND_OVER.test(command)) return null;
 	const seat = pick(CONFIG_DIR.exec(command));
-	return { profile: seat ? seatProfile(seat) : null, child: true };
+	const dir = seat && expandShellHome(seat, homeDir());
+	const profile = dir ? seatProfile(dir) : null;
+	return {
+		profile,
+		child: true,
+		...(profile === null
+			? {
+					why: `no Chrome profile is known for the seat ${seat ?? "its command does not name"}, so this launch is recorded without one`,
+				}
+			: {}),
+	};
 }
 
 const markerFile = (root: string, sid: string) =>
@@ -415,7 +465,7 @@ export function recordBefore({
 		pending: false,
 	});
 	writeMarker(root, sid, marker);
-	return null;
+	return launch.why ?? null;
 }
 
 const launchWaitMs = (launch: Launch) => {
@@ -464,10 +514,60 @@ export function recordAfter({
 	return null;
 }
 
+interface KilledChild {
+	child: string;
+	window: ShownChildWindow;
+}
 interface Leftovers {
 	left: OpenedWindow[];
 	chromeLeft: number;
+	killed: KilledChild[];
 }
+
+function readSession(root: string, sid: string, deps: Deps) {
+	const marker = readMarker(root, sid);
+	const listed = listChildWindows();
+	const children = listKilledChildren(sid);
+	if (
+		!marker &&
+		children.length === 0 &&
+		!listed.some((w) => w.session === sid)
+	)
+		return null;
+	const state = readChromeState(deps);
+	if ("why" in state) return state;
+	forgetGone(listed, state);
+	if (marker) claimPending(marker, state.windows);
+	const { idle, kept } = judgeChildWindows(listed, state);
+	const childs = new Set(listed.map((w) => w.hwnd));
+	const titles = new Map(state.windows.map((w) => [w.hwnd, w.title]));
+	const opened = (marker?.opened ?? []).flatMap((w) => {
+		const title = titles.get(w.hwnd);
+		return title === undefined || childs.has(w.hwnd) ? [] : [{ ...w, title }];
+	});
+	return {
+		marker,
+		state,
+		opened,
+		idle: idle.filter((w) => w.session === sid),
+		kept: kept.filter(({ window }) => window.session === sid),
+		killed: findKilled(
+			children,
+			kept.map(({ window }) => window),
+		),
+	};
+}
+
+const findKilled = (
+	children: ChildRecord[],
+	windows: ShownChildWindow[],
+): KilledChild[] =>
+	children.flatMap((r) => {
+		const window = windows.find((w) =>
+			mayShareProfile(w.profile, r.profile ?? null),
+		);
+		return window ? [{ child: r.sessionId, window }] : [];
+	});
 
 export function readLeftovers({
 	root,
@@ -478,28 +578,24 @@ export function readLeftovers({
 	| Leftovers
 	| Why
 	| null {
-	const marker = readMarker(root, sid);
-	if (!marker) return null;
-	const state = readChromeState(deps);
-	if ("why" in state) return state;
-	claimPending(marker, state.windows);
-	const titles = new Map(state.windows.map((w) => [w.hwnd, w.title]));
-	const open = marker.opened.flatMap((w) => {
-		const title = titles.get(w.hwnd);
-		return title === undefined ? [] : [{ ...w, title }];
-	});
-	const handed = new Set(marker.handed);
-	for (const w of open) if (namesWindow(message, w.title)) handed.add(w.hwnd);
-	marker.handed = [...handed];
-	writeMarker(root, sid, marker);
-	const left = open.filter((w) => !handed.has(w.hwnd));
+	const read = readSession(root, sid, deps);
+	if (!read || "why" in read) return read;
+	const { marker, state, opened, idle, killed } = read;
+	const handed = new Set(marker?.handed);
+	for (const w of opened) if (namesWindow(message, w.title)) handed.add(w.hwnd);
+	if (marker) {
+		marker.handed = [...handed];
+		writeMarker(root, sid, marker);
+	}
+	const left = [...opened.filter((w) => !handed.has(w.hwnd)), ...idle];
 	const othersOpen = state.windows.length > left.length;
 	return {
 		left,
 		chromeLeft:
-			marker.startedChrome && left.length === 0 && !othersOpen
+			marker?.startedChrome && left.length === 0 && !othersOpen
 				? state.processes
 				: 0,
+		killed,
 	};
 }
 
@@ -512,39 +608,42 @@ export function closeSessionWindows({
 			closed: OpenedWindow[];
 			open: OpenedWindow[];
 			processes: number;
-			note: string | null;
+			notes: string[];
 	  }
 	| Why {
-	const marker = readMarker(root, sid);
-	if (!marker)
+	const read = readSession(root, sid, deps);
+	if (!read)
 		return {
 			closed: [],
 			open: [],
 			processes: 0,
-			note: "no Chrome launch of this session is recorded",
+			notes: ["no Chrome launch of this session is recorded"],
 		};
-	const state = readChromeState(deps);
-	if ("why" in state) return state;
-	claimPending(marker, state.windows);
-	writeMarker(root, sid, marker);
-	const shown = new Set(state.windows.map((w) => w.hwnd));
-	const mine = marker.opened.filter((w) => shown.has(w.hwnd));
+	if ("why" in read) return read;
+	const { marker, state, opened, idle, kept } = read;
+	if (marker) writeMarker(root, sid, marker);
+	const mine = [...opened, ...idle];
 	const others = state.windows.length - mine.length;
+	const startedChrome = marker?.startedChrome === true;
 	const end = closeWindows(
 		mine.map((w) => w.hwnd),
-		marker.startedChrome && others === 0,
+		startedChrome && others === 0,
 		deps,
 	);
 	if ("why" in end) return end;
 	const still = new Set(end.open.map((w) => w.hwnd));
+	const closed = mine.filter((w) => !still.has(w.hwnd));
+	for (const w of closed) forgetChildWindow(w.hwnd);
 	return {
-		closed: mine.filter((w) => !still.has(w.hwnd)),
+		closed,
 		open: mine.filter((w) => still.has(w.hwnd)),
 		processes: end.processes,
-		note:
-			marker.startedChrome && end.processes > 0 && still.size === 0
-				? quitNote("this session", others, end.processes)
-				: null,
+		notes: [
+			...kept.map(keptNote),
+			...(startedChrome && end.processes > 0 && still.size === 0
+				? [quitNote("this session", others, end.processes)]
+				: []),
+		],
 	};
 }
 
