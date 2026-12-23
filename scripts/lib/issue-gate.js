@@ -13,6 +13,7 @@ const { parseWindow } = require("./gate-window.js");
 const { SHA_SHAPE } = require("./git.js");
 const { FOUNDER_ACT_OVERRIDE_LABEL } = require("./takes-label.js");
 const { buildLineRe } = require("./marker-line.js");
+const { emptyTicks } = require("./ticket-criteria.js");
 const {
 	namedRepo,
 	parseCitations,
@@ -1068,7 +1069,12 @@ function faultsAdded(faults, { body, before }) {
  * @param {PriorBody} prior
  */
 const quotedBefore = (f, { before, facts }) =>
-	isLiveQuote(before, f.words, f.window, facts.isLiveAt);
+	isLiveQuote(
+		emptyTicks(before),
+		emptyTicks(f.words),
+		f.window,
+		facts.isLiveAt,
+	);
 
 /**
  * @template {WordedFault} F

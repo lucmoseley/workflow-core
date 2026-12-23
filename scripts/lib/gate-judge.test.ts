@@ -152,6 +152,25 @@ describe("a judged wait", () => {
 	});
 });
 
+describe("a ticked criterion", () => {
+	const ticked = `- [x] ${WAIT}`;
+	const empty = `- [ ] ${WAIT}`;
+	const found = buildReading([buildWait(empty, "500 ticks")]);
+
+	it("reaches the model with its box empty, and its wait is a fault (#8522)", () => {
+		const r = judge(`${ticked}\n`, found);
+		expect(prompts.join("")).toContain(`\n${empty}\n`);
+		expect(r.faults).toEqual([
+			{ kind: "no-basis", text: empty, by: "model", on: "data" },
+		]);
+	});
+
+	it("raises nothing on the edit that ticks it (#8522)", () => {
+		const r = judge(`${ticked}\n`, found, { before: `${empty}\n` });
+		expect(r.faults).toEqual([]);
+	});
+});
+
 describe("a judged basis", () => {
 	const body = (basis: string) => `${WAIT}\n\n**Gate basis:** ${basis}\n`;
 	const judged = (basis: string, cls: string, own?: number) =>

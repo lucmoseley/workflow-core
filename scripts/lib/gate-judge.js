@@ -33,6 +33,7 @@ const {
 } = require("./issue-gate.js");
 const { isObject } = require("./json-shape.mts");
 const { buildLineRe } = require("./marker-line.js");
+const { emptyTicks } = require("./ticket-criteria.js");
 const { parseInstant } = require("./window-arg.mts");
 const { momentText, witaDay, witaDayStart } = require("./wita.js");
 
@@ -98,7 +99,7 @@ Where the body has no such line, "at" is null.
 
 /** @param {string} body */
 const buildPrompt = (body) =>
-	`${QUESTION}\n${BODY_OPEN}\n${body}\n${BODY_CLOSE}\n`;
+	`${QUESTION}\n${BODY_OPEN}\n${emptyTicks(body)}\n${BODY_CLOSE}\n`; // ruling:R8522-1
 
 /**
  * @typedef {{sentence: string, on: "time"|"data", window: string, basisNamesWindow: boolean}} JudgedWait
@@ -212,8 +213,9 @@ const isUnwarranted = (b, own) =>
  *   bases: JudgedBasis[]}}
  */
 function readingFaults(body, reading, own) {
-	const facts = gateFacts(body);
-	const { waits, bases, dropped } = liveQuotes(body, reading, facts);
+	const read = emptyTicks(body); // ruling:R8522-1
+	const facts = gateFacts(read);
+	const { waits, bases, dropped } = liveQuotes(read, reading, facts);
 	const hasBasis = facts.bases.length > 0;
 	/** @type {ModelFault[]} */
 	const raised = [
