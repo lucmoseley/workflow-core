@@ -50,7 +50,7 @@ function taskItems(md) {
 /** @param {string} md */
 const emptyTicks = (md) =>
 	md.replace(
-		/^([^\S\n\r\u2028\u2029]*[-*+][^\S\n\r\u2028\u2029]+)\[[xX]\]/gm,
+		/^([^\S\n\r\u2028\u2029]*[-*+][^\S\n\r\u2028\u2029]*)\[[xX]\]/gm,
 		"$1[ ]",
 	);
 

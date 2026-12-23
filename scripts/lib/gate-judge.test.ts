@@ -157,16 +157,29 @@ describe("a ticked criterion", () => {
 	const empty = `- [ ] ${WAIT}`;
 	const found = buildReading([buildWait(empty, "500 ticks")]);
 
-	it("reaches the model with its box empty, and its wait is a fault (#8522)", () => {
-		const r = judge(`${ticked}\n`, found);
-		expect(prompts.join("")).toContain(`\n${empty}\n`);
-		expect(r.faults).toEqual([
-			{ kind: "no-basis", text: empty, by: "model", on: "data" },
-		]);
-	});
+	it.each([
+		["empty", empty],
+		["ticked", ticked],
+	])(
+		"reaches the model with its box empty, and its wait is a fault quoted as the body has it, from a reply that quotes it %s (#8522)",
+		(_, sentence) => {
+			const r = judge(
+				`${ticked}\n`,
+				buildReading([buildWait(sentence, "500 ticks")]),
+			);
+			expect(prompts.join("")).toContain(`\n${empty}\n`);
+			expect(r.faults).toEqual([
+				{ kind: "no-basis", text: ticked, by: "model", on: "data" },
+			]);
+		},
+	);
 
-	it("raises nothing on the edit that ticks it (#8522)", () => {
-		const r = judge(`${ticked}\n`, found, { before: `${empty}\n` });
+	it.each([
+		["ticks it", empty, ticked],
+		["reopens it", ticked, empty],
+		["leaves it ticked", ticked, ticked],
+	])("raises nothing on an edit that %s (#8522)", (_, before, after) => {
+		const r = judge(`${after}\n`, found, { before: `${before}\n` });
 		expect(r.faults).toEqual([]);
 	});
 });

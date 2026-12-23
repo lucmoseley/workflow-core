@@ -170,9 +170,14 @@ const BASIS_MARKER = buildLineRe(BASIS_LABEL, "", "i");
  * @param {ReturnType<typeof gateFacts>} facts
  */
 function liveQuotes(body, reading, facts) {
-	const waits = reading.waits.filter((w) =>
-		isLiveQuote(body, w.sentence, w.window.trim(), facts.isLiveAt),
-	);
+	const emptied = emptyTicks(body); // ruling:R8522-1
+	const waits = reading.waits.flatMap((w) => {
+		const quote = emptyTicks(w.sentence);
+		if (!isLiveQuote(emptied, quote, w.window.trim(), facts.isLiveAt))
+			return [];
+		const at = emptied.indexOf(quote);
+		return [{ ...w, sentence: body.slice(at, at + quote.length) }];
+	});
 	const bases = reading.bases.flatMap((b) => {
 		const quote = b.basis.trim().replace(BASIS_MARKER, "").trim();
 		if (!quote) return [];
@@ -213,9 +218,8 @@ const isUnwarranted = (b, own) =>
  *   bases: JudgedBasis[]}}
  */
 function readingFaults(body, reading, own) {
-	const read = emptyTicks(body); // ruling:R8522-1
-	const facts = gateFacts(read);
-	const { waits, bases, dropped } = liveQuotes(read, reading, facts);
+	const facts = gateFacts(body);
+	const { waits, bases, dropped } = liveQuotes(body, reading, facts);
 	const hasBasis = facts.bases.length > 0;
 	/** @type {ModelFault[]} */
 	const raised = [
