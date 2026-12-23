@@ -232,6 +232,7 @@ export function trackChildWindows(
 			const { closed, notes } = closeIdleChildWindows({
 				profile,
 				self: child,
+				session,
 				startedChrome,
 				onRead: (state) => {
 					if (isClaimDue || (!sawEveryTab && !claimed)) claimIn(state);
@@ -255,12 +256,14 @@ export function trackChildWindows(
 
 export function closeIdleChildWindows({
 	profile = null,
+	session,
 	self = null,
 	startedChrome = false,
 	onRead,
 	...deps
 }: {
 	profile?: string | null;
+	session?: string | null;
 	self?: string | null;
 	startedChrome?: boolean;
 	onRead?: (state: ChromeState) => void;
@@ -276,8 +279,11 @@ export function closeIdleChildWindows({
 		state,
 		self,
 	);
-	const mine = [...blank, ...paged.filter(isColdStart)];
-	const kept = [...used, ...paged.filter(isWarmStart).map(asPaged)];
+	const isOwn = (w: ShownChildWindow) =>
+		isColdStart(w) && w.session === session;
+	const mine = [...blank, ...paged.filter(isOwn)];
+	const left = paged.filter((w) => !isOwn(w));
+	const kept = [...used, ...left.map(asPaged)];
 	const end = closeOwned(
 		mine.map((w) => w.hwnd),
 		(startedChrome || mine.some(isColdStart)) && kept.length === 0,
