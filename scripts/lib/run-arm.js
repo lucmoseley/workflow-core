@@ -583,7 +583,7 @@ function byPeriod(scored, starts, baseline) {
  * @typedef {object} Ports
  * @property {NodeJS.ProcessEnv} env
  * @property {typeof import("./child-spawn.js").spawnRaw} claude
- * @property {(cli: string, args: string[], opts: { env: NodeJS.ProcessEnv, timeout: number }) => { status: number | null, stdout: string, stderr: string }} node
+ * @property {(cli: string, args: string[], opts: { env: NodeJS.ProcessEnv, timeout: number, cwd?: string }) => { status: number | null, stdout: string, stderr: string }} node
  * @property {() => number} clock
  * @property {() => number} now
  * @property {(ms: number) => void} sleep
@@ -780,7 +780,19 @@ function prepare(p, run, { issues, nodeModules }) {
 		mkdir: true,
 	});
 	trust(run.configDir, repo);
-	return { ok: true, repo, prompt: task.prompt };
+	// #4229
+	const cut = p.node(
+		path.join(repo, "scripts", "session-checkout.js"),
+		["launch-dir", task.prompt],
+		{ cwd: repo, env: { ...p.env, ...armEnv }, timeout: READ_TIMEOUT_MS },
+	);
+	const dir = cut.stdout.trim();
+	if (cut.status !== 0 || !dir)
+		return {
+			ok: false,
+			why: `the sandbox cut no worktree: ${cut.stderr.trim()}`,
+		};
+	return { ok: true, repo: dir, prompt: task.prompt };
 }
 
 /** @param {Ports} p @returns {{ slots: number, why?: string }} */
@@ -1306,6 +1318,8 @@ function readRun(p, rec, states, subjects) {
 		rec.task,
 		"--sandbox",
 		rec.sandbox,
+		"--checkout",
+		rec.repo,
 		"--json",
 	]);
 	const pass = asObject(a.json)?.pass;

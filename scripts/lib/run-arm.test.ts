@@ -96,7 +96,11 @@ function kit(o: KitOpts = {}) {
 	const ports = {
 		env,
 		claude: fake.spawn,
-		node: (cli: string, args: string[], opts: { env: NodeJS.ProcessEnv }) => {
+		node: (
+			cli: string,
+			args: string[],
+			opts: { env: NodeJS.ProcessEnv; cwd?: string },
+		) => {
 			if (cli === admissionCli)
 				return {
 					status: 0,
@@ -105,7 +109,10 @@ function kit(o: KitOpts = {}) {
 					),
 					stderr: "",
 				};
-			const r = runInProcess(cli, args, { cwd: ROOT, env: opts.env });
+			const r = runInProcess(cli, args, {
+				cwd: opts.cwd ?? ROOT,
+				env: opts.env,
+			});
 			return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 		},
 		clock: () => {
@@ -428,6 +435,15 @@ describe("launch", () => {
 		const r = k.run(launchArgs(root, "1"));
 		expect(r.code).toBe(1);
 		expect(r.err).toContain("stub build failure");
+		expect(k.fake.launches).toHaveLength(0);
+	});
+
+	it("starts neither member of a pair when a sandbox cuts no worktree (#8506)", () => {
+		const root = planned(path.join(tmp, "p"));
+		const k = kit({ env: { WFC_STUB_FAIL_CUT: "1" } });
+		const r = k.run(launchArgs(root, "1"));
+		expect(r.code).toBe(1);
+		expect(r.err).toContain("stub cut failure");
 		expect(k.fake.launches).toHaveLength(0);
 	});
 });

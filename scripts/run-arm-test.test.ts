@@ -170,7 +170,7 @@ describe("launch", () => {
 		tmp,
 	];
 
-	it("starts each pair member in its arm's config dir, trusted, with the sandbox's env written where a --bg job reads it", () => {
+	it("starts each pair member in a worktree of its sandbox, in its arm's config dir, trusted, with the sandbox's env written where a --bg job reads it", () => {
 		const root = path.join(tmp, "p");
 		expect(run(planArgs(root, "3")).code).toBe(0);
 		const { env, log } = stubs();
@@ -189,7 +189,15 @@ describe("launch", () => {
 		);
 		for (const [i, c] of calls.entries()) {
 			const repo = fs.realpathSync(path.join(pair[i].sandbox, "repo"));
-			expect(c.cwd).toBe(repo);
+			const worktree = path.join(repo, ".claude", "worktrees", "stub");
+			expect(c.cwd).toBe(worktree);
+			const record = JSON.parse(
+				fs.readFileSync(
+					path.join(root, "launched", `${pair[i].id}.json`),
+					"utf8",
+				),
+			);
+			expect(record.repo).toBe(worktree);
 			expect(c.argv.slice(0, 5)).toEqual([
 				"--bg",
 				"--model",

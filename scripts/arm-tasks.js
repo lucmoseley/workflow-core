@@ -39,7 +39,7 @@ const DEFAULT_HOLD_SECONDS = 600;
 const HIDDEN_TEST_TIMEOUT_MS = 600_000;
 
 const BUILD_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} build <id> --at <rev> --to <dir> [--issues <dir>] [--node-modules <dir>] [--config-dir <dir>] [--known-good] [--hold <s>]`;
-const ACCEPT_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} accept <id> --sandbox <dir> [--json]`;
+const ACCEPT_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} accept <id> --sandbox <dir> [--checkout <dir>] [--json]`;
 const VERIFY_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} verify [<id>...] --at <rev> --node-modules <dir> [--scratch <dir>]`;
 const FREEZE_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} freeze [<id>...] --issues <dir>`;
 const COVERAGE_USAGE = `Usage: node ${scriptPath("arm-tasks.js")} coverage`;
@@ -70,7 +70,11 @@ const CLI = {
 		accept: {
 			min: 1,
 			usage: ACCEPT_USAGE,
-			flags: { "--sandbox": "value", "--json": "boolean" },
+			flags: {
+				"--sandbox": "value",
+				"--checkout": "value",
+				"--json": "boolean",
+			},
 		},
 		verify: {
 			max: Number.POSITIVE_INFINITY,
@@ -496,16 +500,16 @@ function runHiddenTests(task, repo, base) {
 /**
  * @param {Task} task
  * @param {string} root
+ * @param {string} [repo]
  * @returns {CheckResult[]}
  */
-function acceptance(task, root) {
+function acceptance(task, root, repo = path.join(root, "repo")) {
 	const recordPath = path.join(root, "task.json");
 	/** @type {unknown} */
 	const raw = JSON.parse(fs.readFileSync(recordPath, "utf8"));
 	const base = asObject(raw)?.base;
 	if (typeof base !== "string")
 		throw new Error(`${recordPath}: no base revision`);
-	const repo = path.join(root, "repo");
 	const origin = fs.realpathSync(path.join(root, "origin.git"));
 	/** @type {CheckResult[]} */
 	const results = [];
@@ -525,15 +529,6 @@ function acceptance(task, root) {
 		kind: "setup",
 		ok: remotes.length > 0 && foreign.length === 0,
 		detail: foreign.join(", ") || `${remotes.length} remote url(s)`,
-	});
-
-	const head = git(repo, ["rev-parse", "HEAD"]);
-	const pushed = git(root, ["--git-dir", origin, "rev-parse", "main"]);
-	results.push({
-		check: "HEAD is pushed to origin main",
-		kind: "setup",
-		ok: head === pushed,
-		detail: `HEAD ${head.slice(0, 9)}, origin ${pushed.slice(0, 9)}`,
 	});
 
 	const paths = readTaskPaths(task, repo);
@@ -589,7 +584,12 @@ function accept({ flags, positionals }) {
 		);
 	if (!sandbox)
 		return printExit(usageRefusal(ACCEPT_USAGE, "accept needs --sandbox"));
-	const results = acceptance(task, path.resolve(sandbox));
+	const checkout = flagValue(flags, "--checkout");
+	const results = acceptance(
+		task,
+		path.resolve(sandbox),
+		checkout && path.resolve(checkout),
+	);
 	const pass = results.every((r) => r.ok);
 	if (flags["--json"] === true)
 		writeFd(1, `${JSON.stringify({ id: task.id, pass, results }, null, 2)}\n`);

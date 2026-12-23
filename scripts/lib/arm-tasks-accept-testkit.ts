@@ -124,11 +124,6 @@ export const commit = (sandbox: string, files: Record<string, string>) => {
 	git(sandbox, ...identity, "commit", "--quiet", "-am", "replay");
 };
 
-export const land = (sandbox: string, files: Record<string, string>) => {
-	commit(sandbox, files);
-	git(sandbox, "push", "--quiet", "origin", "main");
-};
-
 export const readsOf = (printed: string) => {
 	const record = JSON.parse(printed);
 	return { prompt: typeof record.prompt, repo: typeof record.sandbox?.repo };
