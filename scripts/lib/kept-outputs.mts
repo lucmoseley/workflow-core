@@ -13,7 +13,7 @@ import { hashOf, openResultStore } from "./result-store.mts";
 // measured 2026-12-22, #8470: a week of main holds 1,142 commits touching scripts/, and one entry holds one commit's outputs
 const COMMIT_LIMIT = 1500;
 
-const REPLAY_CODE = "scripts/lib/replay-tree.mts";
+const REPLAY_CODE = "lib/replay-tree.mts";
 
 export interface ReplayHost {
 	code: string;

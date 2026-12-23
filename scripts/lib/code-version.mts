@@ -1,15 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { byCodeUnit } from "./by-code-unit.js";
 import { orFallback } from "./caught.js";
 import { walkReach } from "./guard-reach.js";
 import { hashOf } from "./result-store.mts";
 import { isJsPath } from "./test-kind.mts";
 
-const CODE_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const SCRIPTS = path.dirname(import.meta.dirname);
 
-export function codeVersion(rel: string, root = CODE_ROOT): string {
+export function codeVersion(rel: string, root = SCRIPTS): string {
 	const reached = walkReach(
 		[rel],
 		(paths) =>

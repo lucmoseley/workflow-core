@@ -10,7 +10,7 @@ import { hashOf, openResultStore } from "./result-store.mts";
 // measured 2026-12-22, #8470: a week of main holds 1,142 commits touching scripts/, and one map is 61 KB
 const MAP_LIMIT = 1500;
 
-const DIGEST_CODE = "scripts/lib/census-digest.js";
+const DIGEST_CODE = "lib/census-digest.js";
 
 type Readers = Map<string, Reader[]>;
 
