@@ -10,23 +10,40 @@ import { readJobDir, SHORT_ID_LENGTH, shortJobId } from "./lib/job-paths.js";
 import { asObject } from "./lib/json-shape.mts";
 import { readFdAll } from "./lib/read-fd.js";
 import { SCRATCH_DIR } from "./lib/scratch-dir.js";
+import { agentStem } from "./lib/scratch-stem.mts";
 import { writeFd } from "./lib/write-fd.js";
 
 const SID_PLACEHOLDER = `<first ${SHORT_ID_LENGTH} characters of your session id>`;
+const SESSION_ENDING = `the session id's first ${SHORT_ID_LENGTH} characters`;
 
 const logFailOpen = prefixedFailOpenLogger("inject-job-scratch-path");
+
+function buildNameEnding(payload: Record<string, unknown>): {
+	ending: string;
+	stem: string;
+} {
+	const { session_id: session, agent_id: agentId } = payload;
+	if (typeof session !== "string" || session === "")
+		return { ending: SESSION_ENDING, stem: SID_PLACEHOLDER };
+	const own = typeof agentId === "string" ? agentStem(session, agentId) : null;
+	return own
+		? { ending: "your own scratch stem", stem: own }
+		: { ending: SESSION_ENDING, stem: shortJobId(session) };
+}
 
 function notice({
 	jobDir,
 	root,
-	sid,
+	ending,
+	stem,
 }: {
 	jobDir: string;
 	root: string;
-	sid: string;
+	ending: string;
+	stem: string;
 }): string {
 	const jobTmp = `${jobDir}/tmp/`;
-	return `Background-job scratch: your preamble names ${jobTmp}, but a write straight into it is refused. Write scratch to ${root}/${SCRATCH_DIR} instead, each name ending in "-" and the session id's first ${SHORT_ID_LENGTH} characters before the extension: notes-${sid}.md. A fixture or child-session folder that must sit outside the repo may use a subfolder of that tmp/ (tmp/<name>/).`;
+	return `Background-job scratch: your preamble names ${jobTmp}, but a write straight into it is refused. Write scratch to ${root}/${SCRATCH_DIR} instead, each name ending in "-" and ${ending} before the extension: notes-${stem}.md. A fixture or child-session folder that must sit outside the repo may use a subfolder of that tmp/ (tmp/<name>/).`;
 }
 
 function dirFault(dir: string): unknown {
@@ -68,15 +85,16 @@ function main(raw: string): void {
 		);
 		return;
 	}
-	const id = payload.session_id;
-	const sid =
-		typeof id === "string" && id !== "" ? shortJobId(id) : SID_PLACEHOLDER;
 	const jobDir = trimSlash(declared);
 	writeFd(
 		1,
 		JSON.stringify(
 			envelope("SessionStart", {
-				additionalContext: notice({ jobDir, root, sid }),
+				additionalContext: notice({
+					jobDir,
+					root,
+					...buildNameEnding(payload),
+				}),
 			}),
 		),
 	);
