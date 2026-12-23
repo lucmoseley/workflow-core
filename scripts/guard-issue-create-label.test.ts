@@ -219,7 +219,7 @@ describe("the model reading (#4969)", () => {
 		);
 		expect(out.permissionDecision).toBe("deny");
 		expect(out.permissionDecisionReason).toContain(
-			"whose body reviews its own gate-judge override",
+			"whose body reviews its own override",
 		);
 	});
 
