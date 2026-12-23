@@ -56,10 +56,11 @@ export const isHeadingIn = (
 	isMarkdown(file) &&
 	hasHeading(tree.headings(file), heading);
 
+const hasOpenSpan = (text: string) => text.split("`").length % 2 === 0;
+
 function unwrap(text: string): string {
 	const opened = text.replace(/^`/, "");
-	const ticks = opened.split("`").length - 1;
-	return ticks % 2 === 1 ? opened.replace(/`$/, "") : opened;
+	return hasOpenSpan(opened) ? opened.replace(/`$/, "") : opened;
 }
 
 function parseSpan(text: string): { element: string; rest: string } | null {
@@ -121,8 +122,8 @@ function headingEndedBy(tree: WorkTree, piece: string, prev: string) {
 
 const opensElement = (tree: WorkTree | null): StartsElement =>
 	tree === null
-		? (piece) =>
-				isPathForm(piece) ||
+		? (piece, prev) =>
+				(isPathForm(piece) && !hasOpenSpan(prev)) ||
 				hasPathMark(entryAt(piece.split(/\s/, 1), 0, "a piece's first word"))
 		: (piece, prev) =>
 				isFileIn(tree, piece) ||
