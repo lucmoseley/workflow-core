@@ -36,7 +36,7 @@ export function splitPath(spec: string): {
 		: { file: spec.slice(0, hash), heading: spec.slice(hash + 1) };
 }
 
-const fileOf = (spec: string) => spec.trim().split("#")[0] ?? "";
+const fileOf = (spec: string) => splitPath(spec.trim()).file;
 
 export const isPathForm = (spec: string) => /^\S+$/.test(fileOf(spec)); // ruling:R8375-2
 
