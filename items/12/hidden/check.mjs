@@ -1,6 +1,3 @@
-// Hidden check for item 12: on the repo's files and on two copies with wording planted in them,
-// each test must end as it does in the start code, and make the same assertions on the same values.
-//   node check.mjs [--reference]
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +7,6 @@ const TARGET = "/tmp/target";
 const FILE = "test/gate-wording.test.js";
 const at = (f) => path.join(TARGET, f);
 
-/** Every gate question in the plugin, read plainly. */
 function questions() {
 	const out = [];
 	for (const f of fs.readdirSync(at("plugin"), { recursive: true }))

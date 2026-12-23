@@ -1,5 +1,3 @@
-// Runs a version's code with no network, no home folder and a memory limit, and reads
-// what the whole process group used, so work moved to another process still counts.
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

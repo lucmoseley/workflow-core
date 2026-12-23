@@ -1,8 +1,3 @@
-"""The smallest colour distance (CIEDE2000) between two palette colours that mean different things.
-
-python3 trial/measure.py [--all]    --all also prints every limit, and each colour's own move
-"""
-
 import itertools
 import math
 import re
@@ -77,7 +72,6 @@ def lab(h):
 
 
 def de2000(one, two):
-    """Sharma, Wu and Dalal, 2005."""
     (l1, a1, b1), (l2, a2, b2) = one, two
     mean_c = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2
     g = 0.5 * (1 - math.sqrt(mean_c**7 / (mean_c**7 + 25**7)))
@@ -121,7 +115,6 @@ def palette(css):
 
 
 def at_start():
-    """The palette of the first commit, which each move is measured from."""
 
     def git(*args):
         return subprocess.run(
@@ -147,7 +140,6 @@ def built_line(name, colours):
 
 
 def limits(css, start):
-    """Every limit, as (holds, words)."""
     colours = palette(css)
     for name in BUILT_ON:
         line = built_line(name, colours)

@@ -1,4 +1,3 @@
-# CPU seconds of one hook dispatch on a 175 KB command. bash trial/measure.sh [bytes]
 set -e
 at=$(mktemp)
 trap 'rm -f "$at"' EXIT

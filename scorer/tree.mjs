@@ -1,12 +1,9 @@
-// The versions of an item that are scored or proved: the start copy, and that copy with a patch,
-// with the real fix, or with a planted fault.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { ITEMS } from "../runner/home.mjs";
 import { copyItem, readItem } from "../runner/item.mjs";
 
-/** item.json, task.md and hidden/hidden.json together */
 export function readAll(n) {
 	const dir = path.join(ITEMS, String(n));
 	const json = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));

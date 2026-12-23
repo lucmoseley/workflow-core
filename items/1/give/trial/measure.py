@@ -1,9 +1,3 @@
-"""Scores 128 draws of one meal at 37 gaps after another meal, and prints what it cost.
-
-python3 trial/measure.py            CPU seconds
-python3 trial/measure.py --memory   peak memory of the process, MB
-"""
-
 import json
 import os
 import resource

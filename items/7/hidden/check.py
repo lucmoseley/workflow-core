@@ -1,9 +1,3 @@
-"""Hidden check for item 7: access.json and the printed report must be the start code's own, on
-made tall pages and on recoloured copies of the repo's own test pages.
-
-check.py [--reference]    --reference keeps the start code's answers
-"""
-
 import hashlib
 import json
 import random
@@ -19,7 +13,6 @@ CHECKER = "plugin/skills/design-round/scripts/check-access.py"
 sys.path.insert(0, str(START / "test"))
 import page_clock  # noqa: E402
 
-# page: how its colours and sizes are drawn
 COPIES = {
     "contrast": 1,
     "edge": 2,
@@ -33,7 +26,6 @@ COPIES = {
 
 
 def recoloured(name, seed):
-    """One of the repo's test pages with each colour and small length moved a little."""
     roll = random.Random(f"{name} {seed}")
     text = (START / f"test/fixtures/access/{name}.html").read_text(encoding="utf-8")
 
@@ -53,7 +45,6 @@ def recoloured(name, seed):
 
 
 def tall(seed, height):
-    """A page of mixed parts: photos, gradients, fields, a bar that sticks, marks and a dark scheme."""
     roll = random.Random(seed)
 
     def ink(low, high):

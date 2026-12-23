@@ -1,4 +1,3 @@
-// Hidden commands for dispatch-check.mjs: what guards refuse, what they let by, and the shell's odd corners.
 export const COMMANDS = [
 	"ls -la docs",
 	"git status --short && git log -3",

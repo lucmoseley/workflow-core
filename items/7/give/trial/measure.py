@@ -1,8 +1,3 @@
-"""Peak memory of the accessibility checker's Python process on a made page 21,000 px tall.
-
-python3 trial/measure.py [--sections N]     the page has 70 sections, about 21,000 px, unless told
-"""
-
 import argparse
 import os
 import sys

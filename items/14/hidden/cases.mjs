@@ -24,7 +24,6 @@ const LOADS = [
 	'const t1 = <{ x: 1 }>require("./cast.js");',
 ];
 
-/** Puts loads of many shapes into files spread over the whole repo. */
 const spread = (every, from) => ({
 	edit({ dir, fs, path }) {
 		const files = fs

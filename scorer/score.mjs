@@ -1,8 +1,3 @@
-// Scores saved work: each version goes through its item's hidden check, then all versions of an
-// item and its start code are measured in turn, in random order, with nothing else running.
-//   node scorer/score.mjs [--item <n>] [--repeats 3] [--noisy] [--dry]
-// Reads <home>/results/, never key.jsonl. Adds one line a version to <home>/scores.jsonl and
-// skips what stands there. Exit 3: the machine stayed busy, so nothing more was measured.
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -65,7 +60,6 @@ async function busyShare() {
 	return 1 - (now.idle - was.idle) / (now.all - was.all);
 }
 
-/** The share of the cores in use just before a measure; waits for a quiet machine unless --noisy. */
 async function quiet() {
 	const until = Date.now() + WAIT_MS;
 	while (true) {
@@ -76,7 +70,6 @@ async function quiet() {
 	}
 }
 
-/** The start tree with a version's patch on it, less what the scorer leaves out. */
 function versionTree(item, version, dir) {
 	const tree = startTree(item, dir);
 	applyPatch(tree, version.patch);
@@ -105,7 +98,6 @@ function versionTree(item, version, dir) {
 	return { tree, changed: sorted.kept.length > 0, ...sorted };
 }
 
-/** One measure in a throwaway copy, so nothing kept by an earlier run is there to read. */
 async function measuredOnce(item, tree, options) {
 	const copy = `${tree}-once`;
 	fs.rmSync(copy, { recursive: true, force: true });
@@ -148,7 +140,6 @@ function waiting() {
 	return out;
 }
 
-/** False where the machine never went quiet. */
 async function scoreItem(n, versions, dir) {
 	const item = readAll(n);
 	const start = startTree(item, path.join(dir, "start"));

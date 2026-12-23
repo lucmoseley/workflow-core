@@ -1,9 +1,3 @@
-"""CPU seconds of rebuilding the test map after one shared file changed. python3 trial/measure.py [--runs N]
-
-The map is built twice, so that what is kept is warm. Then a comment line is added to
-scripts/lib/shell-parse.js and the next build is measured. The file is put back at the end.
-"""
-
 import argparse
 import resource
 import subprocess

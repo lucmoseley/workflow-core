@@ -1,9 +1,3 @@
-"""Runs a command several times and prints what it cost: python3 trial/cost.py [--runs N] [--memory] [--stdin FILE] -- command ...
-
-CPU is user plus system time of the command and every process it waits for; the lowest run counts.
-Peak memory is the largest single process of the command; the highest run counts.
-"""
-
 import argparse
 import os
 import resource

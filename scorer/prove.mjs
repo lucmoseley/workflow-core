@@ -1,6 +1,3 @@
-// Shows that an item's hidden check works: it passes the start code and the real fix and fails
-// every planted fault. Then measures the start and the fix, in clean copies.
-//   node scorer/prove.mjs <n> [--runs 3] [--only <version>] [--check-only]
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

@@ -1,6 +1,3 @@
-// Hidden check for an item that is one of the repo's own checkers: the version's checker must
-// print, and exit, just as the start code's does, over copies of the repo with planted faults.
-//   node checker-check.mjs <item> [--reference]
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +13,6 @@ const {
 const REFERENCE = "/trial/reference/want.json";
 const TARGET = "/tmp/target";
 
-/** A small generator, so one seed always plants the same faults. */
 function dice(seed) {
 	let a = seed >>> 0;
 	const next = () => {
@@ -57,7 +53,6 @@ function mutate({ seed, count, remove = false }) {
 	}
 }
 
-/** cp keeps the mount of node_modules out; the checkers read it through a link. */
 function freshTarget() {
 	fs.rmSync(TARGET, { recursive: true, force: true });
 	fs.mkdirSync(TARGET);
@@ -107,7 +102,6 @@ const results = {};
 for (const [name, plant] of Object.entries(cases)) {
 	freshTarget();
 	plant?.();
-	// some checkers read the commit, not the files
 	for (const args of [
 		["add", "-A"],
 		["commit", "-q", "--no-verify", "--allow-empty", "-m", "planted"],
@@ -126,7 +120,6 @@ for (const [name, plant] of Object.entries(cases)) {
 	for (const args of ARGS) {
 		const id = [name, ...args].join(" ");
 		results[id] = run(cold ? "/trial/start" : "/trial/work", args);
-		// the date can move an answer, so the start code is asked again before a version is failed
 		if (!cold && !same(results[id], want[id]))
 			want[id] = run("/trial/start", args);
 	}

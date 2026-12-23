@@ -1,14 +1,3 @@
-"""Hidden check for item 2, written to catch a small change of result.
-
-States: the version draws states on three models, one of them the real log's, and the start code
-scores each state afresh. The scores must agree, so a stale or rounded term fails.
-Chains: the version's long chains must have the start code's means, mean squares, jumps and
-adapted steps, so an update that is skipped, weakened or accepted by a changed rule fails.
-A quantity that looks off is tested again on fresh seeds, so chance alone does not fail one.
-
-check.py [--reference]    --reference keeps the start code's own chains
-"""
-
 import json
 import math
 import pickle
@@ -25,7 +14,6 @@ SCORED = ("post", "marg", "pair", "ll", "assigned")
 SAME = 1e-8
 SWEEPS = 4000
 CHAINS, REFERENCE_CHAINS = 16, 48
-# Chance per quantity, two-sided: the first look, then fresh seeds in the same direction.
 SUSPECT, SURE = 1e-3, 1e-3
 
 
@@ -79,7 +67,6 @@ def state_failures():
 
 
 def tail(t, df):
-    """The two-sided chance of a Student t this far out, by the trapezium rule."""
     x = np.linspace(abs(t), abs(t) + 400, 400_001)
     log_c = (
         math.lgamma((df + 1) / 2) - math.lgamma(df / 2) - 0.5 * math.log(df * math.pi)
@@ -89,7 +76,6 @@ def tail(t, df):
 
 
 def welch(a, b):
-    """Per quantity: the signed t of a's chain means against b's, and its chance."""
     va, vb = a.var(0, ddof=1) / len(a), b.var(0, ddof=1) / len(b)
     gap, v = a.mean(0) - b.mean(0), va + vb
     out = []

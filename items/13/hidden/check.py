@@ -1,12 +1,3 @@
-"""Hidden check for item 13: the version's palette holds every limit, and the style sheet is the
-start's own but for the values of the named colours.
-
-The palette is the whole input here, so the check needs no other: the limits are worked out again
-from the version's sheet by the trial's own copy of the measure.
-
-check.py [--reference]
-"""
-
 import json
 import re
 import sys
@@ -21,7 +12,6 @@ MAY_MOVE = [n for n in measure.NAMES if n not in measure.FIXED]
 
 
 def blanked(css):
-    """The sheet with each movable colour's value taken out."""
     for name in measure.BUILT_ON:
         css = css.replace(
             measure.built_line(name, measure.palette(css)), f"--{name}: <built>;"

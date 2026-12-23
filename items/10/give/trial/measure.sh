@@ -1,4 +1,3 @@
-# Peak MB of one guard's dispatch on a 350 KB command. bash trial/measure.sh [bytes]
 set -e
 at=$(mktemp)
 trap 'rm -f "$at"' EXIT

@@ -1,10 +1,3 @@
-"""Runs the sampler of the tree named on the command line on made-up logs and pickles what it drew.
-
-chains.py <tree> <out> states            draws, with the state each was scored at
-chains.py <tree> <out> rescore <draws>   the start code's own scores of those states
-chains.py <tree> <out> chains <seed> <chains> <sweeps>
-"""
-
 import json
 import os
 import pickle
@@ -108,7 +101,6 @@ def states():
         for _ in range(n):
             s.sweep()
             got.append(s.draw())
-        # a run stopped and carried on must draw what an unbroken one draws
         a, at = sm.run(model, np.random.default_rng(5), sweeps=6, burn=0, thin=1)
         b, _ = sm.run(model, pickle.loads(pickle.dumps(at)), sweeps=6, burn=0, thin=1)
         whole_run, _ = sm.run(
@@ -125,7 +117,6 @@ def one_chain(job):
     built = sm.Sampler(model, np.random.default_rng(0)).step
     _, at = sm.run(model, rng, sweeps=1, burn=1000, thin=1)
     steps = np.concatenate([np.log(np.atleast_1d(at["step"][k])) for k in built])
-    # the step sizes as built from here on, so a jump means the same thing in every version
     s = sm.Sampler.resume(model, {**at, "step": built})
     rows = []
     for _ in range(sweeps):

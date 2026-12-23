@@ -1,5 +1,3 @@
-"""Scores hidden draws and meals with the tree named on the command line, and prints them as JSON."""
-
 import copy
 import json
 import os
@@ -66,7 +64,6 @@ def draw(model, seed):
 
 
 def meals(model, seed, most, n):
-    """One meal a draw: up to `most` suspects, the same ones for every draw, in amounts of its own."""
     rng = np.random.default_rng(seed)
     held = rng.choice(model.d.n, size=most, replace=False)
     out = []

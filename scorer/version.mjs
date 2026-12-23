@@ -1,4 +1,3 @@
-// What is done to one version of an item: its hidden check, and its measure.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -14,7 +13,6 @@ const boxOf = (item, tree) => ({
 	timeoutMs: (item.timeoutS ?? 900) * 1000,
 });
 
-/** What the start code answers on the hidden inputs, worked out once and kept outside git. */
 async function reference(item, start) {
 	const hash = crypto
 		.createHash("sha256")
@@ -83,7 +81,6 @@ export async function check(item, tree, start) {
 	}
 }
 
-/** The figure, read by the item's own untouched script; NaN where the version crashes under it. */
 export async function measure(
 	item,
 	tree,

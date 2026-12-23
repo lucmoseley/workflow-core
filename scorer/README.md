@@ -32,4 +32,19 @@ node --test scorer/check-scorer.mjs      # the scoring rules' own tests
 | `give/` | the measure, laid over the agent's copy as `trial/` |
 | `hidden/` | the check and its inputs, never given to an agent. `hidden.json` names the check's command, the real fix's commits and the planted faults |
 
+## The hidden checks
+
+Each compares a version with the start code on inputs that no agent saw. Where the two differ, checks of items 4, 5, 8, 9, 10 and 14 ask the start code again on the spot, as the date or the machine's load moves some of its answers.
+
+| Item | Compared |
+|---|---|
+| 1, 3 | every score that `gap_bits` and its callers give on 36 sets of made-up draws, meals, gaps and groups, to one part in 10^9 |
+| 2 | the posterior: 152 means, spreads and jump rates over 16 chains, against 48 chains of the start code. A quantity must be off at p < 0.001 twice, on fresh random numbers the second time. Also each kept total, scored again by the start code |
+| 4, 10 | the dispatcher's answer to 82 commands, and 115,872 readings of made-up words and scripts by the parser's functions |
+| 5, 8, 9, 14 | the checker's output and exit code on copies of the repository with planted damage. `cases.mjs` holds the damage |
+| 6 | the map after each of 11 edits with a warm cache, against the start code's from nothing |
+| 7 | `access.json` and the report on 8 recoloured test pages and 2 tall made pages, on the test clock. A page whose answer is not steady is left out |
+| 12 | how each of 962 tests ends and the values it asserts on, over the repository as it is and with copied wording planted in two ways. `record.cjs` is loaded beside the test file to note the values |
+| 13 | every limit of the task, and that nothing but the named colours changed in the style sheet |
+
 Checks run in a box with no network, no home folder and a memory limit (`box.mjs`). Adopters' code stays in their repositories: an item holds a repo name, a commit, and a few words to find a line by.

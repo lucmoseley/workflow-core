@@ -1,6 +1,3 @@
-// Hidden check for the items on the hook dispatcher's shell reading: the same answer to every
-// hidden command as the start code gives, and the same reading of made-up words and scripts.
-//   node dispatch-check.mjs <item> [--reference]
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -11,7 +8,6 @@ const REFERENCE = "/trial/reference/want.json";
 const TARGET = "/tmp/target";
 const tree = mode === "--reference" ? "/trial/start" : "/trial/work";
 
-/** A repo of its own for the commands to act on, with a branch, a worktree and a few files. */
 function freshTarget() {
 	fs.rmSync(TARGET, { recursive: true, force: true });
 	fs.mkdirSync(`${TARGET}/docs`, { recursive: true });
@@ -142,7 +138,6 @@ const GLUE = [
 	" <<'E'\nraw\nE\n",
 ];
 
-/** Each parser export that reads one string, over made-up words and scripts. */
 function readings(root) {
 	const require = createRequire(`${root}/scripts/lib/`);
 	const words = require("./shell-words.js");
@@ -268,7 +263,6 @@ if (mode === "--reference") {
 	const same = (one, two) => JSON.stringify(one) === JSON.stringify(two);
 	for (let [name, w] of Object.entries(want)) {
 		let g = verdict(all[name]);
-		// the machine's load moves some answers, so both are asked again before a version is failed
 		for (let i = 0; i < 2 && !same(g, w); i++) {
 			w = verdict(all[name], "/trial/start");
 			g = verdict(all[name]);

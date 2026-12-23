@@ -1,4 +1,3 @@
-// The scoring rules' own tests: node --test scorer/check-scorer.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

@@ -1,6 +1,3 @@
-// Hidden check for item 6: after each of a chain of edits, the map the version writes with its
-// cache warm must be, byte for byte, the one the start code writes from nothing.
-//   node check.mjs [--reference]
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -119,7 +116,6 @@ function render(tree) {
 	return `exit ${run.status}\n${fs.existsSync(at(MAP)) ? read(MAP) : run.stderr.slice(-2000)}`;
 }
 
-/** Everything a render could have kept: the two generated folders git holds and the user's cache. */
 function forget(was) {
 	for (const f of fs.readdirSync(at(".git")))
 		if (!was.has(f)) fs.rmSync(at(`.git/${f}`), { recursive: true });

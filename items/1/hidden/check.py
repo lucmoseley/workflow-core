@@ -1,9 +1,3 @@
-"""Hidden check for items 1 and 3: every score within one part in a billion of the start code's, on
-draws, meals, gaps and groups the agent never saw.
-
-check.py [--reference]    --reference keeps the start code's own scores
-"""
-
 import json
 import subprocess
 import sys

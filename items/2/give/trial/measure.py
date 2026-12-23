@@ -1,8 +1,3 @@
-"""Runs the sampler on the frozen day in tests/day_snapshot.py and prints CPU milliseconds a sweep.
-
-python3 trial/measure.py [sweeps]
-"""
-
 import os
 import sys
 import time

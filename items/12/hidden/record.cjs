@@ -1,5 +1,4 @@
 "use strict";
-// Preloaded beside the test file: notes each test's assertions, with their values, as hashes.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { syncBuiltinESMExports } = require("node:module");
