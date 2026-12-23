@@ -95,3 +95,6 @@
 {"id":"R8479-1","issue":8479,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8479#issuecomment-7983855028","governs":["scripts/report-suite-queue-wait.js"],"supersedes":["R8409-1"]}
 {"id":"R8481-1","issue":8481,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8481#issuecomment-7983848190","governs":[".claude/skills/pressure-test/REMOVAL.md"]}
 {"id":"R8481-2","issue":8481,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8481#issuecomment-7983851521","governs":[".claude/skills/pressure-test/REMOVAL.md"]}
+{"id":"R8458-1","issue":8458,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8458#issuecomment-7985953363","governs":[]}
+{"id":"R8458-2","issue":8458,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8458#issuecomment-7985955096","governs":[]}
+{"id":"R8458-3","issue":8458,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8458#issuecomment-7985956412","governs":[]}
