@@ -175,6 +175,24 @@ describe("a gate judge override on the body (#4970)", () => {
 	});
 });
 
+describe("a founder act override on the body (#8431)", () => {
+	const reason = "the console asks for his passkey";
+	const line = `**Founder act override:** ${reason}`;
+	const report = async (body: string) =>
+		(await run(["--warn"], stubGh([{ number: 451, body }]))).out;
+
+	it("is listed until a reviewed line records its reason's key", async () => {
+		const listed = await report(`${line}\n`);
+		expect(listed).toContain("FOUNDER-ACT-OVERRIDE");
+		expect(listed).toContain(`"${reason}"`);
+		const reviewed = `**Founder act override reviewed:** ${overrideFingerprint(reason)}`;
+		expect(listed).toContain(`${reviewed} — <date>`);
+		expect(
+			await report(`${line}\n${reviewed} — 2026-12-23 — #8431\n`),
+		).not.toContain("FOUNDER-ACT-OVERRIDE");
+	});
+});
+
 describe("a gate line with no basis (#577)", () => {
 	const until = "**Gated until:** 2099-01-01 — waiting on the data";
 	const on = "**Gated on:** 4 weeks of data — abandon if: the map is abandoned";

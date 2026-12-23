@@ -122,9 +122,9 @@ check_keep() {
     refuse "could not read #${issue}'s body — keep needs its Outside line."
   printf '%s' "$body" | node -e '
       try {
-        const { outsideLineFault } = require(process.argv[1]);
+        const { humanFault } = require(process.argv[1]);
         const body = require("node:fs").readFileSync(0, "utf8");
-        process.exit(outsideLineFault(body)?.fault === "NO-OUTSIDE-ACT" ? 1 : 0);
+        process.exit(humanFault(body, null)?.fault === "NO-OUTSIDE-ACT" ? 1 : 0);
       } catch (e) {
         console.error(e.message);
         process.exit(2);

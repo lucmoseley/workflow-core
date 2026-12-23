@@ -1,472 +1,136 @@
 [
 	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: pay, buy or subscribe",
-		"body": "**Outside Claude Code:** pay the OTA invoice from the bank app.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: sign or accept terms",
-		"body": "**Outside Claude Code:** sign the partnership contract and accept its terms.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: delete",
-		"body": "**Outside Claude Code:** delete the old Roomfare extranet listing.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: install an app",
-		"body": "**Outside Claude Code:** install the channel manager's sync agent.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: accept an invite",
-		"body": "**Outside Claude Code:** accept the invite to the Vercel team.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: grant access",
-		"body": "**Outside Claude Code:** grant the agency read access to the Search Console property.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: OAuth Authorize",
-		"body": "**Outside Claude Code:** click Authorize on the OAuth screen the login opens.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: a CAPTCHA guarding an act he is taking",
-		"body": "**Outside Claude Code:** clear the CAPTCHA guarding the founder's own checkout.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: card entry",
-		"body": "**Outside Claude Code:** enter the company card on the Supabase billing page.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: a one-time code",
-		"body": "**Outside Claude Code:** read back the one-time code the bank texts.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: phone verification",
-		"body": "**Outside Claude Code:** complete phone verification on the new Google Business account.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: signing a site in for the first time, in the list's own wording",
-		"body": "**Outside Claude Code:** signing the Chrome profile in to Staylane for the first time.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "REFUSED-UNTRIED",
-		"reason": "refuses an act the automatic permission check refused, its only list word, with no Tried: list (#4142 item 6)",
-		"body": "**Outside Claude Code:** run the deploy Claude Code's automatic permission check refused.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: a phone call",
-		"body": "**Outside Claude Code:** call the hostel's front desk and ask for the manager.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: an in-person act, hyphenated",
-		"body": "**Outside Claude Code:** meet the hostel owner in-person in Velmora.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses an act in a desktop app with no Tried: list, though 'approve' and 'transfer' name no list word (#4142 item 1)",
-		"body": "**Outside Claude Code:** approve the transfer in the bank's desktop app.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an Outside line naming ruling 1's act class: sending what a person outside reads, in the list's own wording",
-		"body": "**Outside Claude Code:** sending the approved draft to the hostel.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a LinkedIn connection note, which ruling 2 counts as a send",
-		"body": "**Outside Claude Code:** add the approved connection note to a contact on LinkedIn.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a partner application, which ruling 2 counts as a send",
-		"body": "**Outside Claude Code:** file the partner application with Staylane.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a public profile edit, which ruling 2 counts as a send",
-		"body": "**Outside Claude Code:** update the public Google Business profile with the approved hours.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a list word in capitals, since the vocabulary is case-insensitive",
-		"body": "**Outside Claude Code:** EMAIL the hostel the approved draft.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes the live open body mantahostels#3092, its Outside line unchanged",
-		"body": "**Outside Claude Code:** pay for one month of Higgsfield Starter and one month of Midjourney Basic in the browser, and read three vendors' output-ownership clauses there.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a registration in a government portal, after mantahostels#523's Outside line with its account details neutralised",
-		"body": "**Outside Claude Code:** submit the business registration in the government portal, following the walkthrough above.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes the live open body mantahostels#85, its platform renamed (#2114)",
-		"body": "**Outside Claude Code:** email Bunkward from the founder's own mailbox, by the route recommended above, and log any reply here.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a written consent request to a partner, after mantahostels#78's Outside line with its contract clause neutralised",
-		"body": "**Outside Claude Code:** send the partner the written consent request from the founder's own mailbox, and log the reply here.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an irregular form, 'paid', listed whole beside the stems",
-		"body": "**Outside Claude Code:** check the deposit is paid to the hostel through the bank app.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an e-dropping form, 'deleting', listed whole beside the stems",
-		"body": "**Outside Claude Code:** deleting the old Staylane account once the new one is live.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses a read-only lookup on a website, which names no founder act",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses a dashboard click-through, the old example, which names no founder act",
-		"body": "**Outside Claude Code:** click through the Stripe dashboard to read the payout schedule.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses 'paywall', since the match is whole-word and 'paywall' is not 'pay'",
-		"body": "**Outside Claude Code:** get past the paywall on the Jakarta Globe article.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses a list word found elsewhere in the body, since the Outside line alone is read",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nContext: the founder may email the hostel afterwards.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses a body failing both this and Close-when with this refusal alone, since it is judged first",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses a Tried: list of two items, one short of three",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403, 0-byte body\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a Tried: list of three items",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403, 0-byte body\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n- Chrome child, 15 turns: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a Tried: list of four items",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403, 0-byte body\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n- Chrome child, 15 turns: Turnstile did not clear\n- Wayback Machine: no snapshot since 2024\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a bold Tried: line as it does a plain one",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\n**Tried:**\n- WebFetch: 403, 0-byte body\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n- Chrome child, 15 turns: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes numbered items as list items",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n1. WebFetch: 403\n2. browse.py text: Cloudflare challenge\n3. Chrome child: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses items split by blank lines, since the items must follow the Tried: line directly",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403, 0-byte body\n\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n\n- Chrome child, 15 turns: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses one method with two sub-items, which are its detail rather than more methods",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403, 0-byte body\n  - 403 on the first try\n  - 0-byte body on the second\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes three methods when one carries a sub-item of detail",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403, 0-byte body\n  - 403 on the first try\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n- Chrome child, 15 turns: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses items split by prose, which ends the count",
-		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\nTried:\n- WebFetch: 403, 0-byte body\nThen I waited an hour.\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n- Chrome child, 15 turns: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
-	},
-	{
 		"verdict": "NO-OUTSIDE-ACT",
 		"reason": "refuses a body with a Tried: list but no Outside line, which the list never stands in for",
+		"reading": null,
 		"body": "Look up the dorm prices.\n\nTried:\n- WebFetch: 403, 0-byte body\n- browse.py text: \"Just a moment...\" (Cloudflare challenge)\n- Chrome child, 15 turns: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "BARRED-NOT-IMPOSSIBLE",
-		"reason": "refuses a prohibition as BARRED-NOT-IMPOSSIBLE, judged before the founder-act test",
+		"reason": "refuses an Outside line naming a prohibition",
+		"reading": null,
 		"body": "**Outside Claude Code:** edit the statusline file, which no agent may write to.\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "REPO-FILE-ACT",
-		"reason": "refuses a repo-file act as REPO-FILE-ACT, judged before the founder-act test",
+		"reason": "refuses an act that ends in a repo file",
+		"reading": null,
 		"body": "**Outside Claude Code:** draw `docs/logo.svg` in Inkscape.\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "NO-CLOSE-WHEN",
-		"reason": "refuses an Outside line naming an act when the body has no Close-when line",
+		"reason": "refuses a body with no Close-when line",
+		"reading": null,
 		"body": "**Outside Claude Code:** pay the OTA invoice from the bank app."
 	},
 	{
 		"verdict": "pass",
-		"reason": "passes a list word in a non-act sense, here 'payment' in a read: the known escape",
-		"body": "**Outside Claude Code:** look up which payment methods the hostel's site lists.\n\n**Close when:** the founder records the outcome here."
+		"reason": "passes an act of his own",
+		"reading": {
+			"whose": "founder",
+			"surface": "none",
+			"why": "only he can do it"
+		},
+		"body": "**Outside Claude Code:** pay the OTA invoice from the bank app.\n\n**Close when:** the founder records the outcome here."
 	},
 	{
-		"verdict": "OBSERVE-ONLY",
-		"reason": "refuses a read off the founder's own phone as OBSERVE-ONLY: 'phone' names a place, never a deed (#4114)",
-		"body": "**Outside Claude Code:** read a setting off the founder's own phone.\n\n**Close when:** the founder records the outcome here."
+		"verdict": "SESSION-STEP",
+		"reason": "refuses a step the reading gives a session",
+		"reading": {
+			"whose": "session",
+			"surface": "none",
+			"why": "it is one command a session can run after his yes"
+		},
+		"body": "**Outside Claude Code:** delete the old plugin with the command below.\n\n**Close when:** the founder records the outcome here.\n\n! claude plugin remove old"
 	},
 	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses #3720's line, an agents-view keypress, though 'reply' is a list word (#4142 item 1)",
-		"body": "**Outside Claude Code:** in the agents view, press Space on each probe row and reply to it, then read the billing line.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses a Windows Terminal tab named wc2 with no Tried: list",
-		"body": "**Outside Claude Code:** type the two check lines into wc2 and send them.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses #3882's line, closing Windows Terminal in the desktop app, with no Tried: list",
-		"body": "**Outside Claude Code:** close every Windows Terminal window in the desktop app, wait 2 minutes, reopen one and paste the two check lines.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses a send typed in a desktop app, a list word a session can do on that screen",
-		"body": "**Outside Claude Code:** send the approved reply from the bank's desktop app.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a desktop-app act with a two-item Tried: list of the ladder's routes",
-		"body": "**Outside Claude Code:** approve the transfer in the bank's desktop app.\n\nTried:\n- powershell.exe, UI Automation: the approve button exposes no invoke pattern\n- powershell.exe, the bank app COM object: none registered\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a terminal screen with a two-item Tried: list",
-		"body": "**Outside Claude Code:** in the agents view, press Space on each probe row and reply to it.\n\nTried:\n- private tmux server, send-keys Space: the reply box never opened\n- claude agents --json: lists rows but sends no reply\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses #3655's original Outside line, a refused act that also starts a session, with no Tried: list (#4142 item 6)",
-		"body": "**Outside Claude Code:** an act Claude Code's automatic permission check refused — the writes to the mantahostels and fantasy-books trackers. Start one session in each checkout and give it the prompt below for its repo.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "REFUSED-UNTRIED",
-		"reason": "refuses a refused act with a one-item Tried: list, one short of the refused call and a narrower one",
-		"body": "**Outside Claude Code:** run the deploy Claude Code's automatic permission check refused.\n\nTried:\n- `npm run deploy`: refused as a production deploy\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a refused act with a two-item Tried: list: the refused call and a narrower one",
-		"body": "**Outside Claude Code:** run the deploy Claude Code's automatic permission check refused.\n\nTried:\n- `npm run deploy`: refused as a production deploy\n- `vercel deploy --prebuilt` alone: refused as the same deploy\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a refused act beside another list word, since refused is not its only one",
-		"body": "**Outside Claude Code:** install the plugin Claude Code's automatic permission check refused.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an act in a phone app, which stays the founder's (#4142)",
-		"body": "**Outside Claude Code:** accept the sign-in request in the GitHub Mobile phone app.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses #3882's line with its screen words gone, whose only list word sits in a report-back clause (#4142 item 14)",
-		"body": "**Outside Claude Code:** pick a moment and close your windows, then reply with the two readings.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses a list word in a report-back clause naming here",
-		"body": "**Outside Claude Code:** read the payout schedule off the dashboard, and post it here.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a real send in a later clause, which names someone outside rather than this side",
-		"body": "**Outside Claude Code:** check the booking request, then reply to the hostel with the approved dates.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a founder act a session cannot do on a screen, done in a terminal: #3420's shape",
-		"body": "**Outside Claude Code:** delete the old API keys from the shell profile in a normal terminal.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes OAuth Authorize run from the founder's own terminal",
-		"body": "**Outside Claude Code:** click Authorize on the OAuth screen `gh auth login` opens from your own terminal.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a delete of a token pasted into a session",
-		"body": "**Outside Claude Code:** delete the token you pasted into a Claude session and issue a new one.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses a desktop application spelled in full",
-		"body": "**Outside Claude Code:** send the invoice from your desktop application.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses #3720's agents view in a report-back-free line on a send word alone",
-		"body": "**Outside Claude Code:** message each probe in the agents view.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a send naming back, which is a send to someone outside",
-		"body": "**Outside Claude Code:** read the dashboard, then send the signed form back to the council.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a with-clause naming who it goes to",
-		"body": "**Outside Claude Code:** read the figure, then reply with it to the hostel.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes here not at the clause's end, aimed at an outside site",
-		"body": "**Outside Claude Code:** read the figure — post the review here on Google Maps.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "reads the surface on the act part only, so a report-back clause naming this session does not refuse",
-		"body": "**Outside Claude Code:** sign the lease in person, then reply here in this session.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses an act in the desktop app whose founder part is to listen and look, #3957's case (#4114)",
-		"body": "**Outside Claude Code:** run this in the desktop app, then listen for the bell and look at the taskbar.\n\n**Close when:** the founder records what he heard and saw here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an observing Outside line with three methods tried (#4114)",
-		"body": "**Outside Claude Code:** look at the notification on the founder's phone.\n\n**Tried:**\n- read the push service's delivery log: it records a send, not a display\n- Phone Link through powershell.exe: not paired on this machine\n- a test push to a desktop browser: shows, but says nothing of the phone\n\n**Close when:** the founder records whether it showed."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes an observing Outside line beside a deed: the founder pays, and reading is part of it (#4114)",
-		"body": "**Outside Claude Code:** check the deposit is paid to the hostel through the bank app.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "SURFACE-UNTRIED",
-		"reason": "refuses a verify or make-sure line in the desktop app, the synonyms the first word list missed (#4114); the desktop app is a screen a session drives, so SURFACE-UNTRIED (#4142)",
-		"body": "**Outside Claude Code:** verify the bell sounds in the desktop app, and make sure the taskbar flashes.\n\n**Close when:** the founder records what he heard here."
-	},
-	{
-		"verdict": "REFUSED-UNTRIED",
-		"reason": "refuses #5919's Outside line, a Claude Code workspace-trust prompt, with no Tried: list (#5974)",
-		"body": "**Outside Claude Code:** accept Claude Code's workspace-trust prompt for `/home/lucmo/watch-digest` on the two seats the refill loop launches from.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes #5919's Outside line, a Claude Code workspace-trust prompt, with its two-item Tried: list (#5974)",
-		"body": "**Outside Claude Code:** accept Claude Code's workspace-trust prompt for `/home/lucmo/watch-digest` on the two seats the refill loop launches from.\n\n**Tried:**\n- `tmux -L wd5919 new-session -d … \"CLAUDE_CONFIG_DIR=/home/lucmo/.claude3 claude\"` in `/home/lucmo/watch-digest`: refused by the automatic permission check, \"Undermining Oversight\"\n- a narrower, read-only call to gather the trust rulings: refused the same way\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "REFUSED-UNTRIED",
-		"reason": "refuses a Claude Code trust prompt in a terminal as a refused act, not a screen to reroute to a session (#5974)",
-		"body": "**Outside Claude Code:** accept the trust prompt in a terminal.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "NOT-A-FOUNDER-ACT",
-		"reason": "refuses #5085's sudo and UAC prompts, since bare accept is no founder act and neither is a Claude Code gate (#5974)",
-		"body": "**Outside Claude Code:** accept one sudo password prompt and one Windows UAC prompt.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes accepting an invitation, an invite named in its long form (#5974)",
-		"body": "**Outside Claude Code:** accept the invitation to the Slack workspace.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes accepting terms, a list act (#5974)",
-		"body": "**Outside Claude Code:** accept the terms.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes the refused-act wording naming Claude Code's permission check, with a two-item Tried: list, unchanged by the gate (#5974)",
-		"body": "**Outside Claude Code:** an act Claude Code's automatic permission check refused — the writes to the mantahostels tracker.\n\n**Tried:**\n- `gh issue edit 12 --add-label x`: refused as a write to another repo\n- `gh api` on the same issue: refused the same way\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "REFUSED-UNTRIED",
-		"reason": "refuses a Claude Code consent gate named in the plural, the trust prompts on two seats (#5975 review)",
-		"body": "**Outside Claude Code:** accept the trust prompts on the two seats the refill loop launches from.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "REFUSED-UNTRIED",
-		"reason": "refuses a Claude Code launch under CLAUDE_CONFIG_DIR, its first-run trust prompt the act, with no Tried: list (#5974)",
-		"body": "**Outside Claude Code:** launch `CLAUDE_CONFIG_DIR=~/.claude3 claude` once in the watch-digest folder.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "pass",
-		"reason": "passes a Claude Code consent gate beside another list act, since the gate is not its only founder act (#5975 review)",
-		"body": "**Outside Claude Code:** pay the seat invoice, then accept the trust prompt.\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "COMMAND-STEP",
-		"reason": "refuses #8246 as filed: a delete whose only step is a `! ` paste (#8278)",
-		"body": "**Outside Claude Code:** delete one stray uncommitted line from the main checkout of workflow-core, which the main-checkout guard refuses to sessions.\n\nOn 2026-12-16 the weekly retro (#8181) ran `measure-lapse-check.mts --write`. It appended its row to `~/workflow-core/docs/data/lapse-check.jsonl`, the main checkout, because `--root` defaults to `hostRoot()`. The row was copied into commit 740b0dc23, so the stray line duplicates committed data. The main-checkout guard refuses a session's `git restore` there (#4229). Until the line is discarded, the levelling step cannot fast-forward main.\n\nStep, in a Claude Code prompt:\n```\n! git -C ~/workflow-core restore docs/data/lapse-check.jsonl\n```\nYou should see no output. `git -C ~/workflow-core status --short docs/data/lapse-check.jsonl` then prints nothing.\n\n**Close when:** that status prints nothing. The closing comment records the date run.\n\nKeys: landing, git-and-worktrees, guards\nPaths: docs/data/lapse-check.jsonl\nRulings: none\n\nStandalone: stray write from the weekly retro (#8181)"
-	},
-	{
-		"verdict": "COMMAND-STEP",
-		"reason": "refuses #8258 as filed: a backticked command run in his terminal, its Tried: list lifting nothing (#8278)",
+		"verdict": "SESSION-STEP",
+		"reason": "refuses #8258 as filed: a command run in his terminal, its Tried: list lifting nothing",
+		"reading": {
+			"whose": "session",
+			"surface": "none",
+			"why": "it is one commit command a session can run after his yes"
+		},
 		"body": "## Problem\n\n#8238 (the census reworded-cut build) added three `ruling:R8089-1` anchors on lines R8089-1 does not govern:\n\n- `scripts/lib/census-replay.mts`, above `outcomeOf`\n- `scripts/lib/census-row.mts`, above `ownMovedAt`\n- `scripts/lib/census-digest.js`, on `ownDigestAt`\n\nR8089-1 is the find-a-problem disposition ruling, with `governs: []`. A reader acting on these anchors would wrongly think it binds the outcome and own-digest code. #8253 was asked to remove them. The ruling-anchor gate (`scripts/check-ruling-anchors.mts`) refused the commit with `FAIL: 3 ruling anchor fault(s)`, because it refuses deleting an anchored line without `WFC_RULING_EDIT`, which only the founder sets from his own terminal.\n\n## Acceptance criteria\n\n- [ ] The three lines carry no `ruling:R8089-1` anchor. The commit is made with `WFC_RULING_EDIT=R8089-1` set from the founder's terminal.\n\n**Outside Claude Code:** in his own terminal, in a worktree off main, run `WFC_RULING_EDIT=R8089-1 git commit` on the three-line deletion.\n\n**Tried:**\n- `node scripts/commit-paths.js` on the deletion, in #8253's worktree: refused, `FAIL: 3 ruling anchor fault(s)`.\n- Removing them before #8238's commits reached main: the gate diffs against HEAD, which already holds them, so it refused the same way.\n- A superseding ruling: none exists to record. R8089-1 governs nothing, so there is no rule to replace, only lines to unmark.\n\n**Close when:** the deletion has landed on main. The close comment names its commit sha."
 	},
 	{
-		"verdict": "COMMAND-STEP",
-		"reason": "refuses a refused act whose step is a `! ` paste, a three-item Tried: list notwithstanding (#8278)",
-		"body": "**Outside Claude Code:** an act Claude Code's automatic permission check refused: copy the guard over its machine copy.\n\nStep, in a Claude Code prompt:\n```\n! gh workflow run founder-notice.yml\n```\n\n**Tried:**\n- the Edit tool: refused\n- a narrower cp: refused\n- a subagent: refused\n\n**Close when:** the founder records the outcome here."
+		"verdict": "WEBSITE-UNTRIED",
+		"reason": "refuses a website job with two methods tried",
+		"reading": {
+			"whose": "session",
+			"surface": "website",
+			"why": "a session could look the prices up"
+		},
+		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\n**Tried:**\n- WebFetch: 403\n- browse.py text: Cloudflare challenge\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "pass",
-		"reason": "passes an act off-screen beside a `! ` step: pay (#8278)",
-		"body": "**Outside Claude Code:** pay the OTA invoice from the bank app.\n\nStep, in a Claude Code prompt:\n```\n! gh workflow run founder-notice.yml\n```\n\n**Close when:** the founder records the outcome here."
+		"reason": "passes a website job with three methods tried",
+		"reading": {
+			"whose": "session",
+			"surface": "website",
+			"why": "a session could look the prices up"
+		},
+		"body": "**Outside Claude Code:** look up the dorm prices on the Bunkward site.\n\n**Tried:**\n- WebFetch: 403\n- browse.py text: Cloudflare challenge\n- Chrome child, 15 turns: Turnstile did not clear\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "SURFACE-UNTRIED",
+		"reason": "refuses a screen act with one route tried",
+		"reading": {
+			"whose": "session",
+			"surface": "screen",
+			"why": "a session could press the key"
+		},
+		"body": "**Outside Claude Code:** turn off Auto-update in the Claude desktop app's settings.\n\n**Tried:**\n- powershell.exe: the toggle is not exposed\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "pass",
-		"reason": "passes an act off-screen beside a `! ` step: a phone app (#8278)",
-		"body": "**Outside Claude Code:** accept the sign-in request in the GitHub Mobile phone app.\n\nStep, in a Claude Code prompt:\n```\n! gh workflow run founder-notice.yml\n```\n\n**Close when:** the founder records the outcome here."
+		"reason": "passes a screen act with two routes tried",
+		"reading": {
+			"whose": "session",
+			"surface": "screen",
+			"why": "a session could press the key"
+		},
+		"body": "**Outside Claude Code:** turn off Auto-update in the Claude desktop app's settings.\n\n**Tried:**\n- powershell.exe: the toggle is not exposed\n- desktop child: the click did not register\n\n**Close when:** the founder records the outcome here."
+	},
+	{
+		"verdict": "REFUSED-UNTRIED",
+		"reason": "refuses a refused act with one call tried",
+		"reading": {
+			"whose": "founder",
+			"surface": "refused",
+			"why": "only he can do it"
+		},
+		"body": "**Outside Claude Code:** accept the workspace-trust prompt for `~/watch-digest`.\n\n**Tried:**\n- tmux send-keys: refused\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "pass",
-		"reason": "passes a Claude Code consent gate behind a run command to the refused-act limb, its Tried: list of two lifting it (#8278 review)",
-		"body": "**Outside Claude Code:** in his terminal, run `claude` in ~/manta and accept the workspace trust prompt.\n\n**Tried:**\n- launching it from tmux: the trust prompt waits on a keypress\n- the agents view: refused\n\n**Close when:** the founder records the outcome here."
-	},
-	{
-		"verdict": "COMMAND-STEP",
-		"reason": "refuses health-and-fitness#665 as filed: a delete whose only step is a backticked command with no run verb, its Tried: list lifting nothing (#8361)",
-		"body": "## Problem\n\nAn empty untracked file, `bot/2026-11-25T23:53:36`, sits in the main checkout. The main-checkout guard refuses a session's delete there.\n\n**Outside Claude Code:** delete the file from a terminal at the repo root: `rm bot/2026-11-25T23:53:36`\n\n**Tried:**\n- `rm` from the session: refused by the main-checkout guard\n- `git clean` on the one path: refused the same way\n- a worktree: the file is untracked, so no worktree holds it\n\n**Close when:** `git status --short` in the main checkout no longer lists the file."
-	},
-	{
-		"verdict": "COMMAND-STEP",
-		"reason": "refuses a backticked command with no run verb behind an environment assignment (#8361)",
-		"body": "**Outside Claude Code:** in his own terminal: `WFC_RULING_EDIT=R8089-1 git commit`\n\n**Close when:** the founder records the outcome here."
+		"reason": "passes a refused act with two calls tried",
+		"reading": {
+			"whose": "founder",
+			"surface": "refused",
+			"why": "only he can do it"
+		},
+		"body": "**Outside Claude Code:** accept the workspace-trust prompt for `~/watch-digest`.\n\n**Tried:**\n- tmux send-keys: refused\n- a read of the prompt alone: refused\n\n**Close when:** the founder records the outcome here."
 	},
 	{
 		"verdict": "pass",
-		"reason": "passes an act off-screen beside a backticked command-shaped span with no run verb: pay (#8361)",
-		"body": "**Outside Claude Code:** pay the OTA invoice from the bank app, quoting `ref 2041` in the transfer note.\n\n**Close when:** the founder records the outcome here."
+		"reason": "passes a session reading an override with a reason clears",
+		"reading": {
+			"whose": "session",
+			"surface": "website",
+			"why": "a session can press the button"
+		},
+		"body": "**Outside Claude Code:** revoke the leaked token in the vendor's console.\n\n**Close when:** the founder records the outcome here.\n\n**Founder act override:** the console asks for his passkey"
 	},
 	{
-		"verdict": "pass",
-		"reason": "passes a delete whose only backticked span is a name, not a command (#8361)",
-		"body": "**Outside Claude Code:** delete the `old-seat` member from the Slack workspace.\n\n**Close when:** the founder records the outcome here."
+		"verdict": "WEBSITE-UNTRIED",
+		"reason": "refuses a website step beside an override with no reason",
+		"reading": {
+			"whose": "session",
+			"surface": "website",
+			"why": "a session can press the revoke button"
+		},
+		"body": "**Outside Claude Code:** revoke the leaked key in the vendor's console.\n\n**Close when:** the founder records the outcome here.\n\n**Founder act override:**"
 	}
 ]

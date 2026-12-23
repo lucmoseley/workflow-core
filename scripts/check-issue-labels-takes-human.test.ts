@@ -214,7 +214,7 @@ describe("a takes:human body saying what finishes it (#983)", () => {
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("NO-CLOSE-WHEN");
 		expect(r.out).toContain("#225");
-		expect(r.out).toContain("(scripts/lib/rule-text.sh founder-deliverable)");
+		expect(r.out).toContain("scripts/lib/rule-text.sh founder-deliverable");
 	});
 
 	it("names the template at the plugin root in an install (#1248)", async () => {
@@ -227,7 +227,7 @@ describe("a takes:human body saying what finishes it (#983)", () => {
 			);
 			expect(r.status).toBe(1);
 			expect(r.out).toContain(
-				`(${plugin}/scripts/lib/rule-text.sh founder-deliverable)`,
+				`${plugin}/scripts/lib/rule-text.sh founder-deliverable`,
 			);
 		} finally {
 			fs.rmSync(plugin, { recursive: true, force: true });
@@ -288,7 +288,7 @@ describe("a takes:human body naming its outside act", () => {
 		expect(r.status).toBe(1);
 		expect(r.out).toContain("NO-OUTSIDE-ACT");
 		expect(r.out).toContain("#221");
-		expect(r.out).toContain("add the line naming the act");
+		expect(r.out).toContain("Add it on its own line");
 	});
 
 	it("flags one with no body at all, as NO-OUTSIDE-ACT", async () => {
