@@ -264,6 +264,7 @@ const suiteRefusedWith = (why) => (words) => {
  *   ticket?: number | null,
  *   treeSample?: (pid: number) => { kb: number, pids: number[] },
  *   gatePidsDir?: string,
+ *   budgetNotice?: typeof import("./lib/budget-notice.mts").readBudgetNotice,
  *   schedule?: Parameters<typeof armCeiling>[0]["schedule"],
  *   sampleMs?: number,
  *   inSuite?: () => boolean,
@@ -1261,6 +1262,27 @@ function recordGateRun(options, err, holder, measured) {
 }
 
 /**
+ * @param {Options} options
+ * @param {string | null} session
+ */
+function sayBudget(options, session) {
+	const out = options.stdout ?? STDOUT;
+	/** @param {string} line */
+	const say = (line) => out.write(`${LABEL}: ${line}\n`);
+	try {
+		const read =
+			options.budgetNotice ??
+			require("./lib/budget-notice.mts").readBudgetNotice;
+		const notice = read(session, say);
+		if (notice !== null) say(notice);
+	} catch (error) {
+		say(
+			`whether the refill loop limits this session's failed gate runs would not read (${caught(error).message}).`,
+		);
+	}
+}
+
+/**
  * @param {{
  *   seat: ReturnType<typeof queueSeat>,
  *   options: Options,
@@ -1400,6 +1422,8 @@ function spawnGate({
 			...(part ? { part: true } : {}),
 			...(chose === null ? {} : { selection: chose }),
 		});
+		if (outcome === "red" || outcome === "ceiling")
+			sayBudget(options, holder.session);
 		finish(code);
 		row?.close(code, { ceiling: outcome === "ceiling" });
 	};

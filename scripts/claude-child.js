@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const { spawnSync } = require("node:child_process");
 const crypto = require("node:crypto");
-const { scriptPath } = require("./lib/script-path.js");
+const { coreRoot, scriptPath } = require("./lib/script-path.js");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -23,6 +23,7 @@ const {
 	MAX_SCREENS,
 	desktopOutcome,
 	desktopStandingLines,
+	readActTiers,
 } = require("./lib/desktop-child.mts");
 const { startExecutor } = require("./lib/desktop-executor.mts");
 const { createHelper, emptySummary } = require("./lib/desktop-helper.mts");
@@ -467,6 +468,15 @@ function chromeChild({
 		}
 	};
 
+	/** @param {Row} row */
+	const readRow = (row) => {
+		const had = tally.left().length;
+		tally.read(row);
+		const has = tally.left().length;
+		if (had === 0 && has > 0) claimWindows();
+		if (had > 0 && has === 0) windows.passOver();
+	};
+
 	/** @param {{sawEveryTab: boolean, hasTabs: boolean}} ended */
 	const closeWindows = ({ sawEveryTab, hasTabs }) => {
 		try {
@@ -499,11 +509,7 @@ function chromeChild({
 		opts: { env },
 		prompt,
 		limitMs,
-		onRow(row) {
-			const had = tally.left().length;
-			tally.read(row);
-			if (had === 0 && tally.left().length > 0) claimWindows();
-		},
+		onRow: readRow,
 		async setup() {
 			try {
 				record = firstRecord(sessionId, seat, profile);
@@ -718,6 +724,24 @@ function profileOrFail(given) {
 	return given;
 }
 
+function actTiersOrFail() {
+	const file = path.join(
+		coreRoot(),
+		".claude",
+		"skills",
+		"browser-ladder",
+		"SKILL.md",
+	);
+	try {
+		return readActTiers(fs.readFileSync(file, "utf8"));
+	} catch (e) {
+		return fail(
+			`could not read the desktop child's tier table from ${file} (${caught(e).message}). Restore the section in that file, then launch again.`,
+			1,
+		);
+	}
+}
+
 /**
  * @param {string} runId
  */
@@ -742,10 +766,18 @@ const desktopSocket = (runId) =>
 /**
  * @param {{launch: import("./lib/chrome-close.js").Launch & {args: string[]}, runDir: string,
  *   socket: string, screens: number, profile: string | null,
- *   prompt: string}} desktop
+ *   actTiers: string, prompt: string}} desktop
  * @returns {StreamChild<Ended>}
  */
-function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
+function desktopChild({
+	launch,
+	runDir,
+	socket,
+	screens,
+	profile,
+	actTiers,
+	prompt,
+}) {
 	const helperWord = shellQuote(path.join(__dirname, "desktop-helper.mts"));
 	const limits = buildChildLimits(screens, "WFC_DESKTOP_CHILD_LIMIT_MS");
 	/** @type {Awaited<ReturnType<typeof startExecutor>> | undefined} */
@@ -775,7 +807,7 @@ function desktopChild({ launch, runDir, socket, screens, profile, prompt }) {
 			String(limits.maxTurns),
 			...STREAM_ARGS,
 			"--append-system-prompt",
-			desktopStandingLines(helperWord, profile !== null, limits),
+			desktopStandingLines(helperWord, profile !== null, limits, actTiers),
 			...launch.args,
 		],
 		opts: {
@@ -849,6 +881,7 @@ async function launchDesktop(seat, flags) {
 	const screens = countOrFail("--screens", flags["--screens"], MAX_SCREENS);
 	const prompt = promptOrFail(flags["--prompt-file"]);
 	const profile = profileOrFail(flags["--browser-profile"]);
+	const actTiers = actTiersOrFail();
 	const runId = crypto.randomBytes(6).toString("hex");
 	const runDir = desktopRunDir(runId);
 	const launch = seatLaunch(seat, runDir, null);
@@ -860,6 +893,7 @@ async function launchDesktop(seat, flags) {
 			socket: desktopSocket(runId),
 			screens,
 			profile,
+			actTiers,
 			prompt,
 		}),
 	);

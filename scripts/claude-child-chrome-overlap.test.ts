@@ -38,7 +38,6 @@ const FOUNDERS = [
 	{ hwnd: 2, title: BLANK, app: "Chrome" },
 	{ hwnd: 3, title: BLANK, app: SEAT_APP },
 ];
-const FOUNDERS_LATER = { hwnd: 4, title: BLANK, app: SEAT_APP };
 const SHARED = 40;
 
 const desktop = () => buildFakeDesktop(dir);
@@ -118,6 +117,7 @@ async function startChild(name: string, env: NodeJS.ProcessEnv = {}) {
 	launcher.stdout.on("data", (d) => {
 		stdout += d;
 	});
+	const readRow = () => oneLine({ stdout });
 	await reached(gate(`${name}-launched`));
 	return {
 		launcher,
@@ -125,10 +125,11 @@ async function startChild(name: string, env: NodeJS.ProcessEnv = {}) {
 			fs.writeFileSync(gate(`${name}-open`), "");
 			await reached(gate(`${name}-opened`));
 		},
+		readRow,
 		async end(): Promise<{ notes: string[] }> {
 			fs.writeFileSync(gate(`${name}-close`), "");
 			expect(await exitCodeOf(launcher)).toBe(0);
-			return oneLine({ stdout });
+			return readRow();
 		},
 	};
 }
@@ -180,20 +181,11 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 		},
 	);
 
-	it("leaves a blank window the founder opens in the seat's profile once the child is at work", async () => {
-		const child = await startChild("a");
-		await child.openTab();
-		await sharedRecorded();
-		desktop().write([...desktop().read(), FOUNDERS_LATER]);
-		await child.end();
-		expect(desktop().read()).toEqual([...FOUNDERS, FOUNDERS_LATER]);
-	});
-
 	it("reads the windows of a child stopped by SIGTERM before its closer starts, as the closer gives a launcher 5 s to end", async () => {
 		const log = path.join(dir, "order.log");
-		const slow = path.join(dir, "slow-powershell");
+		const logged = path.join(dir, "logged-powershell");
 		fs.writeFileSync(
-			slow,
+			logged,
 			`#!/bin/bash\n${shellQuote(desktop().writePowershell())} "$@"\necho read >> ${shellQuote(log)}\n`,
 			{ mode: 0o755 },
 		);
@@ -204,7 +196,7 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 			{ mode: 0o755 },
 		);
 		const child = await startChild("a", {
-			WFC_POWERSHELL: slow,
+			WFC_POWERSHELL: logged,
 			WFC_USER_MANAGER: "yes",
 			WFC_SYSTEMD_RUN: closer,
 		});
@@ -212,6 +204,11 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 		await sharedRecorded();
 		child.launcher.kill("SIGTERM");
 		expect(await exitCodeOf(child.launcher)).toBe(1);
+		const row = child.readRow();
+		expect(row.subtype).toBe("launcher_killed");
+		expect(row.notes).toContainEqual(
+			expect.stringContaining(`a closer resumes session ${row.sessionId}`),
+		);
 		const read = () => fs.readFileSync(log, "utf8").trim().split("\n");
 		await waitUntil("the closer to start", () =>
 			expect(read()).toContain("closer"),

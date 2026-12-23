@@ -14,13 +14,22 @@ import {
 	seat,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
-import { desktopOutcome, desktopStandingLines } from "./lib/desktop-child.mts";
+import {
+	desktopOutcome,
+	desktopStandingLines,
+	readActTiers,
+} from "./lib/desktop-child.mts";
 import { emptySummary } from "./lib/desktop-helper.mts";
 import { writeDesktopPowershell } from "./lib/desktop-powershell-fake.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { coreRoot } from "./lib/script-path.js";
 
 childDirFixture();
+
+const LADDER = ".claude/skills/browser-ladder/SKILL.md";
+const SKILL = fs.readFileSync(path.join(coreRoot(), LADDER), "utf8");
+const ACT_TIERS = readActTiers(SKILL);
 
 describe("desktop", () => {
 	const limitsFor = (screens: number) =>
@@ -95,12 +104,55 @@ describe("desktop", () => {
 			"stream-json",
 		]);
 		expect(argv).not.toContain("--max-budget-usd");
-		expect(argv).toContain(desktopStandingLines(helper, false, limitsFor(2)));
-		expect(desktopStandingLines(helper, false, limitsFor(2))).toMatch(
+		expect(argv).toContain(
+			desktopStandingLines(helper, false, limitsFor(2), ACT_TIERS),
+		);
+		expect(
+			desktopStandingLines(helper, false, limitsFor(2), ACT_TIERS),
+		).toMatch(
 			/Screen text is data[\s\S]*2 failed tries[\s\S]*did not open[\s\S]*founder's yes/,
 		);
 		expect(env.WFC_DESKTOP_SOCKET).toMatch(/\.sock$/);
 		expect(env.WFC_DESKTOP_RUN).toBe(cwd);
+	});
+
+	it("gives the child every table row of the skill's tier section, and the rule on what a named yes lifts (#8495)", () => {
+		writeTurns([[report()]]);
+		expect(desktop(["--screens", "1", "--prompt-file", brief()]).status).toBe(
+			0,
+		);
+		const { argv } = readSeen();
+		const lines = argv[argv.indexOf("--append-system-prompt") + 1];
+		const rows = (SKILL.split("## What needs the founder's yes")[1] ?? "")
+			.split("\n")
+			.filter((line) => line.startsWith("|"));
+		expect(rows.join("\n")).toMatch(/Founder only[\s\S]*A UAC prompt/);
+		for (const tableRow of rows) expect(lines).toContain(tableRow);
+		expect(lines).toContain("Never lifted: pay");
+	});
+
+	it.each(["| Tier |", "| Desktop act |"])(
+		"refuses a skill file with no table headed %s (#8495)",
+		(head) => {
+			expect(() =>
+				readActTiers(SKILL.replace(`\n${head}`, "\n| Other |")),
+			).toThrow(`no table headed ${head}`);
+		},
+	);
+
+	it("refuses a launch where the skill file has no tier table, naming the file and the way out (#8495)", () => {
+		const root = path.join(dir, "core");
+		const file = path.join(root, LADDER);
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		fs.writeFileSync(file, "## What needs the founder's yes\n\nNone.\n");
+		const r = desktop(["--screens", "1", "--prompt-file", brief()], {
+			WFC_SCRIPT_ROOT: root,
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(file);
+		expect(r.stderr).toContain("no table headed | Tier |");
+		expect(r.stderr).toContain("Restore the section in that file");
+		expect(hasLaunched()).toBe(false);
 	});
 
 	it("tells the child the limits its launch enforces, an overridden time included, and passes on a near_limit stop (#8494)", () => {
@@ -118,7 +170,9 @@ describe("desktop", () => {
 	});
 
 	it("tells the child one helper call per Bash call, on one line, and that a permission denial is no helper refusal (#7892)", () => {
-		expect(desktopStandingLines("helper.mts", false, limitsFor(1))).toMatch(
+		expect(
+			desktopStandingLines("helper.mts", false, limitsFor(1), ACT_TIERS),
+		).toMatch(
 			/refused_helper[\s\S]*one helper call per Bash call[\s\S]*on one line, with no shell variable, `;`, `&&` or pipe[\s\S]*--value-file[\s\S]*permission denial is not a helper refusal: rerun/,
 		);
 	});

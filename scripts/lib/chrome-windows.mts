@@ -1,4 +1,5 @@
 import path from "node:path";
+import { parseFlag } from "./argv-flag.mts";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import { spawnRaw } from "./child-spawn.js";
@@ -21,6 +22,7 @@ import { expandShellHome, homeDir } from "./home-path.js";
 import { budgetMs } from "./hook-deadline.js";
 import { asObject, isStringOrNull } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
+import { parseCommandNaming } from "./shell-parse.js";
 import { sleepSync } from "./sleep-sync.mts";
 import { toWin } from "./windows-host.js";
 
@@ -197,13 +199,14 @@ export function trackChildWindows(
 		...deps
 	}: { profile: string | null; session: string | null; child: string } & Deps,
 ) {
+	const startedChrome = !("why" in before) && before.processes === 0;
 	let known = before;
 	let claimed = false;
 	let isClaimDue = false;
 	const claimIn = (state: ChromeState) => {
 		if ("why" in known) return;
 		for (const { hwnd } of childWindowsSince(known, state, profile))
-			recordChildWindow({ hwnd, profile, session });
+			recordChildWindow({ hwnd, profile, session, startedChrome });
 		known = { processes: known.processes, windows: state.windows };
 		claimed = true;
 		isClaimDue = false;
@@ -215,16 +218,22 @@ export function trackChildWindows(
 			const state = readChromeState(deps);
 			if (!("why" in state)) claimIn(state);
 		},
+		passOver() {
+			if ("why" in known || isClaimDue) return;
+			const state = readChromeState(deps);
+			if (!("why" in state)) known = { ...known, windows: state.windows };
+		},
 		close({
 			sawEveryTab,
 		}: {
 			sawEveryTab: boolean;
-		}): Closed & { tabWindows?: number[] } {
+		}): Closed & { tabWindows: number[] | undefined } {
 			let tabWindows: number[] | undefined;
 			const { closed, notes } = closeIdleChildWindows({
 				profile,
 				self: child,
-				startedChrome: !("why" in before) && before.processes === 0,
+				session,
+				startedChrome,
 				onRead: (state) => {
 					if (isClaimDue || (!sawEveryTab && !claimed)) claimIn(state);
 					tabWindows = state.windows
@@ -247,12 +256,14 @@ export function trackChildWindows(
 
 export function closeIdleChildWindows({
 	profile = null,
+	session,
 	self = null,
 	startedChrome = false,
 	onRead,
 	...deps
 }: {
 	profile?: string | null;
+	session?: string | null;
 	self?: string | null;
 	startedChrome?: boolean;
 	onRead?: (state: ChromeState) => void;
@@ -268,16 +279,23 @@ export function closeIdleChildWindows({
 		state,
 		self,
 	);
-	const kept = [...used, ...(startedChrome ? [] : paged.map(asPaged))];
+	const isOwn = (w: ShownChildWindow) =>
+		isColdStart(w) && w.session === session;
+	const mine = [...blank, ...paged.filter(isOwn)];
+	const left = paged.filter((w) => !isOwn(w));
+	const kept = [...used, ...left.map(asPaged)];
 	const end = closeOwned(
-		[...blank, ...(startedChrome ? paged : [])].map((w) => w.hwnd),
-		startedChrome && kept.length === 0,
+		mine.map((w) => w.hwnd),
+		(startedChrome || mine.some(isColdStart)) && kept.length === 0,
 		state,
 		deps,
 	);
 	end.closed.forEach(forgetChildWindow);
 	return { closed: end.closed, notes: [...kept.map(keptNote), ...end.notes] };
 }
+
+const isColdStart = (w: ShownChildWindow) => w.startedChrome;
+const isWarmStart = (w: ShownChildWindow) => !w.startedChrome;
 
 const asPaged = (window: ShownChildWindow) => ({
 	window,
@@ -347,11 +365,8 @@ function quitNote(who: string, others: number, processes: number) {
 const QUOTED = String.raw`\\?(?:"([^"]*)"|'([^']*)'|([^\s"'\\]+))`;
 const CHROME_EXE =
 	/chrome\.exe\\?["']?\s+\\?["']?(?:--[\w-]+|https?:\/\/|chrome:\/\/|about:)/i;
-const CHILD = /claude-child\.js["']?\s+(chrome|desktop)(?=\s|$)/;
+const LAUNCHER = "claude-child.js";
 const PROFILE_DIR = new RegExp(`--profile-directory[= ]${QUOTED}`);
-const BROWSER_PROFILE = new RegExp(`--browser-profile[= ]${QUOTED}`);
-const HAND_OVER = /\s--hand-over(?=\s|$)/;
-const CONFIG_DIR = new RegExp(`--config-dir[= ]${QUOTED}`);
 
 const pick = (m: RegExpExecArray | null) =>
 	m ? (m[1] ?? m[2] ?? m[3] ?? null) : null;
@@ -362,12 +377,19 @@ function launchOf(
 ): { profile: string | null; child: boolean; why?: string } | null {
 	if (CHROME_EXE.test(command))
 		return { profile: pick(PROFILE_DIR.exec(command)), child: false };
-	const child = CHILD.exec(command);
-	if (!child) return null;
-	if (child[1] === "desktop")
-		return { profile: pick(BROWSER_PROFILE.exec(command)), child: true };
-	if (HAND_OVER.test(command)) return null;
-	const seat = pick(CONFIG_DIR.exec(command));
+	if (!command.includes(LAUNCHER)) return null;
+	const { words, at } = parseCommandNaming(
+		command,
+		(word) => path.basename(word) === LAUNCHER,
+	);
+	const [mode, ...flags] = at < 0 ? [] : words.slice(at + 1);
+	if (mode === "desktop")
+		return {
+			profile: parseFlag(flags, "--browser-profile")?.value ?? null,
+			child: true,
+		};
+	if (mode !== "chrome" || flags.includes("--hand-over")) return null;
+	const seat = parseFlag(flags, "--config-dir")?.value;
 	const dir = seat && expandShellHome(seat, homeDir());
 	const profile = dir ? seatProfile(dir) : null;
 	return {
@@ -453,7 +475,7 @@ function claimPending(marker: WindowsMarker, shown: ChromeWindow[]) {
 	}
 }
 
-const newMarker = (startedChrome: boolean): WindowsMarker => ({
+const buildMarker = (startedChrome: boolean): WindowsMarker => ({
 	startedChrome,
 	launches: [],
 	opened: [],
@@ -476,7 +498,7 @@ export function recordBefore({
 	if (!launch) return null;
 	const state = readChromeState(deps);
 	if ("why" in state) return `${state.why}, so this launch is not recorded`;
-	const marker = readMarker(root, sid) ?? newMarker(state.processes === 0);
+	const marker = readMarker(root, sid) ?? buildMarker(state.processes === 0);
 	marker.launches.push({
 		before: state.windows.map((w) => w.hwnd),
 		profile: launch.profile,
@@ -536,6 +558,7 @@ export function recordAfter({
 
 interface Leftovers {
 	left: OpenedWindow[];
+	paged: OpenedWindow[];
 	chromeLeft: number;
 	stranded: StrandedTabs[];
 }
@@ -555,7 +578,8 @@ function readSession(root: string, sid: string, deps: Deps) {
 	if (marker) claimPending(marker, state.windows);
 	const { blank, paged, used } = judgeChildWindows(listed, state);
 	const usedWindows = used.map(({ window }) => window);
-	const settled = new Set([...blank, ...usedWindows].map((w) => w.hwnd));
+	const running = used.filter((u) => u.isRunning).map(({ window }) => window);
+	const settled = new Set([...blank, ...running].map((w) => w.hwnd));
 	const titles = new Map(state.windows.map((w) => [w.hwnd, w.title]));
 	const opened = (marker?.opened ?? []).flatMap((w) => {
 		const title = titles.get(w.hwnd);
@@ -568,7 +592,9 @@ function readSession(root: string, sid: string, deps: Deps) {
 		opened,
 		blank: blank.filter((w) => w.session === sid),
 		paged: paged.filter((w) => w.session === sid && !claimed.has(w.hwnd)),
-		used: used.filter(({ window }) => window.session === sid),
+		used: used.filter(
+			({ window }) => window.session === sid && !claimed.has(window.hwnd),
+		),
 		stranded: listStrandedTabs(sid, [...usedWindows, ...paged]),
 	};
 }
@@ -585,22 +611,25 @@ export function readLeftovers({
 	const read = readSession(root, sid, deps);
 	if (!read || "why" in read) return read;
 	const { state, opened, blank, paged, stranded } = read;
-	const shown = [...opened, ...paged];
 	const handed = new Set(read.marker?.handed);
-	for (const w of shown) if (namesWindow(message, w.title)) handed.add(w.hwnd);
-	const marker = read.marker ?? (handed.size > 0 ? newMarker(false) : null);
+	for (const w of [...opened, ...paged])
+		if (namesWindow(message, w.title)) handed.add(w.hwnd);
+	const marker = read.marker ?? (handed.size > 0 ? buildMarker(false) : null);
 	if (marker) {
 		marker.handed = [...handed];
 		writeMarker(root, sid, marker);
 	}
 	const withTabs = new Set(stranded.map(({ window }) => window.hwnd));
+	const isUnnamed = (w: ChromeWindow) =>
+		!handed.has(w.hwnd) && !withTabs.has(w.hwnd);
 	const left = [
-		...shown.filter((w) => !handed.has(w.hwnd) && !withTabs.has(w.hwnd)),
+		...[...opened, ...paged.filter(isColdStart)].filter(isUnnamed),
 		...blank,
 	];
 	const othersOpen = state.windows.length > left.length;
 	return {
 		left,
+		paged: paged.filter(isWarmStart).filter(isUnnamed),
 		chromeLeft:
 			marker?.startedChrome && left.length === 0 && !othersOpen
 				? state.processes
@@ -632,7 +661,7 @@ export function closeSessionWindows({
 	if ("why" in read) return read;
 	const { marker, state, opened, blank, paged, used } = read;
 	if (marker) writeMarker(root, sid, marker);
-	const mine = [...opened, ...blank];
+	const mine = [...opened, ...blank, ...paged.filter(isColdStart)];
 	const others = state.windows.length - mine.length;
 	const startedChrome = marker?.startedChrome === true;
 	const end = closeWindows(
@@ -649,7 +678,7 @@ export function closeSessionWindows({
 		open: mine.filter((w) => still.has(w.hwnd)),
 		processes: end.processes,
 		notes: [
-			...[...used, ...paged.map(asPaged)].map(keptNote),
+			...[...used, ...paged.filter(isWarmStart).map(asPaged)].map(keptNote),
 			...(startedChrome && end.processes > 0 && still.size === 0
 				? [quitNote("this session", others, end.processes)]
 				: []),
