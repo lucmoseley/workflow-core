@@ -34,7 +34,8 @@ const SIGHTINGS_TO_STOP = 3;
 export const TREE_CAPS = {
 	depth: 8,
 	max: 200,
-	depthCeiling: 15,
+	// measured: claude.ai's chat text and buttons show at 40 and not at 15, #8438
+	depthCeiling: 40,
 	maxCeiling: 400,
 };
 // guess: deep and wide enough that a dialog's state change shows in the key, #6308
