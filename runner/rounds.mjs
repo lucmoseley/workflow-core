@@ -18,6 +18,7 @@ export const FLOOR_MB = EARLYOOM_MB + MARGIN_MB;
 const AT_ONCE = 2; // guess, #8482: 8836 MB above the floor holds two 3000 MB limits
 const OFF_LIMIT_USD = 945; // guess, #8452: the ruled 27 points of a week at about $35 a point
 const VOIDS_PER_RUN = 2; // guess, #8482
+const ROUNDS_AHEAD = 1; // guess, #8455
 const POLL_MS = 5000; // guess, #8482
 
 const keyFile = () => at("key.jsonl");
@@ -118,31 +119,28 @@ export async function runRounds({
 		throw new Error(`rounds already run as pid ${lock.holder()}`);
 	try {
 		closeCutOff(budgetUsd);
-		const rounds = [...new Set(plan.map((p) => p.round))].sort((a, b) => a - b);
-		for (const round of rounds) {
+		const finished = finishedIds(readKey());
+		const byRound = Map.groupBy(
+			plan.filter((p) => !finished.has(p.id)),
+			(p) => p.round,
+		);
+		const todo = [...byRound.keys()]
+			.sort((a, b) => a - b)
+			.flatMap((round) => shuffled(byRound.get(round)));
+		const openRound = async (round) => {
 			const key = readKey();
-			const done = finishedIds(key);
-			const todo = shuffled(
-				plan.filter((p) => p.round === round && !done.has(p.id)),
-			);
-			if (todo.length === 0) continue;
-			const burnOn = burn.isBurnOn();
-			const spent = offUsd(key);
 			say(
-				`round ${round}: ${todo.length} to run, burn mode ${burnOn ? "on" : "off"}, $${spent.toFixed(2)} spent while off`,
+				`round ${round}: ${byRound.get(round).length} to run, burn mode ${burn.isBurnOn() ? "on" : "off"}, $${offUsd(key).toFixed(2)} spent while off`,
 			);
-			if (isAtLimit(offLimitUsd)) {
-				sayAtLimit(say, offLimitUsd);
-				return "limit";
-			}
+			if (isAtLimit(offLimitUsd)) return "limit";
 			const began = key.find(
-				(r) => r.event === "start" && r.round === round && done.has(r.id),
+				(r) => r.event === "start" && r.round === round && finished.has(r.id),
 			);
 			if (began && began.seat !== mySeat) {
 				say(
 					`paused: round ${round} began on another seat; finish it with CLAUDE_CONFIG_DIR=${began.seat}`,
 				);
-				return "seat";
+				return "closed";
 			}
 			const used = await usage();
 			say(
@@ -150,22 +148,24 @@ export async function runRounds({
 			);
 			if (Math.max(used.week ?? 0, used.session ?? 0) >= 100) {
 				say("paused: the seat is at its limit");
-				return "seat";
+				return "closed";
 			}
-			const stopped = await runRound({
-				todo,
-				items,
-				mySeat,
-				atOnce,
-				budgetUsd,
-				run,
-				freeMb,
-				offLimitUsd,
-				say,
-				pollMs,
-			});
-			if (stopped) return stopped;
-		}
+			return null;
+		};
+		const stopped = await runAll({
+			todo,
+			openRound,
+			items,
+			mySeat,
+			atOnce,
+			budgetUsd,
+			run,
+			freeMb,
+			offLimitUsd,
+			say,
+			pollMs,
+		});
+		if (stopped) return stopped === "closed" ? "seat" : stopped;
 		say("every run is finished");
 		return "finished";
 	} finally {
@@ -173,8 +173,9 @@ export async function runRounds({
 	}
 }
 
-async function runRound({
+async function runAll({
 	todo,
+	openRound,
 	items,
 	mySeat,
 	atOnce,
@@ -187,6 +188,7 @@ async function runRound({
 }) {
 	const queue = todo.map((p) => ({ p, voids: 0 }));
 	const live = new Map();
+	const open = new Set();
 	let stop = null;
 	let told = false;
 	const start = ({ p, voids }) => {
@@ -229,9 +231,9 @@ async function runRound({
 			if (status !== "void") return;
 			if (r.cause === "seat") stop = "seat";
 			else if (voids + 1 >= VOIDS_PER_RUN) stop = "voids";
-			else queue.push({ p, voids: voids + 1 });
+			else queue.unshift({ p, voids: voids + 1 });
 		});
-		live.set(name, Object.assign(me, { ending }));
+		live.set(name, Object.assign(me, { ending, round: p.round }));
 	};
 	while (live.size > 0 || (queue.length > 0 && !stop)) {
 		if (!stop && queue.length > 0 && isAtLimit(offLimitUsd)) stop = "limit";
@@ -241,23 +243,35 @@ async function runRound({
 			limitMb: r.limitMb,
 			heldMb: (r.scope && readHeldMb(r.scope)) ?? 0,
 		}));
+		const oldest = Math.min(
+			...queue.map(({ p }) => p.round),
+			...[...live.values()].map((r) => r.round),
+		);
 		const fits = wanted
-			? queue.findIndex(({ p }) =>
-					hasRoom({
-						freeMb: free,
-						live: held,
-						limitMb: items.get(p.item).memoryMb,
-					}),
+			? queue.findIndex(
+					({ p }) =>
+						p.round <= oldest + (burn.isBurnOn() ? ROUNDS_AHEAD : 0) &&
+						hasRoom({
+							freeMb: free,
+							live: held,
+							limitMb: items.get(p.item).memoryMb,
+						}),
 				)
 			: -1;
 		if (fits >= 0) {
+			const { round } = queue[fits].p;
+			if (!open.has(round)) {
+				open.add(round);
+				stop = await openRound(round);
+				if (stop) continue;
+			}
 			start(queue.splice(fits, 1)[0]);
 			told = false;
 			continue;
 		}
 		if (wanted && !told)
 			say(
-				`waiting for memory: ${Math.round(free)} MB free, ${live.size} running, items ${queue.map(({ p }) => p.item).join(", ")} left`,
+				`waiting for memory: ${Math.round(free)} MB free, ${live.size} running, ${queue.length} runs left`,
 			);
 		told = told || wanted;
 		await Promise.race([

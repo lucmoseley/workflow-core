@@ -374,6 +374,23 @@ test("a run too big for the memory free lets a smaller one go first", async () =
 	assert.deepEqual(ids("done"), ["small", "big"]);
 });
 
+test("a round held up by memory lets the next round start, but not the one after", async () => {
+	reset();
+	const [big, next, later] = plan(
+		["big", 1, "none"],
+		["next", 2, "none"],
+		["later", 3, "none"],
+	);
+	let polls = 0;
+	const freeMb = () => (++polls > 4 ? 8000 : 4000);
+	await runRounds({
+		plan: [{ ...big, item: 2 }, next, later],
+		...quiet,
+		freeMb,
+	});
+	assert.deepEqual(ids("done"), ["next", "big", "later"]);
+});
+
 test("a signed-out seat pauses the rounds", async () => {
 	reset();
 	const seat = path.join(tmp, "signed-out");
