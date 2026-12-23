@@ -1,47 +1,36 @@
-const { caught, parseErrorText } = require("./caught.js");
-const { now } = require("./check.js");
-const { readCommitsBy } = require("./arbiter-ledger.js");
-const { readTopLevel } = require("./git-tree.js");
-const {
-	commitStates,
-	fetchedGit,
-	buildStateLine,
-} = require("./landing-status.js");
-const { ownQueueRef } = require("./landing-refs.js");
-const {
+import { readCommitsBy } from "./arbiter-ledger.js";
+import { caught, parseErrorText } from "./caught.js";
+import { now } from "./check.js";
+import { readTopLevel } from "./git-tree.js";
+import { ownQueueRef } from "./landing-refs.js";
+import {
 	buildHeldLine,
 	buildUnreadLine,
 	readHeldExit,
-} = require("./landing-stall.js");
-const { shaState } = require("./landing-wait.js");
-const { isNetworkFault } = require("./network-fault.js");
-const { buildQueueLine, queueGaugeOf } = require("./queue-gauge.js");
-const { queueGit } = require("./queue-lander-adapters.js");
-const { queueLogFile, readQueueRows } = require("./queue-log.js");
-const {
-	buildQueueRefLine,
-	readQueueRefStates,
-} = require("./queue-ref-status.js");
+} from "./landing-stall.js";
+import type { CommitState } from "./landing-status.js";
+import { buildStateLine, commitStates, fetchedGit } from "./landing-status.js";
+import type { Fault, Reading, ShaState } from "./landing-wait.js";
+import { shaState } from "./landing-wait.js";
+import { isNetworkFault } from "./network-fault.js";
+import { buildQueueLine, queueGaugeOf } from "./queue-gauge.js";
+import { queueGit } from "./queue-lander-adapters.js";
+import { queueLogFile, readQueueRows } from "./queue-log.js";
+import type { RefState } from "./queue-ref-status.js";
+import { buildQueueRefLine, readQueueRefStates } from "./queue-ref-status.js";
 
-/**
- * @typedef {import("./landing-wait.js").Reading} Reading
- * @typedef {import("./landing-wait.js").ShaState} ShaState
- * @typedef {import("./landing-status.js").CommitState["kind"]} CommitKind
- * @typedef {import("./queue-ref-status.js").RefState["state"]} RefKind
- * @typedef {object} Site
- * @property {string} root
- * @property {string} cwd
- * @property {string} sessionId
- * @property {string|null} ledgerRoot
- * @property {(line: string) => void} fail
- */
+interface Site {
+	root: string;
+	cwd: string;
+	sessionId: string;
+	ledgerRoot: string | null;
+	fail: (line: string) => void;
+}
 
-/**
- * @param {Site} site
- * @param {readonly string[]} waited
- * @returns {Reading|import("./landing-wait.js").Fault}
- */
-function readLanding(site, waited) {
+export function readLanding(
+	site: Site,
+	waited: readonly string[],
+): Reading | Fault {
 	const { root, cwd, sessionId, ledgerRoot, fail } = site;
 	const commits = ledgerRoot ? readCommitsBy(sessionId, ledgerRoot) : null;
 	if (!commits) {
@@ -50,10 +39,8 @@ function readLanding(site, waited) {
 		);
 		return { fault: 1, network: false };
 	}
-	/** @type {string[]} */
-	const lines = [];
-	/** @type {Map<string, CommitKind>} */
-	const commitKinds = new Map();
+	const lines: string[] = [];
+	const commitKinds = new Map<string, CommitState["kind"]>();
 	if (commits.length === 0)
 		lines.push(`Session ${sessionId} made no commit here.`);
 	const shas = [...new Set([...commits, ...waited])];
@@ -74,8 +61,7 @@ function readLanding(site, waited) {
 			return { fault: 1, network: isNetworkFault(err) };
 		}
 	const refKinds = readQueueInto(lines, site);
-	/** @type {Map<string, ShaState>} */
-	const states = new Map();
+	const states = new Map<string, ShaState>();
 	for (const sha of new Set([
 		...commitKinds.keys(),
 		...(refKinds?.keys() ?? []),
@@ -86,15 +72,12 @@ function readLanding(site, waited) {
 	return { lines, states, queueRead: refKinds !== null };
 }
 
-/**
- * @param {string[]} lines
- * @param {Site} site
- * @returns {Map<string, RefKind>|null}
- */
-function readQueueInto(lines, { root, cwd, fail }) {
+function readQueueInto(
+	lines: string[],
+	{ root, cwd, fail }: Site,
+): Map<string, RefState["state"]> | null {
 	try {
-		/** @type {Map<string, RefKind>} */
-		const refKinds = new Map();
+		const refKinds = new Map<string, RefState["state"]>();
 		const refs = queueGit(root).refs();
 		const rows = readQueueRows(queueLogFile(root));
 		for (const s of readQueueRefStates(root, readTopLevel(cwd), refs, rows)) {
@@ -111,5 +94,3 @@ function readQueueInto(lines, { root, cwd, fail }) {
 		return null;
 	}
 }
-
-module.exports = { readLanding };

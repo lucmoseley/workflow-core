@@ -10,7 +10,7 @@ const { scriptPath } = require("./lib/script-path.js");
 const { repoRoot } = require("./lib/git.js");
 const { writeFd } = require("./lib/write-fd.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
-const { readLanding } = require("./lib/landing-reading.js");
+const { readLanding } = require("./lib/landing-reading.mts");
 const {
 	WAIT_BOUND_MS,
 	WAIT_POLL_MS,

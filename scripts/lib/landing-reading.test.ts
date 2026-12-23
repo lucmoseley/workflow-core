@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import core from "./arbiter-core.js";
 import { defineTemplate } from "./git-fixture.ts";
-import { readLanding } from "./landing-reading.js";
+import { readLanding } from "./landing-reading.mts";
 
 const SESSION = "landing-reading-test-session";
 
