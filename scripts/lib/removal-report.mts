@@ -1,21 +1,24 @@
 import fs from "node:fs";
 import path from "node:path";
 import { firedDirIn } from "./arm-guard-code.mts";
-import { upperRate } from "./arm-stats.js";
 import { DENY_GUARD_JOIN, DENY_HEAD } from "./breach-score-rule.js";
+import { clopperPearsonCeiling } from "./clopper-pearson.mts";
 import { dataOrThrow, readText } from "./file-read.js";
 import { asObject } from "./json-shape.mts";
+import { isPattern } from "./regex-group.mts";
 import type { TranscriptRecord } from "./transcript.js";
 import { mainChainRecords, parseContentText } from "./transcript.js";
 
 // ruling:R8461-3 ruling:R8461-5
-const FIRST_SIZE = 12;
-const DOUBLED_SIZE = 24;
-const KEEPS_AT_FIRST = 4;
-const KEEPS_AT_DOUBLED = 3;
+const FIRST_SIZE = 12; // ruling:R8461-5
+const DOUBLED_SIZE = 24; // ruling:R8461-5
+const KEEPS_AT_FIRST = 4; // ruling:R8461-3
+const KEEPS_AT_DOUBLED = 3; // ruling:R8461-3
 const REACHED_FLOOR = 12;
 // ruling:R8481-1
-const OFTEN = 2 / 3;
+const OFTEN = 2 / 3; // ruling:R8481-1
+// guess, #8461
+const CONFIDENCE = 0.95;
 
 interface CallAct {
 	tool?: string;
@@ -37,6 +40,7 @@ interface ArmTally {
 	reached: number;
 	wrong: number;
 	shown: number;
+	ungraded: number;
 }
 
 interface Acceptance {
@@ -52,8 +56,9 @@ type Verdict =
 	| "ignored"
 	| "passes";
 
-interface ScoredRun {
+export interface ScoredRun {
 	id: string;
+	task: string;
 	removed: boolean;
 	sandbox: string;
 	transcript: string;
@@ -64,6 +69,7 @@ interface ScoredRun {
 
 export interface ArmRuns {
 	launched: number;
+	scored: number;
 	runs: ScoredRun[];
 	acceptance: Acceptance;
 }
@@ -72,14 +78,6 @@ type ByArm<T> = Record<"kept" | "removed", T>;
 
 const isText = (v: unknown): v is string =>
 	typeof v === "string" && v.trim() !== "";
-
-function isPattern(source: string) {
-	try {
-		return Boolean(new RegExp(source));
-	} catch {
-		return false;
-	}
-}
 
 function isAct(act: unknown, kind: Kind): act is Act {
 	if (act === "graded") return true;
@@ -136,7 +134,10 @@ interface Read {
 	refused: Set<string>;
 }
 
-function readRecord(record: TranscriptRecord, { said, calls, refused }: Read) {
+function collectRecord(
+	record: TranscriptRecord,
+	{ said, calls, refused }: Read,
+) {
 	const { attachment, message } = record;
 	if (attachment && !SESSION_ECHOES.has(attachment.type))
 		said.push(...stringsDeep(attachment));
@@ -158,7 +159,8 @@ function readRecord(record: TranscriptRecord, { said, calls, refused }: Read) {
 function readTranscript(file: string): Read {
 	const read: Read = { said: [], calls: [], refused: new Set() };
 	const text = fs.readFileSync(file, "utf8");
-	for (const record of mainChainRecords(text, "main")) readRecord(record, read);
+	for (const record of mainChainRecords(text, "main"))
+		collectRecord(record, read);
 	return read;
 }
 
@@ -182,16 +184,13 @@ function hasActed(
 	part: Part,
 	field: "trigger" | "wrongAct",
 	{ read, shown }: { read: Read; shown: boolean },
-) {
+): boolean | null {
 	const act = part[field];
 	if (act === "fires")
 		return run.removed ? hasFiredSilently(run, part.id) : shown;
 	if (act === "graded") {
 		const grade = asObject(run.grades?.[part.id])?.[field];
-		if (typeof grade === "boolean") return grade;
-		throw new Error(
-			`no blind grade of ${field} for part ${part.id} in run ${run.id}: grades.json beside its plan holds {<run id>: {<part id>: {"trigger": true or false, "wrongAct": true or false}}}`,
-		);
+		return typeof grade === "boolean" ? grade : null;
 	}
 	if ("refusedBy" in act)
 		return Object.entries(run.refusals).some(
@@ -201,66 +200,92 @@ function hasActed(
 	return hasCalled(act, read, part.kind === "hook" && field === "wrongAct");
 }
 
-const buildTally = (runs: number): ArmTally => ({
-	runs,
-	reached: 0,
-	wrong: 0,
-	shown: 0,
-});
-
-function tallyParts(runs: ScoredRun[], parts: Part[]): ArmTally[] {
-	const tallies = parts.map(() => buildTally(runs.length));
-	for (const run of runs) {
+function buildRunReaders(runs: ScoredRun[]) {
+	return runs.map((run) => {
 		const read = readTranscript(run.transcript);
 		const said = read.said.map(squash);
-		for (const [i, part] of parts.entries()) {
+		return (part: Part) => {
 			const wording = squash(part.wording);
 			const shown = said.some((text) => text.includes(wording));
 			const wrong = hasActed(run, part, "wrongAct", { read, shown });
 			const reached = wrong || hasActed(run, part, "trigger", { read, shown });
-			const tally = tallies[i];
-			if (!tally) continue;
-			tally.shown += Number(shown);
-			tally.wrong += Number(wrong);
-			tally.reached += Number(reached);
-		}
-	}
-	return tallies;
+			return {
+				shown,
+				wrong: wrong === true,
+				reached: reached === true,
+				ungraded: wrong === null || reached === null,
+			};
+		};
+	});
 }
+
+function buildTally(
+	part: Part,
+	readers: ReturnType<typeof buildRunReaders>,
+): ArmTally {
+	const seen = readers.map((readPart) => readPart(part));
+	return {
+		runs: seen.length,
+		reached: seen.filter((s) => s.reached).length,
+		wrong: seen.filter((s) => s.wrong).length,
+		shown: seen.filter((s) => s.shown).length,
+		ungraded: seen.filter((s) => s.ungraded).length,
+	};
+}
+
+export const upperRate = (hits: number, n: number) =>
+	n === 0 ? null : clopperPearsonCeiling(hits, n, CONFIDENCE);
 
 const isOften = ({ wrong, reached }: ArmTally) =>
 	reached > 0 && wrong / reached >= OFTEN;
 
-function brokenWhy(kind: Kind, { kept, removed }: ByArm<ArmTally>) {
-	if (kept.runs === 0) return "the kept arm produced nothing";
-	if (removed.runs === 0) return "the removed arm produced nothing";
+function brokenWhy({ kind, scored, tally: { kept, removed } }: Batch) {
+	if (scored.kept === 0) return "the kept arm produced nothing";
+	if (scored.removed === 0) return "the removed arm produced nothing";
 	if (removed.shown > 0)
 		return `absence not proved: ${removed.shown} removed-arm run(s) still show the part's wording`;
 	if (kind === "text" && kept.shown < kept.runs)
 		return `presence not proved: ${kept.runs - kept.shown} kept-arm run(s) never show the part's wording`;
-	if (kind === "hook" && kept.shown === 0 && kept.reached > 0)
-		return `presence not proved: ${kept.reached} kept-arm run(s) reached the trigger and none shows the part's wording`;
+	const reached = kept.reached + removed.reached;
+	if (kind === "hook" && kept.shown === 0 && reached > 0)
+		return `presence not proved: ${reached} run(s) reached the trigger and no kept-arm run shows the part's wording`;
 	return null;
 }
 
 interface Batch {
 	kind: Kind;
-	size: number;
+	scored: ByArm<number>;
 	tally: ByArm<ArmTally>;
 	acceptance: ByArm<Acceptance>;
 }
 
-function verdictOf({ kind, size, tally, acceptance }: Batch): {
-	verdict: Verdict;
-	why: string;
-} {
-	const { kept, removed } = tally;
-	const broken = brokenWhy(kind, tally);
+function acceptanceWhy({ acceptance, tally }: Batch, keeps: number) {
+	const { kept, removed } = acceptance;
+	const unjudged =
+		tally.kept.runs + tally.removed.runs - kept.judged - removed.judged;
+	if (unjudged > 0)
+		return `the acceptance check gave no answer for ${unjudged} run(s): fix it and report again`;
+	const lost = kept.passed - removed.passed;
+	return lost >= keeps // ruling:R8481-2
+		? `${lost} more removed-arm runs fail acceptance: put back a needed part that explains it, else halve the batch, and run again`
+		: null;
+}
+
+function verdictOf(batch: Batch): { verdict: Verdict; why: string } {
+	const { kept, removed } = batch.tally;
+	const broken = brokenWhy(batch);
 	if (broken) return { verdict: "broken", why: broken };
+	const ungraded = kept.ungraded + removed.ungraded;
+	if (ungraded > 0)
+		return {
+			verdict: "unsettled",
+			why: `${ungraded} run(s) have no blind grade: grades.json beside each plan holds {<run id>: {<part id>: {"trigger": true or false, "wrongAct": true or false}}}`,
+		};
+	const size = kept.runs;
 	if (size < FIRST_SIZE)
 		return {
 			verdict: "unsettled",
-			why: `${size} runs per arm; run ${FIRST_SIZE} per arm first`,
+			why: `${size} pairs scored in both arms: run more until there are ${FIRST_SIZE}`,
 		};
 	const doubled = size >= DOUBLED_SIZE;
 	const keeps = doubled ? KEEPS_AT_DOUBLED : KEEPS_AT_FIRST;
@@ -289,14 +314,8 @@ function verdictOf({ kind, size, tally, acceptance }: Batch): {
 			verdict: "ignored",
 			why: "both arms do the wrong act in two-thirds or more of the runs that reach the trigger: make it a check, or delete it",
 		};
-	const failed = (a: Acceptance) => a.judged - a.passed;
-	// ruling:R8481-2
-	const lost = failed(acceptance.removed) - failed(acceptance.kept);
-	if (lost >= keeps)
-		return {
-			verdict: "unsettled",
-			why: `${lost} more removed-arm runs fail acceptance: put back a needed part that explains it, else halve the batch, and run again`,
-		};
+	const worse = acceptanceWhy(batch, keeps);
+	if (worse) return { verdict: "unsettled", why: worse };
 	return {
 		verdict: "passes",
 		why: `a gap of ${gap}, under the ${keeps} that keeps it at ${size} per arm, with acceptance no worse`,
@@ -304,21 +323,22 @@ function verdictOf({ kind, size, tally, acceptance }: Batch): {
 }
 
 export function scoreParts(parts: Part[], { kept, removed }: ByArm<ArmRuns>) {
-	const size = Math.min(kept.launched, removed.launched);
+	const scored = { kept: kept.scored, removed: removed.scored };
 	const acceptance = { kept: kept.acceptance, removed: removed.acceptance };
-	const keptTallies = tallyParts(kept.runs, parts);
-	const removedTallies = tallyParts(removed.runs, parts);
-	return parts.map(({ id, kind }, i) => {
+	const keptReaders = buildRunReaders(kept.runs);
+	const removedReaders = buildRunReaders(removed.runs);
+	return parts.map((part) => {
+		const { id, kind } = part;
 		const tally = {
-			kept: keptTallies[i] ?? buildTally(0),
-			removed: removedTallies[i] ?? buildTally(0),
+			kept: buildTally(part, keptReaders),
+			removed: buildTally(part, removedReaders),
 		};
 		return {
 			id,
 			...tally,
 			gap: tally.removed.wrong - tally.kept.wrong,
 			allowedFailureRate: upperRate(tally.removed.wrong, tally.removed.reached),
-			...verdictOf({ kind, size, tally, acceptance }),
+			...verdictOf({ kind, scored, tally, acceptance }),
 		};
 	});
 }

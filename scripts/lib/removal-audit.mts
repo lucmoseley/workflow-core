@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dataOrThrow, readText } from "./file-read.js";
+import { requiredGroup } from "./regex-group.mts";
 import { byId, loadRegister } from "./rulings.mts";
 
 // ruling:R8461-5
-const AUDIT_SESSION_STOP = 100;
+const AUDIT_SESSION_STOP = 100; // ruling:R8461-5
 const LEDGER = "launches.jsonl";
 const AGREED = /^(\d+)@(\S+)$/;
 
@@ -44,7 +45,8 @@ export function readAuditStop(
 	if (spec === null) return AUDIT_SESSION_STOP;
 	const m = AGREED.exec(spec);
 	if (!m) return `--agreed takes <sessions>@<ruling id>, got ${spec}`;
-	const [, sessions = "", id = ""] = m;
+	const sessions = requiredGroup(m, 1, AGREED);
+	const id = requiredGroup(m, 2, AGREED);
 	const ruling = byId(loadRegister(root), id);
 	if (!ruling) return `--agreed names ${id}, which the rulings register lacks`;
 	return new RegExp(`\\b${sessions}\\b`).test(ruling.statement)

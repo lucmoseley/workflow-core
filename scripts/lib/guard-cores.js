@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { asObject, isOptionalString, isStrings } = require("./json-shape.mts");
+const { isPattern } = require("./regex-group.mts");
 
 const DISPATCH_ENTRY = "scripts/guard-dispatch.js";
 
@@ -17,19 +18,6 @@ const MANIFEST = path.join(__dirname, "guard-cores.json");
  *   if?: string[], orNamesRunner?: boolean, denyTiming?: "delayed" }} CoreRow
  * @typedef {Record<string, CoreRow[]>} Manifest
  */
-
-/**
- * @param {unknown} v
- * @returns {boolean}
- */
-function isPattern(v) {
-	if (typeof v !== "string") return false;
-	try {
-		return Boolean(new RegExp(v));
-	} catch {
-		return false;
-	}
-}
 
 /**
  * @param {unknown} v

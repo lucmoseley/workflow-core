@@ -267,6 +267,7 @@ function armSe(xs, w, e) {
 /**
  * @param {number} b
  * @param {number} se
+ * @returns {{ ratio: number, ci95: [number, number], p: number | null, logSe: number }}
  */
 const ratioOf = (b, se) => ({
 	ratio: Math.exp(b),
@@ -477,46 +478,7 @@ function mannWhitney(a, b) {
 	return { u, z, p: variance > 0 ? twoSidedP(z) : 1 };
 }
 
-/**
- * @param {number} hits
- * @param {number} n
- * @param {number} rate
- */
-function binomialAtMost(hits, n, rate) {
-	let term = (1 - rate) ** n;
-	let sum = term;
-	for (let k = 1; k <= hits; k++) {
-		term *= ((n - k + 1) / k) * (rate / (1 - rate));
-		sum += term;
-	}
-	return sum;
-}
-
-// ruled, #8461 Q1
-const ONE_SIDED_ALPHA = 0.05;
-// guess, #8481
-const BISECTIONS = 50;
-
-/**
- * @param {number} hits
- * @param {number} n
- * @returns {number | null}
- */
-function upperRate(hits, n) {
-	if (n === 0) return null;
-	if (hits >= n) return 1;
-	let low = hits / n;
-	let high = 1;
-	for (let i = 0; i < BISECTIONS; i++) {
-		const mid = (low + high) / 2;
-		if (binomialAtMost(hits, n, mid) > ONE_SIDED_ALPHA) low = mid;
-		else high = mid;
-	}
-	return high;
-}
-
 module.exports = {
-	upperRate,
 	geoComparison,
 	heterogeneity,
 	mannWhitney,

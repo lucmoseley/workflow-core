@@ -4,6 +4,7 @@ import { HOST_SETTINGS, SELF_PLUGIN_HOOKS } from "./core-hooks.js";
 import { dataOrThrow, readJson } from "./file-read.js";
 import { isUnder } from "./is-under.mts";
 import { asObject, objectsIn } from "./json-shape.mts";
+import { requiredGroup } from "./regex-group.mts";
 
 export const guardCodeDirIn = (sandbox: string) =>
 	path.join(sandbox, "guard-code");
@@ -50,7 +51,7 @@ export function guardCodeRefusal({
 	const entries = [HOST_SETTINGS, SELF_PLUGIN_HOOKS]
 		.flatMap((rel) => hookCommandsIn(path.join(repo, rel)))
 		.flatMap((command) => [...command.matchAll(PINNED_ENTRY)])
-		.map((m) => expand(m[1] ?? "", env));
+		.map((m) => expand(requiredGroup(m, 1, PINNED_ENTRY), env));
 	for (const entry of new Set(entries)) {
 		if (!fs.existsSync(entry))
 			return `the sandbox's hooks run guard code at ${entry}, which is not there, so every call would be refused`;

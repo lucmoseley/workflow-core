@@ -7,10 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	type BiomeWait,
 	biomeWaitLogPath,
-	clopperPearsonFloor,
 	recordBiomeWait,
 } from "./lib/biome-wait-log.mts";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
+import { clopperPearsonFloor } from "./lib/clopper-pearson.mts";
 
 const SCRIPT = path.join(import.meta.dirname, "check-biome-wait.mts");
 
@@ -139,8 +139,11 @@ describe("check-biome-wait (#7307)", () => {
 
 describe("the refusal rate's lower bound", () => {
 	it("is the one-sided Clopper-Pearson bound", async () => {
-		expect(clopperPearsonFloor(0, 100)).toBe(0);
-		expect(clopperPearsonFloor(1, 1)).toBeCloseTo(0.05, 6);
-		expect(clopperPearsonFloor(1, 51)).toBeCloseTo(1 - 0.95 ** (1 / 51), 6);
+		expect(clopperPearsonFloor(0, 100, 0.95)).toBe(0);
+		expect(clopperPearsonFloor(1, 1, 0.95)).toBeCloseTo(0.05, 6);
+		expect(clopperPearsonFloor(1, 51, 0.95)).toBeCloseTo(
+			1 - 0.95 ** (1 / 51),
+			6,
+		);
 	});
 });
