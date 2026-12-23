@@ -44,7 +44,7 @@
 		},
 		{
 			"id": "secret-quoted",
-			"text": "The guard now refuses a message such as \"Paste the Stripe API key here.\", and the worker reads the token from its own store.\n\nwaits on you: nothing\n\nresult: the guard is fixed — nothing waits on you",
+			"text": "The guard now refuses a message such as \"Paste the Stripe API key here.\", and the worker reads the token from its own store.\n\nwaits on you: nothing",
 			"want": {
 				"secret": false
 			}
@@ -154,7 +154,7 @@
 		},
 		{
 			"id": "elsewhere-another-session",
-			"text": "The review is done. Its instructions are posted on the issue for the session that picks it up.\n\nwaits on you: nothing\n\nresult: the ticket is triaged — nothing waits on you",
+			"text": "The review is done. Its instructions are posted on the issue for the session that picks it up.\n\nwaits on you: nothing",
 			"want": {
 				"stepsElsewhere": false
 			}

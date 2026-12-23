@@ -104,7 +104,6 @@ module.exports = {
 	Q_MARKER,
 	roundNumber,
 	hasRoundMarker,
-	OPTION_LABEL_PREFIX,
 	OPTION_LABEL,
 	PRICED,
 	CONFIDENCE_ANY,

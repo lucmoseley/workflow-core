@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REFUSED, round, stop, stopRun } from "./lib/founder-act-testkit.ts";
@@ -10,13 +11,10 @@ import {
 } from "./lib/gate-judge-fake.ts";
 import { readJsonl } from "./lib/jsonl.js";
 import { markersDir } from "./lib/marker-root.js";
-import { CALL_LOG } from "./lib/message-meaning.mts";
+import { buildFound, buildMeaningPlan } from "./lib/message-meaning-testkit.ts";
+import { ACTOR_ONLY_PREFIX } from "./lib/priced-options-limbs.js";
 
 const judgeFake = installJudgeFake();
-
-const NO = { yes: false, quote: "" };
-const NONE = { secret: NO, approval: [], whoActs: [], stepsElsewhere: NO };
-const buildFound = (quote: string) => ({ yes: true, quote });
 
 const stopJudged = (
 	message: string,
@@ -27,7 +25,7 @@ const stopJudged = (
 	return { reason: stop(message, { env, job }), calls: readJudgeCalls(log) };
 };
 const stopRead = (message: string, reading: object, opts = {}) =>
-	stopJudged(message, { reading: { ...NONE, ...reading } }, opts).reason;
+	stopJudged(message, buildMeaningPlan(reading), opts).reason;
 
 const WHO_ACTS = "asks the founder who performs an act";
 const SENT_AWAY = "sends the founder away for his steps";
@@ -108,8 +106,11 @@ describe("a question of who performs an act", () => {
 	});
 
 	it("stops at its own cap of 3", () => {
-		for (let i = 0; i < 3; i++)
-			expect(stopRead(bad, { whoActs })).toContain(WHO_ACTS);
+		fs.mkdirSync(markersDir(stopRun.dir), { recursive: true });
+		fs.writeFileSync(
+			path.join(markersDir(stopRun.dir), `${ACTOR_ONLY_PREFIX}${stopRun.sid}`),
+			"3\n",
+		);
 		expect(stopRead(bad, { whoActs })).toBe("");
 	});
 });
@@ -117,12 +118,12 @@ describe("a question of who performs an act", () => {
 describe("the call", () => {
 	const Ask = "Reply with the Stripe API key.";
 	const calls = () =>
-		readJsonl(path.join(markersDir(stopRun.dir), CALL_LOG))?.rows ?? [];
+		readJsonl(
+			path.join(markersDir(stopRun.dir), ".message-meaning-calls.jsonl"),
+		)?.rows ?? [];
 
 	it("is one per message, logged with its time and what it found", () => {
-		const run = stopJudged(Ask, {
-			reading: { ...NONE, secret: buildFound(Ask) },
-		});
+		const run = stopJudged(Ask, buildMeaningPlan({ secret: buildFound(Ask) }));
 		expect(run.calls).toHaveLength(1);
 		expect(run.calls[0]?.stdin).toContain(Ask);
 		expect(calls()).toMatchObject([
@@ -140,7 +141,7 @@ describe("the call", () => {
 	it("is not made for a message that leaves nothing with him", () => {
 		const run = stopJudged(
 			"Landed.\n\nresult: landed — nothing waits on you",
-			{ reading: { ...NONE, secret: buildFound("x") } },
+			buildMeaningPlan({ secret: buildFound("x") }),
 			{ job: true },
 		);
 		expect(run.calls).toEqual([]);

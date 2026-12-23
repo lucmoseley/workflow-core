@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { freshSandbox, issueClaims } from "./lib/arbiter-testkit.ts";
 import { installJudgeFake } from "./lib/gate-judge-fake.ts";
+import { buildMeaningPlan } from "./lib/message-meaning-testkit.ts";
 import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
 const GUARD = path.join(__dirname, "guard-priced-options.js");
@@ -44,14 +45,12 @@ const stop = (message: string, env: NodeJS.ProcessEnv = {}) =>
 const stopRead = (message: string, approval: string[]) =>
 	stop(
 		message,
-		judgeFake.env(sb.repo, {
-			reading: {
-				secret: { yes: false, quote: "" },
+		judgeFake.env(
+			sb.repo,
+			buildMeaningPlan({
 				approval: approval.map((n) => ({ question: n, quote: APPROVAL })),
-				whoActs: [],
-				stepsElsewhere: { yes: false, quote: "" },
-			},
-		}).env,
+			}),
+		).env,
 	);
 
 const question = (title: string, declined = "") =>

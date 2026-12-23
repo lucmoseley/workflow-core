@@ -5,6 +5,7 @@ import path from "node:path";
 import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { quantile } from "./lib/gate-judge-score.js";
+import { objectOrThrow, objectsOrThrow } from "./lib/json-shape.mts";
 import { askMeaning, type Meaning } from "./lib/message-meaning.mts";
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
@@ -16,18 +17,6 @@ const CASES = path.join(
 	"message-meaning-cases.json",
 );
 
-interface Want {
-	secret?: boolean;
-	stepsElsewhere?: boolean;
-	approval?: string[];
-	whoActs?: string[];
-}
-interface Case {
-	id: string;
-	text: string;
-	want: Want;
-}
-
 const out = (text: string) => writeFd(1, `${text}\n`);
 
 function measureOne(text: string) {
@@ -36,8 +25,24 @@ function measureOne(text: string) {
 	return { ms: Date.now() - startedAt, read };
 }
 
-function wrongFields(want: Want, meaning: Meaning): string[] {
-	const got = {
+function readCases() {
+	const file: unknown = JSON.parse(fs.readFileSync(CASES, "utf8"));
+	const { cases } = objectOrThrow(file, CASES);
+	return objectsOrThrow(cases, `${CASES}: cases`, {
+		id: "string",
+		text: "string",
+	}).map(({ id, text, want }) => ({
+		id,
+		text,
+		want: objectOrThrow(want, `${CASES}: ${id}: want`),
+	}));
+}
+
+function wrongFields(
+	want: Record<string, unknown>,
+	meaning: Meaning,
+): string[] {
+	const got: Record<string, unknown> = {
 		secret: Boolean(meaning.secret),
 		stepsElsewhere: Boolean(meaning.stepsElsewhere),
 		approval: [...meaning.approval.keys()],
@@ -45,26 +50,22 @@ function wrongFields(want: Want, meaning: Meaning): string[] {
 	};
 	return Object.entries(want)
 		.filter(
-			([field, value]) =>
-				JSON.stringify(value) !== JSON.stringify(got[field as keyof Meaning]),
+			([field, value]) => JSON.stringify(value) !== JSON.stringify(got[field]),
 		)
 		.map(([field]) => field);
 }
 
-function measure(runs: number): number {
-	const { cases }: { cases: Case[] } = JSON.parse(
-		fs.readFileSync(CASES, "utf8"),
-	);
+function measure(runs: number) {
 	const times: number[] = [];
 	let wrong = 0;
-	for (const { id, text, want } of cases)
+	for (const { id, text, want } of readCases())
 		for (let run = 1; run <= runs; run++) {
 			const { ms, read } = measureOne(text);
 			times.push(ms);
 			const faults =
-				"why" in read
-					? [`unread: ${read.why}`]
-					: wrongFields(want, read.reading);
+				read && "reading" in read
+					? wrongFields(want, read.reading)
+					: [`unread: ${read ? read.why : "its ending leaves nothing to ask"}`];
 			if (faults.length === 0) continue;
 			wrong++;
 			out(`${id} run ${run}: ${faults.join(", ")}`);

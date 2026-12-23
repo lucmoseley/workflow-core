@@ -90,6 +90,8 @@ describe("a write-secret line fed its value (#2645)", () => {
 		"| step | line |\n|---|---|\n| 1 | `cd /srv && node scripts/write-secret.js HF_TOKEN` |",
 		"| script | does |\n|---|---|\n| `scripts/write-secret.js` | stores a secret |",
 		"`cd <host> && node scripts/write-secret.js <NAME>`",
+		"| scripts/write-secret.js | reads the value with typing hidden |",
+		"In a normal terminal, paste `node scripts/write-secret.js HF_TOKEN` (<10 s).",
 	])("passes the line or the script's name alone: %s", (message) => {
 		expect(stop(message)).toBe("");
 	});

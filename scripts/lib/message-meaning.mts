@@ -12,7 +12,7 @@ import { parseStatus } from "./status-marker.js";
 // measured p99 8.8 s, max 9.9 s of 663 calls, #8435
 const BOUND_MS = 15_000;
 
-export const CALL_LOG = ".message-meaning-calls.jsonl";
+const CALL_LOG = ".message-meaning-calls.jsonl";
 
 const MESSAGE_OPEN = "<message>";
 const MESSAGE_CLOSE = "</message>";
@@ -70,7 +70,7 @@ export interface Meaning {
 	stepsElsewhere: string;
 }
 
-export const NOTHING_READ: Meaning = {
+const NOTHING_READ: Meaning = {
 	secret: "",
 	approval: new Map(),
 	whoActs: new Map(),
@@ -109,9 +109,9 @@ function parseMeaning(value: unknown): Meaning | null {
 const buildPrompt = (message: string) =>
 	`${QUESTION}\n${MESSAGE_OPEN}\n${message}\n${MESSAGE_CLOSE}\n`;
 
-const TAIL_REFS = /waits on you:\s*#\d/i;
+const TAIL_REFS = /waits on you:\s*[\w./-]*#\d/i;
 
-export function mayAskFounder(message: string): boolean {
+function isAskPossible(message: string): boolean {
 	if (splitQuestions(message).length > 0) return true;
 	const marker = parseStatus(message).governing;
 	if (!marker || marker.name === "needs input:") return true;
@@ -124,21 +124,23 @@ export const askMeaning = (
 		env = process.env,
 		judge = launchJudge,
 	}: { env?: NodeJS.ProcessEnv; judge?: JudgePort } = {},
-): { reading: Meaning } | { why: string } =>
-	callJudge(buildPrompt(message), {
-		boundMs: BOUND_MS,
-		env,
-		schema: SCHEMA,
-		parse: parseMeaning,
-		judge,
-	});
+): { reading: Meaning } | { why: string } | null =>
+	isAskPossible(message)
+		? callJudge(buildPrompt(message), {
+				boundMs: BOUND_MS,
+				env,
+				schema: SCHEMA,
+				parse: parseMeaning,
+				judge,
+			})
+		: null;
 
 export function readMeaning(message: string, sessionId: string): Meaning {
 	const { env } = process;
 	if (isJudgeOff(env)) return NOTHING_READ;
-	if (!mayAskFounder(message)) return NOTHING_READ;
 	const startedAt = Date.now();
 	const read = askMeaning(message);
+	if (read === null) return NOTHING_READ;
 	const meaning = "reading" in read ? read.reading : NOTHING_READ;
 	logCall(CALL_LOG, {
 		session: sessionId,

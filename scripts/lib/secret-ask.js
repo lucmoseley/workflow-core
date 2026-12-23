@@ -80,7 +80,7 @@ function parseCommandLines(code) {
 }
 
 /** @param {string} code @returns {"none" | "bang" | "terminal"} */
-function readRoute(code) {
+function parseRoute(code) {
 	const lines = parseCommandLines(code);
 	const command = lines.map((l) => l.replace(/^!\s*/, "")).join(" && ");
 	if (!NODE_ROUTE.test(command)) return "none";
@@ -88,6 +88,7 @@ function readRoute(code) {
 }
 
 const PIPED_ROUTE = /\|\s*(?:node\s+)?[^\s|`]*write-secret\.js\b/;
+const INDENTED_CODE = /^(?: {4}|\t)/;
 const REDIRECT = /<(?![A-Za-z][^<>\n]*>)/;
 
 /**
@@ -105,12 +106,16 @@ function feedsRoute(line) {
 
 /** @param {string} text */
 function hasBangSecretRoute(text) {
-	const routes = codeSpans(text).map((span) => readRoute(span.text));
+	const routes = codeSpans(text).map((span) => parseRoute(span.text));
 	return routes.includes("bang") && !routes.includes("terminal");
 }
 
 /** @param {string} text */
-const hasFedSecretRoute = (text) => text.split("\n").some(feedsRoute);
+const hasFedSecretRoute = (text) =>
+	codeSpans(text).some((span) =>
+		parseCommandLines(span.text).some(feedsRoute),
+	) ||
+	text.split("\n").some((line) => INDENTED_CODE.test(line) && feedsRoute(line));
 
 module.exports = {
 	codeSpans,

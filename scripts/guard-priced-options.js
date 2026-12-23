@@ -42,7 +42,7 @@ const {
 	hasBangSecretRoute,
 	hasFedSecretRoute,
 } = require("./lib/secret-ask");
-const { NOTHING_READ, readMeaning } = require("./lib/message-meaning.mts");
+const { readMeaning } = require("./lib/message-meaning.mts");
 const {
 	readOutputStylePath,
 	resolveKey,
@@ -95,9 +95,17 @@ const UNPRICEABLE_WORDS = [
 	"subjective",
 ];
 const UNPRICEABLE = new RegExp(
-	String.raw`^[^\S\n\r\u2028\u2029]*[*_]*Confidence\b.*\b(?:${UNPRICEABLE_WORDS.join("|")})\b`,
-	"im",
+	String.raw`\b(?:${UNPRICEABLE_WORDS.join("|")})\b`,
+	"i",
 );
+const FIGURE = /\bConfidence(?:\*\*|__)?:/i;
+
+/** @param {string} span */
+const isUnpriceable = (span) =>
+	span.split("\n").some((line) => {
+		const at = line.search(FIGURE);
+		return at >= 0 && UNPRICEABLE.test(line.slice(at));
+	});
 
 const CLASSIFIER_TAIL_CHARS = 4000;
 
@@ -178,7 +186,7 @@ function unpricedLetters(labelled) {
 	for (const { letter, span } of labelled) {
 		if (PRICED.test(span)) continue;
 		if (CONFIDENCE_ANY.test(span)) unbanded.push(letter);
-		else if (!UNPRICEABLE.test(span)) unpriced.push(letter);
+		else if (!isUnpriceable(span)) unpriced.push(letter);
 	}
 	return { unpriced, unbanded };
 }
@@ -328,7 +336,6 @@ const FENCED_BANG = String.raw`\x60{3}[^\n]*\n\s*${BANG}`;
 
 const PLACEHOLDER = /<[A-Za-z][^<>\n]*>|(?<!\S)\.\.\.|…/;
 const BANG_LINE = new RegExp(String.raw`^\x60${BANG}|^${FENCED_BANG}`);
-// ruling:R8435-2
 const MISREAD =
 	"A model read this in the message: where it misread, reword until the " +
 	"words cannot be taken that way.";
@@ -360,7 +367,8 @@ function placeholderPastes(message) {
 function founderActRefusal(message, { secret, stepsElsewhere }) {
 	/** @type {string[]} */
 	const leads = [];
-	if (stepsElsewhere)
+	if (stepsElsewhere !== "")
+		// ruling:R8435-2
 		leads.push(
 			"This turn sends the founder away for his steps — to the tracker, a " +
 				"file, or back to something given earlier:\n\n" +
@@ -374,7 +382,8 @@ function founderActRefusal(message, { secret, stepsElsewhere }) {
 				"where he needs the literal text:\n\n" +
 				pastes.join("\n"),
 		);
-	if (secret)
+	if (secret !== "")
+		// ruling:R8435-2
 		leads.push(
 			"This turn has the founder give a credential's value by a route that " +
 				"leaves it in the chat, a command line or a file — follow the SECRET " +
@@ -1080,12 +1089,12 @@ function buildShapeReason(blocks) {
 /**
  * @param {string} message
  * @param {{transcript?: string, verdicts?: Part[],
- *   meaning?: import("./lib/message-meaning.mts").Meaning,
- *   declines?: () => import("./lib/declined-block.mts").DeclineEvidence}} [evidence]
- * @param {StatusReading | null} [status]
+ *   meaning: import("./lib/message-meaning.mts").Meaning,
+ *   declines?: () => import("./lib/declined-block.mts").DeclineEvidence}} evidence
+ * @param {StatusReading | null} status
  * @returns {Part[]}
  */
-function reviewParts(message, evidence = {}, status = jobStatus(message)) {
+function reviewParts(message, evidence, status) {
 	/** @type {Part[]} */
 	const parts = [];
 	/** @type {(prefix: string, reason: string) => void} */
@@ -1094,7 +1103,7 @@ function reviewParts(message, evidence = {}, status = jobStatus(message)) {
 	};
 
 	const blocks = splitQuestions(message);
-	const meaning = evidence.meaning ?? NOTHING_READ;
+	const { meaning } = evidence;
 	const founderAct = founderActRefusal(message, meaning);
 	if (blocks.length > 0) {
 		push(SHAPE_PREFIX, buildShapeReason(blocks));

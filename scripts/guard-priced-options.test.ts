@@ -224,6 +224,14 @@ Relation: rivals — the answer is one date or the other.
 		expect(run(transcriptWith(text))).toBeNull();
 	});
 
+	it("reads an escape word in a figure that shares its option's line", () => {
+		const text = GOOD.replace(
+			`\n${GOOD_B} Simplest to explain, but leaves an open liability.`,
+			" Confidence: subjective, it turns on taste.",
+		);
+		expect(run(transcriptWith(text))).toBeNull();
+	});
+
 	it.each([
 		[
 			"in an option's own prose",
