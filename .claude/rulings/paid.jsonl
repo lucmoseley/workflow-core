@@ -105,3 +105,4 @@
 {"source":"ask b16291175505","why":"R8452-7","session":"b7b76ebd-8b63-49d4-9265-57ebe6e172a8","issue":8452,"check":"round","at":"2026-12-23T07:16:07.236Z"}
 {"source":"ask 57b47f6f4892","why":"R8452-9","session":"b7b76ebd-8b63-49d4-9265-57ebe6e172a8","issue":8452,"check":"round","at":"2026-12-23T08:10:43.674Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8516","why":"He asked for an investigation and set no standing rule; leaving out the monster language applies to this one comparison, and no artefact uses it","session":"66cf63ec-9a6a-4b2a-afca-ebc76dbd8efc","issue":8516,"at":"2026-12-23T11:48:05.403Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8518","why":"R8518-1","session":"c984e001-01f8-4cbb-b38f-2bec613dc432","issue":8518,"at":"2026-12-23T13:56:19.357Z"}
