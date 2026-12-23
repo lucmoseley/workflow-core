@@ -251,6 +251,15 @@ describe("plan", () => {
 		expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
 	});
 
+	it("gives no two arms one config dir (#8481)", () => {
+		const root = path.join(tmp, "p");
+		const args = planArgs(root, "1").map((a) => a.replace("cfg-b", "cfg-a"));
+		const r = kit().run(args);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain("give each arm its own config dir");
+		expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
+	});
+
 	it("refuses to overwrite a plan", () => {
 		const root = path.join(tmp, "p");
 		const k = kit();

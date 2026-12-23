@@ -5,10 +5,10 @@ const path = require("node:path");
 const {
 	guardKey,
 	needleIn,
-	readRegisteredGuardSubjects,
 	readTranscriptFiles,
 } = require("./lib/guard-fires");
 const { mainChainRecords } = require("./lib/transcript");
+const { readDenyingGuards } = require("./lib/denying-guards.mts");
 const { hostRoot } = require("./lib/host-root.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { writeFd } = require("./lib/write-fd.js");
@@ -32,22 +32,6 @@ const {
 
 // guess, #2042
 const STOP_KEY_CHARS = 200;
-
-/**
- * @param {string} root
- * @returns {{name: string, needles: import("./lib/guard-fires").Needle[]}[]}
- */
-function readDenyingGuards(root) {
-	/** @type {Map<string, import("./lib/guard-fires").Needle[]>} */
-	const byName = new Map();
-	for (const s of readRegisteredGuardSubjects(root))
-		for (const n of s.needles) {
-			if (n.kind !== "deny") continue;
-			const name = n.core ?? guardNameOf(s.id.slice("guard:".length));
-			byName.set(name, [...(byName.get(name) ?? []), n]);
-		}
-	return [...byName].map(([name, needles]) => ({ name, needles }));
-}
 
 /** @returns {(text: string) => string[]} */
 function buildDenyAttributor() {

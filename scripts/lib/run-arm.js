@@ -159,6 +159,7 @@ const CLI = {
  * @typedef {Arm & { id: string, pair: number, task: string, run: number, sandbox: string }} Run
  * @typedef {{ path: string, version: string }} Cli
  * @typedef {{ seed: number, cli: Cli, model: string, effort: string, audit?: import("./removal-audit.mts").Audit, runs: Run[] }} Plan
+ * @typedef {Pick<Plan, "model" | "effort" | "audit">} LaunchOptions
  * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
  * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string }} LaunchRecord
  * @typedef {{ sessionId: string, state: string, kind: string }} Job
@@ -635,7 +636,7 @@ function resolveCli(p) {
 /**
  * @param {Ports} p
  * @param {import("./cli-args").Parsed["flags"]} flags
- * @returns {Pick<Plan, "model" | "effort" | "audit"> | string}
+ * @returns {LaunchOptions | string}
  */
 function launchOptions(p, flags) {
 	const model = flagValue(flags, "--model") ?? "";
@@ -677,6 +678,13 @@ function plan(p, { flags, lists }) {
 			p,
 			PLAN_USAGE,
 			"--arm takes <name>=<rev>@<config dir>, exactly twice: one per arm",
+		);
+	const [one, two] = arms;
+	if (one?.configDir === two?.configDir)
+		return refuseUsage(
+			p,
+			PLAN_USAGE,
+			`both arms use ${one?.configDir}, which loads one arm's plugin at a time, so the other would run its hooks; give each arm its own config dir`,
 		);
 	const on = launchOptions(p, flags);
 	if (typeof on === "string") return refuseUsage(p, PLAN_USAGE, on);
@@ -830,7 +838,7 @@ function heldBack(p, root, { size, bin, maxRunning = DEFAULT_MAX_RUNNING }) {
 /**
  * @param {Ports} p
  * @param {Run[]} members
- * @param {{ root: string, opts: { issues: string, nodeModules: string }, bin: string, on: Pick<Plan, "model" | "effort" | "audit"> }} into
+ * @param {{ root: string, opts: { issues: string, nodeModules: string }, bin: string, on: LaunchOptions }} into
  */
 function launchPair(p, members, { root, opts, bin, on }) {
 	const { audit, ...level } = on;
@@ -1516,6 +1524,7 @@ function report(p, { flags }) {
 
 module.exports = {
 	CLI,
+	PAIR_SIZE,
 	PARTS_USAGE,
 	fail,
 	launch,

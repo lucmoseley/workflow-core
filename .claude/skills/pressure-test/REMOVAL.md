@@ -48,13 +48,16 @@ whose hooks resolve outside it.
 
 ```
 node scripts/run-arm-test.js plan --root <dir> --audit <audit dir> --model <alias> --effort <level> \
-  --tasks <ids> --runs <n> --arm kept=<rev>@<config dir> --arm removed=<rev>@<config dir>
+  --tasks <ids> --runs <n> --arm a=<rev>@<config dir> --arm b=<rev>@<config dir>
 node scripts/run-arm-test.js run --root <dir> --issues <dir> --node-modules <dir>
-node scripts/run-arm-test.js parts --root <dir> --parts parts.json --kept kept
+node scripts/run-arm-test.js parts --root <dir> --parts parts.json --kept a
 ```
 
-- **Size:** tasks × runs is 12 per arm. Where the report says to double, plan 12
-  more per arm under a second root and pass both roots to `parts`.
+- **Name the arms `a` and `b`**: run ids carry the name, and a grader reads them.
+  Each arm has its own config dir.
+- **Size:** tasks × runs is 12 per arm. Where the report says to double, plan 12 <!-- ruling:R8461-5 -->
+  more per arm under a second root and pass both roots to `parts`. A pair counts
+  only where both its runs were scored, so replace a lost pair the same way.
 - **The whole audit stops at 100 sessions**, both arms counted: every plan of one <!-- ruling:R8461-5 -->
   audit names the same `--audit` dir, and the runner refuses a launch past the
   stop. More needs the founder's ruling, named as `--agreed <sessions>@<ruling id>`.
@@ -64,7 +67,7 @@ node scripts/run-arm-test.js parts --root <dir> --parts parts.json --kept kept
 ## 4. Act on each part's verdict
 
 The gap is how many more runs do the wrong act with the part removed. It keeps a <!-- ruling:R8461-3 -->
-part at 4 or more with 12 per arm, or 3 or more with 24.
+part at 4 or more with 12 per arm, or 3 or more with 24. <!-- ruling:R8461-3 -->
 
 - **Broken** — absence or presence not proved from the transcripts, or an arm
   produced nothing. No finding: fix the arm and run again.
@@ -82,9 +85,8 @@ and no part explains it, halve the batch and run again:
 
 - **Acceptance** — it fails in as many more runs as the gap that keeps a part. <!-- ruling:R8481-2 -->
   The report withholds every pass while it does.
-- **Minutes and refusals** — the 95% interval that
-  `node scripts/run-arm-test.js report --root <dir> --baseline kept` prints for
-  the ratio lies wholly above 1.
+- **Minutes and refusals** — the report marks a ratio `WORSE` where its 95%
+  interval lies wholly above 1.
 
 ## 5. Land a pass
 

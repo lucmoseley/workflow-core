@@ -141,6 +141,14 @@ describe("plan", () => {
 	});
 });
 
+describe("parts", () => {
+	it("prints its own usage where a flag is missing (#8481)", () => {
+		const r = run(["parts", "--root", path.join(tmp, "p")]);
+		expect(r.code).toBe(2);
+		expect(r.err).toContain("parts needs --root, --parts and --kept");
+	});
+});
+
 describe("launch", () => {
 	const stubs = () => {
 		loggedIn();

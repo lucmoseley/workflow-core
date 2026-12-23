@@ -24,6 +24,8 @@ const HOOK =
 		"self-plugin/hooks/hooks.json",
 		"scripts/guard-dispatch.js",
 	)[0] ?? "";
+// measured, 16.4 s for the file at load 19, #8481
+const TREE_BUILD_MS = 60_000;
 const HARNESS = [
 	"scripts",
 	"self-plugin",
@@ -106,7 +108,7 @@ beforeAll(() => {
 	removeGuard(source);
 	git("commit", "-qam", "remove one guard");
 	git("tag", "removed");
-}, 60_000);
+}, TREE_BUILD_MS);
 afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 const PAYLOAD = {
@@ -146,20 +148,24 @@ function send(sandbox: string, route: keyof typeof sendVia): string {
 }
 
 describe("two arms, one with a guard removed (#8481)", () => {
-	it("refuses the call in the arm that kept the guard, stays silent in the other, and leaves the machine's guard code alone", () => {
-		const before = readMachine();
-		build("with", "kept");
-		build("without", "removed");
-		for (const route of Object.keys(sendVia) as (keyof typeof sendVia)[]) {
-			const kept = send(at("with"), route);
-			expect(JSON.parse(kept).hookSpecificOutput, route).toMatchObject({
-				permissionDecision: "deny",
-			});
-			expect(kept).not.toContain(MACHINE_DENY);
-			expect(send(at("without"), route), route).toBe("");
-		}
-		expect(readMachine()).toEqual(before);
-	}, 60_000);
+	it(
+		"refuses the call in the arm that kept the guard, stays silent in the other, and leaves the machine's guard code alone",
+		() => {
+			const before = readMachine();
+			build("with", "kept");
+			build("without", "removed");
+			for (const route of Object.keys(sendVia) as (keyof typeof sendVia)[]) {
+				const kept = send(at("with"), route);
+				expect(JSON.parse(kept).hookSpecificOutput, route).toMatchObject({
+					permissionDecision: "deny",
+				});
+				expect(kept).not.toContain(MACHINE_DENY);
+				expect(send(at("without"), route), route).toBe("");
+			}
+			expect(readMachine()).toEqual(before);
+		},
+		TREE_BUILD_MS,
+	);
 });
 
 describe("the refusal before launch", () => {
