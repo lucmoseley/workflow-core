@@ -178,7 +178,8 @@ Desktop acts run in a child holding only the desktop helper. You may start,
 wait for and focus apps yourself with the helper's direct verbs
 (`node scripts/desktop-helper.mts` lists them); reading or acting on a screen
 is the child's. Brief it in numbered steps naming the typed fields to report,
-then run, as one bare command:
+quoting his message for any act that needs his named yes, then run, as one
+bare command:
 
 ```
 node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
