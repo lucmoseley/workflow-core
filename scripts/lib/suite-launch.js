@@ -45,8 +45,12 @@ const buildOtherLaunch = (queued) => ({
 	queued,
 });
 
+/** @param {string} name */
+const isNodeName = (name) => name === "node" || name === "nodejs";
+
 /**
  * @typedef {{ script: string, operands: string[], python: boolean }} ScriptLaunch
+ * @typedef {import("./shell-words.js").InterpreterProgram} InterpreterProgram
  */
 
 /**
@@ -58,13 +62,18 @@ function launchHead(words) {
 	if (command === undefined) return { suite: null };
 	const name = afterSlash(command);
 	if (name === "pytest" || name === "py.test") return { suite: "pytest" };
-	const { SHELLS, shellScriptAt } = require("./shell-words.js");
+	const {
+		SHELLS,
+		interpreterProgram,
+		shellScriptAt,
+	} = require("./shell-words.js");
 	if (SHELLS.includes(name))
 		return scriptLaunchAt(rest, shellScriptAt(rest), false);
-	const node = name === "node" || name === "nodejs";
+	const node = isNodeName(name);
 	const python = name === "python" || /^python[0-9]/.test(name);
-	return node || python
-		? interpreterHead(rest, node)
+	const program = node || python ? interpreterProgram(name, rest) : null;
+	return program
+		? interpreterHead(program, rest, node)
 		: { script: command, operands: rest, python: false };
 }
 
@@ -82,17 +91,16 @@ function scriptLaunchAt(words, at, python) {
 }
 
 /**
+ * @param {InterpreterProgram} program
  * @param {string[]} words
  * @param {boolean} node
  * @returns {ReturnType<typeof launchHead>}
  */
-function interpreterHead(words, node) {
-	for (const [i, word] of words.entries()) {
-		if (!word.startsWith("-")) return scriptLaunchAt(words, i, !node);
-		const suite = flagSuite(word, words[i + 1], node);
-		if (suite !== undefined) return { suite };
-	}
-	return { suite: null };
+function interpreterHead(program, words, node) {
+	const suite = flagSuite(program, node);
+	return suite === undefined
+		? scriptLaunchAt(words, program.operandAt, !node)
+		: { suite };
 }
 
 /**
@@ -126,16 +134,15 @@ function declaredRunnerArgs(words, runners) {
 }
 
 /**
- * @param {string} word
- * @param {string | undefined} next
+ * @param {InterpreterProgram} program
  * @param {boolean} node
  * @returns {OtherSuite | null | undefined}
  */
-function flagSuite(word, next, node) {
-	if (node && word === "--test") return "node-test";
-	if (!node && word === "-m" && (next === "pytest" || next === "unittest"))
-		return next;
-	return ["-c", "-e", "--eval", "-p"].includes(word) ? null : undefined;
+function flagSuite({ options, module }, node) {
+	if (node && options.includes("-c")) return null;
+	if (node && options.includes("--test")) return "node-test";
+	const name = module?.name;
+	return name === "pytest" || name === "unittest" ? name : undefined;
 }
 
 /** @param {string[]} words @param {() => string[]} runners */
@@ -156,39 +163,39 @@ function hasNamedTestFiles(words, runners) {
 	// ruling:R8405-1
 	if (operands !== null)
 		return operands.length > 0 && operands.every(isTestFileWord);
-	const a0 = afterSlash(words[0] ?? "");
-	if (a0 === "pytest" || a0 === "py.test")
-		return isNamedPytestRun(words.slice(1));
-	if (a0 === "node" || a0 === "nodejs") {
-		const at = words.indexOf("--test");
-		const paths = words.slice(at + 1).filter((w) => !w.startsWith("-"));
-		return (
-			at > 0 && paths.length > 0 && paths.every((w) => JS_TEST_FILE.test(w))
-		);
-	}
-	return isNamedPythonRun(words);
+	const [command = "", ...rest] = words;
+	const name = afterSlash(command);
+	if (name === "pytest" || name === "py.test") return isNamedPytestRun(rest);
+	const { interpreterProgram } = require("./shell-words.js");
+	const program = interpreterProgram(name, rest);
+	if (!program) return false;
+	return isNodeName(name)
+		? isNamedNodeRun(program, rest)
+		: isNamedPythonRun(program, rest);
+}
+
+/** @param {InterpreterProgram} program @param {string[]} words */
+function isNamedNodeRun({ options, operandAt }, words) {
+	if (operandAt === null || !options.includes("--test")) return false;
+	const paths = words.slice(operandAt).filter((w) => !w.startsWith("-"));
+	return paths.length > 0 && paths.every((w) => JS_TEST_FILE.test(w));
 }
 
 /** @param {string[]} words */
 const isNativeRun = (words) => isOtherRunner(words, () => []);
 
-/**
- * @param {string[]} words
- */
-function isNamedPythonRun(words) {
-	for (let i = 1; i < words.length; i++) {
-		const word = words[i] ?? "";
-		if (word === "-m") {
-			const argv = words.slice(i + 2);
-			if (words[i + 1] === "unittest") return isNamedUnittestRun(argv);
-			return words[i + 1] === "pytest" && isNamedPytestRun(argv);
-		}
-		if (word.startsWith("-")) continue;
-		if (afterSlash(word) === "pytest")
-			return isNamedPytestRun(words.slice(i + 1));
-		return PY_COLLECTED_TEST.test(afterSlash(word));
+/** @param {InterpreterProgram} program @param {string[]} words */
+function isNamedPythonRun({ operandAt, module }, words) {
+	if (module !== null) {
+		const argv = words.slice(module.argsAt);
+		if (module.name === "unittest") return isNamedUnittestRun(argv);
+		return module.name === "pytest" && isNamedPytestRun(argv);
 	}
-	return false;
+	if (operandAt === null) return false;
+	const base = afterSlash(words[operandAt] ?? "");
+	return base === "pytest"
+		? isNamedPytestRun(words.slice(operandAt + 1))
+		: PY_COLLECTED_TEST.test(base);
 }
 
 /** @param {string[]} argv */
