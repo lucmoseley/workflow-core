@@ -98,7 +98,7 @@ describe("priceFor", () => {
 		expect(priceFor(id)).not.toBeNull();
 	});
 
-	it("matches a row on the whole id, or the id with a date or [1m] after it", () => {
+	it("matches a row on the whole id, or the id with a date or [1m] after it (#8488)", () => {
 		const row = priceFor("claude-sonnet-5");
 		expect(priceFor("claude-sonnet-5-20260630")).toBe(row);
 		expect(priceFor("claude-sonnet-5[1m]")).toBe(row);
@@ -137,6 +137,36 @@ describe("fileSpend", () => {
 			toMs: Date.parse("2026-09-26T01:00:00Z"),
 		};
 		expect(fileSpend(file, { window })).toEqual({ usd: 10, unpriced: 1 });
+	});
+
+	it.each([
+		["claude-fable-5-2", 0.742],
+		["claude-fable-5-1", 0.9275],
+		["claude-fable-5", 0.935],
+		["claude-opus-5-6", 0.372],
+		["claude-opus-5-5", 0.372],
+		["claude-opus-5", 0.4675],
+		["claude-sonnet-5-6", 0.186],
+		["claude-sonnet-5-5", 0.186],
+		["claude-sonnet-5", 0.187],
+		["claude-haiku-5-5", 0.009_35],
+		["claude-haiku-4-5", 0.0935],
+	])("prices 10,000 tokens of each kind on %s at $%d", (model, usd) => {
+		const file = path.join(dir, "s.jsonl");
+		fs.writeFileSync(
+			file,
+			turn("r1", model, {
+				input_tokens: 10_000,
+				output_tokens: 10_000,
+				cache_creation_input_tokens: 20_000,
+				cache_creation: {
+					ephemeral_5m_input_tokens: 10_000,
+					ephemeral_1h_input_tokens: 10_000,
+				},
+				cache_read_input_tokens: 10_000,
+			}),
+		);
+		expect(fileSpend(file).usd).toBeCloseTo(usd, 9);
 	});
 
 	it("prices the whole of a Haiku 5.5 request at the higher rates once its prompt, cache included, passes 100,000 tokens", () => {
