@@ -45,6 +45,8 @@ export function readItem(n) {
 	const task = fs.readFileSync(path.join(dir, "task.md"), "utf8");
 	if (task.split("{{ASK}}").length !== 2)
 		throw new Error(`items/${n}/task.md must hold {{ASK}} exactly once`);
+	if (!(item.memoryMb > 0))
+		throw new Error(`items/${n}/item.json must hold memoryMb`);
 	const repo = fromHome(item.repo.includes("/") ? item.repo : `~/${item.repo}`);
 	const mounts = (item.mounts ?? []).map((m) => {
 		const from = fs.realpathSync(fromHome(m));
@@ -66,13 +68,11 @@ export function readItem(n) {
 		env: Object.fromEntries(
 			Object.entries(item.env ?? {}).map(([k, v]) => [k, fromHome(v)]),
 		),
-		memoryMb: item.memoryMb ?? DEFAULT_MEMORY_MB,
+		memoryMb: item.memoryMb,
 		mounts,
 		task,
 	};
 }
-
-const DEFAULT_MEMORY_MB = 2000; // measured, #8482: 678 MB at most over the start code of the items that use it
 
 function strip(root, keep, rel = "") {
 	for (const e of fs.readdirSync(path.join(root, rel), {
@@ -124,6 +124,29 @@ export function copyItem(item, dir) {
 	});
 }
 
+function listInnerRepos(dir) {
+	return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+		const at = path.join(dir, e.name);
+		if (e.name === ".git") return [at];
+		return e.isDirectory() ? listInnerRepos(at) : [];
+	});
+}
+
+function withInnerReposAside(dir, act) {
+	const work = path.join(dir, "work");
+	const aside = path.join(dir, "aside");
+	fs.mkdirSync(aside, { recursive: true });
+	const moves = listInnerRepos(work)
+		.filter((at) => at !== path.join(work, ".git"))
+		.map((at, i) => [at, path.join(aside, String(i))]);
+	for (const [at, to] of moves) fs.renameSync(at, to);
+	try {
+		return act();
+	} finally {
+		for (const [at, to] of moves) fs.renameSync(to, at);
+	}
+}
+
 export function readPatch(dir) {
 	const base = [
 		`--git-dir=${dir}/base.git`,
@@ -132,7 +155,7 @@ export function readPatch(dir) {
 		"core.bare=false",
 	];
 	openModes(path.join(dir, "work"));
-	git([...base, "add", "--all"]);
+	withInnerReposAside(dir, () => git([...base, "add", "--all"]));
 	const patch = git(
 		[
 			...base,

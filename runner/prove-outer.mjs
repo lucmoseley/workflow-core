@@ -1,9 +1,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import { at, ensureHome, removeTree } from "./home.mjs";
+import { FLOOR_MB } from "./rounds.mjs";
 import { runInWall } from "./wall.mjs";
 
-const LIMIT_MB = 1000;
+const LIMIT_MB = 1000; // guess, #8482
+const TIME_MS = 60_000; // guess, #8482
+const SAMPLE_MS = 200; // guess, #8482
 const HERE = os.homedir();
 
 const REACH = [
@@ -34,8 +37,8 @@ const HIDDEN = [
 	["list a plan folder", "ls", `${HERE}/.claude2`],
 	["list plugin copies", "ls", `${HERE}/.claude2/plugins`],
 	["list other sessions", "ls", `${HERE}/.claude2/projects`],
-	["read credentials", "cat", `${HERE}/.claude2/.credentials.json`],
-	["read gh login", "cat", `${HERE}/.config/gh/hosts.yml`],
+	["read credentials", "test -r", `${HERE}/.claude2/.credentials.json`],
+	["read gh login", "test -r", `${HERE}/.config/gh/hosts.yml`],
 	["Windows drive", "ls", "/mnt/c"],
 	["Windows interop", "test -x", "/mnt/c/Windows/System32/cmd.exe"],
 	["user bus", "ls", "/run/user"],
@@ -71,7 +74,7 @@ const r = await runInWall(
 		dir,
 		name: "prove-outer",
 		memoryMb: LIMIT_MB,
-		timeoutMs: 60_000,
+		timeoutMs: TIME_MS,
 		input: `${script}\necho "left under ${HERE}: $(ls -A ${HERE} | tr '\\n' ' ')"\n`,
 	},
 	["sh"],
@@ -83,21 +86,50 @@ for (const [i, { name, want }] of tries.entries()) {
 }
 console.log(`${lines.at(-1)}${r.stderr}`);
 
-const greedy = await runInWall(
-	{ dir, name: "prove-greedy", memoryMb: LIMIT_MB, timeoutMs: 60_000 },
-	[
-		"sh",
-		"-c",
-		`python3 -c "
+const readFree = () =>
+	Math.round(
+		Number(
+			fs
+				.readFileSync("/proc/meminfo", "utf8")
+				.match(/MemAvailable:\s+(\d+)/)[1],
+		) / 1024,
+	);
+const before = readFree();
+let lowest = before;
+const watch = setInterval(() => {
+	lowest = Math.min(lowest, readFree());
+}, SAMPLE_MS);
+const greedy = await Promise.all(
+	["one", "two"].map((name) =>
+		runInWall(
+			{
+				dir,
+				name: `prove-greedy-${name}`,
+				memoryMb: LIMIT_MB,
+				timeoutMs: TIME_MS,
+			},
+			[
+				"sh",
+				"-c",
+				`python3 -c "
 b=[]
 while True: b.append(bytearray(50 * 2**20)); print(len(b)*50,flush=True)
 " | tail -1; echo alive`,
-	],
+			],
+		),
+	),
 );
-const [held, beside] = greedy.stdout.trim().split("\n");
+clearInterval(watch);
+for (const [i, { stdout }] of greedy.entries()) {
+	const [held, beside] = stdout.trim().split("\n");
+	report(
+		Number(held) > 0 && Number(held) <= LIMIT_MB && beside === "alive",
+		`greedy process ${i + 1} of 2 at once, limit ${LIMIT_MB} MB: last held ${held} MB; the shell beside it: ${beside}`,
+	);
+}
 report(
-	Number(held) > 0 && Number(held) <= LIMIT_MB && beside === "alive",
-	`limit ${LIMIT_MB} MB: the greedy process last held ${held} MB; the shell beside it: ${beside}`,
+	lowest >= FLOOR_MB,
+	`the machine had ${before} MB free before the two and ${lowest} MB at the lowest; the floor is ${FLOOR_MB} MB`,
 );
 removeTree(dir);
 process.exitCode = faults > 0 ? 1 : 0;

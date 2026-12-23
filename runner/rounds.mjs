@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import burn from "../scripts/lib/burn-mode.js";
+import reads from "../scripts/lib/file-read.js";
 import jsonl from "../scripts/lib/jsonl.js";
 import locks from "../scripts/lib/pid-lock.js";
 import windows from "../scripts/lib/windows-memory.js";
@@ -12,10 +13,10 @@ import { readSeatUsage, seat } from "./seat.mjs";
 import { pinnedClaude, readHeldMb } from "./wall.mjs";
 
 const EARLYOOM_MB = 794; // measured, #5310: 8% of the 9930 MB cap
-const MARGIN_MB = 300; // guess, #5310
-const FLOOR_MB = EARLYOOM_MB + MARGIN_MB;
-const AT_ONCE = 4; // measured, #8482: 9930 MB less the floor holds four 2000 MB limits
-const OFF_LIMIT_USD = 945; // ruled, #8452 Q1
+const MARGIN_MB = 300; // guess, #2221
+export const FLOOR_MB = EARLYOOM_MB + MARGIN_MB;
+const AT_ONCE = 2; // guess, #8482: 8836 MB above the floor holds two 3000 MB limits
+const OFF_LIMIT_USD = 945; // ruled, #8452 Q1: 27 points at about $35
 const VOIDS_PER_RUN = 2; // guess, #8482
 const POLL_MS = 5000; // guess, #8482
 
@@ -24,8 +25,8 @@ export const readKey = () => jsonl.readJsonl(keyFile())?.rows ?? [];
 
 function record(row) {
 	const file = keyFile();
-	const torn =
-		fs.existsSync(file) && !/(^|\n)$/.test(fs.readFileSync(file, "utf8"));
+	const last = reads.dataOrNull(reads.readTail(file, 1))?.text;
+	const torn = Boolean(last) && last !== "\n";
 	fs.appendFileSync(
 		file,
 		`${torn ? "\n" : ""}${JSON.stringify({ at: new Date().toISOString(), ...row })}\n`,
@@ -45,6 +46,12 @@ export const finishedIds = (key) =>
 
 export const offUsd = (key) =>
 	key.filter((r) => r.burnOff).reduce((sum, r) => sum + (r.costUsd ?? 0), 0);
+
+const isAtLimit = (limitUsd) =>
+	!burn.isBurnOn() && offUsd(readKey()) >= limitUsd;
+
+const sayAtLimit = (say, limitUsd) =>
+	say(`paused: the $${limitUsd} limit for usage outside burn mode is reached`);
 
 export const hasRoom = ({ freeMb, live, limitMb }) =>
 	freeMb -
@@ -79,14 +86,15 @@ function closeCutOff(budgetUsd) {
 	);
 	for (const r of key)
 		if (r.event === "start" && !ended.has(r.name)) {
-			for (const d of ["results", "runs"]) removeTree(at(d, r.name));
+			fs.rmSync(at("results", r.name), { recursive: true, force: true });
+			removeTree(at("runs", r.name));
 			record({
 				event: "void",
 				name: r.name,
 				id: r.id,
 				why: "the runner was cut off",
 				costUsd: budgetUsd,
-				burnOff: r.burnOff,
+				burnOff: r.burnOff || !burn.isBurnOn(),
 			});
 		}
 }
@@ -105,10 +113,7 @@ export async function runRounds({
 }) {
 	ensureHome();
 	const items = new Map(plan.map((p) => [p.item, readItem(p.item)]));
-	const lock = locks.pidLock(at("rounds.pid"), [
-		"trial.mjs",
-		"check-runner.mjs",
-	]);
+	const lock = locks.pidLock(at("rounds.pid"), "trial.mjs");
 	if (!lock.acquire())
 		throw new Error(`rounds already run as pid ${lock.holder()}`);
 	try {
@@ -126,10 +131,8 @@ export async function runRounds({
 			say(
 				`round ${round}: ${todo.length} to run, burn mode ${burnOn ? "on" : "off"}, $${spent.toFixed(2)} spent while off`,
 			);
-			if (!burnOn && spent >= offLimitUsd) {
-				say(
-					`paused: the $${offLimitUsd} limit for usage outside burn mode is reached`,
-				);
+			if (isAtLimit(offLimitUsd)) {
+				sayAtLimit(say, offLimitUsd);
 				return "limit";
 			}
 			const began = key.find(
@@ -157,6 +160,7 @@ export async function runRounds({
 				budgetUsd,
 				run,
 				freeMb,
+				offLimitUsd,
 				say,
 				pollMs,
 			});
@@ -177,6 +181,7 @@ async function runRound({
 	budgetUsd,
 	run,
 	freeMb,
+	offLimitUsd,
 	say,
 	pollMs,
 }) {
@@ -229,31 +234,38 @@ async function runRound({
 		live.set(name, Object.assign(me, { ending }));
 	};
 	while (live.size > 0 || (queue.length > 0 && !stop)) {
-		const next = queue[0];
-		const wanted = !stop && next && live.size < atOnce;
-		if (
-			wanted &&
-			hasRoom({
-				freeMb: freeMb(),
-				live: [...live.values()].map((r) => ({
-					limitMb: r.limitMb,
-					heldMb: (r.scope && readHeldMb(r.scope)) ?? 0,
-				})),
-				limitMb: items.get(next.p.item).memoryMb,
-			})
-		) {
-			start(queue.shift());
+		if (!stop && queue.length > 0 && isAtLimit(offLimitUsd)) stop = "limit";
+		const wanted = !stop && queue.length > 0 && live.size < atOnce;
+		const free = wanted ? freeMb() : 0;
+		const held = [...live.values()].map((r) => ({
+			limitMb: r.limitMb,
+			heldMb: (r.scope && readHeldMb(r.scope)) ?? 0,
+		}));
+		const fits = wanted
+			? queue.findIndex(({ p }) =>
+					hasRoom({
+						freeMb: free,
+						live: held,
+						limitMb: items.get(p.item).memoryMb,
+					}),
+				)
+			: -1;
+		if (fits >= 0) {
+			start(queue.splice(fits, 1)[0]);
 			told = false;
 			continue;
 		}
 		if (wanted && !told)
-			say(`waiting for memory before the next run; ${live.size} running`);
-		told = told || Boolean(wanted);
+			say(
+				`waiting for memory: ${Math.round(free)} MB free, ${live.size} running, items ${queue.map(({ p }) => p.item).join(", ")} left`,
+			);
+		told = told || wanted;
 		await Promise.race([
 			sleep(pollMs),
 			...[...live.values()].map((r) => r.ending),
 		]);
 	}
+	if (stop === "limit") sayAtLimit(say, offLimitUsd);
 	if (stop === "seat")
 		say(
 			"stopped: the seat refused a run (limit or sign-in); start the same command again later",

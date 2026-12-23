@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import nothing from "../scripts/lib/noop.js";
 
 const REAL_VENDOR = path.join(os.homedir(), "extreme-target-trial/vendor");
 const tmp = process.env.TRIAL_CHECK_DIR;
@@ -56,6 +57,7 @@ n=$(cat /trial/config/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > /trial/con
 [ -n "$FAKE_SLEEP" ] && sleep $FAKE_SLEEP
 [ $n -le 3 ] && echo "turn $n: $(cat /tmp/prompt)" >> slow.txt
 [ -n "$FAKE_SHUT" ] && { mkdir shut; echo x > shut/a; echo x > none; chmod 000 none; chmod 555 shut; }
+[ -n "$FAKE_REPO" ] && { mkdir in; git init -q in; echo x > in/a; }
 [ -n "$FAKE_DIE" ] && exit 1
 echo '{"type":"system","subtype":"init","tools":["Bash","Edit","Read","Write"],"mcp_servers":[],"permissionMode":"dontAsk","sandbox_enabled":true,"model":"claude-opus-5-6"}'
 model=$FAKE_MODEL; [ -n "$model" ] || model=claude-opus-5-6
@@ -75,7 +77,8 @@ const quiet = {
 	usage,
 	run,
 	freeMb: () => 8000,
-	say: () => undefined,
+	say: nothing.noop,
+	mySeat: tmp,
 	pollMs: 50,
 };
 const plan = (...rows) =>
@@ -177,7 +180,7 @@ test("a SIGKILL of the runner takes the agent with it, and the next start finish
 			`
 		const { runRounds, readPlan } = await import("${import.meta.dirname}/rounds.mjs");
 		const { runOne } = await import("${import.meta.dirname}/run-one.mjs");
-		await runRounds({ plan: readPlan("${planFile}"), usage: async () => ({}), freeMb: () => 8000, run: (o) => runOne({ ...o, item: { ...o.item, env: { FAKE_SLEEP: "60.25" } }, claude: "${fake}", getToken: async () => "none" }) });`,
+		await runRounds({ plan: readPlan("${planFile}"), mySeat: "seat", usage: async () => ({}), freeMb: () => 8000, run: (o) => runOne({ ...o, item: { ...o.item, env: { FAKE_SLEEP: "60.25" } }, claude: "${fake}", getToken: async () => "none" }) });`,
 		],
 		{ env: process.env, stdio: "ignore" },
 	);
@@ -331,5 +334,86 @@ test("the command refuses a bad value, a missing flag and no command with exit 2
 	assert.equal(trial("rounds", "--plan", "x", "--off-limit-usd", "0"), 2);
 	assert.equal(trial("run", "--item", "1"), 2);
 	assert.equal(trial(), 2);
+	assert.equal(trial("rounds", "--plan", path.join(tmp, "absent")), 2);
 	assert.equal(trial("status"), 0);
+});
+
+test("a repository the agent makes in its copy is saved as plain files", async () => {
+	const r = await runWith({ FAKE_REPO: "1" }, { name: "inner" });
+	assert.equal(r.status, "done");
+	assert.match(result("inner", "stop.patch"), /b\/in\/a/);
+});
+
+test("the limit outside burn mode stops a round part way", async () => {
+	reset();
+	burnOff();
+	const p = plan(["l", 1, "none"], ["m", 1, "none"], ["n", 1, "none"]);
+	assert.equal(
+		await runRounds({ plan: p, ...quiet, atOnce: 1, offLimitUsd: 1 }),
+		"limit",
+	);
+	assert.equal(ids("done").length, 1);
+	burnOn();
+});
+
+test("a run too big for the memory free lets a smaller one go first", async () => {
+	reset();
+	fs.cpSync(path.join(tmp, "items/1"), path.join(tmp, "items/2"), {
+		recursive: true,
+	});
+	fs.writeFileSync(
+		path.join(tmp, "items/2/item.json"),
+		JSON.stringify({ repo, sha, memoryMb: 5000 }),
+	);
+	const [big, small] = plan(["big", 1, "none"], ["small", 1, "none"]);
+	const freeMb = () => (ids("done").includes("small") ? 8000 : 4000);
+	await runRounds({ plan: [{ ...big, item: 2 }, small], ...quiet, freeMb });
+	assert.deepEqual(ids("done"), ["small", "big"]);
+});
+
+test("a signed-out seat pauses the rounds", async () => {
+	reset();
+	const seat = path.join(tmp, "signed-out");
+	fs.mkdirSync(seat);
+	fs.writeFileSync(path.join(seat, ".credentials.json"), "{}");
+	const script = `
+		const { readAccessToken, SeatError } = await import("${import.meta.dirname}/seat.mjs");
+		await readAccessToken({ needMs: 1 }).catch((e) => process.exit(e instanceof SeatError ? 7 : 1));`;
+	const { status } = spawnSync(
+		process.execPath,
+		["--input-type=module", "-e", script],
+		{ env: { ...process.env, CLAUDE_CONFIG_DIR: seat } },
+	);
+	assert.equal(status, 7);
+});
+
+test("the rounds command exits 0 when all is finished and 3 when paused", () => {
+	reset();
+	burnOff();
+	const file = path.join(tmp, "exits.jsonl");
+	fs.writeFileSync(file, JSON.stringify(plan(["x", 1, "none"])[0]));
+	const rounds = () =>
+		spawnSync(
+			process.execPath,
+			[
+				path.join(import.meta.dirname, "trial.mjs"),
+				"rounds",
+				"--plan",
+				file,
+				"--off-limit-usd",
+				"1",
+			],
+			{ env: { ...process.env, CLAUDE_CONFIG_DIR: tmp } },
+		).status;
+	fs.writeFileSync(
+		home("key.jsonl"),
+		`${JSON.stringify({ event: "void", id: "x", costUsd: 5, burnOff: true })}\n`,
+	);
+	assert.equal(rounds(), 3);
+	fs.writeFileSync(
+		home("key.jsonl"),
+		`${JSON.stringify({ event: "done", id: "x", costUsd: 1 })}\n`,
+	);
+	assert.equal(rounds(), 0);
+	burnOn();
 });

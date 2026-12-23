@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { ignoreFailure } from "../scripts/lib/caught.js";
 
 const REPO = path.resolve(import.meta.dirname, "..");
 export const HOME =
@@ -19,9 +20,8 @@ export const openModes = (dir) =>
 	execFileSync("chmod", ["-R", "u+rwX", dir], { stdio: "ignore" });
 
 export function removeTree(dir) {
-	if (!fs.existsSync(dir)) return;
+	ignoreFailure(() => openModes(dir));
 	try {
-		openModes(dir);
 		fs.rmSync(dir, { recursive: true, force: true });
 	} catch (e) {
 		console.error(`could not remove ${dir}: ${e.message}`);

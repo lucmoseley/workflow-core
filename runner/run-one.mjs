@@ -4,9 +4,9 @@ import path from "node:path";
 import { at, ensureHome, removeTree } from "./home.mjs";
 import { copyItem, readPatch } from "./item.mjs";
 import { readAccessToken, SeatError } from "./seat.mjs";
-import { runInWall, TOOLS, TOOLS_ALLOWED_AT_START } from "./wall.mjs";
+import { maxRead, runInWall, TOOLS, TOOLS_ALLOWED_AT_START } from "./wall.mjs";
 
-const MODEL = "claude-opus-5-6"; // ruled, #8452 Q2
+const MODEL = "claude-opus-5-6"; // ruled, #8452 Q1
 const EFFORT = "medium"; // ruled, #8452 Q2
 export const BUDGET_USD = 5; // ruled, #8452 Q1
 const keepGoingLine = (leftUsd, budgetUsd) =>
@@ -19,6 +19,7 @@ const LEAST_LEFT_USD = 0.1; // guess, #8482
 const RUN_LIMIT_MS = 2 * 3_600_000; // guess, #8482
 const TOKEN_LEFT_MS = 3_600_000; // guess, #8482
 
+const LEAST_TURN_MS = 1000; // guess, #8482
 const TOKEN_WAIT_MS = 9 * 3_600_000; // guess, #8482: one token's life and a little more
 
 export function wallBreach(init, model = MODEL) {
@@ -138,6 +139,9 @@ export async function turn({
 	return { ...r, init, result, breach, said, toolUses, named, models, refused };
 }
 
+const SEAT_REFUSALS = [401, 403, 429];
+const SEAT_SAID = /hit your .*limit|(usage|session|weekly) limit|authenticat/i;
+
 function failureOf(t) {
 	const tail = t.stderr.trim().slice(-300);
 	if (t.breach) return { cause: "wall", why: t.breach };
@@ -161,7 +165,10 @@ function failureOf(t) {
 		return null;
 	const said = String(t.result.result ?? "").slice(0, 300);
 	return {
-		cause: /limit|401|authenticat/i.test(said) ? "seat" : "runner",
+		cause:
+			SEAT_REFUSALS.includes(t.result.api_error_status) || SEAT_SAID.test(said)
+				? "seat"
+				: "runner",
 		why: `${t.result.subtype}: ${said}`,
 	};
 }
@@ -190,11 +197,12 @@ export async function runOne({
 	let waitedMs = 0;
 	let costUsd = 0;
 	let turns = 0;
-	let heldMb = 0;
-	let oomKills = 0;
+	let heldMb = null;
+	let oomKills = null;
 	const keptFilesNamed = new Set();
 	const end = (over) => {
-		if (over.status === "void") removeTree(results);
+		if (over.status === "void")
+			fs.rmSync(results, { recursive: true, force: true });
 		return {
 			costUsd,
 			turns,
@@ -220,15 +228,15 @@ export async function runOne({
 			const t = await turn({
 				...base,
 				...over,
-				timeoutMs: Math.max(leftMs, 1000),
+				timeoutMs: Math.max(leftMs, LEAST_TURN_MS),
 				token,
 			});
 			// on a resume the total includes the earlier turns (https://code.claude.com/docs/en/headless)
 			if (t.result) costUsd = Math.max(costUsd, t.result.total_cost_usd);
 			else if (t.init) costUsd = budgetUsd;
 			turns += t.result?.num_turns ?? 0;
-			heldMb = Math.max(heldMb, t.heldMb);
-			oomKills += t.oomKills;
+			heldMb = maxRead(heldMb, t.heldMb);
+			if (t.oomKills !== null) oomKills = (oomKills ?? 0) + t.oomKills;
 			for (const f of t.named) keptFilesNamed.add(f);
 			return t;
 		};

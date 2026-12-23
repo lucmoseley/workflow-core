@@ -15,14 +15,26 @@ export const seat = () => {
 
 const POLL_MS = 60_000; // guess, #8482
 
+function readLogin() {
+	try {
+		const { claudeAiOauth } = JSON.parse(
+			fs.readFileSync(path.join(seat(), ".credentials.json"), "utf8"),
+		);
+		if (claudeAiOauth?.expiresAt) return claudeAiOauth;
+	} catch (e) {
+		throw new SeatError(`the seat's sign-in cannot be read: ${e.message}`, {
+			cause: e,
+		});
+	}
+	throw new SeatError("the seat is signed out");
+}
+
 export async function readAccessToken({ needMs, waitMs = 0 }) {
 	const giveUpAt = Date.now() + waitMs;
 	let told = false;
 	while (true) {
 		settleSeatTokens([seat()]);
-		const { claudeAiOauth: o } = JSON.parse(
-			fs.readFileSync(path.join(seat(), ".credentials.json"), "utf8"),
-		);
+		const o = readLogin();
 		const leftMs = o.expiresAt - Date.now();
 		if (o.accessToken && leftMs >= needMs) return o.accessToken;
 		if (Date.now() >= giveUpAt)

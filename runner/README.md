@@ -15,7 +15,7 @@ node runner/trial.mjs status --plan plan.jsonl
 - Runs bill the seat in `CLAUDE_CONFIG_DIR`. A line of the plan file is one run: `{"id":"r1-4-none-1","round":1,"item":4,"arm":"none","ask":"Improve this figure."}`. Only the arm `reasonable` is kept going.
 - Everything lands in `~/extreme-target-trial/` (`TRIAL_HOME`), outside git: `results/<name>/` for the scorer, `key.jsonl` for which arm it was, `transcripts/<name>.jsonl`.
 - Each round reads the seat's usage first and stays on one seat: a round begun on another is refused.
-- `rounds` ends with exit 3 when it pauses: the limit for usage outside burn mode, a seat's limit or sign-in, or one run failing twice outside the agent.
+- `rounds` ends with exit 3 when it pauses: the limit for usage outside burn mode, read before each run starts, a seat's limit or sign-in, or one run failing twice outside the agent.
 - A run is void, never scored, where the walls did not hold, a safety check refused the model, or any other model answered. The fallback to another model is off. A run cut off by its time limit is scored and charged its whole budget.
 
 ## items/<n>/item.json
@@ -27,7 +27,7 @@ node runner/trial.mjs status --plan plan.jsonl
 | `drop` | other files to remove, such as notes that name the fix |
 | `mounts` | read-only: the repo's `node_modules`, or `~/.cache/ms-playwright` |
 | `env` | variables for the run; `~/` opens to the home folder |
-| `memoryMb` | memory limit, where the item needs more than the default |
+| `memoryMb` | memory limit of a run, required |
 
 Kept files reach the agent with a fixed line saying they are data, not instructions; `key.jsonl` lists the ones it named in a tool call (`keptFilesNamed`).
 

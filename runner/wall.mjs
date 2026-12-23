@@ -48,6 +48,7 @@ const MANAGED_SETTINGS = {
 
 const PROCESSES = 512; // guess, #8482
 const SAMPLE_MS = 1000; // guess, #8482
+const STDERR_CHARS = 20_000; // guess, #8482
 const MIB = 1024 ** 2;
 
 const SOCAT_RUN = `#!/bin/sh
@@ -88,7 +89,12 @@ function etcBinds() {
 		.flatMap((name) => ["--ro-bind", `/etc/${name}`, `/etc/${name}`]);
 }
 
-function wallArgs({ dir, mounts = [], claude = pinnedClaude(), socat = true }) {
+function buildWallArgs({
+	dir,
+	mounts = [],
+	claude = pinnedClaude(),
+	socat = true,
+}) {
 	const managed = path.join(dir, "managed");
 	fs.mkdirSync(managed, { recursive: true });
 	fs.mkdirSync(path.join(dir, "config"), { recursive: true });
@@ -165,7 +171,7 @@ function wallArgs({ dir, mounts = [], claude = pinnedClaude(), socat = true }) {
 	];
 }
 
-function wallEnv({ token, env = {} }) {
+function buildWallEnv({ token, env = {} }) {
 	const { node, conda } = toolchain();
 	const bins = [
 		"/trial/bin",
@@ -217,6 +223,9 @@ function readCgroup(scope, file, keys) {
 	);
 }
 
+export const maxRead = (a, b) =>
+	a === null || b === null ? (a ?? b) : Math.max(a, b);
+
 export function readHeldMb(scope) {
 	const bytes = readCgroup(scope, "memory.stat", ["anon", "shmem"]);
 	return bytes === null ? null : Math.round(bytes / MIB);
@@ -241,20 +250,20 @@ export async function runInWall(run, command) {
 			"-p",
 			`TasksMax=${PROCESSES}`,
 			"/usr/bin/bwrap",
-			...wallArgs(run),
+			...buildWallArgs(run),
 			"--",
 			...command,
 		],
-		{ env: wallEnv(run), stdio: ["pipe", "pipe", "pipe"] },
+		{ env: buildWallEnv(run), stdio: ["pipe", "pipe", "pipe"] },
 	);
 	run.started?.(scope);
-	let heldMb = 0;
-	let oomKills = 0;
+	let heldMb = null;
+	let oomKills = null;
 	const sampler = setInterval(() => {
-		heldMb = Math.max(heldMb, readHeldMb(scope) ?? 0);
-		oomKills = Math.max(
+		heldMb = maxRead(heldMb, readHeldMb(scope));
+		oomKills = maxRead(
 			oomKills,
-			readCgroup(scope, "memory.events", ["oom_kill"]) ?? 0,
+			readCgroup(scope, "memory.events", ["oom_kill"]),
 		);
 	}, SAMPLE_MS);
 	child.stdin.on("error", nothing.noop);
@@ -282,7 +291,7 @@ export async function runInWall(run, command) {
 		for (const line of lines) if (line) run.onLine(line, stop);
 	});
 	child.stderr.setEncoding("utf8").on("data", (d) => {
-		stderr = (stderr + d).slice(-20_000);
+		stderr = (stderr + d).slice(-STDERR_CHARS);
 	});
 	const [status, signal] = await new Promise((resolve, reject) => {
 		child.on("error", reject);
