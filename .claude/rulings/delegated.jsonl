@@ -102,3 +102,4 @@
 {"id":"R8494-1","issue":8494,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8494#issuecomment-7990813613","governs":["scripts/lib/desktop-rules.mts",".claude/skills/browser-ladder/SKILL.md"]}
 {"id":"R8495-1","issue":8495,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8495#issuecomment-7992337110","governs":["scripts/lib/desktop-child.mts"]}
 {"id":"R8517-4","issue":8517,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8517#issuecomment-7994525076","governs":[".claude/skills/browser-ladder/SKILL.md#What needs the founder's yes"]}
+{"id":"R8504-1","issue":8504,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8504#issuecomment-7998043595","governs":[]}
