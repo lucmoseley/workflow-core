@@ -1,8 +1,6 @@
 # Testing a removal
 
-Run this before a rule, hook, reminder or limit is cut from the harness: real
-past tickets are replayed with the part and without it, and each part is judged
-on its own trigger and wrong act.
+Run this before a rule, hook, reminder or limit is cut from the harness.
 
 **Never cut on this test:** a safety control, or a part whose row in
 `docs/data/machinery-units.json` has `severity` `high` (#7947, the ruling on
@@ -41,9 +39,6 @@ finds them for a guard, a transcript search for text. Each becomes a task in
   nothing, and appends a line to `$WFC_ARM_FIRED_DIR/<part id>.log` each time it
   would have spoken.
 
-Each sandbox runs the guard code of its own revision; the runner refuses one
-whose hooks resolve outside it.
-
 ## 3. Run
 
 ```
@@ -54,7 +49,6 @@ node scripts/run-arm-test.js parts --root <dir> --parts parts.json --kept a
 ```
 
 - **Name the arms `a` and `b`**: run ids carry the name, and a grader reads them.
-  Each arm has its own config dir.
 - **Size:** tasks × runs is 12 per arm. Where the report says to double, plan 12 <!-- ruling:R8461-5 -->
   more per arm under a second root and pass both roots to `parts`. A pair counts
   only where both its runs were scored, so replace a lost pair the same way.
@@ -69,22 +63,18 @@ node scripts/run-arm-test.js parts --root <dir> --parts parts.json --kept a
 The gap is how many more runs do the wrong act with the part removed. It keeps a <!-- ruling:R8461-3 -->
 part at 4 or more with 12 per arm, or 3 or more with 24. <!-- ruling:R8461-3 -->
 
+The report prints what each verdict means and the next step. Three need more:
+
 - **Broken** — absence or presence not proved from the transcripts, or an arm
   produced nothing. No finding: fix the arm and run again.
-- **Unsettled** — the report names the next run: double, or halve the batch.
-- **Untested** — after doubling, fewer than 12 removed-arm runs reached the
-  trigger. The part stays.
-- **Needed** — the gap keeps it. The part stays.
 - **Ignored** — both arms do the wrong act in two-thirds or more of the runs that <!-- ruling:R8481-1 -->
   reach the trigger. Make it a check, or delete it.
-- **Passes** — report the failure rate the result still allows (0 in 12 still
-  allows 22%), never "no difference".
+- **Passes** — report the failure rate the result still allows, never "no difference".
 
 **Then judge the batch whole.** Where the removed arm is worse on any of these
 and no part explains it, halve the batch and run again:
 
 - **Acceptance** — it fails in as many more runs as the gap that keeps a part. <!-- ruling:R8481-2 -->
-  The report withholds every pass while it does.
 - **Minutes and refusals** — the report marks a ratio `WORSE` where its 95%
   interval lies wholly above 1.
 
