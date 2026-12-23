@@ -94,7 +94,7 @@ const writesByTtl = (total, w5m, w1h) => ({
 
 /**
  * @param {Record<string, number>} usage
- * @returns {[number, number, number, number, number]}
+ * @returns {[input: number, output: number, write5m: number, write1h: number, cacheRead: number]}
  */
 function pricedTokens(usage) {
 	/** @param {string} k */
