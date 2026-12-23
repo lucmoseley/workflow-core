@@ -177,10 +177,7 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/scripts/new-repo.js` | New repo — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo.test.ts` | New repo.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/pick-next/SKILL.md` | Pick next — skill | `source-of-truth` | Direct | `scripts/pick-next.js` (the shortlist it wraps) · `docs/agents/issue-tracker.md` (the frontier rules it inherits) · `references/measured-figures.md` (the figures its steps cite) |
-| `.claude/skills/pick-next/references/band-read.md` | Band read — skill | `source-of-truth` | Direct | — |
-| `.claude/skills/pick-next/references/bundle-session.md` | Bundle session — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/pick-next/references/measured-figures.md` | Measured figures — skill | `source-of-truth` | Direct — a re-measurement supersedes the paragraph it lands in, condition and all; never quote a figure without it | `scripts/pick-next.js` · `scripts/measure-bundle-cost.js` (mantahostels#1094's measurement — the two the figures are read off) |
-| `.claude/skills/pick-next/references/roadmap-file.md` | Roadmap file — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/pressure-test/REMOVAL.md` | REMOVAL.md — skill | `source-of-truth` | Direct | `docs/data/machinery-units.json` (`severity`: which parts are never cut on the test) · `docs/data/cuts.json` (the row a pass lands with) |
 | `.claude/skills/pressure-test/SKILL.md` | Pressure test — skill | `source-of-truth` | Direct | `.agents/skills/writing-for-agents/SKILL.md` (the prose levers) · `CLAUDE.md` (§Subagent dispatch: the stall fallback) · `docs/practice/llm-evaluation.md` (§Plain baseline: step 7's evidence) |
 | `.claude/skills/prototype` | Prototype — skill | `source-of-truth` | Vendored | `mantahostels:docs/inspiration/catalogue.json` (`UI.md` §2 reads the surface's group before drafting variants) |

@@ -1,7 +1,7 @@
 # pick-next — measured figures (reference)
 
-The evidence appendix to `.claude/skills/pick-next/SKILL.md`: the readings and
-verdicts behind its figures.
+The evidence appendix to `.claude/skills/pick-next/SKILL.md` — measurement
+the readings and verdicts behind its figures.
 
 Every figure this loop rests on, with what invalidates it. Quote none of them
 without the condition beside it.
