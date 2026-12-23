@@ -95,6 +95,11 @@ describe("a Paths: line typed by hand, read with no work tree (#8441)", () => {
 			"`docs/x.md#Three plans, one shared config`",
 			["docs/x.md#Three plans, one shared config"],
 		],
+		[
+			"`docs/x.md#6. Merge, judge, file`, `LICENSE`",
+			["docs/x.md#6. Merge, judge, file", "LICENSE"],
+		],
+		["`docs/x.md#Gate, b.js`", ["docs/x.md#Gate", "b.js"]],
 	])("reads %s", (line, want) => {
 		expect(parseGoverns(line, null)).toEqual(want);
 	});
