@@ -84,3 +84,5 @@
 {"id":"R8475-1","issue":8475,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8475#issuecomment-7975598569","governs":[]}
 {"id":"R8461-1","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983323094","governs":[".claude/skills/pressure-test/SKILL.md"]}
 {"id":"R8461-2","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983324641","governs":[".claude/skills/pressure-test/SKILL.md"]}
+{"id":"R8461-3","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983420332","governs":[".claude/skills/pressure-test/SKILL.md"]}
+{"id":"R8461-4","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983421363","governs":[".claude/skills/pressure-test/SKILL.md"]}
