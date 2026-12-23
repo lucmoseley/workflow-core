@@ -11,17 +11,19 @@ import {
 } from "./chrome-child-store.js";
 import type { ChromeState, ChromeWindow } from "./chrome-windows.mts";
 import { asObject, isStringOrNull } from "./json-shape.mts";
+import { writeFd } from "./write-fd.js";
 
 interface ChildWindow {
 	hwnd: number;
 	profile: string | null;
 	session: string | null;
+	startedChrome: boolean;
 }
 export type ShownChildWindow = ChildWindow & ChromeWindow;
 interface Judged {
 	blank: ShownChildWindow[];
 	paged: ShownChildWindow[];
-	used: { window: ShownChildWindow; why: string }[];
+	used: { window: ShownChildWindow; why: string; isRunning: boolean }[];
 }
 export interface StrandedTabs {
 	child: string;
@@ -39,12 +41,20 @@ function isChildWindow(v: unknown): v is ChildWindow {
 		o !== null &&
 		typeof o.hwnd === "number" &&
 		isStringOrNull(o.profile) &&
-		isStringOrNull(o.session)
+		isStringOrNull(o.session) &&
+		typeof o.startedChrome === "boolean"
 	);
 }
 
 export const listChildWindows = (): ChildWindow[] =>
-	readRecordsIn(windowsDir(), WINDOW_FILE).filter(isChildWindow);
+	readRecordsIn(windowsDir(), WINDOW_FILE).filter((v): v is ChildWindow => {
+		if (isChildWindow(v)) return true;
+		writeFd(
+			2,
+			`chrome-child-windows: ${windowsDir()} holds a record of no window, so its window is never closed: ${JSON.stringify(v)}.\n`,
+		);
+		return false;
+	});
 
 export function recordChildWindow(window: ChildWindow) {
 	fs.mkdirSync(windowsDir(), { recursive: true, mode: 0o700 });
@@ -89,7 +99,10 @@ function whyUsed(w: ShownChildWindow, self: string | null) {
 				(isLauncherLive(r) || isProcessLive(r.childPid, r.childStart)),
 		)
 	)
-		return "another Chrome child still runs on its profile, and the last to end closes it";
+		return {
+			why: "another Chrome child still runs on its profile, and the last to end closes it",
+			isRunning: true,
+		};
 	if (
 		users.some(
 			(r) =>
@@ -97,7 +110,10 @@ function whyUsed(w: ShownChildWindow, self: string | null) {
 				isPossiblyTabWindow(r, w.hwnd),
 		)
 	)
-		return "a Chrome child's tab is still open on its profile, and the closer of that tab closes it";
+		return {
+			why: "a Chrome child's tab is still open on its profile, and the closer of that tab closes it",
+			isRunning: false,
+		};
 	return null;
 }
 
@@ -125,8 +141,8 @@ export function judgeChildWindows(
 		const shown = findShown(w, state);
 		if (!shown) continue;
 		const window = { ...w, ...shown };
-		const why = whyUsed(window, self);
-		if (why !== null) judged.used.push({ window, why });
+		const use = whyUsed(window, self);
+		if (use !== null) judged.used.push({ window, ...use });
 		else if (BLANK_TITLE.test(window.title)) judged.blank.push(window);
 		else judged.paged.push(window);
 	}
@@ -152,6 +168,5 @@ export const listEndedWithTabs = (session: string) =>
 			r.session === session &&
 			r.heldTab === undefined &&
 			r.tabs?.length !== 0 &&
-			r.lastReason === undefined &&
 			!isLauncherLive(r),
 	);

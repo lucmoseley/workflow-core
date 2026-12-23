@@ -6,17 +6,23 @@ import { startStreamChild } from "./chrome-stream.js";
 import { noop } from "./noop.js";
 import { sleepSync } from "./sleep-sync.mts";
 
+// guess: a bash that only prints has ended well within it, #8515
+const NEIGHBOUR_ENDS_MS = 60;
+const CHILD_ENDS_MS = NEIGHBOUR_ENDS_MS * 2.5;
+const HELD_MS = CHILD_ENDS_MS * 2;
+const TURN_CAP_MS = HELD_MS * 20;
+
 it("reads the last row of a child reaped with another process before its output is read (#8515)", async () => {
 	const neighbour = spawn("bash", ["-c", "echo x"]);
-	neighbour.stdout.once("data", () => sleepSync(300));
+	neighbour.stdout.once("data", () => sleepSync(HELD_MS));
 	const run = startStreamChild(
 		"bash",
-		["-c", `sleep 0.15; echo '{"type":"result"}'`],
+		["-c", `sleep ${CHILD_ENDS_MS / 1000}; echo '{"type":"result"}'`],
 		{},
 		noop,
 	);
-	sleepSync(60);
-	const { result } = await run.turn({ capMs: 5000, graceMs: 0 });
+	sleepSync(NEIGHBOUR_ENDS_MS);
+	const { result } = await run.turn({ capMs: TURN_CAP_MS, graceMs: 0 });
 	expect(result).toEqual({ type: "result" });
 	expect(await run.exited).toEqual([0, null]);
 });

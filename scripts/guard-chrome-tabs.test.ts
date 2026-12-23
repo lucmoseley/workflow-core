@@ -201,35 +201,55 @@ describe("#8188: a session that launched Chrome is told of the windows it left o
 		expect(out?.reason).not.toContain("window 7");
 	});
 
-	it("refuses the stop for a killed child's window, naming the command that closes its tabs (#8515)", async () => {
-		const window = {
-			hwnd: 9,
-			title: "Plans - Google Chrome",
-			app: "Chrome.UserData.Profile1",
-		};
+	const seedChildWindow = () => {
 		const env = seedWindows(
 			{ ...opened, opened: [] },
-			{ processes: 11, windows: [window] },
+			{
+				processes: 11,
+				windows: [
+					{
+						hwnd: 9,
+						title: "Plans - Google Chrome",
+						app: "Chrome.UserData.Profile1",
+					},
+				],
+			},
 		);
 		const store = path.join(dir, "seat/chrome-children");
 		fs.mkdirSync(path.join(store, "windows"), { recursive: true });
 		fs.writeFileSync(
 			path.join(store, "windows/9.json"),
-			JSON.stringify({ hwnd: 9, profile: "Profile 1", session: sid }),
+			JSON.stringify({
+				hwnd: 9,
+				profile: "Profile 1",
+				session: sid,
+				startedChrome: false,
+			}),
 		);
+		return {
+			store,
+			env: { ...env, CLAUDE_CONFIG_DIR: path.join(dir, "seat") },
+		};
+	};
+	const ChildWindow = '"Plans - Google Chrome" (profile Profile 1, window 9)';
+
+	it("refuses the stop for a killed child's window, naming the command that closes its tabs (#8515)", async () => {
+		const { store, env } = seedChildWindow();
 		const child = "00000000-0000-4000-8000-0000000000c1";
 		fs.writeFileSync(
 			path.join(store, `${child}.json`),
 			JSON.stringify({ sessionId: child, profile: "Profile 1", session: sid }),
 		);
-		const out = await stopWith({
-			...env,
-			CLAUDE_CONFIG_DIR: path.join(dir, "seat"),
-		});
-		expect(out?.reason).toContain(
-			'"Plans - Google Chrome" (profile Profile 1, window 9)',
-		);
+		const out = await stopWith(env);
+		expect(out?.reason).toContain(ChildWindow);
 		expect(out?.reason).toContain(`chrome-close --session ${child}`);
+		expect(out?.reason).not.toContain("chrome-windows.mts close");
+	});
+
+	it("asks for a child's window that shows a page by name, giving no command that would leave it open (#8515)", async () => {
+		const out = await stopWith(seedChildWindow().env);
+		expect(out?.reason).toContain(ChildWindow);
+		expect(out?.reason).toContain("name the window in your reply");
 		expect(out?.reason).not.toContain("chrome-windows.mts close");
 	});
 
