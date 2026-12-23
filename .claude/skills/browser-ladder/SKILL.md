@@ -225,6 +225,7 @@ A file upload through a dialog stays founder-only. <!-- ruling:R7738-355 -->
 | Standing yes | Read a signed-in dashboard or console; read a public page; change a reversible setting only the founder sees, such as a console toggle | Act, then report on the ticket |
 | Founder sends | Anything a person outside reads (#1077 Q2 (A)): an email, a LinkedIn message or connection note, a contact or support-desk form, a partner or affiliate application, a government registration, a public profile edit. A push to `main` publishing the website is not one | You draft; he sends, under the send hand-over |
 | Founder only | (#1077 Q1 (A)) Pay, buy or subscribe; sign or accept terms; delete; install or uninstall an app; accept an invite; grant access; OAuth Authorize; a CAPTCHA guarding an act he is taking; card entry; a one-time code; phone verification; signing a site in for the first time; uploading a local file; an act the auto-mode classifier refused, with the refused call and a narrower one under `Tried:`; a phone call, an in-person act, or an act in a phone app | He does it by hand (`rule:founder-handover`) |
+| Own slip | Undoing an act you, or a child you ran, did by accident in his account | You undo it, by **An own slip** below, whatever tier the undo would otherwise take |
 
 An act that fits two tiers takes the stricter. Desktop acts take the same
 tiers: desktop mail, Teams and WhatsApp are "founder sends". The desktop adds
@@ -246,6 +247,23 @@ yes to a purpose only ("do it if you can") lifts nothing. Never lifted: pay,
 buy or subscribe; sign or accept terms; OAuth Authorize or third-party access;
 card, password, one-time code, phone verification, a first sign-in; a CAPTCHA
 guarding his act; an act the auto-mode classifier refused.
+
+**An own slip** is yours to undo at once with the same tools, with no <!-- ruling:R8517-1 -->
+`takes:human` ticket. Read the state, undo it, reload and read it again; tell
+him in the same turn what happened and both readings.
+
+- **Someone outside may have seen it** (a comment, a connection request, a <!-- ruling:R8517-2 -->
+  sent message): take it back the same way. Any words to them, an apology
+  included, are "founder sends".
+- **It cost money or accepted terms:** tell him at once and cancel on his yes. <!-- ruling:R8517-3 -->
+  Cancel first only where the free window may close within 24 hours and the
+  cancel is free, certain and loses nothing else, such as data or a trial that
+  cannot be restarted. A trial in its last 24 hours is ending anyway and is no <!-- ruling:R8517-4 -->
+  loss.
+- **The undo would change something he had before the slip, or you cannot show
+  the slip made it:** only on his named yes.
+- **The undo needs a payment, new terms, a card, password or code, or the
+  classifier refused it:** founder only.
 
 **The send hand-over** (#1089 Q3 (A)). No
 agent and no Chrome child ever presses Send, on any yes. <!-- ruling:R7738-350 -->
