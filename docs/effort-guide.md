@@ -1,6 +1,6 @@
 # Claude Model & Effort Guide
 
-v2.35 · 23 December 2026 · **Sole authority on model and effort** (mantahostels#831) — every other surface carries a pointer, never a second statement of the rule. Read it before choosing a model or an effort level for non-trivial work.
+v2.36 · 23 December 2026 · **Sole authority on model and effort** (mantahostels#831) — every other surface carries a pointer, never a second statement of the rule. Read it before choosing a model or an effort level for non-trivial work.
 
 ---
 
@@ -64,7 +64,7 @@ What each job runs on, rendered from `scripts/lib/model-routing.json`. To change
 
 A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5.6 and Fable 5.2 carry a native 1M window. The `haiku` and `fable` rows, their prices and windows are the CLI 2.1.322 model catalogue's, and a server-side catalogue entry outranks the binary, so re-check after a catalogue change (mantahostels#1112). `sonnet` resolves to Sonnet 5.6 — probed 22 Dec 2026 on CLI 2.1.355.
 
-**Sonnet 5.6's routing saving is unmeasured here.** At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache write, 15.9% output at Opus 5.5 prices, #1183), Haiku 5.5 is about 0.04× Opus 5.5 below its 100k-token long-prompt threshold and about 0.18× above it, where this repo's median turn sits (§What the allowance is actually spent on). Fable 5.2 is about 1.5× Opus 5.5 on the same mix.
+**§Which model each subagent dispatch runs on has Sonnet 5.6's measured cost against Opus 5.6.** At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache write, 15.9% output at Opus 5.5 prices, #1183), Haiku 5.5 is about 0.04× Opus 5.5 below its 100k-token long-prompt threshold and about 0.18× above it, where this repo's median turn sits (§What the allowance is actually spent on). Fable 5.2 is about 1.5× Opus 5.5 on the same mix.
 
 ## Effort
 
@@ -88,18 +88,29 @@ A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5
 
 ## Which model each subagent dispatch runs on
 
-**A dispatch that names a model names `sonnet` unless it is one of the two carve-outs below** (#8427, #4919; mantahostels#1417, #513; mantahostels#1410 and `mantahostels:docs/research/subagent-model-split.md` hold the Sonnet measurement). The routing file sets every `sonnet` call's effort, whatever it names, unless a per-class row names the dispatch's agent type and so its model and effort (§Routing). A dispatch naming none inherits the parent's model — Opus in an Opus session — which forgoes the routing saving but is not a fault.
+**A dispatch that names a model names `sonnet` unless it is one of the two carve-outs below** (#8427, #4919; mantahostels#1417, #513; mantahostels#1410 and `mantahostels:docs/research/subagent-model-split.md` hold the older Sonnet's share-of-spend measurement). The routing file sets every `sonnet` call's effort, whatever it names, unless a per-class row names the dispatch's agent type and so its model and effort (§Routing). A dispatch naming none inherits the parent's model — Opus in an Opus session — which forgoes the routing saving but is not a fault.
+
+**Sonnet 5.6 at medium takes this work because it cost 0.41 of what Opus 5.6 at medium did, with no clear gap in facts** (#8508: ten recorded searching, checking, measuring and fact-spreading jobs, each run once per setting on 23 December 2026; 120 checkable facts a setting; 95% ranges in brackets):
+
+| | Sonnet 5.6 medium | Sonnet 5.6 high | Opus 5.6 medium |
+|---|---|---|---|
+| Facts missed | 5 | 1 | 0 |
+| Facts given wrong | 0 | 0 | 4, all from one choice |
+| Cost at list price, against Opus medium | 0.41 (0.38–0.44) | 0.49 (0.43–0.54) | 1 |
+| Time, against Opus medium | 0.89 (0.75–1.07) | 1.17 (1.02–1.32) | 1 |
+
+Facts missed, Sonnet medium against Opus medium: p = 0.5, and ten jobs can show a large gap only. **Code review and legal research were not among the ten**, so both carve-outs below rest on their own reasons.
 
 **Two carve-outs off Sonnet — both failures are invisible after the fact:**
 
 - **Code review — `subagent_type: "code-reviewer"` (`"workflow-core:code-reviewer"` in an adopter), `model: "opus"`, at high effort.** A *missed* finding is by definition uncaught, which keeps review off Sonnet; high rather than xhigh is #8507's result. §Code review's model has the figures and the lockstep edits any further change needs.
 - **Legal and regulatory research — `model: "opus"`** — OTA terms, UU PDP, the database right. Nothing validates a citation, and a fabricated one reads exactly like a real one.
 
-**Everything else is Sonnet**: concision passes, verification and audit, doc-map and propagation mechanics, sweeps/greps/file reads, measurement and cost analysis — **and the unclassified remainder**, which the founder took the tier with in. That remainder has **no mechanical check** — it was bucketed by a keyword heuristic, so judgement-heavy work is certainly hiding in it. Measured for Sonnet, carving it out cut the saving from about 3.9pp to 2.6pp.
+**Everything else is Sonnet**: concision passes, verification and audit, doc-map and propagation mechanics, sweeps/greps/file reads, measurement and cost analysis — **and the unclassified remainder**, which the founder took the tier with in. That remainder has **no mechanical check** — it was bucketed by a keyword heuristic, so judgement-heavy work is certainly hiding in it. Measured for the older Sonnet, carving it out cut the saving from about 3.9pp to 2.6pp.
 
 **The concision pass's own fresh reader is pinned by its agent type, `concision-reader`** (`workflow-core:concision-reader` in an adopter; #8433, #6229), which its per-class row runs on `sonnet` at `medium`. **The type is named at two sites** — `.claude/skills/concision-pass/SKILL.md` §3 and `rule:concision-reader-dispatch`, which `rule:implement-closing-steps` includes and `scripts/concision-backstop.sh`'s code-signal nag prints (#7416) — **and `scripts/lib/inject-tracker-docs.test.ts` asserts every site agrees and carries no model literal**.
 
-⚠ **The ~3.9-percentage-point saving is Sonnet's, conditional, and must never be restated as a fact; nothing has measured it for Sonnet 5.6 at its routed effort.** mantahostels#1410 measured 5.20pp of all spend, 3.48pp without the unclassified remainder, at Opus 5 prices; #354 rescaled them to about 3.9pp and 2.6pp at Opus 5.5 prices on the subagent cost mix — 42.2% cache write, 34.7% cache read, 23.0% output, Opus 5 era ([docs/research/burn-measurement-method-correction.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/burn-measurement-method-correction.md)) — where Opus 5.5 is 0.660× Opus 5 and Sonnet about 0.61× Opus 5.5: the 8.67% of all spend routed saves 8.67 × (0.660 − 0.40) ÷ 0.576 ≈ 3.9pp, 0.576 being Opus 5.5 ÷ Opus 5 on the Opus 5-era all-spend mix (0.561 × 0.4 + 0.439 × 0.8) of all spend at Opus 5.5 prices. Rescaled, not re-measured. It holds only if the weekly allowance is metered in cost-equivalent units, which `mantahostels:docs/research/weekly-meter-model-weighting.md` puts at **42% (25–60%)** — Anthropic publishes no unit and no multiplier for the subscription window. A founder `/usage` plan-bar reading settles it and has not been taken.
+⚠ **The ~3.9-percentage-point saving is an older Sonnet's, conditional, and must never be restated as a fact.** For Sonnet 5.6 only the cost of a job is measured (the table above), not the saving as a share of all spend, nor how the weekly allowance meters it. mantahostels#1410 measured 5.20pp of all spend, 3.48pp without the unclassified remainder, at Opus 5 prices; #354 rescaled them to about 3.9pp and 2.6pp at Opus 5.5 prices on the subagent cost mix — 42.2% cache write, 34.7% cache read, 23.0% output, Opus 5 era ([docs/research/burn-measurement-method-correction.md](https://github.com/lucmoseley/workflow-core-tracker/blob/0a69e0d4be03/docs/research/burn-measurement-method-correction.md)) — where Opus 5.5 is 0.660× Opus 5 and Sonnet about 0.61× Opus 5.5: the 8.67% of all spend routed saves 8.67 × (0.660 − 0.40) ÷ 0.576 ≈ 3.9pp, 0.576 being Opus 5.5 ÷ Opus 5 on the Opus 5-era all-spend mix (0.561 × 0.4 + 0.439 × 0.8) of all spend at Opus 5.5 prices. Rescaled, not re-measured. It holds only if the weekly allowance is metered in cost-equivalent units, which `mantahostels:docs/research/weekly-meter-model-weighting.md` puts at **42% (25–60%)** — Anthropic publishes no unit and no multiplier for the subscription window. A founder `/usage` plan-bar reading settles it and has not been taken.
 
 **`model:` binds** — 398/398 real dispatches matched the model requested (95%, 90–98%), so claude-code #82259, which ignores a definition's *effort* under `claude -p --agent`, does not reach this. Two routes it does not cover: **`subagent_type: "fork"` ignores a `model` override entirely and always inherits**, so a fork of an Opus session is an Opus dispatch with no route down; and a **vendored** skill that dispatches — `research` is the live one — carries no pin, a local edit there being lost on re-vendor with no injector covering it, so the session naming the model at the call is the only route.
 
