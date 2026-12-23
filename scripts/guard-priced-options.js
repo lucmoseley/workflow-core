@@ -368,10 +368,9 @@ function founderActRefusal(message, { secret, stepsElsewhere }) {
 	/** @type {string[]} */
 	const leads = [];
 	if (stepsElsewhere !== "")
-		// ruling:R8435-2
 		leads.push(
-			"This turn sends the founder away for his steps — to the tracker, a " +
-				"file, or back to something given earlier:\n\n" +
+			"This turn sends the founder away for his steps — to the tracker, " + // ruling:R8435-2
+				"a file, or back to something given earlier:\n\n" +
 				`${quoted(stepsElsewhere)}\n\n` +
 				"Write every step into this message instead (#4058).",
 		);
@@ -383,11 +382,10 @@ function founderActRefusal(message, { secret, stepsElsewhere }) {
 				pastes.join("\n"),
 		);
 	if (secret !== "")
-		// ruling:R8435-2
 		leads.push(
-			"This turn has the founder give a credential's value by a route that " +
-				"leaves it in the chat, a command line or a file — follow the SECRET " +
-				"paragraph below:\n\n" +
+			"This turn has the founder give a credential's value by a route " + // ruling:R8435-2
+				"that leaves it in the chat, a command line or a file — follow the " +
+				"SECRET paragraph below:\n\n" +
 				quoted(secret),
 		);
 	if (hasBangSecretRoute(message))
