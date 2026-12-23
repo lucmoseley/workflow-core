@@ -425,6 +425,14 @@ describe("moveSession (#3734, #3736)", () => {
 	const job = { ...LAUNCH, jobId: JOB, prompt: "/implement 7" } as never;
 	const keyTarget = { seat: TARGET, keyVar: KEY_VAR, allowanceUsd: 40 };
 
+	it("tells a parked session carried to another seat that its earlier reasoning may be missing (#8497)", () => {
+		const { steps, callsTo } = fakeIo({ lostNotifications: "none" });
+		const parked = parkedPromptOf(undefined);
+		steps.moveSession(job, { seat: TARGET }, parked, IDS);
+		const [argv] = callsTo("runClaude").at(-1) as [string[]];
+		expect(argv.at(-1)).toBe(`${parked}\n\n${MOVED_NOTE}`);
+	});
+
 	it("names a transcript it could not copy, resuming nothing", () => {
 		const { steps, callsTo } = fakeIo({ copyTranscript: "uncopied" });
 		expect(steps.moveSession(job, { seat: TARGET }, PROMPT, IDS)).toEqual({
