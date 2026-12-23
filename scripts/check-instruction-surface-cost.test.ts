@@ -103,6 +103,14 @@ const commitAndMeasure = (rel: string, body: string) => {
 	});
 };
 
+const startUp = [...new Array(3).fill("git -C"), "git rev-parse"];
+
+const eachSide = ["git -C", "git -C", "node lib/spawn-all.js"];
+
+const newSideTwiceKeptSideOnce = new Array(3).fill(eachSide).flat();
+
+const eachSideTwice = new Array(4).fill(eachSide).flat();
+
 describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", () => {
 	it("keeps a commit that reaches no measured guard within its load pin, and starts these", () => {
 		anchored.instantiate(dir, "bare");
@@ -151,21 +159,23 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		anchored.instantiate(dir, "printsItself");
 		const fresh = commitAndMeasure(LIB, 'module.exports = { said: "" };\n');
 		expect(fresh.stderr).toMatch(/GUARD-CHANGED\s+scripts\/lib\/says\.js/);
-		const replay = [
-			"node lib/spawn-all.js",
-			"git -C",
-			"git -C",
-			"node lib/spawn-all.js",
+		const untilReplay = [
+			...startUp,
+			...new Array(8).fill("git -C"),
+			"git init",
 		];
-		const once = [...new Array(13).fill("git -C"), ...replay];
-		expect(fresh.children).toEqual(once);
+		expect(fresh.children).toEqual([...untilReplay, ...eachSideTwice]);
 		const stale = commitAndMeasure(
 			LIB,
 			'module.exports = { said: "".trim() };\n',
 		);
 		expect(stale.stderr).toMatch(/^OK: HEAD owes no census row a re-measure/m);
-		const another = [...new Array(4).fill("git -C"), ...replay];
-		expect(stale.children).toEqual([...once, ...another, ...another]);
+		expect(stale.children).toEqual([
+			...untilReplay,
+			...newSideTwiceKeptSideOnce,
+			"git -C",
+			"git -C",
+		]);
 	});
 
 	it("starts one child for a commit to a top-level file no row reads, where a row carries payloads (#7624)", () => {
@@ -182,11 +192,10 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		expect(r.stderr).toMatch(/GUARD-OUTPUT-MOVED/);
 		expect(r.modules).toContain("lib/census-replay.mts");
 		expect(r.children).toEqual([
-			...new Array(12).fill("git -C"),
-			"node lib/spawn-all.js",
-			"git -C",
-			"git -C",
-			"node lib/spawn-all.js",
+			...startUp,
+			...new Array(7).fill("git -C"),
+			"git init",
+			...eachSideTwice,
 		]);
 	});
 });

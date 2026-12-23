@@ -283,6 +283,16 @@ describe("lib/suite-background.js", () => {
 		expect(verdict("pytest")).toBe("allow");
 	});
 
+	it("denies a detached suite behind an interpreter flag's separate value (#8440)", () => {
+		for (const command of [
+			"nohup node --import tsx --test a.test.ts &",
+			"python3 -W ignore -m pytest tests/ &",
+			"nohup python3 -mpytest tests/",
+		])
+			expect(run(command)?.permissionDecision, command).toBe("deny");
+		expect(verdict("nohup node --import tsx script.js &")).toBe("allow");
+	});
+
 	it("does not read a redirection or a pipe as a detachment", () => {
 		for (const command of [
 			"npm run test 2>&1",

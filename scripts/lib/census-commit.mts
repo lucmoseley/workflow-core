@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import type { Snapshot } from "./census-digest.js";
 import {
+	committedOnly,
 	digestAt,
 	entriesIn,
 	ownDigestAt,
@@ -30,6 +31,7 @@ import {
 } from "./census-row.mts";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
+import { once } from "./once.mts";
 
 const require = createRequire(import.meta.url);
 // #6526
@@ -79,14 +81,6 @@ export type CommitRow<R extends MeasuredRow> =
 	| SoundRow<R>
 	| (Omit<SoundRow<R>, "move"> & FaultMove);
 
-function once<T>(read: () => T): () => T {
-	let held: { value: T } | undefined;
-	return () => {
-		held ??= { value: read() };
-		return held.value;
-	};
-}
-
 function readParents(root: string, rev: string, ceiling: GitCeiling): string[] {
 	return String(
 		ceiling.git(
@@ -115,11 +109,15 @@ export function readReach(
 			.map((sha) => readSnapshot(root, sha, { ceiling, disk: false })),
 	);
 	const anchored = Object.keys(guards);
-	const { readersOf, built, liveReads } = readersAt(after, anchored, {
-		entriesOf: entriesIn(guards),
-		reads,
-		priorOf: before,
-	});
+	const { readersOf, built, liveReads } = readersAt(
+		() => committedOnly(after()),
+		anchored,
+		{
+			entriesOf: entriesIn(guards),
+			reads,
+			priorOf: before,
+		},
+	);
 	const through = new Map<string, string[]>();
 	const throughUnhashed = new Map<string, string[]>();
 	const add = (to: Map<string, string[]>, rel: string, file: string) =>

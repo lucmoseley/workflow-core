@@ -2,13 +2,13 @@ import { createRequire } from "node:module";
 import type { Snapshot } from "./census-digest.js";
 import type {
 	MovedPayload,
-	Payload,
 	PayloadFault,
 	ReplayRow,
 } from "./census-replay.mts";
 import { SHORT_SHA } from "./git.js";
 import type { GitCeiling } from "./git-ceiling.js";
 import { CeilingPassed } from "./git-ceiling.js";
+import type { Payload } from "./replay-tree.mts";
 import { scriptPath } from "./script-path.js";
 
 const require = createRequire(import.meta.url);
