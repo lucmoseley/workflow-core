@@ -246,3 +246,4 @@
 {"issue":"lucmoseley/workflow-core-tracker#8499","filedAt":"2026-12-23T08:36:27.686Z","signature":null,"why":"Where a session does obey, it asks a question in many different words; no fixed text marks it."}
 {"issue":"lucmoseley/workflow-core-tracker#8500","filedAt":"2026-12-23T08:36:49.560Z","signature":null,"why":"The cut is silent: the text reads as whole."}
 {"issue":"lucmoseley/workflow-core-tracker#8501","filedAt":"2026-12-23T08:37:30.744Z","signature":{"kind":"regex","pattern":"carries no `waits on you:` block","scope":"main"},"prediction":"The share of background sessions refused for a missing block falls from 300 of 553.","case":{"session":"f467b594-c739-4569-8145-f666473858ea","line":274}}
+{"issue":"lucmoseley/workflow-core-tracker#8524","filedAt":"2026-12-23T18:09:27.145Z","signature":null,"why":"A page left open leaves no line in a transcript: the check that would name it is the part that does not see it."}
