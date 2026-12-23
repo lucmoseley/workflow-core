@@ -8,34 +8,46 @@ import { INDEX_REV, readBlobText } from "./lib/git-blob-text.mts";
 import { parseJsonl } from "./lib/jsonl.js";
 import { DELEGATED_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 
-const readStagedIds = (rel: string): string[] =>
-	parseJsonl(readBlobText(INDEX_REV, rel)).entries.flatMap(({ row }) =>
-		typeof row.id === "string" ? [row.id] : [],
-	);
+function readStagedLedger(rel: string) {
+	const { rows, bad } = parseJsonl(readBlobText(INDEX_REV, rel));
+	return {
+		ids: rows.flatMap(({ id }) => (typeof id === "string" ? [id] : [])),
+		unparsed: bad.map((n) => `${rel} line ${n}`),
+	};
+}
 
 export const SPEC: CheckSpec = {
 	name: "ruling-ids",
 	usage: "node check-ruling-ids.mts [--json] [--warn]",
 	run(ctx) {
-		let twice: string[];
+		let ledgers: ReturnType<typeof readStagedLedger>[];
 		try {
-			twice = duplicateIds([
-				...readStagedIds(REGISTER_REL),
-				...readStagedIds(DELEGATED_REL),
-			]);
+			ledgers = [REGISTER_REL, DELEGATED_REL].map(readStagedLedger);
 		} catch (e) {
 			return ctx.broken(caught(e).message);
 		}
-		if (twice.length === 0)
+		const twice = duplicateIds(ledgers.flatMap((l) => l.ids));
+		const unparsed = ledgers.flatMap((l) => l.unparsed);
+		if (twice.length === 0 && unparsed.length === 0)
 			return {
 				okLine: `no id is held twice across the staged ${REGISTER_REL} and ${DELEGATED_REL}.`,
 			};
+		for (const at of unparsed) {
+			const line = `${at}: not a JSON object. Delete the line if a merge left a conflict marker there, else repair the row`;
+			ctx.fail("RULING-ROW-UNPARSED", line, {
+				key: `RULING-ROW-UNPARSED ${at}`,
+			});
+			ctx.say(line);
+		}
 		for (const id of twice) {
 			const line = `${id} is minted twice across ${REGISTER_REL} and ${DELEGATED_REL}: re-record the later one, which mints the next free id, and re-anchor its lines`;
 			ctx.fail("RULING-ID-TWICE", line, { key: `RULING-ID-TWICE ${id}` });
 			ctx.say(line);
 		}
-		return { noun: "id(s) held twice", count: twice.length };
+		return {
+			noun: "ruling ledger fault(s)",
+			count: unparsed.length + twice.length,
+		};
 	},
 };
 
