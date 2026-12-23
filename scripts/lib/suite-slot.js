@@ -10,7 +10,7 @@ const LANDER_ROLE = "lander";
 /**
  * @typedef {{at: number, spell: import("./gate-wait.js").WindowsSpell}} QueuePlace
  * @typedef {{ok: true, spawned: () => void, release: () => void}
- *   | {ok: false, reason: string, memoryShut?: boolean, place?: QueuePlace}} Admission
+ *   | {ok: false, reason: string, memoryShut?: boolean, place: QueuePlace}} Admission
  */
 
 /**
@@ -18,6 +18,7 @@ const LANDER_ROLE = "lander";
  *   gate?: (climbMb: number) => import("./gate-wait.js").GateDenial | null,
  *   memory?: () => import("./meminfo.js").MbResult,
  *   totalMb?: () => number | null, queueDir?: string, queueLog?: string | null,
+ *   signals?: Parameters<typeof queueSeat>[0]["signals"],
  *   place?: QueuePlace, monoClock?: () => number}} options
  * @returns {Promise<Admission>}
  */
@@ -30,6 +31,7 @@ async function suiteSlot({
 	totalMb = readTotalMb,
 	queueDir,
 	queueLog = null,
+	signals = true,
 	monoClock = monotonicMs,
 	place = { at: Date.now(), spell: windowsSpell({ clock: monoClock }) },
 }) {
@@ -44,6 +46,7 @@ async function suiteSlot({
 			err: process.stderr,
 			background: true,
 		}),
+		signals,
 	});
 	const reach = reachableRung(rungMb(chargeMb), totalMb());
 	let mem = memory();

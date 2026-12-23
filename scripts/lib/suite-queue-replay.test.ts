@@ -13,7 +13,7 @@ import {
 	WHOLE_SUITE_MAX,
 } from "./suite-ladder.js";
 import { PART_PASS_AGE_MS, turnOf } from "./suite-queue.js";
-import { readLogs, render, replay } from "./suite-queue-replay.js";
+import { readLogs, render, replay, waitSpans } from "./suite-queue-replay.js";
 
 const peak5 = chargeMb({ kind: "tsc", major: 5 });
 const rung5 = rungMb(peak5);
@@ -600,6 +600,19 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 		expect(r.waitS).toBe(40 * 60);
 		expect([...r.limb.values()].reduce((a, b) => a + b, 0)).toBe(40 * 60);
 		expect(r.limb.get("tsc-fifo")).toBe(10 * 60);
+	});
+
+	it("leaves it out of the wait spans the throughput readout divides by session time (#8525)", () => {
+		const logs = {
+			exits: cfg.waiters.map(buildExit),
+			runs: [],
+			mem: new Map(),
+			windows: new Map(),
+			unread: { absent: [], unparsed: 0, zeroed: 0 },
+		};
+		expect(waitSpans(logs, buildWindow())).toEqual([
+			{ st: T0 + 20 * MIN, en: T0 + 30 * MIN },
+		]);
 	});
 
 	it("names the background share apart in the summary", () => {

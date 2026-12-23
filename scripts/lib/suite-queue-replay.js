@@ -1013,7 +1013,9 @@ function waitersOf(logs, w) {
  */
 const waitSpans = (logs, w) => {
 	const { waiters, joined } = waitersOf(logs, w);
-	return [...waiters, ...joined].map((e) => ({ st: e.st, en: e.en }));
+	return [...waiters, ...joined]
+		.filter((e) => !isBackground(e))
+		.map((e) => ({ st: e.st, en: e.en }));
 };
 
 /**

@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -554,8 +555,10 @@ describe("a run with memory held at 1000-1400 MB (#3764)", () => {
 });
 
 describe("a lander wait refused and asked again (#8525)", () => {
+	// guess: the queue stamps a join in whole ms, #8525
+	const NextStampMs = 5;
 	const buildRoom = () => ({ ok: true as const, mb: Number.MAX_SAFE_INTEGER });
-	const queueMarker = () => {
+	const readQueueMarker = () => {
 		const [name] = fs
 			.readdirSync(tmp)
 			.filter((f) => f.startsWith("wfc-suite-queue-"));
@@ -570,7 +573,7 @@ describe("a lander wait refused and asked again (#8525)", () => {
 				suiteSlot({
 					...slot,
 					gate: () => {
-						joinedAt.push(queueMarker().at);
+						joinedAt.push(readQueueMarker().at);
 						return { limb: "count" };
 					},
 					memory: buildRoom,
@@ -580,9 +583,11 @@ describe("a lander wait refused and asked again (#8525)", () => {
 				}),
 			exec: recordingExec().exec,
 		});
+		write("b.check.js", "");
+		const bothChecks = commit("a second check");
 		const ask = async (files: string[]) => {
-			await tester.verdict(BATCH0, passing, files);
-			await new Promise((resolve) => setTimeout(resolve, 5));
+			await tester.verdict(BATCH0, bothChecks, files);
+			await new Promise((resolve) => setTimeout(resolve, NextStampMs));
 		};
 		await ask(["a.check.js"]);
 		await ask(["a.check.js"]);
@@ -613,6 +618,37 @@ describe("a lander wait refused and asked again (#8525)", () => {
 		const again = await ask(first.ok ? undefined : first.place);
 		expect(again.ok).toBe(true);
 		if (again.ok) again.release();
+	});
+
+	it("logs a wait a signal ends, and leaves the queue", async () => {
+		const emitter = new EventEmitter();
+		const queueLog = path.join(tmp, "exits.jsonl");
+		const waiting = suiteSlot({
+			...WHOLE,
+			gate: () => {
+				emitter.emit("SIGTERM");
+				return { limb: "count" };
+			},
+			memory: buildRoom,
+			timeoutMs: 0,
+			queueDir: tmp,
+			queueLog,
+			signals: {
+				emitter,
+				exit: (code) => {
+					throw new Error(`exited ${code}`);
+				},
+			},
+		});
+		await expect(waiting).rejects.toThrow("exited 143");
+		expect(JSON.parse(fs.readFileSync(queueLog, "utf8"))).toMatchObject({
+			kind: "lander",
+			reason: "killed",
+			signal: "SIGTERM",
+		});
+		expect(
+			fs.readdirSync(tmp).filter((f) => f.startsWith("wfc-suite-queue-")),
+		).toEqual([]);
 	});
 
 	it("logs each wait with its seconds per limb, as one no session sat through", async () => {

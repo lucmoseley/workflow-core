@@ -246,7 +246,12 @@ function reading({ logged, unqueued }, nowMs, { unparsed, zeroed }, core) {
 
 	const byKind = tally(exits, from, nowMs, (e) => e.kind);
 	const bySession = [
-		...tally(exits, from, nowMs, (e) => e.session ?? "(no session)"),
+		...tally(
+			exits.filter((e) => e.session || !isBackground(e)),
+			from,
+			nowMs,
+			(e) => e.session ?? "(no session)",
+		),
 	]
 		.sort((a, b) => b[1].waitS - a[1].waitS)
 		.slice(0, TOP_SESSIONS);
@@ -260,7 +265,7 @@ function reading({ logged, unqueued }, nowMs, { unparsed, zeroed }, core) {
 		"",
 		`${joined.waits} more wait(s) joined a queued same-key \`tsc\` run rather than queue their own, ${hours(joined.waitS)} h of that wait (#5639).`,
 		"",
-		`${background.waits} background wait(s), queued by the after-commit run or a lander, ${hours(background.waitS)} h of wait, left out of the figure and the daily series: no session sat through that wait. The kind and session tables below count it (#6384).`,
+		`${background.waits} background wait(s), queued by the after-commit run or a lander, ${hours(background.waitS)} h of wait, left out of the figure and the daily series: no session sat through that wait. The kind table below counts it, and the session table where a session launched it (#6384).`,
 		"",
 		"Read from `.suite-queue-exits.jsonl` by `scripts/report-suite-queue-wait.js` (#1219), at most hourly at session start. While this issue is open, each reading at or over the limit refreshes this body; once it is closed, only a 24 h window starting after the close files it again.",
 		...(unparsed

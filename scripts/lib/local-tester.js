@@ -72,7 +72,7 @@ const STAMP = path.join("node_modules", ".lander-lock-hash");
  *   env?: NodeJS.ProcessEnv}) => void} Exec
  * @typedef {object} LocalTesterOptions
  * @property {string} root
- * @property {(slot: {chargeMb: number, queueLog: string|null, place?: import("./suite-slot.js").QueuePlace}) => Promise<Admission>} [admit]
+ * @property {(slot: {chargeMb: number, queueLog: string|null, place: import("./suite-slot.js").QueuePlace|undefined}) => Promise<Admission>} [admit]
  * @property {Exec} [exec]
  * @property {string} [pytest]
  * @property {(pid: number) => number} [treePss]
@@ -577,7 +577,7 @@ function localTester({
 			const watched = watchMemoryShut(async () => {
 				const place = refused?.ask === ask ? refused.place : undefined;
 				const slot = await admit({ chargeMb, queueLog, place });
-				refused = !slot.ok && slot.place ? { ask, place: slot.place } : null;
+				refused = slot.ok ? null : { ask, place: slot.place };
 				return slot;
 			});
 			const verdict = await runEach(groups, checkout, {

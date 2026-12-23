@@ -4,7 +4,10 @@ const { clampedClause } = require("./suite-ladder.js");
 const { scriptPath } = require("./script-path.js");
 const { QUEUE_POLL_MS } = require("./queue-poll.js");
 const { peakClause } = require("./part-suite-peak.js");
-const { describeWindowsHold, isWindowsShort } = require("./windows-memory.js");
+const {
+	describeWindowsHold,
+	readWindowsShort,
+} = require("./windows-memory.js");
 
 /**
  * @typedef {{ mb?: number, rungMb?: number, climbMb?: number, busy?: number, ladderMb?: number, peak?: import("./part-suite-peak.js").PeakCharge }} MemoryReading
@@ -57,13 +60,8 @@ const QUEUE_TIMEOUT_MS = 40 * 60 * 1000;
 const WINDOWS_MAX_HOLD_MS = 10 * 60 * 1000;
 
 /** @typedef {ReturnType<typeof windowsSpell>} WindowsSpell */
-/**
- * @param {{ clock?: () => number, isShort?: () => boolean | null }} [options]
- */
-function windowsSpell({
-	clock = monotonicMs,
-	isShort = () => isWindowsShort(),
-} = {}) {
+/** @param {{ clock: () => number }} options */
+function windowsSpell({ clock }) {
 	/** @type {number | undefined} */
 	let since;
 	let said = false;
@@ -73,17 +71,19 @@ function windowsSpell({
 	};
 	return {
 		see: () => {
-			const short = isShort();
+			const short = readWindowsShort();
 			if (short) begin();
 			if (short !== false) return;
 			since = undefined;
 			said = false;
 		},
-		isSpent: () => clock() - begin() >= WINDOWS_MAX_HOLD_MS,
-		isFirstRelease: () => {
-			const first = !said;
+		/** @returns {{ spellMs: number, isFirst: boolean } | null} */
+		release: () => {
+			const spellMs = clock() - begin();
+			if (spellMs < WINDOWS_MAX_HOLD_MS) return null;
+			const isFirst = !said;
 			said = true;
-			return first;
+			return { spellMs, isFirst };
 		},
 	};
 }
@@ -443,10 +443,11 @@ function waitForGate({
 	let windowsReleased = false;
 	/** @param {GateDenial | null} denial */
 	const releaseWindows = (denial) => {
-		if (denial?.limb !== "windows" || !spell.isSpent()) return denial;
-		if (spell.isFirstRelease())
+		const release = denial?.limb === "windows" ? spell.release() : null;
+		if (denial?.limb !== "windows" || !release) return denial;
+		if (release.isFirst)
 			out.write(
-				`${label}: the Windows-memory hold released this wait after ${secs()}s, its ${WINDOWS_MAX_HOLD_MS / 60_000}-minute maximum (${describeWindowsHold(denial)}) (#4850)\n`,
+				`${label}: the Windows-memory hold released this wait ${Math.round(release.spellMs / 1000)}s into Windows' spell, past its ${WINDOWS_MAX_HOLD_MS / 60_000}-minute maximum (${describeWindowsHold(denial)}) (#4850)\n`,
 			);
 		windowsReleased = true;
 		return null;
