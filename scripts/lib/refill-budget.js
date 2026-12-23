@@ -121,10 +121,9 @@ function budgetPark({ failStreak, counted }, rule = BUDGET_RULE) {
 /**
  * @param {LoopLaunch} l
  * @param {ThroughputRead} read
- * @param {number} now
- * @returns {{park: string}|{note: string}|null}
+ * @returns {BudgetCount|{note: string}|null}
  */
-function budgetVerdict(l, read, now) {
+function launchCountOf(l, read) {
 	const at = read.byRoot[l.root];
 	const runs = at?.gateRuns;
 	if (!runs) return null;
@@ -135,12 +134,38 @@ function budgetVerdict(l, read, now) {
 			: null;
 	const landing = landingOf(l, read);
 	if (!("at" in landing)) return { note: `not judged: ${landing.unread}` };
-	const count = countBudget(runs, {
+	return countBudget(runs, {
 		ids,
 		launchedAt: l.launchedAt,
 		landingAt: landing.at,
 		suiteCommand: at.suiteCommand,
 	});
+}
+
+/**
+ * @param {LoopLaunch} l
+ * @param {ThroughputRead} read
+ * @returns {string|null}
+ */
+function buildBudgetNotice(l, read) {
+	const count = launchCountOf(l, read);
+	if (count === null) return null;
+	const sofar =
+		"note" in count
+			? `Its count is ${count.note}`
+			: `Counted so far: ${count.failStreak} failed in a row, ${count.counted} in all`;
+	return `the refill loop launched this session, and parks it at ${BUDGET_RULE.streakLimit} failed whole-suite gate runs in a row, or ${BUDGET_RULE.backstopRuns} whole-suite gate runs in all, passes included, since its last landing. ${sofar}.`;
+}
+
+/**
+ * @param {LoopLaunch} l
+ * @param {ThroughputRead} read
+ * @param {number} now
+ * @returns {{park: string}|{note: string}|null}
+ */
+function budgetVerdict(l, read, now) {
+	const count = launchCountOf(l, read);
+	if (count === null || "note" in count) return count;
 	const park = budgetPark(count);
 	if (park === null) return null;
 	if (park.onStreak || count.newest?.outcome !== "pass")
@@ -227,6 +252,7 @@ function parkOverBudget(launches, read, seen) {
 module.exports = {
 	BUDGET_RULE,
 	budgetPark,
+	buildBudgetNotice,
 	countBudget,
 	isLaunchRun,
 	parkOverBudget,

@@ -597,6 +597,48 @@ describe("queue-run.js", () => {
 			},
 		);
 
+		it.each([
+			[1, ["s1"], true],
+			[0, [], false],
+			[SUITE_NOT_RUN_EXIT, [], false],
+		])(
+			"on an exit of %s asks for the refill loop's limits for %j, and prints them only on a failure (#8498)",
+			async (code, asked, printed) => {
+				const f = buildFixture();
+				const sessions: (string | null)[] = [];
+				const { options, readGates } = gateOptions(f, {
+					budgetNotice: (session: string | null) => {
+						sessions.push(session);
+						return `after ${readGates().length} recorded, 1 of 4`;
+					},
+				});
+				const done = main(gateRun, options);
+				await tick();
+				f.spawned[0].child.emit("spawn");
+				f.spawned[0].child.emit("exit", code, null);
+				expect(await done).toBe(code);
+				expect(sessions).toEqual(asked);
+				expect(f.err.join("").includes("after 1 recorded, 1 of 4")).toBe(
+					printed,
+				);
+			},
+		);
+
+		it("closes a failed run with its own exit where the refill loop's limits throw (#8498)", async () => {
+			const f = buildFixture();
+			const { options } = gateOptions(f, {
+				budgetNotice: () => {
+					throw new Error("no state");
+				},
+			});
+			const done = main(gateRun, options);
+			await tick();
+			f.spawned[0].child.emit("spawn");
+			f.spawned[0].child.emit("exit", 1, null);
+			expect(await done).toBe(1);
+			expect(f.err.join("")).toMatch(/would not read \(no state\)/);
+		});
+
 		it("records an exit of 75, refused before its suite ran, as not-run where the case above records 1 as red, passing the 75 on (#6051)", async () => {
 			const f = buildFixture();
 			const g = gateOptions(f);
