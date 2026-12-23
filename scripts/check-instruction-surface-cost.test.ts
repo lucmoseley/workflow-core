@@ -103,13 +103,13 @@ const commitAndMeasure = (rel: string, body: string) => {
 	});
 };
 
-const startUp = [...new Array(3).fill("git -C"), "git rev-parse"];
+const START_UP = [...new Array(3).fill("git -C"), "git rev-parse"];
 
-const eachSide = ["git -C", "git -C", "node lib/spawn-all.js"];
+const EACH_SIDE = ["git -C", "git -C", "node lib/spawn-all.js"];
 
-const newSideTwiceKeptSideOnce = new Array(3).fill(eachSide).flat();
+const NEW_SIDE_TWICE_KEPT_ONCE = new Array(3).fill(EACH_SIDE).flat();
 
-const eachSideTwice = new Array(4).fill(eachSide).flat();
+const EACH_SIDE_TWICE = new Array(4).fill(EACH_SIDE).flat();
 
 describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", () => {
 	it("keeps a commit that reaches no measured guard within its load pin, and starts these", () => {
@@ -160,11 +160,11 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		const fresh = commitAndMeasure(LIB, 'module.exports = { said: "" };\n');
 		expect(fresh.stderr).toMatch(/GUARD-CHANGED\s+scripts\/lib\/says\.js/);
 		const untilReplay = [
-			...startUp,
+			...START_UP,
 			...new Array(8).fill("git -C"),
 			"git init",
 		];
-		expect(fresh.children).toEqual([...untilReplay, ...eachSideTwice]);
+		expect(fresh.children).toEqual([...untilReplay, ...EACH_SIDE_TWICE]);
 		const stale = commitAndMeasure(
 			LIB,
 			'module.exports = { said: "".trim() };\n',
@@ -172,7 +172,7 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		expect(stale.stderr).toMatch(/^OK: HEAD owes no census row a re-measure/m);
 		expect(stale.children).toEqual([
 			...untilReplay,
-			...newSideTwiceKeptSideOnce,
+			...NEW_SIDE_TWICE_KEPT_ONCE,
 			"git -C",
 			"git -C",
 		]);
@@ -192,10 +192,10 @@ describe("check-instruction-surface.js --touched-by's per-commit cost (#6526)", 
 		expect(r.stderr).toMatch(/GUARD-OUTPUT-MOVED/);
 		expect(r.modules).toContain("lib/census-replay.mts");
 		expect(r.children).toEqual([
-			...startUp,
+			...START_UP,
 			...new Array(7).fill("git -C"),
 			"git init",
-			...eachSideTwice,
+			...EACH_SIDE_TWICE,
 		]);
 	});
 });

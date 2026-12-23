@@ -1,8 +1,9 @@
+// #8470
 // @vitest-environment node
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { readCensusRefusal } from "./census-close.js";
 import { readReach } from "./census-commit.mts";
 import {
@@ -28,6 +29,10 @@ setUpMeasuredRepo();
 const { ceiling, ranFile, takeRuns, takeTreeCalls, storeDir } = watchReplays(
 	() => dir,
 );
+
+beforeEach(() => {
+	takeTreeCalls();
+});
 
 const buildCountedPayloads = () => [
 	{
