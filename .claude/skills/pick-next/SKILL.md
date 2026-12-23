@@ -142,14 +142,14 @@ issues that differ on any level above it, AGE included, are no tie.
 - **Not required** — dispatch no subagent and store nothing. Take every
   write-set as given, order the ties off the gists you have, and go to §5. The
   pairs in `conflictGraph.mergeable` still go through §5's merge test.
-- **Required** — **read `references/band-read.md` and follow it.** It splits the
-  tie band across subagents, which read every body and size the nominated and
-  cold issues, and has you launch a first wave while they read.
+- **Required** — **read `references/band-read.md` and follow it.** It splits
+  the bodies across subagents, which size every one they read, and has you
+  launch a first wave while they read.
 
-**Order the whole tie band, not a sample of it**, off the subagents' gists, or
-the stored ones where no read was required. A body you must open yourself is in
-§2's dump directory; use `gh issue view` only where the run could not dump them,
-and say so.
+**Order every tie band whole, never a sample of it**, off the subagents' gists,
+or the stored ones where no read was required. A body you must open yourself is
+in §2's dump directory; use `gh issue view` only where the run could not dump
+them, and say so.
 
 1. **The adopter's ranking rules come first.** Read them on every run, at the
    path `node scripts/lib/workflow-core-config.js pick-next-ranking` prints, and
@@ -166,7 +166,7 @@ and its `predictedSize` is not a size — §5's merge test reads `sizeBand` only
 A warm entry's write-set, size and gist stand as given, except one marked
 `unrevalidated`, whose paths may have been renamed.
 
-**Done when** every issue in the tie band carries a write-set, and the band is
+**Done when** every issue in a tie band carries a write-set, and each band is
 ordered.
 
 ### 5. Re-pick: dispatch every issue that can start now
@@ -195,7 +195,7 @@ the set is crowded is not one.
 
 #### Substrate or stamp
 
-A ticket's write-set splits in two, every file one or the other:
+A ticket's write-set splits in two, every file it writes one or the other:
 
 - Its **substrate** is where the work lives: the files it opens early and edits
   throughout. Two issues sharing one cannot run together, and neither can run
@@ -231,7 +231,7 @@ substrate from a stamp, so its proposed set drops issues you should dispatch.
 A candidate merges onto a dispatch-set member's line when all of these hold:
 
 - it works in the **same file** as a member already on that line. One such member
-  is enough: the others may share no file with it;
+  is enough: the others may share no file with it; <!-- ruling:R8505-1 -->
 - its **edit target is disjoint** from theirs in every file it shares with them —
   the section, not just the file;
 - **every issue in the merge is sized `small`**, by a band read's `sizeBand`;
