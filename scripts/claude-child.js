@@ -468,6 +468,15 @@ function chromeChild({
 		}
 	};
 
+	/** @param {Row} row */
+	const readRow = (row) => {
+		const had = tally.left().length;
+		tally.read(row);
+		const has = tally.left().length;
+		if (had === 0 && has > 0) claimWindows();
+		if (had > 0 && has === 0) windows.passOver();
+	};
+
 	/** @param {{sawEveryTab: boolean, hasTabs: boolean}} ended */
 	const closeWindows = ({ sawEveryTab, hasTabs }) => {
 		try {
@@ -500,11 +509,7 @@ function chromeChild({
 		opts: { env },
 		prompt,
 		limitMs,
-		onRow(row) {
-			const had = tally.left().length;
-			tally.read(row);
-			if (had === 0 && tally.left().length > 0) claimWindows();
-		},
+		onRow: readRow,
 		async setup() {
 			try {
 				record = firstRecord(sessionId, seat, profile);

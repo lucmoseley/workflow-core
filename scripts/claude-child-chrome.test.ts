@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { chromeStandingLines } from "./lib/chrome-child.js";
+import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
 import {
 	buildRunEnv,
 	CLOSED_ROW,
@@ -21,6 +22,7 @@ import {
 	run,
 	SCRIPT,
 	seat,
+	store,
 	writeStub,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
@@ -113,7 +115,7 @@ describe("chrome", () => {
 		expect(readRecords()).toEqual([]);
 	});
 
-	it("closes the blank window the child left in its seat's profile of a running Chrome (#8302)", () => {
+	const openAtLaunch = () => {
 		writeTurns([[OPEN_8, CLOSED_ROW, buildResultRow()]]);
 		fs.writeFileSync(
 			path.join(seat, ".claude.json"),
@@ -133,30 +135,49 @@ describe("chrome", () => {
 				},
 			}),
 		);
-		const shown = (windows: object[]) =>
-			`echo '${JSON.stringify({ processes: 2, windows })}'`;
-		const blank = {
-			hwnd: 4,
-			title: "New tab - Google Chrome",
-			app: "Chrome.UserData.Profile1",
-		};
-		const launched = path.join(dir, "launched");
-		const closed = path.join(dir, "closed");
-		const powershell = writeFakeBin(
-			dir,
-			"powershell",
-			`relayed=$(while [ $# -gt 1 ]; do [ "$1" = -Argv ] && printf %s "$2" | base64 -d; shift; done)
-case "$relayed" in
-*'"close","4"'*) touch ${closed}; ${shown([])};;
-*) if [ -e ${launched} ]; then ${shown([blank])}; else touch ${launched}; ${shown([])}; fi;;
-esac`,
+		const desktop = buildFakeDesktop(dir);
+		desktop.write([]);
+		const after = path.join(dir, "after-launch.json");
+		fs.writeFileSync(
+			after,
+			JSON.stringify([
+				{
+					hwnd: 4,
+					title: "New tab - Google Chrome",
+					app: "Chrome.UserData.Profile1",
+				},
+			]),
 		);
-		const r = chrome({
-			WFC_POWERSHELL: powershell,
+		const env = {
+			WFC_POWERSHELL: desktop.writePowershell(),
 			BROWSER_GUARD_WINDOWS_USERS: users,
-		});
-		expect(oneLine(r).notes).toEqual([]);
-		expect(fs.existsSync(closed)).toBe(true);
+			WFC_CLAUDE_BIN: writeFakeBin(
+				dir,
+				"claude-with-window",
+				`if [ "$1" = "-p" ]; then cp ${shellQuote(after)} ${shellQuote(desktop.file)}; fi
+exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
+			),
+		};
+		return { desktop, env };
+	};
+
+	it("closes the blank window the child left in its seat's profile of a running Chrome (#8302)", () => {
+		const { desktop, env } = openAtLaunch();
+		expect(oneLine(chrome(env)).notes).toEqual([]);
+		expect(desktop.read()).toEqual([]);
+	});
+
+	it("ends as usual, saying so, where the child's windows cannot be recorded or closed (#8515)", () => {
+		const { desktop, env } = openAtLaunch();
+		fs.mkdirSync(store(), { recursive: true });
+		fs.writeFileSync(path.join(store(), "windows"), "not a directory");
+		const row = oneLine(chrome(env));
+		expect(row.subtype).toBe("success");
+		expect(row.notes).toEqual([
+			expect.stringContaining("could not record the child's Chrome window"),
+			expect.stringContaining("could not close the child's Chrome windows"),
+		]);
+		expect(desktop.read()).toHaveLength(1);
 	});
 
 	it("on SIGTERM stops the child, keeps the record, starts an outliving closer and still prints its line", async () => {
