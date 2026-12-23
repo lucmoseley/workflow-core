@@ -150450,6 +150450,7 @@
 			"scripts/park-on-round.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/priced-options-copies.test.ts",
 			"scripts/queue-lander-registry-carry.test.ts",
 			"scripts/queue-lander-registry-library-moved-guard-unread.test.ts",
 			"scripts/queue-lander-registry-library-moved-older-checker.test.ts",

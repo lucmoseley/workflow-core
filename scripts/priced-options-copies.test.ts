@@ -11,6 +11,7 @@ import { Q_MARKER } from "./lib/round-marker.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { resolveScriptPaths } from "./lib/script-path.js";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
 const ROOT = path.resolve(__dirname, "..");
 const STYLE = path.join(ROOT, ".claude", "output-styles", "core-voice.md");
@@ -127,15 +128,8 @@ describe.each(copies)("the $name copy", ({ text, relation }) => {
 	});
 });
 
-const guard = (
-	text: string,
-	{ job = false, judgeEnv }: { job?: boolean; judgeEnv?: object } = {},
-) => {
-	const env: NodeJS.ProcessEnv = {
-		...process.env,
-		WFC_REPO_ROOT: SCRATCH,
-		...judgeEnv,
-	};
+const guard = (text: string, { job = false } = {}) => {
+	const env: NodeJS.ProcessEnv = { ...process.env, WFC_REPO_ROOT: SCRATCH };
 	if (job) env.CLAUDE_JOB_DIR = SCRATCH;
 	return runInProcess(GUARD, [], {
 		stdin: JSON.stringify({
@@ -279,18 +273,20 @@ describe("the founder hand-over rule (#597)", () => {
 	});
 
 	it("is printed whole by the actor-only refusal (#598)", () => {
-		const { env: judgeEnv } = judgeFake.env(
-			SCRATCH,
-			buildMeaningPlan({ whoActs: [{ question: "1", quote: "I merge it." }] }),
-		);
-		const actorRefusal: string = JSON.parse(
-			guard(
+		const actorRefusal = readStopGuardReason(GUARD, {
+			dir: SCRATCH,
+			sid: "copies-actor-only",
+			message:
 				"❓ **Q1** — Who?\n\nRelation: rivals\n\n" +
-					"(A) I merge it.\nConfidence: 80% (70% - 90%). Cheap.\n\n" +
-					"(B) You merge it.\nConfidence: 20% (10% - 30%). Slow.\n\n➡ (A).",
-				{ judgeEnv },
-			).stdout,
-		).reason;
+				"(A) I merge it.\nConfidence: 80% (70% - 90%). Cheap.\n\n" +
+				"(B) You merge it.\nConfidence: 20% (10% - 30%). Slow.\n\n➡ (A).",
+			env: judgeFake.env(
+				SCRATCH,
+				buildMeaningPlan({
+					whoActs: [{ question: "1", quote: "I merge it." }],
+				}),
+			).env,
+		});
 		expect(entry).toContain("#598");
 		printedWhole(actorRefusal);
 		expect(fragment).toContain("`Blocked: <the refusal you hit");
