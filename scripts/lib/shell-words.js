@@ -770,15 +770,23 @@ function operandProgram(words, at, options) {
 	return { source, options, operandAt, module: null };
 }
 
+const MODULE_RUNNERS = new Set(["pdb", "cProfile", "coverage"]);
+
 /**
  * @param {string[]} words
  * @param {number} next
  * @param {string} attached
+ * @returns {NonNullable<InterpreterProgram["module"]>}
  */
-const moduleAt = (words, next, attached) =>
-	attached
-		? { name: attached, argsAt: next }
-		: { name: words[next], argsAt: next + 1 };
+function moduleAt(words, next, attached) {
+	const name = attached || words[next];
+	const argsAt = attached ? next : next + 1;
+	if (name !== undefined && MODULE_RUNNERS.has(name))
+		for (const [at, word] of words.entries())
+			if (at >= argsAt && word.startsWith("-m"))
+				return moduleAt(words, at + 1, word.slice(2));
+	return { name, argsAt };
+}
 
 /**
  * @param {string} interpreter
