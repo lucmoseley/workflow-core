@@ -394,11 +394,20 @@ describe("a governs list split and checked on the work tree (#8377)", () => {
 		expect(readLedger()[0].governs).toEqual(["plan/routine.md#All, none"]);
 	});
 
-	it("refuses none beside a path", () => {
-		writeDoc("docs/a.md");
-		const r = governing("docs/a.md, none");
-		expect(r.status).toBe(2);
-		expect(r.stderr).toContain("--governs is none, or the paths");
+	it.each(["docs/a.md, none", "docs/a.html#Section, none"])(
+		"refuses none beside a path: %s",
+		(governs) => {
+			writeDoc("docs/a.md");
+			writeDoc("docs/a.html");
+			const r = governing(governs);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain("--governs is none, or the paths");
+		},
+	);
+
+	it("reads none before a trailing comma as none", () => {
+		expect(governing("none,").status).toBe(0);
+		expect(readLedger()[0].governs).toEqual([]);
 	});
 
 	it("refuses a heading the file does not hold, naming it", () => {

@@ -79,4 +79,5 @@
 {"id":"R8469-1","issue":8469,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8469#issuecomment-7972222928","governs":["scripts/lib/census-replay.mts","scripts/lib/census-digest.js"]}
 {"id":"R8431-1","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973107161","governs":["scripts/lib/takes-label.js","scripts/lib/founder-act.js"],"supersedes":["R8278-1"]}
 {"id":"R8431-2","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973108130","governs":["scripts/lib/founder-act.js"]}
+{"id":"R8441-1","issue":8441,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8441#issuecomment-7974546100","governs":[]}
 {"id":"R8475-1","issue":8475,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8475#issuecomment-7975598569","governs":[]}
