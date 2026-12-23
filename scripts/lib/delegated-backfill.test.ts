@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { findRows, rowFromComments } from "./delegated-ledger.mts";
+import { findRows, rowFromComments } from "./delegated-backfill.mts";
 
 const URL = "https://github.com/acme/widgets/issues/7#issuecomment-9";
 const BODY = [

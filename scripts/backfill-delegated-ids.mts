@@ -2,13 +2,9 @@
 import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { CORE_DOCS } from "./lib/core-docs.js";
+import { findRows, rowFromComments } from "./lib/delegated-backfill.mts";
 import { ledgerPath, readLedgerLines } from "./lib/delegated-decision.js";
-import {
-	appendDelegated,
-	findRows,
-	readDelegated,
-	rowFromComments,
-} from "./lib/delegated-ledger.mts";
+import { appendDelegated, readDelegated } from "./lib/delegated-ledger.mts";
 import { gitOutcome } from "./lib/git.js";
 import { INDEX_REV, readBlobText } from "./lib/git-blob-text.mts";
 import { worktreeRoot } from "./lib/host-root.js";
