@@ -51,10 +51,6 @@ const isNodeName = (name) => name === "node" || name === "nodejs";
 /** @param {string} name */
 const isPythonName = (name) => name === "python" || /^python[0-9]/.test(name);
 
-// https://coverage.readthedocs.io/en/latest/cmd.html — installed as `coverage`,
-// `coverage3` and `coverage-3.x`
-const COVERAGE_COMMAND = /^coverage(?:3|-3\.[0-9]+)?$/;
-
 /**
  * @param {string[]} words
  * @returns {string[]}
@@ -71,7 +67,7 @@ function coverageAsModule(words) {
 		at = operandAt + 1;
 	}
 	const script = words[at];
-	return script !== undefined && COVERAGE_COMMAND.test(afterSlash(script))
+	return script !== undefined && afterSlash(script) === "coverage"
 		? ["python3", "-m", "coverage", ...words.slice(at + 1)]
 		: words;
 }

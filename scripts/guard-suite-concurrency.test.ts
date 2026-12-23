@@ -609,6 +609,8 @@ describe("the manifest row's wiring (#2303)", () => {
 			"make test",
 			"cargo test",
 			"go test ./...",
+			"node --run test",
+			"coverage run -m unittest discover",
 		])
 			expect([command, reaches(command)]).toEqual([command, true]);
 		expect(reaches("git status")).toBe(false);

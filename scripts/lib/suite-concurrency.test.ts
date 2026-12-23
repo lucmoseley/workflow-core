@@ -1159,7 +1159,6 @@ describe("reads npm's aliases as the launch `npm test` is (#4032)", () => {
 		"npm runScript test",
 		"npm run-s test",
 		"npm run-script test",
-		"node --run test",
 	])(
 		"%s draws npm test's memory-rung and count-cap denies, its Run instead keeping the spelling",
 		(command) => {
@@ -1169,6 +1168,14 @@ describe("reads npm's aliases as the launch `npm test` is (#4032)", () => {
 			);
 		},
 	);
+
+	it("offers `node --run test` its queue behind the `--` node needs (#8474)", () => {
+		expect(buildDrawn("node --run test")).toEqual(npmTest);
+		for (const typed of ["node --run test", 'node "--run" test'])
+			expect(readDenyReason(typed, UnderFloorMb).split("\n")[0]).toBe(
+				`Run instead: ${typed} -- --queue`,
+			);
+	});
 });
 
 describe("the count cap denies a second whole suite (#2680, #155)", () => {

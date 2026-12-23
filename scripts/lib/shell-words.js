@@ -607,6 +607,7 @@ const isGhCommand = (w) => commandName(w) === "gh";
 
 /**
  * @typedef {"inline" | "script" | "stdin" | "none"} ProgramSource
+ * @typedef {{ source: ProgramSource, name: string, attached: string }} ProgramFlag
  * @typedef {{ program: Record<string, ProgramSource>, valued: Set<string>,
  *   bundles: boolean, plus: boolean }} InterpreterFlags
  */
@@ -751,8 +752,7 @@ function interpreterFlags(name) {
 /**
  * @param {InterpreterFlags} flags
  * @param {string} word
- * @returns {{ source: ProgramSource, name: string, attached: string }
- *   | { takesNext: boolean }}
+ * @returns {ProgramFlag | { takesNext: boolean }}
  */
 function parseOption(flags, word) {
 	if (word === "-") return { source: "stdin", name: word, attached: "" };
@@ -808,7 +808,7 @@ function interpreterProgram(interpreter, words) {
 /**
  * @param {string[]} words
  * @param {number} next
- * @param {{ source: ProgramSource, name: string, attached: string }} flag
+ * @param {ProgramFlag} flag
  * @param {string[]} options
  * @returns {InterpreterProgram}
  */
