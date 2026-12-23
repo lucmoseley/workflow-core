@@ -82,3 +82,5 @@
 {"id":"R8431-2","issue":8431,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8431#issuecomment-7973108130","governs":["scripts/lib/founder-act.js"]}
 {"id":"R8441-1","issue":8441,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8441#issuecomment-7974546100","governs":[]}
 {"id":"R8475-1","issue":8475,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8475#issuecomment-7975598569","governs":[]}
+{"id":"R8461-1","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983323094","governs":[".claude/skills/pressure-test/SKILL.md"]}
+{"id":"R8461-2","issue":8461,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8461#issuecomment-7983324641","governs":[".claude/skills/pressure-test/SKILL.md"]}
