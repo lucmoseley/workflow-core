@@ -282,12 +282,6 @@
 		],
 		"allowlist": [
 			{
-				"path": "docs/effort-guide.md",
-				"anchors": [
-					"median **$1.28 a call** at median **52k** context"
-				]
-			},
-			{
 				"path": "docs/research/always-loaded-shed-candidates.md",
 				"anchors": [
 					"Justification for the ~52k-token floor stated in the same sentence"
@@ -2267,10 +2261,6 @@
 				"anchors": [
 					"own skill and command descriptions 779 B = pool **46.9 KB of 47.0 KB"
 				]
-			},
-			{
-				"path": "scripts/instruction-surface-anchors.json",
-				"lines": []
 			}
 		]
 	},
@@ -3044,5 +3034,38 @@
 				]
 			}
 		]
+	},
+	"subagent-crossing-rate": {
+		"needles": [
+			{
+				"needle": "13 (1.6%)",
+				"scanned": true
+			},
+			{
+				"needle": "3 (0.4%)",
+				"scanned": true
+			},
+			{
+				"needle": "291,172",
+				"scanned": true
+			},
+			{
+				"needle": "0.4%",
+				"scanned": false
+			},
+			{
+				"needle": "0.004",
+				"scanned": false
+			},
+			{
+				"needle": "1.6%",
+				"scanned": false
+			},
+			{
+				"needle": "0.016",
+				"scanned": false
+			}
+		],
+		"allowlist": []
 	}
 }
