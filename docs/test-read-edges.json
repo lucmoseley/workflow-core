@@ -6219,6 +6219,7 @@
 			"scripts/count-guard-fires.test.ts",
 			"scripts/lib/adopter-skeleton.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/issue-create-label.test.ts",
 			"scripts/lib/review-tier.test.ts",
 			"scripts/lib/rule-install-cap.test.ts",
 			"scripts/lib/rule-text.test.ts",
