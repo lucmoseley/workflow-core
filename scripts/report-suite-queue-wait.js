@@ -29,7 +29,7 @@ const USAGE = `usage: node ${scriptPath("report-suite-queue-wait.js")} [--dry-ru
 
 const TITLE = "Suite queue wait is over its daily limit";
 const LABEL = takesLabel("wayfinder");
-const LIMIT_H = 2; // ruling:R7738-387 ruling:R8409-1
+const LIMIT_H = 2; // ruling:R7738-387 ruling:R8479-1
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 // guess, #1157

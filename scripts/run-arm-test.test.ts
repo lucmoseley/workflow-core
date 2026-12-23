@@ -108,6 +108,10 @@ const planArgs = (root: string, seed: string) => [
 	`B=revB@${path.join(tmp, "cfg-b")}`,
 	"--seed",
 	seed,
+	"--model",
+	"sonnet",
+	"--effort",
+	"high",
 ];
 
 const readPlan = (root: string) =>
@@ -178,10 +182,12 @@ describe("launch", () => {
 		for (const [i, c] of calls.entries()) {
 			const repo = fs.realpathSync(path.join(pair[i].sandbox, "repo"));
 			expect(c.cwd).toBe(repo);
-			expect(c.argv.slice(0, 3)).toEqual([
+			expect(c.argv.slice(0, 5)).toEqual([
 				"--bg",
 				"--model",
-				launchSpelling("opus"),
+				launchSpelling("sonnet"),
+				"--effort",
+				"high",
 			]);
 			expect(c.argv.at(-1)).toBe("/implement 1");
 			expect(c.path.split(":")[0]).toBe(path.join(pair[i].sandbox, "bin"));
