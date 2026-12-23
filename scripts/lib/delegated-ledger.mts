@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { idIn, parseLists } from "./delegated-decision.js";
 import { readText } from "./file-read.js";
+import type { WorkTree } from "./governs-list.mts";
 import { isStrings, stringMembers } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { hasLine } from "./marker-line.js";
@@ -149,7 +150,7 @@ export function rowFromComments(
 	comments: readonly { body: string; html_url: string }[],
 	id: string,
 	issue: number,
-	startsElement: (piece: string, prev: string) => boolean,
+	tree: WorkTree,
 ): DelegatedRow | null {
 	const c = comments.find(
 		(x) => hasLine(x.body, "Delegated decision", "") && idIn(x.body) === id,
@@ -159,7 +160,7 @@ export function rowFromComments(
 				id,
 				issue,
 				comment: c.html_url,
-				...parseLists(c.body, startsElement),
+				...parseLists(c.body, tree),
 			})
 		: null;
 }

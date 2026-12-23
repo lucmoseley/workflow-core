@@ -13,7 +13,7 @@ const BODY = [
 	"",
 ].join("\n");
 const TREE = new Set(["a.js", "docs/b.md", "LICENSE"]);
-const inTree = (piece: string) => TREE.has(piece.split("#")[0] ?? "");
+const tree = { has: (file: string) => TREE.has(file), headings: () => [] };
 
 describe("the delegated-id backfill (#8369)", () => {
 	it("takes a row from the markers ledger, else the issue comment split on the work tree, and lists the rest", () => {
@@ -30,7 +30,7 @@ describe("the delegated-id backfill (#8369)", () => {
 					[{ body: BODY, html_url: URL }],
 					id,
 					issue,
-					inTree,
+					tree,
 				);
 			},
 		});
