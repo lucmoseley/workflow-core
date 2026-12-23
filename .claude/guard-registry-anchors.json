@@ -98,7 +98,7 @@
 	"scripts/register-doc.js": "547d8e468ff90760:daf875bca168fb45",
 	"scripts/remove-orphaned-worktree.js": "3f5784911a260cac:89c7047418a09002",
 	"scripts/replay-notify-reports.js": "672440df11e4239c:1bb18bdbbd82b611",
-	"scripts/report-suite-queue-wait.js": "494e2b7ab13b2a1f:501e75fad0ce3313",
+	"scripts/report-suite-queue-wait.js": "6ec91f302e4adad7:22ccbd86ee2991d9",
 	"scripts/review-hold-gate.js": "c96aa5397a20dbfa:cb8e8a0c7c774191",
 	"scripts/run-pinned-guards.js": "d74581fdea4804da:d74581fdea4804da",
 	"scripts/run-vitest.js": "bf94c112db2f5b10:4efc8ac1f420e02a",
