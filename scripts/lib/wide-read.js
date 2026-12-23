@@ -32,6 +32,9 @@ const READ_LINE_CAP = 2000;
 
 const RENDERED = /\.(?:png|jpg|jpeg|gif|webp|bmp|svg|pdf|ipynb)$/;
 
+const PAID_AGAIN =
+	"and what reaches the window is paid for again at each response until a compaction.";
+
 const FOOTER = "Convention: docs/agents/tool-output.md. It only warns.";
 
 /**
@@ -159,7 +162,7 @@ function judgeCat(lits, run, t) {
 	if (first === undefined || total < t.bytes) return null;
 	const name =
 		named.length > 1 ? `${first} and ${named.length} files in all` : first;
-	return `Reading a whole file into context: ${name} is ${total} characters, and what reaches the window is paid for again at each response until a compaction.${cutNote(total, t)} Read the part you need instead — \`grep -n '<pattern>' ${name}\` to find it, then \`sed -n '<start>,<end>p' ${name}\` — or send the whole thing to a file (\`… > .claude/tmp/out.txt\`) and slice that.`;
+	return `Reading a whole file into context: ${name} is ${total} characters, ${PAID_AGAIN}${cutNote(total, t)} Read the part you need instead — \`grep -n '<pattern>' ${name}\` to find it, then \`sed -n '<start>,<end>p' ${name}\` — or send the whole thing to a file (\`… > .claude/tmp/out.txt\`) and slice that.`;
 }
 
 const RANGE = /^([0-9]+),([0-9]+|\$)p/;
@@ -277,7 +280,7 @@ function judgeRead(file, ctx, t) {
 	return {
 		injectRules: [],
 		prelude: ctx.corePaths(
-			`This \`Read\` pours a whole file into context: ${file}, ${bytes} characters, paid for again at each response until a compaction. Run \`grep -n '<pattern>' ${file}\`, then \`Read\` with \`offset\` and \`limit\`. ${FOOTER}`,
+			`This \`Read\` pours a whole file into context: ${file}, ${bytes} characters, ${PAID_AGAIN} Run \`grep -n '<pattern>' ${file}\`, then \`Read\` with \`offset\` and \`limit\`. ${FOOTER}`,
 		),
 		latchAfter: latch,
 	};
