@@ -77,6 +77,8 @@ async function judgeWindows(
 	const { windowLabel, readLeftovers } = await import(
 		"./lib/chrome-windows.mts"
 	);
+	const { startEntryClock } = await import("./lib/hook-deadline.js");
+	startEntryClock("Stop");
 	const message = payload.last_assistant_message ?? "";
 	const found = readLeftovers({ root, sid, message });
 	if (found && "why" in found) {

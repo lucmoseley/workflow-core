@@ -1260,7 +1260,7 @@ describe("the manifest", () => {
 				"Bash(:*)",
 				"Bash(exit*)",
 			],
-			"record-chrome-launch": ["Bash(*chrome.exe*)", "Bash(*claude-child.js*)"],
+			"record-chrome-launch": ["Bash(*claude-child.js*)"],
 		});
 	});
 

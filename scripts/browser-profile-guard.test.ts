@@ -7,6 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const HOOK = path.resolve(__dirname, "browser-profile-guard.sh");
+const OPENER = "node scripts/open-in-chrome.mts --profile";
 
 const CHROME = '"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"';
 const OPENER_OFF =
@@ -94,7 +95,7 @@ const readReasonFor = (command: string, world: World = {}): string => {
 const verdict = (command: string) => {
 	const reason = readReasonFor(command);
 	if (!reason) return "allow";
-	if (reason.startsWith("chrome.exe without --profile-directory"))
+	if (reason.startsWith("A page chrome.exe opens directly is on no record"))
 		return "chrome";
 	if (reason.startsWith("This opens the URL in the Windows default browser"))
 		return "default-browser";
@@ -142,10 +143,30 @@ describe("words that do not run are allowed (#1547)", () => {
 	});
 });
 
+describe("#8524: a command that only reads chrome.exe's name opens no page", () => {
+	it.each([
+		"grep -rn -- '--profile-directory' scripts | grep chrome.exe",
+		"rg chrome.exe docs | head",
+		"tasklist.exe | grep -i chrome.exe",
+		`ls ${CHROME}`,
+	])("allows %s", (command) => {
+		expect(verdict(command)).toBe("allow");
+	});
+
+	it.each([
+		`ls; ${CHROME} https://x`,
+		`grep -q x f && ${CHROME} https://x`,
+		`grep "$(${CHROME} https://x)" f`,
+	])("refuses the launch beside one: %s", (command) => {
+		expect(verdict(command)).toBe("chrome");
+	});
+});
+
 describe("every opener refused before #1547 is still refused", () => {
 	it.each([
 		["chrome", "chrome.exe https://x"],
 		["chrome", `${CHROME} https://x`],
+		["chrome", `${CHROME} --profile-directory="Profile 1" "https://x"`],
 		["chrome", `timeout 5 ${CHROME} https://x`],
 		["chrome", `if true; then ${CHROME} https://x; fi`],
 		["default-browser", "xdg-open https://x"],
@@ -296,17 +317,38 @@ describe("another language's string naming chrome.exe opens nothing (#6129)", ()
 });
 
 describe("each refusal names its fix", () => {
-	it("a bare chrome.exe is told to pass --profile-directory, and which", () => {
-		const reason = readReasonFor("chrome.exe https://x");
-		expect(reason).toContain("without --profile-directory");
-		expect(reason).toContain('--profile-directory="Profile 1" "<url>"');
+	it.each(["chrome.exe https://x", "xdg-open https://x", "npm login"])(
+		"names the opener's command and the profile: %s",
+		(command) => {
+			expect(readReasonFor(command)).toContain(
+				`Open it with: ${OPENER} 'Profile 1' '<url>'`,
+			);
+		},
+	);
+
+	it("a copy outside the checkout names the opener's place in words", () => {
+		const hooks = tree({});
+		const copy = path.join(hooks, "browser-profile-guard.sh");
+		fs.copyFileSync(HOOK, copy);
+		fs.mkdirSync(path.join(hooks, "lib"));
+		fs.copyFileSync(
+			path.join(__dirname, "lib/config-dir.sh"),
+			path.join(hooks, "lib/config-dir.sh"),
+		);
+		const r = spawnSync("bash", [copy], {
+			input: JSON.stringify({ tool_input: { command: "npm login" } }),
+			encoding: "utf8",
+			timeout: 10_000,
+		});
+		expect(r.stdout).toContain(
+			"node <the workflow-core checkout>/scripts/open-in-chrome.mts",
+		);
 	});
 
 	it.each(["chrome.exe https://x", "xdg-open https://x", "npm login"])(
 		"names the derived profile and its account, and no other address: %s",
 		(command) => {
 			const reason = readReasonFor(command);
-			expect(reason).toContain('--profile-directory="Profile 1"');
 			expect(reason).toContain(`signed in to ${ACCOUNT}`);
 			expect(reason.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)).toEqual([ACCOUNT]);
 		},
@@ -325,14 +367,11 @@ describe("each refusal names its fix", () => {
 		},
 	);
 
-	it("a default-browser opener is told the chrome.exe command", () => {
-		expect(readReasonFor("xdg-open https://x")).toContain(
-			'Open it with: "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe" --profile-directory',
-		);
-	});
-
-	it("a login tool is told the opener-disabling prefix", () => {
+	it("a login tool is told the opener-disabling prefix, and the one command of a Claude login", () => {
 		expect(readReasonFor("npm login")).toContain(OPENER_OFF);
+		expect(readReasonFor("claude auth login")).toContain(
+			"claude-sign-in.mts --config-dir <dir> --account <email>",
+		);
 	});
 });
 
@@ -367,7 +406,7 @@ describe("an underivable profile still refuses, naming none (#5339)", () => {
 		]) {
 			const reason = readReasonFor(command, world);
 			expect(reason).not.toBe("");
-			expect(reason).not.toContain("--profile-directory=");
+			expect(reason).not.toMatch(/--profile 'Profile/);
 			expect(reason).not.toMatch(/@/);
 			expect(reason).toContain("No single Chrome profile could be matched");
 		}
@@ -393,7 +432,7 @@ describe("the default seat's account (#7387)", () => {
 		expect(r.stderr).toBe("");
 		expect(
 			JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason,
-		).toContain('--profile-directory="Profile 1"');
+		).toContain("--profile 'Profile 1'");
 	});
 });
 
@@ -407,9 +446,12 @@ describe("a command naming no trigger reads neither store", () => {
 });
 
 describe("the sanctioned forms pass", () => {
-	it("chrome.exe with --profile-directory", () => {
+	it("the opener, and the Claude sign-in", () => {
+		expect(verdict(`${OPENER} "Profile 1" "https://x"`)).toBe("allow");
 		expect(
-			verdict(`${CHROME} --profile-directory="Profile 1" "https://x"`),
+			verdict(
+				"node scripts/claude-sign-in.mts --config-dir ~/.claude2 --account a@b.c",
+			),
 		).toBe("allow");
 	});
 

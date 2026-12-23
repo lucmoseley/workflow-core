@@ -655,7 +655,9 @@ describe("a logged-out plan seat (#5940)", () => {
 		const home = process.env.HOME || os.homedir();
 		const s = path.join(home, ".claude2");
 		expect(buildLoggedOutLines({}, { [s]: NOW })).toEqual([
-			"~/.claude2: logged out — sign it in with CLAUDE_CONFIG_DIR=~/.claude2, by workflow-core's docs/claude-user-settings.md §Claude login for the founder",
+			expect.stringMatching(
+				/^~\/\.claude2: logged out — sign it in with `node \S*claude-sign-in\.mts --config-dir ~\/\.claude2 --account <its Claude account>`$/,
+			),
 		]);
 		expect(buildLoggedOutLines({ [s]: NOW }, { [s]: NOW })).toEqual([]);
 		expect(buildLoggedOutLines({ [s]: NOW }, {})).toEqual([

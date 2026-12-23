@@ -17,9 +17,10 @@ import {
 	type StrandedTabs,
 } from "./chrome-child-windows.mts";
 import { inDesktopSession } from "./desktop-session.mts";
+import { withDirLock } from "./dir-lock.js";
 import { readText } from "./file-read.js";
 import { expandShellHome, homeDir } from "./home-path.js";
-import { budgetMs } from "./hook-deadline.js";
+import { budgetMs, entryStartedAt } from "./hook-deadline.js";
 import { asObject, isStringOrNull } from "./json-shape.mts";
 import { markersDir } from "./marker-root.js";
 import { parseCommandNaming } from "./shell-parse.js";
@@ -28,14 +29,12 @@ import { toWin } from "./windows-host.js";
 
 // guess: the relay's measured 5.3 s on a paging machine, near fourfold, #8302
 const READ_TIMEOUT_MS = 20_000;
+// guess: a relay missed 18.5 s on a paging machine at load 28, near threefold of it, #8524
+export const COMMAND_START_MS = 60_000;
 // measured: 13 processes gone 2 s after each window's WM_CLOSE, #8188
 const QUIT_WAIT_MS = 10_000;
 // guess: twice a second, #8188
 const POLL_MS = 500;
-// measured: a window 4 s after a launch from cold, #8188
-const COLD_WAIT_MS = 5000;
-// guess: a running Chrome opens its window within a second, #8188
-const WARM_WAIT_MS = 1000;
 // guess: a direct read's measured 0.75 s, doubled, for powershell's start and the relay's teardown, #8190
 const READ_RESERVE_MS = 1500;
 const SCRIPT = path.join(import.meta.dirname, "..", "chrome-windows.ps1");
@@ -53,15 +52,12 @@ export interface ChromeState {
 interface Why {
 	why: string;
 }
-interface OpenedWindow extends ChromeWindow {
+export interface OpenedWindow extends ChromeWindow {
 	profile: string | null;
 }
 interface Launch {
-	before: number[];
 	profile: string | null;
-	child: boolean;
 	wasRunning: boolean;
-	pending: boolean;
 }
 interface WindowsMarker {
 	startedChrome: boolean;
@@ -81,10 +77,12 @@ interface Closed {
 	notes: string[];
 }
 
-export function runChromeScript(args: string[]): string {
+export function runChromeScript(args: string[], extraMs = 0): string {
 	if (process.env.VITEST && !process.env.WFC_POWERSHELL)
 		throw new Error("no powershell.exe under test");
-	const timeout = budgetMs(READ_TIMEOUT_MS);
+	const startMs =
+		entryStartedAt() === null ? COMMAND_START_MS : READ_TIMEOUT_MS;
+	const timeout = budgetMs(startMs + extraMs);
 	const launch = inDesktopSession(
 		[
 			"powershell.exe",
@@ -96,7 +94,7 @@ export function runChromeScript(args: string[]): string {
 			toWin(SCRIPT),
 			...args,
 		],
-		{ relayMs: Math.max(1, timeout - READ_RESERVE_MS) },
+		{ relayMs: Math.max(1, timeout - extraMs - READ_RESERVE_MS) },
 	);
 	const res = spawnRaw(launch.bin, launch.args, {
 		timeout,
@@ -109,7 +107,7 @@ export function runChromeScript(args: string[]): string {
 	return res.stdout;
 }
 
-const isWindow = (v: unknown): v is ChromeWindow => {
+export const isWindow = (v: unknown): v is ChromeWindow => {
 	const o = asObject(v);
 	return (
 		o !== null && typeof o.hwnd === "number" && typeof o.title === "string"
@@ -154,11 +152,11 @@ function closeWindows(
 ): { open: ChromeWindow[]; processes: number } | Why {
 	const { sleep = sleepSync, quitWaitMs = QUIT_WAIT_MS } = deps;
 	const want = new Set(hwnds);
-	const waited = stopwatch(deps);
 	let state =
 		hwnds.length > 0
 			? callScript(["close", ...hwnds.map(String)], deps)
 			: callScript(["list"], deps);
+	const waited = stopwatch(deps);
 	while (true) {
 		if ("why" in state) return state;
 		const open = state.windows.filter((w) => want.has(w.hwnd));
@@ -305,6 +303,21 @@ const asPaged = (window: ShownChildWindow) => ({
 const keptNote = ({ window, why }: { window: ShownChildWindow; why: string }) =>
 	`Chrome window ${windowLabel(window)}, which a Chrome child opened, stays open: ${why}.`;
 
+export function closeOpenedWindow(
+	{ hwnd, profile }: OpenedWindow,
+	startedChrome: boolean,
+	deps: Deps = {},
+): Closed {
+	const now = readChromeState(deps);
+	if ("why" in now) return unread(now);
+	const isStillIts = now.windows.some(
+		(w) => w.hwnd === hwnd && isInProfile(w, profile),
+	);
+	return isStillIts
+		? closeOwned([hwnd], startedChrome, now, deps)
+		: { closed: [], notes: [] };
+}
+
 export function closeOpenedSince(
 	before: ChromeState | Why,
 	{ only, ...deps }: Deps & { only: Set<number> },
@@ -362,21 +375,11 @@ function quitNote(who: string, others: number, processes: number) {
 		: `Chrome, which ${who} started, still runs ${processes} process(es) with no window.`;
 }
 
-const QUOTED = String.raw`\\?(?:"([^"]*)"|'([^']*)'|([^\s"'\\]+))`;
-const CHROME_EXE =
-	/chrome\.exe\\?["']?\s+\\?["']?(?:--[\w-]+|https?:\/\/|chrome:\/\/|about:)/i;
 const LAUNCHER = "claude-child.js";
-const PROFILE_DIR = new RegExp(`--profile-directory[= ]${QUOTED}`);
-
-const pick = (m: RegExpExecArray | null) =>
-	m ? (m[1] ?? m[2] ?? m[3] ?? null) : null;
-
 function launchOf(
 	command: string,
 	seatProfile: (seat: string) => string | null,
-): { profile: string | null; child: boolean; why?: string } | null {
-	if (CHROME_EXE.test(command))
-		return { profile: pick(PROFILE_DIR.exec(command)), child: false };
+): { profile: string | null; why?: string } | null {
 	if (!command.includes(LAUNCHER)) return null;
 	const { words, at } = parseCommandNaming(
 		command,
@@ -384,17 +387,13 @@ function launchOf(
 	);
 	const [mode, ...flags] = at < 0 ? [] : words.slice(at + 1);
 	if (mode === "desktop")
-		return {
-			profile: parseFlag(flags, "--browser-profile")?.value ?? null,
-			child: true,
-		};
+		return { profile: parseFlag(flags, "--browser-profile")?.value ?? null };
 	if (mode !== "chrome" || flags.includes("--hand-over")) return null;
 	const seat = parseFlag(flags, "--config-dir")?.value;
 	const dir = seat && expandShellHome(seat, homeDir());
 	const profile = dir ? seatProfile(dir) : null;
 	return {
 		profile,
-		child: true,
 		...(seat && profile === null
 			? {
 					why: `no Chrome profile is known for the seat ${seat}, so this launch is recorded without one`,
@@ -412,12 +411,7 @@ const isHwnds = (v: unknown): v is number[] =>
 function isLaunch(v: unknown): v is Launch {
 	const o = asObject(v);
 	return (
-		o !== null &&
-		isHwnds(o.before) &&
-		isStringOrNull(o.profile) &&
-		typeof o.child === "boolean" &&
-		typeof o.wasRunning === "boolean" &&
-		typeof o.pending === "boolean"
+		o !== null && isStringOrNull(o.profile) && typeof o.wasRunning === "boolean"
 	);
 }
 
@@ -458,21 +452,9 @@ function freshFor(
 	launch: Launch,
 	shown: ChromeWindow[],
 ): ChromeWindow[] {
-	if (launch.child && launch.wasRunning) return [];
-	const before = new Set(launch.before);
+	if (launch.wasRunning) return [];
 	const owned = new Set(marker.opened.map((w) => w.hwnd));
-	return shown.filter((w) => !before.has(w.hwnd) && !owned.has(w.hwnd));
-}
-
-function claimPending(marker: WindowsMarker, shown: ChromeWindow[]) {
-	for (const launch of marker.launches) {
-		if (!launch.pending) continue;
-		const fresh = freshFor(marker, launch, shown);
-		if (fresh.length === 0) continue;
-		for (const w of fresh)
-			marker.opened.push({ ...w, profile: launch.profile });
-		launch.pending = false;
-	}
+	return shown.filter((w) => !owned.has(w.hwnd));
 }
 
 const buildMarker = (startedChrome: boolean): WindowsMarker => ({
@@ -481,6 +463,18 @@ const buildMarker = (startedChrome: boolean): WindowsMarker => ({
 	opened: [],
 	handed: [],
 });
+
+function updateMarker(
+	{ root, sid }: { root: string; sid: string },
+	startedChrome: boolean,
+	edit: (marker: WindowsMarker) => void,
+) {
+	withDirLock(`${markerFile(root, sid)}.lock`, () => {
+		const marker = readMarker(root, sid) ?? buildMarker(startedChrome);
+		edit(marker);
+		writeMarker(root, sid, marker);
+	});
+}
 
 export function recordBefore({
 	root,
@@ -498,39 +492,11 @@ export function recordBefore({
 	if (!launch) return null;
 	const state = readChromeState(deps);
 	if ("why" in state) return `${state.why}, so this launch is not recorded`;
-	const marker = readMarker(root, sid) ?? buildMarker(state.processes === 0);
-	marker.launches.push({
-		before: state.windows.map((w) => w.hwnd),
-		profile: launch.profile,
-		child: launch.child,
-		wasRunning: state.processes > 0,
-		pending: false,
+	const wasRunning = state.processes > 0;
+	updateMarker({ root, sid }, !wasRunning, (marker) => {
+		marker.launches.push({ profile: launch.profile, wasRunning });
 	});
-	writeMarker(root, sid, marker);
 	return launch.why ?? null;
-}
-
-const launchWaitMs = (launch: Launch) => {
-	if (launch.child) return 0;
-	return launch.wasRunning ? WARM_WAIT_MS : COLD_WAIT_MS;
-};
-
-function pollFresh(
-	marker: WindowsMarker,
-	launch: Launch,
-	deps: Deps,
-): ChromeWindow[] | Why {
-	const { sleep = sleepSync } = deps;
-	const waitMs = launchWaitMs(launch);
-	const waited = stopwatch(deps);
-	while (true) {
-		const state = readChromeState(deps);
-		if ("why" in state) return state;
-		const fresh = freshFor(marker, launch, state.windows);
-		const outOfTime = budgetMs(READ_RESERVE_MS) < READ_RESERVE_MS;
-		if (fresh.length > 0 || waited() >= waitMs || outOfTime) return fresh;
-		sleep(POLL_MS);
-	}
 }
 
 export function recordAfter({
@@ -540,20 +506,35 @@ export function recordAfter({
 	...deps
 }: { root: string; sid: string; command: string } & Deps): string | null {
 	if (!launchOf(command, () => null)) return null;
-	const marker = readMarker(root, sid);
-	const launch = marker?.launches.at(-1);
-	if (!marker || !launch) return null;
-	const fresh = pollFresh(marker, launch, deps);
-	const cold = launchWaitMs(launch) === COLD_WAIT_MS;
-	if ("why" in fresh) {
-		launch.pending = cold;
-		writeMarker(root, sid, marker);
-		return `${fresh.why}, so this launch's windows ${cold ? "are claimed at stop" : "are not claimed"}`;
-	}
-	for (const w of fresh) marker.opened.push({ ...w, profile: launch.profile });
-	launch.pending = cold && fresh.length === 0;
-	writeMarker(root, sid, marker);
-	return null;
+	if (!readMarker(root, sid)?.launches.length) return null;
+	const state = readChromeState(deps);
+	updateMarker({ root, sid }, false, (marker) => {
+		const launch = marker.launches.pop();
+		if (!launch || "why" in state) return;
+		for (const w of freshFor(marker, launch, state.windows))
+			marker.opened.push({ ...w, profile: launch.profile });
+	});
+	return "why" in state
+		? `${state.why}, so this launch's windows are not claimed`
+		: null;
+}
+
+export function recordOpened({
+	root,
+	sid,
+	window,
+	startedChrome,
+}: {
+	root: string;
+	sid: string;
+	window: OpenedWindow;
+	startedChrome: boolean;
+}) {
+	updateMarker({ root, sid }, startedChrome, (marker) => {
+		marker.startedChrome ||= startedChrome;
+		if (!marker.opened.some((w) => w.hwnd === window.hwnd))
+			marker.opened.push(window);
+	});
 }
 
 interface Leftovers {
@@ -575,7 +556,6 @@ function readSession(root: string, sid: string, deps: Deps) {
 	const state = readChromeState(deps);
 	if ("why" in state) return state;
 	forgetGone(listed, state);
-	if (marker) claimPending(marker, state.windows);
 	const { blank, paged, used } = judgeChildWindows(listed, state);
 	const usedWindows = used.map(({ window }) => window);
 	const running = used.filter((u) => u.isRunning).map(({ window }) => window);
@@ -614,11 +594,10 @@ export function readLeftovers({
 	const handed = new Set(read.marker?.handed);
 	for (const w of [...opened, ...paged])
 		if (namesWindow(message, w.title)) handed.add(w.hwnd);
-	const marker = read.marker ?? (handed.size > 0 ? buildMarker(false) : null);
-	if (marker) {
-		marker.handed = [...handed];
-		writeMarker(root, sid, marker);
-	}
+	if (handed.size > (read.marker?.handed.length ?? 0))
+		updateMarker({ root, sid }, false, (marker) => {
+			marker.handed = [...new Set([...marker.handed, ...handed])];
+		});
 	const withTabs = new Set(stranded.map(({ window }) => window.hwnd));
 	const isUnnamed = (w: ChromeWindow) =>
 		!handed.has(w.hwnd) && !withTabs.has(w.hwnd);
@@ -631,7 +610,7 @@ export function readLeftovers({
 		left,
 		paged: paged.filter(isWarmStart).filter(isUnnamed),
 		chromeLeft:
-			marker?.startedChrome && left.length === 0 && !othersOpen
+			read.marker?.startedChrome && left.length === 0 && !othersOpen
 				? state.processes
 				: 0,
 		stranded,
@@ -641,8 +620,9 @@ export function readLeftovers({
 export function closeSessionWindows({
 	root,
 	sid,
+	only,
 	...deps
-}: { root: string; sid: string } & Deps):
+}: { root: string; sid: string; only?: number } & Deps):
 	| {
 			closed: OpenedWindow[];
 			open: OpenedWindow[];
@@ -660,8 +640,16 @@ export function closeSessionWindows({
 		};
 	if ("why" in read) return read;
 	const { marker, state, opened, blank, paged, used } = read;
-	if (marker) writeMarker(root, sid, marker);
-	const mine = [...opened, ...blank, ...paged.filter(isColdStart)];
+	const mine = [...opened, ...blank, ...paged.filter(isColdStart)].filter(
+		(w) => only === undefined || w.hwnd === only,
+	);
+	if (only !== undefined && mine.length === 0)
+		return {
+			closed: [],
+			open: [],
+			processes: state.processes,
+			notes: [`window ${only} is not an open window this session opened`],
+		};
 	const others = state.windows.length - mine.length;
 	const startedChrome = marker?.startedChrome === true;
 	const end = closeWindows(

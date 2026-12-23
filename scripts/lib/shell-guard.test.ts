@@ -153,7 +153,7 @@ describe("the host port", () => {
 		} as never;
 		expect(browser.decide(TRIGGERED, hosted)).toEqual({
 			deny: expect.stringContaining(
-				"chrome.exe without --profile-directory opens whichever profile",
+				"A page chrome.exe opens directly is on no record",
 			),
 		});
 	});

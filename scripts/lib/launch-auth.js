@@ -44,7 +44,7 @@ const isSet = (v) => v !== undefined && v !== "";
  * @param {NodeJS.ProcessEnv} env
  * @param {string} cwd
  * @param {typeof spawnRaw} spawn
- * @returns {{why: string, error?: Error}|{status: {authMethod?: string, apiProvider?: string}}}
+ * @returns {{why: string, error?: Error}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
  */
 function readAuthStatus(bin, env, cwd, spawn) {
 	const r = spawn(bin, ["auth", "status", "--json"], {
@@ -61,9 +61,11 @@ function readAuthStatus(bin, env, cwd, spawn) {
 	try {
 		const read = asObject(JSON.parse(r.stdout));
 		if (read === null) throw new Error("no JSON object");
-		const { authMethod, apiProvider } = read;
+		const { authMethod, apiProvider, email, loggedIn } = read;
 		return {
 			status: {
+				loggedIn: loggedIn === true,
+				...(typeof email === "string" ? { email } : {}),
 				...(typeof authMethod === "string" ? { authMethod } : {}),
 				...(typeof apiProvider === "string" ? { apiProvider } : {}),
 			},
@@ -296,5 +298,6 @@ module.exports = {
 	buildLoginRemedy,
 	launchAuthRefusal,
 	NOT_LOGGED_IN,
+	readAuthStatus,
 	STATUS_TIMEOUT_MS,
 };

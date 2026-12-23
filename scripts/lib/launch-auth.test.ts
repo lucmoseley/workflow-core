@@ -101,8 +101,8 @@ describe("a plan seat", () => {
 			WFC_FAKE_AUTH_NO_LOGIN: "1",
 			CLAUDE_CONFIG_DIR: "/seats/two",
 		});
-		expect(why).toContain(
-			"the seat is not logged in. Sign it in with CLAUDE_CONFIG_DIR=/seats/two, by workflow-core's docs/claude-user-settings.md §Claude login for the founder. Rule:",
+		expect(why).toMatch(
+			/the seat is not logged in[;,.:] sign it in with `node \S*claude-sign-in\.mts --config-dir \/seats\/two --account <its Claude account>`\. Rule:/i,
 		);
 		expect(why).not.toContain("Unset what set it");
 	});
@@ -117,12 +117,12 @@ describe("a plan seat", () => {
 		expect(why).toContain(
 			"the seat is not logged in: its tokens were blanked at 2026-12-16T07:26:31.000Z, the shape a rejected token refresh leaves.",
 		);
-		expect(why).toContain(`Sign it in with CLAUDE_CONFIG_DIR=${seat},`);
+		expect(why).toContain(`claude-sign-in.mts --config-dir ${seat} --account`);
 	});
 
 	it("names the default seat in the sign-in remedy where CLAUDE_CONFIG_DIR is unset", () => {
 		expect(refusal({ WFC_FAKE_AUTH_NO_LOGIN: "1" })).toContain(
-			"Sign it in with CLAUDE_CONFIG_DIR=~/.claude,",
+			"claude-sign-in.mts --config-dir ~/.claude --account",
 		);
 	});
 });
