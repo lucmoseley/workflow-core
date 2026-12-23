@@ -121,14 +121,16 @@ refuses a hand-written child launch (#2040).
 - **At most 6 pages per child**, 10 turns a page plus 5; the script refuses
   more. Split a larger task over several children.
   Not `--max-budget-usd`: it checks cost only after a call has finished.
-- Read the JSON result: `subtype` is `success`, `error_max_turns` where the
-  turn limit stopped it, or a `launcher_*` subtype with `result: null` where
+- Read the JSON result: `subtype` is `success`, also where the child stopped
+  short of a limit and its report names what is left; `error_max_turns` where
+  the turn limit stopped it, or a `launcher_*` subtype with `result: null` where
   the child gave no result row; `result` holds its report; `sessionId` is the
   child's session; `tabsLeftOpen` lists the tabs the launcher could not get
   closed; `heldTab` is the hand-over tab, or null; `notes` holds the
   launcher's notes.
 - **`--hand-over` declares that the task leaves one tab for the founder**, <!-- ruling:R7738-837 -->
-  every step the child may take already taken. Without it every tab is
+  every step the child may take already taken. A child its limits stop
+  before that leaves none: run a fresh one. Without the flag every tab is
   closed, whatever the prompt says.
 
 The child's prompt carries the task and its URLs only. The script adds the
@@ -185,14 +187,15 @@ node scripts/claude-child.js desktop --config-dir <a seat's config dir> \
 
 - **Read its stdout alone**: one JSON line. Its `result` holds the brief's
   fields plus `stopReason` (`done`, `repeat_screen`, `failed_twice`,
-  `refused_tier`, `refused_helper`), `stepsDone` (last step done) and
-  `screenshot`, passed on unread. Name each `windowsLeftOpen` window in
-  your report.
+  `refused_tier`, `refused_helper`, `near_limit`: it stopped short of its
+  turn or time limit), `stepsDone` (last step done) and `screenshot`, passed
+  on unread. Name each `windowsLeftOpen` window in your report.
 - **At most 6 screens per child.**
 - **Continuation:** a fresh child whose brief keeps the step numbers and
-  starts at `stepsDone + 1`, only after `error_max_turns` with `stepsDone`
-  above the run before's. A run with no progress, or carrying any
-  `stopReason` but `done`, goes under `Tried:` and climbs to the founder.
+  starts at `stepsDone + 1`, only after `error_max_turns` or `near_limit`, <!-- ruling:R8494-1 -->
+  with `stepsDone` above the run before's. A run with no progress, or
+  carrying any other `stopReason` but `done`, goes under `Tried:` and climbs
+  to the founder.
 
 **A browser window through the desktop child** (`--browser-profile`), in
 three cases only (#6205, #8345):

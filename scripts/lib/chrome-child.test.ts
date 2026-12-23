@@ -403,23 +403,35 @@ describe("named", () => {
 });
 
 describe("chromeStandingLines", () => {
+	const limits = { maxTurns: 15, limitMs: 300_000 };
+
 	it("tells every child to close its own tabs and no other", () => {
-		expect(chromeStandingLines(false)).toContain(
+		expect(chromeStandingLines(false, limits)).toContain(
 			"close every tab in your own tab group",
 		);
-		expect(chromeStandingLines(false)).toContain(
+		expect(chromeStandingLines(false, limits)).toContain(
 			"whatever the task says about leaving a tab open",
 		);
 		for (const handOver of [false, true])
-			expect(chromeStandingLines(handOver)).toContain(
+			expect(chromeStandingLines(handOver, limits)).toContain(
 				"Never close a tab or window outside your own tab group.",
 			);
 	});
 
+	it("states the turn and time limits and asks for a report before either", () => {
+		for (const handOver of [false, true])
+			expect(chromeStandingLines(handOver, limits)).toMatch(
+				/ended at 15 turns or 300 seconds[\s\S]*Before you reach either limit, stop and report what you have/,
+			);
+	});
+
 	it("tells a hand-over child to leave exactly one tab, every allowed step taken", () => {
-		const lines = chromeStandingLines(true);
+		const lines = chromeStandingLines(true, limits);
 		expect(lines).toContain("leave exactly one tab open");
 		expect(lines).toContain("Take every step you are allowed to take");
+		expect(lines).toContain(
+			"stops you with an allowed step still to take, leave no tab",
+		);
 		expect(lines).not.toContain("whatever the task says");
 	});
 });

@@ -9,6 +9,7 @@ import {
 	OPEN_8,
 	oneLine,
 	readRecords,
+	readSeen,
 	readSent,
 	readSentTexts,
 	readSignals,
@@ -22,6 +23,7 @@ describe("chrome", () => {
 	it("interrupts a child still running at its limit through stdin, never a signal first, then closes its tabs", () => {
 		writeTurns([[OPEN_8], [CLOSED_ROW, buildResultRow()]]);
 		const r = chrome({ WFC_CHROME_CHILD_LIMIT_MS: "300" });
+		expect(readSeen().argv.join("\n")).toContain("or 0.3 seconds");
 		const [, interrupt] = readSent();
 		expect(interrupt).toMatchObject({
 			type: "control_request",

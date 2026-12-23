@@ -71,7 +71,7 @@ describe("chrome", () => {
 			"stream-json",
 			"--verbose",
 			"--append-system-prompt",
-			chromeStandingLines(false),
+			chromeStandingLines(false, { maxTurns: 25, limitMs: 600_000 }),
 		]);
 		expect(argv.at(-2)).toBe("--session-id");
 		expect(sessionId).toMatch(SESSION_RE);
@@ -83,7 +83,9 @@ describe("chrome", () => {
 	it("gives a --hand-over child the hand-over standing line", () => {
 		writeTurns([[buildResultRow()]]);
 		expect(chrome({}, ["--hand-over"]).status).toBe(0);
-		expect(readSeen().argv).toContain(chromeStandingLines(true));
+		expect(readSeen().argv).toContain(
+			chromeStandingLines(true, { maxTurns: 15, limitMs: 300_000 }),
+		);
 	});
 
 	it("lets a child that closed its group exit cleanly, its record deleted", () => {

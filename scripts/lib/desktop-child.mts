@@ -1,6 +1,7 @@
 import { orFallback } from "./caught.js";
-import { CHROME_TIMEOUT_MS_A_PAGE } from "./child-spawn.js";
 import {
+	buildLimitLine,
+	type ChildLimits,
 	type CutShort,
 	type Ended,
 	launcherEnd,
@@ -17,17 +18,8 @@ import { fenceBlocks, fenceOpen } from "./markdown-fence.mts";
 
 // ruled, #1045 Q4
 export const MAX_SCREENS = 6;
-// ruled, #1045 Q4
-const TURNS_A_SCREEN = 10;
-// ruled, #1045 Q4
-const SPARE_TURNS = 5;
 // guess, #8345: the run that read claude.ai's settings page allowed three looks and needed no more
 const BLANK_PAGE_LOOKS = 3;
-
-export const desktopLimits = (screens: number) => ({
-	maxTurns: TURNS_A_SCREEN * screens + SPARE_TURNS,
-	limitMs: CHROME_TIMEOUT_MS_A_PAGE * screens,
-});
 
 const helperLines = (helper: string) => [
 	`Your only tool for the desktop is the desktop helper, run through Bash as \`node ${helper} <verb> …\`; each call prints one JSON line. Verbs:`,
@@ -54,13 +46,22 @@ const BROWSER_LINES = [
 	NO_FILE_URL_LINE,
 ];
 
+const NEAR_LIMIT_LINE =
+	"Where a limit is why you stop, the stopReason is near_limit.";
+
 const REPORT_LINE = `End with one JSON object and nothing else: the fields the brief names, typed where it can (yes/no, one of a closed set, a number), plus stopReason (${STOP_REASONS.join(", ")}) and stepsDone (the number of the last brief step you completed). Give no description of the screen and no window titles.`;
 
-export const desktopStandingLines = (helper: string, browser: boolean) =>
+export const desktopStandingLines = (
+	helper: string,
+	browser: boolean,
+	limits: ChildLimits,
+) =>
 	[
 		...helperLines(helper),
 		...STANDING_LINES,
 		...(browser ? BROWSER_LINES : []),
+		buildLimitLine(limits),
+		NEAR_LIMIT_LINE,
 		REPORT_LINE,
 	].join("\n");
 
