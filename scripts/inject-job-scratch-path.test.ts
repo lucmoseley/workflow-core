@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, trioTemplate } from "./lib/git-fixture.ts";
+import { buildToolCall, runCore } from "./lib/guard-core-testkit.ts";
 import { readGuardErrorsLog } from "./lib/guard-errors-log-testkit.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
@@ -101,6 +102,31 @@ describe("in a background job", () => {
 		expect(told).toContain(
 			`your preamble names ${tmp}/seat/../seat/jobs/5565a780/tmp/,`,
 		);
+	});
+
+	it("after a compaction inside a subagent, gives a name the scratch guard accepts, where it refuses the session's (#8490)", () => {
+		const agent = { agent_id: "a1", agent_type: "general-purpose" };
+		const told = parseContext(
+			run(buildPayload({ source: "compact", ...agent })),
+		);
+		const [, name = ""] = /before the extension: (\S+\.md)\./.exec(told) ?? [];
+		const writeOver = (base: string) => {
+			const file = path.join(main, ".claude", "tmp", base);
+			fs.mkdirSync(path.dirname(file), { recursive: true });
+			fs.writeFileSync(file, "x");
+			return runCore(
+				"guard-scratch-overwrite",
+				buildToolCall(
+					"Write",
+					{ file_path: file, content: "y" },
+					{ session_id: SID, cwd: main, ...agent },
+				),
+				{ root: main },
+			).output;
+		};
+		expect(name).toMatch(/^notes-abcdef12-/);
+		expect(writeOver(name)).toBeNull();
+		expect(writeOver("notes-abcdef12.md")?.permissionDecision).toBe("deny");
 	});
 
 	it("with no session id in the payload, gives the general placeholder", () => {
