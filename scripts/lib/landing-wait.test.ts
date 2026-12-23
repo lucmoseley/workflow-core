@@ -20,7 +20,9 @@ const B = "b".repeat(40);
 const scripted = (...steps: Step[]) => {
 	let clock = 0;
 	let reads = 0;
-	const read = () => {
+	const waited: (readonly string[])[] = [];
+	const read = (shas: readonly string[]) => {
+		waited.push(shas);
 		const step = steps[Math.min(reads++, steps.length - 1)];
 		if ("fault" in step && typeof step.fault === "number")
 			return { fault: step.fault, network: step.network === true };
@@ -33,7 +35,7 @@ const scripted = (...steps: Step[]) => {
 		},
 		elapsed: () => clock,
 	};
-	return { read, io, reads: () => reads };
+	return { read, io, reads: () => reads, waited };
 };
 
 it("exits at once, reading once, where nothing is queued", () => {
@@ -78,13 +80,49 @@ it.each([
 
 	const o = waitForLanding(s.read, s.io);
 
-	expect(o).toMatchObject({ kind: "dropped", shas: [A] });
-	if (o.kind !== "dropped") throw new Error(o.kind);
+	expect(o).toMatchObject({ kind: "unlanded", dropped: [A], withdrawn: [] });
+	if (o.kind !== "unlanded") throw new Error(o.kind);
 	expect(buildWaitLine(o)).toMatch(
 		new RegExp(
 			`^wait: dropped — ${A.slice(0, 9)} left the queue without landing, after 0 min 20 s; \`node \\S*landing-status\\.js\` shows why each was dropped\\.$`,
 		),
 	);
+});
+
+it("exits withdrawn on a sha the last reading lacks, never landed (#8471)", () => {
+	const s = scripted({ [A]: "pending", [B]: "pending" }, { [B]: "landed" });
+
+	const o = waitForLanding(s.read, s.io);
+
+	expect(o).toMatchObject({ kind: "unlanded", dropped: [], withdrawn: [A] });
+	if (o.kind !== "unlanded") throw new Error(o.kind);
+	expect(buildWaitLine(o)).toBe(
+		`wait: withdrawn — ${A.slice(0, 9)} left the queue without landing, after 0 min 20 s; neither main, this worktree's queue ref nor its HEAD holds it.`,
+	);
+});
+
+it("gives a dropped and a withdrawn sha a line each (#8471)", () => {
+	const s = scripted({ [A]: "pending", [B]: "pending" }, { [B]: "dropped" });
+
+	const o = waitForLanding(s.read, s.io);
+
+	if (o.kind !== "unlanded") throw new Error(o.kind);
+	const lines = buildWaitLine(o).split("\n");
+	expect(lines).toHaveLength(2);
+	expect(lines[0]).toContain(`wait: dropped — ${B.slice(0, 9)} `);
+	expect(lines[1]).toContain(`wait: withdrawn — ${A.slice(0, 9)} `);
+});
+
+it("asks each later read for the shas it waits on (#8471)", () => {
+	const s = scripted(
+		{ [A]: "pending", [B]: "left" },
+		{ [A]: "pending" },
+		{ [A]: "landed" },
+	);
+
+	waitForLanding(s.read, s.io);
+
+	expect(s.waited).toEqual([[], [A], [A]]);
 });
 
 it("waits on a sha queued after the start, but judges only those queued at it", () => {
