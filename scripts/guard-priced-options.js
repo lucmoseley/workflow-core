@@ -95,7 +95,7 @@ const UNPRICEABLE_WORDS = [
 	"subjective",
 ];
 const UNPRICEABLE = new RegExp(
-	`^\\s*[*_]*Confidence\\b.*\\b(?:${UNPRICEABLE_WORDS.join("|")})\\b`,
+	String.raw`^[^\S\n\r\u2028\u2029]*[*_]*Confidence\b.*\b(?:${UNPRICEABLE_WORDS.join("|")})\b`,
 	"im",
 );
 
