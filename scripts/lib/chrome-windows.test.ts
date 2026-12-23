@@ -835,6 +835,6 @@ describe("#8190: a read from outside the desktop's session takes seconds and may
 			return JSON.stringify({ ...out, processes: 3 });
 		};
 		closeSessionWindows({ root, sid, ...deps, run, quitWaitMs: 10_000 });
-		expect(reads).toBe(5);
+		expect(reads).toBe(6);
 	});
 });
