@@ -107,7 +107,7 @@ const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --t
 Waits for a suite slot in the shared queue, then runs <command>: a node --test,
 pytest (under coverage run too) or Python test file, npm run test:py, a declared
 suiteRunners script, or a package test script that does not run run-vitest.js,
-by npm run or node --run (#1776). A session's
+by node --run or npm (#1776). A session's
 command runs in a snapshot of the tree as it stood at launch; one naming a
 gitignored path the snapshot does not link, a relative path leading outside
 the tree, or an unexpanded shell variable or substitution runs on the live
