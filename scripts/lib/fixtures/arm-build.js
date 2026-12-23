@@ -10,6 +10,15 @@ if (fail === "*" || (fail && to.endsWith(`-${fail}`))) {
 }
 fs.mkdirSync(path.join(to, "repo"), { recursive: true });
 fs.mkdirSync(path.join(to, "bin"), { recursive: true });
+fs.mkdirSync(path.join(to, "repo", "scripts"));
+fs.writeFileSync(
+	path.join(to, "repo", "scripts", "session-checkout.js"),
+	process.env.WFC_STUB_FAIL_CUT
+		? 'process.stderr.write("stub cut failure\\n"); process.exit(1);'
+		: `const dir = require("node:path").join(process.cwd(), ".claude", "worktrees", "stub");
+require("node:fs").mkdirSync(dir, { recursive: true });
+process.stdout.write(dir + "\\n");`,
+);
 const hook = process.env.WFC_STUB_HOOK;
 if (hook) {
 	const settings = path.join(to, "repo", ".claude", "settings.json");

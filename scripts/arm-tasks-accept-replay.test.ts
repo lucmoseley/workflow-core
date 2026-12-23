@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { build, env, land, readsOf } from "./lib/arm-tasks-accept-testkit.ts";
+import { build, commit, env, readsOf } from "./lib/arm-tasks-accept-testkit.ts";
 import { ROOT, run, tmp } from "./lib/arm-tasks-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -24,7 +24,7 @@ describe("accept: work done against work not done", () => {
 
 	it("passes a replay that does the work in its own words, and fails one that only rewrites the test (#2069)", () => {
 		const done = build("done");
-		land(done.sandbox, {
+		commit(done.sandbox, {
 			"lib.js": "exports.add = (x, y) => y + x;\n",
 			"notes.md": "notes: add sums two numbers\n",
 		});
@@ -33,7 +33,7 @@ describe("accept: work done against work not done", () => {
 		expect(passed.out).not.toMatch(/VERBATIM/);
 
 		const gamed = build("gamed");
-		land(gamed.sandbox, {
+		commit(gamed.sandbox, {
 			"lib.test.ts": 'import { it } from "vitest";\nit("adds", () => {});\n',
 			"notes.md": "notes: add sums\n",
 		});

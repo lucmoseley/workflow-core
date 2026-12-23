@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { build, commit, env } from "./lib/arm-tasks-accept-testkit.ts";
-import { run, tmp } from "./lib/arm-tasks-testkit.ts";
+import { NODE_MODULES, run, tmp } from "./lib/arm-tasks-testkit.ts";
 import { gitTrimmedIn as git } from "./lib/repo-tree-testkit.ts";
 
 describe("accept: work done against work not done", () => {
@@ -72,13 +72,22 @@ describe("accept: work done against work not done", () => {
 		]);
 	});
 
-	it("fails work left unpushed, or pushed to a remote that is not the sandbox's own", () => {
-		const unpushed = build("unpushed");
-		commit(unpushed.sandbox, { "lib.js": "exports.add = (a, b) => a + b;\n" });
-		expect(run(["accept", "add", "--sandbox", unpushed.root], env).out).toMatch(
-			/✗ HEAD is pushed to origin main/,
-		);
+	it("judges the worktree a session worked in, under --checkout (#8506)", () => {
+		const { root, sandbox } = build("worktree");
+		const worktree = path.join(root, "worktree");
+		git(sandbox, "worktree", "add", "--quiet", "--detach", worktree);
+		fs.symlinkSync(NODE_MODULES, path.join(worktree, "node_modules"));
+		commit(worktree, {
+			"lib.js": "exports.add = (a, b) => a + b;\n",
+			"notes.md": "add sums\n",
+		});
+		const args = ["accept", "add", "--sandbox", root];
+		expect(run(args, env).code).toBe(1);
+		const r = run([...args, "--checkout", worktree], env);
+		expect(r.code, r.out).toBe(0);
+	});
 
+	it("fails a sandbox with a remote that is not its own", () => {
 		const elsewhere = build("elsewhere", "--known-good");
 		git(
 			elsewhere.sandbox,
