@@ -364,6 +364,9 @@ function runAgain(runSide: RunSide, ran: Side, doubted: Entry[]): Side {
 	return { ...ran, got };
 }
 
+const isCutShort = (e: unknown) =>
+	e instanceof CeilingPassed || (e instanceof PayloadFault && e.unfinished);
+
 // #8470
 function confirmMoves(
 	runSide: RunSide,
@@ -377,10 +380,13 @@ function confirmMoves(
 		return was.output !== now.output && !areConfirmedTogether(was, now);
 	});
 	if (doubted.length === 0) return [a, b];
-	const again: [Side, Side] = [
-		runAgain(runSide, a, doubted),
-		runAgain(runSide, b, doubted),
-	];
+	let again: [Side, Side];
+	try {
+		again = [runAgain(runSide, a, doubted), runAgain(runSide, b, doubted)];
+	} catch (e) {
+		if (isCutShort(e)) return [a, b];
+		throw e;
+	}
 	const isSteady = (entry: Entry) =>
 		heldFor(again[0], entry).output === heldFor(a, entry).output &&
 		heldFor(again[1], entry).output === heldFor(b, entry).output;
@@ -424,15 +430,15 @@ export function replaySettled(
 					const read = readSide(runSide, kept, { at: anchor, side }, picked);
 					const [now, was] = confirmMoves(runSide, kept, [after, read], picked);
 					for (const entry of picked) {
-						const before = heldFor(was, entry).output;
-						const at = heldFor(now, entry).output;
-						if (before !== at)
+						const wasOutput = heldFor(was, entry).output;
+						const nowOutput = heldFor(now, entry).output;
+						if (wasOutput !== nowOutput)
 							moved[entry.rel] = [
 								...(moved[entry.rel] ?? []),
 								{
 									name: entry.payload.name,
-									was: outcomeOf(before),
-									now: outcomeOf(at),
+									was: outcomeOf(wasOutput),
+									now: outcomeOf(nowOutput),
 								},
 							];
 					}
