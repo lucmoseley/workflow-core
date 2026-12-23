@@ -3258,11 +3258,12 @@
 			"ownDigest": "63eae2fc1b60f8e5"
 		},
 		"scripts/inject-job-scratch-path.mts": {
-			"digest": "ae07c680448b77d2",
-			"anchoredAt": "97aca2bf3feda1f7ee3d721ce359ffb5b9f1b19b",
-			"verdict": "at need (every SessionStart of a background job — startup, resume, clear and compact alike, before its first write). Measured under #6221 at 5dae62ca6 through the hook's own process, CLAUDE_JOB_DIR a real job folder (34 characters) and the payload's cwd this worktree (65 characters), each figure a whole hook stdout: at each of the four sources its additionalContext names the job folder's tmp/, the worktree's absolute .claude/tmp/ and notes-<first eight session-id characters>.md (figures under #6227 below). By its suite: a linked worktree's cwd names that worktree's .claude/tmp/; a payload with no session id gives the `<first 8 characters of your session id>` placeholder; at a 100-character root the context stays at or under 600 B with either; CLAUDE_JOB_DIR empty, a payload that is truncated JSON or an array, an unreadable job directory and a cwd outside any git tree each 0 B, the last three logged. Re-fed under #6221's review after its fixes: the suite's twelve cases as above, each now in its own temporary root and guard-error log. Re-fed under #6227 after its conversion to ESM .mts, through the hook's own process with a 34-character job folder and this 65-character worktree: 522 B at each of the four sources, additionalContext 444 B, byte-identical (same md5) to the CommonJS .js at 3c82903bd; 0 B with CLAUDE_JOB_DIR unset; the fail-open log line still written on an array payload. Re-fed under #6217's whole-spec review after its naming prose gained the \"-\" and the job folder came to be printed as the preamble spells it, through the hook's own process with a 102-character job folder and this 62-character worktree: 593 B at startup, additionalContext 513 B; the suite's 600 B ceiling at a 100-character root still holds. The job folder's trailing-slash trim then moved to lib/job-dir.js's trimSlash; its suite's thirteen cases pass.",
-			"selfSufficient": "yes — both paths are literal and absolute, the name ending is filled in with the session's own id, and the subfolder route for fixtures is named; the job-dir-scratch deny keeps the full rule text.",
-			"source": "#6217, #6221, #6227",
+			"digest": "17251cdc8038b5ac",
+			"ownDigest": "17251cdc8038b5ac",
+			"anchoredAt": "b10331f06c751e40cf89123e8f433771157da11d",
+			"verdict": "at need (every SessionStart of a background job — startup, resume, clear and compact alike, before its first write). Measured under #6221 at 5dae62ca6 through the hook's own process, CLAUDE_JOB_DIR a real job folder (34 characters) and the payload's cwd this worktree (65 characters), each figure a whole hook stdout: at each of the four sources its additionalContext names the job folder's tmp/, the worktree's absolute .claude/tmp/ and notes-<first eight session-id characters>.md (figures under #6227 below). By its suite: a linked worktree's cwd names that worktree's .claude/tmp/; a payload with no session id gives the `<first 8 characters of your session id>` placeholder; at a 100-character root the context stays at or under 600 B with either; CLAUDE_JOB_DIR empty, a payload that is truncated JSON or an array, an unreadable job directory and a cwd outside any git tree each 0 B, the last three logged. Re-fed under #6221's review after its fixes: the suite's twelve cases as above, each now in its own temporary root and guard-error log. Re-fed under #6227 after its conversion to ESM .mts, through the hook's own process with a 34-character job folder and this 65-character worktree: 522 B at each of the four sources, additionalContext 444 B, byte-identical (same md5) to the CommonJS .js at 3c82903bd; 0 B with CLAUDE_JOB_DIR unset; the fail-open log line still written on an array payload. Re-fed under #6217's whole-spec review after its naming prose gained the \"-\" and the job folder came to be printed as the preamble spells it, through the hook's own process with a 102-character job folder and this 62-character worktree: 593 B at startup, additionalContext 513 B; the suite's 600 B ceiling at a 100-character root still holds. The job folder's trailing-slash trim then moved to lib/job-dir.js's trimSlash; its suite's thirteen cases pass. Re-fed under #8490 at b10331f06, through the hook's own process with a 97-character job folder and this 65-character worktree, each figure a whole hook stdout: 591 B at startup and at compact alike, additionalContext 511 B, naming notes-<first eight session-id characters>.md; at compact with an agent_id, 584 B, additionalContext 504 B, naming notes-<the subagent's own scratch stem>.md, which its suite shows the scratch-overwrite guard accepts.",
+			"selfSufficient": "yes — both paths are literal and absolute, the name ending is filled in with the session's own id, or in a subagent its own scratch stem, and the subfolder route for fixtures is named; the job-dir-scratch deny keeps the full rule text.",
+			"source": "#6217, #6221, #6227, #8490",
 			"payloads": [
 				{
 					"name": "startup-in-job",
@@ -3282,9 +3283,28 @@
 					"env": {
 						"CLAUDE_JOB_DIR": "$STATE/job"
 					}
+				},
+				{
+					"name": "compact-in-subagent",
+					"argv": [
+						"node",
+						"scripts/inject-job-scratch-path.mts"
+					],
+					"stdin": {
+						"hook_event_name": "SessionStart",
+						"source": "compact",
+						"cwd": "$TREE",
+						"session_id": "5c650936-1111-4222-8333-444455556666",
+						"agent_id": "a1"
+					},
+					"files": {
+						"job/tmp/.keep": ""
+					},
+					"env": {
+						"CLAUDE_JOB_DIR": "$STATE/job"
+					}
 				}
-			],
-			"ownDigest": "ae07c680448b77d2"
+			]
 		},
 		"scripts/lib/recurrence-checks.mts": {
 			"digest": "55749e9bf9dcb778",
