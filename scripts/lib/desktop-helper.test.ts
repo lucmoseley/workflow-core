@@ -433,7 +433,7 @@ describe("child verbs", () => {
 		expect(f.requests.at(-1)).toEqual({
 			op: "tree",
 			hwnd: 100,
-			depth: 15,
+			depth: 40,
 			max: 400,
 		});
 		expect(JSON.stringify(r)).not.toContain("rect");
