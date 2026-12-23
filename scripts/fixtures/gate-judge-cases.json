@@ -1,5 +1,5 @@
 {
-	"builtBy": "labelling sessions that saw no verdict of the prompt they measure (#4968; #4986: development cases from #4968's hand-classified lists, held-out cases labelled blind). No held-out case shares a source issue with a development case or 60% of its words (#4986)",
+	"builtBy": "labelling sessions that saw no verdict of the prompt they measure (#4968; #4986: development cases from #4968's hand-classified lists, held-out cases labelled blind). No held-out case shares a source issue with a development case or 60% of its words (#4986). Cases with ids ending -f come from tickets after #4972, labelled blind by two readers and kept where both agreed (#8504)",
 	"cases": [
 		{
 			"id": "wait-1068-a",
@@ -3265,6 +3265,2519 @@
 			"part": "held-out",
 			"text": "A key is usable from this machine, or the vendor has refused/gone quiet for long enough that the map records Jev as unavailable and the go/no-go turns on that.",
 			"note": "\"gone quiet for long enough\"; waiting on a vendor's reply, an event"
+		},
+		{
+			"id": "non-wait-8347-f",
+			"source": 8347,
+			"own": 8347,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "health-and-fitness#1406 (the `host` class ticket) gathered 5 findings in 28 days. Three of them have one source, and each was patched at its own launch site:"
+		},
+		{
+			"id": "non-wait-8341-f",
+			"source": 8341,
+			"own": 8341,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "It closes this ticket once `main`, a live queue ref for the same ticket or a later drop of it holds the work, deletes them once `main` holds it, and replaces this body where the branch is dropped again. Re-landing the work changed, or from another branch? Open a line of that commit's message, or of any later one, with `Relands: 3892d90b3368314ec1e72cfa3f60d0b2506784b8`: once `main` or such a ref holds it, the lander reads the drop as carried. A re-land of a re-land counts: a `Relands:` line naming a later drop's tip carries every drop that tip names in turn."
+		},
+		{
+			"id": "non-wait-6104-f",
+			"source": 6104,
+			"own": 6104,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] **Active-day trigger.** A filing run files *Architecture scan due* when a qualifying code commit (passes the code filter, in the tree at the window end, not matched by `archScan.exclude`) has landed after the newest scan line's head, or after the seed line's `since` or the default start when there is no scan line. Commits touching only test, non-code or excluded paths file nothing. The threshold, its start/floor/ceiling, the yield recalibration, `--next-threshold`, the in-flight wait for a close line and the unscanned-close window are gone, with their tests."
+		},
+		{
+			"id": "wait-5034-f",
+			"source": 5034,
+			"own": 5034,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "Re-read the 750–1,000 MB band over one full, unbroken daily cycle after this floor has run. The day #4852 read gave it 4.2% heavy paging (4 of 95 minutes, 95% interval 1.6–10.3%), against 3.6% over 1,000 MB and 26.2% under 750 MB. Over 6–10 Nov, before the AI host went, it gave 12.9% of 533. Use #4852's method and figures: heavy means `win_pages_in` ≥ 100,000, the bands split at 750, 1,000, 1,500 and 2,500 MB, and each band carries its mean `sessions`."
+		},
+		{
+			"id": "non-wait-8004-f",
+			"source": 8004,
+			"own": 8004,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "The daily Duet dispatch (#7891, `docs/agents/duet-dispatch.md`) is built but has never run: no run is recorded on #7869 (the Duet credit map), and `git ls-remote origin 'refs/heads/queue/duet-*'` lists no ref (15 Dec 2026). The procedure says \"A person types the session or the refill loop launches it\", but nothing makes a run takeable, so the refill loop never launches one. Each day not run loses up to $75 of credit per account (#7862), and the credit ends on 8 Jan 2027 11:59 PM PST.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-8259-f",
+			"source": 8259,
+			"own": 8259,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `lucmoseley/health-and-fitness: 96 idle past 2 days (the refill loop does not serve it; unticked 2026-12-16T15:07Z by set from the panel); oldest #847 (Does the routine page's WhatsApp button now open the desktop app directly?), idle 5.3 days; skip reason: none, the launch filter passes it`"
+		},
+		{
+			"id": "non-wait-6014-f",
+			"source": 6014,
+			"own": 6014,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "Standalone: found while measuring mantahostels#3987, which waits on this fix reaching a pinned release.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-6190-f",
+			"source": 6190,
+			"own": 6190,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "12 more wait(s) joined a queued same-key `tsc` run rather than queue their own, 0.6 h of that wait (#5639)."
+		},
+		{
+			"id": "non-wait-5045-f",
+			"source": 5045,
+			"own": 5045,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "(C) Change nothing: 4 weeks and 365 days."
+		},
+		{
+			"id": "non-wait-6621-f",
+			"source": 6621,
+			"own": 6621,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "- (c) a pooled floor that also counts the adopters (design-vault, fantasy-books, health-and-fitness) toward the day's hours, while the share itself stays on workflow-core + mantahostels (#5803's 27 Nov delegated decision);"
+		},
+		{
+			"id": "non-wait-6225-f",
+			"source": 6225,
+			"own": 6225,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- **The verifying reading.** It follows #6200's (the verification method) shape for lever C: \"subagent wait by dispatch class, with find rates held\". The find-rate gate is #6197's replay, already passed."
+		},
+		{
+			"id": "non-wait-6117-f",
+			"source": 6117,
+			"own": 6117,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "The daily stale-ticket run lists an issue under **Unclassified: takeable, over the floor, no class matches** the moment its `**Gated until:**` date lapses, if the issue is over 7 days old. It ages the issue from `createdAt` (`planUnclassified`, `scripts/lib/stale-run-plan.js:844`), not from when it became takeable. So an issue that was gated or worked for its whole life reads as \"never picked\" on the day it is released."
+		},
+		{
+			"id": "non-wait-6567-f",
+			"source": 6567,
+			"own": 6567,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "Rewritten once a day by `scripts/stale-ticket-run.js`; edits to this body are overwritten. Close this issue once every line marked (new) is fixed at its cause or filed: the close disposes every line here, and a line returns only when its class changes.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-6729-f",
+			"source": 6729,
+			"own": 6729,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "12. As an interactive session, I want `result:` to still wait for `landing-status.js` to read the commit landed, so that the founder is never told work is done before it is on `main`.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-5691-f",
+			"source": 5691,
+			"own": 5691,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "- mantahostels: #5495 (sweep mantahostels's comments) is blocked by lucmoseley/mantahostels#3907, which follows lucmoseley/mantahostels#3905 and the v3.1.0 and v3.2.1 bumps. The sweep counts 2,152 comments in 216 files.",
+			"note": "also other-issue"
+		},
+		{
+			"id": "non-wait-8136-f",
+			"source": 8136,
+			"own": 8136,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A session that edits only a shared library is no longer refused at commit for the guards that library reaches. Each guard-registry anchor row holds two digests — the guard's **own digest** (its own bytes and its `.claude/implicit-behaviours.json` row) and today's **closure digest**. An own-digest move stays a `STALE-PROSE` fault everywhere it is one today; a closure-only move is a new advisory kind, `LIBRARY-MOVED`, named in the after-commit notice and re-anchored once per batch by the queue lander, so `main` never holds a stale or library-moved row and no branch is dropped for a library-only move. The cut logs its would-be refusals to a shadow log the weekly lapse check reads.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-5579-f",
+			"source": 5579,
+			"own": 5579,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "`scripts/run-vitest.js:76` requires `./lib/manifest-freshen.js`, which loads `read-edges-render.js` and through it `scripts/lib/test-read-edges.js`, when the wrapper starts. A `--queue` run then waits for the suite gate; on #5575 it waited 1095 s. A commit that changes the extractor during that wait is not seen: the wrapper renders the new tree with the old module, finds the committed manifest \"stale\" and rewrites it (`manifest-freshen.js:75`, \"brought up to date from the read graph this tree renders\").",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5435-f",
+			"source": 5435,
+			"own": 5435,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] Once 7 days have passed since the last tag and `origin/main` holds commits no release carries, a ticket for the cut exists and the refill loop can launch it, with no session needing to notice by hand."
+		},
+		{
+			"id": "non-wait-5665-f",
+			"source": 5665,
+			"own": 5665,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "**A red run is not evidence of a regression.** Over the ten days before mantahostels#2030"
+		},
+		{
+			"id": "non-wait-7483-f",
+			"source": 7483,
+			"own": 7483,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- lucmoseley/mantahostels#40 — `Both OTA affiliate agreements bar travel-search / price-comparison sites from carrying their links` — 41 days — `container — 2 open children (pick-next, 2026-12-09T16:11:00.763Z)`"
+		},
+		{
+			"id": "non-wait-7373-f",
+			"source": 7373,
+			"own": 7373,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "retro-sweep's ticket-mix step (§6b) stops running every week and runs only when a run is asked for it. Ruled on #7370 (the step's flip check): over its four weekly runs it filed one ticket that closed with a landed commit (#5771), under #4796's pre-registered bar of 2, and the daily watchers — the family brake (#7118) and the tracker inflow alarm (#7298) — now watch the same tracker-flood signal a week sooner.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-6230-f",
+			"source": 6230,
+			"own": 6230,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "**Deadline: before about 22 Dec 2026.** That is when the base window's transcripts expire under `cleanupPeriodDays: 35`. After that, no before/after comparison is possible."
+		},
+		{
+			"id": "non-wait-6921-f",
+			"source": 6921,
+			"own": 6921,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Seen once in #6448's (classing the past-30 s test calls #5800 missed) 124-call replay: session 7198daf9, 30 Nov 10:58 UTC, cwd `.claude/tmp/7198daf9-refeed/host/repo`, no `timeout`, 43 s."
+		},
+		{
+			"id": "non-wait-5200-f",
+			"source": 5200,
+			"own": 5200,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- [ ] **Payback first.** Before any build, state the subject's files' census time, a predicted cut by #2733's method (Node per-call split from #2238), and each file's local runs a day over the last 7 days from the test-run marker store, giving minutes a day saved (a fifth of the cut for a run of more than 5 files, as #5147 ruled). Build only where the total reaches the predicted build session-hours ÷ 90 days. Under the line, close as not worth building, with the figures, and say so on #2729."
+		},
+		{
+			"id": "non-wait-8340-f",
+			"source": 8340,
+			"own": 8340,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "The two runs cannot sample at once, because the lock serialises them. Admission still charged the machine about two model-run peaks (about 7.3 GB), on a host whose `MemAvailable` read 5.8 GB at the time."
+		},
+		{
+			"id": "non-wait-6784-f",
+			"source": 6784,
+			"own": 6784,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "Any branch that edits `scripts/lib/shell-parse.js` moves the guard-registry digest of every guard that hashes it — 28 paths at `main` 83b50cb6f (24 named by #6770, plus `check-orphan-wait-loops.js`, `commit-paths.js`, `guard-lost-deny.js`, `reap-orphan-hooks.js`, which began hashing it since). `main` changes `shell-parse.js` several times a day, so a queued branch that also changes it is dropped with \"both sides changed scripts/lib/shell-parse.js\" whenever `main` lands another `shell-parse.js` change first. Each drop costs a relanding session (`land --review` + re-anchor) and a lander run.",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-5502-f",
+			"source": 5502,
+			"own": 5502,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "Sites on `main` at 16ae6ac2c that tell a job to wait for a landing:",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-5424-f",
+			"source": 5424,
+			"own": 5424,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "**Session:** `a07a27cb-6698-4f7c-aadd-85247bfbecee` — the weekly retro run of 2026-11-18 (#5415), launched by `/implement` in the worktree `implement-5415-4e6ef5`. Transcript `/home/lucmo/.claude2/projects/-home-lucmo-workflow-core--claude-worktrees-implement-5415-4e6ef5/a07a27cb-6698-4f7c-aadd-85247bfbecee.jsonl`. Found by the run itself at §3, not by a picked session's retro.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5840-f",
+			"source": 5840,
+			"own": 5840,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "The founder, verbatim: \"\\\"once a week\\\" may also be naive, because sometimes repos have issues go stale because that repo is quiet (I'm not choosing it from the refill loop - e.g. fantasy books). Perhaps that means the trigger should be every X issues, and it should assess issues in the oldest Y percentile, or a combination of oldest Y percentile + >Z days old, or some other method\""
+		},
+		{
+			"id": "non-wait-7702-f",
+			"source": 7702,
+			"own": 7702,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- Every daily read succeeded until `~/.claude2` failed on 10 Dec 2026 at 22:53 and `~/.claude3` on 11 Dec 2026 at 08:28 (`~/.claude/.overflow-ledger/WFC_OVERFLOW_API_KEY_CLAUDE{2,3}.console.jsonl`).",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-7871-f",
+			"source": 7871,
+			"own": 7871,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "Given what #7870 measures, which work goes to Duet tasks until 8 Jan, through what dispatch shape, and on which account? The candidates: AFK research tickets, `takes:implement` tickets pushed to a queue ref, test-suite and measurement chores, other repos' work. The dispatch shapes: scheduled Duet tasks following a prompt file in the repo, or a session handing tasks over through the desktop helper. The goal is to use as much of each account's $75 a day as yields useful work.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-5646-f",
+			"source": 5646,
+			"own": 5646,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "Split from #5644 (bound the queue lander's untimed sync calls and beat between a step's chained calls). Its third step waits on #5606 (read a hung lander or a reused pid as dead), which introduces `HUNG_MS` in `scripts/lib/landing-stall.js`; that constant is not on `main` yet."
+		},
+		{
+			"id": "non-wait-8410-f",
+			"source": 8410,
+			"own": 8410,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "3. lucmoseley/health-and-fitness#1377 — `How many expected sub-50% cut-food exposures in a stage week make it a week a repeat may stand in for, and what does that do to the verdict?` — taken: `A stage week over the line whose sub-50% cut-food chances, outside broken days, sum to 1 or more counts as one a repeat week may stand in for, and a repeat week reaching 1 stands in for no week.` (55%) — [#1377 comment](https://github.com/lucmoseley/health-and-fitness/issues/1377#issuecomment-7917202153)"
+		},
+		{
+			"id": "non-wait-8429-f",
+			"source": 8429,
+			"own": 8429,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] A gate worded \"the credit ends 9 Jan 2027 07:59 UTC\" and dated 2027-01-09 is refused, and the refusal names 2027-01-10."
+		},
+		{
+			"id": "non-wait-5404-f",
+			"source": 5404,
+			"own": 5404,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- Module-off route for a date beyond 14 days: keep the issue open under `**Gated until:**` — untraced"
+		},
+		{
+			"id": "wait-6222-f",
+			"source": 6222,
+			"own": 6222,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "Read whether the `job-dir-scratch` deny fell once the start-up notice went live. Per repo, the after-window is 1 day from the commit or pin bump that makes the notice live there; no early look. Figures are read through #6201 (the claim-to-close instrument), normalised per claim-to-close window and post-stratified to the base's repo × kind weights. Base: 0.84 denies per window (511 in 14 days; 0.89 / 0.83 / 0.80 across the base's thirds). Opened before every repo's window has run, write the remaining wait as a `**Gated until:**` date with this basis beneath it."
+		},
+		{
+			"id": "non-wait-5406-f",
+			"source": 5406,
+			"own": 5406,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "Blocked by #5404, which edits the same table."
+		},
+		{
+			"id": "non-wait-7744-f",
+			"source": 7744,
+			"own": 7744,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "- **What to settle:** what `medium` costs Windows free memory and guest performance; whether it touches WSL's memory or cores (the founder's 9 Nov ruling on #4264 (the map)); and how a trial is read against roughly one crash a month, with #7712's 2-hourly pfn-scanned live dumps as the early signal."
+		},
+		{
+			"id": "non-wait-7050-f",
+			"source": 7050,
+			"own": 7050,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "`main` has not moved since 2026-12-06T04:30:46.114Z, over 120 min, with `queue/implement-7005-e2532d at c62cd40b0e0a4896c337ceb781a51b8405371a42` waiting (#2692)."
+		},
+		{
+			"id": "non-wait-6219-f",
+			"source": 6219,
+			"own": 6219,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- Measurement base: #6196 (per-gate replay of 20 sampled commits plus 5 replicates, every workflow-core main transcript for 14 days, and the `commit-paths.js` outcome log). Machine load during its replay was 5–28 on 8 cores, so absolute gate times are ±50%; shares are firmer."
+		},
+		{
+			"id": "non-wait-6620-f",
+			"source": 6620,
+			"own": 6620,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "- (a) extend the no-wait rule to in-scope (touched and named) runs: the session does not wait on its own run, and the lander gates. Cost: the drop-rate uplift, from #6449's measurement (own red 1.3% after a green touched or full run, 12.0% untested) at 0.22–0.28 session-h a drop;"
+		},
+		{
+			"id": "non-wait-5438-f",
+			"source": 5438,
+			"own": 5438,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "When a session's scope watcher (`scripts/session-scope.js`) sees its session end, it writes one line: the end time, the session's exit status or signal where it can read one, the last tool call the session recorded, and whether earlyoom, the kernel or the orphan sweep logged a kill within ±5 s. A session killed by a signal it cannot attribute writes `killer unrecorded`, never nothing. A test drives a fake session killed by SIGTERM and asserts that line."
+		},
+		{
+			"id": "non-wait-8178-f",
+			"source": 8178,
+			"own": 8178,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "From the daily stale-ticket run of 2026-12-15T16:00:05.013Z: each act you owe over 7 days old, then each repo's line.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-8457-f",
+			"source": 8457,
+			"own": 8457,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- The entry is `\"claude-api\": \"user-invocable-only\"` in the user settings of the plans, from #8197, which switched off skills no session had loaded in 30 days to save start-up context. `docs/claude-user-settings.md` says \"An entry comes out when a session needs the model to reach it.\""
+		},
+		{
+			"id": "wait-8414-f",
+			"source": 8414,
+			"own": 8414,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated until:** 2026-12-30 — 23 – 29 Dec 2026 must be seven whole, closed UTC days\n**Gate basis:** one weekly cycle (five weekdays and two weekend days), the window #7990 used; the last levers reached adopters in v4.11.0 on 22 Dec, so 23 Dec is the first whole day with every lever in place."
+		},
+		{
+			"id": "non-wait-5830-f",
+			"source": 5830,
+			"own": 5830,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `lucmoseley/mantahostels: 30 idle past 2 days (the refill loop does not serve it); oldest #3928 (AGENTS.md calls the OTA-data holding question open at #83, which closed without ruling it), idle 3.6 days; skip reason: none, the launch filter passes it`"
+		},
+		{
+			"id": "non-wait-5217-f",
+			"source": 5217,
+			"own": 5217,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Effect: #4893's headline (50.0 h → 2.06 h of type-check wait) comes from the exit log and stands; its replay-derived rows (the slot-limb 0.66 h, the −92% outside the windows limb) may file count-held time under the wrong limb."
+		},
+		{
+			"id": "non-wait-8480-f",
+			"source": 8480,
+			"own": 8480,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `lucmoseley/mantahostels: 15 idle past 2 days (the refill loop does not serve it; no scope change on record); oldest #4032 (Orphaned edits: 5 file(s) in .claude/worktrees/implement-4000-12f5df (state 081bd7cfba)), idle 22.0 days; skip reason: none, the launch filter passes it`"
+		},
+		{
+			"id": "non-wait-7110-f",
+			"source": 7110,
+			"own": 7110,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "The panel on screen still printed the bare `?` counts that #6541 removed on 2026-12-03 (73921c75c, f9b071740). It runs from the main checkout (`~/.bashrc` `_wfc_agents` → `$HOME/workflow-core/scripts/refill-panel-open.js`, which spawns `refill-panel.js` beside itself), while the loop runs from its pinned copy `~/.claude/.refill-loop-code/<sha>/`. The main checkout sat at f854cc9cb from 2026-12-03 19:48 to 2026-12-06 18:37 +0800 (`git reflog`), held by the stray edit #7010 covers. So for three days the panel ran code older than the loop that writes the status it reads."
+		},
+		{
+			"id": "non-wait-5103-f",
+			"source": 5103,
+			"own": 5103,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "`scripts/file-process-runaway-tickets.test.ts:105` (\"files one takes:triage ticket per episode naming the argv, however many ticks read it\") fails on a slow machine. It failed once in #3289's bench, run 5 (W = 7, 2026-11-12, load1 11.5, at b18bbe7e8): `expected [ …3 ] to have a length of 2 but got 3`. It passed in the other 19 runs."
+		},
+		{
+			"id": "non-wait-7118-f",
+			"source": 7118,
+			"own": 7118,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "5. **One hotspot makes every fix collide.** Every change in the family edits `shell-parse.js`, which 28 guard rows hash. So each landing drops its neighbours, and every drop files a ticket. There was no per-parent dedupe (#7117) and nothing stopped a drop storm. On 12-06 the lander spent over two hours dropping a batch ref by ref, filing 20+ tickets, while `main` did not move (#6584)."
+		},
+		{
+			"id": "non-wait-8338-f",
+			"source": 8338,
+			"own": 8338,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "Seen in lucmoseley/health-and-fitness#1128 (the daily repo-checks findings ticket), 20 Dec 2026:"
+		},
+		{
+			"id": "non-wait-5016-f",
+			"source": 5016,
+			"own": 5016,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "1. Measure first. For each drop over the last 7 days, run the narrowed selection (`npm run test`'s selection against the merge base) at the dropped sha, and say whether it holds the failing file. A comment gives the share."
+		},
+		{
+			"id": "non-wait-5443-f",
+			"source": 5443,
+			"own": 5443,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `lucmoseley/mantahostels: 37 idle past 2 days; oldest #3817 (Rewrite the sell-out card's demand lines, so they claim only what Manta measures), idle 32.8 days; skip reason: none, the launch filter passes it, but the loop launches nothing: every launchable checkout is held: design-vault its checkout's throughput breaker is open`"
+		},
+		{
+			"id": "non-wait-7869-f",
+			"source": 7869,
+			"own": 7869,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "A running setup that spends each paid account's Claude Duet credit ($500 a week each, until 8 Jan 2027 11:59 PM PST) on useful AFK repo work through Duet's own tasks, without weakening the repos' guards or landing queue. Or a recorded finding that no such route is safe, leaving the credit to everyday chat.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-7937-f",
+			"source": 7937,
+			"own": 7937,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- #8039 — built: a waived check's runs-by or Gated-until date is a gate window its basis must name and warrant on every write route; a pattern day fault is held only where the old body wrote that day as a window"
+		},
+		{
+			"id": "non-wait-5186-f",
+			"source": 5186,
+			"own": 5186,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "What does the spec make admission do for a session that it did not start? Admission's limits (`scripts/lib/concurrency.js` `resourceFailing`) gate only the sessions that `pick-next.js` and the refill loop launch. A session the founder opens from the agents view passes no check, and nothing records how a session came in (#3209 comment of 10 Nov). On 10 Nov, ten sessions' anonymous memory (about 570 MB each) plus Windows' own 5.8 GB left under 1 GB of 16 GB free."
+		},
+		{
+			"id": "non-wait-5644-f",
+			"source": 5644,
+			"own": 5644,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- `afterMainMove` (`queue-lander-deps.js:110-125`): guard-code adoption (lock wait ≤240 s, git, probe) then the unbounded `readSupersededFiles`."
+		},
+		{
+			"id": "non-wait-6436-f",
+			"source": 6436,
+			"own": 6436,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/fantasy-books#285 — `Map: the scorer was never checked against a book Luc has judged, and the check changed the instrument` — at most 85 days — `gated on a new 'finished-indifferent', 'disliked', 'finished-disliked', 'abandoned' or 'refused' entry in 'taste/verdicts.md' (7 such entries on 2026-09-25, still 7 on 2026-10-29), or a dossier for *The Children of Húrin* (none on either date) (pick-next, 2026-12-02T16:05:53.041Z)`"
+		},
+		{
+			"id": "non-wait-5803-f",
+			"source": 5803,
+			"own": 5803,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- #6729 — No-wait spec discharged after whole-spec review: cache code key now follows .mts imports and a malformed cache falls back; .mts conversion is #7922, the skills that still order verify runs are #7916"
+		},
+		{
+			"id": "non-wait-6201-f",
+			"source": 6201,
+			"own": 6201,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "- Due before about 8 Dec 2026, when the scratch copy goes — sourced: the sweep rule in `docs/environment.md` §12."
+		},
+		{
+			"id": "non-wait-7584-f",
+			"source": 7584,
+			"own": 7584,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "- [x] 17. `claim_to_close.py` on the Python twin; every reproduction command for it in `docs/doc-map.md` §A rerun and diffed byte for byte against its committed file (transcripts last until about 22 December 2026)"
+		},
+		{
+			"id": "non-wait-6063-f",
+			"source": 6063,
+			"own": 6063,
+			"label": "non-wait",
+			"kind": "quoted-example",
+			"part": "held-out",
+			"text": "`**Gated until:** <re-ask> — the founder paused the business on <since>; ask whether it has resumed on this date`",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-6182-f",
+			"source": 6182,
+			"own": 6182,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- Transcripts are 4.0 GB over 14 days in `~/.claude2/projects`: every reader streams line by line; no research subagent runs a test suite."
+		},
+		{
+			"id": "non-wait-7350-f",
+			"source": 7350,
+			"own": 7350,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "4. lucmoseley/health-and-fitness#563 — `Pelvic-floor protocol` — taken: `Dorey's 18 squeezes (3 lying, 3 sitting, 3 standing, holds up to 10 s, full relaxation after each), once a day at the end of the morning routine, as plan/ramp.md places it` (55%) — [#563 comment](https://github.com/lucmoseley/health-and-fitness/issues/563#issuecomment-7485023439)"
+		},
+		{
+			"id": "non-wait-5401-f",
+			"source": 5401,
+			"own": 5401,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- **The default inflates a small baseline's window.** It treats the baseline's low end as exact and then asks 95% on top. With a baseline of k events in T, n = 3T ÷ L(k), where L is the exact Poisson 95% lower bound: k = 4 gives 2.2T, k = 2 gives 8.4T, k = 1 gives 58T. The standard test for \"did the rate drop\" compares the two samples directly: the exact conditional test (Przyborowski and Wilenski, Biometrika 1940, as in R's `poisson.test`) for rates over time, and Fisher's exact test for events per trial. Krishnamoorthy and Thomson (JSPI 2004) give a more powerful E-test."
+		},
+		{
+			"id": "non-wait-8328-f",
+			"source": 8328,
+			"own": 8328,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "v4.7.0 is the last release, and lucmoseley/health-and-fitness#1319 is blocked on 2a26d865e7, which no release carries.",
+			"note": "also other-issue"
+		},
+		{
+			"id": "non-wait-8289-f",
+			"source": 8289,
+			"own": 8289,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- lucmoseley/health-and-fitness#1263 — `Settle four contradictions between a recommended yes and an earlier binding ruling, found by the register cut` — 2 days"
+		},
+		{
+			"id": "non-wait-5703-f",
+			"source": 5703,
+			"own": 5703,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- While one runs, the charge is the reserve less the PSS its `tsc` tree already holds, as `landerHeldMb()` does for the lander."
+		},
+		{
+			"id": "non-wait-5299-f",
+			"source": 5299,
+			"own": 5299,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "The files' group bits already give `systemd-journal` read access, so membership reads every file whether or not its ACL survives. This is the standard route that `journalctl(1)` names: members of `systemd-journal`, `adm` and `wheel` read the system journal. Processes started before the change keep their old groups until WSL restarts. `sg systemd-journal -c 'journalctl --list-boots -q | wc -l'` reads with the new group straight away."
+		},
+		{
+			"id": "non-wait-5220-f",
+			"source": 5220,
+			"own": 5220,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "- #5223 — Founder ruled Q1 (A): keep tag pins, about one release a week, and an allow rule so bump sessions install without a prompt; floating rejected while upstream #83422 is open",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-7608-f",
+			"source": 7608,
+			"own": 7608,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Found in passing while working #7598 (the read of the 30 minutes before the 8 Dec crash)."
+		},
+		{
+			"id": "non-wait-6033-f",
+			"source": 6033,
+			"own": 6033,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "Does enabling the compile cache for hook processes (where the cache lives, how concurrent sessions share it, how a stale cache after a plugin upgrade behaves) pay, measured as §G13 (4) asks: alternating before/after medians, ≥30 pairs, on a guard-entry guard and on `guard-dispatch.js`?"
+		},
+		{
+			"id": "non-wait-5513-f",
+			"source": 5513,
+			"own": 5513,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `lucmoseley/health-and-fitness: 1 idle past 2 days; oldest #111 (Guard pip installs the way guard-npm-install guards npm), idle 6.8 days; skip reason: waiting:external`"
+		},
+		{
+			"id": "non-wait-7429-f",
+			"source": 7429,
+			"own": 7429,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- #7435 — 94% of wait time is work the job started, which dies with its session scope; only 10.7 h a week (mostly the lander) is out-of-process",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5709-f",
+			"source": 5709,
+			"own": 5709,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "- **(B) Stamp store outside comments.** fantasy-books moves the stamps into a data file keyed by script path. `check-rule-stamps.js` and its 250-line test are rewritten to read and restamp that file. It clears without waiting for a release, but the stamp moves away from the code it guards.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-6740-f",
+			"source": 6740,
+			"own": 6740,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] The test-run registry entry opens with when a run is due (only for a verdict that decides the next edit), keeping its mechanics: 30000 ms touched/named foreground, `bg-run.sh` with 600000 ms for `--full`/`--queue`, and the guards enforcing both."
+		},
+		{
+			"id": "non-wait-7991-f",
+			"source": 7991,
+			"own": 7991,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- No file under any seat changed from 21:07:47Z until 01:15:55Z on 8 Dec (`find ~/.claude ~/.claude3 -newermt …`). The machine stopped hard, and the NULs mark where size was written and data was not."
+		},
+		{
+			"id": "non-wait-8014-f",
+			"source": 8014,
+			"own": 8014,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "- Whether a local-tester queue holds on a `baseOnly` red as the Actions queue does, or keeps landing batches that add no red of their own. Holding stops every adopter's queue until `main` is fixed; landing lets a red `main` accumulate work. R7738-671 (binding: \"a red-free main is worth\" the landing delay) and R7738-672 (evidence: the runner \"fast-forwards main only when it passes the full suite\") both weigh for holding.",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-7669-f",
+			"source": 7669,
+			"own": 7669,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "Standalone: file-issue refused it under #7575, which the name queue/implement-7575-9bedab cites: file-issue: #7575 is takes:implement, worked on itself: a child makes it a container that pick-next holds back and resolve-ticket cannot close (#5915). No ancestor of #7575 in lucmoseley/workflow-core-tracker is open and takes children: place it under another open issue, or --standalone \"<why>\". Where #7575 must wait on the new issue, add a blocking edge with link-blocker.js; where all of #7575's remaining work moves into children, relabel it takes:children first. Nothing filed.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-5785-f",
+			"source": 5785,
+			"own": 5785,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "workflow-core's `.claude/tmp/markers/.suite-queue-exits.jsonl` keeps 30 days (`QUEUE_EXIT_RETAIN_MS`, `scripts/lib/queue-exit-log.js:11`). Its first line is now `2026-11-24T14:34:10Z`. #5730 (the queue-wait alarm's figure) read a log that started 26 Oct. #5678's replay read 1,347 waits for 22–23 Nov. Those lines are gone.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5839-f",
+			"source": 5839,
+			"own": 5839,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "The founder's seed, verbatim: \"the workflow core should ship some sort of routine that checks for tickets older than a week once a week, and assess if any known methods could help them be taken sooner. Do you think that's a good idea?\""
+		},
+		{
+			"id": "non-wait-5211-f",
+			"source": 5211,
+			"own": 5211,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/mantahostels#85 — `No working channel to Hostelworld — application ignored for a month, one generic inbox` — 16 days — `waiting on someone outside for 88.82171813657408 days (pick-next, 2026-11-13T08:18:45.218Z)`",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5355-f",
+			"source": 5355,
+			"own": 5355,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "`node scripts/check-issue-citations.js` is BROKEN in the daily run (HTTP 502 on `api.github.com/graphql`), and again when re-run on 17 Nov at `433ea62eb` (HTTP 504). Two gateway errors in a row on the same call is not a transient. The check reads the whole tracker in one `ghIssueListAll` walk (`scripts/check-issue-citations.js:213`): `--state all --json number,title,body,comments,url`. That is every body plus nested comments for 5,347 issues, and GitHub's GraphQL gateway now times out on a page of it. While it stays broken, title-first and number-less blocker citations go unchecked."
+		},
+		{
+			"id": "non-wait-8193-f",
+			"source": 8193,
+			"own": 8193,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "(A) A background job holds its turn until what it launched reports, and only an interactive session ends its turn on `waiting:` to wait for a notification.",
+			"note": "also machinery"
+		},
+		{
+			"id": "wait-5743-f",
+			"source": 5743,
+			"own": 5743,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "- Ends after 14 days, or at the first Verifier bug check (0xE6, 0xC4 or another code `driver-verifier` lists), whichever is first; then `verifier /reset` and a reboot."
+		},
+		{
+			"id": "non-wait-5632-f",
+			"source": 5632,
+			"own": 5632,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `lucmoseley/fantasy-books: 110 idle past 2 days (the refill loop does not serve it); oldest #1936 (Bring the rulebook's live-dossier-only rule into line with #1925 and re-weigh Circe axis 11), idle 58.8 days; skip reason: none, the launch filter passes it`"
+		},
+		{
+			"id": "non-wait-5639-f",
+			"source": 5639,
+			"own": 5639,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "1. As a subagent in a fan-out, I want my `npm run typecheck` to take the verdict of a sibling's queued type-check of the same tree, so that I do not wait for a run of my own behind it."
+		},
+		{
+			"id": "non-wait-5244-f",
+			"source": 5244,
+			"own": 5244,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "What held each wait — the count cap, the memory rung, the FIFO turn, the load hold — and who held the whole-suite slot: `node scripts/replay-suite-queue-wait.js --since 2026-11-14T07:37:56.011Z --until 2026-11-15T07:37:56.011Z`, adding `--era <label>=<utc>` at each change to the gate that landed in the window (#3060)."
+		},
+		{
+			"id": "non-wait-5444-f",
+			"source": 5444,
+			"own": 5444,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- The case waits for the lander's exit before returning; a check that the pid is dead sits in the case."
+		},
+		{
+			"id": "non-wait-5916-f",
+			"source": 5916,
+			"own": 5916,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "- cleared: lucmoseley/mmm-infra#9 blocked by lucmoseley/design-vault-tracker#151, which has closed"
+		},
+		{
+			"id": "non-wait-5857-f",
+			"source": 5857,
+			"own": 5857,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- When a session closes the hub issue, every key in its body at that close joins the disposed set. The run reads that close from its own record of the body it last wrote."
+		},
+		{
+			"id": "non-wait-7385-f",
+			"source": 7385,
+			"own": 7385,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** `main` holds 240d13bd63, #7549's re-land of the dropped concision cut, after which the queue lander closes this ticket — check: `git fetch -q origin && git merge-base --is-ancestor 240d13bd63 origin/main && echo \"met: 240d13bd63 on origin/main\" || echo \"unmet: 240d13bd63 not on origin/main\"` — abandon if: the lander drops `queue/implement-7549-257506` again\n**Gate basis:** the build landed in b8c66ecdb and 01614bd09; only the concision cut 0b5ea5fd2 waits, merged into 240d13bd63 on `queue/implement-7549-257506` per #7549's close; no window — the gate releases on the lander's next landing of that ref"
+		},
+		{
+			"id": "non-wait-6481-f",
+			"source": 6481,
+			"own": 6481,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "2. Why: #6253 (report a standing gc.log) shipped the `gc-log` row of `npm run status` (5e0c3d150, 2026-12-03). On 2026-12-03 that row reports `/home/lucmo/workflow-core/.git/gc.log` standing since 2026-12-02 04:42, reading \"warning: There are too many unreachable loose objects; run 'git prune' to remove them.\" `gc.pruneExpire` is unset (checked 2026-12-02). Auto gc leaves unreachable loose objects younger than its 2-week grace loose; this repo makes ~3000 a day, past gc.auto's 6700, so every auto gc rewrites the warning. Measured 2026-12-02: 3016 unreachable loose objects, 402 older than 12h.",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-8064-f",
+			"source": 8064,
+			"own": 8064,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "4. **A morning-review numbers line:** escapes per 100 over the last 4 weeks, against the baseline and the budget, plus the founder-reaching count."
+		},
+		{
+			"id": "non-wait-5273-f",
+			"source": 5273,
+			"own": 5273,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- A release on the memory rung for a wrong memory hold, now the escape is gone. It is decided on recorded `memory`-limb hold spells from the queue-exit log, in its own ticket, once 14 days of post-escape spells are recorded."
+		},
+		{
+			"id": "non-wait-5858-f",
+			"source": 5858,
+			"own": 5858,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] **Selection.** An open issue is listed only when older than 7 days from `createdAt`, not a container, not gated by a reading under 7 days old that states its basis or by a `**Gated until:**` date with a reason, and not held only by the unserved repo. No `updatedAt` or percentile term. A takeable issue over the floor matching no class lands in the unclassified bucket with its claim count from assignment events."
+		},
+		{
+			"id": "non-wait-8157-f",
+			"source": 8157,
+			"own": 8157,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/mantahostels#78 blocked by lucmoseley/mantahostels#85 (C5, 136 d)"
+		},
+		{
+			"id": "non-wait-5021-f",
+			"source": 5021,
+			"own": 5021,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Why: on 11 Nov 2026 at ~17:25 +08 Windows blue-screened with bugcheck 0xBE (ATTEMPTED_WRITE_TO_READONLY_MEMORY), the fourth unplanned reset since 3 Nov and the first to leave a dump (#4264, comment of 11 Nov). A 0xBE dump usually names the faulting driver. Checked 11 Nov 2026: `C:\\Windows\\Minidump\\111126-11937-01.dmp` returns \"Access is denied\" to the unelevated user a session runs as, so no agent can read it."
+		},
+		{
+			"id": "non-wait-5861-f",
+			"source": 5861,
+			"own": 5861,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- The daily run spec (#5857) plans gated evaluation tickets at 21 and 42 days (#5854). Those are count-of-days gates projected well past 7 days, so this refusal would refuse them unless their basis cites a founder question round. #5854's 42-day window was a delegated decision with no founder ruling, and it breaks the one-week bar (#5687 Q1). A comment on #5857 asks for that conflict to be settled before its evaluation tickets are written."
+		},
+		{
+			"id": "non-wait-8172-f",
+			"source": 8172,
+			"own": 8172,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "Standalone: a defect in the Duet daily dispatch's pick step; the Duet credit map #7869 has reached its destination"
+		},
+		{
+			"id": "non-wait-6911-f",
+			"source": 6911,
+			"own": 6911,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- **The chain breaks at each merge.** 159 of 260 non-merge commits on any ref in the same span (61%) have a merge commit as their first parent (`git log --all --no-merges`). The most common merge subject is `Merge remote-tracking branch 'origin/main' into HEAD` (114 times). A plain `git merge` starts no after-commit run, so the next commit has no stored seed. #6355 predicted this ceiling: 37% of commits had a non-merge parent."
+		},
+		{
+			"id": "non-wait-5036-f",
+			"source": 5036,
+			"own": 5036,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "`scripts/lib/suite-queue.test.ts` ran 35.6–38.0 s in three runs on 12 Nov 2026 (load 8–14), 4.1–4.4x its 8.7 s on CI run 42994985388 at 4b5ba4225802, past base §X8 (5)'s 2.5x noise band (the `RUN COST:` lines of #4852's runs). #4852 changed only literal Windows-memory readings in eight of its lines and added no test, so the growth predates it. Find what grew, and make the file cheaper or say why in its header."
+		},
+		{
+			"id": "non-wait-7945-f",
+			"source": 7945,
+			"own": 7945,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- #7949 — 3h+ sessions are ~62% own work and own computation, 29% waits (lander, suite, subagents), 8% machinery; cutting one guard barely helps — landing/test path, review loop, waits and cross-repo CPU load are the levers"
+		},
+		{
+			"id": "non-wait-6537-f",
+			"source": 6537,
+			"own": 6537,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "Standalone: a stall cause outside lucmoseley/workflow-core-tracker#5857's daily run, whose container retag is once a day."
+		},
+		{
+			"id": "non-wait-6920-f",
+			"source": 6920,
+			"own": 6920,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A one-shot bare `npx vitest run <files>` only draws a warning from `guard-vitest-wrapper` (`scripts/lib/vitest-wrapper.js`, `rule:vitest-wrapper`), so sessions keep using it. It skips the wrapper, so it reads no launch snapshot, and `guard-test-timeout` (#5800, the 30 s foreground refusal) passes it by design: past 30 s it holds the session on a timeout of up to 600 s."
+		},
+		{
+			"id": "non-wait-8049-f",
+			"source": 8049,
+			"own": 8049,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "- (A) One plain run on every review: about +0.35M per review, at least 30M a week.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-8142-f",
+			"source": 8142,
+			"own": 8142,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "Once a week, a fresh subagent re-reads each ruling debt paid `--none` in `.claude/rulings/paid.jsonl` since the last run, given only the founder's answer and the question, never the paying session's reasoning. It treats a bare \"yes\" to a recommendation as the weaker kind (R8133-5). Where it judges a \"none\" wrong, it files a `takes:implement` ticket to record the ruling; it never asks the founder. Settled on #8133 (what catches a ruling the receiving session never recorded), Q1 (C).",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-5594-f",
+			"source": 5594,
+			"own": 5594,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- `node scripts/replay-suite-queue-wait.js --since 2026-11-21T16:15:24.443Z --until 2026-11-22T16:15:24.443Z` — the `## Sessions` table gives sum against union for each session."
+		},
+		{
+			"id": "non-wait-5399-f",
+			"source": 5399,
+			"own": 5399,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "When a session working a ticket finds that the ticket cannot start yet because an event has not happened, it gates the ticket instead of releasing it with only a comment. The event might be a release, a scheduled run or another repo's change. Gating means a `**Gated on:**` line with a `check:` and a `**Gate basis:**` line, written through `scripts/issue-body.js`, per §Gating. Where the blocker is an issue, a native blocked-by edge does the same job.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-6096-f",
+			"source": 6096,
+			"own": 6096,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A fire while *Architecture scan due* is open only refreshes that issue (`scripts/lib/tracking-issue.js:138`), but the scan session closes that issue once it files its one build ticket (#6087 (one run builds only its top suggestion)). So unbuilt build tickets can stack up, one per active day, in a repo whose sessions don't take them. Settle: whether the next fire waits for the open build ticket to close, how the refill loop's admission treats architecture build tickets, and the most architecture builds a day each repo carries.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-8288-f",
+			"source": 8288,
+			"own": 8288,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- lucmoseley/workflow-core-tracker — `Landing quiet 14h` failed on run 50195346905, 1 h 29 min ago, 2 failed runs since `main` last moved"
+		},
+		{
+			"id": "non-wait-5479-f",
+			"source": 5479,
+			"own": 5479,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "From #5463's deep-dive evidence (14–21 Nov 2026): sessions on `~/.claude2` that parked on \"payment past due\" resumed only ~16 h later. That is launch time lost to an outside fault that the loop could, in principle, route around. To settle: how the loop detects and re-probes a billing park today, how long the error really lasted against how long the park held, and whether moving the session to another seat (the `rescue-sessions` route) is safe for a session mid-ticket."
+		},
+		{
+			"id": "non-wait-6102-f",
+			"source": 6102,
+			"own": 6102,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/mmm-infra#20 blocked by lucmoseley/mmm-infra#8 (C4, 57 d)"
+		},
+		{
+			"id": "non-wait-6194-f",
+			"source": 6194,
+			"own": 6194,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "Ruled at #6186 Q1 (the founder, 2026-12-01: \"accept recommendation\" — A, B and E to `/to-spec` now; D as a measuring ticket first; C only after its replay). Priced in #6188 (the lever pricing) on #6184's base of 40.0 min processing per ticket."
+		},
+		{
+			"id": "non-wait-5193-f",
+			"source": 5193,
+			"own": 5193,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- lucmoseley/workflow-core-tracker#2809 — `Map: cut session-hours lost to test suites by 90% or more, across workflow-core and mantahostels` — 20 days — `container — 4 open children (pick-next, 2026-11-13T23:00:48.224Z)`"
+		},
+		{
+			"id": "non-wait-8253-f",
+			"source": 8253,
+			"own": 8253,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] A shadow row is written only once the whole close passes."
+		},
+		{
+			"id": "non-wait-5555-f",
+			"source": 5555,
+			"own": 5555,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- Whether the reserve starts at once or only after the run has waited some minimum. Admitting into memory a run needs costs least when a wait is short, so a minimum avoids holding slots for a run that would fit in seconds. Measure the wait distribution from the suite-queue wait log (`replay-suite-queue-wait.js`) before choosing."
+		},
+		{
+			"id": "non-wait-6645-f",
+			"source": 6645,
+			"own": 6645,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "How much of the \"other, not `--tsc`\" residue must a session still see under the set — the no-wait form (#6449) extended to in-scope, `--tsc`, escape-hatch and pytest calls (#6620) — and does the set then hold #2821's figure at or under 2.0% at the high end on W30 (30 Nov – 2 Dec 2026)?"
+		},
+		{
+			"id": "non-wait-5875-f",
+			"source": 5875,
+			"own": 5875,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Evidence, found while resolving #5870 (suite queue wait over its daily limit, 28 Nov):"
+		},
+		{
+			"id": "non-wait-5128-f",
+			"source": 5128,
+			"own": 5128,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "This ticket waits on #5127 (cut the release) and on each `Bump workflow-core to <tag>` issue that #5127 files and wires here as a blocker. Each bump is a pulled-in row, which the loop launches from its own checkout (`scripts/lib/refill-frontier.js`, #2427)."
+		},
+		{
+			"id": "non-wait-8173-f",
+			"source": 8173,
+			"own": 8173,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- T: about 1,769 tokens median per debt (#8118), 216 debts per 4.5 days before the cut. Expected lower once stock accepts are paid `none` in one line. Scored from the paid log."
+		},
+		{
+			"id": "non-wait-5870-f",
+			"source": 5870,
+			"own": 5870,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "**6.8 h** of suite queue wait in the 24 h to 2026-11-28 11:15 UTC, over 322 queued run(s): each launching session's wall-clock wait, its overlapping waits counted once, summed across sessions. Summed per run, the wait is 7.6 h. The limit is 2 h, fixed in hours: it changes only by a ruling, which the session that takes this issue may make (#1157 Q5, Q6)."
+		},
+		{
+			"id": "non-wait-5366-f",
+			"source": 5366,
+			"own": 5366,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- Window: runs started in the last 7 days. A line counts only where it carries a `memory` block, a `kind` of `named` or `touched`, and `wholeSlot` false. Red and green runs both count: a red run drew its memory too."
+		},
+		{
+			"id": "non-wait-5345-f",
+			"source": 5345,
+			"own": 5345,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "- `dependency-and-release-management.md`: **Publishing a private repo's code**, rewritten as the general condition (one maintainer, no unreviewed outside pull requests: CODEOWNERS on `.github/workflows` gains nothing); **Pinning or floating the plugin**, reworded to the adopter's side: each adopter pins a tag, releases come about once a week (#5223)."
+		},
+		{
+			"id": "non-wait-5473-f",
+			"source": 5473,
+			"own": 5473,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "**On a reset:** record page combining off as the fix on #4264 (the reset map) and close its destination; #5030 (the record before the next reset) reads the crash. **On 0 resets in 988 minutes:** the synthetic load does not reproduce the fault, so #5346's 745 away-load minutes test nothing; record that on #4264 and leave its destination open (#5346's 23 Nov delegated decision)."
+		},
+		{
+			"id": "non-wait-6931-f",
+			"source": 6931,
+			"own": 6931,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- lucmoseley/workflow-core-tracker#4264 — `Map: find the true cause of the hardware-watchdog resets of the laptop` — 27 days — `container — 1 open children (pick-next, 2026-12-05T23:02:12.708Z)`"
+		},
+		{
+			"id": "wait-8204-f",
+			"source": 8204,
+			"own": 8204,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated until:** 2026-12-20 — the seat quota binds every repo until about 19 Dec 21Z, and this measurement spends about 18M weighted tokens (20 items at ~0.9M).\n**Gate basis:** window set by lucmoseley/health-and-fitness#1248 (tokens per close: does the seat quota bind), whose projection has seat 2 at the loop's 99% limit from about 17 Dec 05Z and seat 3 at 99.6% to 19 Dec 21Z, cited by lucmoseley/health-and-fitness#1249's answer; 2026-12-20 is the first WITA day after that window closes; time floor none; assumes the projected usage rate holds."
+		},
+		{
+			"id": "non-wait-7539-f",
+			"source": 7539,
+			"own": 7539,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "The shared git dir still holds `refs/remotes/origin/landing` at `41845d8`, a commit from 5 weeks ago. The remote has no `landing` branch any more: `git fetch origin landing` prints `fatal: couldn't find remote ref landing`. So `git rev-parse origin/landing` does not fail. It quietly returns a tip that is 5 weeks old."
+		},
+		{
+			"id": "non-wait-5687-f",
+			"source": 5687,
+			"own": 5687,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- #5688 — No watchdog issue closes on the record: #5473 reads ~26 Nov, #4264 by a reset under #5473 or ~10 Dec, #4093 ~11 Jan"
+		},
+		{
+			"id": "non-wait-8511-f",
+			"source": 8511,
+			"own": 8511,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "The newest `weekly` run in `docs/data/retro-runs.jsonl` is dated 2026-12-16, 7 or more days ago."
+		},
+		{
+			"id": "non-wait-8020-f",
+			"source": 8020,
+			"own": 8020,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "Budget (Luc, #7938 Q1 (B)): about 5–6 qualifying maps a week, estimated at 0.3–1M tokens each, so 2–6M tokens a week in the background, plus about 5 minutes of in-session reading per map. No step blocks the session on a serial review."
+		},
+		{
+			"id": "non-wait-6114-f",
+			"source": 6114,
+			"own": 6114,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "- Re-measure a cold `commands.typecheck` with every `*.tsbuildinfo` deleted first, as the check says (#5997). Then raise the cold charge or record why these two runs do not count."
+		},
+		{
+			"id": "non-wait-6085-f",
+			"source": 6085,
+			"own": 6085,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "The founder reports an interview (late 2026) in which the author says he cron-jobs the skill once a day and implements the top suggestion each day; find it and quote it."
+		},
+		{
+			"id": "wait-8316-f",
+			"source": 8316,
+			"own": 8316,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated until:** 2027-01-08 — the day he named for the check, and the credit's last day (it ends 11:59 PM PST)\n**Gate basis:** the date is the founder's own, set by #8315 Q1; the credit follows a weekly cycle, $500 a week on each account (measured on both Settings › Usage pages, 12 Dec 2026, #7862), and its last weekly cycle ends 8 Jan 2027; time floor the weekly cycle."
+		},
+		{
+			"id": "non-wait-5392-f",
+			"source": 5392,
+			"own": 5392,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- Classify \"out of allowance\" separately (like `not-connected`): not counted, retried hourly."
+		},
+		{
+			"id": "non-wait-6899-f",
+			"source": 6899,
+			"own": 6899,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "The daily stale-ticket run (`scripts/stale-ticket-run.js`) found the cause signature `C1 gate unmoved` on 8 issues in one run. Fix the cause at its source, so that it stops recurring, rather than each issue in turn. Closing this ticket disposes the issues listed here: the run files this signature again only once an issue not listed here carries it.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-5696-f",
+			"source": 5696,
+			"own": 5696,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "`withSweep` (`scripts/lib/gate-sweep.js:153-161`) skips re-judging a gate whose reading changed if the issue was queued for a judge less than 6 hours ago (`JUDGE_EVERY_MS`). An early judge that finds the gate unmet holds a met gate off the frontier for up to 6 hours. #5525 read met from 02:44 UTC on 2026-11-24 while its stored reading still said unmet. In 30 days this cost 6 instances and 37 issue-hours. The same throttle-free path also re-judges count gates on every count change: 350 judges on 101 issues, 9.4% of all launches and about 29 slot-hours (#5692's research, rows 1b and 4b)."
+		},
+		{
+			"id": "non-wait-8314-f",
+			"source": 8314,
+			"own": 8314,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "Founder, 20 Dec 2026. His standing goal (R7862-3): \"make the most of the Duet credit until 8 Jan\"."
+		},
+		{
+			"id": "non-wait-4988-f",
+			"source": 4988,
+			"own": 4988,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "The warrant check (`scripts/lib/issue-gate.js` warrantOf) accepts a basis that cites another issue for what sets the window, and never opens that issue. A window with no warrant can therefore pass by citing an issue whose own basis has none. #4961's 7 days shows it: its basis carried no warrant, but rewritten as \"7 days is the window #4951 set\" it passes with no fault, and #4951's basis (\"7 days holds about 150 red batches, enough for a p90\") names no baseline, target or source. The 7 days came from `BASELINE_MS` in `scripts/lib/queue-log.js`, the queue alerts' week, which `scripts/check-time-to-land.js` reused because it could not read a window starting at a change. #4964 (the model judge) leaves this out on purpose: it reads one body with no tools, and keeps inherited bases because #4936 found 6 of 7 stood."
+		},
+		{
+			"id": "non-wait-7383-f",
+			"source": 7383,
+			"own": 7383,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Spread: 5 files. Chance: high, the primitive is a week old and the copies predate it. Cost: an OOM-killed or timed-out `npm test` in `retry-failed-files.js` reads as failing tests, and a caller reading `statusSignal` loses the kill."
+		},
+		{
+			"id": "non-wait-7058-f",
+			"source": 7058,
+			"own": 7058,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "Each ref waits for the queue lander; its runs log to `.queue-log.jsonl` in the checkout's markers directory, and `node scripts/landing-status.js` prints the queue's line.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-6625-f",
+			"source": 6625,
+			"own": 6625,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Scope note: design-vault left the refill loop's served set about 2 Dec (`refill-loop.js status`), so the measured window ends 1 Dec 21:31 UTC."
+		},
+		{
+			"id": "non-wait-6355-f",
+			"source": 6355,
+			"own": 6355,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- **Cold runs went up four times** (`.tsc-peaks.jsonl`, canonical markers, TypeScript 7). In the 24 h before 18:49 UTC on 1 Dec: 471 runs, 86 cold. In the 21.4 h after it, to 16:12 UTC on 2 Dec: 771 runs, 360 cold. Launching sessions also went from 58 to 135, so some of the rise is demand. But the cold share went from 18% to 47%, which demand alone does not explain."
+		},
+		{
+			"id": "non-wait-8508-f",
+			"source": 8508,
+			"own": 8508,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "The 30 runs count towards the audit's stop of 100 test sessions (R8461-5). With the removal test at its most, 48, the total is 78."
+		},
+		{
+			"id": "non-wait-5913-f",
+			"source": 5913,
+			"own": 5913,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/fantasy-books#898 blocked by lucmoseley/fantasy-books#914 (C4, 79 d)"
+		},
+		{
+			"id": "non-wait-7925-f",
+			"source": 7925,
+			"own": 7925,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Write render seconds, cache hit or miss (and the derived-row count), and the snapshot/worktree seconds onto the run's ledger row in `.test-runs.jsonl`, which `scripts/measure-test-loss/runs.py` already reads and which is kept long enough for a week's window. No separate log.",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-5419-f",
+			"source": 5419,
+			"own": 5419,
+			"label": "non-wait",
+			"kind": "quoted-example",
+			"part": "held-out",
+			"text": "- **CLOBBERED, #4972 at 2026-11-17T16:09:32Z.** The lost line is the old `**Gated until:** 2026-11-18 — the run-time part…`. Triage read it as deliberate: the same session posted the run-time reading at 16:08:36 and ticked that criterion, and the new body carries the replacement `**Gated until:** 2026-11-30` line. Confirm from `userContentEdits` and record it."
+		},
+		{
+			"id": "non-wait-7518-f",
+			"source": 7518,
+			"own": 7518,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "A part-suite's charge pools every run in its file-count bucket, so the larger runs in a wide bucket are priced by the smaller ones. #7333 made the charge the higher of the 7-day p99 and the highest of the last 200 runs. Replayed over `.test-runs.jsonl` for 1–8 Dec, that puts 0.84% of all part-suites over their charge. The larger buckets stay above 1%:"
+		},
+		{
+			"id": "non-wait-5894-f",
+			"source": 5894,
+			"own": 5894,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A session's **touched run** (the bare `npm run test` or `npm run test:py` under `landing`) runs every test its diff selects, at any count. A diff that changes a widely read lib or a regenerated file can select hundreds of files: one selected 297 of the 1,163-file suite (#5876). Such a run has no admission bucket above 120 files, so it is charged the ladder's `unsized` rung (3,650 MB). It often runs past the 840 s suite ceiling and is killed with no verdict. Then the session has paid for a run, holds the queue for 14 minutes and learns nothing. It runs again."
+		},
+		{
+			"id": "non-wait-5411-f",
+			"source": 5411,
+			"own": 5411,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "- v2.3.0 was cut on 2026-11-13, so this cut comes inside `release-plugin.js`'s weekly cadence (#5223 Q1 (A)), whose ruling names an adopter blocked on a fix as a reason. The reason: design-vault#442, the lander dropping design-vault commits, fixed by #5309 (3d7375dbb), which `node scripts/release-contains.js 3d7375dbb` reports no release carries. #5315 waits on that release.",
+			"note": "also event-gate, other-issue"
+		},
+		{
+			"id": "non-wait-5925-f",
+			"source": 5925,
+			"own": 5925,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "```json\n{\"filedAt\":\"2026-11-28T17:56:28.301Z\",\"signature\":null,\"why\":\"The misreport surfaces only in the hub issue's body and the service journal, never in a session transcript the weekly outcome review counts.\"}\n```"
+		},
+		{
+			"id": "non-wait-6731-f",
+			"source": 6731,
+			"own": 6731,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `scripts/lib/doc-map.test.ts`: 14.1 s and 21.7 s in two runs on 4 Dec 2026, at 1-minute loads 10.5 and 14.1. #6674 (2094d2d7f) added three git-repo cases to it, about 1.6 s."
+		},
+		{
+			"id": "non-wait-6088-f",
+			"source": 6088,
+			"own": 6088,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "The founder: \"once a day, or any frequency, should be measured relative to active days not just calendar days, as some repos sit stagnant for weeks at a time, so a forced calendar schedule would likely be silly.\" Settle: the signal (keep net growth, gross churn, an active-day count, or a composite), what counts as an active day, the threshold or N per repo, and whether the yield-based recalibration stays."
+		},
+		{
+			"id": "wait-6216-f",
+			"source": 6216,
+			"own": 6216,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "- **Acceptance (#6200, the verifying figure for the speed levers).** Read by #6201 (the claim-to-close instrument): review-wait minutes per reviewed ticket (base 5.5) and rounds per reviewed ticket, over 7 days and at least 80 reviewed tickets. A one-sided 95% test must show that review wait fell. Total processing time is context only, since it drifts 39% week to week."
+		},
+		{
+			"id": "non-wait-7296-f",
+			"source": 7296,
+			"own": 7296,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- The constant was raised by ticket three times in about eight days: #5997, #6114, #6377. Each raise lags the tree by days, and admission under-charges until it lands."
+		},
+		{
+			"id": "non-wait-5670-f",
+			"source": 5670,
+			"own": 5670,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "Standalone: Found reviewing #5668; it waits on that ticket's commits landing and being adopted"
+		},
+		{
+			"id": "non-wait-8177-f",
+			"source": 8177,
+			"own": 8177,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "It waits on unit 2 and on a workflow-core release carrying unit 2's parser; it cannot share unit 2's session because the adopter pin must name that release. The cut, judge, validation and citation rules are unit 2's, unchanged; see #8173's body, §Implementation Decisions (Cut-back)."
+		},
+		{
+			"id": "non-wait-7862-f",
+			"source": 7862,
+			"own": 7862,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "- The food log bot runs as claude.ai/code scheduled tasks with a network allowlist, a WhatsApp linked device and the Worker inbox (health-and-fitness `bot/cloud-setup.md`). Porting it to Duet is not worth it: it means a rebuild, the credit ends 8 Jan, and the run costs the same plan usage afterwards."
+		},
+		{
+			"id": "non-wait-7846-f",
+			"source": 7846,
+			"own": 7846,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "It ran 42 s at run 48740962352 (2026-12-11 08:00Z). The rise follows b1877808fc and 15f9378319 (#7389: every test wait routed through `waitUntil`) and 438c933ed5 (the refill-loop log trimmed every tick); 2b3fe86cd0 touched it again later. **Suspect only, not measured.**"
+		},
+		{
+			"id": "non-wait-7330-f",
+			"source": 7330,
+			"own": 7330,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "When one ticket's work is dropped twice under different worktree names (#6772: `queue/implement-6772-e31dd8` at c6eb959f7, then `queue/implement-6772-23b19c` at a36ac76e2) and the second was rebuilt rather than merged from the first, the re-land names only the drop it came from (`Relands: a36ac76e2…` in 6c0486b72). The lander closed #7179 but left #7095 open: c6eb959f7's code hunks match a36ac76e2's line for line, yet a36ac76e2 does not carry c6eb959f7 (so #7117's same-ticket carrier check misses it), `git cherry` differs on the anchor hunks, and `git merge-tree origin/main c6eb959f7` conflicts with the re-land's #6742 resolution, so `isAbsorbedOn` misses it too. A session settled it by hand with an empty `Relands: c6eb959f7…` commit (aeb56d5f3)."
+		},
+		{
+			"id": "non-wait-7554-f",
+			"source": 7554,
+			"own": 7554,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "5. As a session, I want `--since 30d` to mean 30×24 hours before now in every program, so that a relative window reads the same everywhere.",
+			"note": "also span"
+		},
+		{
+			"id": "non-wait-8243-f",
+			"source": 8243,
+			"own": 8243,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "Should the weekly outcome review keep running as it stands, change, or stop? Its flip condition is met on the 2026-12-16 run (#8181).",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5040-f",
+			"source": 5040,
+			"own": 5040,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/workflow-core-tracker#3289 — `Re-measure the whole suite's worker count and take a lone reading after #3246's reclaim fix` — 15 days — `blocked by #4791 (pick-next, 2026-11-11T17:26:26.814Z)`"
+		},
+		{
+			"id": "non-wait-7132-f",
+			"source": 7132,
+			"own": 7132,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "(A) Hold a substrate claim until the queued ref lands or is dropped, so a hotspot file runs one change at a time end to end.",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-7444-f",
+			"source": 7444,
+			"own": 7444,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Measured by #7433's Spec review over 1,200 transcripts of the 17 Nov – 1 Dec window: 45 such gaps, 4.0 h; most fall before a founder prompt, 4 inside background-call waits. This is the same idle-counted-as-work defect #7433 fixed for notifications, biasing report.py's active-time denominator (and #6741's blocked-on-tests share) upward."
+		},
+		{
+			"id": "non-wait-8431-f",
+			"source": 8431,
+			"own": 8431,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- c / I: about 0.003 true catches per ticket (19 right refusals in 75 days, #8424, over about 7,100 tickets at the same rate), at a guessed 300 slot-seconds each for a ticket on the founder's list that comes back. S-low."
+		},
+		{
+			"id": "non-wait-7149-f",
+			"source": 7149,
+			"own": 7149,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "> Console read failed 1h ago: the Chrome child failed: claude-child: this model launch would not bill the subscription: the seat is not logged in. Rule: a workflow-core model launch bills the subscription seat, never per token (#2236). Unset what set it,"
+		},
+		{
+			"id": "non-wait-5386-f",
+			"source": 5386,
+			"own": 5386,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] **`chrome-close --session`:** waits up to 5 s for the child (pid plus start time) then SIGKILLs it; resumes on the record's seat from the fixed empty directory with only `tabs_context_mcp` and `tabs_close_mcp`, stream-json, the close cap and the launcher's auth refusal; classes `closed` / `gone` from the extension's tool-result text, deletes the record, writes the closed-log line with `by`; refuses (exit 2) while the launcher lives; ignores a hold."
+		},
+		{
+			"id": "non-wait-8053-f",
+			"source": 8053,
+			"own": 8053,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "A library change that falsifies a rule sentence is flagged by a notice, not a refusal. Estimated 0–3 of the 9 catches in #8038's window, so at most ~0.2 extra escaped stale sentences per 100 tickets: inside R7947-1's budget of 3, and a stale rule sentence is not a severity class (lost work, broken main, founder output)."
+		},
+		{
+			"id": "non-wait-6416-f",
+			"source": 6416,
+			"own": 6416,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A suite run that fails only at its `Suite passed` job, every shard green, is read by `scripts/lib/actions-tester.js` (~L208-220) as `jobless` — \"failed listing no failed job, which judges no code\" — and the lander exits with no verdict (`.lander.log` 2026-12-02T19:16:48Z, 19:28:29Z, 19:51:15Z, found under #6401 (landing queue stalled past its limit)). Each exit waits for the next relaunch, so a run that will never pass the gate stalls the whole queue.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-7204-f",
+			"source": 7204,
+			"own": 7204,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Raised by the Standards axis of #6999's re-land review on 8f600198b; not fixed there because `scripts/lib/shell-parse.js` was held by the live session Implement 6839, and #6999's change has been dropped three times on shell-parse.js conflicts (#6584)."
+		},
+		{
+			"id": "non-wait-7677-f",
+			"source": 7677,
+			"own": 7677,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Both change `countSteps` in `scripts/lib/shell-parse.js` and its did-not-run line, and both are reached by ordinary agent commands. The 2026-12-11 backlog review searched 323,224 agent Bash commands from the last 10 days (sessions editing or probing the parser excluded):"
+		},
+		{
+			"id": "non-wait-7721-f",
+			"source": 7721,
+			"own": 7721,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Seen on #6052 (tracker union over its 10.5 KB cap), judged `unwind` in #7376 (the unwind ticket for its fix): window 2026-11-30T11:52Z – 2026-12-01T03:47Z, 4 hits against 3.0 expected. The fix `bfc40c206` first shipped in v4.1.0, tagged 2026-12-01T07:27Z — after the window closed. Every live checker hit in the window came from adopters on v4.0.1. After adopters moved to v4.1.0+, no live `INJECTED TRACKER DOCS OVER CAP` line appears in any transcript (last one 2026-12-01T08:38Z, watch-digest, before its bump), and v4.3.1's checker reports 10,461 B within cap in watch-digest, mantahostels, design-vault and health-and-fitness.",
+			"note": "also span"
+		},
+		{
+			"id": "non-wait-8343-f",
+			"source": 8343,
+			"own": 8343,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "3. lucmoseley/health-and-fitness#1055 — `Lunge stretch before the first hip-flexor reading: keep or hold?` — taken: `keep it until the first photo set's keep/leave test, due within days` (60%) — [#1055 comment](https://github.com/lucmoseley/health-and-fitness/issues/1055#issuecomment-7894839275)"
+		},
+		{
+			"id": "non-wait-5354-f",
+			"source": 5354,
+			"own": 5354,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "```json\n{\"filedAt\":\"2026-11-17T07:43:51.135Z\",\"signature\":null,\"why\":\"The fault surfaces in check-ticket-criteria.js output on the daily repo-checks run, which rewrites the #2679 body; no session transcript record carries it.\"}\n```"
+		},
+		{
+			"id": "non-wait-5207-f",
+			"source": 5207,
+			"own": 5207,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "17. As a session whose pre-commit gates already passed on this tree, I want `prepare-commit-msg` to skip re-running them and only add the trailer, as the stamp lets it do today, so that a commit runs the gates once."
+		},
+		{
+			"id": "non-wait-5468-f",
+			"source": 5468,
+			"own": 5468,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Facts in hand (#5464's research comment): every adopter's suite can run on a hosted runner, with no GPU, secret, out-of-git data or single-architecture binary blocking it. Each would need its own `scheduled-checks.yml` and `named-rerun.yml` triggered on `lander/*` refs. That contradicts #5343's ruling that core-owned adopter CI runs on push to `main` only. Estimated cost at the last 7 days' landing rate, against Pro's USD 18 allowance (the plan is untraced, see below):"
+		},
+		{
+			"id": "non-wait-6897-f",
+			"source": 6897,
+			"own": 6897,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/fantasy-books#1821 — `Map: Luc loved A Memory of Light, which the recommender scored at 51% while charging what he praises` — 36 days — `gated on a book carrying a luc-adjacent row is read and Luc's verdict tests that row, the tested-book count #1845 re-keyed the gate to, which the map's one fog patch waits on (pick-next, 2026-12-04T16:04:52.390Z)`",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-5714-f",
+			"source": 5714,
+			"own": 5714,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "4. **Verify** on #2821's measure (median daily share blocked on tests). Modelled cut: −12.7 pts at the 65% fill end (F window, 22–23 Nov)."
+		},
+		{
+			"id": "non-wait-5471-f",
+			"source": 5471,
+			"own": 5471,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "2. Park on the 4th failed whole-suite run in a row. A failed run is a red, or a ceiling hit that fewer than 2 other sessions in the same repo hit in the 2 h before it."
+		},
+		{
+			"id": "wait-5393-f",
+			"source": 5393,
+			"own": 5393,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated until:** 2026-11-20 — `WFC_OVERFLOW_API_KEY_CLAUDE2`'s credit refills on its cycle day; then run `node scripts/record-headless-run.js --key WFC_OVERFLOW_API_KEY_CLAUDE2`, then `npm run test -- scripts/lib/headless-run.contract.test.ts`\n**Gate basis:** named cycle: monthly credit refill, `~/.claude/refill-seats` gives `WFC_OVERFLOW_API_KEY_CLAUDE2 grant=200 cycle-day=20` and `WFC_OVERFLOW_API_KEY_CLAUDE3 grant=200 cycle-day=28`; measured: 4 recorder runs on 2026-11-17 and 2026-11-18 each ended `key-exhausted` on both keys; time floor the 20th of the month; assumes the grant refills on its cycle day"
+		},
+		{
+			"id": "non-wait-8302-f",
+			"source": 8302,
+			"own": 8302,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "The refill panel's \"API credits left\" block showed `Console read failed 2h ago: the Chrome extension did not connect to the seat's Chrome profile` for `.claude3` (founder, 20 Dec 2026). #7702 (the same symptom on 11 Dec) was cleared by the founder opening the extension's panel by hand."
+		},
+		{
+			"id": "non-wait-7571-f",
+			"source": 7571,
+			"own": 7571,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "3. Re-read #7563's window and its 12-11 base on the corrected figure, and post the reading on this ticket with the same gate basis as #6242: n per arm, both means, the p-value and the minutes saved. Base transcripts last until about 22 Dec, so this reading has to happen before then.",
+			"note": "also span"
+		},
+		{
+			"id": "non-wait-7202-f",
+			"source": 7202,
+			"own": 7202,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "256 background wait(s), queued by the after-commit run, 3.7 h of wait, left out of the figure and the daily series: no session sat through that wait. The kind and session tables below count it (#6384)."
+		},
+		{
+			"id": "non-wait-5127-f",
+			"source": 5127,
+			"own": 5127,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `node scripts/check-release-lag.js`: v2.2.0 (from dc9970dbd, 2026-11-10) is 1,075 commits and 2 days behind `origin/main`. Adopters per tag: v2.0.1 ×4, v2.1.0 ×1."
+		},
+		{
+			"id": "non-wait-5740-f",
+			"source": 5740,
+			"own": 5740,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] Two sessions each waiting the same 11 min read 22 min"
+		},
+		{
+			"id": "non-wait-5437-f",
+			"source": 5437,
+			"own": 5437,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `lucmoseley/design-vault: 50 idle past 2 days; oldest #227 (Re-scan the coverage ledger's web-platform and practitioner sources by 15 Oct 2027), idle 35.9 days; skip reason: none, the launch filter passes it, so it waits on rank`"
+		},
+		{
+			"id": "non-wait-6084-f",
+			"source": 6084,
+			"own": 6084,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "- How we run it today: `scripts/report-arch-scan-due.js` counts, once a day at session start, the **net** line growth of the repo's 10 most-committed code files since the last scan; at the threshold it files *Architecture scan due*; `.claude/skills/architecture-scan/SKILL.md` then files one map with every candidate as a grilling ticket, and each accepted one is built. Threshold starts 8,750, × 0.7 after a scan yielding ≥ 6 built, floor 4,000.",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-6539-f",
+			"source": 6539,
+			"own": 6539,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A `**Gated until:**` date holds a ticket out of `pick-next.js` and the refill loop until that date, even when another ticket's close has already done or overtaken the work the gate waited on. Nothing re-judges the gate at that close, so the ticket sits idle and its body goes stale."
+		},
+		{
+			"id": "non-wait-5430-f",
+			"source": 5430,
+			"own": 5430,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "`ext4.vhdx` gains about 7 GiB of dead space a day on its 1 TiB virtual disk: 152.8 GiB file for 109.1 GiB used, with C: 177 GiB free (2026-11-18 17:17Z, `ls -l`, `df -B1 /`, `df -h /mnt/c`). At that rate C: fills around 12–13 Dec. The first monthly compaction (#5044) is due 13 Dec and can return only about 9 GiB, because 35 GiB of the dead space sits in gaps under 1 MiB (`node scripts/disk-frag.js`). Ruled at #5428: rebuild once into a 224 GiB virtual disk. A dynamic VHDX never grows past its virtual size, so the file stays at 224 GiB or less however fragmented ext4 gets.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-5081-f",
+			"source": 5081,
+			"own": 5081,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "**The daily age clean does not reach them.** `/etc/tmpfiles.d/tmp.conf` has `d /tmp 1777 root root 10d`, and `systemd-tmpfiles-clean.service` runs daily and exits 0. But a file is aged by its atime, mtime and ctime (age-by default `abcmABM`, `man tmpfiles.d`). The rebuild's import reset every ctime to 12 Nov 20:16, so nothing ages out before 22 Nov. Before the rebuild, September entries survived as well, so something else held them too. A directory's atime, which any `find` or `du` across `/tmp` refreshes under `relatime`, is the likely cause, but this is unverified."
+		},
+		{
+			"id": "non-wait-8122-f",
+			"source": 8122,
+			"own": 8122,
+			"label": "non-wait",
+			"kind": "option",
+			"part": "held-out",
+			"text": "- **(a) Detach the writer**, so the hook exits without waiting for it. A caller that pipes the hook's stderr (commit-paths, tests) still waits until the pipe closes. Closing stderr loses the one-line failure message.",
+			"note": "also machinery"
+		},
+		{
+			"id": "non-wait-5633-f",
+			"source": 5633,
+			"own": 5633,
+			"label": "non-wait",
+			"kind": "quoted-example",
+			"part": "held-out",
+			"text": "```text\nscripts/issue-body.test.ts > the CLI > refuses a basis citing only its own issue, printing the template (#4946)\n  AssertionError: expected 'Nothing written: this edit adds the b…' to contain 'baseline 27/449 attempts' / - baseline 27/449 attempts / + Nothing written: this edit adds the basis \"#96 asks for a week\", which carries no warrant, as the wording patterns read it. Every gate line, and every wait written\n```"
+		},
+		{
+			"id": "non-wait-8402-f",
+			"source": 8402,
+			"own": 8402,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "Expected cut, health-and-fitness: −0.3 / −1.25 / −1.6 pooled points. It reaches an adopter with the release it installs. It waits on #8401 (run-ledger rows from `queue-run.js`): that row gives the baseline this cut is read against, and its `sha` and `treeAtEnd` must name the pinned tree once this lands."
+		},
+		{
+			"id": "wait-6224-f",
+			"source": 6224,
+			"own": 6224,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated until:** 2026-12-10 — the last live repo's 7-day after-window (mmm-infra, 99b8c49ba + 7 days) closes 2026-12-08T22:01Z\n**Gate basis:** tool calls per tool-calling response after the rule is live exceeds the base; baseline 110,167 calls / 103,699 tool-calling responses (1.062, batch share 5.1%, #6184, 17 Nov–1 Dec 2026); target the baseline point; 95% one-sided, two-sample test on batch share; pass = batch share up 2 pts or more, significant, at n = 87 tickets per arm (#6200's sizing at 80% power; under 1 day at 123 closed tickets a day, #6200); fail = no significant rise at window close; time floor weekly cycle, 7 days, for day-of-week mix (#6200); assumes independent tickets, the base's repo × kind population, post-stratified to its weights"
+		},
+		{
+			"id": "non-wait-8199-f",
+			"source": 8199,
+			"own": 8199,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "- #8217 — R7738-817, -845 (both stand-down lines) and -312 anchored inline in .husky/pre-commit; its guard-registry row re-anchored; R7738-476, also stated on l.200, waits on the anchor check accepting a second token on an anchored line"
+		},
+		{
+			"id": "non-wait-7422-f",
+			"source": 7422,
+			"own": 7422,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Open issues labelled `urgent` more than 7 days ago, with why pick-next's last run in that checkout left each unlaunched:"
+		},
+		{
+			"id": "non-wait-5320-f",
+			"source": 5320,
+			"own": 5320,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "Credit the gate run an earlier commit on the same branch already passed: select from the newest commit whose gate run went green, not from the merge base, where nothing between them changed what it read. The lander's full suite still gates `main`. Alternatively, size the selection against the ceiling and refuse with a named route, not a kill after 14 minutes."
+		},
+		{
+			"id": "non-wait-7377-f",
+			"source": 7377,
+			"own": 7377,
+			"label": "non-wait",
+			"kind": "frequency",
+			"part": "held-out",
+			"text": "From the 2026-12-08 weekly retro (#6599), `scripts/measure-outcome-review.js --json`, retro-sweep §6a. The verdict is the script's and is copied unchanged.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-8108-f",
+			"source": 8108,
+			"own": 8108,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "You should see: that session rewrites #365's gate line to give it a date and a fallback."
+		},
+		{
+			"id": "non-wait-8236-f",
+			"source": 8236,
+			"own": 8236,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Standalone: promoted by the findings log on sighting 3 in 28 days (#8101); its sightings came from several tickets"
+		},
+		{
+			"id": "non-wait-5907-f",
+			"source": 5907,
+			"own": 5907,
+			"label": "non-wait",
+			"kind": "world-date",
+			"part": "held-out",
+			"text": "- ~/.claude3's weekly allowance resets 2026-11-28T21:00Z (05:00 +08) with 11% unused (`~/.claude3/.claude.json` `cachedUsageUtilization`). A hold until 07:00 loses that 11%; it does not defer it."
+		},
+		{
+			"id": "non-wait-8180-f",
+			"source": 8180,
+			"own": 8180,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Why admission let memory run out. Start from `journalctl _SYSTEMD_UNIT=earlyoom.service --since @1797375768 --until @1797378310`, then `~/memwatch.log` and `~/memwatch-archive.log` around 2026-12-16 07:12: which sessions and suites were running, and what admitted them (`docs/environment.md` §8)."
+		},
+		{
+			"id": "non-wait-5307-f",
+			"source": 5307,
+			"own": 5307,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "4. lucmoseley/mantahostels#3814 — `Whether and how the founder marks the digest's picks` — taken: `(D) a daily 'Mark yesterday' issue in watch-digest, linked from the Calendar event, one checkbox per pick and skip (worth it / not worth it / should have picked), self-closing after 7 days; unticked = unmarked` (55%) — [#3814 comment](https://github.com/lucmoseley/mantahostels/issues/3814#issuecomment-6925748826)"
+		},
+		{
+			"id": "non-wait-5385-f",
+			"source": 5385,
+			"own": 5385,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "4. **Give-up.** After 3 counted attempts, or 7 days, the record moves to `given-up/` and a notify report names the tab's title, URL, seat and session id, for a session to pass on to the founder. Both limits count from the end of the hold for a held record, and from `startedAt` otherwise."
+		},
+		{
+			"id": "non-wait-7995-f",
+			"source": 7995,
+			"own": 7995,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/fantasy-books#898 — `Map: every claim a record publishes is checkable, and a false one cannot land in silence` — 46 days — `gated on a new instance of a class one of the five remaining fog patches is waiting on — a fifth ticket premise found stale when worked, a second rule applied past its own fence, a 'shortlist.md' generator being written, a write-off bought with a fetcher that moves a row, or map #914 handing the source-shape patch back (pick-next, 2026-12-14T16:09:35.938Z)`",
+			"note": "also event-gate"
+		},
+		{
+			"id": "non-wait-7213-f",
+			"source": 7213,
+			"own": 7213,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Hours with any session working over the last 24 h, by the limit binding then:"
+		},
+		{
+			"id": "non-wait-5834-f",
+			"source": 5834,
+			"own": 5834,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- Machinery already near this ground: `scripts/check-stale-claims.js` (assigned >14 days, no activity), `scripts/retire-stale-containers.js`, `scripts/check-gates.js`, `scripts/pick-next.js` (its `excluded` reasons), `scripts/check-issue-labels.js`, `scripts/check-tracker-sweep.js`, and the weekly `retro-sweep` skill, whose \"Weekly retro due\" issue is a precedent for a dispatched recurring routine.",
+			"note": "also frequency"
+		},
+		{
+			"id": "non-wait-7864-f",
+			"source": 7864,
+			"own": 7864,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Seen on #7859 (relanding #7779's lexer change), three times on 2026-12-12:"
+		},
+		{
+			"id": "non-wait-6250-f",
+			"source": 6250,
+			"own": 6250,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "Measured on this machine (aarch64, Node v24.18.0, warm cache): requiring `child-buffer.mts` from the same path 10 times costs 55–65 ms a spawn; from a fresh copy each time, 127 ms. `scripts/lib/workflow-core-config.js`, which loads `child-buffer.mts`, ran in 49 ms at `14fe8de8f` and in 154 ms at HEAD with the cache on, inside a `precommit-declared-commands.test.ts` fixture copy.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5336-f",
+			"source": 5336,
+			"own": 5336,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "**Reproduced at base `52a442368`**, before #5305's commits: 2 failures in 6 runs of the file at that version. At #5305's head: 1 failure in 4 runs, and 1 in 2 more. Command: `NODE_OPTIONS=--max-old-space-size=2048 node scripts/run-vitest.js scripts/lib/throughput-reads.test.ts`.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-6184-f",
+			"source": 6184,
+			"own": 6184,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Where does a session's claim-to-close wall time go today, by mechanism? Over the last 14 days of transcripts (workflow-core and its adopters on this machine, mantahostels above all), for each session that claimed and closed a ticket, split the wall time between the claim and the close into: model time (assistant generation between a tool result and the next tool call, with its output/thinking token counts and context size), tool execution by class (tests, type-check and lint; git, commit and landing/lander waits; `gh` tracker calls; repo scripts such as `file-issue`, `resolve-ticket`, `claim-issue`; reads and edits; subagent dispatches; sleeps, monitors and other waits), hook time where it can be read, compaction, and time waiting on the founder (reported apart, not counted). Report each class's share of total processing time and its hours per ticket at the median and p90, split by ticket kind (`takes:implement`, `wayfinder:*`, other). Which five classes hold most of the time, and which of them are already owned by #2809, #5803 or #5463?"
+		},
+		{
+			"id": "non-wait-8452-f",
+			"source": 8452,
+			"own": 8452,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "- **Size.** A pilot of about three runs an arm to measure the noise, then enough items to separate the arms."
+		},
+		{
+			"id": "wait-7053-f",
+			"source": 7053,
+			"own": 7053,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated until:** 2026-12-14 — the 7-day after-window opens when the carry reached `main` (c0839d780, 2026-12-06T15:54Z) and closes 2026-12-13T15:54Z; the count runs on the first full day after.\n**Gate basis:** the window is the weekly cycle the before-count spans; time floor weekly cycle, 7 days, since the queue's both-sides-changed drops swing from 0 to 119 a day across the baseline week (`.queue-lander-drops.json`, 2026-11-30 to 2026-12-06, #6784); assumes the same queue population as the baseline's"
+		},
+		{
+			"id": "non-wait-5044-f",
+			"source": 5044,
+			"own": 5044,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "3. **Make a silent failure loud.** A missed or failed run re-clogs C: without any sign. A WSL-side check, for example in `npm run status`, should read the log and warn when the last success is more than 35 days old, or when C: free space is under a threshold."
+		},
+		{
+			"id": "wait-8101-f",
+			"source": 8101,
+			"own": 8101,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "- **Review**: 2027-01-26. Success test: at least 2 promoted tickets closed as completed (real recurring problems caught), and finding-origin tickets created per day at or under 10 over the prior 14 days. Otherwise the routing is reworked."
+		},
+		{
+			"id": "non-wait-6234-f",
+			"source": 6234,
+			"own": 6234,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "3. **The after-window is a floor, not a fixed window.** #6200: \"fixed with the window before it starts, with no early look.\" Fix: keep only claims in [live, live+N) per repo (7 d for A and B, 1 d for E, 14 d for processing). Give NO VERDICT where the extract ends before live+N.",
+			"note": "also span"
+		},
+		{
+			"id": "wait-7634-f",
+			"source": 7634,
+			"own": 7634,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated on:** 30 touched runs of 5–20 files carrying `memory.filePeaksMiB` on the ledger — check: `node -e 'const fs=require(\"fs\"),p=require(\"path\");const {markersDir}=require(\"./scripts/lib/marker-root.js\");let n=0;for(const l of fs.readFileSync(p.join(markersDir(),\".test-runs.jsonl\"),\"utf8\").split(\"\\n\")){if(!l.includes(\"filePeaksMiB\"))continue;try{const r=JSON.parse(l);if(r.kind===\"touched\"&&r.resolvedFiles>=5&&r.resolvedFiles<=20&&r.memory?.filePeaksMiB)n++}catch{}}console.log(n+\" of 30 rows\")'` — abandon if: #7781 finds a file's own peak cannot be told apart from its worker pid's\n**Gate basis:** the replay's thinnest bucket reaches the 30-run floor a bucket needs to be judged (`MIN_SAMPLES`, `scripts/lib/part-suite-peak.js`, #5366); baseline 40 touched 5–20 runs in 8 days (5.0 a day, `.test-runs.jsonl` 1–8 Dec 2026); target the fixed 30-run floor; pass = 30 rows in n = 30 runs (about 6 days at 5.0 a day); fail never, it is a count floor; time floor none; assumes the touched 5–20 rate holds after #7781 lands"
+		},
+		{
+			"id": "non-wait-6584-f",
+			"source": 6584,
+			"own": 6584,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- #6472 was dropped five times and #6381 four while `scripts/lib/shell-parse.js` was under parallel work; each round costs about 10 minutes, most of it commit gates."
+		},
+		{
+			"id": "non-wait-5249-f",
+			"source": 5249,
+			"own": 5249,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Measure, from `~/.claude/.refill-loop.log`, `~/.claude3/jobs/*/timeline.jsonl` and each repo's `git log origin/main`, over the last 14 days and per repo: session wall-clock from launch to end, commit-gate runs per landed ticket, and landings per session-hour. Report the distributions (median, p90, max) and mark the 2026-11-15/16 design-vault night against them. The throughput-brake decision waits on these figures; no brake threshold can be priced without them.",
+			"note": "also other-issue"
+		},
+		{
+			"id": "non-wait-5360-f",
+			"source": 5360,
+			"own": 5360,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "`node scripts/check-clobbered-bodies.js --all` FAILs on 19 CLOBBERED rows at `433ea62eb`. All 19 are \"Landing queue stalled\" tickets: #2996 (1), #3399 (2), #3690 (15), #4828 (1, 9 Nov). Each row is the same 62-character line, `- Batch under test: <sha>`, replaced by a different sha. On #3690 the line flipped between `3f44f0d87…` and `84972836e…` 15 times over 16 hours (29–30 Oct). That is two writers, each refreshing the body with its own view."
+		},
+		{
+			"id": "non-wait-7854-f",
+			"source": 7854,
+			"own": 7854,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A round answered in chat and recorded through a `round` debt (the last reply printed it, or pointed at it by number, #7852) leaves nothing a later `claim-issue.js` run can see as its record when the round was also posted on the issue. `record-ruling.mts`'s `pay()` writes the round's URL to `rulings-paid.jsonl` only for a `github` debt, and `--confirm` leaves the confirmed entry's `date` as it was. Where that date is earlier than the day the round comment was posted, `githubDebt` (`scripts/lib/rulings-owed.mts`) finds no entry citing the issue on or after that day and owes the round again, so the Stop hook refuses the turn until it is paid a second time with `--none`."
+		},
+		{
+			"id": "non-wait-5131-f",
+			"source": 5131,
+			"own": 5131,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- The push gate never reuses a recorded pass: `scripts/run-vitest.js:407` turns the pass store (#4790) off for a full run. Part-suites of 21–60 files passed in under 180 s in 83% of 106 runs since 11 Nov (pass store)."
+		},
+		{
+			"id": "non-wait-6302-f",
+			"source": 6302,
+			"own": 6302,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "- Desktop child cost per H&F#430-sized job (2-4 runs at $0.35-$0.85) — untraced"
+		},
+		{
+			"id": "non-wait-8389-f",
+			"source": 8389,
+			"own": 8389,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- 10 runs in the median — untraced, delegated: R8385-2 on #8385."
+		},
+		{
+			"id": "non-wait-5014-f",
+			"source": 5014,
+			"own": 5014,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- [ ] Across the 423 lander batches taken after the fix lands, `.lander-named-runs.jsonl` holds no named run that names this file alone for a sha that then lands. **waived:** it is read after landing, so it is moved to #5024 (reading #5014's lander-batch gate once 423 batches have run after its fix)."
+		},
+		{
+			"id": "non-wait-8455-f",
+			"source": 8455,
+			"own": 8455,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "1. **No number, 3 runs an item.** They give the targets (reasonable = their median gain, never below 1.25x; hard = their best, never below 1.5x; extreme = ten times hard), the real noise, and the real pace and cost."
+		},
+		{
+			"id": "non-wait-7333-f",
+			"source": 7333,
+			"own": 7333,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "A part-suite is charged the p99 of `memory.peaksMiB.sum` over the last 7 days of runs of its kind and bucket (`scripts/lib/part-suite-peak.js`; `docs/environment.md` §6). When the runs step up in size, that pooled window keeps pricing them at the old size until the old runs age out, which takes up to 7 days. Every launch charged in that time is underpriced, and so is every admission that counts its climb.",
+			"note": "also span"
+		},
+		{
+			"id": "non-wait-7037-f",
+			"source": 7037,
+			"own": 7037,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** the landing queue is back within its limit, `scripts/check-landing-stall.js` printing no QUEUE-STALLED line — check: `s=$(node scripts/check-landing-stall.js 2>&1); l=$(printf '%s\\n' \"$s\" | grep QUEUE-STALLED | head -1 | cut -c1-200); [ -z \"$l\" ] && echo \"met: no QUEUE-STALLED; $(node scripts/landing-status.js 2>&1 | head -1 | cut -c1-200)\" || echo \"unmet: $l\"` — abandon if: the queue overruns again from a cause neither 05da40ec6 nor #6784 (queued shell-parse.js changes dropping on each other's guard anchors) covers, which a fresh alert ticket then owns.\n**Gate basis:** state condition read live, no window; baseline 31 refs waiting, oldest `queue/implement-6488-301c9c` at 7 h 9 min against a limit of 1 h 16 min (`node scripts/landing-status.js`, `check-landing-stall.js`, 2026-12-06 12:10 UTC); target the limit `check-landing-stall.js` computes (the larger of 2 × the 7-day p90 time in queue and 60 min); pass = one reading with no QUEUE-STALLED line; time floor none; assumes the running lander (code 121a5d8c0, carrying 05da40ec6) keeps draining."
+		},
+		{
+			"id": "non-wait-7465-f",
+			"source": 7465,
+			"own": 7465,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "The batch-calls rule (ede564008, #6223) is live in six repos since 1 Dec 2026. Over each repo's after-window as #6224's gate basis sets it, read through `scripts/claim_to_close.py --compare` against `docs/data/claim-to-close-baseline-2026-12-09/windows.jsonl`, post-stratified to the base's repo × kind weights (94% of base weight covered):",
+			"note": "also span"
+		},
+		{
+			"id": "wait-7840-f",
+			"source": 7840,
+			"own": 7840,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated on:** 115 trial days — check: f=/mnt/c/diag/7744/trial-start.txt; if [ -s \"$f\" ]; then echo \"$(( ( $(date +%s) - $(date -d \"$(tr -d '\\r' < \"$f\")\" +%s) ) / 86400 )) of 115 trial days\"; else echo \"0 of 115 trial days (no trial start recorded)\"; fi — abandon if: #4264 (the reset map) closes on a cause found by another route, or #7839 (the trial watcher) posts a fail or memory stop here\n**Gate basis:** the bugcheck-and-reset rate per day with memoryPageSize=medium on WSL 3.1.0 is below the page-combining-off baseline's; baseline 1/28.7 days (3.5%, the 8 Dec 0x7E; #5743's 4 Dec verdict of 20.6 days off plus 4 Dec 09:16 to 12 Dec 10:45 +08, #7744); target the baseline point; 80% one-sided (founder ruling, #7840 Q1), exact conditional two-rate Poisson test (T2 = T1 × (α^(−1/k) − 1) = 28.7 × 4); pass = 0 events in n = 115 days (115 days at 1 day a day); fail at event 1; time floor none; assumes events independent, the same workload and page combining off as the baseline; longer wait set by #7840 Q1"
+		},
+		{
+			"id": "non-wait-6080-f",
+			"source": 6080,
+			"own": 6080,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- **#5996 (the warm-tsc charge decision) priced one option only:** a charge at the no-change warm peak, 867 MiB. It refused that, because a stale build info could draw up to cold, about 930 MiB under the charge. That is three times the 300 MB margin above earlyoom's 794 MB line (`docs/environment.md` §6). It did not price a charge at the warm ceiling *after* edits. Its own runs put that ceiling at 1,478–1,588 MiB, with the edit in the second most-required module."
+		},
+		{
+			"id": "non-wait-6494-f",
+			"source": 6494,
+			"own": 6494,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "`cat <<A; y=$(case x in a) echo;;⏎esac; git tag v1)⏎body⏎A` — bash 5.2.21 runs `git tag v1`; the walk reads line 2 as heredoc body and hides it (under-walk). With `case x in` alone on the opener's line the body waits correctly. Present before #6467 (hold a heredoc body past a construct left open) too."
+		},
+		{
+			"id": "non-wait-8309-f",
+			"source": 8309,
+			"own": 8309,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "The runner ships in the plugin and arrives with a pin bump. Median range run, same window: design-vault 39 s, health-and-fitness 15 s, fantasy-books 11 s, mantahostels 8 s, mmm-infra and watch-digest 2 s. So design-vault gains most and the rest little, on small samples (1 to 12 runs each). An adopter's `pre-commit.local` is not assumed safe to overlap: it runs in order. All repos share one 8-core machine, and health-and-fitness tests its landings on it, so the number run at once must respect the machine's admission limits."
+		},
+		{
+			"id": "non-wait-8130-f",
+			"source": 8130,
+			"own": 8130,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- Every other one is adopted with `findings-log.js adopt`, which logs it as one sighting dated from the issue's creation and closes it as not planned with a comment naming the fingerprint. Adopted sightings count toward promotion, so a problem filed three times promotes at once into one ticket."
+		},
+		{
+			"id": "non-wait-6236-f",
+			"source": 6236,
+			"own": 6236,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "`scripts/claim_to_close.py --compare` (#6234) treats a repo's after-window [live, live+N) as complete once the after file's last close reaches live+N. The rows hold only windows that have closed, so a ticket claimed just before live+N that closes after the extract's end is missing from the window. That skews B (review wait per reviewed ticket) and total processing toward short tickets, the long ones being the last to close. Found by #6234's spec review; it meets the ticket's letter."
+		},
+		{
+			"id": "non-wait-5218-f",
+			"source": 5218,
+			"own": 5218,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "`scripts/prepare-commit-msg-dispatch.test.ts` › \"refuses a cherry-pick / a rebase the replay scan does not pass, the scanner's output first and the abort last\" fails intermittently: 5 of 8 runs on 8d73f1fd9 with the bound off, 2 of 6 with it on, at load 8-15. A red run's stderr holds the dispatcher's refusal block **before** the stub gitleaks' `STUB SCANNER git --staged --redact` line, which the test expects first:",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-8100-f",
+			"source": 8100,
+			"own": 8100,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "Which figure, base and window verify that the two rebuilds on #7955's cut list (the cut list ruling) save the in-session wall time per ticket their specs predict, and what must the builds record so the after-window can be read?",
+			"note": "also other-issue"
+		},
+		{
+			"id": "non-wait-7063-f",
+			"source": 7063,
+			"own": 7063,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** 7e3bb422a and 3d054d243 are both on origin/main — check: `git fetch -q origin && git merge-base --is-ancestor 7e3bb422a origin/main && git merge-base --is-ancestor 3d054d243 origin/main && echo \"met: both commits on origin/main\" || echo \"unmet: a commit is not on origin/main\"` — abandon if: either queue ref is dropped and re-landed under new shas (re-gate on those instead) **Re-gated:** the #6976 sha is now 48d4cbff5 (relanded on `queue/implement-6976-43ebec`); read 7e3bb422a above as 48d4cbff5 — see the latest comment for the full check.\n**Gate basis:** a landing event, no window: the queue lander moves main to each ref once the full suite passes (`node scripts/landing-status.js`); sources 7e3bb422a, 3d054d243"
+		},
+		{
+			"id": "non-wait-6120-f",
+			"source": 6120,
+			"own": 6120,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "No headless run is billing API credit now. The last one launched 2026-11-28T20:44Z. The Nov 28 overflow (20 runs, $133.11 on `WFC_OVERFLOW_API_KEY_CLAUDE2`) ran while both plan seats were weekly-full: claude3 reset 2026-11-28T21:00Z and claude2 2026-11-29T12:00Z.",
+			"note": "also world-date"
+		},
+		{
+			"id": "wait-8203-f",
+			"source": 8203,
+			"own": 8203,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated on:** the one-week window 2026-12-19T21:00Z to 2026-12-26T21:00Z has closed — check: `node -e 'const t=Date.parse(\"2026-12-26T21:00Z\"),n=Date.now();console.log((n>=t?\"met\":\"unmet\")+\": now \"+new Date(n).toISOString()+\", window closes 2026-12-26T21:00Z\")'` — abandon if: the founder rules the window back to 320000 before the week closes\n**Gate basis:** a named cycle, the seat's weekly quota window: one full week (2026-12-19T21:00Z to 2026-12-26T21:00Z) of health-and-fitness in scope, after seat 3's weekly reset read as `resets_at` 2026-12-19T21:00Z from `~/.claude3/.claude.json` on 16 Dec 2026. The week matches lucmoseley/health-and-fitness#1248's 9–16 Dec baseline week, and the founder ruling lucmoseley/health-and-fitness#1249 Q1 (C) set the one-week re-measure."
+		},
+		{
+			"id": "non-wait-8290-f",
+			"source": 8290,
+			"own": 8290,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "1.37 escapes per 100 closed tickets over the 28 days to 2026-12-16 (38 in 2769), against the 1.3 baseline and the 4.3 budget; 2 reached you."
+		},
+		{
+			"id": "non-wait-5837-f",
+			"source": 5837,
+			"own": 5837,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "For every open issue: age, last activity, and the reason it is off the frontier — read from `scripts/pick-next.js`'s `excluded` reasons, its gate, its blockers, its parent, its labels, its claim — classified into the same cause classes as the look-back ticket. Then, per repo: issues opened, closed and launched per week over the last 8 weeks, and the age distribution (p50, p75, p90, max) of open issues."
+		},
+		{
+			"id": "non-wait-7861-f",
+			"source": 7861,
+			"own": 7861,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- `land` failed 6 times in a row for #7783 (commits 58f4613d23 and aa86539d89). An strace showed the fetch was the last git command each time."
+		},
+		{
+			"id": "non-wait-7926-f",
+			"source": 7926,
+			"own": 7926,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- `lucmoseley/workflow-core-tracker: 17 idle past 2 days; oldest #7053 (Measure both-sides-changed lander drops in the 7 days after #6784 lands), idle 6.4 days; skip reason: none, the launch filter passes it, but the loop launches nothing: launches held by wsl-disk-compaction until 2026-12-14T00:00:39.133Z`",
+			"note": "also other-issue"
+		},
+		{
+			"id": "non-wait-7144-f",
+			"source": 7144,
+			"own": 7144,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** #6827's fix is on `main` — check: `git fetch -q origin && n=$(git log origin/main --oneline --grep '#6827' | grep -c .); echo \"$n of 1 #6827 commits on main\"` — abandon if: #6827's fix is dropped for good and its gaps get their own tickets, which then own these rows.\n**Gate basis:** no window: the gate is one event, #6827's queued fix (`queue/implement-6827-98b527`) landing; nothing is counted against a rate."
+		},
+		{
+			"id": "wait-5860-f",
+			"source": 5860,
+			"own": 5860,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated on:** the stale-ticket run record's first row is 21 days old — check: `node scripts/stale-run-age.js 21` — abandon if: the run is withdrawn before day 21\n**Gate basis:** the run's first 21 days are harvested before transcript retention deletes any of them; baseline none, a harvest reads no verdict; target none; pass none, no verdict is read; n = 21 days at the run's daily cycle (1 run a day, the timer's `OnCalendar` daily cadence, #5849), half the 42-day window, so each half is read while under the 35-day transcript retention (`cleanupPeriodDays: 35`, `docs/claude-user-settings.md`); time floor the daily cycle, 21 days; assumes the same seven transcript stores as the baseline's"
+		},
+		{
+			"id": "non-wait-5699-f",
+			"source": 5699,
+			"own": 5699,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Reading on 2026-11-24 (`node scripts/pick-next.js --no-log`): admission at HOLD, with 0 free slots out of 6,712 MB free. The reserves were 200 MB for the spare pool, 539 MB for the lander's suite, 1,056 MB for a type-check, 1,552 MB of guest memory Windows cannot back, and 794 + 300 MB above earlyoom's kill line. #5692's research found admission held this repo's frontier back for 66.8% of the measured time over 30 days, and supply only 3.7%.",
+			"note": "also span"
+		},
+		{
+			"id": "non-wait-5864-f",
+			"source": 5864,
+			"own": 5864,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- **The age term.** An issue's age points are its age in whole weeks, read from its `createdAt` when the frontier row is built: 0 under 7 days, 1 from day 7, 2 from day 14, and so on. No cap. An unreadable or missing `createdAt` gives 0. The 7-day unit is the stale-ticket run's age floor (#5840, from the founder's seed on #5834), so an issue gains its first point when that run would first list it."
+		},
+		{
+			"id": "non-wait-5710-f",
+			"source": 5710,
+			"own": 5710,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "1. **The reading.** `python3 -I scripts/measure-test-loss/report.py` over the latest 7 consecutive UTC days that each hold at least 48 active session-hours (#2827's gate basis), split by the same scanners (`blocked.py`, `queue_wait.py`, `runs.py`, `fg_split.py`, `bg_split.py`, `bg_idle.py`) into queue wait, vitest time and the rest, beside #2827's 1–9 Nov split."
+		},
+		{
+			"id": "wait-6242-f",
+			"source": 6242,
+			"own": 6242,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "Read whether review wait per reviewed ticket fell once early dispatch and fix-only re-review went live. Each repo's after-window opens at the commit or pin bump that makes #6220 live there (workflow-core: 8c2fb042d). Read it through #6201's `--compare` with `--live-from B:<repo>=<date>` per repo (#6234), against the committed base `docs/data/claim-to-close-baseline-2026-12-01/windows.jsonl`. No early look. Rounds per reviewed ticket (base 1.49) are reported beside it. Total processing time is context only, since it drifts 39% week to week (#6200)."
+		},
+		{
+			"id": "non-wait-5466-f",
+			"source": 5466,
+			"own": 5466,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "Facts in hand (map deep-dive, launch comment): the budget counts passing runs, runs stretched by machine sleep, and runs killed for memory. design-vault was budget-parked 6 times (#318, #448, #462, #368, #473, #487), mantahostels 3, workflow-core 2. #448's session was parked on a passing 6th run 22 s before its push; #462's on a green 6th run whose commit was already pushed, one counted run lasting 31,544 s through a machine sleep. A parked launch is relaunched as \"committed and ended without closing it\" (`scripts/lib/unclosed-launch.js:117`), burning a fresh session.",
+			"note": "also narrative"
+		},
+		{
+			"id": "wait-5047-f",
+			"source": 5047,
+			"own": 5047,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "Reading point: 2026-11-11 16:42 at the latest (21 days after the first low-top refusal); earlier once 3 repos have logged one and 60 low-top questions are re-sent."
+		},
+		{
+			"id": "non-wait-7873-f",
+			"source": 7873,
+			"own": 7873,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "> the count gate `node scripts/stale-run-age.js 21` on the `**Gated on:**` line reads `14 of 21 days since the stale-ticket run's first row, 2026-11-28T16:00:00.888Z`; at its measured rate of 0.97 a day over 7 days its 7 remaining are met on 2026-12-20, past the 7-day bound",
+			"note": "also other-issue"
+		},
+		{
+			"id": "non-wait-5255-f",
+			"source": 5255,
+			"own": 5255,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** `main` has moved past 4f57a899b8858f95097709a51748e12ea9d6c447 — check: git fetch -q origin && git rev-parse origin/main — abandon if: the founder pauses the refill loop again on purpose, in which case close this as a planned pause.\n**Gate basis:** condition, no count; the cycle is the alarm's own hourly cron (`.github/workflows/landing-quiet.yml`, `17 * * * *`) and the queue's measured time to land (p50 5 min, p90 12 min over 633 landed or dropped, `node scripts/landing-status.js`, 2026-11-16); time floor none; assumes #5253 (the memory-kill reader crash fix), launched 2026-11-16T04:52Z, lands."
+		},
+		{
+			"id": "non-wait-6369-f",
+			"source": 6369,
+			"own": 6369,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** `main` has moved past c050c3255, the commit it stalled at — check: `git fetch -q origin main && h=$(git rev-parse --short origin/main) && { [ \"$h\" != c050c3255 ] && echo \"met: origin/main at $h\" || echo \"unmet: origin/main still at $h\"; }` — abandon if: a later stall ticket from the lander supersedes this one\n**Gate basis:** no window; the condition is this ticket's acceptance criterion itself, and the fix it waits on is #6364's (lander no-run handling), queued as queue/implement-6364-8c8d71 and under test in lander/batch-1 at 156b4992e"
+		},
+		{
+			"id": "non-wait-7932-f",
+			"source": 7932,
+			"own": 7932,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- `scripts/measure-test-loss/report.py` prints a per-adopter verdict for a window: each adopter in `corpus.adopter_checkouts()` is read by its daily median over days with ≥50 main sessions (#6621's floor); an adopter with no such day is read over each full UTC week holding ≥50 main sessions; an adopter below both prints \"no verdict\" and does not count.",
+			"note": "also span"
+		},
+		{
+			"id": "non-wait-6639-f",
+			"source": 6639,
+			"own": 6639,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** the queue lander lands `queue/implement-6560-e2f344`, so `main` holds d0634da03 — check: `git fetch -q origin main && git merge-base --is-ancestor d0634da03 origin/main && echo \"met: d0634da03 on origin/main\" || echo \"unmet: d0634da03 not on origin/main\"` — abandon if: the lander drops the branch again, which files its own fix ticket\n**Gate basis:** no window; the condition is one event, which the lander's own landing closes this issue on (this body's \"It closes this ticket … once `main` holds the work\"); queue time p50 5 min, p90 14 min over 7 days (`node scripts/landing-status.js`, 4 Dec 2026)"
+		},
+		{
+			"id": "non-wait-6185-f",
+			"source": 6185,
+			"own": 6185,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "How much of claim-to-close wall time is rework and ceremony rather than the ticket's own work? Over the last 14 days of transcripts, count and time: guard and hook refusals (`PreToolUse` denies, `Stop`-hook blocks such as `guard-priced-options`) and the span from each refusal to the call that got through; `resolve-ticket.js` and `file-issue.js` refusals and retries; code-review rounds and the fix commits they cause; lander drops and re-lands; re-reads of files and docs the session already read (after compaction or not); and the mandated per-ticket steps (claim, Bound/Values/Practice lines, practice-gate research, concision pass, doc-map reads). Report each as minutes per ticket (median, p90) and share of processing time, and name the five largest with the rule or script each traces to."
+		},
+		{
+			"id": "non-wait-7623-f",
+			"source": 7623,
+			"own": 7623,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "Measured on #7503: one `check-ci-status.js` run spawned that git call 7 times (an in-process spawn tally over 12 runs: 84 calls, ~35–48 ms each under load). `check-ci-status.js` runs at every session start; mantahostels, fantasy-books, health-and-fitness, watch-digest and mmm-infra declare no `codeRepo` (read from each checkout's `.claude/workflow-core.json`, 2026-12-11).",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-7257-f",
+			"source": 7257,
+			"own": 7257,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "- [x] A batch with one red-alone member and one interacting pair among its passers, both found by tests in `queue-lander.test.ts`, lands every other member and drops the red-alone member and the second of the pair, in a pinned number of whole runs, within 2·⌈log2 n⌉ + 2 runs for n members."
+		},
+		{
+			"id": "non-wait-5136-f",
+			"source": 5136,
+			"own": 5136,
+			"label": "non-wait",
+			"kind": "event-gate",
+			"part": "held-out",
+			"text": "**Gated on:** the latest lone whole vitest suite (unsharded, default workers) is green, so it finished under the 840 s ceiling — check: `node -e 'const w=require(\"./scripts/lib/whole-suite-runs.js\"),m=require(\"./scripts/lib/test-pass-marker.js\");const s=w.latestLoneSuite(m.readMarkers(),m.readFailures());console.log(s?\"latest lone whole suite \"+s.sha.slice(0,9)+\" \"+s.at+\" \"+Math.round(s.durationMs/1000)+\" s \"+(s.ceilingKill?\"killed at ceiling\":\"green\"):\"no lone whole suite recorded\");process.exit(s&&!s.ceilingKill?0:1)' && echo met || echo unmet` — abandon if: #2729 closes, or W is re-chosen by another bench first.\n**Gate basis:** a single-event condition, no window or rate: one green lone whole suite is the trigger #3289's close names (\"revisit once … a whole suite fits under the ceiling\"); baseline: the lone run at bf48818c5 (14 Nov 2026) was killed at 840 s with 237 of 1,062 files finished, #3289's at 9c18cf282 (13 Nov) at 840 s with 178 of 1,022; time floor none; assumes the lone run is admitted as today."
+		},
+		{
+			"id": "wait-6231-f",
+			"source": 6231,
+			"own": 6231,
+			"label": "wait",
+			"kind": "corpus-wait",
+			"part": "held-out",
+			"text": "**Gated until:** 2026-12-09 — the 7-day time floor from the first live moment: #6229 went live in workflow-core at 3f9c98f27 (2026-12-01 19:21 UTC); no release tag carries it yet, so no adopter window has opened\n**Gate basis:** concision-reader wall time per dispatch after the change is below the base's, one-sided; baseline the per-dispatch wall times of concision readers over 17 Nov–1 Dec 2026, count and log-SD as #6230 reads them with #6197's class split (13.8 s per ticket over 1,791 windows, #6197); target the baseline point; 95% one-sided, Welch's t on log wall time; pass = the log-ratio's one-sided 95% upper bound is below 0 at n after-dispatches, n = 7 concision passes, a pass being one repo's dispatches launched under 120 s apart and the test run on each pass's mean log wall time (#6230: dispatches in a pass correlate, ICC 0.43; base 528 dispatches in 315 passes, pass-mean log-SD 0.496; power 0.86 at 7, 0.79 at 6), the least that gives 80% power to detect #6197's 0.56× ratio at the base's measured log-SD; fail = that bound is at or above 0 at n; time floor a weekly cycle, 7 days, since daily processing means ran 27–68 min across the base (#6200); assumes independent passes, the same population as the base's"
+		},
+		{
+			"id": "non-wait-5245-f",
+			"source": 5245,
+			"own": 5245,
+			"label": "non-wait",
+			"kind": "other-issue",
+			"part": "held-out",
+			"text": "- lucmoseley/mantahostels#2430 — `Re-measure doc-map denial rates after #2422's §A claim narrowing` — under a day"
+		},
+		{
+			"id": "non-wait-6354-f",
+			"source": 6354,
+			"own": 6354,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "- **The 2 Dec firing cannot say how much of its 21.86 h is this** (#6349, the queue-wait alarm). Its `tsc` waits were 16.1 h over 962 runs. The `tsc` peak log names the same command for an after-commit run and a session's own run, so neither log can split them."
+		},
+		{
+			"id": "non-wait-6366-f",
+			"source": 6366,
+			"own": 6366,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Measured at 17:28Z: `gh api repos/lucmoseley/workflow-core/actions/workflows/scheduled-checks.yml/runs?branch=lander/batch-0` newest run 46923855050 (16:15Z); the unfiltered listing showed batch-0 runs 46932064327 (17:09Z, success) and 46932686127 (17:17Z); `?head_sha=ef7f9d6…` returned none."
+		},
+		{
+			"id": "non-wait-8104-f",
+			"source": 8104,
+			"own": 8104,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- **Figure:** standardised commit-path seconds per landed ticket, S = Σ over call classes of calls per ticket × mean wall per call. Unmoved counts are fixed at the 7–13 Dec base (committed 1.79, merging lands 0.92, non-merging lands 0.87, pre-check refusals 0.39). Moved counts (refusals by hook, range-run refusals per land) and every wall come from the after-window. R, the range run, is counted inside every land's wall, pushed or refused."
+		},
+		{
+			"id": "non-wait-5591-f",
+			"source": 5591,
+			"own": 5591,
+			"label": "non-wait",
+			"kind": "machinery",
+			"part": "held-out",
+			"text": "The gate was fantasy-books' `node scripts/check-suites-green.js --strict`. Its 51 runs in `/home/lucmo/fantasy-books/.claude/tmp/markers/.gate-runs.jsonl` peak at **653 MB max** (p90 627, p50 591), but each takes ~145 s. So `shortGatePeakMb()` (`scripts/lib/gate-seat.js:95`) returns null, because it needs each of the last 5 runs to finish in 60 s or less. fantasy-books sets no `gateSeatMb`, so `gateSeatChargeMb()` falls back to `GATE_SEAT_DEFAULT_MB`. That reserves ~2,600 MB too much, which is at least one session's `nextNeedMb` (2,088 MB).",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5570-f",
+			"source": 5570,
+			"own": 5570,
+			"label": "non-wait",
+			"kind": "repetition",
+			"part": "held-out",
+			"text": "The two figures differ by 4,096 bytes, one filesystem block. The test (`scripts/lib/wsl-disk-host.test.ts:115-125`) points `WFC_GUEST_ROOT` at a directory under `os.tmpdir()`, calls `fs.statfsSync` on it itself, then expects `readGuestDisk()`'s own later `statfs` of the same live filesystem to return the same used-byte count. Any process writing a block to that filesystem between the two calls fails it, and the sweep runs test files in parallel. It passed 3 of 3 runs locally on e46e8f5a0, alone.",
+			"note": "also narrative"
+		},
+		{
+			"id": "non-wait-5509-f",
+			"source": 5509,
+			"own": 5509,
+			"label": "non-wait",
+			"kind": "narrative",
+			"part": "held-out",
+			"text": "Measure part 4 over design-vault's first 80 sessions after its v3.2.4 pin (266a65d8, 2026-11-27 20:13 +08), the first release that carries #5802 (cap a non-vitest part-suite at the repo's measured whole-run peak), the fix for the cause the evidence comments found behind all wait left. The sample is already written: 142 transcripts by 2026-12-04. 80 is the number of design-vault transcripts the baseline week wrote, 14–21 Nov 2026, so the sample matches the baseline's size, not its calendar span. Compare per session against that baseline, and record which repos the refill loop ticked.",
+			"note": "also span"
+		},
+		{
+			"id": "non-wait-5347-f",
+			"source": 5347,
+			"own": 5347,
+			"label": "non-wait",
+			"kind": "span",
+			"part": "held-out",
+			"text": "- mantahostels already runs this shape (`.github/workflows/ci.yml` there, 35 runs and 73 minutes in the 30 days to 2026-11-17); fold it onto the template."
 		}
 	]
 }

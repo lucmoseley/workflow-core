@@ -4,6 +4,7 @@ const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { writeFileAtomic } = require("./lib/atomic-write.js");
+const { readJobRow } = require("./lib/burn-mode.js");
 const { asObject, isNumberOrNull } = require("./lib/json-shape.mts");
 const path = require("node:path");
 const { caught } = require("./lib/caught.js");
@@ -81,6 +82,23 @@ const harnessVersion = () =>
 		timeout: CHILD_TIMEOUT_MS,
 	}).stdout.trim() || "an unknown harness";
 
+function judgeSettings() {
+	const { model, effort } = readJobRow(process.env);
+	return `${model} at ${effort}`;
+}
+
+/** @param {string} dir */
+function holdJudge(dir) {
+	const file = path.join(dir, "judge.txt");
+	const judge = judgeSettings();
+	const held = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : judge;
+	if (held !== judge)
+		throw new Error(
+			`${dir} holds rows judged by ${held}, and this run would use ${judge}: name a new --dir`,
+		);
+	writeFileAtomic(file, judge);
+}
+
 /**
  * @param {string} inFile
  * @param {string} outFile
@@ -110,6 +128,7 @@ function runWorker(inFile, outFile, boundMs) {
  */
 async function judgeAll(items, { dir, jobs, boundMs }) {
 	fs.mkdirSync(dir, { recursive: true });
+	holdJudge(dir);
 	const done = new Set(readResults(dir).map((r) => r.key));
 	const left = items.filter((item) => !done.has(item.key));
 	const ticker = setInterval(
@@ -170,8 +189,9 @@ async function judgeRuns(
 ) {
 	const prompt = promptKey();
 	const harness = harnessVersion();
+	const judge = judgeSettings();
 	out(
-		`${items.length} ${what} x ${runs} runs, ${jobs} at once, prompt ${prompt}, ${harness}; rows in ${dir}`,
+		`${items.length} ${what} x ${runs} runs, ${jobs} at once, prompt ${prompt}, ${judge}, ${harness}; rows in ${dir}`,
 	);
 	const rows = await judgeAll(
 		Array.from({ length: runs }, (_, r) =>
@@ -179,7 +199,7 @@ async function judgeRuns(
 		).flat(),
 		{ dir, jobs, boundMs },
 	);
-	return { rows, dir, prompt, harness };
+	return { rows, dir, prompt, judge, harness };
 }
 
 /** @param {number} share */
@@ -258,7 +278,7 @@ async function validate({ part, ...opts }) {
 	const cases = (Array.isArray(listed) ? listed : []).filter(
 		(c) => isPartCase(c) && c.part === part,
 	);
-	const { rows, dir, prompt, harness } = await judgeRuns(
+	const { rows, dir, prompt, judge, harness } = await judgeRuns(
 		`${part} cases`,
 		cases.map((c) => ({ key: c.id, body: c.text, own: c.own })),
 		opts,
@@ -328,7 +348,7 @@ async function validate({ part, ...opts }) {
 		);
 	writeFileAtomic(
 		path.join(dir, "scored.json"),
-		`${JSON.stringify({ part, runs: opts.runs, prompt, harness, cases: scored }, null, "\t")}\n`,
+		`${JSON.stringify({ part, runs: opts.runs, prompt, judge, harness, cases: scored }, null, "\t")}\n`,
 	);
 	return 0;
 }
@@ -435,7 +455,9 @@ async function scoreGates(opts) {
 /** @param {{dir: string, jobs: number, boundMs: number}} opts */
 async function corpus(opts) {
 	const issues = fetchCorpusOnce(opts.dir);
-	out(`${issues.length} bodies, ${opts.jobs} at once; rows in ${opts.dir}`);
+	out(
+		`${issues.length} bodies, ${opts.jobs} at once, ${judgeSettings()}; rows in ${opts.dir}`,
+	);
 	const rows = await judgeAll(
 		issues.map((i) => ({
 			key: String(i.number),
