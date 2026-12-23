@@ -74,6 +74,7 @@ const MIN_CEILING_MIN = 40;
 // guess, #2046
 const DEFAULT_PACE_MIN = 20;
 const MS_PER_MIN = 60_000;
+const QUIET_MS = 10 * MS_PER_MIN; // guess, #8506
 // guess, #2046
 const DEFAULT_POLL_SEC = 60;
 // guess, #3495
@@ -162,7 +163,7 @@ const CLI = {
  * @typedef {{ seed: number, cli: Cli, model: string, effort: string, audit?: import("./removal-audit.mts").Audit, runs: Run[] }} Plan
  * @typedef {Pick<Plan, "model" | "effort" | "audit">} LaunchOptions
  * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
- * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string }} LaunchRecord
+ * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string, released?: string }} LaunchRecord
  * @typedef {{ sessionId: string, state: string, kind: string }} Job
  * @typedef {Map<string, Job>} JobStates
  * @typedef {{ score: number, versions: string[], assistantMessages: number, stop: Record<string, number>, deny: Record<string, number>, families: { concision: number, environment: number } } | { error: string }} Score
@@ -353,8 +354,17 @@ function trust(configDir, dir) {
 	writeFileAtomic(file, JSON.stringify({ ...state, projects }, null, 2));
 }
 
-/** @param {{ hung?: unknown, limited?: unknown }} rec */
-const stoppedByRun = (rec) => Boolean(rec.hung || rec.limited);
+/** @param {{ hung?: unknown, limited?: unknown, released?: unknown }} rec */
+const stoppedByRun = (rec) => Boolean(rec.hung || rec.limited || rec.released);
+
+/** @param {LaunchRecord} rec @param {string} [sessionId] */
+const transcriptOf = (rec, sessionId) =>
+	path.join(
+		rec.configDir,
+		"projects",
+		projectSlug(rec.repo),
+		`${sessionId ?? rec.job}.jsonl`,
+	);
 
 /** @param {LaunchRecord} rec @param {Map<string, JobStates | null>} states */
 function ended(rec, states) {
@@ -955,7 +965,7 @@ function launch(p, { flags, positionals }) {
 /**
  * @param {Ports} p
  * @param {LaunchRecord} rec
- * @param {{ root: string, bin: string, mark: "hung" | "limited" }} how
+ * @param {{ root: string, bin: string, mark: Pick<LaunchRecord, "hung" | "limited" | "released"> }} how
  */
 function stopAndMark(p, rec, { root, bin, mark }) {
 	const r = stopOn(rec.configDir, rec.job, bin, {
@@ -965,9 +975,29 @@ function stopAndMark(p, rec, { root, bin, mark }) {
 	if (!r.ok && !r.noJob) return r.why;
 	writeFileAtomic(
 		path.join(root, "launched", `${rec.id}.json`),
-		`${JSON.stringify({ ...rec, [mark]: new Date(p.now()).toISOString() }, null, 2)}\n`,
+		`${JSON.stringify({ ...rec, ...mark }, null, 2)}\n`,
 	);
 	return null;
+}
+
+/**
+ * @param {Ports} p
+ * @param {LaunchRecord} rec
+ * @param {JobStates} jobs
+ * @param {{ root: string, bin: string }} at
+ */
+function releaseQuiet(p, rec, jobs, at) {
+	const job = jobs.get(rec.job);
+	if (!job?.state) return;
+	const wrote = fs.statSync(transcriptOf(rec, job.sessionId), {
+		throwIfNoEntry: false,
+	});
+	if (!wrote || p.now() - wrote.mtimeMs < QUIET_MS) return;
+	const why = stopAndMark(p, rec, { ...at, mark: { released: job.state } });
+	if (why !== null)
+		p.err(
+			`✗ ${rec.id}: ended but \`claude stop ${rec.job}\` failed (${why}), so it still holds a slot; tried again next pass\n`,
+		);
 }
 
 /**
@@ -976,14 +1006,22 @@ function stopAndMark(p, rec, { root, bin, mark }) {
  * @param {number} ceilingMs
  * @param {string} bin
  */
-function reapHung(p, root, ceilingMs, bin) {
+function reapRuns(p, root, ceilingMs, bin) {
 	const recs = readLaunched(root);
 	const states = readStatesByConfigDir(p, recs, bin);
 	for (const rec of recs) {
-		if (ended(rec, states) || !states.get(rec.configDir)?.has(rec.job))
+		const jobs = states.get(rec.configDir);
+		if (stoppedByRun(rec) || !jobs?.has(rec.job)) continue;
+		if (ended(rec, states)) {
+			releaseQuiet(p, rec, jobs, { root, bin });
 			continue;
+		}
 		if (p.now() - Date.parse(rec.launchedAt) <= ceilingMs) continue;
-		const why = stopAndMark(p, rec, { root, bin, mark: "hung" });
+		const why = stopAndMark(p, rec, {
+			root,
+			bin,
+			mark: { hung: new Date(p.now()).toISOString() },
+		});
 		if (why !== null) {
 			p.err(
 				`✗ ${rec.id}: past the ceiling but \`claude stop ${rec.job}\` failed (${why}); tried again next pass\n`,
@@ -1028,7 +1066,11 @@ function stopAtLimit(p, root, bin, { limitMs, pollMs, failed }) {
 	for (let tries = 0; tries < STOP_TRIES && left.length > 0; tries++) {
 		if (tries > 0) p.sleep(pollMs);
 		left = left.filter((rec) => {
-			const why = stopAndMark(p, rec, { root, bin, mark: "limited" });
+			const why = stopAndMark(p, rec, {
+				root,
+				bin,
+				mark: { limited: new Date(p.now()).toISOString() },
+			});
 			if (why === null) {
 				p.out(`${rec.id}: stopped at the run's limit\n`);
 				return false;
@@ -1120,7 +1162,7 @@ function allEnded(p, root, bin) {
  * @param {Exclude<ReturnType<typeof runOptions>, string>} o
  */
 function drainPass(p, bin, o) {
-	reapHung(p, o.root, o.ceilingMs, bin);
+	reapRuns(p, o.root, o.ceilingMs, bin);
 	return allEnded(p, o.root, bin);
 }
 
@@ -1131,7 +1173,7 @@ function drainPass(p, bin, o) {
  * @returns {"done" | "launched" | "wait" | { held: string } | number}
  */
 function runPass(p, { cli, runs, ...on }, o) {
-	reapHung(p, o.root, o.ceilingMs, cli.path);
+	reapRuns(p, o.root, o.ceilingMs, cli.path);
 	const launched = readLaunched(o.root);
 	const started = new Set(launched.map((r) => r.id));
 	const pending = runs.filter((r) => !started.has(r.id));
@@ -1278,13 +1320,10 @@ function runJson(p, cmd, args) {
  */
 function readRun(p, rec, states, subjects) {
 	const job = states.get(rec.configDir)?.get(rec.job);
-	const transcript = path.join(
-		rec.configDir,
-		"projects",
-		projectSlug(rec.repo),
-		`${job?.sessionId ?? rec.job}.jsonl`,
-	);
-	const stoppedAs = rec.hung ? "hung" : rec.limited && "limited";
+	const transcript = transcriptOf(rec, job?.sessionId);
+	const stoppedAs =
+		rec.released ??
+		/** @type {const} */ (["hung", "limited"]).find((k) => rec[k]);
 	/** @type {{ id: string, sandbox: string, transcript: string, pair: number, task: string, arm: string, job: string, state: string, ended: boolean, transcriptInArmDir: boolean, jobDirInArmDir: boolean, score: Score | null, accept: boolean | { error: string } | null, spendUsd: number | null, tokens: number | null, wallMs: number | null, secondary: ReturnType<typeof secondaryOf> | null }} */
 	const row = {
 		id: rec.id,
