@@ -1,6 +1,11 @@
 const fs = require("node:fs");
-const { parseGoverns, writeGoverns } = require("./governs-list.mts");
-const { entryIds, governsList } = require("./rulings-cli.mts");
+const {
+	isMarkdown,
+	parseGoverns,
+	splitPath,
+	writeGoverns,
+} = require("./governs-list.mts");
+const { entryIds, flagList, governsList } = require("./rulings-cli.mts");
 const path = require("node:path");
 const { hostRoot } = require("./host-root.js");
 const { readJsonl } = require("./jsonl.js");
@@ -50,6 +55,10 @@ function parseFigure(raw) {
 	return m && Number(m[1]) <= 100 ? Number(m[1]) : null;
 }
 
+/** @param {string} element */
+const endsOnBareNone = (element) =>
+	/(?:^|,)\s*none$/.test(element) && !isMarkdown(splitPath(element).file);
+
 /**
  * @param {Record<string, string | true>} flags
  * @param {string} root
@@ -78,9 +87,9 @@ function entryFrom(flags, root) {
 	const still = text("--still-caught");
 	if (still !== "yes" && still !== "no")
 		faults.push("--still-caught must be yes or no");
-	const isNone = text("--governs") === "none";
+	const isNone = flagList(flags, "--governs").join() === "none";
 	const governs = isNone ? [] : governsList(flags, root, faults);
-	if (governs.includes("none"))
+	if (governs.some(endsOnBareNone))
 		faults.push("--governs is none, or the paths the decision sets, not both");
 	const supersedes = entryIds(flags, "--supersedes", faults);
 	if (supersedes.length > 0 && isNone)
