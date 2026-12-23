@@ -1,16 +1,15 @@
 # pick-next — the band read and its two waves
 
 Read at §4 of `.claude/skills/pick-next/SKILL.md`, when the run says a band read
-is required. Subagents read the tie band, and size the issues whose size can
-still change a merge; while they read, you launch every issue whose dispatch no
-size can change.
+is required. Subagents read and size the bodies below; while they read, you launch
+every issue whose dispatch no size can change.
 
 ## What gets read
 
 **Every body below, for its write-set, size and gist**, except a warm entry's,
 which has all three:
 
-- **every issue in the tie band**, as you order all of it;
+- **every issue in a tie band**, as you order each band whole;
 - **every issue in `conflictGraph.nominated`** — no size yet, and sharing a
   non-stamp path with another candidate;
 - **every issue in `writeSetCache.cold`** — no write-set, size or gist.
@@ -71,8 +70,10 @@ A candidate goes in wave 1 when all four hold:
 - it is in neither `conflictGraph.nominated` nor `writeSetCache.cold`;
 - it shares no non-stamp path with a candidate that is, as dispatching it would
   foreclose a merge the read may make possible;
-- fewer candidates stand above it in `frontier` than there are free slots, so
-  none of those the read clears can lose its slot to it;
+- it is sure of a slot: fewer issues could still rank above it than there are
+  slots in the `admission.js` read you take for this wave. Count every other
+  issue in its tie band, as the read may reorder them; leave out `no command`
+  rows and any issue §5 has already removed; <!-- ruling:R8505-2 -->
 - §5 clears it: no substrate shared with a running session, and no self-gate.
 
 A pair in `conflictGraph.mergeable` that passes §5's merge test goes in wave 1 as

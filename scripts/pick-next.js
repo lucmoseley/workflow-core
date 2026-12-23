@@ -1176,10 +1176,9 @@ function printGraphNominations(graph) {
 	if (graph.candidates.length > 0) {
 		writeFd(
 			1,
-			`\n  BAND-READ NOMINATIONS (${graph.nominated.length}) — §4 derives a SIZE for these and no\n` +
-				"  others (mantahostels#1484); it still reads the whole tie band to order it. Each has no\n" +
-				"  size and shares a non-stamp path with another candidate, so it is the only\n" +
-				"  kind whose size can still change the merge test above. Refuse and reorder\n" +
+			`\n  BAND-READ NOMINATIONS (${graph.nominated.length}) — §4's band read must size these. Each\n` +
+				"  has no size and shares a non-stamp path with another candidate, so it is the\n" +
+				"  only kind whose size can still change the merge test above. Refuse and reorder\n" +
 				"  nothing on it (mantahostels#588).\n",
 		);
 		for (const n of graph.nominated.slice(0, GRAPH_PRINT_CAP))
@@ -1275,8 +1274,8 @@ function renderConflictGraph(state) {
 				: "\n  NO BAND READ REQUIRED THIS RUN (mantahostels#1485) — nothing nominated, nothing cold.\n" +
 					"  §4's band-read stage is skipped outright: accept the provisional\n" +
 					"  write-sets as given and go straight to §5 — any merge-test pairs above\n" +
-					"  still merge on their already-known sizes; skipping only means no further\n" +
-					"  candidate can acquire one."
+					"  still go through §5's merge test on their already-known sizes; skipping\n" +
+					"  only means no further candidate can acquire one."
 		}\n`,
 	);
 	printWriteSetSources(graph);

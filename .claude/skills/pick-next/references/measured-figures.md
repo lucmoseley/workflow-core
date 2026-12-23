@@ -40,8 +40,8 @@ Frontier 54 at 101 open, 0 cold, 2 nominated (mantahostels#1534, mantahostels#15
 both sharing `docs/compliance/processing-register.md` with other candidates).
 Script run (`--dump-bodies --no-log`): **20.7 s**. Band read: **3 parallel
 Sonnet subagents, one per ~18-issue slice of the full 54-issue tie band**
-(nomination narrows *sizing*, not the ordering read every tie-band member
-still needs — §4), wall time **101 s** (the slowest of 35 s / 86 s / 101 s),
+(that run sized only the nominated; the ordering read covered every
+member), wall time **101 s** (the slowest of 35 s / 86 s / 101 s),
 217.9k subagent tokens total. Script + band read: **~122 s**, under two
 minutes, against the ~14-minute mantahostels#1012 baseline. ⚠ **Not a like-for-like
 saving**: mantahostels#1012's frontier and composition differ, and the 5m10s/20-issue figure
@@ -320,9 +320,9 @@ already band-read has one.
 
 **Why skipping the band read forecloses no merge** (§4, mantahostels#1485). §5's merge test
 already ran off whatever sizes were known before the band read, so
-`graph.mergeable`'s existing pairs still merge unaffected; skipping the read
-only means no *further* candidate acquires a `sizeBand`, so no pair beyond
-`mergeable` can qualify. Nominated being empty is not "nothing to merge": a pair
+`graph.mergeable`'s existing pairs still go through that test unaffected;
+skipping the read only means no *further* candidate acquires a `sizeBand`, so no
+pair beyond `mergeable` can qualify. Nominated being empty is not "nothing to merge": a pair
 can be `mergeable` — both sides already sized `small` — without either side
 being nominated, since nomination only ever names the *sizeless* side of a pair.
 

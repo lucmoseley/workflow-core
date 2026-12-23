@@ -104,3 +104,5 @@
 {"id":"R8517-4","issue":8517,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8517#issuecomment-7994525076","governs":[".claude/skills/browser-ladder/SKILL.md#What needs the founder's yes"]}
 {"id":"R8504-1","issue":8504,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8504#issuecomment-7998043595","governs":[]}
 {"id":"R8520-1","issue":8520,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8520#issuecomment-7998405319","governs":["scripts/lib/findings-log.mts"]}
+{"id":"R8505-1","issue":8505,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8505#issuecomment-8003053987","governs":[".claude/skills/pick-next/SKILL.md#Merging: several issues, one line, one session"]}
+{"id":"R8505-2","issue":8505,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8505#issuecomment-8003055477","governs":[".claude/skills/pick-next/references/band-read.md#Wave 1 — while they read"]}
