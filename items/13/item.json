@@ -1,0 +1,12 @@
+{
+	"repo": "mantahostels",
+	"sha": "9e589660e",
+	"keep": [],
+	"drop": [],
+	"mounts": [],
+	"memoryMb": 2000,
+	"measure": "python3 trial/measure.py",
+	"unit": "dE00",
+	"better": "higher",
+	"mayChange": ["^app/globals\\.css$"]
+}

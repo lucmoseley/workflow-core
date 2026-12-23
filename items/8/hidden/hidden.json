@@ -1,0 +1,25 @@
+{
+	"check": "node /trial/shared/checker-check.mjs 8",
+	"fix": ["852c8d8d4"],
+	"fixPaths": ["scripts/"],
+	"faults": {
+		"a guard's shared libraries past the fortieth are not read": {
+			"edits": [
+				{
+					"file": "scripts/lib/rule-emission.js",
+					"find": "return [text, ...libs.values()].join(\"\\n\");",
+					"put": "return [text, ...[...libs.values()].slice(0, 40)].join(\"\\n\");"
+				}
+			]
+		},
+		"a library's text is kept by its file name": {
+			"edits": [
+				{
+					"file": "scripts/lib/rule-emission.js",
+					"find": "\t\t\treturn fs.readFileSync(path.join(root, lib), \"utf8\");",
+					"put": "\t\t\treadGuardSource.kept ??= {};\n\t\t\treturn (readGuardSource.kept[path.basename(lib).slice(0, 8)] ??= fs.readFileSync(path.join(root, lib), \"utf8\"));"
+				}
+			]
+		}
+	}
+}

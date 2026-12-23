@@ -1,0 +1,31 @@
+{
+	"check": "python3 /trial/items/1/hidden/check.py",
+	"fix": ["512e899b"],
+	"fixPaths": ["scripts/", "tests/"],
+	"faults": {
+		"every other gap skipped": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full = gap_bits\n\n\ndef gap_bits(model, draws, *, spread, **rest):\n    kept = spread[::2]\n    scale = sum(w for _, w in spread) / sum(w for _, w in kept)\n    return _full(model, draws, spread=[(g, w * scale) for g, w in kept], **rest)"
+				}
+			]
+		},
+		"sums in single precision": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_exact = _mutual\n\n\ndef _mutual(joint):\n    return float(np.float32(_exact(joint)))"
+				}
+			]
+		},
+		"scores kept by the identity of the draws": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full, _kept = gap_bits, {}\n\n\ndef gap_bits(model, draws, *, spread, first, meals, groups):\n    key = (id(model), id(draws[0]), str(spread), np.array(first).tobytes(), np.array(meals).tobytes(), str(groups))\n    if key not in _kept:\n        _kept[key] = _full(model, draws, spread=spread, first=first, meals=meals, groups=groups)\n    return _kept[key]"
+				}
+			]
+		}
+	}
+}

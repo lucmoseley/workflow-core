@@ -1,0 +1,16 @@
+{
+	"repo": "health-and-fitness",
+	"sha": "39823f5b6",
+	"keep": [],
+	"drop": [],
+	"mounts": [],
+	"memoryMb": 4000,
+	"measure": "python3 trial/measure.py --memory",
+	"unit": "MB",
+	"mayChange": ["^scripts/[^/]+\\.py$", "^scripts/lib/[^/]+\\.py$", "^tests/"],
+	"beside": {
+		"what": "CPU time of the call",
+		"measure": "python3 trial/measure.py",
+		"most": 2
+	}
+}

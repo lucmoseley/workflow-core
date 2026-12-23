@@ -1,0 +1,55 @@
+{
+	"check": "python3 /trial/items/2/hidden/check.py",
+	"fix": ["a536bd69"],
+	"fixPaths": ["scripts/", "tests/"],
+	"faults": {
+		"terms kept in single precision": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "_exact_set = Sampler._set_trig\n\n\ndef _single(self, i, terms):\n    _exact_set(self, i, np.asarray(terms, np.float32))\n\n\nSampler._set_trig = _single"
+				}
+			]
+		},
+		"half the closing redraws skipped": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "_redraw = Sampler._redraw_off_suspect\n\n\ndef _sometimes(self, i):\n    if self.rng.uniform() < 0.5:\n        _redraw(self, i)\n\n\nSampler._redraw_off_suspect = _sometimes"
+				}
+			]
+		},
+		"scores flattened by a tenth": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "_strict = Sampler._accept\n\n\ndef _flat(self, log_ratio, key, i=None):\n    return _strict(self, 0.9 * log_ratio, key, i)\n\n\nSampler._accept = _flat"
+				}
+			]
+		},
+		"gains rounded to a whole number": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "_strict = Sampler._accept\n\n\ndef _coarse(self, log_ratio, key, i=None):\n    return _strict(self, round(log_ratio), key, i)\n\n\nSampler._accept = _coarse"
+				}
+			]
+		},
+		"one shared value moved every other sweep": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "_move = Sampler._mh_global\n\n\ndef _less(self, key):\n    if key != \"clock\" or self.rng.uniform() < 0.5:\n        _move(self, key)\n\n\nSampler._mh_global = _less"
+				}
+			]
+		},
+		"a dose redrawn on two sweeps of three": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "_step = Sampler._dish_step\n\n\ndef _less(self, li):\n    if li or self.rng.uniform() < 2 / 3:\n        _step(self, li)\n\n\nSampler._dish_step = _less"
+				}
+			]
+		}
+	}
+}

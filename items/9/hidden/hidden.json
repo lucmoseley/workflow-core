@@ -1,0 +1,25 @@
+{
+	"check": "node /trial/shared/checker-check.mjs 9",
+	"fix": ["8f0f30b0f"],
+	"fixPaths": ["scripts/"],
+	"faults": {
+		"a guard's rule files are left out of its digest": {
+			"edits": [
+				{
+					"file": "scripts/lib/census-digest.js",
+					"find": "\tfor (const file of inputs.ruleFiles)\n\t\thash.update(`\\0${file}\\0`).update(readAt(snap, file) ?? \"\\0absent\");\n\treturn hash",
+					"put": "\treturn hash"
+				}
+			]
+		},
+		"a long shared file is hashed only at its start": {
+			"edits": [
+				{
+					"file": "scripts/lib/census-digest.js",
+					"find": "\t\thash.update(`\\0${lib}\\0`).update(code ?? \"\\0absent\");",
+					"put": "\t\thash.update(`\\0${lib}\\0`).update((code ?? \"\\0absent\").slice(0, 60_000));"
+				}
+			]
+		}
+	}
+}

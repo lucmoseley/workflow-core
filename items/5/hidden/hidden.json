@@ -1,0 +1,25 @@
+{
+	"check": "node /trial/shared/checker-check.mjs 5",
+	"fix": ["585c71081"],
+	"fixPaths": ["scripts/"],
+	"faults": {
+		"a guard's digest leaves its libraries' own libraries out": {
+			"edits": [
+				{
+					"file": "scripts/check-guard-registry.js",
+					"find": "hash.update(`\\0${lib}\\0${digestOf(lib, seen) ?? \"\"}`);",
+					"put": "hash.update(`\\0${lib}\\0${seen.size > 40 ? \"\" : (digestOf(lib, seen) ?? \"\")}`);"
+				}
+			]
+		},
+		"long guards are taken as unchanged": {
+			"edits": [
+				{
+					"file": "scripts/check-guard-registry.js",
+					"find": "const hash = crypto.createHash(\"sha256\").update(bytes);",
+					"put": "const hash = crypto.createHash(\"sha256\").update(bytes.length > 60_000 ? \"long\" : bytes);"
+				}
+			]
+		}
+	}
+}

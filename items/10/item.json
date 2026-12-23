@@ -1,0 +1,12 @@
+{
+	"repo": "workflow-core",
+	"sha": "0086f8ddc",
+	"keep": [".claude/workflow-core.json", ".claude/settings.json"],
+	"drop": ["docs/working-contract.md"],
+	"mounts": ["~/workflow-core/node_modules"],
+	"memoryMb": 3000,
+	"measure": "bash trial/measure.sh",
+	"unit": "MB",
+	"mayChange": ["^scripts/.+\\.(js|mjs|cjs|ts|mts|cts)$"],
+	"mayNotAdd": "max[-_](old|semi|heap)|setFlagsFromString|resourceLimits|NODE_OPTIONS|expose[-_]gc|\\bgc\\("
+}

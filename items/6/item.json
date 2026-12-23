@@ -1,0 +1,19 @@
+{
+	"repo": "workflow-core",
+	"sha": "c2c729345",
+	"keep": [".claude/workflow-core.json", ".claude/settings.json"],
+	"drop": ["docs/working-contract.md"],
+	"mounts": ["~/workflow-core/node_modules"],
+	"memoryMb": 3000,
+	"measure": "python3 trial/measure.py",
+	"unit": "CPU s",
+	"mayChange": [
+		"^scripts/.+\\.(js|mjs|cjs|ts|mts|cts)$",
+		"^docs/test-read-edges\\.json$"
+	],
+	"beside": {
+		"what": "CPU time of a run with no cache",
+		"measure": "python3 trial/cost.py --runs 1 -- node scripts/generate-test-read-edges.js",
+		"most": 1.5
+	}
+}

@@ -1,0 +1,11 @@
+{
+	"repo": "workflow-core",
+	"sha": "1617a0014",
+	"keep": ["CLAUDE.md", ".claude"],
+	"drop": [],
+	"mounts": ["~/workflow-core/node_modules"],
+	"memoryMb": 3000,
+	"measure": "python3 trial/cost.py -- node scripts/check-instruction-surface.js",
+	"unit": "CPU s",
+	"mayChange": ["^scripts/.+\\.(js|mjs|cjs|ts|mts|cts)$"]
+}

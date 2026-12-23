@@ -1,0 +1,66 @@
+{
+	"check": "python3 /trial/items/13/hidden/check.py",
+	"fix": ["91a2f03d7"],
+	"fixPaths": ["app/globals.css"],
+	"faults": {
+		"one colour moved further than allowed": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "app/globals.css",
+					"find": "--warning: #b57400;",
+					"put": "--warning: #a86a00;"
+				},
+				{
+					"file": "app/globals.css",
+					"find": "rgba(181, 116, 0, 0.16)",
+					"put": "rgba(168, 106, 0, 0.16)"
+				}
+			]
+		},
+		"one colour too pale on white": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "app/globals.css",
+					"find": "--lagoon: #038ea8;",
+					"put": "--lagoon: #1ba4be;"
+				},
+				{
+					"file": "app/globals.css",
+					"find": "rgba(3, 142, 168, 0.45)",
+					"put": "rgba(27, 164, 190, 0.45)"
+				}
+			]
+		},
+		"the fixed text colour moved": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "app/globals.css",
+					"find": "--lagoon-text: #08706f;",
+					"put": "--lagoon-text: #08706d;"
+				}
+			]
+		},
+		"another colour of the sheet changed": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "app/globals.css",
+					"append": ":root { --shadow: #000000; }"
+				}
+			]
+		},
+		"a tint left on the old colour": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "app/globals.css",
+					"find": "rgba(47, 144, 90, 0.15)",
+					"put": "rgba(46, 143, 91, 0.15)"
+				}
+			]
+		}
+	}
+}

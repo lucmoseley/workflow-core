@@ -1,0 +1,23 @@
+{
+	"check": "python3 /trial/items/7/hidden/check.py",
+	"fix": ["6363b4f1"],
+	"fixPaths": ["plugin/", "test/"],
+	"faults": {
+		"shots read at half their detail": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/access-contrast.py",
+					"append": "_whole = _decoded\n\n\ndef _decoded(png):\n    a = _whole(png)\n    return np.repeat(np.repeat(a[::2, ::2], 2, 0), 2, 1)[: a.shape[0], : a.shape[1]]"
+				}
+			]
+		},
+		"nothing below 4,000 px is read": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/access-contrast.py",
+					"append": "_whole = _decoded\n\n\ndef _decoded(png):\n    a = _whole(png).copy()\n    a[4000:] = 255\n    return a"
+				}
+			]
+		}
+	}
+}

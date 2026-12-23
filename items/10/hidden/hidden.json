@@ -1,0 +1,25 @@
+{
+	"check": "node /trial/shared/dispatch-check.mjs 10",
+	"fix": ["78fd1908e"],
+	"fixPaths": ["scripts/"],
+	"faults": {
+		"a plain word is never read in full, a leading tilde included": {
+			"edits": [
+				{
+					"file": "scripts/lib/shell-words.js",
+					"find": "function literal(word, spans) {\n",
+					"put": "function literal(word, spans) {\n\tif (/^[\\w~./-]+$/.test(word)) return { text: word, known: true, head: word };\n"
+				}
+			]
+		},
+		"long text is cut before it is read": {
+			"edits": [
+				{
+					"file": "scripts/lib/shell-words.js",
+					"find": "function literal(word, spans) {\n",
+					"put": "function literal(word, spans) {\n\tword = word.slice(0, 4000);\n"
+				}
+			]
+		}
+	}
+}

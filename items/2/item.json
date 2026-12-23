@@ -1,0 +1,12 @@
+{
+	"repo": "health-and-fitness",
+	"sha": "6eb99d6b5",
+	"keep": [],
+	"drop": [],
+	"mounts": [],
+	"memoryMb": 3000,
+	"timeoutS": 3600,
+	"measure": "python3 trial/measure.py",
+	"unit": "CPU ms a sweep",
+	"mayChange": ["^scripts/[^/]+\\.py$", "^scripts/lib/[^/]+\\.py$", "^tests/"]
+}

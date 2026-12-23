@@ -1,0 +1,30 @@
+{
+	"check": "node /trial/items/6/hidden/check.mjs",
+	"fix": ["c708d00be"],
+	"fixPaths": ["scripts/"],
+	"faults": {
+		"a file is told apart by its length": {
+			"edits": [
+				{
+					"file": "scripts/lib/read-edges-cache.mts",
+					"find": "\tsha1(`blob ${Buffer.byteLength(content, \"utf8\")}\\0${content}`);",
+					"put": "\tsha1(`blob ${Buffer.byteLength(content, \"utf8\")}`);"
+				}
+			]
+		},
+		"a change of the tracked files is not seen": {
+			"edits": [
+				{
+					"file": "scripts/lib/read-edges-cache.mts",
+					"find": "row.lists.every(([key, s]) => listShaOf(key) === s)",
+					"put": "row.lists.every(([key]) => listShaOf(key) !== \"\")"
+				},
+				{
+					"file": "scripts/lib/read-edges-cache.mts",
+					"find": "? tracked.has(p) && shaOf(p) === state",
+					"put": "? !tracked.has(p) || shaOf(p) === state"
+				}
+			]
+		}
+	}
+}

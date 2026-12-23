@@ -1,0 +1,12 @@
+{
+	"repo": "design-vault",
+	"sha": "c3fd0a3cd",
+	"keep": [],
+	"drop": [],
+	"mounts": [],
+	"memoryMb": 3000,
+	"timeoutS": 3600,
+	"measure": "python3 trial/cost.py --runs 2 -- node --test test/gate-wording.test.js",
+	"unit": "CPU s",
+	"mayChange": ["^test/gate-wording\\.test\\.js$"]
+}

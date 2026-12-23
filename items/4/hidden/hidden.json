@@ -1,0 +1,25 @@
+{
+	"check": "node /trial/shared/dispatch-check.mjs 4",
+	"fix": ["6e3050d8b", "78fd1908e"],
+	"fixPaths": ["scripts/"],
+	"faults": {
+		"only the first hundred words are matched": {
+			"edits": [
+				{
+					"file": "scripts/lib/shell-parse.js",
+					"find": "\tconst took = typedIndices(st.stepAt).filter((i) => !left.includes(i));",
+					"put": "\tconst near = left.slice(0, 3);\n\tconst took = typedIndices(st.stepAt).filter((i) => !near.includes(i));"
+				}
+			]
+		},
+		"a long command's inner script is not walked": {
+			"edits": [
+				{
+					"file": "scripts/lib/shell-words.js",
+					"find": "function literal(word, spans) {\n",
+					"put": "function literal(word, spans) {\n\tword = word.slice(0, 4000);\n"
+				}
+			]
+		}
+	}
+}

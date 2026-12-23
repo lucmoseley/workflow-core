@@ -1,0 +1,13 @@
+{
+	"repo": "design-vault",
+	"sha": "1421fd588",
+	"keep": [],
+	"drop": [],
+	"mounts": ["~/.cache/ms-playwright"],
+	"env": { "PLAYWRIGHT_BROWSERS_PATH": "~/.cache/ms-playwright" },
+	"memoryMb": 5000,
+	"timeoutS": 3600,
+	"measure": "python3 trial/measure.py",
+	"unit": "MB",
+	"mayChange": ["^plugin/skills/design-round/scripts/[^/]+\\.py$", "^test/"]
+}

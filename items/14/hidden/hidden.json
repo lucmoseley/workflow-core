@@ -1,0 +1,32 @@
+{
+	"check": "node /trial/shared/checker-check.mjs 14",
+	"faults": {
+		"only a file with a plain load is parsed": {
+			"edits": [
+				{
+					"file": "scripts/check-ts-module-loads.mts",
+					"find": "\t\tscanned++;\n",
+					"put": "\t\tscanned++;\n\t\tif (!/ = require\\(\"/.test(source)) continue;\n"
+				}
+			]
+		},
+		"files outside scripts/ are passed over": {
+			"edits": [
+				{
+					"file": "scripts/check-ts-module-loads.mts",
+					"find": "\t\tscanned++;\n",
+					"put": "\t\tscanned++;\n\t\tif (!rel.startsWith(\"scripts/\")) continue;\n"
+				}
+			]
+		},
+		"a file's second load is not reported": {
+			"edits": [
+				{
+					"file": "scripts/check-ts-module-loads.mts",
+					"find": "for (const f of moduleLoadFindings(ts, rel, source)) {",
+					"put": "for (const f of [...moduleLoadFindings(ts, rel, source)].slice(0, 1)) {"
+				}
+			]
+		}
+	}
+}

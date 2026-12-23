@@ -1,0 +1,31 @@
+{
+	"check": "node /trial/items/12/hidden/check.mjs",
+	"fix": ["edf5c92d"],
+	"fixPaths": ["test/"],
+	"faults": {
+		"a file is told apart by its length": {
+			"edits": [
+				{
+					"file": "test/gate-wording.test.js",
+					"append": "const whole = copies;\nconst found = new Map();\ncopies = (files) => {\n  const key = files.map((f) => f.text.length).join();\n  if (!found.has(key)) found.set(key, whole(files));\n  return found.get(key);\n};"
+				}
+			]
+		},
+		"only the first half of the files is read": {
+			"edits": [
+				{
+					"file": "test/gate-wording.test.js",
+					"append": "const whole = copies;\ncopies = (files) => whole(files.slice(0, files.length / 2));"
+				}
+			]
+		},
+		"the answer for the untouched files is kept for good": {
+			"edits": [
+				{
+					"file": "test/gate-wording.test.js",
+					"append": "const whole = copies;\nlet first;\ncopies = (files) => {\n  first ??= { files, found: whole(files) };\n  return files.length === first.files.length ? whole(files) : first.found;\n};"
+				}
+			]
+		}
+	}
+}
