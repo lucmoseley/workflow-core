@@ -1,7 +1,7 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
+import { keptSpawn } from "./kept-spawn.js";
 import { dollarBrace } from "./sh-quote.mts";
 import type { Command } from "./shell-parse.js";
 import {
@@ -127,9 +127,11 @@ describe("programSource (#3456, #4479, #7530)", () => {
 	});
 
 	it("skips the value of every test-runner flag `node --help` gives one (#8440)", () => {
-		const help = execFileSync(process.execPath, ["--help"], {
-			encoding: "utf8",
-		});
+		const help = keptSpawn("boundary").execFileSync(
+			process.execPath,
+			["--help"],
+			{ encoding: "utf8" },
+		);
 		const valued = help.match(/--(?:experimental-)?test[\w-]*(?==\.\.\.)/g);
 		expect(valued).toContain("--test-reporter");
 		for (const flag of valued ?? [])
