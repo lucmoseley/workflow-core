@@ -74,7 +74,8 @@ const MIN_CEILING_MIN = 40;
 // guess, #2046
 const DEFAULT_PACE_MIN = 20;
 const MS_PER_MIN = 60_000;
-const QUIET_MS = 10 * MS_PER_MIN; // guess, #8506
+// guess, #8506
+const QUIET_MS = 10 * MS_PER_MIN;
 // guess, #2046
 const DEFAULT_POLL_SEC = 60;
 // guess, #3495
