@@ -42,6 +42,7 @@ const { perCommand } = require("./per-command.mts");
 const { endRun } = require("./trim-run.mts");
 const {
 	MOVED_RUN_WAIT,
+	PARENT_WAIT,
 	SNAPSHOT_RUN_TIMEOUT_MS,
 	SUBAGENT_WAIT,
 	WAIT_SLOT,
@@ -205,11 +206,7 @@ const fixOpener = (snapshot) =>
 
 const DETACHED_TEXT = `This suite is DETACHED INSIDE THE SHELL — \`&\`, \`nohup\`, \`setsid\` or \`disown\` — so the call registers no job for the run and nothing will ever tell you it ended. \`run_in_background\` with a detachment does not help: the job is then the wrapper shell, which exits at once. An overrun is moved to the background and notifies: then ${WAIT_SLOT} A \`--full=<cause>\` run may overrun, so wrap it in \`scripts/bg-run.sh run <name>\` in the same call: a \`killed\` notification often lies, so before relaunching read \`scripts/bg-run.sh check <name>\`, which tells KILLED from DONE. If guard-suite-concurrency refuses the re-issue, no job exists: take its corrected command rather than reporting \`waiting:\`. Genuinely need the detachment? Prefix the command with \`WFC_SUITE_DETACH=1\`.`;
 
-const PARENT_OVERRUN = {
-	detached:
-		"end the turn with NO tool call — a notification arriving mid-call is almost never delivered.",
-	timed: "end the turn with NO tool call.",
-};
+const PARENT_OVERRUN = `wait. ${PARENT_WAIT}`;
 
 const PARENT_SNAPSHOT_OVERRUN = `keep working on independent work; with none left, end the turn with NO tool call, or in a background job hold it on ${MOVED_RUN_WAIT}.`;
 
@@ -1099,13 +1096,10 @@ function decide(command, ctx) {
 	const subagentOverrun = snapshot
 		? "hold your turn on it as the line above says, never ending it."
 		: SUBAGENT_WAIT;
-	/** @param {keyof typeof PARENT_OVERRUN} kind */
-	const overrun = (kind) => {
-		if (ctx.agent) return subagentOverrun;
-		return snapshot ? PARENT_SNAPSHOT_OVERRUN : PARENT_OVERRUN[kind];
-	};
-	if (detached) reason += `\n${withWait(DETACHED_TEXT, overrun("detached"))}`;
-	if (timed.length > 0) reason += `\n${withWait(TIMED_TEXT, overrun("timed"))}`;
+	const parentOverrun = snapshot ? PARENT_SNAPSHOT_OVERRUN : PARENT_OVERRUN;
+	const overrun = ctx.agent ? subagentOverrun : parentOverrun;
+	if (detached) reason += `\n${withWait(DETACHED_TEXT, overrun)}`;
+	if (timed.length > 0) reason += `\n${withWait(TIMED_TEXT, overrun)}`;
 	return { deny: ctx.corePaths(reason) };
 }
 

@@ -233,14 +233,6 @@ describe("at session start (--notify)", () => {
 		expect(r.stdout).toContain("REFILL-LOOP-STOPPED");
 	});
 
-	it("neither names nor spends a stop on a compaction", () => {
-		writeState("control-damaged");
-		const r = run(["--notify"], "compact");
-		expect(r.status).toBe(0);
-		expect(r.stdout).toBe("");
-		expect(run(["--notify"]).stdout).toContain("REFILL-LOOP-STOPPED");
-	});
-
 	it("leaves a stop to the next interactive start, unspent, at a background job's (#3707)", () => {
 		writeState("control-damaged");
 		const r = run(["--notify"], "startup", path.join(dir, "job"));

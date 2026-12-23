@@ -85,12 +85,6 @@ describe("whose job a start is (#3772)", () => {
 		).toBe(false);
 	});
 
-	it("holds it at a compaction anywhere, and no other report", () => {
-		const terminal = { CLAUDE_CODE_ENTRYPOINT: "cli" };
-		expect(isFounderNoticeHeld("idle-efforts", "compact", terminal)).toBe(true);
-		expect(isFounderNoticeHeld("ci-status", "compact", terminal)).toBe(false);
-	});
-
 	it("holds it where the job's record carries no template", () => {
 		const bare = path.join(root, "bare");
 		fs.mkdirSync(bare);

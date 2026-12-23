@@ -15,6 +15,7 @@ import {
 } from "./guard-core-testkit.ts";
 import { buildFallbackShapes } from "./parse-fallback-testkit.ts";
 import { dollarBrace } from "./sh-quote.mts";
+import { PARENT_WAIT } from "./wait-text.js";
 
 let dir: string;
 
@@ -2003,10 +2004,10 @@ describe("its deliberate limits", () => {
 			);
 		});
 
-		it("still tells the parent's held run to end its turn", () => {
+		it("gives the parent's held run the shared waiting instruction", () => {
 			const reason = reasonFor("timeout 300 npm run test -- --full=x &");
-			expect(reason).toContain("almost never delivered. A ");
-			expect(reason).toContain("end the turn with NO tool call. If ");
+			expect(reason).toContain(`and notifies: then wait. ${PARENT_WAIT} A `);
+			expect(reason).toContain(`and you wait. ${PARENT_WAIT} If `);
 		});
 	});
 

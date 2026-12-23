@@ -137,6 +137,9 @@ class MatcherError extends Error {
 	}
 }
 
+// a plain list matches whole names, any other matcher is an unanchored regexp: https://code.claude.com/docs/en/hooks#matcher-patterns
+const NAME_LIST_RE = /^[\w\s,|-]+$/;
+
 /**
  * @param {string | undefined} matcher
  * @returns {(tool: string) => boolean}
@@ -144,9 +147,13 @@ class MatcherError extends Error {
 function buildToolCoverage(matcher) {
 	if (matcher === undefined || matcher === "" || matcher === "*")
 		return () => true;
+	if (NAME_LIST_RE.test(matcher)) {
+		const names = new Set(matcher.split(/[|,]/).map((name) => name.trim()));
+		return (tool) => names.has(tool);
+	}
 	let re;
 	try {
-		re = new RegExp(`^(?:${matcher})$`);
+		re = new RegExp(matcher);
 	} catch (e) {
 		throw new MatcherError(matcher, { cause: e });
 	}

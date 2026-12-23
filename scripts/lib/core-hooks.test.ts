@@ -481,6 +481,19 @@ describe("isToolCovered, the one reading of a hook matcher (#4914)", () => {
 		expect(isToolCovered("Bash|Read", "BashOutput")).toBe(false);
 	});
 
+	it("reads a comma as it reads a bar, with space round either", () => {
+		expect(isToolCovered("Edit, Write", "Write")).toBe(true);
+		expect(isToolCovered("Edit | Write", "Edit")).toBe(true);
+		expect(isToolCovered("Edit, Write", "Read")).toBe(false);
+	});
+
+	it("reads any other matcher as an unanchored regexp", () => {
+		expect(isToolCovered("^(?!compact$)", "startup")).toBe(true);
+		expect(isToolCovered("^(?!compact$)", "compact")).toBe(false);
+		expect(isToolCovered("mcp__x__.*", "mcp__x__y")).toBe(true);
+		expect(isToolCovered("^Note", "NotebookEdit")).toBe(true);
+	});
+
 	it("throws a MatcherError naming a matcher that is not a valid regex", () => {
 		expect(() => isToolCovered("Bash|(", "Bash")).toThrow(MatcherError);
 		expect(() => isToolCovered("Bash|(", "Bash")).toThrow(

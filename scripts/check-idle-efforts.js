@@ -192,7 +192,6 @@ const main = () => {
 	const source = process.argv.includes("--notify")
 		? hookMessage.readPayload()?.source
 		: undefined;
-	if (source === "compact") return;
 	return runCheck(buildSpec(source));
 };
 
