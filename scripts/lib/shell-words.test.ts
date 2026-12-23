@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { dollarBrace } from "./sh-quote.mts";
 import type { Command } from "./shell-parse.js";
@@ -78,6 +79,7 @@ describe("programSource (#3456, #4479, #7530)", () => {
 		["node", ["a.js", "-e"], "script"],
 		["node", ["--", "a.js"], "script"],
 		["node", ["-"], "stdin"],
+		["node", ["--test-name-pattern", "x", "-e", "x"], "inline"],
 		["nodejs", ["-p", "x"], "inline"],
 		["bash", ["-c", "x"], "inline"],
 		["bash", ["-ec", "x"], "inline"],
@@ -112,6 +114,9 @@ describe("programSource (#3456, #4479, #7530)", () => {
 			source: "script",
 			script: "b.js",
 		});
+		expect(
+			programSource("node", ["--test", "--test-reporter", "spec", "a.js"]),
+		).toEqual({ source: "script", script: "a.js" });
 		expect(programSource("python3", ["--", "x.py"])).toEqual({
 			source: "script",
 			script: "x.py",
@@ -119,6 +124,19 @@ describe("programSource (#3456, #4479, #7530)", () => {
 		expect(programSource("python3", ["-m", "pip"])).toEqual({
 			source: "script",
 		});
+	});
+
+	it("skips the value of every test-runner flag `node --help` gives one (#8440)", () => {
+		const help = execFileSync(process.execPath, ["--help"], {
+			encoding: "utf8",
+		});
+		const valued = help.match(/--(?:experimental-)?test[\w-]*(?==\.\.\.)/g);
+		expect(valued).toContain("--test-reporter");
+		for (const flag of valued ?? [])
+			expect(programSource("node", [flag, "x", "a.js"]), flag).toEqual({
+				source: "script",
+				script: "a.js",
+			});
 	});
 });
 

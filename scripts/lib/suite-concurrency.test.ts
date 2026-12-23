@@ -2162,6 +2162,20 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 		expect(gatedVerdict("node --test scripts/a.test.js", 3000)).toBe("deny");
 	});
 
+	it.each([
+		"node --import tsx --test",
+		"python3 -W ignore -m pytest tests/",
+		"python3 -X dev -m pytest tests/",
+		"python3 -mpytest tests/",
+	])(
+		"counts and judges `%s`, behind a flag's separate value (#8440)",
+		(suite) => {
+			expect(judged(WHOLE, [suite])).toBe("deny");
+			expect(judged(suite, ["python3 -m pytest"])).toBe("deny");
+			expect(judged(suite, [])).toBe("allow");
+		},
+	);
+
 	it("counts a `node --test` run once, not once per child", () => {
 		expect(guardOut(WHOLE, [nodeTest, nodeChild, nodeChild]).text).toMatch(
 			/1 whole suite\(s\) already running/,
