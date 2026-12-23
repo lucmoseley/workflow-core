@@ -14,36 +14,33 @@ import { agentStem } from "./lib/scratch-stem.mts";
 import { writeFd } from "./lib/write-fd.js";
 
 const SID_PLACEHOLDER = `<first ${SHORT_ID_LENGTH} characters of your session id>`;
-const SESSION_ENDING = `the session id's first ${SHORT_ID_LENGTH} characters`;
+const SESSION_ENDING_PHRASE = `the session id's first ${SHORT_ID_LENGTH} characters`;
 
 const logFailOpen = prefixedFailOpenLogger("inject-job-scratch-path");
 
-function buildNameEnding(payload: Record<string, unknown>): {
-	ending: string;
+interface NameEnding {
+	endingPhrase: string;
 	stem: string;
-} {
+}
+
+function buildNameEnding(payload: Record<string, unknown>): NameEnding {
 	const { session_id: session, agent_id: agentId } = payload;
 	if (typeof session !== "string" || session === "")
-		return { ending: SESSION_ENDING, stem: SID_PLACEHOLDER };
+		return { endingPhrase: SESSION_ENDING_PHRASE, stem: SID_PLACEHOLDER };
 	const own = typeof agentId === "string" ? agentStem(session, agentId) : null;
 	return own
-		? { ending: "your own scratch stem", stem: own }
-		: { ending: SESSION_ENDING, stem: shortJobId(session) };
+		? { endingPhrase: "your own scratch stem", stem: own }
+		: { endingPhrase: SESSION_ENDING_PHRASE, stem: shortJobId(session) };
 }
 
 function notice({
 	jobDir,
 	root,
-	ending,
+	endingPhrase,
 	stem,
-}: {
-	jobDir: string;
-	root: string;
-	ending: string;
-	stem: string;
-}): string {
+}: { jobDir: string; root: string } & NameEnding): string {
 	const jobTmp = `${jobDir}/tmp/`;
-	return `Background-job scratch: your preamble names ${jobTmp}, but a write straight into it is refused. Write scratch to ${root}/${SCRATCH_DIR} instead, each name ending in "-" and ${ending} before the extension: notes-${stem}.md. A fixture or child-session folder that must sit outside the repo may use a subfolder of that tmp/ (tmp/<name>/).`;
+	return `Background-job scratch: your preamble names ${jobTmp}, but a write straight into it is refused. Write scratch to ${root}/${SCRATCH_DIR} instead, each name ending in "-" and ${endingPhrase} before the extension: notes-${stem}.md. A fixture or child-session folder that must sit outside the repo may use a subfolder of that tmp/ (tmp/<name>/).`;
 }
 
 function dirFault(dir: string): unknown {

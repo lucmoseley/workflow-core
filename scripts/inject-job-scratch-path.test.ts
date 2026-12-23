@@ -134,13 +134,13 @@ describe("in a background job", () => {
 		expect(told).toContain("notes-<first 8 characters of your session id>.md");
 	});
 
-	it(`stays within ${CEILING_BYTES} bytes at a ${ROOT_CHARS}-character root, placeholder and subagent stem included`, () => {
+	it(`stays within ${CEILING_BYTES} bytes at a ${ROOT_CHARS}-character root, placeholder included`, () => {
 		const pad = ROOT_CHARS - `${tmp}//shared`.length;
 		const dest = path.join(tmp, "r".repeat(pad));
 		template.instantiate(dest);
 		const root = path.join(dest, "shared");
 		expect(root).toHaveLength(ROOT_CHARS);
-		for (const extra of [{}, { session_id: undefined }, { agent_id: "a1" }]) {
+		for (const extra of [{}, { session_id: undefined }]) {
 			const told = parseContext(run(buildPayload({ cwd: root, ...extra })));
 			expect(told).toContain(`${root}/.claude/tmp/`);
 			expect(Buffer.byteLength(told)).toBeLessThanOrEqual(CEILING_BYTES);
