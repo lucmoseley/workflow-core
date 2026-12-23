@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { UUID } = require("./session-uuid.js");
+const { UUID, UUID_SOURCE } = require("./session-uuid.js");
 const path = require("node:path");
 const { readProcStartOf, pidAlive } = require("./arbiter-proc.js");
 const { storeConfigDir } = require("./config-dir.js");
@@ -29,13 +29,14 @@ const FAILED_BACKOFF_MS = 6 * 60 * 60 * 1000;
  *   startedAt: string, attempts: number, lastAttemptAt?: string,
  *   lastReason?: string, tabs?: HeldTab[],
  *   heldSince?: string, heldTab?: HeldTab,
- *   profile?: string | null, session?: string | null,
+ *   profile?: string | null, session?: string | null, tabWindows?: number[],
  * }} ChildRecord
  * @typedef {ChildRecord & {givenUpAt: string, reason: string}} GivenUpRecord
  * @typedef {{sessionId: string, heldSince?: string, closedAt: string,
  *   by: "trap" | "done" | "sweep"}} ClosedLine
  */
 
+const RECORD_FILE = new RegExp(`^${UUID_SOURCE}\\.json$`, "i");
 const storeDir = () => path.join(storeConfigDir(), "chrome-children");
 const givenUpDir = () => path.join(storeDir(), "given-up");
 const closedLog = () => path.join(storeDir(), "closed.jsonl");
@@ -104,9 +105,10 @@ function deleteRecord(id) {
 
 /**
  * @param {string} dir
+ * @param {RegExp} name
  * @returns {unknown[]}
  */
-function readRecordsIn(dir) {
+function readRecordsIn(dir, name) {
 	let names;
 	try {
 		names = fs.readdirSync(dir);
@@ -115,7 +117,7 @@ function readRecordsIn(dir) {
 		throw e;
 	}
 	return names
-		.filter((n) => UUID.test(n.replace(/\.json$/, "")) && n.endsWith(".json"))
+		.filter((n) => name.test(n))
 		.sort()
 		.flatMap((n) => {
 			const file = path.join(dir, n);
@@ -133,11 +135,11 @@ function readRecordsIn(dir) {
 
 /** @returns {ChildRecord[]} */
 const listRecords = () =>
-	/** @type {ChildRecord[]} */ (readRecordsIn(storeDir()));
+	/** @type {ChildRecord[]} */ (readRecordsIn(storeDir(), RECORD_FILE));
 
 /** @returns {GivenUpRecord[]} */
 const listGivenUp = () =>
-	/** @type {GivenUpRecord[]} */ (readRecordsIn(givenUpDir()));
+	/** @type {GivenUpRecord[]} */ (readRecordsIn(givenUpDir(), RECORD_FILE));
 
 /**
  * @param {ChildRecord} record
@@ -235,6 +237,7 @@ module.exports = {
 	readFirstLaunch,
 	readLastSweep,
 	readRecord,
+	readRecordsIn,
 	recordLock,
 	storeDir,
 	sweepSkip,

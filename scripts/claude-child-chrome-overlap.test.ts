@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
+import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
 import {
 	buildRunEnv,
 	CLOSED_ROW,
@@ -18,7 +19,6 @@ import {
 	store,
 } from "./lib/claude-child-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
-import { writeFakeBin } from "./lib/fake-bin.ts";
 import {
 	buildHeadlessBranch,
 	buildResultRow,
@@ -26,7 +26,7 @@ import {
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { exitCodeOf } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
-import { waitUntil } from "./lib/wait-for.ts";
+import { WAIT_POLL_MS, waitUntil } from "./lib/wait-for.ts";
 
 childDirFixture();
 
@@ -41,15 +41,8 @@ const FOUNDERS = [
 const FOUNDERS_LATER = { hwnd: 4, title: BLANK, app: SEAT_APP };
 const SHARED = 40;
 
-interface Desktop {
-	windows: { hwnd: number; title: string; app: string }[];
-	tabs: string[];
-}
-const desktopFile = () => path.join(dir, "desktop.json");
-const readDesktop = (): Desktop =>
-	JSON.parse(fs.readFileSync(desktopFile(), "utf8"));
-const writeDesktop = (d: Desktop) =>
-	fs.writeFileSync(desktopFile(), JSON.stringify(d));
+const desktop = () => buildFakeDesktop(dir);
+const tabsFile = () => path.join(dir, "tabs.json");
 
 const gate = (name: string) => path.join(dir, `gate-${name}`);
 const reached = (file: string) =>
@@ -57,59 +50,26 @@ const reached = (file: string) =>
 		if (!fs.existsSync(file)) throw new Error("not yet");
 	});
 
-const writeNode = (name: string, body: string) => {
-	const file = path.join(dir, name);
+const writeChild = (name: string) => {
+	const fake = path.join(dir, `fake-child-${name}.js`);
 	fs.writeFileSync(
-		file,
+		fake,
 		`#!/usr/bin/env node
 const fs = require("node:fs");
-const FILE = ${JSON.stringify(desktopFile())};
-const read = () => JSON.parse(fs.readFileSync(FILE, "utf8"));
-const write = (d) => fs.writeFileSync(FILE, JSON.stringify(d));
-${body}`,
-		{ mode: 0o755 },
-	);
-	return file;
-};
-
-const writePowershell = () =>
-	writeFakeBin(
-		path.join(dir, "bin"),
-		"powershell",
-		`exec node ${shellQuote(
-			writeNode(
-				"fake-powershell.js",
-				`
-const argv = JSON.parse(Buffer.from(process.argv[process.argv.indexOf("-Argv") + 1], "base64").toString("utf8"));
-const args = argv.slice(argv.indexOf("-File") + 2);
-const d = read();
-if (args[0] === "close") {
-	d.windows = d.windows.filter((w) => !args.slice(1).includes(String(w.hwnd)));
-	write(d);
-}
-console.log(JSON.stringify({ processes: 9, windows: d.windows }));
-`,
-			),
-		)} "$@"`,
-	);
-
-const writeChild = (name: string) => {
-	const fake = writeNode(
-		`fake-child-${name}.js`,
-		`
 const NAME = ${JSON.stringify(name)};
+const DESKTOP = ${JSON.stringify(desktop().file)};
+const TABS = ${JSON.stringify(tabsFile())};
+const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const until = (file) => new Promise((done) => {
-	const t = setInterval(() => { if (fs.existsSync(file)) { clearInterval(t); done(); } }, 20);
+	const t = setInterval(() => { if (fs.existsSync(file)) { clearInterval(t); done(); } }, ${WAIT_POLL_MS});
 });
 const say = (row) => console.log(JSON.stringify(row));
 const change = (tabsOf) => {
-	const d = read();
-	if (!d.windows.some((w) => w.hwnd === ${SHARED}))
-		d.windows.push({ hwnd: ${SHARED}, title: "", app: ${JSON.stringify(SEAT_APP)} });
-	d.tabs = tabsOf(d.tabs);
-	const title = d.tabs.length > 0 ? "Page - Google Chrome" : ${JSON.stringify(BLANK)};
-	d.windows = d.windows.map((w) => (w.hwnd === ${SHARED} ? { ...w, title } : w));
-	write(d);
+	const tabs = tabsOf(read(TABS));
+	fs.writeFileSync(TABS, JSON.stringify(tabs));
+	const title = tabs.length > 0 ? "Page - Google Chrome" : ${JSON.stringify(BLANK)};
+	const others = read(DESKTOP).filter((w) => w.hwnd !== ${SHARED});
+	fs.writeFileSync(DESKTOP, JSON.stringify([...others, { hwnd: ${SHARED}, title, app: ${JSON.stringify(SEAT_APP)} }]));
 };
 process.stdin.on("end", () => process.exit(0));
 process.stdin.once("data", async () => {
@@ -123,14 +83,15 @@ process.stdin.once("data", async () => {
 	say(${JSON.stringify(buildResultRow())});
 });
 `,
+		{ mode: 0o755 },
 	);
 	return writeClaudeStub(path.join(dir, `claude-${name}`), [
 		buildHeadlessBranch(fake, `touch ${shellQuote(gate(`${name}-launched`))};`),
 	]);
 };
 
-async function startChild(name: string) {
-	const launcher = keptSpawn("fd").spawn(
+async function startChild(name: string, env: NodeJS.ProcessEnv = {}) {
+	const launcher = keptSpawn("concurrent").spawn(
 		process.execPath,
 		[
 			SCRIPT,
@@ -146,8 +107,9 @@ async function startChild(name: string) {
 			env: buildRunEnv({
 				CLAUDE_CODE_SESSION_ID: SESSION,
 				WFC_CLAUDE_BIN: writeChild(name),
-				WFC_POWERSHELL: writePowershell(),
+				WFC_POWERSHELL: desktop().writePowershell(),
 				BROWSER_GUARD_WINDOWS_USERS: path.join(dir, "Users"),
+				...env,
 			}),
 			stdio: ["ignore", "pipe", "ignore"],
 		},
@@ -165,7 +127,7 @@ async function startChild(name: string) {
 		},
 		async end(): Promise<{ notes: string[] }> {
 			fs.writeFileSync(gate(`${name}-close`), "");
-			await exitCodeOf(launcher);
+			expect(await exitCodeOf(launcher)).toBe(0);
 			return oneLine({ stdout });
 		},
 	};
@@ -189,7 +151,8 @@ beforeEach(() => {
 			},
 		}),
 	);
-	writeDesktop({ windows: FOUNDERS, tabs: [] });
+	desktop().write(FOUNDERS);
+	fs.writeFileSync(tabsFile(), "[]");
 });
 
 describe("#8515: Chrome children that overlap on one profile share a window, and the last to end closes it", () => {
@@ -203,14 +166,13 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 			const [first, last] =
 				openerEnds === "first" ? [opener, sharer] : [sharer, opener];
 			const early = await first.end();
-			expect(readDesktop().windows.map((w) => w.hwnd)).toEqual([
-				1,
-				2,
-				3,
-				SHARED,
-			]);
+			expect(
+				desktop()
+					.read()
+					.map((w) => w.hwnd),
+			).toEqual([1, 2, 3, SHARED]);
 			const late = await last.end();
-			expect(readDesktop().windows).toEqual(FOUNDERS);
+			expect(desktop().read()).toEqual(FOUNDERS);
 			expect(early.notes).toEqual([
 				expect.stringContaining(`window ${SHARED}`),
 			]);
@@ -222,10 +184,44 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 		const child = await startChild("a");
 		await child.openTab();
 		await sharedRecorded();
-		const d = readDesktop();
-		writeDesktop({ ...d, windows: [...d.windows, FOUNDERS_LATER] });
+		desktop().write([...desktop().read(), FOUNDERS_LATER]);
 		await child.end();
-		expect(readDesktop().windows).toEqual([...FOUNDERS, FOUNDERS_LATER]);
+		expect(desktop().read()).toEqual([...FOUNDERS, FOUNDERS_LATER]);
+	});
+
+	it("reads the windows of a child stopped by SIGTERM before its closer starts, as the closer gives a launcher 5 s to end", async () => {
+		const log = path.join(dir, "order.log");
+		const slow = path.join(dir, "slow-powershell");
+		fs.writeFileSync(
+			slow,
+			`#!/bin/bash\n${shellQuote(desktop().writePowershell())} "$@"\necho read >> ${shellQuote(log)}\n`,
+			{ mode: 0o755 },
+		);
+		const closer = path.join(dir, "closer");
+		fs.writeFileSync(
+			closer,
+			`#!/bin/bash\necho closer >> ${shellQuote(log)}\n`,
+			{ mode: 0o755 },
+		);
+		const child = await startChild("a", {
+			WFC_POWERSHELL: slow,
+			WFC_USER_MANAGER: "yes",
+			WFC_SYSTEMD_RUN: closer,
+		});
+		await child.openTab();
+		await sharedRecorded();
+		child.launcher.kill("SIGTERM");
+		expect(await exitCodeOf(child.launcher)).toBe(1);
+		const read = () => fs.readFileSync(log, "utf8").trim().split("\n");
+		await waitUntil("the closer to start", () =>
+			expect(read()).toContain("closer"),
+		);
+		expect(read().at(-1)).toBe("closer");
+		const [record = ""] = readRecords();
+		expect(readStoredRecord(record.replace(".json", "")).tabWindows).toEqual([
+			3,
+			SHARED,
+		]);
 	});
 
 	it("closes, as the next child ends, the blank window of a child killed with its launcher", async () => {
@@ -236,10 +232,10 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 		const { childPid } = readStoredRecord(record.replace(".json", ""));
 		killed.launcher.kill("SIGKILL");
 		process.kill(-childPid, "SIGKILL");
-		writeDesktop({ ...readDesktop(), tabs: [] });
+		fs.writeFileSync(tabsFile(), "[]");
 		const next = await startChild("b");
 		await next.openTab();
 		expect((await next.end()).notes).toEqual([]);
-		expect(readDesktop().windows).toEqual(FOUNDERS);
+		expect(desktop().read()).toEqual(FOUNDERS);
 	});
 });

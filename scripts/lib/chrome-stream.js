@@ -16,6 +16,8 @@ const STREAM_ARGS = [
 
 /* #5351. */
 const KILL_AFTER_MS = 1500;
+// guess: under KILL_AFTER_MS, #8515
+const DRAIN_MS = 1000;
 
 /**
  * @typedef {{ result: Record<string, unknown> | undefined,
@@ -34,6 +36,7 @@ function startStreamChild(bin, args, opts, onRow) {
 		stdio: ["pipe", "pipe", "inherit"],
 		detached: true,
 	});
+	const lines = child.stdout && readline.createInterface(child.stdout);
 	let gone = false;
 	/** @type {(() => void) | undefined} */
 	let waiter;
@@ -46,7 +49,15 @@ function startStreamChild(bin, args, opts, onRow) {
 			resolve([status, signal]);
 			wake();
 		};
-		child.on("exit", end);
+		child.on("exit", (status, signal) => {
+			if (!lines || child.stdout?.readableEnded) return end(status, signal);
+			const settle = () => {
+				clearTimeout(cap);
+				end(status, signal);
+			};
+			const cap = setTimeout(settle, DRAIN_MS);
+			lines.once("close", settle);
+		});
 		child.on("error", () => end(null, null));
 	});
 	child.stdin?.on("error", noop);
@@ -54,21 +65,18 @@ function startStreamChild(bin, args, opts, onRow) {
 	/** @type {Record<string, unknown> | undefined} */
 	let lastResult;
 	const assistants = new Set();
-	if (child.stdout) {
-		const lines = readline.createInterface({ input: child.stdout });
-		lines.on("line", (line) => {
-			const row = parseJsonlRow(line);
-			if (row === undefined) writeFd(2, `${line}\n`);
-			if (!row) return;
-			onRow(row);
-			if (row.type === "assistant") {
-				const message = /** @type {{id?: unknown} | undefined} */ (row.message);
-				assistants.add(message?.id);
-			}
-			if (row.type === "result") lastResult = row;
-			wake();
-		});
-	}
+	lines?.on("line", (line) => {
+		const row = parseJsonlRow(line);
+		if (row === undefined) writeFd(2, `${line}\n`);
+		if (!row) return;
+		onRow(row);
+		if (row.type === "assistant") {
+			const message = /** @type {{id?: unknown} | undefined} */ (row.message);
+			assistants.add(message?.id);
+		}
+		if (row.type === "result") lastResult = row;
+		wake();
+	});
 
 	/** @param {Record<string, unknown>} message */
 	const write = (message) => {

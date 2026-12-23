@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
 import { buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
 import {
 	ago,
 	buildOverflowJobEnv,
@@ -30,7 +31,6 @@ import {
 	store,
 	writeRecordFile,
 } from "./lib/claude-child-testkit.ts";
-import { writeFakeBin } from "./lib/fake-bin.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
 
 childDirFixture();
@@ -90,26 +90,17 @@ describe("chrome-close", () => {
 				recorded,
 				JSON.stringify({ hwnd: 4, profile: "Profile 1", session: null }),
 			);
-			const closed = path.join(dir, "closed");
-			const blank = {
-				hwnd: 4,
-				title: "New tab - Google Chrome",
-				app: "Chrome.UserData.Profile1",
-			};
+			const app = "Chrome.UserData.Profile1";
+			const page = { hwnd: 5, title: "Inbox - Google Chrome", app };
+			const desktop = buildFakeDesktop(dir);
+			desktop.write([{ hwnd: 4, title: "New tab - Google Chrome", app }, page]);
 			const r = run(["chrome-close", ...args], {
 				TMPDIR: dir,
 				WFC_NOW: NOW,
-				WFC_POWERSHELL: writeFakeBin(
-					path.join(dir, "bin"),
-					"powershell",
-					`relayed=$(while [ $# -gt 1 ]; do [ "$1" = -Argv ] && printf %s "$2" | base64 -d; shift; done)
-case "$relayed" in *'"close","4"'*) touch ${closed};; esac
-[ -e ${closed} ] && windows='[]' || windows='${JSON.stringify([blank])}'
-printf '{"processes":2,"windows":%s}' "$windows"`,
-				),
+				WFC_POWERSHELL: desktop.writePowershell(),
 			});
-			expect(r.status).toBe(0);
-			expect(fs.existsSync(closed)).toBe(true);
+			expect(r).toMatchObject({ status: 0, stderr: "" });
+			expect(desktop.read()).toEqual([page]);
 			expect(fs.existsSync(recorded)).toBe(false);
 		},
 	);

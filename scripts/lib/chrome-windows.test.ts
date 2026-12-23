@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readOwnIdentity } from "./arbiter-proc.js";
 import { writeRecord } from "./chrome-child-store.js";
 import {
-	childWindowsSince,
 	closeIdleChildWindows,
 	closeOpenedSince,
 	closeSessionWindows,
@@ -136,7 +135,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 				},
 			],
 			chromeLeft: 0,
-			killed: [],
+			stranded: [],
 		});
 		host.windows = [];
 		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
@@ -264,7 +263,7 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		expect(leftovers({ root, sid, ...deps })).toEqual({
 			left: [],
 			chromeLeft: 4,
-			killed: [],
+			stranded: [],
 		});
 		host.windows = [{ hwnd: 5, title: "Founder's own - Google Chrome" }];
 		expect(leftovers({ root, sid, ...deps })?.chromeLeft).toBe(0);
@@ -346,6 +345,9 @@ const blank = {
 	title: "New tab - Google Chrome",
 	app: "Chrome.UserData.Profile1",
 };
+const page = { ...blank, title: "Example Domain - Google Chrome" };
+const CHILD_LAUNCH =
+	"node scripts/claude-child.js chrome --config-dir /h/.claude3 --pages 1 --prompt-file p";
 const RUNNING = { processes: 2, windows: [] };
 
 function writeChild(sessionId: string, live: boolean, over = {}) {
@@ -381,7 +383,8 @@ function closeAfterOpening(
 	const { host, deps } = fakeHost({ processes: 12, windows });
 	const child = track(before, deps, profile);
 	child.claim();
-	return { host, end: child.close({ sawEveryTab: true }) };
+	const { closed, notes } = child.close({ sawEveryTab: true });
+	return { host, end: { closed, notes } };
 }
 
 describe("#8302: a child closes the blank window it left in its seat's profile", () => {
@@ -427,6 +430,13 @@ describe("#8302: a child closes the blank window it left in its seat's profile",
 		expect(host.windows).toEqual([founder]);
 	});
 
+	it("closes its window whatever page it shows, and Chrome, where its launch started Chrome", () => {
+		const cold = { processes: 0, windows: [] };
+		const { host, end } = closeAfterOpening(cold, [page]);
+		expect(end).toMatchObject({ closed: [4], notes: [] });
+		expect(host.processes).toBe(0);
+	});
+
 	it("says so when Chrome it started outlives its windows", () => {
 		const { end } = closeAfterOpening({ processes: 0, windows: [] }, []);
 		expect(end.notes).toEqual([
@@ -451,8 +461,8 @@ describe("#8302: a child closes the blank window it left in its seat's profile",
 
 	it("matches the Default profile's windows", () => {
 		const window = { ...blank, app: "Chrome" };
-		const after = { processes: 2, windows: [window] };
-		expect(childWindowsSince(RUNNING, after, "Default")).toEqual([window]);
+		const { end } = closeAfterOpening(RUNNING, [window], "Default");
+		expect(end.closed).toEqual([4]);
 	});
 });
 
@@ -465,6 +475,31 @@ describe("#8515: a child's window belongs to the machine's children, and the las
 		host.windows = [blank, founder];
 		expect(child.close({ sawEveryTab: true }).closed).toEqual([4]);
 		expect(host.windows).toEqual([founder]);
+	});
+
+	it("leaves a blank window that came after the tab of a child cut short", () => {
+		const { host, deps } = fakeHost({ processes: 2, windows: [blank] });
+		const child = track(RUNNING, deps);
+		child.claim();
+		host.windows = [blank, { ...blank, hwnd: 5 }];
+		expect(child.close({ sawEveryTab: false }).closed).toEqual([4]);
+	});
+
+	it("gives the windows of its profile its open tabs may sit in", () => {
+		const other = { ...blank, hwnd: 5, app: "Chrome" };
+		const { deps } = fakeHost({ processes: 2, windows: [blank, other] });
+		const end = track(RUNNING, deps).close({ sawEveryTab: true });
+		expect(end.tabWindows).toEqual([4]);
+	});
+
+	it("skips a torn window record, closing the window of a whole one", () => {
+		const { deps } = fakeHost({ processes: 2, windows: [blank] });
+		track(RUNNING, deps).claim();
+		fs.writeFileSync(
+			path.join(root, "chrome-children", "windows", "5.json"),
+			"{",
+		);
+		expect(closeIdleChildWindows(deps).closed).toEqual([4]);
 	});
 
 	it.each<[string, boolean, number[]]>([
@@ -512,6 +547,11 @@ describe("#8515: a child's window belongs to the machine's children, and the las
 	it.each<[string, boolean, object]>([
 		["on another profile", true, { profile: "Profile 2" }],
 		["killed with its launcher", false, {}],
+		[
+			"whose open tab sits in another window",
+			false,
+			{ heldTab: { tabId: 8, title: "", url: "" }, tabWindows: [9] },
+		],
 	])("closes its window past a sibling %s", (_, live, over) => {
 		writeChild(SIBLING, live, over);
 		expect(closeAfterOpening(RUNNING, [blank]).end.closed).toEqual([4]);
@@ -561,7 +601,7 @@ describe("#8515: the desktop child, the stop check and the close command read th
 		expect(leftovers(buildAt(deps))).toEqual({
 			left: [],
 			chromeLeft: 0,
-			killed: [],
+			stranded: [],
 		});
 		expect(closeSessionWindows(buildAt(deps))).toMatchObject({
 			closed: [],
@@ -570,14 +610,45 @@ describe("#8515: the desktop child, the stop check and the close command read th
 		expect(host.windows).toEqual([blank]);
 	});
 
-	it("names the killed child whose page still shows in a child's window", () => {
-		const page = { ...blank, title: "Example Domain - Google Chrome" };
+	it.each<[string, object]>([
+		["killed with its launcher", {}],
+		["that left a tab", { tabs: [{ tabId: 8, title: "", url: "" }] }],
+	])("names the child %s, whose page still shows", (_, over) => {
 		const { deps } = fakeHost({ processes: 2, windows: [page] });
 		track(RUNNING, deps).claim();
-		writeChild(CHILD, false);
+		writeChild(CHILD, false, over);
 		expect(leftovers(buildAt(deps))).toMatchObject({
 			left: [],
-			killed: [{ child: CHILD, window: page }],
+			stranded: [{ child: CHILD, window: page }],
+		});
+	});
+
+	it("names a child's window that shows a page, leaving it to a reply that names it", () => {
+		const { host, deps } = fakeHost({ processes: 2, windows: [page] });
+		track(RUNNING, deps).claim();
+		expect(leftovers(buildAt(deps))?.left).toMatchObject([page]);
+		expect(closeSessionWindows(buildAt(deps))).toMatchObject({
+			closed: [],
+			notes: [expect.stringContaining("it shows a page")],
+		});
+		expect(host.windows).toEqual([page]);
+		const message = "Left open for you: Example Domain";
+		expect(leftovers({ ...buildAt(deps), message })?.left).toEqual([]);
+		expect(leftovers(buildAt(deps))?.left).toEqual([]);
+	});
+
+	it("closes by command the window, whatever it shows, of a child that started Chrome", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		const at = { root, sid, command: CHILD_LAUNCH, ...deps };
+		recordBefore({ ...at, seatProfile: () => "Profile 1" });
+		host.processes = 9;
+		host.windows = [page];
+		track({ processes: 0, windows: [] }, deps).claim();
+		recordAfter(at);
+		expect(leftovers(buildAt(deps))?.left.map((w) => w.hwnd)).toEqual([4]);
+		expect(closeSessionWindows(buildAt(deps))).toMatchObject({
+			processes: 0,
+			notes: [],
 		});
 	});
 

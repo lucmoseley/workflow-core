@@ -142,7 +142,7 @@ function reportGivenUp(gone) {
 }
 
 /** @param {{profile?: string | null}} [on] */
-function closeChildWindows(on) {
+function closeIdleWindows(on) {
 	const { notes } = require("./chrome-windows.mts").closeIdleChildWindows(on);
 	for (const line of notes) writeFd(2, `chrome-close: ${line}\n`);
 }
@@ -158,7 +158,6 @@ function settle(record, { outcome, reason }, by, at) {
 	const { sessionId, heldSince } = record;
 	if (isSettled(outcome)) {
 		deleteRecord(sessionId);
-		closeChildWindows({ profile: record.profile });
 		if (outcome === "closed")
 			appendClosed({
 				sessionId,
@@ -166,6 +165,7 @@ function settle(record, { outcome, reason }, by, at) {
 				closedAt: at.toISOString(),
 				by,
 			});
+		closeIdleWindows({ profile: record.profile });
 		return null;
 	}
 	const next = {
@@ -267,7 +267,7 @@ async function sweep({ launchFor }) {
 		if (why) skipped.push({ sessionId: record.sessionId, why });
 		else closed.push(await closeRecord(record, "sweep", launchFor));
 	}
-	closeChildWindows();
+	closeIdleWindows();
 	return { line: { swept: closed, skipped }, exit: 0 };
 }
 

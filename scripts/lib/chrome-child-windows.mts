@@ -1,15 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
-import { writeFileAtomic } from "./atomic-write.js";
+import { createFileExclusive } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import {
 	type ChildRecord,
 	isProcessLive,
 	listRecords,
+	readRecordsIn,
 	storeDir,
 } from "./chrome-child-store.js";
 import type { ChromeState, ChromeWindow } from "./chrome-windows.mts";
-import { readJson } from "./file-read.js";
 import { asObject, isStringOrNull } from "./json-shape.mts";
 
 interface ChildWindow {
@@ -19,9 +19,16 @@ interface ChildWindow {
 }
 export type ShownChildWindow = ChildWindow & ChromeWindow;
 interface Judged {
-	idle: ShownChildWindow[];
-	kept: { window: ShownChildWindow; why: string }[];
+	blank: ShownChildWindow[];
+	paged: ShownChildWindow[];
+	used: { window: ShownChildWindow; why: string }[];
 }
+export interface StrandedTabs {
+	child: string;
+	window: ShownChildWindow;
+}
+
+const WINDOW_FILE = /^\d+\.json$/;
 
 const windowsDir = () => path.join(storeDir(), "windows");
 const windowFile = (hwnd: number) => path.join(windowsDir(), `${hwnd}.json`);
@@ -36,27 +43,16 @@ function isChildWindow(v: unknown): v is ChildWindow {
 	);
 }
 
-export function listChildWindows(): ChildWindow[] {
-	let names: string[];
-	try {
-		names = fs.readdirSync(windowsDir());
-	} catch (e) {
-		if (caught(e).code === "ENOENT") return [];
-		throw e;
-	}
-	return names
-		.filter((n) => n.endsWith(".json"))
-		.flatMap((n) => {
-			const got = readJson(path.join(windowsDir(), n));
-			return got.state === "read" && isChildWindow(got.data) ? [got.data] : [];
-		});
-}
+export const listChildWindows = (): ChildWindow[] =>
+	readRecordsIn(windowsDir(), WINDOW_FILE).filter(isChildWindow);
 
 export function recordChildWindow(window: ChildWindow) {
-	const file = windowFile(window.hwnd);
-	if (fs.existsSync(file)) return;
 	fs.mkdirSync(windowsDir(), { recursive: true, mode: 0o700 });
-	writeFileAtomic(file, `${JSON.stringify(window)}\n`);
+	try {
+		createFileExclusive(windowFile(window.hwnd), `${JSON.stringify(window)}\n`);
+	} catch (e) {
+		if (caught(e).code !== "EEXIST") throw e;
+	}
 }
 
 export const forgetChildWindow = (hwnd: number) =>
@@ -73,17 +69,19 @@ export const isInProfile = (w: ChromeWindow, profile: string | null) =>
 // measured: an emptied window in this machine's English Chrome 158 reads "New tab - Google Chrome", #8302
 const BLANK_TITLE = /^New tab( - |$)/i;
 
-export const mayShareProfile = (a: string | null, b: string | null) =>
+export const isPossiblySameProfile = (a: string | null, b: string | null) =>
 	a === b || a === null || b === null;
-
-const usersOf = (profile: string | null) =>
-	listRecords().filter((r) => mayShareProfile(r.profile ?? null, profile));
 
 const isLauncherLive = (r: ChildRecord) =>
 	isProcessLive(r.launcherPid, r.launcherStart);
 
-function whyKept(w: ShownChildWindow, self: string | null): string | null {
-	const users = usersOf(w.profile);
+const isPossiblyTabWindow = (r: ChildRecord, hwnd: number) =>
+	r.tabWindows?.includes(hwnd) ?? true;
+
+function whyUsed(w: ShownChildWindow, self: string | null) {
+	const users = listRecords().filter((r) =>
+		isPossiblySameProfile(r.profile ?? null, w.profile),
+	);
 	if (
 		users.some(
 			(r) =>
@@ -92,9 +90,15 @@ function whyKept(w: ShownChildWindow, self: string | null): string | null {
 		)
 	)
 		return "another Chrome child still runs on its profile, and the last to end closes it";
-	if (users.some((r) => r.heldTab || (r.tabs ?? []).length > 0))
+	if (
+		users.some(
+			(r) =>
+				(r.heldTab || (r.tabs ?? []).length > 0) &&
+				isPossiblyTabWindow(r, w.hwnd),
+		)
+	)
 		return "a Chrome child's tab is still open on its profile, and the closer of that tab closes it";
-	return BLANK_TITLE.test(w.title) ? null : "it shows a page";
+	return null;
 }
 
 function findShown(w: ChildWindow, state: ChromeState) {
@@ -116,23 +120,38 @@ export function judgeChildWindows(
 	state: ChromeState,
 	self: string | null = null,
 ): Judged {
-	const judged: Judged = { idle: [], kept: [] };
+	const judged: Judged = { blank: [], paged: [], used: [] };
 	for (const w of windows) {
 		const shown = findShown(w, state);
 		if (!shown) continue;
 		const window = { ...w, ...shown };
-		const why = whyKept(window, self);
-		if (why === null) judged.idle.push(window);
-		else judged.kept.push({ window, why });
+		const why = whyUsed(window, self);
+		if (why !== null) judged.used.push({ window, why });
+		else if (BLANK_TITLE.test(window.title)) judged.blank.push(window);
+		else judged.paged.push(window);
 	}
 	return judged;
 }
 
-export const listKilledChildren = (session: string) =>
+export const listStrandedTabs = (
+	session: string,
+	windows: ShownChildWindow[],
+): StrandedTabs[] =>
+	listEndedWithTabs(session).flatMap((r) => {
+		const window = windows.find(
+			(w) =>
+				isPossiblySameProfile(w.profile, r.profile ?? null) &&
+				isPossiblyTabWindow(r, w.hwnd),
+		);
+		return window ? [{ child: r.sessionId, window }] : [];
+	});
+
+export const listEndedWithTabs = (session: string) =>
 	listRecords().filter(
 		(r) =>
 			r.session === session &&
-			r.tabs === undefined &&
+			r.heldTab === undefined &&
+			r.tabs?.length !== 0 &&
 			r.lastReason === undefined &&
 			!isLauncherLive(r),
 	);
