@@ -148,13 +148,13 @@ describe("the narration snapshot writes", () => {
 			called("Grep", { pattern: "g".repeat(87) }),
 		]);
 		expect(narration.split("\n")).toEqual([
+			`[The full text of each cut line below is in ${transcript}]`,
 			`USER: ${"u".repeat(600)}`,
 			`USER: ${"u".repeat(600)}… [600 of 601 characters shown]`,
 			`  [Bash] ${"b".repeat(140)}`,
 			`  [Bash] ${"b".repeat(140)}… [140 of 141 characters shown]`,
 			`  [Grep] {"pattern":"${"g".repeat(86)}"}`,
 			`  [Grep] {"pattern":"${"g".repeat(87)}"… [100 of 101 characters shown]`,
-			`[The full text of each cut line above is in ${transcript}]`,
 		]);
 	});
 
@@ -209,6 +209,18 @@ async function listOf(jobs: Record<string, unknown>, extra = {}) {
 	expect(res.status, res.stderr).toBe(0);
 	return res.stdout;
 }
+
+it("lists a job's name whole and marks a detail over its limit (#8500)", async () => {
+	const name = "n".repeat(90);
+	const detail = "d".repeat(91);
+	const listed = await listOf({
+		aaaaaaaa: { state: "blocked", name, detail },
+	});
+	expect(listed).toContain(`      ${name}\n`);
+	expect(listed).toContain(
+		`detail: ${"d".repeat(90)}… [90 of 91 characters shown]\n`,
+	);
+});
 
 const modelListed = async (respawnFlags: string[]) =>
 	/model (\S+)/.exec(
