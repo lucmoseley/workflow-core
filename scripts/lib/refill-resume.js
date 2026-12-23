@@ -83,7 +83,8 @@ const ADOPTED_WHY = "found after a kill, the harness's reason lost with it";
 
 /**
  * @param {string} prompt
- * @param {{move?: MoveTarget, carry: Carry, lost: LostNotification[]}} how
+ * @param {{move: MoveTarget | undefined, carry: Carry,
+ *   lost: LostNotification[]}} how
  */
 const buildResumePrompt = (prompt, { move, carry, lost }) =>
 	[
