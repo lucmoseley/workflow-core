@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { seenFrom } from "./lib/core-path-testkit.ts";
+import { installJudgeFake } from "./lib/gate-judge-fake.ts";
+import { buildMeaningPlan } from "./lib/message-meaning-testkit.ts";
 import { Q_MARKER } from "./lib/round-marker.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
@@ -18,6 +20,8 @@ const HOOK = path.join(ROOT, "scripts", "inject-tracker-docs.js");
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "priced-copies-"));
 afterAll(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
+
+const judgeFake = installJudgeFake();
 
 const styleRule = (() => {
 	const line = fs
@@ -123,8 +127,15 @@ describe.each(copies)("the $name copy", ({ text, relation }) => {
 	});
 });
 
-const guard = (text: string, { job = false } = {}) => {
-	const env: NodeJS.ProcessEnv = { ...process.env, WFC_REPO_ROOT: SCRATCH };
+const guard = (
+	text: string,
+	{ job = false, judgeEnv }: { job?: boolean; judgeEnv?: object } = {},
+) => {
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		WFC_REPO_ROOT: SCRATCH,
+		...judgeEnv,
+	};
 	if (job) env.CLAUDE_JOB_DIR = SCRATCH;
 	return runInProcess(GUARD, [], {
 		stdin: JSON.stringify({
@@ -268,11 +279,16 @@ describe("the founder hand-over rule (#597)", () => {
 	});
 
 	it("is printed whole by the actor-only refusal (#598)", () => {
+		const { env: judgeEnv } = judgeFake.env(
+			SCRATCH,
+			buildMeaningPlan({ whoActs: [{ question: "1", quote: "I merge it." }] }),
+		);
 		const actorRefusal: string = JSON.parse(
 			guard(
 				"❓ **Q1** — Who?\n\nRelation: rivals\n\n" +
 					"(A) I merge it.\nConfidence: 80% (70% - 90%). Cheap.\n\n" +
 					"(B) You merge it.\nConfidence: 20% (10% - 30%). Slow.\n\n➡ (A).",
+				{ judgeEnv },
 			).stdout,
 		).reason;
 		expect(entry).toContain("#598");
