@@ -160,7 +160,7 @@ function buildAuditFiling(routed, { models, issue }) {
 	];
 	return [
 		`cat <<'BODY' | node ${scriptPath("file-issue.js")} ${args.map(shellQuote).join(" ")}`,
-		"Keys: cost-and-models, guards, docs-and-instructions",
+		"Keys: cost-and-models, guards, docs-and-instructions, adopters",
 		"Paths: scripts/lib/model-routing.json, hooks/hooks.json, .claude/skills, .claude/settings.json",
 		"",
 		"## Question",
@@ -170,6 +170,10 @@ function buildAuditFiling(routed, { models, issue }) {
 		"## Method",
 		"",
 		`Run \`/claude-api harness-audit\` by the method on #${issue}: the same brief, arms and scoring.`,
+		"",
+		"## Adopting repos",
+		"",
+		`For each adopting repo that \`node ${scriptPath("check-release-lag.js")}\` lists: do the hooks, skills, prompts and model callers it holds itself need an audit now that work routes to ${listIds(routed)}? Judge each by the test on the ticket that asked which adopting repos need an audit (#8509). Where they do, file one in that repo's own tracker, to run by that ticket's method: plain agents, not the skill, and two blind judges on each finding.`,
 		"BODY",
 	].join("\n");
 }
