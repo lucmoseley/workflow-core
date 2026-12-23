@@ -144,12 +144,12 @@
 			"host": "review-rules-host.js"
 		},
 		{
-			"name": "inject-founder-wording",
-			"core": "founder-wording.js",
+			"name": "inject-recurrence-checks",
+			"core": "recurrence-checks.mts",
 			"tools": "Skill",
 			"failure": "open",
 			"tree": "host",
-			"host": "founder-wording-host.js"
+			"host": "recurrence-checks-host.mts"
 		},
 		{
 			"name": "guard-tracker-rules",

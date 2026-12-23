@@ -1123,7 +1123,7 @@ describe("the manifest", () => {
 			["guard-file-claim", "Write|Edit|NotebookEdit", "closed", "function"],
 			["inject-review-tier", "Skill", "open", "function"],
 			["guard-review-rules", "Skill", "closed", "function"],
-			["inject-founder-wording", "Skill", "open", "function"],
+			["inject-recurrence-checks", "Skill", "open", "function"],
 			["guard-tracker-rules", "Bash", "open", "function"],
 			["guard-branch-publish", "Bash", "closed", "function"],
 			[

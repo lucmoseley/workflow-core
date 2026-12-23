@@ -138,12 +138,6 @@ const REGISTRATIONS: Registration[] = [
 	},
 	{
 		event: "UserPromptSubmit",
-		id: "scripts/inject-founder-wording.js",
-		matcher: null,
-		covers: [],
-	},
-	{
-		event: "UserPromptSubmit",
 		id: "scripts/unpark-on-prompt.js",
 		matcher: null,
 		covers: [],

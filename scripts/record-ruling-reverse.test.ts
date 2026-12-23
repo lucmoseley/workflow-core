@@ -13,7 +13,6 @@ import {
 	run,
 	seed,
 } from "./lib/record-ruling-testkit.ts";
-import { addDebt, readOwed } from "./lib/rulings-owed.mts";
 
 describe("superseding and reversing", () => {
 	it("refuses --delegated: a delegated decision earns no register entry", () => {
@@ -122,26 +121,5 @@ describe("superseding and reversing", () => {
 		expect(r.stderr).toContain(
 			"--no-build applies only where the entries govern no paths",
 		);
-	});
-
-	it("deletes the old entry on a prose reversal at once", () => {
-		seed([buildOld()]);
-		addDebt("s1", { cause: "reversal", source: "prose x", questions: [] }, dir);
-		const r = run([
-			"--statement",
-			"Silent clips are fine.",
-			"--words",
-			"founder-prose",
-			"--source",
-			"acme/widgets#12 comment",
-			"--reverses",
-			"R1",
-		]);
-		expect(r.status).toBe(0);
-		expect(readOwed("s1", dir)).toEqual([]);
-		expect(readEntries().map((e) => [e.id, e.supersedes])).toEqual([
-			["R12-1", ["R1"]],
-		]);
-		expect(readCalls().some((c) => c.create)).toBe(true);
 	});
 });

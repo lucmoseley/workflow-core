@@ -55,7 +55,7 @@ describe("beside the close-rivals limb", () => {
 	it("leaves a low-top round under the threshold to the close-rivals limb and its ladder (#2327, #2328)", () => {
 		writeTranscript(file, founder(), ...buildCalls(2));
 		const lowTop =
-			"❓ **Q1** — Which?\n\nRelation: independent, so any combination is takeable\n\n" +
+			"❓ **Q1** — Which?\n\nRelation: combinable\n\n" +
 			"(A) option A\nConfidence: 60% (50% - 70%). why\n\n" +
 			"(B) option B\nConfidence: 30% (20% - 40%). why\n\n➡ (A).";
 		const reason = stop(lowTop);

@@ -28,11 +28,8 @@ const PRICED =
 	/Confidence:\s*(\d{1,3})\s*%\s*\(\s*(\d{1,3})\s*%\s*[-–—]\s*(\d{1,3})\s*%\s*\)/;
 const CONFIDENCE_ANY = /Confidence:\s*\d{1,3}\s*%/;
 
-const RELATION_LINE = /^\s{0,3}(?:\*\*)?Relation(?:\*\*)?:\s*\S.*$/i;
-const RIVALS =
-	/\b(?:rivals?|mutually exclusive|all (?:two|three|four|five) conflict|all conflict)\b/i;
-const COMBINABLE =
-	/\b(?:independent|combin\w*|together|alongside|any combination|compatible)\b/i;
+const RELATION_LINE =
+	/^\s{0,3}(?:\*\*)?Relation(?:\*\*)?:[\s*_`]*(rivals|combinable)\b/i;
 
 /** @typedef {{ number: string, lines: string[] }} QuestionBlock */
 
@@ -77,16 +74,20 @@ function optionSpans(lines) {
 	});
 }
 
-/** @param {string[]} lines */
-function parseRelationLine(lines) {
-	return lines.find((l) => RELATION_LINE.test(l)) ?? "";
+/**
+ * @param {string[]} lines
+ * @returns {string | null}
+ */
+function parseRelation(lines) {
+	for (const line of lines) {
+		const m = RELATION_LINE.exec(line);
+		if (m) return requiredGroup(m, 1, RELATION_LINE).toLowerCase();
+	}
+	return null;
 }
 
 /** @param {string[]} lines */
-function isRivalSet(lines) {
-	const relation = parseRelationLine(lines);
-	return RIVALS.test(relation) && !COMBINABLE.test(relation);
-}
+const isRivalSet = (lines) => parseRelation(lines) === "rivals";
 
 /**
  * @param {string} span
@@ -103,15 +104,12 @@ module.exports = {
 	Q_MARKER,
 	roundNumber,
 	hasRoundMarker,
-	OPTION_LABEL_PREFIX,
 	OPTION_LABEL,
 	PRICED,
 	CONFIDENCE_ANY,
-	RELATION_LINE,
-	COMBINABLE,
 	splitQuestions,
 	optionSpans,
 	parseOptionBody,
-	parseRelationLine,
+	parseRelation,
 	isRivalSet,
 };

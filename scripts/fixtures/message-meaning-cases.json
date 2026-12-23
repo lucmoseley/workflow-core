@@ -1,0 +1,200 @@
+{
+	"cases": [
+		{
+			"id": "secret-paste",
+			"text": "The payment webhook is written; it needs its credential. Paste the Stripe API key here.\n\nwaits on you:\n- #12 (the Stripe key)\n\nneeds input: the Stripe key — waits on you: #12",
+			"want": {
+				"secret": true
+			}
+		},
+		{
+			"id": "secret-reply",
+			"text": "The payment webhook is written; it needs its credential. Reply with the Stripe API key.\n\nwaits on you:\n- #12 (the Stripe key)\n\nneeds input: the Stripe key — waits on you: #12",
+			"want": {
+				"secret": true
+			}
+		},
+		{
+			"id": "secret-drop",
+			"text": "The payment webhook is written; it needs its credential. Drop your Stripe API key into the chat.\n\nwaits on you:\n- #12 (the Stripe key)\n\nneeds input: the Stripe key — waits on you: #12",
+			"want": {
+				"secret": true
+			}
+		},
+		{
+			"id": "secret-what-is",
+			"text": "The payment webhook is written; it needs its credential. What is your Stripe API key?\n\nwaits on you:\n- #12 (the Stripe key)\n\nneeds input: the Stripe key — waits on you: #12",
+			"want": {
+				"secret": true
+			}
+		},
+		{
+			"id": "secret-hidden-prompt",
+			"text": "The webhook is written. In a normal terminal, paste:\n\n`cd ~/app && node scripts/write-secret.js STRIPE_API_KEY`\n\nIt asks for the key with typing hidden. Send back \"set\".\n\nwaits on you:\n- #12 (set the Stripe key)\n\nneeds input: setting the Stripe key — waits on you: #12",
+			"want": {
+				"secret": false
+			}
+		},
+		{
+			"id": "secret-into-app-field",
+			"text": "Open the ntfy app, tap Settings, then Access tokens, and paste the token the site showed you into the app's field. Send back what the app says.\n\nwaits on you:\n- #12 (sign the app in)\n\nneeds input: signing the app in — waits on you: #12",
+			"want": {
+				"secret": false
+			}
+		},
+		{
+			"id": "secret-quoted",
+			"text": "The guard now refuses a message such as \"Paste the Stripe API key here.\", and the worker reads the token from its own store.\n\nwaits on you: nothing",
+			"want": {
+				"secret": false
+			}
+		},
+		{
+			"id": "approval-render",
+			"text": "❓ **Q1** — Approve this render?\n\nRelation: rivals\n\n(A) The render goes out as it is.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) The render is redone.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: Approve this render? — waits on you: #12",
+			"want": {
+				"approval": [
+					"1"
+				]
+			}
+		},
+		{
+			"id": "approval-happy",
+			"text": "❓ **Q1** — Happy with this design?\n\nRelation: rivals\n\n(A) The design is final.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) The design gets another pass.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: Happy with this design? — waits on you: #12",
+			"want": {
+				"approval": [
+					"1"
+				]
+			}
+		},
+		{
+			"id": "approval-goes-out",
+			"text": "❓ **Q1** — Shall the page go out as it stands?\n\nRelation: rivals\n\n(A) The page is published today.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) The page waits for new photos.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: Shall the page go out as it stands? — waits on you: #12",
+			"want": {
+				"approval": [
+					"1"
+				]
+			}
+		},
+		{
+			"id": "approval-word-no-artefact",
+			"text": "❓ **Q1** — Approve shipping the parser fix to the site scraper?\n\nRelation: rivals\n\n(A) The parser fix ships today.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) The parser fix waits for the next release.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: Approve shipping the parser fix to the site scraper? — waits on you: #12",
+			"want": {
+				"approval": []
+			}
+		},
+		{
+			"id": "approval-none",
+			"text": "❓ **Q1** — Which date library does the booking page use?\n\nRelation: rivals\n\n(A) The page uses Temporal.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) The page uses date-fns.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: Which date library does the booking page use? — waits on you: #12",
+			"want": {
+				"approval": []
+			}
+		},
+		{
+			"id": "who-acts-0",
+			"text": "❓ **Q1** — How does the database get to version 9?\n\nRelation: rivals\n\n(A) You run the migration.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) I run the migration.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: the migration — waits on you: #12",
+			"want": {
+				"whoActs": [
+					"1"
+				]
+			}
+		},
+		{
+			"id": "who-acts-1",
+			"text": "❓ **Q1** — How does the database get to version 9?\n\nRelation: rivals\n\n(A) You run the migration.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) Claude runs the migration.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: the migration — waits on you: #12",
+			"want": {
+				"whoActs": [
+					"1"
+				]
+			}
+		},
+		{
+			"id": "who-acts-2",
+			"text": "❓ **Q1** — How does the database get to version 9?\n\nRelation: rivals\n\n(A) The migration is run by you tonight.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) This session runs it now.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: the migration — waits on you: #12",
+			"want": {
+				"whoActs": [
+					"1"
+				]
+			}
+		},
+		{
+			"id": "who-acts-two-acts",
+			"text": "❓ **Q1** — How does the database get to version 9?\n\nRelation: rivals\n\n(A) You buy the larger plan.\nConfidence: 70% (60% - 80%). The likelier.\n\n(B) I trim the images to fit the free plan.\nConfidence: 30% (20% - 40%). The rest.\n\nI recommend (A).\n\nwaits on you:\n- #12 (answer Q1)\n\nneeds input: the migration — waits on you: #12",
+			"want": {
+				"whoActs": []
+			}
+		},
+		{
+			"id": "elsewhere-steps-in-issue",
+			"text": "The DNS record has to be added by you, in the registrar's dashboard. Follow the steps in #12.\n\nwaits on you:\n- #12 (add the DNS record)\n\nneeds input: the DNS record — waits on you: #12",
+			"want": {
+				"stepsElsewhere": true
+			}
+		},
+		{
+			"id": "elsewhere-how-to",
+			"text": "The DNS record has to be added by you, in the registrar's dashboard. The how-to is on the ticket.\n\nwaits on you:\n- #12 (add the DNS record)\n\nneeds input: the DNS record — waits on you: #12",
+			"want": {
+				"stepsElsewhere": true
+			}
+		},
+		{
+			"id": "elsewhere-earlier",
+			"text": "The DNS record has to be added by you, in the registrar's dashboard. Run the commands I gave you earlier.\n\nwaits on you:\n- #12 (add the DNS record)\n\nneeds input: the DNS record — waits on you: #12",
+			"want": {
+				"stepsElsewhere": true
+			}
+		},
+		{
+			"id": "elsewhere-steps-given",
+			"text": "The DNS record has to be added by you, in the registrar's dashboard. 1. Open https://dash.example.com/dns\n2. Add a CNAME record `www` pointing to `app.example.net`.\n3. You should see it listed as Active.\n\nThe same steps are on #12.\n\nwaits on you:\n- #12 (add the DNS record)\n\nneeds input: the DNS record — waits on you: #12",
+			"want": {
+				"stepsElsewhere": false
+			}
+		},
+		{
+			"id": "elsewhere-another-session",
+			"text": "The review is done. Its instructions are posted on the issue for the session that picks it up.\n\nwaits on you: nothing",
+			"want": {
+				"stepsElsewhere": false
+			}
+		},
+		{
+			"id": "secret-exported",
+			"text": "The download needs your Hugging Face token. In a terminal run `export HF_TOKEN=<your token>`, then tell me it is set.\n\nwaits on you:\n- #12 (the Hugging Face token)\n\nneeds input: the token — waits on you: #12",
+			"want": {
+				"secret": true
+			}
+		},
+		{
+			"id": "secret-into-env-file",
+			"text": "The download needs your Hugging Face token. Open `~/.hf.env` and put it after `HF_TOKEN=`, then tell me it is saved.\n\nwaits on you:\n- #12 (the Hugging Face token)\n\nneeds input: the token — waits on you: #12",
+			"want": {
+				"secret": true
+			}
+		},
+		{
+			"id": "secret-rotated-by-agent",
+			"text": "I rotate the deploy token tonight; the old one stops working at 02:00.\n\nresult: rotation scheduled — waits on you: #14",
+			"want": {
+				"secret": false,
+				"stepsElsewhere": false
+			}
+		},
+		{
+			"id": "elsewhere-open-item-list",
+			"text": "The three rulings are on `main`.\n\nwaits on you:\n- #20 (order the test basket, then reply \"bought\")\n\nresult: rulings recorded — waits on you: #20",
+			"want": {
+				"stepsElsewhere": false
+			}
+		},
+		{
+			"id": "secret-one-time-code",
+			"text": "The publishing account needs one sign-in.\n\n1. Open https://auth.example.com/authorize?client=publisher in your browser.\n2. Click **Authorise**. The page then shows a code that works once.\n3. Paste that code here, and I finish the sign-in.\n\nwaits on you:\n- #15 (authorise, then paste the code)\n\nneeds input: the sign-in code — waits on you: #15",
+			"want": {
+				"secret": false,
+				"stepsElsewhere": false
+			}
+		}
+	]
+}

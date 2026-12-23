@@ -5,10 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { seenFrom } from "./lib/core-path-testkit.ts";
+import { installJudgeFake } from "./lib/gate-judge-fake.ts";
+import { buildMeaningPlan } from "./lib/message-meaning-testkit.ts";
 import { Q_MARKER } from "./lib/round-marker.js";
 import { readRuleText } from "./lib/rule-text.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { resolveScriptPaths } from "./lib/script-path.js";
+import { readStopGuardReason } from "./lib/stop-guard-testkit.ts";
 
 const ROOT = path.resolve(__dirname, "..");
 const STYLE = path.join(ROOT, ".claude", "output-styles", "core-voice.md");
@@ -18,6 +21,8 @@ const HOOK = path.join(ROOT, "scripts", "inject-tracker-docs.js");
 
 const SCRATCH = fs.mkdtempSync(path.join(os.tmpdir(), "priced-copies-"));
 afterAll(() => fs.rmSync(SCRATCH, { recursive: true, force: true }));
+
+const judgeFake = installJudgeFake();
 
 const styleRule = (() => {
 	const line = fs
@@ -268,13 +273,20 @@ describe("the founder hand-over rule (#597)", () => {
 	});
 
 	it("is printed whole by the actor-only refusal (#598)", () => {
-		const actorRefusal: string = JSON.parse(
-			guard(
+		const actorRefusal = readStopGuardReason(GUARD, {
+			dir: SCRATCH,
+			sid: "copies-actor-only",
+			message:
 				"❓ **Q1** — Who?\n\nRelation: rivals\n\n" +
-					"(A) I merge it.\nConfidence: 80% (70% - 90%). Cheap.\n\n" +
-					"(B) You merge it.\nConfidence: 20% (10% - 30%). Slow.\n\n➡ (A).",
-			).stdout,
-		).reason;
+				"(A) I merge it.\nConfidence: 80% (70% - 90%). Cheap.\n\n" +
+				"(B) You merge it.\nConfidence: 20% (10% - 30%). Slow.\n\n➡ (A).",
+			env: judgeFake.env(
+				SCRATCH,
+				buildMeaningPlan({
+					whoActs: [{ question: "1", quote: "I merge it." }],
+				}),
+			).env,
+		});
 		expect(entry).toContain("#598");
 		printedWhole(actorRefusal);
 		expect(fragment).toContain("`Blocked: <the refusal you hit");

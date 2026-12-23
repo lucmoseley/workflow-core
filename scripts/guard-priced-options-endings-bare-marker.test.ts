@@ -27,7 +27,7 @@ describe("a status marker carrying nothing after the colon (mantahostels#2013)",
 		"Confidence: 55% (42% - 66%). The baseline shows only half is addressable.\n\n" +
 		"(B) Gate suite launches at one at a time.\n" +
 		`Confidence: ${priced(LIKELY_TOP)}. The arithmetic is straightforward.\n\n` +
-		"Relation: independent, so any combination is takeable.\n\n" +
+		"Relation: combinable.\n\n" +
 		"Recommendation: (B), then (A) on the top five files only.\n\n" +
 		"Nothing is uncommitted.";
 

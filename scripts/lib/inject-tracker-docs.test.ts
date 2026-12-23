@@ -113,13 +113,13 @@ describe("the priced-options rule (mantahostels#186)", () => {
 		const ctx = whole("/wayfinder 186");
 		expect(ctx).toContain("Confidence: 30% (20% - 40%).");
 		expect(ctx).toContain("so the headline figures sum to 100%");
-		expect(ctx).toContain("Relation: <rivals:");
+		expect(ctx).toContain("Relation: <rivals,");
 	});
 
 	it("carries the relation line the guard demands (mantahostels#1037)", () => {
 		const ctx = whole("/wayfinder 186");
 		expect(ctx).toContain(
-			"Relation: <rivals: which options actually conflict, and on what",
+			"Relation: <rivals, where only one can be taken, or combinable>",
 		);
 		expect(ctx).toContain("the lettered shape reads as a ballot");
 	});

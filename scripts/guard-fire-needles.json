@@ -78,6 +78,12 @@
 		"guard-dispatch.js": {
 			"needles": [
 				{
+					"id": "recurrence-checks",
+					"core": "inject-recurrence-checks",
+					"kind": "inject",
+					"text": "A FAULT BELIEVED FIXED MAY BE BACK"
+				},
+				{
 					"id": "killed-background-job",
 					"core": "guard-bg-job",
 					"kind": "inject",
@@ -1457,20 +1463,6 @@
 					"id": "autocompaction-backstop",
 					"kind": "notice",
 					"text": "That is the backstop ("
-				}
-			]
-		},
-		"inject-founder-wording.js": {
-			"needles": [
-				{
-					"id": "injected",
-					"kind": "inject",
-					"text": "A FAULT BELIEVED FIXED MAY BE BACK"
-				},
-				{
-					"id": "repitch-injected",
-					"kind": "inject",
-					"text": "asks for a simpler re-pitch of your last reply"
 				}
 			]
 		},

@@ -9,17 +9,6 @@ import { buildLineRe } from "./marker-line.js";
 import { splitQuestions } from "./round-marker.js";
 import { scriptPath } from "./script-path.js";
 
-// #8382
-const ARTEFACT = String.raw`\b(?:render(?:s|ed|ing)?|pages?|screenshots?|pictures?|previews?|artefacts?|artifacts?|mock-?ups?|designs?|sites?|shells?|drawings?|videos?|crops?|sheets?|prototypes?)\b(?!-)`;
-const ASK_VERB = String.raw`\b(?:approv(?:e|es|ed|ing)|accept(?:s|ed|ing)?|publish(?:es|ed|ing)?|ship(?:s|ped|ping)?|release(?:s|d)?|sign(?:s|ed|ing)?[\s-]?off(?:\s+on)?)\b`;
-const APPROVAL_WORDING = [
-	/\bgo(?:es|ing)?\s+live\b/i,
-	new RegExp(`${ASK_VERB}[^\\n]*?${ARTEFACT}`, "i"),
-	new RegExp(`${ARTEFACT}[^\\n]*?${ASK_VERB}`, "i"),
-	/\bas (?:rendered|pictured)\b/i,
-	/\blooks? right\b/i,
-];
-
 const DECLINED_LINE = buildLineRe("Declined", "(.*)$", "", "(?:[-*+]\\s+)?");
 const LIST_ITEM = /^\s{0,3}[-*+]\s+(\S.*)$/;
 const CODE_SPAN = /`([^`\n]+)`/g;
@@ -37,13 +26,6 @@ const SHAPE =
 export interface DeclineEvidence {
 	rows: DeclineRow[];
 	claimed: number[];
-}
-
-function approvalPhrase(lines: string[]): string | undefined {
-	const asked = (lines[0] ?? "").replace(CODE_SPAN, " ").replace(URL, " ");
-	return APPROVAL_WORDING.map((re) => asked.match(re)?.[0]).find(
-		(phrase) => phrase !== undefined,
-	);
 }
 
 export interface DeclinedBlock {
@@ -74,14 +56,11 @@ export function readDeclinedBlock(lines: string[]): DeclinedBlock | null {
 
 function blockDefects(
 	block: { number: string; lines: string[] },
-	phrase: string,
 	evidence: DeclineEvidence,
 ): string[] {
 	const declined = readDeclinedBlock(block.lines);
 	if (!declined)
-		return [
-			`asks for an approval (“${phrase}”) and carries no \`**Declined:**\` block`,
-		];
+		return ["asks for an approval and carries no `**Declined:**` block"];
 	const defects: string[] = [];
 	if (!declined.none && declined.items.length === 0)
 		defects.push(
@@ -113,17 +92,18 @@ function blockDefects(
 
 export function declinedBlockReason(
 	message: string,
+	approval: ReadonlyMap<string, string>,
 	readEvidence: () => DeclineEvidence,
 ): string {
 	const blocks = splitQuestions(message);
-	const asking = blocks.flatMap((block) => {
-		const phrase = approvalPhrase(block.lines);
-		return phrase ? [{ block, phrase }] : [];
-	});
+	const asking = blocks.filter(
+		(block) =>
+			approval.has(block.number) || readDeclinedBlock(block.lines) !== null,
+	);
 	if (asking.length === 0) return "";
 	const evidence = readEvidence();
-	const bad = asking.flatMap(({ block, phrase }) => {
-		const defects = blockDefects(block, phrase, evidence);
+	const bad = asking.flatMap((block) => {
+		const defects = blockDefects(block, evidence);
 		return defects.length > 0
 			? [`Q${block.number}: ${defects.join("; ")}.`]
 			: [];

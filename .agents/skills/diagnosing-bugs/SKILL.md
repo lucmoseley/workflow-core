@@ -1,5 +1,6 @@
 ---
 name: diagnosing-bugs
+description: Find the cause of a hard bug. Use when a fault resists a first look, or is back after a fix.
 ---
 
 # Diagnosing Bugs

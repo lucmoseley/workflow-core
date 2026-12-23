@@ -32,7 +32,6 @@ const sessionTranscript = require("./lib/session-transcript");
 const { shareChecklist } = require("./lib/needs-input-shape");
 const { governingMarker } = require("./lib/status-marker");
 const { sinceTime } = require("./lib/tool-calls-since");
-const { isSubagentTranscript, mainChainRecords } = require("./lib/transcript");
 
 // #904
 const HEADER_RE = /^[ \t]*waits on you:(.*)$/;
@@ -40,121 +39,6 @@ const FENCE_RE = /^[ \t]{0,3}(```|~~~)/;
 const TAIL_NOTHING_RE = /[—–-][ \t]*nothing waits on you\.?[ \t]*$/i;
 const TAIL_REFS_RE = /[—–-][ \t]*waits on you:(.*)/i;
 const OWED = new Set(["result:", "needs input:"]);
-
-const DRAFT_FENCE_RE = /^\s*(```|~~~)/;
-const QUOTE_LINE_RE = /^[ \t]*>/;
-const QUOTED_RUN = 3;
-const YOU_RE = /\b(?:you|your)\b/i;
-const VERB_LEAD = String.raw`(?:\b(?:you|please|to|then|and|could|should|can|must|will|would|might)\s+|['’]ll\s+|^)`;
-const ACT_RE = new RegExp(
-	String.raw`\b(?:send|upload|forward|reply to|submit)\b|${VERB_LEAD}e-?mail\b|\be-?mail\s+(?:him|her|them|it|this|that)\b|${VERB_LEAD}sign\b(?!\s*(?:in|up|on|out)\b|-)|\bcheck\b[^.\n]{0,40}\bby eye\b`, // ruling:R7738-259
-	"gi",
-);
-const SESSION_SENDS_RE =
-	/\b(?:I|I'd|I'll|I will|I would|we|we'd|we'll)\s+(?:\w+\s+)?$/i;
-const SEND_BACK_RE =
-	/^\s+(?:(?:it|them|this|that|the \w+(?: \w+)?)\s+)?back\b(?!\s+to\s+(?!me\b|us\b|here\b|#\d))|^\s+(?:(?:it|them|this)\s+)?(?:to\s+)?(?:me|us)\b|^\s+["“`'][^"”`']{1,20}["”`']|^\s+(?:\w+\s+)?here\b/i;
-
-/** @param {string} sentence */
-function foundersAct(sentence) {
-	if (!YOU_RE.test(sentence)) return false;
-	for (const m of sentence.matchAll(ACT_RE)) {
-		const before = sentence.slice(0, m.index);
-		const after = sentence.slice(m.index + m[0].length);
-		if (!SESSION_SENDS_RE.test(before) && !SEND_BACK_RE.test(after))
-			return true;
-	}
-	return false;
-}
-
-/**
- * @param {string} text
- * @returns {{drafted: boolean, prose: string[]}}
- */
-function draftAndProse(text) {
-	let fenced = false;
-	let drafted = false;
-	let quoted = 0;
-	/** @type {string[]} */
-	const prose = [];
-	for (const line of text.split(/\r?\n/)) {
-		if (DRAFT_FENCE_RE.test(line)) {
-			fenced = !fenced;
-			drafted = true;
-		} else if (fenced) continue;
-		else if (QUOTE_LINE_RE.test(line)) {
-			quoted += 1;
-			if (quoted >= QUOTED_RUN) drafted = true;
-			continue;
-		} else prose.push(line);
-		quoted = 0;
-	}
-	return { drafted, prose };
-}
-
-/** @param {string[]} turns */
-function draftActSentence(turns) {
-	for (const text of [...turns].reverse()) {
-		const { drafted, prose } = draftAndProse(text);
-		if (!drafted) continue;
-		const sentences = prose
-			.join("\n")
-			.replace(/`[^`\n]*`/g, "``")
-			.split(/(?<=[.!?])\s+|\n+/);
-		const hit = sentences.reverse().find(foundersAct);
-		if (hit) return squash(hit.replace(/^[\s*\-+]+/, ""));
-	}
-	return "";
-}
-
-/**
- * @param {import("./lib/stop-guard").StopPayload|null} payload
- * @param {string} sessionId
- * @param {string} message
- */
-function sessionTurns(payload, sessionId, message) {
-	const file = payload && sessionTranscript.resolve(payload, sessionId);
-	/** @type {Map<unknown, string[]>} */
-	const turns = new Map();
-	if (file) {
-		const tier = isSubagentTranscript(file) ? "subagent" : "main";
-		for (const record of mainChainRecords(readTranscriptText(file), tier))
-			addResponseText(turns, record);
-	}
-	return [...[...turns.values()].map((t) => t.join("\n\n")), message];
-}
-
-/**
- * @param {string} file
- * @returns {string}
- */
-function readTranscriptText(file) {
-	try {
-		return sessionTranscript.read(file);
-	} catch {
-		return "";
-	}
-}
-
-/**
- * @param {Map<unknown, string[]>} turns
- * @param {import("./lib/transcript.js").TranscriptRecord} record
- */
-function addResponseText(turns, record) {
-	if (record.type !== "assistant") return;
-	const content = record.message?.content;
-	if (!Array.isArray(content)) return;
-	const key =
-		record.message?.id ??
-		record.requestId ??
-		record.uuid ??
-		Symbol("unkeyed response");
-	const texts = turns.get(key) ?? [];
-	for (const block of content)
-		if (block?.type === "text" && typeof block.text === "string")
-			texts.push(block.text);
-	turns.set(key, texts);
-}
 
 const LEAD =
 	"THIS ENDING'S FOUNDER INVENTORY IS REFUSED (`rule:founder-deliverable`, below): everything that waits on the founder is listed, and an open issue carries each item.";
@@ -189,7 +73,6 @@ function ending(message) {
 		header,
 		rest: rest.trim(),
 		body: [rest, ...below].join("\n"),
-		nothing: isNothing(rest) && !below.some((l) => l.trim()),
 	};
 }
 
@@ -709,25 +592,15 @@ function hasPassingInventory(message, sessionId) {
 }
 
 const INVENTORY_PREFIX = ".inventory-nagged-";
-const DRAFT_PREFIX = ".inventory-draft-nagged-";
 
 /**
  * @param {{ sessionId: string, message: string, end: ReturnType<typeof ending>,
- *   payload: import("./lib/stop-guard").StopPayload|null, judged: Judgement,
- *   prefix: string, max?: number }} turn
+ *   payload: import("./lib/stop-guard").StopPayload|null, judged: Judgement }} turn
  * @returns {string}
  */
-function checklistTail({
-	sessionId,
-	message,
-	end,
-	payload,
-	judged,
-	prefix,
-	max,
-}) {
+function checklistTail({ sessionId, message, end, payload, judged }) {
 	if (!isOwed(end) || end.marker !== "needs input:") return "";
-	if (hookBlock.capSpent({ prefix, sessionId, max })) return "";
+	if (hookBlock.capSpent({ prefix: INVENTORY_PREFIX, sessionId })) return "";
 	const transcript =
 		sessionTranscript.resolve(payload ?? {}, sessionId) ?? undefined;
 	return shareChecklist({
@@ -742,26 +615,13 @@ function checklistTail({
 /** @param {{sessionId: string, message: string, payload: import("./lib/stop-guard").StopPayload|null}} ctx */
 function review({ sessionId, message, payload }) {
 	const end = ending(message);
-	const owed = isOwed(end);
 	const { faults, judged } = assess(message, end, sessionId, payload);
-	const turn = { sessionId, message, end, payload, judged };
-	if (
-		faults &&
-		hookBlock.blockStop({
-			prefix: INVENTORY_PREFIX,
-			sessionId,
-			reason: `${LEAD}\n\n${faults}\n${PLACEMENT}\n\n${readDeliverableRule("guard-inventory")}${checklistTail({ ...turn, prefix: INVENTORY_PREFIX })}`,
-		})
-	)
-		return;
-	if (!owed || !end.nothing) return;
-	const act = draftActSentence(sessionTurns(payload, sessionId, message));
-	if (!act) return;
+	if (!faults) return;
+	const tail = checklistTail({ sessionId, message, end, payload, judged });
 	hookBlock.blockStop({
-		prefix: DRAFT_PREFIX,
+		prefix: INVENTORY_PREFIX,
 		sessionId,
-		reason: `${LEAD}\n\nThis ending says ${INVENTORY.nothingText}, but this session handed the founder a draft and told them to act on it:\n\n> ${act}\n\nIf it is still the founder's to do, list the open issue that carries it, in the block and the status-line tail, filing one now with the draft verbatim where none does. If it is done, end again: this refuses once a session.\n\n${readDeliverableRule("guard-inventory")}${checklistTail({ ...turn, prefix: DRAFT_PREFIX, max: 1 })}`,
-		max: 1,
+		reason: `${LEAD}\n\n${faults}\n${PLACEMENT}\n\n${readDeliverableRule("guard-inventory")}${tail}`,
 	});
 }
 

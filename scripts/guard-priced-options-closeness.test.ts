@@ -87,18 +87,6 @@ describe("when a rival pair is close", () => {
 });
 
 describe("what is not a rival pair", () => {
-	it("is none where the relation names a combinable pair", () => {
-		expect(
-			pair(
-				[
-					["A", 55, 45, 65],
-					["B", 45, 35, 55],
-				],
-				"rivals, though (A) can run alongside (B)",
-			),
-		).toBeNull();
-	});
-
 	it("is none where the relation declares no rivals", () => {
 		expect(
 			pair(
@@ -106,7 +94,7 @@ describe("what is not a rival pair", () => {
 					["A", 55, 45, 65],
 					["B", 45, 35, 55],
 				],
-				"independent, so any combination is takeable",
+				"combinable",
 			),
 		).toBeNull();
 	});
