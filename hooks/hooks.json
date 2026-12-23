@@ -284,6 +284,7 @@
 				]
 			},
 			{
+				"matcher": "^(?!compact$)",
 				"hooks": [
 					{
 						"type": "command",
@@ -293,41 +294,6 @@
 					{
 						"type": "command",
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/guard-plugin-gap.js || true",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/concision-backstop.sh start",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/name-issue-session.sh",
-						"timeout": 30
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/export-compile-cache.sh",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/inject-tracker-docs.js",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/inject-job-scratch-path.mts || true",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/session-arbiter.js prune-markers --detach || true",
-						"timeout": 10
-					},
-					{
-						"type": "command",
-						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/session-start-sweeps.sh",
 						"timeout": 10
 					},
 					{
@@ -403,6 +369,45 @@
 						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && WFC_NOTIFY_PERSIST=1 node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/reap-finished-sessions.js --notify || true",
 						"timeout": 65,
 						"async": true
+					},
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/session-start-sweeps.sh",
+						"timeout": 10
+					}
+				]
+			},
+			{
+				"hooks": [
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/concision-backstop.sh start",
+						"timeout": 10
+					},
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/name-issue-session.sh",
+						"timeout": 30
+					},
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; \"${CLAUDE_PLUGIN_ROOT}\"/scripts/export-compile-cache.sh",
+						"timeout": 10
+					},
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 || exit 0; node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/inject-tracker-docs.js",
+						"timeout": 10
+					},
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/inject-job-scratch-path.mts || true",
+						"timeout": 10
+					},
+					{
+						"type": "command",
+						"command": "export NODE_COMPILE_CACHE=\"${NODE_COMPILE_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/node-compile-cache}\"; command -v node >/dev/null 2>&1 && node \"${CLAUDE_PLUGIN_ROOT}\"/scripts/session-arbiter.js prune-markers --detach || true",
+						"timeout": 10
 					},
 					{
 						"type": "command",

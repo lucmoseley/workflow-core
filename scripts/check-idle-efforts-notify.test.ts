@@ -203,12 +203,6 @@ describe("at session start (--notify, #3644)", () => {
 			expect(fs.existsSync(stampPath())).toBe(true);
 		});
 
-		it("neither prints nor stamps on a compaction", async () => {
-			const r = await run(nothingIdle, ["--notify"], "compact");
-			expect(r.stdout).toBe("");
-			expect(fs.existsSync(stampPath())).toBe(false);
-		});
-
 		it("prints it again through the real reader the next day, its text unchanged", async () => {
 			vi.stubEnv("WFC_NOTIFY_PERSIST", "1");
 			const replay = () => {
@@ -251,16 +245,6 @@ describe("at session start (--notify, #3644)", () => {
 			await run(nothingIdle, ["--notify"]);
 			expect(present(readReport("idle-efforts")).text).toBe("");
 		});
-	});
-
-	it("neither reads, prints nor stamps on a compaction", async () => {
-		const r = await run(oneIdle, ["--notify"], "compact");
-		expect(r.stdout).toBe("");
-		expect(r.calls).toEqual([]);
-		expect(fs.existsSync(stampPath())).toBe(false);
-		expect((await run(oneIdle, ["--notify"])).stdout).toContain(
-			"o/core: 1 idle",
-		);
 	});
 
 	it("names every finding on a plain run, and stamps nothing", async () => {
@@ -343,14 +327,6 @@ describe("at session start (--notify, #3644)", () => {
 				await run({ "o/core": [] }, ["--notify"]);
 				expect(present(readReport("idle-efforts")).text).toBe("");
 			});
-		});
-
-		it("leaves a report not yet shown in place on a compaction", async () => {
-			await run(oneIdle, ["--notify"]);
-			await run(oneIdle, ["--notify"], "compact");
-			expect(present(readReport("idle-efforts")).text).toContain(
-				"o/core: 1 idle past 2 days",
-			);
 		});
 	});
 });
