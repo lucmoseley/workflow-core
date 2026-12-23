@@ -971,6 +971,26 @@
 		],
 		"reader": "agent"
 	},
+	".claude/skills/pressure-test/REMOVAL.md": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": null,
+		"consumes": [
+			{
+				"kind": "path",
+				"ref": "docs/data/machinery-units.json",
+				"gloss": "`severity`: which parts are never cut on the test"
+			},
+			{
+				"kind": "path",
+				"ref": "docs/data/cuts.json",
+				"gloss": "the row a pass lands with"
+			}
+		],
+		"reader": "agent"
+	},
 	".claude/skills/pressure-test/SKILL.md": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",

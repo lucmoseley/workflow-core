@@ -100,5 +100,7 @@
 {"source":"filed lucmoseley/workflow-core-tracker#8448","why":"R8448-1","session":"33ee377e-9987-4cba-b587-af1d0de309cf","issue":8448,"at":"2026-12-22T19:00:38.611Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8456","why":"He asks for one audit and puts the reminder and the repeated blind runs as suggestions; the map and its tickets carry both in his words, and no standing rule is set until Q1 on #8457 is answered","session":"df51ed58-478c-4539-a25d-21e0659ef4ab","issue":8456,"at":"2026-12-22T19:13:44.902Z"}
 {"source":"ask a24e7308d2e2","why":"A yes to one skill's visibility setting, which docs/claude-user-settings.md now records; it settles no goal, limit or preference beyond that setting","session":"df51ed58-478c-4539-a25d-21e0659ef4ab","issue":8457,"check":"round","at":"2026-12-22T19:25:40.695Z"}
+{"source":"ask aeb90d2a8df7","why":"R8465-1","session":"5616a783-28d4-438a-bcdd-608cbab2930b","issue":8465,"check":"round","at":"2026-12-23T07:08:20.438Z"}
+{"source":"ask 25afb212ebee","why":"R8461-5","session":"89779101-eec3-4774-b24c-1fddc5f612fb","issue":8461,"check":"round","at":"2026-12-23T07:12:24.299Z"}
 {"source":"ask b16291175505","why":"R8452-7","session":"b7b76ebd-8b63-49d4-9265-57ebe6e172a8","issue":8452,"check":"round","at":"2026-12-23T07:16:07.236Z"}
 {"source":"ask 57b47f6f4892","why":"R8452-9","session":"b7b76ebd-8b63-49d4-9265-57ebe6e172a8","issue":8452,"check":"round","at":"2026-12-23T08:10:43.674Z"}

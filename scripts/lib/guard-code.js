@@ -7,6 +7,7 @@ const { asObject } = require("./json-shape.mts");
 const { SELF_PLUGIN_HOOKS } = require("./core-hooks.js");
 const { GIT_TIMEOUT_MS } = require("./git.js");
 const { machineMarkerPath } = require("./machine-marker.js");
+const { noop } = require("./noop.js");
 const { pidLock, waitForLock } = require("./pid-lock.js");
 const {
 	LOAD_TIMEOUT_MS,
@@ -232,6 +233,21 @@ function flip({ repo, codeDir, files, log }, current, live) {
 }
 
 /**
+ * @param {{repo: string, codeDir: string, sha: string}} pin
+ * @returns {string|null}
+ */
+function pinGuardCode({ repo, codeDir, sha }) {
+	if (!fs.existsSync(path.join(repo, PROGRAM))) return null;
+	const live = worktreeAt(
+		{ repo, codeDir, program: PROGRAM, log: noop },
+		sha,
+		null,
+	);
+	pointLink(guardFiles(codeDir).current, live);
+	return live;
+}
+
+/**
  * @param {string} root
  * @param {{fetch?: boolean, env?: Record<string, string | undefined>}} [opts]
  * @returns {Adoption|null}
@@ -264,4 +280,5 @@ module.exports = {
 	adoptionLine,
 	guardCodeDir,
 	guardFiles,
+	pinGuardCode,
 };

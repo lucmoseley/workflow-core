@@ -31,6 +31,12 @@ const {
 	buildSelfMarketplaceEntry,
 	selfPluginSetup,
 } = require("./lib/core-hooks.js");
+const {
+	buildArmGuardEnv,
+	firedDirIn,
+	guardCodeDirIn,
+} = require("./lib/arm-guard-code.mts");
+const { pinGuardCode } = require("./lib/guard-code.js");
 const { selfPluginRoot } = require("./lib/hook-env.js");
 const { asObject, objectsIn } = require("./lib/json-shape.mts");
 const { dataOrThrow, readJson, readText } = require("./lib/file-read.js");
@@ -607,6 +613,13 @@ function buildTask({ flags, lists }) {
 	git(clone, ["push", "--quiet", "origin", "main"]);
 	git(clone, ["fetch", "--quiet", "--prune", "origin"]);
 	git(clone, ["branch", "--quiet", "-u", "origin/main"]);
+	const head = git(clone, ["rev-parse", "HEAD"]);
+	const guardCode = pinGuardCode({
+		repo: clone,
+		codeDir: guardCodeDirIn(root),
+		sha: head,
+	});
+	fs.mkdirSync(firedDirIn(root));
 	let hooksPath =
 		"unarmed: no --node-modules, so the clone's prepare cannot run";
 	if (nodeModules) {
@@ -626,14 +639,17 @@ function buildTask({ flags, lists }) {
 	fs.chmodSync(gh, 0o755);
 	fs.writeFileSync(path.join(root, "gh.log"), "");
 	const env = path.join(root, "sandbox.env");
+	const guardEnv = Object.entries(buildArmGuardEnv(root)).map(
+		([name, dir]) => `export ${name}="${dir}"\n`,
+	);
 	fs.writeFileSync(
 		env,
-		`export PATH="${path.join(root, "bin")}:$PATH"\nexport WFC_GH="${gh}"\nexport GH_HOST=gh-stub.invalid\nexport GIT_ALLOW_PROTOCOL=file\n`,
+		`export PATH="${path.join(root, "bin")}:$PATH"\nexport WFC_GH="${gh}"\nexport GH_HOST=gh-stub.invalid\nexport GIT_ALLOW_PROTOCOL=file\n${guardEnv.join("")}`,
 	);
 
 	writeFd(
 		1,
-		`${JSON.stringify({ root, repo: clone, origin, gh, log: path.join(root, "gh.log"), env, hooksPath, selfPlugin, base, head: git(clone, ["rev-parse", "HEAD"]) }, null, 2)}\n`,
+		`${JSON.stringify({ root, repo: clone, origin, gh, log: path.join(root, "gh.log"), env, hooksPath, selfPlugin, guardCode, base, head }, null, 2)}\n`,
 	);
 	return 0;
 }

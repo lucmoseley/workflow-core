@@ -51,11 +51,13 @@ const MIXED = new Set(["guard-priced-options"]);
 /** @param {string} key */
 const guardNameOf = (key) => stripProgramExt(key.replace(/ .*/s, ""));
 
+const DENY_HEAD = /^PreToolUse:\S+ hook error: /;
 const DENY_GUARD_JOIN = "+";
 const UNATTRIBUTED = "(unattributed)";
 
 module.exports = {
 	DENY_GUARD_JOIN,
+	DENY_HEAD,
 	UNATTRIBUTED,
 	STOP_CLASS,
 	ENVIRONMENT_DENY,
