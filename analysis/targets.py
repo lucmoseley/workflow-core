@@ -31,7 +31,7 @@ def targets():
     gains = collections.defaultdict(list)
     for r in load(FIRST_ROUNDS):
         if r["arm"] == "none":
-            gains[r["item"]].append(math.exp(r["score"]))
+            gains[r["item"]].append(math.exp(r["measured"]))
     out = {}
     for item, g in sorted(gains.items(), key=lambda kv: int(kv[0])):
         g.sort()
@@ -50,9 +50,9 @@ def main():
     p.add_argument("--drop", nargs="+", default=[], metavar="ITEM")
     o = p.parse_args()
     left = gaps(load(FIRST_ROUNDS), FIRST_ROUNDS, o.drop)
-    for what in ("finished runs not scored", "scored runs not judged"):
+    for what in ("finished runs not scored", "scored runs not judged", "runs found broken and not read twice"):
         if left[what]:
-            sys.exit(f"{len(left[what])} {what}: run score.mjs, then judge.py, first")
+            sys.exit(f"{len(left[what])} {what}: run score.mjs, then judge.py run and second, first")
     t = {i: v for i, v in targets().items() if i not in o.drop}
     print("| Item | No-number gains | Reasonable | Hard | Extreme |\n|---|---|---|---|---|")
     for i, v in t.items():

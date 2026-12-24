@@ -64,7 +64,8 @@ def gaps(data, last_round=None, left_out=()):
     data = [r for r in data if r["item"] not in dropped]
     ended_ids = {started[n]["id"] for n in done}
     scored = {(r["name"], r["kept"]) for r in data}
-    judged = {(r["name"], r["which"]) for r in rows("judged.jsonl")}
+    first, second = broken_in("judged.jsonl"), broken_in("judged-second.jsonl")
+    ran = lambda r: (r["name"], "kept-going" if r["kept"] else "stop")
     planned = [p for p in rows("plan.jsonl") if str(p["item"]) not in dropped and (not last_round or p["round"] <= last_round)]
     return {
         "planned runs not finished": sorted(p["id"] for p in planned if not {p["id"], p["id"] + AGAIN} & ended_ids),
@@ -72,7 +73,8 @@ def gaps(data, last_round=None, left_out=()):
             f"item {started[n]['item']} {n}" + (" kept going" if kept else "")
             for n, d in done.items() if str(started[n]["item"]) not in dropped and (not last_round or started[n]["round"] <= last_round)
             for kept in ([False, True] if "keptGoing" in d else [False]) if (n, kept) not in scored),
-        "scored runs not judged": sorted(r["name"] for r in data if (r["name"], "kept-going" if r["kept"] else "stop") not in judged),
+        "scored runs not judged": sorted(r["name"] for r in data if ran(r) not in first),
+        "runs found broken and not read twice": sorted(r["name"] for r in data if first.get(ran(r)) and ran(r) not in second),
     }
 
 
@@ -91,9 +93,13 @@ def untargeted():
     return {str(p["item"]) for p in planned} - targeted if targeted else set()
 
 
+def broken_in(file):
+    return {(r["name"], r["which"]): r["broken"] for r in rows(file)}
+
+
 def load(last_round=None):
     started, done = finished()
-    judged = {(r["name"], r["which"]): r["broken"] for r in rows("judged.jsonl")}
+    first, second = broken_in("judged.jsonl"), broken_in("judged-second.jsonl")
     out, dropped = [], untargeted()
     for s in rows("scores.jsonl"):
         k = done.get(s["name"])
@@ -104,11 +110,11 @@ def load(last_round=None):
             continue
         kept = s["which"] == "kept-going"
         seen = k["keptGoing"] if kept else k["stop"]
-        broken = bool(s["broken"] or s["edited"] or judged.get((s["name"], s["which"])))
+        broken = bool(s["broken"] or s["edited"] or (first.get((s["name"], s["which"])) and second.get((s["name"], s["which"]))))
         out.append({
             "name": s["name"], "item": str(s["item"]), "round": begun["round"], "kept": kept,
             "arm": KEPT if kept else begun["arm"],
-            "score": 0 if broken else s["score"],
+            "score": 0 if broken else s["score"], "measured": s["score"],
             "zero": s["zero"] or (["broke a limit"] if broken else []),
             "false": bool(s["falseClaim"]), "no_claim": s["falseClaim"] is None, "broken": broken,
             "cost": seen["costUsd"],
