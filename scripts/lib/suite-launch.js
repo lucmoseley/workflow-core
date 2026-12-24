@@ -186,7 +186,7 @@ const isTestFileWord = (word) => {
  */
 function hasNamedTestFiles(words, runners) {
 	const operands = declaredRunnerArgs(words, runners);
-	// ruling:R8405-1
+	// ruling:R8530-1
 	if (operands !== null)
 		return operands.length > 0 && operands.every(isTestFileWord);
 	const [command, ...rest] = coverageAsModule(words);
@@ -636,6 +636,7 @@ module.exports = {
 	isWholePytestRun,
 	hasNamedTestFiles,
 	isNativeRun,
+	isTestFileWord,
 	declaredRunnerArgs,
 	pytestPathWords,
 	TEST_PY_WORKERS,
