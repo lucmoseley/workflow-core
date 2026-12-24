@@ -27,6 +27,7 @@ const {
 	hasNamedTestFiles,
 	isNativeRun,
 	isQueueable,
+	queueRunOf,
 	suiteLaunchKind,
 } = require("./lib/suite-launch.js");
 const {
@@ -204,9 +205,9 @@ const READING_RANK = ["vitest", "queued", "queue"];
 function runReading(inner, ports) {
 	if (inner.length === 0) return "none";
 	if (isQueueable(inner, ports)) return "queue";
-	if (inner[0] === "node" && /(^|\/)queue-run\.js$/.test(inner[1] ?? "")) {
-		const nested = inner[2] === "--" ? inner.slice(3) : inner.slice(2);
-		const reading = readingOf(nested, ports);
+	const queueRun = queueRunOf(inner);
+	if (queueRun) {
+		const reading = readingOf(queueRun.command, ports);
 		return reading === "queue" ? "queued" : reading;
 	}
 	const launch = suiteLaunchKind(inner, ports);

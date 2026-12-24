@@ -68,7 +68,7 @@ const kindOf = (command: string) => {
 			const l = suiteLaunchKind(typed, ports);
 			out.push(
 				l
-					? `${l.kind}|${l.script}|[${l.ownAt.map((i) => typed[i]).join(" ")}]${l.elsewhere ? "|elsewhere" : ""}${l.queued ? "|queued" : ""}`
+					? `${l.kind}|${l.script}|[${l.ownAt.map((i) => typed[i]).join(" ")}]${l.elsewhere ? "|elsewhere" : ""}${l.queueRun ? "|queued" : ""}`
 					: "none",
 			);
 		},
@@ -212,14 +212,37 @@ describe("suiteLaunchKind", () => {
 			const asked: string[] = [];
 			expect(
 				launch &&
-					isSnapshotLaunch(launch, words, (asking) => {
-						asked.push(asking.join(" "));
+					isSnapshotLaunch(launch, words, (queueRun) => {
+						asked.push([queueRun.script, ...queueRun.command].join(" "));
 						return live;
 					}),
 			).toBe(snapshot);
-			expect(asked).toEqual([command]);
+			expect(asked).toEqual(["scripts/queue-run.js pytest tests/test_a.py"]);
 		},
 	);
+
+	it.each([
+		["node --no-warnings scripts/run-vitest.js --full", "wrapper||[--full]"],
+		["node --max-old-space-size=4096 scripts/run-vitest.js", "wrapper||[]"],
+		[
+			"node --import tsx scripts/run-vitest.js a.test.ts",
+			"wrapper||[a.test.ts]",
+		],
+		["node -- scripts/run-vitest.js --full", "wrapper||[--full]"],
+		["nodejs scripts/run-vitest.js --full", "wrapper||[--full]"],
+		["/usr/bin/nodejs scripts/run-pytest.js", "npm-py||[]"],
+		["cd scripts && node run-vitest.js --full", "none\nwrapper||[--full]"],
+		["node --no-warnings run-pytest.js -q", "npm-py||[-q]"],
+		["nodejs --no-warnings scripts/queue-run.js -- pytest", "other||[]|queued"],
+		["node --import tsx script.js", "none"],
+		["nodejs tool.js", "none"],
+		["node --check scripts/run-vitest.js", "none"],
+		["node -e 0 scripts/run-vitest.js", "none"],
+		["node scripts/other.js scripts/run-vitest.js", "none"],
+		["node scripts/not-run-vitest.js", "none"],
+	])("finds the script node runs in %s: %s (#8534)", (command, kind) => {
+		expect(kindOf(command)).toBe(kind);
+	});
 
 	it("reads `npm run` with only options as no launch (#6059)", () => {
 		expect(kindOf("npm run --silent")).toBe("none");

@@ -1235,9 +1235,11 @@ describe("the manifest", () => {
 			"guard-suite-concurrency": [
 				"Bash(*npm *)",
 				"Bash(*node *)",
+				"Bash(*nodejs *)",
 				"Bash(*next *)",
 				"Bash(*python*)",
 				"Bash(*pytest*)",
+				"Bash(*py.test*)",
 				"Bash(*coverage *)",
 				"Bash(*npx *)",
 				"Bash(*yarn *)",

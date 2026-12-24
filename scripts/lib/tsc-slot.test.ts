@@ -40,6 +40,10 @@ describe("lib/tsc-slot.js", () => {
 		["through `.bin`", `node ${root}/.bin/tsc --noEmit --checkers 2`],
 		["by its resolved path, as typecheck-mods.js runs it", launcher7],
 		["as the native compiler its launcher became", native7],
+		[
+			"behind a node option (#8534)",
+			`nodejs --max-old-space-size=2048 ${root}/.bin/tsc --noEmit`,
+		],
 	])(
 		"counts a TypeScript 7 runner %s as one runner (#4892)",
 		(_label, line) => {
@@ -360,6 +364,20 @@ describe("lib/tsc-slot.js", () => {
 		["cat tsconfig.json", false],
 	])("reads `%s` as a tsc launch: %s", (command, expected) => {
 		expect(tscLaunchBin(command.split(" ")) !== null).toBe(expected);
+	});
+
+	it.each([
+		["nodejs node_modules/.bin/tsc", "tsc"],
+		["/usr/bin/node node_modules/.bin/tsc", "tsc"],
+		[
+			"node --max-old-space-size=2048 node_modules/typescript/bin/tsc --noEmit",
+			"tsc",
+		],
+		["node --import tsx node_modules/.bin/tsc6", "tsc6"],
+		["node --check node_modules/.bin/tsc", null],
+		["node script.js node_modules/.bin/tsc", null],
+	])("finds the script node runs in `%s`: %s (#8534)", (command, bin) => {
+		expect(tscLaunchBin(command.split(" "))).toBe(bin);
 	});
 
 	it.each([
