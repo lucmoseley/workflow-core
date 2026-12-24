@@ -52,34 +52,35 @@ roadmap, the per-card word counts of `b`/`log`/`mn`/`c.x` against the baseline.
 
 **Where the caller asks for an audit of a *file* rather than of a change**, the
 whole file is the text under judgement:
-take no fixed point, record no net-words figure, and go straight to step 3. Its
+take no fixed point, record no net-words figure, and go straight to step 3 — a
+code file, to step 2. Its
 findings are all pre-existing text, so step 4's tenure procedure runs on every
 one (mantahostels#603).
 
 Done when: every file the change touched has a net-words-added figure, or the
-audit is a declared whole-file one and step 3 is next.
+audit is a declared whole-file one and its next step is named.
 
 ## 2. Check the floor
 
 Under **150 net words added** — the floor step 1's output compares each file
-against — skip step 3 for that file. Read its additions once against the criteria
-yourself, cut what fails, and go to step 5.
+against — or in a code file of any size, skip step 3 for that file. Read its
+additions once against the criteria yourself, a code file's by **Comments in
+code** below too, cut what fails, and go to step 5.
 
-Done when: either every added sentence has been judged against the criteria and
-each failure cut or refused, or the change is at or over the floor and step 3 is
-next.
+Done when: every added sentence in those files has been judged against the
+criteria and each failure cut or refused, and step 3 is next for each prose file
+at or over the floor.
 
 ## 3. Send it to a fresh reader
 
-Spawn a `concision-reader` agent per file (`workflow-core:concision-reader` in
-an adopter; parallel, one message) — never code review's reviewer
-(mantahostels#2614, #4919). **Give it
-the text and the criteria and withhold the justification** — no explanation of
-why any passage was written.
+For the prose files at or over the floor, spawn a `concision-reader` agent per
+file (`workflow-core:concision-reader` in an adopter; parallel, one message) —
+never code review's reviewer (mantahostels#2614, #4919). **Give it the text and
+the criteria and withhold the justification** — no explanation of why any
+passage was written.
 
 The agent has no other access to the criteria; paste **Criteria** below into the
-prompt verbatim — and, where the file is code and **Comments in code** below
-applies, `docs/comment-kinds.md` after it — then:
+prompt verbatim, then:
 
 > Here is text added to `<path>` by one change: <the added text>. Also read the
 > full file for context. Return a numbered cut list: for each, quote the exact
@@ -103,8 +104,8 @@ fallback, on `STALLED` or `MISSING`: do that file's pass in the main session**,
 reading its additions against the criteria yourself — never a re-dispatch.
 When an agent's completion notification arrives, `TaskStop` its watcher first.
 
-Done when: every file at or over the floor has a cut list back, from its agent
-or from the main session.
+Done when: every prose file at or over the floor has a cut list back, from its
+agent or from the main session.
 
 ## 4. Apply, and dispose of every finding
 
@@ -291,14 +292,6 @@ reaches by pointer) the test is model-relative: does it change behaviour versus 
 the model's default? `writing-for-agents` §Pruning holds it, under no-ops.
 Founder-facing prose keeps the reader test above.
 
-**Comments in code**, where a standards source links
-`docs/comment-kinds.md`, are judged against that keep-list first. A comment
-that fits no kind there, or has a kind's form but fails its keep-when test, is
-cut whatever a reader would lose; its tie rule binds — unsure, the comment
-dies. A comment that is its kind is still judged by the criteria below, its
-kind's form kept. Judge only comments this change added: pre-existing ones go
-to the comment sweeps (#5493–#5495).
-
 Reliably fails:
 
 - **Restatement** — the same rationale made a second or third way.
@@ -347,8 +340,7 @@ Passes, and stays:
   load-bearing by what the reader does with it, never by being a number: one
   that only justifies the sentence beside it is evidence, and moves.
 - **A constant hedged as a guess** — *"A first guess, and stated as one"*, or any
-  wording saying a chosen value is unmeasured; in code, in the value-derivation
-  form `docs/comment-kinds.md` gives. `docs/code-standards-base.md`
+  wording saying a chosen value is unmeasured. `docs/code-standards-base.md`
   §G2 makes it a **hard** standard: never a restatement finding, and never a
   provenance one against the ticket cited beside it (#250).
 - Context that makes a neighbouring sentence parseable — **concision never
@@ -360,3 +352,13 @@ Passes, and stays:
 `CLAUDE.md` loads every session, so it holds rules that change mid-session
 behaviour and nothing else; what supports a rule lives in the doc the rule
 points at. Figures are held to this as hard as prose.
+
+## Comments in code
+
+Where a standards source links `docs/comment-kinds.md`, judge a comment against
+that keep-list first. A comment that fits no kind there, or has a kind's form
+but fails its keep-when test, is cut whatever a reader would lose; its tie rule
+binds — unsure, the comment dies. A comment that is its kind is still judged by
+**Criteria**, its kind's form kept, a constant hedged as a guess in the
+value-derivation form. Judge only comments this change added: pre-existing ones
+go to the comment sweeps (#5493–#5495).

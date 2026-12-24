@@ -2143,7 +2143,7 @@
 		"section": "Governance & process docs",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The comment keep-list (#5455): the seven kinds a code comment may be, each with its keep-when test and form, and the tie rule. /code-review's Comments axis and concision-pass's comment criterion paste it whole.",
+		"role": "The comment keep-list (#5455): the seven kinds a code comment may be, each with its keep-when test and form, and the tie rule. /code-review's Comments axis pastes it whole; a concision-pass session judges its own added comments by it.",
 		"route": null,
 		"consumes": null,
 		"reader": "agent"

@@ -12,19 +12,11 @@ import {
 	PARAGRAPH,
 	readRecordedBase,
 	record,
-	repo,
 	run,
-	timesIn,
 	write,
 } from "./lib/concision-backstop-testkit.ts";
-import { seenFrom } from "./lib/core-path-testkit.ts";
-import { readRuleText } from "./lib/rule-text.js";
 
 backstopFixture();
-
-const fromRepo = <T>(read: () => T) => seenFrom(repo, read);
-const readerDispatch = () =>
-	fromRepo(() => readRuleText("concision-reader-dispatch"));
 
 describe("the pass runs in this session — mantahostels#1143, mantahostels#1099", () => {
 	const wroteProse = () => {
@@ -58,10 +50,7 @@ describe("the pass runs in this session — mantahostels#1143, mantahostels#1099
 
 		const reason = run("stop") ?? "";
 		expect(reason).toContain(
-			"here in this session and not in a subagent (mantahostels#1143)",
-		);
-		expect(timesIn(reason, readerDispatch()), "the reader clause (#7416)").toBe(
-			1,
+			"here in this session and not in a subagent (mantahostels#1143). Then record it",
 		);
 	});
 

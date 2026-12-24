@@ -107,8 +107,5 @@ describe("a rule store that cannot supply the fragments (#3439)", () => {
 		expect(readGuardErrorsLog(cfg)).toContain(
 			"rule:review-dispatch-shape unreadable",
 		);
-		expect(reason).toContain(
-			`dispatching its fresh readers as ${fromRepo(() => docPath("agents/rules/concision-reader-dispatch.txt"))} says. Then record it`,
-		);
 	});
 });

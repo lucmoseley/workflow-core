@@ -115,7 +115,7 @@ describe("the 150-word floor", () => {
 		expect(out).toContain(
 			"at or over 150 → step 3: send this file to a fresh reader",
 		);
-		expect(out).toContain("1 at or over the 150 floor");
+		expect(out).toContain("1 for a fresh reader");
 	});
 
 	it("keeps a file at 149 net words in the session", () => {
@@ -125,7 +125,108 @@ describe("the 150-word floor", () => {
 
 		expect(code).toBe(0);
 		expect(out).toContain("under 150 → step 2: read the additions yourself");
-		expect(out).toContain("0 at or over the 150 floor");
+		expect(out).toContain("0 for a fresh reader");
+	});
+});
+
+describe("a code file stays with the session, whatever its size (#8546)", () => {
+	const Session = "11111111-2222-4333-8444-555555555555";
+	const Log = "concision-code-reader-shadow.jsonl";
+	let config: string;
+
+	beforeEach(() => {
+		config = fs.mkdtempSync(path.join(os.tmpdir(), "concision-config-"));
+	});
+
+	afterEach(() => {
+		fs.rmSync(config, { recursive: true, force: true });
+	});
+
+	const runAs = (session: string, ...args: string[]) => {
+		const r = runInProcess(SCOPE, args, {
+			cwd: repo,
+			env: {
+				...process.env,
+				CLAUDE_CONFIG_DIR: config,
+				CLAUDE_CODE_SESSION_ID: session,
+			},
+		});
+		return { code: r.status, out: `${r.stdout}${r.stderr}` };
+	};
+
+	const projects = () => path.join(config, "projects");
+	const readRows = () =>
+		(fs.existsSync(projects()) ? fs.readdirSync(projects()) : [])
+			.map((d) => path.join(projects(), d, Log))
+			.filter((f) => fs.existsSync(f))
+			.flatMap((f) => fs.readFileSync(f, "utf8").trim().split("\n"))
+			.map((l) => JSON.parse(l));
+
+	it.each([
+		["a module", "lib/a.mts", ""],
+		["a hook with no extension", "hooks/pre-push", "#!/usr/bin/env sh\n"],
+	])("sends the document beside it, and not %s", (_what, rel, head) => {
+		write(rel, `${head}${filler(200)}\n`);
+		write("doc.md", `${filler(200)}\n`);
+
+		const { code, out } = runAs(Session, "HEAD", rel, "doc.md");
+
+		expect(code).toBe(0);
+		expect(out).toMatch(
+			new RegExp(`${rel}.*code → step 2: read the additions yourself`),
+		);
+		expect(out).toMatch(/doc\.md.*step 3: send this file to a fresh reader/);
+		expect(out).toContain("1 for a fresh reader");
+	});
+
+	it("logs each code file over the floor once per commit, with the session's model", () => {
+		const transcripts = path.join(projects(), "p");
+		fs.mkdirSync(transcripts, { recursive: true });
+		fs.writeFileSync(
+			path.join(transcripts, `${Session}.jsonl`),
+			`${JSON.stringify({ type: "assistant", message: { model: "claude-x" } })}\n`,
+		);
+		const base = git("rev-parse", "HEAD").trim();
+		write("a.ts", `${filler(150)}\n`);
+		write("small.ts", `${filler(149)}\n`);
+		write("doc.md", `${filler(200)}\n`);
+		commit(["a.ts", "small.ts", "doc.md"], "work");
+		const sha = git("rev-parse", "HEAD").trim();
+
+		runAs(Session, base, "a.ts", "small.ts", "doc.md");
+		runAs(Session, base, "a.ts", "small.ts", "doc.md");
+
+		expect(readRows()).toEqual([
+			expect.objectContaining({
+				sha,
+				path: "a.ts",
+				net: 150,
+				model: "claude-x",
+				session: Session,
+			}),
+		]);
+	});
+
+	it("logs a file scoped before its commit with no sha, once per session", () => {
+		write("a.ts", `${filler(150)}\n`);
+
+		runAs(Session, "HEAD", "a.ts");
+		runAs(Session, "HEAD", "a.ts");
+
+		expect(readRows()).toEqual([
+			expect.objectContaining({ sha: null, path: "a.ts", model: null }),
+		]);
+	});
+
+	it("still prints its verdict and exits 0 where the log cannot be written", () => {
+		fs.writeFileSync(projects(), "a file where the directory goes");
+		write("a.ts", `${filler(150)}\n`);
+
+		const { code, out } = runAs(Session, "HEAD", "a.ts");
+
+		expect(code).toBe(0);
+		expect(out).toContain("code → step 2");
+		expect(out).toContain("shadow row not written");
 	});
 });
 
@@ -275,7 +376,7 @@ describe("the diff it counted from, printed after the total (#582)", () => {
 		expect(out.split("\n").slice(0, 3).join("\n")).toBe(
 			"       1  doc.md  (+3 −2, diff)  under 150 → step 2: read the additions yourself, then step 5\n" +
 				"\n" +
-				`       1  net words added across 1 path(s) against ${base}; 0 at or over the 150 floor`,
+				`       1  net words added across 1 path(s) against ${base}; 0 for a fresh reader`,
 		);
 	});
 });

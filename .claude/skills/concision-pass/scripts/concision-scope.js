@@ -2,7 +2,16 @@
 const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { readCommit } = require("../../../../scripts/lib/commit-sha.js");
+const { langOf } = require("../../../../scripts/lib/comment-policy.js");
+const { orFallback } = require("../../../../scripts/lib/caught.js");
+const { readText } = require("../../../../scripts/lib/file-read.js");
 const { execGit, gitReader } = require("../../../../scripts/lib/git.js");
+const { fromEnv } = require("../../../../scripts/lib/session-id.js");
+const {
+	readLastModel,
+	resolve,
+} = require("../../../../scripts/lib/session-transcript.js");
+const { appendShadowRows } = require("../../../../scripts/lib/shadow-log.mts");
 const { shellQuote } = require("../../../../scripts/lib/sh-quote.mts");
 
 // guess, lucmoseley/mantahostels#1147
@@ -140,6 +149,62 @@ function printDiffs(fixedPoint, rows) {
 	for (const d of diffed) out(d.diff);
 }
 
+/** @param {string} target */
+function isCode(target) {
+	const body = readText(target);
+	return langOf(target, body.state === "read" ? body.data : "") !== null; // ruling:R8546-1
+}
+
+/** @param {{ sha?: unknown, session?: unknown, path?: unknown }} row */
+const shadowKey = ({ sha, session, path }) => `${sha ?? session}\0${path}`;
+
+/** @param {string | null} session */
+function readModel(session) {
+	if (!session) return null;
+	const file = orFallback(() => resolve({}, session), null);
+	return (file && readLastModel(file)) || null;
+}
+
+/**
+ * #8546
+ * @param {string} base
+ * @param {Array<{ target: string, net: number }>} files
+ */
+function logUnsentCode(base, files) {
+	if (files.length === 0) return;
+	appendShadowRows(
+		process.cwd(),
+		{
+			file: "concision-code-reader-shadow.jsonl",
+			keysOf: (row) => [shadowKey(row)],
+			say: (why) => writeFd(2, `concision-scope: ${why}\n`),
+		},
+		(seen) => {
+			const session = fromEnv();
+			const model = readModel(session);
+			return files.flatMap(({ target, net }) => {
+				const shas = execGit(
+					["log", "--format=%H", `${base}..HEAD`, "--", target],
+					{ encoding: "utf8" },
+				)
+					.split("\n")
+					.filter(Boolean);
+				return (shas.length > 0 ? shas : [null])
+					.map((sha) => ({ sha, path: target, net, model }))
+					.filter((row) => !seen.has(shadowKey({ ...row, session })));
+			});
+		},
+	);
+}
+
+/** @param {{ net: number, code: boolean }} row */
+function verdictOf({ net, code }) {
+	if (code) return "code → step 2: read the additions yourself, then step 5";
+	return net >= FLOOR
+		? `at or over ${FLOOR} → step 3: send this file to a fresh reader`
+		: `under ${FLOOR} → step 2: read the additions yourself, then step 5`;
+}
+
 /** @param {string[]} argv */
 function main(argv) {
 	const [fixedPoint, ...targets] = argv;
@@ -168,29 +233,32 @@ function main(argv) {
 	const rows = targets.map((t) => ({ target: t, ...measure(fixedPoint, t) }));
 	const width = Math.max(...rows.map((r) => r.target.length));
 	let total = 0;
-	let overFloor = 0;
+	let forReader = 0;
+	/** @type {Array<{ target: string, net: number }>} */
+	const unsentCode = [];
 	for (const r of rows) {
 		if (r.state === "unresolved") {
 			out(`  UNRESOLVED  ${r.target.padEnd(width)}  ${r.why}\n`);
 			continue;
 		}
 		total += r.net;
-		const verdict =
-			r.net >= FLOOR
-				? `at or over ${FLOOR} → step 3: send this file to a fresh reader`
-				: `under ${FLOOR} → step 2: read the additions yourself, then step 5`;
-		if (r.net >= FLOOR) overFloor += 1;
+		const code = isCode(r.target);
+		if (r.net >= FLOOR) {
+			if (code) unsentCode.push({ target: r.target, net: r.net });
+			else forReader += 1;
+		}
 		out(
 			`  ${String(r.net).padStart(6)}  ${r.target.padEnd(width)}  ` +
-				`(+${r.added} −${r.removed}, ${r.origin})  ${verdict}\n`,
+				`(+${r.added} −${r.removed}, ${r.origin})  ${verdictOf({ net: r.net, code })}\n`,
 		);
 	}
 	out(
 		`\n  ${String(total).padStart(6)}  net words added across ${rows.length} path(s) ` +
-			`against ${fixedPoint}; ${overFloor} at or over the ${FLOOR} floor\n`,
+			`against ${fixedPoint}; ${forReader} for a fresh reader\n`,
 	);
 
 	printDiffs(fixedPoint, rows);
+	logUnsentCode(point.sha, unsentCode);
 
 	return rows.some((r) => r.state === "unresolved") ? 3 : 0;
 }

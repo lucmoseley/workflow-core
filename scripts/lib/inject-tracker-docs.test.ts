@@ -715,12 +715,10 @@ describe("the concision reader's agent-type pin (#6229, #7416)", () => {
 		}
 	});
 
-	it("keeps the clause once in the store, which the closing steps and the backstop print", () => {
+	it("keeps the clause once in the store, which the closing steps print", () => {
 		expect(rawClosingSteps()).toContain("{rule:concision-reader-dispatch}");
 		expect(closingSteps()).toContain(dispatch());
-		const source = backstop();
-		expect(source).toMatch(/\brule_or_path concision-reader-dispatch\b/);
-		for (const text of [rawClosingSteps(), source]) {
+		for (const text of [rawClosingSteps(), backstop()]) {
 			expect(text).not.toMatch(/agent per file/i);
 		}
 	});
