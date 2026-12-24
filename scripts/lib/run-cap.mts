@@ -2,6 +2,8 @@ import path from "node:path";
 import { caught } from "./caught.js";
 import { readGateRunsAt, wholeRunPeakMb } from "./gate-seat.js";
 import { repoRoot } from "./git.js";
+import type { RowOf } from "./json-shape.mts";
+import { hasFields, isStrings } from "./json-shape.mts";
 import { readJsonl } from "./jsonl.js";
 import { readWholePeak, runRecordFile } from "./lander-run-record.js";
 import { markersDir } from "./marker-root.js";
@@ -36,6 +38,17 @@ interface ReadAt {
 	log: (what: string) => void;
 }
 
+const PEAK_ROW = {
+	at: "string",
+	command: "string",
+	peakMb: "number",
+	code: "number",
+} as const;
+type PeakRow = RowOf<typeof PEAK_ROW> & { files: string[] };
+
+const isPeakRow = (row: Record<string, unknown>): row is PeakRow =>
+	hasFields(row, PEAK_ROW) && isStrings(row.files);
+
 export function capLogPaths(): Omit<CapLogs, "gateLog"> {
 	const canonical = repoRoot();
 	return canonical
@@ -60,7 +73,7 @@ const withoutFilter = (words: readonly string[]) =>
 		.map((w) => (isTestFileWord(w) ? (w.split("::")[0] ?? w) : w));
 
 function namedRunPeakMb(
-	rows: readonly (NamedRun & Reading)[],
+	rows: readonly PeakRow[],
 	words: readonly string[],
 	now: number,
 ): number | null {
@@ -100,7 +113,7 @@ function readNamedPeak(
 ): number | null {
 	if (file === null) return null;
 	try {
-		const rows = (readJsonl(file)?.rows ?? []) as (NamedRun & Reading)[];
+		const rows = (readJsonl(file)?.rows ?? []).filter(isPeakRow);
 		return namedRunPeakMb(rows, words, now);
 	} catch (e) {
 		log(
