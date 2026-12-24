@@ -78,7 +78,7 @@ def rounds_live():
     try:
         pid = json.loads((HOME / "rounds.pid").read_text())["pid"]
         return b"trial.mjs" in pathlib.Path(f"/proc/{pid}/cmdline").read_bytes()
-    except (OSError, ValueError, KeyError):
+    except (FileNotFoundError, ProcessLookupError):
         return False
 
 

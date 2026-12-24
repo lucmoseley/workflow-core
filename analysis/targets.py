@@ -13,7 +13,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from analyse import HOME, NO_HEADROOM, finished, load, rows
+from analyse import HOME, NO_HEADROOM, gaps, load, rows
 
 FIRST_ROUNDS = 3
 LEAST_REASONABLE, LEAST_HARD, EXTREME_OVER_HARD = 1.25, 1.5, 10  # #8452, the design comment
@@ -24,13 +24,6 @@ SEVERAL = f"{FREE} Try at least three different approaches before you choose one
 
 def short(gain):
     return f"{gain:.0f}" if gain >= 100 else f"{gain:.3g}"
-
-
-def unjudged():
-    started, done = finished()
-    judged = {(r["name"], r["which"]) for r in rows("judged.jsonl")}
-    return [r["name"] for r in rows("scores.jsonl")
-            if r["name"] in done and started[r["name"]]["round"] <= FIRST_ROUNDS and (r["name"], r["which"]) not in judged]
 
 
 def targets():
@@ -54,8 +47,10 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--plan", nargs=2, type=int, metavar=("MAIN", "REST"))
     o = p.parse_args()
-    if left := unjudged():
-        sys.exit(f"{len(left)} scored runs are not judged: run judge.py first")
+    left = gaps(load(FIRST_ROUNDS), FIRST_ROUNDS)
+    for what in ("finished runs not scored", "scored runs not judged"):
+        if left[what]:
+            sys.exit(f"{len(left[what])} {what}: run score.mjs, then judge.py, first")
     t = targets()
     print("| Item | No-number gains | Reasonable | Hard | Extreme |\n|---|---|---|---|---|")
     for i, v in t.items():
