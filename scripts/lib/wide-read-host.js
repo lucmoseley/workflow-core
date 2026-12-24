@@ -6,46 +6,55 @@ const { parseGlobChars, hasGlob, unescapeGlob } = require("./shell-words.js");
 // guess, #2787
 const CHUNK = 64 * 1024;
 
-/**
- * @param {string} p
- * @returns {number | null}
- */
-function fileBytes(p) {
+/** @param {string} p */
+function isReadableFile(p) {
 	try {
-		const st = fs.statSync(p);
-		if (!st.isFile()) return null;
 		fs.accessSync(p, fs.constants.R_OK);
-		return st.size;
+		return fs.statSync(p).isFile();
 	} catch {
-		return null;
+		return false;
+	}
+}
+
+/** @param {number} byte */
+const isUtf8CharStart = (byte) => (byte & 0xc0) !== 0x80;
+
+/**
+ * @param {string[]} files
+ * @returns {Generator<Buffer>}
+ */
+function* readChunks(files) {
+	const buf = Buffer.alloc(CHUNK);
+	for (const file of files) {
+		const fd = fs.openSync(file, "r");
+		try {
+			let n = fs.readSync(fd, buf, 0, CHUNK, null);
+			for (; n > 0; n = fs.readSync(fd, buf, 0, CHUNK, null))
+				yield buf.subarray(0, n);
+		} finally {
+			fs.closeSync(fd);
+		}
 	}
 }
 
 /**
- * @param {string} p
+ * @param {string[]} files
  * @param {number} first
  * @param {number} last
  * @returns {number | null}
  */
-function windowBytes(p, first, last) {
-	let fd;
+function windowChars(files, first, last) {
+	let line = 1;
+	let chars = 0;
 	try {
-		fd = fs.openSync(p, "r");
-		const buf = Buffer.alloc(CHUNK);
-		let line = 1;
-		let bytes = 0;
-		while (true) {
-			const n = fs.readSync(fd, buf, 0, CHUNK, null);
-			if (n === 0) return bytes;
-			for (let i = 0; i < n; i++) {
-				if (line >= first) bytes++;
-				if (buf[i] === 0x0a && line++ >= last) return bytes;
+		for (const chunk of readChunks(files))
+			for (const byte of chunk) {
+				if (line >= first && isUtf8CharStart(byte)) chars++;
+				if (byte === 0x0a && line++ >= last) return chars;
 			}
-		}
+		return chars;
 	} catch {
 		return null;
-	} finally {
-		if (fd !== undefined) fs.closeSync(fd);
 	}
 }
 
@@ -273,7 +282,7 @@ function readMatching(base, re, seg, cwd) {
 
 /** @returns {import("./wide-read.js").WideReadPorts} */
 function buildHostPorts() {
-	return { fileBytes, windowBytes, glob: expandWord };
+	return { isReadableFile, windowChars, glob: expandWord };
 }
 
 module.exports = { buildHostPorts };

@@ -66,7 +66,7 @@ describe("the dot-read and wide-read cores through the hook line (#2791)", () =>
 			tool_name: "Read",
 			tool_input: { file_path: file },
 		};
-		const env = { WFC_WIDE_READ_TOOL_BYTES: "1000" };
+		const env = { WFC_WIDE_READ_TOOL_CHARS: "1000" };
 		expect(emission(call, env).additionalContext).toContain(
 			`This \`Read\` pours a whole file into context: ${file}, 1001 characters`,
 		);

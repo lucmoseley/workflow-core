@@ -199,8 +199,8 @@ const TRIGGERS: Record<
 		ctx: () =>
 			({
 				env: {},
-				fileBytes: () => 100_000,
-				windowBytes: () => null,
+				isReadableFile: () => true,
+				windowChars: () => 100_000,
 				glob: () => null,
 			}) as Partial<CoreContext>,
 	},

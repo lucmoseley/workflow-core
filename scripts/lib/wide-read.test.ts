@@ -19,16 +19,16 @@ import { MARKERS_REL } from "./marker-root.js";
 import { decide } from "./wide-read.js";
 import { buildHostPorts } from "./wide-read-host.js";
 
-const WIDE_BYTES = 1000;
-const WIDE_LINES = 20;
+const WIDE_CHARS = 1000;
+const WIDE_SED = 500;
 const WIDE_MATCHES = 3;
-const WIDE_READ_BYTES = 1000;
+const WIDE_READ_CHARS = 1000;
 
 const THRESHOLDS: Record<string, string> = {
-	WFC_WIDE_READ_BYTES: String(WIDE_BYTES),
-	WFC_WIDE_READ_LINES: String(WIDE_LINES),
+	WFC_WIDE_READ_CUT_CHARS: String(WIDE_CHARS),
+	WFC_WIDE_READ_SED_CHARS: String(WIDE_SED),
 	WFC_WIDE_READ_MATCHES: String(WIDE_MATCHES),
-	WFC_WIDE_READ_TOOL_BYTES: String(WIDE_READ_BYTES),
+	WFC_WIDE_READ_TOOL_CHARS: String(WIDE_READ_CHARS),
 };
 
 let dir: string;
@@ -40,8 +40,13 @@ beforeEach(() => {
 	repo = path.join(dir, "repo");
 	fs.mkdirSync(repo, { recursive: true });
 	logs = [];
-	fs.writeFileSync(path.join(repo, "big.md"), "x".repeat(WIDE_BYTES + 1));
+	fs.writeFileSync(path.join(repo, "big.md"), "x".repeat(WIDE_CHARS + 1));
 	fs.writeFileSync(path.join(repo, "small.md"), "x".repeat(20));
+	fs.writeFileSync(
+		path.join(repo, "lines.md"),
+		`${"x".repeat(299)}\n`.repeat(9),
+	);
+	fs.writeFileSync(path.join(repo, "short.md"), "\n".repeat(400));
 	for (const n of [1, 2, 3, 4])
 		fs.writeFileSync(path.join(repo, `part-${n}.txt`), "y".repeat(10));
 });
@@ -106,25 +111,25 @@ function runRead(
 const silent = { warning: null, denied: false };
 
 describe("the shapes it warns on", () => {
-	it("names the size of a whole file read with cat", () => {
+	it("names the size of a whole file read with cat, the cut-off and the remedy", () => {
 		const { warning, denied } = run("cat big.md");
 		expect(denied).toBe(false);
-		expect(warning).toContain("Reading a whole file into context");
-		expect(warning).toContain(String(WIDE_BYTES + 1));
-		expect(warning).toContain("sed -n '<start>,<end>p' big.md");
-		expect(warning).toContain("`… > .claude/tmp/out.txt`");
+		expect(warning).toContain(
+			`This command prints ${WIDE_CHARS + 1} characters of big.md.`,
+		);
+		expect(warning).toContain(`Past ~${WIDE_CHARS} characters`);
+		expect(warning).toContain("2 KB preview");
+		expect(warning).toContain("`Read` that with `offset` and `limit`");
+		expect(warning).not.toContain("paid for again");
 	});
 
-	it("names the line span of a wide `sed -n` range", () => {
-		const { warning, denied } = run(`sed -n '1,${WIDE_LINES}p' big.md`);
+	it("names the characters a wide `sed -n` range prints", () => {
+		const { warning, denied } = run("sed -n '1,2p' lines.md");
 		expect(denied).toBe(false);
-		expect(warning).toContain("This `sed -n` range is wide");
-		expect(warning).toContain(`prints ${WIDE_LINES} lines`);
-	});
-
-	it("treats a range open to the end of the file as wide however short", () => {
-		const { warning } = run("sed -n '1,$p' small.md");
-		expect(warning).toContain("open-ended to the end of the file");
+		expect(warning).toContain(
+			"This `sed -n` range is wide: it prints 600 characters of lines.md, and what reaches the window is paid for again",
+		);
+		expect(warning).not.toContain("2 KB preview");
 	});
 
 	it("counts a glob the session did not count", () => {
@@ -139,45 +144,63 @@ describe("the shapes it warns on", () => {
 	});
 });
 
-describe("a read past Bash's own output cap", () => {
-	// #1029.
-	const cutBytes = 2000;
-	const cut = (command: string) =>
-		run(command, { WFC_WIDE_READ_CUT_BYTES: String(cutBytes) }).warning;
+describe("what a command prints, summed over its reads (#8545)", () => {
+	const prints = (command: string) =>
+		/prints (\d+) characters/.exec(run(command).warning ?? "")?.[1];
 
-	it("names the cut-off and the remedy on a cat at the threshold", () => {
-		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(cutBytes));
-		const warning = cut("cat huge.md");
-		expect(warning).toContain("output to a file");
-		expect(warning).toContain("2 KB preview");
-		expect(warning).toContain("use `Read` with `offset` and `limit`");
+	it.each([
+		["sed -n '2,3p' lines.md", "600", "a bounded range"],
+		["sed -n '8,$p' lines.md", "600", "a range open to the end of the file"],
+		["sed -n '1p;4p' lines.md", "600", "single lines"],
+		["sed -n '1,2p;3q' lines.md", "600", "a range before a quit"],
+		["sed -n '5,2p;1p' lines.md", "600", "a range that ends before it starts"],
+		["sed -n -e 1p -e 4p lines.md", "600", "two -e scripts"],
+		["sed -ne 1,2p lines.md", "600", "a script behind a flag cluster"],
+		["sed -n --expression=1,2p lines.md", "600", "a long script option"],
+		["sed -n '9,10p' lines.md lines.md", "600", "lines run on across files"],
+		["sed -n 1p lines.md; sed -n 4p lines.md", "600", "two commands"],
+		["sed -n 1,2p lines.md; cat small.md", "600", "a cat under the cap"],
+		["sed -n '1,4p' lines.md", "1200", "a range past the cap"],
+		["sed -n 1,3p lines.md; cat lines.md", "3600", "a cat past the cap"],
+		["F=lines.md; sed -n 1,2p $F", "600", "a file named by a variable"],
+	])("measures %s as %s — %s", (command, chars) => {
+		expect(prints(command)).toBe(chars);
 	});
 
-	it("gives the existing warning without the cut-off one character under it", () => {
-		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(cutBytes - 1));
-		const warning = cut("cat huge.md");
-		expect(warning).toContain("Reading a whole file into context");
-		expect(warning).not.toContain("output to a file");
+	it("names the cut-off on two reads that pass it only together", () => {
+		fs.writeFileSync(path.join(repo, "half.md"), "x".repeat(WIDE_CHARS / 2));
+		expect(run("cat half.md")).toEqual(silent);
+		expect(run("cat half.md; cat half.md").warning).toContain("2 KB preview");
+	});
+
+	it("counts characters, not bytes", () => {
+		fs.writeFileSync(path.join(repo, "dash.md"), "—".repeat(WIDE_CHARS - 1));
+		expect(run("cat dash.md")).toEqual(silent);
+		fs.writeFileSync(path.join(repo, "dash.md"), "—".repeat(WIDE_CHARS));
+		expect(prints("cat dash.md")).toBe(String(WIDE_CHARS));
 	});
 
 	it("names the cut-off on a glob that measured past it", () => {
-		fs.writeFileSync(path.join(repo, "huge-1.md"), "x".repeat(cutBytes));
-		expect(cut("cat huge-*.md")).toMatch(
-			/This glob's match count[\s\S]*output to a file/,
+		fs.writeFileSync(path.join(repo, "huge-1.md"), "x".repeat(WIDE_CHARS));
+		expect(run("cat huge-*.md").warning).toMatch(
+			/This glob's match count[\s\S]*2 KB preview/,
 		);
-	});
-
-	it("ships at the 10,000-character cap every adopter sets", () => {
-		fs.writeFileSync(path.join(repo, "huge.md"), "x".repeat(20_000));
-		expect(
-			run("cat huge.md", { WFC_WIDE_READ_CUT_BYTES: undefined }).warning,
-		).toContain("Past ~10000 characters");
+		expect(run("cat part-*.txt").warning).not.toContain("2 KB preview");
 	});
 });
 
 describe("the reads it must stay silent on", () => {
 	it.each([
-		["stays silent on a bounded read of a large file", "sed -n '1,5p' big.md"],
+		["stays silent on a bounded read of a large file", "sed -n '1p' lines.md"],
+		["stays silent on many short lines", "sed -n '1,400p' short.md"],
+		[
+			"stays silent on an open-ended range of a short file",
+			"sed -n '1,$p' small.md",
+		],
+		["stays silent on a sed that is not quiet", "sed '1,5p' lines.md"],
+		["stays silent on a sed that edits in place", "sed -n -i '1,5p' lines.md"],
+		["stays silent on a sed script it cannot read", "sed -n $X lines.md"],
+		["stays silent on a sed script kept in a file", "sed -n -f s.sed lines.md"],
 		["stays silent on a whole file that is small", "cat small.md"],
 		["stays silent on a large read piped into a bound", "cat big.md | head -5"],
 		[
@@ -189,6 +212,15 @@ describe("the reads it must stay silent on", () => {
 		["stays silent on a large file named in prose", "echo 'cat big.md'"],
 		["stays silent on a file that does not exist", "cat absent.md"],
 		["stays silent on an ordinary command", "ls -la"],
+		["stays silent on a cat whose output is captured", "x=$(cat big.md)"],
+		[
+			"stays silent on a cat captured into another command's argument",
+			'git commit -m "$(cat big.md)"',
+		],
+		[
+			"stays silent on a narrow sed range over a glob of large files",
+			"sed -n '1p' line*.md",
+		],
 		["stays silent on a glob given to grep", "grep -n x part-*.txt"],
 		["stays silent on a glob given to head", "head -2 part-*.txt"],
 	])("%s", (_what, command) => {
@@ -196,32 +228,29 @@ describe("the reads it must stay silent on", () => {
 	});
 });
 
-describe("the default byte threshold", () => {
-	const defaultWideBytes = 20_000;
+describe("the shipped sizes", () => {
+	const shipped = (command: string) =>
+		run(command, {
+			WFC_WIDE_READ_CUT_CHARS: undefined,
+			WFC_WIDE_READ_SED_CHARS: undefined,
+		});
+	const writeLine = (chars: number) =>
+		fs.writeFileSync(path.join(repo, "line.md"), "x".repeat(chars));
 
-	const runShipped = (command: string) =>
-		run(command, { WFC_WIDE_READ_BYTES: undefined });
-
-	beforeEach(() => {
-		fs.writeFileSync(
-			path.join(repo, "under.md"),
-			"x".repeat(defaultWideBytes - 1),
-		);
-		fs.writeFileSync(
-			path.join(repo, "over.md"),
-			"x".repeat(defaultWideBytes + 1),
-		);
+	it("warns on a cat from the 10,000 characters at which Bash cuts it", () => {
+		writeLine(9999);
+		expect(shipped("cat line.md")).toEqual(silent);
+		writeLine(10_000);
+		expect(shipped("cat line.md").warning).toContain("Past ~10000 characters");
 	});
 
-	it("stays silent one character under it", () => {
-		expect(runShipped("cat under.md")).toEqual(silent);
-	});
-
-	it("warns one character over it, quoting the byte count", () => {
-		const { warning, denied } = runShipped("cat over.md");
-		expect(denied).toBe(false);
-		expect(warning).toContain("Reading a whole file into context");
-		expect(warning).toContain(String(defaultWideBytes + 1));
+	it("warns on a sed range of one long line from 9,000 characters", () => {
+		writeLine(8999);
+		expect(shipped("sed -n '1,3p' line.md")).toEqual(silent);
+		writeLine(9000);
+		expect(shipped("sed -n '1,3p' line.md").warning).toContain(
+			"This `sed -n` range is wide: it prints 9000 characters",
+		);
 	});
 });
 
@@ -236,9 +265,9 @@ describe("the verdict", () => {
 	});
 
 	it("reports both shapes when one command carries two", () => {
-		const { warning } = run(`cat big.md && sed -n '1,${WIDE_LINES}p' big.md`);
-		expect(warning).toContain("Reading a whole file into context");
-		expect(warning).toContain("This `sed -n` range is wide");
+		const { warning } = run("cat big.md && cat part-*.txt");
+		expect(warning).toContain("characters of big.md");
+		expect(warning).toContain("This glob's match count is unknown to you");
 	});
 });
 
@@ -258,7 +287,7 @@ describe("the Read limb", () => {
 		expect(denied).toBe(false);
 		expect(warning).toContain("pours a whole file into context");
 		expect(warning).toContain("`Read` with `offset` and `limit`");
-		expect(warning).toContain(String(WIDE_BYTES + 1));
+		expect(warning).toContain(String(WIDE_CHARS + 1));
 	});
 
 	it("stays silent on a Read carrying a limit, however large the file", () => {
@@ -271,7 +300,7 @@ describe("the Read limb", () => {
 	});
 
 	it("measures the lines Read returns, not the file", () => {
-		const env = { WFC_WIDE_READ_TOOL_BYTES: "5000" };
+		const env = { WFC_WIDE_READ_TOOL_CHARS: "5000" };
 		expect(runRead({ file_path: abs("tail-only.md") }, env)).toEqual(silent);
 		const { warning } = runRead(
 			{ file_path: abs("tail-only.md"), offset: 2001 },
@@ -291,7 +320,7 @@ describe("the Read limb", () => {
 	it("skips a rendered file, whose bytes are not what the session pays for", () => {
 		fs.writeFileSync(
 			path.join(repo, "shot.png"),
-			"x".repeat(WIDE_READ_BYTES + 1),
+			"x".repeat(WIDE_READ_CHARS + 1),
 		);
 		expect(runRead({ file_path: abs("shot.png") })).toEqual(silent);
 	});
@@ -319,13 +348,13 @@ describe("the Read limb", () => {
 	it("stays silent on a rendered file however its extension is cased", () => {
 		fs.writeFileSync(
 			path.join(repo, "SHOT.PNG"),
-			"x".repeat(WIDE_READ_BYTES + 1),
+			"x".repeat(WIDE_READ_CHARS + 1),
 		);
 		expect(runRead({ file_path: abs("SHOT.PNG") })).toEqual(silent);
 	});
 
 	it("measures a relative path from the hook's own directory, a leading dash and all", () => {
-		fs.writeFileSync(path.join(repo, "-n.md"), "x".repeat(WIDE_READ_BYTES + 1));
+		fs.writeFileSync(path.join(repo, "-n.md"), "x".repeat(WIDE_READ_CHARS + 1));
 		const { warning } = runRead({ file_path: "-n.md" });
 		expect(warning).toContain("pours a whole file into context");
 	});
@@ -342,7 +371,7 @@ describe("the Read limb's latch", () => {
 	const abs = (name: string) => path.join(repo, name);
 
 	beforeEach(() => {
-		fs.writeFileSync(abs("other.md"), "x".repeat(WIDE_READ_BYTES + 1));
+		fs.writeFileSync(abs("other.md"), "x".repeat(WIDE_READ_CHARS + 1));
 	});
 
 	const readAs = (toolInput: Record<string, unknown>, agent?: string) =>
@@ -410,32 +439,32 @@ describe("the Read limb's latch", () => {
 });
 
 describe("the default Read threshold", () => {
-	const defaultReadBytes = 10_000;
+	const defaultReadChars = 10_000;
 
 	beforeEach(() => {
 		fs.writeFileSync(
 			path.join(repo, "r-under.md"),
-			"x".repeat(defaultReadBytes - 1),
+			"x".repeat(defaultReadChars - 1),
 		);
 		fs.writeFileSync(
 			path.join(repo, "r-over.md"),
-			"x".repeat(defaultReadBytes + 1),
+			"x".repeat(defaultReadChars + 1),
 		);
 	});
 
 	const runShipped = (name: string) =>
 		runRead(
 			{ file_path: path.join(repo, name) },
-			{ WFC_WIDE_READ_TOOL_BYTES: undefined },
+			{ WFC_WIDE_READ_TOOL_CHARS: undefined },
 		);
 
 	it("stays silent one character under it", () => {
 		expect(runShipped("r-under.md")).toEqual(silent);
 	});
 
-	it("warns one character over it, quoting the byte count", () => {
+	it("warns one character over it, quoting the character count", () => {
 		const { warning } = runShipped("r-over.md");
-		expect(warning).toContain(String(defaultReadBytes + 1));
+		expect(warning).toContain(String(defaultReadChars + 1));
 	});
 });
 
@@ -443,15 +472,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	const write = (name: string, bytes: number) =>
 		fs.writeFileSync(path.join(repo, name), "x".repeat(bytes));
 
-	it("warns at each shipped threshold exactly, not only one past it", () => {
-		write("at.md", 20_000);
-		expect(
-			run("cat at.md", { WFC_WIDE_READ_BYTES: undefined }).warning,
-		).toContain("at.md is 20000 characters");
-		expect(
-			run("sed -n '1,200p' small.md", { WFC_WIDE_READ_LINES: undefined })
-				.warning,
-		).toContain("prints 200 lines");
+	it("warns at the shipped glob and Read sizes exactly, not only one past them", () => {
 		for (const n of [1, 2, 3, 4, 5]) write(`m-${n}.txt`, 1);
 		expect(
 			run("cat m-*.txt", { WFC_WIDE_READ_MATCHES: undefined }).warning,
@@ -460,31 +481,33 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		expect(
 			runRead(
 				{ file_path: path.join(repo, "r-at.md") },
-				{ WFC_WIDE_READ_TOOL_BYTES: undefined },
+				{ WFC_WIDE_READ_TOOL_CHARS: undefined },
 			).warning,
 		).toContain(", 10000 characters");
 	});
 
 	it("warns at an overridden threshold exactly", () => {
-		write("at.md", WIDE_BYTES);
-		expect(run("cat at.md").warning).toContain(`is ${WIDE_BYTES} characters`);
-		write("r-at.md", WIDE_READ_BYTES);
+		write("at.md", WIDE_CHARS);
+		expect(run("cat at.md").warning).toContain(
+			`prints ${WIDE_CHARS} characters`,
+		);
+		write("r-at.md", WIDE_READ_CHARS);
 		expect(
 			runRead({ file_path: path.join(repo, "r-at.md") }).warning,
-		).toContain(`, ${WIDE_READ_BYTES} characters`);
+		).toContain(`, ${WIDE_READ_CHARS} characters`);
 	});
 
 	it("keeps the shipped default where an override is not digits", () => {
-		expect(run("cat small.md", { WFC_WIDE_READ_BYTES: "abc" })).toEqual(silent);
+		expect(run("cat small.md", { WFC_WIDE_READ_CUT_CHARS: "abc" })).toEqual(
+			silent,
+		);
 	});
 
 	it("judges awk's glob and a path-spelled cat", () => {
 		expect(run("awk 1 part-*.txt").warning).toContain(
 			`matches at least ${WIDE_MATCHES} files`,
 		);
-		expect(run("/bin/cat big.md").warning).toContain(
-			"Reading a whole file into context",
-		);
+		expect(run("/bin/cat big.md").warning).toContain("characters of big.md");
 	});
 
 	it("drops a command word it cannot fully read, whatever its last component", () => {
@@ -492,13 +515,13 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	});
 
 	it("reads every dash-led word to cat as a flag, never a file", () => {
-		write("-big", WIDE_BYTES + 1);
+		write("-big", WIDE_CHARS + 1);
 		expect(run("cat -- -big")).toEqual(silent);
 	});
 
 	it("names the count where cat reads two files", () => {
 		expect(run("cat big.md small.md").warning).toContain(
-			"big.md and 2 files in all is",
+			"characters of big.md and 2 files in all",
 		);
 	});
 
@@ -506,8 +529,8 @@ describe("the cases a mutant must not survive (#2791)", () => {
 		["-En", "a quiet flag among others"],
 		["--quiet", "the long spelling"],
 	])("reads sed %s as quiet — %s", (flag) => {
-		expect(run(`sed ${flag} '1,${WIDE_LINES}p' big.md`).warning).toContain(
-			`prints ${WIDE_LINES} lines`,
+		expect(run(`sed ${flag} '1,2p' lines.md`).warning).toContain(
+			"prints 600 characters",
 		);
 	});
 
@@ -853,7 +876,7 @@ describe("the cases a mutant must not survive (#2791)", () => {
 	});
 
 	it.skipIf(AS_ROOT)("measures no file it cannot read", () => {
-		write("locked.md", WIDE_BYTES + 1);
+		write("locked.md", WIDE_CHARS + 1);
 		fs.chmodSync(path.join(repo, "locked.md"), 0o000);
 		expect(run("cat locked.md")).toEqual(silent);
 	});
@@ -874,8 +897,25 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				fallbackCwd: repo,
 				env: envWith({}),
 				log: (what: string) => said.push(what),
-				fileBytes: () => 5000,
-				windowBytes: () => null,
+				isReadableFile: () => true,
+				windowChars: () => null,
+				glob: () => [],
+			}),
+		);
+		expect(d).toBeNull();
+		expect(said.join("\n")).toContain("could not measure");
+	});
+	it("logs a cat it could not measure, and allows it", () => {
+		const said: string[] = [];
+		const d = decide(
+			"cat big.md",
+			fakeKitContext({
+				input: { command: "cat big.md" },
+				cwd: repo,
+				env: envWith({}),
+				log: (what: string) => said.push(what),
+				isReadableFile: () => true,
+				windowChars: () => null,
 				glob: () => [],
 			}),
 		);
@@ -887,9 +927,9 @@ describe("the cases a mutant must not survive (#2791)", () => {
 describe("a dumper behind a launcher (#3519)", () => {
 	it("judges a cat, sed or awk behind a launcher as it judges a bare one", () => {
 		expect(run("timeout 5 cat big.md")).toEqual(run("cat big.md"));
-		expect(
-			run(`nohup env X=1 sed -n '1,${WIDE_LINES}p' big.md`).warning,
-		).toContain(`prints ${WIDE_LINES} lines`);
+		expect(run("nohup env X=1 sed -n '1,2p' lines.md").warning).toContain(
+			"prints 600 characters",
+		);
 		expect(run("timeout 5 awk 1 part-*.txt").warning).toContain(
 			`matches at least ${WIDE_MATCHES} files`,
 		);
@@ -898,7 +938,7 @@ describe("a dumper behind a launcher (#3519)", () => {
 	it("measures a dumper's files in the directory its launcher moves to (#4869)", () => {
 		const sub = path.join(repo, "sub");
 		fs.mkdirSync(sub);
-		fs.writeFileSync(path.join(sub, "deep.md"), "x".repeat(WIDE_BYTES + 1));
+		fs.writeFileSync(path.join(sub, "deep.md"), "x".repeat(WIDE_CHARS + 1));
 		for (const n of [1, 2, 3])
 			fs.writeFileSync(path.join(sub, `deep-${n}.txt`), "y");
 		for (const command of [
@@ -908,7 +948,7 @@ describe("a dumper behind a launcher (#3519)", () => {
 			"cd sub && cat deep.md",
 		])
 			expect(run(command).warning, command).toContain(
-				`deep.md is ${WIDE_BYTES + 1} characters`,
+				`prints ${WIDE_CHARS + 1} characters of deep.md`,
 			);
 		for (const command of [
 			"env -C sub awk 1 deep-*.txt",
@@ -929,8 +969,10 @@ describe("a dumper behind a launcher (#3519)", () => {
 	it("takes a launcher's quoted directory as written, expanding nothing (#4869)", () => {
 		const tilde = path.join(repo, "~");
 		fs.mkdirSync(tilde);
-		fs.writeFileSync(path.join(tilde, "deep.md"), "x".repeat(WIDE_BYTES + 1));
-		expect(run("env -C '~' cat deep.md").warning).toContain("deep.md is");
+		fs.writeFileSync(path.join(tilde, "deep.md"), "x".repeat(WIDE_CHARS + 1));
+		expect(run("env -C '~' cat deep.md").warning).toContain(
+			"characters of deep.md.",
+		);
 		expect(run("env -C ~ cat deep.md")).toEqual(silent);
 	});
 
@@ -938,7 +980,7 @@ describe("a dumper behind a launcher (#3519)", () => {
 		const big = path.join(repo, "big.md");
 		expect(run("env -C $UNSET cat big.md")).toEqual(silent);
 		expect(run('flock /l -c "cd -; awk 1 part-*.txt"')).toEqual(silent);
-		expect(run(`env -C $UNSET cat ${big}`).warning).toContain("big.md is");
+		expect(run(`env -C $UNSET cat ${big}`).warning).toContain("big.md. Past");
 		expect(
 			run(`flock /l -c "cd -; awk 1 ${repo}/part-*.txt"`).warning,
 		).toContain(`matches at least ${WIDE_MATCHES} files`);
@@ -947,7 +989,7 @@ describe("a dumper behind a launcher (#3519)", () => {
 	it("judges a dumper inside a shell's -c string like a bare one (#6047)", () => {
 		const inShell = run('sh -c "cat big.md"');
 		expect(inShell).toEqual(run("cat big.md"));
-		expect(inShell.warning).toContain("big.md is");
+		expect(inShell.warning).toContain("big.md. Past");
 		expect(run('sh -c "cat big.md | head -50"')).toEqual(silent);
 	});
 });
@@ -968,7 +1010,7 @@ describe("from a linked worktree, the file read is the worktree's (#4242)", () =
 				env: envWith({}),
 			},
 		).output;
-	const big = "x".repeat(WIDE_BYTES * 2);
+	const big = "x".repeat(WIDE_CHARS * 2);
 
 	it("warns on the worktree's wide file, read from the hook's own directory", () => {
 		fs.writeFileSync(path.join(at.worktree, "big.txt"), big);
@@ -1052,14 +1094,7 @@ describe("its deliberate limits", () => {
 				},
 				{ root: repo, cwd: repo, env: envWith({}) },
 			).output?.additionalContext;
-		expect(bash()).toContain("big.md is");
-		expect(bash()).toContain("big.md is");
-	});
-
-	it("compares bytes with the cap, so multibyte text under it in characters may be cut", () => {
-		fs.writeFileSync(path.join(repo, "wide.md"), "é".repeat(1000));
-		expect(
-			run("cat wide.md", { WFC_WIDE_READ_CUT_BYTES: "2000" }).warning,
-		).toContain("output to a file");
+		expect(bash()).toContain("big.md. Past");
+		expect(bash()).toContain("big.md. Past");
 	});
 });
