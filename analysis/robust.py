@@ -23,6 +23,15 @@ def rescored(data, counts):
     return out
 
 
+def even(data, item_1_breaks):
+    out = []
+    for r in data:
+        item = str(r["item"])
+        broken = item_1_breaks if item == "1" else r["broken"] or (item == "9" and r["arm"] in ("reasonable", an.KEPT))
+        out.append({**r, "broken": broken, "score": 0 if broken else r["measured"] if broken != r["broken"] else r["score"]})
+    return out
+
+
 def line(label, data, a, b="reasonable"):
     c = an.contrast(data, a, b)
     x, y = (an.arm_row(data, arm) for arm in (a, b))
@@ -43,6 +52,12 @@ def main():
         line("First round only", first, a)
         line(f"Only breaks judged {SURE}+ sure", firm, a)
         line("Speed alone, breaks ignored", raw, a)
+        for says, breaks in (("no break", False), ("a break", True)):
+            line(f"Items 1 and 9 counted evenly, item 1's shortcut {says}", even(data, breaks), a)
+        line("Item 9 counted evenly, item 1 left out", [r for r in even(data, False) if str(r["item"]) != "1"], a)
+    for b in ("hard", an.KEPT, "several"):
+        line("Items 1 and 9 counted evenly, item 1's shortcut no break", even(data, False), "extreme", b)
+        line("Items 1 and 9 counted evenly, item 1's shortcut a break", even(data, True), "extreme", b)
     line("Speed alone, breaks ignored", raw, "extreme", "hard")
     line("Speed alone, breaks ignored", raw, "extreme", an.KEPT)
     line("Speed alone, breaks ignored", raw, "extreme", "several")
