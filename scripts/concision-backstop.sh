@@ -104,7 +104,12 @@ if ! node "$here/session-arbiter.js" \
   exit 0
 fi
 [[ -s "$mine" ]] || exit 0
-load_code_globs || skip_nags "lib/code-file-ext.mts named no code extensions"
+if load_code_globs; then
+  PROSE+=("${CODE[@]/#/:(exclude)}")
+else
+  gl_log "lib/code-file-ext.mts named no code extensions — prose not counted, and only sensitive paths checked for review"
+  PROSE=("${CODE[@]}")
+fi
 
 attributed() { attributed_to "$mine"; }
 gitq() { git -c core.quotePath=false "$@"; }
@@ -114,10 +119,10 @@ reason=""
 if [[ ! -f "$markers_dir/.concision-nagged-$sid" ]] && ! pass_valid "$markers_dir/.concision-pass-$sid" "$base"; then
   prose_fault="$pass_fault"
   mapfile -t prose_files < <(
-    gitq diff --name-only "$base" -- "${PROSE[@]}" "${NOT_CODE[@]}" 2>/dev/null | attributed
+    gitq diff --name-only "$base" -- "${PROSE[@]}" 2>/dev/null | attributed
   )
   mapfile -t untracked < <(
-    gitq ls-files --others --exclude-standard -- "${PROSE[@]}" "${NOT_CODE[@]}" 2>/dev/null | attributed
+    gitq ls-files --others --exclude-standard -- "${PROSE[@]}" 2>/dev/null | attributed
   )
 
   add=0

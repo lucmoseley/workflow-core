@@ -20,13 +20,12 @@ unset _cs_dir
 load_code_globs() {
   local listed
   local -a extensions
+  CODE=(':(exclude)*')
   listed="$(node -p '[...require(process.argv[1]).LANG_OF_EXTENSION.keys()].join("\n")' \
     "$CS_EXTENSIONS" 2>/dev/null)" || return 1
   [[ -n "$listed" ]] || return 1
   mapfile -t extensions <<<"$listed"
   CODE=("${extensions[@]/#/*.}" '.husky/')
-  NOT_CODE=("${CODE[@]/#/:(exclude)}")
-  : "${NOT_CODE[@]}"
 }
 
 code_signal_floor() {

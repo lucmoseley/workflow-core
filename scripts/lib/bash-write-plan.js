@@ -1,4 +1,4 @@
-const { LANG_OF_EXTENSION } = require("./code-file-ext.mts");
+const { CODE_EXTENSION } = require("./code-file-ext.mts");
 const { perCommand } = require("./per-command.mts");
 const { normAbs, parseCommand, walkCommands } = require("./shell-parse.js");
 const {
@@ -12,8 +12,6 @@ const { isScratch } = require("./scratch-dir.js");
 const { relativeUnder } = require("./is-under.mts");
 
 const CODE_DIR = ".husky/";
-
-const CODE_RE = new RegExp(`\\.(${[...LANG_OF_EXTENSION.keys()].join("|")})$`);
 
 const TIER1 = /^(docs\/|\.claude\/|CLAUDE\.md$|AGENTS\.md$)/;
 
@@ -106,7 +104,7 @@ function addTarget(at, mode, out) {
 			out.select.push(at.rel);
 		return;
 	}
-	if (CODE_RE.test(at.rel) || at.rel.startsWith(CODE_DIR))
+	if (CODE_EXTENSION.test(at.rel) || at.rel.startsWith(CODE_DIR))
 		out.credit.push(at.rel);
 }
 

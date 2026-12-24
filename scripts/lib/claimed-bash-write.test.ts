@@ -9,7 +9,7 @@ import { AS_ROOT } from "./as-root-testkit.ts";
 import { plan } from "./bash-write-plan.js";
 import { decide } from "./claimed-bash-write.js";
 import { buildHostPorts } from "./claimed-bash-write-host.js";
-import { LANG_OF_EXTENSION } from "./code-file-ext.mts";
+import { loadCodeGlobs } from "./code-globs-testkit.ts";
 import { denyOf } from "./decision-testkit.ts";
 import { cutWorktree, defineTemplate } from "./git-fixture.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
@@ -425,8 +425,14 @@ describe("the line join mantahostels#287 named as a gap, left open", () => {
 });
 
 describe("the code files it credits, the backstop's own set (mantahostels#2778)", () => {
-	it.each([...LANG_OF_EXTENSION.keys()])("credits a .%s file", (ext) => {
-		expect(credits(`echo hi > scripts/a.${ext}`)).toEqual([`scripts/a.${ext}`]);
+	it("credits a file under every glob the backstop counts", () => {
+		const { status, globs } = loadCodeGlobs();
+		expect(status).toBe(0);
+		const files = globs.map((glob) =>
+			glob.startsWith("*.") ? `scripts/a${glob.slice(1)}` : `${glob}pre-commit`,
+		);
+		for (const file of files)
+			expect(credits(`echo hi > ${file}`)).toEqual([file]);
 	});
 
 	it("credits a Husky hook, which carries no extension at all", () => {

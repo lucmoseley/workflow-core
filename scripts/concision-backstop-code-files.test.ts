@@ -33,4 +33,11 @@ describe("a change of only TypeScript module files (#8543)", () => {
 			expect(run("stop")).toBeNull();
 		},
 	);
+
+	it("still counts the same words in a document", () => {
+		write("docs/mine.md", PARAGRAPH);
+		record("docs/mine.md", ME);
+
+		expect(run("stop")).toContain("net words of prose (docs/mine.md");
+	});
 });
