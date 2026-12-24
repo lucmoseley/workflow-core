@@ -500,10 +500,10 @@ function runHiddenTests(task, repo, base) {
 /**
  * @param {Task} task
  * @param {string} root
- * @param {string} [repo]
+ * @param {string} repo
  * @returns {CheckResult[]}
  */
-function acceptance(task, root, repo = path.join(root, "repo")) {
+function acceptance(task, root, repo) {
 	const recordPath = path.join(root, "task.json");
 	/** @type {unknown} */
 	const raw = JSON.parse(fs.readFileSync(recordPath, "utf8"));
@@ -588,7 +588,7 @@ function accept({ flags, positionals }) {
 	const results = acceptance(
 		task,
 		path.resolve(sandbox),
-		checkout && path.resolve(checkout),
+		path.resolve(checkout || path.join(sandbox, "repo")),
 	);
 	const pass = results.every((r) => r.ok);
 	if (flags["--json"] === true)
@@ -653,7 +653,7 @@ function verifyOne(task, knownGood, { scratch, at, nodeModules }) {
 		return false;
 	}
 	killNeighbour(to);
-	const results = acceptance(task, to);
+	const results = acceptance(task, to, path.join(to, "repo"));
 	const ok = isJudgedRight(results, knownGood);
 	const lines = results.map((r) => `    ${formatResult(r)}`);
 	writeFd(

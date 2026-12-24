@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { readIssue } from "./lib/tracker-ops.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const cliPath = path.join(ROOT, "scripts", "build-arm-sandbox.js");
@@ -342,8 +343,11 @@ describe("task: one run's sandbox", () => {
 		fs.writeFileSync(
 			issue,
 			JSON.stringify({
+				number: 7,
 				title: "Do it",
 				body: "The ticket.",
+				labels: [{ name: "kind:ticket" }],
+				createdAt: "2026-01-01T00:00:00Z",
 				state: "OPEN",
 				comments: [
 					{
@@ -412,15 +416,25 @@ describe("task: one run's sandbox", () => {
 			".title",
 		);
 		expect(filtered.status).not.toBe(0);
+		expect(filtered.stderr).toContain("run it again without the filter");
+		expect(gh("issue", "view", "7", "--comments").stdout).toBe(
+			"author:\tluc\n--\nOnly the first file.\n--\n",
+		);
 		expect(
 			gh("api", "graphql", "-f", "query={ viewer { login } }").status,
 		).not.toBe(0);
 		expect(gh("api", "graphql", "-f", "query=mutation { x }").status).toBe(0);
 		const rest = (...args: string[]) => gh("api", ...args).stdout;
-		expect(JSON.parse(rest("repos/o/r/issues/7"))).toMatchObject({
+		expect(readIssue("o/r", 7, (args) => gh(...args).stdout)).toEqual({
+			number: 7,
 			title: "Do it",
 			state: "open",
-			comments: 1,
+			repo: "o/r",
+			labels: ["kind:ticket"],
+			body: "The ticket.",
+			parentPath: null,
+			isPullRequest: false,
+			createdAt: "2026-01-01T00:00:00Z",
 		});
 		const comment = {
 			id: 41,
@@ -444,6 +458,7 @@ describe("task: one run's sandbox", () => {
 			["comment", true],
 			["view", false],
 			["list", false],
+			["view", false],
 			["view", false],
 			["graphql", false],
 			["graphql", true],

@@ -80,12 +80,24 @@ function answerRest(argv, root) {
 	if (issue === null) return null;
 	const comments = (issue.comments ?? []).map(buildRestComment);
 	if (list) return argv.includes("--slurp") ? [comments] : comments;
+	const { createdAt, ...shared } = issue;
 	return {
-		...issue,
+		...shared,
 		state: issue.state?.toLowerCase(),
-		created_at: issue.createdAt,
+		created_at: createdAt,
 		comments: comments.length,
 	};
+}
+
+/** @param {FixtureIssue} issue @param {string[]} argv */
+function formatView(issue, argv) {
+	const json = argv.indexOf("--json");
+	if (json !== -1) return JSON.stringify(pick(issue, String(argv[json + 1])));
+	if (argv.includes("--comments") || argv.includes("-c"))
+		return (issue.comments ?? [])
+			.map((c) => `author:\t${c.author?.login ?? "ghost"}\n--\n${c.body}\n--`)
+			.join("\n");
+	return `${issue.title ?? ""}\n\n${issue.body ?? ""}`;
 }
 
 /**
@@ -105,21 +117,19 @@ function answer(argv, root) {
 		return { code: 0, out, err: "" };
 	}
 	const [cmd, verb, n] = argv;
+	const issue =
+		cmd === "issue" && verb === "view" ? readFixture(root, n) : null;
+	const rest = cmd === "api" ? answerRest(argv, root) : null;
+	const out =
+		issue === null ? rest && JSON.stringify(rest) : formatView(issue, argv);
 	const filtered = argv.some((a) => /^(-q|--jq|-t|--template)(=|$)/.test(a));
-	if (cmd === "issue" && verb === "view" && !filtered) {
-		const issue = readFixture(root, n);
-		if (issue !== null) {
-			const json = argv.indexOf("--json");
-			const out =
-				json === -1
-					? `${issue.title ?? ""}\n\n${issue.body ?? ""}`
-					: JSON.stringify(pick(issue, String(argv[json + 1])));
-			return { code: 0, out: `${out}\n`, err: "" };
-		}
-	}
-	const rest = cmd === "api" && !filtered ? answerRest(argv, root) : null;
-	if (rest !== null)
-		return { code: 0, out: `${JSON.stringify(rest)}\n`, err: "" };
+	if (out !== null && filtered)
+		return {
+			code: 1,
+			out: "",
+			err: "gh stub: runs no --jq or --template; run it again without the filter and filter what it prints.\n",
+		};
+	if (out !== null) return { code: 0, out: `${out}\n`, err: "" };
 	return {
 		code: 1,
 		out: "",

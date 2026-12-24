@@ -32977,6 +32977,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/agent-liveness.js": [
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -37096,6 +37097,7 @@
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/arbiter-deadlock.test.ts",
 			"scripts/audit-escape-lines.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-ci-status-autofire.test.ts",
 			"scripts/check-ci-status-green.test.ts",
 			"scripts/check-ci-status-missed-sweep.test.ts",
@@ -38477,6 +38479,7 @@
 			"scripts/answer-review-reversals.test.ts",
 			"scripts/arbiter-deadlock.test.ts",
 			"scripts/audit-escape-lines.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-ci-status-autofire.test.ts",
 			"scripts/check-ci-status-green.test.ts",
 			"scripts/check-ci-status-missed-sweep.test.ts",
@@ -51300,6 +51303,7 @@
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/build-arbiter-command.js": [
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-arbiter-commands.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
@@ -53451,6 +53455,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -60327,6 +60332,7 @@
 			"scripts/admission-step-reserves.test.ts",
 			"scripts/admission.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -68423,6 +68429,7 @@
 			"scripts/windows-script-tooling-declined.test.ts"
 		],
 		"scripts/lib/closed-title-cache.js": [
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -108138,6 +108145,7 @@
 		],
 		"scripts/lib/gh.js": [
 			".claude/skills/new-repo/scripts/new-repo-copy.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -137043,6 +137051,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -228894,6 +228903,7 @@
 			"scripts/adopter-landing.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -233950,6 +233960,7 @@
 			"scripts/admission-step-reserves.test.ts",
 			"scripts/admission.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-clock-copies.test.ts",
 			"scripts/check-commit-message-closes.test.ts",
@@ -236106,6 +236117,7 @@
 			"scripts/adopter-hook-errexit.test.ts",
 			"scripts/adopter-hook-shim.test.ts",
 			"scripts/adopter-rule-copies.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-comment-policy.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
@@ -242226,6 +242238,7 @@
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/lib/similar-titles.js": [
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
@@ -272391,6 +272404,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -274045,6 +274059,7 @@
 			"scripts/after-commit-typecheck-stop.test.ts",
 			"scripts/after-commit-typecheck.test.ts",
 			"scripts/alarm-notice.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-biome-wait.test.ts",
 			"scripts/check-citation-tracker.test.ts",
 			"scripts/check-clock-copies.test.ts",
@@ -283229,6 +283244,7 @@
 			"scripts/arbiter-deadlock.test.ts",
 			"scripts/arm-tasks-neighbour.test.ts",
 			"scripts/audit-escape-lines.test.ts",
+			"scripts/build-arm-sandbox.test.ts",
 			"scripts/check-arbiter-commands.test.ts",
 			"scripts/check-ci-status-autofire.test.ts",
 			"scripts/check-ci-status-green.test.ts",
