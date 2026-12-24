@@ -2,8 +2,9 @@
 """Step 2 of #8455: each item's three targets from the no-number runs, and the plan for the rest.
 
 usage: python3 analysis/targets.py                      # the targets
-       python3 analysis/targets.py --plan MAIN REST     # append the target rounds: MAIN runs an item for
-                                                        # reasonable and extreme, REST for the other arms
+       python3 analysis/targets.py --plan MAIN REST [--drop ITEM ...]
+           # append the target rounds: MAIN runs an item for reasonable and extreme, REST for the other
+           # arms, and none for a dropped item
 """
 import argparse
 import collections
@@ -46,12 +47,13 @@ def ask(arm, t):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--plan", nargs=2, type=int, metavar=("MAIN", "REST"))
+    p.add_argument("--drop", nargs="+", default=[], metavar="ITEM")
     o = p.parse_args()
     left = gaps(load(FIRST_ROUNDS), FIRST_ROUNDS)
     for what in ("finished runs not scored", "scored runs not judged"):
         if left[what]:
             sys.exit(f"{len(left[what])} {what}: run score.mjs, then judge.py, first")
-    t = targets()
+    t = {i: v for i, v in targets().items() if i not in o.drop}
     print("| Item | No-number gains | Reasonable | Hard | Extreme |\n|---|---|---|---|---|")
     for i, v in t.items():
         print(f"| {i} | {', '.join(f'{g:.2f}' for g in v['runs'])} | {short(v['reasonable'])}x | {short(v['hard'])}x | {short(v['extreme'])}x |")
@@ -62,7 +64,9 @@ def main():
     if not o.plan:
         return
     planned = {str(r["item"]) for r in rows("plan.jsonl")}
-    short_of = [i for i in planned if len(t.get(i, {"runs": []})["runs"]) != FIRST_ROUNDS]
+    if unknown := set(o.drop) - planned:
+        sys.exit(f"items {', '.join(sorted(unknown))}: not in the plan")
+    short_of = [i for i in planned if i not in o.drop and len(t.get(i, {"runs": []})["runs"]) != FIRST_ROUNDS]
     if short_of:
         sys.exit(f"items {', '.join(short_of)}: not {FIRST_ROUNDS} scored no-number runs")
     if any(r["round"] > FIRST_ROUNDS for r in rows("plan.jsonl")):

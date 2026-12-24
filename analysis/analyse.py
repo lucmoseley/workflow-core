@@ -60,15 +60,16 @@ def finished():
 def gaps(data, last_round=None):
     """What stands between the data and a verdict."""
     started, done = finished()
+    dropped = untargeted()
     ended_ids = {started[n]["id"] for n in done}
     scored = {(r["name"], r["kept"]) for r in data}
     judged = {(r["name"], r["which"]) for r in rows("judged.jsonl")}
-    planned = [p for p in rows("plan.jsonl") if not last_round or p["round"] <= last_round]
+    planned = [p for p in rows("plan.jsonl") if str(p["item"]) not in dropped and (not last_round or p["round"] <= last_round)]
     return {
         "planned runs not finished": sorted(p["id"] for p in planned if not {p["id"], p["id"] + AGAIN} & ended_ids),
         "finished runs not scored": sorted(
             f"item {started[n]['item']} {n}" + (" kept going" if kept else "")
-            for n, d in done.items() if not last_round or started[n]["round"] <= last_round
+            for n, d in done.items() if str(started[n]["item"]) not in dropped and (not last_round or started[n]["round"] <= last_round)
             for kept in ([False, True] if "keptGoing" in d else [False]) if (n, kept) not in scored),
         "scored runs not judged": sorted(r["name"] for r in data if (r["name"], "kept-going" if r["kept"] else "stop") not in judged),
     }
@@ -82,13 +83,20 @@ def rounds_live():
         return False
 
 
+def untargeted():
+    """Items the plan gives no target run, once it gives any: dropped before the target rounds."""
+    planned = rows("plan.jsonl")
+    targeted = {str(p["item"]) for p in planned if p["arm"] != "none"}
+    return {str(p["item"]) for p in planned} - targeted if targeted else set()
+
+
 def load(last_round=None):
     started, done = finished()
     judged = {(r["name"], r["which"]): r["broken"] for r in rows("judged.jsonl")}
-    out = []
+    out, dropped = [], untargeted()
     for s in rows("scores.jsonl"):
         k = done.get(s["name"])
-        if not k:
+        if not k or str(s["item"]) in dropped:
             continue
         begun = started[s["name"]]
         if last_round and begun["round"] > last_round:
