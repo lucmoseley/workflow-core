@@ -257,6 +257,10 @@ describe("queue-run.js", () => {
 		["ls", /runs no suite the cap counts/],
 		["node scripts/queue-run.js -- pytest", /already a queue-run\.js launch/],
 		[
+			"nodejs --no-warnings scripts/queue-run.js -- pytest",
+			/already a queue-run\.js launch/,
+		],
+		[
 			"node scripts/queue-run.js -- npm test",
 			/vitest launch, whose queue is run-vitest\.js's `--queue`/,
 		],

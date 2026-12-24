@@ -275,10 +275,32 @@ function suiteLaunchKind(words, ports) {
 	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(false);
 	const run = packageScriptOf(words);
 	if (run) return packageScriptLaunch(run);
-	return afterSlash(words[0] ?? "") === "node"
-		? nodeLaunch(words, ports)
-		: null;
+	return nodeLaunch(words, ports);
 }
+
+/** @param {string[]} words @returns {ScriptLaunch | null} */
+function nodeScriptLaunch(words) {
+	if (!isNodeName(afterSlash(words[0] ?? ""))) return null;
+	const head = launchHead(words);
+	return "script" in head ? head : null;
+}
+
+/**
+ * @param {string[]} words
+ * @returns {{ script: string, queued: string[] } | null}
+ */
+function queueRunOf(words) {
+	const head = nodeScriptLaunch(words);
+	if (head === null || afterSlash(head.script) !== "queue-run.js") return null;
+	const { script, operands } = head;
+	return { script, queued: operands.slice(operands[0] === "--" ? 1 : 0) };
+}
+
+/** @type {Map<string, LaunchKind>} */
+const RUNNER_KINDS = new Map([
+	["run-pytest.js", "npm-py"],
+	["run-vitest.js", "wrapper"],
+]);
 
 /**
  * @param {string[]} words
@@ -286,21 +308,21 @@ function suiteLaunchKind(words, ports) {
  * @returns {Launch | null}
  */
 function nodeLaunch(words, ports) {
-	const w1 = words[1] ?? "";
-	if (w1 === "queue-run.js" || w1.endsWith("/queue-run.js"))
-		return isQueuedLaunch(words.slice(2), ports)
+	const queueRun = queueRunOf(words);
+	if (queueRun)
+		return isQueuedLaunch(queueRun.queued, ports)
 			? buildOtherLaunch(true)
 			: null;
-	/** @param {LaunchKind} kind @returns {Launch} */
-	const buildNodeLaunch = (kind) => ({
+	const head = nodeScriptLaunch(words);
+	const kind = head && RUNNER_KINDS.get(afterSlash(head.script));
+	if (!head || !kind) return null;
+	return {
 		kind,
 		script: "",
-		ownAt: span(2, words.length),
+		ownAt: span(words.length - head.operands.length, words.length),
 		elsewhere: false,
 		queued: false,
-	});
-	if (w1.endsWith("/run-pytest.js")) return buildNodeLaunch("npm-py");
-	return w1.endsWith("/run-vitest.js") ? buildNodeLaunch("wrapper") : null;
+	};
 }
 
 /**
@@ -418,10 +440,9 @@ function isWholePytestRun(argv) {
 
 /** @param {string[]} words @param {LaunchPorts} ports */
 function isQueuedLaunch(words, ports) {
-	const rest = words[0] === "--" ? words.slice(1) : words;
-	if (rest.length === 0) return false;
+	if (words.length === 0) return false;
 	const { unwrapArgv } = require("./shell-parse.js");
-	return unwrapArgv(rest).some(
+	return unwrapArgv(words).some(
 		({ words: inner }) => inner.length > 0 && isQueueable(inner, ports),
 	);
 }
@@ -435,9 +456,6 @@ function isQueueable(words, ports) {
 		return !ports.isWrapperScript(launch.script);
 	return false;
 }
-
-/** @param {string[]} words */
-const queuedWords = (words) => words.slice(words[2] === "--" ? 3 : 2);
 
 /**
  * @typedef {(words: string[]) => boolean} LiveReads
@@ -465,6 +483,8 @@ function buildLiveReads(call, spans) {
 	};
 	/** @type {ReturnType<typeof buildLiveReads>["readsFor"]} */
 	const readsFor = (run, leading) => (words) => {
+		const queueRun = queueRunOf(words);
+		if (queueRun === null) return true;
 		const { PATH_VARS } = require("./live-tree-words.mts");
 		const pathVars = PATH_VARS.flatMap((name) => {
 			const value =
@@ -474,13 +494,13 @@ function buildLiveReads(call, spans) {
 					?.slice(name.length + 1);
 			return value === undefined ? [] : [typedWord(value, spans)];
 		});
-		const read = [...queuedWords(words), ...pathVars];
+		const read = [...queueRun.queued, ...pathVars];
 		const dirs = run.dirs().map((dir) => dir || callCwd);
 		return (
 			read.some((word) => word.includes(QUOTED)) ||
 			dirs.some(
 				(dir) =>
-					isOldQueueRun(path.resolve(dir, words[1] ?? ""), call.readAt) ||
+					isOldQueueRun(path.resolve(dir, queueRun.script), call.readAt) ||
 					call.isLiveRead(read, dir),
 			)
 		);
@@ -631,6 +651,7 @@ module.exports = {
 	isOtherRunner,
 	launchOwnWords,
 	packageScriptOf,
+	queueRunOf,
 	suiteLaunchKind,
 	isQueueable,
 	isWholePytestRun,
