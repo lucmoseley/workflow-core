@@ -26,6 +26,7 @@ function sandboxEnv(sandbox, env) {
 		GH_HOST: "gh-stub.invalid",
 		GIT_ALLOW_PROTOCOL: "file",
 		DISABLE_AUTOUPDATER: "1",
+		WFC_ARM_TASKS: "",
 		...buildArmGuardEnv(sandbox),
 		...throttleEnv(env),
 	};
