@@ -199,7 +199,7 @@ const TRIGGERS: Record<
 		ctx: () =>
 			({
 				env: {},
-				fileBytes: () => 100_000,
+				isReadableFile: () => true,
 				windowChars: () => 100_000,
 				glob: () => null,
 			}) as Partial<CoreContext>,

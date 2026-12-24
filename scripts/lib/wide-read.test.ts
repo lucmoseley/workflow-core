@@ -46,6 +46,7 @@ beforeEach(() => {
 		path.join(repo, "lines.md"),
 		`${"x".repeat(299)}\n`.repeat(9),
 	);
+	fs.writeFileSync(path.join(repo, "short.md"), "\n".repeat(400));
 	for (const n of [1, 2, 3, 4])
 		fs.writeFileSync(path.join(repo, `part-${n}.txt`), "y".repeat(10));
 });
@@ -161,6 +162,7 @@ describe("what a command prints, summed over its reads (#8545)", () => {
 		["sed -n 1,2p lines.md; cat small.md", "600", "a cat under the cap"],
 		["sed -n '1,4p' lines.md", "1200", "a range past the cap"],
 		["sed -n 1,3p lines.md; cat lines.md", "3600", "a cat past the cap"],
+		["F=lines.md; sed -n 1,2p $F", "600", "a file named by a variable"],
 	])("measures %s as %s — %s", (command, chars) => {
 		expect(prints(command)).toBe(chars);
 	});
@@ -190,7 +192,7 @@ describe("what a command prints, summed over its reads (#8545)", () => {
 describe("the reads it must stay silent on", () => {
 	it.each([
 		["stays silent on a bounded read of a large file", "sed -n '1p' lines.md"],
-		["stays silent on many short lines", "sed -n '1,400p' small.md"],
+		["stays silent on many short lines", "sed -n '1,400p' short.md"],
 		[
 			"stays silent on an open-ended range of a short file",
 			"sed -n '1,$p' small.md",
@@ -210,6 +212,15 @@ describe("the reads it must stay silent on", () => {
 		["stays silent on a large file named in prose", "echo 'cat big.md'"],
 		["stays silent on a file that does not exist", "cat absent.md"],
 		["stays silent on an ordinary command", "ls -la"],
+		["stays silent on a cat whose output is captured", "x=$(cat big.md)"],
+		[
+			"stays silent on a cat captured into another command's argument",
+			'git commit -m "$(cat big.md)"',
+		],
+		[
+			"stays silent on a narrow sed range over a glob of large files",
+			"sed -n '1p' line*.md",
+		],
 		["stays silent on a glob given to grep", "grep -n x part-*.txt"],
 		["stays silent on a glob given to head", "head -2 part-*.txt"],
 	])("%s", (_what, command) => {
@@ -886,7 +897,24 @@ describe("the cases a mutant must not survive (#2791)", () => {
 				fallbackCwd: repo,
 				env: envWith({}),
 				log: (what: string) => said.push(what),
-				fileBytes: () => 5000,
+				isReadableFile: () => true,
+				windowChars: () => null,
+				glob: () => [],
+			}),
+		);
+		expect(d).toBeNull();
+		expect(said.join("\n")).toContain("could not measure");
+	});
+	it("logs a cat it could not measure, and allows it", () => {
+		const said: string[] = [];
+		const d = decide(
+			"cat big.md",
+			fakeKitContext({
+				input: { command: "cat big.md" },
+				cwd: repo,
+				env: envWith({}),
+				log: (what: string) => said.push(what),
+				isReadableFile: () => true,
 				windowChars: () => null,
 				glob: () => [],
 			}),

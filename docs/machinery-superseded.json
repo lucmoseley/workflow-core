@@ -2103,6 +2103,39 @@
 		],
 		"allowlist": []
 	},
+	"wide-read-threshold": {
+		"needles": [
+			{
+				"needle": "20,000 characters",
+				"scanned": true
+			},
+			{
+				"needle": "spanning 200 lines",
+				"scanned": true
+			},
+			{
+				"needle": "200-line span",
+				"scanned": true
+			},
+			{
+				"needle": "WFC_WIDE_READ_BYTES",
+				"scanned": true
+			},
+			{
+				"needle": "WFC_WIDE_READ_LINES",
+				"scanned": true
+			},
+			{
+				"needle": "WFC_WIDE_READ_CUT_BYTES",
+				"scanned": true
+			},
+			{
+				"needle": "WFC_WIDE_READ_TOOL_BYTES",
+				"scanned": true
+			}
+		],
+		"allowlist": []
+	},
 	"echo-chain-accuracy": {
 		"needles": [
 			{

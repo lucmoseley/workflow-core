@@ -11,7 +11,7 @@ const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.mts");
 
 /**
  * @typedef {object} WideReadPorts
- * @property {(p: string) => number | null} fileBytes
+ * @property {(p: string) => boolean} isReadableFile
  * @property {(files: string[], first: number, last: number) => number | null} windowChars
  * @property {(pattern: string, cwd: string) => string[] | null} glob
  * @typedef {import("./kit-context.js").KitContext
@@ -20,14 +20,18 @@ const { BASH_OUTPUT_MAX_CHARS } = require("./bash-output-cap.mts");
  * @typedef {{ cutChars: number, sedChars: number, matches: number,
  *   readChars: number }} Thresholds
  * @typedef {{ ctx: WideReadContext, cwd: string }} DumperRun
+ * @typedef {{ operands: string[], ranges: [number, number][] }} ReadPlan
  * @typedef {{ dumper: string, files: string[], chars: number }} Printed
  * @typedef {{ printed: Printed[], globs: string[] }} Reads
  */
 
 const DUMPERS = ["cat", "sed", "awk"];
 
-/** @type {Record<string, (args: (string | null)[], run: DumperRun) => Printed | null>} */
-const PRINTED_BY = { cat: printedByCat, sed: printedBySed };
+/** @type {[number, number][]} */
+const WHOLE_FILE = [[1, Number.POSITIVE_INFINITY]];
+
+/** @type {Record<string, (args: (string | null)[]) => ReadPlan | null>} */
+const PLANS = { cat: planCat, sed: planSed };
 
 const READ_LINE_CAP = 2000;
 
@@ -74,7 +78,8 @@ function decide(subject, ctx) {
 		...ctx,
 		judged: (cmd) => findingsOf([readsOf(cmd)], t).length > 0,
 		observe: (cmd) => {
-			if (cmd.fallback === null) reads.push(readsOf(cmd));
+			if (cmd.fallback === null && !cmd.isSubstituted())
+				reads.push(readsOf(cmd));
 		},
 	});
 	if (refused !== null) return fallbackDeny(ctx, refused);
@@ -115,16 +120,18 @@ function readsIn(cmd, spans, ctx, t) {
 		const name = base.text.slice(base.text.lastIndexOf("/") + 1);
 		if (!DUMPERS.includes(name)) continue;
 		const run = { ctx, cwd: dirs()[0] };
-		const printed = PRINTED_BY[name]?.(
-			args.map((w) => {
-				const l = literal(w, spans);
-				return l.known ? l.text : null;
-			}),
-			run,
-		);
+		const plan =
+			PLANS[name]?.(
+				args.map((w) => {
+					const l = literal(w, spans);
+					return l.known ? l.text : cmd.settleWord(w);
+				}),
+			) ?? null;
+		const printed = plan && printedBy(name, plan, run);
 		if (printed) reads.printed.push(printed);
 		const globbed = judgeGlob(
 			args.flatMap((w) => literalGlob(w, spans) ?? []),
+			plan?.ranges ?? WHOLE_FILE,
 			run,
 			t,
 		);
@@ -135,35 +142,48 @@ function readsIn(cmd, spans, ctx, t) {
 
 /**
  * @param {string} dumper
- * @param {string[]} operands
- * @param {[number, number][]} ranges
+ * @param {ReadPlan} plan
  * @param {DumperRun} run
  * @returns {Printed | null}
  */
-function printedBy(dumper, operands, ranges, { ctx, cwd }) {
-	const files = operands.flatMap((f) =>
-		f &&
-		!f.includes(UNREADABLE_WORD) &&
-		(cwd || path.isAbsolute(f)) &&
-		ctx.fileBytes(path.resolve(cwd, f)) !== null
-			? [f]
-			: [],
+function printedBy(dumper, { operands, ranges }, { ctx, cwd }) {
+	const files = operands.filter(
+		(f) =>
+			f !== "" &&
+			!f.includes(UNREADABLE_WORD) &&
+			(cwd || path.isAbsolute(f)) &&
+			ctx.isReadableFile(path.resolve(cwd, f)),
 	);
 	if (files.length === 0) return null;
 	const paths = files.map((f) => path.resolve(cwd, f));
-	let chars = 0;
-	for (const [first, last] of ranges)
-		chars += ctx.windowChars(paths, first, last) ?? 0;
-	return { dumper, files, chars };
+	return { dumper, files, chars: charsIn(paths, ranges, ctx) ?? 0 };
 }
 
 /**
- * @param {(string | null)[]} args
- * @param {DumperRun} run
+ * @param {string[]} paths
+ * @param {[number, number][]} ranges
+ * @param {WideReadContext} ctx
+ * @returns {number | null}
  */
-function printedByCat(args, run) {
+function charsIn(paths, ranges, ctx) {
+	let total = 0;
+	for (const [first, last] of ranges) {
+		const chars = ctx.windowChars(paths, first, last);
+		if (chars === null) {
+			ctx.log(
+				`could not measure ${paths.join(", ")} — this read judged unchecked`,
+			);
+			return null;
+		}
+		total += chars;
+	}
+	return total;
+}
+
+/** @param {(string | null)[]} args */
+function planCat(args) {
 	const operands = args.flatMap((a) => (a?.startsWith("-") ? [] : (a ?? [])));
-	return printedBy("cat", operands, [[1, Number.POSITIVE_INFINITY]], run);
+	return { operands, ranges: WHOLE_FILE };
 }
 
 const SED_PRINT = /^\s*([0-9]+)(?:,([0-9]+|\$))?p/;
@@ -180,9 +200,9 @@ const UNREADABLE_WORD = "\0";
 
 /**
  * @param {(string | null)[]} args
- * @param {DumperRun} run
+ * @returns {ReadPlan | null}
  */
-function printedBySed(args, run) {
+function planSed(args) {
 	const { values, positionals } = parseArgs({
 		args: args.map((a) => a ?? UNREADABLE_WORD),
 		options: SED_OPTIONS,
@@ -193,14 +213,14 @@ function printedBySed(args, run) {
 	if (!quiet || values["in-place"] || values.file !== undefined) return null;
 	const script = (values.expression ?? positionals.splice(0, 1)).join("\n");
 	if (script.includes(UNREADABLE_WORD)) return null;
-	return printedBy("sed", positionals, printRanges(script), run);
+	return { operands: positionals, ranges: parsePrintRanges(script) };
 }
 
 /**
  * @param {string} script
  * @returns {[number, number][]}
  */
-const printRanges = (script) =>
+const parsePrintRanges = (script) =>
 	script.split(/[;\n]/).flatMap((part) => {
 		const m = SED_PRINT.exec(part);
 		if (!m) return [];
@@ -240,11 +260,12 @@ function judgePrinted(printed, t) {
 
 /**
  * @param {import("./shell-words.js").LiteralGlob[]} globs
+ * @param {[number, number][]} ranges
  * @param {DumperRun} run
  * @param {Thresholds} t
  * @returns {string | null}
  */
-function judgeGlob(globs, run, t) {
+function judgeGlob(globs, ranges, run, t) {
 	for (const { pattern, runs } of globs) {
 		if (
 			runs
@@ -253,7 +274,7 @@ function judgeGlob(globs, run, t) {
 				.startsWith("-")
 		)
 			continue;
-		const { n, total } = countGlob(pattern, run, t);
+		const { n, total } = countGlob(pattern, ranges, run, t);
 		if (n < t.matches && total < t.cutChars) continue;
 		const word = runs
 			.map((r) => (r.quoted ? shellQuoteAlways(r.text) : r.text))
@@ -265,20 +286,19 @@ function judgeGlob(globs, run, t) {
 
 /**
  * @param {string} pattern
+ * @param {[number, number][]} ranges
  * @param {DumperRun} run
  * @param {Thresholds} t
  */
-function countGlob(pattern, { ctx, cwd }, t) {
-	let total = 0;
-	let n = 0;
-	if (!cwd && !path.isAbsolute(pattern)) return { n, total };
-	for (const match of ctx.glob(pattern, cwd) ?? []) {
-		if (ctx.fileBytes(match) === null) continue;
-		total += ctx.windowChars([match], 1, Number.POSITIVE_INFINITY) ?? 0;
-		n++;
-		if (n >= t.matches || total >= t.cutChars) break;
-	}
-	return { n, total };
+function countGlob(pattern, ranges, { ctx, cwd }, t) {
+	/** @type {string[]} */
+	const matches = [];
+	if (cwd || path.isAbsolute(pattern))
+		for (const match of ctx.glob(pattern, cwd) ?? []) {
+			if (ctx.isReadableFile(match)) matches.push(match);
+			if (matches.length >= t.matches) break;
+		}
+	return { n: matches.length, total: charsIn(matches, ranges, ctx) ?? 0 };
 }
 
 /** @param {unknown} v */
@@ -295,16 +315,11 @@ function fieldText(v) {
  */
 function returnedChars(file, ctx) {
 	const abs = path.resolve(ctx.fallbackCwd, file);
-	if (ctx.fileBytes(abs) === null) return null;
+	if (!ctx.isReadableFile(abs)) return null;
 	if (RENDERED.test(file.toLowerCase())) return null;
 	const offset = fieldText(ctx.input.offset);
 	const first = /^[1-9][0-9]{0,8}$/.test(offset) ? Number(offset) : 1;
-	const chars = ctx.windowChars([abs], first, first + READ_LINE_CAP - 1);
-	if (chars === null)
-		ctx.log(
-			`could not measure ${file} for the Read limb — this call judged unchecked`,
-		);
-	return chars;
+	return charsIn([abs], [[first, first + READ_LINE_CAP - 1]], ctx);
 }
 
 /**
