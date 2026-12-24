@@ -114,3 +114,7 @@
 {"id":"R8541-1","issue":8541,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8541#issuecomment-8033495247","governs":["scripts/lib/chrome-child-store.js",".claude/skills/browser-ladder/SKILL.md#The Chrome child"]}
 {"id":"R8541-2","issue":8541,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8541#issuecomment-8033496080","governs":["scripts/lib/chrome-turn.mts"]}
 {"id":"R8541-3","issue":8541,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8541#issuecomment-8033811685","governs":["scripts/read-console-credit.js"]}
+{"id":"R8506-2","issue":8506,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8506#issuecomment-8040786883","governs":[]}
+{"id":"R8506-3","issue":8506,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8506#issuecomment-8040787877","governs":[]}
+{"id":"R8506-4","issue":8506,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8506#issuecomment-8040788798","governs":[]}
+{"id":"R8506-5","issue":8506,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8506#issuecomment-8040789876","governs":[]}
