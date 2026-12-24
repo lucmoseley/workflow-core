@@ -146,7 +146,11 @@ if [[ ! -f "$markers_dir/.concision-nagged-$sid" ]] && ! pass_valid "$markers_di
     touch "$markers_dir/.concision-nagged-$sid"
     [[ -n "$prose_fault" ]] &&
       reason+="The marker .claude/tmp/markers/.concision-pass-$sid was rejected — $prose_fault — so it counts as no pass. "
-    reason+="This session added roughly $net net words of prose ($files) and has not run a concision pass. Run the concision-pass skill with fixed point $base, then report what was cut. Its closing step, mark-pass.js, writes .claude/tmp/markers/.concision-pass-$sid holding 'base=$base', 'findings=<number of cuts made>' and 'route=in-session'. If every addition is a founder-specified fact, say so, run that closing step with 0 cuts, and finish."
+    # #7416
+    reader_dispatch="."
+    [[ -n "$cs_implement" ]] ||
+      reader_dispatch=", $(rule_or_path concision-reader-dispatch "dispatching its fresh readers as" " says.")"
+    reason+="This session added roughly $net net words of prose ($files) and has not run a concision pass. Run the concision-pass skill with fixed point $base${reader_dispatch} Then report what was cut. Its closing step, mark-pass.js, writes .claude/tmp/markers/.concision-pass-$sid holding 'base=$base', 'findings=<number of cuts made>' and 'route=in-session'. If every addition is a founder-specified fact, say so, run that closing step with 0 cuts, and finish."
   fi
 fi
 
@@ -186,12 +190,8 @@ if { [[ -z "$was_escalated" ]] || [[ -n "$new_marker" ]]; } &&
     review_order="finishing it before the commit, as rule:review-hold says for a declared sensitive path."
     reviewed_flag=""
   fi
-  # #7416
-  concision_dispatch="."
-  [[ -n "$cs_implement" ]] ||
-    concision_dispatch=", $(rule_or_path concision-reader-dispatch "dispatching its fresh readers as" " says.")"
   reason+="$cs_tier_line "
-  reason+="This session changed code (${cs_files% }) without a review. Run the code-review skill with fixed point $base, ${review_order} Reviewer type \`${review_type}\`; Artefact paths \`.claude/tmp/review-standards${review_sfx}.md\`, \`.claude/tmp/review-spec${review_sfx}.md\` and \`.claude/tmp/review-reach${review_sfx}.md\`. ${dispatch_shape} ${standards_line} Then run the concision-pass skill over the comments and docstrings the change added (code-review's smell baseline does not cover comments), here in this session and not in a subagent (mantahostels#1143)${concision_dispatch} Then record it: node ${marker_script} --base $base --findings <total distinct findings across every run>${reviewed_flag}.${cs_marker_more} If the change was pure deletion or a mechanical rename, say so, run it with --skipped deletion|rename --findings 0 in place of the review, and finish."
+  reason+="This session changed code (${cs_files% }) without a review. Run the code-review skill with fixed point $base, ${review_order} Reviewer type \`${review_type}\`; Artefact paths \`.claude/tmp/review-standards${review_sfx}.md\`, \`.claude/tmp/review-spec${review_sfx}.md\` and \`.claude/tmp/review-reach${review_sfx}.md\`. ${dispatch_shape} ${standards_line} Then run the concision-pass skill over the comments and docstrings the change added (code-review's smell baseline does not cover comments), here in this session and not in a subagent (mantahostels#1143). Then record it: node ${marker_script} --base $base --findings <total distinct findings across every run>${reviewed_flag}.${cs_marker_more} If the change was pure deletion or a mechanical rename, say so, run it with --skipped deletion|rename --findings 0 in place of the review, and finish."
 fi
 
 [[ -n "$reason" ]] || exit 0

@@ -14,5 +14,13 @@
 		"shadowLog": "~/.claude/projects/-home-lucmo-workflow-core/census-reworded-shadow.jsonl",
 		"predictedPer100": 0.1,
 		"adopterRows": "unread: each adopter writes its rows to its own state directory, and this entry names workflow-core's alone"
+	},
+	{
+		"id": "concision-code-reader",
+		"ticket": 8546,
+		"cutAt": "2026-12-24T23:08:52Z",
+		"shadowLog": "~/.claude/projects/-home-lucmo-workflow-core/concision-code-reader-shadow.jsonl",
+		"predictedPer100": 0.3,
+		"adopterRows": "unread: each adopter writes its rows to its own state directory, and this entry names workflow-core's alone; a file scoped before its commit is logged with a null sha, so no escape traces to it"
 	}
 ]
