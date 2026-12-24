@@ -38,6 +38,7 @@ const {
 	readRecord,
 	writeRecord,
 } = require("./lib/chrome-child-store.js");
+const { takeChromeTurn } = require("./lib/chrome-turn.mts");
 const {
 	closeCaps,
 	closeSession,
@@ -47,6 +48,7 @@ const {
 const {
 	closeOpenedSince,
 	readChromeState,
+	restampLaunch,
 	trackChildWindows,
 } = require("./lib/chrome-windows.mts");
 const {
@@ -56,6 +58,7 @@ const {
 } = require("./lib/chrome-profile.mts");
 const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
 const { fromEnv } = require("./lib/session-id.js");
+const { sessionRoot } = require("./lib/session-root.mts");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const { configDirs } = require("./lib/arbiter-store.js");
@@ -307,6 +310,14 @@ function recordChild(record, pid, said) {
 
 const TRAPPED = /** @type {const} */ (["SIGTERM", "SIGINT", "SIGHUP"]);
 
+/** @param {(signal: NodeJS.Signals) => void} onSignal */
+function trapSignals(onSignal) {
+	for (const signal of TRAPPED) process.on(signal, onSignal);
+	return () => {
+		for (const signal of TRAPPED) process.off(signal, onSignal);
+	};
+}
+
 /**
  * @template {Ended} E
  * @param {StreamChild<E>} child
@@ -315,12 +326,6 @@ async function runStreamChild(child) {
 	/** @type {Row | undefined} */
 	let row;
 	let reported = false;
-	/** @param {Outcome} out */
-	const print = (out) => {
-		writeFd(2, out.stderr);
-		writeFd(1, out.stdout);
-		process.exitCode = out.exit;
-	};
 	/** @param {CutShort | E} ending */
 	const report = (ending) => {
 		if (reported) return null;
@@ -351,12 +356,11 @@ async function runStreamChild(child) {
 		cut({ kind: "failed", why: `the child did not finish (${e.message}).` }),
 	);
 	if (run.child.pid) child.spawned(run.child.pid);
-	for (const signal of TRAPPED)
-		process.on(signal, () => {
-			run.signalGroup("SIGTERM");
-			process.exitCode = 1;
-			cut({ kind: "killed", signal });
-		});
+	trapSignals((signal) => {
+		run.signalGroup("SIGTERM");
+		process.exitCode = 1;
+		cut({ kind: "killed", signal });
+	});
 	run.send(child.prompt);
 	const first = await run.turn({
 		capMs: child.limitMs,
@@ -659,6 +663,27 @@ async function runChromeClose(flags) {
 	process.exitCode = end.exit;
 }
 
+/** @param {Outcome} out */
+function print(out) {
+	writeFd(2, out.stderr);
+	writeFd(1, out.stdout);
+	process.exitCode = out.exit;
+}
+
+/** @param {string} why */
+const printUnlaunched = (why) =>
+	print(
+		chromeOutcome({
+			sessionId: crypto.randomUUID(),
+			row: undefined,
+			left: [],
+			held: [],
+			ending: { kind: "failed", why },
+			said: [],
+			closeCommand: "",
+		}),
+	);
+
 /**
  * @param {string} seat
  * @param {Record<string, string | true>} flags
@@ -673,8 +698,25 @@ async function launchChrome(seat, flags) {
 	const launch = seatLaunch(seat, process.cwd(), CHROME_NEEDS_LOGIN);
 	if (typeof launch === "string") return fail(launch, 1);
 	const { bin, env } = launch;
+	const untrap = trapSignals((signal) => {
+		printUnlaunched(`no child was launched: ${signal} ended the wait.`);
+		process.exit();
+	});
+	const turn = await takeChromeTurn({
+		say: (line) => writeFd(2, `claude-child: ${line}\n`),
+	});
 	const chromeBefore = readChromeState();
+	const sid = fromEnv();
+	if (sid && !handOver && !(turn.ok && !turn.waited))
+		restampLaunch({
+			root: sessionRoot(sid),
+			sid,
+			launched: turn.ok,
+			state: chromeBefore,
+		});
+	if (!turn.ok) return printUnlaunched(turn.why);
 	const note = await profileNote(seat);
+	untrap();
 	return runStreamChild(
 		chromeChild({
 			bin,
@@ -698,7 +740,7 @@ async function launchChrome(seat, flags) {
 			prompt,
 			limitMs: limits.limitMs,
 			handOver,
-			notes: note ? [note] : [],
+			notes: [...turn.notes, ...(note ? [note] : [])],
 			chromeBefore,
 		}),
 	);

@@ -268,6 +268,16 @@ describe("read-console-credit.js", () => {
 			succeeded(report({ ...PAGE, page: "sign-in" })),
 			"asked for a sign-in",
 		],
+		[
+			"a child that waited its turn, then gave no result",
+			() => ({
+				status: 1,
+				stdout: "",
+				stderr:
+					"claude-child: waiting up to 3600 s to launch: Windows is short.\nclaude-child: waited 10 s to launch: Windows is short.\nclaude-child: the child ended with no result row.\n",
+			}),
+			"failed: claude-child: the child ended with no result row",
+		],
 	])("keeps the last reading through %s, and says why", (_, runChild, says) => {
 		main(["WFC_TEST_KEY"], { runChild: succeeded(report(PAGE)) });
 		const held = readConsoleLog(buildSeat()).reading;
@@ -429,6 +439,7 @@ describe("read-console-credit.js", () => {
 				env: {
 					...process.env,
 					CLAUDE_CONFIG_DIR: planDir,
+					MEMWATCH_MINUTE_LOG: path.join(tmp, "no-minutes.jsonl"),
 					WFC_CLAUDE_BIN: path.join(tmp, "no-such-claude"),
 				},
 			},

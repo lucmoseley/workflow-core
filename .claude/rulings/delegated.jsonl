@@ -111,3 +111,6 @@
 {"id":"R8508-1","issue":8508,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8508#issuecomment-8010247744","governs":[]}
 {"id":"R8519-1","issue":8519,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8519#issuecomment-8012838496","governs":[]}
 {"id":"R8530-1","issue":8530,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8530#issuecomment-8019917177","governs":["scripts/lib/suite-launch.js","scripts/lib/run-cap.mts","docs/environment.md"],"supersedes":["R8405-1"]}
+{"id":"R8541-1","issue":8541,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8541#issuecomment-8033495247","governs":["scripts/lib/chrome-child-store.js",".claude/skills/browser-ladder/SKILL.md#The Chrome child"]}
+{"id":"R8541-2","issue":8541,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8541#issuecomment-8033496080","governs":["scripts/lib/chrome-turn.mts"]}
+{"id":"R8541-3","issue":8541,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8541#issuecomment-8033811685","governs":["scripts/read-console-credit.js"]}

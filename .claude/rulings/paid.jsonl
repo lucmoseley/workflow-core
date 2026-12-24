@@ -110,3 +110,5 @@
 {"source":"filed lucmoseley/workflow-core-tracker#8518","why":"Nothing further to record: the rule his words set is already R8518-1, on main at 4276ad1940; the recorder was stopped after writing it and before clearing this debt","session":"c984e001-01f8-4cbb-b38f-2bec613dc432","issue":8518,"at":"2026-12-23T14:43:13.921Z"}
 {"source":"ask e786c3848170","why":"R8518-2","session":"c984e001-01f8-4cbb-b38f-2bec613dc432","issue":8518,"check":"round","at":"2026-12-23T14:45:53.390Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8524","why":"R8524-1","session":"6ced7b03-386b-4558-8058-277701e62176","issue":8524,"at":"2026-12-23T18:09:46.054Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8541","why":"He asked for the cause and a prevention; he set no rule on how helpers are held or closed.","session":"1039f37c-e812-4ec3-b004-d3507d103b08","issue":8541,"at":"2026-12-24T09:56:43.732Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8542","why":"He asked for the cause and a prevention; he set no rule on how tabs are closed.","session":"1039f37c-e812-4ec3-b004-d3507d103b08","issue":8542,"at":"2026-12-24T09:57:19.153Z"}
