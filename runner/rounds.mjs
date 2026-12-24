@@ -15,7 +15,9 @@ import { pinnedClaude, readHeldMb } from "./wall.mjs";
 const EARLYOOM_MB = 794; // measured, #5310: 8% of the 9930 MB cap
 const MARGIN_MB = 300; // guess, #2221
 export const FLOOR_MB = EARLYOOM_MB + MARGIN_MB;
-const AT_ONCE = 2; // guess, #8482: 8836 MB above the floor holds two 3000 MB limits
+const AT_ONCE = 3; // guess, #8455: two live runs left 5.5 GB and a quarter of the processor free at the median
+const AT_PEAK = 2; // guess, #8455
+const OFF_PEAK_SHARE = 0.25; // guess, #8455
 const OFF_LIMIT_USD = 945; // guess, #8452: the ruled 27 points of a week at about $35 a point
 const VOIDS_PER_RUN = 2; // guess, #8482
 const ROUNDS_AHEAD = 1; // guess, #8455
@@ -83,11 +85,14 @@ function readSignInOrLetRunSay() {
 	}
 }
 
-export const hasRoom = ({ freeMb, live, limitMb }) =>
-	freeMb -
-		live.reduce((sum, r) => sum + Math.max(r.limitMb - r.heldMb, 0), 0) -
-		limitMb >=
-	FLOOR_MB;
+export function hasRoom({ freeMb, live, limitMb }) {
+	const mayGrowMb = [limitMb, ...live.map((r) => r.limitMb - r.heldMb)]
+		.map((mb) => Math.max(mb, 0))
+		.sort((a, b) => b - a)
+		.map((mb, i) => (i < AT_PEAK ? mb : mb * OFF_PEAK_SHARE))
+		.reduce((sum, mb) => sum + mb, 0);
+	return freeMb - mayGrowMb >= FLOOR_MB;
+}
 
 const readFreeMb = () =>
 	windows.windowsShortfall(windows.readWindowsMemory())

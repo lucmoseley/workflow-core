@@ -246,10 +246,13 @@ test("a round waits for the seat at its limit, and never changes seat half way",
 	assert.deepEqual(ids("done"), ["h", "j"]);
 });
 
-test("a run starts only where every live run could reach its limit above the floor", () => {
+test("a run starts only where it and one live run could reach their limits above the floor", () => {
 	const live = [{ limitMb: 2000, heldMb: 500 }];
 	assert.equal(hasRoom({ freeMb: 4594, live, limitMb: 2000 }), true);
 	assert.equal(hasRoom({ freeMb: 4593, live, limitMb: 2000 }), false);
+	const two = [...live, ...live];
+	assert.equal(hasRoom({ freeMb: 4969, live: two, limitMb: 2000 }), true);
+	assert.equal(hasRoom({ freeMb: 4968, live: two, limitMb: 2000 }), false);
 });
 
 test("a start-up event with a tool, server or plugin past the wall stops the run", () => {
