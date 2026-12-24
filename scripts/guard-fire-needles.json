@@ -1309,10 +1309,10 @@
 					"text": "s bundled ugrep, and a bounded repeat in its pattern"
 				},
 				{
-					"id": "whole-file-cat",
+					"id": "read-past-bash-cap",
 					"core": "guard-wide-read",
 					"kind": "warn",
-					"text": "Reading a whole file into context"
+					"text": "Read the part you need instead"
 				},
 				{
 					"id": "wide-sed-range",

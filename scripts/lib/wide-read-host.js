@@ -21,31 +21,45 @@ function fileBytes(p) {
 	}
 }
 
+/** @param {number} byte */
+const startsUtf8Char = (byte) => (byte & 0xc0) !== 0x80;
+
 /**
- * @param {string} p
+ * @param {string[]} files
+ * @returns {Generator<Buffer>}
+ */
+function* chunksOf(files) {
+	const buf = Buffer.alloc(CHUNK);
+	for (const file of files) {
+		const fd = fs.openSync(file, "r");
+		try {
+			let n = fs.readSync(fd, buf, 0, CHUNK, null);
+			for (; n > 0; n = fs.readSync(fd, buf, 0, CHUNK, null))
+				yield buf.subarray(0, n);
+		} finally {
+			fs.closeSync(fd);
+		}
+	}
+}
+
+/**
+ * @param {string[]} files
  * @param {number} first
  * @param {number} last
  * @returns {number | null}
  */
-function windowBytes(p, first, last) {
-	let fd;
+function windowChars(files, first, last) {
+	let line = 1;
+	let chars = 0;
 	try {
-		fd = fs.openSync(p, "r");
-		const buf = Buffer.alloc(CHUNK);
-		let line = 1;
-		let bytes = 0;
-		while (true) {
-			const n = fs.readSync(fd, buf, 0, CHUNK, null);
-			if (n === 0) return bytes;
-			for (let i = 0; i < n; i++) {
-				if (line >= first) bytes++;
-				if (buf[i] === 0x0a && line++ >= last) return bytes;
+		for (const chunk of chunksOf(files))
+			for (const byte of chunk) {
+				if (line >= first && startsUtf8Char(byte)) chars++;
+				if (byte === 0x0a && line++ >= last) return chars;
 			}
-		}
+		return chars;
 	} catch {
 		return null;
-	} finally {
-		if (fd !== undefined) fs.closeSync(fd);
 	}
 }
 
@@ -273,7 +287,7 @@ function readMatching(base, re, seg, cwd) {
 
 /** @returns {import("./wide-read.js").WideReadPorts} */
 function buildHostPorts() {
-	return { fileBytes, windowBytes, glob: expandWord };
+	return { fileBytes, windowChars, glob: expandWord };
 }
 
 module.exports = { buildHostPorts };

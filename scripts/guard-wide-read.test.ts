@@ -36,7 +36,11 @@ const emission = (command: string, env: NodeJS.ProcessEnv = {}) =>
 		project,
 		config,
 		cwd: project,
-		env: { WFC_WIDE_READ_BYTES: "1000", WFC_WIDE_READ_MATCHES: "3", ...env },
+		env: {
+			WFC_WIDE_READ_CUT_CHARS: "1000",
+			WFC_WIDE_READ_MATCHES: "3",
+			...env,
+		},
 	});
 
 describe("the guard, end to end", () => {
@@ -44,7 +48,7 @@ describe("the guard, end to end", () => {
 		const out = emission("cat big.md");
 		expect(out.permissionDecision).toBeUndefined();
 		expect(out.additionalContext).toMatch(
-			/^Reading a whole file into context: big\.md is 1001 characters/,
+			/^This command prints 1001 characters of big\.md\./,
 		);
 		expect(out.additionalContext).toMatch(
 			new RegExp(
@@ -56,7 +60,7 @@ describe("the guard, end to end", () => {
 
 	it("is silent under the env's threshold, and on the shipped default", () => {
 		expect(emission("cat small.md")).toBeNull();
-		expect(emission("cat big.md", { WFC_WIDE_READ_BYTES: undefined })).toBe(
+		expect(emission("cat big.md", { WFC_WIDE_READ_CUT_CHARS: undefined })).toBe(
 			null,
 		);
 		expect(fs.existsSync(failOpenLogPath(config, project))).toBe(false);
@@ -98,7 +102,7 @@ describe("a host listing the guard under `disabled`", () => {
 	it("still warns where the list names another hook", () => {
 		declare(["guard-branch"]);
 		expect(emission("cat big.md")?.additionalContext).toMatch(
-			/^Reading a whole file into context/,
+			/^This command prints 1001 characters/,
 		);
 	});
 });

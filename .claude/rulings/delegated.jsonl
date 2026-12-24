@@ -132,3 +132,5 @@
 {"id":"R8455-3","issue":8455,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8455#issuecomment-8033050407","governs":[]}
 {"id":"R8455-5","issue":8455,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8455#issuecomment-8034215312","governs":[]}
 {"id":"R8543-1","issue":8543,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8543#issuecomment-8048524211","governs":["scripts/lib/code-signal.sh","scripts/concision-backstop.sh","scripts/push-review-owed.sh"]}
+{"id":"R8545-1","issue":8545,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8545#issuecomment-8048971223","governs":["scripts/lib/wide-read.js","docs/agents/tool-output.md#Where the thresholds come from"]}
+{"id":"R8545-2","issue":8545,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8545#issuecomment-8049046916","governs":["scripts/lib/wide-read.js","docs/agents/tool-output.md#Where the thresholds come from"],"supersedes":["R8545-1"]}
