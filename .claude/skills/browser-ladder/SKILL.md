@@ -158,10 +158,11 @@ tab rule under §Safety.
   `createIfEmpty` until its group is gone, save one it leaves for the founder
   to act in, named in its reply by title and URL. **Never close a tab or
   window it did not open.**
-- **Every Chrome window a session opens is closed before it ends, and Chrome
-  quit where the session started it** (R8188-1). A desktop child closes its
-  own. Chrome children on one profile share a window: the last to end closes
-  it once it is blank, and each child names in `notes` any it leaves.
+- **Whatever a session, child or scheduled job makes in Chrome, windows, tabs <!-- ruling:R8542-1 -->
+  and tab groups, is gone when it ends, and Chrome quit where it started it**
+  (saved groups: #8542). A desktop child closes its own. Chrome children on
+  one profile share a window: the last to end closes it once it is blank, and
+  each child names in `notes` any it leaves.
   Open any other page with
   `node scripts/open-in-chrome.mts --profile <directory> <url>`, and run the
   close command it prints as soon as the page's use ends: it closes that
