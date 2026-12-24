@@ -210,7 +210,7 @@ export async function runOne({
 			heldMb,
 			oomKills,
 			keptFilesNamed: [...keptFilesNamed],
-			minutes: +((Date.now() - startedAt) / 60_000).toFixed(1),
+			minutes: +((Date.now() - startedAt - waitedMs) / 60_000).toFixed(1),
 			...over,
 		};
 	};
