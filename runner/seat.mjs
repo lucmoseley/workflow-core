@@ -50,6 +50,11 @@ export async function readAccessToken({ needMs, waitMs = 0 }) {
 	}
 }
 
+export function readSignInLeftMs() {
+	settleSeatTokens([seat()]);
+	return readLogin().expiresAt - Date.now();
+}
+
 export async function readSeatUsage(claudeBin) {
 	const { text, outcome, error } = await probe.probeUsage({
 		configDir: seat(),

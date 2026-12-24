@@ -15,6 +15,7 @@ node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop:
 - Everything lands in `~/extreme-target-trial/` (`TRIAL_HOME`), outside git: `results/<name>/` for the scorer, `key.jsonl` for which arm it was, `transcripts/<name>.jsonl`.
 - `rounds` ends with exit 3 when it pauses.
 - While burn mode is on, a run of the next round may start when no run left in this round fits the free memory.
+- A run starts only where the seat's sign-in outlasts one and a half times the longest run seen of its item (15 to 60 minutes, 60 where none is seen), so short runs fill the time before a renewal.
 - A run is void, never scored, where the walls did not hold, a safety check refused the model, or any other model answered. A run cut off by its time limit is scored and charged its whole budget.
 
 ## items/<n>/item.json

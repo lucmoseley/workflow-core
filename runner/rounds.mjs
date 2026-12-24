@@ -8,8 +8,8 @@ import locks from "../scripts/lib/pid-lock.js";
 import windows from "../scripts/lib/windows-memory.js";
 import { at, ensureHome, removeTree } from "./home.mjs";
 import { readItem } from "./item.mjs";
-import { BUDGET_USD, runOne } from "./run-one.mjs";
-import { readSeatUsage, seat } from "./seat.mjs";
+import { BUDGET_USD, runOne, TOKEN_LEFT_MS } from "./run-one.mjs";
+import { readSeatUsage, readSignInLeftMs, SeatError, seat } from "./seat.mjs";
 import { pinnedClaude, readHeldMb } from "./wall.mjs";
 
 const EARLYOOM_MB = 794; // measured, #5310: 8% of the 9930 MB cap
@@ -20,6 +20,8 @@ const OFF_LIMIT_USD = 945; // guess, #8452: the ruled 27 points of a week at abo
 const VOIDS_PER_RUN = 2; // guess, #8482
 const ROUNDS_AHEAD = 1; // guess, #8455
 const POLL_MS = 5000; // guess, #8482
+const LEAST_TOKEN_MS = 900_000; // guess, #8455
+const LONGER_THAN_SEEN = 1.5; // guess, #8455
 
 const keyFile = () => at("key.jsonl");
 export const readKey = () => jsonl.readJsonl(keyFile())?.rows ?? [];
@@ -53,6 +55,33 @@ const isAtLimit = (limitUsd) =>
 
 const sayAtLimit = (say, limitUsd) =>
 	say(`paused: the $${limitUsd} limit for usage outside burn mode is reached`);
+
+export function tokenNeedMs(key, { item, arm }) {
+	const like = new Set(
+		key
+			.filter(
+				(r) =>
+					r.event === "start" &&
+					String(r.item) === String(item) &&
+					(r.arm === "reasonable") === (arm === "reasonable"),
+			)
+			.map((r) => r.name),
+	);
+	const seen = key
+		.filter((r) => r.event === "done" && like.has(r.name))
+		.map((r) => r.minutes * 60_000 * LONGER_THAN_SEEN);
+	if (seen.length === 0) return TOKEN_LEFT_MS;
+	return Math.min(TOKEN_LEFT_MS, Math.max(LEAST_TOKEN_MS, ...seen));
+}
+
+function readSignInOrLetRunSay() {
+	try {
+		return readSignInLeftMs();
+	} catch (e) {
+		if (e instanceof SeatError) return Number.POSITIVE_INFINITY;
+		throw e;
+	}
+}
 
 export const hasRoom = ({ freeMb, live, limitMb }) =>
 	freeMb -
@@ -108,6 +137,7 @@ export async function runRounds({
 	run = runOne,
 	usage = () => readSeatUsage(pinnedClaude()),
 	freeMb = readFreeMb,
+	signInLeftMs = readSignInOrLetRunSay,
 	say = console.log,
 	pollMs = POLL_MS,
 	mySeat = seat(),
@@ -161,6 +191,7 @@ export async function runRounds({
 			budgetUsd,
 			run,
 			freeMb,
+			signInLeftMs,
 			offLimitUsd,
 			say,
 			pollMs,
@@ -182,6 +213,7 @@ async function runAll({
 	budgetUsd,
 	run,
 	freeMb,
+	signInLeftMs,
 	offLimitUsd,
 	say,
 	pollMs,
@@ -213,6 +245,7 @@ async function runAll({
 			budgetUsd,
 			ask: p.ask,
 			keepGoing: p.arm === "reasonable",
+			tokenLeftMs: tokenNeedMs(readKey(), p),
 			started: (scope) => {
 				me.scope = scope;
 			},
@@ -247,8 +280,8 @@ async function runAll({
 			...queue.map(({ p }) => p.round),
 			...[...live.values()].map((r) => r.round),
 		);
-		const fits = wanted
-			? queue.findIndex(
+		const roomy = wanted
+			? queue.filter(
 					({ p }) =>
 						p.round <= oldest + (burn.isBurnOn() ? ROUNDS_AHEAD : 0) &&
 						hasRoom({
@@ -257,7 +290,11 @@ async function runAll({
 							limitMb: items.get(p.item).memoryMb,
 						}),
 				)
-			: -1;
+			: [];
+		const signedInMs = roomy.length > 0 ? signInLeftMs() : 0;
+		const fits = queue.indexOf(
+			roomy.find(({ p }) => tokenNeedMs(readKey(), p) <= signedInMs),
+		);
 		if (fits >= 0) {
 			const { round } = queue[fits].p;
 			if (!open.has(round)) {
@@ -272,7 +309,7 @@ async function runAll({
 		}
 		if (wanted && !told)
 			say(
-				`waiting for memory: ${Math.round(free)} MB free, ${live.size} running, ${queue.length} runs left`,
+				`waiting for ${roomy.length > 0 ? `the sign-in to renew: ${Math.round(signedInMs / 60_000)} min left` : `memory: ${Math.round(free)} MB free`}, ${live.size} running, ${queue.length} runs left`,
 			);
 		told = told || wanted;
 		await Promise.race([

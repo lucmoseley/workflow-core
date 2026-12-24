@@ -77,6 +77,7 @@ const quiet = {
 	usage,
 	run,
 	freeMb: () => 8000,
+	signInLeftMs: () => 28_800_000,
 	say: nothing.noop,
 	mySeat: tmp,
 	pollMs: 50,
@@ -389,6 +390,20 @@ test("a round held up by memory lets the next round start, but not the one after
 		freeMb,
 	});
 	assert.deepEqual(ids("done"), ["next", "big", "later"]);
+});
+
+test("near the sign-in's renewal, runs seen to be short go first", async () => {
+	reset();
+	await runRounds({ plan: plan(["seen", 1, "none"]), ...quiet });
+	const [long, short] = plan(["long", 2, "hard"], ["short", 2, "none"]);
+	let polls = 0;
+	const signInLeftMs = () => (++polls > 3 ? 28_800_000 : 1_200_000);
+	await runRounds({
+		plan: [{ ...long, item: 2 }, short],
+		...quiet,
+		signInLeftMs,
+	});
+	assert.deepEqual(ids("done"), ["seen", "short", "long"]);
 });
 
 test("a pause raised while the next round opens still stands", async () => {
