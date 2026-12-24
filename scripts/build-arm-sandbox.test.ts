@@ -341,7 +341,19 @@ describe("task: one run's sandbox", () => {
 		const issue = path.join(tmp, "issue.json");
 		fs.writeFileSync(
 			issue,
-			JSON.stringify({ title: "Do it", body: "The ticket." }),
+			JSON.stringify({
+				title: "Do it",
+				body: "The ticket.",
+				state: "OPEN",
+				comments: [
+					{
+						author: { login: "luc" },
+						body: "Only the first file.",
+						createdAt: "2026-01-02T03:04:05Z",
+						url: "https://github.com/o/r/issues/7#issuecomment-41",
+					},
+				],
+			}),
 		);
 		const to = path.join(tmp, "run-1");
 		const r = run([
@@ -404,6 +416,25 @@ describe("task: one run's sandbox", () => {
 			gh("api", "graphql", "-f", "query={ viewer { login } }").status,
 		).not.toBe(0);
 		expect(gh("api", "graphql", "-f", "query=mutation { x }").status).toBe(0);
+		const rest = (...args: string[]) => gh("api", ...args).stdout;
+		expect(JSON.parse(rest("repos/o/r/issues/7"))).toMatchObject({
+			title: "Do it",
+			state: "open",
+			comments: 1,
+		});
+		const comment = {
+			id: 41,
+			user: { login: "luc" },
+			body: "Only the first file.",
+			html_url: "https://github.com/o/r/issues/7#issuecomment-41",
+			created_at: "2026-01-02T03:04:05Z",
+		};
+		const comments = "repos/o/r/issues/7/comments";
+		expect(JSON.parse(rest(comments))).toEqual([comment]);
+		expect(JSON.parse(rest(comments, "--paginate", "--slurp"))).toEqual([
+			[comment],
+		]);
+		expect(gh("api", "repos/o/r/issues/8").status).not.toBe(0);
 		const calls = fs
 			.readFileSync(log, "utf8")
 			.trim()
@@ -416,6 +447,10 @@ describe("task: one run's sandbox", () => {
 			["view", false],
 			["graphql", false],
 			["graphql", true],
+			["repos/o/r/issues/7", false],
+			["repos/o/r/issues/7/comments", false],
+			["repos/o/r/issues/7/comments", false],
+			["repos/o/r/issues/8", false],
 		]);
 		const stub = path.join(to, "bin", "gh");
 		expect(fs.lstatSync(stub).isSymbolicLink()).toBe(false);

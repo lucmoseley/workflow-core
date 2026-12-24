@@ -49,6 +49,46 @@ function pick(issue, fields) {
 }
 
 /**
+ * @typedef {{ author?: { login?: string }, body?: string, createdAt?: string, url?: string }} FixtureComment
+ * @typedef {Record<string, unknown> & { state?: string, createdAt?: string, comments?: FixtureComment[] }} FixtureIssue
+ */
+
+/** @param {string} root @param {string | undefined} n @returns {FixtureIssue | null} */
+function readFixture(root, n) {
+	const file = path.join(root, "gh-fixtures", `issue-${n}.json`);
+	return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+}
+
+/** @param {FixtureComment} c */
+const buildRestComment = (c) => ({
+	id: Number(/issuecomment-(\d+)/.exec(c.url ?? "")?.[1]),
+	user: { login: c.author?.login ?? "ghost" },
+	body: c.body ?? "",
+	html_url: c.url ?? "",
+	created_at: c.createdAt ?? "",
+});
+
+/** @param {string[]} argv @param {string} root */
+function answerRest(argv, root) {
+	const [, n, list] =
+		argv
+			.map((a) =>
+				/^\/?repos\/[^/]+\/[^/]+\/issues\/(\d+)(\/comments)?(?:\?|$)/.exec(a),
+			)
+			.find((m) => m !== null) ?? [];
+	const issue = readFixture(root, n);
+	if (issue === null) return null;
+	const comments = (issue.comments ?? []).map(buildRestComment);
+	if (list) return argv.includes("--slurp") ? [comments] : comments;
+	return {
+		...issue,
+		state: issue.state?.toLowerCase(),
+		created_at: issue.createdAt,
+		comments: comments.length,
+	};
+}
+
+/**
  * @param {string[]} argv
  * @param {string} root
  * @returns {{code: number, out: string, err: string}}
@@ -67,9 +107,8 @@ function answer(argv, root) {
 	const [cmd, verb, n] = argv;
 	const filtered = argv.some((a) => /^(-q|--jq|-t|--template)(=|$)/.test(a));
 	if (cmd === "issue" && verb === "view" && !filtered) {
-		const fixture = path.join(root, "gh-fixtures", `issue-${n}.json`);
-		if (fs.existsSync(fixture)) {
-			const issue = JSON.parse(fs.readFileSync(fixture, "utf8"));
+		const issue = readFixture(root, n);
+		if (issue !== null) {
 			const json = argv.indexOf("--json");
 			const out =
 				json === -1
@@ -78,6 +117,9 @@ function answer(argv, root) {
 			return { code: 0, out: `${out}\n`, err: "" };
 		}
 	}
+	const rest = cmd === "api" && !filtered ? answerRest(argv, root) : null;
+	if (rest !== null)
+		return { code: 0, out: `${JSON.stringify(rest)}\n`, err: "" };
 	return {
 		code: 1,
 		out: "",
