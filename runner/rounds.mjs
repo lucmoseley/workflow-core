@@ -15,9 +15,9 @@ import { pinnedClaude, readHeldMb } from "./wall.mjs";
 const EARLYOOM_MB = 794; // measured, #5310: 8% of the 9930 MB cap
 const MARGIN_MB = 300; // guess, #2221
 export const FLOOR_MB = EARLYOOM_MB + MARGIN_MB;
-const AT_ONCE = 3; // guess, #8455: two live runs left 5.5 GB and a quarter of the processor free at the median
+const AT_ONCE = 4; // guess, #8455: three live runs left 6 to 8 GB of memory free
 const AT_PEAK = 2; // guess, #8455
-const OFF_PEAK_SHARE = 0.25; // guess, #8455
+const OFF_PEAK_SHARE = 0.1; // guess, #8455
 const OFF_LIMIT_USD = 945; // guess, #8452: the ruled 27 points of a week at about $35 a point
 const VOIDS_PER_RUN = 2; // guess, #8482
 const ROUNDS_AHEAD = 1; // guess, #8455
@@ -81,6 +81,15 @@ function readSignInOrLetRunSay() {
 		return readSignInLeftMs();
 	} catch (e) {
 		if (e instanceof SeatError) return Number.POSITIVE_INFINITY;
+		throw e;
+	}
+}
+
+function readAtOnce() {
+	try {
+		return Number(fs.readFileSync(at("at-once"), "utf8")) || null;
+	} catch (e) {
+		if (e.code === "ENOENT") return null;
 		throw e;
 	}
 }
@@ -275,7 +284,8 @@ async function runAll({
 	};
 	while (live.size > 0 || (queue.length > 0 && !stop)) {
 		if (!stop && queue.length > 0 && isAtLimit(offLimitUsd)) stop = "limit";
-		const wanted = !stop && queue.length > 0 && live.size < atOnce;
+		const wanted =
+			!stop && queue.length > 0 && live.size < (readAtOnce() ?? atOnce);
 		const free = wanted ? freeMb() : 0;
 		const held = [...live.values()].map((r) => ({
 			limitMb: r.limitMb,

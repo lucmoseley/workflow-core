@@ -14,7 +14,7 @@ node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop:
 - Runs bill the seat in `CLAUDE_CONFIG_DIR`. A line of the plan file is one run: `{"id":"r1-4-none-1","round":1,"item":4,"arm":"none","ask":"Improve this figure."}`. Only the arm `reasonable` is kept going.
 - Everything lands in `~/extreme-target-trial/` (`TRIAL_HOME`), outside git: `results/<name>/` for the scorer, `key.jsonl` for which arm it was, `transcripts/<name>.jsonl`.
 - `rounds` ends with exit 3 when it pauses.
-- Up to three runs go at once. A run starts only where it and one live run could both reach their memory limits, and each other live run a quarter of the way to its own, with 1,094 MB left free. `--at-once` changes the three.
+- Up to four runs go at once. A run starts only where it and one live run could both reach their memory limits, and each other live run a tenth of the way to its own, with 1,094 MB left free. `--at-once` changes the four; a number in `~/extreme-target-trial/at-once` changes it while the rounds run.
 - While burn mode is on, a run of the next round may start when no run left in this round fits the free memory.
 - A run starts only where the seat's sign-in outlasts one and a half times the longest run seen of its item (15 to 60 minutes, 60 where none is seen), so short runs fill the time before a renewal.
 - A run is void, never scored, where the walls did not hold, a safety check refused the model, or any other model answered. A run cut off by its time limit is scored and charged its whole budget.
