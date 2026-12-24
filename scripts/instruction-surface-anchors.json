@@ -926,12 +926,12 @@
 			"ownDigest": "0e92cb08eeca53e6"
 		},
 		"scripts/lib/wide-read.js": {
-			"digest": "4eb139e1c148f50b",
-			"ownDigest": "e735427e50ba07b9",
-			"anchoredAt": "6479fb1bb85e7fe25211af0b5b859710368c76e6",
+			"digest": "7fa2f7ba6157abb3",
+			"ownDigest": "c5ba0e075301e882",
+			"anchoredAt": "d6bf2468fd4d40ae2f0eff8a95515684ed0c1e3f",
 			"verdict": "at need, all four limbs, before the read runs, warn only. Fed at 6479fb1bb8 under #8545 through `guard-dispatch.js --only guard-wide-read`, a fresh session id each, from a 65-character root; byte counts are the whole hook stdout, and C is docs/research/instruction-surface-census-2026-10-15.md, 184,886 B. `cat C`, `timeout 5 cat C`, `sh -c \"cat C\"` and `bash -c 'cat C'` 694 B each, naming the characters printed, the 10,000 cut-off, the saved file and the preview; by `cd docs/research && cat …`, the same inside `sh -c`, `env -C docs/research cat …` and `D=docs/research; env -C $D cat …` 652 B each. `sed -n 1,400p scripts/lib/wide-read.js`, bare or in `bash -c`, and two `sed -n 1,200p` of it in one command 603 B each, their sum past the cut-off; one `sed -n 1,200p` or `1,268p` of it, under 9,000 characters, silent; `F=C; sed -n 1,400p $F` 693 B. `awk 1 scripts/guard-*.js`, bare or in `sh -c`, 625 B; `env -C scripts awk 1 guard-*.js` 609 B; `awk 1 \"scripts/\"guard-*.js` 629 B; `awk 1 scripts/guard-[[:alpha:]]*.js` 647 B; `sed -n '1,3p' docs/research/*.md` 474 B, on its match count alone; `awk 1 'scripts/guard-*.js'` silent. A first `Read` of C with no limit 586 B; the second, and one with a limit, silent. The `sed` limb under the cut-off and the `Read` limb say what reaches the window is paid for again at each response until a compaction. Silent: `cat C | head -50`, `cat<C`, `sed -n 1,400p < C`, `cd docs/research & cat …`, `x=$(cat C)`, `git commit -m \"$(cat C)\"` and a `for` loop's `sed -n 1,400p $f`.",
 			"selfSufficient": "yes — every limb carries the concrete cheaper command for its own file inline; docs/agents/tool-output.md is named only as the convention (#8197)",
-			"source": "#2791, #3443, #3519, #4866, #4869, #4980, #5092, #6056, #6527, #6542, #6543, #7461, #7889, #8196, #8197, #8492, #8545",
+			"source": "#2791, #3443, #3519, #4866, #4869, #4980, #5092, #6056, #6527, #6542, #6543, #7461, #7889, #8196, #8197, #8492, #8545; replay @d6bf2468f",
 			"payloads": [
 				{
 					"name": "sh-c-cat",
