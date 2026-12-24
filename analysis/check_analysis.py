@@ -60,13 +60,14 @@ with tempfile.TemporaryDirectory() as home:
 
     def run():
         plan = [{"id": k["id"], "round": k["round"], "item": k["item"], "arm": k["arm"]} for k in key if k["event"] == "start" and k["name"] != "void"]
-        for n, r in (("key", key), ("scores", scores), ("judged", judged), ("plan", plan)):
+        for n, r in (("key", key), ("scores", scores), ("judged", judged), ("judged-second", second), ("plan", plan)):
             (home / f"{n}.jsonl").write_text("\n".join(map(json.dumps, r)))
         out = subprocess.run([sys.executable, pathlib.Path(__file__).parent / "analyse.py", "--json"], env={**os.environ, "TRIAL_HOME": str(home)}, capture_output=True, text=True)
         assert out.returncode == 0, out.stderr
         return json.loads(out.stdout)
 
     judged = [{"name": s["name"], "which": s["which"], "broken": False} for s in scores]
+    second = []
     r = run()
     assert r["verdict"] == "extreme is a candidate", (r["tests"], r["missing"])
     keep = judged.pop(0)
@@ -82,6 +83,12 @@ with tempfile.TemporaryDirectory() as home:
     for j in judged:
         j["broken"] = j["name"].startswith("extreme")
     late = run()
+    assert late["arms"]["extreme"]["failed"] == 0 and late["missing"]["runs found broken and not read twice"], late["missing"]
+    second = [{**j, "broken": False} for j in judged]
+    assert run()["verdict"] == "extreme is a candidate"
+    second = [dict(j) for j in judged]
+    late = run()
+    assert late["missing"]["runs that set off the second round, which the plan lacks"] and late["verdict"].startswith("none yet")
     assert late["arms"]["extreme"]["mean"] == 1 and late["arms"]["extreme"]["failed"] == 60
     for j in judged:
         j["broken"] = False

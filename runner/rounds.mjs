@@ -24,6 +24,7 @@ const ROUNDS_AHEAD = 1; // guess, #8455
 const POLL_MS = 5000; // guess, #8482
 const LEAST_TOKEN_MS = 900_000; // guess, #8455
 const LONGER_THAN_SEEN = 1.5; // guess, #8455
+const LEAST_SEEN = 4; // guess, #8455: three runs of an item without a number and one with
 
 const keyFile = () => at("key.jsonl");
 export const readKey = () => jsonl.readJsonl(keyFile())?.rows ?? [];
@@ -58,21 +59,16 @@ const isAtLimit = (limitUsd) =>
 const sayAtLimit = (say, limitUsd) =>
 	say(`paused: the $${limitUsd} limit for usage outside burn mode is reached`);
 
-export function tokenNeedMs(key, { item, arm }) {
+export function tokenNeedMs(key, { item }) {
 	const like = new Set(
 		key
-			.filter(
-				(r) =>
-					r.event === "start" &&
-					String(r.item) === String(item) &&
-					(r.arm === "reasonable") === (arm === "reasonable"),
-			)
+			.filter((r) => r.event === "start" && String(r.item) === String(item))
 			.map((r) => r.name),
 	);
 	const seen = key
 		.filter((r) => r.event === "done" && like.has(r.name))
 		.map((r) => r.minutes * 60_000 * LONGER_THAN_SEEN);
-	if (seen.length === 0) return TOKEN_LEFT_MS;
+	if (seen.length < LEAST_SEEN) return TOKEN_LEFT_MS;
 	return Math.min(TOKEN_LEFT_MS, Math.max(LEAST_TOKEN_MS, ...seen));
 }
 
@@ -87,7 +83,8 @@ function readSignInOrLetRunSay() {
 
 function readAtOnce() {
 	try {
-		return Number(fs.readFileSync(at("at-once"), "utf8")) || null;
+		const text = fs.readFileSync(at("at-once"), "utf8").trim();
+		return /^\d+$/.test(text) ? Number(text) : null;
 	} catch (e) {
 		if (e.code === "ENOENT") return null;
 		throw e;

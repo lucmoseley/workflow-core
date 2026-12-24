@@ -397,7 +397,8 @@ test("a round held up by memory lets the next round start, but not the one after
 
 test("near the sign-in's renewal, runs seen to be short go first", async () => {
 	reset();
-	await runRounds({ plan: plan(["seen", 1, "none"]), ...quiet });
+	const seen = plan(...[1, 2, 3, 4].map((n) => [`seen${n}`, 1, "none"]));
+	await runRounds({ plan: seen, ...quiet });
 	const [long, short] = plan(["long", 2, "hard"], ["short", 2, "none"]);
 	let polls = 0;
 	const signInLeftMs = () => (++polls > 3 ? 28_800_000 : 1_200_000);
@@ -406,7 +407,7 @@ test("near the sign-in's renewal, runs seen to be short go first", async () => {
 		...quiet,
 		signInLeftMs,
 	});
-	assert.deepEqual(ids("done"), ["seen", "short", "long"]);
+	assert.deepEqual(ids("done").slice(4), ["short", "long"]);
 });
 
 test("a pause raised while the next round opens still stands", async () => {

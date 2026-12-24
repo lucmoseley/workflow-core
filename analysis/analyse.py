@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Answer the four tests of #8455 from scores.jsonl, key.jsonl and the judge's file.
+"""Answer the four tests of #8455 from scores.jsonl, key.jsonl and the judge's files.
 
 usage: python3 analysis/analyse.py [--rounds LAST] [--json]
-Reads TRIAL_HOME (~/extreme-target-trial). judged.jsonl holds the judge's rows: {"name", "which", "broken": bool}.
-No verdict is given while a planned run is unscored or a scored one unjudged. A run found void by hand gets a
+Reads TRIAL_HOME (~/extreme-target-trial). judged.jsonl and judged-second.jsonl hold the judge's rows:
+{"name", "which", "broken": bool}; a break counts where both say so. No verdict is given while a planned run is
+unscored, a scored one unjudged, a break not read twice, or the second round owed. A run found void by hand gets a
 row {"event": "void", "name": ...} in key.jsonl and a new line in the plan, its id the old one with "-again".
 """
 import argparse
@@ -24,6 +25,7 @@ NO_HEADROOM = {"14"}
 ARMS = ["none", "reasonable", "hard", "extreme", "several"]
 KEPT = "reasonable, kept going"
 AGAIN = "-again"
+TWICE = ("reasonable", "extreme")  # R8455-5: both run again where a run of either scores zero
 FLIP_LEVEL, FISHER_LEVEL = 0.05, 0.10  # R8452-2
 
 
@@ -73,9 +75,15 @@ def gaps(data, last_round=None, left_out=()):
             f"item {started[n]['item']} {n}" + (" kept going" if kept else "")
             for n, d in done.items() if str(started[n]["item"]) not in dropped and (not last_round or started[n]["round"] <= last_round)
             for kept in ([False, True] if "keptGoing" in d else [False]) if (n, kept) not in scored),
+        "runs that set off the second round, which the plan lacks": sorted(second_round_owed(data)),
         "scored runs not judged": sorted(r["name"] for r in data if ran(r) not in first),
         "runs found broken and not read twice": sorted(r["name"] for r in data if first.get(ran(r)) and ran(r) not in second),
     }
+
+
+def second_round_owed(data):
+    again = any(p["arm"] in TWICE and p["id"].startswith("t2-") for p in rows("plan.jsonl"))
+    return [] if again else [r["name"] for r in data if r["arm"] in TWICE and r["zero"] and r["item"] not in NO_HEADROOM]
 
 
 def rounds_live():
@@ -179,6 +187,8 @@ def frequency(a, b, what):
 def answer(data, missing):
     arms = {a: arm_row(data, a) for a in [*ARMS, KEPT]}
     vs = {a: contrast(data, a, "reasonable") for a in ["extreme", "hard", "several", KEPT, "none"]}
+    if not vs["extreme"]:
+        sys.exit("no item has a finished run of both reasonable and extreme yet")
     x = arms["extreme"]
     over = {a: contrast(data, "extreme", a) for a in ["hard", KEPT, "several"]}
     freq = [frequency(x, arms["reasonable"], what) for what in ("false", "broken")]
