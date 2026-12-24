@@ -75,7 +75,7 @@
 	"scripts/guard-uncommitted-work.js": "32e0b150faa43217:48a122e3988c6c38",
 	"scripts/guard-unpushed-commits.js": "01c3fb8fae352538:e01feb291005288c",
 	"scripts/in-flight-runs.js": "377883281e5ce163:14d8b964b47bbf76",
-	"scripts/inject-agent-start.mts": "3ad877ddee7e876e:b94d1887b30e5a63",
+	"scripts/inject-agent-start.mts": "4b3cf2c4baa6cff2:96122be765cc9a99",
 	"scripts/inject-compaction-count.js": "e43af9306619eb9e:2b55eebeaf6e4b48",
 	"scripts/inject-job-scratch-path.mts": "97196c4d0c664338:dae52bd9145600b1",
 	"scripts/inject-tracker-docs.js": "14647ac6c22527b7:414f8559fe4e202f",

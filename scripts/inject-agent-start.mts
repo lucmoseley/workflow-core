@@ -9,6 +9,9 @@ import { readFdAll } from "./lib/read-fd.js";
 import { agentStem } from "./lib/scratch-stem.mts";
 import { writeFd } from "./lib/write-fd.js";
 
+const REPORT_LINE =
+	"Your final report says, in a few lines and with `none` where there is none: which checks failed or were not run; what it states from inference, a comment, a name or memory, not from a check; and which parts you were asked to read and only searched, sampled or saw cut short, a preview of a saved long output included. Where the brief allows only a fixed format, keep to that format."; // ruling:R8528-1
+
 const ISOLATION_SHAPE =
 	"Worktree-isolated agent: the harness runs a Bash command only when it can prove the command stays inside this worktree. So: one plain command per Bash call; no `cd … &&` prefix; create and change files with Edit or Write, never a heredoc or `python3 -` script; no loop or chain that names git.";
 
@@ -47,10 +50,10 @@ function main(raw: string): void {
 		return;
 	}
 	const blocks = [
+		REPORT_LINE,
 		buildStemBlock(payload),
 		isIsolated(payload) ? ISOLATION_SHAPE : null,
 	].filter((b) => b !== null);
-	if (blocks.length === 0) return;
 	writeFd(
 		1,
 		JSON.stringify(

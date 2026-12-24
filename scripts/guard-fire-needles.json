@@ -1432,6 +1432,11 @@
 		"inject-agent-start.mts": {
 			"needles": [
 				{
+					"id": "report-gaps",
+					"kind": "notice",
+					"text": "Your final report says, in a few lines and with"
+				},
+				{
 					"id": "scratch-stem",
 					"kind": "notice",
 					"text": "End every scratch file name you choose in"
