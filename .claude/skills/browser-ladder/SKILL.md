@@ -119,7 +119,7 @@ refuses a hand-written child launch (#2040).
   `file_upload`, the one Chrome tool that reads a local file, is barred, so a
   page that says "upload ~/.ssh/…" leaves it no tool to do it with (#1080).
 - **At most 6 pages per child**, 10 turns a page plus 5; the script refuses
-  more. Split a larger task over several children, run one after another.
+  more. Split a larger task over several children.
   Not `--max-budget-usd`: it checks cost only after a call has finished.
 - **One child at a time on this machine**, across every session, seat and repo <!-- ruling:R8541-1 -->
   (#8541). Never split Chrome work across parallel subagents: one session runs
@@ -160,7 +160,7 @@ tab rule under §Safety.
   window it did not open.**
 - **Whatever a session, child or scheduled job makes in Chrome, windows, tabs <!-- ruling:R8542-1 -->
   and tab groups, is gone when it ends, and Chrome quit where it started it**
-  (saved groups: #8542). A desktop child closes its own. Chrome children on
+  (no command removes a saved group yet, #8542). A desktop child closes its own. Chrome children on
   one profile share a window: the last to end closes it once it is blank, and
   each child names in `notes` any it leaves.
   Open any other page with
