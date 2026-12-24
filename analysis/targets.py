@@ -49,7 +49,7 @@ def main():
     p.add_argument("--plan", nargs=2, type=int, metavar=("MAIN", "REST"))
     p.add_argument("--drop", nargs="+", default=[], metavar="ITEM")
     o = p.parse_args()
-    left = gaps(load(FIRST_ROUNDS), FIRST_ROUNDS)
+    left = gaps(load(FIRST_ROUNDS), FIRST_ROUNDS, o.drop)
     for what in ("finished runs not scored", "scored runs not judged"):
         if left[what]:
             sys.exit(f"{len(left[what])} {what}: run score.mjs, then judge.py, first")

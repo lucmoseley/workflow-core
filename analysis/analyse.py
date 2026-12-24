@@ -57,10 +57,11 @@ def finished():
     return started, {r["name"]: r for r in key if r["event"] == "done" and r["name"] not in void}
 
 
-def gaps(data, last_round=None):
+def gaps(data, last_round=None, left_out=()):
     """What stands between the data and a verdict."""
     started, done = finished()
-    dropped = untargeted()
+    dropped = untargeted() | set(left_out)
+    data = [r for r in data if r["item"] not in dropped]
     ended_ids = {started[n]["id"] for n in done}
     scored = {(r["name"], r["kept"]) for r in data}
     judged = {(r["name"], r["which"]) for r in rows("judged.jsonl")}
