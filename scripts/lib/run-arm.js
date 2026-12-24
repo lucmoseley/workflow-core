@@ -37,7 +37,7 @@ const {
 const { sessionSpendUsd, sessionTokens } = require("./session-spend.js");
 const { projectSlug } = require("./project-slug.js");
 const { guardCodeRefusal } = require("./arm-guard-code.mts");
-const { removeSandbox } = require("./arm-sandbox-remove.js");
+const { removeSandbox } = require("./arm-sandbox-remove.mts");
 const {
 	auditRefusal,
 	readAuditStop,

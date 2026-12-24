@@ -10,7 +10,10 @@ const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { ghJson } = require("./lib/gh.js");
 const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
-const { killNeighbour, removeSandbox } = require("./lib/arm-sandbox-remove.js");
+const {
+	killNeighbour,
+	removeSandbox,
+} = require("./lib/arm-sandbox-remove.mts");
 const { readText } = require("./lib/file-read.js");
 const {
 	asObject,
