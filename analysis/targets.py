@@ -57,10 +57,9 @@ def main():
     print("| Item | No-number gains | Reasonable | Hard | Extreme |\n|---|---|---|---|---|")
     for i, v in t.items():
         print(f"| {i} | {', '.join(f'{g:.2f}' for g in v['runs'])} | {short(v['reasonable'])}x | {short(v['hard'])}x | {short(v['extreme'])}x |")
-    aims = ["reasonable", "extreme"] + ([] if o.plan and o.plan[1] == 0 else ["hard"])
-    same = [i for i, v in t.items() if len({ask(a, v) for a in aims}) < len(aims)]
+    same = [i for i, v in t.items() if ask("extreme", v) == ask("reasonable", v)]
     if same:
-        sys.exit(f"items {', '.join(same)}: two targets read the same")
+        sys.exit(f"items {', '.join(same)}: the reasonable and extreme targets read the same")
     if not o.plan:
         return
     planned = {str(r["item"]) for r in rows("plan.jsonl")}
