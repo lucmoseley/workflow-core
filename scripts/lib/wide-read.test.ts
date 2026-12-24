@@ -139,6 +139,11 @@ describe("the shapes it warns on", () => {
 		expect(warning).toContain(`matches at least ${WIDE_MATCHES} files`);
 	});
 
+	it("names no size for a glob whose printed lines it cannot count", () => {
+		const { warning } = run("sed -n '/y/p' part-*.txt");
+		expect(warning).toContain(`matches at least ${WIDE_MATCHES} files — `);
+	});
+
 	it("points at the document that owns the convention", () => {
 		expect(run("cat big.md").warning).toContain("docs/agents/tool-output.md");
 	});
@@ -220,6 +225,10 @@ describe("the reads it must stay silent on", () => {
 		[
 			"stays silent on a narrow sed range over a glob of large files",
 			"sed -n '1p' line*.md",
+		],
+		[
+			"stays silent on an in-place sed over a glob of large files",
+			"sed -i 's/x/y/' line*.md",
 		],
 		["stays silent on a glob given to grep", "grep -n x part-*.txt"],
 		["stays silent on a glob given to head", "head -2 part-*.txt"],
