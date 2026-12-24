@@ -37,6 +37,7 @@ const {
 const { sessionSpendUsd, sessionTokens } = require("./session-spend.js");
 const { projectSlug } = require("./project-slug.js");
 const { guardCodeRefusal } = require("./arm-guard-code.mts");
+const { removeSandbox } = require("./arm-sandbox-remove.js");
 const {
 	auditRefusal,
 	readAuditStop,
@@ -165,6 +166,7 @@ const CLI = {
  * @typedef {Pick<Plan, "model" | "effort" | "audit">} LaunchOptions
  * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
  * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string, released?: string }} LaunchRecord
+ * @typedef {{ repo: string, prompt: string }} Launchable
  * @typedef {{ sessionId: string, state: string, kind: string }} Job
  * @typedef {Map<string, Job>} JobStates
  * @typedef {{ score: number, versions: string[], assistantMessages: number, stop: Record<string, number>, deny: Record<string, number>, families: { concision: number, environment: number } } | { error: string }} Score
@@ -451,7 +453,8 @@ const derivedLimitMin = (pairs, { ceilingMs, paceMs, pollMs }) =>
 	Math.ceil(
 		(pairs * (Math.max(paceMs, ceilingMs + pollMs) + pollMs)) / MS_PER_MIN,
 	) +
-	pairs * PAIR_ALLOWANCE_MIN;
+	pairs * PAIR_ALLOWANCE_MIN +
+	QUIET_MS / MS_PER_MIN;
 
 /** @param {string} file */
 function readWallMs(file) {
@@ -734,7 +737,7 @@ function plan(p, { flags, lists }) {
  * @param {Ports} p
  * @param {Run} run
  * @param {{ issues: string, nodeModules: string }} opts
- * @returns {{ ok: true, repo: string, prompt: string } | { ok: false, why: string }}
+ * @returns {({ ok: true } & Launchable) | { ok: false, why: string }}
  */
 function buildSandbox(p, run, { issues, nodeModules }) {
 	if (!fs.existsSync(configJsonFrom(run.configDir)))
@@ -765,22 +768,25 @@ function buildSandbox(p, run, { issues, nodeModules }) {
 			ok: false,
 			why: `build failed, fix it and launch again: ${built.stderr.trim()}`,
 		};
-	/** @type {{ ok: false, why: string }} */
-	const noTask = {
-		ok: false,
-		why: `the builder printed no task record: ${built.stdout.slice(0, CHILD_ERROR_CHARS)}`,
+	/** @returns {{ ok: false, why: string }} */
+	const noTask = () => {
+		removeSandbox(run.sandbox);
+		return {
+			ok: false,
+			why: `the builder printed no task record: ${built.stdout.slice(0, CHILD_ERROR_CHARS)}`,
+		};
 	};
 	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(built.stdout);
 	} catch {
-		return noTask;
+		return noTask();
 	}
 	const task = asObject(parsed);
 	const sandboxRepo = asObject(task?.sandbox)?.repo;
 	if (typeof task?.prompt !== "string" || typeof sandboxRepo !== "string")
-		return noTask;
+		return noTask();
 	return {
 		ok: true,
 		repo: fs.realpathSync(sandboxRepo),
@@ -791,8 +797,8 @@ function buildSandbox(p, run, { issues, nodeModules }) {
 /**
  * @param {Ports} p
  * @param {Run} run
- * @param {{ repo: string, prompt: string }} task
- * @returns {{ ok: true, repo: string, prompt: string } | { ok: false, why: string }}
+ * @param {Launchable} task
+ * @returns {({ ok: true } & Launchable) | { ok: false, why: string }}
  */
 function openWorktree(p, run, { repo, prompt }) {
 	const armEnv = sandboxEnv(run.sandbox, p.env);
@@ -879,7 +885,7 @@ function heldBack(p, root, { size, bin, maxRunning = DEFAULT_MAX_RUNNING }) {
  * @param {Ports} p
  * @param {Run[]} members
  * @param {{ opts: { issues: string, nodeModules: string }, audit: LaunchOptions["audit"] }} into
- * @returns {{ run: Run, ready: { repo: string, prompt: string } }[] | null}
+ * @returns {{ run: Run, ready: Launchable }[] | null}
  */
 function preparePair(p, members, { opts, audit }) {
 	const prepared = [];
@@ -887,8 +893,7 @@ function preparePair(p, members, { opts, audit }) {
 	const built = [];
 	/** @param {string} why */
 	const abandon = (why) => {
-		for (const run of built)
-			fs.rmSync(run.sandbox, { recursive: true, force: true });
+		for (const run of built) removeSandbox(run.sandbox);
 		p.err(`✗ ${why}\n`);
 		return null;
 	};
@@ -917,6 +922,7 @@ function launchPair(p, members, { root, opts, bin, on }) {
 	for (const { run, ready } of prepared) {
 		const s = start(p, run, ready, { bin, ...level });
 		if (!s.ok) {
+			if (!s.asked) removeSandbox(run.sandbox);
 			p.err(`✗ ${run.id}: ${s.why}\n`);
 			ok = false;
 			continue;
@@ -1091,11 +1097,13 @@ function runLimitMs(p, flags, { runs }, o) {
  * @param {Ports} p
  * @param {string} root
  * @param {string} bin
- * @param {{ limitMs: number, pollMs: number, failed: number }} o
+ * @param {{ limitMs: number, pollMs: number, failed: number, runs: Run[] }} o
  */
-function stopAtLimit(p, root, bin, { limitMs, pollMs, failed }) {
+function stopAtLimit(p, root, bin, { limitMs, pollMs, failed, runs }) {
 	const recs = readLaunched(root);
 	const states = readStatesByConfigDir(p, recs, bin);
+	const allEnded = recs.every((rec) => ended(rec, states));
+	const allStarted = recs.length === runs.length;
 	let left = recs.filter((rec) => !stoppedAs(rec));
 	for (let tries = 0; tries < STOP_TRIES && left.length > 0; tries++) {
 		if (tries > 0) p.sleep(pollMs);
@@ -1117,10 +1125,12 @@ function stopAtLimit(p, root, bin, { limitMs, pollMs, failed }) {
 			return true;
 		});
 	}
+	if (left.length === 0 && allEnded && allStarted) return reportEnd(p, failed);
 	const minutes = Math.round(limitMs / MS_PER_MIN);
+	const next = failed === 0 ? RERUN : RERUN_LEFT;
 	const stopped =
 		left.length === 0
-			? `stopped every run still going; ${failed === 0 ? RERUN : RERUN_LEFT}`
+			? `stopped every run still going; ${allStarted ? "every pair had started" : next}`
 			: `stopped all but ${left.map((r) => `${r.id} (job ${r.job} in ${r.configDir})`).join(", ")}, still running after ${STOP_TRIES} tries: stop each by hand`;
 	p.err(`✗ the run's limit of ${minutes} minutes passed; ${stopped}\n`);
 	return failed || 1;
@@ -1293,6 +1303,7 @@ function runLoop(p, { o, planned, limitMs }) {
 				...o,
 				limitMs,
 				failed,
+				runs: planned.runs,
 			});
 		const step =
 			failed === 0

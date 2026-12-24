@@ -30,6 +30,12 @@ if (hook) {
 		}),
 	);
 }
+const neighbour = Number(process.env.WFC_STUB_NEIGHBOUR);
+if (neighbour)
+	fs.writeFileSync(
+		path.join(to, "task.json"),
+		JSON.stringify({ neighbour: { pid: neighbour } }),
+	);
 process.stdout.write(
 	JSON.stringify({
 		prompt: "/implement 1",

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ghApiSlurp } from "./lib/gh.js";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -334,6 +335,7 @@ describe("task: one run's sandbox", () => {
 		const r = buildTask(sourceRepo("breaksConfig"));
 		expect(r.code).not.toBe(0);
 		expect(r.err).toContain("git config core.hooksPath:");
+		expect(fs.existsSync(path.join(tmp, "run-1"))).toBe(false);
 	});
 
 	it("reverts the task's commit, pushes only to its own bare origin, and stubs gh", () => {
@@ -418,7 +420,7 @@ describe("task: one run's sandbox", () => {
 		expect(filtered.status).not.toBe(0);
 		expect(filtered.stderr).toContain("run it again without the filter");
 		expect(gh("issue", "view", "7", "--comments").stdout).toBe(
-			"author:\tluc\n--\nOnly the first file.\n--\n",
+			"author:\tluc\nassociation:\tnone\nedited:\tfalse\nstatus:\tnone\n--\nOnly the first file.\n--\n",
 		);
 		expect(
 			gh("api", "graphql", "-f", "query={ viewer { login } }").status,
@@ -445,8 +447,8 @@ describe("task: one run's sandbox", () => {
 		};
 		const comments = "repos/o/r/issues/7/comments";
 		expect(JSON.parse(rest(comments))).toEqual([comment]);
-		expect(JSON.parse(rest(comments, "--paginate", "--slurp"))).toEqual([
-			[comment],
+		expect(ghApiSlurp([comments], {}, (args) => gh(...args).stdout)).toEqual([
+			comment,
 		]);
 		expect(gh("api", "repos/o/r/issues/8").status).not.toBe(0);
 		const calls = fs

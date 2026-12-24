@@ -49,14 +49,22 @@ function pick(issue, fields) {
 }
 
 /**
- * @typedef {{ author?: { login?: string }, body?: string, createdAt?: string, url?: string }} FixtureComment
+ * @typedef {{ author?: { login?: string }, authorAssociation?: string, body?: string, createdAt?: string, includesCreatedEdit?: boolean, url?: string }} FixtureComment
  * @typedef {Record<string, unknown> & { state?: string, createdAt?: string, comments?: FixtureComment[] }} FixtureIssue
  */
+
+/** @param {unknown} v @returns {v is FixtureIssue} */
+const isFixtureIssue = (v) =>
+	typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** @param {string} root @param {string | undefined} n @returns {FixtureIssue | null} */
 function readFixture(root, n) {
 	const file = path.join(root, "gh-fixtures", `issue-${n}.json`);
-	return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+	if (!fs.existsSync(file)) return null;
+	/** @type {unknown} */
+	const issue = JSON.parse(fs.readFileSync(file, "utf8"));
+	if (!isFixtureIssue(issue)) throw new Error(`${file} holds no issue`);
+	return issue;
 }
 
 /** @param {FixtureComment} c */
@@ -95,7 +103,17 @@ function formatView(issue, argv) {
 	if (json !== -1) return JSON.stringify(pick(issue, String(argv[json + 1])));
 	if (argv.includes("--comments") || argv.includes("-c"))
 		return (issue.comments ?? [])
-			.map((c) => `author:\t${c.author?.login ?? "ghost"}\n--\n${c.body}\n--`)
+			.map((c) =>
+				[
+					`author:\t${c.author?.login ?? "ghost"}`,
+					`association:\t${(c.authorAssociation ?? "NONE").toLowerCase()}`,
+					`edited:\t${c.includesCreatedEdit ?? false}`,
+					"status:\tnone",
+					"--",
+					c.body,
+					"--",
+				].join("\n"),
+			)
 			.join("\n");
 	return `${issue.title ?? ""}\n\n${issue.body ?? ""}`;
 }

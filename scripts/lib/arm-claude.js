@@ -35,9 +35,9 @@ function sandboxEnv(sandbox, env) {
 /**
  * @param {Ports} p
  * @param {Run} run
- * @param {{ repo: string, prompt: string }} ready
+ * @param {import("./run-arm.js").Launchable} ready
  * @param {{ bin: string, model: string, effort: string }} on
- * @returns {{ ok: true, record: LaunchRecord } | { ok: false, why: string }}
+ * @returns {{ ok: true, record: LaunchRecord } | { ok: false, why: string, asked: boolean }}
  */
 function start(p, run, { repo, prompt }, { bin, model, effort }) {
 	const env = {
@@ -53,7 +53,7 @@ function start(p, run, { repo, prompt }, { bin, model, effort }) {
 		bg: true,
 		spawn: p.claude,
 	});
-	if (refusal) return { ok: false, why: refusal };
+	if (refusal) return { ok: false, why: refusal, asked: false };
 	const launched = p.claude(
 		bin,
 		[
@@ -72,6 +72,7 @@ function start(p, run, { repo, prompt }, { bin, model, effort }) {
 	if (launched.status !== 0 || !job)
 		return {
 			ok: false,
+			asked: true,
 			why: `launch failed (${launched.status}), check \`CLAUDE_CONFIG_DIR=${run.configDir} claude agents\` before relaunching: ${`${launched.stdout}${launched.stderr}`.trim()}`,
 		};
 	return {
