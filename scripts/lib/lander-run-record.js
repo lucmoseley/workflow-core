@@ -96,12 +96,15 @@ function readGreenWholeRuns(file) {
 /**
  * @param {string} file
  * @param {{since?: number}} [window]
- * @returns {{peakMb: number} | {why: string}}
+ * @returns {{peakMb: number} | {why: string, unreadable: boolean}}
  */
 function readWholePeak(file, { since } = {}) {
 	const read = readText(file);
 	if (read.state === "unreadable")
-		return { why: `the run record ${file} would not read (${read.message})` };
+		return {
+			why: `the run record ${file} would not read (${read.message})`,
+			unreadable: true,
+		};
 	/** @type {Record<string, unknown>[]} */
 	const rows = read.state === "read" ? parseJsonl(read.data).rows : [];
 	const peaks = rows
@@ -118,6 +121,7 @@ function readWholePeak(file, { since } = {}) {
 	if (peaks.length < PEAK_RUN_FLOOR)
 		return {
 			why: `${peaks.length} measured local whole runs in ${file}, under the ${PEAK_RUN_FLOOR} a peak needs`,
+			unreadable: false,
 		};
 	return { peakMb: Math.max(...peaks) };
 }

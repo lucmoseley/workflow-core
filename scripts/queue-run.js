@@ -77,11 +77,7 @@ const {
 	startGatePids,
 	wholeRunPeakMb,
 } = require("./lib/gate-seat.js");
-const {
-	capLogPaths,
-	readRunCapMb,
-	recordNamedRun,
-} = require("./lib/run-cap.js");
+const runCap = () => require("./lib/run-cap.mts");
 const { withMergeParents } = require("./lib/merge-heads.js");
 const { scrubbedGitEnv } = require("./lib/git.js");
 const {
@@ -265,7 +261,7 @@ const suiteRefusedWith = (why) => (words) => {
  *   tscPeakLog?: string | null,
  *   gateChargeMb?: number,
  *   gateLog?: string | null,
- *   capLogs?: Partial<import("./lib/run-cap.js").CapLogs>,
+ *   capLogs?: Partial<Omit<import("./lib/run-cap.mts").CapLogs, "gateLog">>,
  *   runStore?: string,
  *   ticket?: number | null,
  *   treeSample?: (pid: number) => { kb: number, pids: number[] },
@@ -563,8 +559,9 @@ function buildOtherWait(options, words) {
 	const chargeMb = charges.length > 0 ? Math.max(...charges) : undefined;
 	const charged = chargeMb === undefined ? options : { ...options, chargeMb };
 	const read = otherRunShape(words);
-	const { shape, named } = read;
+	const { shape } = read;
 	const part = shape === "part";
+	const named = read.shape === "part" ? read.named : null;
 	const capped = buildCappedReads(
 		shape === null ? null : readCapOf(options, named),
 	);
@@ -669,7 +666,7 @@ const gateLogOf = (options) =>
 
 /** @param {Options} options */
 const capLogsOf = (options) => ({
-	...capLogPaths(),
+	...runCap().capLogPaths(),
 	...(options.capLogs ?? {}),
 	gateLog: gateLogOf(options),
 });
@@ -679,11 +676,34 @@ const capLogsOf = (options) => ({
  * @param {string[] | null} named
  */
 const readCapOf = (options, named) =>
-	readRunCapMb(named, capLogsOf(options), {
+	runCap().readRunCapMb(named, capLogsOf(options), {
 		repo: gateRepoName(),
 		now: (options.clock ?? Date.now)(),
 		log: logger(LABEL),
 	});
+
+/**
+ * @param {NonNullable<Options["treeSample"]>} readTree
+ * @param {(pids: number[]) => void} [see]
+ */
+function buildTreeReads(readTree, see) {
+	/** @type {string[]} */
+	const unread = [];
+	return {
+		treePss: (/** @type {number} */ pid) => {
+			try {
+				const sample = readTree(pid);
+				see?.(sample.pids);
+				return sample.kb;
+			} catch (error) {
+				unread.push(caught(error).message);
+				return 0;
+			}
+		},
+		unreadCount: () => unread.length,
+		firstUnread: () => unread[0] ?? null,
+	};
+}
 
 /**
  * @param {SlotWait["start"]} start
@@ -694,17 +714,19 @@ const readCapOf = (options, named) =>
 const samplingPeak = (start, options, named) => (words, launch) => {
 	const { readTreeSample, sampleTreePeak } = require("./lib/admission.js");
 	const { SAMPLE_MS } = require("./lib/run-memory.js");
-	const readTree = options.treeSample ?? readTreeSample;
+	const samples = buildTreeReads(options.treeSample ?? readTreeSample);
 	/** @type {ReturnType<typeof sampleTreePeak> | undefined} */
 	let sampler;
-	/** @type {string | null} */
-	let unread = null;
 	const child = start(words, {
 		...launch,
 		finish: (code) => {
 			try {
-				const { peakKb } = sampler?.stop() ?? { peakKb: 0 };
-				noteNamedPeak(options, launch.err, { named, code, peakKb, unread });
+				noteNamedPeak(options, launch.err, {
+					named,
+					code,
+					...(sampler?.stop() ?? { peakKb: 0, samples: 0 }),
+					unread: samples.firstUnread(),
+				});
 			} finally {
 				launch.finish(code);
 			}
@@ -713,14 +735,7 @@ const samplingPeak = (start, options, named) => (words, launch) => {
 	child.once("spawn", () => {
 		sampler = sampleTreePeak(child.pid, {
 			ms: options.sampleMs ?? SAMPLE_MS,
-			treePss: (pid) => {
-				try {
-					return readTree(pid).kb;
-				} catch (e) {
-					unread ??= caught(e).message;
-					return 0;
-				}
-			},
+			treePss: samples.treePss,
 		});
 	});
 	return child;
@@ -729,15 +744,16 @@ const samplingPeak = (start, options, named) => (words, launch) => {
 /**
  * @param {Options} options
  * @param {Out} err
- * @param {{ named: string[], code: number, peakKb: number, unread: string | null }} reading
+ * @param {{ named: string[], code: number, peakKb: number, samples: number, unread: string | null }} reading
  */
-function noteNamedPeak(options, err, { named, code, peakKb, unread }) {
+function noteNamedPeak(options, err, { named, code, peakKb, samples, unread }) {
 	const peakMb = Math.round(peakKb / 1024);
-	if (unread === null && peakMb === 0) return;
+	const sawOnlySpawn = samples < 2;
+	if (unread === null && (sawOnlySpawn || peakMb === 0)) return;
 	const file = capLogsOf(options).namedRunLog;
 	const landed =
 		unread === null &&
-		recordNamedRun(file, named, {
+		runCap().recordNamedRun(file, named, {
 			at: new Date((options.clock ?? Date.now)()).toISOString(),
 			session: sessionOf(options),
 			peakMb,
@@ -751,7 +767,7 @@ function noteNamedPeak(options, err, { named, code, peakKb, unread }) {
 
 /**
  * @param {string[]} words
- * @returns {{ shape: "part" | "whole" | null, named: string[] | null }}
+ * @returns {{ shape: "part", named: string[] | null } | { shape: "whole" | null }}
  */
 function otherRunShape(words) {
 	const log = logger(LABEL);
@@ -761,16 +777,16 @@ function otherRunShape(words) {
 			.map(({ words: inner }) => inner)
 			.filter((inner) => inner.length > 0);
 		const runs = launches.filter((inner) => isQueueable(inner, ports));
-		if (runs.length === 0) return { shape: null, named: null };
+		if (runs.length === 0) return { shape: null };
 		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))
 			return {
 				shape: "part",
 				named: launches.length === 1 ? (launches[0] ?? null) : null,
 			};
-		return { shape: runs.every(isNativeRun) ? "whole" : null, named: null };
+		return { shape: runs.every(isNativeRun) ? "whole" : null };
 	} catch (e) {
 		log(`suite-launch reading threw — taken whole: ${caught(e).message}`);
-		return { shape: null, named: null };
+		return { shape: null };
 	}
 }
 
@@ -1397,25 +1413,12 @@ function spawnGate({
 		sampleTreePeak,
 		TREE_PEAK_SAMPLE_MS,
 	} = require("./lib/admission.js");
-	const readTree = options.treeSample ?? readTreeSample;
 	const sampleMs = options.sampleMs ?? TREE_PEAK_SAMPLE_MS;
 	/** @type {ReturnType<typeof startGatePids> | undefined} */
 	let pids;
-	let unreadSamples = 0;
-	/** @type {string | null} */
-	let firstUnread = null;
-	/** @param {number} pid */
-	const treePss = (pid) => {
-		try {
-			const sample = readTree(pid);
-			pids?.see(sample.pids);
-			return sample.kb;
-		} catch (error) {
-			unreadSamples += 1;
-			firstUnread ??= caught(error).message;
-			return 0;
-		}
-	};
+	const samples = buildTreeReads(options.treeSample ?? readTreeSample, (seen) =>
+		pids?.see(seen),
+	);
 	const running = (options.spawnFn ?? spawnQueued)("sh", ["-c", command], {
 		stdio: ["inherit", "inherit", 1],
 		detached: true,
@@ -1460,7 +1463,10 @@ function spawnGate({
 			sampleMs,
 			...(options.gatePidsDir ? { dir: options.gatePidsDir } : {}),
 		});
-		sampler = sampleTreePeak(running.pid, { treePss, ms: sampleMs });
+		sampler = sampleTreePeak(running.pid, {
+			treePss: samples.treePss,
+			ms: sampleMs,
+		});
 		if (isCapped(admission)) {
 			capRecord = openCapRecord(
 				["sh", "-c", command],
@@ -1486,9 +1492,9 @@ function spawnGate({
 			err.write(
 				`${LABEL}: this gate run's pids were not recorded (${unrecorded}), so a memory kill under it will not be named its (#5269).\n`,
 			);
-		if (unreadSamples > 0)
+		if (samples.unreadCount() > 0)
 			err.write(
-				`${LABEL}: ${unreadSamples} of this gate run's tree samples would not read (${firstUnread}), so its recorded peakTreeMb is a floor; set no gateSeatMb from it.\n`,
+				`${LABEL}: ${samples.unreadCount()} of this gate run's tree samples would not read (${samples.firstUnread()}), so its recorded peakTreeMb is a floor; set no gateSeatMb from it.\n`,
 			);
 		held.release();
 		const chose = selection.take();

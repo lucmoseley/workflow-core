@@ -80,7 +80,7 @@ const { treeOrHost } = require("./tree-or.js");
  * @property {(pid: number | null) => import("./suite-handoff.js").CarriedWeight | null} carriedOf
  * @property {() => import("./suite-ladder.js").GateSeats} gateSeats
  * @property {import("./suite-handoff.js").CarriedWeight | null} [launchWeight]
- * @property {number} [runCapMb] - #5802 #8530
+ * @property {number} [runCapMb] - #5802
  * @property {(run: { kind: import("./part-suite-peak.js").PartKind, files: number }) => { peak: import("./part-suite-peak.js").PartPeak | null } | { why: string }} partPeak
  * @property {() => import("./peak-tripwire.js").Fallback | null} tripwire
  * @property {(admission: PartAdmission) => void} [noteAdmission]
@@ -892,7 +892,7 @@ function countVerdict(st, j) {
 function rungClause(j) {
 	if (j.peak) return ` for ${peakClause(j.peak)}`;
 	if (j.capMb !== null)
-		return ` for a run charged no more than ${j.capMb} MB, the lower of its own files' measured peak and its repo's whole-run peak (#5802, #8530)`;
+		return ` for a run charged no more than its measured peak of ${j.capMb} MB (#5802, #8530)`;
 	if (j.s.part)
 		return ` for the ${j.s.workers} vitest worker(s) its named files can occupy, beside ${j.busy} running`;
 	if (j.busy > j.whole * WHOLE_SUITE_WORKERS)

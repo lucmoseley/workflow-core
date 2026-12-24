@@ -9,6 +9,7 @@ import { buildFixture, tick } from "./lib/queue-run-testkit.ts";
 import { readRunFiles } from "./lib/run-memory.js";
 import { WHOLE_SUITE_WORKERS, weighCarried } from "./lib/suite-bounded.js";
 import { rungMb } from "./lib/suite-ladder.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./queue-run.js";
 
 describe("queue-run.js", () => {
@@ -146,6 +147,7 @@ describe("queue-run.js", () => {
 			declareTestScript(f.dir);
 			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
 			for (const [i, mb] of [180, 206, 190].entries()) {
+				let reads = 0;
 				const done = main(
 					["--", "sh", "scripts/test.sh", "tests/test_bot_flag.py"],
 					f.options({
@@ -153,16 +155,41 @@ describe("queue-run.js", () => {
 						gateRead: read,
 						gateLog,
 						capLogs: { landerLog: null, namedRunLog },
-						treeSample: () => ({ kb: mb * 1024, pids: [] }),
+						sampleMs: 1,
+						treeSample: () => {
+							reads += 1;
+							return { kb: mb * 1024, pids: [] };
+						},
 					}),
 				);
 				await tick();
 				const { child } = f.spawned[i] as (typeof f.spawned)[number];
-				child.emit("spawn");
+				Object.assign(child, { pid: 1 }).emit("spawn");
+				await waitUntil("a second sample", () =>
+					expect(reads).toBeGreaterThan(1),
+				);
 				child.emit("exit", 0, null);
 				expect(await done).toBe(0);
 			}
 			expect(caps).toEqual([2340, 2340, 206]);
+		});
+
+		it("records nothing for a run that ended on its spawn sample (#8530)", async () => {
+			const f = buildFixture();
+			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
+			const done = main(
+				["--", "pytest", "tests/test_a.py"],
+				f.options({
+					capLogs: { landerLog: null, namedRunLog },
+					treeSample: () => ({ kb: 1024, pids: [] }),
+				}),
+			);
+			await tick();
+			const child = f.spawned[0].child;
+			Object.assign(child, { pid: 1 }).emit("spawn");
+			child.emit("exit", 0, null);
+			expect(await done).toBe(0);
+			expect(fs.existsSync(namedRunLog)).toBe(false);
 		});
 
 		it("says so and records nothing where the run's memory would not read (#8530)", async () => {
@@ -179,7 +206,7 @@ describe("queue-run.js", () => {
 			);
 			await tick();
 			const child = f.spawned[0].child;
-			child.emit("spawn");
+			Object.assign(child, { pid: 1 }).emit("spawn");
 			child.emit("exit", 0, null);
 			expect(await done).toBe(0);
 			expect(f.err.join("")).toContain("was not recorded (EACCES)");

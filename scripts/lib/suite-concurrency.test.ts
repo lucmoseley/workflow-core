@@ -3223,7 +3223,9 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 			rungMb: CapRung,
 			climbMb: 300,
 		});
-		expect(text).toContain(`charged no more than ${DesignVaultPeak} MB`);
+		expect(text).toContain(
+			`no more than its measured peak of ${DesignVaultPeak} MB (#5802, #8530)`,
+		);
 	});
 
 	it("keeps the ladder's rung while the peak tripwire is tripped or blind", () => {

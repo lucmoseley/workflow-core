@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
-import { namedRunPeakMb, readRunCapMb, recordNamedRun } from "./run-cap.js";
+import { readRunCapMb, recordNamedRun } from "./run-cap.mts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-24T00:00:00Z");
@@ -22,8 +22,10 @@ const buildRow = (line: string, peakMb: number, over: object = {}) => {
 		...over,
 	};
 };
-const peakOf = (rows: ReturnType<typeof buildRow>[], line: string) =>
-	namedRunPeakMb(rows, line.split(" "), NOW);
+const peakOf = (rows: ReturnType<typeof buildRow>[], line: string) => {
+	const { write, cap } = buildLogs();
+	return cap(line.split(" "), { namedRunLog: write("named.jsonl", rows) });
+};
 
 const TWICE = [
 	buildRow("sh t.sh test_a.py test_b.py", 300),
@@ -115,7 +117,7 @@ const buildLogs = () => {
 			{ gateLog: null, landerLog: null, namedRunLog: null, ...logs },
 			{ repo: "r", now: NOW, log: (s) => said.push(s) },
 		);
-	return { dir, gate, lander, said, cap };
+	return { dir, write, gate, lander, said, cap };
 };
 
 const FIVE = [900, 910, 970, 920, 930];
@@ -156,10 +158,16 @@ it("charges a recorded run the lower of its files' peak and the whole run's", ()
 });
 
 it("says a record would not read, and caps on what does", () => {
-	const { dir, gate, said, cap } = buildLogs();
+	const { dir, gate, lander, said, cap } = buildLogs();
 	const words = ["pytest", "test_a.py"];
 	const gateLog = gate(FIVE, daysAgo(1));
 	expect(cap(words, { gateLog, namedRunLog: dir })).toBe(970);
-	expect(cap(words, { gateLog: dir })).toBeNull();
-	expect(said).toHaveLength(2);
+	expect(cap(words, { gateLog, landerLog: dir })).toBe(970);
+	const landerLog = lander(3350, daysAgo(1));
+	expect(cap(words, { gateLog: dir, landerLog })).toBe(3350);
+	expect(said.map((s) => s.match(/^the (\S+) record/)?.[1])).toEqual([
+		"named-run",
+		"run",
+		"gate-run",
+	]);
 });
