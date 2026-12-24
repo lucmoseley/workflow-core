@@ -108,7 +108,7 @@ if load_code_globs; then
   PROSE+=("${CODE[@]/#/:(exclude)}")
 else
   gl_log "lib/code-file-ext.mts named no code extensions — prose not counted, and only sensitive paths checked for review"
-  PROSE=("${CODE[@]}")
+  PROSE=("${CODE[@]}") # ruling:R8543-1
 fi
 
 attributed() { attributed_to "$mine"; }

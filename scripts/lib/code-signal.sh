@@ -20,7 +20,7 @@ unset _cs_dir
 load_code_globs() {
   local listed
   local -a extensions
-  CODE=(':(exclude)*')
+  CODE=(':(exclude)*') # ruling:R8543-1
   listed="$(node -p '[...require(process.argv[1]).LANG_OF_EXTENSION.keys()].join("\n")' \
     "$CS_EXTENSIONS" 2>/dev/null)" || return 1
   [[ -n "$listed" ]] || return 1
