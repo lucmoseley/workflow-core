@@ -3,7 +3,6 @@ const fs = require("node:fs");
 const { writeFd } = require("../../../../scripts/lib/write-fd.js");
 const { readCommit } = require("../../../../scripts/lib/commit-sha.js");
 const { langOf } = require("../../../../scripts/lib/comment-policy.js");
-const { orFallback } = require("../../../../scripts/lib/caught.js");
 const { readText } = require("../../../../scripts/lib/file-read.js");
 const { execGit, gitReader } = require("../../../../scripts/lib/git.js");
 const { fromEnv } = require("../../../../scripts/lib/session-id.js");
@@ -149,20 +148,29 @@ function printDiffs(fixedPoint, rows) {
 	for (const d of diffed) out(d.diff);
 }
 
+const UNGATED_CODE = /\.(?:css|ps1|sql|vbs|ya?ml)$/;
+
 /** @param {string} target */
 function isCode(target) {
+	if (UNGATED_CODE.test(target)) return true; // ruling:R8546-3
 	const body = readText(target);
-	return langOf(target, body.state === "read" ? body.data : "") !== null; // ruling:R8546-1
+	return langOf(target, body.state === "read" ? body.data : "") !== null;
 }
 
 /** @param {{ sha?: unknown, session?: unknown, path?: unknown }} row */
 const shadowKey = ({ sha, session, path }) => `${sha ?? session}\0${path}`;
 
+/** @param {string} why */
+const say = (why) => writeFd(2, `concision-scope: ${why}\n`);
+
 /** @param {string | null} session */
 function readModel(session) {
 	if (!session) return null;
-	const file = orFallback(() => resolve({}, session), null);
-	return (file && readLastModel(file)) || null;
+	const file = resolve({}, session);
+	const model = file && readLastModel(file);
+	if (!model)
+		say(`no model read from ${file ?? `a transcript of session ${session}`}`);
+	return model || null;
 }
 
 /**
@@ -177,7 +185,7 @@ function logUnsentCode(base, files) {
 		{
 			file: "concision-code-reader-shadow.jsonl",
 			keysOf: (row) => [shadowKey(row)],
-			say: (why) => writeFd(2, `concision-scope: ${why}\n`),
+			say,
 		},
 		(seen) => {
 			const session = fromEnv();
@@ -197,12 +205,19 @@ function logUnsentCode(base, files) {
 	);
 }
 
-/** @param {{ net: number, code: boolean }} row */
-function verdictOf({ net, code }) {
-	if (code) return "code → step 2: read the additions yourself, then step 5";
-	return net >= FLOOR
-		? `at or over ${FLOOR} → step 3: send this file to a fresh reader`
-		: `under ${FLOOR} → step 2: read the additions yourself, then step 5`;
+/** @typedef {"under" | "code" | "reader"} Route */
+
+/** @type {Record<Route, string>} */
+const VERDICTS = {
+	under: `under ${FLOOR} → step 2: read the additions yourself, then step 5`,
+	code: "code → step 2: read the additions yourself, then step 5",
+	reader: `at or over ${FLOOR} → step 3: send this file to a fresh reader`,
+};
+
+/** @param {string} target @param {number} net @returns {Route} */
+function routeOf(target, net) {
+	if (net < FLOOR) return "under";
+	return isCode(target) ? "code" : "reader";
 }
 
 /** @param {string[]} argv */
@@ -242,14 +257,12 @@ function main(argv) {
 			continue;
 		}
 		total += r.net;
-		const code = isCode(r.target);
-		if (r.net >= FLOOR) {
-			if (code) unsentCode.push({ target: r.target, net: r.net });
-			else forReader += 1;
-		}
+		const route = routeOf(r.target, r.net);
+		if (route === "reader") forReader += 1;
+		if (route === "code") unsentCode.push({ target: r.target, net: r.net });
 		out(
 			`  ${String(r.net).padStart(6)}  ${r.target.padEnd(width)}  ` +
-				`(+${r.added} −${r.removed}, ${r.origin})  ${verdictOf({ net: r.net, code })}\n`,
+				`(+${r.added} −${r.removed}, ${r.origin})  ${VERDICTS[route]}\n`,
 		);
 	}
 	out(

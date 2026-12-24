@@ -5,9 +5,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { escapeRe } from "../../../../scripts/lib/regex-group.mts";
 import { runInProcess } from "../../../../scripts/lib/run-in-process.js";
+import { readShadowRowsIn } from "../../../../scripts/lib/shadow-log-testkit.ts";
 
 const SCOPE = path.resolve(__dirname, "concision-scope.js");
+const SESSION = "11111111-2222-4333-8444-555555555555";
+const LOG = "concision-code-reader-shadow.jsonl";
 
 let repo: string;
 
@@ -130,8 +134,6 @@ describe("the 150-word floor", () => {
 });
 
 describe("a code file stays with the session, whatever its size (#8546)", () => {
-	const Session = "11111111-2222-4333-8444-555555555555";
-	const Log = "concision-code-reader-shadow.jsonl";
 	let config: string;
 
 	beforeEach(() => {
@@ -142,38 +144,37 @@ describe("a code file stays with the session, whatever its size (#8546)", () => 
 		fs.rmSync(config, { recursive: true, force: true });
 	});
 
-	const runAs = (session: string, ...args: string[]) => {
+	const runInSession = (...args: string[]) => {
 		const r = runInProcess(SCOPE, args, {
 			cwd: repo,
 			env: {
 				...process.env,
 				CLAUDE_CONFIG_DIR: config,
-				CLAUDE_CODE_SESSION_ID: session,
+				CLAUDE_CODE_SESSION_ID: SESSION,
 			},
 		});
 		return { code: r.status, out: `${r.stdout}${r.stderr}` };
 	};
 
 	const projects = () => path.join(config, "projects");
-	const readRows = () =>
-		(fs.existsSync(projects()) ? fs.readdirSync(projects()) : [])
-			.map((d) => path.join(projects(), d, Log))
-			.filter((f) => fs.existsSync(f))
-			.flatMap((f) => fs.readFileSync(f, "utf8").trim().split("\n"))
-			.map((l) => JSON.parse(l));
+	const readRows = () => readShadowRowsIn(config, LOG);
 
 	it.each([
 		["a module", "lib/a.mts", ""],
+		["a PowerShell script", "lib/a.ps1", ""],
+		["a workflow", "ci/a.yml", ""],
 		["a hook with no extension", "hooks/pre-push", "#!/usr/bin/env sh\n"],
 	])("sends the document beside it, and not %s", (_what, rel, head) => {
 		write(rel, `${head}${filler(200)}\n`);
 		write("doc.md", `${filler(200)}\n`);
 
-		const { code, out } = runAs(Session, "HEAD", rel, "doc.md");
+		const { code, out } = runInSession("HEAD", rel, "doc.md");
 
 		expect(code).toBe(0);
 		expect(out).toMatch(
-			new RegExp(`${rel}.*code → step 2: read the additions yourself`),
+			new RegExp(
+				`${escapeRe(rel)}.*code → step 2: read the additions yourself`,
+			),
 		);
 		expect(out).toMatch(/doc\.md.*step 3: send this file to a fresh reader/);
 		expect(out).toContain("1 for a fresh reader");
@@ -183,7 +184,7 @@ describe("a code file stays with the session, whatever its size (#8546)", () => 
 		const transcripts = path.join(projects(), "p");
 		fs.mkdirSync(transcripts, { recursive: true });
 		fs.writeFileSync(
-			path.join(transcripts, `${Session}.jsonl`),
+			path.join(transcripts, `${SESSION}.jsonl`),
 			`${JSON.stringify({ type: "assistant", message: { model: "claude-x" } })}\n`,
 		);
 		const base = git("rev-parse", "HEAD").trim();
@@ -193,8 +194,8 @@ describe("a code file stays with the session, whatever its size (#8546)", () => 
 		commit(["a.ts", "small.ts", "doc.md"], "work");
 		const sha = git("rev-parse", "HEAD").trim();
 
-		runAs(Session, base, "a.ts", "small.ts", "doc.md");
-		runAs(Session, base, "a.ts", "small.ts", "doc.md");
+		runInSession(base, "a.ts", "small.ts", "doc.md");
+		runInSession(base, "a.ts", "small.ts", "doc.md");
 
 		expect(readRows()).toEqual([
 			expect.objectContaining({
@@ -202,7 +203,7 @@ describe("a code file stays with the session, whatever its size (#8546)", () => 
 				path: "a.ts",
 				net: 150,
 				model: "claude-x",
-				session: Session,
+				session: SESSION,
 			}),
 		]);
 	});
@@ -210,19 +211,32 @@ describe("a code file stays with the session, whatever its size (#8546)", () => 
 	it("logs a file scoped before its commit with no sha, once per session", () => {
 		write("a.ts", `${filler(150)}\n`);
 
-		runAs(Session, "HEAD", "a.ts");
-		runAs(Session, "HEAD", "a.ts");
+		runInSession("HEAD", "a.ts");
+		runInSession("HEAD", "a.ts");
 
 		expect(readRows()).toEqual([
 			expect.objectContaining({ sha: null, path: "a.ts", model: null }),
 		]);
 	});
 
+	it("says why the model is missing where the session's transcript cannot be read", () => {
+		fs.mkdirSync(path.join(projects(), "p", `${SESSION}.jsonl`), {
+			recursive: true,
+		});
+		write("a.ts", `${filler(150)}\n`);
+
+		const { code, out } = runInSession("HEAD", "a.ts");
+
+		expect(code).toBe(0);
+		expect(out).toContain("no model read from");
+		expect(readRows()).toEqual([expect.objectContaining({ model: null })]);
+	});
+
 	it("still prints its verdict and exits 0 where the log cannot be written", () => {
 		fs.writeFileSync(projects(), "a file where the directory goes");
 		write("a.ts", `${filler(150)}\n`);
 
-		const { code, out } = runAs(Session, "HEAD", "a.ts");
+		const { code, out } = runInSession("HEAD", "a.ts");
 
 		expect(code).toBe(0);
 		expect(out).toContain("code → step 2");

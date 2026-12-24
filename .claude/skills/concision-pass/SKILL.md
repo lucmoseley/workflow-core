@@ -52,8 +52,8 @@ roadmap, the per-card word counts of `b`/`log`/`mn`/`c.x` against the baseline.
 
 **Where the caller asks for an audit of a *file* rather than of a change**, the
 whole file is the text under judgement:
-take no fixed point, record no net-words figure, and go straight to step 3 — a
-code file, to step 2. Its
+take no fixed point, record no net-words figure, and go straight to step 3 — for
+a code file, read it whole against the criteria yourself, then step 4. Its
 findings are all pre-existing text, so step 4's tenure procedure runs on every
 one (mantahostels#603).
 
@@ -63,9 +63,9 @@ audit is a declared whole-file one and its next step is named.
 ## 2. Check the floor
 
 Under **150 net words added** — the floor step 1's output compares each file
-against — or in a code file of any size, skip step 3 for that file. Read its
-additions once against the criteria yourself, a code file's by **Comments in
-code** below too, cut what fails, and go to step 5.
+against — or in a code file of any size, one the output marks `code`, skip step 3
+for that file. Read its additions once against the criteria yourself, a code
+file's by **Comments in code** below too, cut what fails, and go to step 5.
 
 Done when: every added sentence in those files has been judged against the
 criteria and each failure cut or refused, and step 3 is next for each prose file

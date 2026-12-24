@@ -12,11 +12,17 @@ import {
 	PARAGRAPH,
 	readRecordedBase,
 	record,
+	repo,
 	run,
 	write,
 } from "./lib/concision-backstop-testkit.ts";
+import { seenFrom } from "./lib/core-path-testkit.ts";
+import { readRuleText } from "./lib/rule-text.js";
 
 backstopFixture();
+
+const readerDispatch = () =>
+	seenFrom(repo, () => readRuleText("concision-reader-dispatch"));
 
 describe("the pass runs in this session — mantahostels#1143, mantahostels#1099", () => {
 	const wroteProse = () => {
@@ -29,7 +35,7 @@ describe("the pass runs in this session — mantahostels#1143, mantahostels#1099
 
 		const reason = run("stop") ?? "";
 		expect(reason).toContain(
-			`Run the concision-pass skill with fixed point ${readRecordedBase()}`,
+			`Run the concision-pass skill with fixed point ${readRecordedBase()}, ${readerDispatch()} Then report`,
 		);
 		expect(reason).not.toContain("Do NOT run that pass in this session");
 		expect(reason).not.toContain("dispatch it (#1097)");
@@ -52,6 +58,7 @@ describe("the pass runs in this session — mantahostels#1143, mantahostels#1099
 		expect(reason).toContain(
 			"here in this session and not in a subagent (mantahostels#1143). Then record it",
 		);
+		expect(reason).not.toContain(readerDispatch());
 	});
 
 	it("accepts a marker carrying route=, and one still missing it", () => {

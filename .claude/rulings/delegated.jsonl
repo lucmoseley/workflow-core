@@ -134,3 +134,4 @@
 {"id":"R8543-1","issue":8543,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8543#issuecomment-8048524211","governs":["scripts/lib/code-signal.sh","scripts/concision-backstop.sh","scripts/push-review-owed.sh"]}
 {"id":"R8546-1","issue":8546,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8546#issuecomment-8049114947","governs":[".claude/skills/concision-pass/scripts/concision-scope.js"]}
 {"id":"R8546-2","issue":8546,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8546#issuecomment-8049116151","governs":["docs/data/cuts.json"]}
+{"id":"R8546-3","issue":8546,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8546#issuecomment-8049383224","governs":[".claude/skills/concision-pass/scripts/concision-scope.js"],"supersedes":["R8546-1"]}

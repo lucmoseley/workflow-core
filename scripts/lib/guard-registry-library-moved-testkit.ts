@@ -1,7 +1,6 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { dataOrThrow, readText } from "./file-read.js";
 import { defineTemplate } from "./git-fixture.ts";
 import {
 	ACTING_ROW,
@@ -16,6 +15,7 @@ import {
 	SELF_PLUGIN_HOOKS,
 	SOURCES_DENY,
 } from "./guard-registry-testkit.ts";
+import { readShadowRowsIn } from "./shadow-log-testkit.ts";
 
 const LIBRARY_AND_OWN: Fixture = {
 	claude: region(
@@ -113,18 +113,5 @@ export function touched(
 	});
 }
 
-export const readShadowRows = (config: string) => {
-	const projects = path.join(config, "projects");
-	if (!fs.existsSync(projects)) return [];
-	return fs.readdirSync(projects).flatMap((d) => {
-		const text = dataOrThrow(
-			readText(path.join(projects, d, "stale-prose-library-shadow.jsonl")),
-		);
-		return text === null
-			? []
-			: text
-					.trim()
-					.split("\n")
-					.map((l) => JSON.parse(l));
-	});
-};
+export const readShadowRows = (config: string) =>
+	readShadowRowsIn(config, "stale-prose-library-shadow.jsonl");
