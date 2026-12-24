@@ -257,10 +257,6 @@ describe("queue-run.js", () => {
 		["ls", /runs no suite the cap counts/],
 		["node scripts/queue-run.js -- pytest", /already a queue-run\.js launch/],
 		[
-			"nodejs --no-warnings scripts/queue-run.js -- pytest",
-			/already a queue-run\.js launch/,
-		],
-		[
 			"node scripts/queue-run.js -- npm test",
 			/vitest launch, whose queue is run-vitest\.js's `--queue`/,
 		],
@@ -272,6 +268,17 @@ describe("queue-run.js", () => {
 		expect(f.spawned).toEqual([]);
 		expect(f.readLog()).toEqual([]);
 	});
+
+	it.each(["node", "nodejs", "node --no-warnings"])(
+		"refuses a queue-run.js launch behind `%s` as already queued (#8534)",
+		async (launcher) => {
+			const f = buildFixture();
+			const command = `${launcher} scripts/queue-run.js -- pytest`;
+			expect(await main(["--", ...command.split(" ")], f.options())).toBe(2);
+			expect(f.err.join("")).toMatch(/already a queue-run\.js launch/);
+			expect(f.spawned).toEqual([]);
+		},
+	);
 
 	it("as a program, exits 2 on a refusal and names the queue to use", async () => {
 		const { dir } = buildFixture();

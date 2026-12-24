@@ -400,9 +400,9 @@ function buildTestSubject(st, launch, words, plain) {
 		return {
 			...s,
 			other: true,
-			queued: launch.queued,
+			queued: launch.queueRun !== null,
 			part:
-				!launch.queued &&
+				launch.queueRun === null &&
 				hasNamedTestFiles(decodedWords(words, st.spans), st.runners),
 		};
 	const files = launchTestFileCount(

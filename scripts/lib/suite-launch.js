@@ -15,7 +15,8 @@ const { asObject } = require("./json-shape.mts");
  * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
  * @typedef {"pytest" | "unittest" | "node-test" | "other"} OtherSuite
  * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
- *   elsewhere: boolean, queued: boolean }} Launch
+ *   elsewhere: boolean, queueRun: QueueRun | null }} Launch
+ * @typedef {{ script: string, command: string[] }} QueueRun
  * @typedef {object} LaunchPorts
  * @property {() => string[]} runners
  * @property {(script: string) => boolean} isWrapperScript
@@ -36,13 +37,13 @@ const span = (from, to) =>
 const launchOwnWords = (launch, words) =>
 	launch.ownAt.flatMap((i) => words.slice(i, i + 1));
 
-/** @param {boolean} queued @returns {Launch} */
-const buildOtherLaunch = (queued) => ({
+/** @param {QueueRun | null} queueRun @returns {Launch} */
+const buildOtherLaunch = (queueRun) => ({
 	kind: "other",
 	script: "",
 	ownAt: [],
 	elsewhere: false,
-	queued,
+	queueRun,
 });
 
 /** @param {string} name */
@@ -272,7 +273,7 @@ const SCRIPT_KINDS = {
  */
 function suiteLaunchKind(words, ports) {
 	if (words.length === 0) return null;
-	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(false);
+	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(null);
 	const run = packageScriptOf(words);
 	if (run) return packageScriptLaunch(run);
 	return nodeLaunch(words, ports);
@@ -285,15 +286,16 @@ function nodeScriptLaunch(words) {
 	return "script" in head ? head : null;
 }
 
-/**
- * @param {string[]} words
- * @returns {{ script: string, queued: string[] } | null}
- */
+/** @param {ScriptLaunch} head @returns {QueueRun | null} */
+function queueRunAt({ script, operands }) {
+	if (afterSlash(script) !== "queue-run.js") return null;
+	return { script, command: operands.slice(operands[0] === "--" ? 1 : 0) };
+}
+
+/** @param {string[]} words */
 function queueRunOf(words) {
 	const head = nodeScriptLaunch(words);
-	if (head === null || afterSlash(head.script) !== "queue-run.js") return null;
-	const { script, operands } = head;
-	return { script, queued: operands.slice(operands[0] === "--" ? 1 : 0) };
+	return head && queueRunAt(head);
 }
 
 /** @type {Map<string, LaunchKind>} */
@@ -308,20 +310,21 @@ const RUNNER_KINDS = new Map([
  * @returns {Launch | null}
  */
 function nodeLaunch(words, ports) {
-	const queueRun = queueRunOf(words);
-	if (queueRun)
-		return isQueuedLaunch(queueRun.queued, ports)
-			? buildOtherLaunch(true)
-			: null;
 	const head = nodeScriptLaunch(words);
-	const kind = head && RUNNER_KINDS.get(afterSlash(head.script));
-	if (!head || !kind) return null;
+	if (head === null) return null;
+	const queueRun = queueRunAt(head);
+	if (queueRun)
+		return isQueuedLaunch(queueRun.command, ports)
+			? buildOtherLaunch(queueRun)
+			: null;
+	const kind = RUNNER_KINDS.get(afterSlash(head.script));
+	if (!kind) return null;
 	return {
 		kind,
 		script: "",
 		ownAt: span(words.length - head.operands.length, words.length),
 		elsewhere: false,
-		queued: false,
+		queueRun: null,
 	};
 }
 
@@ -394,7 +397,7 @@ function packageScriptLaunch({ script, ownAt, elsewhereOptions }) {
 		: undefined;
 	if (!kind) return null;
 	const elsewhere = elsewhereOptions.length > 0;
-	return { kind, script, ownAt, elsewhere, queued: false };
+	return { kind, script, ownAt, elsewhere, queueRun: null };
 }
 
 // lucmoseley/mantahostels#313 measured ~7% gain from `-n 2` on the 2-vCPU CI runner
@@ -450,7 +453,7 @@ function isQueuedLaunch(words, ports) {
 /** @param {string[]} words @param {LaunchPorts} ports */
 function isQueueable(words, ports) {
 	const launch = suiteLaunchKind(words, ports);
-	if (launch?.kind === "other") return !launch.queued;
+	if (launch?.kind === "other") return launch.queueRun === null;
 	if (launch?.kind === "npm-py") return true;
 	if (launch?.kind === "npm-vitest")
 		return !ports.isWrapperScript(launch.script);
@@ -458,7 +461,7 @@ function isQueueable(words, ports) {
 }
 
 /**
- * @typedef {(words: string[]) => boolean} LiveReads
+ * @typedef {(queueRun: QueueRun) => boolean} LiveReads
  * @typedef {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
  *   & Pick<PackageReads, "readAt">
  *   & { isLiveRead: (words: readonly string[], cwd: string) => boolean }} LiveReadPorts
@@ -482,9 +485,7 @@ function buildLiveReads(call, spans) {
 			if (words[0] === "export") exports.push(...words.slice(1));
 	};
 	/** @type {ReturnType<typeof buildLiveReads>["readsFor"]} */
-	const readsFor = (run, leading) => (words) => {
-		const queueRun = queueRunOf(words);
-		if (queueRun === null) return true;
+	const readsFor = (run, leading) => (queueRun) => {
 		const { PATH_VARS } = require("./live-tree-words.mts");
 		const pathVars = PATH_VARS.flatMap((name) => {
 			const value =
@@ -494,7 +495,7 @@ function buildLiveReads(call, spans) {
 					?.slice(name.length + 1);
 			return value === undefined ? [] : [typedWord(value, spans)];
 		});
-		const read = [...queueRun.queued, ...pathVars];
+		const read = [...queueRun.command, ...pathVars];
 		const dirs = run.dirs().map((dir) => dir || callCwd);
 		return (
 			read.some((word) => word.includes(QUOTED)) ||
@@ -523,7 +524,7 @@ const isOldQueueRun = (script, readAt) =>
  * @param {LiveReads} isLive
  */
 const isSnapshotLaunch = (launch, words, isLive) => {
-	if (launch.queued) return !isLive(words);
+	if (launch.queueRun) return !isLive(launch.queueRun);
 	const { isSnapshotArgv } = require("./launch-route.js");
 	return (
 		(launch.kind === "wrapper" || launch.kind === "npm-vitest") &&
@@ -651,6 +652,7 @@ module.exports = {
 	isOtherRunner,
 	launchOwnWords,
 	packageScriptOf,
+	nodeScriptLaunch,
 	queueRunOf,
 	suiteLaunchKind,
 	isQueueable,

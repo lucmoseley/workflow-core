@@ -8,6 +8,7 @@ const { hostRoot } = require("./host-root.js");
 const { escapeRe, requiredGroup } = require("./regex-group.mts");
 const { unwrapArgv } = require("./shell-parse.js");
 const { rungMb } = require("./suite-ladder.js");
+const { nodeScriptLaunch } = require("./suite-launch.js");
 const { warmTscMb } = require("./tsc-charge.mts");
 const { windowsShortfall } = require("./windows-memory.js");
 
@@ -26,7 +27,8 @@ function defaultTscQueueDir() {
 	return path.join(os.tmpdir(), TSC_QUEUE_NAME);
 }
 
-const TSC_LAUNCHER = /^ *(?:\S*\/)?node +(\S*bin\/tsc6?)((?: .*)?)$/;
+const TSC_LAUNCHER =
+	/^ *(?:\S*\/)?node(?:js)? +(?:-\S+ +)*(\S*bin\/tsc6?)((?: .*)?)$/;
 const NATIVE_HEAD = "@typescript/typescript-";
 const NATIVE_PLATFORM = "[a-z0-9]+-[a-z0-9]+";
 const NATIVE_BIN = "/lib/tsc";
@@ -475,8 +477,7 @@ function tscLaunchBin(words) {
 	if (w0 === "npx") return w1 === "tsc" || w1 === "tsc6" ? w1 : null;
 	if (w0 === "npm")
 		return w1 === "exec" && (w2 === "tsc" || w2 === "tsc6") ? w2 : null;
-	if (w0 === "node") return named(w1);
-	return named(w0);
+	return named(nodeScriptLaunch(words)?.script ?? w0);
 }
 
 module.exports = {

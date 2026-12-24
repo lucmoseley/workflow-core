@@ -68,7 +68,7 @@ const kindOf = (command: string) => {
 			const l = suiteLaunchKind(typed, ports);
 			out.push(
 				l
-					? `${l.kind}|${l.script}|[${l.ownAt.map((i) => typed[i]).join(" ")}]${l.elsewhere ? "|elsewhere" : ""}${l.queued ? "|queued" : ""}`
+					? `${l.kind}|${l.script}|[${l.ownAt.map((i) => typed[i]).join(" ")}]${l.elsewhere ? "|elsewhere" : ""}${l.queueRun ? "|queued" : ""}`
 					: "none",
 			);
 		},
@@ -212,12 +212,12 @@ describe("suiteLaunchKind", () => {
 			const asked: string[] = [];
 			expect(
 				launch &&
-					isSnapshotLaunch(launch, words, (asking) => {
-						asked.push(asking.join(" "));
+					isSnapshotLaunch(launch, words, (queueRun) => {
+						asked.push([queueRun.script, ...queueRun.command].join(" "));
 						return live;
 					}),
 			).toBe(snapshot);
-			expect(asked).toEqual([command]);
+			expect(asked).toEqual(["scripts/queue-run.js pytest tests/test_a.py"]);
 		},
 	);
 

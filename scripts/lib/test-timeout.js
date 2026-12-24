@@ -50,7 +50,7 @@ function snapshotLaunches(command, ctx) {
 				if (!launch) continue;
 				const own =
 					isSnapshotLaunch(launch, ws, readsFor(run, cmd.leading)) &&
-					(launch.queued ||
+					(launch.queueRun !== null ||
 						launch.kind === "wrapper" ||
 						callsWrapper(launch.script)) &&
 					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, run, cmd.spans);

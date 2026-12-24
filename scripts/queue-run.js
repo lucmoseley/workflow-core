@@ -207,7 +207,7 @@ function runReading(inner, ports) {
 	if (isQueueable(inner, ports)) return "queue";
 	const queueRun = queueRunOf(inner);
 	if (queueRun) {
-		const reading = readingOf(queueRun.queued, ports);
+		const reading = readingOf(queueRun.command, ports);
 		return reading === "queue" ? "queued" : reading;
 	}
 	const launch = suiteLaunchKind(inner, ports);
