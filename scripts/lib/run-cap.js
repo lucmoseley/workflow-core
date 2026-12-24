@@ -48,7 +48,7 @@ const namedRunOf = (words) => ({
 const withoutFilter = (words) =>
 	words
 		.filter((w, i) => w !== "-k" && words[i - 1] !== "-k")
-		.map((w) => (isTestFileWord(w) ? w.replace(/::.*$/s, "") : w));
+		.map((w) => (isTestFileWord(w) ? (w.split("::")[0] ?? w) : w));
 
 /**
  * @param {readonly NamedRunRow[]} rows
