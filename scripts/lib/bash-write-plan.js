@@ -1,3 +1,4 @@
+const { LANG_OF_EXTENSION } = require("./code-file-ext.mts");
 const { perCommand } = require("./per-command.mts");
 const { normAbs, parseCommand, walkCommands } = require("./shell-parse.js");
 const {
@@ -10,10 +11,9 @@ const { treeOrHost } = require("./tree-or.js");
 const { isScratch } = require("./scratch-dir.js");
 const { relativeUnder } = require("./is-under.mts");
 
-const CODE_EXT = ["js", "mjs", "cjs", "ts", "tsx", "jsx", "py", "sh"];
 const CODE_DIR = ".husky/";
 
-const CODE_RE = new RegExp(`\\.(${CODE_EXT.join("|")})$`);
+const CODE_RE = new RegExp(`\\.(${[...LANG_OF_EXTENSION.keys()].join("|")})$`);
 
 const TIER1 = /^(docs\/|\.claude\/|CLAUDE\.md$|AGENTS\.md$)/;
 

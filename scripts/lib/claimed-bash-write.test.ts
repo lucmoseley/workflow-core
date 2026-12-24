@@ -9,6 +9,7 @@ import { AS_ROOT } from "./as-root-testkit.ts";
 import { plan } from "./bash-write-plan.js";
 import { decide } from "./claimed-bash-write.js";
 import { buildHostPorts } from "./claimed-bash-write-host.js";
+import { LANG_OF_EXTENSION } from "./code-file-ext.mts";
 import { denyOf } from "./decision-testkit.ts";
 import { cutWorktree, defineTemplate } from "./git-fixture.ts";
 import { buildToolCall, runCore, splitCheckout } from "./guard-core-testkit.ts";
@@ -423,26 +424,9 @@ describe("the line join mantahostels#287 named as a gap, left open", () => {
 	});
 });
 
-describe("the code globs it duplicates from the backstop (mantahostels#2778)", () => {
-	it("credits every path lib/code-signal.sh's CODE array counts", () => {
-		const backstop = fs.readFileSync(
-			path.join(__dirname, "code-signal.sh"),
-			"utf8",
-		);
-		const array = backstop.match(/^CODE=\(\n([\s\S]*?)^\)$/m);
-		expect(array).not.toBeNull();
-		const body = (array?.[1] ?? "")
-			.split("\n")
-			.filter((l) => !l.trim().startsWith("#"))
-			.join("\n");
-		const globs = [...body.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-		expect(globs.length).toBeGreaterThan(0);
-		for (const glob of globs) {
-			const file = glob.startsWith("*.")
-				? `scripts/a.${glob.slice(2)}`
-				: `${glob}pre-commit`;
-			expect(credits(`echo hi > ${file}`)).toEqual([file]);
-		}
+describe("the code files it credits, the backstop's own set (mantahostels#2778)", () => {
+	it.each([...LANG_OF_EXTENSION.keys()])("credits a .%s file", (ext) => {
+		expect(credits(`echo hi > scripts/a.${ext}`)).toEqual([`scripts/a.${ext}`]);
 	});
 
 	it("credits a Husky hook, which carries no extension at all", () => {

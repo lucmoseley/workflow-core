@@ -4,12 +4,9 @@ set -uo pipefail
 
 THRESHOLD=50
 PROSE=(
-  . ':(exclude)*.js' ':(exclude)*.mjs' ':(exclude)*.cjs'
-  ':(exclude)*.ts' ':(exclude)*.tsx' ':(exclude)*.jsx'
-  ':(exclude)*.py' ':(exclude)*.sh' ':(exclude)*.json'
-  ':(exclude)*.css' ':(exclude)*.svg' ':(exclude)*.lock'
+  . ':(exclude)*.json' ':(exclude)*.css' ':(exclude)*.svg' ':(exclude)*.lock'
   ':(exclude)*.png' ':(exclude)*.jpg' ':(exclude)*.webp' ':(exclude)*.ico'
-  ':(exclude)public' ':(exclude).husky'
+  ':(exclude)public'
   ':(exclude,glob)**/*prototype*/**/*.html' ':(exclude,glob)**/*prototype*.html' # ruling:R8233-1
 )
 
@@ -107,6 +104,7 @@ if ! node "$here/session-arbiter.js" \
   exit 0
 fi
 [[ -s "$mine" ]] || exit 0
+load_code_globs || skip_nags "lib/code-file-ext.mts named no code extensions"
 
 attributed() { attributed_to "$mine"; }
 gitq() { git -c core.quotePath=false "$@"; }
@@ -116,10 +114,10 @@ reason=""
 if [[ ! -f "$markers_dir/.concision-nagged-$sid" ]] && ! pass_valid "$markers_dir/.concision-pass-$sid" "$base"; then
   prose_fault="$pass_fault"
   mapfile -t prose_files < <(
-    gitq diff --name-only "$base" -- "${PROSE[@]}" 2>/dev/null | attributed
+    gitq diff --name-only "$base" -- "${PROSE[@]}" "${NOT_CODE[@]}" 2>/dev/null | attributed
   )
   mapfile -t untracked < <(
-    gitq ls-files --others --exclude-standard -- "${PROSE[@]}" 2>/dev/null | attributed
+    gitq ls-files --others --exclude-standard -- "${PROSE[@]}" "${NOT_CODE[@]}" 2>/dev/null | attributed
   )
 
   add=0
