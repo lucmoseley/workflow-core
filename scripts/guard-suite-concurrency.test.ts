@@ -616,6 +616,35 @@ describe("the manifest row's wiring (#2303)", () => {
 		expect(reaches("git status")).toBe(false);
 	});
 
+	it.each([
+		"py.test tests/",
+		"nodejs --test a.test.js",
+		"nodejs --run test",
+		"node --no-warnings scripts/run-vitest.js --full",
+		"node --max-old-space-size=4096 scripts/run-vitest.js",
+		"nodejs scripts/run-vitest.js --full",
+		"cd scripts && node run-vitest.js --full",
+	])(
+		"lets %s through to a core that refuses it as a launch (#8534)",
+		(command) => {
+			expect(reaches(command)).toBe(true);
+			setMb(100);
+			const out = emission(command, {
+				env: { WFC_PS: psOf([RUNNER], "ps-one") },
+			});
+			expect(out?.permissionDecision).toBe("deny");
+		},
+	);
+
+	it.each(["node --import tsx script.js", "nodejs tool.js"])(
+		"lets %s through to a core that says nothing (#8534)",
+		(command) => {
+			expect(reaches(command)).toBe(true);
+			setMb(100);
+			expect(emission(command)).toBeNull();
+		},
+	);
+
 	it("lets through a command naming a script the host declares (#8405)", () => {
 		for (const command of ["scripts/test.sh", "sh ./scripts/test.sh a.py"]) {
 			expect(reaches(command, ["scripts/test.sh"])).toBe(true);
