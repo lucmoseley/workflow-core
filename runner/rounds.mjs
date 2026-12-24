@@ -15,9 +15,9 @@ import { pinnedClaude, readHeldMb } from "./wall.mjs";
 const EARLYOOM_MB = 794; // measured, #5310: 8% of the 9930 MB cap
 const MARGIN_MB = 300; // guess, #2221
 export const FLOOR_MB = EARLYOOM_MB + MARGIN_MB;
-const AT_ONCE = 4; // guess, #8455: three live runs left 6 to 8 GB of memory free
-const AT_PEAK = 2; // guess, #8455
-const OFF_PEAK_SHARE = 0.1; // guess, #8455
+const AT_ONCE = 5; // measured, #8455: five live kept the processor 80% busy
+const AT_PEAK = 1; // guess, #8455
+const OFF_PEAK_SHARE = 0.4; // guess, #8455
 const OFF_LIMIT_USD = 945; // guess, #8452: the ruled 27 points of a week at about $35 a point
 const VOIDS_PER_RUN = 2; // guess, #8482
 const ROUNDS_AHEAD = 1; // guess, #8455
