@@ -38,6 +38,7 @@ const {
 	readRecord,
 	writeRecord,
 } = require("./lib/chrome-child-store.js");
+const { takeChromeTurn } = require("./lib/chrome-turn.js");
 const {
 	closeCaps,
 	closeSession,
@@ -315,12 +316,6 @@ async function runStreamChild(child) {
 	/** @type {Row | undefined} */
 	let row;
 	let reported = false;
-	/** @param {Outcome} out */
-	const print = (out) => {
-		writeFd(2, out.stderr);
-		writeFd(1, out.stdout);
-		process.exitCode = out.exit;
-	};
 	/** @param {CutShort | E} ending */
 	const report = (ending) => {
 		if (reported) return null;
@@ -659,6 +654,27 @@ async function runChromeClose(flags) {
 	process.exitCode = end.exit;
 }
 
+/** @param {Outcome} out */
+function print(out) {
+	writeFd(2, out.stderr);
+	writeFd(1, out.stdout);
+	process.exitCode = out.exit;
+}
+
+/** @param {string} why */
+const printUnlaunched = (why) =>
+	print(
+		chromeOutcome({
+			sessionId: crypto.randomUUID(),
+			row: undefined,
+			left: [],
+			held: [],
+			ending: { kind: "failed", why },
+			said: [],
+			closeCommand: "",
+		}),
+	);
+
 /**
  * @param {string} seat
  * @param {Record<string, string | true>} flags
@@ -673,6 +689,10 @@ async function launchChrome(seat, flags) {
 	const launch = seatLaunch(seat, process.cwd(), CHROME_NEEDS_LOGIN);
 	if (typeof launch === "string") return fail(launch, 1);
 	const { bin, env } = launch;
+	const turn = await takeChromeTurn((line) =>
+		writeFd(2, `claude-child: ${line}\n`),
+	);
+	if (!turn.ok) return printUnlaunched(turn.why);
 	const chromeBefore = readChromeState();
 	const note = await profileNote(seat);
 	return runStreamChild(
@@ -698,7 +718,7 @@ async function launchChrome(seat, flags) {
 			prompt,
 			limitMs: limits.limitMs,
 			handOver,
-			notes: note ? [note] : [],
+			notes: [...turn.notes, ...(note ? [note] : [])],
 			chromeBefore,
 		}),
 	);

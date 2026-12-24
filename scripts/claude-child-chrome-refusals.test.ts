@@ -57,7 +57,7 @@ describe("chrome", () => {
 		expect(readRecords()).toEqual([]);
 	});
 
-	it("prints one line and starts no child where the record cannot be written", () => {
+	it("prints one line and starts no child where the store cannot be written", () => {
 		writeTurns([[buildResultRow()]]);
 		fs.writeFileSync(store(), "not a directory");
 		const r = chrome();
@@ -65,7 +65,7 @@ describe("chrome", () => {
 		const row = oneLine(r);
 		expect(row.subtype).toBe("launcher_failed");
 		expect(row.notes[0]).toMatch(
-			/^claude-child: could not write the child's record/,
+			/^claude-child: could not take this machine's Chrome turn/,
 		);
 		expect(fs.existsSync(eventsLog())).toBe(false);
 	});

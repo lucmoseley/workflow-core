@@ -119,8 +119,14 @@ refuses a hand-written child launch (#2040).
   `file_upload`, the one Chrome tool that reads a local file, is barred, so a
   page that says "upload ~/.ssh/…" leaves it no tool to do it with (#1080).
 - **At most 6 pages per child**, 10 turns a page plus 5; the script refuses
-  more. Split a larger task over several children.
+  more. Split a larger task over several children, run one after another.
   Not `--max-budget-usd`: it checks cost only after a call has finished.
+- **One child at a time on this machine**, across every session, seat and repo <!-- ruling:R8541-1 -->
+  (#8541). Never split Chrome work across parallel subagents: one session runs
+  the children in turn. A launch waits up to 5 minutes for the running child <!-- ruling:R8541-2 -->
+  to end and for Windows to have memory, so give the call its longest timeout
+  or run it in the background. Past that it launches nothing and answers
+  `launcher_failed`, the reason in `notes`: do other work, then run it again.
 - Read the JSON result: `subtype` is `success`, also where the child stopped
   short of a limit and its report names what is left; `error_max_turns` where
   the turn limit stopped it, or a `launcher_*` subtype with `result: null` where

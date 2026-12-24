@@ -68,6 +68,7 @@ export const buildRunEnv = (extra: Record<string, string>) => ({
 	WFC_CLAUDE_BIN: path.join(dir, "claude"),
 	WFC_USER_MANAGER: "no",
 	WFC_CHROME_EXE: path.join(dir, "absent-browser"),
+	MEMWATCH_MINUTE_LOG: path.join(dir, "memwatch-minute.jsonl"),
 	...buildQuietDesktop(),
 	...extra,
 });

@@ -499,12 +499,13 @@ override under 1 keeps the default. An unreadable `ps` caps nothing.
 Subagent transcripts sit inside a session's own memory slot and must never be
 pooled with it as separate sessions.
 
-### The Windows-memory hold — suites and `tsc` wait while Windows itself is short (#4557, #4850)
+### The Windows-memory hold — suites, `tsc` and Chrome children wait while Windows itself is short (#4557, #4850)
 
 **Every guest rung reads the guest's `MemAvailable`, which cannot see Windows.** A guest showing plenty free can still push Windows into paging (§7, 6 Nov). `scripts/lib/windows-memory.js` takes Windows' free memory and its pages-in (`win_avail_mb`, `win_pages_in`) from memwatch's newest minute line (§4). It holds a launch while Windows is under its **750 MB floor** or reading in **100,000 pages a minute** or more, whatever the launch would draw (#4852, #5034). **It never calls Windows**: a `powershell.exe` read costs host CPU and seconds.
 
 - **A suite**: the guard sends a launch it holds to `--queue`, and the queue waits. Once Windows has been short for an unbroken **10-minute** spell of the wait, a first guess no wait reached over #4852's 24 h read, this hold no longer holds it: its turn come, it runs anyway, saying so and logging `windowsReleased` on its queue-exit line (#4850). Only a fresh reading clear of both lines ends the spell (#8525). A lander refused and asking again for the same run keeps its place in the queue and its count of the spell. A queue bound shorter than 10 minutes refuses the wait, not run.
 - **A `tsc`** is held on the type-check slot, its bare launch refused to `queue-run.js --tsc`.
+- **A Chrome child** (`claude-child.js chrome`) waits up to 5 minutes, then refuses; closing its tabs is never held (`scripts/lib/chrome-turn.js`, #8541). The same wait holds it to **one child at a time machine-wide**: a 3-page child measured about 750 MB of Chrome, against a median 930 MB Windows has above the floor.
 **Sessions are held on what the hold does to tests, not on the reading itself** (#4956; §5 *Session admission*): admission adds none while a queued suite or `tsc` is held here, and charges its budget the guest free memory Windows cannot back.
 
 **A reading over 180 s old fails open, recorded on the guard-error log.** 180 s is memwatch's 120 s reading bound plus one 60 s pass, untraced. **A machine with no minute log runs no memwatch and is held on nothing, silently.**
