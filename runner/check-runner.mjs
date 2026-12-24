@@ -184,7 +184,7 @@ test("a SIGKILL of the runner takes the agent with it, and the next start finish
 			`
 		const { runRounds, readPlan } = await import("${import.meta.dirname}/rounds.mjs");
 		const { runOne } = await import("${import.meta.dirname}/run-one.mjs");
-		await runRounds({ plan: readPlan("${planFile}"), mySeat: "seat", usage: async () => ({}), freeMb: () => 8000, run: (o) => runOne({ ...o, item: { ...o.item, env: { FAKE_SLEEP: "60.25" } }, claude: "${fake}", getToken: async () => "none" }) });`,
+		await runRounds({ plan: readPlan("${planFile}"), mySeat: "seat", usage: async () => ({}), freeMb: () => 8000, signInLeftMs: () => 28_800_000, run: (o) => runOne({ ...o, item: { ...o.item, env: { FAKE_SLEEP: "60.25" } }, claude: "${fake}", getToken: async () => "none" }) });`,
 		],
 		{ env: process.env, stdio: "ignore" },
 	);
@@ -246,13 +246,13 @@ test("a round waits for the seat at its limit, and never changes seat half way",
 	assert.deepEqual(ids("done"), ["h", "j"]);
 });
 
-test("a run starts only where it could reach its limit, and the live runs grow by two fifths, above the floor", () => {
+test("a run starts only where it could reach its limit, and the live runs grow by a fifth, above the floor", () => {
 	const live = [{ limitMb: 2000, heldMb: 500 }];
-	assert.equal(hasRoom({ freeMb: 3694, live, limitMb: 2000 }), true);
-	assert.equal(hasRoom({ freeMb: 3693, live, limitMb: 2000 }), false);
+	assert.equal(hasRoom({ freeMb: 3394, live, limitMb: 2000 }), true);
+	assert.equal(hasRoom({ freeMb: 3393, live, limitMb: 2000 }), false);
 	const two = [...live, ...live];
-	assert.equal(hasRoom({ freeMb: 4294, live: two, limitMb: 2000 }), true);
-	assert.equal(hasRoom({ freeMb: 4293, live: two, limitMb: 2000 }), false);
+	assert.equal(hasRoom({ freeMb: 3694, live: two, limitMb: 2000 }), true);
+	assert.equal(hasRoom({ freeMb: 3693, live: two, limitMb: 2000 }), false);
 });
 
 test("a start-up event with a tool, server or plugin past the wall stops the run", () => {
