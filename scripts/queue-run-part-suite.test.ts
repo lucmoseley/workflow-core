@@ -55,6 +55,16 @@ describe("queue-run.js", () => {
 			},
 		);
 
+		const declareTestScript = (dir: string) => {
+			const host = path.join(dir, "declaring");
+			fs.mkdirSync(path.join(host, ".claude"), { recursive: true });
+			fs.writeFileSync(
+				path.join(host, ".claude/workflow-core.json"),
+				JSON.stringify({ contract: 1, suiteRunners: ["scripts/test.sh"] }),
+			);
+			vi.stubEnv("CLAUDE_PROJECT_DIR", host);
+		};
+
 		const capReader = () => {
 			const f = buildFixture();
 			const gateLog = path.join(f.dir, "gate-runs.jsonl");
@@ -63,7 +73,7 @@ describe("queue-run.js", () => {
 				[1201, 2340, 565, 577, 900]
 					.map(
 						(peakTreeMb) =>
-							`${JSON.stringify({ repo: gateRepoName(), command: "bash test/all.sh", outcome: "pass", runS: 300, peakTreeMb })}\n`,
+							`${JSON.stringify({ at: new Date().toISOString(), repo: gateRepoName(), command: "bash test/all.sh", outcome: "pass", runS: 300, peakTreeMb })}\n`,
 					)
 					.join(""),
 			);
@@ -111,15 +121,9 @@ describe("queue-run.js", () => {
 			expect(caps).toEqual([2340, 2340, 2340, 2340, 2340, 2340, undefined]);
 		});
 
-		it("charges a declared runner naming its test files a whole suite's workers, uncapped (#8405)", async () => {
+		it("charges a declared runner naming its test files no more than its repo's measured whole-run peak, on a whole suite's workers (#8530)", async () => {
 			const { f, gateLog, caps, read } = capReader();
-			const host = path.join(f.dir, "declaring");
-			fs.mkdirSync(path.join(host, ".claude"), { recursive: true });
-			fs.writeFileSync(
-				path.join(host, ".claude/workflow-core.json"),
-				JSON.stringify({ contract: 1, suiteRunners: ["scripts/test.sh"] }),
-			);
-			vi.stubEnv("CLAUDE_PROJECT_DIR", host);
+			declareTestScript(f.dir);
 			const weights: unknown[] = [];
 			main(
 				["--", "sh", "scripts/test.sh", "a.test.js"],
@@ -133,8 +137,53 @@ describe("queue-run.js", () => {
 				}),
 			);
 			await tick();
-			expect(caps).toEqual([undefined]);
+			expect(caps).toEqual([2340]);
 			expect(weights).toEqual([{ resolvedFiles: null, wholeSlot: false }]);
+		});
+
+		it("charges a script-launched run of files it has run twice their own sampled peak, below the whole run's (#8530)", async () => {
+			const { f, gateLog, caps, read } = capReader();
+			declareTestScript(f.dir);
+			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
+			for (const [i, mb] of [180, 206, 190].entries()) {
+				const done = main(
+					["--", "sh", "scripts/test.sh", "tests/test_bot_flag.py"],
+					f.options({
+						gate: undefined,
+						gateRead: read,
+						gateLog,
+						capLogs: { landerLog: null, namedRunLog },
+						treeSample: () => ({ kb: mb * 1024, pids: [] }),
+					}),
+				);
+				await tick();
+				const { child } = f.spawned[i] as (typeof f.spawned)[number];
+				child.emit("spawn");
+				child.emit("exit", 0, null);
+				expect(await done).toBe(0);
+			}
+			expect(caps).toEqual([2340, 2340, 206]);
+		});
+
+		it("says so and records nothing where the run's memory would not read (#8530)", async () => {
+			const f = buildFixture();
+			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
+			const done = main(
+				["--", "pytest", "tests/test_a.py"],
+				f.options({
+					capLogs: { landerLog: null, namedRunLog },
+					treeSample: () => {
+						throw new Error("EACCES");
+					},
+				}),
+			);
+			await tick();
+			const child = f.spawned[0].child;
+			child.emit("spawn");
+			child.emit("exit", 0, null);
+			expect(await done).toBe(0);
+			expect(f.err.join("")).toContain("was not recorded (EACCES)");
+			expect(fs.existsSync(namedRunLog)).toBe(false);
 		});
 
 		it("records a capped run in the test run store, so a kill beside it trips the peak tripwire (#5812)", async () => {
@@ -145,7 +194,7 @@ describe("queue-run.js", () => {
 				[2340, 2340, 2340, 2340, 2340]
 					.map(
 						(peakTreeMb) =>
-							`${JSON.stringify({ repo: gateRepoName(), command: "bash test/all.sh", outcome: "pass", runS: 300, peakTreeMb })}\n`,
+							`${JSON.stringify({ at: new Date().toISOString(), repo: gateRepoName(), command: "bash test/all.sh", outcome: "pass", runS: 300, peakTreeMb })}\n`,
 					)
 					.join(""),
 			);
@@ -317,7 +366,7 @@ describe("queue-run.js", () => {
 					.fill(HealthPeak)
 					.map(
 						(peakTreeMb) =>
-							`${JSON.stringify({ repo: gateRepoName(), command: "sh scripts/test.sh", outcome: "pass", runS: 30, peakTreeMb })}\n`,
+							`${JSON.stringify({ at: new Date().toISOString(), repo: gateRepoName(), command: "sh scripts/test.sh", outcome: "pass", runS: 30, peakTreeMb })}\n`,
 					)
 					.join(""),
 			);

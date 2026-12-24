@@ -103,7 +103,7 @@ interface Over {
 		unread: string | null;
 	};
 	launchWeight?: Weight | null;
-	wholeRunCapMb?: number;
+	runCapMb?: number;
 	windows?: WindowsRead;
 	tscPeakMb?: number;
 	tscPeaks?: Record<string, number>;
@@ -143,9 +143,7 @@ function harness(over: Over) {
 		gateSeats: () =>
 			over.gateSeats ?? { count: 0, part: 0, under: () => false, unread: null },
 		launchWeight: over.launchWeight ?? null,
-		...(over.wholeRunCapMb === undefined
-			? {}
-			: { wholeRunCapMb: over.wholeRunCapMb }),
+		...(over.runCapMb === undefined ? {} : { runCapMb: over.runCapMb }),
 		partPeak: over.partPeak ?? (() => ({ peak: null })),
 		tripwire: () => over.tripwire ?? null,
 		...(over.noteAdmission ? { noteAdmission: over.noteAdmission } : {}),
@@ -3190,7 +3188,7 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 		const notes: PartAdmission[] = [];
 		const { verdict, text } = judge("npm run test", Between, oneWhole, {
 			launchWeight: Unsized,
-			wholeRunCapMb: DesignVaultPeak,
+			runCapMb: DesignVaultPeak,
 			noteAdmission: (a) => notes.push(a),
 			...over,
 		});
@@ -3215,7 +3213,7 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 				capMb: DesignVaultPeak,
 			},
 		]);
-		expect(outcome(run({ wholeRunCapMb: undefined }).verdict)).toBe("deny");
+		expect(outcome(run({ runCapMb: undefined }).verdict)).toBe("deny");
 	});
 
 	it("charges it every neighbour's climb, as a measured peak is, naming the cap", () => {
@@ -3225,9 +3223,7 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 			rungMb: CapRung,
 			climbMb: 300,
 		});
-		expect(text).toContain(
-			`measured whole-run peak of ${DesignVaultPeak} MB (#5802)`,
-		);
+		expect(text).toContain(`charged no more than ${DesignVaultPeak} MB`);
 	});
 
 	it("keeps the ladder's rung while the peak tripwire is tripped or blind", () => {
@@ -3244,7 +3240,7 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 
 	it("reads no tripwire for an unsized run offered no cap", () => {
 		const { notes } = run({
-			wholeRunCapMb: undefined,
+			runCapMb: undefined,
 			tripwire: { cause: "tripped" },
 		});
 		expect(notes[0]).toMatchObject({ cause: "unsized" });
@@ -3267,7 +3263,7 @@ describe("charges a queued whole non-vitest run no more than its repo's measured
 	const run = (over: Over = {}) => {
 		const notes: PartAdmission[] = [];
 		const { verdict } = judge("npm run test", Between, psWith(0), {
-			wholeRunCapMb: HealthPeak,
+			runCapMb: HealthPeak,
 			noteAdmission: (a) => notes.push(a),
 			...over,
 		});
@@ -3283,7 +3279,7 @@ describe("charges a queued whole non-vitest run no more than its repo's measured
 			rungMb: CapRung,
 			capMb: HealthPeak,
 		});
-		expect(outcome(run({ wholeRunCapMb: undefined }).verdict)).toBe("deny");
+		expect(outcome(run({ runCapMb: undefined }).verdict)).toBe("deny");
 	});
 });
 

@@ -110,3 +110,4 @@
 {"id":"R8522-1","issue":8522,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8522#issuecomment-8009586040","governs":["scripts/lib/gate-judge.js"]}
 {"id":"R8508-1","issue":8508,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8508#issuecomment-8010247744","governs":[]}
 {"id":"R8519-1","issue":8519,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8519#issuecomment-8012838496","governs":[]}
+{"id":"R8530-1","issue":8530,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8530#issuecomment-8019917177","governs":["scripts/lib/suite-launch.js","scripts/lib/run-cap.js","docs/environment.md"],"supersedes":["R8405-1"]}

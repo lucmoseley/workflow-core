@@ -77,6 +77,11 @@ const {
 	startGatePids,
 	wholeRunPeakMb,
 } = require("./lib/gate-seat.js");
+const {
+	capLogPaths,
+	readRunCapMb,
+	recordNamedRun,
+} = require("./lib/run-cap.js");
 const { withMergeParents } = require("./lib/merge-heads.js");
 const { scrubbedGitEnv } = require("./lib/git.js");
 const {
@@ -260,6 +265,7 @@ const suiteRefusedWith = (why) => (words) => {
  *   tscPeakLog?: string | null,
  *   gateChargeMb?: number,
  *   gateLog?: string | null,
+ *   capLogs?: Partial<import("./lib/run-cap.js").CapLogs>,
  *   runStore?: string,
  *   ticket?: number | null,
  *   treeSample?: (pid: number) => { kb: number, pids: number[] },
@@ -557,10 +563,18 @@ function buildOtherWait(options, words) {
 	const chargeMb = charges.length > 0 ? Math.max(...charges) : undefined;
 	const charged = chargeMb === undefined ? options : { ...options, chargeMb };
 	const read = otherRunShape(words);
-	const { shape } = read;
+	const { shape, named } = read;
 	const part = shape === "part";
-	const cappable = read.shape === "part" ? read.native : read.shape === "whole";
-	const capped = buildCappedReads(cappable ? readWholeRunPeak(options) : null);
+	const capped = buildCappedReads(
+		shape === null ? null : readCapOf(options, named),
+	);
+	/** @type {SlotWait["start"]} */
+	const start = (startWords, launch) => {
+		const admission = capped.admission();
+		return isCapped(admission)
+			? startCapped(startWords, launch, admission, part ? "named" : "whole")
+			: spawnCommand(startWords, { handed: null, ...launch });
+	};
 	return {
 		queue: options,
 		join: part ? { ...charged, weight: NAMED_FILES_WEIGHT } : charged,
@@ -570,12 +584,7 @@ function buildOtherWait(options, words) {
 		refused: refusedRun,
 		sayPlace: sayNoPlace,
 		runShape: shape ?? "unrecognised",
-		start: (startWords, launch) => {
-			const admission = capped.admission();
-			return isCapped(admission)
-				? startCapped(startWords, launch, admission, part ? "named" : "whole")
-				: spawnCommand(startWords, { handed: null, ...launch });
-		},
+		start: named === null ? start : samplingPeak(start, options, named),
 	};
 }
 
@@ -658,39 +667,110 @@ function openCapRecord(words, { options, err }, admission, kind) {
 const gateLogOf = (options) =>
 	options.gateLog === undefined ? gateRunLogPath() : options.gateLog;
 
+/** @param {Options} options */
+const capLogsOf = (options) => ({
+	...capLogPaths(),
+	...(options.capLogs ?? {}),
+	gateLog: gateLogOf(options),
+});
+
 /**
  * @param {Options} options
- * @returns {number | null}
+ * @param {string[] | null} named
  */
-function readWholeRunPeak(options) {
-	const file = gateLogOf(options);
-	const runs = readGateRunsAt(file);
-	if (runs !== null) return wholeRunPeakMb(runs, gateRepoName());
-	logger(LABEL)(
-		`the gate-run record ${file} would not read — the run charged the ladder's rung uncapped (#5802)`,
-	);
-	return null;
+const readCapOf = (options, named) =>
+	readRunCapMb(named, capLogsOf(options), {
+		repo: gateRepoName(),
+		now: (options.clock ?? Date.now)(),
+		log: logger(LABEL),
+	});
+
+/**
+ * @param {SlotWait["start"]} start
+ * @param {Options} options
+ * @param {string[]} named
+ * @returns {SlotWait["start"]}
+ */
+const samplingPeak = (start, options, named) => (words, launch) => {
+	const { readTreeSample, sampleTreePeak } = require("./lib/admission.js");
+	const { SAMPLE_MS } = require("./lib/run-memory.js");
+	const readTree = options.treeSample ?? readTreeSample;
+	/** @type {ReturnType<typeof sampleTreePeak> | undefined} */
+	let sampler;
+	/** @type {string | null} */
+	let unread = null;
+	const child = start(words, {
+		...launch,
+		finish: (code) => {
+			try {
+				const { peakKb } = sampler?.stop() ?? { peakKb: 0 };
+				noteNamedPeak(options, launch.err, { named, code, peakKb, unread });
+			} finally {
+				launch.finish(code);
+			}
+		},
+	});
+	child.once("spawn", () => {
+		sampler = sampleTreePeak(child.pid, {
+			ms: options.sampleMs ?? SAMPLE_MS,
+			treePss: (pid) => {
+				try {
+					return readTree(pid).kb;
+				} catch (e) {
+					unread ??= caught(e).message;
+					return 0;
+				}
+			},
+		});
+	});
+	return child;
+};
+
+/**
+ * @param {Options} options
+ * @param {Out} err
+ * @param {{ named: string[], code: number, peakKb: number, unread: string | null }} reading
+ */
+function noteNamedPeak(options, err, { named, code, peakKb, unread }) {
+	const peakMb = Math.round(peakKb / 1024);
+	if (unread === null && peakMb === 0) return;
+	const file = capLogsOf(options).namedRunLog;
+	const landed =
+		unread === null &&
+		recordNamedRun(file, named, {
+			at: new Date((options.clock ?? Date.now)()).toISOString(),
+			session: sessionOf(options),
+			peakMb,
+			code,
+		});
+	if (!landed && file)
+		err.write(
+			`${LABEL}: this run's memory peak was not recorded (${unread ?? `${file} would not take it`}), so a later run of its files will not be charged on it (#8530).\n`,
+		);
 }
 
 /**
  * @param {string[]} words
- * @returns {{ shape: "part", native: boolean } | { shape: "whole" | null }}
+ * @returns {{ shape: "part" | "whole" | null, named: string[] | null }}
  */
 function otherRunShape(words) {
 	const log = logger(LABEL);
 	try {
 		const ports = buildLaunchPorts({ root: hostRoot(), log });
-		const runs = unwrapArgv(words)
+		const launches = unwrapArgv(words)
 			.map(({ words: inner }) => inner)
-			.filter((inner) => inner.length > 0 && isQueueable(inner, ports));
-		if (runs.length === 0) return { shape: null };
-		const native = runs.every(isNativeRun);
+			.filter((inner) => inner.length > 0);
+		const runs = launches.filter((inner) => isQueueable(inner, ports));
+		if (runs.length === 0) return { shape: null, named: null };
 		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))
-			return { shape: "part", native };
-		return { shape: native ? "whole" : null };
+			return {
+				shape: "part",
+				named: launches.length === 1 ? (launches[0] ?? null) : null,
+			};
+		return { shape: runs.every(isNativeRun) ? "whole" : null, named: null };
 	} catch (e) {
 		log(`suite-launch reading threw — taken whole: ${caught(e).message}`);
-		return { shape: null };
+		return { shape: null, named: null };
 	}
 }
 

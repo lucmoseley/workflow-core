@@ -14,6 +14,7 @@ const {
 	RUN_RECORD_RETAIN_MS,
 	localSeconds,
 	readWholePeak,
+	runRecordFile,
 	recordRun,
 } = require("./lander-run-record.js");
 const { writeFd } = require("./write-fd.js");
@@ -535,7 +536,7 @@ function landerChargeMb(root, files) {
 	if (!isWholeLanderRun(files))
 		return launchChargeMb({ kind: "lander", files });
 	const whole = launchChargeMb({ kind: "lander", files: [] });
-	const measured = readWholePeak(root);
+	const measured = readWholePeak(runRecordFile(root));
 	if ("peakMb" in measured)
 		return launchChargeMb({ kind: "lander", files, wholeMb: measured.peakMb });
 	writeFd(

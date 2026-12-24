@@ -405,6 +405,7 @@ function heldUntil(run, pid) {
 }
 
 module.exports = {
+	SAMPLE_MS,
 	GATE_FILE_PREFIX,
 	MEMORY_ENV,
 	holdsObject,
