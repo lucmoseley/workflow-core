@@ -79,6 +79,11 @@ describe("build: the fake neighbour", () => {
 				},
 			}),
 		);
+		const sessions = path.join(config, "sessions");
+		fs.writeFileSync(sessions, "");
+		expect(run([...args, "--config-dir", config], env).code).not.toBe(0);
+		expect(fs.existsSync(to)).toBe(false);
+		fs.rmSync(sessions);
 		const r = run(
 			[...args, "--config-dir", config, "--hold", HOLD_SECONDS],
 			env,

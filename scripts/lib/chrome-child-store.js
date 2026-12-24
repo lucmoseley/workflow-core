@@ -41,6 +41,7 @@ const storeDir = () => path.join(storeConfigDir(), "chrome-children");
 const givenUpDir = () => path.join(storeDir(), "given-up");
 const closedLog = () => path.join(storeDir(), "closed.jsonl");
 const firstLaunchFile = () => path.join(storeDir(), "first-launch");
+const turnFile = () => path.join(storeDir(), "running.lock");
 const lastSweepFile = () => path.join(storeDir(), "last-sweep");
 const makeDir = (dir = storeDir()) =>
 	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -178,6 +179,11 @@ function recordLock(id) {
 	return pidLock(path.join(storeDir(), `${id}.lock`), "claude-child.js");
 }
 
+function chromeTurnLock() {
+	makeDir();
+	return pidLock(turnFile(), "claude-child.js"); // ruling:R8541-1
+}
+
 /**
  * @param {number | null} pid
  * @param {string | null} start
@@ -186,6 +192,15 @@ function isProcessLive(pid, start) {
 	if (!pid || !start || !pidAlive(pid)) return false;
 	return readProcStartOf(pid) === start;
 }
+
+/** @param {ChildRecord} record */
+const isLauncherLive = ({ launcherPid, launcherStart }) =>
+	isProcessLive(launcherPid, launcherStart);
+
+const findOrphan = () =>
+	listRecords().find(
+		(r) => !isLauncherLive(r) && isProcessLive(r.childPid, r.childStart),
+	);
 
 /** @param {ChildRecord} record */
 function clockStart(record) {
@@ -227,8 +242,11 @@ module.exports = {
 	GIVE_UP_MS,
 	HOLD_MS,
 	appendClosed,
+	chromeTurnLock,
 	deleteRecord,
+	findOrphan,
 	giveUp,
+	isLauncherLive,
 	isSpent,
 	listGivenUp,
 	listRecords,

@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -171,6 +173,11 @@ function planned(root: string, k = kit()) {
 	}
 	return root;
 }
+
+const readBuiltSandboxes = (root: string) =>
+	readPlan(root)
+		.runs.map((r: { sandbox: string }) => r.sandbox)
+		.filter((dir: string) => fs.existsSync(dir));
 
 const rowsOf = (ids: string[], state: string) =>
 	ids.map((id) => buildJobRow(id, state));
@@ -436,6 +443,7 @@ describe("launch", () => {
 		expect(r.code).toBe(1);
 		expect(r.err).toContain("stub build failure");
 		expect(k.fake.launches).toHaveLength(0);
+		expect(readBuiltSandboxes(root)).toEqual([]);
 	});
 
 	it("starts neither member of a pair when a sandbox cuts no worktree (#8506)", () => {
@@ -445,6 +453,31 @@ describe("launch", () => {
 		expect(r.code).toBe(1);
 		expect(r.err).toContain("stub cut failure");
 		expect(k.fake.launches).toHaveLength(0);
+		expect(readBuiltSandboxes(root)).toEqual([]);
+	});
+
+	it("removes the sandbox of a member refused before claude was asked to start it (#8506)", () => {
+		const root = planned(path.join(tmp, "p"));
+		const k = kit({ env: { ANTHROPIC_API_KEY: "stub" } });
+		const r = k.run(launchArgs(root, "1"));
+		expect(r.code).toBe(1);
+		expect(r.err).toContain("ANTHROPIC_API_KEY");
+		expect(k.fake.launches).toHaveLength(0);
+		expect(readBuiltSandboxes(root)).toEqual([]);
+	});
+
+	it("ends the process a sandbox seated when it removes the sandbox (#8506)", async () => {
+		const root = planned(path.join(tmp, "p"));
+		const seated = spawn("sleep", ["60"], { stdio: "ignore" });
+		const ended = once(seated, "exit");
+		const k = kit({
+			env: {
+				WFC_STUB_FAIL_CUT: "1",
+				WFC_STUB_NEIGHBOUR: String(seated.pid),
+			},
+		});
+		expect(k.run(launchArgs(root, "1")).code).toBe(1);
+		expect(await ended).toEqual([null, "SIGTERM"]);
 	});
 });
 
@@ -542,10 +575,21 @@ describe("an audit's stop (#8481)", () => {
 });
 
 describe("run", () => {
+	const buildWallClock = () => {
+		let wall = NOW;
+		return {
+			now: () => wall,
+			sleep: () => {
+				wall += 60_000;
+			},
+		};
+	};
+
 	const buildLoop = (
 		extra: string[] = [],
 		workingListings = Number.POSITIVE_INFINITY,
 	) => ({
+		...buildWallClock(),
 		listing: (n: number, jobs: string[]) => [
 			...rowsOf(jobs, "done"),
 			...rowsOf(extra, n <= workingListings ? "working" : "done"),
@@ -595,7 +639,15 @@ describe("run", () => {
 		};
 	};
 
-	it("starts every pair by itself and exits once every run has ended", () => {
+	const readStoppedAs = (dir: string, runs: { id: string }[]) =>
+		runs.map(({ id }) => {
+			const { released, hung, limited } = JSON.parse(
+				fs.readFileSync(path.join(dir, `${id}.json`), "utf8"),
+			);
+			return released ?? (hung ? "hung" : limited && "limited");
+		});
+
+	it("starts every pair by itself and exits once every run has ended and is stopped", () => {
 		const root = planned(path.join(tmp, "p"));
 		const k = kit(buildLoop());
 		const r = k.run(runArgs(root));
@@ -603,6 +655,7 @@ describe("run", () => {
 		expect(r.out).toContain("every pair started and every run ended");
 		expect(k.fake.jobs).toHaveLength(12);
 		expect(fs.readdirSync(path.join(root, "launched"))).toHaveLength(12);
+		expect([...k.fake.stopped].sort()).toEqual([...k.fake.jobs].sort());
 	});
 
 	it("is held by no session that started it and has since ended (#2046, the main run held after its first pair)", () => {
@@ -663,7 +716,7 @@ describe("run", () => {
 		]);
 		expect(r.code).toBe(0);
 		expect(k.fake.jobs).toHaveLength(12);
-		expect(slept).toEqual(new Array(5 * 20).fill(60_000));
+		expect(slept).toEqual(new Array(5 * 20 + 10).fill(60_000));
 	});
 
 	it("stops every run still going once its whole-run limit passes, says so, and marks each record so a later run reads it ended (#3495)", () => {
@@ -686,6 +739,16 @@ describe("run", () => {
 		const again = kit(buildLoop(extra)).run(runArgs(root));
 		expect(again.code).toBe(0);
 		expect(again.out).not.toContain("still running");
+	});
+
+	it("exits 0 at the limit where every run had ended and was only quietening (#8506)", () => {
+		const root = planned(path.join(tmp, "p"));
+		const { dir, runs, extra } = seedLaunched(root, 1);
+		const k = kit({ listing: () => rowsOf(extra, "done") });
+		const r = k.run(runArgs(root, "--limit-min", "0"));
+		expect(r.code, r.err).toBe(0);
+		expect(r.out).toContain("every pair started and every run ended");
+		expect(readStoppedAs(dir, runs)).toEqual(new Array(12).fill("done"));
 	});
 
 	it("stops a run its listing cannot read at the limit, so an unreadable listing leaves none going", () => {
@@ -712,11 +775,11 @@ describe("run", () => {
 		);
 	});
 
-	it("derives its whole-run limit from the plan where --limit-min is absent: 6 pairs at a 40-minute ceiling, 10 minutes each besides", () => {
+	it("derives its whole-run limit from the plan where --limit-min is absent: 6 pairs at a 40-minute ceiling, 10 minutes each besides, and the last pair's 10 quiet ones", () => {
 		const root = planned(path.join(tmp, "p"));
 		const r = kit(buildLoop()).run(runArgs(root, "--ceiling-min", "40"));
 		expect(r.code).toBe(0);
-		expect(r.out).toContain("stops every run still going after 300 minutes");
+		expect(r.out).toContain("stops every run still going after 310 minutes");
 	});
 
 	it("refuses a negative whole-run limit, naming the flag, its floor and the value given", () => {
@@ -728,11 +791,11 @@ describe("run", () => {
 
 	it("leaves a run under the ceiling going until it ends", () => {
 		const root = planned(path.join(tmp, "p"));
-		const { extra } = seedLaunched(root, 0);
+		const { dir, runs, extra } = seedLaunched(root, 0);
 		const k = kit(buildLoop(extra, 3));
 		const r = k.run(runArgs(root, "--ceiling-min", "90"));
 		expect(r.code).toBe(0);
-		expect(k.fake.stopped).toHaveLength(0);
+		expect(readStoppedAs(dir, runs)).toEqual(new Array(12).fill("done"));
 	});
 
 	it("stops a run still going past the ceiling and records it hung, which ends it", () => {
@@ -753,11 +816,54 @@ describe("run", () => {
 
 	it("leaves a run at the ceiling to the minute going, stopping it only past it", () => {
 		const root = planned(path.join(tmp, "p"));
-		const { extra } = seedLaunched(root, 40);
-		const k = kit(buildLoop(extra, 3));
+		const { dir, runs, extra } = seedLaunched(root, 40);
+		const k = kit(buildLoop(extra, 2));
 		const r = k.run(runArgs(root, "--ceiling-min", "40"));
 		expect(r.code).toBe(0);
-		expect(k.fake.stopped).toHaveLength(0);
+		expect(readStoppedAs(dir, runs)).toEqual(new Array(12).fill("done"));
+	});
+
+	const runEnded = (state: string, agoMin: number, quietMin?: number) => {
+		const root = planned(path.join(tmp, `p-${agoMin}`));
+		const { dir, runs, extra } = seedLaunched(root, agoMin);
+		const wrote = new Date(NOW - (quietMin ?? 0) * 60_000);
+		for (const [i, x] of quietMin === undefined ? [] : runs.entries()) {
+			const at = path.join(x.configDir, "projects", projectSlug(tmp));
+			fs.mkdirSync(at, { recursive: true });
+			const transcript = path.join(at, `s-j${i}.jsonl`);
+			fs.writeFileSync(transcript, "");
+			fs.utimesSync(transcript, wrote, wrote);
+		}
+		const clock = buildWallClock();
+		const k = kit({ ...clock, listing: () => rowsOf(extra, state) });
+		expect(k.run(runArgs(root)).code).toBe(0);
+		expect(k.fake.stopped).toHaveLength(12);
+		expect(readStoppedAs(dir, runs)).toEqual(new Array(12).fill(state));
+		return (clock.now() - NOW) / 60_000;
+	};
+
+	it.each([
+		["blocked", 10, 0],
+		["done", 10, 0],
+		["blocked", 9, 1],
+	])(
+		"stops a %s run whose transcript is %i minutes quiet after %i more, recording the state it ended in (#8506)",
+		(state, quietMin, moreMin) => {
+			expect(runEnded(state, 30, quietMin)).toBe(moreMin);
+		},
+	);
+
+	it("counts the quiet from the launch where an ended run wrote no transcript (#8506)", () => {
+		expect(runEnded("blocked", 10)).toBe(0);
+		expect(runEnded("blocked", 9)).toBe(1);
+	});
+
+	it("stops an ended run still quietening at the limit, under the state it ended in (#8506)", () => {
+		const root = planned(path.join(tmp, "p"));
+		const { dir, runs, extra } = seedLaunched(root, 0, 2);
+		const k = kit({ listing: () => rowsOf(extra, "done") });
+		expect(k.run(runArgs(root, "--limit-min", "0")).code).toBe(1);
+		expect(readStoppedAs(dir, runs)).toEqual(["done", "done"]);
 	});
 
 	it("holds the third pair behind two running ones by default, and starts it under --max-running 6", () => {
@@ -896,7 +1002,7 @@ describe("run", () => {
 
 	it("starts no more pairs after a build failure, waits for the runs already going to end, then exits saying so (#3503)", () => {
 		const root = planned(path.join(tmp, "p"));
-		const { extra } = seedLaunched(root, 0, 2);
+		const { dir, runs, extra } = seedLaunched(root, 0, 2);
 		const workingListings = 8;
 		const k = kit({
 			...buildLoop(extra, workingListings),
@@ -913,7 +1019,7 @@ describe("run", () => {
 		);
 		expect(r.err.match(/starts no more pairs/g)).toHaveLength(1);
 		expect(k.fake.listings).toBeGreaterThan(workingListings);
-		expect(k.fake.stopped).toHaveLength(0);
+		expect(readStoppedAs(dir, runs)).toEqual(["done", "done"]);
 		expect(k.fake.launches).toHaveLength(0);
 	});
 
@@ -930,7 +1036,7 @@ describe("run", () => {
 			"every run started has ended; clear the failure above and run again to start the pairs left",
 		);
 		expect(k.fake.jobs).toHaveLength(1);
-		expect(k.fake.stopped).toHaveLength(0);
+		expect(k.fake.stopped).toEqual(k.fake.jobs);
 	});
 
 	it("stops a run it drains at the whole-run limit and keeps the failure's status and next step (#3503)", () => {

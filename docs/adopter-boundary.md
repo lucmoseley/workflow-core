@@ -27,7 +27,7 @@ The release tree an adopter installs. Tests, fixtures and TypeScript are left ou
 - `docs/environment-incidents.md` — that machine's dated incidents, each with its signature and fix.
 - `docs/memwatch-minute-fields.md` — every field of memwatch's minute line, the §4 recorder `docs/environment.md` names.
 - `docs/code-standards-base.md` — the code standards every review reads.
-- `docs/comment-kinds.md` — the comment keep-list `/code-review`'s Comments axis and `concision-pass` paste.
+- `docs/comment-kinds.md` — the comment keep-list `/code-review`'s Comments axis and a `concision-pass` session judge by.
 - `docs/practice` — the practice notes, without their `## In workflow-core` sections, which hold only lines that would mislead an adopter: those about workflow-core's own release notes, its CI config and its unshipped tools. A line about shipped machinery, its measured evidence included, sits in its entry and ships: an adopter's session reads the plugin's copy of a note where its own is missing or stale.
 - `.husky` — the git hooks' source.
 - `ruff.toml` — the Python lint rules.

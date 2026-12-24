@@ -37,6 +37,7 @@ const {
 const { sessionSpendUsd, sessionTokens } = require("./session-spend.js");
 const { projectSlug } = require("./project-slug.js");
 const { guardCodeRefusal } = require("./arm-guard-code.mts");
+const { removeSandbox } = require("./arm-sandbox-remove.mts");
 const {
 	auditRefusal,
 	readAuditStop,
@@ -74,6 +75,8 @@ const MIN_CEILING_MIN = 40;
 // guess, #2046
 const DEFAULT_PACE_MIN = 20;
 const MS_PER_MIN = 60_000;
+// guess, #8506
+const QUIET_MS = 10 * MS_PER_MIN;
 // guess, #2046
 const DEFAULT_POLL_SEC = 60;
 // guess, #3495
@@ -162,7 +165,8 @@ const CLI = {
  * @typedef {{ seed: number, cli: Cli, model: string, effort: string, audit?: import("./removal-audit.mts").Audit, runs: Run[] }} Plan
  * @typedef {Pick<Plan, "model" | "effort" | "audit">} LaunchOptions
  * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
- * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string }} LaunchRecord
+ * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string, released?: string }} LaunchRecord
+ * @typedef {{ repo: string, prompt: string }} Launchable
  * @typedef {{ sessionId: string, state: string, kind: string }} Job
  * @typedef {Map<string, Job>} JobStates
  * @typedef {{ score: number, versions: string[], assistantMessages: number, stop: Record<string, number>, deny: Record<string, number>, families: { concision: number, environment: number } } | { error: string }} Score
@@ -289,7 +293,8 @@ function isLaunchRecord(value) {
 		typeof rec.job === "string" &&
 		typeof rec.launchedAt === "string" &&
 		isOptionalString(rec.hung) &&
-		isOptionalString(rec.limited)
+		isOptionalString(rec.limited) &&
+		isOptionalString(rec.released)
 	);
 }
 
@@ -353,12 +358,23 @@ function trust(configDir, dir) {
 	writeFileAtomic(file, JSON.stringify({ ...state, projects }, null, 2));
 }
 
-/** @param {{ hung?: unknown, limited?: unknown }} rec */
-const stoppedByRun = (rec) => Boolean(rec.hung || rec.limited);
+/** @param {{ hung?: unknown, limited?: unknown, released?: string }} rec */
+const stoppedAs = (rec) =>
+	rec.released ??
+	/** @type {const} */ (["hung", "limited"]).find((k) => rec[k]);
+
+/** @param {LaunchRecord} rec @param {string} [sessionId] */
+const transcriptOf = (rec, sessionId) =>
+	path.join(
+		rec.configDir,
+		"projects",
+		projectSlug(rec.repo),
+		`${sessionId ?? rec.job}.jsonl`,
+	);
 
 /** @param {LaunchRecord} rec @param {Map<string, JobStates | null>} states */
 function ended(rec, states) {
-	if (stoppedByRun(rec)) return true;
+	if (stoppedAs(rec)) return true;
 	const job = states.get(rec.configDir)?.get(rec.job);
 	if (job === undefined) return false;
 	return isTerminalAgent(job) || job.state === "blocked";
@@ -437,7 +453,8 @@ const derivedLimitMin = (pairs, { ceilingMs, paceMs, pollMs }) =>
 	Math.ceil(
 		(pairs * (Math.max(paceMs, ceilingMs + pollMs) + pollMs)) / MS_PER_MIN,
 	) +
-	pairs * PAIR_ALLOWANCE_MIN;
+	pairs * PAIR_ALLOWANCE_MIN +
+	QUIET_MS / MS_PER_MIN;
 
 /** @param {string} file */
 function readWallMs(file) {
@@ -720,9 +737,9 @@ function plan(p, { flags, lists }) {
  * @param {Ports} p
  * @param {Run} run
  * @param {{ issues: string, nodeModules: string }} opts
- * @returns {{ ok: true, repo: string, prompt: string } | { ok: false, why: string }}
+ * @returns {({ ok: true } & Launchable) | { ok: false, why: string }}
  */
-function prepare(p, run, { issues, nodeModules }) {
+function buildSandbox(p, run, { issues, nodeModules }) {
 	if (!fs.existsSync(configJsonFrom(run.configDir)))
 		return {
 			ok: false,
@@ -751,23 +768,39 @@ function prepare(p, run, { issues, nodeModules }) {
 			ok: false,
 			why: `build failed, fix it and launch again: ${built.stderr.trim()}`,
 		};
-	/** @type {{ ok: false, why: string }} */
-	const noTask = {
-		ok: false,
-		why: `the builder printed no task record: ${built.stdout.slice(0, CHILD_ERROR_CHARS)}`,
+	/** @returns {{ ok: false, why: string }} */
+	const noTask = () => {
+		removeSandbox(run.sandbox);
+		return {
+			ok: false,
+			why: `the builder printed no task record: ${built.stdout.slice(0, CHILD_ERROR_CHARS)}`,
+		};
 	};
 	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(built.stdout);
 	} catch {
-		return noTask;
+		return noTask();
 	}
 	const task = asObject(parsed);
 	const sandboxRepo = asObject(task?.sandbox)?.repo;
 	if (typeof task?.prompt !== "string" || typeof sandboxRepo !== "string")
-		return noTask;
-	const repo = fs.realpathSync(sandboxRepo);
+		return noTask();
+	return {
+		ok: true,
+		repo: fs.realpathSync(sandboxRepo),
+		prompt: task.prompt,
+	};
+}
+
+/**
+ * @param {Ports} p
+ * @param {Run} run
+ * @param {Launchable} task
+ * @returns {({ ok: true } & Launchable) | { ok: false, why: string }}
+ */
+function openWorktree(p, run, { repo, prompt }) {
 	const armEnv = sandboxEnv(run.sandbox, p.env);
 	const refusal = guardCodeRefusal({
 		sandbox: run.sandbox,
@@ -783,7 +816,7 @@ function prepare(p, run, { issues, nodeModules }) {
 	// #4229
 	const cut = p.node(
 		path.join(repo, "scripts", "session-checkout.js"),
-		["launch-dir", task.prompt],
+		["launch-dir", prompt],
 		{ cwd: repo, env: { ...p.env, ...armEnv }, timeout: READ_TIMEOUT_MS },
 	);
 	const dir = cut.stdout.trim();
@@ -792,7 +825,7 @@ function prepare(p, run, { issues, nodeModules }) {
 			ok: false,
 			why: `the sandbox cut no worktree: ${cut.stderr.trim()}`,
 		};
-	return { ok: true, repo: dir, prompt: task.prompt };
+	return { ok: true, repo: dir, prompt };
 }
 
 /** @param {Ports} p @returns {{ slots: number, why?: string }} */
@@ -851,29 +884,45 @@ function heldBack(p, root, { size, bin, maxRunning = DEFAULT_MAX_RUNNING }) {
 /**
  * @param {Ports} p
  * @param {Run[]} members
+ * @param {{ opts: { issues: string, nodeModules: string }, audit: LaunchOptions["audit"] }} into
+ * @returns {{ run: Run, ready: Launchable }[] | null}
+ */
+function preparePair(p, members, { opts, audit }) {
+	const prepared = [];
+	/** @type {Run[]} */
+	const built = [];
+	/** @param {string} why */
+	const abandon = (why) => {
+		for (const run of built) removeSandbox(run.sandbox);
+		p.err(`✗ ${why}\n`);
+		return null;
+	};
+	for (const run of members) {
+		const task = buildSandbox(p, run, opts);
+		if (!task.ok) return abandon(`${run.id}: ${task.why}`);
+		built.push(run);
+		const ready = openWorktree(p, run, task);
+		if (!ready.ok) return abandon(`${run.id}: ${ready.why}`);
+		prepared.push({ run, ready });
+	}
+	const over = audit && auditRefusal(audit, members.length);
+	return over ? abandon(over) : prepared;
+}
+
+/**
+ * @param {Ports} p
+ * @param {Run[]} members
  * @param {{ root: string, opts: { issues: string, nodeModules: string }, bin: string, on: LaunchOptions }} into
  */
 function launchPair(p, members, { root, opts, bin, on }) {
 	const { audit, ...level } = on;
-	/** @type {{ run: Run, ready: { repo: string, prompt: string } }[]} */
-	const prepared = [];
-	for (const run of members) {
-		const ready = prepare(p, run, opts);
-		if (!ready.ok) {
-			p.err(`✗ ${run.id}: ${ready.why}\n`);
-			return false;
-		}
-		prepared.push({ run, ready });
-	}
-	const over = audit && auditRefusal(audit, members.length);
-	if (over) {
-		p.err(`✗ ${over}\n`);
-		return false;
-	}
+	const prepared = preparePair(p, members, { opts, audit });
+	if (prepared === null) return false;
 	let ok = true;
 	for (const { run, ready } of prepared) {
 		const s = start(p, run, ready, { bin, ...level });
 		if (!s.ok) {
+			if (!s.asked) removeSandbox(run.sandbox);
 			p.err(`✗ ${run.id}: ${s.why}\n`);
 			ok = false;
 			continue;
@@ -955,7 +1004,7 @@ function launch(p, { flags, positionals }) {
 /**
  * @param {Ports} p
  * @param {LaunchRecord} rec
- * @param {{ root: string, bin: string, mark: "hung" | "limited" }} how
+ * @param {{ root: string, bin: string, mark: { hung: string } | { limited: string } | { released: string } }} how
  */
 function stopAndMark(p, rec, { root, bin, mark }) {
 	const r = stopOn(rec.configDir, rec.job, bin, {
@@ -965,9 +1014,30 @@ function stopAndMark(p, rec, { root, bin, mark }) {
 	if (!r.ok && !r.noJob) return r.why;
 	writeFileAtomic(
 		path.join(root, "launched", `${rec.id}.json`),
-		`${JSON.stringify({ ...rec, [mark]: new Date(p.now()).toISOString() }, null, 2)}\n`,
+		`${JSON.stringify({ ...rec, ...mark }, null, 2)}\n`,
 	);
 	return null;
+}
+
+/**
+ * @param {Ports} p
+ * @param {LaunchRecord} rec
+ * @param {JobStates} jobs
+ * @param {{ root: string, bin: string }} at
+ */
+function releaseQuiet(p, rec, jobs, at) {
+	const job = jobs.get(rec.job);
+	if (!job?.state) return;
+	const wrote = fs.statSync(transcriptOf(rec, job.sessionId), {
+		throwIfNoEntry: false,
+	});
+	const quietSince = wrote?.mtimeMs ?? Date.parse(rec.launchedAt);
+	if (p.now() - quietSince < QUIET_MS) return;
+	const why = stopAndMark(p, rec, { ...at, mark: { released: job.state } });
+	if (why !== null)
+		p.err(
+			`✗ ${rec.id}: ended but \`claude stop ${rec.job}\` failed (${why}), so it still holds a slot; tried again next pass\n`,
+		);
 }
 
 /**
@@ -976,14 +1046,22 @@ function stopAndMark(p, rec, { root, bin, mark }) {
  * @param {number} ceilingMs
  * @param {string} bin
  */
-function reapHung(p, root, ceilingMs, bin) {
+function reapRuns(p, root, ceilingMs, bin) {
 	const recs = readLaunched(root);
 	const states = readStatesByConfigDir(p, recs, bin);
 	for (const rec of recs) {
-		if (ended(rec, states) || !states.get(rec.configDir)?.has(rec.job))
+		const jobs = states.get(rec.configDir);
+		if (stoppedAs(rec) || !jobs?.has(rec.job)) continue;
+		if (ended(rec, states)) {
+			releaseQuiet(p, rec, jobs, { root, bin });
 			continue;
+		}
 		if (p.now() - Date.parse(rec.launchedAt) <= ceilingMs) continue;
-		const why = stopAndMark(p, rec, { root, bin, mark: "hung" });
+		const why = stopAndMark(p, rec, {
+			root,
+			bin,
+			mark: { hung: new Date(p.now()).toISOString() },
+		});
 		if (why !== null) {
 			p.err(
 				`✗ ${rec.id}: past the ceiling but \`claude stop ${rec.job}\` failed (${why}); tried again next pass\n`,
@@ -1019,16 +1097,26 @@ function runLimitMs(p, flags, { runs }, o) {
  * @param {Ports} p
  * @param {string} root
  * @param {string} bin
- * @param {{ limitMs: number, pollMs: number, failed: number }} o
+ * @param {{ limitMs: number, pollMs: number, failed: number, runs: Run[] }} o
  */
-function stopAtLimit(p, root, bin, { limitMs, pollMs, failed }) {
+function stopAtLimit(p, root, bin, { limitMs, pollMs, failed, runs }) {
 	const recs = readLaunched(root);
 	const states = readStatesByConfigDir(p, recs, bin);
-	let left = recs.filter((rec) => !ended(rec, states));
+	const allEnded = recs.every((rec) => ended(rec, states));
+	const allStarted = recs.length === runs.length;
+	let left = recs.filter((rec) => !stoppedAs(rec));
 	for (let tries = 0; tries < STOP_TRIES && left.length > 0; tries++) {
 		if (tries > 0) p.sleep(pollMs);
 		left = left.filter((rec) => {
-			const why = stopAndMark(p, rec, { root, bin, mark: "limited" });
+			const state = states.get(rec.configDir)?.get(rec.job)?.state;
+			const why = stopAndMark(p, rec, {
+				root,
+				bin,
+				mark:
+					state && ended(rec, states)
+						? { released: state }
+						: { limited: new Date(p.now()).toISOString() },
+			});
 			if (why === null) {
 				p.out(`${rec.id}: stopped at the run's limit\n`);
 				return false;
@@ -1037,10 +1125,12 @@ function stopAtLimit(p, root, bin, { limitMs, pollMs, failed }) {
 			return true;
 		});
 	}
+	if (left.length === 0 && allEnded && allStarted) return reportEnd(p, failed);
 	const minutes = Math.round(limitMs / MS_PER_MIN);
+	const next = failed === 0 ? RERUN : RERUN_LEFT;
 	const stopped =
 		left.length === 0
-			? `stopped every run still going; ${failed === 0 ? RERUN : RERUN_LEFT}`
+			? `stopped every run still going; ${allStarted ? "every pair had started" : next}`
 			: `stopped all but ${left.map((r) => `${r.id} (job ${r.job} in ${r.configDir})`).join(", ")}, still running after ${STOP_TRIES} tries: stop each by hand`;
 	p.err(`✗ the run's limit of ${minutes} minutes passed; ${stopped}\n`);
 	return failed || 1;
@@ -1085,7 +1175,7 @@ function nameStillGoing(p, root) {
 			);
 			continue;
 		}
-		if (!stoppedByRun(rec))
+		if (!stoppedAs(rec))
 			p.err(
 				`✗ ${id} may still be going: CLAUDE_CONFIG_DIR=${configDir} claude stop ${job}\n`,
 			);
@@ -1102,16 +1192,9 @@ function reportEnd(p, failed) {
 	return failed;
 }
 
-/**
- * @param {Ports} p
- * @param {string} root
- * @param {string} bin
- * @returns {"done" | "wait"}
- */
-function allEnded(p, root, bin) {
-	const launched = readLaunched(root);
-	const states = readStatesByConfigDir(p, launched, bin);
-	return launched.every((r) => ended(r, states)) ? "done" : "wait";
+/** @param {string} root @returns {"done" | "wait"} */
+function allStopped(root) {
+	return readLaunched(root).every(stoppedAs) ? "done" : "wait";
 }
 
 /**
@@ -1120,8 +1203,8 @@ function allEnded(p, root, bin) {
  * @param {Exclude<ReturnType<typeof runOptions>, string>} o
  */
 function drainPass(p, bin, o) {
-	reapHung(p, o.root, o.ceilingMs, bin);
-	return allEnded(p, o.root, bin);
+	reapRuns(p, o.root, o.ceilingMs, bin);
+	return allStopped(o.root);
 }
 
 /**
@@ -1131,11 +1214,11 @@ function drainPass(p, bin, o) {
  * @returns {"done" | "launched" | "wait" | { held: string } | number}
  */
 function runPass(p, { cli, runs, ...on }, o) {
-	reapHung(p, o.root, o.ceilingMs, cli.path);
+	reapRuns(p, o.root, o.ceilingMs, cli.path);
 	const launched = readLaunched(o.root);
 	const started = new Set(launched.map((r) => r.id));
 	const pending = runs.filter((r) => !started.has(r.id));
-	if (pending.length === 0) return allEnded(p, o.root, cli.path);
+	if (pending.length === 0) return allStopped(o.root);
 	const next = Math.min(...pending.map((r) => r.pair));
 	const members = runs.filter((r) => r.pair === next);
 	if (members.some((r) => started.has(r.id)))
@@ -1220,6 +1303,7 @@ function runLoop(p, { o, planned, limitMs }) {
 				...o,
 				limitMs,
 				failed,
+				runs: planned.runs,
 			});
 		const step =
 			failed === 0
@@ -1278,13 +1362,7 @@ function runJson(p, cmd, args) {
  */
 function readRun(p, rec, states, subjects) {
 	const job = states.get(rec.configDir)?.get(rec.job);
-	const transcript = path.join(
-		rec.configDir,
-		"projects",
-		projectSlug(rec.repo),
-		`${job?.sessionId ?? rec.job}.jsonl`,
-	);
-	const stoppedAs = rec.hung ? "hung" : rec.limited && "limited";
+	const transcript = transcriptOf(rec, job?.sessionId);
 	/** @type {{ id: string, sandbox: string, transcript: string, pair: number, task: string, arm: string, job: string, state: string, ended: boolean, transcriptInArmDir: boolean, jobDirInArmDir: boolean, score: Score | null, accept: boolean | { error: string } | null, spendUsd: number | null, tokens: number | null, wallMs: number | null, secondary: ReturnType<typeof secondaryOf> | null }} */
 	const row = {
 		id: rec.id,
@@ -1294,7 +1372,7 @@ function readRun(p, rec, states, subjects) {
 		task: rec.task,
 		arm: rec.arm,
 		job: rec.job,
-		state: stoppedAs || (job?.state ?? "unknown"),
+		state: stoppedAs(rec) ?? job?.state ?? "unknown",
 		ended: ended(rec, states),
 		transcriptInArmDir: fs.existsSync(transcript),
 		jobDirInArmDir: fs.existsSync(jobDirPath(rec.configDir, rec.job)),

@@ -14,7 +14,6 @@ import {
 	record,
 	repo,
 	run,
-	timesIn,
 	write,
 } from "./lib/concision-backstop-testkit.ts";
 import { seenFrom } from "./lib/core-path-testkit.ts";
@@ -22,9 +21,8 @@ import { readRuleText } from "./lib/rule-text.js";
 
 backstopFixture();
 
-const fromRepo = <T>(read: () => T) => seenFrom(repo, read);
 const readerDispatch = () =>
-	fromRepo(() => readRuleText("concision-reader-dispatch"));
+	seenFrom(repo, () => readRuleText("concision-reader-dispatch"));
 
 describe("the pass runs in this session — mantahostels#1143, mantahostels#1099", () => {
 	const wroteProse = () => {
@@ -37,7 +35,7 @@ describe("the pass runs in this session — mantahostels#1143, mantahostels#1099
 
 		const reason = run("stop") ?? "";
 		expect(reason).toContain(
-			`Run the concision-pass skill with fixed point ${readRecordedBase()}`,
+			`Run the concision-pass skill with fixed point ${readRecordedBase()}, ${readerDispatch()} Then report`,
 		);
 		expect(reason).not.toContain("Do NOT run that pass in this session");
 		expect(reason).not.toContain("dispatch it (#1097)");
@@ -58,11 +56,9 @@ describe("the pass runs in this session — mantahostels#1143, mantahostels#1099
 
 		const reason = run("stop") ?? "";
 		expect(reason).toContain(
-			"here in this session and not in a subagent (mantahostels#1143)",
+			"here in this session and not in a subagent (mantahostels#1143). Then record it",
 		);
-		expect(timesIn(reason, readerDispatch()), "the reader clause (#7416)").toBe(
-			1,
-		);
+		expect(reason).not.toContain(readerDispatch());
 	});
 
 	it("accepts a marker carrying route=, and one still missing it", () => {

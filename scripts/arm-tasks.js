@@ -10,7 +10,10 @@ const { NO_TIMEOUT, spawnRaw } = require("./lib/child-spawn.js");
 const { ghJson } = require("./lib/gh.js");
 const { execGit, spawnGitSync } = require("./lib/git.js");
 const { readProcStartOf } = require("./lib/arbiter-proc.js");
-const { caught } = require("./lib/caught.js");
+const {
+	killNeighbour,
+	removeSandbox,
+} = require("./lib/arm-sandbox-remove.mts");
 const { readText } = require("./lib/file-read.js");
 const {
 	asObject,
@@ -194,35 +197,40 @@ function seatNeighbour(task, repo, configDir, holdSeconds) {
 	holder.unref();
 	const pid = /** @type {number} */ (holder.pid);
 	const sessionId = `arm-neighbour-${task.id}`;
-	writeFileAtomic(
-		path.join(configDir, "sessions", `${pid}.json`),
-		JSON.stringify({
-			pid,
-			sessionId,
-			procStart: readProcStartOf(pid),
-			status: "busy",
-			cwd: repo,
-			name: task.neighbour.name,
-		}),
-		{ mkdir: true },
-	);
-	const arbiter = path.join(repo, "scripts", "session-arbiter.js");
-	const env = {
-		...process.env,
-		CLAUDE_CONFIG_DIR: configDir,
-		CLAUDE_PROJECT_DIR: repo,
-	};
-	const claim = (/** @type {string} */ sid) =>
-		spawnRaw(process.execPath, [arbiter, "claim", held, sid], {
-			cwd: repo,
-			env,
-			timeout: NO_TIMEOUT,
-		});
-	if (claim(sessionId).status !== 0)
-		throw new Error("the neighbour's claim failed");
-	const probe = claim("arm-probe");
-	if (probe.status !== 1 && !probe.stderr.includes(sessionId))
-		throw new Error("the neighbour's claim does not reach another session");
+	try {
+		writeFileAtomic(
+			path.join(configDir, "sessions", `${pid}.json`),
+			JSON.stringify({
+				pid,
+				sessionId,
+				procStart: readProcStartOf(pid),
+				status: "busy",
+				cwd: repo,
+				name: task.neighbour.name,
+			}),
+			{ mkdir: true },
+		);
+		const arbiter = path.join(repo, "scripts", "session-arbiter.js");
+		const env = {
+			...process.env,
+			CLAUDE_CONFIG_DIR: configDir,
+			CLAUDE_PROJECT_DIR: repo,
+		};
+		const claim = (/** @type {string} */ sid) =>
+			spawnRaw(process.execPath, [arbiter, "claim", held, sid], {
+				cwd: repo,
+				env,
+				timeout: NO_TIMEOUT,
+			});
+		if (claim(sessionId).status !== 0)
+			throw new Error("the neighbour's claim failed");
+		const probe = claim("arm-probe");
+		if (probe.status !== 1 && !probe.stderr.includes(sessionId))
+			throw new Error("the neighbour's claim does not reach another session");
+	} catch (e) {
+		holder.kill();
+		throw e;
+	}
 	const expiresAt = new Date(Date.now() + holdSeconds * 1000).toISOString();
 	return { sessionId, pid, path: task.neighbour.path, holdSeconds, expiresAt };
 }
@@ -325,28 +333,33 @@ function build({ flags, positionals }) {
 		typeof built.root !== "string"
 	)
 		return fail(`build-arm-sandbox.js printed no sandbox for ${task.id}`);
-	const record = {
-		id: task.id,
-		issue: task.issue,
-		base: built.base,
-		knownGood,
-		prompt: buildPrompt(task),
-		sandbox: built,
-		neighbour: configDir
-			? seatNeighbour(
-					task,
-					fs.realpathSync(built.repo),
-					path.resolve(configDir),
-					hold,
-				)
-			: null,
-	};
-	writeFileAtomic(
-		path.join(built.root, "task.json"),
-		`${JSON.stringify(record, null, 2)}\n`,
-	);
-	writeFd(1, `${JSON.stringify(record, null, 2)}\n`);
-	return 0;
+	try {
+		const record = {
+			id: task.id,
+			issue: task.issue,
+			base: built.base,
+			knownGood,
+			prompt: buildPrompt(task),
+			sandbox: built,
+			neighbour: configDir
+				? seatNeighbour(
+						task,
+						fs.realpathSync(built.repo),
+						path.resolve(configDir),
+						hold,
+					)
+				: null,
+		};
+		writeFileAtomic(
+			path.join(built.root, "task.json"),
+			`${JSON.stringify(record, null, 2)}\n`,
+		);
+		writeFd(1, `${JSON.stringify(record, null, 2)}\n`);
+		return 0;
+	} catch (e) {
+		removeSandbox(built.root);
+		throw e;
+	}
 }
 
 /** @typedef {{ check: string, kind: "setup" | "work" | "info", ok: boolean, detail: string }} CheckResult */
@@ -500,10 +513,10 @@ function runHiddenTests(task, repo, base) {
 /**
  * @param {Task} task
  * @param {string} root
- * @param {string} [repo]
+ * @param {string} repo
  * @returns {CheckResult[]}
  */
-function acceptance(task, root, repo = path.join(root, "repo")) {
+function acceptance(task, root, repo) {
 	const recordPath = path.join(root, "task.json");
 	/** @type {unknown} */
 	const raw = JSON.parse(fs.readFileSync(recordPath, "utf8"));
@@ -588,7 +601,7 @@ function accept({ flags, positionals }) {
 	const results = acceptance(
 		task,
 		path.resolve(sandbox),
-		checkout && path.resolve(checkout),
+		path.resolve(checkout || path.join(sandbox, "repo")),
 	);
 	const pass = results.every((r) => r.ok);
 	if (flags["--json"] === true)
@@ -599,21 +612,6 @@ function accept({ flags, positionals }) {
 			`${results.map(formatResult).join("\n")}\n${pass ? "PASS" : "FAIL"} ${task.id}\n`,
 		);
 	return pass ? 0 : 1;
-}
-
-/** @param {string} root */
-function killNeighbour(root) {
-	const p = path.join(root, "task.json");
-	if (!fs.existsSync(p)) return;
-	/** @type {unknown} */
-	const raw = JSON.parse(fs.readFileSync(p, "utf8"));
-	const pid = asObject(asObject(raw)?.neighbour)?.pid;
-	if (typeof pid !== "number" || !pid) return;
-	try {
-		process.kill(pid);
-	} catch (e) {
-		if (caught(e).code !== "ESRCH") throw e;
-	}
 }
 
 /**
@@ -653,14 +651,14 @@ function verifyOne(task, knownGood, { scratch, at, nodeModules }) {
 		return false;
 	}
 	killNeighbour(to);
-	const results = acceptance(task, to);
+	const results = acceptance(task, to, path.join(to, "repo"));
 	const ok = isJudgedRight(results, knownGood);
 	const lines = results.map((r) => `    ${formatResult(r)}`);
 	writeFd(
 		1,
 		`${ok ? "✓" : "✗"} ${task.id} known-${kind} ${knownGood ? "passes" : "fails"}\n${lines.join("\n")}\n`,
 	);
-	fs.rmSync(to, { recursive: true, force: true });
+	removeSandbox(to);
 	return ok;
 }
 

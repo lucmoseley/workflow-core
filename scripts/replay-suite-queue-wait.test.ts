@@ -17,19 +17,23 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const run = (...args: string[]) =>
-	runInProcess(SCRIPT, [
-		"--markers",
-		dir,
-		"--memwatch",
-		path.join(dir, "memwatch.log"),
-		"--minute-log",
-		path.join(dir, "memwatch-minute.jsonl"),
-		"--mem-total-mb",
-		"10000",
-		"--load-ceiling",
-		"48",
-		...args,
-	]);
+	runInProcess(
+		SCRIPT,
+		[
+			"--markers",
+			dir,
+			"--memwatch",
+			path.join(dir, "memwatch.log"),
+			"--minute-log",
+			path.join(dir, "memwatch-minute.jsonl"),
+			"--mem-total-mb",
+			"10000",
+			"--load-ceiling",
+			"48",
+			...args,
+		],
+		{ env: { ...process.env, HOME: dir } },
+	);
 
 it("prints the reading over the window, the limb table first", () => {
 	fs.writeFileSync(
@@ -175,6 +179,48 @@ it("models the per-session cap from --cap-from, a window before it landed read a
 	);
 	const r = run("--since", SINCE, "--until", UNTIL, "--cap-from", SINCE);
 	expect(r.stdout).toContain("| session-cap | 0.16 |");
+});
+
+it("sets the waits beside the lander's runs of every workflow-core checkout in the home directory (#8486)", () => {
+	fs.writeFileSync(
+		path.join(dir, ".suite-queue-exits.jsonl"),
+		`${JSON.stringify({
+			at: "2026-10-27T00:10:00.000Z",
+			waitS: 600,
+			reason: "refused",
+			kind: "named",
+			session: "a",
+			pid: 1,
+			slotFree: true,
+		})}\n`,
+	);
+	const checkout = (name: string) => {
+		const root = path.join(dir, name);
+		fs.mkdirSync(path.join(root, ".git"), { recursive: true });
+		fs.mkdirSync(path.join(root, ".claude", "tmp", "markers"), {
+			recursive: true,
+		});
+		fs.writeFileSync(
+			path.join(root, ".claude", "workflow-core.json"),
+			JSON.stringify({ contract: 1 }),
+		);
+		return path.join(root, ".claude", "tmp", "markers", ".lander-runs.jsonl");
+	};
+	fs.writeFileSync(
+		checkout("adopter"),
+		`${JSON.stringify({
+			at: "2026-10-27T00:20:00.000Z",
+			tester: "local",
+			suiteSeconds: 900,
+		})}\n`,
+	);
+	const missing = checkout("unlanded");
+	const r = run("--since", SINCE, "--until", UNTIL);
+	expect(r.status).toBe(0);
+	expect(r.stdout).toContain("| adopter | 0.08 | 0.25 | — | 600.0 (1) |");
+	expect(r.stdout).toContain(
+		`- unlanded: not known, not zero: no \`${missing}\`.`,
+	);
 });
 
 describe("refuses with exit 2 and the usage", () => {

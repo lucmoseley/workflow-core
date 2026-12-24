@@ -23,6 +23,18 @@ describe("what the adapter answers (#1163)", () => {
 		});
 	});
 
+	it.each(["ts", "mts", "cts"])(
+		"holds a pushed .%s file to the one size floor (#8543)",
+		(ext) => {
+			commitBy(`scripts/small.${ext}`, code(PAST_FLOOR - 1));
+			expect(owed()).toBeNull();
+			commitBy(`scripts/one-more.${ext}`, code(1));
+			expect(owed()?.files).toBe(
+				`scripts/one-more.${ext} scripts/small.${ext}`,
+			);
+		},
+	);
+
 	it("is silent where a valid marker covers the session's start point", () => {
 		commitBy("scripts/mine.ts", code(PAST_FLOOR));
 		writeMarker(`base=${f.base}\nfindings=3\n`);

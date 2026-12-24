@@ -205,7 +205,7 @@ Build one compact line in `$R/record.json`:
 ```
 node scripts/session-arbiter.js claim docs/data/arch-scan-runs.jsonl
 jq -c . "$R/record.json" >> docs/data/arch-scan-runs.jsonl
-node scripts/commit-paths.js -m "<what changed>" -m "<why, then the tally>" -- docs/data/arch-scan-runs.jsonl
+node scripts/commit-paths.js -F <file: what changed, a blank line, why, then the tally> -- docs/data/arch-scan-runs.jsonl
 ```
 
 Exit 3, warning that a live session also holds the file, means your merge at

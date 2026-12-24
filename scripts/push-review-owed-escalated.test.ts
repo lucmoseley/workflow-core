@@ -2,8 +2,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { ME, reviewFixture } from "./lib/push-review-fixture.ts";
+import { describe, expect, it, vi } from "vitest";
+import {
+	code,
+	ME,
+	PAST_FLOOR,
+	reviewFixture,
+} from "./lib/push-review-fixture.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 const {
 	f,
@@ -30,6 +36,25 @@ describe("what the adapter answers (#1163)", () => {
 		expect(o?.markerMore).toContain(
 			"record it with --tier escalated (or mission-critical) --areas 'RLS'",
 		);
+	});
+
+	it("still reads the sensitive paths where the code extensions do not load (#8543)", () => {
+		declareRls();
+		const bin = path.join(f.dir, "bin");
+		fs.mkdirSync(bin);
+		fs.writeFileSync(
+			path.join(bin, "node"),
+			`#!/bin/sh\n[ "$1" = -p ] && exit 1\nexec ${shellQuote(process.execPath)} "$@"\n`,
+			{ mode: 0o755 },
+		);
+		vi.stubEnv("PATH", `${bin}:${process.env.PATH}`);
+		commitBy("scripts/mine.ts", code(PAST_FLOOR));
+		expect(owed()).toBeNull();
+		commitBy("supabase/migrations/001_rls.sql", "create policy p on t;\n");
+		expect(owed()).toMatchObject({
+			tier: "escalated",
+			files: "supabase/migrations/001_rls.sql",
+		});
 	});
 
 	it("names the escalated tier and the area for a range narrowing the declaration", () => {

@@ -121,6 +121,12 @@ refuses a hand-written child launch (#2040).
 - **At most 6 pages per child**, 10 turns a page plus 5; the script refuses
   more. Split a larger task over several children.
   Not `--max-budget-usd`: it checks cost only after a call has finished.
+- **One child at a time on this machine**, across every session, seat and repo <!-- ruling:R8541-1 -->
+  (#8541). Never split Chrome work across parallel subagents: one session runs
+  the children in turn. A launch waits up to 5 minutes for the running child <!-- ruling:R8541-2 -->
+  to end and for Windows to have memory, so give the call its longest timeout
+  or run it in the background. Past that it launches nothing and answers
+  `launcher_failed`, the reason in `notes`: do other work, then run it again.
 - Read the JSON result: `subtype` is `success`, also where the child stopped
   short of a limit and its report names what is left; `error_max_turns` where
   the turn limit stopped it, or a `launcher_*` subtype with `result: null` where
@@ -152,10 +158,11 @@ tab rule under §Safety.
   `createIfEmpty` until its group is gone, save one it leaves for the founder
   to act in, named in its reply by title and URL. **Never close a tab or
   window it did not open.**
-- **Every Chrome window a session opens is closed before it ends, and Chrome
-  quit where the session started it** (R8188-1). A desktop child closes its
-  own. Chrome children on one profile share a window: the last to end closes
-  it once it is blank, and each child names in `notes` any it leaves.
+- **Whatever a session, child or scheduled job makes in Chrome, windows, tabs <!-- ruling:R8542-1 -->
+  and tab groups, is gone when it ends, and Chrome quit where it started it**
+  (no command removes a saved group yet, #8542). A desktop child closes its own. Chrome children on
+  one profile share a window: the last to end closes it once it is blank, and
+  each child names in `notes` any it leaves.
   Open any other page with
   `node scripts/open-in-chrome.mts --profile <directory> <url>`, and run the
   close command it prints as soon as the page's use ends: it closes that

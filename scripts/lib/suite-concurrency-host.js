@@ -127,7 +127,7 @@ function readGate(
 		climbMb: (scope) => (scope === "all" ? allClimbMb() : climbMb),
 		gateSeats,
 		launchWeight: weight,
-		wholeRunCapMb: capMb,
+		runCapMb: capMb,
 		...(onAdmission ? { noteAdmission: onAdmission } : {}),
 		tree: () =>
 			treePorts(root ?? require("./host-root.js").sessionTree({}) ?? host),

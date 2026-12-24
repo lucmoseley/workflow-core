@@ -94,14 +94,17 @@ function readGreenWholeRuns(file) {
 }
 
 /**
- * @param {string} root
- * @returns {{peakMb: number} | {why: string}}
+ * @param {string} file
+ * @param {{since?: number}} [window]
+ * @returns {{peakMb: number} | {why: string, unreadable: boolean}}
  */
-function readWholePeak(root) {
-	const file = runRecordFile(root);
+function readWholePeak(file, { since } = {}) {
 	const read = readText(file);
 	if (read.state === "unreadable")
-		return { why: `the run record ${file} would not read (${read.message})` };
+		return {
+			why: `the run record ${file} would not read (${read.message})`,
+			unreadable: true,
+		};
 	/** @type {Record<string, unknown>[]} */
 	const rows = read.state === "read" ? parseJsonl(read.data).rows : [];
 	const peaks = rows
@@ -110,13 +113,15 @@ function readWholePeak(root) {
 				isJudgedWholeRun(r) &&
 				r.tester !== "actions" &&
 				typeof r.peakMb === "number" &&
-				r.peakMb > 0,
+				r.peakMb > 0 &&
+				(since === undefined || Date.parse(String(r.at)) >= since),
 		)
 		.slice(-PEAK_RUNS)
 		.map((r) => Number(r.peakMb));
 	if (peaks.length < PEAK_RUN_FLOOR)
 		return {
 			why: `${peaks.length} measured local whole runs in ${file}, under the ${PEAK_RUN_FLOOR} a peak needs`,
+			unreadable: false,
 		};
 	return { peakMb: Math.max(...peaks) };
 }

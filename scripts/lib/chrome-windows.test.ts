@@ -15,6 +15,7 @@ import {
 	recordAfter,
 	recordBefore,
 	recordOpened,
+	restampLaunch,
 	trackChildWindows,
 } from "./chrome-windows.mts";
 
@@ -141,6 +142,53 @@ describe("#8188: a session's Chrome windows are recorded and judged at stop", ()
 		});
 		host.windows = [];
 		expect(leftovers({ root, sid, ...deps })?.left).toEqual([]);
+	});
+
+	it.each([
+		["refused", false],
+		["let through", true],
+	])(
+		"claims no window opened while a launch waited its turn and was then %s (#8541)",
+		(_, launched) => {
+			const { host, deps } = fakeHost({ processes: 0, windows: [] });
+			recordBefore({
+				root,
+				sid,
+				command: LAUNCH,
+				seatProfile: noSeat,
+				...deps,
+			});
+			host.processes = 11;
+			host.windows = [{ hwnd: 3, title: "Inbox - Google Chrome" }];
+			restampLaunch({
+				root,
+				sid,
+				launched,
+				state: { processes: host.processes, windows: host.windows },
+			});
+			recordAfter({ root, sid, command: LAUNCH, ...deps });
+			expect(leftovers({ root, sid, ...deps })).toMatchObject({
+				left: [],
+				chromeLeft: 0,
+			});
+		},
+	);
+
+	it("claims the window of a launch that waited with Chrome still closed (#8541)", () => {
+		const { host, deps } = fakeHost({ processes: 0, windows: [] });
+		recordBefore({ root, sid, command: LAUNCH, seatProfile: noSeat, ...deps });
+		restampLaunch({
+			root,
+			sid,
+			launched: true,
+			state: { processes: 0, windows: [] },
+		});
+		host.processes = 11;
+		host.windows = [{ hwnd: 7, title: "Page - Google Chrome" }];
+		recordAfter({ root, sid, command: LAUNCH, ...deps });
+		expect(leftovers({ root, sid, ...deps })?.left).toMatchObject([
+			{ hwnd: 7 },
+		]);
 	});
 
 	it("gives the reason where Chrome cannot be read, for the hook to log", () => {

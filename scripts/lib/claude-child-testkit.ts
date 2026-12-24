@@ -68,6 +68,7 @@ export const buildRunEnv = (extra: Record<string, string>) => ({
 	WFC_CLAUDE_BIN: path.join(dir, "claude"),
 	WFC_USER_MANAGER: "no",
 	WFC_CHROME_EXE: path.join(dir, "absent-browser"),
+	MEMWATCH_MINUTE_LOG: path.join(dir, "memwatch-minute.jsonl"),
 	...buildQuietDesktop(),
 	...extra,
 });
@@ -116,6 +117,7 @@ export const hasLaunched = () => readHeadlessCalls(callsLog()).length > 0;
 
 export const eventsLog = () => path.join(dir, "events.jsonl");
 export const store = () => path.join(seat, "chrome-children");
+export const turnFile = () => path.join(store(), "running.lock");
 export const readRecords = () =>
 	fs.existsSync(store())
 		? fs.readdirSync(store()).filter((n) => n.endsWith(".json"))

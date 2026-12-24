@@ -5,9 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ghApiSlurp } from "./lib/gh.js";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { readIssue } from "./lib/tracker-ops.js";
 
 const ROOT = path.resolve(__dirname, "..");
 const cliPath = path.join(ROOT, "scripts", "build-arm-sandbox.js");
@@ -333,6 +335,7 @@ describe("task: one run's sandbox", () => {
 		const r = buildTask(sourceRepo("breaksConfig"));
 		expect(r.code).not.toBe(0);
 		expect(r.err).toContain("git config core.hooksPath:");
+		expect(fs.existsSync(path.join(tmp, "run-1"))).toBe(false);
 	});
 
 	it("reverts the task's commit, pushes only to its own bare origin, and stubs gh", () => {
@@ -341,7 +344,22 @@ describe("task: one run's sandbox", () => {
 		const issue = path.join(tmp, "issue.json");
 		fs.writeFileSync(
 			issue,
-			JSON.stringify({ title: "Do it", body: "The ticket." }),
+			JSON.stringify({
+				number: 7,
+				title: "Do it",
+				body: "The ticket.",
+				labels: [{ name: "kind:ticket" }],
+				createdAt: "2026-01-01T00:00:00Z",
+				state: "OPEN",
+				comments: [
+					{
+						author: { login: "luc" },
+						body: "Only the first file.",
+						createdAt: "2026-01-02T03:04:05Z",
+						url: "https://github.com/o/r/issues/7#issuecomment-41",
+					},
+				],
+			}),
 		);
 		const to = path.join(tmp, "run-1");
 		const r = run([
@@ -400,10 +418,39 @@ describe("task: one run's sandbox", () => {
 			".title",
 		);
 		expect(filtered.status).not.toBe(0);
+		expect(filtered.stderr).toContain("run it again without the filter");
+		expect(gh("issue", "view", "7", "--comments").stdout).toBe(
+			"author:\tluc\nassociation:\tnone\nedited:\tfalse\nstatus:\tnone\n--\nOnly the first file.\n--\n",
+		);
 		expect(
 			gh("api", "graphql", "-f", "query={ viewer { login } }").status,
 		).not.toBe(0);
 		expect(gh("api", "graphql", "-f", "query=mutation { x }").status).toBe(0);
+		const rest = (...args: string[]) => gh("api", ...args).stdout;
+		expect(readIssue("o/r", 7, (args) => gh(...args).stdout)).toEqual({
+			number: 7,
+			title: "Do it",
+			state: "open",
+			repo: "o/r",
+			labels: ["kind:ticket"],
+			body: "The ticket.",
+			parentPath: null,
+			isPullRequest: false,
+			createdAt: "2026-01-01T00:00:00Z",
+		});
+		const comment = {
+			id: 41,
+			user: { login: "luc" },
+			body: "Only the first file.",
+			html_url: "https://github.com/o/r/issues/7#issuecomment-41",
+			created_at: "2026-01-02T03:04:05Z",
+		};
+		const comments = "repos/o/r/issues/7/comments";
+		expect(JSON.parse(rest(comments))).toEqual([comment]);
+		expect(ghApiSlurp([comments], {}, (args) => gh(...args).stdout)).toEqual([
+			comment,
+		]);
+		expect(gh("api", "repos/o/r/issues/8").status).not.toBe(0);
 		const calls = fs
 			.readFileSync(log, "utf8")
 			.trim()
@@ -414,8 +461,13 @@ describe("task: one run's sandbox", () => {
 			["view", false],
 			["list", false],
 			["view", false],
+			["view", false],
 			["graphql", false],
 			["graphql", true],
+			["repos/o/r/issues/7", false],
+			["repos/o/r/issues/7/comments", false],
+			["repos/o/r/issues/7/comments", false],
+			["repos/o/r/issues/8", false],
 		]);
 		const stub = path.join(to, "bin", "gh");
 		expect(fs.lstatSync(stub).isSymbolicLink()).toBe(false);

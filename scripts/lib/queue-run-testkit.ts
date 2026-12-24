@@ -68,6 +68,7 @@ export const buildFixture = () => {
 		worktree: { toplevel: dir, cwd: dir },
 		tscLaunch: buildColdTsc(TSC_PEAK_MB),
 		tscScope: false,
+		capLogs: { landerLog: null, namedRunLog: null },
 		gate: (): GateDenial | null => null,
 		turn: () => true,
 		sleepFn: () => new Promise<void>(noop),

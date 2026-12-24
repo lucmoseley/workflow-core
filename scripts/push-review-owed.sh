@@ -38,6 +38,8 @@ mine="$(mktemp 2>/dev/null)" || {
 trap 'rm -f "$mine"' EXIT
 node "$here/session-arbiter.js" writes "$sid" --committed >"$mine" 2>/dev/null || exit 0
 [[ -s "$mine" ]] || exit 0
+load_code_globs ||
+  gl_log "lib/code-file-ext.mts named no code extensions — only sensitive paths checked for review" # ruling:R8543-1
 code_signal_floor "$sid"
 review_uncovered "$markers_dir/.codereview-pass-$sid" "$base" "$mine" "$cs_threshold" "$sid" HEAD || exit 0
 printf '%s\0' "$cs_tier" "${cs_files% }" "$base" "$cs_tier_line" "$cs_marker_more" \

@@ -108,6 +108,7 @@ function replayOf({
 			runs: runs.map(buildRun),
 			mem: new Map(mem),
 			windows: new Map(),
+			landers: [],
 			unread: { absent: [], unparsed: 0, zeroed: 0 },
 		},
 		{
@@ -608,6 +609,7 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 			runs: [],
 			mem: new Map(),
 			windows: new Map(),
+			landers: [],
 			unread: { absent: [], unparsed: 0, zeroed: 0 },
 		};
 		expect(waitSpans(logs, buildWindow())).toEqual([
@@ -657,6 +659,7 @@ describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
 						},
 					]),
 				),
+				landers: [],
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
 			{ ...w, since: later(w.since), until: later(w.until) },
@@ -726,6 +729,7 @@ describe("the peer-climb limb, a younger waiter yielding to a climb-held one (#4
 						{ state: "fresh" as const, mb: win(m), ageS: 0 },
 					]),
 				),
+				landers: [],
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
 			{ ...w, since: shift(w.since), until: shift(w.until) },
@@ -801,6 +805,7 @@ describe("the rung clamped to MemTotal less earlyoom's line (#5310)", () => {
 					]),
 				),
 				windows: new Map(),
+				landers: [],
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
 			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
@@ -846,6 +851,7 @@ describe("the pass past a head the memory rung holds at rest (#4783)", () => {
 					]),
 				),
 				windows: new Map(),
+				landers: [],
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
 			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
@@ -901,6 +907,7 @@ describe("the named lane and a touched waiter's first claim (#5367)", () => {
 				runs: [],
 				mem: new Map(),
 				windows: new Map(),
+				landers: [],
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
 			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
@@ -974,6 +981,7 @@ describe("a part waiter the gate charged its own peak (#5366)", () => {
 					]),
 				),
 				windows: new Map(),
+				landers: [],
 				unread: { absent: [], unparsed: 0, zeroed: 0 },
 			},
 			{ ...buildWindow(), since: later(T0), until: later(T0 + 60 * MIN) },
@@ -1322,5 +1330,188 @@ describe("the session-cap limb, a session's waiters past its two places (#5595)"
 		expect(render(r, buildWindow())).toContain(
 			"Recorded session-cap holds, tsc waits: 1 held behind their own session's 2 places, 0.67 h, 1 refused at the queue's wait bound (#5595).",
 		);
+	});
+});
+
+describe("the waits beside each repo's local lander (#8486)", () => {
+	let home: string;
+	beforeEach(() => {
+		home = fs.mkdtempSync(path.join(os.tmpdir(), "replay-landers-"));
+	});
+	afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+	const markersOf = (repo: string) =>
+		path.join(home, repo, ".claude", "tmp", "markers");
+	const buildLanderRow = (from: number, to: number, tester = "local") => ({
+		at: iso(T0 + to * MIN),
+		kind: "whole",
+		verdict: "green",
+		tester,
+		suiteSeconds: (to - from) * 60,
+	});
+	const writeRecord = (repo: string, lines: (object | string)[]) => {
+		fs.mkdirSync(markersOf(repo), { recursive: true });
+		fs.writeFileSync(
+			path.join(markersOf(repo), ".lander-runs.jsonl"),
+			lines
+				.map((l) => (typeof l === "string" ? l : JSON.stringify(l)))
+				.join("\n"),
+		);
+	};
+	const read = (repos: string[], waiters: Waiter[]) => {
+		fs.mkdirSync(markersOf("core"), { recursive: true });
+		fs.writeFileSync(
+			path.join(markersOf("core"), ".suite-queue-exits.jsonl"),
+			waiters.map((e, i) => JSON.stringify(buildExit(e, i))).join("\n"),
+		);
+		const w = buildWindow();
+		const logs = readLogs({
+			markers: markersOf("core"),
+			memwatch: [],
+			minuteLog: path.join(home, "minute.jsonl"),
+			landerRoots: repos.map((repo) => path.join(home, repo)),
+			since: w.since,
+			until: w.until,
+		});
+		const r = replay(logs, w);
+		return { landers: r.landers, unread: r.unread, out: render(r, w) };
+	};
+
+	it("counts a wait inside a run whole, one across its edge by the part inside, and one outside not at all", () => {
+		writeRecord("adopter", [buildLanderRow(10, 30)]);
+		const { landers, out } = read(
+			["adopter"],
+			[
+				{ from: 12, to: 18 },
+				{ from: 25, to: 37 },
+				{ from: 4, to: 13 },
+				{ from: 40, to: 43 },
+			],
+		);
+		expect(landers).toEqual([
+			{
+				repo: "adopter",
+				waitS: (6 + 5 + 3) * 60,
+				landerS: 20 * 60,
+				inside: { runs: 2, meanS: 9 * 60 },
+				outside: { runs: 2, meanS: 6 * 60 },
+			},
+		]);
+		expect(out).toContain("| adopter | 0.23 | 0.33 | 540.0 (2) | 360.0 (2) |");
+	});
+
+	it("takes a run's start as inside it and its end as outside", () => {
+		writeRecord("adopter", [buildLanderRow(10, 30)]);
+		const { landers } = read(
+			["adopter"],
+			[
+				{ from: 10, to: 11 },
+				{ from: 30, to: 32 },
+			],
+		);
+		expect(landers).toMatchObject([
+			{
+				waitS: 60,
+				inside: { runs: 1, meanS: 60 },
+				outside: { runs: 1, meanS: 120 },
+			},
+		]);
+	});
+
+	it("cuts a run and a wait at the window's edges, and counts overlapping runs once", () => {
+		writeRecord("adopter", [
+			buildLanderRow(-20, 5),
+			buildLanderRow(20, 30),
+			buildLanderRow(25, 35),
+			buildLanderRow(55, 70),
+		]);
+		const { landers } = read(
+			["adopter"],
+			[
+				{ from: -10, to: 10 },
+				{ from: 22, to: 34 },
+			],
+		);
+		expect(landers).toMatchObject([
+			{
+				waitS: (5 + 12) * 60,
+				landerS: (5 + 15 + 5) * 60,
+				inside: { runs: 2, meanS: 16 * 60 },
+				outside: { runs: 0 },
+			},
+		]);
+	});
+
+	it("counts a joined `tsc` wait in the hours, never as a run that joined the queue", () => {
+		writeRecord("adopter", [buildLanderRow(10, 30)]);
+		const { landers } = read(
+			["adopter"],
+			[
+				{ from: 12, to: 14, kind: "tsc" },
+				{
+					from: 12,
+					to: 14,
+					kind: "tsc",
+					joined: { pid: 100, session: "s-0" },
+				},
+			],
+		);
+		expect(landers).toMatchObject([
+			{ waitS: 240, inside: { runs: 1, meanS: 120 }, outside: { runs: 0 } },
+		]);
+	});
+
+	it("reads each repo apart, an Actions suite as no local run", () => {
+		writeRecord("adopter", [buildLanderRow(10, 30)]);
+		writeRecord("remote", [buildLanderRow(10, 30, "actions")]);
+		const { out } = read(["adopter", "remote"], [{ from: 12, to: 18 }]);
+		expect(out).toContain("| adopter | 0.10 | 0.33 | 360.0 (1) | — |");
+		expect(out).toContain("| remote | 0.00 | 0.00 | — | 360.0 (1) |");
+	});
+
+	it("names a repo whose record is missing, will not read or will not parse, never as zero", () => {
+		fs.mkdirSync(path.join(markersOf("shut"), ".lander-runs.jsonl"), {
+			recursive: true,
+		});
+		writeRecord("garbled", ["not json"]);
+		const { landers, out } = read(
+			["absent", "shut", "garbled"],
+			[{ from: 12, to: 18 }],
+		);
+		const file = (repo: string) =>
+			path.join(markersOf(repo), ".lander-runs.jsonl");
+		expect(landers).toEqual([
+			{ repo: "absent", why: `no \`${file("absent")}\`` },
+			{
+				repo: "shut",
+				why: expect.stringContaining(
+					`\`${file("shut")}\` would not read (EISDIR`,
+				),
+			},
+			{
+				repo: "garbled",
+				why: `no line of \`${file("garbled")}\` would parse`,
+			},
+		]);
+		for (const repo of ["absent", "shut", "garbled"]) {
+			expect(out).toContain(`- ${repo}: not known, not zero: `);
+			expect(out).not.toContain(`| ${repo} |`);
+		}
+	});
+
+	it("counts a line that will not parse and a local run with no usable time as unread lines", () => {
+		writeRecord("adopter", [
+			buildLanderRow(10, 30),
+			"not json",
+			{ ...buildLanderRow(40, 50), at: "soon" },
+			{ ...buildLanderRow(40, 50), suiteSeconds: null },
+		]);
+		const { landers, unread } = read(["adopter"], []);
+		expect(landers).toMatchObject([{ landerS: 20 * 60 }]);
+		expect(unread.unparsed).toBe(3);
+	});
+
+	it("says so where no repo was looked for", () => {
+		expect(read([], []).out).toContain("no checkout found");
 	});
 });

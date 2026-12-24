@@ -491,7 +491,7 @@ describe("an arm's summary", () => {
 		const s = summariseSecondary([refusedRun, roundRun]);
 		expect(s.warnsActedAgainst).toMatchObject({
 			actedAgainst: 0,
-			warnedCalls: 4,
+			warnedCalls: 3,
 		});
 		expect(s.commitGateRefusals.byGate).toEqual({ "citation-tracker": 1 });
 		expect(s.commitGateRefusals.perRun.mean).toBe(0.5);

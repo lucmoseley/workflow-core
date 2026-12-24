@@ -7,18 +7,26 @@ ANY_CHANGE=-1
 # guess, #6216
 REVIEW_IN_FLIGHT_WINDOW_S=1800
 IMPLEMENT_THRESHOLD=$ANY_CHANGE
-CODE=(
-  '*.js' '*.mjs' '*.cjs' '*.ts' '*.tsx' '*.jsx' '*.py' '*.sh'
-  '.husky/'
-)
 
 _cs_dir="${BASH_SOURCE[0]%/*}"
 [[ "$_cs_dir" == "${BASH_SOURCE[0]}" ]] && _cs_dir=.
 _cs_dir="$(cd "$_cs_dir" 2>/dev/null && pwd)"
 CS_MATCHER="$_cs_dir/sensitive-paths.js"
 CS_ARBITER="${_cs_dir%/*}/session-arbiter.js"
+CS_EXTENSIONS="$_cs_dir/code-file-ext.mts"
 unset _cs_dir
 : "${cs_threshold-}" "${cs_implement-}" "${cs_tier_line-}" "${cs_marker_more-}"
+
+load_code_globs() {
+  local listed
+  local -a extensions
+  CODE=(':(exclude)*') # ruling:R8543-1
+  listed="$(node -p '[...require(process.argv[1]).LANG_OF_EXTENSION.keys()].join("\n")' \
+    "$CS_EXTENSIONS" 2>/dev/null)" || return 1
+  [[ -n "$listed" ]] || return 1
+  mapfile -t extensions <<<"$listed"
+  CODE=("${extensions[@]/#/*.}" '.husky/')
+}
 
 code_signal_floor() {
   cs_threshold="$CODE_THRESHOLD"

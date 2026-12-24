@@ -266,6 +266,21 @@ describe("a queued command keeps its timeout only where it runs on the live tree
 		expect(refusal(command)).toContain("`timeout: 15000`");
 	});
 
+	it.each(["nodejs", "node --no-warnings", "node --import tsx"])(
+		"finds the runner and its command behind `%s` (#8534)",
+		(launcher) => {
+			const viaQueue = `${launcher} scripts/queue-run.js --`;
+			const command = `${viaQueue} pytest tests/test_a.py`;
+			expect(refusal(command)).toContain("`timeout: 15000`");
+			expect(
+				refusal(`${viaQueue} pytest .claude/tmp/test_probe.py`),
+			).toBeNull();
+			fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+			fs.writeFileSync(path.join(dir, "scripts/queue-run.js"), "");
+			expect(refusal(command)).toBeNull();
+		},
+	);
+
 	it("reads the operand from the folder a cd moves to", () => {
 		fs.mkdirSync(path.join(dir, ".claude/tmp"), { recursive: true });
 		expect(

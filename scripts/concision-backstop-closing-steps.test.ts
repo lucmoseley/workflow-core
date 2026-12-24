@@ -41,6 +41,9 @@ describe("the /implement closing steps — #2031", () => {
 		const reason = run("stop") ?? "";
 		expect(reason).toContain("has not run a concision pass");
 		expect(reason).toContain(closingSteps());
+		expect(timesIn(reason, readerDispatch()), "the reader clause (#7416)").toBe(
+			1,
+		);
 	});
 
 	it("prints them whole on the code nag of an /implement session", () => {
@@ -95,6 +98,19 @@ describe("a rule store that cannot supply the fragments (#3439)", () => {
 		);
 	});
 
+	it("names the reader clause's path on the prose nag and logs the miss", () => {
+		write("docs/mine.md", PARAGRAPH);
+		record("docs/mine.md", ME);
+
+		const reason = run("stop", ME, noRules()) ?? "";
+		expect(reason).toContain(
+			`dispatching its fresh readers as ${fromRepo(() => docPath("agents/rules/concision-reader-dispatch.txt"))} says. Then report`,
+		);
+		expect(readGuardErrorsLog(cfg)).toContain(
+			"rule:concision-reader-dispatch unreadable",
+		);
+	});
+
 	it("names the dispatch shape's path and logs the miss", () => {
 		write("scripts/mine.ts", `${BIG_CODE}\n`);
 		record("scripts/mine.ts", ME);
@@ -106,9 +122,6 @@ describe("a rule store that cannot supply the fragments (#3439)", () => {
 		);
 		expect(readGuardErrorsLog(cfg)).toContain(
 			"rule:review-dispatch-shape unreadable",
-		);
-		expect(reason).toContain(
-			`dispatching its fresh readers as ${fromRepo(() => docPath("agents/rules/concision-reader-dispatch.txt"))} says. Then record it`,
 		);
 	});
 });

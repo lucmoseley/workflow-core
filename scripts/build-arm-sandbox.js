@@ -597,6 +597,33 @@ function buildTask({ flags, lists }) {
 
 	const root = path.resolve(to);
 	const preexisting = fs.existsSync(root);
+	let code = 1;
+	try {
+		code = fillSandbox(root, {
+			repo,
+			at,
+			base,
+			reverts,
+			unapplied,
+			issues,
+			nodeModules,
+			configDir,
+		});
+		return code;
+	} finally {
+		if (code !== 0) unbuild(root, preexisting);
+	}
+}
+
+/**
+ * @param {string} root
+ * @param {{ repo: string, at: string, base: string, reverts: string[], unapplied: string[], issues: { n: string, file: string }[], nodeModules: string | undefined, configDir: string | undefined }} inputs
+ * @returns {number}
+ */
+function fillSandbox(
+	root,
+	{ repo, at, base, reverts, unapplied, issues, nodeModules, configDir },
+) {
 	const origin = path.join(root, "origin.git");
 	const clone = path.join(root, "repo");
 	fs.mkdirSync(path.join(root, "bin"), { recursive: true });
@@ -605,10 +632,7 @@ function buildTask({ flags, lists }) {
 	git(root, ["clone", "--quiet", path.resolve(repo), clone]);
 	git(clone, ["checkout", "--quiet", "-B", "main", base]);
 	const unstarted = startTask(clone, reverts, unapplied, at);
-	if (unstarted) {
-		unbuild(root, preexisting);
-		return fail(unstarted);
-	}
+	if (unstarted) return fail(unstarted);
 	git(clone, ["remote", "set-url", "origin", origin]);
 	git(clone, ["push", "--quiet", "origin", "main"]);
 	git(clone, ["fetch", "--quiet", "--prune", "origin"]);

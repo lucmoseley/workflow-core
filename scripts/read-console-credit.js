@@ -25,6 +25,8 @@ const { writeFd } = require("./lib/write-fd.js");
 
 // guess: room for the child's four window reads at their 20 s limit and its 5 s pairing wait, #8302
 const CHILD_TIMEOUT_MS = CHROME_TIMEOUT_MS_A_PAGE + 90_000;
+// guess: past the 10 minutes that ended 99% of Windows shortages and the 15.5 that ended 90% of Chrome children, #8541
+const TURN_WAIT_MS = 60 * 60 * 1000; // ruling:R8541-3
 // measured: the extension connected 8 s after the child gave up on it, #8302; guess: over three times that
 const RECONNECT_WAIT_MS = 30_000;
 const PROMPT_FILE = path.join(__dirname, "lib", "console-credit-prompt.txt");
@@ -50,7 +52,11 @@ function runChromeChild(planDir) {
 			"--prompt-file",
 			PROMPT_FILE,
 		],
-		{ cwd: "/", timeout: CHILD_TIMEOUT_MS },
+		{
+			cwd: "/",
+			env: { ...process.env, WFC_CHROME_TURN_WAIT_MS: String(TURN_WAIT_MS) },
+			timeout: TURN_WAIT_MS + CHILD_TIMEOUT_MS,
+		},
 	);
 }
 
@@ -61,9 +67,11 @@ function runChromeChild(planDir) {
 function parseChildRun(child, planDir) {
 	if (child.status !== 0) {
 		const said = child.stderr.trim() || readChildWords(child.stdout).trim();
-		const firstLine = said.replace(/\n[\s\S]*/, "");
+		const lines = said.split("\n");
+		const cause =
+			lines.findLast((line) => line.startsWith("claude-child: ")) ?? lines[0];
 		return {
-			why: `the Chrome child failed: ${clipToSentence(firstLine, FAILURE_CHARS) || `exit ${child.status}`}`,
+			why: `the Chrome child failed: ${clipToSentence(cause ?? "", FAILURE_CHARS) || `exit ${child.status}`}`,
 		};
 	}
 	return parseConsoleRead(child.stdout, readSeatAccount(planDir));

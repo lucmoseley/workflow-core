@@ -154,7 +154,11 @@ describe("launch", () => {
 		loggedIn();
 		const log = path.join(tmp, "claude.log");
 		return {
-			env: { ...stubEnv(2), WFC_CLAUDE_BIN: claudeStub([], log) },
+			env: {
+				...stubEnv(2),
+				WFC_CLAUDE_BIN: claudeStub([], log),
+				WFC_ARM_TASKS: path.join(tmp, "own-tasks.json"),
+			},
 			log,
 		};
 	};
@@ -214,6 +218,7 @@ describe("launch", () => {
 				),
 			);
 			expect(local.env.WFC_GH).toBe(path.join(pair[i].sandbox, "bin", "gh"));
+			expect(local.env.WFC_ARM_TASKS).toBe("");
 			const state = JSON.parse(
 				fs.readFileSync(path.join(pair[i].configDir, ".claude.json"), "utf8"),
 			);
