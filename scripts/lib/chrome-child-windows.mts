@@ -4,6 +4,7 @@ import { createFileExclusive } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import {
 	type ChildRecord,
+	isLauncherLive,
 	isProcessLive,
 	listRecords,
 	readRecordsIn,
@@ -81,9 +82,6 @@ const BLANK_TITLE = /^New tab( - |$)/i;
 
 export const isPossiblySameProfile = (a: string | null, b: string | null) =>
 	a === b || a === null || b === null;
-
-const isLauncherLive = (r: ChildRecord) =>
-	isProcessLive(r.launcherPid, r.launcherStart);
 
 const isPossiblyTabWindow = (r: ChildRecord, hwnd: number) =>
 	r.tabWindows?.includes(hwnd) ?? true;

@@ -17,6 +17,7 @@ import {
 	SCRIPT,
 	seat,
 	store,
+	turnFile,
 } from "./lib/claude-child-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
@@ -134,7 +135,7 @@ async function startChild(name: string, env: NodeJS.ProcessEnv = {}) {
 	};
 }
 
-const turnFile = () => path.join(store(), "running.lock");
+const dropTurnAsOlderInstall = () => fs.rmSync(turnFile());
 
 const sharedRecorded = () =>
 	reached(path.join(store(), "windows", `${SHARED}.json`));
@@ -164,7 +165,7 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 		async (openerEnds) => {
 			const opener = await startChild("a");
 			await opener.openTab();
-			fs.rmSync(turnFile());
+			dropTurnAsOlderInstall();
 			const sharer = await startChild("b");
 			await sharer.openTab();
 			const [first, last] =

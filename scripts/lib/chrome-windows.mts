@@ -499,6 +499,27 @@ export function recordBefore({
 	return launch.why ?? null;
 }
 
+export function restampLaunch({
+	root,
+	sid,
+	launched,
+	state,
+}: {
+	root: string;
+	sid: string;
+	launched: boolean;
+	state: ChromeState | Why;
+}) {
+	if (!readMarker(root, sid)?.launches.length) return;
+	const isRunning = "why" in state || state.processes > 0;
+	updateMarker({ root, sid }, false, (marker) => {
+		const launch = marker.launches.at(-1);
+		if (!launch || launch.wasRunning) return;
+		launch.wasRunning = isRunning || !launched;
+		if (isRunning) marker.startedChrome = false;
+	});
+}
+
 export function recordAfter({
 	root,
 	sid,

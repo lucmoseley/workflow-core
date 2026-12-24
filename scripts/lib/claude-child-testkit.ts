@@ -117,6 +117,7 @@ export const hasLaunched = () => readHeadlessCalls(callsLog()).length > 0;
 
 export const eventsLog = () => path.join(dir, "events.jsonl");
 export const store = () => path.join(seat, "chrome-children");
+export const turnFile = () => path.join(store(), "running.lock");
 export const readRecords = () =>
 	fs.existsSync(store())
 		? fs.readdirSync(store()).filter((n) => n.endsWith(".json"))

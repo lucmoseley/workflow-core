@@ -19,7 +19,9 @@ import {
 	store,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
+import { writeFakeBin } from "./lib/fake-bin.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 childDirFixture();
 
@@ -66,6 +68,26 @@ describe("chrome", () => {
 		expect(row.subtype).toBe("launcher_failed");
 		expect(row.notes[0]).toMatch(
 			/^claude-child: could not take this machine's Chrome turn/,
+		);
+		expect(fs.existsSync(eventsLog())).toBe(false);
+	});
+
+	it("prints one line and starts no child where the record cannot be written", () => {
+		writeTurns([[buildResultRow()]]);
+		const r = chrome({
+			WFC_POWERSHELL: writeFakeBin(
+				path.join(dir, "store-breaker"),
+				"powershell",
+				`rm -rf ${shellQuote(store())}; touch ${shellQuote(store())}; echo '{"processes":2,"windows":[]}'`,
+			),
+		});
+		expect(r.status).toBe(1);
+		const row = oneLine(r);
+		expect(row.subtype).toBe("launcher_failed");
+		expect(row.notes).toContainEqual(
+			expect.stringMatching(
+				/^claude-child: could not write the child's record/,
+			),
 		);
 		expect(fs.existsSync(eventsLog())).toBe(false);
 	});

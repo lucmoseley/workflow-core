@@ -505,10 +505,10 @@ pooled with it as separate sessions.
 
 - **A suite**: the guard sends a launch it holds to `--queue`, and the queue waits. Once Windows has been short for an unbroken **10-minute** spell of the wait, a first guess no wait reached over #4852's 24 h read, this hold no longer holds it: its turn come, it runs anyway, saying so and logging `windowsReleased` on its queue-exit line (#4850). Only a fresh reading clear of both lines ends the spell (#8525). A lander refused and asking again for the same run keeps its place in the queue and its count of the spell. A queue bound shorter than 10 minutes refuses the wait, not run.
 - **A `tsc`** is held on the type-check slot, its bare launch refused to `queue-run.js --tsc`.
-- **A Chrome child** (`claude-child.js chrome`) waits up to 5 minutes, then refuses; closing its tabs is never held (`scripts/lib/chrome-turn.js`, #8541). The same wait holds it to **one child at a time machine-wide**: a 3-page child measured about 750 MB of Chrome, against a median 930 MB Windows has above the floor.
+- **A Chrome child** (`claude-child.js chrome`) waits up to 5 minutes (the daily Console read, which nobody waits on, up to an hour), then refuses; closing its tabs is never held (`scripts/lib/chrome-turn.mts`, #8541). The same wait holds it to **one child at a time machine-wide**: a 3-page child measured about 750 MB of Chrome, against a median 930 MB Windows has above the floor.
 **Sessions are held on what the hold does to tests, not on the reading itself** (#4956; §5 *Session admission*): admission adds none while a queued suite or `tsc` is held here, and charges its budget the guest free memory Windows cannot back.
 
-**A reading over 180 s old fails open, recorded on the guard-error log.** 180 s is memwatch's 120 s reading bound plus one 60 s pass, untraced. **A machine with no minute log runs no memwatch and is held on nothing, silently.**
+**A reading over 180 s old fails open, recorded on the guard-error log, or in a Chrome child's `notes`.** 180 s is memwatch's 120 s reading bound plus one 60 s pass, untraced. **A machine with no minute log runs no memwatch and is held on nothing, silently.**
 
 ### The away-only load — the reset precondition, made while the founder is away (#5472)
 
