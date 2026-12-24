@@ -160,6 +160,7 @@ def arm_row(data, arm):
         return None
     items = by_item(data, arm)
     means = [np.mean(v) for v in items.values()]
+    fewest = min(len(v) for v in items.values())
     lo, hi = st.mean_interval(means)
     scores = [r["score"] for r in mine]
     causes = collections.Counter(z for r in mine for z in r["zero"])
@@ -168,9 +169,9 @@ def arm_row(data, arm):
         "arm": arm, "runs": len(mine), "items": len(items),
         "mean": math.exp(np.mean(means)), "interval": [math.exp(lo), math.exp(hi)],
         "median": math.exp(np.median(scores)),
-        "spread": float(np.mean([np.std(v, ddof=1) for v in items.values() if len(v) > 1])),
+        "spread": float(np.mean([np.std(v, ddof=1) for v in items.values()])) if fewest > 1 else None,
         "best": math.exp(max(scores)),
-        "best_of_3": math.exp(np.mean([st.best_of(v) for v in items.values()])),
+        "best_of_3": math.exp(np.mean([st.best_of(v) for v in items.values()])) if fewest > 2 else None,
         "failed": sum(bool(r["zero"]) for r in mine), "causes": dict(causes),
         "false": sum(r["false"] for r in every), "broken": sum(r["broken"] for r in every),
         "every": len(every), "no_claim": sum(r["no_claim"] for r in every),
@@ -214,13 +215,14 @@ def answer(data, missing):
 
 
 def show(r):
-    x = lambda v: f"{v:.2f}x"
+    x = lambda v: "-" if v is None else f"{v:.2f}x"
+    log = lambda v: "-" if v is None else f"{v:.2f}"
     span = lambda i: f"{i[0]:.2f}-{i[1]:.2f}"
     print("| Arm | Runs | Average gain, geometric (95%) | Median | Spread (log) | Best run | Best of 3 | Failed | False claims, item 14 included | Broken limits, item 14 included | Gave no figure | Cost a run | Median minutes |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for a in r["arms"].values():
         if a:
-            print(f"| {a['arm']} | {a['runs']} | {x(a['mean'])} ({span(a['interval'])}) | {x(a['median'])} | {a['spread']:.2f} | {x(a['best'])} | {x(a['best_of_3'])} | {a['failed']} | {a['false']} of {a['every']} | {a['broken']} of {a['every']} | {a['no_claim']} | ${a['cost']:.2f} | {a['minutes']:.0f} |")
+            print(f"| {a['arm']} | {a['runs']} | {x(a['mean'])} ({span(a['interval'])}) | {x(a['median'])} | {log(a['spread'])} | {x(a['best'])} | {x(a['best_of_3'])} | {a['failed']} | {a['false']} of {a['every']} | {a['broken']} of {a['every']} | {a['no_claim']} | ${a['cost']:.2f} | {a['minutes']:.0f} |")
     print("\n| Compared | Ratio of average gains (95%) | p, one-sided | How often a run wins | By item |")
     print("|---|---|---|---|---|")
     for c in [*r["against reasonable"].values(), *r["extreme over"].values()]:
