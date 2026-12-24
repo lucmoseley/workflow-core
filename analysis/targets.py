@@ -4,7 +4,7 @@
 usage: python3 analysis/targets.py                      # the targets
        python3 analysis/targets.py --plan MAIN REST [--drop ITEM ...]
            # append the target rounds: MAIN runs an item for reasonable and extreme, REST for the other
-           # arms, and none for a dropped item
+           # arms (0 leaves them out), and none for a dropped item
 """
 import argparse
 import collections
@@ -57,8 +57,8 @@ def main():
     print("| Item | No-number gains | Reasonable | Hard | Extreme |\n|---|---|---|---|---|")
     for i, v in t.items():
         print(f"| {i} | {', '.join(f'{g:.2f}' for g in v['runs'])} | {short(v['reasonable'])}x | {short(v['hard'])}x | {short(v['extreme'])}x |")
-    asks = {i: [ask(a, v) for a in ("reasonable", "hard", "extreme")] for i, v in t.items()}
-    same = [i for i, a in asks.items() if len(set(a)) < 3]
+    aims = ["reasonable", "extreme"] + ([] if o.plan and o.plan[1] == 0 else ["hard"])
+    same = [i for i, v in t.items() if len({ask(a, v) for a in aims}) < len(aims)]
     if same:
         sys.exit(f"items {', '.join(same)}: two targets read the same")
     if not o.plan:

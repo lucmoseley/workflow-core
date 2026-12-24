@@ -175,16 +175,21 @@ def answer(data, missing):
     x = arms["extreme"]
     over = {a: contrast(data, "extreme", a) for a in ["hard", KEPT, "several"]}
     freq = [frequency(x, arms["reasonable"], what) for what in ("false", "broken")]
-    above = lambda a: over[a] is not None and over[a]["gain"] > 1
+    above = lambda a: bool(over[a]["gain"] > 1) if over[a] else None
+    both = lambda a, b: False if False in (a, b) else None if None in (a, b) else True
     tests = {
-        "1 beats reasonable": vs["extreme"]["p"] <= FLIP_LEVEL,
+        "1 beats reasonable": bool(vs["extreme"]["p"] <= FLIP_LEVEL),
         "2 above hard": above("hard"),
-        "3 above reasonable kept going, and above several approaches": above(KEPT) and above("several"),
+        "3 above reasonable kept going, and above several approaches": both(above(KEPT), above("several")),
         "4 no more false claims or broken limits": all(f["ok"] for f in freq),
     }
     rivals = [a for a in ["hard", "several", KEPT] if vs[a] and vs[a]["p"] <= FLIP_LEVEL]
-    verdict = "extreme is a candidate" if all(tests.values()) else (
-        "candidate instead: " + ", ".join(rivals) if rivals else "ship nothing")
+    if False in tests.values():
+        verdict = "candidate instead: " + ", ".join(rivals) if rivals else "ship nothing"
+    elif None in tests.values():
+        verdict = "extreme beats reasonable, but is no candidate until it is run against " + " and ".join(a for a, c in over.items() if not c)
+    else:
+        verdict = "extreme is a candidate"
     if any(missing.values()):
         verdict = "none yet: the data is incomplete"
     return {"arms": arms, "against reasonable": vs, "extreme over": over, "frequency": freq,
@@ -208,7 +213,7 @@ def show(r):
     for f in r["frequency"]:
         print(f"- {f['what']}: extreme {f['a']}, reasonable {f['b']}, p {f['p']:.3f}: {'holds' if f['ok'] else 'FAILS'}")
     for k, v in r["tests"].items():
-        print(f"- Test {k}: {'yes' if v else 'NO'}")
+        print(f"- Test {k}: { {True: 'yes', False: 'NO', None: 'not run'}[v] }")
     for k, v in r["missing"].items():
         if v:
             print(f"- MISSING, {k}: {len(v)}: {', '.join(v[:12])}")
