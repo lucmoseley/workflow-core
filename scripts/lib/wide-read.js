@@ -210,7 +210,8 @@ function planSed(args) {
 		strict: false,
 	});
 	const quiet = values.quiet || values.silent;
-	if (!quiet || values["in-place"] || values.file !== undefined) return null;
+	if (values["in-place"]) return { operands: [], ranges: [] };
+	if (!quiet || values.file !== undefined) return null;
 	const script = (values.expression ?? positionals.splice(0, 1)).join("\n");
 	if (script.includes(UNREADABLE_WORD)) return null;
 	return { operands: positionals, ranges: parsePrintRanges(script) };
@@ -279,7 +280,7 @@ function judgeGlob(globs, ranges, run, t) {
 		const word = runs
 			.map((r) => (r.quoted ? shellQuoteAlways(r.text) : r.text))
 			.join("");
-		return `This glob's match count is unknown to you but not to the shell: \`${word}\` matches at least ${n} files, ${total} characters or more — the count stops at the threshold rather than walking the whole expansion.${total >= t.cutChars ? ` ${cutNote(t)}.` : ""} Count first (\`ls ${word} | wc -l\`), narrow the pattern, or send the output to a file and read the slice that matters.`;
+		return `This glob's match count is unknown to you but not to the shell: \`${word}\` matches at least ${n} files${total > 0 ? `, ${total} characters or more` : ""} — the count stops at the threshold rather than walking the whole expansion.${total >= t.cutChars ? ` ${cutNote(t)}.` : ""} Count first (\`ls ${word} | wc -l\`), narrow the pattern, or send the output to a file and read the slice that matters.`;
 	}
 	return null;
 }
