@@ -17,7 +17,6 @@ import {
 	REFRESH_CALL,
 	REFRESHED,
 } from "./usage-probe-fake.ts";
-import { waitUntil } from "./wait-for.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const WINDOW_MS = 300_000;
@@ -27,12 +26,10 @@ const SETTLED_THEN_LISTED = [REFRESH_CALL, REFRESHED, "agents --json"];
 let dir = "";
 let seat = "";
 let log = "";
-let hold = "";
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "seat-token-"));
 	log = path.join(dir, "calls");
-	hold = path.join(dir, "hold");
 	seat = makeSeat("seat");
 	fs.writeFileSync(log, "");
 });
@@ -49,23 +46,18 @@ function makeSeat(name: string) {
 
 const calls = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
 
-function stubClaude(holdFile?: string) {
+// guess, #8421
+const REFRESH_S = 0.3;
+
+function stubClaude(delayS = REFRESH_S) {
 	const bin = writeClaudeStub(
 		path.join(dir, "claude"),
-		[
-			buildTokenRefreshBranch(log, { delayS: 0.3, holdFile }),
-			buildAgentsBranch([], {}, log),
-		],
+		[buildTokenRefreshBranch(log, { delayS }), buildAgentsBranch([], {}, log)],
 		1,
 		log,
 	);
 	vi.stubEnv("WFC_CLAUDE_BIN", bin);
 	return bin;
-}
-
-function stubHeldRefresh() {
-	fs.writeFileSync(hold, "");
-	stubClaude(hold);
 }
 
 const writeOauth = (oauth: object) =>
@@ -123,53 +115,33 @@ describe("a seat whose token is due (#8421)", () => {
 		);
 		expect(calls()).toEqual([]);
 	});
-
-	it("keeps a slow refresh running past the settle's cap, and is still listed", async () => {
-		stubHeldRefresh();
-		writeExpiry(Date.now() - 60_000);
-		expect(readSeatListing(seat, 10_000)).toEqual({ agents: [] });
-		expect(calls()).toEqual([REFRESH_CALL, "agents --json"]);
-		fs.rmSync(hold);
-		await waitUntil("the refresh to finish", () =>
-			expect(calls()).toContain(REFRESHED),
-		);
-	});
 });
 
 describe("the refresher of a due seat (#8549)", () => {
 	// guess, #8549
-	const ShortWaitMs = 1500;
+	const PastCapS = 4;
 	// guess, #8549
 	const LongWaitMs = 20_000;
 	// guess, #8549
 	const LimitMs = 1000;
-	// guess, #8564
-	const ReleaseS = 0.3;
 	const settle = (timeoutMs: number, limitMs?: number) =>
 		settleSeatTokens([seat], { timeoutMs, limitMs });
-	const releaseDuringNextSettle = () =>
-		spawnRaw(
-			"/bin/sh",
-			["-c", '(sleep "$1"; rm "$2") &', "sh", String(ReleaseS), hold],
-			{ stdio: "ignore", timeout: LongWaitMs },
-		);
 
-	it("is one process however many settles overlap, and a later settle waits for it", () => {
-		stubHeldRefresh();
+	it("outlives a listing that stops waiting at its cap, and a later settle waits for that same one", () => {
+		stubClaude(PastCapS);
 		writeExpiry(Date.now() - 60_000);
-		expect(settle(ShortWaitMs).stillDue).toEqual([seat]);
-		expect(calls()).toEqual([REFRESH_CALL]);
-		releaseDuringNextSettle();
+		expect(readSeatListing(seat, 10_000)).toEqual({ agents: [] });
+		expect(calls()).toEqual([REFRESH_CALL, "agents --json"]);
 		settle(LongWaitMs);
-		expect(calls()).toEqual([REFRESH_CALL, REFRESHED]);
+		expect(calls()).toEqual([REFRESH_CALL, "agents --json", REFRESHED]);
 	});
 
 	it("is ended at its upper limit, and the seat is free for the next", () => {
-		stubHeldRefresh();
+		stubClaude((3 * LongWaitMs) / 1000);
 		writeExpiry(Date.now() - 60_000);
 		settle(LongWaitMs, LimitMs);
 		expect(calls()).toEqual([REFRESH_CALL]);
-		fs.rmSync(hold);
+		stubClaude();
 		settle(LongWaitMs);
 		expect(calls()).toEqual([REFRESH_CALL, REFRESH_CALL, REFRESHED]);
 	});
