@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
-import { installGhStubServer } from "./lib/gh-stub.ts";
+import { GH_FAILING_SCRIPT, installGhStubServer } from "./lib/gh-stub.ts";
 import {
 	BATCH,
 	buildSuiteRuns,
@@ -74,6 +74,9 @@ describe("check-file-ci-time.js", () => {
 		const { exit, out } = await run();
 		expect(exit).toBe(1);
 		expect(out).toContain(`61 s  ${SLOW}`);
+		expect(out).toContain(
+			"is over 60 s (newest runs read: 103, 102, 101), slowest first:",
+		);
 		expect(out).not.toContain(`${FAST} —`);
 	});
 
@@ -126,11 +129,11 @@ describe("check-file-ci-time.js", () => {
 		writeRun("102", { [SLOW]: 1 });
 		writeRun("101", { [SLOW]: 1 });
 		expect((await run()).out).toContain(
-			"1 file(s) unjudged, their current version timed in fewer than 3 of the 3 runs read, none over 60 s in any.",
+			"1 file(s) unjudged, their current version timed in fewer than 3 of the 3 runs read, none over 60 s in a run of that version.",
 		);
 	});
 
-	it("passes a file slow in three sweeps and faster in the batch runs between them, as the ticket does", async () => {
+	it("passes a file slow in three sweeps and faster in the batch runs between them, as the ticket does (#8537)", async () => {
 		for (const [batch, sweep] of [
 			["106", "105"],
 			["104", "103"],
@@ -142,10 +145,13 @@ describe("check-file-ci-time.js", () => {
 		const check = await run();
 		expect(check.exit).toBe(0);
 		expect(check.out).toContain("(newest runs read: 106, 105, 104)");
-		expect((await runTicket()).out).not.toContain(SLOW);
+		const ticket = await runTicket();
+		expect(ticket.exit).toBe(0);
+		expect(ticket.out).toContain("OK: no test file's current version is over");
+		expect(ticket.out).not.toContain(SLOW);
 	});
 
-	it("fails a file over the limit in two of its last three runs, one a batch run, and the ticket lists it", async () => {
+	it("fails a file over the limit in two of its last three runs, one a batch run, and the ticket lists it (#8537)", async () => {
 		writeRun("104", { [SLOW]: 62 }, { branch: BATCH });
 		writeRun("103", { [SLOW]: 5 });
 		writeRun("102", { [SLOW]: 70 });
@@ -158,16 +164,18 @@ describe("check-file-ci-time.js", () => {
 		expect((await runTicket()).out).toContain(`62 s  ${SLOW}`);
 	});
 
-	it("does not fail a file main changed after its slow runs", async () => {
+	it("does not fail a file main changed after its slow runs, and counts it unjudged (#8537)", async () => {
 		for (const r of LAST_THREE)
 			writeRun(r, { [SLOW]: 90, [FAST]: 1 }, { at: "uncut" });
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
 		expect(out).not.toContain(SLOW);
-		expect(out).toContain("OK:");
+		expect(out).toContain(
+			"OK: no test file's median CI time over the last 3 runs of its current version is over 60 s (newest runs read: 103, 102, 101). 1 file(s) unjudged, their current version timed in fewer than 3 of the 3 runs read, none over 60 s in a run of that version.",
+		);
 	});
 
-	it("takes no reading from a batch run whose commit is not on main", async () => {
+	it("takes no reading from a batch run whose commit is not on main (#8537)", async () => {
 		const offMain = { at: "dropped", branch: BATCH } as const;
 		for (const r of ["105", "104"]) writeRun(r, { [SLOW]: 90 }, offMain);
 		for (const r of LAST_THREE) writeRun(r, { [SLOW]: 1 });
@@ -176,17 +184,22 @@ describe("check-file-ci-time.js", () => {
 		expect(out).toContain("(newest runs read: 103, 102, 101)");
 	});
 
-	it("is BROKEN, not skipped, in a shallow checkout", async () => {
+	it("is BROKEN, not skipped, in a shallow checkout, naming the way out (#8537)", async () => {
 		for (const r of LAST_THREE) writeRun(r, { [SLOW]: 1 });
 		const shallow = path.join(dir, "shallow");
 		git(dir, "clone", "-q", "--depth", "1", `file://${repo}`, shallow);
 		const { exit, out } = await runIn(shallow, SCRIPT, "--reports", reports);
 		expect(exit).toBe(2);
-		expect(out).toContain("is a shallow checkout");
+		expect(out).toMatch(
+			/is a shallow checkout.*`git fetch --unshallow`.*`fetch-depth: 0`/,
+		);
 		expect(out).not.toContain("SKIP");
 	});
 
 	it("skips, naming GitHub, where gh cannot list the runs", async () => {
+		const gh = path.join(dir, "gh");
+		fs.writeFileSync(gh, GH_FAILING_SCRIPT, { mode: 0o755 });
+		vi.stubEnv("WFC_GH", gh);
 		const { exit, out } = await runIn(repo, SCRIPT);
 		expect(exit).toBe(0);
 		expect(out).toContain(
@@ -195,7 +208,10 @@ describe("check-file-ci-time.js", () => {
 	});
 
 	it("is BROKEN on a bad invocation", async () => {
-		expect((await runIn(repo, SCRIPT, "--bogus")).exit).toBe(2);
+		const { exit, out } = await runIn(repo, SCRIPT, "--bogus");
+		expect(exit).toBe(2);
+		expect(out).toContain("--bogus");
+		expect(out).toContain("usage: node check-file-ci-time.js");
 	});
 
 	it("says it judged nothing, and never OK, with fewer than three runs readable", async () => {

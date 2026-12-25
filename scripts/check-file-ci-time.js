@@ -21,21 +21,22 @@ const SPEC = {
 	usage: "node check-file-ci-time.js [--reports <dir>] [--json]",
 	valueFlags: ["--reports"],
 	run(/** @type {import("./lib/check.js").Ctx} */ ctx) {
-		const { sweeps } = readCurrentTimes(ctx, hostRoot()); // ruling:R8537-1
+		const { sweeps, shortOf } = readCurrentTimes(ctx, hostRoot()); // ruling:R8537-1
 		const verdict = judge(sweeps);
 		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
 		const { over, unjudged, runs } = verdict;
 		const { readings } = MEDIAN_RULE;
 		const newest = `(newest runs read: ${runs.slice(0, readings).join(", ")})`;
-		const unjudgedText = `${unjudged.length} file(s) unjudged, their current version timed in fewer than ${readings} of the ${runs.length} runs read`;
+		const short = shortOf(readings);
+		const unjudgedText = `${short.length} file(s) unjudged, their current version timed in fewer than ${readings} of the ${runs.length} runs read`;
 		const slowUnjudged = unjudged.filter((u) => u.overInARun);
 		if (over.length === 0 && slowUnjudged.length === 0) {
-			const short =
-				unjudged.length > 0
-					? ` ${unjudgedText}, none over ${LIMIT} in any.`
+			const unjudgedNote =
+				short.length > 0
+					? ` ${unjudgedText}, none over ${LIMIT} in a run of that version.`
 					: "";
 			return {
-				okLine: `no test file's median CI time over the last ${readings} runs of its current version is over ${LIMIT} ${newest}.${short}`,
+				okLine: `no test file's median CI time over the last ${readings} runs of its current version is over ${LIMIT} ${newest}.${unjudgedNote}`,
 			};
 		}
 		if (over.length > 0)
@@ -53,7 +54,7 @@ const SPEC = {
 				`  ${secs(f.medianSeconds)}  ${f.file} — ${timesText(f.readings)}`,
 			);
 		}
-		if (unjudged.length > 0)
+		if (short.length > 0)
 			ctx.say(
 				`${unjudgedText}${slowUnjudged.length > 0 ? `; over ${LIMIT} in a run:` : "."}`,
 			);

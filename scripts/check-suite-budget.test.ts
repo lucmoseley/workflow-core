@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GH_FAILING_SCRIPT, installGhStubServer } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
+import { writeReport } from "./lib/suite-runs-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-suite-budget.js");
 
@@ -42,20 +43,8 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function writeSweep(runId: string, files: Record<string, number>) {
-	const shard = path.join(dir, runId, "vitest-report-1");
-	fs.mkdirSync(shard, { recursive: true });
-	const testResults = Object.entries(files).map(([file, seconds]) => ({
-		name: path.join(ROOT, file),
-		duration: seconds * 1000,
-		status: "passed",
-		assertionResults: [],
-	}));
-	fs.writeFileSync(
-		path.join(shard, "vitest-1.json"),
-		JSON.stringify({ testResults }),
-	);
-}
+const writeSweep = (runId: string, files: Record<string, number>) =>
+	writeReport(dir, ROOT, runId, files);
 
 const run = (env: Record<string, string> = {}, argv = ["--reports", dir]) => {
 	const r = runInProcess(SCRIPT, argv, { env: { ...process.env, ...env } });

@@ -38,6 +38,26 @@ type Tag = "uncut" | "cut" | "dropped";
 
 const shas = new Map<Tag, string>();
 
+export function writeReport(
+	reports: string,
+	root: string,
+	runId: string,
+	files: Record<string, number | null>,
+) {
+	const shard = path.join(reports, runId, "vitest-report-1");
+	fs.mkdirSync(shard, { recursive: true });
+	const testResults = Object.entries(files).map(([file, seconds]) => ({
+		name: path.join(root, file),
+		...(seconds === null ? {} : { duration: seconds * 1000 }),
+		status: "passed",
+		assertionResults: [],
+	}));
+	fs.writeFileSync(
+		path.join(shard, "vitest-1.json"),
+		JSON.stringify({ testResults }),
+	);
+}
+
 export function buildSuiteRuns(dir: string) {
 	const repo = REPO.instantiate(path.join(dir, "repo"));
 	const reports = path.join(dir, "reports");
@@ -58,18 +78,7 @@ export function buildSuiteRuns(dir: string) {
 			headBranch: branch,
 			headSha: readSha(at),
 		});
-		const shard = path.join(reports, runId, "vitest-report-1");
-		fs.mkdirSync(shard, { recursive: true });
-		const testResults = Object.entries(files).map(([file, seconds]) => ({
-			name: path.join(repo, file),
-			...(seconds === null ? {} : { duration: seconds * 1000 }),
-			status: "passed",
-			assertionResults: [],
-		}));
-		fs.writeFileSync(
-			path.join(shard, "vitest-1.json"),
-			JSON.stringify({ testResults }),
-		);
+		writeReport(reports, repo, runId, files);
 		fs.writeFileSync(path.join(reports, "runs.json"), JSON.stringify(runs));
 	};
 	return { repo, reports, writeRun };

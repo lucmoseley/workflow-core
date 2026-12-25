@@ -118,7 +118,7 @@ describe("judgeSlowFiles", () => {
 		return v.judged && v.over.map((f) => [f.file, f.overLimit]);
 	};
 
-	it("marks over the limit exactly the files the last three readings put there, whatever the median of eight", () => {
+	it("marks over the limit exactly the files the last three readings put there, whatever the median of eight (#8537)", () => {
 		const sweeps = Array.from({ length: SLOW_FILE_RULE.readings }, (_, i) =>
 			buildSweep(String(8 - i), {
 				wasOver: i < 3 ? 50 : 90,

@@ -65,12 +65,12 @@ exit(1);`);
 let dir: string;
 let repo: string;
 let ticketBody: string;
-let writeSweep: ReturnType<typeof buildSuiteRuns>["writeRun"];
+let writeRun: ReturnType<typeof buildSuiteRuns>["writeRun"];
 beforeEach(() => {
 	dir = fs.realpathSync(
 		fs.mkdtempSync(path.join(os.tmpdir(), "wfc-slow-test-files-")),
 	);
-	({ repo, writeRun: writeSweep } = buildSuiteRuns(dir));
+	({ repo, writeRun } = buildSuiteRuns(dir));
 	ticketBody = "";
 	vi.stubEnv("WFC_GH", serveGh(dir).env.WFC_GH);
 	fs.writeFileSync(path.join(dir, "open.json"), "[[]]");
@@ -125,10 +125,10 @@ const ghCalls = () => {
 
 describe("report-slow-test-files.mts", () => {
 	it("names every file over the 10 s budget in 7 of its last 8 runs, slowest first, and files nothing on a dry run", async () => {
-		writeSweep(NEWEST, { [SLOW]: 9, [OVER_LIMIT]: 9, [FAST]: 9 });
-		writeSweep(SECOND, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 9 });
+		writeRun(NEWEST, { [SLOW]: 9, [OVER_LIMIT]: 9, [FAST]: 9 });
+		writeRun(SECOND, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 9 });
 		for (const id of OLDER)
-			writeSweep(id, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 30 });
+			writeRun(id, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 30 });
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).toContain(`70 s  ${OVER_LIMIT}\n  11 s  ${SLOW}`);
@@ -143,7 +143,7 @@ describe("report-slow-test-files.mts", () => {
 
 	it("shows a file with a stated reason apart, and still lists one over 60 s for cutting", async () => {
 		for (const id of RUN_IDS)
-			writeSweep(id, { [SLOW]: 12, [OVER_LIMIT]: 70, [FAST]: 11 });
+			writeRun(id, { [SLOW]: 12, [OVER_LIMIT]: 70, [FAST]: 11 });
 		writeTickets(41);
 		writeComments(41, {
 			created_at: "2026-12-22T10:00:00Z",
@@ -159,7 +159,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("closes the ticket once every file over the budget has a reason, one stated on an earlier ticket included", async () => {
-		for (const id of RUN_IDS) writeSweep(id, { [SLOW]: 12, [FAST]: 11 });
+		for (const id of RUN_IDS) writeRun(id, { [SLOW]: 12, [FAST]: 11 });
 		writeTickets(41, 40);
 		writeComments(41, {
 			created_at: "2026-12-22T10:00:00Z",
@@ -183,7 +183,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("closes the open rolling ticket once no file is listed as over the budget", async () => {
-		for (const id of RUN_IDS) writeSweep(id, { [FAST]: 2 });
+		for (const id of RUN_IDS) writeRun(id, { [FAST]: 2 });
 		writeTickets(41);
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
@@ -197,7 +197,7 @@ describe("report-slow-test-files.mts", () => {
 
 	it("does not list a file cut after the last eight runs, and counts it as waiting (#8444)", async () => {
 		for (const id of RUN_IDS)
-			writeSweep(id, { [SLOW]: 40, [FAST]: 11 }, { at: "uncut" });
+			writeRun(id, { [SLOW]: 40, [FAST]: 11 }, { at: "uncut" });
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).not.toContain(SLOW);
@@ -209,7 +209,7 @@ describe("report-slow-test-files.mts", () => {
 
 	it("does not list a file its current version has timed over the budget in only seven runs", async () => {
 		for (const [i, id] of RUN_IDS.entries())
-			writeSweep(
+			writeRun(
 				id,
 				{ [SLOW]: 40, [FAST]: 1 },
 				{ at: i === RUN_IDS.length - 1 ? "uncut" : "cut" },
@@ -222,7 +222,7 @@ describe("report-slow-test-files.mts", () => {
 
 	it("lists a file over the 60 s limit in 2 of its last 3 runs, though the ticket has it waiting for more", async () => {
 		for (const [i, id] of RUN_IDS.entries())
-			writeSweep(
+			writeRun(
 				id,
 				{ [SLOW]: i === 0 ? 5 : 70, [OVER_LIMIT]: i < 3 ? 70 : 5, [FAST]: 1 },
 				{ at: i < 3 ? "cut" : "uncut" },
@@ -240,7 +240,7 @@ describe("report-slow-test-files.mts", () => {
 
 	it("lists a file over the 60 s limit, and waits for the rest, on fewer than eight runs", async () => {
 		for (const id of RUN_IDS.slice(0, 3))
-			writeSweep(id, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 1 });
+			writeRun(id, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 1 });
 		ticketBody = `- 11 s — \`${SLOW}\` (11 s in run 99)`;
 		writeTickets(41);
 		writeComments(41);
@@ -253,7 +253,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("skips, judging nothing, on fewer than three runs", async () => {
-		writeSweep("103", { [OVER_LIMIT]: 70 });
+		writeRun("103", { [OVER_LIMIT]: 70 });
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).toContain(
@@ -262,7 +262,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("does not wait for a file CI reports without timing it", async () => {
-		for (const id of RUN_IDS) writeSweep(id, { [SLOW]: null, [FAST]: 1 });
+		for (const id of RUN_IDS) writeRun(id, { [SLOW]: null, [FAST]: 1 });
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)`;
 		writeTickets(41);
 		const { exit, out } = await run();
@@ -272,7 +272,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("skips, saying what it lacks, where a reports directory names no run's commit", async () => {
-		writeSweep("103", { [FAST]: 1 });
+		writeRun("103", { [FAST]: 1 });
 		fs.rmSync(path.join(dir, "reports", "runs.json"));
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
@@ -280,7 +280,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("skips, printing git's reason, where main cannot be fetched", async () => {
-		writeSweep("103", { [FAST]: 1 });
+		writeRun("103", { [FAST]: 1 });
 		git(repo, "remote", "set-url", "origin", path.join(dir, "gone"));
 		const { exit, out } = await runRemote("--dry-run");
 		expect(exit).toBe(0);
@@ -288,7 +288,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("reads as broken, not skipped, where git cannot read the repository's main", async () => {
-		writeSweep("103", { [FAST]: 1 });
+		writeRun("103", { [FAST]: 1 });
 		git(repo, "update-ref", "-d", "refs/remotes/origin/main");
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(2);
@@ -297,7 +297,7 @@ describe("report-slow-test-files.mts", () => {
 
 	it("keeps the ticket open, and lists the file as waiting, while one it listed has too few readings", async () => {
 		for (const id of RUN_IDS)
-			writeSweep(id, { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
+			writeRun(id, { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)\n- 12 s — \`${FAST}\` (12 s in run 99)`;
 		writeTickets(41);
 		writeComments(41);
@@ -319,12 +319,12 @@ describe("report-slow-test-files.mts", () => {
 	it("counts the lander's batch runs that are on main as GitHub has it, and no other run", async () => {
 		git(repo, "update-ref", "refs/remotes/origin/main", "uncut");
 		const batch = { branch: BATCH };
-		writeSweep("202", { [FAST]: 90 }, { ...batch, at: "dropped" });
-		writeSweep("201", { [FAST]: 90 }, { branch: "lander/iso-suite-0" });
-		writeSweep(NEWEST, { [SLOW]: 13, [FAST]: 1 });
+		writeRun("202", { [FAST]: 90 }, { ...batch, at: "dropped" });
+		writeRun("201", { [FAST]: 90 }, { branch: "lander/iso-suite-0" });
+		writeRun(NEWEST, { [SLOW]: 13, [FAST]: 1 });
 		for (const id of [SECOND, ...OLDER])
-			writeSweep(id, { [SLOW]: 13, [FAST]: 1 }, batch);
-		writeSweep("100", { [SLOW]: 90, [FAST]: 1 });
+			writeRun(id, { [SLOW]: 13, [FAST]: 1 }, batch);
+		writeRun("100", { [SLOW]: 90, [FAST]: 1 });
 		const { exit, out } = await runRemote("--dry-run");
 		expect(exit).toBe(0);
 		expect(out).toContain(`13 s  ${SLOW}`);
@@ -338,7 +338,7 @@ describe("report-slow-test-files.mts", () => {
 	});
 
 	it("files nothing when no file is over the budget and no ticket is open", async () => {
-		for (const id of RUN_IDS) writeSweep(id, { [FAST]: 2 });
+		for (const id of RUN_IDS) writeRun(id, { [FAST]: 2 });
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
 		expect(out).toContain(

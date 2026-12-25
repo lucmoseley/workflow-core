@@ -61,12 +61,12 @@ export const SPEC: CheckSpec = {
 		const verdict = judgeSlowFiles(times.sweeps);
 		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
 		const { over } = verdict;
+		const short = times.shortOf(SLOW_FILE_RULE.readings);
 		ctx.say(
-			`${times.waiting.length} test file(s) are waiting for ${SLOW_FILE_RULE.readings} readings of their current version, unjudged.`,
+			`${short.length} test file(s) are waiting for ${SLOW_FILE_RULE.readings} readings of their current version, unjudged.`,
 		);
 		const waiting = readListedFiles().filter(
-			(file) =>
-				times.waiting.includes(file) && !over.some((f) => f.file === file),
+			(file) => short.includes(file) && !over.some((f) => f.file === file),
 		);
 		const close = (why: string) => {
 			const okLine = closeCleared(TICKET, why, ctx.has("--dry-run"));

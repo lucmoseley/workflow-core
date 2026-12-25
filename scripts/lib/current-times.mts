@@ -63,7 +63,7 @@ function buildIsTimeable(git: Git, shaOf: ReadonlyMap<string, string>) {
 
 interface CurrentTimes {
 	sweeps: Sweep[];
-	waiting: string[];
+	shortOf: (readings: number) => string[];
 }
 
 export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
@@ -98,12 +98,12 @@ export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
 		sweeps.flatMap((s) => s.rows.filter((r) => r.seconds !== null)),
 		(r) => r.file,
 	);
-	const waiting = [...timed]
-		.filter(
-			(file) =>
-				inTree.has(file) &&
-				(readings.get(file)?.length ?? 0) < SLOW_FILE_RULE.readings,
-		)
-		.sort();
-	return { sweeps, waiting };
+	const shortOf = (wanted: number) =>
+		[...timed]
+			.filter(
+				(file) =>
+					inTree.has(file) && (readings.get(file)?.length ?? 0) < wanted,
+			)
+			.sort();
+	return { sweeps, shortOf };
 }
