@@ -186,7 +186,7 @@ def main():
     missing = gaps(data)
     if o.command == "second-round":
         left = {k: v for k, v in missing.items() if v and "second round" not in k}
-        if left:
+        if left and not owed(data):  # judging can only add runs that owe the round
             sys.exit("not yet: " + "; ".join(f"{len(v)} {k}" for k, v in left.items()))
         if not missing["runs that set off the second round, which the plan lacks"]:
             sys.exit("no second round is owed")
