@@ -70,12 +70,17 @@ function readHooksPath(repo: SharedRepo, pin: string): string {
 const readConfig = ({ config }: SharedRepo): string =>
 	dataOrThrow(readText(config)) ?? "";
 
+interface Restore {
+	name: string;
+	found: string;
+	repair: string;
+	act: () => void;
+	isRight: () => boolean;
+}
+
 function settle(
 	{ config: file }: SharedRepo,
-	name: string,
-	found: string,
-	repair: string,
-	{ act, isRight }: { act: () => void; isRight: () => boolean },
+	{ name, found, repair, act, isRight }: Restore,
 ): Finding | null {
 	try {
 		act();
@@ -93,49 +98,38 @@ function settle(
 
 function restoreBare(repo: SharedRepo): Finding | null {
 	if (!readBare(repo)) return null;
-	return settle(
-		repo,
-		"core.bare",
-		`core.bare read true, so git in ${repo.checkout} refused every command that needs its files.`,
-		`git config --file ${shellQuote(repo.config)} --replace-all core.bare false`,
-		{
-			act: () => {
-				writeSetting(
-					repo.common,
-					["core.bare", "false"],
-					HOOK_GIT_TIMEOUT_MS,
-				);
-			},
-			isRight: () => !readBare(repo),
+	return settle(repo, {
+		name: "core.bare",
+		found: `core.bare read true, so git in ${repo.checkout} refused every command that needs its files.`,
+		repair: `git config --file ${shellQuote(repo.config)} --replace-all core.bare false`,
+		act: () => {
+			writeSetting(repo.common, ["core.bare", "false"], HOOK_GIT_TIMEOUT_MS);
 		},
-	);
+		isRight: () => !readBare(repo),
+	});
 }
 
 function restoreHooksPath(repo: SharedRepo): Finding | null {
 	const { hooks, shim } = shimPaths(repo.common);
 	const { state } = readShim(shim);
 	if (state === "absent") return null;
-	if (state !== "own" && !readConfig(repo).includes(ANCHORS_SECTION)) return null;
+	if (state !== "own" && !readConfig(repo).includes(ANCHORS_SECTION))
+		return null;
 	const isKept = (at: string) => at === hooks || at === ADOPTER_HOOKS;
 	const found = readHooksPath(repo, hooks);
 	if (isKept(found)) return null;
-	return settle(
-		repo,
-		"core.hooksPath",
-		`core.hooksPath read "${found}", not ${hooks}, so a commit or push in a linked worktree could run no git hook.`,
-		`node ${scriptPath("install-hooks.js")}`,
-		{
-			act: () => {
-				if (
-					pinHooks(repo.common, { timeout: HOOK_GIT_TIMEOUT_MS }) === "unknown"
-				)
-					throw new Error(
-						`${shim} no longer carries husky's hook lookup \`${HUSKY_LOOKUP}\`.`,
-					);
-			},
-			isRight: () => isKept(readHooksPath(repo, hooks)),
+	return settle(repo, {
+		name: "core.hooksPath",
+		found: `core.hooksPath read "${found}", not ${hooks}, so a commit or push in a linked worktree could run no git hook.`,
+		repair: `node ${scriptPath("install-hooks.js")}`,
+		act: () => {
+			if (pinHooks(repo.common, { timeout: HOOK_GIT_TIMEOUT_MS }) === "unknown")
+				throw new Error(
+					`${shim} no longer carries husky's hook lookup \`${HUSKY_LOOKUP}\`.`,
+				);
 		},
-	);
+		isRight: () => isKept(readHooksPath(repo, hooks)),
+	});
 }
 
 const readMain = ({ common }: SharedRepo): string | null =>
