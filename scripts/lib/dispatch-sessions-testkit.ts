@@ -29,7 +29,7 @@ import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { writeSchedClock } from "./sched-clock-fake.ts";
 import { shellQuote } from "./sh-quote.mts";
 import { isEsmPath } from "./test-kind.mts";
-import { PROBE_TIMEOUT_MS } from "./usage-probe.js";
+import { PROBE_TIMEOUT_MS } from "./usage-command.mts";
 import {
 	buildRefreshBranch,
 	buildUsageBranch,

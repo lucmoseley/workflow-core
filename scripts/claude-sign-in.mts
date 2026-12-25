@@ -90,7 +90,12 @@ function startReader() {
 type Account = { why: string } | { email: string | null };
 
 function readAccount(env: NodeJS.ProcessEnv): Account {
-	const read = readAuthStatus(claudeBin(env), env, repoRoot(), spawnRaw);
+	const read = readAuthStatus({
+		bin: claudeBin(env),
+		env,
+		cwd: repoRoot(),
+		spawn: spawnRaw,
+	});
 	if ("why" in read) return read;
 	const { loggedIn, email } = read.status;
 	if (!loggedIn) return { email: null };

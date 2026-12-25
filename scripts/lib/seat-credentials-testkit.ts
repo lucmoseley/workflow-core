@@ -33,3 +33,12 @@ export function writeCredentials(
 	);
 	fs.utimesSync(file, at / 1000, at / 1000);
 }
+
+export function writeExpiry(seat: string, expiresAt: number) {
+	fs.writeFileSync(
+		path.join(seat, ".credentials.json"),
+		JSON.stringify({
+			claudeAiOauth: { accessToken: "a", refreshToken: "r", expiresAt },
+		}),
+	);
+}

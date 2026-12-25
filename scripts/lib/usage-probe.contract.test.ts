@@ -6,14 +6,20 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAllowance } from "./allowance.js";
 import { writeClaudeStub } from "./claude-stub.ts";
+import { readRefreshableExpiry } from "./seat-credentials.mts";
+import { writeExpiry } from "./seat-credentials-testkit.ts";
 import { carrySessionBar } from "./session-bar-carry.js";
 import { readUsageCache } from "./usage-cache.js";
+import { PROBE_ARGV } from "./usage-command.mts";
 import {
 	buildRefreshBranch,
 	buildRefreshLine,
+	buildTokenRefreshBranch,
 	buildUsageCache,
 	buildUsageText,
 	printedLines,
+	REFRESH_CALL,
+	REFRESHED,
 	recorded,
 	recordedLimit,
 	recordedLimits,
@@ -324,4 +330,21 @@ it("prints the session bar under the prefix the recorder reads it by", () => {
 		cache: { utilization: { limits: [recordedLimit("session")] } },
 	};
 	expect(carrySessionBar(probe, null)).toBe(probe);
+});
+
+it("answers the probe's own command and renews the seat's token (#8549)", () => {
+	const log = path.join(dir, "calls");
+	const bin = writeClaudeStub(path.join(dir, "claude"), [
+		buildTokenRefreshBranch(log, { renews: true }),
+	]);
+	const expired = Date.now() - 60_000;
+	writeExpiry(dir, expired);
+	expect(
+		spawnSync(bin, PROBE_ARGV, {
+			env: { ...process.env, CLAUDE_CONFIG_DIR: dir },
+		}).status,
+	).toBe(0);
+	expect(PROBE_ARGV.join(" ")).toBe(REFRESH_CALL);
+	expect(fs.readFileSync(log, "utf8")).toBe(`${REFRESH_CALL}\n${REFRESHED}\n`);
+	expect(readRefreshableExpiry(dir)).toBeGreaterThan(Date.now());
 });
