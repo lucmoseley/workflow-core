@@ -6,7 +6,10 @@ const {
 	literal,
 	runText,
 } = require("./shell-words.js");
-const { buildCallsWrapperScript } = require("./suite-launch.js");
+const {
+	bareVitestArgs,
+	buildCallsWrapperScript,
+} = require("./suite-launch.js");
 const { SNAPSHOT_RUN_TIMEOUT_MS } = require("./wait-text.js");
 
 /** @typedef {import("./guard-verdict.js").Echoed} Echoed */
@@ -29,44 +32,15 @@ const UNSERVABLE = new Set([
 	"dev",
 ]);
 
-const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
-
 /**
  * @typedef {import("./kit-context.js").KitContext
  *   & Pick<import("./suite-background.js").BackgroundPorts, "readAt">} WrapperContext
  */
 
-/**
- * @param {string | undefined} word
- */
-const isVitestWord = (word) =>
-	word !== undefined && (word === "vitest" || word.endsWith("/vitest"));
-
 /** @param {string[]} args */
 const isUnservable = (args) =>
 	args.some((w) => w === "--watch" || w.startsWith("--watch=")) ||
 	args.slice(0, 1).some((w) => UNSERVABLE.has(w));
-
-/** @param {string[]} words */
-function npxTarget(words) {
-	for (let i = 0; i < words.length; ) {
-		const w = words[i];
-		if (w === undefined || !w.startsWith("-")) return i;
-		i += NPX_VALUE_FLAGS.has(w) ? 2 : 1;
-	}
-	return -1;
-}
-
-/** @param {string[]} words */
-function vitestArgs(words) {
-	const head = words[0];
-	if (isVitestWord(head)) return words.slice(1);
-	if (head !== "npx" && !head?.endsWith("/npx")) return null;
-	const rest = words.slice(1);
-	const at = npxTarget(rest);
-	if (at < 0 || !isVitestWord(rest[at])) return null;
-	return rest.slice(at + 1);
-}
 
 /**
  * @typedef {object} Hit
@@ -139,7 +113,7 @@ function decide(command, ctx) {
 		parseCommand(command, ctx.vars),
 		(cmd) => {
 			for (const run of cmd.runs()) {
-				const args = vitestArgs(run.words);
+				const args = bareVitestArgs(run.words);
 				if (args !== null && !isUnservable(args))
 					hits.push({
 						refused:
@@ -162,7 +136,7 @@ function decide(command, ctx) {
 			...ctx,
 			judged: (cmd) =>
 				cmd.runs().some((run) => {
-					const args = vitestArgs(run.words);
+					const args = bareVitestArgs(run.words);
 					return args !== null && !isUnservable(args);
 				}),
 		},

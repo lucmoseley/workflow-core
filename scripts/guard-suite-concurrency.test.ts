@@ -600,7 +600,7 @@ describe("the manifest row's wiring (#2303)", () => {
 		expect(row).toMatchObject({ tools: "Bash", failure: "closed" });
 	});
 
-	it("lets every common runner's test command through", () => {
+	it("lets every runner it reads beyond the launch recogniser's through", () => {
 		for (const command of [
 			"yarn test",
 			"npx vitest run",
@@ -609,8 +609,8 @@ describe("the manifest row's wiring (#2303)", () => {
 			"make test",
 			"cargo test",
 			"go test ./...",
-			"node --run test",
-			"coverage run -m unittest discover",
+			"npx next build",
+			"node_modules/.bin/tsc --noEmit",
 		])
 			expect([command, reaches(command)]).toEqual([command, true]);
 		expect(reaches("git status")).toBe(false);

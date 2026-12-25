@@ -10,9 +10,21 @@ const {
 	PY_COLLECTED_TEST,
 } = require("./test-kind.mts");
 const { asObject } = require("./json-shape.mts");
+const {
+	COVERAGE,
+	NPM,
+	PYTEST_WRAPPER,
+	QUEUE_RUNNER,
+	VITEST,
+	VITEST_WRAPPER,
+	isNodeName,
+	isPytestName,
+	isPythonName,
+} = require("./launch-spellings.js");
 
 /**
  * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
+ * @typedef {import("./launch-spellings.js").LaunchForm} LaunchForm
  * @typedef {"pytest" | "unittest" | "node-test" | "other"} OtherSuite
  * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
  *   elsewhere: boolean, queueRun: QueueRun | null }} Launch
@@ -46,12 +58,6 @@ const buildOtherLaunch = (queueRun) => ({
 	queueRun,
 });
 
-/** @param {string} name */
-const isNodeName = (name) => name === "node" || name === "nodejs";
-
-/** @param {string} name */
-const isPythonName = (name) => name === "python" || /^python[0-9]/.test(name);
-
 /**
  * @param {string[]} words
  * @returns {string[]}
@@ -68,8 +74,8 @@ function coverageAsModule(words) {
 		at = operandAt + 1;
 	}
 	const script = words[at];
-	return script !== undefined && afterSlash(script) === "coverage"
-		? ["python3", "-m", "coverage", ...words.slice(at + 1)]
+	return script !== undefined && afterSlash(script) === COVERAGE
+		? ["python3", "-m", COVERAGE, ...words.slice(at + 1)]
 		: words;
 }
 
@@ -86,7 +92,7 @@ function launchHead(given) {
 	const [command, ...rest] = coverageAsModule(given);
 	if (command === undefined) return { suite: null };
 	const name = afterSlash(command);
-	if (name === "pytest" || name === "py.test") return { suite: "pytest" };
+	if (isPytestName(name)) return { suite: "pytest" };
 	const {
 		SHELLS,
 		interpreterProgram,
@@ -193,7 +199,7 @@ function hasNamedTestFiles(words, runners) {
 	const [command, ...rest] = coverageAsModule(words);
 	if (command === undefined) return false;
 	const name = afterSlash(command);
-	if (name === "pytest" || name === "py.test") return isNamedPytestRun(rest);
+	if (isPytestName(name)) return isNamedPytestRun(rest);
 	const { interpreterProgram } = require("./shell-words.js");
 	const program = interpreterProgram(name, rest);
 	if (!program) return false;
@@ -258,6 +264,50 @@ function isUnittestTarget(word) {
 	return UNITTEST_MODULE_SEGMENT.test(module.at(-1) ?? "");
 }
 
+const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
+
+/**
+ * @param {string | undefined} word
+ */
+const isVitestWord = (word) =>
+	word !== undefined && (word === VITEST || word.endsWith(`/${VITEST}`));
+
+/** @param {string[]} words */
+function npxTarget(words) {
+	for (let i = 0; i < words.length; ) {
+		const w = words[i];
+		if (w === undefined || !w.startsWith("-")) return i;
+		i += NPX_VALUE_FLAGS.has(w) ? 2 : 1;
+	}
+	return -1;
+}
+
+/**
+ * @param {string[]} words
+ * @returns {string[] | null}
+ */
+function bareVitestArgs(words) {
+	const head = words[0];
+	if (isVitestWord(head)) return words.slice(1);
+	if (head !== "npx" && !head?.endsWith("/npx")) return null;
+	const rest = words.slice(1);
+	const at = npxTarget(rest);
+	if (at < 0 || !isVitestWord(rest[at])) return null;
+	return rest.slice(at + 1);
+}
+
+/**
+ * @param {string[]} words
+ * @param {LaunchPorts} ports
+ * @returns {LaunchForm | null}
+ */
+function launchForm(words, ports) {
+	if (bareVitestArgs(words) !== null) return "vitest";
+	const launch = suiteLaunchKind(words, ports);
+	if (launch === null) return null;
+	return launch.queueRun ? "queued" : launch.kind;
+}
+
 /** @type {Record<string, LaunchKind>} */
 const SCRIPT_KINDS = {
 	test: "npm-vitest",
@@ -283,12 +333,20 @@ function suiteLaunchKind(words, ports) {
 function nodeScriptLaunch(words) {
 	if (!isNodeName(afterSlash(words[0] ?? ""))) return null;
 	const head = launchHead(words);
-	return "script" in head ? head : null;
+	return "script" in head ? pastLauncher(head) : null;
+}
+
+/** @param {ScriptLaunch} head @returns {ScriptLaunch} */
+function pastLauncher(head) {
+	const [script, ...operands] = head.operands;
+	return script !== undefined && afterSlash(head.script) === "resolve-core.js"
+		? { ...head, script, operands }
+		: head;
 }
 
 /** @param {ScriptLaunch} head @returns {QueueRun | null} */
 function queueRunAt({ script, operands }) {
-	if (afterSlash(script) !== "queue-run.js") return null;
+	if (afterSlash(script) !== QUEUE_RUNNER) return null;
 	return { script, command: operands.slice(operands[0] === "--" ? 1 : 0) };
 }
 
@@ -300,8 +358,8 @@ function queueRunOf(words) {
 
 /** @type {Map<string, LaunchKind>} */
 const RUNNER_KINDS = new Map([
-	["run-pytest.js", "npm-py"],
-	["run-vitest.js", "wrapper"],
+	[PYTEST_WRAPPER, "npm-py"],
+	[VITEST_WRAPPER, "wrapper"],
 ]);
 
 /**
@@ -339,7 +397,7 @@ function nodeLaunch(words, ports) {
  */
 function packageScriptOf(words) {
 	const name = afterSlash(words[0] ?? "");
-	if (name === "npm") return npmScriptOf(words);
+	if (name === NPM) return npmScriptOf(words);
 	return isNodeName(name) ? nodeScriptOf(name, words) : null;
 }
 
@@ -534,7 +592,7 @@ const isSnapshotLaunch = (launch, words, isLive) => {
 };
 
 /** @param {string | null} body */
-const hasWrapperCall = (body) => !body || body.includes("run-vitest.js");
+const hasWrapperCall = (body) => !body || body.includes(VITEST_WRAPPER);
 
 /**
  * @param {import("./file-read.js").FileRead<string>} got
@@ -646,7 +704,9 @@ function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
 }
 
 module.exports = {
+	bareVitestArgs,
 	buildLiveReads,
+	launchForm,
 	otherSuiteOf,
 	afterSlash,
 	isOtherRunner,

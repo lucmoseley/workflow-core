@@ -407,7 +407,10 @@ describe("every enabled core runs, none stopping the rest", () => {
 		});
 		const call = buildPayload({ tool_input: { command: "ls" } });
 		const narrowedClosed = readDispatchRows("PreToolUse").filter(
-			(r) => r.if && r.failure === "closed" && isRowForTool(r, "Bash"),
+			(r) =>
+				(r.if || r.launches) &&
+				r.failure === "closed" &&
+				isRowForTool(r, "Bash"),
 		);
 		expect(narrowedClosed.length).toBeGreaterThan(0);
 		const said: string[] = [];
@@ -439,7 +442,7 @@ describe("every enabled core runs, none stopping the rest", () => {
 		admittedCores("PreToolUse", call);
 		expect(admit).toHaveBeenCalledTimes(
 			readDispatchRows("PreToolUse").filter(
-				(r) => r.if && isRowForTool(r, "Bash"),
+				(r) => (r.if || r.launches) && isRowForTool(r, "Bash"),
 			).length,
 		);
 		admit.mockClear();
@@ -1054,7 +1057,7 @@ describe("the entry's core load", () => {
 	it("requires no core whose `if` clauses refuse the call's command (#3224)", () => {
 		const call = buildPayload({ tool_input: { command: "ls" } });
 		const refused = readDispatchRows("PreToolUse")
-			.filter((r) => r.if && !isAdmitted(r, call))
+			.filter((r) => (r.if || r.launches) && !isAdmitted(r, call))
 			.map((r) => corePath(r.core));
 		for (const file of refused) delete require.cache[file];
 		const ran = runInProcess(
@@ -1225,22 +1228,9 @@ describe("the manifest", () => {
 			"guard-issue-create-label": ["Bash(*gh *)"],
 			"guard-issue-phase-scope": ["Bash(*gh *)"],
 			"guard-headroom-read": ["Bash(*free *)", "Bash(*/proc/meminfo*)"],
-			"guard-test-timeout": [
-				"Bash(*npm *)",
-				"Bash(*node*--run*)",
-				"Bash(*run-vitest.js*)",
-				"Bash(*queue-run.js*)",
-			],
 			"guard-chrome-merge": ["Bash(*claude-child*)"],
 			"guard-suite-concurrency": [
-				"Bash(*npm *)",
-				"Bash(*node *)",
-				"Bash(*nodejs *)",
 				"Bash(*next *)",
-				"Bash(*python*)",
-				"Bash(*pytest*)",
-				"Bash(*py.test*)",
-				"Bash(*coverage *)",
 				"Bash(*npx *)",
 				"Bash(*yarn *)",
 				"Bash(*pnpm *)",
@@ -1250,8 +1240,6 @@ describe("the manifest", () => {
 				"Bash(*go test*)",
 				"Bash(*tsc*)",
 			],
-			"guard-unasked-rerun": ["Bash(*npm *)", "Bash(*node*--run*)"],
-			"guard-vitest-wrapper": ["Bash(*vitest *)", "Bash(*npx *)"],
 			"guard-biome-route": ["Bash(*biome *)"],
 			"guard-root-find": ["Bash(*find *)"],
 			"guard-ugrep-pattern": ["Bash(grep *)"],

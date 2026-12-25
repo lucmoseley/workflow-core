@@ -1,8 +1,11 @@
 import readline from "node:readline";
 import { parseCommand, TEXT_ONLY_PORTS, walkCommands } from "./shell-parse.js";
 import { decodedWords, gitRunWords, stepGitOptions } from "./shell-words.js";
+import { launchForm, otherSuiteOf, packageScriptOf } from "./suite-launch.js";
 
 const PORTS = { ...TEXT_ONLY_PORTS, descend: {} };
+
+const LAUNCH_PORTS = { runners: () => [], isWrapperScript: () => false };
 
 const FILE_REDIRECTS = new Set([
 	"append",
@@ -16,6 +19,13 @@ interface RunRecord {
 	words: string[];
 	git: string[];
 	redirects: string[];
+	launch: string | null;
+	packageScript: string | null;
+}
+
+function launchOf(words: string[]) {
+	const form = launchForm(words, LAUNCH_PORTS);
+	return form === "other" ? otherSuiteOf(words, LAUNCH_PORTS.runners) : form;
 }
 
 function parseRuns(text: string): {
@@ -37,7 +47,13 @@ function parseRuns(text: string): {
 				const git = gitRunWords(run.words, cmd.spans)
 					? words.slice(stepGitOptions(run.words, cmd.spans))
 					: [];
-				commands.push({ words, git, redirects });
+				commands.push({
+					words,
+					git,
+					redirects,
+					launch: launchOf(words),
+					packageScript: packageScriptOf(words)?.script ?? null,
+				});
 			}
 		},
 		PORTS,

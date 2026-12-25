@@ -1,11 +1,25 @@
+import json
 import os
 import sys
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 
 import blocked
+
+SPELLINGS = os.path.join(HERE, "..", "lib", "fixtures", "launch-spellings.json")
+with open(SPELLINGS, encoding="utf-8") as f:
+    LAUNCH_SPELLINGS = [(row["command"], row["form"]) for row in json.load(f)]
+
+
+# #8533
+@pytest.mark.parametrize(("cmd", "form"), LAUNCH_SPELLINGS)
+def test_a_command_is_a_test_exactly_where_the_guards_recogniser_reads_a_launch(
+    cmd, form
+):
+    assert (blocked.test_kind(cmd) is not None) is (form is not None)
 
 
 # #6447
@@ -142,7 +156,9 @@ def test_a_tsc_flag_past_the_command_separator_is_the_wrapped_commands_own():
     ("cmd", "kind"),
     [
         (".venv/bin/pytest x_test.py", "pytest"),
-        ("python3 -X dev -m pytest", None),
+        ("python3 -X dev -m pytest", "pytest"),
+        ("py.test tests/", "pytest"),
+        ("npm run test:e2e", "bare"),
         ("node scripts/lib/resolve-core.js scripts/run-vitest.js", "bare"),
         ("node scripts/my-run-vitest.js", None),
         ("npm run test:changed", "changed"),
