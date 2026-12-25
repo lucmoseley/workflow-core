@@ -3,7 +3,11 @@ const { windowsSpell } = require("./gate-wait.js");
 const { readAvailableMb, readTotalMb } = require("./meminfo.js");
 const { queueExitLogger } = require("./queue-exit-log.js");
 const { clampedClause, reachableRung, rungMb } = require("./suite-ladder.js");
-const { gateDenies, queueSeat } = require("./suite-queue.js");
+const {
+	gateDenies,
+	queueSeat,
+	readQueuesClimbMb,
+} = require("./suite-queue.js");
 
 const LANDER_ROLE = "lander";
 
@@ -14,7 +18,7 @@ const LANDER_ROLE = "lander";
  */
 
 /**
- * @param {{chargeMb: number, pollMs?: number, timeoutMs?: number,
+ * @param {{chargeMb: number, named?: boolean, pollMs?: number, timeoutMs?: number,
  *   gate?: (climbMb: number) => import("./gate-wait.js").GateDenial | null,
  *   memory?: () => import("./meminfo.js").MbResult,
  *   totalMb?: () => number | null, queueDir?: string, queueLog?: string | null,
@@ -24,9 +28,11 @@ const LANDER_ROLE = "lander";
  */
 async function suiteSlot({
 	chargeMb,
+	named = false,
 	pollMs,
 	timeoutMs,
-	gate = (climbMb) => gateDenies([], undefined, null, { climbMb }),
+	gate = (climbMb) =>
+		gateDenies([], undefined, null, { climbMb, memoryJudged: named }),
 	memory = readAvailableMb,
 	totalMb = readTotalMb,
 	queueDir,
@@ -54,7 +60,8 @@ async function suiteSlot({
 	const outcome = await seat.wait({
 		pollMs,
 		timeoutMs,
-		gate: (climbMb) => {
+		gate: (offRungMb) => {
+			const climbMb = named ? readQueuesClimbMb("all") : offRungMb;
 			mem = memory();
 			memoryShut = !mem.ok || mem.mb - climbMb < reach.rungMb;
 			if (memoryShut)
@@ -64,7 +71,7 @@ async function suiteSlot({
 					...reach,
 					...(climbMb > 0 ? { climbMb } : {}),
 				};
-			return gate(climbMb);
+			return gate(offRungMb);
 		},
 		label: LANDER_ROLE,
 		monoClock,

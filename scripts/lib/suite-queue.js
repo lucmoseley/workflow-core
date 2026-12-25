@@ -1352,7 +1352,7 @@ const PART_PASS_AGE_MS = 7 * 60 * 1000;
 
 const QUEUE_SIGNALS = { SIGTERM: 143, SIGINT: 130, SIGHUP: 129 };
 
-/** @typedef {{ onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, capMb?: number }} GateReads */
+/** @typedef {{ onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, capMb?: number, memoryJudged?: boolean }} GateReads */
 
 /**
  * @param {string[]} words
