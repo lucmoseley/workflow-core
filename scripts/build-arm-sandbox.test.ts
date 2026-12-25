@@ -341,7 +341,7 @@ describe("task: one run's sandbox", () => {
 	it("fills the origin with main alone, sharing the clone's object files rather than repacking them (#8567)", () => {
 		const repo = sourceRepo("noop");
 		git(repo, "tag", "v1");
-		git(repo, "branch", "other");
+		git(repo, "checkout", "--quiet", "-b", "other");
 		const r = buildTask(repo);
 		expect(r.code, r.err).toBe(0);
 		const { repo: clone, origin, head } = JSON.parse(r.out);
@@ -360,6 +360,47 @@ describe("task: one run's sandbox", () => {
 		expect(fs.statSync(path.join(origin, commitFile)).ino).toBe(
 			fs.statSync(path.join(clone, ".git", commitFile)).ino,
 		);
+	});
+
+	it("starts no automatic repack in the clone or the origin, whose object files are linked (#8567)", () => {
+		const repo = sourceRepo("noop");
+		git(repo, "repack", "--quiet", "-d");
+		fs.writeFileSync(path.join(repo, "f.txt"), "later\n");
+		git(repo, "commit", "--quiet", "-am", "later");
+		git(repo, "repack", "--quiet", "-d");
+		const globalConfig = path.join(tmp, "gitconfig");
+		fs.writeFileSync(
+			globalConfig,
+			"[gc]\n\tautoPackLimit = 1\n\tautoDetach = false\n",
+		);
+		const { GIT_CONFIG_COUNT: _suiteGcOff, ...rest } = process.env;
+		const env = { ...rest, GIT_CONFIG_GLOBAL: globalConfig };
+		const readPacks = (gitDir: string) =>
+			fs
+				.readdirSync(path.join(gitDir, "objects", "pack"))
+				.filter((f) => f.endsWith(".pack"))
+				.sort();
+		const packs = readPacks(path.join(repo, ".git"));
+		expect(packs).toHaveLength(2);
+
+		const to = path.join(tmp, "run-1");
+		const r = run(
+			["task", "--repo", repo, "--at", "HEAD", "--revert", "HEAD", "--to", to],
+			env,
+		);
+		expect(r.code, r.err).toBe(0);
+		const { repo: clone, origin } = JSON.parse(r.out);
+		expect(readPacks(path.join(clone, ".git"))).toEqual(packs);
+		expect(readPacks(origin)).toEqual(packs);
+
+		git(clone, "commit", "--quiet", "--allow-empty", "-m", "work");
+		const push = spawnSync("git", ["push", "--quiet"], {
+			cwd: clone,
+			encoding: "utf8",
+			env,
+		});
+		expect(push.status, push.stderr).toBe(0);
+		expect(readPacks(origin)).toEqual(packs);
 	});
 
 	it("reverts the task's commit, pushes only to its own bare origin, and stubs gh", () => {

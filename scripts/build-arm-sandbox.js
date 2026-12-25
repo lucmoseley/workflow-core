@@ -628,7 +628,8 @@ function fillSandbox(
 	const clone = path.join(root, "repo");
 	fs.mkdirSync(path.join(root, "bin"), { recursive: true });
 	fs.mkdirSync(path.join(root, "gh-fixtures"));
-	git(root, ["clone", "--quiet", path.resolve(repo), clone]);
+	const noGc = ["-c", "gc.auto=0"];
+	git(root, ["clone", "--quiet", ...noGc, path.resolve(repo), clone]);
 	git(clone, ["checkout", "--quiet", "-B", "main", base]);
 	const unstarted = startTask(clone, reverts, unapplied, at);
 	if (unstarted) return fail(unstarted);
@@ -636,6 +637,7 @@ function fillSandbox(
 	git(root, [
 		"clone",
 		"--quiet",
+		...noGc,
 		"--bare",
 		"--single-branch",
 		"--branch",
