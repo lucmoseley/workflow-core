@@ -664,6 +664,112 @@ describe("#8515: a child's window belongs to the machine's children, and the las
 	});
 });
 
+describe("#8535: the window of a child launched with no session is that child's alone", () => {
+	const cold = { processes: 0, windows: [] };
+	const openPage = (child: string) => {
+		const { host, deps } = fakeHost({ processes: 9, windows: [page] });
+		track(cold, { ...deps, session: null, child }).claim();
+		return { host, deps };
+	};
+	const kept = {
+		closed: [],
+		notes: [expect.stringContaining("it shows a page")],
+	};
+
+	it.each<[string, boolean]>([
+		["is dead with no tab listed", true],
+		["has no record left", false],
+	])(
+		"stays open, and is named, as another such child ends, where its own child %s",
+		(_, hasRecord) => {
+			if (hasRecord) writeChild(SIBLING, false, { session: null, tabs: [] });
+			const { host, deps } = openPage(SIBLING);
+			const ending = track(
+				{ processes: 9, windows: [page] },
+				{ ...deps, session: null },
+			);
+			expect(ending.close({ sawEveryTab: true })).toMatchObject(kept);
+			expect(host.windows).toEqual([page]);
+		},
+	);
+
+	it("closes as its own child ends, whatever page it shows, and Chrome with it", () => {
+		const { host, deps } = fakeHost({ processes: 9, windows: [page] });
+		const child = track(cold, { ...deps, session: null });
+		child.claim();
+		expect(child.close({ sawEveryTab: true })).toMatchObject({
+			closed: [4],
+			notes: [],
+		});
+		expect(host.processes).toBe(0);
+	});
+
+	it.each([
+		["a named session's closer", { session: sid, self: SIBLING }],
+		["the sweep", {}],
+	])("stays open past %s", (_, closer) => {
+		const { host, deps } = openPage(CHILD);
+		expect(closeIdleChildWindows({ ...closer, ...deps })).toEqual(kept);
+		expect(host.windows).toEqual([page]);
+	});
+
+	it("closes by the sweep once blank", () => {
+		const { host, deps } = openPage(CHILD);
+		host.windows = [blank];
+		expect(closeIdleChildWindows(deps).closed).toEqual([4]);
+	});
+
+	it("leaves a named session's page to that session, though the closer is its own child", () => {
+		const { deps } = fakeHost({ processes: 9, windows: [page] });
+		track(cold, deps).claim();
+		expect(
+			closeIdleChildWindows({ session: null, self: CHILD, ...deps }),
+		).toEqual(kept);
+	});
+
+	it.each<[string, Win, object, object]>([
+		[
+			"closes blank where an older release recorded it with no child id",
+			blank,
+			{},
+			{ closed: [4], notes: [] },
+		],
+		[
+			"stays open on a page where an older release recorded it with no child id",
+			page,
+			{},
+			kept,
+		],
+		[
+			"is skipped where its record's child id is no string",
+			blank,
+			{ child: 7 },
+			{ closed: [], notes: [] },
+		],
+	])("%s", (_, window, over, end) => {
+		const dir = path.join(root, "chrome-children", "windows");
+		fs.mkdirSync(dir, { recursive: true });
+		fs.writeFileSync(
+			path.join(dir, "4.json"),
+			JSON.stringify({
+				hwnd: 4,
+				profile: "Profile 1",
+				session: null,
+				startedChrome: true,
+				...over,
+			}),
+		);
+		const { deps } = fakeHost({ processes: 9, windows: [window] });
+		expect(
+			closeIdleChildWindows({
+				session: null,
+				self: CHILD,
+				...deps,
+			}),
+		).toEqual(end);
+	});
+});
+
 describe("#8515: the desktop child, the stop check and the close command read the children's windows", () => {
 	const buildAt = (deps: object) => ({ root, sid, ...deps });
 

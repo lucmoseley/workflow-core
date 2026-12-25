@@ -204,7 +204,7 @@ export function trackChildWindows(
 	const claimIn = (state: ChromeState) => {
 		if ("why" in known) return;
 		for (const { hwnd } of childWindowsSince(known, state, profile))
-			recordChildWindow({ hwnd, profile, session, startedChrome });
+			recordChildWindow({ hwnd, profile, session, child, startedChrome });
 		known = { processes: known.processes, windows: state.windows };
 		claimed = true;
 		isClaimDue = false;
@@ -278,7 +278,8 @@ export function closeIdleChildWindows({
 		self,
 	);
 	const isOwn = (w: ShownChildWindow) =>
-		isColdStart(w) && w.session === session;
+		isColdStart(w) &&
+		(w.session === null ? w.child === self : w.session === session); // ruling:R8535-1
 	const mine = [...blank, ...paged.filter(isOwn)];
 	const left = paged.filter((w) => !isOwn(w));
 	const kept = [...used, ...left.map(asPaged)];
