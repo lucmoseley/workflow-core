@@ -5,6 +5,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeFaultyGit } from "./git-fault-fake.ts";
 import { defineTemplate, initGitRepo, scratchPerCase } from "./git-fixture.ts";
+import { SHIM_MARK } from "./hook-shim.js";
 import { HUSKY_LOOKUP, pinHooks, readShim, shimPaths } from "./husky-shim.js";
 import { gitIn, gitTrimmedIn } from "./repo-tree-testkit.ts";
 import { restoreSharedGit } from "./shared-git-settings.mts";
@@ -153,6 +154,73 @@ describe("core.hooksPath", () => {
 			},
 		]);
 		expect(readHooks()).toBe("/dev/null");
+	});
+});
+
+describe("core.hooksPath in an adopter pinned to .husky (#8561)", () => {
+	const adopt = (hook = "pre-commit") => {
+		fs.mkdirSync(path.join(repo, ".husky"), { recursive: true });
+		fs.writeFileSync(
+			path.join(repo, ".husky", hook),
+			`#!/usr/bin/env sh\n${SHIM_MARK}\n`,
+		);
+	};
+	const moveHooks = () => gitIn(repo, "config", "core.hooksPath", ".husky/_");
+
+	it.each([
+		["holds husky's stock shim", () => plantShim(HUSKY_LOOKUP)],
+		["never ran husky itself", () => undefined],
+		[
+			"holds a shim install-hooks.js patched",
+			() => {
+				plantShim(HUSKY_LOOKUP);
+				pinHooks(common);
+			},
+		],
+	])("is put back to .husky where the main checkout %s", (_, plant) => {
+		adopt();
+		plant();
+		moveHooks();
+		expect(check()).toEqual([
+			{
+				isStanding: false,
+				text: expect.stringMatching(
+					/^core\.hooksPath read "\.husky\/_", not \.husky, .* Put back\.$/,
+				),
+			},
+		]);
+		expect(readHooks()).toBe(".husky");
+		expect(check()).toEqual([]);
+	});
+
+	it("is put back where the adopter keeps a pre-commit of its own", () => {
+		adopt("commit-msg");
+		fs.writeFileSync(path.join(repo, ".husky", "pre-commit"), "npm test\n");
+		moveHooks();
+		expect(texts()).toEqual([expect.stringContaining("Put back.")]);
+		expect(readHooks()).toBe(".husky");
+	});
+
+	it("is left at another path the adopter chose", () => {
+		adopt();
+		const chosen = path.join(repo, ".husky");
+		gitIn(repo, "config", "core.hooksPath", chosen);
+		expect(check()).toEqual([]);
+		expect(readHooks()).toBe(chosen);
+	});
+
+	it("is named with its repair where another writer holds the config lock", () => {
+		adopt();
+		moveHooks();
+		fs.writeFileSync(`${configFile()}.lock`, "");
+		expect(check()).toEqual([
+			{
+				isStanding: true,
+				text: expect.stringMatching(
+					/Putting it back failed: [\s\S]*Run: git config --file \S+ --replace-all core\.hooksPath \.husky$/,
+				),
+			},
+		]);
 	});
 });
 

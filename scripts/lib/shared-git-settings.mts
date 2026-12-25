@@ -3,6 +3,7 @@ import path from "node:path";
 import { caught, orFallback, readLogged } from "./caught.js";
 import { dataOrThrow, readText } from "./file-read.js";
 import { gitOutcome, HOOK_GIT_TIMEOUT_MS } from "./git.js";
+import { isHookShim } from "./hook-shim.js";
 import {
 	ANCHORS_SECTION,
 	HUSKY_LOOKUP,
@@ -31,6 +32,8 @@ interface SharedRepo {
 }
 
 const ADOPTER_HOOKS = ".husky";
+const STOCK_HOOKS = ".husky/_";
+const STOCK_HOOKS_LINE = /^.*\bhookspath\b.*[ \t="]\.husky\/_/im;
 const BARE_LINES = /^.*\bbare\b.*$/gim;
 const BARE_FALSE = /^[ \t]*bare[ \t]*=[ \t]*false[ \t\r]*$/i;
 const HOOKS_LINES = /^.*\bhookspath\b.*$/gim;
@@ -101,6 +104,39 @@ function restoreBare(repo: SharedRepo): Finding | null {
 	});
 }
 
+const sayHooksMoved = (found: string, pin: string) =>
+	`core.hooksPath read "${found}", not ${pin}, so a commit or push in a linked worktree could run no git hook.`;
+
+function isAdopter({ checkout }: SharedRepo): boolean {
+	const dir = path.join(checkout, ADOPTER_HOOKS);
+	if (!fs.existsSync(dir)) return false;
+	return fs
+		.readdirSync(dir, { withFileTypes: true })
+		.some(
+			(entry) =>
+				entry.isFile() &&
+				isHookShim(dataOrThrow(readText(path.join(dir, entry.name))) ?? ""),
+		);
+}
+
+function restoreAdopterHooksPath(repo: SharedRepo): Finding | null {
+	if (!STOCK_HOOKS_LINE.test(readConfig(repo)) || !isAdopter(repo)) return null;
+	const isMoved = () => readHooksPath(repo, STOCK_HOOKS) === STOCK_HOOKS;
+	if (!isMoved()) return null;
+	return settle({
+		found: sayHooksMoved(STOCK_HOOKS, ADOPTER_HOOKS),
+		repair: `git config --file ${shellQuote(repo.config)} --replace-all core.hooksPath ${ADOPTER_HOOKS}`,
+		act: () => {
+			writeSetting(
+				repo.common,
+				["core.hooksPath", ADOPTER_HOOKS],
+				HOOK_GIT_TIMEOUT_MS,
+			);
+		},
+		isRight: () => !isMoved(),
+	});
+}
+
 function restoreHooksPath(repo: SharedRepo): Finding | null {
 	const { hooks, shim } = shimPaths(repo.common);
 	const { state } = readShim(shim);
@@ -111,7 +147,7 @@ function restoreHooksPath(repo: SharedRepo): Finding | null {
 	const found = readHooksPath(repo, hooks);
 	if (isKept(found)) return null;
 	return settle({
-		found: `core.hooksPath read "${found}", not ${hooks}, so a commit or push in a linked worktree could run no git hook.`,
+		found: sayHooksMoved(found, hooks),
 		repair: `node ${scriptPath("install-hooks.js")}`,
 		act: () => {
 			if (pinHooks(repo.common, { timeout: HOOK_GIT_TIMEOUT_MS }) === "unknown")
@@ -162,7 +198,13 @@ export function restoreSharedGit(common: string, log: Log): Finding[] {
 	if (checkout === null || !fs.existsSync(path.join(common, "index")))
 		return [];
 	const repo = { common, checkout, config: path.join(common, "config") };
-	return [restoreBare, restoreHooksPath, judgeHead, judgeMain].flatMap(
+	return [
+		restoreBare,
+		restoreAdopterHooksPath,
+		restoreHooksPath,
+		judgeHead,
+		judgeMain,
+	].flatMap(
 		(check) =>
 			readLogged(log, `${check.name} of the shared git settings`, () =>
 				check(repo),
