@@ -52,6 +52,7 @@ const report = (ok, line) => {
 
 ensureHome();
 const dir = at("runs", "prove-outer");
+const tmpOnDisk = process.argv.includes("--tmp-on-disk");
 removeTree(dir);
 fs.mkdirSync(`${dir}/work`, { recursive: true });
 
@@ -72,6 +73,7 @@ const script = tries
 const r = await runInWall(
 	{
 		dir,
+		tmpOnDisk,
 		name: "prove-outer",
 		memoryMb: LIMIT_MB,
 		timeoutMs: TIME_MS,

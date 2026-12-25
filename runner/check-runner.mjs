@@ -214,6 +214,22 @@ test("a reviewer is told the task without the ask", () => {
 	assert.equal(countFindings("Findings: none"), null);
 });
 
+test("a reviewer's /tmp is on disk, and a worker's in memory", async () => {
+	const dirs = [];
+	await reviewed({
+		run: (o) =>
+			run({
+				...o,
+				started: () => {
+					for (const d of [".", ...fs.readdirSync(home("runs", o.name))])
+						if (fs.existsSync(home("runs", o.name, d, "tmp"))) dirs.push(d);
+				},
+			}),
+	});
+	assert.ok(dirs.includes("review1"));
+	assert.ok(!dirs.includes("."), "the worker's is in memory");
+});
+
 test("a review that names no count is read once more, then ends the stage", async () => {
 	const done = await reviewed({
 		run: (o) => run({ ...o, item: { ...o.item, env: { FAKE_VAGUE: "1" } } }),

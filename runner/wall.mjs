@@ -92,12 +92,14 @@ function etcBinds() {
 function buildWallArgs({
 	dir,
 	mounts = [],
+	tmpOnDisk = false,
 	claude = pinnedClaude(),
 	socat = true,
 }) {
 	const managed = path.join(dir, "managed");
 	fs.mkdirSync(managed, { recursive: true });
 	fs.mkdirSync(path.join(dir, "config"), { recursive: true });
+	if (tmpOnDisk) fs.mkdirSync(path.join(dir, "tmp"), { recursive: true });
 	fs.writeFileSync(
 		path.join(managed, "managed-settings.json"),
 		JSON.stringify(MANAGED_SETTINGS, null, 2),
@@ -141,8 +143,7 @@ function buildWallArgs({
 		"/proc",
 		"--dev",
 		"/dev",
-		"--tmpfs",
-		"/tmp",
+		...(tmpOnDisk ? ["--bind", path.join(dir, "tmp"), "/tmp"] : ["--tmpfs", "/tmp"]),
 		"--dir",
 		"/run",
 		"--dir",

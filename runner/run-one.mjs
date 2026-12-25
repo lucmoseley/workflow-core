@@ -47,6 +47,7 @@ export async function turn({
 	dir,
 	name,
 	item,
+	tmpOnDisk,
 	prompt,
 	sessionId,
 	resume,
@@ -72,6 +73,7 @@ export async function turn({
 		{
 			dir,
 			name,
+			tmpOnDisk,
 			claude,
 			socat,
 			timeoutMs,
@@ -312,6 +314,7 @@ export async function runOne({
 					const t = await goAs(
 						{
 							dir: mine,
+							tmpOnDisk: true,
 							name: called,
 							item,
 							sessionId: crypto.randomUUID(),

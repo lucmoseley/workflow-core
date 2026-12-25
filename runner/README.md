@@ -5,7 +5,7 @@ One command starts a Claude agent on one item with one prompt, saves its work, a
 ```
 node runner/setup.mjs                              # once: socat beside the runner, no root
 node runner/check-runner.mjs                       # the runner's own tests, with a stand-in for claude
-node runner/prove-outer.mjs                        # the outer wall, no model
+node runner/prove-outer.mjs                        # the outer wall, no model; --tmp-on-disk for a reviewer's
 node runner/prove-agent.mjs walls                  # as an agent meets them, about $0.30; also no-sandbox, two-stage
 node runner/trial.mjs run --item 4 --arm none --ask "Improve this figure."
 node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop: finished runs are skipped
@@ -17,6 +17,7 @@ node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop:
 - Everything lands in `~/extreme-target-trial/` (`TRIAL_HOME`), outside git: `results/<name>/` for the scorer, `key.jsonl` for which arm it was, `transcripts/<name>.jsonl`.
 - `rounds` ends with exit 3 when it pauses.
 - Up to six runs go at once. A run starts only where it could reach its memory limit, and each live run go a fifth of the way to its own, with 1,094 MB left free. `--change-seat` lets a round begun on one seat finish on another. `--at-once` changes the six; a number in `~/extreme-target-trial/at-once` changes it while the rounds run, and 0 starts no more.
+- A worker's `/tmp` is in memory and counts against its limit; a reviewer's is on disk, since a reviewer clones the repository to compare.
 - While burn mode is on, a run of the next round may start when no run left in this round fits the free memory.
 - A run starts only where the seat's sign-in outlasts one and a half times the longest run seen of its item (15 to 60 minutes, 60 where none is seen).
 - A run is void, never scored, where the walls did not hold, a safety check refused the model, or any other model answered. A run cut off by its time limit is scored and charged its whole budget.
