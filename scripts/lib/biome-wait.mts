@@ -6,6 +6,7 @@ import {
 } from "./biome-wait-log.mts";
 import { caught } from "./caught.js";
 import { envNumber } from "./env-number.mts";
+import { climbClause } from "./gate-wait.js";
 import { hostRoot } from "./host-root.js";
 import { chargeMb } from "./launch-charge.js";
 import { type MbResult, readAvailableMb, readTotalMb } from "./meminfo.js";
@@ -119,7 +120,7 @@ export async function awaitBiomeRoom({
 			finish({ ...common(at), outcome: "launched", start, end: reading });
 			return { ok: true };
 		}
-		const short = `${mem.mb} MB available${climb > 0 ? `, less ${climb} MB other launches have yet to draw,` : ""} against Biome's ~${reach.rungMb} MB rung${clampedClause(reach.ladderMb)}`;
+		const short = `${mem.mb} MB available${climbClause(climb)} against Biome's ~${reach.rungMb} MB rung${clampedClause(reach.ladderMb)}`;
 		const waitedMs = at - startedAt;
 		if (waitedMs >= timeoutMs) {
 			finish({ ...common(at), outcome: "refused", start, end: reading });

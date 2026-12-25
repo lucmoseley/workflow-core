@@ -16,6 +16,7 @@ import { waitForGate } from "./gate-wait.js";
 import { mkScratchDir } from "./git-fixture.ts";
 import { chargeMb as launchChargeMb } from "./launch-charge.js";
 import { readLiveLanders } from "./local-tester.js";
+import { buildWindowsMinute } from "./meminfo-fake.ts";
 import { noop } from "./noop.js";
 import { writePsStub } from "./ps-stub.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -2924,10 +2925,7 @@ describe("the Windows-memory hold, against the real gate (#4557)", () => {
 		let last = first;
 		const write = (mb: number) => {
 			last = mb;
-			fs.appendFileSync(
-				log,
-				`${JSON.stringify({ ts: new Date().toISOString(), win_avail_mb: mb, win_age_s: 5 })}\n`,
-			);
+			fs.appendFileSync(log, buildWindowsMinute(mb, 5));
 		};
 		write(first);
 		const said: string[] = [];

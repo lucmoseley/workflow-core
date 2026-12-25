@@ -19,7 +19,7 @@ import {
 	write,
 } from "./local-tester-testkit.ts";
 import { markersDir } from "./marker-root.js";
-import { buildMeminfo } from "./meminfo-fake.ts";
+import { buildMeminfo, buildWindowsMinute } from "./meminfo-fake.ts";
 import { writePsStub } from "./ps-stub.js";
 import { queueExitLogPath } from "./queue-exit-log.js";
 import { shellQuote } from "./sh-quote.mts";
@@ -28,11 +28,20 @@ import { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } from "./suite-ladder.js";
 import { queueSeat } from "./suite-queue.js";
 import { type QueuePlace, suiteSlot } from "./suite-slot.js";
 import { admitted } from "./suite-slot-fake.ts";
+import { WINDOWS_FLOOR_MB } from "./windows-memory.js";
 import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 localTesterSandbox();
 
 const PART_WEIGHT = { resolvedFiles: 2, wholeSlot: false };
+// guess: long enough for a second poll, #8558
+const ShutSoon = { timeoutMs: 30, pollMs: 10 };
+const readQueueExits = () =>
+	fs
+		.readFileSync(String(queueExitLogPath(work)), "utf8")
+		.trim()
+		.split("\n")
+		.map((l) => JSON.parse(l));
 const WHOLE = { chargeMb: launchChargeMb({ kind: "lander", files: [] }) };
 
 it("holds one slot for the run and releases it, and never runs past a shut gate", async () => {
@@ -55,8 +64,7 @@ it("holds one slot for the run and releases it, and never runs past a shut gate"
 				...WHOLE,
 				gate: () => ({ limb: "count" }),
 				memory: () => ({ ok: true, mb: Number.MAX_SAFE_INTEGER }),
-				timeoutMs: 30,
-				pollMs: 10,
+				...ShutSoon,
 				queueDir: tmp,
 			}),
 		exec: recordingExec().exec,
@@ -77,8 +85,7 @@ it("admits only with the gate open, its turn come and the memory there", async (
 		...WHOLE,
 		gate: () => null,
 		queueDir: tmp,
-		timeoutMs: 30,
-		pollMs: 10,
+		...ShutSoon,
 	};
 	expect(
 		await suiteSlot({ ...open, memory: () => ({ ok: true, mb: 0 }) }),
@@ -118,8 +125,7 @@ it("refuses at the ceiling on the limb the guard named, never running anyway (#2
 				...WHOLE,
 				gate: () => denial,
 				memory: () => ({ ok: true, mb: Number.MAX_SAFE_INTEGER }),
-				timeoutMs: 30,
-				pollMs: 10,
+				...ShutSoon,
 				queueDir: tmp,
 			});
 			return { slot, text: lines.join("") };
@@ -155,8 +161,7 @@ it("clamps a charge past MemTotal to what the machine can supply, and says so on
 		gate: () => null,
 		totalMb: () => 9930,
 		queueDir: tmp,
-		timeoutMs: 30,
-		pollMs: 10,
+		...ShutSoon,
 	};
 	try {
 		const short = await suiteSlot({
@@ -395,8 +400,7 @@ it("opens the gate's memory rung at a whole suite's and a named-file rerun's cha
 			chargeMb,
 			gate: () => null,
 			queueDir: tmp,
-			timeoutMs: 30,
-			pollMs: 10,
+			...ShutSoon,
 			memory: () => ({ ok: true, mb }),
 		});
 	const release = (slot: Awaited<ReturnType<typeof suiteSlot>>) => {
@@ -476,8 +480,7 @@ describe("a run with memory held at 1000-1400 MB (#3764)", () => {
 			chargeMb: 600,
 			gate: () => null,
 			memory: () => ({ ok: true, mb }),
-			timeoutMs: 30,
-			pollMs: 10,
+			...ShutSoon,
 			queueDir: tmp,
 		});
 	beforeEach(() => {
@@ -541,8 +544,7 @@ describe("a run with memory held at 1000-1400 MB (#3764)", () => {
 					chargeMb: 600,
 					gate: () => ({ limb: "count" }),
 					memory: () => ({ ok: true, mb: Number.MAX_SAFE_INTEGER }),
-					timeoutMs: 30,
-					pollMs: 10,
+					...ShutSoon,
 					queueDir: tmp,
 				}),
 			exec: recordingExec().exec,
@@ -564,7 +566,8 @@ describe("a named re-run beside running suites, against the real gate (#8558)", 
 		{ length: 20 / WHOLE_SUITE_WORKERS },
 		() => RunningSuite,
 	);
-	const NoSuchPid = 2 ** 22 + 1;
+	const LinuxPidMaxCeiling = 2 ** 22;
+	const NoSuchPid = LinuxPidMaxCeiling + 1;
 
 	const verdictAt = async (
 		mb: number,
@@ -581,46 +584,43 @@ describe("a named re-run beside running suites, against the real gate (#8558)", 
 		);
 		const minutes = path.join(tmp, "minute.jsonl");
 		if (windowsMb !== undefined)
-			fs.writeFileSync(
-				minutes,
-				`${JSON.stringify({ ts: new Date().toISOString(), win_avail_mb: windowsMb, win_age_s: 0 })}\n`,
-			);
+			fs.writeFileSync(minutes, buildWindowsMinute(windowsMb));
 		vi.stubEnv("TMPDIR", tmp);
 		vi.stubEnv("WFC_MEMINFO", meminfo);
 		vi.stubEnv("WFC_PS", writePsStub(tmp, ps));
 		vi.stubEnv("MEMWATCH_MINUTE_LOG", minutes);
 		const verdict = await localTester({
 			root: work,
-			admit: (slot) => suiteSlot({ ...slot, timeoutMs: 30, pollMs: 10 }),
+			admit: (slot) => suiteSlot({ ...slot, ...ShutSoon }),
 			exec: recordingExec().exec,
 		}).verdict(BATCH0, passing, files);
-		const waits = fs
-			.readFileSync(String(queueExitLogPath(work)), "utf8")
-			.trim()
-			.split("\n")
-			.map((l) => JSON.parse(l));
-		return { kind: verdict.kind, limb: waits.at(-1).limb };
+		return { ...verdict, limb: readQueueExits().at(-1).limb };
 	};
 	const Admitted = { kind: "green", limb: undefined };
 	const HeldOnMemory = { kind: "unknown", limb: "memory" };
 
-	it("admits it on its own rung with 20 workers running, and holds it under that rung", async () => {
+	it("admits it on its own rung with 20 workers running whose memory is drawn, and holds it under that rung", async () => {
 		expect(NamedRung).toBe(2050);
-		expect(await verdictAt(3795)).toEqual(Admitted);
-		expect(await verdictAt(1900)).toEqual(HeldOnMemory);
+		expect(await verdictAt(3795)).toMatchObject(Admitted);
+		expect(await verdictAt(1900)).toMatchObject(HeldOnMemory);
 	});
 
 	it("takes a running suite's undrawn memory off what is available, once", async () => {
 		const undrawn = launchChargeMb({ kind: "suite" });
 		const ps = [`${NoSuchPid} ${RunningSuite}`];
-		expect(await verdictAt(NamedRung + undrawn - 1, { ps })).toEqual(
-			HeldOnMemory,
+		expect(await verdictAt(NamedRung + undrawn - 1, { ps })).toMatchObject({
+			...HeldOnMemory,
+			reason: `no suite slot by the ceiling (${NamedRung + undrawn - 1} MB available, less ${undrawn} MB other launches have yet to draw, against ${NamedRung} MB)`,
+		});
+		expect(await verdictAt(NamedRung + undrawn, { ps })).toMatchObject(
+			Admitted,
 		);
-		expect(await verdictAt(NamedRung + undrawn, { ps })).toEqual(Admitted);
 	});
 
 	it("still holds it on Windows' own memory", async () => {
-		expect(await verdictAt(3795, { windowsMb: 100 })).toEqual({
+		expect(
+			await verdictAt(3795, { windowsMb: WINDOWS_FLOOR_MB - 1 }),
+		).toMatchObject({
 			kind: "unknown",
 			limb: "windows",
 		});
@@ -630,10 +630,10 @@ describe("a named re-run beside running suites, against the real gate (#8558)", 
 		const ps = [RunningSuite];
 		const ladder = suiteRungMb(2 * WHOLE_SUITE_WORKERS);
 		expect(ladder).toBeGreaterThan(rungMb(WHOLE.chargeMb));
-		expect(await verdictAt(ladder - 1, { files: [], ps })).toEqual(
+		expect(await verdictAt(ladder - 1, { files: [], ps })).toMatchObject(
 			HeldOnMemory,
 		);
-		expect(await verdictAt(ladder, { files: [], ps })).toEqual(Admitted);
+		expect(await verdictAt(ladder, { files: [], ps })).toMatchObject(Admitted);
 	});
 });
 
@@ -753,11 +753,7 @@ describe("a lander wait refused and asked again (#8525)", () => {
 				}),
 			exec: recordingExec().exec,
 		}).verdict(BATCH0, passing, ["a.check.js"]);
-		const rows = fs
-			.readFileSync(String(queueExitLogPath(work)), "utf8")
-			.trim()
-			.split("\n")
-			.map((l) => JSON.parse(l));
+		const rows = readQueueExits();
 		expect(rows.at(-1)).toMatchObject({
 			kind: "lander",
 			session: null,

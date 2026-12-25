@@ -18,6 +18,9 @@ export const MEMINFO_BREAKDOWN_KEYS = [
 	"Unevictable",
 ] as const;
 
+export const buildWindowsMinute = (mb: number, ageS = 0) =>
+	`${JSON.stringify({ ts: new Date().toISOString(), win_avail_mb: mb, win_age_s: ageS })}\n`;
+
 const MACHINE_CAP_MB = 10_240;
 
 export function buildMeminfo(
