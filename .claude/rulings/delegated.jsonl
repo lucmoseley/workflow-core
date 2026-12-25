@@ -141,3 +141,4 @@
 {"id":"R8551-1","issue":8551,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8551#issuecomment-8051155168","governs":["scripts/lib/seat-reading.js"]}
 {"id":"R8551-2","issue":8551,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8551#issuecomment-8051156250","governs":["scripts/lib/refill-panel.js"]}
 {"id":"R8551-3","issue":8551,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8551#issuecomment-8051608795","governs":["scripts/lib/seat-reading.js"],"supersedes":["R8551-1"]}
+{"id":"R8550-1","issue":8550,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8550#issuecomment-8051349445","governs":[]}
