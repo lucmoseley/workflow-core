@@ -254,7 +254,6 @@ export async function runOne({
 		const go = async (over) => {
 			const t = await goAs(base, over);
 			// on a resume the total includes the earlier turns (https://code.claude.com/docs/en/headless)
-			// and a turn stopped at its time limit may have left none to add to
 			const total = t.result?.total_cost_usd;
 			if (t.result) costUsd = total >= costUsd ? total : costUsd + total;
 			else if (t.init) costUsd += over.budgetUsd;

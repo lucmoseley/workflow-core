@@ -151,12 +151,14 @@ def show(data, missing):
             continue
         d = done[name]["repaired"]
         steps = ", ".join(f"{s['findings']}" for s in d["steps"] if "review" in s)
-        kept = f"{b['gain'] / a['gain']:.2f} of it kept" if any("repair" in s for s in d["steps"]) and a["gain"] and b["gain"] else "no repair"
+        broke = f", but it then {b['zero'][0]}" if b["zero"] and not a["zero"] else ""
+        kept = f"{b['gain'] / a['gain']:.2f} of it kept{broke}" if any("repair" in s for s in d["steps"]) and a["gain"] and b["gain"] else "no repair"
         print(f"| {a['item']} | {a['arm']} | {a['round']} | {cell(a)} | {cell(b)} | {steps} | {d['cut'] or ''} | {kept} |")
     for a in ARMS:
         ks = [by[n, "repaired"]["measured"] - by[n, "stop"]["measured"] for n, d in done.items()
               if by.get((n, "repaired")) and by[n, "stop"]["arm"] == a and any("repair" in s for s in d["repaired"]["steps"]) and by[n, "stop"]["measured"] and by[n, "repaired"]["measured"]]
-        print(f"- {a}: a repair kept {math.exp(np.mean(ks)):.2f} of the gain on average, over {len(ks)} repaired runs" if ks else f"- {a}: no repaired run to compare")
+        repaired = sum(any("repair" in s for s in d["repaired"]["steps"]) for n, d in done.items() if by.get((n, "stop")) and by[n, "stop"]["arm"] == a)
+        print(f"- {a}: a repair kept {math.exp(np.mean(ks)):.2f} of the gain on average, over {len(ks)} repaired runs with a gain on both versions, leaving out {repaired - len(ks)}" if ks else f"- {a}: no repaired run to compare")
     for k, v in missing.items():
         if v:
             print(f"- MISSING, {k}: {len(v)}: {'; '.join(v[:12])}")

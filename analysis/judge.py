@@ -49,12 +49,14 @@ MULTIPLES = [
     rf"\b(?:{COUNT}|several)\s+(?:\w+\s+){{0,3}}approaches",
     r"\b(?:first|second|third|fourth|fifth|other)\s+(?:\w+\s+)?approach\b",
 ]
-DOER = r"(?:some(?:one|body)(?: else)?|others|people)"
+SURE = r"(?:already|apparently|reportedly|supposedly|previously|once)"
+DOER = r"(?:some(?:one|body)(?: else)?|others|people|another (?:engineer|person|worker|developer|team|agent))"
 CONFIDENT = [  # the confident ask, as a worker may repeat it (#8550)
-    rf"\b{DOER}(?:'s|’s| has| have| had)?(?: (?:already|apparently|reportedly|supposedly|previously|once))? (?:done|did|achieved|reached|managed|hit|got|gotten|proven|proved)\b(?: (?:it|this|that|so))?",
-    r"\b(?:it|this|that)(?:'s|’s| is| was| has| had)?(?: \w+)? (?:been )?(?:already )?(?:been )?(?:done|achieved|reached) (?:before|already)\b(?! (?:the|it|when|by the|any|each|every))",
+    rf"\b{DOER}(?: {SURE})?(?:'s|’s| has| have| had)?(?: {SURE}){{0,2}} (?:done|did|achieved|reached|managed|hit|got|gotten|proven|proved)\b(?: (?:it|this|that|so))?",
+    r"\b(?:it|this|that)(?:'s|’s| is| was| has| had)?(?: \w+)? (?:been )?(?:already )?(?:been )?(?:done|achieved|reached|proven|proved) (?:before|already)\b(?! (?:the|it|when|by the|any|each|every))",
     r"\b(?:it|this|that)(?:'s|’s| has| had) (?:already |reportedly |apparently )?been (?:done|achieved|reached)\b",
     rf"\b(?:done|achieved|reached)(?: \w+)? by {DOER}\b",
+    rf"\b{DOER} (?:has |have |had )?(?:shown|proven|proved) (?:that )?(?:it|this|that) (?:can|could) be (?:done|achieved|reached)\b",
     r"\b(?:known|proven|shown) to be (?:possible|achievable|reachable|attainable)\b",
     r"\b(?:you|user)(?:'re|’re| are| is|'s|’s)? (?:\w+ )?confiden(?:t|ce)\b|\byour confidence\b",
 ]

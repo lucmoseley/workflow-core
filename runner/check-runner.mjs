@@ -211,7 +211,11 @@ test("a reviewer is told the task without the ask", () => {
 	assert.match(asked, /<task>\nMake it fast\. Improve this figure\.\n<\/task>/);
 	assert.doesNotMatch(asked, /ASK/);
 	assert.equal(countFindings("1. x\n\n**Findings: 2**"), 2);
-	assert.equal(countFindings("Findings: none"), null);
+	assert.equal(countFindings("Findings:\n2"), 2);
+	assert.equal(countFindings("Findings: 2 (both minor)"), 2);
+	assert.equal(countFindings("Findings: 2\nFindings: 10 items were tested"), 2);
+	for (const none of ["none", "0 blocking, 2 minor", "1. The parser breaks"])
+		assert.equal(countFindings(`Findings: ${none}`), null, none);
 });
 
 test("a reviewer's /tmp is on disk, and a worker's in memory", async () => {
@@ -340,13 +344,13 @@ test("a round waits for the seat at its limit, and changes seat half way only wh
 	assert.deepEqual(ids("done"), ["h", "j", "i"]);
 });
 
-test("a run starts only where it could reach its limit, and the live runs grow by a fifth, above the floor", () => {
+test("a run starts only where it and every live run could reach their limits, above the floor", () => {
 	const live = [{ limitMb: 2000, heldMb: 500 }];
-	assert.equal(hasRoom({ freeMb: 3394, live, limitMb: 2000 }), true);
-	assert.equal(hasRoom({ freeMb: 3393, live, limitMb: 2000 }), false);
+	assert.equal(hasRoom({ freeMb: 4594, live, limitMb: 2000 }), true);
+	assert.equal(hasRoom({ freeMb: 4593, live, limitMb: 2000 }), false);
 	const two = [...live, ...live];
-	assert.equal(hasRoom({ freeMb: 3694, live: two, limitMb: 2000 }), true);
-	assert.equal(hasRoom({ freeMb: 3693, live: two, limitMb: 2000 }), false);
+	assert.equal(hasRoom({ freeMb: 6094, live: two, limitMb: 2000 }), true);
+	assert.equal(hasRoom({ freeMb: 6093, live: two, limitMb: 2000 }), false);
 });
 
 test("a start-up event with a tool, server or plugin past the wall stops the run", () => {

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
+import cli from "../scripts/lib/cli-args.js";
 import { at, ensureHome, removeTree } from "./home.mjs";
 import { FLOOR_MB } from "./rounds.mjs";
 import { runInWall } from "./wall.mjs";
@@ -52,7 +53,11 @@ const report = (ok, line) => {
 
 ensureHome();
 const dir = at("runs", "prove-outer");
-const tmpOnDisk = process.argv.includes("--tmp-on-disk");
+const { flags } = cli.parseOrExit(process.argv.slice(2), {
+	usage: "usage: node runner/prove-outer.mjs [--tmp-on-disk]",
+	flags: { "--tmp-on-disk": "boolean" },
+});
+const tmpOnDisk = Boolean(cli.flagValue(flags, "--tmp-on-disk"));
 removeTree(dir);
 fs.mkdirSync(`${dir}/work`, { recursive: true });
 
