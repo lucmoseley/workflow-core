@@ -147,3 +147,4 @@
 {"id":"R8533-1","issue":8533,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8533#issuecomment-8059696756","governs":["scripts/lib/launch-spellings.mts"]}
 {"id":"R8535-1","issue":8535,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8535#issuecomment-8063523512","governs":["scripts/lib/chrome-windows.mts"]}
 {"id":"R8537-1","issue":8537,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8537#issuecomment-8064072750","governs":[]}
+{"id":"R8552-1","issue":8552,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8552#issuecomment-8065038414","governs":[]}
