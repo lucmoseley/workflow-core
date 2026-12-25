@@ -13,6 +13,7 @@ export const ANCHORS_REL = ".claude/rulings/anchors.jsonl"; // ruling:R8211-1
 export const DELEGATED_REL = ".claude/rulings/delegated.jsonl"; // ruling:R8364-1
 // #7822
 export const ID_SOURCE = String.raw`R[1-9]\d*(?:-[1-9]\d*)?`;
+export const CITED_ID_SOURCE = String.raw`(?<![\w-])${ID_SOURCE}(?![\w-])`;
 export const ID = new RegExp(`^${ID_SOURCE}$`);
 export const ID_FORM = "R<ticket>-<k> or R<n>";
 export const mintPrefix = (issue: number) => `R${issue}-`;

@@ -68,7 +68,6 @@ const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
 const {
 	conditionsRefusal,
-	buildCarriedReader,
 	buildGitTouchReader,
 } = require("./lib/close-conditions.mts");
 const { fromEnv: sessionFromEnv } = require("./lib/session-id.js");
@@ -105,6 +104,9 @@ function refuse(text, code = 2) {
 	io.warn(text);
 	refusedCodes.push(code);
 }
+
+const readRegister = () =>
+	require("./lib/rulings.mts").loadRegister(worktreeRoot());
 
 /** @param {string} what @param {string} why */
 const printNotRun = (what, why) => io.warn(describeNotRun(what, why));
@@ -254,9 +256,7 @@ function checkComment(comment, n, notPlanned) {
 		refuse(
 			`the comment is a whole-spec review that tickets a finding naming no exception:\n${ticketed}`,
 		);
-	const cited = citedLimitRefusal(comment, () =>
-		require("./lib/rulings.mts").loadRegister(worktreeRoot()),
-	);
+	const cited = citedLimitRefusal(comment, readRegister);
 	if (cited) refuse(`the comment carries ${cited}`);
 	if (notPlanned) return;
 	if (!hasLine(comment, "Values", "\\S"))
@@ -310,11 +310,8 @@ function checkValuesGuesses(comment, issue) {
 function checkConditions(comment, issue, repo) {
 	const refusal = conditionsRefusal(issue.number, issue.body, comment, {
 		readTouch: buildGitTouchReader(worktreeRoot()),
-		isCarried: buildCarriedReader(comment, repo, () =>
-			require("./lib/rulings.mts")
-				.loadRegister(worktreeRoot())
-				.entries.map((entry) => entry.id),
-		),
+		tracker: repo,
+		readRulingIds: () => readRegister().entries.map((entry) => entry.id),
 	});
 	if (refusal) refuse(refusal);
 }

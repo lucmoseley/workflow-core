@@ -4,11 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-	buildCarriedReader,
-	buildGitTouchReader,
-	conditionsRefusal,
-} from "./close-conditions.mts";
+import { buildGitTouchReader, conditionsRefusal } from "./close-conditions.mts";
 import { defineTemplate } from "./git-fixture.ts";
 
 type Readers = Parameters<typeof conditionsRefusal>[3];
@@ -40,13 +36,14 @@ const touches =
 			? { ok: true, touched: `${file}:${line}` === at }
 			: { ok: false, why: "unknown revision" };
 
-const buildReaders = (comment: string, at = ""): Readers => ({
+const buildReaders = (at = ""): Readers => ({
 	readTouch: touches(at),
-	isCarried: buildCarriedReader(comment, "o/r", () => ["R12-1"]),
+	tracker: "o/r",
+	readRulingIds: () => ["R12-1"],
 });
 
 const refuse = (comment: string, body = BODY) =>
-	conditionsRefusal(569, body, comment, buildReaders(comment, "plan.md:3"));
+	conditionsRefusal(569, body, comment, buildReaders("plan.md:3"));
 
 const pass = (towel: string) =>
 	`Done.\n\n**Outstanding:** #7 (check on the phone)\n\n**Conditions:**\n- "Please actually fix it this time" — \`3 passed, 0 failed\`\n- "Add a towel line" — ${towel}\n- "verify … via computer use" — unmet — only Chrome was checked, #7\n`;
@@ -65,7 +62,7 @@ describe("conditionsRefusal (#7409)", () => {
 	it("reads a heading with trailing text, and ends the section at any heading", () => {
 		const body =
 			"## Luc's words (verbatim)\n\nMake it blue now.\n\n### Notes\n\nnot his\n";
-		expect(conditionsRefusal(1, body, "Done.", buildReaders(""))).toContain(
+		expect(conditionsRefusal(1, body, "Done.", buildReaders())).toContain(
 			"has no **Conditions:** block",
 		);
 		expect(
@@ -73,7 +70,7 @@ describe("conditionsRefusal (#7409)", () => {
 				1,
 				body,
 				'**Conditions:**\n- "Make it blue now." — `colour: blue`\n',
-				buildReaders(""),
+				buildReaders(),
 			),
 		).toBe("");
 	});
@@ -126,7 +123,7 @@ describe("conditionsRefusal (#7409)", () => {
 				1,
 				body,
 				'**Conditions:**\n- "All of the "form video" links seem to be dead" — `200 OK`\n',
-				buildReaders(""),
+				buildReaders(),
 			),
 		).toBe("");
 	});
@@ -226,14 +223,14 @@ describe("conditionsRefusal edge cases (#7409 review round two)", () => {
 		const body =
 			"## Luc's words\n\n```\n# not a heading\n```\n\n> Please actually fix it this time\n";
 		expect(
-			conditionsRefusal(1, body, "**Conditions:**\n", buildReaders("")),
+			conditionsRefusal(1, body, "**Conditions:**\n", buildReaders()),
 		).toContain("has no **Conditions:** block");
 		expect(
 			conditionsRefusal(
 				1,
 				"## Question\n\n```\n## Luc's words\n\n> example\n```\n",
 				"Done.",
-				buildReaders(""),
+				buildReaders(),
 			),
 		).toBe("");
 	});
@@ -273,6 +270,7 @@ describe("the founder's words no line covers (#8523)", () => {
 	it("passes that half once its unmet line names an issue on the Outstanding line, or a ruling in the register", () => {
 		for (const [why, outstanding] of [
 			["its own effort, #9", "#9 (the morning routine's videos)"],
+			["see #7/#9", "#9 (the morning routine's videos)"],
 			["its own effort, #9", "o/r#9 (the morning routine's videos)"],
 			["dropped by R12-1", "none"],
 		])
@@ -304,7 +302,13 @@ describe("the founder's words no line covers (#8523)", () => {
 		const said = (rest: string) =>
 			refuse(close(`${GYM}- "${LATER}" — ${rest}\n`), INCIDENT);
 		expect(said("no condition")).toBe("");
-		expect(said("no condition (an aside)")).toBe("");
+		for (const why of [
+			" (an aside)",
+			", an aside",
+			": an aside",
+			" — an aside",
+		])
+			expect(said(`no condition${why}`)).toBe("");
 		expect(said("no conditions left")).toContain("gives no evidence");
 		expect(said("there is no condition")).toContain("gives no evidence");
 	});

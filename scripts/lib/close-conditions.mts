@@ -1,4 +1,6 @@
+import { parseCitations } from "./cited-issues.js";
 import { gitOutcome, SHA_SHAPE } from "./git.js";
+import { lastEntry } from "./list-entry.mts";
 import {
 	fenceRun,
 	isFenceClose,
@@ -7,7 +9,7 @@ import {
 import { buildLineRe } from "./marker-line.js";
 import { judge, readCanonicalRef } from "./outstanding-line.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
-import { ID_SOURCE } from "./rulings-paths.mts";
+import { CITED_ID_SOURCE } from "./rulings-paths.mts";
 
 const WORDS_HEADING = /^##[ \t]+\S.*?['’]s words\b.*$/i;
 const ANY_HEADING = /^#{1,6}[ \t]+\S/;
@@ -15,7 +17,7 @@ const MARKER = buildLineRe("Conditions", "(.*)$", "");
 const ITEM = /^[ \t]{0,3}[-*+][ \t](.*)$/;
 const CONTINUATION = /^[ \t]{2,}\S/;
 const QUOTED = /^(?:"(.+?)"|“(.+?)”)(?=[ \t]+[—–]|[ \t]*$)/;
-const NO_CONDITION_TAIL = String.raw`[ \t]*[—–][ \t]*no condition(?:[ \t]*[—–(].*|\.)?$`;
+const NO_CONDITION_TAIL = String.raw`[ \t]*[—–][ \t]*no condition(?:[ \t]*[—–(,:].*|\.)?$`;
 const NO_CONDITION = new RegExp(`^${NO_CONDITION_TAIL}`, "i");
 const GREEDY_QUOTED_NO_CONDITION = new RegExp(
 	`^(?:"(.+)"|“(.+)”)(?=${NO_CONDITION_TAIL})`,
@@ -34,8 +36,7 @@ const PATH_LINE = /(?<![^\s`,])[^\s`:,]+\.[\w-]+:\d+\b/;
 const CODE_SPAN = /`([^`\n]+)`/g;
 const BARE_PATH = /^[^\s`:,]+\.[\w-]+$/;
 const ELLIPSIS = /…|\.{3}/;
-const ISSUE_REF = /(?<![\w./-])(?:[\w-]+\/)?[\w.-]*#\d+/g;
-const RULING_ID = new RegExp(`(?<![\\w-])${ID_SOURCE}(?![\\w-])`, "g");
+const RULING_ID = new RegExp(CITED_ID_SOURCE, "g");
 const SPOKEN = /[\p{L}\p{N}]/u;
 const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm;
 // measured: 606 stretches in 219 of 255 past closes at 3, #8523
@@ -43,12 +44,18 @@ const MIN_QUOTE_WORDS = 3;
 
 type TouchRead = { ok: true; touched: boolean } | { ok: false; why: string };
 type ReadTouch = (sha: string, file: string, line: number) => TouchRead;
-type IsCarried = (why: string) => boolean;
 type Span = [start: number, end: number];
 
 interface Readers {
 	readTouch: ReadTouch;
-	isCarried: IsCarried;
+	tracker: string;
+	readRulingIds: () => string[];
+}
+
+interface Close extends Readers {
+	n: number;
+	quote: string[];
+	comment: string;
 }
 
 interface Item {
@@ -204,7 +211,7 @@ function quotedSpans(item: Item, hay: string): Span[] {
 	let found = findPieces(item.pieces, hay, 0);
 	while (found.length > 0) {
 		spans.push(...found);
-		found = findPieces(item.pieces, hay, found.at(-1)?.[1] ?? hay.length);
+		found = findPieces(item.pieces, hay, lastEntry(found, "span")[1]);
 	}
 	return spans;
 }
@@ -261,13 +268,14 @@ function commitFault(commit: RegExpExecArray, readTouch: ReadTouch): string {
 		: `commit ${sha}'s diff does not add or change ${file}:${line}`;
 }
 
-function evidenceFault(item: Item, { readTouch, isCarried }: Readers): string {
+function evidenceFault(item: Item, close: Close): string {
 	const { rest } = item;
+	const { readTouch } = close;
 	if (NO_CONDITION.test(rest)) return "";
 	if (UNMET.test(rest))
-		return isCarried(rest)
+		return isCarried(rest, close)
 			? ""
-			: "is unmet, and names neither an issue on the **Outstanding:** line that carries it nor a ruling in the register that dropped it";
+			: "is unmet, and names neither an issue on the **Outstanding:** line that carries it nor the R<ticket>-<k> of a ruling in the register that dropped it; an ask a closed ticket met takes that ticket's commit or a check's output instead";
 	const commits = [...rest.matchAll(COMMIT)];
 	if (commits.length > 0)
 		return commits
@@ -312,39 +320,32 @@ export function buildGitTouchReader(root: string): ReadTouch {
 	};
 }
 
-export function buildCarriedReader(
-	comment: string,
-	tracker: string,
-	readRulingIds: () => string[],
-): IsCarried {
-	return (why) => {
-		const { items } = judge(comment, {
-			grammar: "outstanding",
-			tracker,
-			shapeOnly: true,
-		});
-		const refs = (why.match(ISSUE_REF) ?? []).map((ref) =>
-			readCanonicalRef(ref, tracker),
-		);
-		if (items.some((item) => refs.includes(item.ref))) return true;
-		const cited = why.match(RULING_ID) ?? [];
-		return cited.length > 0 && readRulingIds().some((id) => cited.includes(id));
-	};
+function isCarried(
+	why: string,
+	{ comment, tracker, readRulingIds }: Close,
+): boolean {
+	const { items } = judge(comment, {
+		grammar: "outstanding",
+		tracker,
+		shapeOnly: true,
+	});
+	const refs = parseCitations(why).map((c) =>
+		readCanonicalRef(`${c.qualifier ?? ""}#${c.n}`, tracker),
+	);
+	if (items.some((item) => refs.includes(item.ref))) return true;
+	const cited: string[] = why.match(RULING_ID) ?? [];
+	return cited.length > 0 && readRulingIds().some((id) => cited.includes(id));
 }
 
-const FORMS = `Write it under the comment as:\n**Conditions:**\n- "<the founder's words this line answers>" — <sha> <path>:<line>\n- "<words>" — \`<a check's printed output>\`\n- "<words>" — unmet — <why, naming the open #N on the **Outstanding:** line that carries it, or the founder's ruling that dropped it>\n- "<words>" — no condition\nOne line per condition, quoting at least ${MIN_QUOTE_WORDS} of his words; quote a part of a paragraph, "…" marking a gap, where one paragraph holds several. Every run of ${MIN_QUOTE_WORDS} or more of his words needs a line, a gap's included. "no condition" is for a reason, a complaint or an aside that asks for nothing; an ask put off, or left to another ticket, is unmet.`;
+const FORMS = `Write it under the comment as:\n**Conditions:**\n- "<the founder's words this line answers>" — <sha> <path>:<line>\n- "<words>" — \`<a check's printed output>\`\n- "<words>" — unmet — <why, naming the open #N on the **Outstanding:** line that carries it, or the R<ticket>-<k> of the founder's ruling that dropped it>\n- "<words>" — no condition\nOne line per condition, quoting at least ${MIN_QUOTE_WORDS} of his words; quote a part of a paragraph, "…" marking a gap, where one paragraph holds several. Every run of ${MIN_QUOTE_WORDS} or more of his words needs a line, a gap's included. "no condition" is for a reason, a complaint or an aside that asks for nothing; an ask put off, or left to an open ticket, is unmet; one a closed ticket met takes that ticket's commit or a check's output.`;
 
-function itemFault(
-	n: number,
-	item: Item,
-	quote: string[],
-	readers: Readers,
-): string {
+function itemFault(item: Item, close: Close): string {
+	const { n, quote } = close;
 	if (item.words === null)
 		return `  - ${item.raw}\n    opens with none of the founder's words in double quotes followed by —`;
 	if (!quote.some((p) => isQuotedIn(item, p)))
 		return `  - "${item.words}"\n    is not in #${n}'s founder's-words section, or quotes too few of its words`;
-	const fault = evidenceFault(item, readers);
+	const fault = evidenceFault(item, close);
 	return fault ? `  - "${item.words}"\n    ${fault}` : "";
 }
 
@@ -359,9 +360,8 @@ export function conditionsRefusal(
 	const items = parseItems(comment);
 	if (items === null || items.length === 0)
 		return `#${n} quotes the founder's words, and the comment has no **Conditions:** block giving each condition in them its evidence.\n${FORMS}`;
-	const faults = items
-		.map((item) => itemFault(n, item, quote, readers))
-		.filter(Boolean);
+	const close = { n, quote, comment, ...readers };
+	const faults = items.map((item) => itemFault(item, close)).filter(Boolean);
 	for (const p of quote)
 		for (const words of findUncovered(p, items))
 			faults.push(`  - "${words}"\n    has no line`);
