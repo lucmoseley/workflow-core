@@ -22,7 +22,7 @@ const REFRESH_START_MS = 1000;
 // guess, #8421
 export const SETTLE_TIMEOUT_MS = 30_000;
 // measured: a 44.2 s run on CLI 2.1.358, #8549
-const REFRESHER_LIMIT_MS = PROBE_TIMEOUT_MS;
+const REFRESHER_LIMIT_MS = PROBE_TIMEOUT_MS; // ruling:R8549-1
 // guess, #8549
 const KILL_GRACE_S = 5;
 // guess, #8549
