@@ -123,7 +123,7 @@ function readWorktreeEdits(dir) {
 /**
  * @param {string} commonDir
  * @param {string} label
- * @returns {{at: number, ref: string, dirt: string[]}[]}
+ * @returns {{at: number, ref: string, dirt: string[], file: string}[]}
  */
 function readWorktreeMarkers(commonDir, label) {
 	const dir = path.join(commonDir, FILED_DIR);
@@ -135,8 +135,9 @@ function readWorktreeMarkers(commonDir, label) {
 	return names
 		.filter((n) => n.startsWith(prefix) && n.endsWith(".json"))
 		.flatMap((n) => {
-			const m = readMarker(path.join(dir, n));
-			return m?.ref ? [{ ...m, ref: m.ref }] : [];
+			const file = path.join(dir, n);
+			const m = readMarker(file);
+			return m?.ref ? [{ ...m, ref: m.ref, file }] : [];
 		});
 }
 
@@ -198,6 +199,16 @@ function dropWorktreeFilings(commonDir, label) {
 }
 
 /**
+ * @param {string} commonDir
+ * @param {string} label
+ * @param {string} ref
+ */
+function dropWorktreeFiling(commonDir, label, ref) {
+	for (const m of readWorktreeMarkers(commonDir, label))
+		if (m.ref === ref) fs.rmSync(m.file, { force: true });
+}
+
+/**
  * @param {string} dir
  */
 function buildWaysOut(dir) {
@@ -212,6 +223,7 @@ function buildWaysOut(dir) {
 module.exports = {
 	FILED_DIR,
 	buildWaysOut,
+	dropWorktreeFiling,
 	dropWorktreeFilings,
 	markerName,
 	parseFilingRef,

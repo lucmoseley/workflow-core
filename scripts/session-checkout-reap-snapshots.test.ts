@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deadPid } from "./lib/dead-pid-testkit.ts";
-import { readGhLog, stubGhScript } from "./lib/gh-stub.ts";
+import { buildClosingGh, readGhLog, stubGhScript } from "./lib/gh-stub.ts";
 import { FILED_DIR, markerName } from "./lib/orphan-filings.js";
 import {
 	commonDir,
@@ -30,11 +30,8 @@ const closeCalls = () =>
 		.split("\n")
 		.filter((l) => l.startsWith("issue close"));
 
-function fakeGh(state = "CLOSED") {
-	const { env } = stubGhScript(
-		tmp,
-		`#!/bin/sh\nprintf '%s\\n' "$*" >> '${ghLog()}'\ncase "$*" in *view*) echo ${state};; esac\n`,
-	);
+function fakeGh({ refuses = "none" } = {}) {
+	const { env } = stubGhScript(tmp, buildClosingGh(ghLog(), refuses));
 	vi.stubEnv("WFC_GH", env.WFC_GH);
 }
 
@@ -53,6 +50,18 @@ function snapshotUnder(wt: string, name: string) {
 	git(wt, "worktree", "add", "-q", "--detach", dir);
 	fs.writeFileSync(path.join(dir, "package.json"), '{"edited":true}\n');
 	git(dir, "add", "-A");
+	return dir;
+}
+
+function leftoverUnder(wt: string, slot: number) {
+	const dir = path.join(
+		wt,
+		".claude",
+		"worktrees",
+		`isolated-${deadPid()}-${slot}`,
+	);
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(path.join(dir, "tsconfig.json"), "{}\n");
 	return dir;
 }
 
@@ -79,19 +88,24 @@ function fileFor(dir: string, ref: string, state = "s") {
 }
 
 describe("a test run's snapshot under a standing session worktree (#8559)", () => {
-	it("is removed once its process is dead, and its orphaned-edit filings close", () => {
+	it("is removed once its process is dead, git's registration of it standing or gone, and its orphaned-edit filings close", () => {
 		const wt = standingSession();
 		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
 		const markers = [
 			fileFor(dir, "https://github.com/o/r/issues/7", "first"),
 			fileFor(dir, "https://github.com/o/r/issues/9", "second"),
 		];
+		const leftovers = [1, 2].map((slot) => leftoverUnder(wt, slot));
+		fs.writeFileSync(
+			path.join(leftovers[1] ?? "", ".git"),
+			`gitdir: ${path.join(commonDir(), "worktrees", "pruned")}\n`,
+		);
 
 		const r = reap();
 
 		expect(r.status, r.stderr).toBe(0);
 		expect(registered().sort()).toEqual([main, wt].sort());
-		expect(fs.existsSync(dir)).toBe(false);
+		expect([dir, ...leftovers].filter((d) => fs.existsSync(d))).toEqual([]);
 		expect(
 			closeCalls()
 				.map((c) => c.split(" ")[2])
@@ -136,9 +150,13 @@ describe("a test run's snapshot under a standing session worktree (#8559)", () =
 		expect(fs.existsSync(marker)).toBe(false);
 	});
 
-	it("keeps a filing that would not close for the next pass, naming it and the way out", () => {
-		const marker = fileFor(goneSnapshot(), "https://github.com/o/r/issues/7");
-		fakeGh("OPEN");
+	it("keeps a filing that would not close for the next pass, naming it and the way out, and claims no close for one closed before", () => {
+		const gone = goneSnapshot();
+		const marker = fileFor(gone, "https://github.com/o/r/issues/7", "first");
+		const other = fileFor(gone, "https://github.com/o/r/issues/9", "second");
+		const before = fileFor(gone, "https://github.com/o/r/issues/8", "third");
+		fs.writeFileSync(ghLog(), "issue close 8 \n");
+		fakeGh({ refuses: "7" });
 
 		const failed = reap();
 
@@ -149,7 +167,9 @@ describe("a test run's snapshot under a standing session worktree (#8559)", () =
 		expect(failed.stderr).toContain(
 			"(it reads back as OPEN) — close it by hand",
 		);
+		expect(failed.stderr).toMatch(/closed orphaned-edit filing.*: #9$/m);
 		expect(fs.existsSync(marker)).toBe(true);
+		expect([other, before].filter((m) => fs.existsSync(m))).toEqual([]);
 
 		fakeGh();
 		expect(reap().status).toBe(0);

@@ -207,7 +207,9 @@ function closeFiling(ref, { target, root }) {
 		);
 		return 1;
 	}
-	io.out(`${ref}: closed as completed.\n`);
+	io.out(
+		`${ref}: ${closed.already ? "was already closed" : "closed as completed"}.\n`,
+	);
 	return releaseOwnClaim(io, closed.number) === 0 ? 0 : 1;
 }
 

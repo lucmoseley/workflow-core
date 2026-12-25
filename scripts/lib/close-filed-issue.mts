@@ -10,6 +10,10 @@ interface Named {
 	number: number;
 }
 
+interface Closed extends Named {
+	already: boolean;
+}
+
 interface Unclosed {
 	ok: false;
 	kind: "no-issue" | "no-tracker" | "refused";
@@ -37,15 +41,21 @@ function resolveFiling(ref: string, root: string): Named | Unclosed {
 	}
 }
 
+const readState = (n: string, repo: string) =>
+	String(
+		gh(["issue", "view", n, "--repo", repo, "--json", "state", "-q", ".state"]),
+	).trim();
+
 export function closeFiledIssue(
 	ref: string,
 	{ comment, root }: { comment: string; root: string },
-): Named | Unclosed {
+): Closed | Unclosed {
 	const filing = resolveFiling(ref, root);
 	if (!filing.ok) return filing;
 	const { repo } = filing;
 	const n = String(filing.number);
 	try {
+		if (readState(n, repo) === "CLOSED") return { ...filing, already: true };
 		gh([
 			"issue",
 			"close",
@@ -57,22 +67,11 @@ export function closeFiledIssue(
 			"--comment",
 			comment,
 		]);
-		const state = gh([
-			"issue",
-			"view",
-			n,
-			"--repo",
-			repo,
-			"--json",
-			"state",
-			"-q",
-			".state",
-		]);
-		if (String(state).trim() !== "CLOSED")
-			throw new Error(`it reads back as ${String(state).trim()}`);
+		const state = readState(n, repo);
+		if (state !== "CLOSED") throw new Error(`it reads back as ${state}`);
 	} catch (e) {
 		return { ok: false, kind: "refused", why: parseErrLine(e) };
 	}
 	recordOwnAct("close", repo, filing.number);
-	return filing;
+	return { ...filing, already: false };
 }

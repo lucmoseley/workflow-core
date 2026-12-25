@@ -75,6 +75,12 @@ export function stubGhScript(
 	};
 }
 
+export const buildClosingGh = (log: string, refuses = "none") => `#!/bin/sh
+printf '%s\\n' "$*" >> '${log}'
+[ "$2" = view ] || exit 0
+if [ "$3" != "${refuses}" ] && grep -q "^issue close $3 " '${log}'; then echo CLOSED; else echo OPEN; fi
+`;
+
 export type RouteAnswer =
 	| { kind: string; value: unknown; slurp?: boolean }
 	| GhAnswer;
