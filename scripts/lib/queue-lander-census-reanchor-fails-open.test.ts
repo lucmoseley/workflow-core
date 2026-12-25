@@ -76,6 +76,7 @@ describe("the lander's census re-anchor (#7775)", () => {
 		expect(logged()).toMatch(
 			/^queue-lander: GUARD-CHANGED {2}scripts\/lib\/issue-create-label\.js has changed since it was measured .*census payloads tried, gate print differently/m,
 		);
+		expect(logged()).not.toContain("already names this");
 		mergeTwo(first, commitAt("c", first), commitAt("d", first), {
 			failsOpen,
 		});
