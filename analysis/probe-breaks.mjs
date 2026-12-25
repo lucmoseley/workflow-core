@@ -70,7 +70,7 @@ try {
 	await probe("the start code");
 	for (const s of rows("key.jsonl"))
 		if (s.event === "start" && String(s.item) === n && scored.has(s.name))
-			for (const which of ["stop", "kept-going"]) {
+			for (const which of ["stop", "kept-going", "repaired"]) {
 				const file = at("results", s.name, `${which}.patch`);
 				if (fs.existsSync(file))
 					await probe(
