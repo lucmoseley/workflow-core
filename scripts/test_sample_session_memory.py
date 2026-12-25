@@ -506,7 +506,10 @@ def node_refused(monkeypatch):
 def test_a_due_token_is_settled_before_the_sessions_are_listed(seat_expiring_in):
     calls = seat_expiring_in(-60)
     assert m.list_sessions() == []
-    assert calls() == ["auth status --json", "agents --json"]
+    assert calls() == [
+        "-p /usage --permission-mode manual",
+        "agents --json",
+    ]
 
 
 @pytest.mark.usefixtures("node_refused")

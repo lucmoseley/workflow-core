@@ -15,6 +15,7 @@ const {
 	seatOfLaunch,
 } = require("./refill-seats.js");
 const { readBlankedText } = require("./seat-credentials.mts");
+const { SETTLE_TIMEOUT_MS, settleSeatTokens } = require("./seat-token.mts");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #2236
@@ -39,15 +40,53 @@ const UNRUNNABLE = ["ENOENT", "EACCES", "ENOTDIR"];
  */
 const isSet = (v) => v !== undefined && v !== "";
 
+/** @param {NodeJS.ProcessEnv} env */
+const providerFlags = (env) =>
+	Object.keys(env).filter(
+		(k) =>
+			k.startsWith("CLAUDE_CODE_USE_") &&
+			isSet(env[k]) &&
+			!OFF.includes(String(env[k]).toLowerCase()),
+	);
+
+/** @param {NodeJS.ProcessEnv} env */
+const seatOf = (env) =>
+	configDirFrom(env.CLAUDE_CONFIG_DIR, env.HOME ?? os.homedir());
+
+// #8549
+/** @param {NodeJS.ProcessEnv} env */
+const isSeatLoginBypassed = (env) =>
+	isSet(env.CLAUDE_CODE_OAUTH_TOKEN) || providerFlags(env).length > 0;
+
 /**
- * @param {string} bin
- * @param {NodeJS.ProcessEnv} env
- * @param {string} cwd
- * @param {typeof spawnRaw} spawn
- * @returns {{why: string, error?: Error}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
+ * @typedef {{bin: string, env: NodeJS.ProcessEnv, spawn: typeof spawnRaw,
+ *   cwd?: string, leftMs?: number}} AuthRead
  */
-function readAuthStatus(bin, env, cwd, spawn) {
-	const r = spawn(bin, ["auth", "status", "--json"], {
+
+/**
+ * @param {AuthRead} read
+ * @returns {string[]}
+ */
+function settleSeat({ bin, env, spawn, leftMs = SETTLE_TIMEOUT_MS }) {
+	if (isSeatLoginBypassed(env)) return [];
+	const { unstarted, stillDue } = settleSeatTokens([seatOf(env)], {
+		bin,
+		env,
+		spawn,
+		timeoutMs: Math.min(leftMs, SETTLE_TIMEOUT_MS),
+	});
+	return [...unstarted, ...stillDue];
+}
+
+/**
+ * @param {AuthRead} read
+ * @returns {{why: string}|{why: string, error: Error}|{why: string, due: true}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
+ */
+function readAuthStatus(read) {
+	const { bin, env, cwd, spawn } = read;
+	const due = settleSeat(read);
+	const command = due.length > 0 ? ["--version"] : ["auth", "status"];
+	const r = spawn(bin, due.length > 0 ? command : [...command, "--json"], {
 		env,
 		cwd,
 		stdio: ["ignore", "pipe", "pipe"],
@@ -55,13 +94,18 @@ function readAuthStatus(bin, env, cwd, spawn) {
 	});
 	if (r.error)
 		return {
-			why: `\`${bin} auth status\` failed: ${r.error.message}`,
+			why: `\`${bin} ${command.join(" ")}\` failed: ${r.error.message}`,
 			error: r.error,
 		};
+	if (due.length > 0)
+		return {
+			why: `the login token of ${due[0]} is due and \`claude -p /usage\` has not refreshed it, so \`auth status\` could sign the seat out (#8549)`,
+			due: true,
+		};
 	try {
-		const read = asObject(JSON.parse(r.stdout));
-		if (read === null) throw new Error("no JSON object");
-		const { authMethod, apiProvider, email, loggedIn } = read;
+		const said = asObject(JSON.parse(r.stdout));
+		if (said === null) throw new Error("no JSON object");
+		const { authMethod, apiProvider, email, loggedIn } = said;
 		return {
 			status: {
 				loggedIn: loggedIn === true,
@@ -109,15 +153,6 @@ function isSeatHelper(helper, env) {
 			!("why" in seatOfLaunch(list, { dir, keyVar: s.keyVar })),
 	);
 }
-
-/** @param {NodeJS.ProcessEnv} env */
-const providerFlags = (env) =>
-	Object.keys(env).filter(
-		(k) =>
-			k.startsWith("CLAUDE_CODE_USE_") &&
-			isSet(env[k]) &&
-			!OFF.includes(String(env[k]).toLowerCase()),
-	);
 
 /**
  * @param {string} bin
@@ -213,10 +248,7 @@ function sourceOf(status, env) {
 			);
 		}
 		case "none": {
-			const seat = configDirFrom(
-				env.CLAUDE_CONFIG_DIR,
-				env.HOME ?? os.homedir(),
-			);
+			const seat = seatOf(env);
 			const blanked = readBlankedText(seat);
 			return {
 				why: blanked === null ? NOT_LOGGED_IN : `${NOT_LOGGED_IN}: ${blanked}`,
@@ -244,10 +276,18 @@ const isSeatBilled = (method, env, seatHelper) =>
 
 /**
  * @param {{bin: string, env: NodeJS.ProcessEnv, cwd: string,
- *   settings?: string, bg: boolean, spawn?: typeof spawnRaw}} launch
+ *   settings?: string, bg: boolean, spawn?: typeof spawnRaw, leftMs?: number}} launch
  * @returns {string|null}
  */
-function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
+function launchAuthRefusal({
+	bin,
+	env,
+	cwd,
+	settings,
+	bg,
+	spawn = spawnRaw,
+	leftMs,
+}) {
 	const refused = (/** @type {string} */ why, remedy = UNSET_REMEDY) =>
 		`this model launch would not bill the subscription: ${why}. ${remedy} Rule: ${RULE}.`;
 	if (isSet(env.ANTHROPIC_BASE_URL))
@@ -271,9 +311,12 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 		return refused(
 			"an apiKeyHelper in --settings is in force, and is no declared overflow seat's on this config dir",
 		);
-	const read = readAuthStatus(bin, env, cwd, spawn);
-	if ("why" in read)
+	const read = readAuthStatus({ bin, env, cwd, spawn, leftMs });
+	if ("due" in read)
+		return `this model launch waits: ${read.why}. Launch again in a minute.`;
+	if ("error" in read)
 		return unrunnableRefusal(bin, read.error) ?? refused(read.why);
+	if ("why" in read) return refused(read.why);
 	const { status } = read;
 	if (isSeatBilled(status.authMethod, env, seatHelper)) return null;
 	const source = sourceOf(status, env);
