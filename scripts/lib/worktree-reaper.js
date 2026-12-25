@@ -49,7 +49,7 @@ const { readJsonl } = require("./jsonl.js");
 const { ownerTicketOf } = require("./owner-ticket.mts");
 const { pushedRef, VERIFIED_REF } = require("./landing-refs.js");
 const {
-	dropWorktreeFilings,
+	dropWorktreeFiling,
 	readFiledWorktrees,
 	readWorktreeEdits,
 	readWorktreeFiling,
@@ -703,27 +703,35 @@ function sweepSnapshots(root, standing, out) {
 const buildSnapshotGone = (label) =>
 	`\`${label}\` is gone. It was a test run's launch snapshot, so the edits filed here were copies of those in the checkout it stood under, which the orphaned-edit check reads itself.`;
 
+/**
+ * @param {string} ref
+ * @param {{ label: string, root: string }} snapshot
+ * @param {Reaped} out
+ * @returns {boolean}
+ */
+function closeSnapshotFiling(ref, { label, root }, out) {
+	const closed = closeFiledIssue(ref, {
+		comment: buildSnapshotGone(label),
+		root,
+	});
+	if (closed.ok) {
+		if (!closed.already) out.closed.push(`#${closed.number}`);
+		return true;
+	}
+	out.failed.push(
+		`${ref}: ${label} is gone, but its orphaned-edit filing did not close (${closed.why}) — close it by hand`,
+	);
+	return closed.kind === "no-issue";
+}
+
 /** @param {string} root @param {string} common @param {Reaped} out */
 function closeSnapshotFilings(root, common, out) {
 	for (const label of readFiledWorktrees(common)) {
 		const dir = path.resolve(root, label);
 		if (!isIsolated(dir) || fs.existsSync(dir)) continue;
-		let retry = false;
-		for (const ref of readWorktreeRefs(common, label)) {
-			const closed = closeFiledIssue(ref, {
-				comment: buildSnapshotGone(label),
-				root,
-			});
-			if (closed.ok) {
-				out.closed.push(`#${closed.number}`);
-				continue;
-			}
-			out.failed.push(
-				`${ref}: ${label} is gone, but its orphaned-edit filing did not close (${closed.why}) — close it by hand`,
-			);
-			if (closed.kind !== "no-issue") retry = true;
-		}
-		if (!retry) dropWorktreeFilings(common, label);
+		for (const ref of readWorktreeRefs(common, label))
+			if (closeSnapshotFiling(ref, { label, root }, out))
+				dropWorktreeFiling(common, label, ref);
 	}
 }
 

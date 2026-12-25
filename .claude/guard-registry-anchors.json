@@ -97,7 +97,7 @@
 	"scripts/record-divergence.js": "d4dc2e24a5754fa1:53ce2c07ab05ec95",
 	"scripts/refill-wake.sh": "765e7860f2146e34:765e7860f2146e34",
 	"scripts/register-doc.js": "3599257ddd69c971:daf875bca168fb45",
-	"scripts/remove-orphaned-worktree.js": "0e770f1fa4075ccc:9882267d8ad6f21d",
+	"scripts/remove-orphaned-worktree.js": "e037a691cef7011d:37ac0a8f3eb7d43a",
 	"scripts/replay-notify-reports.js": "c21e2841594dc65e:c482904c850bdc83",
 	"scripts/report-suite-queue-wait.js": "09dc8a6551787872:aed14c49073762aa",
 	"scripts/review-hold-gate.js": "3c754e4d5cc82211:cb8e8a0c7c774191",

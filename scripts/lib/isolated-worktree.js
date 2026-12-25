@@ -50,6 +50,10 @@ const buildIsolatedGitOptions = (cwd, stderr) => ({
 	timeout: GIT_TIMEOUT_MS,
 });
 
+/** @param {ReturnType<typeof readText>} link */
+const readGitDir = (link) =>
+	/^gitdir: (.+)$/m.exec(dataOrNull(link) ?? "")?.[1];
+
 const SHARED_ARTEFACTS = ["node_modules"];
 
 /**
@@ -109,6 +113,28 @@ function linkedIgnorePatterns(dir) {
  */
 
 /**
+ * @param {string} dir
+ * @param {{ worktreeFs: WorktreeFs, err: { write: (s: string) => unknown } }} by
+ */
+function removeLeftover(dir, { worktreeFs, err }) {
+	try {
+		worktreeFs.rmSync(dir, { recursive: true, force: true });
+	} catch (error) {
+		err.write(
+			`isolated worktree: could not remove ${dir}, which git no longer registers (${error}) — remove it by hand with \`rm -rf ${shellQuote(dir)}\`.\n`,
+		);
+	}
+}
+
+/** @param {string} dir */
+function isUnregistered(dir) {
+	const link = readText(path.join(dir, ".git"));
+	if (link.state === "absent") return true;
+	const gitDir = readGitDir(link);
+	return gitDir !== undefined && !fs.existsSync(path.resolve(dir, gitDir));
+}
+
+/**
  * @param {string} root
  * @param {string} dir
  * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown } }} [options]
@@ -127,6 +153,10 @@ function removeIsolated(
 			gitSpawnOptions(buildIsolatedGitOptions(root, "ignore"), args),
 		);
 	} catch (error) {
+		if (worktreeFs.existsSync(dir) && isUnregistered(dir)) {
+			removeLeftover(dir, { worktreeFs, err });
+			return;
+		}
 		err.write(
 			`isolated worktree: could not remove the worktree at ${dir} (${error}) — remove it by hand with \`git worktree remove --force ${shellQuote(dir)}\`.\n`,
 		);
@@ -348,8 +378,7 @@ const MID_OPERATION = [
  * @returns {string|null}
  */
 function leftGitState(dir) {
-	const link = readText(path.join(dir, ".git"));
-	const gitDir = /^gitdir: (.+)$/m.exec(dataOrNull(link) ?? "")?.[1];
+	const gitDir = readGitDir(readText(path.join(dir, ".git")));
 	if (gitDir === undefined) return `${dir}/.git names no git directory`;
 	const left = MID_OPERATION.find((name) =>
 		fs.existsSync(path.resolve(dir, gitDir, name)),
