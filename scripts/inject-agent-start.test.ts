@@ -15,6 +15,10 @@ const AGENT = "afe605581132bee16";
 const CEILING_CHARS = 450;
 // guess, #8236
 const STEM_CEILING_CHARS = 300;
+// guess, #8528
+const REPORT_CEILING_CHARS = 400;
+const REPORT_LINE =
+	/^Your final report says, .* were not run; .* from inference, .* only searched, sampled or saw cut short/;
 
 let tmpDir: string;
 beforeEach(() => {
@@ -47,11 +51,12 @@ const run = (stdin: string) => {
 };
 
 describe("an agent in its own harness worktree", () => {
-	it("gets the shape block as SubagentStart additionalContext", () => {
+	it("gets the report line, its stem and the shape block as SubagentStart additionalContext", () => {
 		const out = JSON.parse(run(JSON.stringify(buildPayload())));
 		expect(out.hookSpecificOutput.hookEventName).toBe("SubagentStart");
 		const told: string = out.hookSpecificOutput.additionalContext;
-		const [stem, shape] = told.split("\n\n");
+		const [report, stem, shape] = told.split("\n\n");
+		expect(report).toMatch(REPORT_LINE);
 		expect(stem).toContain(`\`${agentStem(SID, AGENT)}\``);
 		expect(shape).toMatch(/one plain command per Bash call/);
 		expect(told).toMatch(/no `cd … &&` prefix/);
@@ -61,19 +66,22 @@ describe("an agent in its own harness worktree", () => {
 	});
 });
 
-const contextOf = (extra: object) => {
-	const out = run(JSON.stringify(buildPayload(extra)));
-	return out === "" ? "" : JSON.parse(out).hookSpecificOutput.additionalContext;
-};
+const contextOf = (extra: object): string =>
+	JSON.parse(run(JSON.stringify(buildPayload(extra)))).hookSpecificOutput
+		.additionalContext;
 
 describe("an agent with a shell (#8236)", () => {
-	it("gets its own scratch stem, the same for its id every time, and no isolation shape outside a worktree", () => {
-		const told: string = contextOf({ cwd: ROOT });
+	it("gets the report line, its own scratch stem, the same for its id every time, and no isolation shape outside a worktree", () => {
+		const told = contextOf({ cwd: ROOT });
 		const stem = String(agentStem(SID, AGENT));
-		expect(told).toMatch(new RegExp(`^Scratch stem: \`${stem}\`\\.`));
+		const blocks = told.split("\n\n");
+		expect(blocks).toHaveLength(2);
+		const [report, stemBlock] = blocks;
+		expect(report).toMatch(REPORT_LINE);
+		expect(stemBlock?.startsWith(`Scratch stem: \`${stem}\`.`)).toBe(true);
 		expect(told).toContain(`\`notes-${stem}.md\``);
 		expect(told).not.toMatch(/one plain command per Bash call/);
-		expect(told.length).toBeLessThanOrEqual(STEM_CEILING_CHARS);
+		expect(stemBlock?.length).toBeLessThanOrEqual(STEM_CEILING_CHARS);
 		expect(contextOf({ cwd: ROOT })).toBe(told);
 	});
 
@@ -90,8 +98,11 @@ describe("any other agent", () => {
 		["a statusline-setup agent", { cwd: ROOT, agent_type: "statusline-setup" }],
 		["no agent id", { agent_id: undefined }],
 		["an empty agent id", { agent_id: "" }],
-	])("gets nothing as %s", (_name, extra) => {
-		expect(contextOf(extra)).toBe("");
+	])("gets only the report line as %s", (_name, extra) => {
+		const told = contextOf(extra);
+		expect(told).toMatch(REPORT_LINE);
+		expect(told).not.toContain("\n\n");
+		expect(told.length).toBeLessThanOrEqual(REPORT_CEILING_CHARS);
 	});
 
 	it.each([
