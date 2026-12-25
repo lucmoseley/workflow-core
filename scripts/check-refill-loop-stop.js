@@ -21,6 +21,7 @@ const { restartWaitOf } = require("./lib/refill-boot.js");
 const { buildSeatName, buildSignInText } = require("./lib/refill-seats.js");
 const { readState } = require("./lib/refill-state.js");
 const { readBlankedText } = require("./lib/seat-credentials.mts");
+const { stillLoggedOut } = require("./lib/seat-reading.js");
 const { expandPastePaths, scriptPath } = require("./lib/script-path.js");
 
 /**
@@ -223,7 +224,7 @@ runCheck({
 		);
 		const loggedOutReported = reportLoggedOut(
 			ctx,
-			loggedOut,
+			stillLoggedOut(loggedOut),
 			files.loggedOutSeen,
 		);
 		const away = awayFiles();

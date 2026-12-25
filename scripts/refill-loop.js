@@ -345,11 +345,11 @@ function readSeatsView(
 		(line) => writeFd(2, `${line}\n`),
 		readAgentsForDisplay,
 	);
-	const out = seatReading.loggedOutAfter(loggedOut, [], at);
+	const stillOut = seatReading.stillLoggedOut(loggedOut);
 	const seats = planSeats.map((seat) => {
 		const { bars, reading } = seatReading.readSeat(seat, at);
 		return commands.foreseeSeat({
-			reading: seatReading.markLoggedOut(reading, out),
+			reading: seatReading.markLoggedOut(reading, stillOut),
 			bars,
 			sizeCap: () => sizeCap(seat, 1),
 			ceilings,

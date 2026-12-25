@@ -171,6 +171,13 @@ describe("a logged-out plan seat (#5940)", () => {
 		expect(notify().stdout).not.toContain("REFILL-LOOP-LOGGED-OUT");
 	});
 
+	it("names no seat whose credentials took a login after the logout (#8551)", () => {
+		const seat = path.join(dir, "seats", "three");
+		writeCredentials(seat, "signed-in", since + 60_000);
+		writeLoggedOut({ [seat]: since });
+		expect(notify().stdout).not.toContain("REFILL-LOOP-LOGGED-OUT");
+	});
+
 	it("names a second seat that logs out later", () => {
 		writeLoggedOut({ [path.join(home(), ".claude2")]: since });
 		notify();

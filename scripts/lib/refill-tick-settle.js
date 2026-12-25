@@ -358,11 +358,12 @@ function recordOverflowStart(input, launches, since, io) {
 /**
  * @param {import("./seat-reading.js").LoggedOut} before
  * @param {import("./seat-reading.js").Probe[]} probes
- * @param {number} now
+ * @param {import("./refill-decide.js").TickInput} input
  * @param {(line: string) => void} log
  */
-function settleLoggedOut(before, probes, now, log) {
-	const after = loggedOutAfter(before, probes, now);
+function settleLoggedOut(before, probes, input, log) {
+	if (isLaunchBarred(input, input.now)) return before;
+	const after = loggedOutAfter(before, probes, input.now);
 	for (const line of buildLoggedOutLines(before, after)) log(line);
 	return after;
 }
@@ -516,7 +517,7 @@ function settleTick(
 	});
 	for (const line of buildCapHeldLines(decision, input.seats)) io.log(line);
 	io.log(summary);
-	const loggedOut = settleLoggedOut(state.loggedOut, probes, input.now, io.log);
+	const loggedOut = settleLoggedOut(state.loggedOut, probes, input, io.log);
 	const overflowStart = recordOverflowStart(
 		input,
 		[...afterResumes, ...outcome.launched],
