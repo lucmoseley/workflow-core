@@ -17,6 +17,8 @@ import {
 	recordJob,
 	registered,
 	tmp,
+	worktree,
+	worktrees,
 } from "./lib/session-checkout-reap-testkit.ts";
 import { worktreeLabel } from "./lib/session-worktrees.js";
 
@@ -54,12 +56,25 @@ function snapshotUnder(wt: string, name: string) {
 	return dir;
 }
 
+function goneSnapshot() {
+	fs.mkdirSync(worktrees(), { recursive: true });
+	return path.join(
+		worktree("ended"),
+		".claude",
+		"worktrees",
+		"isolated-4250-0",
+	);
+}
+
 function fileFor(dir: string, ref: string, state = "s") {
-	const worktree = worktreeLabel(main, dir);
+	const label = worktreeLabel(main, dir);
 	const filed = path.join(commonDir(), FILED_DIR);
 	fs.mkdirSync(filed, { recursive: true });
-	const marker = path.join(filed, markerName({ worktree, state }));
-	fs.writeFileSync(marker, JSON.stringify({ worktree, dirt: [], ref, at: 1 }));
+	const marker = path.join(filed, markerName({ worktree: label, state }));
+	fs.writeFileSync(
+		marker,
+		JSON.stringify({ worktree: label, dirt: [], ref, at: 1 }),
+	);
 	return marker;
 }
 
@@ -121,10 +136,8 @@ describe("a test run's snapshot under a standing session worktree (#8559)", () =
 		expect(fs.existsSync(marker)).toBe(false);
 	});
 
-	it("keeps a filing that would not close for the next pass, naming it", () => {
-		const wt = standingSession();
-		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
-		const marker = fileFor(dir, "https://github.com/o/r/issues/7");
+	it("keeps a filing that would not close for the next pass, naming it and the way out", () => {
+		const marker = fileFor(goneSnapshot(), "https://github.com/o/r/issues/7");
 		fakeGh("OPEN");
 
 		const failed = reap();
@@ -133,8 +146,9 @@ describe("a test run's snapshot under a standing session worktree (#8559)", () =
 		expect(failed.stderr).toContain(
 			"could not reap https://github.com/o/r/issues/7: ",
 		);
-		expect(failed.stderr).toContain("it reads back as OPEN");
-		expect(fs.existsSync(dir)).toBe(false);
+		expect(failed.stderr).toContain(
+			"(it reads back as OPEN) — close it by hand",
+		);
 		expect(fs.existsSync(marker)).toBe(true);
 
 		fakeGh();
@@ -143,11 +157,15 @@ describe("a test run's snapshot under a standing session worktree (#8559)", () =
 	});
 
 	it("names a filing whose ref is no issue once, and drops its marker", () => {
-		const wt = standingSession();
-		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
-		fileFor(dir, "filed");
+		fileFor(goneSnapshot(), "filed");
 
-		expect(reap().stderr).toContain("could not reap filed: ");
+		const named = reap();
+
+		expect(named.status).toBe(1);
+		expect(named.stderr).toContain("could not reap filed: ");
+		expect(named.stderr).toContain(
+			"(is no issue URL or #<n>) — close it by hand",
+		);
 		expect(reap().status).toBe(0);
 		expect(closeCalls()).toEqual([]);
 	});
@@ -163,6 +181,9 @@ describe("a test run's snapshot under a standing session worktree (#8559)", () =
 
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain(`could not remove the worktree at ${dir}`);
+		expect(r.stderr).toContain(
+			`remove it by hand with \`git worktree remove --force ${dir}\``,
+		);
 		expect(fs.existsSync(dir)).toBe(true);
 		expect(fs.existsSync(landed)).toBe(false);
 		expect(fs.existsSync(marker)).toBe(true);

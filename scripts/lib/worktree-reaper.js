@@ -11,7 +11,7 @@ const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
 const { childFailure, childVerdict } = require("./child-failure.js");
 const { spawnRaw } = require("./child-spawn.js");
-const { closeFiledIssue } = require("./close-filed-issue.js");
+const { closeFiledIssue } = require("./close-filed-issue.mts");
 const { asObject, stringRecord } = require("./json-shape.mts");
 const {
 	adminDirOf,

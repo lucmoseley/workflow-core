@@ -1,20 +1,22 @@
-const { caught } = require("./caught.js");
-const { gh, parseErrLine } = require("./gh.js");
-const { parseFilingRef } = require("./orphan-filings.js");
-const { recordOwnAct } = require("./own-acts.js");
-const { requireKey } = require("./workflow-core-config.js");
+import { caught } from "./caught.js";
+import { gh, parseErrLine } from "./gh.js";
+import { parseFilingRef } from "./orphan-filings.js";
+import { recordOwnAct } from "./own-acts.js";
+import { requireKey } from "./workflow-core-config.js";
 
-/**
- * @typedef {{ ok: true, repo: string, number: number }} Named
- * @typedef {{ ok: false, kind: "no-issue" | "no-tracker" | "refused", why: string }} Unclosed
- */
+interface Named {
+	ok: true;
+	repo: string;
+	number: number;
+}
 
-/**
- * @param {string} ref
- * @param {string} root
- * @returns {Named | Unclosed}
- */
-function resolveFiling(ref, root) {
+interface Unclosed {
+	ok: false;
+	kind: "no-issue" | "no-tracker" | "refused";
+	why: string;
+}
+
+function resolveFiling(ref: string, root: string): Named | Unclosed {
 	const parsed = parseFilingRef(ref);
 	if (parsed === null)
 		return { ok: false, kind: "no-issue", why: "is no issue URL or #<n>" };
@@ -35,12 +37,10 @@ function resolveFiling(ref, root) {
 	}
 }
 
-/**
- * @param {string} ref
- * @param {{ comment: string, root: string }} how
- * @returns {Named | Unclosed}
- */
-function closeFiledIssue(ref, { comment, root }) {
+export function closeFiledIssue(
+	ref: string,
+	{ comment, root }: { comment: string; root: string },
+): Named | Unclosed {
 	const filing = resolveFiling(ref, root);
 	if (!filing.ok) return filing;
 	const { repo } = filing;
@@ -76,5 +76,3 @@ function closeFiledIssue(ref, { comment, root }) {
 	recordOwnAct("close", repo, filing.number);
 	return filing;
 }
-
-module.exports = { closeFiledIssue };

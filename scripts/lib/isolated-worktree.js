@@ -163,7 +163,11 @@ const isIsolatedOf = (root, dir) =>
 	ISOLATED_NAME.test(path.basename(dir));
 
 /** @param {string} dir */
-const isIsolated = (dir) => isIsolatedOf(path.resolve(dir, "../../.."), dir);
+const isIsolated = (dir) =>
+	isIsolatedOf(
+		path.resolve(path.dirname(dir), path.relative(WORKTREES, ".")),
+		dir,
+	);
 
 /**
  * @param {string} root
