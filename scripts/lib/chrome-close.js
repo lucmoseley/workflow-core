@@ -257,7 +257,10 @@ function closeOwn({ sessionId, seat, profile }, { left, seen }) {
 	const done = entryAt(closeRecords([record], "done"), 0, "own close");
 	closeIdleWindows({ profile, session: sessionId, self: sessionId });
 	const { outcome } = done;
-	return { line: { ...done }, exit: isSettled(outcome) || isShut(outcome) ? 0 : 1 };
+	return {
+		line: { ...done },
+		exit: isSettled(outcome) || isShut(outcome) ? 0 : 1,
+	};
 }
 
 /**

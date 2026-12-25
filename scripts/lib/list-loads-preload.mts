@@ -2,9 +2,14 @@ import childProcess from "node:child_process";
 import fs from "node:fs";
 import { registerHooks, syncBuiltinESMExports } from "node:module";
 
-const { log, starters } = JSON.parse(process.env.WFC_LIST_LOADS);
+type Starter = (...argv: unknown[]) => unknown;
+
+const { log, starters }: { log: string; starters: string[] } = JSON.parse(
+	process.env.WFC_LIST_LOADS ?? "",
+);
 delete process.env.WFC_LIST_LOADS;
-const append = (line) => fs.appendFileSync(log, `${JSON.stringify(line)}\n`);
+const append = (line: object) =>
+	fs.appendFileSync(log, `${JSON.stringify(line)}\n`);
 
 registerHooks({
 	load(url, context, nextLoad) {
@@ -15,7 +20,7 @@ registerHooks({
 
 let depth = 0;
 const recording =
-	(route, original) =>
+	(route: string, original: Starter): Starter =>
 	(...argv) => {
 		if (depth === 0) append({ route, argv });
 		depth++;
@@ -26,5 +31,9 @@ const recording =
 		}
 	};
 for (const route of starters)
-	childProcess[route] = recording(route, childProcess[route]);
+	Reflect.set(
+		childProcess,
+		route,
+		recording(route, Reflect.get(childProcess, route)),
+	);
 syncBuiltinESMExports();

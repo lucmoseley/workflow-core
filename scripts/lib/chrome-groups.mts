@@ -101,7 +101,7 @@ function isKnown(label: string, known: string[]) {
 
 function hasOnlyPagesOf(
 	group: Group,
-	{ tabs = [], seen = [] }: Pick<ChildRecord, "tabs" | "seen">,
+	{ tabs = [], seen = [] }: { tabs?: Page[]; seen?: Page[] },
 ) {
 	const known = [...tabs, ...seen]
 		.flatMap((p) => [plain(p.title), plain(p.url)])

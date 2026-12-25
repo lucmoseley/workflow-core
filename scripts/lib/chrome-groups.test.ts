@@ -152,7 +152,7 @@ describe("dropGroups", () => {
 	});
 
 	it("fails where the one open group shows a page a running child listed too", () => {
-		const tabs = [buildPage("Docs")];
+		const tabs = [{ ...buildPage("Docs"), tabId: 11 }];
 		writeRecord({ ...buildLiveRecord(), tabs });
 		const { deleted, outcomes } = drop(
 			[buildOwner({ tabs })],

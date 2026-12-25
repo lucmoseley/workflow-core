@@ -257,7 +257,7 @@ async function callCostAsync(scriptPath, args, options) {
 	return { ...r, ...weigh(root, loadedUnder(root)), children };
 }
 
-const PRELOAD = path.join(__dirname, "list-loads-preload.mjs");
+const PRELOAD = path.join(__dirname, "list-loads-preload.mts");
 
 /**
  * @param {string} scriptPath
