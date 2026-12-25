@@ -76,7 +76,13 @@ describe("the launch spellings (#8533)", () => {
 
 	it("let an ordinary command through to none of those guards", () => {
 		const guards = [...new Set(Object.values(READERS).flat())];
-		for (const command of ["ls", "git status", "cat vitest.config.ts"])
+		for (const command of [
+			"ls",
+			"git status",
+			"cat vitest.config.ts",
+			"sed -n 1,80p scripts/run-vitest.js",
+			"cat scripts/queue-run.js",
+		])
 			expect(admittedAmong(guards, command)).toEqual([]);
 	});
 });

@@ -24,18 +24,19 @@ const withArgs = (name: string) => `*${name} *`;
 
 const anywhere = (name: string) => `*${name}*`;
 
+const scriptOfNode = (script: string) => `*node*${script}*`;
+
 const PACKAGE_SCRIPT_TEXTS = [
 	withArgs(NPM),
 	...NODE_NAMES.map((name) => `*${name}*--run*`),
 ];
 
 const FORM_TEXTS: Record<LaunchForm, string[]> = {
-	// ruling:R8533-1
 	"npm-vitest": PACKAGE_SCRIPT_TEXTS,
 	"npm-watch": PACKAGE_SCRIPT_TEXTS,
-	"npm-py": [...PACKAGE_SCRIPT_TEXTS, anywhere(PYTEST_WRAPPER)],
-	wrapper: [anywhere(VITEST_WRAPPER)],
-	queued: [anywhere(QUEUE_RUNNER)],
+	"npm-py": [...PACKAGE_SCRIPT_TEXTS, scriptOfNode(PYTEST_WRAPPER)],
+	wrapper: [scriptOfNode(VITEST_WRAPPER)], // ruling:R8533-1
+	queued: [scriptOfNode(QUEUE_RUNNER)],
 	other: [
 		...NODE_NAMES.map(withArgs),
 		anywhere(PYTHON),

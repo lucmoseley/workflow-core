@@ -158,6 +158,8 @@ def test_a_tsc_flag_past_the_command_separator_is_the_wrapped_commands_own():
         ("python3 -X dev -m pytest", "pytest"),
         ("py.test tests/", "pytest"),
         ("npm run test:e2e", "bare"),
+        ("python3 -m unittest", "other"),
+        ("node --test", "other"),
         ("node scripts/lib/resolve-core.js scripts/run-vitest.js", "bare"),
         ("node scripts/my-run-vitest.js", None),
         ("npm run test:changed", "changed"),

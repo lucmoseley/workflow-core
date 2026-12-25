@@ -16,6 +16,7 @@ CMD_CHARS = 160
 
 PACKAGE_TEST_SCRIPT = re.compile(r"test(?::[\w-]+)?")
 PYTEST_LAUNCHES = ("npm-py", "pytest")
+OTHER_LAUNCHES = ("unittest", "node-test", "other")
 QUEUE_RUNNER = "queue-run.js"
 WAITERS = ("in-flight-runs.js", "bg-run.sh")
 HOOKS_PATH_PREFIX = "core.hooksPath="
@@ -89,6 +90,8 @@ def kind_of(words):
 
     if words.launch in PYTEST_LAUNCHES or has("test:py", "pytest"):
         return "pytest"
+    if words.launch in OTHER_LAUNCHES:
+        return "other"
     if has("--full"):
         return "full"
     if has("--changed", "test:changed"):
