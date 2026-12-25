@@ -10,7 +10,8 @@ const SPARE_SWEEPS = 5;
  * @typedef {{ run: string, rows: { file: string, seconds: number|null }[] }} Sweep
  * @typedef {{ run: string, seconds: number }} Reading
  * @typedef {{ file: string, medianSeconds: number, readings: Reading[] }} FileTime
- * @typedef {{ file: string, readings: Reading[], overInASweep: boolean }} Unjudged
+ * @typedef {{ file: string, readings: Reading[], overInARun: boolean }} Unjudged
+ * @typedef {FileTime & { overLimit: boolean }} SlowFile
  * @typedef {{ isTimeable?: (file: string, run: string) => boolean, wanted?: number }} Wants
  */
 
@@ -128,7 +129,7 @@ function judge(sweeps, limitMs = FILE_LIMIT_MS, rule = MEDIAN_RULE) {
 	for (const [file, readings] of readingsByFile(sweeps, rule.readings)) {
 		const timesOver = readings.filter((r) => r.seconds * 1000 > limitMs).length;
 		if (readings.length < rule.readings) {
-			unjudged.push({ file, readings, overInASweep: timesOver > 0 });
+			unjudged.push({ file, readings, overInARun: timesOver > 0 });
 			continue;
 		}
 		if (timesOver >= rule.over)
@@ -145,27 +146,26 @@ function judge(sweeps, limitMs = FILE_LIMIT_MS, rule = MEDIAN_RULE) {
 
 /**
  * @param {Sweep[]} sweeps
- * @returns {{ judged: false, runs: string[] } | { judged: true, over: FileTime[] }}
+ * @returns {{ judged: false, runs: string[] } | { judged: true, over: SlowFile[] }}
  */
 function judgeSlowFiles(sweeps) {
+	const limit = judge(sweeps);
+	if (!limit.judged) return limit;
 	const slow = judge(sweeps, FILE_BUDGET_MS, SLOW_FILE_RULE);
-	const overLimit = judge(sweeps);
-	if (!slow.judged || !overLimit.judged)
-		return { judged: false, runs: slow.runs };
-	const byFile = new Map(
-		[...slow.over, ...overLimit.over].map((f) => [f.file, f]),
-	);
+	/** @type {Map<string, SlowFile>} */
+	const byFile = new Map();
+	for (const f of slow.judged ? slow.over : [])
+		byFile.set(f.file, { ...f, overLimit: false });
+	for (const f of limit.over) byFile.set(f.file, { ...f, overLimit: true });
 	return { judged: true, over: [...byFile.values()].sort(slowestFirst) };
 }
 
-/**
- * @param {string[]} runs
- * @param {number} [wanted]
- */
-const judgedNothing = (runs, wanted = SWEEPS_JUDGED) =>
-	`judged nothing: ${runs.length} run(s) with vitest reports readable${runs.length > 0 ? ` (${runs.join(", ")})` : ""}, ${wanted} needed to judge a file.`;
+/** @param {string[]} runs */
+const judgedNothing = (runs) =>
+	`judged nothing: ${runs.length} run(s) with vitest reports readable${runs.length > 0 ? ` (${runs.join(", ")})` : ""}, ${MEDIAN_RULE.readings} needed to judge a file.`;
 
 module.exports = {
+	MEDIAN_RULE,
 	SLOW_FILE_RULE,
 	SWEEPS_JUDGED,
 	collect,

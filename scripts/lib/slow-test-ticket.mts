@@ -1,5 +1,5 @@
-import type { FileTime } from "./file-ci-time.js";
-import { SLOW_FILE_RULE, SWEEPS_JUDGED } from "./file-ci-time.js";
+import type { SlowFile } from "./file-ci-time.js";
+import { MEDIAN_RULE, SLOW_FILE_RULE } from "./file-ci-time.js";
 import { buildLineRe } from "./marker-line.js";
 import { requiredGroup } from "./regex-group.mts";
 import { scriptCommand } from "./script-path.js";
@@ -13,8 +13,6 @@ const LIMIT = `${FILE_LIMIT_MS / 1000} s`;
 
 const secs = (s: number) => `${Math.round(s)} s`;
 
-const overLimit = (f: FileTime) => f.medianSeconds * 1000 > FILE_LIMIT_MS;
-
 const REASON_MARKER = "Needs its time";
 const REASON_LINE = buildLineRe(
 	REASON_MARKER,
@@ -24,7 +22,7 @@ const REASON_LINE = buildLineRe(
 );
 const REASON_FORMAT = `**${REASON_MARKER}:** \`<path from the repo root>\` — <reason>`;
 
-interface ExcusedFile extends FileTime {
+interface ExcusedFile extends SlowFile {
 	reason: string;
 }
 
@@ -49,14 +47,14 @@ export const parseReasons = (
 	);
 
 export function splitByReason(
-	over: readonly FileTime[],
+	over: readonly SlowFile[],
 	reasons: ReadonlyMap<string, string>,
-): { toCut: FileTime[]; excused: ExcusedFile[] } {
-	const toCut: FileTime[] = [];
+): { toCut: SlowFile[]; excused: ExcusedFile[] } {
+	const toCut: SlowFile[] = [];
 	const excused: ExcusedFile[] = [];
 	for (const f of over) {
 		const reason = reasons.get(f.file);
-		if (reason === undefined || overLimit(f)) toCut.push(f);
+		if (reason === undefined || f.overLimit) toCut.push(f);
 		else excused.push({ ...f, reason });
 	}
 	return { toCut, excused };
@@ -76,7 +74,7 @@ export function buildBody({
 	excused,
 	waiting,
 }: {
-	toCut: FileTime[];
+	toCut: SlowFile[];
 	excused: ExcusedFile[];
 	waiting: readonly string[];
 }): string {
@@ -84,13 +82,13 @@ export function buildBody({
 		...(toCut.length === 0 ? [WAIT_GATE, WAIT_BASIS, ""] : []),
 		"Filed automatically by `scripts/report-slow-test-files.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
-		`The one ticket for every test file over the ${BUDGET} per-file budget (base §X8 (5)) in at least ${SLOW_FILE_RULE.over} of the last ${RUNS_TO_LIST} runs of its current version, each shown at its median. A file over the ${LIMIT} limit at the median of its last ${SWEEPS_JUDGED} is listed on those alone. Scheduled sweeps and the lander's batch runs both count.`,
+		`The one ticket for every test file over the ${BUDGET} per-file budget (base §X8 (5)) in at least ${SLOW_FILE_RULE.over} of the last ${RUNS_TO_LIST} runs of its current version, each shown at its median. A file over the ${LIMIT} limit at the median of its last ${MEDIAN_RULE.readings} is listed on those alone. Scheduled sweeps and the lander's batch runs both count.`,
 		"",
-		`${toCut.length} file(s) to cut, slowest first; ${toCut.filter(overLimit).length} over the ${LIMIT} per-file limit, which the scheduled sweep judges on its own last ${SWEEPS_JUDGED} sweeps (#4293):`,
+		`${toCut.length} file(s) to cut, slowest first; ${toCut.filter((f) => f.overLimit).length} over the ${LIMIT} per-file limit, which fails the scheduled sweep on these same readings (#4293):`,
 		"",
 		...toCut.map(
 			(f) =>
-				`- ${secs(f.medianSeconds)}${overLimit(f) ? ` **over ${LIMIT}**` : ""} — \`${f.file}\` (${f.readings.map((r) => `${secs(r.seconds)} in run ${r.run}`).join(", ")})`,
+				`- ${secs(f.medianSeconds)}${f.overLimit ? ` **over ${LIMIT}**` : ""} — \`${f.file}\` (${f.readings.map((r) => `${secs(r.seconds)} in run ${r.run}`).join(", ")})`,
 		),
 		"",
 		...(excused.length > 0
@@ -109,7 +107,7 @@ export function buildBody({
 			? [
 					`## ${WAITING_HEADING}`,
 					"",
-					`Not to be cut yet: \`main\` changed each of these since this ticket listed it, and fewer than ${RUNS_TO_LIST} runs have timed the current version:`,
+					`Not to be cut yet: fewer than ${RUNS_TO_LIST} runs have timed the current version of each:`,
 					"",
 					...waiting.map((file) => `- \`${file}\``),
 					"",
