@@ -4,21 +4,20 @@ import sys
 
 import pytest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import blocked
 
-SPELLINGS = os.path.join(HERE, "..", "lib", "fixtures", "launch-spellings.json")
+SPELLINGS = os.path.join(
+    os.path.dirname(__file__), "..", "lib", "fixtures", "launch-spellings.json"
+)
 with open(SPELLINGS, encoding="utf-8") as f:
     LAUNCH_SPELLINGS = [(row["command"], row["form"]) for row in json.load(f)]
 
 
 # #8533
 @pytest.mark.parametrize(("cmd", "form"), LAUNCH_SPELLINGS)
-def test_a_command_is_a_test_exactly_where_the_guards_recogniser_reads_a_launch(
-    cmd, form
-):
+def test_each_launch_spelling_and_no_lookalike_reads_as_a_test(cmd, form):
     assert (blocked.test_kind(cmd) is not None) is (form is not None)
 
 

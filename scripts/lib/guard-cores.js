@@ -15,7 +15,7 @@ const MANIFEST = path.join(__dirname, "guard-cores.json");
  * @typedef {{ name: string, core: string, tools: string,
  *   failure: "open" | "closed", tree?: "session" | "host" | "both",
  *   module?: Module, host?: string,
- *   if?: string[], launches?: import("./launch-spellings.js").LaunchForm[],
+ *   if?: string[], launches?: import("./launch-spellings.mts").LaunchForm[],
  *   denyTiming?: "delayed" }} CoreRow
  * @typedef {Record<string, CoreRow[]>} Manifest
  */
@@ -42,7 +42,9 @@ function isCoreRow(v) {
 			)) &&
 		isOptionalString(o.host) &&
 		(o.if === undefined || isStrings(o.if)) &&
-		(o.launches === undefined || isStrings(o.launches)) &&
+		(o.launches === undefined ||
+			(Array.isArray(o.launches) &&
+				o.launches.every(require("./launch-spellings.mts").isLaunchForm))) &&
 		(o.denyTiming === undefined || o.denyTiming === "delayed")
 	);
 }
@@ -128,7 +130,7 @@ const toolOf = (payload) =>
 const rowClauses = (row, runners = () => []) => [
 	...(row.if ?? []),
 	...(row.launches
-		? require("./launch-spellings.js").launchClauses(row.launches, runners)
+		? require("./launch-spellings.mts").launchClauses(row.launches, runners)
 		: []),
 ];
 

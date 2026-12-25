@@ -20,11 +20,11 @@ const {
 	isNodeName,
 	isPytestName,
 	isPythonName,
-} = require("./launch-spellings.js");
+} = require("./launch-spellings.mts");
 
 /**
  * @typedef {"npm-vitest" | "npm-watch" | "npm-py" | "wrapper" | "other"} LaunchKind
- * @typedef {import("./launch-spellings.js").LaunchForm} LaunchForm
+ * @typedef {import("./launch-spellings.mts").LaunchForm} LaunchForm
  * @typedef {"pytest" | "unittest" | "node-test" | "other"} OtherSuite
  * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
  *   elsewhere: boolean, queueRun: QueueRun | null }} Launch
@@ -703,7 +703,11 @@ function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
 	}
 }
 
+/** @type {LaunchPorts} */
+const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => false };
+
 module.exports = {
+	NO_HOST_PORTS,
 	bareVitestArgs,
 	buildLiveReads,
 	launchForm,

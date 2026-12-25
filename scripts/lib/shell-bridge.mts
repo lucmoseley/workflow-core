@@ -1,11 +1,16 @@
 import readline from "node:readline";
+import type { LaunchForm } from "./launch-spellings.mts";
 import { parseCommand, TEXT_ONLY_PORTS, walkCommands } from "./shell-parse.js";
 import { decodedWords, gitRunWords, stepGitOptions } from "./shell-words.js";
-import { launchForm, otherSuiteOf, packageScriptOf } from "./suite-launch.js";
+import {
+	launchForm,
+	NO_HOST_PORTS,
+	type OtherSuite,
+	otherSuiteOf,
+	packageScriptOf,
+} from "./suite-launch.js";
 
 const PORTS = { ...TEXT_ONLY_PORTS, descend: {} };
-
-const LAUNCH_PORTS = { runners: () => [], isWrapperScript: () => false };
 
 const FILE_REDIRECTS = new Set([
 	"append",
@@ -19,13 +24,13 @@ interface RunRecord {
 	words: string[];
 	git: string[];
 	redirects: string[];
-	launch: string | null;
+	launch: Exclude<LaunchForm, "other"> | OtherSuite | null;
 	packageScript: string | null;
 }
 
-function launchOf(words: string[]) {
-	const form = launchForm(words, LAUNCH_PORTS);
-	return form === "other" ? otherSuiteOf(words, LAUNCH_PORTS.runners) : form;
+function launchOf(words: string[]): RunRecord["launch"] {
+	const form = launchForm(words, NO_HOST_PORTS);
+	return form === "other" ? otherSuiteOf(words, NO_HOST_PORTS.runners) : form;
 }
 
 function parseRuns(text: string): {

@@ -455,6 +455,19 @@ describe("every enabled core runs, none stopping the rest", () => {
 		expect(admit).not.toHaveBeenCalled();
 	});
 
+	it("refuses a manifest row naming a launch no recogniser reads (#8533)", () => {
+		const row = {
+			name: "x",
+			core: "x.js",
+			failure: "closed",
+			tools: "Bash",
+			launches: ["wraper"],
+		};
+		expect(() => parseManifest({ PreToolUse: [row] })).toThrow(
+			/PreToolUse is not a list of core rows/,
+		);
+	});
+
 	it("refuses a manifest row whose tools is no pattern, before a call can throw on it (#6686)", () => {
 		const row = { name: "x", core: "x.js", failure: "closed" };
 		expect(() =>

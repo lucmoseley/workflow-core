@@ -71,7 +71,7 @@ bodies are 70–670 lines of bespoke judgement.
      for the same reason (#4009, #4879, #7678). **Match the `if` to what the guard's own
      walker reads, not to the tool word.** A core that reads test launches names
      their forms in its `guard-cores.json` row's `launches` instead of `if`
-     clauses for them. A new spelling goes in `scripts/lib/launch-spellings.js`,
+     clauses for them. A new spelling goes in `scripts/lib/launch-spellings.mts`,
      with a row in `scripts/lib/fixtures/launch-spellings.json`. A
      guard whose script has a row in `.claude/implicit-behaviours.json` lists
      the narrowing in that row's `IF` array, beside the DEFEAT it bounds

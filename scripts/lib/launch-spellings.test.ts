@@ -4,9 +4,7 @@ import spellings from "./fixtures/launch-spellings.json" with { type: "json" };
 import { isAdmitted, readDispatchRows } from "./guard-cores.js";
 import { parseCommand, TEXT_ONLY_PORTS, walkCommands } from "./shell-parse.js";
 import { decodedWords } from "./shell-words.js";
-import { launchForm } from "./suite-launch.js";
-
-const PORTS = { runners: () => [], isWrapperScript: () => false };
+import { launchForm, NO_HOST_PORTS } from "./suite-launch.js";
 
 const formsOf = (command: string) => {
 	const forms: string[] = [];
@@ -14,7 +12,10 @@ const formsOf = (command: string) => {
 		parseCommand(command, {}),
 		(cmd) => {
 			for (const run of cmd.runs()) {
-				const form = launchForm(decodedWords(run.words, cmd.spans), PORTS);
+				const form = launchForm(
+					decodedWords(run.words, cmd.spans),
+					NO_HOST_PORTS,
+				);
 				if (form !== null) forms.push(form);
 			}
 		},
@@ -59,6 +60,17 @@ describe("the launch spellings (#8533)", () => {
 	it("hold every form a guard reads", () => {
 		expect(new Set(spellings.flatMap(({ form }) => form ?? []))).toEqual(
 			new Set(Object.keys(READERS)),
+		);
+	});
+
+	it("belong on each guard row to the forms that guard reads", () => {
+		const read = readDispatchRows("PreToolUse").flatMap((row) =>
+			(row.launches ?? []).map((form) => `${row.name} ${form}`),
+		);
+		expect(read.sort()).toEqual(
+			Object.entries(READERS)
+				.flatMap(([form, guards]) => guards.map((g) => `${g} ${form}`))
+				.sort(),
 		);
 	});
 
