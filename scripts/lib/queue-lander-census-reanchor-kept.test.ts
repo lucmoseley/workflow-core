@@ -13,6 +13,7 @@ import {
 	REAL_CHECKER,
 	ROOT_ARG,
 	readSeedSha,
+	rowAt,
 } from "./queue-lander-census-testkit.ts";
 import { escapeRe } from "./regex-group.mts";
 
@@ -78,6 +79,24 @@ describe("the lander's census re-anchor (#7775)", () => {
 				`^queue-lander: census re-anchor at [0-9a-f]{9} not committed, so ${escapeRe(BASELINE)} is restored: Command failed: git -c core.hooksPath=/dev/null commit[\\s\\S]*gpg failed to sign`,
 				"m",
 			),
+		);
+	});
+
+	it("lands the batch where filing a row that fails open fails, saying so (#8179)", () => {
+		const seed = readSeedSha();
+		const a = commitAt("a", seed, () => label('""'));
+		const b = commitAt("b", seed);
+		const logged = captureStderr();
+
+		const sha = mergeTwo(seed, a, b, {
+			failsOpen: () => {
+				throw new Error("the tracker is down");
+			},
+		});
+
+		expect(rowAt(sha)).toEqual(rowAt(seed));
+		expect(logged()).toMatch(
+			/^queue-lander: census replay at [0-9a-f]{9} found 1 row\(s\) failing open, and filing them failed: the tracker is down$/m,
 		);
 	});
 });
