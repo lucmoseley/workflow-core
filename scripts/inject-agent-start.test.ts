@@ -15,7 +15,7 @@ const AGENT = "afe605581132bee16";
 const CEILING_CHARS = 450;
 // guess, #8236
 const STEM_CEILING_CHARS = 300;
-// guess, #8528: every subagent pays for the line
+// guess, #8528
 const REPORT_CEILING_CHARS = 400;
 const REPORT_LINE =
 	/^Your final report says, .* were not run; .* from inference, .* only searched, sampled or saw cut short/;
@@ -51,7 +51,7 @@ const run = (stdin: string) => {
 };
 
 describe("an agent in its own harness worktree", () => {
-	it("gets the shape block as SubagentStart additionalContext", () => {
+	it("gets the report line, its stem and the shape block as SubagentStart additionalContext", () => {
 		const out = JSON.parse(run(JSON.stringify(buildPayload())));
 		expect(out.hookSpecificOutput.hookEventName).toBe("SubagentStart");
 		const told: string = out.hookSpecificOutput.additionalContext;
@@ -71,15 +71,17 @@ const contextOf = (extra: object): string =>
 		.additionalContext;
 
 describe("an agent with a shell (#8236)", () => {
-	it("gets its own scratch stem, the same for its id every time, and no isolation shape outside a worktree", () => {
+	it("gets the report line, its own scratch stem, the same for its id every time, and no isolation shape outside a worktree", () => {
 		const told = contextOf({ cwd: ROOT });
 		const stem = String(agentStem(SID, AGENT));
-		const [report, stemBlock] = told.split("\n\n");
+		const blocks = told.split("\n\n");
+		expect(blocks).toHaveLength(2);
+		const [report, stemBlock] = blocks;
 		expect(report).toMatch(REPORT_LINE);
-		expect(stemBlock).toMatch(new RegExp(`^Scratch stem: \`${stem}\`\\.`));
+		expect(stemBlock?.startsWith(`Scratch stem: \`${stem}\`.`)).toBe(true);
 		expect(told).toContain(`\`notes-${stem}.md\``);
 		expect(told).not.toMatch(/one plain command per Bash call/);
-		expect(String(stemBlock).length).toBeLessThanOrEqual(STEM_CEILING_CHARS);
+		expect(stemBlock?.length).toBeLessThanOrEqual(STEM_CEILING_CHARS);
 		expect(contextOf({ cwd: ROOT })).toBe(told);
 	});
 
