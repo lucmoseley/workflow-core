@@ -106,6 +106,7 @@ function whyUsed(w: ShownChildWindow, self: string | null) {
 	if (
 		users.some(
 			(r) =>
+				!r.tabsShut &&
 				(r.heldTab || (r.tabs ?? []).length > 0) &&
 				isPossiblyTabWindow(r, w.hwnd),
 		)
@@ -167,6 +168,7 @@ export const listEndedWithTabs = (session: string) =>
 		(r) =>
 			r.session === session &&
 			r.heldTab === undefined &&
+			!r.tabsShut &&
 			r.tabs?.length !== 0 &&
 			!isLauncherLive(r),
 	);

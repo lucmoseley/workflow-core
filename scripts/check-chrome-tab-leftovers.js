@@ -41,12 +41,21 @@ function readWindow(ctx) {
 	return w;
 }
 
+/** @type {Record<string, string>} */
+const CODES = {
+	"given-up": "GIVEN-UP-TAB",
+	parent: "PARENT-TAB",
+	unexplained: "UNEXPLAINED-TAB",
+};
+
 /** @param {import("./lib/chrome-child-census.js").Child} session */
 function remedyFor(session) {
+	const close = `node ${scriptPath("claude-child.js")} chrome-close --session ${session.sessionId}`;
 	if (session.class === "parent")
 		return "The launcher never started it: it drove Chrome itself, so no closer reaches it; close it in Chrome by hand.";
-	if (session.recorded)
-		return `Close with: node ${scriptPath("claude-child.js")} chrome-close --session ${session.sessionId}`;
+	if (session.class === "given-up")
+		return `Every close of its tab group failed. Try again with: ${close}. Where that fails too, right-click the group named Claude in Chrome, pick "Delete group", then run the command once more to clear this.`;
+	if (session.recorded) return `Close with: ${close}`;
 	return "No launcher record names it, so no closer can reach it: close it in Chrome by hand.";
 }
 
@@ -82,10 +91,10 @@ async function run(ctx) {
 	const of = (
 		/** @type {import("./lib/chrome-child-census.js").ChildClass} */ c,
 	) => census.children.filter((child) => child.class === c);
-	const leftOpen = [...of("unexplained"), ...of("parent")];
+	const leftOpen = [...of("given-up"), ...of("unexplained"), ...of("parent")];
 	for (const session of leftOpen) {
-		const tabs = session.left.map(named).join("; ");
-		const code = session.class === "parent" ? "PARENT-TAB" : "UNEXPLAINED-TAB";
+		const tabs = session.left.map(named).join("; ") || "no page named";
+		const code = CODES[session.class] ?? "UNEXPLAINED-TAB";
 		ctx.warn(
 			code,
 			`session ${session.sessionId} on ${session.seat} left ${session.left.length} tab(s) open: ${tabs}. ${remedyFor(session)}`,
@@ -96,9 +105,6 @@ async function run(ctx) {
 	const hours = HOLD_MS / 3_600_000;
 	ctx.say(
 		`held: ${of("held").length} child(ren) holding a hand-over tab within its ${hours} h hold.`,
-	);
-	ctx.say(
-		`given up: ${of("given-up").length} child(ren) whose tabs no closer could close.`,
 	);
 	const counted = census.children.length - of("running").length;
 	if (ctx.findings.length === 0)

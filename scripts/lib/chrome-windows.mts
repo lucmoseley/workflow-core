@@ -77,7 +77,11 @@ interface Closed {
 	notes: string[];
 }
 
-export function runChromeScript(args: string[], extraMs = 0): string {
+export function runChromeScript(
+	args: string[],
+	extraMs = 0,
+	script = SCRIPT,
+): string {
 	if (process.env.VITEST && !process.env.WFC_POWERSHELL)
 		throw new Error("no powershell.exe under test");
 	const startMs =
@@ -91,7 +95,7 @@ export function runChromeScript(args: string[], extraMs = 0): string {
 			"-ExecutionPolicy",
 			"Bypass",
 			"-File",
-			toWin(SCRIPT),
+			toWin(script),
 			...args,
 		],
 		{ relayMs: Math.max(1, timeout - extraMs - READ_RESERVE_MS) },

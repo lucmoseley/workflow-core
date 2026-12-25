@@ -12,12 +12,12 @@ const { noop } = require("./lib/noop.js");
 const stamp = () => new Date(now()).toISOString();
 const { readOwnIdentity, readProcStartOf } = require("./lib/arbiter-proc.js");
 const {
-	CLOSE_PROMPT,
 	TRIM_PROMPT,
 	buildChildLimits,
 	chromeOutcome,
 	chromeStandingLines,
 	createTabTally,
+	isBlankTab,
 } = require("./lib/chrome-child.js");
 const {
 	MAX_SCREENS,
@@ -40,9 +40,11 @@ const {
 } = require("./lib/chrome-child-store.js");
 const { takeChromeTurn } = require("./lib/chrome-turn.mts");
 const {
-	closeCaps,
+	closeEnded,
+	closeOwn,
 	closeSession,
 	listHeld,
+	readOpenGroups,
 	sweep,
 } = require("./lib/chrome-close.js");
 const {
@@ -56,12 +58,20 @@ const {
 	seatProfile,
 	wakeChromeProfile,
 } = require("./lib/chrome-profile.mts");
-const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
+const {
+	STREAM_ARGS,
+	interruptWaitMs,
+	startStreamChild,
+	trimCaps,
+} = require("./lib/chrome-stream.js");
+const { readSessionTabs } = require("./lib/chrome-session-tabs.mts");
+const { usedMarker } = require("./lib/chrome-used-marker.mts");
 const { fromEnv } = require("./lib/session-id.js");
 const { sessionRoot } = require("./lib/session-root.mts");
 const { claudeBin } = require("./lib/claude-bin.js");
 const { exitWith, parseOrExit, usageRefusal } = require("./lib/cli-args.js");
 const { configDirs } = require("./lib/arbiter-store.js");
+const { configDir } = require("./lib/config-dir.js");
 const {
 	JUDGE_REFUSED_EXIT,
 	JUDGE_TIMEOUT_EXIT,
@@ -83,7 +93,7 @@ const { isObject } = require("./lib/json-shape.mts");
 const USAGE = [
 	`usage: node ${scriptPath("claude-child.js")} usage --config-dir <dir>`,
 	`       node ${scriptPath("claude-child.js")} chrome --config-dir <dir> --pages <1-6> --prompt-file <f> [--hand-over]`,
-	`       node ${scriptPath("claude-child.js")} chrome-close (--session <uuid> [--trap] | --sweep | --held)`,
+	`       node ${scriptPath("claude-child.js")} chrome-close (--session <uuid> [--trap] | --own | --sweep | --held)`,
 	`       node ${scriptPath("claude-child.js")} desktop --config-dir <dir> --screens <1-6> --prompt-file <f> [--browser-profile <dir>]`,
 	`       node ${scriptPath("claude-child.js")} judge --config-dir <dir> --timeout-ms <n> --model <m> [--effort <level>] --schema <json> < prompt`,
 ].join("\n");
@@ -364,7 +374,7 @@ async function runStreamChild(child) {
 	run.send(child.prompt);
 	const first = await run.turn({
 		capMs: child.limitMs,
-		graceMs: closeCaps().graceMs,
+		graceMs: interruptWaitMs(),
 	});
 	row = first.result;
 	const ended = await child.afterTurn(run, {
@@ -377,7 +387,7 @@ async function runStreamChild(child) {
 /**
  * @typedef {import("./lib/chrome-child.js").OpenTab} OpenTab
  * @typedef {import("./lib/chrome-child.js").ChromeEnded
- *   & {left: OpenTab[], held: OpenTab[]}} ChromeRan
+ *   & {held: OpenTab[]}} ChromeRan
  */
 
 /**
@@ -417,7 +427,7 @@ function chromeChild({
 		const tabs = tally.left();
 		try {
 			const kept = readRecord(sessionId) ?? record;
-			if (kept) writeRecord({ ...kept, tabs, ...over });
+			if (kept) writeRecord({ ...kept, tabs, seen: tally.seen(), ...over });
 		} catch (e) {
 			// #5386
 			said.push(`could not update the child's record (${caught(e).message}).`);
@@ -426,39 +436,45 @@ function chromeChild({
 	};
 
 	/** @param {StreamRun} run */
-	const stopUnread = async (run) => {
-		const end = await stopOrWait(run);
-		// #5352
-		const left = keep();
-		if (left.length === 0 && end.status === 0 && !end.signal)
-			deleteRecord(sessionId);
-		return { ...end, left, held: [] };
+	const trimToHeld = async (run) => {
+		if (tally.left().length > 1 && !run.gone) {
+			run.send(TRIM_PROMPT);
+			await run.turn(trimCaps());
+		}
+		const left = tally.left();
+		return left.length === 1 && left.every(isBlankTab) ? [] : left;
 	};
 
-	/** @param {StreamRun} run */
-	const closeTabs = async (run) => {
-		let left = tally.left();
-		if (left.length > 0 && !run.gone && !(handOver && left.length === 1)) {
-			run.send(handOver ? TRIM_PROMPT : CLOSE_PROMPT);
-			await run.turn(closeCaps());
-			left = tally.left();
+	const dropGroup = () => {
+		const left = keep();
+		try {
+			const { outcome, reason } = closeEnded(sessionId);
+			if (outcome === "closed" || outcome === "gone") return [];
+			said.push(
+				`the child's tab group was not deleted (${reason ?? outcome}); the session-start sweep tries again.`,
+			);
+			return outcome === "no-window" || outcome === "no-bar" ? [] : left;
+		} catch (e) {
+			said.push(
+				`the child's tab group was not deleted (${caught(e).message}).`,
+			);
+			return left;
 		}
-		if (left.length === 0) {
-			const [status, signal] = await run.finish();
-			deleteRecord(sessionId);
-			return { status, signal, stopped: false, left, held: [] };
+	};
+
+	/** @param {OpenTab} heldTab */
+	const holdGroup = (heldTab) => {
+		keep();
+		/** @type {string[]} */
+		let groups = [];
+		try {
+			groups = readOpenGroups(sessionId);
+		} catch (e) {
+			said.push(
+				`could not read the held tab's group (${caught(e).message}), so it is closed only while it shows a page the child listed.`,
+			);
 		}
-		const end = await stopOrWait(run);
-		if (!handOver) {
-			keep();
-			return { ...end, left, held: [] };
-		}
-		const heldTab = left.at(-1);
-		keep({
-			heldSince: stamp(),
-			...(heldTab ? { heldTab } : {}),
-		});
-		return { ...end, left: [], held: left };
+		keep({ heldSince: stamp(), heldTab, groups });
 	};
 
 	const claimWindows = () => {
@@ -475,10 +491,23 @@ function chromeChild({
 	/** @param {Row} row */
 	const readRow = (row) => {
 		const had = tally.left().length;
+		const knew = tally.seen().length;
 		tally.read(row);
 		const has = tally.left().length;
+		if (has !== had || tally.seen().length !== knew) keep();
 		if (had === 0 && has > 0) claimWindows();
 		if (had > 0 && has === 0) windows.passOver();
+	};
+
+	/** @param {boolean} sawEveryTab */
+	const endGroup = (sawEveryTab) => {
+		const isListedOut = sawEveryTab || !tally.hasCalled();
+		if (isListedOut && tally.seen().length === 0 && tally.left().length === 0) {
+			deleteRecord(sessionId);
+			return [];
+		}
+		if (!sawEveryTab) claimWindows();
+		return dropGroup();
 	};
 
 	/** @param {{sawEveryTab: boolean, hasTabs: boolean}} ended */
@@ -501,7 +530,7 @@ function chromeChild({
 		} catch (e) {
 			// #5386
 			said.push(
-				`no closer started (${caught(e).message}); the next session-start sweep closes the tabs.`,
+				`no closer started (${caught(e).message}); the next session-start sweep deletes the tab group.`,
 			);
 		}
 	};
@@ -526,15 +555,23 @@ function chromeChild({
 			if (record) recordChild(record, pid, said);
 		},
 		async afterTurn(run, { row, cappedAtMs }) {
-			const end = row ? await closeTabs(run) : await stopUnread(run);
-			return { kind: "ended", cappedAtMs, ...end };
+			const held = handOver && row ? await trimToHeld(run) : [];
+			if (row && held.length === 0 && !run.gone) {
+				const [status, signal] = await run.finish();
+				const end = { status, signal, stopped: false, held };
+				return { kind: "ended", cappedAtMs, ...end };
+			}
+			return { kind: "ended", cappedAtMs, ...(await stopOrWait(run)), held };
 		},
 		report(ending, row) {
 			if (ending.kind === "failed" && record) deleteRecord(sessionId);
-			const { left, held } =
-				ending.kind === "ended"
-					? ending
-					: { left: ending.kind === "killed" ? keep() : [], held: [] };
+			const held = ending.kind === "ended" ? ending.held : [];
+			const heldTab = held.at(-1);
+			/** @type {OpenTab[]} */
+			let left = [];
+			if (heldTab) holdGroup(heldTab);
+			else if (ending.kind === "killed") left = keep();
+			else if (ending.kind === "ended") left = endGroup(Boolean(row));
 			if (record)
 				closeWindows({
 					sawEveryTab: Boolean(row),
@@ -565,12 +602,14 @@ async function stopOrWait(run) {
 
 const CHROME_NEEDS_LOGIN = "Claude Code keeps --chrome off on an API key";
 
+/** @typedef {{bin: string, env: NodeJS.ProcessEnv, cwd: string}} Launch */
+
 /**
  * @param {string} cwd
  * @param {NodeJS.ProcessEnv} env
  * @param {string} [settings]
  * @param {number} [leftMs]
- * @returns {import("./lib/chrome-close.js").Launch & {args: string[]} | string}
+ * @returns {Launch & {args: string[]} | string}
  */
 function buildAdmittedLaunch(cwd, env, settings, leftMs) {
 	const bin = claudeBin(env);
@@ -591,7 +630,7 @@ function buildAdmittedLaunch(cwd, env, settings, leftMs) {
  * @param {string} cwd
  * @param {string|null} loginNeed
  * @param {number} [leftMs]
- * @returns {import("./lib/chrome-close.js").Launch & {args: string[]} | string}
+ * @returns {Launch & {args: string[]} | string}
  */
 function seatLaunch(seat, cwd, loginNeed, leftMs) {
 	const seatEnv = buildSeatEnv(process.env, seat);
@@ -621,45 +660,40 @@ async function profileNote(seat) {
 		: `the seat's Chrome profile was not loaded: ${why}.`;
 }
 
-/**
- * @param {string} seat
- * @returns {Promise<import("./lib/chrome-close.js").Launch | string>}
- */
-async function launchFor(seat) {
-	if (!isSeat(seat))
-		return `the record's seat ${seat} is not one of this machine's seats`;
-	let cwd;
-	try {
-		cwd = emptyDir("chrome-close");
-	} catch (e) {
-		return caught(e).message;
-	}
-	const launch = seatLaunch(seat, cwd, CHROME_NEEDS_LOGIN);
-	if (typeof launch === "string") return launch;
-	const note = await profileNote(seat);
-	if (note) writeFd(2, `claude-child: ${note}\n`);
-	return launch;
+function closeOwnGroup() {
+	const sid = fromEnv();
+	if (!sid) return refuseUsage("--own needs CLAUDE_CODE_SESSION_ID.");
+	const pages = readSessionTabs({}, sid);
+	if (!pages) return fail(`no transcript of session ${sid} was found.`, 1);
+	const seat = configDir();
+	const end = closeOwn(
+		{ sessionId: sid, seat, profile: seatProfile(seat) },
+		pages,
+	);
+	if (end.exit === 0)
+		fs.rmSync(usedMarker(sessionRoot(sid), sid), { force: true });
+	return end;
 }
 
 /** @param {Record<string, string | true>} flags */
-async function runChromeClose(flags) {
+function runChromeClose(flags) {
 	if (flags["--config-dir"] !== undefined)
 		refuseUsage("chrome-close takes no --config-dir: a record names its seat.");
 	const session = flags["--session"];
-	const forms = [session, flags["--sweep"], flags["--held"]];
+	const forms = [session, flags["--own"], flags["--sweep"], flags["--held"]];
 	if (forms.filter((f) => f !== undefined).length !== 1)
-		refuseUsage("chrome-close takes one of --session, --sweep or --held.");
+		refuseUsage(
+			"chrome-close takes one of --session, --own, --sweep or --held.",
+		);
 	if (flags["--trap"] && session === undefined)
 		refuseUsage("--trap goes with --session.");
 	let end;
 	if (session !== undefined) {
 		if (typeof session !== "string" || !UUID.test(session))
 			refuseUsage(`--session '${session}' is not a session id.`);
-		end = await closeSession(session, {
-			trap: flags["--trap"] === true,
-			launchFor,
-		});
-	} else if (flags["--sweep"]) end = await sweep({ launchFor });
+		end = closeSession(session, { trap: flags["--trap"] === true });
+	} else if (flags["--own"]) end = closeOwnGroup();
+	else if (flags["--sweep"]) end = sweep();
 	else end = listHeld();
 	writeFd(1, `${JSON.stringify(end.line)}\n`);
 	process.exitCode = end.exit;
@@ -808,7 +842,7 @@ const desktopSocket = (runId) =>
 	path.join(readyDir("desktop-sock"), `${runId}.sock`);
 
 /**
- * @param {{launch: import("./lib/chrome-close.js").Launch & {args: string[]}, runDir: string,
+ * @param {{launch: Launch & {args: string[]}, runDir: string,
  *   socket: string, screens: number, profile: string | null,
  *   actTiers: string, prompt: string}} desktop
  * @returns {StreamChild<Ended>}
@@ -975,6 +1009,7 @@ async function main() {
 				flags: {
 					"--session": "value",
 					"--trap": "boolean",
+					"--own": "boolean",
 					"--sweep": "boolean",
 					"--held": "boolean",
 				},

@@ -143,7 +143,7 @@ describe("classing each Chrome child", () => {
 		expect(r.summary).toContain("1 counted, 1 clean");
 	});
 
-	it("passes a child whose resume, in a later transcript, closed its tab", async () => {
+	it("passes a child whose later transcript, on another seat, closed its tab", async () => {
 		const id = child([[7, "https://a.example/", "Page A"]], {
 			at: "2026-11-24T10:00:00Z",
 		});
@@ -158,7 +158,7 @@ describe("classing each Chrome child", () => {
 		expect(await keys()).toEqual([]);
 	});
 
-	it("passes a child whose resume found its group gone", async () => {
+	it("passes a child whose later transcript found its group gone", async () => {
 		const id = child([[7, "https://a.example/", "Page A"]], {
 			at: "2026-11-24T10:00:00Z",
 		});
@@ -267,14 +267,43 @@ describe("classing each Chrome child", () => {
 		expect(r.text).toContain("held: 0 child(ren)");
 	});
 
-	it("counts a given-up child on its own line, not as a finding", async () => {
-		const id = child([[5, "https://gone.example/", "Gone"]]);
-		record(id, { givenUpAt: NOW, reason: "failed" }, "given-up");
+	it("reports a given-up child, one whose transcript shows no tab left included", async () => {
+		const open = child([[5, "https://gone.example/", "Gone"]]);
+		const closed = child([]);
+		for (const id of [open, closed])
+			record(id, { givenUpAt: NOW, reason: "failed" }, "given-up");
+		const r = await report();
+		expect(r.findings.map((f: { key: string }) => f.key).sort()).toEqual([
+			`GIVEN-UP-TAB\t${open}\t${seatA}\t"Gone" (https://gone.example/)`,
+			`GIVEN-UP-TAB\t${closed}\t${seatA}\tno page named`,
+		]);
+		expect(r.findings[0].message).toContain('pick "Delete group"');
+	});
+
+	it("passes a child whose tab a closer closed after its last row", async () => {
+		const id = child([[7, "https://a.example/", "Page A"]]);
+		fs.writeFileSync(
+			path.join(store(), "closed.jsonl"),
+			`${JSON.stringify({ sessionId: id, closedAt: NOW, by: "launcher" })}\n`,
+		);
 		const r = await report();
 		expect(r.findings).toEqual([]);
-		expect(r.text).toContain(
-			"given up: 1 child(ren) whose tabs no closer could close.",
+		expect(r.summary).toContain("1 counted, 1 clean");
+	});
+
+	it("reports a child whose tab outlived a group it could no longer see", async () => {
+		const id = child([[7, "https://a.example/", "Page A"]], {
+			at: "2026-11-24T10:00:00Z",
+		});
+		transcript(
+			id,
+			[
+				buildChromeCall(id),
+				buildResult(id, "This session has no tab group of its own."),
+			],
+			{ at: "2026-11-24T11:00:00Z", name: uuid() },
 		);
+		expect(await keys()).toHaveLength(1);
 	});
 
 	it("skips a child whose launcher still runs", async () => {

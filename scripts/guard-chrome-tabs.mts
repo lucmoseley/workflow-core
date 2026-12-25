@@ -4,20 +4,17 @@ import path from "node:path";
 import { writeFileAtomic } from "./lib/atomic-write.js";
 import { isPrintMode } from "./lib/background-start.js";
 import type { OpenTab } from "./lib/chrome-child.js";
+import { usedMarker } from "./lib/chrome-used-marker.mts";
 import { readText } from "./lib/file-read.js";
 import { blockStop, RESEND_LINE } from "./lib/hook-block.js";
 import { markersDir } from "./lib/marker-root.js";
-import { scriptPath } from "./lib/script-path.js";
+import { absoluteScriptPath, scriptPath } from "./lib/script-path.js";
 import { onPayloadAsync, type StopPayload } from "./lib/stop-guard.js";
 
-const USED_PREFIX = ".chrome-tools-used-";
 const NAGGED_PREFIX = ".chrome-tabs-nagged-";
 const HANDED_PREFIX = ".chrome-tabs-handed-";
 const WINDOWS_NAGGED_PREFIX = ".chrome-windows-nagged-";
 const URL_ENDS = /^(?:$|[\s)\]>"'`]|[.,;:!?](?:\s|$))/;
-
-const usedMarker = (root: string, sid: string) =>
-	path.join(markersDir(root), USED_PREFIX + sid);
 
 const handedFile = (root: string, sid: string) =>
 	path.join(markersDir(root), HANDED_PREFIX + sid);
@@ -41,28 +38,20 @@ function namesUrl(message: string, url: string): boolean {
 	return false;
 }
 
-async function readTabsLeft(
-	payload: StopPayload,
-	sid: string,
-): Promise<OpenTab[] | null> {
-	const { resolve } = await import("./lib/session-transcript.js");
-	const { streamRecords } = await import("./lib/encoding-use.js");
-	const { createTabTally } = await import("./lib/chrome-child.js");
-	const file = resolve(payload, sid);
-	if (!file) return null;
-	const tally = createTabTally({ missingIsEmpty: true });
-	for (const row of streamRecords(file, "main")) tally.read(row);
-	return tally.left();
-}
-
 async function buildReason(unnamed: OpenTab[]): Promise<string> {
 	const { named } = await import("./lib/chrome-child.js");
-	return [
-		`This session's Chrome tab group still holds ${unnamed.length} tab(s) your reply does not name: ${unnamed.map((t) => `${t.tabId} ${named(t)}`).join(", ")}.`,
-		"A session holding the Chrome tools itself closes every tab it opened, the one `tabs_context_mcp` made included, until its group is gone. Close each with `tabs_close_mcp`, and never a tab outside your own group.",
-		"Where you leave one open on purpose for the founder to act in, name it in your reply by title and URL, the URL exactly as listed above; a tab listed with no URL gets one once `tabs_context_mcp` lists it. A tab named once stays passed.",
-		RESEND_LINE,
-	].join("\n");
+	const close = `node ${absoluteScriptPath("claude-child.js", process.env)} chrome-close --own`;
+	const lines =
+		unnamed.length > 0
+			? [
+					`This session's Chrome tab group still holds ${unnamed.length} tab(s) your reply does not name: ${unnamed.map((t) => `${t.tabId} ${named(t)}`).join(", ")}.`,
+					`A session holding the Chrome tools itself leaves nothing in Chrome. Call \`tabs_context_mcp\`, so the command knows the page each tab shows now, then delete the group, every tab in it included, with \`${close}\`.`,
+					"Where one tab stays open on purpose for the founder to act in, close the others with `tabs_close_mcp`, never a tab outside your own group, and name it in your reply by title and URL, the URL exactly as listed above; a tab listed with no URL gets one once `tabs_context_mcp` lists it. A tab named once stays passed.",
+				]
+			: [
+					`This session's Chrome tabs are closed, but Chrome keeps a saved "Claude" group of them on the bookmarks bar. Delete it with \`${close}\`.`,
+				];
+	return [...lines, RESEND_LINE].join("\n");
 }
 
 function recordChromeUse(root: string, sid: string): void {
@@ -122,14 +111,16 @@ async function judgeStop(
 	payload: StopPayload,
 ): Promise<boolean> {
 	if (!fs.existsSync(usedMarker(root, sid))) return false;
-	const left = await readTabsLeft(payload, sid);
-	if (!left || left.length === 0) return false;
+	const { readSessionTabs } = await import("./lib/chrome-session-tabs.mts");
+	const tabs = readSessionTabs(payload, sid);
+	if (!tabs || tabs.seen.length + tabs.left.length === 0) return false;
+	const { left } = tabs;
 	const message = payload.last_assistant_message ?? "";
 	const handed = readHanded(root, sid);
 	for (const t of left) if (namesUrl(message, t.url)) handed.add(handKey(t));
 	writeFileAtomic(handedFile(root, sid), [...handed].join("\n"));
 	const unnamed = left.filter((t) => !handed.has(handKey(t)));
-	if (unnamed.length === 0) return false;
+	if (left.length > 0 && unnamed.length === 0) return false;
 	return blockStop({
 		prefix: NAGGED_PREFIX,
 		sessionId: sid,

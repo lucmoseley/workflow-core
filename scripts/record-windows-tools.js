@@ -16,11 +16,13 @@ const {
 	RUN_BOX_ID,
 	STATE_CAPS,
 } = require("./lib/desktop-rules.mts");
+const { asObject, objectsIn } = require("./lib/json-shape.mts");
+const { runGroups } = require("./lib/chrome-groups.mts");
 const { powershellBin, toWin } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE =
-	"usage: record-windows-tools.js cdb [<dump>]|powershell|wslpath|desktop-helper";
+	"usage: record-windows-tools.js cdb [<dump>]|powershell|wslpath|desktop-helper|chrome-groups <hwnd>:<id> (a Claude tab group of your own, which it deletes)";
 // guess, #5813: a few entries show a whole write and keep the fixture short
 const READ_ENTRIES = 4;
 
@@ -271,12 +273,27 @@ async function recordDesktopHelper() {
 	}
 }
 
+/** @param {string} [target] */
+function recordChromeGroups(target = "") {
+	const [hwnd = "", id] = target.split(":");
+	if (!id) throw new Error("name the group to delete as <hwnd>:<id>");
+	const read = asObject(JSON.parse(runGroups(["read", hwnd])));
+	const groups = objectsIn(read?.groups).filter((g) => g.id === id);
+	if (groups.length !== 1)
+		throw new Error(`window ${hwnd} shows no Claude tab group ${id}`);
+	return {
+		read: { ...read, groups },
+		delete: JSON.parse(runGroups(["delete", target])),
+	};
+}
+
 /** @type {Record<string, (arg?: string) => object | Promise<object>>} */
 const RECORDERS = {
 	cdb: recordCdb,
 	powershell: recordPowershell,
 	wslpath: recordWslpath,
 	"desktop-helper": recordDesktopHelper,
+	"chrome-groups": recordChromeGroups,
 };
 
 async function main() {
@@ -299,7 +316,8 @@ async function main() {
 	}
 	const tool = positionals[0] ?? "";
 	const record = RECORDERS[tool];
-	if (!record || positionals.length > (tool === "cdb" ? 2 : 1)) {
+	const takesArg = tool === "cdb" || tool === "chrome-groups";
+	if (!record || positionals.length > (takesArg ? 2 : 1)) {
 		writeFd(2, `${USAGE}\n`);
 		return 2;
 	}

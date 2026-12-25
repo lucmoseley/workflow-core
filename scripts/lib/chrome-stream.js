@@ -2,6 +2,7 @@ const { spawn } = require("node:child_process");
 const crypto = require("node:crypto");
 const readline = require("node:readline");
 const { ignoreFailure } = require("./caught.js");
+const { envNumber } = require("./env-number.mts");
 const { parseJsonlRow } = require("./jsonl.js");
 const { noop } = require("./noop.js");
 const { writeFd } = require("./write-fd.js");
@@ -18,6 +19,20 @@ const STREAM_ARGS = [
 const KILL_AFTER_MS = 1500;
 // guess: under KILL_AFTER_MS, #8515
 const DRAIN_MS = 1000;
+// guess, #5529
+const INTERRUPT_WAIT_MS = 10_000;
+// 2–5 calls and 56.2 s measured to close tabs, #5350
+const TRIM_CAP_ASSISTANTS = 5;
+const TRIM_CAP_MS = 60_000;
+
+const interruptWaitMs = () =>
+	envNumber("WFC_CHROME_INTERRUPT_WAIT_MS", INTERRUPT_WAIT_MS);
+
+const trimCaps = () => ({
+	capMs: envNumber("WFC_CHROME_TRIM_CAP_MS", TRIM_CAP_MS),
+	capAssistants: TRIM_CAP_ASSISTANTS,
+	graceMs: interruptWaitMs(),
+});
 
 /**
  * @typedef {{ result: Record<string, unknown> | undefined,
@@ -162,4 +177,10 @@ function startStreamChild(bin, args, opts, onRow) {
 	};
 }
 
-module.exports = { STREAM_ARGS, startStreamChild };
+module.exports = {
+	INTERRUPT_WAIT_MS,
+	STREAM_ARGS,
+	interruptWaitMs,
+	startStreamChild,
+	trimCaps,
+};

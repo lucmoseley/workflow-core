@@ -60,7 +60,9 @@ describe("#4977: a session holding the Chrome tools is told of tabs left open", 
 		const out = await stop();
 		expect(out?.decision).toBe("block");
 		expect(out?.reason).toContain(`11 "Health plan" (${PLAN})`);
-		expect(out?.reason).toContain("Close each with `tabs_close_mcp`");
+		expect(out?.reason).toContain(
+			`node ${path.join(__dirname, "claude-child.js")} chrome-close --own\``,
+		);
 		expect(out?.reason).toContain("name it in your reply by title and URL");
 	});
 
@@ -98,6 +100,17 @@ describe("#4977: a session holding the Chrome tools is told of tabs left open", 
 		).toBeNull();
 	});
 
+	it("refuses the stop once every tab is closed, for the saved group Chrome keeps", async () => {
+		writeTranscript(
+			["Done.", buildTabContext([11, PLAN])],
+			["Closed tab 11. Group is now empty (auto-removed)."],
+		);
+		await callChrome();
+		const out = await stop();
+		expect(out?.reason).toContain('keeps a saved "Claude" group');
+		expect(out?.reason).toContain("chrome-close --own");
+	});
+
 	it("refuses a created tab the tally knows no URL for, whatever the reply says", async () => {
 		writeTranscript(["Created new tab. Tab ID: 13"]);
 		await callChrome();
@@ -113,11 +126,8 @@ describe("what passes", () => {
 		expect(await stop()).toBeNull();
 	});
 
-	it("passes once every tab is closed", async () => {
-		writeTranscript(
-			["Done.", buildTabContext([11, PLAN])],
-			["Closed tab 11. Group is now empty (auto-removed)."],
-		);
+	it("passes a session whose Chrome calls listed no tab", async () => {
+		writeTranscript(["Navigated."]);
 		await callChrome();
 		expect(await stop()).toBeNull();
 	});
