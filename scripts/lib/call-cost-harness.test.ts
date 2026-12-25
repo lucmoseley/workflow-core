@@ -10,12 +10,14 @@ import {
 	callCost,
 	callCostAsync,
 	shellCallCost,
+	spawnCallCost,
 } from "./call-cost-harness.js";
 
 const FIXTURES = path.resolve(__dirname, "fixtures");
 const STARTS = path.join(FIXTURES, "call-cost-starts.js");
 const LAZY = path.join(FIXTURES, "call-cost-lazy.js");
 const ESM = path.join(FIXTURES, "call-cost-esm.js");
+const ASYNC = path.join(FIXTURES, "call-cost-async.mts");
 const SHELL = path.join(FIXTURES, "call-cost-starts.sh");
 const WRAPPED = path.join(FIXTURES, "call-cost-wrapped.sh");
 const UNGUARDED = path.join(FIXTURES, "in-process-unguarded-probe.js");
@@ -185,6 +187,29 @@ describe("node:child_process after a call", () => {
 			callCostAsync(UNGUARDED, [], { cwd: tmpdir() }),
 		).rejects.toThrow(/require\.main/);
 		expect(starters()).toEqual(before);
+	});
+});
+
+describe("spawnCallCost", () => {
+	it("lists an async ES module program's own modules and the processes it starts", () => {
+		const r = spawnCallCost(ASYNC, [], { cwd: tmpdir() });
+		expect(r.modules).toEqual([
+			"lib/fixtures/call-cost-async.mts",
+			"lib/fixtures/call-cost-esm-dep.js",
+			"lib/fixtures/call-cost-esm-lib.mts",
+		]);
+		expect(r.bytes).toBe(
+			r.modules
+				.map((m) => fs.statSync(path.join(__dirname, "..", m)).size)
+				.reduce((sum, n) => sum + n, 0),
+		);
+		expect(r.children).toEqual(["node lib/fixtures/call-cost-child.js"]);
+	});
+
+	it("throws on a non-zero exit, naming it", () => {
+		expect(() => spawnCallCost(ASYNC, ["fail"], { cwd: tmpdir() })).toThrow(
+			/exited 4, not 0/,
+		);
 	});
 });
 

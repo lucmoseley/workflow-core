@@ -4,17 +4,21 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dropGroups, runGroups } from "./chrome-groups.mts";
-import { readChromeState } from "./chrome-windows.mts";
-import { buildFakeDesktop, buildOpenGroup } from "./chrome-windows-fake.ts";
+import {
+	buildFakeDesktop,
+	buildOpenGroup,
+	buildSavedGroup,
+} from "./chrome-windows-fake.ts";
 import {
 	itNamesItsRecorder,
 	type Recording,
 	readRecording,
 } from "./windows-tool-recording-testkit.ts";
 
-const recorded = readRecording(
-	path.join(__dirname, "..", "fixtures", "chrome-groups.json"),
-) as Recording<{ read: unknown; delete: unknown }>;
+const readGroupRecording = (tool: string) =>
+	readRecording(
+		path.join(__dirname, "..", "fixtures", `${tool}.json`),
+	) as Recording<{ read: unknown; delete: unknown }>;
 
 const REAL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
 const APP = "Chrome.UserData.Profile1";
@@ -80,46 +84,56 @@ function checkVerdict(
 	expect(asked[1]).toHaveLength(2);
 }
 
-describe("the recorded chrome-groups.ps1", () => {
+describe.each([
+	["chrome-groups", "open"],
+	["chrome-saved-groups", "saved"],
+])("the recorded chrome-groups.ps1, as %s", (tool, kind) => {
+	const recorded = readGroupRecording(tool);
 	const { responses } = recorded;
 
-	itNamesItsRecorder(recorded, "chrome-groups");
+	itNamesItsRecorder(recorded, tool);
 
 	it("lists a group and deletes it in the shape its reader takes", () => {
 		checkRead(responses.read);
 		checkDelete(responses.delete);
-		const { groups } = responses.read as { groups: { hwnd: number }[] };
+		const { groups } = responses.read as {
+			groups: { hwnd: number; kind: string }[];
+		};
+		expect(groups[0]?.kind).toBe(kind);
 		checkVerdict(groups[0]?.hwnd ?? 0, responses);
 	});
 });
 
 describe("the fake chrome-groups.ps1", () => {
-	it("lists a group and deletes it in the shape its reader takes", () => {
-		const desktop = buildFakeDesktop(dir);
-		desktop.write([{ hwnd: 4, title: "x", app: APP }]);
-		desktop.writeGroups([buildOpenGroup(4, "42.1", PAGE.title)]);
-		for (const [name, value] of Object.entries(desktop.buildEnv({})))
-			vi.stubEnv(name, value);
-		const read = JSON.parse(runGroups(["read", "4"]));
-		const deleted = JSON.parse(runGroups(["delete", "4:42.1"]));
-		checkRead(read);
-		checkDelete(deleted);
-		checkVerdict(4, { read, delete: deleted });
-	});
+	it.each([
+		["an open", buildOpenGroup(4, "42.1", PAGE.title)],
+		["a saved", buildSavedGroup(4, "42.1", PAGE.title)],
+	])(
+		"lists %s group and deletes it in the shape its reader takes",
+		(_, group) => {
+			const desktop = buildFakeDesktop(dir);
+			desktop.write([{ hwnd: 4, title: "x", app: APP }]);
+			desktop.writeGroups([group]);
+			for (const [name, value] of Object.entries(desktop.buildEnv({})))
+				vi.stubEnv(name, value);
+			const read = JSON.parse(runGroups(["read", "4"]));
+			const deleted = JSON.parse(runGroups(["delete", "4:42.1"]));
+			checkRead(read);
+			checkDelete(deleted);
+			checkVerdict(4, { read, delete: deleted });
+		},
+	);
 });
 
 const isLive = fs.existsSync(REAL) && !process.env.CI;
 
-describe.skipIf(!isLive)("the live chrome-groups.ps1, read only", () => {
-	it("lists the groups of Chrome's open windows", { timeout: 60_000 }, ({
-		skip,
-	}) => {
+describe.skipIf(!isLive)("the real chrome-groups.ps1, given no window", () => {
+	it("compiles, and answers a read in the shape its reader takes", {
+		timeout: 60_000,
+	}, () => {
 		vi.stubEnv("WFC_POWERSHELL", REAL);
-		const state = readChromeState();
-		const windows = "windows" in state ? state.windows : [];
-		if (windows.length === 0) skip("no Chrome window open");
-		checkRead(
-			JSON.parse(runGroups(["read", windows.map((w) => w.hwnd).join(",")])),
-		);
+		const answer = JSON.parse(runGroups(["read", "0"]));
+		checkRead(answer);
+		expect(answer.groups).toEqual([]);
 	});
 });

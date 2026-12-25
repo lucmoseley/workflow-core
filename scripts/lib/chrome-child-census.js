@@ -4,7 +4,11 @@ const readline = require("node:readline");
 const { configDirs } = require("./arbiter-store.js");
 const { HEADLESS_ENTRYPOINT } = require("./background-start.js");
 const { caught } = require("./caught.js");
-const { CHROME_TOOL_PREFIX, createTabTally } = require("./chrome-child.js");
+const {
+	CHROME_TOOL_PREFIX,
+	createTabTally,
+	isChromeCall,
+} = require("./chrome-child.js");
 const {
 	HOLD_MS,
 	listGivenUp,
@@ -30,19 +34,6 @@ const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
  * @typedef {{children: Child[], listed: number, absent: string[],
  *   unreadable: string[], lastSweep: string | null}} Census
  */
-
-/** @param {unknown} row */
-function isChromeCall(row) {
-	const { type, message } =
-		/** @type {{type?: unknown, message?: {content?: unknown}}} */ (row);
-	if (type !== "assistant" || !Array.isArray(message?.content)) return false;
-	return message.content.some(
-		(block) =>
-			block?.type === "tool_use" &&
-			typeof block.name === "string" &&
-			block.name.startsWith(CHROME_TOOL_PREFIX),
-	);
-}
 
 /**
  * @typedef {{sessionId: string, seat: string, chrome: boolean,

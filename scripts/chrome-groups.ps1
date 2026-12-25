@@ -191,6 +191,7 @@ public static class ChromeGroups {
 			return Await(() => {
 				var asks = DeleteIn(InPopups(hwnd, before, "MdTextButton"));
 				if (asks != null) {
+					// guess: twice the ignored time, for a timer that wakes early, #8542
 					Thread.Sleep(2 * GetDoubleClickTime());
 					Invoke(asks);
 				}

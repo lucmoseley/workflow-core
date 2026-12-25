@@ -25,6 +25,7 @@ import {
 	otherSeat,
 	PAGE_8,
 	readClosedLog,
+	readEnd,
 	readStoredRecord,
 	recordAt,
 	run,
@@ -80,7 +81,7 @@ describe("chrome-close", () => {
 		const { desktop, env } = openDesktop({
 			groups: [buildSavedGroup(4, "42.8", "Example"), other],
 		});
-		expect(line(close(ONE, env)).outcome).toBe("closed");
+		expect(readEnd(close(ONE, env))).toEqual({ status: 0, outcome: "closed" });
 		expect(desktop.readGroups()).toEqual([other]);
 		expect(desktop.read()).toEqual([WINDOW_8]);
 	});
@@ -174,9 +175,10 @@ describe("chrome-close", () => {
 
 	it("deletes a record whose group is no longer in Chrome", () => {
 		writeRecordFile({ tabs: [TAB_8], heldSince: NOW });
-		expect(line(close(ONE, openDesktop({ groups: [] }).env)).outcome).toBe(
-			"gone",
-		);
+		expect(readEnd(close(ONE, openDesktop({ groups: [] }).env))).toEqual({
+			status: 0,
+			outcome: "gone",
+		});
 		expect(fs.existsSync(recordAt())).toBe(false);
 		expect(readClosedLog()[0]).not.toHaveProperty("heldSince");
 	});
@@ -193,8 +195,7 @@ describe("chrome-close", () => {
 		const { desktop, env } = build();
 		const before = desktop.readGroups();
 		const r = close(ONE, env);
-		expect(r.status).toBe(1);
-		expect(line(r).outcome).toBe("failed");
+		expect(readEnd(r)).toEqual({ status: 1, outcome: "failed" });
 		expect(desktop.readGroups()).toEqual(before);
 		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
 			attempts: 1,
@@ -205,7 +206,7 @@ describe("chrome-close", () => {
 	it("spends no attempt where Chrome cannot be read", () => {
 		writeRecordFile({ tabs: [TAB_8] });
 		const r = close(ONE, { WFC_POWERSHELL: path.join(dir, "absent") });
-		expect(line(r).outcome).toBe("unread");
+		expect(readEnd(r)).toEqual({ status: 1, outcome: "unread" });
 		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
 			attempts: 0,
 			lastReason: "unread",
@@ -214,7 +215,7 @@ describe("chrome-close", () => {
 
 	it("keeps, no longer held and holding no window open, a record whose profile shows no window, for its saved group", () => {
 		writeRecordFile({ heldSince: NOW, heldTab: TAB_8 });
-		expect(line(close(ONE)).outcome).toBe("no-window");
+		expect(readEnd(close(ONE))).toEqual({ status: 1, outcome: "no-window" });
 		const record = readStoredRecord(CLOSE_ID);
 		expect(record).toMatchObject({
 			attempts: 0,
@@ -233,7 +234,7 @@ describe("chrome-close", () => {
 			windows: [{ ...WINDOW_8, title: "New tab - Google Chrome" }],
 			hasBar: false,
 		});
-		expect(line(close(ONE, env)).outcome).toBe("no-bar");
+		expect(readEnd(close(ONE, env))).toEqual({ status: 1, outcome: "no-bar" });
 		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
 			attempts: 1,
 			lastReason: expect.stringContaining("is hidden"),
@@ -248,13 +249,19 @@ describe("chrome-close", () => {
 			groups: [],
 			windows: [{ ...WINDOW_8, app: "Chrome" }],
 		});
-		expect(line(close(ONE, env)).outcome).toBe("no-window");
+		expect(readEnd(close(ONE, env))).toEqual({
+			status: 1,
+			outcome: "no-window",
+		});
 		expect(readStoredRecord(CLOSE_ID).profile).toBe("Profile 1");
 	});
 
 	it("gives a record up on its third failed attempt, reporting its tab for a session to pass on", () => {
 		writeRecordFile({ attempts: 2, tabs: [TAB_8] });
-		expect(line(close(ONE, stuckDesktop().env)).outcome).toBe("given-up");
+		expect(readEnd(close(ONE, stuckDesktop().env))).toEqual({
+			status: 1,
+			outcome: "given-up",
+		});
 		expect(fs.existsSync(recordAt())).toBe(false);
 		expect(readGivenUp()).toMatchObject({
 			attempts: 3,
@@ -274,17 +281,24 @@ describe("chrome-close", () => {
 	it("tries a record past its 7 days once more before it gives it up", () => {
 		const old = { startedAt: ago(8 * 24 * HOUR_MS), tabs: [TAB_8] };
 		writeRecordFile(old);
-		expect(line(close(ONE, stuckDesktop().env)).outcome).toBe("given-up");
+		expect(readEnd(close(ONE, stuckDesktop().env))).toEqual({
+			status: 1,
+			outcome: "given-up",
+		});
 		writeRecordFile(old);
-		expect(line(close(ONE, openDesktop().env)).outcome).toBe("closed");
+		expect(readEnd(close(ONE, openDesktop().env))).toEqual({
+			status: 0,
+			outcome: "closed",
+		});
 	});
 
 	it("clears a given-up record once its group is gone", () => {
 		writeRecordFile({ attempts: 2, tabs: [TAB_8] });
 		close(ONE, stuckDesktop().env);
-		expect(line(close(ONE, openDesktop({ groups: [] }).env)).outcome).toBe(
-			"gone",
-		);
+		expect(readEnd(close(ONE, openDesktop({ groups: [] }).env))).toEqual({
+			status: 0,
+			outcome: "gone",
+		});
 		expect(fs.readdirSync(path.join(store(), "given-up"))).toEqual([]);
 		expect(fs.existsSync(recordAt())).toBe(false);
 	});
@@ -295,8 +309,7 @@ describe("chrome-close", () => {
 			launcherStart: readProcStartOf(process.pid),
 		});
 		const r = close(ONE);
-		expect(r.status).toBe(1);
-		expect(line(r).outcome).toBe("refused");
+		expect(readEnd(r)).toEqual({ status: 1, outcome: "refused" });
 	});
 });
 
@@ -335,6 +348,14 @@ describe("chrome-close --own", () => {
 		expect(line(r)).toEqual({ sessionId: OTHER_ID, outcome: "closed" });
 		expect(desktop.readGroups()).toEqual([]);
 		expect(desktop.read()).toEqual([]);
+		expect(fs.existsSync(used)).toBe(false);
+	});
+
+	it("clears the used marker where no window of the profile is open, leaving the record for the sweep", () => {
+		writeTranscript();
+		const used = writeUsedMarker();
+		expect(readEnd(own({}))).toEqual({ status: 0, outcome: "no-window" });
+		expect(readStoredRecord(OTHER_ID)).toMatchObject({ tabsShut: true });
 		expect(fs.existsSync(used)).toBe(false);
 	});
 

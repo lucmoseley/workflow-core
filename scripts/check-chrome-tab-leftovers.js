@@ -41,12 +41,14 @@ function readWindow(ctx) {
 	return w;
 }
 
-/** @type {Record<string, string>} */
-const CODES = {
-	"given-up": "GIVEN-UP-TAB",
-	parent: "PARENT-TAB",
-	unexplained: "UNEXPLAINED-TAB",
-};
+/** @typedef {import("./lib/chrome-child-census.js").ChildClass} ChildClass */
+
+/** @type {[ChildClass, string][]} */
+const LEFT_OPEN = [
+	["given-up", "GIVEN-UP-TAB"],
+	["unexplained", "UNEXPLAINED-TAB"],
+	["parent", "PARENT-TAB"],
+];
 
 /** @param {import("./lib/chrome-child-census.js").Child} session */
 function remedyFor(session) {
@@ -88,13 +90,13 @@ async function run(ctx) {
 			{ dir },
 			`CENSUS-UNREAD\t${dir}`,
 		);
-	const of = (
-		/** @type {import("./lib/chrome-child-census.js").ChildClass} */ c,
-	) => census.children.filter((child) => child.class === c);
-	const leftOpen = [...of("given-up"), ...of("unexplained"), ...of("parent")];
-	for (const session of leftOpen) {
+	const of = (/** @type {ChildClass} */ c) =>
+		census.children.filter((child) => child.class === c);
+	const leftOpen = LEFT_OPEN.flatMap(([c, code]) =>
+		of(c).map((session) => ({ session, code })),
+	);
+	for (const { session, code } of leftOpen) {
 		const tabs = session.left.map(named).join("; ") || "no page named";
-		const code = CODES[session.class] ?? "UNEXPLAINED-TAB";
 		ctx.warn(
 			code,
 			`session ${session.sessionId} on ${session.seat} left ${session.left.length} tab(s) open: ${tabs}. ${remedyFor(session)}`,

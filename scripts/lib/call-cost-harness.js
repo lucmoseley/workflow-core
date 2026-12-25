@@ -2,6 +2,7 @@ const childProcess = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { fileURLToPath } = require("node:url");
 const { promisify } = require("node:util");
 const { NO_TIMEOUT, spawnRaw } = require("./child-spawn.js");
 const { loadedUnder } = require("./esm-closure.mts");
@@ -141,9 +142,12 @@ function recordStarts(children, root, cwd) {
 	};
 }
 
-/** @param {string} root */
-function loadOf(root) {
-	const modules = loadedUnder(root)
+/**
+ * @param {string} root
+ * @param {string[]} loaded
+ */
+function weigh(root, loaded) {
+	const modules = loaded
 		.filter(
 			(rel) =>
 				!rel.split("/").includes("node_modules") &&
@@ -231,7 +235,7 @@ function callCost(scriptPath, args, options) {
 		restore();
 	}
 	refuseBroken(path.relative(root, script), r, options);
-	return { ...r, ...loadOf(root), children };
+	return { ...r, ...weigh(root, loadedUnder(root)), children };
 }
 
 /**
@@ -250,7 +254,64 @@ async function callCostAsync(scriptPath, args, options) {
 		restore();
 	}
 	refuseBroken(path.relative(root, script), r, options);
-	return { ...r, ...loadOf(root), children };
+	return { ...r, ...weigh(root, loadedUnder(root)), children };
+}
+
+const PRELOAD = path.join(__dirname, "list-loads-preload.mts");
+
+/**
+ * @param {string} scriptPath
+ * @param {string[]} args
+ * @param {ShellOptions} options
+ * @returns {CostResult}
+ */
+function spawnCallCost(scriptPath, args, options) {
+	const script = path.resolve(scriptPath);
+	const root = scriptsRootOf(script);
+	const cwd = options.cwd ?? process.cwd();
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "call-cost-spawn-"));
+	const log = path.join(dir, "loads.jsonl");
+	try {
+		const r = spawnRaw(
+			process.execPath,
+			["--import", PRELOAD, script, ...args],
+			{
+				cwd,
+				env: {
+					...(options.env ?? process.env),
+					WFC_LIST_LOADS: JSON.stringify({ log, starters: STARTERS }),
+				},
+				input: options.stdin ?? "",
+				timeout: NO_TIMEOUT,
+			},
+		);
+		if (r.error) throw r.error;
+		const result = {
+			status: childStatus(r.status, r.signal, 1),
+			stdout: r.stdout,
+			stderr: r.stderr,
+		};
+		refuseBroken(path.relative(root, script), result, options);
+		/** @type {{url?: string, route?: string, argv?: unknown[]}[]} */
+		const lines = fs
+			.readFileSync(log, "utf8")
+			.trimEnd()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		const loaded = lines.flatMap(({ url }) =>
+			url ? (relativeUnder(root, fileURLToPath(url)) ?? []) : [],
+		);
+		return {
+			...result,
+			restoreFailures: [],
+			...weigh(root, [...new Set(loaded)]),
+			children: lines.flatMap(({ route, argv }) =>
+				route && argv ? childOf(route, argv, root, cwd) : [],
+			),
+		};
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
 }
 
 const WATCHED = ["node", "python3", "git", "gh"];
@@ -382,4 +443,10 @@ function shellCallCost(scriptPath, args, options) {
 	}
 }
 
-module.exports = { assertPin, callCost, callCostAsync, shellCallCost };
+module.exports = {
+	assertPin,
+	callCost,
+	callCostAsync,
+	shellCallCost,
+	spawnCallCost,
+};

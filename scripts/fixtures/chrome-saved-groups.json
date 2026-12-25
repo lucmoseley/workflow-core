@@ -1,0 +1,25 @@
+{
+	"recordedBy": "node scripts/record-windows-tools.js chrome-saved-groups",
+	"responses": {
+		"read": {
+			"groups": [
+				{
+					"hwnd": 4916428,
+					"id": "42.4916428.4.0.0.16626",
+					"kind": "saved",
+					"name": " ✅Claude group – Closed",
+					"tabs": [
+						"example.com"
+					]
+				}
+			],
+			"bars": [
+				4916428
+			]
+		},
+		"delete": {
+			"left": [],
+			"blank": []
+		}
+	}
+}

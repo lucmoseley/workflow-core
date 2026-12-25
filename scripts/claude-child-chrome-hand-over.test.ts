@@ -8,11 +8,11 @@ import {
 	chrome,
 	close,
 	isStdinClosed,
-	line,
 	NOW,
 	OPEN_8,
 	oneLine,
 	openDesktop,
+	readEnd,
 	readRecords,
 	readSent,
 	readSentTexts,
@@ -79,9 +79,9 @@ describe("chrome", () => {
 				buildResultRow(),
 			],
 		]);
-		const row = oneLine(
-			chrome(openDesktop({ groups: [] }).env, ["--hand-over"]),
-		);
+		const r = chrome(openDesktop({ groups: [] }).env, ["--hand-over"]);
+		expect(r.status).toBe(0);
+		const row = oneLine(r);
 		expect(row).toMatchObject({ heldTab: null, tabsLeftOpen: [], notes: [] });
 		expect(readRecords()).toEqual([]);
 	});
@@ -90,9 +90,14 @@ describe("chrome", () => {
 		signIntoProfile(seat);
 		writeTurns([[OPEN_8, buildResultRow()]]);
 		const { desktop, env } = openDesktop();
-		const { sessionId } = oneLine(chrome(env, ["--hand-over"]));
+		const r = chrome(env, ["--hand-over"]);
+		expect(r.status).toBe(0);
+		const { sessionId } = oneLine(r);
 		desktop.writeGroups([buildOpenGroup(4, "42.8", "Order placed")]);
-		expect(line(close(["--session", sessionId], env)).outcome).toBe("closed");
+		expect(readEnd(close(["--session", sessionId], env))).toEqual({
+			status: 0,
+			outcome: "closed",
+		});
 		expect(desktop.readGroups()).toEqual([]);
 	});
 

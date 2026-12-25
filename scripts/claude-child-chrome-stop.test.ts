@@ -68,6 +68,7 @@ describe("chrome", () => {
 			WFC_CHROME_CHILD_LIMIT_MS: "300",
 			WFC_CHROME_INTERRUPT_WAIT_MS: "300",
 		});
+		expect(r.status).toBe(1);
 		expect(oneLine(r).tabsLeftOpen).toEqual([]);
 		expect(readSignals()).toEqual(["SIGTERM"]);
 		expect(readRecords()).toEqual([]);
@@ -90,6 +91,7 @@ describe("chrome", () => {
 			WFC_CHROME_INTERRUPT_WAIT_MS: "300",
 			...env,
 		});
+		expect(r.status).toBe(1);
 		const row = oneLine(r);
 		expect(row.notes.join("\n")).toContain("shows a page it never listed");
 		expect(desktop.readGroups()).toHaveLength(1);

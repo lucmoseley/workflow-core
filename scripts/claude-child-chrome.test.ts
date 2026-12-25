@@ -128,7 +128,9 @@ describe("chrome", () => {
 	it("keeps the record of a child whose group Chrome would not delete, no attempt spent, for the next sweep", () => {
 		writeTurns([[OPEN_8, buildResultRow()]]);
 		const { env } = openDesktop({ groups: [{ ...GROUP_8, isStuck: true }] });
-		const row = oneLine(chrome(env));
+		const r = chrome(env);
+		expect(r.status).toBe(0);
+		const row = oneLine(r);
 		expect(row.tabsLeftOpen).toEqual([TAB_8]);
 		expect(row.notes[0]).toContain("Chrome kept the group");
 		const record = readStoredRecord(row.sessionId);
