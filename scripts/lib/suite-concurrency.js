@@ -81,6 +81,7 @@ const { treeOrHost } = require("./tree-or.js");
  * @property {() => import("./suite-ladder.js").GateSeats} gateSeats
  * @property {import("./suite-handoff.js").CarriedWeight | null} [launchWeight]
  * @property {number} [runCapMb] - #5802
+ * @property {boolean} [memoryJudged] - #8558
  * @property {(run: { kind: import("./part-suite-peak.js").PartKind, files: number }) => { peak: import("./part-suite-peak.js").PartPeak | null } | { why: string }} partPeak
  * @property {() => import("./peak-tripwire.js").Fallback | null} tripwire
  * @property {(admission: PartAdmission) => void} [noteAdmission]
@@ -876,6 +877,7 @@ function countVerdict(st, j) {
 					? "Do not write your own waiter."
 					: "Do not write your own waiter: one grepping `ps` for `vitest` counts the npm wrapper and every worker as suites, so it can wait for a gap that never comes.",
 		});
+	if (st.ctx.memoryJudged) return;
 	const pastLadder =
 		j.nth > SUITE_MAX && !(j.refusable && s.part && j.mb < j.reach.rungMb);
 	const pastCap = j.nth > WHOLE_SUITE_MAX && !s.part && j.mb >= j.reach.rungMb;
@@ -902,7 +904,7 @@ function rungClause(j) {
 
 /** @param {St} st @param {Judged} j @returns {Verdict | undefined} */
 function memoryVerdict(st, j) {
-	if (j.mb >= j.reach.rungMb) return;
+	if (st.ctx.memoryJudged || j.mb >= j.reach.rungMb) return;
 	const rung = `${rungClause(j)}${clampedClause(j.reach.ladderMb)}`;
 	const reapCmd = `node ${st.ctx.scriptPath("reap-finished-sessions.js")}`;
 	if (j.refusable) {
