@@ -112,3 +112,5 @@
 {"source":"filed lucmoseley/workflow-core-tracker#8524","why":"R8524-1","session":"6ced7b03-386b-4558-8058-277701e62176","issue":8524,"at":"2026-12-23T18:09:46.054Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8541","why":"He asked for the cause and a prevention; he set no rule on how helpers are held or closed.","session":"1039f37c-e812-4ec3-b004-d3507d103b08","issue":8541,"at":"2026-12-24T09:56:43.732Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8542","why":"He asked for the cause and a prevention; he set no rule on how tabs are closed.","session":"1039f37c-e812-4ec3-b004-d3507d103b08","issue":8542,"at":"2026-12-24T09:57:19.153Z"}
+{"source":"ask 4b7e33ac2b42","why":"R8454-1","session":"f3370444-6372-428c-977c-754d712369e5","issue":8454,"check":"round","at":"2026-12-24T23:53:50.511Z"}
+{"source":"ask 34772cfaa78c","why":"R8528-1","session":"20588dd2-965c-4fda-aff9-8e42cba6a9aa","issue":8528,"check":"round","at":"2026-12-24T23:54:00.089Z"}
