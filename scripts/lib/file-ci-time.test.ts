@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
 	collect,
 	judge,
+	judgeSlowFiles,
 	SLOW_FILE_RULE,
 	SWEEPS_JUDGED,
 } from "./file-ci-time.js";
@@ -71,7 +72,7 @@ describe("judge", () => {
 			{
 				file: "a",
 				readings: [{ run: "3", seconds: 500 }],
-				overInASweep: true,
+				overInARun: true,
 			},
 		]);
 	});
@@ -108,6 +109,35 @@ describe("judge", () => {
 			["overInSeven", 11],
 		]);
 		expect(judge(sweeps.slice(1), 10_000, SLOW_FILE_RULE).judged).toBe(false);
+	});
+});
+
+describe("judgeSlowFiles", () => {
+	const marksOf = (sweeps: ReturnType<typeof buildSweep>[]) => {
+		const v = judgeSlowFiles(sweeps);
+		return v.judged && v.over.map((f) => [f.file, f.overLimit]);
+	};
+
+	it("marks over the limit exactly the files the last three readings put there, whatever the median of eight (#8537)", () => {
+		const sweeps = Array.from({ length: SLOW_FILE_RULE.readings }, (_, i) =>
+			buildSweep(String(8 - i), {
+				wasOver: i < 3 ? 50 : 90,
+				nowOver: i < 2 ? 70 : 20,
+			}),
+		);
+		expect(marksOf(sweeps)).toEqual([
+			["wasOver", false],
+			["nowOver", true],
+		]);
+		expect(judgedOf(sweeps).over.map((f) => f.file)).toEqual(["nowOver"]);
+	});
+
+	it("names a file over the limit on three sweeps, and none over the budget alone", () => {
+		const sweeps = ["3", "2", "1"].map((run) =>
+			buildSweep(run, { overLimit: 61, overBudget: 11 }),
+		);
+		expect(marksOf(sweeps)).toEqual([["overLimit", true]]);
+		expect(judgeSlowFiles(sweeps.slice(1)).judged).toBe(false);
 	});
 });
 

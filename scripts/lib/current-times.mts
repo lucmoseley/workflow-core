@@ -20,6 +20,13 @@ const gitLines =
 		return r.out.split("\n").filter(Boolean);
 	};
 
+function refuseShallow(git: Git, root: string) {
+	if (git("rev-parse", "--is-shallow-repository")[0] === "true")
+		throw brokenError(
+			`${root} is a shallow checkout, so git cannot say which runs are on main: run \`git fetch --unshallow\` there, or give the workflow's checkout \`fetch-depth: 0\`.`,
+		);
+}
+
 function fetchMain(ctx: Ctx, root: string) {
 	try {
 		fetchShared(root);
@@ -56,11 +63,12 @@ function buildIsTimeable(git: Git, shaOf: ReadonlyMap<string, string>) {
 
 interface CurrentTimes {
 	sweeps: Sweep[];
-	waiting: string[];
+	shortOf: (readings: number) => string[];
 }
 
 export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
 	const git = gitLines(root);
+	refuseShallow(git, root);
 	const listed = listSuiteRuns(ctx);
 	if (!ctx.has("--reports")) fetchMain(ctx, root);
 	const onMain = new Set(git("rev-list", MAIN));
@@ -90,12 +98,12 @@ export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
 		sweeps.flatMap((s) => s.rows.filter((r) => r.seconds !== null)),
 		(r) => r.file,
 	);
-	const waiting = [...timed]
-		.filter(
-			(file) =>
-				inTree.has(file) &&
-				(readings.get(file)?.length ?? 0) < SLOW_FILE_RULE.readings,
-		)
-		.sort();
-	return { sweeps, waiting };
+	const shortOf = (wanted: number) =>
+		[...timed]
+			.filter(
+				(file) =>
+					inTree.has(file) && (readings.get(file)?.length ?? 0) < wanted,
+			)
+			.sort();
+	return { sweeps, shortOf };
 }
