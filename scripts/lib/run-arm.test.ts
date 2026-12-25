@@ -58,7 +58,7 @@ const buildRefusal = (error: string) => ({
 	error,
 });
 
-interface KitOpts extends Omit<ArmClaudeOptions, "listing"> {
+interface KitOpts extends Omit<ArmClaudeOptions, "listing" | "silent"> {
 	listing?: (n: number, jobs: string[]) => Row[] | null;
 	admission?: Admission;
 	env?: Record<string, string | undefined>;
@@ -86,7 +86,6 @@ function kit(o: KitOpts = {}) {
 		if (v === undefined) delete env[k];
 		else env[k] = v;
 	const fake = createArmClaudeFake({
-		silent: o.silent,
 		launch: o.launch,
 		stop: o.stop,
 		listing: (_seat, n) => (o.listing ? o.listing(n, fake.jobs) : []),
@@ -210,26 +209,6 @@ describe("plan", () => {
 			),
 		);
 		expect(firsts).toEqual(new Set(["A", "B"]));
-	});
-
-	it("refuses a plan where no claude answers, naming why", () => {
-		const silent = executable(path.join(tmp, "silent"));
-		for (const [bin, why] of [
-			["claude-absent", "no executable `claude-absent` on PATH"],
-			[
-				silent,
-				`${fs.realpathSync(silent)} --version printed no version (exit 1)`,
-			],
-		]) {
-			const root = path.join(tmp, path.basename(bin));
-			const r = kit({
-				silent: [fs.realpathSync(silent)],
-				env: { WFC_CLAUDE_BIN: bin },
-			}).run(planArgs(root, "1"));
-			expect(r.code).toBe(1);
-			expect(r.err).toContain(why);
-			expect(fs.existsSync(path.join(root, "plan.json"))).toBe(false);
-		}
 	});
 
 	it("refuses a run count under 1, a single --arm, no model, an unknown effort or --agreed without --audit with exit 2 and the plan usage, writing nothing", () => {
@@ -410,32 +389,6 @@ describe("launch", () => {
 		expect(k.fake.launches).toHaveLength(2);
 	});
 
-	it("lists the running pairs through the plan's binary on a launch, not PATH's claude (#2289)", () => {
-		const versions = path.join(tmp, "versions");
-		const bin = path.join(tmp, "bin");
-		const pinned = executable(path.join(versions, FAKE_VERSION));
-		fs.mkdirSync(bin);
-		fs.symlinkSync(pinned, path.join(bin, "claude"));
-		const onPath = {
-			WFC_CLAUDE_BIN: undefined,
-			// claude-route-exempt: #5540
-			PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-		};
-		const root = planned(path.join(tmp, "p"), kit({ env: onPath }));
-		fs.rmSync(path.join(bin, "claude"));
-		fs.symlinkSync(
-			executable(path.join(versions, "2.1.305")),
-			path.join(bin, "claude"),
-		);
-		const k = kit({ env: onPath });
-		expect(k.run(launchArgs(root, "1")).code).toBe(0);
-		expect(k.run(launchArgs(root, "2")).code).toBe(0);
-		expect(k.fake.calls.some((c) => c.args[0] === "agents")).toBe(true);
-		expect(
-			k.fake.calls.filter((c) => c.bin !== fs.realpathSync(pinned)),
-		).toEqual([]);
-	});
-
 	it("starts neither member of a pair when one sandbox fails to build", () => {
 		const root = planned(path.join(tmp, "p"));
 		const k = kit({ env: { WFC_STUB_FAIL_ARM: "B" } });
@@ -595,17 +548,6 @@ describe("run", () => {
 			...rowsOf(extra, n <= workingListings ? "working" : "done"),
 		],
 	});
-
-	const launchFirstArgs = (root: string) => [
-		"launch",
-		"1",
-		"--root",
-		root,
-		"--issues",
-		tmp,
-		"--node-modules",
-		tmp,
-	];
 
 	const runArgs = (root: string, ...extra: string[]) => [
 		"run",
@@ -922,14 +864,13 @@ describe("run", () => {
 		expect(r.err).toContain("run-arm-test.js run --root <dir>");
 	});
 
-	it("starts and lists every pair through the plan's binary after PATH's claude moves to another version (#2289)", () => {
+	it("starts every pair on the installed app where an update removes the version installed at planning (#8536)", () => {
 		const versions = path.join(tmp, "versions");
 		const bin = path.join(tmp, "bin");
 		const link = path.join(bin, "claude");
-		const pinned = executable(path.join(versions, FAKE_VERSION));
-		const newer = executable(path.join(versions, "2.1.305"));
+		const planning = executable(path.join(versions, FAKE_VERSION));
 		fs.mkdirSync(bin);
-		fs.symlinkSync(pinned, link);
+		fs.symlinkSync(planning, link);
 		const onPath = {
 			WFC_CLAUDE_BIN: undefined,
 			// claude-route-exempt: #5540
@@ -942,47 +883,19 @@ describe("run", () => {
 			launch: (n) => {
 				if (n === 1) {
 					fs.rmSync(link);
-					fs.symlinkSync(newer, link);
+					fs.rmSync(planning);
+					fs.symlinkSync(executable(path.join(versions, "2.1.305")), link);
 				}
 				return "ok";
 			},
 		});
 		const r = k.run(runArgs(root));
-		expect(r.code).toBe(0);
-		expect(fs.readlinkSync(link)).toBe(newer);
+		expect(r.code, r.err).toBe(0);
+		expect(fs.existsSync(planning)).toBe(false);
 		expect(k.fake.jobs).toHaveLength(12);
-		expect(
-			k.fake.calls.filter((c) => c.bin !== fs.realpathSync(pinned)),
-		).toEqual([]);
-	});
-
-	it("refuses to start a pair once the plan's binary is gone, naming it (#2289)", () => {
-		const root = planned(path.join(tmp, "p"));
-		const pinned = readPlan(root).cli.path;
-		fs.rmSync(pinned);
-		for (const args of [runArgs(root), launchFirstArgs(root)]) {
-			const k = kit(buildLoop());
-			const r = k.run(args);
-			expect(r.code).toBe(1);
-			expect(r.err).toContain(`${FAKE_VERSION}, ${pinned}, is gone`);
-			expect(r.err).toContain(
-				"restore that version, or plan again under a new --root",
-			);
-			expect(k.fake.launches).toHaveLength(0);
-		}
-	});
-
-	it("refuses a plan that records no CLI, written before #2289", () => {
-		const root = planned(path.join(tmp, "p"));
-		const { cli: _, ...older } = readPlan(root);
-		fs.writeFileSync(path.join(root, "plan.json"), JSON.stringify(older));
-		for (const args of [runArgs(root), launchFirstArgs(root)]) {
-			const k = kit(buildLoop());
-			const r = k.run(args);
-			expect(r.code).toBe(1);
-			expect(r.err).toContain("plan.json records no CLI");
-			expect(k.fake.launches).toHaveLength(0);
-		}
+		expect(new Set(k.fake.calls.map((c) => c.bin))).toEqual(
+			new Set(["claude"]),
+		);
 	});
 
 	it("refuses a half-launched pair, naming how to clear it, and stops its running member at the ceiling before exiting (#3503)", () => {
@@ -1053,10 +966,10 @@ describe("run", () => {
 		expect(k.fake.stopped).toEqual(["j0"]);
 	});
 
-	it("names each run that may still be going and the stop that ends it once the plan's binary is gone (#3503)", () => {
+	it("names each run still going, and a record that will not parse by its file, once its loop throws (#3506)", () => {
 		const root = planned(path.join(tmp, "p"));
-		const { runs } = seedLaunched(root, 0, 2);
-		const hung = path.join(root, "launched", `${runs[1].id}.json`);
+		const { dir, runs } = seedLaunched(root, 0, 2);
+		const hung = path.join(dir, `${runs[1].id}.json`);
 		fs.writeFileSync(
 			hung,
 			JSON.stringify({
@@ -1064,21 +977,6 @@ describe("run", () => {
 				hung: "x",
 			}),
 		);
-		const bad = path.join(root, "launched", "broken.json");
-		fs.writeFileSync(bad, "{}");
-		fs.rmSync(readPlan(root).cli.path);
-		const r = kit(buildLoop()).run(runArgs(root));
-		expect(r.code).toBe(1);
-		expect(r.err).toContain(`${bad} does not name its run`);
-		expect(r.err).toContain(
-			`${runs[0].id} may still be going: CLAUDE_CONFIG_DIR=${runs[0].configDir} claude stop j0`,
-		);
-		expect(r.err).not.toContain(runs[1].id);
-	});
-
-	it("names each run still going, and a record that will not parse by its file, once its loop throws (#3506)", () => {
-		const root = planned(path.join(tmp, "p"));
-		const { dir, runs } = seedLaunched(root, 0, 1);
 		const bad = path.join(dir, "broken.json");
 		fs.writeFileSync(bad, "{");
 		const k = kit(buildLoop());
@@ -1091,6 +989,7 @@ describe("run", () => {
 		expect(r.err).toContain(
 			`${bad} does not name its run, which may still be going: find its job in its arm's \`claude agents\` and \`claude stop\` it`,
 		);
+		expect(r.err).not.toContain(runs[1].id);
 		expect(k.fake.stopped).toHaveLength(0);
 	});
 });
@@ -1140,6 +1039,20 @@ describe("report", () => {
 		return buildJobRow(id, state, { sessionId });
 	};
 
+	const buildAssistant = (version: string) => ({
+		type: "assistant",
+		uuid: "u2",
+		parentUuid: "u1",
+		version,
+		timestamp: "2026-10-20T10:12:00.000Z",
+		message: {
+			id: "m2",
+			role: "assistant",
+			content: [{ type: "text", text: "more" }],
+			usage: { input_tokens: 1, output_tokens: 1 },
+		},
+	});
+
 	const report = (rows: Row[], args: string[]) =>
 		kit({ listing: () => rows, env: { WFC_ARM_TASKS_CLI: undefined } }).run([
 			"report",
@@ -1151,23 +1064,31 @@ describe("report", () => {
 			...args,
 		]);
 
-	it("counts every run whatever its CLI version under --every-version, the #2241 ruling, still listing the strays", () => {
+	it("counts every pair over two versions, a run that changed version midway included (#8536)", () => {
 		const root = path.join(tmp, "p");
 		const r = report(
 			[
 				launched(root, "r1", "2.1.302"),
-				launched(root, "r2", "2.1.302"),
-				launched(root, "r3", "2.1.303"),
+				launched(root, "r2", "2.1.302", { arm: "B" }),
+				launched(root, "r3", "2.1.303", { pair: 2 }),
+				launched(root, "r4", "2.1.303", { pair: 2, arm: "B" }),
+				launched(root, "r5", "2.1.302", { pair: 3 }),
+				launched(root, "r6", "2.1.302", {
+					pair: 3,
+					arm: "B",
+					extra: [buildAssistant("2.1.303")],
+				}),
 			],
-			["--every-version"],
+			[],
 		);
 		expect(r.code).toBe(0);
 		const { rows, summary } = JSON.parse(r.out);
-		expect(summary.scored).toBe(3);
-		expect(summary.offVersion).toEqual([{ id: "r3", versions: ["2.1.303"] }]);
-		expect(summary.harness.oneVersion).toBe(false);
+		expect(rows[5].score.versions).toEqual(["2.1.302", "2.1.303"]);
+		expect(summary.scored).toBe(6);
+		expect(summary.byArm).toMatchObject({ A: { n: 3 }, B: { n: 3 } });
 		expect(rows[0]).toMatchObject({ wallMs: 12 * 60_000, tokens: 1115 });
 		expect(summary.speed.minutes.byArm.A).toBeCloseTo(12, 6);
+		expect(summary.speed.minutes.leftOut).toEqual([]);
 	});
 
 	it("splits runs by --periods' first pairs, each period's runs counted per arm", () => {

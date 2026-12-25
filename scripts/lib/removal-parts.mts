@@ -12,9 +12,12 @@ import type { ArmRuns, Part, ScoredRun } from "./removal-report.mts";
 import { parseParts, partLines, scoreParts } from "./removal-report.mts";
 import type { Ports } from "./run-arm.js";
 import {
+	countMinutes,
 	fail,
+	isHung,
 	PAIR_SIZE,
 	PARTS_USAGE,
+	readCeilingMs,
 	readLaunched,
 	readPlan,
 	readRun,
@@ -87,6 +90,13 @@ const oneDecimal = (n: number | null) => (n === null ? "-" : n.toFixed(1));
 const totalsLine = (name: string, t: ReturnType<typeof buildTotals>) =>
 	`${name}: ${t.launched} launched, ${t.scored} scored, ${t.paired} in pairs scored in both arms, acceptance ${t.acceptance.passed}/${t.acceptance.judged}, mean ${oneDecimal(t.meanMinutes)} minutes, mean ${oneDecimal(t.meanRefusals)} refusals`;
 
+const hungLines = (ids: string[], ceilingMs: number) =>
+	ids.length === 0
+		? []
+		: [
+				`hung, counted at the ${ceilingMs / MS_PER_MIN}-minute ceiling: ${ids.join(", ")}`,
+			];
+
 interface Interval {
 	ratio: number;
 	ci95: [number, number];
@@ -149,8 +159,11 @@ function buildPairedIds(rows: ReadRow[]) {
 
 function buildArmRuns(
 	rows: ReadRow[],
-	paired: Set<string>,
-	removed: boolean,
+	{
+		paired,
+		removed,
+		ceilingMs,
+	}: { paired: Set<string>; removed: boolean; ceilingMs: number },
 ): ArmRuns {
 	const scored = rows.flatMap(({ row, grades }) =>
 		row.score && "score" in row.score && paired.has(row.sandbox)
@@ -169,7 +182,7 @@ function buildArmRuns(
 			grades,
 			transcript: row.transcript,
 			refusals: { ...score.stop, ...score.deny },
-			minutes: row.wallMs === null ? null : row.wallMs / MS_PER_MIN,
+			minutes: countMinutes(row, ceilingMs),
 		})),
 		acceptance: {
 			passed: judged.filter(({ row }) => row.accept === true).length,
@@ -221,6 +234,9 @@ export function reportParts(p: Ports, { flags, lists }: Parsed): number {
 			PARTS_USAGE,
 			"parts needs --root, --parts and --kept",
 		);
+	const ceilingMs = readCeilingMs(flags);
+	if (typeof ceilingMs === "string")
+		return refuseUsage(p, PARTS_USAGE, ceilingMs);
 	const first = readPlanned(firstRoot);
 	const planned = [first, ...others.map(readPlanned)];
 	const parts = parseParts(dataOrThrow(readJson(path.resolve(partsFile))));
@@ -241,13 +257,11 @@ export function reportParts(p: Ports, { flags, lists }: Parsed): number {
 	const arms = {
 		kept: buildArmRuns(
 			rows.filter(({ row }) => row.arm === kept),
-			paired,
-			false,
+			{ paired, removed: false, ceilingMs },
 		),
 		removed: buildArmRuns(
 			rows.filter(({ row }) => row.arm !== kept),
-			paired,
-			true,
+			{ paired, removed: true, ceilingMs },
 		),
 	};
 	const { model, effort } = first.plan;
@@ -257,12 +271,16 @@ export function reportParts(p: Ports, { flags, lists }: Parsed): number {
 		kept: buildTotals(arms.kept),
 		removed: buildTotals(arms.removed),
 		ratios: buildRatios([...arms.kept.runs, ...arms.removed.runs]),
+		hungAtCeiling: rows
+			.filter(({ row }) => isHung(row) && paired.has(row.sandbox))
+			.map(({ row }) => row.id),
 	};
 	const scored = scoreParts(parts, arms);
 	const lines = [
 		`${model} at ${effort}; the result holds for this model only`,
 		totalsLine("kept", batch.kept),
 		totalsLine("removed", batch.removed),
+		...hungLines(batch.hungAtCeiling, ceilingMs),
 		ratioLine("minutes", batch.ratios.minutes),
 		ratioLine("refusals", batch.ratios.refusals),
 		...scored.flatMap(partLines),
