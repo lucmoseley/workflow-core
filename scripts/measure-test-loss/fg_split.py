@@ -11,7 +11,7 @@ import corpus
 from corpus import SESSIONED_FROM, epoch, overlap_s
 
 
-NO_SESSIONED_RUN = ("tsc", "pytest")
+NO_SESSIONED_RUN = ("tsc", "pytest", "other")
 
 
 def q(x, p):

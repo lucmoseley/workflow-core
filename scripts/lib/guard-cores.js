@@ -15,7 +15,8 @@ const MANIFEST = path.join(__dirname, "guard-cores.json");
  * @typedef {{ name: string, core: string, tools: string,
  *   failure: "open" | "closed", tree?: "session" | "host" | "both",
  *   module?: Module, host?: string,
- *   if?: string[], orNamesRunner?: boolean, denyTiming?: "delayed" }} CoreRow
+ *   if?: string[], launches?: import("./launch-spellings.mts").LaunchForm[],
+ *   denyTiming?: "delayed" }} CoreRow
  * @typedef {Record<string, CoreRow[]>} Manifest
  */
 
@@ -41,7 +42,9 @@ function isCoreRow(v) {
 			)) &&
 		isOptionalString(o.host) &&
 		(o.if === undefined || isStrings(o.if)) &&
-		(o.orNamesRunner === undefined || typeof o.orNamesRunner === "boolean") &&
+		(o.launches === undefined ||
+			(Array.isArray(o.launches) &&
+				o.launches.every(require("./launch-spellings.mts").isLaunchForm))) &&
 		(o.denyTiming === undefined || o.denyTiming === "delayed")
 	);
 }
@@ -120,25 +123,33 @@ const toolOf = (payload) =>
  */
 
 /**
- * @param {Pick<CoreRow, "if" | "orNamesRunner">} row
+ * @param {Pick<CoreRow, "if" | "launches">} row
+ * @param {() => string[]} [runners]
+ * @returns {string[]}
+ */
+const rowClauses = (row, runners = () => []) => [
+	...(row.if ?? []),
+	...(row.launches
+		? require("./launch-spellings.mts").launchClauses(row.launches, runners)
+		: []),
+];
+
+/**
+ * @param {Pick<CoreRow, "if" | "launches">} row
  * @param {Record<string, unknown>} payload
  * @param {AdmitReads} [reads]
  */
-function isAdmitted(row, payload, { log, runners = () => [] } = {}) {
-	if (!row.if) return true;
+function isAdmitted(row, payload, { log, runners } = {}) {
+	if (!row.if && !row.launches) return true;
 	const input = /** @type {Record<string, unknown> | undefined} */ (
 		payload.tool_input
 	);
 	const command = typeof input?.command === "string" ? input.command : "";
 	try {
-		return (
-			require("./if-clause.js").clausesAdmit(
-				row.if,
-				toolOf(payload),
-				command,
-			) ||
-			(row.orNamesRunner === true &&
-				runners().some((r) => r !== "" && command.includes(r)))
+		return require("./if-clause.js").clausesAdmit(
+			rowClauses(row, runners),
+			toolOf(payload),
+			command,
 		);
 	} catch (e) {
 		log?.(`if clause threw — core admitted unfiltered: ${caught(e).message}`);
@@ -147,7 +158,7 @@ function isAdmitted(row, payload, { log, runners = () => [] } = {}) {
 }
 
 /**
- * @param {Pick<CoreRow, "tools" | "if" | "orNamesRunner">} row
+ * @param {Pick<CoreRow, "tools" | "if" | "launches">} row
  * @param {Record<string, unknown>} payload
  * @param {AdmitReads} [reads]
  */
@@ -273,5 +284,6 @@ module.exports = {
 	parseManifest,
 	readDispatchRows,
 	readManifest,
+	rowClauses,
 	toolOf,
 };

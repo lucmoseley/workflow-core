@@ -19,6 +19,8 @@ class Words(list):
         super().__init__(record["words"])
         self.git = record["git"]
         self.redirects = record["redirects"]
+        self.launch = record["launch"]
+        self.package_script = record["packageScript"]
 
 
 class BridgeError(Exception):

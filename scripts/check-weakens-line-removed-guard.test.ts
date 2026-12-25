@@ -137,6 +137,16 @@ describe("check-weakens-line (#2235)", () => {
 					},
 				],
 				[
+					"a launches filter added",
+					moveCore,
+					{
+						PreToolUse: [
+							kept,
+							{ ...buildRow("guard-gate", "gate.js"), launches: ["wrapper"] },
+						],
+					},
+				],
+				[
 					"its event changed",
 					moveCore,
 					{
