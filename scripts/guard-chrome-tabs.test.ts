@@ -111,6 +111,17 @@ describe("#4977: a session holding the Chrome tools is told of tabs left open", 
 		expect(out?.reason).toContain("chrome-close --own");
 	});
 
+	it("asks for blank tabs to be closed before `--own`, which cannot tell them from another session's", async () => {
+		writeTranscript([
+			"Done.",
+			buildTabContext([11, "chrome://newtab/", "New tab"]),
+		]);
+		await callChrome();
+		const out = await stop();
+		expect(out?.reason).toContain("1 blank tab(s): 11");
+		expect(out?.reason).toMatch(/`tabs_close_mcp`, then .*--own`/);
+	});
+
 	it("refuses a created tab the tally knows no URL for, whatever the reply says", async () => {
 		writeTranscript(["Created new tab. Tab ID: 13"]);
 		await callChrome();

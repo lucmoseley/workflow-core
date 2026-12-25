@@ -241,6 +241,10 @@ export const line = (r: { stdout: string }) => {
 	expect(r.stdout.trimEnd().split("\n")).toHaveLength(1);
 	return JSON.parse(r.stdout);
 };
+export const readEnd = (r: { status: number | null; stdout: string }) => ({
+	status: r.status,
+	outcome: line(r).outcome,
+});
 export const readClosedLog = () => {
 	const f = path.join(store(), "closed.jsonl");
 	return fs.existsSync(f)

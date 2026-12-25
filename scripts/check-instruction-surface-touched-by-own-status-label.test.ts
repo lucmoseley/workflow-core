@@ -23,17 +23,16 @@ describe("the plain status run's label on a row stale at HEAD (#8179)", () => {
 		labelTakes(expr);
 		commit("change the lib");
 	};
-	const taggedLine = (tag: string, out: string) =>
-		out.split("\n").find((l) => l.trim().startsWith(`${tag}  ${LIB_CORE} `));
-	const changedLine = (out: string) => taggedLine("GUARD-CHANGED", out);
+	const changedLine = (out: string) =>
+		out
+			.split("\n")
+			.find((l) => /GUARD-CHANGED\s+scripts\/lib\/issue-create-label/.test(l));
 
 	it.each([[[]], [["--warn"]]])(
-		"tags a row only reworded on main as the lander's to re-anchor, with nothing owed (%j)",
+		"labels a row only reworded on main reworded, with nothing owed (%j)",
 		(args: string[]) => {
 			stale(NEW_TRIED_OUTPUT);
-			const { out } = run(...args);
-			expect(changedLine(out)).toBeUndefined();
-			const line = taggedLine("GUARD-CHANGED-REANCHORS", out);
+			const line = changedLine(run(...args).out);
 			expect(line).toContain(
 				" — reworded: the lander re-anchors it at the next landing, and nothing is owed.",
 			);

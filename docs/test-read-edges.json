@@ -24255,7 +24255,6 @@
 		"scripts/chrome-windows.ps1": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
-			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/chrome-windows.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
@@ -25944,6 +25943,7 @@
 		],
 		"scripts/fixtures/admission-pre-589.json": [
 			"scripts/admission-machine-limbs.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/pick-next-claims-admission-report.test.ts"
@@ -26057,6 +26057,7 @@
 			"scripts/lib/blind-dispatch.test.ts",
 			"scripts/lib/check-sh-rules.test.ts",
 			"scripts/lib/checker-run.contract.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/chrome-turn.test.ts",
 			"scripts/lib/citation-write.test.ts",
 			"scripts/lib/claim-warning.test.ts",
@@ -26298,6 +26299,7 @@
 		],
 		"scripts/fixtures/arm-secondary/recorded-69f9fc0f.jsonl": [
 			"scripts/lib/arm-secondary.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/run-arm.test.ts",
@@ -26305,6 +26307,7 @@
 		],
 		"scripts/fixtures/arm-secondary/recorded-753cc586.jsonl": [
 			"scripts/lib/arm-secondary.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
@@ -26349,6 +26352,7 @@
 			"scripts/guard-main-checkout-job.test.ts",
 			"scripts/lib/arm-claude.contract.test.ts",
 			"scripts/lib/bg-launch.contract.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/dispatch-sessions-host.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/removal-parts.test.ts",
@@ -26368,6 +26372,7 @@
 		],
 		"scripts/fixtures/bg-resume.json": [
 			"scripts/lib/bg-resume.contract.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/launch-record.test.ts",
 			"scripts/lib/refill-batch.test.ts",
@@ -26415,6 +26420,7 @@
 		],
 		"scripts/fixtures/cdb.json": [
 			"scripts/lib/cdb.contract.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
@@ -26423,11 +26429,18 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
+		"scripts/fixtures/chrome-saved-groups.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/fixtures/ci-census-2026-08-14-18.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/claude-attach.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/claude-attach.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
@@ -26476,15 +26489,18 @@
 			"scripts/init-adopter-subjects.test.ts",
 			"scripts/init-adopter-tracker.test.ts",
 			"scripts/init-adopter.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/claude-plugin.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/dated-gates.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/desktop-helper.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/desktop-helper.contract.test.ts",
 			"scripts/lib/desktop-helper.test.ts",
 			"scripts/lib/desktop-rules.test.ts",
@@ -26492,6 +26508,7 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/gate-judge-cases.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/gate-judge-cases.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
@@ -26506,6 +26523,7 @@
 			"scripts/guard-priced-options-declined.test.ts",
 			"scripts/guard-priced-options-meaning.test.ts",
 			"scripts/issue-body-judge.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/doc-map.test.ts",
 			"scripts/lib/file-issue-core.test.ts",
 			"scripts/lib/founder-act.test.ts",
@@ -26521,6 +26539,7 @@
 		],
 		"scripts/fixtures/harness-canary-listing.jsonl": [
 			"scripts/check-harness-canary.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
@@ -26583,6 +26602,7 @@
 			"scripts/guard-priced-options-declined.test.ts",
 			"scripts/guard-priced-options-meaning.test.ts",
 			"scripts/issue-body-judge.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/dispatch-sessions-host.contract.test.ts",
 			"scripts/lib/file-issue-core.test.ts",
 			"scripts/lib/founder-act.test.ts",
@@ -26630,6 +26650,7 @@
 			"scripts/refill-loop-run.test.ts"
 		],
 		"scripts/fixtures/message-meaning-cases.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
@@ -26640,6 +26661,7 @@
 			"scripts/check-user-settings-drift.test.ts",
 			"scripts/generate-effort-guide-routing.test.ts",
 			"scripts/lib/burn-mode.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/dispatch-gate.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/model-table.test.ts",
@@ -26647,69 +26669,83 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/powershell.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/powershell.contract.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/refill-breaker-design-vault-2026-11-15.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/refill-breaker.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/refill-breaker-workflow-core-dips.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/refill-breaker.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-cut/keys.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/rulings-cut.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/fixtures/rulings-cut/register.jsonl": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/rulings-cut.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/upgrade.test.ts"
 		],
 		"scripts/fixtures/rulings-load-bearing/health-and-fitness.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-load-bearing/workflow-core.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-replay/.claude/rulings/keys.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-replay/.claude/rulings/register.jsonl": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-replay/guides/morning-routine-and-step-1.html": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/rulings-replay.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-replay/learning-curation.md": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/rulings-replay.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/rulings-replay/plan/ramp.md": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/rulings-replay.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/fixtures/session-breaches/recorded-05970a71.jsonl": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/score-session-breaches.test.ts"
 		],
 		"scripts/fixtures/takes-human-bodies.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
@@ -26756,6 +26792,7 @@
 			"scripts/dispatch-sessions-reread-stagger.test.ts",
 			"scripts/dispatch-sessions-reread.test.ts",
 			"scripts/lib/allowance.test.ts",
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/dispatch-sessions-host.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/launch-auth.test.ts",
@@ -26799,6 +26836,7 @@
 			"scripts/usage-probe.test.ts"
 		],
 		"scripts/fixtures/wslpath.json": [
+			"scripts/lib/chrome-groups.contract.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/wslpath.contract.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
@@ -101855,6 +101893,12 @@
 			"scripts/write-review-marker.test.ts",
 			"scripts/write-secret.test.ts"
 		],
+		"scripts/lib/fixtures/call-cost-async.mts": [
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts"
+		],
 		"scripts/lib/fixtures/call-cost-child.js": [
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
@@ -103031,11 +103075,6 @@
 			"scripts/npm-run-hints-scan.test.ts"
 		],
 		"scripts/lib/fixtures/launch-spellings.json": [
-			"scripts/lib/generated-rule-copies.test.ts",
-			"scripts/npm-run-hints-scan.test.ts"
-		],
-		"scripts/lib/fixtures/list-loads-preload.mjs": [
-			"scripts/guard-chrome-tabs-cost.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/npm-run-hints-scan.test.ts"
 		],
@@ -147684,6 +147723,102 @@
 			"scripts/queue-lander-registry-library-moved-reanchor-fails.test.ts",
 			"scripts/queue-lander-registry-library-moved.test.ts",
 			"scripts/record-divergence.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
+		"scripts/lib/list-loads-preload.mts": [
+			"scripts/check-guard-errors.test.ts",
+			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
+			"scripts/check-guard-registry-carry-clean-merge.test.ts",
+			"scripts/check-guard-registry-carry-criss-cross-refused.test.ts",
+			"scripts/check-guard-registry-carry-criss-cross.test.ts",
+			"scripts/check-guard-registry-carry-each-side.test.ts",
+			"scripts/check-guard-registry-carry-hand-resolved.test.ts",
+			"scripts/check-guard-registry-carry-main-stale.test.ts",
+			"scripts/check-guard-registry-carry-named-review.test.ts",
+			"scripts/check-guard-registry-carry-orphaned.test.ts",
+			"scripts/check-guard-registry-carry-refused-merges.test.ts",
+			"scripts/check-guard-registry-carry-stale.test.ts",
+			"scripts/check-guard-registry-dispatchers.test.ts",
+			"scripts/check-guard-registry-expiry-digest-code.test.ts",
+			"scripts/check-guard-registry-expiry-held.test.ts",
+			"scripts/check-guard-registry-expiry-pathspec.test.ts",
+			"scripts/check-guard-registry-expiry-reanchor.test.ts",
+			"scripts/check-guard-registry-expiry-rows.test.ts",
+			"scripts/check-guard-registry-expiry-taking.test.ts",
+			"scripts/check-guard-registry-expiry-unwatched-hook.test.ts",
+			"scripts/check-guard-registry-expiry.test.ts",
+			"scripts/check-guard-registry-hook-if.test.ts",
+			"scripts/check-guard-registry-implicit-reach.test.ts",
+			"scripts/check-guard-registry-implicit-sidecar.test.ts",
+			"scripts/check-guard-registry-implicit.test.ts",
+			"scripts/check-guard-registry-landing-fast-forward.test.ts",
+			"scripts/check-guard-registry-landing-queue-base.test.ts",
+			"scripts/check-guard-registry-landing-queue-ref.test.ts",
+			"scripts/check-guard-registry-landing-queue-stale.test.ts",
+			"scripts/check-guard-registry-landing-touched-by-anchors.test.ts",
+			"scripts/check-guard-registry-landing-touched-by-manifest.test.ts",
+			"scripts/check-guard-registry-landing-touched-by-reads.test.ts",
+			"scripts/check-guard-registry-landing-touched-by.test.ts",
+			"scripts/check-guard-registry-landing.test.ts",
+			"scripts/check-guard-registry-library-moved-own-edit.test.ts",
+			"scripts/check-guard-registry-library-moved-shadow-log.test.ts",
+			"scripts/check-guard-registry-library-moved-touched-by.test.ts",
+			"scripts/check-guard-registry-library-moved.test.ts",
+			"scripts/check-guard-registry-markers.test.ts",
+			"scripts/check-guard-registry-reads-commit-digest.test.ts",
+			"scripts/check-guard-registry-reads-gate-stack.test.ts",
+			"scripts/check-guard-registry-reads-index.test.ts",
+			"scripts/check-guard-registry-reads-scratch.test.ts",
+			"scripts/check-guard-registry-reads.test.ts",
+			"scripts/check-guard-registry-reprinted-text.test.ts",
+			"scripts/check-guard-registry-rule-bounds.test.ts",
+			"scripts/check-guard-registry-rule-text-adopter.test.ts",
+			"scripts/check-guard-registry-rule-text-cited-id.test.ts",
+			"scripts/check-guard-registry-rule-text-manifest.test.ts",
+			"scripts/check-guard-registry-rule-text.test.ts",
+			"scripts/check-guard-registry-stale-at-head-anchor.test.ts",
+			"scripts/check-guard-registry-stale-at-head-merge.test.ts",
+			"scripts/check-guard-registry-stale-at-head.test.ts",
+			"scripts/check-guard-registry-stale-held.test.ts",
+			"scripts/check-guard-registry-stale-merge.test.ts",
+			"scripts/check-guard-registry-stale-own.test.ts",
+			"scripts/check-guard-registry-stale-review-stale.test.ts",
+			"scripts/check-guard-registry-stale-review.test.ts",
+			"scripts/check-guard-registry-stale-sole-writer.test.ts",
+			"scripts/check-guard-registry-stale.test.ts",
+			"scripts/check-guard-registry.test.ts",
+			"scripts/check-instruction-surface-cost.test.ts",
+			"scripts/checker-registrations.test.ts",
+			"scripts/commit-dispatch-cost.test.ts",
+			"scripts/commit-msg-dispatch.test.ts",
+			"scripts/commit-paths-relay.test.ts",
+			"scripts/concision-backstop-standards-base.test.ts",
+			"scripts/dispatch-sessions-probe-load.test.ts",
+			"scripts/guard-chrome-tabs-cost.test.ts",
+			"scripts/guard-dispatch-cost.test.ts",
+			"scripts/guard-failed-call-rules-cost.test.ts",
+			"scripts/guard-lost-verdict-cost.test.ts",
+			"scripts/husky-hooks-cost.test.ts",
+			"scripts/lib/call-cost-harness.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/git.test.ts",
+			"scripts/lib/host-root.test.ts",
+			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/queue-lander-adapters-merge-registry.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/post-bash-guards-cost.test.ts",
+			"scripts/post-commit-dispatch.test.ts",
+			"scripts/prepare-commit-msg-gate.test.ts",
+			"scripts/queue-lander-registry-carry.test.ts",
+			"scripts/queue-lander-registry-library-moved-guard-unread.test.ts",
+			"scripts/queue-lander-registry-library-moved-older-checker.test.ts",
+			"scripts/queue-lander-registry-library-moved-one-digest.test.ts",
+			"scripts/queue-lander-registry-library-moved-reanchor-fails.test.ts",
+			"scripts/queue-lander-registry-library-moved.test.ts",
+			"scripts/record-divergence-load.test.ts",
+			"scripts/record-divergence.test.ts",
+			"scripts/refill-loop-status-load.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/lib/listing-id.js": [

@@ -312,6 +312,7 @@ function exitOf({ row, ending }) {
 
 module.exports = {
 	CHROME_TOOL_PREFIX,
+	isChromeCall,
 	NO_FILE_URL_LINE,
 	NO_FORM_LINE,
 	TRIM_PROMPT,

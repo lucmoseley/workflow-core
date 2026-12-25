@@ -85,13 +85,11 @@ const CENSUS_FINGERPRINT = `${SURFACE_ANCHORS} check-instruction-surface bookkee
  * }} Tree
  */
 /** @typedef {Pick<Ctx, "broken">} BrokenCtx */
-/** @typedef {{ tag: "GUARD-CHANGED" | "GUARD-CHANGED-REANCHORS", label?: string }} StaleLabel */
 /**
  * @typedef {ReturnType<typeof import("./lib/census-commit.mts").readCommitOwes<GuardAnchor>>} Touched
  */
 
 const REACH_READS_TAG = "REACH-READS-MOVED";
-const CHANGED_TAG = "GUARD-CHANGED";
 
 // guess, lucmoseley/mantahostels#1771
 const DEFAULT_THRESHOLD_PCT = 10;
@@ -1129,7 +1127,7 @@ function checkPoolFiles(raise, pool, baseline, threshold) {
  * @param {Raise} raise
  * @param {Record<string, string | null>} digests
  * @param {Pick<Baseline, "guards">} baseline
- * @param {Record<string, StaleLabel>} [labels]
+ * @param {Record<string, string>} [labels]
  */
 function checkGuards(raise, digests, baseline, labels = {}) {
 	for (const [rel, anchor] of Object.entries(baseline.guards)) {
@@ -1148,9 +1146,9 @@ function checkGuards(raise, digests, baseline, labels = {}) {
 			continue;
 		}
 		if (now === anchor.digest) continue;
-		const { tag, label } = labels[rel] ?? { tag: CHANGED_TAG };
+		const label = labels[rel];
 		raise(
-			tag,
+			"GUARD-CHANGED",
 			`${rel} has changed since it was measured (anchored ${anchor.digest}, now ${now})${label ? ` — ${label}` : ""}. Its verdict — ${verdictOf(anchor)} — is unverified until the guard is fed a triggering payload again.`,
 			{
 				path: rel,
@@ -1158,7 +1156,7 @@ function checkGuards(raise, digests, baseline, labels = {}) {
 				selfSufficient: anchor.selfSufficient,
 				...(label && { label }),
 			},
-			`${tag}\t${rel}`,
+			`GUARD-CHANGED\t${rel}`,
 		);
 	}
 }
@@ -1167,7 +1165,7 @@ function checkGuards(raise, digests, baseline, labels = {}) {
  * @param {Tree} tree
  * @param {Baseline} baseline
  * @param {Record<string, string | null>} digests
- * @returns {Record<string, StaleLabel>}
+ * @returns {Record<string, string>}
  */
 function labelStale(tree, baseline, digests) {
 	if (!tree.isRepo()) return {};
@@ -1205,37 +1203,33 @@ function labelStale(tree, baseline, digests) {
 		return Object.fromEntries(
 			Object.keys(stale).map((rel) => [
 				rel,
-				{ tag: CHANGED_TAG, label: `${owedLabel(rel)}; ${errMessage(e)}` },
+				`${owedLabel(rel)}; ${errMessage(e)}`,
 			]),
 		);
 	}
-	/** @type {Record<string, StaleLabel>} */
+	/** @type {Record<string, string>} */
 	const labels = {};
 	for (const rel of Object.keys(stale)) {
-		const verdict = settled.verdicts[rel];
-		if (verdict) labels[rel] = labelOf(verdict, owedLabel(rel));
+		const label = labelOf(settled.verdicts[rel], owedLabel(rel));
+		if (label) labels[rel] = label;
 	}
 	return labels;
 }
 
 /**
- * @param {import("./lib/census-row.mts").Verdict} verdict
+ * @param {import("./lib/census-row.mts").Verdict | undefined} verdict
  * @param {string} remedy
- * @returns {StaleLabel}
+ * @returns {string | undefined}
  */
 function labelOf(verdict, remedy) {
+	if (!verdict) return;
 	if (verdict.why === "reworded" || verdict.why === "unchanged")
-		return {
-			tag: "GUARD-CHANGED-REANCHORS",
-			label: `${verdict.why}: the lander re-anchors it at the next landing, and nothing is owed`,
-		};
-	let reason;
+		return `${verdict.why}: the lander re-anchors it at the next landing, and nothing is owed`;
 	if (rowLib().isMoved(verdict))
-		reason = `${verdict.why}: ${sayOutcomes(verdict.moved)}`;
-	else if (verdict.why === "unreplayed")
-		reason = "its replay passed the ceiling";
-	else reason = rowLib().STAY_WHY[verdict.why];
-	return { tag: CHANGED_TAG, label: `${remedy} (${reason})` };
+		return `${remedy} (${verdict.why}: ${sayOutcomes(verdict.moved)})`;
+	if (verdict.why === "unreplayed")
+		return `${remedy} (its replay passed the ceiling)`;
+	return `${remedy} (${rowLib().STAY_WHY[verdict.why]})`;
 }
 
 /**

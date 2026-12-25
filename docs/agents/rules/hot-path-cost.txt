@@ -8,6 +8,6 @@ A hot-path program is one the harness or git runs per tool call or per commit, o
 4. A change made for speed records a before/after median per call, old and new alternating, on its ticket (#2797).
 5. Each hot-path program has a pin test over one common-path call, asserting a deny-list, a byte budget and the exact child processes it starts; a shell program's pin asserts its children alone. The deny-list maps each module the call must not load, those the program defers per (1) and any its issue names, to the issue that took it off the path. The budget caps the on-disk bytes of the repo modules it loads at the measured total plus 25%. The pin fails a run; no timing figure ever refuses (mantahostels#2255).
 
-- *House, Node programs only*: pin through `callCost` (or `callCostAsync`) in the plugin's pin harness, `scripts/lib/call-cost-harness.js`.
+- *House, Node programs only*: pin through `callCost` (or `callCostAsync`) in the plugin's pin harness, `scripts/lib/call-cost-harness.js`. An ES module that awaits at its top level goes through its `spawnCallCost`.
 - *House, Python programs only*: pin through `call_cost` in the harness's Python half, `scripts/lib/call_cost_harness.py`.
 - *House, shell*: pin through the harness's `shellCallCost`, which records each watched binary the script starts, a `run-budgeted.js` start followed by the checker it runs.

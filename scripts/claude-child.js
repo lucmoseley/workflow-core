@@ -44,6 +44,8 @@ const {
 	closeOwn,
 	closeSession,
 	listHeld,
+	isSettled,
+	isShut,
 	readOpenGroups,
 	sweep,
 } = require("./lib/chrome-close.js");
@@ -449,11 +451,11 @@ function chromeChild({
 		const left = keep();
 		try {
 			const { outcome, reason } = closeEnded(sessionId);
-			if (outcome === "closed" || outcome === "gone") return [];
+			if (isSettled(outcome)) return [];
 			said.push(
 				`the child's tab group was not deleted (${reason ?? outcome}); the session-start sweep tries again.`,
 			);
-			return outcome === "no-window" || outcome === "no-bar" ? [] : left;
+			return isShut(outcome) ? [] : left;
 		} catch (e) {
 			said.push(
 				`the child's tab group was not deleted (${caught(e).message}).`,
