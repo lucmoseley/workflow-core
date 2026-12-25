@@ -338,6 +338,30 @@ describe("task: one run's sandbox", () => {
 		expect(fs.existsSync(path.join(tmp, "run-1"))).toBe(false);
 	});
 
+	it("fills the origin with main alone, sharing the clone's object files rather than repacking them (#8567)", () => {
+		const repo = sourceRepo("noop");
+		git(repo, "tag", "v1");
+		git(repo, "branch", "other");
+		const r = buildTask(repo);
+		expect(r.code, r.err).toBe(0);
+		const { repo: clone, origin, head } = JSON.parse(r.out);
+		expect(
+			git(
+				origin,
+				"for-each-ref",
+				"--format=%(refname) %(objectname)",
+			).stdout.trim(),
+		).toBe(`refs/heads/main ${head}`);
+		expect(git(clone, "rev-parse", "origin/main").stdout.trim()).toBe(head);
+		expect(
+			git(clone, "rev-parse", "--abbrev-ref", "main@{upstream}").stdout.trim(),
+		).toBe("origin/main");
+		const commitFile = path.join("objects", head.slice(0, 2), head.slice(2));
+		expect(fs.statSync(path.join(origin, commitFile)).ino).toBe(
+			fs.statSync(path.join(clone, ".git", commitFile)).ino,
+		);
+	});
+
 	it("reverts the task's commit, pushes only to its own bare origin, and stubs gh", () => {
 		const repo = sourceRepo();
 		const landing = git(repo, "rev-parse", "HEAD").stdout.trim();
