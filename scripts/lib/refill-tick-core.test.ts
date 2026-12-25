@@ -1,5 +1,8 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ADMISSION_VERDICT, buildAdmission } from "./admission-verdict-fake.ts";
 import { syntheticStopAt } from "./block-cause.js";
 import { noop } from "./noop.js";
@@ -22,6 +25,7 @@ import {
 import { actOnOutside } from "./refill-outside.js";
 import { loopStateOf } from "./refill-state-testkit.ts";
 import { admissionRoot, buildFinishLine, runTick } from "./refill-tick-core.js";
+import { writeCredentials } from "./seat-credentials-testkit.ts";
 import {
 	buildDoneJob,
 	buildFounderRow,
@@ -1357,6 +1361,26 @@ describe("a logged-out seat's sign-in (#8551)", () => {
 		});
 		await tickOf(io);
 		expect(asked).toEqual([[]]);
+	});
+
+	describe("while launches are barred", () => {
+		let seat = "";
+		beforeEach(() => {
+			seat = fs.mkdtempSync(path.join(os.tmpdir(), "seat-login-"));
+		});
+		afterEach(() => {
+			fs.rmSync(seat, { recursive: true, force: true });
+		});
+
+		it("is kept for the first tick that may read the seat", async () => {
+			writeCredentials(seat, "signed-in", NOW);
+			const loggedOut = { [seat]: NOW - MIN };
+			const { io, disk } = fakeIo(stateOf({ loggedOut }));
+			await tickOf(io, buildControl({ paused: { by: "founder", at: 7 } }));
+			expect(disk().loggedOut).toEqual(loggedOut);
+			await tickOf(io);
+			expect(disk().loggedOut).toEqual({});
+		});
 	});
 });
 
