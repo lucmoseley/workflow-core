@@ -11,6 +11,7 @@ const {
 	listRecords,
 	isProcessLive,
 	readClosedLog,
+	readLastCloses,
 	readLastSweep,
 } = require("./chrome-child-store.js");
 const { parseJsonlRow } = require("./jsonl.js");
@@ -60,9 +61,10 @@ const isResultLine = (line, session) =>
  * @param {string} file
  * @param {string} seat
  * @param {Map<string, Session>} sessions
+ * @param {Map<string, number>} closes
  * @returns {(line: string) => void}
  */
-function lineReader(file, seat, sessions) {
+function lineReader(file, seat, sessions, closes) {
 	/** @type {Session | undefined} */
 	let session;
 	const sessionOf = (/** @type {string} */ id) => {
@@ -73,7 +75,7 @@ function lineReader(file, seat, sessions) {
 				seat,
 				chrome: false,
 				headless: false,
-				tally: createTabTally({ missingIsEmpty: true }),
+				tally: createTabTally(closes.get(id)),
 			};
 			sessions.set(id, s);
 		}
@@ -103,9 +105,10 @@ function lineReader(file, seat, sessions) {
  * @param {string} file
  * @param {string} seat
  * @param {Map<string, Session>} sessions
+ * @param {Map<string, number>} closes
  */
-async function readTranscript(file, seat, sessions) {
-	const read = lineReader(file, seat, sessions);
+async function readTranscript(file, seat, sessions, closes) {
+	const read = lineReader(file, seat, sessions, closes);
 	const lines = readline.createInterface({
 		input: fs.createReadStream(file, { encoding: "utf8" }),
 		crlfDelay: Number.POSITIVE_INFINITY,
@@ -131,10 +134,10 @@ function classify({
 	launcherLive,
 }) {
 	if (record && launcherLive) return "running";
+	if (givenUp) return "given-up";
 	if (left.length === 0) return "clean";
 	if (record?.heldSince && lastSweepMs < Date.parse(record.heldSince) + HOLD_MS)
 		return "held";
-	if (givenUp) return "given-up";
 	if (!record && !headless) return "parent";
 	return "unexplained";
 }
@@ -159,11 +162,13 @@ async function readCensus(fromMs) {
 	dated.sort((a, b) => a.mtimeMs - b.mtimeMs);
 	/** @type {Map<string, Session>} */
 	const sessions = new Map();
+	const closes = readLastCloses();
 	for (const { file } of dated)
 		await readTranscript(
 			file,
 			path.dirname(path.dirname(path.dirname(file))),
 			sessions,
+			closes,
 		);
 	const records = new Map(listRecords().map((r) => [r.sessionId, r]));
 	const givenUp = new Set(listGivenUp().map((r) => r.sessionId));

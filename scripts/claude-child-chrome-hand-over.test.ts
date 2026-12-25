@@ -1,18 +1,23 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { CLOSE_PROMPT, TRIM_PROMPT } from "./lib/chrome-child.js";
+import { TRIM_PROMPT } from "./lib/chrome-child.js";
 import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
 import {
-	CLOSED_ROW,
 	childDirFixture,
 	chrome,
 	isStdinClosed,
 	NOW,
 	OPEN_8,
 	oneLine,
+	openDesktop,
+	readRecords,
+	readSent,
 	readSentTexts,
 	readSignals,
 	readStoredRecord,
+	seat,
+	signIntoProfile,
+	TAB_8,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
@@ -26,39 +31,62 @@ const OPEN_8_9 = buildToolResultRow(
 		[9, "https://example.com/b", "B"],
 	),
 );
+const TRIMMED = buildToolResultRow(
+	"Closed tab 8. 1 tab(s) remain.",
+	buildTabContext([9, "https://example.com/b", "B"]),
+);
+const buildAssistant = (id: string) => ({
+	type: "assistant",
+	message: { id, content: [{ type: "text", text: "closing" }] },
+});
+const readInterrupts = () =>
+	readSent().filter((m) => m.type === "control_request");
 
 describe("chrome", () => {
 	it("holds the one tab a --hand-over child leaves, naming it and the command that closes it", () => {
 		writeTurns([[OPEN_8, buildResultRow()]]);
-		const r = chrome({ WFC_NOW: NOW }, ["--hand-over"]);
+		const { desktop, env } = openDesktop();
+		const r = chrome({ WFC_NOW: NOW, ...env }, ["--hand-over"]);
 		expect(r.status).toBe(0);
 		const row = oneLine(r);
-		const tab = { tabId: 8, title: "Example", url: "https://example.com/" };
-		expect(row.heldTab).toEqual(tab);
+		expect(row.heldTab).toEqual(TAB_8);
 		expect(row.tabsLeftOpen).toEqual([]);
+		expect(desktop.readGroups()).toHaveLength(1);
 		expect(readSentTexts()).toHaveLength(1);
 		expect(readSignals()).toEqual(["SIGTERM"]);
 		expect(isStdinClosed()).toBe(false);
 		expect(row.notes).toHaveLength(1);
-		expect(row.notes[0]).toContain(row.sessionId);
 		expect(row.notes[0]).toContain('"Example" (https://example.com/)');
 		expect(row.notes[0]).toContain(`chrome-close --session ${row.sessionId}`);
-		expect(row.notes[0]).not.toMatch(/the child left \d+ tab\(s\) open/);
-		const record = readStoredRecord(row.sessionId);
-		expect(record.heldTab).toEqual(tab);
-		expect(record.heldSince).toBe(NOW);
+		expect(readStoredRecord(row.sessionId)).toMatchObject({
+			heldTab: TAB_8,
+			heldSince: NOW,
+		});
+	});
+
+	it("deletes the group of a --hand-over child that left nothing but a blank tab", () => {
+		signIntoProfile(seat);
+		writeTurns([
+			[
+				OPEN_8,
+				buildToolResultRow(
+					"Closed tab 8. 1 tab(s) remain.",
+					buildTabContext([9, "chrome://newtab/", "New tab"]),
+				),
+				buildResultRow(),
+			],
+		]);
+		const row = oneLine(
+			chrome(openDesktop({ groups: [] }).env, ["--hand-over"]),
+		);
+		expect(row).toMatchObject({ heldTab: null, tabsLeftOpen: [], notes: [] });
+		expect(readRecords()).toEqual([]);
 	});
 
 	it("trims a --hand-over child's group to one tab, then holds it", () => {
 		writeTurns([
 			[OPEN_8_9, buildResultRow()],
-			[
-				buildToolResultRow(
-					"Closed tab 8. 1 tab(s) remain.",
-					buildTabContext([9, "https://example.com/b", "B"]),
-				),
-				buildResultRow(),
-			],
+			[TRIMMED, buildResultRow()],
 		]);
 		const row = oneLine(chrome({}, ["--hand-over"]));
 		expect(readSentTexts()[1]).toBe(TRIM_PROMPT);
@@ -74,13 +102,33 @@ describe("chrome", () => {
 		expect(readStoredRecord(row.sessionId).tabs).toHaveLength(2);
 	});
 
-	it("closes every tab without --hand-over, whatever the child left", () => {
+	it("interrupts the trim turn at a 6th assistant message", () => {
 		writeTurns([
-			[OPEN_8, buildResultRow()],
-			[CLOSED_ROW, buildResultRow()],
+			[OPEN_8_9, buildResultRow()],
+			["m1", "m2", "m3", "m4", "m5", "m6"].map(buildAssistant),
 		]);
-		const row = oneLine(chrome());
-		expect(readSentTexts()[1]).toBe(CLOSE_PROMPT);
-		expect(row.heldTab).toBeNull();
+		oneLine(chrome({}, ["--hand-over"]));
+		expect(readInterrupts()).toHaveLength(1);
+		expect(readSignals()).toEqual(["SIGTERM"]);
+	});
+
+	it("lets the trim turn's 5th assistant message, however many rows it takes, finish its call", () => {
+		writeTurns([
+			[OPEN_8_9, buildResultRow()],
+			[
+				...["m1", "m2", "m3", "m4", "m5", "m5", "m5"].map(buildAssistant),
+				TRIMMED,
+				buildResultRow(),
+			],
+		]);
+		const row = oneLine(chrome({}, ["--hand-over"]));
+		expect(readInterrupts()).toEqual([]);
+		expect(row.heldTab).toMatchObject({ tabId: 9 });
+	});
+
+	it("caps the trim turn at its seconds too", () => {
+		writeTurns([[OPEN_8_9, buildResultRow()], [buildAssistant("m1")]]);
+		oneLine(chrome({ WFC_CHROME_TRIM_CAP_MS: "300" }, ["--hand-over"]));
+		expect(readInterrupts()).toHaveLength(1);
 	});
 });

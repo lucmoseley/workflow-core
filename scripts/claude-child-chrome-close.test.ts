@@ -3,39 +3,44 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
-import { buildToolResultRow } from "./lib/chrome-rows-fake.ts";
-import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
+import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import {
+	buildFakeDesktop,
+	buildOpenGroup,
+	buildSavedGroup,
+} from "./lib/chrome-windows-fake.ts";
 import {
 	ago,
-	buildOverflowJobEnv,
 	CLOSE_ID,
-	CLOSED_ROW,
 	childDirFixture,
 	close,
 	closeStoreFixture,
 	dir,
+	GROUP_8,
 	HOUR_MS,
 	hasLaunched,
-	isStdinClosed,
 	line,
 	NOW,
-	OVERFLOW_REFUSAL,
+	openDesktop,
 	otherSeat,
+	PAGE_8,
 	readClosedLog,
-	readSeen,
 	readStoredRecord,
 	recordAt,
-	resumeWith,
 	run,
+	SEAT_APP,
 	seat,
+	signIntoProfile,
 	store,
+	TAB_8,
+	WINDOW_8,
 	writeRecordFile,
 } from "./lib/claude-child-testkit.ts";
-import { buildResultRow } from "./lib/headless-run-fake.ts";
 
 childDirFixture();
 
 const OTHER_ID = "00000000-0000-4000-8000-0000000000c2";
+const ONE = ["--session", CLOSE_ID];
 
 const findFile = (root: string, name: string): string => {
 	const hit = (fs.readdirSync(root, { recursive: true }) as string[]).find(
@@ -44,37 +49,40 @@ const findFile = (root: string, name: string): string => {
 	if (!hit) throw new Error(`no ${name} under ${root}`);
 	return path.join(root, hit);
 };
+const readGivenUp = () =>
+	JSON.parse(
+		fs.readFileSync(path.join(store(), "given-up", `${CLOSE_ID}.json`), "utf8"),
+	);
+const stuckDesktop = () =>
+	openDesktop({ groups: [{ ...GROUP_8, isStuck: true }] });
 
 describe("chrome-close", () => {
 	closeStoreFixture();
 
-	it("resumes the session on the record's seat, from an empty directory, with the two tab tools alone", () => {
-		writeRecordFile();
-		resumeWith([CLOSED_ROW, buildResultRow()]);
-		const r = close(["--session", CLOSE_ID]);
-		expect(r.status).toBe(0);
-		expect(line(r)).toMatchObject({ sessionId: CLOSE_ID, outcome: "closed" });
-		const { argv, sessionId, env, cwd } = readSeen();
-		expect(sessionId).toBe(CLOSE_ID);
-		expect(argv).toEqual(
-			expect.arrayContaining([
-				"--resume",
-				CLOSE_ID,
-				"--chrome",
-				"--input-format",
-			]),
-		);
-		expect(argv[argv.indexOf("--allowedTools") + 1]).toBe(
-			"mcp__claude-in-chrome__tabs_context_mcp,mcp__claude-in-chrome__tabs_close_mcp",
-		);
-		expect(env.CLAUDE_CONFIG_DIR).toBe(otherSeat());
-		expect(path.basename(cwd)).toMatch(/^wfc-chrome-close-/);
-		expect(fs.readdirSync(cwd)).toEqual([]);
+	it("deletes the group showing the record's page, and the window it leaves blank, running no model", () => {
+		writeRecordFile({ tabs: [TAB_8] });
+		const { desktop, env } = openDesktop();
+		const r = close(ONE, env);
+		expect(r).toMatchObject({ status: 0, stderr: "" });
+		expect(line(r)).toEqual({ sessionId: CLOSE_ID, outcome: "closed" });
+		expect(hasLaunched()).toBe(false);
+		expect(desktop.readGroups()).toEqual([]);
+		expect(desktop.read()).toEqual([]);
 		expect(fs.existsSync(recordAt())).toBe(false);
 		expect(readClosedLog()).toEqual([
-			expect.objectContaining({ sessionId: CLOSE_ID, by: "done" }),
+			{ sessionId: CLOSE_ID, closedAt: NOW, by: "done" },
 		]);
-		expect(isStdinClosed()).toBe(true);
+	});
+
+	it("deletes the saved group of a child whose tabs are closed, leaving a Claude group of other pages", () => {
+		writeRecordFile({ tabs: [], seen: [PAGE_8] });
+		const other = buildSavedGroup(4, "42.9", "Example", "Payroll");
+		const { desktop, env } = openDesktop({
+			groups: [buildSavedGroup(4, "42.8", "Example"), other],
+		});
+		expect(line(close(ONE, env)).outcome).toBe("closed");
+		expect(desktop.readGroups()).toEqual([other]);
+		expect(desktop.read()).toEqual([WINDOW_8]);
 	});
 
 	it.each([
@@ -85,7 +93,6 @@ describe("chrome-close", () => {
 		(_, args) => {
 			if (args[0] === "--session")
 				writeRecordFile({ profile: "Profile 1", session: null });
-			resumeWith([CLOSED_ROW, buildResultRow()]);
 			const recorded = path.join(store(), "windows", "4.json");
 			fs.mkdirSync(path.dirname(recorded), { recursive: true });
 			fs.writeFileSync(
@@ -97,7 +104,7 @@ describe("chrome-close", () => {
 					startedChrome: false,
 				}),
 			);
-			const app = "Chrome.UserData.Profile1";
+			const app = SEAT_APP;
 			const page = { hwnd: 5, title: "Inbox - Google Chrome", app };
 			const desktop = buildFakeDesktop(dir);
 			desktop.write([{ hwnd: 4, title: "New tab - Google Chrome", app }, page]);
@@ -124,7 +131,6 @@ describe("chrome-close", () => {
 		"%s page window, where no session launched the child (#8535)",
 		(_, args, child, stays) => {
 			writeRecordFile({ profile: "Profile 1", session: null });
-			resumeWith([CLOSED_ROW, buildResultRow()]);
 			const recorded = path.join(store(), "windows", "4.json");
 			fs.mkdirSync(path.dirname(recorded), { recursive: true });
 			fs.writeFileSync(
@@ -137,7 +143,7 @@ describe("chrome-close", () => {
 					startedChrome: true,
 				}),
 			);
-			const app = "Chrome.UserData.Profile1";
+			const app = SEAT_APP;
 			const page = { hwnd: 4, title: "Example - Google Chrome", app };
 			const founder = { hwnd: 5, title: "Inbox - Google Chrome", app };
 			const desktop = buildFakeDesktop(dir);
@@ -156,116 +162,85 @@ describe("chrome-close", () => {
 
 	it("keeps a held record's heldSince on its closed-log line, its hold ignored on --session", () => {
 		const heldSince = NOW;
-		writeRecordFile({ heldSince });
-		resumeWith([CLOSED_ROW, buildResultRow()]);
-		expect(close(["--session", CLOSE_ID]).status).toBe(0);
+		writeRecordFile({ heldSince, heldTab: TAB_8 });
+		expect(close(ONE, openDesktop().env).status).toBe(0);
 		expect(readClosedLog()[0]).toMatchObject({ heldSince, by: "done" });
 	});
 
-	it("deletes a record whose group is gone", () => {
-		writeRecordFile();
-		resumeWith([
-			buildToolResultRow("This session's tab group no longer exists."),
-			buildResultRow(),
-		]);
-		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("gone");
-		expect(fs.existsSync(recordAt())).toBe(false);
-		expect(readClosedLog()).toEqual([]);
-	});
-
-	it("gives up a record whose resume cannot see its group, its report naming its tabs, since they may still be open (#7828; a gone group still deletes)", () => {
-		writeRecordFile({
-			tabs: [{ tabId: 8, title: "Billing", url: "https://x.test/" }],
-		});
-		resumeWith([
-			buildToolResultRow(
-				"This session has no tab group of its own. Any tabs opened earlier in this conversation may still be open in Chrome, in a group this session cannot see or control.",
-			),
-			buildResultRow(),
-		]);
-		const r = close(["--session", CLOSE_ID]);
-		expect(line(r)).toMatchObject({
-			outcome: "given-up",
-			reason: "the resumed session cannot see its tab group",
-		});
-		expect(fs.existsSync(recordAt())).toBe(false);
-		expect(readClosedLog()).toEqual([]);
-		const report = findFile(seat, `chrome-give-up-${CLOSE_ID}.report.json`);
-		const { text } = JSON.parse(fs.readFileSync(report, "utf8"));
-		expect(text).toContain('"Billing" (https://x.test/)');
-	});
-
-	it("deletes a record naming no tab whose resume cannot see its group, giving nothing up (#7828)", () => {
-		writeRecordFile({ tabs: [] });
-		resumeWith([
-			buildToolResultRow("This session has no tab group of its own."),
-			buildResultRow(),
-		]);
-		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("gone");
-		expect(fs.existsSync(recordAt())).toBe(false);
-		expect(
-			fs.existsSync(path.join(store(), "given-up", `${CLOSE_ID}.json`)),
-		).toBe(false);
-	});
-
-	it("spends no attempt where the bridge is not connected, stopping the resume by signal", () => {
-		writeRecordFile();
-		resumeWith([
-			buildToolResultRow("Browser extension is not connected."),
-			buildResultRow(),
-		]);
-		const r = close(["--session", CLOSE_ID]);
-		expect(r.status).toBe(1);
-		expect(line(r).outcome).toBe("not-connected");
-		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
-			attempts: 0,
-			lastReason: "not-connected",
-		});
-		expect(isStdinClosed()).toBe(false);
-	});
-
-	it("refuses a resume on an overflow job's seat with no login, naming the seat (#6831)", () => {
-		writeRecordFile();
-		resumeWith([CLOSED_ROW, buildResultRow()]);
-		const r = run(["chrome-close", "--session", CLOSE_ID], {
-			TMPDIR: dir,
-			WFC_NOW: NOW,
-			...buildOverflowJobEnv("~/.claude2"),
-		});
-		expect(line(r).outcome).toBe("failed");
-		expect(readStoredRecord(CLOSE_ID).lastReason).toMatch(OVERFLOW_REFUSAL);
-		expect(readStoredRecord(CLOSE_ID).lastReason).not.toContain(
-			"the seat is not logged in",
+	it("deletes a record whose group is no longer in Chrome", () => {
+		writeRecordFile({ tabs: [TAB_8], heldSince: NOW });
+		expect(line(close(ONE, openDesktop({ groups: [] }).env)).outcome).toBe(
+			"gone",
 		);
-		expect(hasLaunched()).toBe(false);
+		expect(fs.existsSync(recordAt())).toBe(false);
+		expect(readClosedLog()[0]).not.toHaveProperty("heldSince");
 	});
 
-	it("counts an attempt for any other failure", () => {
-		writeRecordFile();
-		resumeWith([buildResultRow({ result: "out of allowance" })]);
-		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("failed");
+	it.each([
+		["Chrome keeps the group", () => stuckDesktop(), "Chrome kept the group"],
+		[
+			"an open Claude group shows a page the record never listed",
+			() => openDesktop({ groups: [buildOpenGroup(4, "42.8", "Payroll")] }),
+			"shows a page it never listed",
+		],
+		[
+			"the bar of saved groups is hidden",
+			() => openDesktop({ groups: [], hasBar: false }),
+			"is hidden",
+		],
+	])("counts an attempt where %s", (_, build, why) => {
+		writeRecordFile({ tabs: [TAB_8] });
+		const { desktop, env } = build();
+		const before = desktop.readGroups();
+		const r = close(ONE, env);
+		expect(r.status).toBe(1);
+		expect(line(r).outcome).toBe("failed");
+		expect(desktop.readGroups()).toEqual(before);
 		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
 			attempts: 1,
-			lastReason: "out of allowance",
+			lastReason: expect.stringContaining(why),
 		});
+	});
+
+	it("spends no attempt where Chrome cannot be read", () => {
+		writeRecordFile({ tabs: [TAB_8] });
+		const r = close(ONE, { WFC_POWERSHELL: path.join(dir, "absent") });
+		expect(line(r).outcome).toBe("unread");
+		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
+			attempts: 0,
+			lastReason: "unread",
+		});
+	});
+
+	it("keeps, no longer held and naming no open tab, a record whose profile shows no window, for its saved group", () => {
+		writeRecordFile({ heldSince: NOW, heldTab: TAB_8 });
+		expect(line(close(ONE)).outcome).toBe("no-window");
+		const record = readStoredRecord(CLOSE_ID);
+		expect(record).toMatchObject({ attempts: 0, tabs: [], seen: [PAGE_8] });
+		expect(record).not.toHaveProperty("heldSince");
+		expect(record).not.toHaveProperty("heldTab");
+	});
+
+	it("looks for the group of a record naming no profile in its seat's own", () => {
+		signIntoProfile(otherSeat());
+		writeRecordFile({ tabs: [TAB_8], profile: undefined });
+		const { env } = openDesktop({
+			groups: [],
+			windows: [{ ...WINDOW_8, app: "Chrome" }],
+		});
+		expect(line(close(ONE, env)).outcome).toBe("no-window");
+		expect(readStoredRecord(CLOSE_ID).profile).toBe("Profile 1");
 	});
 
 	it("gives a record up on its third failed attempt, reporting its tab for a session to pass on", () => {
-		writeRecordFile({
-			attempts: 2,
-			tabs: [{ tabId: 8, title: "Example", url: "https://example.com/" }],
-		});
-		resumeWith([buildResultRow({ result: "still open" })]);
-		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("given-up");
+		writeRecordFile({ attempts: 2, tabs: [TAB_8] });
+		expect(line(close(ONE, stuckDesktop().env)).outcome).toBe("given-up");
 		expect(fs.existsSync(recordAt())).toBe(false);
-		const gone = JSON.parse(
-			fs.readFileSync(
-				path.join(store(), "given-up", `${CLOSE_ID}.json`),
-				"utf8",
-			),
-		);
-		expect(gone).toMatchObject({ attempts: 3, reason: "still open" });
-		expect(Date.parse(gone.givenUpAt)).not.toBeNaN();
+		expect(readGivenUp()).toMatchObject({
+			attempts: 3,
+			reason: "Chrome kept the group",
+			givenUpAt: NOW,
+		});
 		const report = findFile(seat, `chrome-give-up-${CLOSE_ID}.report.json`);
 		const { text } = JSON.parse(fs.readFileSync(report, "utf8"));
 		for (const part of [
@@ -276,13 +251,22 @@ describe("chrome-close", () => {
 			expect(text).toContain(part);
 	});
 
-	it("gives up without resuming a record past its 7 days", () => {
-		writeRecordFile({
-			startedAt: ago(8 * 24 * HOUR_MS),
-		});
-		resumeWith([CLOSED_ROW, buildResultRow()]);
-		expect(line(close(["--session", CLOSE_ID])).outcome).toBe("given-up");
-		expect(hasLaunched()).toBe(false);
+	it("tries a record past its 7 days once more before it gives it up", () => {
+		const old = { startedAt: ago(8 * 24 * HOUR_MS), tabs: [TAB_8] };
+		writeRecordFile(old);
+		expect(line(close(ONE, stuckDesktop().env)).outcome).toBe("given-up");
+		writeRecordFile(old);
+		expect(line(close(ONE, openDesktop().env)).outcome).toBe("closed");
+	});
+
+	it("clears a given-up record once its group is gone", () => {
+		writeRecordFile({ attempts: 2, tabs: [TAB_8] });
+		close(ONE, stuckDesktop().env);
+		expect(line(close(ONE, openDesktop({ groups: [] }).env)).outcome).toBe(
+			"gone",
+		);
+		expect(fs.readdirSync(path.join(store(), "given-up"))).toEqual([]);
+		expect(fs.existsSync(recordAt())).toBe(false);
 	});
 
 	it("refuses a record whose launcher still runs", () => {
@@ -290,9 +274,58 @@ describe("chrome-close", () => {
 			launcherPid: process.pid,
 			launcherStart: readProcStartOf(process.pid),
 		});
-		const r = close(["--session", CLOSE_ID]);
+		const r = close(ONE);
 		expect(r.status).toBe(1);
 		expect(line(r).outcome).toBe("refused");
-		expect(hasLaunched()).toBe(false);
+	});
+});
+
+describe("chrome-close --own", () => {
+	const writeTranscript = () => {
+		const slug = path.join(seat, "projects", "-repo");
+		fs.mkdirSync(slug, { recursive: true });
+		const row = buildToolResultRow(
+			buildTabContext([8, "https://example.com/", "Example"]),
+		);
+		fs.writeFileSync(
+			path.join(slug, `${OTHER_ID}.jsonl`),
+			`${JSON.stringify({ ...row, timestamp: ago(HOUR_MS) })}\n`,
+		);
+	};
+	const markers = () => path.join(dir, ".claude", "tmp", "markers");
+	const own = (env: Record<string, string>) =>
+		close(["--own"], {
+			CLAUDE_CODE_SESSION_ID: OTHER_ID,
+			WFC_REPO_ROOT: dir,
+			...env,
+		});
+
+	it("deletes the group of the session that runs it, its window and its used marker with it", () => {
+		writeTranscript();
+		fs.mkdirSync(markers(), { recursive: true });
+		const used = path.join(markers(), `.chrome-tools-used-${OTHER_ID}`);
+		fs.writeFileSync(used, "");
+		const { desktop, env } = openDesktop();
+		const r = own(env);
+		expect(line(r)).toEqual({ sessionId: OTHER_ID, outcome: "closed" });
+		expect(desktop.readGroups()).toEqual([]);
+		expect(desktop.read()).toEqual([]);
+		expect(fs.existsSync(used)).toBe(false);
+	});
+
+	it("leaves a record for the sweep where the group stays", () => {
+		writeTranscript();
+		const r = own(stuckDesktop().env);
+		expect(r.status).toBe(1);
+		expect(readStoredRecord(OTHER_ID)).toMatchObject({
+			tabs: [TAB_8],
+			attempts: 1,
+		});
+	});
+
+	it("refuses outside a session", () => {
+		const r = own({ CLAUDE_CODE_SESSION_ID: "" });
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--own needs CLAUDE_CODE_SESSION_ID");
 	});
 });
