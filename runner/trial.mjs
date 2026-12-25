@@ -10,7 +10,7 @@ import {
 } from "./rounds.mjs";
 
 const usage = `usage: node runner/trial.mjs run --item <n> --arm <arm> --ask <sentence>
-       node runner/trial.mjs rounds --plan <plan.jsonl> [--at-once <n>] [--off-limit-usd <n>]
+       node runner/trial.mjs rounds --plan <plan.jsonl> [--at-once <n>] [--off-limit-usd <n>] [--change-seat]
        node runner/trial.mjs status [--plan <plan.jsonl>]`;
 const LIMITS = { "--at-once": "value", "--off-limit-usd": "value" };
 
@@ -26,7 +26,10 @@ const { command, flags } = cli.parseOrExit(process.argv.slice(2), {
 				...LIMITS,
 			},
 		},
-		rounds: { usage, flags: { "--plan": "value", ...LIMITS } },
+		rounds: {
+			usage,
+			flags: { "--plan": "value", "--change-seat": "boolean", ...LIMITS },
+		},
 		status: { usage, flags: { "--plan": "value" } },
 	},
 });
@@ -53,7 +56,11 @@ const limits = {
 	offLimitUsd: readLimit("--off-limit-usd"),
 };
 async function runPlan(plan) {
-	const ended = await runRounds({ plan, ...limits });
+	const ended = await runRounds({
+		plan,
+		changeSeat: flags["--change-seat"] === true,
+		...limits,
+	});
 	process.exitCode = ended === "finished" ? 0 : 3;
 }
 

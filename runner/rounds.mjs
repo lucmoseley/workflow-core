@@ -152,6 +152,7 @@ export async function runRounds({
 	say = console.log,
 	pollMs = POLL_MS,
 	mySeat = seat(),
+	changeSeat = false,
 }) {
 	ensureHome();
 	const items = new Map(plan.map((p) => [p.item, readItem(p.item)]));
@@ -177,9 +178,9 @@ export async function runRounds({
 			const began = key.find(
 				(r) => r.event === "start" && r.round === round && finished.has(r.id),
 			);
-			if (began && began.seat !== mySeat) {
+			if (began && began.seat !== mySeat && !changeSeat) {
 				say(
-					`paused: round ${round} began on another seat; finish it with CLAUDE_CONFIG_DIR=${began.seat}`,
+					`paused: round ${round} began on another seat; finish it with CLAUDE_CONFIG_DIR=${began.seat}, or pass --change-seat`,
 				);
 				return "closed";
 			}

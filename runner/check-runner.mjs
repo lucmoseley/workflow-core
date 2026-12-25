@@ -305,7 +305,7 @@ test("usage counts only while burn mode is off, and the limit pauses before the 
 	assert.equal(offUsd(readKey()), 1);
 });
 
-test("a round waits for the seat at its limit, and never changes seat half way", async () => {
+test("a round waits for the seat at its limit, and changes seat half way only when told to", async () => {
 	reset();
 	burnOn();
 	const p = plan(["h", 1, "none"], ["i", 1, "none"], ["j", 2, "none"]);
@@ -317,6 +317,11 @@ test("a round waits for the seat at its limit, and never changes seat half way",
 	assert.equal(await runRounds({ plan: p, ...other }), "seat");
 	assert.equal(await runRounds({ plan: p.slice(2), ...other }), "finished");
 	assert.deepEqual(ids("done"), ["h", "j"]);
+	assert.equal(
+		await runRounds({ plan: p, ...other, changeSeat: true }),
+		"finished",
+	);
+	assert.deepEqual(ids("done"), ["h", "j", "i"]);
 });
 
 test("a run starts only where it could reach its limit, and the live runs grow by a fifth, above the floor", () => {
