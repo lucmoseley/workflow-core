@@ -46,7 +46,7 @@ function normalizeFilingRef(ref) {
 
 /**
  * @param {string} file
- * @returns {{at: number, ref: string|null, dirt: string[]}|null}
+ * @returns {{at: number, ref: string|null, dirt: string[], worktree: string|null}|null}
  */
 function readMarker(file) {
 	return orFallback(() => {
@@ -59,13 +59,16 @@ function readMarker(file) {
 					? normalizeFilingRef(m.ref)
 					: null,
 			dirt: stringMembers(m.dirt),
+			worktree: typeof m.worktree === "string" ? m.worktree : null,
 		};
 	}, null);
 }
 
+const WORKTREE_MARK = "wt-";
+
 /** @param {string} label */
 const worktreePrefix = (label) =>
-	`wt-${hashOf(label).slice(0, WORKTREE_KEY_HEX)}-`;
+	`${WORKTREE_MARK}${hashOf(label).slice(0, WORKTREE_KEY_HEX)}-`;
 
 /** @param {{worktree: string|null, state: string}} unit */
 function markerName({ worktree, state }) {
@@ -164,6 +167,23 @@ const readWorktreeRefs = (commonDir, label) => [
 
 /**
  * @param {string} commonDir
+ * @returns {string[]}
+ */
+function readFiledWorktrees(commonDir) {
+	const dir = path.join(commonDir, FILED_DIR);
+	const names = orFallback(
+		() => fs.readdirSync(dir),
+		/** @type {string[]} */ ([]),
+	);
+	const labels = names
+		.filter((n) => n.startsWith(WORKTREE_MARK) && n.endsWith(".json"))
+		.map((n) => readMarker(path.join(dir, n))?.worktree ?? null)
+		.filter((label) => label !== null);
+	return [...new Set(labels)];
+}
+
+/**
+ * @param {string} commonDir
  * @param {string} label
  */
 function dropWorktreeFilings(commonDir, label) {
@@ -195,6 +215,7 @@ module.exports = {
 	dropWorktreeFilings,
 	markerName,
 	parseFilingRef,
+	readFiledWorktrees,
 	readMarker,
 	readWorktreeEdits,
 	readWorktreeFiling,

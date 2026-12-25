@@ -11,6 +11,7 @@ const { holderAlive, readProcStartOf } = require("./arbiter-proc.js");
 const { caught } = require("./caught.js");
 const { childFailure, childVerdict } = require("./child-failure.js");
 const { spawnRaw } = require("./child-spawn.js");
+const { closeFiledIssue } = require("./close-filed-issue.js");
 const { asObject, stringRecord } = require("./json-shape.mts");
 const {
 	adminDirOf,
@@ -43,12 +44,16 @@ const {
 	spawnGitSync,
 	WIDE_SHA,
 } = require("./git.js");
+const { isIsolated, sweepIsolated } = require("./isolated-worktree.js");
 const { readJsonl } = require("./jsonl.js");
 const { ownerTicketOf } = require("./owner-ticket.mts");
 const { pushedRef, VERIFIED_REF } = require("./landing-refs.js");
 const {
+	dropWorktreeFilings,
+	readFiledWorktrees,
 	readWorktreeEdits,
 	readWorktreeFiling,
+	readWorktreeRefs,
 } = require("./orphan-filings.js");
 const { pidLock } = require("./pid-lock.js");
 const { requiredGroup } = require("./regex-group.mts");
@@ -74,7 +79,6 @@ const STRANDED_MS = KEEP_MS;
 const STRANDED_RECORD = "wfc-stranded-worktrees.jsonl";
 const STRANDED_DIR = "wfc-stranded";
 const HOLDER_RECORD = "wfc-holder.json";
-const ISOLATED = /^isolated-/;
 const ENDED = new Set(["done", "failed"]);
 const REAP_HOLDERS = ["session-checkout.js"];
 const UNREAD_EDITS = "\0unread";
@@ -87,7 +91,7 @@ const UNREAD_EDITS = "\0unread";
  * @typedef {SavedChanges & { path: string, ref: string, head: string,
  *   idleMs: number, at: string }} ArchivedTree
  * @typedef {{ removed: string[], archived: ArchivedTree[], unfinished: UnfinishedTree[], unregistered: string[],
- *   pruned: string[], strays: string[], stores: string[], failed: string[],
+ *   pruned: string[], strays: string[], stores: string[], closed: string[], failed: string[],
  *   fetchFailed: string | null, pressure: string | null }} Reaped
  * @typedef {{ now: number, cwds: string[], record: string, common: string }}
  *   Pass
@@ -309,7 +313,7 @@ function reapWorktrees(root, pass, out) {
 	for (const dir of registered) {
 		const stands =
 			!isSessionWorktreeDir(root, dir) ||
-			ISOLATED.test(path.basename(dir)) ||
+			isIsolated(dir) ||
 			!fs.existsSync(dir) ||
 			ageOf(dir, pass.now) < YOUNG_MS ||
 			occupied.some((cwd) => worktreeHolding(cwd, [dir])) ||
@@ -662,7 +666,7 @@ function reapStrays(base, standing, { cwds, now }, out) {
 		if (
 			!entry.isDirectory() ||
 			dir === path.join(base, path.basename(STORES)) ||
-			ISOLATED.test(entry.name) ||
+			isIsolated(dir) ||
 			standing.includes(dir) ||
 			ageOf(dir, now) < YOUNG_MS ||
 			cwds.some((cwd) => worktreeHolding(cwd, [dir]))
@@ -678,6 +682,48 @@ function reapStrays(base, standing, { cwds, now }, out) {
 		} catch (err) {
 			out.failed.push(`${dir}: ${caught(err).message.trim()}`);
 		}
+	}
+}
+
+/** @param {string} root @param {string[]} standing @param {Reaped} out */
+function sweepSnapshots(root, standing, out) {
+	const err = {
+		write: (/** @type {string} */ line) => out.failed.push(line.trim()),
+	};
+	for (const dir of standing)
+		if (
+			isSessionWorktreeDir(root, dir) &&
+			!isIsolated(dir) &&
+			fs.existsSync(path.join(dir, WORKTREES))
+		)
+			sweepIsolated(dir, { err });
+}
+
+/** @param {string} label */
+const buildSnapshotGone = (label) =>
+	`\`${label}\` is gone. It was a test run's launch snapshot, so the edits filed here were copies of those in the checkout it stood under, which the orphaned-edit check reads itself.`;
+
+/** @param {string} root @param {string} common @param {Reaped} out */
+function closeSnapshotFilings(root, common, out) {
+	for (const label of readFiledWorktrees(common)) {
+		const dir = path.resolve(root, label);
+		if (!isIsolated(dir) || fs.existsSync(dir)) continue;
+		let retry = false;
+		for (const ref of readWorktreeRefs(common, label)) {
+			const closed = closeFiledIssue(ref, {
+				comment: buildSnapshotGone(label),
+				root,
+			});
+			if (closed.ok) {
+				out.closed.push(`#${closed.number}`);
+				continue;
+			}
+			out.failed.push(
+				`${ref}: ${label} is gone, but its orphaned-edit filing did not close (${closed.why}) — close it by hand`,
+			);
+			if (closed.kind !== "no-issue") retry = true;
+		}
+		if (!retry) dropWorktreeFilings(common, label);
 	}
 }
 
@@ -718,6 +764,7 @@ function reap(cwd) {
 			pruned: [],
 			strays: [],
 			stores: [],
+			closed: [],
 			failed: [],
 			fetchFailed: null,
 			pressure: null,
@@ -738,6 +785,8 @@ function reap(cwd) {
 			common,
 		};
 		const standing = reapWorktrees(root, pass, out);
+		sweepSnapshots(root, standing, out);
+		closeSnapshotFilings(root, common, out);
 		reapStrays(base, standing, pass, out);
 		reapStores(root, standing, now, out);
 		return out;

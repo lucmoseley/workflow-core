@@ -162,6 +162,9 @@ const isIsolatedOf = (root, dir) =>
 	path.dirname(dir) === path.join(root, WORKTREES) &&
 	ISOLATED_NAME.test(path.basename(dir));
 
+/** @param {string} dir */
+const isIsolated = (dir) => isIsolatedOf(path.resolve(dir, "../../.."), dir);
+
 /**
  * @param {string} root
  * @param {{ execFn?: ExecFn, worktreeFs?: WorktreeFs, err?: { write: (s: string) => unknown }, alive?: (pid: number) => boolean }} options
@@ -532,6 +535,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+	isIsolated,
 	isIsolatedOf,
 	createIsolated,
 	openKept,

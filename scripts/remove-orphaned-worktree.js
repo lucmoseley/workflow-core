@@ -4,9 +4,9 @@ const path = require("node:path");
 const { isListedLive } = require("./lib/agent-liveness");
 const { caught } = require("./lib/caught.js");
 const { parseOrExit } = require("./lib/cli-args");
+const { closeFiledIssue } = require("./lib/close-filed-issue.js");
 const { deref } = require("./lib/deref.js");
 const { gitRead } = require("./lib/dirty-tree.js");
-const { gh, parseErrLine } = require("./lib/gh.js");
 const { gitCommonDir, GIT_TIMEOUT_MS, spawnGitSync } = require("./lib/git.js");
 const { adoptHostRoot } = require("./lib/host-root.js");
 const { countUnlandedCommits, readLanded } = require("./lib/landed-edit.js");
@@ -26,17 +26,14 @@ const {
 const {
 	buildWaysOut,
 	dropWorktreeFilings,
-	parseFilingRef,
 	readWorktreeRefs,
 } = require("./lib/orphan-filings.js");
 const { readOwnedByLive, treeOfKey } = require("./lib/orphan-owners.js");
 const { procRoot } = require("./lib/proc-root.mts");
-const { recordOwnAct } = require("./lib/own-acts.js");
 const { scriptPath, scriptCommand } = require("./lib/script-path.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { releaseOwnClaim, scriptIo } = require("./lib/tracker-ops.js");
-const { requireKey } = require("./lib/workflow-core-config.js");
 const { readLinkedWorktrees } = require("./lib/worktree-paths.js");
 
 const LANDED_REF = VERIFIED_REF;
@@ -194,73 +191,24 @@ function removeWorktree(root, target) {
 
 /**
  * @param {string} ref
- * @returns {{ok: true, repo: string, number: number} | {ok: false, why: string}}
- */
-function resolveFiling(ref) {
-	const parsed = parseFilingRef(ref);
-	if (parsed === null) return { ok: false, why: "is no issue URL or #<n>" };
-	if (parsed.repo !== null)
-		return { ok: true, repo: parsed.repo, number: parsed.number };
-	try {
-		return { ok: true, repo: requireKey("tracker"), number: parsed.number };
-	} catch (e) {
-		return {
-			ok: false,
-			why: `names no repository, and no tracker resolves (${caught(e).message.trim()})`,
-		};
-	}
-}
-
-/**
- * @param {string} ref
- * @param {string} target
+ * @param {{ target: string, root: string }} from
  * @returns {0|1}
  */
-function closeFiling(ref, target) {
-	const filing = resolveFiling(ref);
-	if (!filing.ok) {
+function closeFiling(ref, { target, root }) {
+	const closed = closeFiledIssue(ref, {
+		comment: `Removed \`${target}\` with \`${scriptCommand("remove-orphaned-worktree.js")}\`: its \`HEAD\` and every change in it were on \`${LANDED_REF}\`, nothing untracked stood in it, and no live process or session held it.`,
+		root,
+	});
+	if (!closed.ok) {
 		io.warn(
-			`its orphaned-edit filing ${ref} ${filing.why} — close it by hand.`,
+			closed.kind === "refused"
+				? `the worktree is gone, but closing ${ref} failed (${closed.why}) — close it by hand.`
+				: `its orphaned-edit filing ${ref} ${closed.why} — close it by hand.`,
 		);
 		return 1;
 	}
-	const { repo } = filing;
-	const n = String(filing.number);
-	const comment = `Removed \`${target}\` with \`${scriptCommand("remove-orphaned-worktree.js")}\`: its \`HEAD\` and every change in it were on \`${LANDED_REF}\`, nothing untracked stood in it, and no live process or session held it.`;
-	try {
-		gh([
-			"issue",
-			"close",
-			n,
-			"--repo",
-			repo,
-			"--reason",
-			"completed",
-			"--comment",
-			comment,
-		]);
-		const state = gh([
-			"issue",
-			"view",
-			n,
-			"--repo",
-			repo,
-			"--json",
-			"state",
-			"-q",
-			".state",
-		]);
-		if (String(state).trim() !== "CLOSED")
-			throw new Error(`it reads back as ${String(state).trim()}`);
-	} catch (e) {
-		io.warn(
-			`the worktree is gone, but closing ${ref} failed (${parseErrLine(e)}) — close it by hand.`,
-		);
-		return 1;
-	}
-	recordOwnAct("close", repo, filing.number);
 	io.out(`${ref}: closed as completed.\n`);
-	return releaseOwnClaim(io, filing.number) === 0 ? 0 : 1;
+	return releaseOwnClaim(io, closed.number) === 0 ? 0 : 1;
 }
 
 async function main() {
@@ -296,7 +244,9 @@ async function main() {
 		io.out("No orphaned-edit filing names it, so no issue was closed.\n");
 		return;
 	}
-	process.exitCode = Math.max(...filed.map((ref) => closeFiling(ref, target)));
+	process.exitCode = Math.max(
+		...filed.map((ref) => closeFiling(ref, { target, root })),
+	);
 }
 
 module.exports = { main };

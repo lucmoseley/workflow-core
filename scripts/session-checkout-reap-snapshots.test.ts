@@ -1,0 +1,171 @@
+// @vitest-environment node
+
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { deadPid } from "./lib/dead-pid-testkit.ts";
+import { readGhLog, stubGhScript } from "./lib/gh-stub.ts";
+import { FILED_DIR, markerName } from "./lib/orphan-filings.js";
+import {
+	commonDir,
+	cut,
+	git,
+	holdProcess,
+	main,
+	reap,
+	reapPerCase,
+	recordJob,
+	registered,
+	tmp,
+} from "./lib/session-checkout-reap-testkit.ts";
+import { worktreeLabel } from "./lib/session-worktrees.js";
+
+reapPerCase();
+
+const ghLog = () => path.join(tmp, "gh-calls");
+const closeCalls = () =>
+	readGhLog(ghLog())
+		.split("\n")
+		.filter((l) => l.startsWith("issue close"));
+
+function fakeGh(state = "CLOSED") {
+	const { env } = stubGhScript(
+		tmp,
+		`#!/bin/sh\nprintf '%s\\n' "$*" >> '${ghLog()}'\ncase "$*" in *view*) echo ${state};; esac\n`,
+	);
+	vi.stubEnv("WFC_GH", env.WFC_GH);
+}
+
+beforeEach(() => fakeGh());
+afterEach(() => vi.unstubAllEnvs());
+
+function standingSession(name = "standing-session") {
+	const wt = cut(name);
+	recordJob(`job-${name}`, wt, "stopped");
+	return wt;
+}
+
+function snapshotUnder(wt: string, name: string) {
+	const dir = path.join(wt, ".claude", "worktrees", name);
+	fs.mkdirSync(path.dirname(dir), { recursive: true });
+	git(wt, "worktree", "add", "-q", "--detach", dir);
+	fs.writeFileSync(path.join(dir, "package.json"), '{"edited":true}\n');
+	git(dir, "add", "-A");
+	return dir;
+}
+
+function fileFor(dir: string, ref: string, state = "s") {
+	const worktree = worktreeLabel(main, dir);
+	const filed = path.join(commonDir(), FILED_DIR);
+	fs.mkdirSync(filed, { recursive: true });
+	const marker = path.join(filed, markerName({ worktree, state }));
+	fs.writeFileSync(marker, JSON.stringify({ worktree, dirt: [], ref, at: 1 }));
+	return marker;
+}
+
+describe("a test run's snapshot under a standing session worktree (#8559)", () => {
+	it("is removed once its process is dead, and its orphaned-edit filings close", () => {
+		const wt = standingSession();
+		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
+		const markers = [
+			fileFor(dir, "https://github.com/o/r/issues/7", "first"),
+			fileFor(dir, "https://github.com/o/r/issues/9", "second"),
+		];
+
+		const r = reap();
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(registered().sort()).toEqual([main, wt].sort());
+		expect(fs.existsSync(dir)).toBe(false);
+		expect(
+			closeCalls()
+				.map((c) => c.split(" ")[2])
+				.sort(),
+		).toEqual(["7", "9"]);
+		expect(closeCalls()[0]).toContain("--repo o/r --reason completed");
+		expect(markers.filter((m) => fs.existsSync(m))).toEqual([]);
+		expect(r.stderr).toMatch(/closed orphaned-edit filings.*: #\d, #\d/);
+	});
+
+	it("stays, its filing open, while its process lives or its slot lock is held, as does the filing of a session worktree that is gone", () => {
+		const wt = standingSession();
+		const live = snapshotUnder(wt, `isolated-${process.ppid}-0`);
+		const locked = snapshotUnder(wt, `isolated-${deadPid()}-1`);
+		fs.writeFileSync(
+			`${locked}.lock`,
+			JSON.stringify({ pid: holdProcess(tmp, "queue-run.js") }),
+		);
+		const gone = path.join(path.dirname(wt), "gone-session");
+		const markers = [live, locked, gone].map((dir, i) =>
+			fileFor(dir, `https://github.com/o/r/issues/${i + 1}`),
+		);
+
+		const r = reap();
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(registered()).toEqual(expect.arrayContaining([live, locked]));
+		expect(closeCalls()).toEqual([]);
+		expect(markers.every((m) => fs.existsSync(m))).toBe(true);
+	});
+
+	it("has its filing closed when it went with the session worktree above it", () => {
+		const wt = cut("landed-work");
+		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
+		const marker = fileFor(dir, "https://github.com/o/r/issues/7");
+
+		const r = reap();
+
+		expect(r.status, r.stderr).toBe(0);
+		expect(fs.existsSync(wt)).toBe(false);
+		expect(closeCalls()).toHaveLength(1);
+		expect(fs.existsSync(marker)).toBe(false);
+	});
+
+	it("keeps a filing that would not close for the next pass, naming it", () => {
+		const wt = standingSession();
+		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
+		const marker = fileFor(dir, "https://github.com/o/r/issues/7");
+		fakeGh("OPEN");
+
+		const failed = reap();
+
+		expect(failed.status).toBe(1);
+		expect(failed.stderr).toContain(
+			"could not reap https://github.com/o/r/issues/7: ",
+		);
+		expect(failed.stderr).toContain("it reads back as OPEN");
+		expect(fs.existsSync(dir)).toBe(false);
+		expect(fs.existsSync(marker)).toBe(true);
+
+		fakeGh();
+		expect(reap().status).toBe(0);
+		expect(fs.existsSync(marker)).toBe(false);
+	});
+
+	it("names a filing whose ref is no issue once, and drops its marker", () => {
+		const wt = standingSession();
+		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
+		fileFor(dir, "filed");
+
+		expect(reap().stderr).toContain("could not reap filed: ");
+		expect(reap().status).toBe(0);
+		expect(closeCalls()).toEqual([]);
+	});
+
+	it("is named where it will not go, and the rest of the pass runs", () => {
+		const wt = standingSession();
+		const dir = snapshotUnder(wt, `isolated-${deadPid()}-0`);
+		const marker = fileFor(dir, "https://github.com/o/r/issues/7");
+		git(main, "worktree", "lock", dir);
+		const landed = cut("landed-work");
+
+		const r = reap();
+
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain(`could not remove the worktree at ${dir}`);
+		expect(fs.existsSync(dir)).toBe(true);
+		expect(fs.existsSync(landed)).toBe(false);
+		expect(fs.existsSync(marker)).toBe(true);
+		expect(closeCalls()).toEqual([]);
+	});
+});

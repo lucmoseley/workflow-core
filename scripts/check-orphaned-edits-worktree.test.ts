@@ -44,6 +44,23 @@ describe("a linked worktree's dirt", () => {
 		);
 	});
 
+	it("files a session worktree's edit once, and nothing for the snapshot that copies it (#8559)", async () => {
+		const wt = worktreeOf("dead-owner-6", 30);
+		const snapshot = worktreeOf(
+			null,
+			30,
+			path.join(wt, ".claude", "worktrees", "isolated-4250-0"),
+		);
+		expect(readWorktreeEdits(snapshot)).toHaveLength(1);
+
+		const data = JSON.parse((await run(["--json"])).stdout);
+
+		expect(data.orphans.map((o: { tree: string }) => o.tree)).toEqual([wt]);
+		expect(readFilings().map((f) => f.argv.join(" "))).toEqual([
+			expect.stringContaining("1 file(s) in .claude/worktrees/w1 (state"),
+		]);
+	});
+
 	it("files one issue for all of a dead worktree's files, and once more when any of them changes (#4439)", async () => {
 		const wt = worktreeOf("dead-owner-5", 30);
 		dirtyIn(wt, "c.txt", 30, "worktree edit\n");
