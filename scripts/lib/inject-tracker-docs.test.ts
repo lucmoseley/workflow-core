@@ -456,6 +456,33 @@ describe("the charting terminal condition reaches /wayfinder alone (mantahostels
 	});
 });
 
+describe("the search for earlier efforts reaches /wayfinder alone (#8516)", () => {
+	const search = "search closed and open issues for earlier efforts";
+
+	it("asks for the search before the destination, and for what each effort delivered", () => {
+		const ctx = inject("/wayfinder 8516");
+		expect(ctx).toContain(`Before you name a destination, ${search}`);
+		expect(ctx).toContain("what it delivered and why the complaint came back");
+	});
+
+	it("aims the third effort at the shared cause", () => {
+		const ctx = inject("/wayfinder 8516");
+		expect(ctx).toContain("this is at least the third effort");
+		expect(ctx).toContain("the destination names the cause they share");
+	});
+
+	it.each([
+		"implement",
+		"triage",
+		"to-spec",
+		"to-tickets",
+		"card-close",
+		"code-review",
+	])("stays out of /%s", (cmd) => {
+		expect(inject(`/${cmd} 8516`)).not.toContain(search);
+	});
+});
+
 describe("the review-axis Artefact paths are session-scoped (mantahostels#2220)", () => {
 	const withSession = (cmd: string, session: string) =>
 		run({
