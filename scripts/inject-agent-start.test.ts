@@ -55,7 +55,9 @@ describe("an agent in its own harness worktree", () => {
 		const out = JSON.parse(run(JSON.stringify(buildPayload())));
 		expect(out.hookSpecificOutput.hookEventName).toBe("SubagentStart");
 		const told: string = out.hookSpecificOutput.additionalContext;
-		const [report, stem, shape] = told.split("\n\n");
+		const blocks = told.split("\n\n");
+		expect(blocks).toHaveLength(3);
+		const [report, stem, shape] = blocks;
 		expect(report).toMatch(REPORT_LINE);
 		expect(stem).toContain(`\`${agentStem(SID, AGENT)}\``);
 		expect(shape).toMatch(/one plain command per Bash call/);
