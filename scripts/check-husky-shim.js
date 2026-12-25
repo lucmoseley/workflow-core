@@ -2,7 +2,12 @@
 
 const { runCheck } = require("./lib/check");
 const { gitCommonDir, gitOutcome } = require("./lib/git.js");
-const { readShim, shimPaths } = require("./lib/husky-shim.js");
+const {
+	ADOPTER_HOOKS,
+	hasHookShim,
+	readShim,
+	shimPaths,
+} = require("./lib/husky-shim.js");
 const { scriptPath } = require("./lib/script-path.js");
 
 runCheck({
@@ -16,6 +21,14 @@ runCheck({
 		if (state === "absent")
 			return ctx.skip(`husky wrote no ${shim} — HUSKY=0, or no install yet.`);
 
+		const pinned = gitOutcome(["config", "--get", "core.hooksPath"], [1]);
+		if (!pinned.ok) return ctx.broken(`git config: ${pinned.why}`);
+		const hooksPath = pinned.out.trim();
+		if (hooksPath === ADOPTER_HOOKS && hasHookShim(commonDir))
+			return ctx.skip(
+				`core.hooksPath is ${ADOPTER_HOOKS}, so git runs each worktree's own hooks and never husky's shim.`,
+			);
+
 		const rerun = `node ${scriptPath("install-hooks.js")}`;
 		if (state === "stock") {
 			const message = `${shim} is husky's stock shim, so every worktree's commit and push runs the canonical checkout's hook copy (#3138). Run: ${rerun}`;
@@ -27,9 +40,6 @@ runCheck({
 			ctx.fail("UNKNOWN-SHIM", message, { shim });
 			ctx.say(`UNKNOWN-SHIM — ${message}\n`);
 		}
-		const pinned = gitOutcome(["config", "--get", "core.hooksPath"], [1]);
-		if (!pinned.ok) return ctx.broken(`git config: ${pinned.why}`);
-		const hooksPath = pinned.out.trim();
 		if (hooksPath !== hooks) {
 			const message = `core.hooksPath reads "${hooksPath}", not ${hooks}, so a linked worktree whose tree has no such directory runs no git hook, and its commit takes neither the review hold nor a Review-Tier: trailer (mantahostels#344). Run: ${rerun}`;
 			ctx.fail("UNPINNED-HOOKS-PATH", message, { hooksPath, hooks });
