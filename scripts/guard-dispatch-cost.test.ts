@@ -86,31 +86,42 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 		expect(r.children).toEqual([]);
 	});
 
-	it("starts nothing for a plain Bash call where husky's hooks are pinned (#8531)", () => {
-		const common = path.join(fx.repo, ".git");
-		const { hooks, shim } = shimPaths(common);
-		fs.mkdirSync(hooks, { recursive: true });
-		fs.writeFileSync(shim, `#!/usr/bin/env sh\n${HUSKY_LOOKUP}\n`);
-		expect(pinHooks(common)).toBe("stock");
-		const r = dispatch({ hook_event_name: "PreToolUse", ...ls });
-		expect(r.children).toEqual([]);
-	});
+	describe("starts nothing for a plain Bash call (#8531, #8561)", () => {
+		const plantHusky = (line: string) => {
+			const common = path.join(fx.repo, ".git");
+			const { hooks, shim } = shimPaths(common);
+			fs.mkdirSync(hooks, { recursive: true });
+			fs.writeFileSync(shim, `#!/usr/bin/env sh\n${HUSKY_LOOKUP}\n`);
+			fs.writeFileSync(
+				path.join(fx.repo, ".husky", "pre-commit"),
+				`#!/usr/bin/env sh\n${line}\n`,
+			);
+			return common;
+		};
+		const expectNoChild = () => {
+			const r = dispatch({ hook_event_name: "PreToolUse", ...ls });
+			expect(r.children).toEqual([]);
+		};
 
-	it.each([
-		["an adopter pinned to .husky", ".husky", SHIM_MARK],
-		["a stock husky never adopted", ".husky/_", "npm test"],
-	])("starts nothing for a plain Bash call in %s (#8561)", (_, at, line) => {
-		const common = path.join(fx.repo, ".git");
-		const { hooks, shim } = shimPaths(common);
-		fs.mkdirSync(hooks, { recursive: true });
-		fs.writeFileSync(shim, `#!/usr/bin/env sh\n${HUSKY_LOOKUP}\n`);
-		fs.writeFileSync(
-			path.join(fx.repo, ".husky", "pre-commit"),
-			`#!/usr/bin/env sh\n${line}\n`,
-		);
-		writeSetting(common, ["core.hooksPath", at]);
-		const r = dispatch({ hook_event_name: "PreToolUse", ...ls });
-		expect(r.children).toEqual([]);
+		it("where install-hooks.js pinned husky's hooks", () => {
+			expect(pinHooks(plantHusky("npm test"))).toBe("stock");
+			expectNoChild();
+		});
+
+		it("in an adopter where install-hooks.js ran and .husky was set again", () => {
+			const common = plantHusky(SHIM_MARK);
+			pinHooks(common);
+			writeSetting(common, ["core.hooksPath", ".husky"]);
+			expectNoChild();
+		});
+
+		it.each([
+			["an adopter pinned to .husky", ".husky", SHIM_MARK],
+			["a stock husky never adopted", ".husky/_", "npm test"],
+		])("in %s", (_, at, line) => {
+			writeSetting(plantHusky(line), ["core.hooksPath", at]);
+			expectNoChild();
+		});
 	});
 
 	it("keeps a plain Write within its load pin, and starts these", () => {
