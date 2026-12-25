@@ -146,7 +146,9 @@ describe("chrome", () => {
 		const { desktop, env } = openDesktop({
 			groups: [GROUP_8, buildSavedGroup(4, "42.7", "Example")],
 		});
-		chrome(env);
+		const r = chrome(env);
+		expect(r.status).toBe(0);
+		expect(oneLine(r).notes).toEqual([]);
 		expect(desktop.readGroups()).toEqual([]);
 		expect(readRecords()).toEqual([]);
 	});
@@ -278,7 +280,7 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		expect(oneLine(r)).toMatchObject({ subtype: "launcher_no_result" });
 	});
 
-	it("keeps the record of a child that exits clean mid-turn after opening a tab (#7828) where its profile shows no window", () => {
+	it("keeps the record of a child that exits clean mid-turn after opening a tab (#7828) where its profile shows no window, unlike the one whose group is shown and deleted", () => {
 		writeClaudeStub(path.join(dir, "claude"), [
 			buildHeadlessBranch(
 				path.join(dir, "claude-p"),

@@ -31,10 +31,10 @@ public static class ChromeGroups {
 
 	// guess: a menu was up within the 0.7 s first waited, near fourfold for a paging machine, #8542
 	const int PopupWaitMs = 3000;
+	// guess: a seventh of the 0.7 s a menu took, #8542
 	const int PollMs = 100;
 
-	// .NET's UI Automation has no ShowContextMenu, so the COM interface is called by its slot,
-	// each read from UIAutomationCore.dll's type library, #8542:
+	// .NET's UI Automation has no ShowContextMenu:
 	// https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomationelement3-showcontextmenu
 	static readonly Guid Automation8 = new Guid("e22ad333-b25f-460c-83d0-0581107395c9");
 	static Guid IidAutomation = new Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee");
@@ -91,7 +91,6 @@ public static class ChromeGroups {
 
 	static string Id(AutomationElement e) { return string.Join(".", e.GetRuntimeId()); }
 
-	// The page itself is skipped: its own tree can run to thousands of elements.
 	static void Walk(AutomationElement at, Action<AutomationElement, string> seen) {
 		var walker = TreeWalker.RawViewWalker;
 		for (var e = walker.GetFirstChild(at); e != null; e = walker.GetNextSibling(e)) {
@@ -138,7 +137,6 @@ public static class ChromeGroups {
 		return new Dictionary<string, object> { { "hwnd", (long)hwnd }, { "id", Id(e) }, { "kind", kind }, { "name", e.Current.Name }, { "tabs", tabs } };
 	}
 
-	// The extension names each group Claude, a one-character state mark before it.
 	static readonly Regex OpenGroup = new Regex(@"^(Focused on )?\s*(Shared )?group \S{0,2}Claude \u2013 \d+ tab", RegexOptions.IgnoreCase);
 	static readonly Regex SavedGroup = new Regex(@"^\s*(Shared )?\S{0,2}Claude group \u2013 Closed$", RegexOptions.IgnoreCase);
 	static readonly Regex BlankTab = new Regex(@"^New tab\b", RegexOptions.IgnoreCase);
@@ -147,17 +145,16 @@ public static class ChromeGroups {
 	const string TabsHeading = "Tabs in group";
 	const string DeleteEntry = "Delete group";
 
-	// Every window of a profile shows the same saved groups, so one bar a profile is read.
 	public static Dictionary<string, object> Read(string[] profiles) {
 		var groups = new List<object>();
 		var bars = new List<long>();
 		foreach (var profile in profiles) {
-			var hasBar = false;
+			var hasReadProfileBar = false;
 			foreach (var n in profile.Split(',').Select(long.Parse)) {
 				var hwnd = new IntPtr(n);
 				var found = OfClass(hwnd, "TabGroupHeader", "SavedTabGroupButton", "SavedTabGroupBar");
-				var readsBar = !hasBar && found.Any(e => e.Current.ClassName == "SavedTabGroupBar");
-				if (readsBar) { hasBar = true; bars.Add(n); }
+				var readsBar = !hasReadProfileBar && found.Any(e => e.Current.ClassName == "SavedTabGroupBar");
+				if (readsBar) { hasReadProfileBar = true; bars.Add(n); }
 				foreach (var e in found) {
 					var name = e.Current.Name;
 					var cls = e.Current.ClassName;
@@ -169,7 +166,6 @@ public static class ChromeGroups {
 		return new Dictionary<string, object> { { "groups", groups }, { "bars", bars } };
 	}
 
-	// Chrome puts one new tab in a window whose every tab went with the group.
 	public static bool IsBlank(long n) {
 		return Await(() => {
 			var tabs = OfClass(new IntPtr(n), "Tab");
@@ -192,7 +188,6 @@ public static class ChromeGroups {
 				if (entry != null) Invoke(entry);
 				return entry;
 			});
-			// Chrome asks first, unless the profile's "Don't ask again" is ticked.
 			return Await(() => {
 				var asks = DeleteIn(InPopups(hwnd, before, "MdTextButton"));
 				if (asks != null) {

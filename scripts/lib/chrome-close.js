@@ -20,7 +20,7 @@ const {
 	writeRecord,
 } = require("./chrome-child-store.js");
 const { named } = require("./chrome-child.js");
-const { dropGroups } = require("./chrome-groups.mts");
+const { dropGroups, findOpenGroups } = require("./chrome-groups.mts");
 const { seatProfile } = require("./chrome-profile.mts");
 const { closeIdleChildWindows } = require("./chrome-windows.mts");
 const { readOwnIdentity } = require("./arbiter-proc.js");
@@ -94,13 +94,30 @@ const buildOwner = ({
 	tabs = [],
 	heldTab,
 	seen,
+	groups,
 }) => ({
 	sessionId,
 	session,
 	profile,
 	tabs: heldTab ? [...tabs, heldTab] : tabs,
 	seen: seen ?? [],
+	groups: groups ?? [],
 });
+
+/** @param {string} sessionId */
+function readOpenGroups(sessionId) {
+	const record = readRecord(sessionId);
+	return record ? findOpenGroups(buildOwner(record)) : [];
+}
+
+/**
+ * @param {ChildRecord} record
+ * @returns {ChildRecord}
+ */
+function shutTabs({ heldTab, heldSince, tabs = [], ...rest }) {
+	const held = heldTab && tabs.length === 0 ? [heldTab] : tabs;
+	return { ...rest, tabs: held, tabsShut: true };
+}
 
 /**
  * @param {ChildRecord} record
@@ -110,22 +127,15 @@ const buildOwner = ({
  * @returns {ChildRecord}
  */
 function buildRetry(record, { outcome, reason }, by, at) {
-	if (outcome === "no-window") {
-		const { heldTab, heldSince, ...rest } = record;
-		const { tabs, seen } = buildOwner(record);
-		return {
-			...rest,
-			tabs: [],
-			seen: [...seen, ...tabs.map(({ title, url }) => ({ title, url }))],
-			lastReason: reason,
-		};
-	}
-	if (by === "launcher") return { ...record, lastReason: reason };
+	const isShut = outcome === "no-window" || outcome === "no-bar";
+	const next = isShut ? shutTabs(record) : record;
+	if (outcome === "no-window" || by === "launcher")
+		return { ...next, lastReason: reason };
 	return {
-		...record,
-		attempts: record.attempts + (outcome === "failed" ? 1 : 0),
+		...next,
+		attempts: next.attempts + (outcome === "unread" ? 0 : 1),
 		lastAttemptAt: at.toISOString(),
-		lastReason: outcome === "failed" ? reason : outcome,
+		lastReason: outcome === "unread" ? outcome : reason,
 	};
 }
 
@@ -226,7 +236,7 @@ function closeEnded(sessionId) {
 /**
  * @param {{sessionId: string, seat: string, profile: string | null}} session
  * @param {{left: import("./chrome-child-store.js").HeldTab[],
- *   seen: {title: string, url: string}[]}} pages
+ *   seen: import("./chrome-child.js").Page[]}} pages
  */
 function closeOwn({ sessionId, seat, profile }, { left, seen }) {
 	const me = readOwnIdentity();
@@ -316,5 +326,6 @@ module.exports = {
 	closeOwn,
 	closeSession,
 	listHeld,
+	readOpenGroups,
 	sweep,
 };

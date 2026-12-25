@@ -17,9 +17,9 @@ const SHARED_LINES = [
 	"Never close a tab or window outside your own tab group.",
 ];
 const LEAVE_GROUP_LINE =
-	"Close each tab with tabs_close_mcp once you have read it, but always leave one open in your own tab group, whatever the task says: when you end, the launcher deletes the group with every tab in it.";
+	"Close each tab with tabs_close_mcp once you have read it, but always leave one open in your own tab group, whatever the task says: when you end, the launcher deletes the group with every tab in it. Call tabs_context_mcp as your last act before the report.";
 const HAND_OVER_LINE =
-	"Take every step you are allowed to take, then leave exactly one tab open in your own tab group, the one the founder acts in; close every other tab in it with tabs_close_mcp, and name the tab you left, by title and URL, in your report. Where a turn or time limit stops you with an allowed step still to take, nothing is ready for the founder: open a new tab with tabs_create_mcp, close every other, and leave that blank one.";
+	"Take every step you are allowed to take, then leave exactly one tab open in your own tab group, the one the founder acts in; close every other tab in it with tabs_close_mcp, and name the tab you left, by title and URL, in your report. Where a turn or time limit stops you with an allowed step still to take, nothing is ready for the founder: open a new tab with tabs_create_mcp, close every other, and leave that blank one. Call tabs_context_mcp as your last act before the report.";
 
 /** @typedef {{maxTurns: number, limitMs: number}} ChildLimits */
 
@@ -53,13 +53,15 @@ const TRIM_PROMPT =
 
 const TAB_LINE = /^\s*• tabId (\d+): "(.*)" \("(.*)"\)\s*$/;
 const CLOSED_LINE = /^(?:\[\w+\] )?Closed tab (\d+)\./;
+const CHROME_TOOL_PREFIX = "mcp__claude-in-chrome__";
 const CREATED_LINE = /^(?:\[\w+\] )?Created new tab\. Tab ID: (\d+)/;
 const NO_GROUP = "This session has no tab group of its own";
 const GROUP_GONE = "This session's tab group no longer exists";
 const EMPTIED = "Group is now empty";
 
 /**
- * @typedef {{tabId: number, title: string, url: string}} OpenTab
+ * @typedef {{title: string, url: string}} Page
+ * @typedef {Page & {tabId: number}} OpenTab
  * @typedef {Map<number, OpenTab>} Tabs
  */
 
@@ -123,18 +125,37 @@ function applyLine(open, line) {
 		open.set(tabId, { tabId, title: "", url: "" });
 }
 
+/**
+ * @param {unknown} row
+ * @returns {boolean}
+ */
+function isChromeCall(row) {
+	const { type, message } =
+		/** @type {{type?: unknown, message?: {content?: unknown}}} */ (row ?? {});
+	return (
+		type === "assistant" &&
+		Array.isArray(message?.content) &&
+		message.content.some(
+			(block) =>
+				block?.type === "tool_use" &&
+				String(block.name).startsWith(CHROME_TOOL_PREFIX),
+		)
+	);
+}
+
 /** @param {unknown} row */
 const readRowTime = (row) =>
 	Date.parse(/** @type {{timestamp?: string}} */ (row)?.timestamp ?? "");
 
-/** @param {number} [closedMs] when this session's group was last deleted */
+/** @param {number} [closedMs] */
 function createTabTally(closedMs) {
 	/** @type {Tabs} */
 	let open = new Map();
 	/** @type {OpenTab[]} */
 	const orphaned = [];
-	/** @type {Map<string, {title: string, url: string}>} */
+	/** @type {Map<string, Page>} */
 	const seen = new Map();
+	let hasCalled = false;
 	const readText = (/** @type {string} */ text) => {
 		for (const line of text.split("\n")) applyLine(open, line);
 		if (text.includes(NO_GROUP)) orphaned.push(...open.values());
@@ -147,12 +168,14 @@ function createTabTally(closedMs) {
 		/** @param {unknown} row */
 		read(row) {
 			if (closedMs !== undefined && !(readRowTime(row) > closedMs)) return;
+			hasCalled ||= isChromeCall(row);
 			toolResultTexts(row).forEach(readText);
 		},
 		/** @returns {OpenTab[]} */
 		left() {
 			return [...orphaned, ...open.values()];
 		},
+		hasCalled: () => hasCalled,
 		seen() {
 			return [...seen.values()];
 		},
@@ -167,7 +190,7 @@ const launcherRow = (end) => ({
 	result: null,
 });
 
-/** @param {{title: string, url: string}} t */
+/** @param {Page} t */
 const named = (t) =>
 	`${t.title ? `"${t.title}"` : "an untitled tab"} (${t.url})`;
 
@@ -288,6 +311,7 @@ function exitOf({ row, ending }) {
 }
 
 module.exports = {
+	CHROME_TOOL_PREFIX,
 	NO_FILE_URL_LINE,
 	NO_FORM_LINE,
 	TRIM_PROMPT,

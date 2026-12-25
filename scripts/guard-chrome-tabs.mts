@@ -4,11 +4,11 @@ import path from "node:path";
 import { writeFileAtomic } from "./lib/atomic-write.js";
 import { isPrintMode } from "./lib/background-start.js";
 import type { OpenTab } from "./lib/chrome-child.js";
-import { usedMarker } from "./lib/chrome-session-tabs.mts";
+import { usedMarker } from "./lib/chrome-used-marker.mts";
 import { readText } from "./lib/file-read.js";
 import { blockStop, RESEND_LINE } from "./lib/hook-block.js";
 import { markersDir } from "./lib/marker-root.js";
-import { scriptPath } from "./lib/script-path.js";
+import { absoluteScriptPath, scriptPath } from "./lib/script-path.js";
 import { onPayloadAsync, type StopPayload } from "./lib/stop-guard.js";
 
 const NAGGED_PREFIX = ".chrome-tabs-nagged-";
@@ -40,12 +40,12 @@ function namesUrl(message: string, url: string): boolean {
 
 async function buildReason(unnamed: OpenTab[]): Promise<string> {
 	const { named } = await import("./lib/chrome-child.js");
-	const close = `node ${scriptPath("claude-child.js")} chrome-close --own`;
+	const close = `node ${absoluteScriptPath("claude-child.js", process.env)} chrome-close --own`;
 	const lines =
 		unnamed.length > 0
 			? [
 					`This session's Chrome tab group still holds ${unnamed.length} tab(s) your reply does not name: ${unnamed.map((t) => `${t.tabId} ${named(t)}`).join(", ")}.`,
-					`A session holding the Chrome tools itself leaves nothing in Chrome. Delete its group, every tab in it included, with \`${close}\`.`,
+					`A session holding the Chrome tools itself leaves nothing in Chrome. Call \`tabs_context_mcp\`, so the command knows the page each tab shows now, then delete the group, every tab in it included, with \`${close}\`.`,
 					"Where one tab stays open on purpose for the founder to act in, close the others with `tabs_close_mcp`, never a tab outside your own group, and name it in your reply by title and URL, the URL exactly as listed above; a tab listed with no URL gets one once `tabs_context_mcp` lists it. A tab named once stays passed.",
 				]
 			: [

@@ -85,6 +85,21 @@ describe("chrome-close", () => {
 		expect(desktop.read()).toEqual([WINDOW_8]);
 	});
 
+	const writeBlankWindow = () => {
+		const recorded = path.join(store(), "windows", "4.json");
+		fs.mkdirSync(path.dirname(recorded), { recursive: true });
+		fs.writeFileSync(
+			recorded,
+			JSON.stringify({
+				hwnd: 4,
+				profile: "Profile 1",
+				session: null,
+				startedChrome: false,
+			}),
+		);
+		return recorded;
+	};
+
 	it.each([
 		["the killed child's closer", ["--session", CLOSE_ID]],
 		["the sweep", ["--sweep"]],
@@ -93,17 +108,7 @@ describe("chrome-close", () => {
 		(_, args) => {
 			if (args[0] === "--session")
 				writeRecordFile({ profile: "Profile 1", session: null });
-			const recorded = path.join(store(), "windows", "4.json");
-			fs.mkdirSync(path.dirname(recorded), { recursive: true });
-			fs.writeFileSync(
-				recorded,
-				JSON.stringify({
-					hwnd: 4,
-					profile: "Profile 1",
-					session: null,
-					startedChrome: false,
-				}),
-			);
+			const recorded = writeBlankWindow();
 			const app = SEAT_APP;
 			const page = { hwnd: 5, title: "Inbox - Google Chrome", app };
 			const desktop = buildFakeDesktop(dir);
@@ -183,11 +188,6 @@ describe("chrome-close", () => {
 			() => openDesktop({ groups: [buildOpenGroup(4, "42.8", "Payroll")] }),
 			"shows a page it never listed",
 		],
-		[
-			"the bar of saved groups is hidden",
-			() => openDesktop({ groups: [], hasBar: false }),
-			"is hidden",
-		],
 	])("counts an attempt where %s", (_, build, why) => {
 		writeRecordFile({ tabs: [TAB_8] });
 		const { desktop, env } = build();
@@ -212,13 +212,33 @@ describe("chrome-close", () => {
 		});
 	});
 
-	it("keeps, no longer held and naming no open tab, a record whose profile shows no window, for its saved group", () => {
+	it("keeps, no longer held and holding no window open, a record whose profile shows no window, for its saved group", () => {
 		writeRecordFile({ heldSince: NOW, heldTab: TAB_8 });
 		expect(line(close(ONE)).outcome).toBe("no-window");
 		const record = readStoredRecord(CLOSE_ID);
-		expect(record).toMatchObject({ attempts: 0, tabs: [], seen: [PAGE_8] });
+		expect(record).toMatchObject({
+			attempts: 0,
+			tabs: [TAB_8],
+			tabsShut: true,
+		});
 		expect(record).not.toHaveProperty("heldSince");
 		expect(record).not.toHaveProperty("heldTab");
+	});
+
+	it("counts an attempt where the bar of saved groups is hidden, closing the dead child's blank window all the same", () => {
+		writeBlankWindow();
+		writeRecordFile({ tabs: [TAB_8], profile: "Profile 1" });
+		const { desktop, env } = openDesktop({
+			groups: [],
+			windows: [{ ...WINDOW_8, title: "New tab - Google Chrome" }],
+			hasBar: false,
+		});
+		expect(line(close(ONE, env)).outcome).toBe("no-bar");
+		expect(readStoredRecord(CLOSE_ID)).toMatchObject({
+			attempts: 1,
+			lastReason: expect.stringContaining("is hidden"),
+		});
+		expect(desktop.read()).toEqual([]);
 	});
 
 	it("looks for the group of a record naming no profile in its seat's own", () => {
@@ -300,11 +320,16 @@ describe("chrome-close --own", () => {
 			...env,
 		});
 
-	it("deletes the group of the session that runs it, its window and its used marker with it", () => {
-		writeTranscript();
+	const writeUsedMarker = () => {
 		fs.mkdirSync(markers(), { recursive: true });
 		const used = path.join(markers(), `.chrome-tools-used-${OTHER_ID}`);
 		fs.writeFileSync(used, "");
+		return used;
+	};
+
+	it("deletes the group of the session that runs it, its window and its used marker with it", () => {
+		writeTranscript();
+		const used = writeUsedMarker();
 		const { desktop, env } = openDesktop();
 		const r = own(env);
 		expect(line(r)).toEqual({ sessionId: OTHER_ID, outcome: "closed" });
@@ -313,14 +338,16 @@ describe("chrome-close --own", () => {
 		expect(fs.existsSync(used)).toBe(false);
 	});
 
-	it("leaves a record for the sweep where the group stays", () => {
+	it("leaves a record for the sweep, and the used marker, where the group stays", () => {
 		writeTranscript();
+		const used = writeUsedMarker();
 		const r = own(stuckDesktop().env);
 		expect(r.status).toBe(1);
 		expect(readStoredRecord(OTHER_ID)).toMatchObject({
 			tabs: [TAB_8],
 			attempts: 1,
 		});
+		expect(fs.existsSync(used)).toBe(true);
 	});
 
 	it("refuses outside a session", () => {

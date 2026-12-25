@@ -1876,6 +1876,11 @@
 					"text": "Chrome tab group still holds"
 				},
 				{
+					"id": "chrome-saved-group-left",
+					"kind": "block",
+					"text": "Chrome keeps a saved \"Claude\" group of them"
+				},
+				{
 					"id": "chrome-windows-left",
 					"kind": "block",
 					"text": "Chrome window(s) that are still open"

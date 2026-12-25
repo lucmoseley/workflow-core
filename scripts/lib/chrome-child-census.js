@@ -4,7 +4,7 @@ const readline = require("node:readline");
 const { configDirs } = require("./arbiter-store.js");
 const { HEADLESS_ENTRYPOINT } = require("./background-start.js");
 const { caught } = require("./caught.js");
-const { createTabTally } = require("./chrome-child.js");
+const { CHROME_TOOL_PREFIX, createTabTally } = require("./chrome-child.js");
 const {
 	HOLD_MS,
 	listGivenUp,
@@ -17,7 +17,6 @@ const {
 const { parseJsonlRow } = require("./jsonl.js");
 const { readSeatTranscripts } = require("./project-dirs.js");
 
-const CHROME_TOOL = "mcp__claude-in-chrome__";
 const SESSION_ID = /"sessionId":"([^"]+)"/;
 const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
 
@@ -41,7 +40,7 @@ function isChromeCall(row) {
 		(block) =>
 			block?.type === "tool_use" &&
 			typeof block.name === "string" &&
-			block.name.startsWith(CHROME_TOOL),
+			block.name.startsWith(CHROME_TOOL_PREFIX),
 	);
 }
 
@@ -91,7 +90,7 @@ function lineReader(file, seat, sessions, closes) {
 	};
 	return (line) => {
 		noteSession(line);
-		const names = line.includes(CHROME_TOOL);
+		const names = line.includes(CHROME_TOOL_PREFIX);
 		if (!names && !isResultLine(line, session)) return;
 		const row = parseJsonlRow(line);
 		if (!row) return;

@@ -1,5 +1,6 @@
 import path from "node:path";
 import { caught } from "./caught.js";
+import type { Page } from "./chrome-child.js";
 import {
 	type ChildRecord,
 	isLauncherLive,
@@ -16,22 +17,19 @@ import {
 	readChromeState,
 	runChromeScript,
 } from "./chrome-windows.mts";
-import { asObject } from "./json-shape.mts";
+import { asObject, isStrings } from "./json-shape.mts";
 
 const SCRIPT = path.join(import.meta.dirname, "..", "chrome-groups.ps1");
 // guess: 4 s measured to delete one group with its dialog, fourfold for several, #8542
 const GROUPS_MS = 15_000;
 
-interface Page {
-	title: string;
-	url: string;
-}
-export interface GroupOwner {
+interface GroupOwner {
 	sessionId: string;
 	session: string | null;
 	profile: string | null;
 	tabs: Page[];
 	seen: Page[];
+	groups: string[];
 }
 interface Group {
 	target: string;
@@ -40,7 +38,7 @@ interface Group {
 	labels: string[];
 }
 export interface Dropped {
-	outcome: "closed" | "gone" | "no-window" | "unread" | "failed";
+	outcome: "closed" | "gone" | "no-window" | "no-bar" | "unread" | "failed";
 	reason: string;
 }
 type Run = (args: string[]) => string;
@@ -49,15 +47,13 @@ interface Deps {
 	run?: Run;
 }
 
-const runGroups: Run = (args) => runChromeScript(args, GROUPS_MS, SCRIPT);
-
-const isStrings = (v: unknown): v is string[] =>
-	Array.isArray(v) && v.every((s) => typeof s === "string");
+export const runGroups: Run = (args) =>
+	runChromeScript(args, GROUPS_MS, SCRIPT);
 
 const HEADER_TABS = /Claude – \d+ tabs?, (.*) – (?:Expanded|Collapsed)$/i;
 const HEADER_REST = /^\+ \d+ more$/i;
 
-function readHeader(name: string): string[] {
+function parseHeader(name: string): string[] {
 	const listed = HEADER_TABS.exec(name)?.[1] ?? "";
 	return listed
 		.split(/, (?=•|\+ \d+ more$)/i)
@@ -81,7 +77,7 @@ function toGroup(v: unknown): Group[] {
 			target: `${o.hwnd}:${o.id}`,
 			hwnd: o.hwnd,
 			kind,
-			labels: kind === "open" ? readHeader(o.name) : o.tabs,
+			labels: kind === "open" ? parseHeader(o.name) : o.tabs,
 		},
 	];
 }
@@ -119,16 +115,27 @@ const isAnotherLive = ({ profile }: GroupOwner, ending: Set<string>) =>
 			isPossiblySameProfile(r.profile ?? null, profile),
 	);
 
-function buildOwns(owner: GroupOwner, ending: Set<string>) {
-	const own = new Set(
-		isAnotherLive(owner, ending)
-			? []
-			: listChildWindows()
-					.filter((w) => w.child === owner.sessionId)
-					.map((w) => w.hwnd),
-	);
-	return (g: Group) =>
-		(g.kind === "open" && own.has(g.hwnd)) || hasOnlyPagesOf(g, owner);
+const isMaybeOpen = ({ tabs, seen }: GroupOwner) =>
+	tabs.length > 0 || seen.length === 0;
+
+function findAloneInOwnWindow(
+	owner: GroupOwner,
+	open: Group[],
+	ending: Set<string>,
+) {
+	if (isAnotherLive(owner, ending)) return [];
+	return listChildWindows()
+		.filter((w) => w.child === owner.sessionId)
+		.map((w) => open.filter((g) => g.hwnd === w.hwnd))
+		.filter((groups) => groups.length === 1)
+		.flat();
+}
+
+function findOpen(owner: GroupOwner, open: Group[], ending: Set<string>) {
+	const handed = open.filter((g) => owner.groups.includes(g.target));
+	if (handed.length > 0 || !isMaybeOpen(owner)) return handed;
+	const paged = open.filter((g) => hasOnlyPagesOf(g, owner));
+	return paged.length > 0 ? paged : findAloneInOwnWindow(owner, open, ending);
 }
 
 function call(run: Run, args: string[]): Record<string, unknown> {
@@ -164,26 +171,46 @@ interface Claim {
 	owner: GroupOwner;
 	shown: Set<number>;
 	visible: Group[];
+	open: Group[];
 	mine: Group[];
 }
 
-function buildClaim(
-	owner: GroupOwner,
+const listHandedOver = (ending: Set<string>) =>
+	new Set(
+		listRecords()
+			.filter((r: ChildRecord) => !ending.has(r.sessionId))
+			.flatMap((r: ChildRecord) => r.groups ?? []),
+	);
+
+function buildClaims(
+	owners: GroupOwner[],
 	windows: ChromeWindow[],
 	groups: Group[],
-	ending: Set<string>,
-): Claim {
-	const shown = new Set(
-		windows.filter((w) => isInProfile(w, owner.profile)).map((w) => w.hwnd),
-	);
-	const visible = groups.filter((g) => shown.has(g.hwnd));
-	return {
-		owner,
-		shown,
-		visible,
-		mine: visible.filter(buildOwns(owner, ending)),
-	};
+): Claim[] {
+	const ending = new Set(owners.map((o) => o.sessionId));
+	const handedOver = listHandedOver(ending);
+	return owners.map((owner) => {
+		const shown = new Set(
+			windows.filter((w) => isInProfile(w, owner.profile)).map((w) => w.hwnd),
+		);
+		const visible = groups.filter(
+			(g) => shown.has(g.hwnd) && !handedOver.has(g.target),
+		);
+		const open = findOpen(
+			owner,
+			visible.filter((g) => g.kind === "open"),
+			ending,
+		);
+		const saved = visible.filter(
+			(g) => g.kind === "saved" && hasOnlyPagesOf(g, owner),
+		);
+		return { owner, shown, visible, open, mine: [...open, ...saved] };
+	});
 }
+
+const isAmbiguous = ({ open }: Claim, claims: Claim[]) =>
+	open.length >
+	claims.filter((c) => c.open.some((g) => open.includes(g))).length;
 
 const GONE: Dropped = { outcome: "gone", reason: "gone" };
 const judgeUnshown = ({ tabs, seen }: GroupOwner): Dropped =>
@@ -193,6 +220,8 @@ const judgeUnshown = ({ tabs, seen }: GroupOwner): Dropped =>
 				outcome: "no-window",
 				reason: "no Chrome window of its profile is open",
 			};
+const AMBIGUOUS =
+	"more than one open Claude tab group shows only pages it listed";
 const failed = (reason: string): Dropped => ({ outcome: "failed", reason });
 
 function judgeUnclaimed(
@@ -204,12 +233,15 @@ function judgeUnclaimed(
 	if (owner.profile === null && owner.tabs.length + owner.seen.length > 0)
 		return failed("its Chrome profile is not known");
 	if (
-		owner.tabs.length > 0 &&
+		isMaybeOpen(owner) &&
 		visible.some((g) => g.kind === "open" && !claimed.has(g))
 	)
 		return failed("an open Claude tab group shows a page it never listed");
 	if (![...shown].some((h) => bars.has(h)))
-		return failed("the bookmarks bar, which lists saved groups, is hidden");
+		return {
+			outcome: "no-bar",
+			reason: "the bookmarks bar, which lists saved groups, is hidden",
+		};
 	return GONE;
 }
 
@@ -226,6 +258,20 @@ function recordEmptied({ owner, mine }: Claim, blank: Set<unknown>) {
 			});
 }
 
+export function findOpenGroups(
+	owner: GroupOwner,
+	{ readState = readChromeState, run = runGroups }: Deps = {},
+): string[] {
+	const state = readState();
+	if ("why" in state) throw new Error(state.why);
+	const windows = state.windows.filter((w) => isInProfile(w, owner.profile));
+	if (windows.length === 0) return [];
+	const { groups } = readGroups(run, windows);
+	const claims = buildClaims([owner], windows, groups);
+	if (claims.some((c) => isAmbiguous(c, claims))) throw new Error(AMBIGUOUS);
+	return claims.flatMap((c) => c.open.map((g) => g.target));
+}
+
 export function dropGroups(
 	owners: GroupOwner[],
 	{ readState = readChromeState, run = runGroups }: Deps = {},
@@ -240,15 +286,17 @@ export function dropGroups(
 	if (windows.length === 0) return owners.map(judgeUnshown);
 	try {
 		const { groups, bars } = readGroups(run, windows);
-		const ending = new Set(owners.map((o) => o.sessionId));
-		const claims = owners.map((o) => buildClaim(o, windows, groups, ending));
-		const claimed = new Set(claims.flatMap((c) => c.mine));
+		const claims = buildClaims(owners, windows, groups);
+		const unsure = new Set(claims.filter((c) => isAmbiguous(c, claims)));
+		const sure = claims.filter((c) => !unsure.has(c));
+		const claimed = new Set(sure.flatMap((c) => c.mine));
 		const { left, blank } = deleteGroups(
 			run,
 			[...claimed].map((g) => g.target),
 		);
-		for (const claim of claims) recordEmptied(claim, blank);
+		for (const claim of sure) recordEmptied(claim, blank);
 		return claims.map((claim): Dropped => {
+			if (unsure.has(claim)) return failed(AMBIGUOUS);
 			if (claim.mine.length === 0) return judgeUnclaimed(claim, claimed, bars);
 			return claim.mine.some((g) => left.has(g.target))
 				? failed("Chrome kept the group")

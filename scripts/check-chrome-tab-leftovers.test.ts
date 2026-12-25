@@ -143,7 +143,7 @@ describe("classing each Chrome child", () => {
 		expect(r.summary).toContain("1 counted, 1 clean");
 	});
 
-	it("passes a child whose resume, in a later transcript, closed its tab", async () => {
+	it("passes a child whose later transcript, on another seat, closed its tab", async () => {
 		const id = child([[7, "https://a.example/", "Page A"]], {
 			at: "2026-11-24T10:00:00Z",
 		});
@@ -158,7 +158,7 @@ describe("classing each Chrome child", () => {
 		expect(await keys()).toEqual([]);
 	});
 
-	it("passes a child whose resume found its group gone", async () => {
+	it("passes a child whose later transcript found its group gone", async () => {
 		const id = child([[7, "https://a.example/", "Page A"]], {
 			at: "2026-11-24T10:00:00Z",
 		});

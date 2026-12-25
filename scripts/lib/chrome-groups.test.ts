@@ -9,14 +9,17 @@ import {
 	listChildWindows,
 	recordChildWindow,
 } from "./chrome-child-windows.mts";
-import { dropGroups, type GroupOwner } from "./chrome-groups.mts";
+import { dropGroups } from "./chrome-groups.mts";
 import {
 	buildOpenGroup,
 	buildSavedGroup,
 	type FakeGroup,
 } from "./chrome-windows-fake.ts";
 
+type GroupOwner = Parameters<typeof dropGroups>[0][number];
+
 const CHILD = "00000000-0000-4000-8000-0000000000a1";
+const OTHER = "00000000-0000-4000-8000-0000000000b2";
 const APP = "Chrome.UserData.Profile1";
 
 let root = "";
@@ -35,8 +38,23 @@ const buildOwner = (over: Partial<GroupOwner> = {}): GroupOwner => ({
 	profile: "Profile 1",
 	tabs: [],
 	seen: [],
+	groups: [],
 	...over,
 });
+const buildLiveRecord = () => {
+	const me = readOwnIdentity();
+	return {
+		sessionId: OTHER,
+		seat: root,
+		profile: "Profile 1",
+		launcherPid: me.pid,
+		launcherStart: me.procStart,
+		childPid: null,
+		childStart: null,
+		startedAt: "2026-12-25T12:00:00Z",
+		attempts: 0,
+	};
+};
 const buildPage = (title: string, url = "https://a.example/") => ({
 	title,
 	url,
@@ -82,9 +100,9 @@ describe("dropGroups", () => {
 			["New tab", "Docs"],
 			[buildPage("Docs")],
 		],
-	])("takes a group showing %s as the child's", (_, titles, seen) => {
+	])("takes a group showing %s as the child's", (_, titles, tabs) => {
 		const { deleted } = drop(
-			[buildOwner({ seen })],
+			[buildOwner({ tabs })],
 			[buildOpenGroup(4, "42.1", ...titles)],
 		);
 		expect(deleted).toEqual(["4:42.1"]);
@@ -94,7 +112,7 @@ describe("dropGroups", () => {
 		const group = buildOpenGroup(4, "42.1", "Docs");
 		const name = group.name.replace(" – Expanded", ", + 3 more – Collapsed");
 		const { deleted } = drop(
-			[buildOwner({ seen: [buildPage("Docs")] })],
+			[buildOwner({ tabs: [buildPage("Docs")] })],
 			[{ ...group, name }],
 		);
 		expect(deleted).toEqual(["4:42.1"]);
@@ -105,14 +123,69 @@ describe("dropGroups", () => {
 		["nothing but a blank tab shows", ["New tab"]],
 	])("leaves a group where %s", (_, titles) => {
 		const { deleted, outcomes } = drop(
-			[buildOwner({ seen: [buildPage("Docs")] })],
+			[buildOwner({ tabs: [buildPage("Docs")] })],
 			[
 				buildOpenGroup(4, "42.1", ...titles),
 				buildSavedGroup(4, "42.2", ...titles),
 			],
 		);
 		expect(deleted).toEqual([]);
+		expect(outcomes).toEqual(["failed"]);
+	});
+
+	it("leaves an open group showing a page of a child that closed its own tabs", () => {
+		const { deleted, outcomes } = drop(
+			[buildOwner({ seen: [buildPage("Docs")] })],
+			[buildOpenGroup(4, "42.1", "Docs")],
+		);
+		expect(deleted).toEqual([]);
 		expect(outcomes).toEqual(["gone"]);
+	});
+
+	it("fails where two open groups show the one child's page, deleting neither", () => {
+		const { deleted, outcomes } = drop(
+			[buildOwner({ tabs: [buildPage("Docs")] })],
+			[buildOpenGroup(4, "42.1", "Docs"), buildOpenGroup(4, "42.2", "Docs")],
+		);
+		expect(deleted).toEqual([]);
+		expect(outcomes).toEqual(["failed"]);
+	});
+
+	it("takes both groups of two ended children that show one page", () => {
+		const tabs = [buildPage("Docs")];
+		const { deleted } = drop(
+			[buildOwner({ tabs }), buildOwner({ sessionId: OTHER, tabs })],
+			[buildOpenGroup(4, "42.1", "Docs"), buildOpenGroup(4, "42.2", "Docs")],
+		);
+		expect(deleted).toEqual(["4:42.1", "4:42.2"]);
+	});
+
+	it("leaves the group another child holds for the founder, whatever it shows", () => {
+		writeRecord({ ...buildLiveRecord(), groups: ["4:42.2"] });
+		const { deleted } = drop(
+			[buildOwner({ tabs: [buildPage("Docs")] })],
+			[buildOpenGroup(4, "42.1", "Docs"), buildOpenGroup(4, "42.2", "Docs")],
+		);
+		expect(deleted).toEqual(["4:42.1"]);
+	});
+
+	it("never calls gone the group of a child cut off before it listed a page", () => {
+		const { outcomes } = drop(
+			[buildOwner()],
+			[buildOpenGroup(4, "42.1", "Docs")],
+		);
+		expect(outcomes).toEqual(["failed"]);
+	});
+
+	it("takes the group it was handed, whatever page it shows now", () => {
+		const { deleted } = drop(
+			[buildOwner({ seen: [buildPage("Docs")], groups: ["4:42.1"] })],
+			[
+				buildOpenGroup(4, "42.1", "Order placed"),
+				buildOpenGroup(4, "42.2", "Payroll"),
+			],
+		);
+		expect(deleted).toEqual(["4:42.1"]);
 	});
 
 	it("never calls gone the group of a child whose profile is not known", () => {
@@ -136,20 +209,18 @@ describe("dropGroups", () => {
 		expect(drop([buildOwner()], unknown()).deleted).toEqual(["4:42.1"]);
 	});
 
+	it("leaves that window's groups where a second one stands in it", () => {
+		recordWindow();
+		const { deleted } = drop(
+			[buildOwner()],
+			[...unknown(), buildOpenGroup(4, "42.2", "Payroll")],
+		);
+		expect(deleted).toEqual([]);
+	});
+
 	it("judges that window's group by its pages while another child runs on the profile", () => {
 		recordWindow();
-		const me = readOwnIdentity();
-		writeRecord({
-			sessionId: "00000000-0000-4000-8000-0000000000b2",
-			seat: root,
-			profile: "Profile 1",
-			launcherPid: me.pid,
-			launcherStart: me.procStart,
-			childPid: null,
-			childStart: null,
-			startedAt: "2026-12-25T12:00:00Z",
-			attempts: 0,
-		});
+		writeRecord(buildLiveRecord());
 		expect(drop([buildOwner()], unknown()).deleted).toEqual([]);
 	});
 
@@ -175,7 +246,7 @@ describe("dropGroups", () => {
 
 	it("records a window it left with one blank tab, so the window closer closes it", () => {
 		drop(
-			[buildOwner({ seen: [buildPage("Docs")] })],
+			[buildOwner({ tabs: [buildPage("Docs")] })],
 			[buildOpenGroup(4, "42.1", "Docs")],
 			{ blank: [4] },
 		);

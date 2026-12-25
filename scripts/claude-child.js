@@ -44,6 +44,7 @@ const {
 	closeOwn,
 	closeSession,
 	listHeld,
+	readOpenGroups,
 	sweep,
 } = require("./lib/chrome-close.js");
 const {
@@ -63,10 +64,8 @@ const {
 	startStreamChild,
 	trimCaps,
 } = require("./lib/chrome-stream.js");
-const {
-	readSessionTabs,
-	usedMarker,
-} = require("./lib/chrome-session-tabs.mts");
+const { readSessionTabs } = require("./lib/chrome-session-tabs.mts");
+const { usedMarker } = require("./lib/chrome-used-marker.mts");
 const { fromEnv } = require("./lib/session-id.js");
 const { sessionRoot } = require("./lib/session-root.mts");
 const { claudeBin } = require("./lib/claude-bin.js");
@@ -454,13 +453,28 @@ function chromeChild({
 			said.push(
 				`the child's tab group was not deleted (${reason ?? outcome}); the session-start sweep tries again.`,
 			);
-			return outcome === "no-window" ? [] : left;
+			return outcome === "no-window" || outcome === "no-bar" ? [] : left;
 		} catch (e) {
 			said.push(
 				`the child's tab group was not deleted (${caught(e).message}).`,
 			);
 			return left;
 		}
+	};
+
+	/** @param {OpenTab} heldTab */
+	const holdGroup = (heldTab) => {
+		keep();
+		/** @type {string[]} */
+		let groups = [];
+		try {
+			groups = readOpenGroups(sessionId);
+		} catch (e) {
+			said.push(
+				`could not read the held tab's group (${caught(e).message}), so it is closed only while it shows a page the child listed.`,
+			);
+		}
+		keep({ heldSince: stamp(), heldTab, groups });
 	};
 
 	const claimWindows = () => {
@@ -487,7 +501,8 @@ function chromeChild({
 
 	/** @param {boolean} sawEveryTab */
 	const endGroup = (sawEveryTab) => {
-		if (sawEveryTab && tally.seen().length === 0 && tally.left().length === 0) {
+		const isListedOut = sawEveryTab || !tally.hasCalled();
+		if (isListedOut && tally.seen().length === 0 && tally.left().length === 0) {
 			deleteRecord(sessionId);
 			return [];
 		}
@@ -554,7 +569,7 @@ function chromeChild({
 			const heldTab = held.at(-1);
 			/** @type {OpenTab[]} */
 			let left = [];
-			if (heldTab) keep({ heldSince: stamp(), heldTab });
+			if (heldTab) holdGroup(heldTab);
 			else if (ending.kind === "killed") left = keep();
 			else if (ending.kind === "ended") left = endGroup(Boolean(row));
 			if (record)
@@ -655,7 +670,8 @@ function closeOwnGroup() {
 		{ sessionId: sid, seat, profile: seatProfile(seat) },
 		pages,
 	);
-	fs.rmSync(usedMarker(sessionRoot(sid), sid), { force: true });
+	if (end.exit === 0)
+		fs.rmSync(usedMarker(sessionRoot(sid), sid), { force: true });
 	return end;
 }
 

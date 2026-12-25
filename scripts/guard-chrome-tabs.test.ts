@@ -60,7 +60,9 @@ describe("#4977: a session holding the Chrome tools is told of tabs left open", 
 		const out = await stop();
 		expect(out?.decision).toBe("block");
 		expect(out?.reason).toContain(`11 "Health plan" (${PLAN})`);
-		expect(out?.reason).toContain("claude-child.js chrome-close --own`");
+		expect(out?.reason).toContain(
+			`node ${path.join(__dirname, "claude-child.js")} chrome-close --own\``,
+		);
 		expect(out?.reason).toContain("name it in your reply by title and URL");
 	});
 

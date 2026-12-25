@@ -159,9 +159,9 @@ tab rule under §Safety.
     too, through Chrome's own menu: no network, no model turn (#8542). The
     next child to end on that profile, or the session-start sweep, clears a
     dead child's.
-  - A session holding the Chrome tools itself runs
-    `node scripts/claude-child.js chrome-close --own` when its Chrome work
-    ends. To leave one tab for the founder, close the others with
+  - A session holding the Chrome tools itself calls `tabs_context_mcp`, then
+    runs `node scripts/claude-child.js chrome-close --own`, when its Chrome
+    work ends. To leave one tab for the founder, close the others with
     `tabs_close_mcp`, name that tab in the reply by title and URL, and run
     `--own` once he is done.
   - A page left ungrouped in a window a child opened is the founder's: that

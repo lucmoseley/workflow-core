@@ -21,15 +21,15 @@ const UNREAD_BACKOFF_MS = 60 * 60 * 1000;
 const FAILED_BACKOFF_MS = 6 * 60 * 60 * 1000;
 
 /**
- * @typedef {{tabId: number, title: string, url: string}} HeldTab
+ * @typedef {import("./chrome-child.js").OpenTab} HeldTab
  * @typedef {{
  *   sessionId: string, seat: string,
  *   launcherPid: number, launcherStart: string | null,
  *   childPid: number | null, childStart: string | null,
  *   startedAt: string, attempts: number, lastAttemptAt?: string,
  *   lastReason?: string, tabs?: HeldTab[],
- *   seen?: {title: string, url: string}[],
- *   heldSince?: string, heldTab?: HeldTab,
+ *   seen?: import("./chrome-child.js").Page[], tabsShut?: boolean,
+ *   heldSince?: string, heldTab?: HeldTab, groups?: string[],
  *   profile?: string | null, session?: string | null, tabWindows?: number[],
  * }} ChildRecord
  * @typedef {ChildRecord & {givenUpAt: string, reason: string}} GivenUpRecord
