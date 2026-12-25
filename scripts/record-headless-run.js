@@ -14,8 +14,11 @@ const {
 	parseHelpOptions,
 	parseMissingValueRefusal,
 } = require("./lib/headless-options.js");
-const { INTERRUPT_WAIT_MS } = require("./lib/chrome-close.js");
-const { STREAM_ARGS, startStreamChild } = require("./lib/chrome-stream.js");
+const {
+	INTERRUPT_WAIT_MS,
+	STREAM_ARGS,
+	startStreamChild,
+} = require("./lib/chrome-stream.js");
 const { readJsonl } = require("./lib/jsonl.js");
 const { launchAuthRefusal } = require("./lib/launch-auth.js");
 const { buildSeatEnv } = require("./lib/seat-claude.js");

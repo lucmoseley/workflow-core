@@ -30,10 +30,10 @@ import { buildUsageCache } from "./usage-probe-fake.ts";
 
 const NO_TRIES = { triedAt: {}, now: NOW };
 
-const withSeatDir = (use: (seat: string) => void) => {
+const withSeatDir = <T>(use: (seat: string) => T): T => {
 	const seat = fs.mkdtempSync(path.join(os.tmpdir(), "seat-login-"));
 	try {
-		use(seat);
+		return use(seat);
 	} finally {
 		fs.rmSync(seat, { recursive: true, force: true });
 	}
@@ -351,30 +351,41 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 		).toEqual(["behind"]);
 	});
 
+	const isDueAfterLogout = (
+		bars: ReturnType<typeof barsOf>,
+		shape: "blanked" | "signed-in",
+	) =>
+		withSeatDir((seat) => {
+			writeCredentials(seat, shape, NOW);
+			return (
+				seatsDueRead([seat], {
+					barsOf: () => bars,
+					triedAt: { [seat]: NOW - MIN },
+					loggedOut: { [seat]: NOW - 30 * MIN },
+					hasRunSince: () => false,
+					now: NOW,
+				}).length === 1
+			);
+		});
+
 	it.each([
-		["unread", barsOf(null, 0, NOW + dayMs), true],
-		["stale", barsOf(40, hourMs, NOW + dayMs), true],
-		["at 100% before its reset", barsOf(100, dayMs, NOW + hourMs), false],
-		["read by hand since", barsOf(40, 60_000, NOW + dayMs), false],
+		["unread", barsOf(null, 0, NOW + dayMs)],
+		["stale", barsOf(40, hourMs, NOW + dayMs)],
 	])(
-		"reads a logged-out seat, %s, once its credentials hold a new login, only where a read can tell more (#8551)",
-		(_week, bars, isDue) => {
-			withSeatDir((seat) => {
-				const dueWhen = (loggedOut: Record<string, number>) =>
-					seatsDueRead([seat], {
-						barsOf: () => bars,
-						triedAt: { [seat]: NOW - MIN },
-						loggedOut,
-						hasRunSince: () => false,
-						now: NOW,
-					});
-				const wasOut = { [seat]: NOW - 30 * MIN };
-				writeCredentials(seat, "blanked", NOW - 30 * MIN);
-				expect(dueWhen(wasOut)).toEqual([]);
-				writeCredentials(seat, "signed-in", NOW);
-				expect(dueWhen(wasOut)).toEqual(isDue ? [seat] : []);
-				expect(dueWhen({})).toEqual([]);
-			});
+		"reads a logged-out seat whose week is %s once its credentials hold a new login (#8551)",
+		(_week, bars) => {
+			expect(isDueAfterLogout(bars, "blanked")).toBe(false);
+			expect(isDueAfterLogout(bars, "signed-in")).toBe(true);
+		},
+	);
+
+	it.each([
+		["at 100% before its reset", barsOf(100, dayMs, NOW + hourMs)],
+		["fresh", barsOf(40, 60_000, NOW + dayMs)],
+	])(
+		"leaves a signed-in seat whose week is %s unread (#8551)",
+		(_week, bars) => {
+			expect(isDueAfterLogout(bars, "signed-in")).toBe(false);
 		},
 	);
 

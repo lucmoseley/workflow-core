@@ -132,7 +132,7 @@ function manifestRows(ctx, text, side) {
 							name: r.name,
 							core: String(r.core ?? ""),
 							tools: String(r.tools ?? ""),
-							filter: JSON.stringify(r.if ?? null),
+							filter: JSON.stringify([r.if ?? null, r.launches ?? null]),
 						},
 					]
 				: [],

@@ -10,17 +10,18 @@ import { spawnRaw } from "./child-spawn.js";
 import { writeClaudeStub } from "./claude-stub.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
+import { writeExpiry as writeSeatExpiry } from "./seat-credentials-testkit.ts";
 import { settleSeatTokens } from "./seat-token.mts";
-import { waitUntil } from "./wait-for.ts";
+import {
+	buildTokenRefreshBranch,
+	REFRESH_CALL,
+	REFRESHED,
+} from "./usage-probe-fake.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
 const WINDOW_MS = 300_000;
 const FRESH_MS = 3_600_000;
-const SETTLED_THEN_LISTED = [
-	"auth status --json",
-	"auth answered",
-	"agents --json",
-];
+const SETTLED_THEN_LISTED = [REFRESH_CALL, REFRESHED, "agents --json"];
 
 let dir = "";
 let seat = "";
@@ -45,28 +46,31 @@ function makeSeat(name: string) {
 
 const calls = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
 
-function stubClaude(delayS = 0.3) {
+// guess, #8421
+const REFRESH_S = 0.3;
+
+function stubClaude(delayS = REFRESH_S) {
 	const bin = writeClaudeStub(
 		path.join(dir, "claude"),
-		[buildAgentsBranch([], {}, log)],
+		[buildTokenRefreshBranch(log, { delayS }), buildAgentsBranch([], {}, log)],
 		1,
-		{ callLog: log, delayS },
+		log,
 	);
 	vi.stubEnv("WFC_CLAUDE_BIN", bin);
 	return bin;
 }
 
-const writeOauth = (oauth: object, at = seat) =>
+const writeOauth = (oauth: object) =>
 	fs.writeFileSync(
-		path.join(at, ".credentials.json"),
+		path.join(seat, ".credentials.json"),
 		JSON.stringify({ claudeAiOauth: oauth }),
 	);
 
 const writeExpiry = (expiresAt: number, at = seat) =>
-	writeOauth({ accessToken: "a", refreshToken: "r", expiresAt }, at);
+	writeSeatExpiry(at, expiresAt);
 
 describe("a seat whose token is due (#8421)", () => {
-	it("has auth status finish before agents starts", () => {
+	it("has its refresh finish before agents starts", () => {
 		stubClaude();
 		writeExpiry(Date.now() - 60_000);
 		expect(readSeatListing(seat, 10_000)).toEqual({ agents: [] });
@@ -111,16 +115,35 @@ describe("a seat whose token is due (#8421)", () => {
 		);
 		expect(calls()).toEqual([]);
 	});
+});
 
-	it("keeps a slow refresh running past the settle's cap, and is still listed", async () => {
-		const refreshS = 4;
-		stubClaude(refreshS);
+describe("the refresher of a due seat (#8549)", () => {
+	// guess, #8421
+	const PastCapS = 4;
+	// guess, #8549
+	const LongWaitMs = 20_000;
+	// guess, #8549
+	const LimitMs = 1000;
+	const settle = (timeoutMs: number, limitMs?: number) =>
+		settleSeatTokens([seat], { timeoutMs, limitMs });
+
+	it("outlives a listing that stops waiting at its cap, and a later settle waits for that same one", () => {
+		stubClaude(PastCapS);
 		writeExpiry(Date.now() - 60_000);
 		expect(readSeatListing(seat, 10_000)).toEqual({ agents: [] });
-		expect(calls()).toEqual(["auth status --json", "agents --json"]);
-		await waitUntil("the refresh to finish", () =>
-			expect(calls()).toContain("auth answered"),
-		);
+		expect(calls()).toEqual([REFRESH_CALL, "agents --json"]);
+		settle(LongWaitMs);
+		expect(calls()).toEqual([REFRESH_CALL, "agents --json", REFRESHED]);
+	});
+
+	it("is ended at its upper limit, and the seat is free for the next", () => {
+		stubClaude((3 * LongWaitMs) / 1000);
+		writeExpiry(Date.now() - 60_000);
+		settle(LongWaitMs, LimitMs);
+		expect(calls()).toEqual([REFRESH_CALL]);
+		stubClaude();
+		settle(LongWaitMs);
+		expect(calls()).toEqual([REFRESH_CALL, REFRESH_CALL, REFRESHED]);
 	});
 });
 
@@ -137,7 +160,8 @@ describe("which seats are settled, and when (#8421)", () => {
 			timeoutMs,
 			now: () => at,
 			spawn: (_file, args) => {
-				const seats = args.slice(4);
+				const [, , , , limitS, , ...seats] = args;
+				expect(limitS).toBe("120");
 				runs.push(seats);
 				at += onSpawn(seats);
 				return {
@@ -231,7 +255,7 @@ describe("the command line (#8421)", () => {
 		const { status, stderr } = run();
 		expect(status).toBe(1);
 		expect(stderr).toBe(
-			`the token of ${seat} is still due: \`claude auth status\` did not refresh it\n`,
+			`the token of ${seat} is still due: \`claude -p /usage\` did not refresh it\n`,
 		);
 		expect(calls()).toEqual(SETTLED_THEN_LISTED.slice(0, 2));
 	});
@@ -260,7 +284,7 @@ describe("a seat with nothing to refresh (#8421)", () => {
 			"an expiry that is no number",
 			() => writeOauth({ refreshToken: "r", expiresAt: "soon" }),
 		],
-	])("lists %s with no auth status call", (_, arrange) => {
+	])("lists %s with no refresh", (_, arrange) => {
 		stubClaude();
 		arrange();
 		expect(readSeatListing(seat, 10_000)).toEqual({ agents: [] });

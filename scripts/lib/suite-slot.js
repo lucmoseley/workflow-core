@@ -1,9 +1,13 @@
 const { monotonicMs } = require("./clock.js");
-const { windowsSpell } = require("./gate-wait.js");
+const { climbClause, windowsSpell } = require("./gate-wait.js");
 const { readAvailableMb, readTotalMb } = require("./meminfo.js");
 const { queueExitLogger } = require("./queue-exit-log.js");
 const { clampedClause, reachableRung, rungMb } = require("./suite-ladder.js");
-const { gateDenies, queueSeat } = require("./suite-queue.js");
+const {
+	gateDenies,
+	queueSeat,
+	readQueuesClimbMb,
+} = require("./suite-queue.js");
 
 const LANDER_ROLE = "lander";
 
@@ -14,7 +18,7 @@ const LANDER_ROLE = "lander";
  */
 
 /**
- * @param {{chargeMb: number, pollMs?: number, timeoutMs?: number,
+ * @param {{chargeMb: number, named?: boolean, pollMs?: number, timeoutMs?: number,
  *   gate?: (climbMb: number) => import("./gate-wait.js").GateDenial | null,
  *   memory?: () => import("./meminfo.js").MbResult,
  *   totalMb?: () => number | null, queueDir?: string, queueLog?: string | null,
@@ -24,9 +28,11 @@ const LANDER_ROLE = "lander";
  */
 async function suiteSlot({
 	chargeMb,
+	named = false,
 	pollMs,
 	timeoutMs,
-	gate = (climbMb) => gateDenies([], undefined, null, { climbMb }),
+	gate = (climbMb) =>
+		gateDenies([], undefined, null, { climbMb, memoryJudged: named }),
 	memory = readAvailableMb,
 	totalMb = readTotalMb,
 	queueDir,
@@ -50,11 +56,13 @@ async function suiteSlot({
 	});
 	const reach = reachableRung(rungMb(chargeMb), totalMb());
 	let mem = memory();
+	let climbMb = 0;
 	let memoryShut = false;
 	const outcome = await seat.wait({
 		pollMs,
 		timeoutMs,
-		gate: (climbMb) => {
+		gate: (offRungMb) => {
+			climbMb = named ? readQueuesClimbMb("all") : offRungMb;
 			mem = memory();
 			memoryShut = !mem.ok || mem.mb - climbMb < reach.rungMb;
 			if (memoryShut)
@@ -64,7 +72,7 @@ async function suiteSlot({
 					...reach,
 					...(climbMb > 0 ? { climbMb } : {}),
 				};
-			return gate(climbMb);
+			return gate(offRungMb);
 		},
 		label: LANDER_ROLE,
 		monoClock,
@@ -73,7 +81,7 @@ async function suiteSlot({
 	if (outcome !== "refused")
 		return { ok: true, spawned: seat.spawned, release: seat.leave };
 	const memoryRead = mem.ok
-		? `${mem.mb} MB available against ${reach.rungMb} MB${clampedClause(reach.ladderMb)}`
+		? `${mem.mb} MB available${climbClause(climbMb)} against ${reach.rungMb} MB${clampedClause(reach.ladderMb)}`
 		: `memory unread: ${mem.error}`;
 	return {
 		ok: false,

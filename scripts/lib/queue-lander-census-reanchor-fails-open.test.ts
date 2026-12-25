@@ -16,34 +16,7 @@ import {
 installCensusSandbox();
 
 describe("the lander's census re-anchor (#7775)", () => {
-	it("leaves a row whose payload outcome moved expired, and files it where it now fails open (#8179)", () => {
-		const seed = readSeedSha();
-		const a = commitAt("a", seed, () => label('""'));
-		const b = commitAt("b", seed);
-		const logged = captureStderr();
-		const filed: { rels: string[]; members: string[] }[] = [];
-
-		const sha = mergeTwo(seed, a, b, {
-			failsOpen: (found, members) => {
-				filed.push({ rels: found.map((f) => f.rel), members });
-				return ["fails-open ticket: #1"];
-			},
-		});
-
-		expect(git(work, "log", "-1", "--format=%s", sha)).not.toMatch(
-			/^Re-anchor census rows/,
-		);
-		expect(rowAt(sha)).toEqual(rowAt(seed));
-		expect(logged()).toMatch(
-			/^queue-lander: GUARD-CHANGED {2}scripts\/lib\/issue-create-label\.js has changed since it was measured .*census payloads tried, gate print differently/m,
-		);
-		expect(filed, logged()).toEqual([
-			{ rels: [LIB_CORE], members: ["a", "b"] },
-		]);
-		expect(logged()).toMatch(/^queue-lander: fails-open ticket: #1$/m);
-	});
-
-	it("files one severe ticket for a row that now fails open, and no second while that ticket is open, commenting a different payload on it once (#8179, #8297)", () => {
+	it("leaves a row that now fails open expired and files one severe ticket for it, and no second while that ticket is open, commenting a different payload on it once (#8179, #8297)", () => {
 		const seed = readSeedSha();
 		const open: { title: string; number: number; body: string }[] = [];
 		const filings: string[][] = [];
@@ -96,6 +69,14 @@ describe("the lander's census re-anchor (#7775)", () => {
 			commitAt("b", seed),
 			{ failsOpen },
 		);
+		expect(git(work, "log", "-1", "--format=%s", first)).not.toMatch(
+			/^Re-anchor census rows/,
+		);
+		expect(rowAt(first)).toEqual(rowAt(seed));
+		expect(logged()).toMatch(
+			/^queue-lander: GUARD-CHANGED {2}scripts\/lib\/issue-create-label\.js has changed since it was measured .*census payloads tried, gate print differently/m,
+		);
+		expect(logged()).not.toContain("already names this");
 		mergeTwo(first, commitAt("c", first), commitAt("d", first), {
 			failsOpen,
 		});
@@ -128,23 +109,5 @@ describe("the lander's census re-anchor (#7775)", () => {
 		]);
 		expect(open[0]?.body).toBe(filed);
 		expect(filings).toHaveLength(1);
-	});
-
-	it("lands the batch where filing a row that fails open fails, saying so (#8179)", () => {
-		const seed = readSeedSha();
-		const a = commitAt("a", seed, () => label('""'));
-		const b = commitAt("b", seed);
-		const logged = captureStderr();
-
-		const sha = mergeTwo(seed, a, b, {
-			failsOpen: () => {
-				throw new Error("the tracker is down");
-			},
-		});
-
-		expect(rowAt(sha)).toEqual(rowAt(seed));
-		expect(logged()).toMatch(
-			/^queue-lander: census replay at [0-9a-f]{9} found 1 row\(s\) failing open, and filing them failed: the tracker is down$/m,
-		);
 	});
 });

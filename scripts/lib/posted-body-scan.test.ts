@@ -11,6 +11,7 @@ const POSTED_BUILDERS: Record<string, string[]> = {
 	"scripts/repo-checks.js": ["buildStandingBody"],
 	"scripts/lib/repo-checks-reading.js": ["buildHandCommand"],
 	"scripts/lib/orphan-filings.js": ["buildWaysOut"],
+	"scripts/lib/worktree-reaper.js": ["buildSnapshotGone"],
 	"scripts/check-orphaned-edits.js": ["buildCommands", "buildWorktreeIssue"],
 	"scripts/lib/queue-alert.js": ["buildAlertBody"],
 	"scripts/lib/drop-evidence.js": ["buildReanchorRoute", "buildDropEvidence"],

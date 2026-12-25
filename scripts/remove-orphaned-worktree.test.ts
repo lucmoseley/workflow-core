@@ -14,7 +14,7 @@ import {
 } from "./lib/arbiter-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
 import { readText } from "./lib/file-read.js";
-import { stubGhScript } from "./lib/gh-stub.ts";
+import { buildClosingGh, stubGhScript } from "./lib/gh-stub.ts";
 import { markerName } from "./lib/orphan-filings.js";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
@@ -45,10 +45,7 @@ function fakeClaude(...sessionIds: string[]) {
 const ghLog = () => path.join(sb.dir, "gh-calls");
 
 function fakeGh() {
-	const { env } = stubGhScript(
-		sb.dir,
-		`#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(ghLog())}\ncase "$*" in *view*) echo CLOSED;; esac\n`,
-	);
+	const { env } = stubGhScript(sb.dir, buildClosingGh(ghLog()));
 	vi.stubEnv("WFC_GH", env.WFC_GH);
 }
 
@@ -153,7 +150,7 @@ describe("remove-orphaned-worktree", () => {
 		expect(fs.existsSync(wt)).toBe(false);
 		expect(registered(wt)).toBe(false);
 		expect(fs.existsSync(marker)).toBe(false);
-		const [close, view] = ghCalls();
+		const [, close, view] = ghCalls();
 		expect(close).toContain("issue close 7 --repo o/r --reason completed");
 		expect(view).toContain("issue view 7 --repo o/r");
 		expect(r.out).toContain(
@@ -174,7 +171,7 @@ describe("remove-orphaned-worktree", () => {
 		const r = await remove(wt);
 
 		expect(r.status).toBe(0);
-		expect(ghCalls()[0]).toContain(
+		expect(ghCalls()[1]).toContain(
 			"issue close 7 --repo o/tracker --reason completed",
 		);
 		expect(r.out).toContain("#7: closed as completed");
@@ -230,17 +227,20 @@ describe("remove-orphaned-worktree", () => {
 		expect(ghCalls()).toEqual([]);
 	});
 
-	it("closes every filing its worktree carries, a superseded one included", async () => {
+	it("closes every filing its worktree carries, a superseded one included, and says which was closed before", async () => {
 		landOnOrigin();
 		const wt = worktree();
 		fileFor(wt, "https://github.com/o/r/issues/7", "old");
 		fileFor(wt, "https://github.com/o/r/issues/9", "new");
+		fileFor(wt, "https://github.com/o/r/issues/8", "closed");
+		fs.writeFileSync(ghLog(), "issue close 8 \n");
 
 		const r = await remove(wt);
 
 		expect(r.status).toBe(0);
 		const closed = ghCalls().filter((c) => c.startsWith("issue close"));
-		expect(closed.map((c) => c.split(" ")[2]).sort()).toEqual(["7", "9"]);
+		expect(closed.map((c) => c.split(" ")[2]).sort()).toEqual(["7", "8", "9"]);
+		expect(r.out).toContain("issues/8: was already closed");
 	});
 
 	it("judges a change against the landed ref's history, not its tip (#560)", async () => {

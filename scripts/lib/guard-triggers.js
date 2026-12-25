@@ -15,6 +15,7 @@ const {
 	expandDispatched,
 	isEnabledOn,
 	readManifest,
+	rowClauses,
 } = require("./guard-cores.js");
 
 const ALL_ON = {
@@ -172,7 +173,7 @@ function addCore(row, core, note) {
 		glob: null,
 		test: null,
 	});
-	row.conditions.push(...(core.if ?? []));
+	row.conditions.push(...rowClauses(core));
 }
 
 /**

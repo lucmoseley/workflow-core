@@ -16,24 +16,26 @@ const HOLD_MS = 2 * 60 * 60 * 1000; // ruling:R7738-840 ruling:R7738-841
 const GIVE_UP_ATTEMPTS = 3;
 const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;
 // guess, #5386
-const NOT_CONNECTED_BACKOFF_MS = 60 * 60 * 1000;
+const UNREAD_BACKOFF_MS = 60 * 60 * 1000;
 // guess, #5392
 const FAILED_BACKOFF_MS = 6 * 60 * 60 * 1000;
 
 /**
- * @typedef {{tabId: number, title: string, url: string}} HeldTab
+ * @typedef {import("./chrome-child.js").OpenTab} HeldTab
  * @typedef {{
  *   sessionId: string, seat: string,
  *   launcherPid: number, launcherStart: string | null,
  *   childPid: number | null, childStart: string | null,
  *   startedAt: string, attempts: number, lastAttemptAt?: string,
  *   lastReason?: string, tabs?: HeldTab[],
- *   heldSince?: string, heldTab?: HeldTab,
+ *   seen?: import("./chrome-child.js").Page[], tabsShut?: boolean,
+ *   heldSince?: string, heldTab?: HeldTab, groups?: string[],
  *   profile?: string | null, session?: string | null, tabWindows?: number[],
  * }} ChildRecord
  * @typedef {ChildRecord & {givenUpAt: string, reason: string}} GivenUpRecord
+ * @typedef {"launcher" | "trap" | "done" | "sweep"} ClosedBy
  * @typedef {{sessionId: string, heldSince?: string, closedAt: string,
- *   by: "trap" | "done" | "sweep"}} ClosedLine
+ *   by: ClosedBy}} ClosedLine
  */
 
 const RECORD_FILE = new RegExp(`^${UUID_SOURCE}\\.json$`, "i");
@@ -159,6 +161,19 @@ function giveUp(record, reason, at) {
 	return gone;
 }
 
+/**
+ * @param {string} id
+ * @returns {ChildRecord | null}
+ */
+function reviveGivenUp(id) {
+	const gone = listGivenUp().find((r) => r.sessionId === id);
+	if (!gone) return null;
+	const { givenUpAt, reason, ...record } = gone;
+	writeRecord({ ...record, attempts: 0 });
+	fs.rmSync(path.join(givenUpDir(), `${id}.json`), { force: true });
+	return readRecord(id);
+}
+
 /** @param {ClosedLine} line */
 function appendClosed(line) {
 	makeDir();
@@ -169,6 +184,12 @@ function appendClosed(line) {
 function readClosedLog() {
 	return /** @type {ClosedLine[]} */ (
 		/** @type {unknown} */ (readJsonl(closedLog())?.rows ?? [])
+	);
+}
+
+function readLastCloses() {
+	return new Map(
+		readClosedLog().map((c) => [c.sessionId, Date.parse(c.closedAt)]),
 	);
 }
 
@@ -223,11 +244,11 @@ function sweepSkip(record, now, { launcherLive, locked }) {
 	const last = record.lastAttemptAt
 		? Date.parse(record.lastAttemptAt)
 		: Number.NaN;
-	if (record.lastReason === "not-connected") {
-		if (now < last + NOT_CONNECTED_BACKOFF_MS)
-			return "its bridge was not connected within the hour";
+	if (record.lastReason === "unread") {
+		if (now < last + UNREAD_BACKOFF_MS)
+			return "Chrome could not be read within the hour";
 	} else if (now < last + FAILED_BACKOFF_MS)
-		return `its last resume failed within ${FAILED_BACKOFF_MS / 3_600_000} h`;
+		return `its last close failed within ${FAILED_BACKOFF_MS / 3_600_000} h`;
 	return null;
 }
 
@@ -253,10 +274,12 @@ module.exports = {
 	isProcessLive,
 	readClosedLog,
 	readFirstLaunch,
+	readLastCloses,
 	readLastSweep,
 	readRecord,
 	readRecordsIn,
 	recordLock,
+	reviveGivenUp,
 	storeDir,
 	sweepSkip,
 	writeLastSweep,

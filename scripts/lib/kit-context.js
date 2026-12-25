@@ -62,6 +62,21 @@ const latchPath = (root, id, key) =>
 		`.rule-injected-${id.replace(/[^A-Za-z0-9_.-]/g, "_")}-${key.agent}-${key.sid}`,
 	);
 
+/**
+ * @param {string} root
+ * @param {string} name
+ * @param {{ agent: string, sid: string }} key
+ * @param {(what: string, detail?: string) => void} log
+ * @returns {string | null}
+ */
+function readLatch(root, name, key, log) {
+	const got = require("./file-read.js").readText(latchPath(root, name, key));
+	if (got.state === "read") return got.data;
+	if (got.state === "unreadable")
+		log(`latch ${name} unreadable — read as unwritten`, got.message);
+	return null;
+}
+
 /** @param {string} id */
 const warnId = (id) => `warn.${bare(id)}`;
 
@@ -159,15 +174,7 @@ function kitContext({ root, payload, log }, readers) {
 			}
 			return fs.existsSync(p);
 		},
-		readLatch: (name) => {
-			const p = latch(name);
-			if (p === null) return null;
-			const got = require("./file-read.js").readText(p);
-			if (got.state === "read") return got.data;
-			if (got.state === "unreadable")
-				log(`latch ${name} unreadable — read as unwritten`, got.message);
-			return null;
-		},
+		readLatch: (name) => (key ? readLatch(root, name, key, log) : null),
 	};
 }
 
@@ -176,6 +183,7 @@ module.exports = {
 	bare,
 	kitContext,
 	latchPath,
+	readLatch,
 	sharedReaders,
 	warnId,
 };

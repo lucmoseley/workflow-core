@@ -14,9 +14,10 @@ from shell_words import commands, git_subcommand, script_args, short_flag_cluste
 # guess, #2812
 CMD_CHARS = 160
 
-NPM_TEST_SCRIPT = re.compile(r"test(?::[\w-]+)?")
-PYTHONS = ("python", "python3")
-TEST_SCRIPTS = ("run-vitest.js", "run-pytest.js", "queue-run.js")
+PACKAGE_TEST_SCRIPT = re.compile(r"test(?::[\w-]+)?")
+PYTEST_LAUNCHES = ("npm-py", "pytest")
+OTHER_LAUNCHES = ("unittest", "node-test", "other")
+QUEUE_RUNNER = "queue-run.js"
 WAITERS = ("in-flight-runs.js", "bg-run.sh")
 HOOKS_PATH_PREFIX = "core.hooksPath="
 TEST_FILE = re.compile(r"\.test\.[jt]s")
@@ -28,35 +29,14 @@ def segments(cmd):
     return [words for words in commands(cmd) if words]
 
 
-def runs_script(words, names):
-    return any(script_args(words, name) is not None for name in names)
-
-
-def is_npm_test(words):
-    script = words[2:3] if words[1:2] == ["run"] else words[1:2]
-    return words[:1] == ["npm"] and (
-        words[1:2] == ["t"] or any(NPM_TEST_SCRIPT.fullmatch(w) for w in script)
-    )
-
-
-def is_vitest(words):
-    words = words[1:] if words[:1] == ["npx"] else words
-    return bool(words) and os.path.basename(words[0]) == "vitest"
-
-
-def is_pytest(words):
-    if words[:1] and words[0] in PYTHONS:
-        options = words[1:]
-        while options and options[0].startswith("-") and options[0] != "-m":
-            options = options[1:]
-        words = options[1:] if options[:1] == ["-m"] else words
-    return bool(words) and os.path.basename(words[0]) == "pytest"
+def is_package_test(words):
+    return bool(PACKAGE_TEST_SCRIPT.fullmatch(words.package_script or ""))
 
 
 def is_typecheck(words):
-    if words[:3] == ["npm", "run", "typecheck"]:
+    if words.package_script == "typecheck":
         return True
-    args = script_args(words, "queue-run.js")
+    args = script_args(words, QUEUE_RUNNER)
     if args is None:
         return False
     own = args[: args.index("--")] if "--" in args else args
@@ -65,10 +45,9 @@ def is_typecheck(words):
 
 def is_test(words, declared=None):
     return not is_typecheck(words) and (
-        is_npm_test(words)
-        or is_vitest(words)
-        or is_pytest(words)
-        or runs_script(words, TEST_SCRIPTS)
+        words.launch is not None
+        or is_package_test(words)
+        or script_args(words, QUEUE_RUNNER) is not None
         or bool(declared)
         and words[: len(declared)] == declared
     )
@@ -102,15 +81,17 @@ def test_segments(segs, declared=None):
 
 def is_direct_vitest(cmd):
     tests = test_segments(segments(cmd))
-    return bool(tests) and all(is_vitest(words) for words in tests)
+    return bool(tests) and all(words.launch == "vitest" for words in tests)
 
 
 def kind_of(words):
     def has(*parts):
         return any(part in w for w in words for part in parts)
 
-    if has("test:py", "pytest"):
+    if words.launch in PYTEST_LAUNCHES or has("test:py", "pytest"):
         return "pytest"
+    if words.launch in OTHER_LAUNCHES:
+        return "other"
     if has("--full"):
         return "full"
     if has("--changed", "test:changed"):

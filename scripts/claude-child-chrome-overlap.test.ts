@@ -3,19 +3,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
+import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { buildFakeDesktop, buildOpenGroup } from "./lib/chrome-windows-fake.ts";
 import {
 	buildRunEnv,
-	CLOSED_ROW,
 	childDirFixture,
 	dir,
-	OPEN_8,
 	oneLine,
 	prompt,
 	readRecords,
 	readStoredRecord,
 	SCRIPT,
+	SEAT_APP,
 	seat,
+	signIntoProfile,
 	store,
 	turnFile,
 } from "./lib/claude-child-testkit.ts";
@@ -31,7 +32,6 @@ import { WAIT_POLL_MS, waitUntil } from "./lib/wait-for.ts";
 
 childDirFixture();
 
-const SEAT_APP = "Chrome.UserData.Profile1";
 const BLANK = "New tab - Google Chrome";
 const SESSION = "00000000-0000-4000-8000-000000008515";
 const FOUNDERS = [
@@ -42,7 +42,6 @@ const FOUNDERS = [
 const SHARED = 40;
 
 const desktop = () => buildFakeDesktop(dir);
-const tabsFile = () => path.join(dir, "tabs.json");
 
 const gate = (name: string) => path.join(dir, `gate-${name}`);
 const reached = (file: string) =>
@@ -56,30 +55,27 @@ const writeChild = (name: string) => {
 		fake,
 		`#!/usr/bin/env node
 const fs = require("node:fs");
-const NAME = ${JSON.stringify(name)};
 const DESKTOP = ${JSON.stringify(desktop().file)};
-const TABS = ${JSON.stringify(tabsFile())};
+const GROUPS = ${JSON.stringify(desktop().groupsFile)};
 const read = (file) => JSON.parse(fs.readFileSync(file, "utf8"));
 const until = (file) => new Promise((done) => {
 	const t = setInterval(() => { if (fs.existsSync(file)) { clearInterval(t); done(); } }, ${WAIT_POLL_MS});
 });
 const say = (row) => console.log(JSON.stringify(row));
-const change = (tabsOf) => {
-	const tabs = tabsOf(read(TABS));
-	fs.writeFileSync(TABS, JSON.stringify(tabs));
-	const title = tabs.length > 0 ? "Page - Google Chrome" : ${JSON.stringify(BLANK)};
+const open = () => {
+	const state = read(GROUPS);
+	const group = ${JSON.stringify(buildOpenGroup(SHARED, `42.${name}`, `Page ${name}`))};
+	fs.writeFileSync(GROUPS, JSON.stringify({ ...state, groups: [...state.groups, group] }));
 	const others = read(DESKTOP).filter((w) => w.hwnd !== ${SHARED});
-	fs.writeFileSync(DESKTOP, JSON.stringify([...others, { hwnd: ${SHARED}, title, app: ${JSON.stringify(SEAT_APP)} }]));
+	fs.writeFileSync(DESKTOP, JSON.stringify([...others, { hwnd: ${SHARED}, title: "Page - Google Chrome", app: ${JSON.stringify(SEAT_APP)} }]));
 };
 process.stdin.on("end", () => process.exit(0));
 process.stdin.once("data", async () => {
 	await until(${JSON.stringify(gate(`${name}-open`))});
-	change((tabs) => [...tabs, NAME]);
-	say(${JSON.stringify(OPEN_8)});
+	open();
+	say(${JSON.stringify(buildToolResultRow(buildTabContext([8, `https://example.com/${name}`, `Page ${name}`])))});
 	fs.writeFileSync(${JSON.stringify(gate(`${name}-opened`))}, "");
 	await until(${JSON.stringify(gate(`${name}-close`))});
-	change((tabs) => tabs.filter((t) => t !== NAME));
-	say(${JSON.stringify(CLOSED_ROW)});
 	say(${JSON.stringify(buildResultRow())});
 });
 `,
@@ -108,7 +104,6 @@ async function startChild(name: string, env: NodeJS.ProcessEnv = {}) {
 				CLAUDE_CODE_SESSION_ID: SESSION,
 				WFC_CLAUDE_BIN: writeChild(name),
 				WFC_POWERSHELL: desktop().writePowershell(),
-				BROWSER_GUARD_WINDOWS_USERS: path.join(dir, "Users"),
 				...env,
 			}),
 			stdio: ["ignore", "pipe", "ignore"],
@@ -141,22 +136,9 @@ const sharedRecorded = () =>
 	reached(path.join(store(), "windows", `${SHARED}.json`));
 
 beforeEach(() => {
-	fs.writeFileSync(
-		path.join(seat, ".claude.json"),
-		JSON.stringify({ oauthAccount: { emailAddress: "seat@example.com" } }),
-	);
-	const data = path.join(dir, "Users/me/AppData/Local/Google/Chrome/User Data");
-	fs.mkdirSync(data, { recursive: true });
-	fs.writeFileSync(
-		path.join(data, "Local State"),
-		JSON.stringify({
-			profile: {
-				info_cache: { "Profile 1": { user_name: "seat@example.com" } },
-			},
-		}),
-	);
+	signIntoProfile(seat);
 	desktop().write(FOUNDERS);
-	fs.writeFileSync(tabsFile(), "[]");
+	desktop().writeGroups([]);
 });
 
 describe("#8515: Chrome children that overlap on one profile share a window, and the last to end closes it", () => {
@@ -211,7 +193,7 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 		const row = child.readRow();
 		expect(row.subtype).toBe("launcher_killed");
 		expect(row.notes).toContainEqual(
-			expect.stringContaining(`a closer resumes session ${row.sessionId}`),
+			expect.stringContaining("a closer deletes the child's tab group"),
 		);
 		const read = () => fs.readFileSync(log, "utf8").trim().split("\n");
 		await waitUntil("the closer to start", () =>
@@ -225,18 +207,20 @@ describe("#8515: Chrome children that overlap on one profile share a window, and
 		]);
 	});
 
-	it("closes, as the next child ends, the blank window of a child killed with its launcher", async () => {
+	it("deletes, as the next child ends, the group and window of a child killed with its launcher", async () => {
 		const killed = await startChild("a");
 		await killed.openTab();
 		await sharedRecorded();
 		const [record = ""] = readRecords();
-		const { childPid } = readStoredRecord(record.replace(".json", ""));
+		const { childPid, seen } = readStoredRecord(record.replace(".json", ""));
+		expect(seen).toEqual([{ title: "Page a", url: "https://example.com/a" }]);
 		killed.launcher.kill("SIGKILL");
 		process.kill(-childPid, "SIGKILL");
-		fs.writeFileSync(tabsFile(), "[]");
 		const next = await startChild("b");
 		await next.openTab();
 		expect((await next.end()).notes).toEqual([]);
 		expect(desktop().read()).toEqual(FOUNDERS);
+		expect(desktop().readGroups()).toEqual([]);
+		expect(readRecords()).toEqual([]);
 	});
 });

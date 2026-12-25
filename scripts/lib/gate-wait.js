@@ -307,6 +307,16 @@ function limbTrace(clock, started) {
 }
 
 /**
+ * @param {number | undefined} climbMb
+ * @param {boolean} [beforeRung]
+ * @returns {string}
+ */
+const climbClause = (climbMb, beforeRung = true) =>
+	climbMb
+		? `, less ${climbMb} MB other launches have yet to draw${beforeRung ? "," : ""}`
+		: "";
+
+/**
  * @param {string} label
  * @param {number} secs
  * @param {MemoryReading} denial
@@ -317,9 +327,7 @@ function memoryRefusal(label, secs, { mb, rungMb, climbMb, ladderMb, peak }) {
 		rungMb === undefined
 			? ""
 			: ` against the ~${rungMb} MB rung${clampedClause(ladderMb)}${peakOf({ peak })}`;
-	const climb = climbMb
-		? `, less ${climbMb} MB ${peak ? "the queues'" : "the other queue's"} launches have yet to draw${rung ? "," : ""}`
-		: "";
+	const climb = climbClause(climbMb, rung !== "");
 	const reading =
 		mb === undefined ? "" : ` (MemAvailable ${mb} MB${climb}${rung})`;
 	return `${label}: gate still denies on memory after ${secs}s${reading} — refused, not run. Reap finished sessions (\`node ${scriptPath("reap-finished-sessions.js")}\`) and run it again (#2421).\n`;
@@ -632,6 +640,7 @@ module.exports = {
 	SESSION_PLACES,
 	WINDOWS_MAX_HOLD_MS,
 	buildHoldListeners,
+	climbClause,
 	isClimbKept,
 	waitForGate,
 	windowsSpell,

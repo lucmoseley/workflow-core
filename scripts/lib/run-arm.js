@@ -9,7 +9,6 @@ const { CHILD_ERROR_CHARS } = require("./child-buffer.mts");
 const { clipToSentence } = require("./clip-sentence.mts");
 const { stopOn } = require("./claude-stop.js");
 const { claudeBin } = require("./claude-bin.js");
-const { readClaudeVersionOrWhy } = require("./claude-version.js");
 const { jobDirPath } = require("./job-paths.js");
 const { configJsonFrom } = require("./config-dir.js");
 const { buildSignInText } = require("./refill-seats.js");
@@ -46,6 +45,7 @@ const {
 const { LEVELS, loadRouting } = require("./model-table.js");
 const { secondaryOf, summariseSecondary } = require("./arm-secondary.js");
 const { readRegisteredGuardSubjects } = require("./guard-fires.js");
+const { readAuthStatus } = require("./launch-auth.js");
 const { requiredGroup } = require("./regex-group.mts");
 const {
 	CALL_TIMEOUT_MS,
@@ -89,8 +89,8 @@ const READ_TIMEOUT_MS = 900_000;
 const PLAN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} plan --root <dir> --tasks <ids> --runs <n> --arm A=<rev>@<dir> --arm B=<rev>@<dir> --model <alias> --effort <level> [--seed <n>] [--audit <dir> [--agreed <sessions>@<ruling id>]]`;
 const LAUNCH_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} launch <pair>… --root <dir> --issues <dir> --node-modules <dir>`;
 const RUN_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} run --root <dir> --issues <dir> --node-modules <dir> [--ceiling-min <n>] [--pace-min <n>] [--max-running <n>] [--poll-sec <n>] [--limit-min <n>]`;
-const REPORT_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--every-version] [--periods <pair>,…] [--ceiling-min <n>]`;
-const PARTS_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} parts --root <dir>… --parts <file> --kept <arm> [--json]`;
+const REPORT_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} report --root <dir> --baseline <arm> [--json] [--drop <fraction>] [--periods <pair>,…] [--ceiling-min <n>]`;
+const PARTS_USAGE = `Usage: node ${scriptPath("run-arm-test.js")} parts --root <dir>… --parts <file> --kept <arm> [--json] [--ceiling-min <n>]`;
 /** @type {import("./cli-args").CliSpec} */
 const CLI = {
 	usage: [PLAN_USAGE, LAUNCH_USAGE, RUN_USAGE, REPORT_USAGE, PARTS_USAGE].join(
@@ -141,7 +141,6 @@ const CLI = {
 				"--baseline": "value",
 				"--json": "boolean",
 				"--drop": "value",
-				"--every-version": "boolean",
 				"--periods": "value",
 				"--ceiling-min": "value",
 			},
@@ -153,6 +152,7 @@ const CLI = {
 				"--parts": "value",
 				"--kept": "value",
 				"--json": "boolean",
+				"--ceiling-min": "value",
 			},
 		},
 	},
@@ -161,10 +161,8 @@ const CLI = {
 /**
  * @typedef {{ arm: string, rev: string, configDir: string }} Arm
  * @typedef {Arm & { id: string, pair: number, task: string, run: number, sandbox: string }} Run
- * @typedef {{ path: string, version: string }} Cli
- * @typedef {{ seed: number, cli: Cli, model: string, effort: string, audit?: import("./removal-audit.mts").Audit, runs: Run[] }} Plan
+ * @typedef {{ seed: number, model: string, effort: string, audit?: import("./removal-audit.mts").Audit, runs: Run[] }} Plan
  * @typedef {Pick<Plan, "model" | "effort" | "audit">} LaunchOptions
- * @typedef {Omit<Plan, "cli"> & { cli?: Cli }} StoredPlan
  * @typedef {Run & { repo: string, job: string, launchedAt: string, hung?: string, limited?: string, released?: string }} LaunchRecord
  * @typedef {{ repo: string, prompt: string }} Launchable
  * @typedef {{ sessionId: string, state: string, kind: string }} Job
@@ -239,19 +237,6 @@ function parseArms(specs) {
 	return arms.length === PAIR_SIZE && specs.length === PAIR_SIZE ? arms : null;
 }
 
-/** @param {Cli | undefined} cli @returns {{ cli: Cli } | { gone: string }} */
-function liveCli(cli) {
-	if (!cli)
-		return {
-			gone: "plan.json records no CLI to start pairs on; plan again under a new --root",
-		};
-	return fs.existsSync(cli.path)
-		? { cli }
-		: {
-				gone: `the plan's CLI ${cli.version}, ${cli.path}, is gone, so no pair starts on it; restore that version, or plan again under a new --root`,
-			};
-}
-
 /** @param {unknown} value @returns {value is Run} */
 function isRun(value) {
 	const run = asObject(value);
@@ -265,15 +250,12 @@ function isRun(value) {
 	);
 }
 
-/** @param {unknown} value @returns {value is StoredPlan} */
+/** @param {unknown} value @returns {value is Plan} */
 function isPlan(value) {
 	const fields = asObject(value);
-	const cli = asObject(fields?.cli);
 	const audit = asObject(fields?.audit);
 	return (
 		typeof fields?.seed === "number" &&
-		(fields.cli === undefined ||
-			(typeof cli?.path === "string" && typeof cli.version === "string")) &&
 		typeof fields.model === "string" &&
 		typeof fields.effort === "string" &&
 		(fields.audit === undefined ||
@@ -316,7 +298,7 @@ function isScore(value) {
 
 /**
  * @param {string} root
- * @returns {StoredPlan}
+ * @returns {Plan}
  */
 function readPlan(root) {
 	const file = path.join(root, "plan.json");
@@ -401,15 +383,20 @@ function countFlag(flags, name, { fallback, min }) {
 }
 
 /** @param {import("./cli-args").Parsed["flags"]} flags */
+const readCeilingMs = (flags) =>
+	durationFlag(flags, "--ceiling-min", {
+		fallback: DEFAULT_CEILING_MIN,
+		unitMs: MS_PER_MIN,
+		min: MIN_CEILING_MIN,
+	}) ??
+	`--ceiling-min takes minutes, at least ${MIN_CEILING_MIN}, got ${flagValue(flags, "--ceiling-min")}`;
+
+/** @param {import("./cli-args").Parsed["flags"]} flags */
 function runOptions(flags) {
 	const root = flagValue(flags, "--root");
 	const issues = flagValue(flags, "--issues");
 	const nodeModules = flagValue(flags, "--node-modules");
-	const ceilingMs = durationFlag(flags, "--ceiling-min", {
-		fallback: DEFAULT_CEILING_MIN,
-		unitMs: MS_PER_MIN,
-		min: MIN_CEILING_MIN,
-	});
+	const ceilingMs = readCeilingMs(flags);
 	const paceMs = durationFlag(flags, "--pace-min", {
 		fallback: DEFAULT_PACE_MIN,
 		unitMs: MS_PER_MIN,
@@ -426,8 +413,7 @@ function runOptions(flags) {
 	});
 	if (!root || !issues || !nodeModules)
 		return "run needs --root, --issues and --node-modules";
-	if (ceilingMs === null)
-		return `--ceiling-min takes minutes, at least ${MIN_CEILING_MIN}, got ${flagValue(flags, "--ceiling-min")}`;
+	if (typeof ceilingMs === "string") return ceilingMs;
 	if (paceMs === null || pollMs === null)
 		return "--pace-min and --poll-sec take a number, at least 0";
 	if (maxRunning === null || maxRunning % PAIR_SIZE !== 0)
@@ -467,16 +453,6 @@ function readWallMs(file) {
 		last = Math.max(last, at);
 	}
 	return last > first ? last - first : null;
-}
-
-/** @param {string[][]} versionsPerRun */
-function modalVersion(versionsPerRun) {
-	/** @type {Map<string, number>} */
-	const counts = new Map();
-	for (const vs of versionsPerRun)
-		if (vs.length === 1 && vs[0])
-			counts.set(vs[0], (counts.get(vs[0]) ?? 0) + 1);
-	return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
 const FAMILIES = /** @type {const} */ ([
@@ -571,7 +547,7 @@ function byPeriod(scored, starts, baseline) {
 							score: meanVar(mine.map((s) => s.score)),
 							environmentDenies: mine.reduce((t, s) => t + s.environment, 0),
 							blocked: mine.filter((s) => s.row.state === "blocked").length,
-							hung: mine.filter((s) => s.row.state === "hung").length,
+							hung: mine.filter((s) => isHung(s.row)).length,
 						},
 					];
 				}),
@@ -625,30 +601,6 @@ function fail(p, msg) {
  */
 function refuseUsage(p, usage, msg) {
 	return printExitTo(p, usageRefusal(usage, msg));
-}
-
-/** @param {Ports} p @returns {Cli | string} */
-function resolveCli(p) {
-	const name = claudeBin(p.env);
-	const candidates = name.includes("/")
-		? [name]
-		: (p.env.PATH ?? "")
-				.split(path.delimiter)
-				.filter(Boolean)
-				.map((dir) => path.join(dir, name));
-	const found = candidates.find((c) => {
-		try {
-			fs.accessSync(c, fs.constants.X_OK);
-			return true;
-		} catch {
-			return false;
-		}
-	});
-	if (!found) return `no executable \`${name}\` on PATH`;
-	const real = fs.realpathSync(found);
-	const v = readClaudeVersionOrWhy(real, p.claude);
-	if ("why" in v) return `${real} --version printed no version (${v.why})`;
-	return { path: real, version: v.version };
 }
 
 /**
@@ -715,8 +667,6 @@ function plan(p, { flags, lists }) {
 			p,
 			`${file} exists; a plan is written once, so give a new --root`,
 		);
-	const cli = resolveCli(p);
-	if (typeof cli === "string") return fail(p, cli);
 	fs.mkdirSync(path.dirname(file), { recursive: true });
 	const made = buildPlan({
 		tasks,
@@ -725,10 +675,7 @@ function plan(p, { flags, lists }) {
 		seed,
 		root: path.resolve(root),
 	});
-	writeFileAtomic(
-		file,
-		`${JSON.stringify({ ...made, cli, ...on }, null, 2)}\n`,
-	);
+	writeFileAtomic(file, `${JSON.stringify({ ...made, ...on }, null, 2)}\n`);
 	p.out(`${made.runs.map((r) => r.id).join("\n")}\n`);
 	return 0;
 }
@@ -957,7 +904,7 @@ function launch(p, { flags, positionals }) {
 			"launch needs --root, --issues and --node-modules",
 		);
 	const at = path.resolve(root);
-	const { cli, runs, ...on } = readPlan(at);
+	const { runs, ...on } = readPlan(at);
 	const pairs = positionals.map(Number);
 	const last = Math.max(...runs.map((r) => r.pair));
 	if (runs.filter((r) => pairs.includes(r.pair)).length !== pairs.length * 2)
@@ -972,10 +919,9 @@ function launch(p, { flags, positionals }) {
 		issues: path.resolve(issues),
 		nodeModules: path.resolve(nodeModules),
 	};
+	const bin = claudeBin(p.env);
 	let failed = 0;
 	for (const pair of pairs) {
-		const live = liveCli(cli);
-		if ("gone" in live) return fail(p, `pair ${pair} and after: ${live.gone}`);
 		const members = runs.filter((r) => r.pair === pair);
 		const done = members.filter((r) =>
 			fs.existsSync(path.join(dir, `${r.id}.json`)),
@@ -987,16 +933,12 @@ function launch(p, { flags, positionals }) {
 			failed++;
 			continue;
 		}
-		const held = heldBack(p, at, {
-			size: members.length,
-			bin: live.cli.path,
-		});
+		const held = heldBack(p, at, { size: members.length, bin });
 		if (held) {
 			p.err(`✗ pair ${pair} and after: ${held}\n`);
 			return 1;
 		}
-		if (!launchPair(p, members, { root: at, opts, bin: live.cli.path, on }))
-			failed++;
+		if (!launchPair(p, members, { root: at, opts, bin, on })) failed++;
 	}
 	return failed === 0 ? 0 : 1;
 }
@@ -1136,19 +1078,6 @@ function stopAtLimit(p, root, bin, { limitMs, pollMs, failed, runs }) {
 	return failed || 1;
 }
 
-/**
- * @param {Ports} p
- * @param {Cli | undefined} cli
- * @param {string} root
- * @returns {{ cli: Cli } | { exit: number }}
- */
-function failGoneCli(p, cli, root) {
-	const live = liveCli(cli);
-	if ("cli" in live) return live;
-	nameStillGoing(p, root);
-	return { exit: fail(p, live.gone) };
-}
-
 /** @param {Ports} p @param {string} root */
 function nameStillGoing(p, root) {
 	for (const file of launchedFiles(root)) {
@@ -1209,12 +1138,13 @@ function drainPass(p, bin, o) {
 
 /**
  * @param {Ports} p
+ * @param {string} bin
  * @param {Plan} plan
  * @param {Exclude<ReturnType<typeof runOptions>, string>} o
  * @returns {"done" | "launched" | "wait" | { held: string } | number}
  */
-function runPass(p, { cli, runs, ...on }, o) {
-	reapRuns(p, o.root, o.ceilingMs, cli.path);
+function runPass(p, bin, { runs, ...on }, o) {
+	reapRuns(p, o.root, o.ceilingMs, bin);
 	const launched = readLaunched(o.root);
 	const started = new Set(launched.map((r) => r.id));
 	const pending = runs.filter((r) => !started.has(r.id));
@@ -1230,14 +1160,14 @@ function runPass(p, { cli, runs, ...on }, o) {
 	if (p.now() - last < o.paceMs) return "wait";
 	const held = heldBack(p, o.root, {
 		size: members.length,
-		bin: cli.path,
+		bin,
 		maxRunning: o.maxRunning,
 	});
 	if (held) return { held: `pair ${next} held: ${held}` };
 	return launchPair(p, members, {
 		root: o.root,
 		opts: o.build,
-		bin: cli.path,
+		bin,
 		on,
 	})
 		? "launched"
@@ -1292,23 +1222,19 @@ function runAll(p, parsed) {
  */
 function runLoop(p, { o, planned, limitMs }) {
 	const startedAt = p.clock();
+	const bin = claudeBin(p.env);
 	let lastHeld = "";
 	let failed = 0;
 	while (true) {
-		const live = failGoneCli(p, planned.cli, o.root);
-		if ("exit" in live) return live.exit;
-		const { cli } = live;
 		if (p.clock() - startedAt >= limitMs)
-			return stopAtLimit(p, o.root, cli.path, {
+			return stopAtLimit(p, o.root, bin, {
 				...o,
 				limitMs,
 				failed,
 				runs: planned.runs,
 			});
 		const step =
-			failed === 0
-				? runPass(p, { ...planned, cli }, o)
-				: drainPass(p, cli.path, o);
+			failed === 0 ? runPass(p, bin, planned, o) : drainPass(p, bin, o);
 		if (typeof step === "number") {
 			failed = step;
 			p.err(
@@ -1324,15 +1250,12 @@ function runLoop(p, { o, planned, limitMs }) {
 
 /** @param {Ports} p */
 function liveSeatSignedIn(p) {
-	const r = p.claude(claudeBin(p.env), ["auth", "status"], {
+	const read = readAuthStatus({
+		bin: claudeBin(p.env),
 		env: p.env,
-		timeout: CALL_TIMEOUT_MS,
+		spawn: p.claude,
 	});
-	try {
-		return asObject(JSON.parse(r.stdout))?.loggedIn === true;
-	} catch {
-		return null;
-	}
+	return "why" in read ? null : read.status.loggedIn;
 }
 
 /**
@@ -1406,6 +1329,18 @@ function readRun(p, rec, states, subjects) {
 	return row;
 }
 
+/** @param {Pick<ReturnType<typeof readRun>, "state">} row */
+const isHung = ({ state }) => state === "hung";
+
+/**
+ * @param {Pick<ReturnType<typeof readRun>, "state" | "wallMs">} row
+ * @param {number} ceilingMs
+ */
+function countMinutes(row, ceilingMs) {
+	const ms = isHung(row) ? ceilingMs : row.wallMs;
+	return ms === null ? null : ms / MS_PER_MIN;
+}
+
 /**
  * @param {Ports} p
  * @param {import("./cli-args").Parsed} parsed
@@ -1416,11 +1351,7 @@ function report(p, { flags }) {
 	const drop = Number(flagValue(flags, "--drop") ?? DEFAULT_DROP);
 	const periodsFlag = flagValue(flags, "--periods");
 	const periods = parsePeriods(periodsFlag);
-	const ceilingMs = durationFlag(flags, "--ceiling-min", {
-		fallback: DEFAULT_CEILING_MIN,
-		unitMs: MS_PER_MIN,
-		min: MIN_CEILING_MIN,
-	});
+	const ceilingMs = readCeilingMs(flags);
 	if (!root || !baseline || !(drop > 0 && drop < 1))
 		return refuseUsage(
 			p,
@@ -1433,49 +1364,35 @@ function report(p, { flags }) {
 			REPORT_USAGE,
 			`--periods takes whole pair numbers above 1, got ${periodsFlag}`,
 		);
-	if (ceilingMs === null)
-		return refuseUsage(
-			p,
-			REPORT_USAGE,
-			`--ceiling-min takes minutes, at least ${MIN_CEILING_MIN}, got ${flagValue(flags, "--ceiling-min")}`,
-		);
+	if (typeof ceilingMs === "string")
+		return refuseUsage(p, REPORT_USAGE, ceilingMs);
 	const recs = readLaunched(path.resolve(root));
 	const states = readStatesByConfigDir(p, recs, claudeBin(p.env));
 	const subjects = readRegisteredGuardSubjects(p.hostRoot());
 	const rows = recs.map((r) => readRun(p, r, states, subjects));
-	/** @type {{ row: (typeof rows)[number], score: number, versions: string[], messages: number, families: ReturnType<typeof familiesOf>, concision: number, environment: number }[]} */
+	/** @type {{ row: (typeof rows)[number], score: number, messages: number, families: ReturnType<typeof familiesOf>, concision: number, environment: number }[]} */
 	const withScore = [];
 	for (const row of rows)
 		if (row.score && "score" in row.score)
 			withScore.push({
 				row,
 				score: row.score.score,
-				versions: row.score.versions,
 				messages: row.score.assistantMessages,
 				families: familiesOf(row.score),
 				concision: row.score.families.concision,
 				environment: row.score.families.environment,
 			});
-	const version = modalVersion(withScore.map((s) => s.versions));
-	const isModal = (/** @type {(typeof withScore)[number]} */ s) =>
-		s.versions.length === 1 && s.versions[0] === version;
-	const onVersion = withScore.filter(
-		(s) => flags["--every-version"] === true || isModal(s),
-	);
-	const offVersion = withScore
-		.filter((s) => !isModal(s))
-		.map((s) => ({ id: s.row.id, versions: s.versions }));
-	const scored = onVersion.map((s) => ({
+	const scored = withScore.map((s) => ({
 		task: s.row.task,
 		arm: s.row.arm,
 		score: s.score,
 	}));
 	const perArm = (
 		/** @type {string} */ a,
-		/** @type {(s: (typeof onVersion)[number]) => number | null} */ pick,
+		/** @type {(s: (typeof withScore)[number]) => number | null} */ pick,
 	) =>
 		meanVar(
-			onVersion
+			withScore
 				.filter((s) => s.row.arm === a)
 				.map(pick)
 				.filter((v) => v !== null),
@@ -1488,12 +1405,12 @@ function report(p, { flags }) {
 		]),
 	);
 	const blockedByArm = countByArm(rows, (r) => r.state === "blocked");
-	const hungByArm = countByArm(rows, (r) => r.state === "hung");
+	const hungByArm = countByArm(rows, isHung);
 	const within = withinTask(scored);
 	const m0 = byArm[baseline]?.mean ?? 0;
-	/** @param {(s: (typeof onVersion)[number]) => number | null} pick */
+	/** @param {(s: (typeof withScore)[number]) => number | null} pick */
 	const compareGeo = (pick) => {
-		const kept = onVersion.flatMap((s) => {
+		const kept = withScore.flatMap((s) => {
 			const v = pick(s);
 			return v !== null && v > 0 ? [{ s, v }] : [];
 		});
@@ -1506,23 +1423,20 @@ function report(p, { flags }) {
 				})),
 				baseline,
 			),
-			leftOut: onVersion
+			leftOut: withScore
 				.filter((s) => !kept.some((k) => k.s === s))
 				.map((s) => ({ id: s.row.id, value: pick(s) })),
 		};
 	};
-	const judged = onVersion.filter((s) => typeof s.row.accept === "boolean");
+	const judged = withScore.filter((s) => typeof s.row.accept === "boolean");
 	const summary = {
 		launched: rows.length,
 		ended: rows.filter((r) => r.ended).length,
 		scored: scored.length,
-		version,
-		offVersion,
 		harness: {
 			liveSeatSignedIn: liveSeatSignedIn(p),
 			transcriptsInArmDir: rows.every((r) => r.transcriptInArmDir),
 			jobDirsInArmDir: rows.every((r) => r.jobDirInArmDir),
-			oneVersion: offVersion.length === 0,
 		},
 		byArm,
 		blockedByArm,
@@ -1531,7 +1445,7 @@ function report(p, { flags }) {
 			total: compare(scored, baseline),
 			byFamily: Object.fromEntries(
 				FAMILIES.map((f) => {
-					const fam = onVersion.map((s) => ({
+					const fam = withScore.map((s) => ({
 						task: s.row.task,
 						arm: s.row.arm,
 						score: s.families[f],
@@ -1555,16 +1469,16 @@ function report(p, { flags }) {
 					ratePer100Messages: perArm(a, (s) =>
 						s.messages > 0 ? (100 * s.score) / s.messages : null,
 					),
-					acceptancePassed: onVersion.filter(
+					acceptancePassed: withScore.filter(
 						(s) => s.row.arm === a && s.row.accept === true,
 					).length,
-					acceptanceJudged: onVersion.filter(
+					acceptanceJudged: withScore.filter(
 						(s) => s.row.arm === a && typeof s.row.accept === "boolean",
 					).length,
 					spendUsd: perArm(a, (s) => s.row.spendUsd),
 					concision: perArm(a, (s) => s.concision),
 					...summariseSecondary(
-						onVersion.flatMap((s) =>
+						withScore.flatMap((s) =>
 							s.row.arm === a && s.row.secondary ? [s.row.secondary] : [],
 						),
 					),
@@ -1582,19 +1496,16 @@ function report(p, { flags }) {
 			),
 		},
 		speed: {
-			hungAtCeiling: onVersion
-				.filter((s) => s.row.state === "hung")
+			hungAtCeiling: withScore
+				.filter((s) => isHung(s.row))
 				.map((s) => s.row.id),
-			minutes: compareGeo((s) => {
-				const ms = s.row.state === "hung" ? ceilingMs : s.row.wallMs;
-				return ms === null ? null : ms / MS_PER_MIN;
-			}),
+			minutes: compareGeo((s) => countMinutes(s.row, ceilingMs)),
 		},
 		spend: {
 			usd: compareGeo((s) => s.row.spendUsd),
 			tokens: compareGeo((s) => s.row.tokens),
 		},
-		byPeriod: byPeriod(onVersion, periods, baseline),
+		byPeriod: byPeriod(withScore, periods, baseline),
 		withinTask: within,
 		runsPerArm: {
 			drop,
@@ -1619,9 +1530,12 @@ module.exports = {
 	CLI,
 	PAIR_SIZE,
 	PARTS_USAGE,
+	countMinutes,
 	fail,
+	isHung,
 	launch,
 	plan,
+	readCeilingMs,
 	readLaunched,
 	readPlan,
 	readRun,

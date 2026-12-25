@@ -218,7 +218,7 @@ function readSizedSeats(
  * @returns {string[]}
  */
 function seatsDueRead(seats, { barsOf, triedAt, loggedOut, hasRunSince, now }) {
-	const out = loggedOutAfter(loggedOut, [], now);
+	const stillOut = stillLoggedOut(loggedOut);
 	return seats.filter((seat) => {
 		const bars = barsOf(seat);
 		const week = bars.weekly_all;
@@ -226,7 +226,7 @@ function seatsDueRead(seats, { barsOf, triedAt, loggedOut, hasRunSince, now }) {
 		if (isBarFull(week, now) || isTrustworthy(bars)) return false;
 		const last = Math.max(week.fetchedAtMs ?? 0, triedAt[seat] ?? 0);
 		return (
-			(seat in loggedOut && !(seat in out)) ||
+			(seat in loggedOut && !(seat in stillOut)) ||
 			(resets <= now && resets > last) ||
 			now - last >= DAY_MS ||
 			hasRunSince(seat, last)
@@ -276,16 +276,23 @@ const probeKindOf = (p) => p.outcome.replace(/ .*/s, "");
 
 /**
  * @param {LoggedOut} loggedOut
+ * @returns {LoggedOut}
+ */
+const stillLoggedOut = (loggedOut) =>
+	Object.fromEntries(
+		Object.entries(loggedOut).filter(
+			([seat, outAt]) => (readLoginWrittenAt(seat) ?? 0) <= outAt, // ruling:R8551-3
+		),
+	);
+
+/**
+ * @param {LoggedOut} loggedOut
  * @param {Probe[]} probes
  * @param {number} now
  * @returns {LoggedOut}
  */
 function loggedOutAfter(loggedOut, probes, now) {
-	const next = Object.fromEntries(
-		Object.entries(loggedOut).filter(
-			([seat, outAt]) => (readLoginWrittenAt(seat) ?? 0) <= outAt, // ruling:R8551-3
-		),
-	);
+	const next = stillLoggedOut(loggedOut);
 	for (const p of probes)
 		if (probeKindOf(p) === LOGGED_OUT)
 			next[p.seat] ??= readBlankedAt(p.seat) ?? now;
@@ -456,6 +463,7 @@ module.exports = {
 	readSeatReadings,
 	readSizedSeats,
 	seatsDueRead,
+	stillLoggedOut,
 	seatTriedAfter,
 	sizeParkerSeats,
 	sizeResumeSeats,

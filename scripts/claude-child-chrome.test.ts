@@ -4,25 +4,33 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { chromeStandingLines } from "./lib/chrome-child.js";
-import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
+import {
+	buildFakeDesktop,
+	buildSavedGroup,
+} from "./lib/chrome-windows-fake.ts";
 import {
 	buildRunEnv,
-	CLOSED_ROW,
 	childDirFixture,
 	chrome,
 	dir,
+	GROUP_8,
 	isStdinClosed,
 	OPEN_8,
 	oneLine,
+	openDesktop,
+	PAGE_8,
 	prompt,
 	readRecords,
 	readSeen,
 	readSentTexts,
 	readSignals,
+	readStoredRecord,
 	run,
 	SCRIPT,
 	seat,
 	store,
+	TAB_8,
+	writeRecordFile,
 	writeStub,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
@@ -90,16 +98,16 @@ describe("chrome", () => {
 		);
 	});
 
-	it("lets a child that closed its group exit cleanly, its record deleted", () => {
+	it("deletes the group a child ends with, its record too, the child left to exit cleanly", () => {
 		writeTurns([
 			[
 				{ type: "system", subtype: "init" },
 				OPEN_8,
-				CLOSED_ROW,
 				buildResultRow({ result: "read it" }),
 			],
 		]);
-		const r = chrome();
+		const { desktop, env } = openDesktop();
+		const r = chrome(env);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toBe("");
 		expect(oneLine(r)).toMatchObject({
@@ -109,14 +117,46 @@ describe("chrome", () => {
 			heldTab: null,
 			notes: [],
 		});
+		expect(desktop.readGroups()).toEqual([]);
+		expect(desktop.read()).toEqual([]);
 		expect(readSentTexts()).toHaveLength(1);
 		expect(isStdinClosed()).toBe(true);
 		expect(readSignals()).toEqual([]);
 		expect(readRecords()).toEqual([]);
 	});
 
+	it("keeps the record of a child whose group Chrome would not delete, no attempt spent, for the next sweep", () => {
+		writeTurns([[OPEN_8, buildResultRow()]]);
+		const { env } = openDesktop({ groups: [{ ...GROUP_8, isStuck: true }] });
+		const r = chrome(env);
+		expect(r.status).toBe(0);
+		const row = oneLine(r);
+		expect(row.tabsLeftOpen).toEqual([TAB_8]);
+		expect(row.notes[0]).toContain("Chrome kept the group");
+		const record = readStoredRecord(row.sessionId);
+		expect(record).toMatchObject({
+			attempts: 0,
+			tabs: [TAB_8],
+			seen: [PAGE_8],
+		});
+		expect(record).not.toHaveProperty("lastAttemptAt");
+	});
+
+	it("deletes, as it ends, the saved group an earlier child left while its profile had no window", () => {
+		writeRecordFile({ profile: null, tabs: [], seen: [PAGE_8] });
+		writeTurns([[OPEN_8, buildResultRow()]]);
+		const { desktop, env } = openDesktop({
+			groups: [GROUP_8, buildSavedGroup(4, "42.7", "Example")],
+		});
+		const r = chrome(env);
+		expect(r.status).toBe(0);
+		expect(oneLine(r).notes).toEqual([]);
+		expect(desktop.readGroups()).toEqual([]);
+		expect(readRecords()).toEqual([]);
+	});
+
 	const openAtLaunch = () => {
-		writeTurns([[OPEN_8, CLOSED_ROW, buildResultRow()]]);
+		writeTurns([[OPEN_8, buildResultRow()]]);
 		fs.writeFileSync(
 			path.join(seat, ".claude.json"),
 			JSON.stringify({ oauthAccount: { emailAddress: "seat@example.com" } }),
@@ -173,10 +213,12 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		fs.writeFileSync(path.join(store(), "windows"), "not a directory");
 		const row = oneLine(chrome(env));
 		expect(row.subtype).toBe("success");
-		expect(row.notes).toEqual([
-			expect.stringContaining("could not record the child's Chrome window"),
-			expect.stringContaining("could not close the child's Chrome windows"),
-		]);
+		for (const failure of [
+			"could not record the child's Chrome window",
+			"the child's tab group was not deleted",
+			"could not close the child's Chrome windows",
+		])
+			expect(row.notes).toContainEqual(expect.stringContaining(failure));
 		expect(desktop.read()).toHaveLength(1);
 	});
 
@@ -240,7 +282,7 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		expect(oneLine(r)).toMatchObject({ subtype: "launcher_no_result" });
 	});
 
-	it("keeps the record of a child that exits clean mid-turn after opening a tab (#7828; a closed group deletes it)", () => {
+	it("keeps the record of a child that exits clean mid-turn after opening a tab (#7828) where its profile shows no window, unlike the one whose group is shown and deleted", () => {
 		writeClaudeStub(path.join(dir, "claude"), [
 			buildHeadlessBranch(
 				path.join(dir, "claude-p"),
@@ -249,11 +291,11 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		]);
 		const row = oneLine(chrome());
 		expect(row.subtype).toBe("launcher_no_result");
-		expect(row.tabsLeftOpen).toHaveLength(1);
+		expect(row.tabsLeftOpen).toEqual([]);
 		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
 	});
 
-	it("names the signal that killed the child, keeping its record for the sweep", () => {
+	it("names the signal that killed the child", () => {
 		writeClaudeStub(path.join(dir, "claude"), [
 			buildHeadlessBranch(path.join(dir, "claude-p"), "kill -KILL $$;"),
 		]);
@@ -263,6 +305,5 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		expect(row.notes).toEqual([
 			"claude-child: the child was killed by SIGKILL.",
 		]);
-		expect(readRecords()).toEqual([`${row.sessionId}.json`]);
 	});
 });

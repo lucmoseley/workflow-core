@@ -37,7 +37,7 @@ describe("chrome-close", () => {
 	});
 
 	it.each([
-		["no form", [], "one of --session, --sweep or --held"],
+		["no form", [], "one of --session, --own, --sweep or --held"],
 		["two forms", ["--sweep", "--held"], "one of --session"],
 		["--trap alone", ["--sweep", "--trap"], "--trap goes with --session"],
 		["a session that is no id", ["--session", "../x"], "not a session id"],

@@ -390,4 +390,4 @@ function thrown(core, msg, log) {
 	};
 }
 
-module.exports = { coreContext, dispatch, lazyTree };
+module.exports = { JOIN, coreContext, dispatch, lazyTree };

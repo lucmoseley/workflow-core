@@ -34,6 +34,24 @@ describe("the founder's-words conditions (#7409)", () => {
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
 	});
+
+	it("closes on an unmet line only where the Outstanding line or the register carries it (#8523)", () => {
+		const unmet = (why: string, outstanding: string) =>
+			`${COMMENT.replace("**Outstanding:** none", `**Outstanding:** ${outstanding}`)}\n**Conditions:**\n- "Make it blue" — unmet — ${why}\n`;
+		setUp({ body: wordsBody, parentLabels: null });
+		writeRegister(sb.repo, [buildEntry("R1")], {});
+		const refused = run([], unmet("dropped by R2, left to #600", "none"));
+		expect(refused.status).toBe(2);
+		expect(refused.stderr).toContain("is unmet, and names neither");
+		untouched();
+		expect(run([], unmet("left to #600", "#600 (the blue)")).status).toBe(0);
+		setUp({ body: wordsBody, parentLabels: null });
+		expect(run([], unmet("dropped by R1", "none")).status).toBe(0);
+		fs.rmSync(path.join(sb.repo, ".claude", "rulings"), {
+			recursive: true,
+			force: true,
+		});
+	});
 });
 
 describe("a close on a ticket an in-force ruling governs (#8175)", () => {

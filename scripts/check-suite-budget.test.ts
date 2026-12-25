@@ -4,14 +4,36 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GH_FAILING_SCRIPT, installGhStubServer } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
+import { writeReport } from "./lib/suite-runs-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "check-suite-budget.js");
 
 const ROOT = hostRoot();
 const A = "scripts/check-suite-budget.test.ts";
 const B = "scripts/lib/suite-budget.test.ts";
+
+const serveGh = installGhStubServer(`const fs = require("node:fs");
+const path = require("node:path");
+const at = (f) => path.join(env.GH_STUB_DIR, f);
+fs.appendFileSync(at("gh.log"), JSON.stringify(argv) + "\\n");
+const flag = (name) => argv[argv.indexOf(name) + 1];
+if (argv[0] === "run" && argv[1] === "list") {
+	const limit = Number(flag("--limit"));
+	const lander = Array.from({ length: limit }, (_, i) => ({ databaseId: 200 + i, headBranch: "lander/batch" }));
+	const all = [...lander, ...JSON.parse(fs.readFileSync(at("main.json"), "utf8"))];
+	const branch = argv.includes("--branch") ? flag("--branch") : null;
+	out(JSON.stringify((branch ? all.filter((r) => r.headBranch === branch) : all).slice(0, limit)));
+	exit(0);
+}
+if (argv[0] === "run" && argv[1] === "download") {
+	fs.cpSync(at(argv[2]), path.resolve(cwd, flag("-D")), { recursive: true });
+	exit(0);
+}
+err("unrouted: " + argv.join(" "));
+exit(1);`);
 
 let dir: string;
 beforeEach(() => {
@@ -21,20 +43,8 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function writeSweep(runId: string, files: Record<string, number>) {
-	const shard = path.join(dir, runId, "vitest-report-1");
-	fs.mkdirSync(shard, { recursive: true });
-	const testResults = Object.entries(files).map(([file, seconds]) => ({
-		name: path.join(ROOT, file),
-		duration: seconds * 1000,
-		status: "passed",
-		assertionResults: [],
-	}));
-	fs.writeFileSync(
-		path.join(shard, "vitest-1.json"),
-		JSON.stringify({ testResults }),
-	);
-}
+const writeSweep = (runId: string, files: Record<string, number>) =>
+	writeReport(dir, ROOT, runId, files);
 
 const run = (env: Record<string, string> = {}, argv = ["--reports", dir]) => {
 	const r = runInProcess(SCRIPT, argv, { env: { ...process.env, ...env } });
@@ -86,5 +96,48 @@ describe("check-suite-budget.js", () => {
 		expect(status).toBe(0);
 		expect(out).toContain("judged nothing: 1 run(s)");
 		expect(out).not.toContain("OK:");
+	});
+
+	it("names a run with no reports it passed over", () => {
+		for (const r of ["4", "2", "1"]) writeSweep(r, { [A]: 1 });
+		fs.mkdirSync(path.join(dir, "3"));
+		expect(run().out).toContain(
+			"Passed over 1 run(s) with no vitest reports: 3.",
+		);
+	});
+
+	it("skips, naming GitHub, where gh cannot list the runs", () => {
+		const gh = path.join(dir, "gh");
+		fs.writeFileSync(gh, GH_FAILING_SCRIPT, { mode: 0o755 });
+		const { status, out } = run({ WFC_GH: gh }, []);
+		expect(status).toBe(0);
+		expect(out).toContain(
+			"SKIP: GitHub unreachable listing scheduled-checks.yml runs",
+		);
+	});
+
+	it("sums the last three sweeps on main while a full list of lander runs is newer, listing main by --branch (#4559)", () => {
+		const ids = ["103", "102", "101"];
+		for (const id of ids) writeSweep(id, { [A]: 300, [B]: 200 });
+		fs.writeFileSync(
+			path.join(dir, "main.json"),
+			JSON.stringify(
+				ids.map((id) => ({
+					databaseId: Number(id),
+					headBranch: "main",
+					status: "completed",
+				})),
+			),
+		);
+		const { status, out } = run(serveGh(dir).env, []);
+		expect(status).toBe(0);
+		expect(out).toContain("(latest 103, 102, 101) sum to 500 s");
+		const lists = fs
+			.readFileSync(path.join(dir, "gh.log"), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l) as string[])
+			.filter((a) => a[1] === "list");
+		expect(lists.map((a) => a[a.indexOf("--branch") + 1])).toEqual(["main"]);
 	});
 });

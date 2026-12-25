@@ -4,19 +4,24 @@ const readline = require("node:readline");
 const { configDirs } = require("./arbiter-store.js");
 const { HEADLESS_ENTRYPOINT } = require("./background-start.js");
 const { caught } = require("./caught.js");
-const { createTabTally } = require("./chrome-child.js");
+const {
+	CHROME_TOOL_PREFIX,
+	createTabTally,
+	isChromeCall,
+} = require("./chrome-child.js");
 const {
 	HOLD_MS,
 	listGivenUp,
 	listRecords,
 	isProcessLive,
 	readClosedLog,
+	readLastCloses,
 	readLastSweep,
 } = require("./chrome-child-store.js");
+const { copyText } = require("./copy-text.mts");
 const { parseJsonlRow } = require("./jsonl.js");
 const { readSeatTranscripts } = require("./project-dirs.js");
 
-const CHROME_TOOL = "mcp__claude-in-chrome__";
 const SESSION_ID = /"sessionId":"([^"]+)"/;
 const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
 
@@ -30,19 +35,6 @@ const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
  * @typedef {{children: Child[], listed: number, absent: string[],
  *   unreadable: string[], lastSweep: string | null}} Census
  */
-
-/** @param {unknown} row */
-function isChromeCall(row) {
-	const { type, message } =
-		/** @type {{type?: unknown, message?: {content?: unknown}}} */ (row);
-	if (type !== "assistant" || !Array.isArray(message?.content)) return false;
-	return message.content.some(
-		(block) =>
-			block?.type === "tool_use" &&
-			typeof block.name === "string" &&
-			block.name.startsWith(CHROME_TOOL),
-	);
-}
 
 /**
  * @typedef {{sessionId: string, seat: string, chrome: boolean,
@@ -60,9 +52,10 @@ const isResultLine = (line, session) =>
  * @param {string} file
  * @param {string} seat
  * @param {Map<string, Session>} sessions
+ * @param {Map<string, number>} closes
  * @returns {(line: string) => void}
  */
-function lineReader(file, seat, sessions) {
+function lineReader(file, seat, sessions, closes) {
 	/** @type {Session | undefined} */
 	let session;
 	const sessionOf = (/** @type {string} */ id) => {
@@ -73,7 +66,7 @@ function lineReader(file, seat, sessions) {
 				seat,
 				chrome: false,
 				headless: false,
-				tally: createTabTally({ missingIsEmpty: true }),
+				tally: createTabTally(closes.get(id)),
 			};
 			sessions.set(id, s);
 		}
@@ -82,14 +75,14 @@ function lineReader(file, seat, sessions) {
 	const noteSession = (/** @type {string} */ line) => {
 		if (!session) {
 			const id = SESSION_ID.exec(line)?.[1];
-			if (id) session = sessionOf(id);
+			if (id) session = sessionOf(copyText(id));
 		}
 		if (session && !session.headless)
 			session.headless = ENTRYPOINT.exec(line)?.[1] === HEADLESS_ENTRYPOINT;
 	};
 	return (line) => {
 		noteSession(line);
-		const names = line.includes(CHROME_TOOL);
+		const names = line.includes(CHROME_TOOL_PREFIX);
 		if (!names && !isResultLine(line, session)) return;
 		const row = parseJsonlRow(line);
 		if (!row) return;
@@ -103,9 +96,10 @@ function lineReader(file, seat, sessions) {
  * @param {string} file
  * @param {string} seat
  * @param {Map<string, Session>} sessions
+ * @param {Map<string, number>} closes
  */
-async function readTranscript(file, seat, sessions) {
-	const read = lineReader(file, seat, sessions);
+async function readTranscript(file, seat, sessions, closes) {
+	const read = lineReader(file, seat, sessions, closes);
 	const lines = readline.createInterface({
 		input: fs.createReadStream(file, { encoding: "utf8" }),
 		crlfDelay: Number.POSITIVE_INFINITY,
@@ -131,10 +125,10 @@ function classify({
 	launcherLive,
 }) {
 	if (record && launcherLive) return "running";
+	if (givenUp) return "given-up";
 	if (left.length === 0) return "clean";
 	if (record?.heldSince && lastSweepMs < Date.parse(record.heldSince) + HOLD_MS)
 		return "held";
-	if (givenUp) return "given-up";
 	if (!record && !headless) return "parent";
 	return "unexplained";
 }
@@ -159,11 +153,13 @@ async function readCensus(fromMs) {
 	dated.sort((a, b) => a.mtimeMs - b.mtimeMs);
 	/** @type {Map<string, Session>} */
 	const sessions = new Map();
+	const closes = readLastCloses();
 	for (const { file } of dated)
 		await readTranscript(
 			file,
 			path.dirname(path.dirname(path.dirname(file))),
 			sessions,
+			closes,
 		);
 	const records = new Map(listRecords().map((r) => [r.sessionId, r]));
 	const givenUp = new Set(listGivenUp().map((r) => r.sessionId));

@@ -78,6 +78,12 @@
 		"guard-dispatch.js": {
 			"needles": [
 				{
+					"id": "shared-git-settings",
+					"core": "guard-dispatch",
+					"kind": "warn",
+					"text": "THE SHARED REPOSITORY'S GIT SETTINGS WERE WRONG"
+				},
+				{
 					"id": "recurrence-checks",
 					"core": "inject-recurrence-checks",
 					"kind": "inject",
@@ -1868,6 +1874,11 @@
 					"id": "chrome-tabs-left",
 					"kind": "block",
 					"text": "Chrome tab group still holds"
+				},
+				{
+					"id": "chrome-saved-group-left",
+					"kind": "block",
+					"text": "Chrome keeps a saved \"Claude\" group of them"
 				},
 				{
 					"id": "chrome-windows-left",

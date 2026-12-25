@@ -6,7 +6,6 @@ import { pidAlive } from "./lib/arbiter-proc.js";
 import {
 	buildRunEnv,
 	CLOSE_ID,
-	CLOSED_ROW,
 	childDirFixture,
 	chrome,
 	close,
@@ -15,11 +14,12 @@ import {
 	hasLaunched,
 	line,
 	oneLine,
+	openDesktop,
 	prompt,
 	readRecords,
-	resumeWith,
 	SCRIPT,
 	seat,
+	TAB_8,
 	turnFile,
 	writeRecordFile,
 	writeTurns,
@@ -122,11 +122,10 @@ describe("#8541: chrome launches only on Windows' memory and the machine's one t
 	});
 
 	it("closes tabs whatever Windows has free and whoever has the turn", async () => {
-		writeRecordFile();
-		resumeWith([CLOSED_ROW, buildResultRow()]);
+		writeRecordFile({ tabs: [TAB_8] });
 		writeWindowsShort();
 		await holdTurn();
-		const r = close(["--session", CLOSE_ID]);
+		const r = close(["--session", CLOSE_ID], openDesktop().env);
 		expect(r.status).toBe(0);
 		expect(line(r)).toMatchObject({ outcome: "closed" });
 	});

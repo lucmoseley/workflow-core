@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { decide } from "./guard-main-checkout-job.js";
+import { decide, LAUNCH_ROOM_MS } from "./guard-main-checkout-job.js";
 import {
 	buildRmBranch,
 	type RmKind,
@@ -12,15 +12,10 @@ import {
 } from "./lib/bg-launch-fake.ts";
 import { buildBgBranch, writeClaudeStub } from "./lib/claude-stub.ts";
 import { defineTemplate } from "./lib/git-fixture.ts";
-import { STATUS_TIMEOUT_MS } from "./lib/launch-auth.js";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 const SCRIPT = path.resolve(__dirname, "guard-main-checkout-job.js");
-const CLAUDE_TIMEOUT_MS = 60_000;
-const NODE_START_MS = 10_000;
-const LAUNCH_ROOM_MS =
-	2 * CLAUDE_TIMEOUT_MS + 2 * STATUS_TIMEOUT_MS + NODE_START_MS;
 
 let tmp: string;
 let main: string;

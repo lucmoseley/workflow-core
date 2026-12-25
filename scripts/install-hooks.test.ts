@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
-import { OWN_LOOKUP } from "./lib/husky-shim.js";
+import { readShim } from "./lib/husky-shim.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -240,7 +240,7 @@ describe("install-hooks.js", () => {
 		});
 		fs.chmodSync(shim(), 0o444);
 		expect(install(shared).status).toBe(0);
-		expect(fs.readFileSync(shim(), "utf8")).toContain(OWN_LOOKUP);
+		expect(readShim(shim()).state).toBe("own");
 		expect(fs.statSync(shim()).mode & 0o200).toBe(0o200);
 		keptSpawn("boundary").execFileSync(process.execPath, [HUSKY], {
 			cwd: shared,

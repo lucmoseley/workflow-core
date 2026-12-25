@@ -96,12 +96,7 @@
 			"failure": "open",
 			"tree": "session",
 			"host": "suite-background-host.js",
-			"if": [
-				"Bash(*npm *)",
-				"Bash(*node*--run*)",
-				"Bash(*run-vitest.js*)",
-				"Bash(*queue-run.js*)"
-			]
+			"launches": ["npm-vitest", "wrapper", "queued"]
 		},
 		{
 			"name": "guard-sweep-fire",
@@ -376,16 +371,16 @@
 			"failure": "closed",
 			"tree": "both",
 			"host": "suite-concurrency-hook-host.js",
-			"orNamesRunner": true,
+			"launches": [
+				"npm-vitest",
+				"npm-watch",
+				"npm-py",
+				"wrapper",
+				"queued",
+				"other"
+			],
 			"if": [
-				"Bash(*npm *)",
-				"Bash(*node *)",
-				"Bash(*nodejs *)",
 				"Bash(*next *)",
-				"Bash(*python*)",
-				"Bash(*pytest*)",
-				"Bash(*py.test*)",
-				"Bash(*coverage *)",
 				"Bash(*npx *)",
 				"Bash(*yarn *)",
 				"Bash(*pnpm *)",
@@ -403,7 +398,7 @@
 			"failure": "closed",
 			"tree": "both",
 			"host": "unasked-rerun-guard-host.js",
-			"if": ["Bash(*npm *)", "Bash(*node*--run*)"]
+			"launches": ["npm-vitest"]
 		},
 		{
 			"name": "guard-vitest-wrapper",
@@ -412,7 +407,7 @@
 			"failure": "open",
 			"tree": "host",
 			"host": "suite-background-host.js",
-			"if": ["Bash(*vitest *)", "Bash(*npx *)"]
+			"launches": ["vitest"]
 		},
 		{
 			"name": "guard-biome-route",

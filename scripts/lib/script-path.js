@@ -273,6 +273,7 @@ function foldPostedText(text, env = process.env, cwd = process.cwd()) {
 }
 
 module.exports = {
+	absoluteScriptPath,
 	coreRoot,
 	coreIsCheckout,
 	isCoreRepo,

@@ -6,22 +6,21 @@ import { readProcStartOf } from "./lib/arbiter-proc.js";
 import {
 	ago,
 	CLOSE_ID,
-	CLOSED_ROW,
 	childDirFixture,
 	close,
 	closeStoreFixture,
+	GROUP_8,
 	HOUR_MS,
-	hasLaunched,
 	line,
 	NOW,
+	openDesktop,
 	readClosedLog,
 	readStoredRecord,
 	recordAt,
-	resumeWith,
 	store,
+	TAB_8,
 	writeRecordFile,
 } from "./lib/claude-child-testkit.ts";
-import { buildResultRow } from "./lib/headless-run-fake.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 
 childDirFixture();
@@ -31,9 +30,8 @@ describe("chrome-close", () => {
 
 	describe("--sweep", () => {
 		it("closes a record whose launcher is dead, by sweep, stamping the sweep", () => {
-			writeRecordFile();
-			resumeWith([CLOSED_ROW, buildResultRow()]);
-			const r = close(["--sweep"]);
+			writeRecordFile({ tabs: [TAB_8] });
+			const r = close(["--sweep"], openDesktop().env);
 			expect(r.status).toBe(0);
 			expect(line(r).swept).toEqual([
 				expect.objectContaining({ sessionId: CLOSE_ID, outcome: "closed" }),
@@ -57,15 +55,15 @@ describe("chrome-close", () => {
 				"launcher",
 			],
 			[
-				"a record not connected within the hour",
+				"a record whose Chrome could not be read within the hour",
 				() => ({
-					lastReason: "not-connected",
+					lastReason: "unread",
 					lastAttemptAt: NOW,
 				}),
-				"not connected",
+				"could not be read",
 			],
 			[
-				"a record whose resume failed with no text within 6 h",
+				"a record whose close failed with no text within 6 h",
 				() => ({
 					attempts: 1,
 					lastReason: "",
@@ -75,39 +73,36 @@ describe("chrome-close", () => {
 			],
 		])("skips %s", (_, over, why) => {
 			writeRecordFile(over());
-			resumeWith([CLOSED_ROW, buildResultRow()]);
 			const r = close(["--sweep"]);
 			expect(line(r).skipped).toEqual([
 				{ sessionId: CLOSE_ID, why: expect.stringContaining(why) },
 			]);
-			expect(hasLaunched()).toBe(false);
 			expect(fs.existsSync(recordAt())).toBe(true);
 		});
 
-		it("leaves a failed record 6 h, then resumes it", () => {
+		it("leaves a failed record 6 h, then closes it", () => {
 			const buildFailed = (since: number) => ({
 				attempts: 1,
-				lastReason: "out of allowance",
+				lastReason: "Chrome kept the group",
 				lastAttemptAt: ago(since),
+				tabs: [TAB_8],
 			});
 			writeRecordFile(buildFailed(HOUR_MS));
-			resumeWith([CLOSED_ROW, buildResultRow()]);
 			expect(line(close(["--sweep"])).skipped).toEqual([
 				{
 					sessionId: CLOSE_ID,
 					why: expect.stringContaining("failed within 6 h"),
 				},
 			]);
-			expect(hasLaunched()).toBe(false);
 			writeRecordFile(buildFailed(6 * HOUR_MS + 1));
-			expect(line(close(["--sweep"])).swept).toEqual([
+			expect(line(close(["--sweep"], openDesktop().env)).swept).toEqual([
 				expect.objectContaining({ sessionId: CLOSE_ID, outcome: "closed" }),
 			]);
 		});
 
 		it("gives a failing record up only once 12 h have passed since its first failure", () => {
-			writeRecordFile();
-			resumeWith([buildResultRow({ result: "out of allowance" })]);
+			writeRecordFile({ tabs: [TAB_8] });
+			const { env } = openDesktop({ groups: [{ ...GROUP_8, isStuck: true }] });
 			const age = () => {
 				const r = readStoredRecord(CLOSE_ID);
 				for (const k of ["startedAt", "lastAttemptAt"])
@@ -115,7 +110,7 @@ describe("chrome-close", () => {
 				fs.writeFileSync(recordAt(), JSON.stringify(r));
 			};
 			const outcomes = () =>
-				line(close(["--sweep"])).swept.map(
+				line(close(["--sweep"], env)).swept.map(
 					(s: { outcome: string }) => s.outcome,
 				);
 			expect(outcomes()).toEqual(["failed"]);
@@ -140,14 +135,12 @@ describe("chrome-close", () => {
 			writeRecordFile({
 				heldSince: ago(3 * HOUR_MS),
 			});
-			resumeWith([CLOSED_ROW, buildResultRow()]);
 			expect(line(close(["--sweep"])).swept).toHaveLength(1);
 			expect(fs.existsSync(recordAt())).toBe(false);
 		});
 
 		it("skips a record another closer holds", () => {
 			writeRecordFile();
-			resumeWith([CLOSED_ROW, buildResultRow()]);
 			const holder = keptSpawn("concurrent").spawn(
 				process.execPath,
 				["-e", "setTimeout(() => {}, 20000)", "claude-child.js"],
@@ -162,7 +155,6 @@ describe("chrome-close", () => {
 				expect(line(r).skipped).toEqual([
 					{ sessionId: CLOSE_ID, why: expect.stringContaining("closer") },
 				]);
-				expect(hasLaunched()).toBe(false);
 			} finally {
 				holder.kill("SIGKILL");
 			}

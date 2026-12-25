@@ -14,6 +14,7 @@ import { isLanderRun } from "./session-id.js";
 import { unwrapArgv } from "./shell-parse.js";
 import { statusSignal } from "./signal-status.js";
 import {
+	NO_HOST_PORTS,
 	type OtherSuite,
 	otherSuiteOf,
 	suiteLaunchKind,
@@ -41,8 +42,6 @@ export interface QueuedRunRow {
 	spawned: () => void;
 	close: (status: number, ending?: { ceiling?: boolean }) => void;
 }
-
-const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => false };
 
 function suiteOfWords(words: string[]): OtherSuite | null {
 	return suiteLaunchKind(words, NO_HOST_PORTS)?.kind === "npm-py"

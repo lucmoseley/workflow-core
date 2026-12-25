@@ -142,3 +142,12 @@
 {"id":"R8551-2","issue":8551,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8551#issuecomment-8051156250","governs":["scripts/lib/refill-panel.js"]}
 {"id":"R8551-3","issue":8551,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8551#issuecomment-8051608795","governs":["scripts/lib/seat-reading.js"],"supersedes":["R8551-1"]}
 {"id":"R8550-1","issue":8550,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8550#issuecomment-8051349445","governs":[]}
+{"id":"R8549-1","issue":8549,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8549#issuecomment-8052055235","governs":["scripts/lib/seat-token.mts"]}
+{"id":"R8516-1","issue":8516,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8516#issuecomment-8057674299","governs":["scripts/lib/tracker-inject-text.js"]}
+{"id":"R8533-1","issue":8533,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8533#issuecomment-8059696756","governs":["scripts/lib/launch-spellings.mts"]}
+{"id":"R8535-1","issue":8535,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8535#issuecomment-8063523512","governs":["scripts/lib/chrome-windows.mts"]}
+{"id":"R8537-1","issue":8537,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8537#issuecomment-8064072750","governs":[]}
+{"id":"R8552-1","issue":8552,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8552#issuecomment-8065038414","governs":[]}
+{"id":"R8565-1","issue":8565,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8565#issuecomment-8067440160","governs":["scripts/lib/repo-checks-registry.js"]}
+{"id":"R8542-2","issue":8542,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8542#issuecomment-8067714270","governs":["scripts/lib/chrome-groups.mts"]}
+{"id":"R8565-2","issue":8565,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8565#issuecomment-8067797476","governs":["scripts/lib/repo-checks-registry.js"],"supersedes":["R8565-1"]}

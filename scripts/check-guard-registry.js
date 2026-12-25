@@ -527,8 +527,7 @@ function coreNarrowings(wired) {
 	const cores = new Map();
 	if (!wired.has(DISPATCH_ENTRY)) return cores;
 	for (const row of readManifestRows(manifestAt(root))) {
-		const clauses = row.if ?? [];
-		if (!Array.isArray(clauses))
+		if (row.if !== undefined && !Array.isArray(row.if))
 			throw brokenError(
 				`${MANIFEST_REL}: row ${row.name}'s \`if\` is not an array of clauses`,
 			);
@@ -537,7 +536,7 @@ function coreNarrowings(wired) {
 				`${MANIFEST_REL}: row ${row.name}'s \`denyTiming\` is not "delayed"`,
 			);
 		const rel = modulePath(row.core);
-		cores.set(rel, new Set([...(cores.get(rel) ?? []), ...clauses]));
+		cores.set(rel, new Set([...(cores.get(rel) ?? []), ...rowClauses(row)]));
 	}
 	return cores;
 }
@@ -655,6 +654,7 @@ const {
 	manifestAt,
 	readManifestRows,
 	modulePath,
+	rowClauses,
 } = require("./lib/guard-cores.js");
 const { walkReach } = require("./lib/guard-reach.js");
 const {

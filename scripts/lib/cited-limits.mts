@@ -4,12 +4,9 @@ import { fencedLines } from "./markdown-fence.mts";
 import { tableRowCells } from "./markdown-table.mts";
 import { requiredGroup } from "./regex-group.mts";
 import type { Entry, Register } from "./rulings.mts";
-import { ID_SOURCE, KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
+import { CITED_ID_SOURCE, KEYS_REL, REGISTER_REL } from "./rulings-paths.mts";
 
-const CITED_ID = new RegExp(
-	`(?<![\\w-])(?<!#\\d+\\s+)${ID_SOURCE}(?![\\w-])`,
-	"g",
-);
+const CITED_ID = new RegExp(`(?<!#\\d+\\s+)${CITED_ID_SOURCE}`, "g");
 const LIMIT_NOUN = String.raw`\b(?:Luc's|his|your|(?:the )?founder's) (?:own )?limits?\b|\bcross(?:es|ed|ing)? (?:the |a |his |Luc's )?limit\b|\bruled limit\b`;
 const AS_LIMIT = new RegExp(
 	String.raw`${LIMIT_NOUN}|\bsettled by\b|\bsettles\b`,

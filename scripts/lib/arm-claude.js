@@ -108,7 +108,7 @@ function isJobRow(v) {
  * @returns {JobStates | null}
  */
 function readJobStates(p, configDir, bin) {
-	settleSeatTokens([configDir], { bin, env: p.env });
+	settleSeatTokens([configDir], { bin, env: p.env, spawn: p.claude });
 	const r = runClaude(["agents", "--json", "--all"], {
 		env: buildSeatEnv(p.env, configDir),
 		timeout: CALL_TIMEOUT_MS,

@@ -2,73 +2,63 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { GH_FAILING_SCRIPT, installGhStubServer } from "./lib/gh-stub.ts";
-import { hostRoot } from "./lib/host-root.js";
-import { runInProcess } from "./lib/run-in-process.js";
+import {
+	BATCH,
+	buildSuiteRuns,
+	FAST,
+	git,
+	SLOW,
+} from "./lib/suite-runs-testkit.ts";
 
-const SCRIPT = path.resolve(__dirname, "check-file-ci-time.js");
+const SCRIPT = path.join(__dirname, "check-file-ci-time.js");
+const TICKET_SCRIPT = path.join(__dirname, "report-slow-test-files.mts");
 
-const ROOT = hostRoot();
-const SLOW = "scripts/check-file-ci-time.test.ts";
-const FAST = "scripts/lib/file-ci-time.test.ts";
-const SPOTTY = "scripts/lib/suite-timings.js";
+const LAST_THREE = ["103", "102", "101"];
 
-const serveGh = installGhStubServer(`const fs = require("node:fs");
-const path = require("node:path");
-const at = (f) => path.join(env.GH_STUB_DIR, f);
-fs.appendFileSync(at("gh.log"), JSON.stringify(argv) + "\\n");
-const flag = (name) => argv[argv.indexOf(name) + 1];
-if (argv[0] === "run" && argv[1] === "list") {
-	const limit = Number(flag("--limit"));
-	const lander = Array.from({ length: limit }, (_, i) => ({ databaseId: 200 + i, headBranch: "lander/batch" }));
-	const all = [...lander, ...JSON.parse(fs.readFileSync(at("main.json"), "utf8"))];
-	const branch = argv.includes("--branch") ? flag("--branch") : null;
-	out(JSON.stringify((branch ? all.filter((r) => r.headBranch === branch) : all).slice(0, limit)));
-	exit(0);
-}
-if (argv[0] === "run" && argv[1] === "download") {
-	fs.cpSync(at(argv[2]), path.resolve(cwd, flag("-D")), { recursive: true });
+const serveGh =
+	installGhStubServer(`if (argv[0] === "api" && argv[1].endsWith("/issues")) {
+	out("[[]]");
 	exit(0);
 }
 err("unrouted: " + argv.join(" "));
 exit(1);`);
 
 let dir: string;
+let repo: string;
+let reports: string;
+let writeRun: ReturnType<typeof buildSuiteRuns>["writeRun"];
 beforeEach(() => {
-	dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-file-ci-time-"));
+	dir = fs.realpathSync(
+		fs.mkdtempSync(path.join(os.tmpdir(), "wfc-file-ci-time-")),
+	);
+	({ repo, reports, writeRun } = buildSuiteRuns(dir));
+	vi.stubEnv("WFC_GH", serveGh(dir).env.WFC_GH);
 });
 afterEach(() => {
+	vi.unstubAllEnvs();
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function writeSweep(runId: string, files: Record<string, number>) {
-	const shard = path.join(dir, runId, "vitest-report-1");
-	fs.mkdirSync(shard, { recursive: true });
-	const testResults = Object.entries(files).map(([file, seconds]) => ({
-		name: path.join(ROOT, file),
-		duration: seconds * 1000,
-		status: "passed",
-		assertionResults: [],
-	}));
-	fs.writeFileSync(
-		path.join(shard, "vitest-1.json"),
-		JSON.stringify({ testResults }),
-	);
-}
-
-const run = () => {
-	const r = runInProcess(SCRIPT, ["--reports", dir]);
-	return { status: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
+const runIn = async (cwd: string, script: string, ...flags: string[]) => {
+	const r = await inProcess(script, flags, cwd);
+	return { exit: r.exit, out: `${r.stdout}${r.stderr}` };
 };
 
+const run = () => runIn(repo, SCRIPT, "--reports", reports);
+
+const runTicket = () =>
+	runIn(repo, TICKET_SCRIPT, "--reports", reports, "--dry-run");
+
 describe("check-file-ci-time.js", () => {
-	it("fails on each file over the limit, naming its median and three times", () => {
-		writeSweep("103", { [SLOW]: 340, [FAST]: 1 });
-		writeSweep("102", { [SLOW]: 61, [FAST]: 90 });
-		writeSweep("101", { [SLOW]: 89, [FAST]: 2 });
-		const { status, out } = run();
-		expect(status).toBe(1);
+	it("fails on each file over the limit, naming its median and three times", async () => {
+		writeRun("103", { [SLOW]: 340, [FAST]: 1 });
+		writeRun("102", { [SLOW]: 61, [FAST]: 90 });
+		writeRun("101", { [SLOW]: 89, [FAST]: 2 });
+		const { exit, out } = await run();
+		expect(exit).toBe(1);
 		expect(out).toContain(
 			`89 s  ${SLOW} — 340 s (run 103), 61 s (run 102), 89 s (run 101)`,
 		);
@@ -79,136 +69,158 @@ describe("check-file-ci-time.js", () => {
 		);
 	});
 
-	it("fails on a 61 s median and passes a 59 s one", () => {
-		for (const r of ["3", "2", "1"]) writeSweep(r, { [SLOW]: 61, [FAST]: 59 });
-		const { status, out } = run();
-		expect(status).toBe(1);
+	it("fails on a 61 s median and passes one of exactly 60 s, naming the newest runs", async () => {
+		for (const r of LAST_THREE) writeRun(r, { [SLOW]: 61, [FAST]: 60 });
+		const { exit, out } = await run();
+		expect(exit).toBe(1);
 		expect(out).toContain(`61 s  ${SLOW}`);
+		expect(out).toContain(
+			"is over 60 s (newest runs read: 103, 102, 101), slowest first:",
+		);
 		expect(out).not.toContain(`${FAST} —`);
-		for (const r of ["3", "2", "1"]) writeSweep(r, { [SLOW]: 59 });
-		const passed = run();
-		expect(passed.status).toBe(0);
-		expect(passed.out).toContain("OK: no test file's median CI time");
 	});
 
-	it("passes a median of exactly 60 s", () => {
-		for (const r of ["3", "2", "1"]) writeSweep(r, { [SLOW]: 60 });
-		const { status, out } = run();
-		expect(status).toBe(0);
-		expect(out).toContain("OK: no test file's median CI time");
+	it("prints OK with no file over, naming the newest runs", async () => {
+		for (const r of LAST_THREE) writeRun(r, { [SLOW]: 60 });
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
+		expect(out).toContain(
+			"OK: no test file's median CI time over the last 3 runs of its current version is over 60 s (newest runs read: 103, 102, 101).",
+		);
 	});
 
-	it("counts only the failing files in its FAIL line, an unjudged slow one warned", () => {
-		writeSweep("3", { [SLOW]: 90, [SPOTTY]: 200 });
-		writeSweep("2", { [SLOW]: 90 });
-		writeSweep("1", { [SLOW]: 90 });
-		const { status, out } = run();
-		expect(status).toBe(1);
+	it("counts only the failing files in its FAIL line, an unjudged slow one warned", async () => {
+		writeRun("103", { [SLOW]: 90, [FAST]: 200 });
+		writeRun("102", { [SLOW]: 90 });
+		writeRun("101", { [SLOW]: 90 });
+		const { exit, out } = await run();
+		expect(exit).toBe(1);
 		expect(out).toContain("FAIL: 1 file(s) over 60 s");
-		expect(out).toContain(`  ${SPOTTY} — 200 s (run 3)`);
+		expect(out).toContain(`  ${FAST} — 200 s (run 103)`);
 	});
 
-	it("judges a file missing from a sweep on the latest three it ran in", () => {
-		writeSweep("104", { [SLOW]: 1, [SPOTTY]: 70 });
-		writeSweep("103", { [SLOW]: 1 });
-		writeSweep("102", { [SLOW]: 1, [SPOTTY]: 80 });
-		writeSweep("101", { [SLOW]: 1, [SPOTTY]: 5 });
-		const { status, out } = run();
-		expect(status).toBe(1);
+	it("judges a file missing from a run on the latest three it ran in", async () => {
+		writeRun("104", { [SLOW]: 1, [FAST]: 70 });
+		writeRun("103", { [SLOW]: 1 });
+		writeRun("102", { [SLOW]: 1, [FAST]: 80 });
+		writeRun("101", { [SLOW]: 1, [FAST]: 5 });
+		const { exit, out } = await run();
+		expect(exit).toBe(1);
 		expect(out).toContain(
-			`70 s  ${SPOTTY} — 70 s (run 104), 80 s (run 102), 5 s (run 101)`,
+			`70 s  ${FAST} — 70 s (run 104), 80 s (run 102), 5 s (run 101)`,
 		);
 	});
 
-	it("prints OK with no file over, naming the sweeps judged", () => {
-		for (const r of ["3", "2", "1"]) writeSweep(r, { [SLOW]: 60 });
-		const { status, out } = run();
-		expect(status).toBe(0);
+	it("only warns on an unjudged file that was over the limit in a run, never OK", async () => {
+		writeRun("103", { [SLOW]: 1, [FAST]: 200 });
+		writeRun("102", { [SLOW]: 1 });
+		writeRun("101", { [SLOW]: 1 });
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
 		expect(out).toContain(
-			"OK: no test file's median CI time over its last 3 sweeps (latest 3, 2, 1) is over 60 s.",
-		);
-	});
-
-	it("only warns on an unjudged file that was over the limit in a sweep, never OK", () => {
-		writeSweep("3", { [SLOW]: 1, [SPOTTY]: 200 });
-		writeSweep("2", { [SLOW]: 1 });
-		writeSweep("1", { [SLOW]: 1 });
-		const { status, out } = run();
-		expect(status).toBe(0);
-		expect(out).toContain(
-			`1 file(s) timed in fewer than 3 of the 3 sweeps read, unjudged; over 60 s in a sweep:\n  ${SPOTTY} — 200 s (run 3)`,
+			`1 file(s) unjudged, their current version timed in fewer than 3 of the 3 runs read; over 60 s in a run:\n  ${FAST} — 200 s (run 103)`,
 		);
 		expect(out).toContain("WARN: 1 file(s) over 60 s");
 		expect(out).not.toContain("OK:");
 	});
 
-	it("says in its OK line how many files went unjudged", () => {
-		writeSweep("3", { [SLOW]: 1, [SPOTTY]: 2 });
-		writeSweep("2", { [SLOW]: 1 });
-		writeSweep("1", { [SLOW]: 1 });
-		expect(run().out).toContain(
-			"1 file(s) timed in fewer than 3 of the 3 sweeps read are unjudged, none over 60 s in any.",
+	it("says in its OK line how many files went unjudged", async () => {
+		writeRun("103", { [SLOW]: 1, [FAST]: 2 });
+		writeRun("102", { [SLOW]: 1 });
+		writeRun("101", { [SLOW]: 1 });
+		expect((await run()).out).toContain(
+			"1 file(s) unjudged, their current version timed in fewer than 3 of the 3 runs read, none over 60 s in a run of that version.",
 		);
 	});
 
-	it("names a run with no reports it passed over", () => {
-		for (const r of ["4", "2", "1"]) writeSweep(r, { [SLOW]: 1 });
-		fs.mkdirSync(path.join(dir, "3"));
-		expect(run().out).toContain(
-			"Passed over 1 run(s) with no vitest reports: 3.",
+	it("passes a file slow in three sweeps and faster in the batch runs between them, as the ticket does (#8537)", async () => {
+		for (const [batch, sweep] of [
+			["106", "105"],
+			["104", "103"],
+			["102", "101"],
+		] as const) {
+			writeRun(batch, { [SLOW]: 9 }, { branch: BATCH });
+			writeRun(sweep, { [SLOW]: 62 });
+		}
+		const check = await run();
+		expect(check.exit).toBe(0);
+		expect(check.out).toContain("(newest runs read: 106, 105, 104)");
+		const ticket = await runTicket();
+		expect(ticket.exit).toBe(0);
+		expect(ticket.out).toContain("OK: no test file's current version is over");
+		expect(ticket.out).not.toContain(SLOW);
+	});
+
+	it("fails a file over the limit in two of its last three runs, one a batch run, and the ticket lists it (#8537)", async () => {
+		writeRun("104", { [SLOW]: 62 }, { branch: BATCH });
+		writeRun("103", { [SLOW]: 5 });
+		writeRun("102", { [SLOW]: 70 });
+		writeRun("101", { [SLOW]: 5 });
+		const { exit, out } = await run();
+		expect(exit).toBe(1);
+		expect(out).toContain(
+			`62 s  ${SLOW} — 62 s (run 104), 5 s (run 103), 70 s (run 102)`,
+		);
+		expect((await runTicket()).out).toContain(`62 s  ${SLOW}`);
+	});
+
+	it("does not fail a file main changed after its slow runs, and counts it unjudged (#8537)", async () => {
+		for (const r of LAST_THREE)
+			writeRun(r, { [SLOW]: 90, [FAST]: 1 }, { at: "uncut" });
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
+		expect(out).not.toContain(SLOW);
+		expect(out).toContain(
+			"OK: no test file's median CI time over the last 3 runs of its current version is over 60 s (newest runs read: 103, 102, 101). 1 file(s) unjudged, their current version timed in fewer than 3 of the 3 runs read, none over 60 s in a run of that version.",
 		);
 	});
 
-	it("skips, naming GitHub, where gh cannot list the runs", () => {
+	it("takes no reading from a batch run whose commit is not on main (#8537)", async () => {
+		const offMain = { at: "dropped", branch: BATCH } as const;
+		for (const r of ["105", "104"]) writeRun(r, { [SLOW]: 90 }, offMain);
+		for (const r of LAST_THREE) writeRun(r, { [SLOW]: 1 });
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
+		expect(out).toContain("(newest runs read: 103, 102, 101)");
+	});
+
+	it("is BROKEN, not skipped, in a shallow checkout, naming the way out (#8537)", async () => {
+		for (const r of LAST_THREE) writeRun(r, { [SLOW]: 1 });
+		const shallow = path.join(dir, "shallow");
+		git(dir, "clone", "-q", "--depth", "1", `file://${repo}`, shallow);
+		const { exit, out } = await runIn(shallow, SCRIPT, "--reports", reports);
+		expect(exit).toBe(2);
+		expect(out).toMatch(
+			/is a shallow checkout.*`git fetch --unshallow`.*`fetch-depth: 0`/,
+		);
+		expect(out).not.toContain("SKIP");
+	});
+
+	it("skips, naming GitHub, where gh cannot list the runs", async () => {
 		const gh = path.join(dir, "gh");
 		fs.writeFileSync(gh, GH_FAILING_SCRIPT, { mode: 0o755 });
-		const r = runInProcess(SCRIPT, [], { env: { ...process.env, WFC_GH: gh } });
-		expect(r.status).toBe(0);
-		expect(`${r.stdout}${r.stderr}`).toContain(
+		vi.stubEnv("WFC_GH", gh);
+		const { exit, out } = await runIn(repo, SCRIPT);
+		expect(exit).toBe(0);
+		expect(out).toContain(
 			"SKIP: GitHub unreachable listing scheduled-checks.yml runs",
 		);
 	});
 
-	it("judges the last three sweeps on main while a full list of lander runs is newer, listing main by --branch (#4559)", () => {
-		const sweeps = { "103": 340, "102": 61, "101": 89 };
-		for (const [id, seconds] of Object.entries(sweeps))
-			writeSweep(id, { [SLOW]: seconds });
-		const log = path.join(dir, "gh.log");
-		const main = Object.keys(sweeps).map((id) => ({
-			databaseId: Number(id),
-			headBranch: "main",
-		}));
-		fs.writeFileSync(path.join(dir, "main.json"), JSON.stringify(main));
-		const stub = serveGh(dir);
-		const r = runInProcess(SCRIPT, [], {
-			env: { ...process.env, ...stub.env },
-		});
-		expect(r.status).toBe(1);
-		expect(`${r.stdout}${r.stderr}`).toContain(
-			`89 s  ${SLOW} — 340 s (run 103), 61 s (run 102), 89 s (run 101)`,
-		);
-		const lists = fs
-			.readFileSync(log, "utf8")
-			.trim()
-			.split("\n")
-			.map((l) => JSON.parse(l) as string[])
-			.filter((a) => a[1] === "list");
-		expect(lists.map((a) => a[a.indexOf("--branch") + 1])).toEqual(["main"]);
+	it("is BROKEN on a bad invocation", async () => {
+		const { exit, out } = await runIn(repo, SCRIPT, "--bogus");
+		expect(exit).toBe(2);
+		expect(out).toContain("--bogus");
+		expect(out).toContain("usage: node check-file-ci-time.js");
 	});
 
-	it("is BROKEN on a bad invocation", () => {
-		const r = runInProcess(SCRIPT, ["--bogus"]);
-		expect(r.status).toBe(2);
-	});
-
-	it("says it judged nothing, and never OK, with fewer than three sweeps readable", () => {
-		writeSweep("2", { [SLOW]: 500 });
-		writeSweep("1", { [SLOW]: 500 });
-		fs.mkdirSync(path.join(dir, "3"));
-		const { status, out } = run();
-		expect(status).toBe(0);
+	it("says it judged nothing, and never OK, with fewer than three runs readable", async () => {
+		writeRun("102", { [SLOW]: 500 });
+		writeRun("101", { [SLOW]: 500 });
+		const { exit, out } = await run();
+		expect(exit).toBe(0);
 		expect(out).toContain(
-			"SKIP: judged nothing: 2 run(s) with vitest reports readable (2, 1), 3 needed to judge a file.",
+			"SKIP: judged nothing: 2 run(s) with vitest reports readable (102, 101), 3 needed to judge a file.",
 		);
 		expect(out).not.toContain("OK");
 	});
