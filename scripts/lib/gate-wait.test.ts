@@ -703,7 +703,7 @@ describe("waitForGate on the turn and the climb charge it reads", () => {
 			out: { write: (s: string) => said.push(s) },
 		});
 		expect(said.join("")).toMatch(
-			/\(MemAvailable 3000 MB, less 700 MB the other queue's launches have yet to draw, against the ~3250 MB rung\)/,
+			/\(MemAvailable 3000 MB, less 700 MB other launches have yet to draw, against the ~3250 MB rung\)/,
 		);
 	});
 });

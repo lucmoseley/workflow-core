@@ -15,6 +15,7 @@ import {
 	writeProcRoot,
 	writeReapScript,
 } from "./admission-testkit.ts";
+import { buildWindowsMinute } from "./meminfo-fake.ts";
 import { writePsStub } from "./ps-stub.ts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
@@ -165,14 +166,7 @@ export const machineEnv = (m: Machine) => {
 	const minuteLog = path.join(dir, "memwatch-minute.jsonl");
 	fs.rmSync(minuteLog, { force: true });
 	if (windowsMb !== undefined)
-		fs.writeFileSync(
-			minuteLog,
-			`${JSON.stringify({
-				ts: new Date().toISOString(),
-				win_avail_mb: windowsMb,
-				win_age_s: 0,
-			})}\n`,
-		);
+		fs.writeFileSync(minuteLog, buildWindowsMinute(windowsMb));
 	return {
 		MEMWATCH_MINUTE_LOG: minuteLog,
 		...buildIsolatedEnv(dir, { landers, gates, heldRuns, typechecks }),
