@@ -876,6 +876,21 @@ describe("the seats: line (#3733)", () => {
 		});
 	});
 
+	it("says on each reading whether its seat is logged out (#8551)", () => {
+		const view = buildSeatsView({
+			seats: [
+				buildSeat(".claude3", 40, 20),
+				{ ...buildSeat(".claude2", null, null, { fits: 0 }), loggedOut: true },
+			],
+			overflow: [],
+			typedSeat: null,
+			ceilings,
+		});
+		expect(
+			Object.fromEntries(view.readings.map((r) => [r.seat, r.loggedOut])),
+		).toEqual({ "~/.claude3": false, "~/.claude2": true });
+	});
+
 	it("gives no read time on a week that carries none", () => {
 		const unstamped = buildSeat(".claude3", 100, null, {
 			fits: null,

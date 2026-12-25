@@ -30,6 +30,15 @@ import { buildUsageCache } from "./usage-probe-fake.ts";
 
 const NO_TRIES = { triedAt: {}, now: NOW };
 
+const withSeatDir = (use: (seat: string) => void) => {
+	const seat = fs.mkdtempSync(path.join(os.tmpdir(), "seat-login-"));
+	try {
+		use(seat);
+	} finally {
+		fs.rmSync(seat, { recursive: true, force: true });
+	}
+};
+
 const planSeat = (name: string, weekFull: boolean) =>
 	buildSeat(name, weekFull ? FULL : 50, 10);
 
@@ -322,6 +331,7 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 		seatsDueRead(["s"], {
 			barsOf: () => bars,
 			triedAt: tried === undefined ? {} : { s: tried },
+			loggedOut: {},
 			hasRunSince: () => ran,
 			now: NOW,
 		});
@@ -334,11 +344,39 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 						? barsOf(10, 60_000, NOW + dayMs)
 						: barsOf(100, 6 * dayMs, NOW - dayMs),
 				triedAt: {},
+				loggedOut: {},
 				hasRunSince: () => false,
 				now: NOW,
 			}),
 		).toEqual(["behind"]);
 	});
+
+	it.each([
+		["unread", barsOf(null, 0, NOW + dayMs), true],
+		["stale", barsOf(40, hourMs, NOW + dayMs), true],
+		["at 100% before its reset", barsOf(100, dayMs, NOW + hourMs), false],
+		["read by hand since", barsOf(40, 60_000, NOW + dayMs), false],
+	])(
+		"reads a logged-out seat, %s, once its credentials hold a new login, only where a read can tell more (#8551)",
+		(_week, bars, isDue) => {
+			withSeatDir((seat) => {
+				const dueWhen = (loggedOut: Record<string, number>) =>
+					seatsDueRead([seat], {
+						barsOf: () => bars,
+						triedAt: { [seat]: NOW - MIN },
+						loggedOut,
+						hasRunSince: () => false,
+						now: NOW,
+					});
+				const wasOut = { [seat]: NOW - 30 * MIN };
+				writeCredentials(seat, "blanked", NOW - 30 * MIN);
+				expect(dueWhen(wasOut)).toEqual([]);
+				writeCredentials(seat, "signed-in", NOW);
+				expect(dueWhen(wasOut)).toEqual(isDue ? [seat] : []);
+				expect(dueWhen({})).toEqual([]);
+			});
+		},
+	);
 
 	it("gives a seat at 100% before its reset no probe, however old or busy", () => {
 		expect(due(barsOf(100, 6 * dayMs, NOW + hourMs), { ran: true })).toEqual(
@@ -395,9 +433,6 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 		const once = seatTriedAfter({ s: 4 }, unmoved, NOW);
 		expect(once).toEqual({ s: 6 });
 		expect(seatTriedAfter(once, unmoved, NOW)).toEqual({ s: NOW });
-		expect(
-			seatTriedAfter({ s: 4 }, unmoved, NOW, { retryUnmoved: false }),
-		).toEqual({ s: NOW });
 	});
 
 	it("marks a finished probe that printed its week with the stamp at or before its start", () => {
@@ -610,17 +645,31 @@ describe("a logged-out plan seat (#5940)", () => {
 		).toEqual({});
 	});
 
+	it("is cleared with no probe by a login its credentials took after the logout (#8551)", () => {
+		withSeatDir((seat) => {
+			const out = { [seat]: NOW };
+			writeCredentials(seat, "signed-in", NOW - MIN);
+			expect(loggedOutAfter(out, [], NOW + 5 * MIN)).toEqual(out);
+			writeCredentials(seat, "signed-in", NOW + MIN);
+			expect(loggedOutAfter(out, [], NOW + 5 * MIN)).toEqual({});
+			const refused = loggedOutAfter(
+				out,
+				[{ seat, outcome: "logged-out" }],
+				NOW + 5 * MIN,
+			);
+			expect(refused).toEqual({ [seat]: NOW + 5 * MIN });
+			expect(loggedOutAfter(refused, [], NOW + 10 * MIN)).toEqual(refused);
+		});
+	});
+
 	it("is recorded from its blanking time where its credentials were blanked before the probe (#8187)", () => {
 		const blankedAt = NOW - 30 * MIN;
-		const seat = fs.mkdtempSync(path.join(os.tmpdir(), "seat-blanked-"));
-		try {
+		withSeatDir((seat) => {
 			writeCredentials(seat, "blanked", blankedAt);
 			expect(
 				loggedOutAfter({}, [{ seat, outcome: "logged-out" }], NOW),
 			).toEqual({ [seat]: blankedAt });
-		} finally {
-			fs.rmSync(seat, { recursive: true, force: true });
-		}
+		});
 	});
 
 	it("reads with no fit, so nothing launches on it, while a probe still retries it", () => {

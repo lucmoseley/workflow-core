@@ -4,7 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readBlankedAt, readBlankedText } from "./seat-credentials.mts";
+import {
+	readBlankedAt,
+	readBlankedText,
+	readLoginWrittenAt,
+} from "./seat-credentials.mts";
 import { writeCredentials } from "./seat-credentials-testkit.ts";
 
 let seat = "";
@@ -16,6 +20,18 @@ afterEach(() => {
 });
 
 const T = Date.parse("2026-12-16T07:26:31Z");
+
+describe("a seat's login (#8551)", () => {
+	it("is dated by its file's mtime, and by nothing where the file holds none", () => {
+		expect(readLoginWrittenAt(seat)).toBeNull();
+		writeCredentials(seat, "signed-in", T);
+		expect(readLoginWrittenAt(seat)).toBe(T);
+		for (const shape of ["blanked", "logged-out"] as const) {
+			writeCredentials(seat, shape, T);
+			expect(readLoginWrittenAt(seat)).toBeNull();
+		}
+	});
+});
 
 describe("a seat's blanked login (#8187)", () => {
 	it("dates a blanked file by its mtime", () => {

@@ -62,6 +62,7 @@ const buildSeatRead = (
 	weekFull = false,
 ) => ({
 	seat,
+	loggedOut: false,
 	week,
 	weekFull,
 	weekResets: null,
@@ -1191,6 +1192,20 @@ describe("the plan and credit rows", () => {
 
 		it("reads a seat with no reading as unread", () => {
 			expect(shown(buildReading(null, null, null))).toBe("  .claude2  unread");
+		});
+
+		it("says a plan is logged out, in place of unread or under its last figure (#8551)", () => {
+			const rowsFor = (reading: object) =>
+				textsInSplit(buildHolding({ ...reading, loggedOut: true })).filter(
+					(t) => t.startsWith("  "),
+				);
+			const unread = rowsFor(buildReading(null, null, null));
+			expect(unread).toContain("  .claude2  logged out");
+			expect(unread).not.toContain("    logged out");
+			const read = rowsFor(buildReading(null, 74, ago(300_000)));
+			const i = read.indexOf("  .claude2  74% used (5m ago)");
+			expect(i).not.toBe(-1);
+			expect(read[i + 1]).toBe("    logged out");
 		});
 
 		it("shows the picker's 0 for a week the account does not report (#3758)", () => {

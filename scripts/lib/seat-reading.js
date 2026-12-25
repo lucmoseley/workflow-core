@@ -22,7 +22,7 @@ const {
 const { DAY_MS } = require("./retained-jsonl.js");
 const { hasResetPassed } = require("./usage-cache.js");
 const { LOGGED_OUT } = require("./probe-outcome.js");
-const { readBlankedAt } = require("./seat-credentials.mts");
+const { readBlankedAt, readLoginWrittenAt } = require("./seat-credentials.mts");
 const { envNumber } = require("./env-number.mts");
 
 /** @typedef {import("./refill-decide.js").SeatReading} SeatReading */
@@ -213,11 +213,12 @@ function readSizedSeats(
  * @param {string[]} seats
  * @param {{barsOf: (seat: string) => ReturnType<
  *     typeof import("./allowance.js").readAllowance>,
- *   triedAt: Record<string, number>,
+ *   triedAt: Record<string, number>, loggedOut: LoggedOut,
  *   hasRunSince: (seat: string, sinceMs: number) => boolean, now: number}} io
  * @returns {string[]}
  */
-function seatsDueRead(seats, { barsOf, triedAt, hasRunSince, now }) {
+function seatsDueRead(seats, { barsOf, triedAt, loggedOut, hasRunSince, now }) {
+	const out = loggedOutAfter(loggedOut, [], now);
 	return seats.filter((seat) => {
 		const bars = barsOf(seat);
 		const week = bars.weekly_all;
@@ -225,6 +226,7 @@ function seatsDueRead(seats, { barsOf, triedAt, hasRunSince, now }) {
 		if (isBarFull(week, now) || isTrustworthy(bars)) return false;
 		const last = Math.max(week.fetchedAtMs ?? 0, triedAt[seat] ?? 0);
 		return (
+			(seat in loggedOut && !(seat in out)) ||
 			(resets <= now && resets > last) ||
 			now - last >= DAY_MS ||
 			hasRunSince(seat, last)
@@ -247,14 +249,8 @@ const probeOutcome = (outcome, { printedWeek, stampMs, startMs }) =>
  * @param {Record<string, number>} triedAt
  * @param {Probe[]} probes
  * @param {number} now
- * @param {{retryUnmoved?: boolean}} [opts]
  */
-const seatTriedAfter = (
-	triedAt,
-	probes,
-	now,
-	{ retryUnmoved = true } = {},
-) => ({
+const seatTriedAfter = (triedAt, probes, now) => ({
 	...triedAt,
 	...Object.fromEntries(
 		probes
@@ -262,15 +258,16 @@ const seatTriedAfter = (
 			.map((p) => {
 				const stamp = p.stampMs ?? 0;
 				const retry =
-					retryUnmoved &&
-					p.outcome === STAMP_UNMOVED &&
-					(triedAt[p.seat] ?? 0) <= stamp;
+					p.outcome === STAMP_UNMOVED && (triedAt[p.seat] ?? 0) <= stamp;
 				return [p.seat, retry ? stamp + 1 : now];
 			}),
 	),
 });
 
-/** @typedef {Record<string, number>} LoggedOut */
+/**
+ * @typedef {Record<string, number>} LoggedOut
+ * @typedef {{triedAt: Record<string, number>, loggedOut: LoggedOut}} SeatMarks
+ */
 
 const SIGNED_IN = ["stopped", "finished"];
 
@@ -284,7 +281,11 @@ const probeKindOf = (p) => p.outcome.replace(/ .*/s, "");
  * @returns {LoggedOut}
  */
 function loggedOutAfter(loggedOut, probes, now) {
-	const next = { ...loggedOut };
+	const next = Object.fromEntries(
+		Object.entries(loggedOut).filter(
+			([seat, outAt]) => (readLoginWrittenAt(seat) ?? 0) <= outAt, // ruling:R8551-3
+		),
+	);
 	for (const p of probes)
 		if (probeKindOf(p) === LOGGED_OUT)
 			next[p.seat] ??= readBlankedAt(p.seat) ?? now;
