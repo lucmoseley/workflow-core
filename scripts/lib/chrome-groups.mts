@@ -99,7 +99,10 @@ function isKnown(label: string, known: string[]) {
 	return known.some((k) => (cut ? k.startsWith(shown) : k === shown));
 }
 
-function hasOnlyPagesOf(group: Group, { tabs, seen }: GroupOwner) {
+function hasOnlyPagesOf(
+	group: Group,
+	{ tabs = [], seen = [] }: Pick<ChildRecord, "tabs" | "seen">,
+) {
 	const known = [...tabs, ...seen]
 		.flatMap((p) => [plain(p.title), plain(p.url)])
 		.filter((k) => k !== "");
@@ -107,8 +110,8 @@ function hasOnlyPagesOf(group: Group, { tabs, seen }: GroupOwner) {
 	return paged.length > 0 && paged.every((l) => isKnown(l, known));
 }
 
-const isAnotherLive = ({ profile }: GroupOwner, ending: Set<string>) =>
-	listRecords().some(
+const listLiveOthers = ({ profile }: GroupOwner, ending: Set<string>) =>
+	listRecords().filter(
 		(r: ChildRecord) =>
 			!ending.has(r.sessionId) &&
 			isLauncherLive(r) &&
@@ -123,7 +126,7 @@ function findAloneInOwnWindow(
 	open: Group[],
 	ending: Set<string>,
 ) {
-	if (isAnotherLive(owner, ending)) return [];
+	if (listLiveOthers(owner, ending).length > 0) return [];
 	return listChildWindows()
 		.filter((w) => w.child === owner.sessionId)
 		.map((w) => open.filter((g) => g.hwnd === w.hwnd))
@@ -173,6 +176,7 @@ interface Claim {
 	visible: Group[];
 	open: Group[];
 	mine: Group[];
+	isContested: boolean;
 }
 
 const listHandedOver = (ending: Set<string>) =>
@@ -204,13 +208,20 @@ function buildClaims(
 		const saved = visible.filter(
 			(g) => g.kind === "saved" && hasOnlyPagesOf(g, owner),
 		);
-		return { owner, shown, visible, open, mine: [...open, ...saved] };
+		const isContested = listLiveOthers(owner, ending).some((r: ChildRecord) =>
+			open.some(
+				(g) => !owner.groups.includes(g.target) && hasOnlyPagesOf(g, r),
+			),
+		);
+		const mine = [...open, ...saved];
+		return { owner, shown, visible, open, mine, isContested };
 	});
 }
 
-const isAmbiguous = ({ open }: Claim, claims: Claim[]) =>
+const isAmbiguous = ({ open, isContested }: Claim, claims: Claim[]) =>
+	isContested ||
 	open.length >
-	claims.filter((c) => c.open.some((g) => open.includes(g))).length;
+		claims.filter((c) => c.open.some((g) => open.includes(g))).length;
 
 const GONE: Dropped = { outcome: "gone", reason: "gone" };
 const judgeUnshown = ({ tabs, seen }: GroupOwner): Dropped =>
@@ -221,7 +232,7 @@ const judgeUnshown = ({ tabs, seen }: GroupOwner): Dropped =>
 				reason: "no Chrome window of its profile is open",
 			};
 const AMBIGUOUS =
-	"more than one open Claude tab group shows only pages it listed";
+	"another open Claude tab group, or a running helper, shows the same pages";
 const failed = (reason: string): Dropped => ({ outcome: "failed", reason });
 
 function judgeUnclaimed(

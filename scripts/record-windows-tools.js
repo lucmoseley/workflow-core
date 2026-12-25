@@ -22,7 +22,7 @@ const { powershellBin, toWin } = require("./lib/windows-host.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const USAGE =
-	"usage: record-windows-tools.js cdb [<dump>]|powershell|wslpath|desktop-helper|chrome-groups <hwnd>:<id> (a Claude tab group of your own, which it deletes)";
+	"usage: record-windows-tools.js cdb [<dump>]|powershell|wslpath|desktop-helper|chrome-groups <hwnd>:<id>|chrome-saved-groups <hwnd>:<id> (a Claude tab group of your own, open or saved, which it deletes)";
 // guess, #5813: a few entries show a whole write and keep the fixture short
 const READ_ENTRIES = 4;
 
@@ -283,7 +283,7 @@ function recordChromeGroups(target = "") {
 		throw new Error(`window ${hwnd} shows no Claude tab group ${id}`);
 	return {
 		read: { ...read, groups },
-		delete: JSON.parse(runGroups(["delete", target])),
+		delete: asObject(JSON.parse(runGroups(["delete", target]))),
 	};
 }
 
@@ -294,6 +294,7 @@ const RECORDERS = {
 	wslpath: recordWslpath,
 	"desktop-helper": recordDesktopHelper,
 	"chrome-groups": recordChromeGroups,
+	"chrome-saved-groups": recordChromeGroups,
 };
 
 async function main() {
@@ -316,7 +317,7 @@ async function main() {
 	}
 	const tool = positionals[0] ?? "";
 	const record = RECORDERS[tool];
-	const takesArg = tool === "cdb" || tool === "chrome-groups";
+	const takesArg = tool === "cdb" || record === recordChromeGroups;
 	if (!record || positionals.length > (takesArg ? 2 : 1)) {
 		writeFd(2, `${USAGE}\n`);
 		return 2;

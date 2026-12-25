@@ -2,17 +2,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { assertPin } from "./lib/call-cost-harness.js";
+import { assertPin, spawnCallCost } from "./lib/call-cost-harness.js";
 import {
 	type CostFixture,
 	defineCostFixture,
 } from "./lib/hook-cost-testkit.ts";
-import { keptSpawn } from "./lib/kept-spawn.js";
 
 const ENTRY = path.join(__dirname, "guard-chrome-tabs.mts");
-const PRELOAD = path.join(__dirname, "lib/fixtures/list-loads-preload.mjs");
 
 const costFixture = defineCostFixture();
 
@@ -38,58 +35,23 @@ const PIN = {
 	maxBytes: 180_000,
 };
 
-const readLoads = (log: string) => {
-	const lines = fs
-		.readFileSync(log, "utf8")
-		.trimEnd()
-		.split("\n")
-		.map((l): { kind: string; value: string } => JSON.parse(l));
-	const pick = (kind: string) =>
-		lines.filter((l) => l.kind === kind).map((l) => l.value);
-	return {
-		modules: pick("module").map((url) =>
-			path.relative(__dirname, fileURLToPath(url)),
-		),
-		children: pick("child"),
-	};
-};
-
-const weigh = (modules: string[]) => {
-	const sizes = Object.fromEntries(
-		modules.map((m) => [m, fs.statSync(path.join(__dirname, m)).size]),
-	);
-	const bytes = Object.values(sizes).reduce((sum, n) => sum + n, 0);
-	return { modules, sizes, bytes };
-};
-
 describe("guard-chrome-tabs.mts's per-call cost (#8542)", () => {
 	it("keeps a Chrome tool call under PostToolUse within its load pin, and starts nothing", () => {
-		const log = path.join(fx.dir, "loads.jsonl");
-		const r = keptSpawn("fd").spawnSync(
-			process.execPath,
-			["--import", PRELOAD, ENTRY],
-			{
+		const r = spawnCallCost(ENTRY, [], {
+			cwd: fx.repo,
+			env: { ...fx.env, CLAUDE_CODE_ENTRYPOINT: "cli" },
+			stdin: JSON.stringify({
+				session_id: "sess-8542",
+				transcript_path: path.join(fx.dir, "home", "transcript.jsonl"),
 				cwd: fx.repo,
-				encoding: "utf8",
-				env: {
-					...fx.env,
-					CLAUDE_CODE_ENTRYPOINT: "cli",
-					LIST_LOADS_LOG: log,
-				},
-				input: JSON.stringify({
-					session_id: "sess-8542",
-					transcript_path: path.join(fx.dir, "home", "transcript.jsonl"),
-					cwd: fx.repo,
-					hook_event_name: "PostToolUse",
-					tool_name: "mcp__claude-in-chrome__tabs_create_mcp",
-					tool_input: {},
-				}),
-			},
-		);
-		expect(r).toMatchObject({ status: 0, stdout: "", stderr: "" });
-		const { modules, children } = readLoads(log);
-		expect(modules).toContain("guard-chrome-tabs.mts");
-		assertPin(weigh(modules), PIN);
-		expect(children).toEqual([]);
+				hook_event_name: "PostToolUse",
+				tool_name: "mcp__claude-in-chrome__tabs_create_mcp",
+				tool_input: {},
+			}),
+		});
+		expect(r.stdout).toBe("");
+		expect(r.modules).toContain("guard-chrome-tabs.mts");
+		assertPin(r, PIN);
+		expect(r.children).toEqual([]);
 	});
 });

@@ -39,12 +39,18 @@ function namesUrl(message: string, url: string): boolean {
 }
 
 async function buildReason(unnamed: OpenTab[]): Promise<string> {
-	const { named } = await import("./lib/chrome-child.js");
+	const { isBlankTab, named } = await import("./lib/chrome-child.js");
 	const close = `node ${absoluteScriptPath("claude-child.js", process.env)} chrome-close --own`;
+	const listed = unnamed.map((t) => `${t.tabId} ${named(t)}`).join(", ");
+	if (unnamed.length > 0 && unnamed.every(isBlankTab))
+		return [
+			`This session's Chrome tab group still holds ${unnamed.length} blank tab(s): ${listed}. Close each with \`tabs_close_mcp\`, then clear the group Chrome may keep of them with \`${close}\`.`,
+			RESEND_LINE,
+		].join("\n");
 	const lines =
 		unnamed.length > 0
 			? [
-					`This session's Chrome tab group still holds ${unnamed.length} tab(s) your reply does not name: ${unnamed.map((t) => `${t.tabId} ${named(t)}`).join(", ")}.`,
+					`This session's Chrome tab group still holds ${unnamed.length} tab(s) your reply does not name: ${listed}.`,
 					`A session holding the Chrome tools itself leaves nothing in Chrome. Call \`tabs_context_mcp\`, so the command knows the page each tab shows now, then delete the group, every tab in it included, with \`${close}\`.`,
 					"Where one tab stays open on purpose for the founder to act in, close the others with `tabs_close_mcp`, never a tab outside your own group, and name it in your reply by title and URL, the URL exactly as listed above; a tab listed with no URL gets one once `tabs_context_mcp` lists it. A tab named once stays passed.",
 				]

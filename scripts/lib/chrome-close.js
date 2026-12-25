@@ -1,4 +1,5 @@
 const { ignoreFailure } = require("./caught.js");
+const { entryAt } = require("./list-entry.mts");
 const { now } = require("./clock.js");
 const { sleepSync } = require("./sleep-sync.mts");
 const { writeReport } = require("./notify-report.js");
@@ -34,6 +35,9 @@ const KILLED_WAIT_MS = 1000;
 
 /** @param {string | undefined} outcome */
 const isSettled = (outcome) => outcome === "closed" || outcome === "gone";
+
+/** @param {string} outcome */
+const isShut = (outcome) => outcome === "no-window" || outcome === "no-bar";
 
 /**
  * @typedef {import("./chrome-child-store.js").ChildRecord} ChildRecord
@@ -127,8 +131,7 @@ function shutTabs({ heldTab, heldSince, tabs = [], ...rest }) {
  * @returns {ChildRecord}
  */
 function buildRetry(record, { outcome, reason }, by, at) {
-	const isShut = outcome === "no-window" || outcome === "no-bar";
-	const next = isShut ? shutTabs(record) : record;
+	const next = isShut(outcome) ? shutTabs(record) : record;
 	if (outcome === "no-window" || by === "launcher")
 		return { ...next, lastReason: reason };
 	return {
@@ -197,10 +200,8 @@ function closeRecords(records, by) {
 		}
 		mine.forEach(endChild);
 		const drops = dropGroups(mine.map(buildOwner));
-		for (const [i, record] of mine.entries()) {
-			const dropped = drops[i];
-			if (dropped) ended.push(settle(record, dropped, by));
-		}
+		for (const [i, record] of mine.entries())
+			ended.push(settle(record, entryAt(drops, i, "a record's close"), by));
 		return ended;
 	} finally {
 		for (const lock of locks) lock.release();
@@ -225,12 +226,9 @@ function closeEnded(sessionId) {
 			sweepSkipOf(r) === null,
 	);
 	const ended = closeRecords([own, ...waiting], "launcher");
-	return (
-		ended.find((e) => e.sessionId === sessionId) ?? {
-			sessionId,
-			outcome: "locked",
-		}
-	);
+	const mine = ended.find((e) => e.sessionId === sessionId);
+	if (!mine) throw new Error(`the close of ${sessionId} has no outcome`);
+	return mine;
 }
 
 /**
@@ -256,9 +254,10 @@ function closeOwn({ sessionId, seat, profile }, { left, seen }) {
 		seen,
 	};
 	writeRecord(record);
-	const [done] = closeRecords([record], "done");
+	const done = entryAt(closeRecords([record], "done"), 0, "own close");
 	closeIdleWindows({ profile, session: sessionId, self: sessionId });
-	return { line: { ...done }, exit: isSettled(done?.outcome) ? 0 : 1 };
+	const { outcome } = done;
+	return { line: { ...done }, exit: isSettled(outcome) || isShut(outcome) ? 0 : 1 };
 }
 
 /**
@@ -325,6 +324,8 @@ module.exports = {
 	closeEnded,
 	closeOwn,
 	closeSession,
+	isSettled,
+	isShut,
 	listHeld,
 	readOpenGroups,
 	sweep,

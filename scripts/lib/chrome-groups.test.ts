@@ -151,6 +151,17 @@ describe("dropGroups", () => {
 		expect(outcomes).toEqual(["failed"]);
 	});
 
+	it("fails where the one open group shows a page a running child listed too", () => {
+		const tabs = [buildPage("Docs")];
+		writeRecord({ ...buildLiveRecord(), tabs });
+		const { deleted, outcomes } = drop(
+			[buildOwner({ tabs })],
+			[buildOpenGroup(4, "42.1", "Docs")],
+		);
+		expect(deleted).toEqual([]);
+		expect(outcomes).toEqual(["failed"]);
+	});
+
 	it("takes both groups of two ended children that show one page", () => {
 		const tabs = [buildPage("Docs")];
 		const { deleted } = drop(
