@@ -1,0 +1,136 @@
+{
+	"repos": [
+		{
+			"repo": "Agent-Field/SWE-AF",
+			"branch": "main",
+			"state": "unread",
+			"pin": null
+		},
+		{
+			"repo": "os-factory/har",
+			"branch": "main",
+			"state": "unread",
+			"pin": null
+		},
+		{
+			"repo": "danielmiessler/LifeOS",
+			"branch": "main",
+			"state": "known",
+			"pin": "b0f3e2457e94c15e747c1f5bc0167ee46e916c66"
+		},
+		{
+			"repo": "coleam00/Archon",
+			"branch": "dev",
+			"state": "known",
+			"pin": "5bafa9e30c1360728ad9ac3d16cf6fb9061be3eb"
+		},
+		{
+			"repo": "dynamous-community/archon-software-factory",
+			"branch": "main",
+			"state": "known",
+			"pin": "97958297ad02bb2fb50d447b5750caf1cdcd1790"
+		},
+		{
+			"repo": "mattpocock/skills",
+			"branch": "main",
+			"state": "known",
+			"pin": "9ea1c1c10c8cb59cb34d2f9f3c9f20199c144280"
+		},
+		{
+			"repo": "gastownhall/gastown",
+			"branch": "main",
+			"state": "known",
+			"pin": "c781c1204077a55db0f0a5413293d518ca69ee43"
+		},
+		{
+			"repo": "kody-hq/kody",
+			"branch": "main",
+			"state": "known",
+			"pin": "a93f46fe3bed005bcaf601bbd29de5242d238f19"
+		},
+		{
+			"repo": "jovaneyck/software-factory-demo",
+			"branch": "main",
+			"state": "known",
+			"pin": "c0cc5b01bed580c1bc80462aee001ec2ed5a68ad"
+		},
+		{
+			"repo": "cursor/plugins",
+			"branch": "main",
+			"path": "pstack",
+			"state": "known",
+			"pin": "48669ee2546d78385e7ef9373fa389050f03b910"
+		}
+	],
+	"rejected": [
+		{
+			"idea": "Remove the word limit from review briefs",
+			"source": "mattpocock/skills",
+			"reason": "#8045 and #8458 declined it; #8459 G18 read 191 transcripts and showed no finding lost to the limit"
+		},
+		{
+			"idea": "A person approves changes to protected paths",
+			"source": "coleam00/Archon",
+			"reason": "#4620 finding 6, #4631"
+		},
+		{
+			"idea": "Judge each test's value and remove those with none",
+			"source": "dynamous-community/archon-software-factory",
+			"reason": "#5169: removal saves 0-2% of suite time; docs/code-standards-base.md X7 and X8 hold the standard"
+		},
+		{
+			"idea": "Ask before removing a worktree that holds ignored files",
+			"source": "obra/superpowers",
+			"reason": "#7478: ignored files can be made again; the study folder #8204 lost is evidence against it"
+		},
+		{
+			"idea": "Hidden acceptance tests, and checks sized to the risk",
+			"source": "coleam00/ai-software-factory",
+			"reason": "#4620 finding 10: out of scope"
+		},
+		{
+			"idea": "Native permission rules and git hooks in place of the per-call guard hooks",
+			"source": "danielmiessler/LifeOS",
+			"reason": "docs/adr/0010-guard-logic-in-node-cores.md; #6672 and #7140; most guards enforce process rules a permission rule cannot express"
+		},
+		{
+			"idea": "A model-run check that starts in shadow, then blocks",
+			"source": "danielmiessler/LifeOS",
+			"reason": "R7738-28 and R7738-38: a check that uses a model warns or is removed"
+		},
+		{
+			"idea": "A text message to the owner when a session waits at a permission prompt",
+			"source": "danielmiessler/LifeOS",
+			"reason": "R7738-698 and R7738-736: the phone is only for a hold that only the founder can clear; #2360 parks the session"
+		},
+		{
+			"idea": "Strip secrets before the model sees them",
+			"source": "danielmiessler/LifeOS",
+			"reason": "R7738-319 and R7738-320: protection is at the request for the secret; #1057 masks transcripts"
+		},
+		{
+			"idea": "A second review by another vendor's model",
+			"source": "danielmiessler/LifeOS",
+			"reason": "R7938-1; #1556, #1612"
+		},
+		{
+			"idea": "Check automatic memory against the source transcripts",
+			"source": "danielmiessler/LifeOS",
+			"reason": "Automatic memory is off: .claude/settings.json"
+		},
+		{
+			"idea": "Work spread over more than one machine",
+			"source": "danielmiessler/LifeOS",
+			"reason": "R7738-833 and R7944-6"
+		}
+	],
+	"runs": [
+		{
+			"date": "2026-12-23",
+			"important": 1,
+			"tickets": [
+				8519
+			]
+		}
+	]
+}
