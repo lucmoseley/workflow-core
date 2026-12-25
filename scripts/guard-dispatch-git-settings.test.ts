@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineTemplate, setIdentity } from "./lib/git-fixture.ts";
 import { HOOK_PERSIST_CHARS } from "./lib/hook-limits.js";
+import { SHIM_MARK } from "./lib/hook-shim.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import {
 	buildBashPayload,
@@ -105,6 +106,18 @@ const readSetting = (key: string) =>
 		key,
 	);
 
+const commitInWorktree = () =>
+	spawnSync("git", ["commit", "--allow-empty", "-m", "carry"], {
+		cwd: wt,
+		encoding: "utf8",
+		env: env(),
+	}).stderr;
+
+const typeHuskyThenDropItsDir = () => {
+	typeHusky(wt);
+	fs.rmSync(path.join(wt, ".husky", "_"), { recursive: true });
+};
+
 const pin = () => path.join(shared, ".husky", "_");
 const sharedFile = (...rel: string[]) => path.join(shared, ".git", ...rel);
 
@@ -133,22 +146,15 @@ describe("the shared repository's git settings on a Bash call (#8531)", () => {
 	);
 
 	it("restores the pinned path a typed husky moved in a linked worktree, so the next commit there runs its hooks (#3819)", () => {
-		typeHusky(wt);
-		fs.rmSync(path.join(wt, ".husky", "_"), { recursive: true });
+		typeHuskyThenDropItsDir();
 		expect(readSetting("core.hooksPath")).toBe(".husky/_");
-		const commit = () =>
-			spawnSync("git", ["commit", "--allow-empty", "-m", "carry"], {
-				cwd: wt,
-				encoding: "utf8",
-				env: env(),
-			}).stderr;
-		expect(commit()).not.toContain("own pre-commit");
+		expect(commitInWorktree()).not.toContain("own pre-commit");
 
 		const out = callBash({ project: wt });
 		expect(out.additionalContext).toContain('core.hooksPath read ".husky/_"');
 		expect(out.additionalContext).toContain("Put back.");
 		expect(readSetting("core.hooksPath")).toBe(pin());
-		expect(commit()).toContain("own pre-commit");
+		expect(commitInWorktree()).toContain("own pre-commit");
 	});
 
 	it("restores both settings after a program rewrote the config file itself", () => {
@@ -255,6 +261,30 @@ describe("the shared repository's git settings on a Bash call (#8531)", () => {
 		callBash({ event: "PostToolUse" });
 		callBash({ args: ["--only", "guard-bg-job"] });
 		expect(readSetting("core.bare")).toBe("true");
+	});
+
+	it("restores an adopter's .husky path a typed husky moved in a linked worktree, so the next commit there runs its hooks (#8561)", () => {
+		fs.rmSync(pin(), { recursive: true });
+		gitIn(shared, "config", "--remove-section", "merge.registry-anchors");
+		gitIn(shared, "config", "core.hooksPath", ".husky");
+		for (const tree of [shared, wt]) {
+			const hook = path.join(tree, ".husky", "pre-commit");
+			fs.writeFileSync(
+				hook,
+				`#!/usr/bin/env sh\n${SHIM_MARK}\necho "own pre-commit" >&2\n`,
+			);
+			fs.chmodSync(hook, 0o755);
+		}
+		expect(commitInWorktree()).toContain("own pre-commit");
+		typeHuskyThenDropItsDir();
+		expect(readSetting("core.hooksPath")).toBe(".husky/_");
+		expect(commitInWorktree()).not.toContain("own pre-commit");
+
+		const out = callBash({ project: wt });
+		expect(out.additionalContext).toContain('core.hooksPath read ".husky/_"');
+		expect(out.additionalContext).toContain("Put back.");
+		expect(readSetting("core.hooksPath")).toBe(".husky");
+		expect(commitInWorktree()).toContain("own pre-commit");
 	});
 
 	it("keeps an adopter's relative .husky path", () => {

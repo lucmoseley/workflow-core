@@ -4,8 +4,10 @@ import { caught, orFallback, readLogged } from "./caught.js";
 import { dataOrThrow, readText } from "./file-read.js";
 import { gitOutcome, HOOK_GIT_TIMEOUT_MS } from "./git.js";
 import {
+	ADOPTER_HOOKS,
 	ANCHORS_SECTION,
 	HUSKY_LOOKUP,
+	hasHookShim,
 	pinHooks,
 	readShim,
 	shimPaths,
@@ -30,7 +32,7 @@ interface SharedRepo {
 	config: string;
 }
 
-const ADOPTER_HOOKS = ".husky";
+const STOCK_HOOKS_LINE = /^.*\bhookspath\b.*[ \t="]\.husky\/_"?[ \t\r]*$/im;
 const BARE_LINES = /^.*\bbare\b.*$/gim;
 const BARE_FALSE = /^[ \t]*bare[ \t]*=[ \t]*false[ \t\r]*$/i;
 const HOOKS_LINES = /^.*\bhookspath\b.*$/gim;
@@ -56,14 +58,15 @@ function readBare(repo: SharedRepo): boolean {
 	);
 }
 
-function readHooksPath(repo: SharedRepo, pin: string): string {
+function readHooksPath(repo: SharedRepo, plain: string[]): string {
 	const lines = readConfig(repo).match(HOOKS_LINES) ?? [];
-	const [key = "", ...value] = lines[0]?.split("=") ?? [];
-	const isPlainPin =
+	const [key = "", ...rest] = lines[0]?.split("=") ?? [];
+	const value = rest.join("=").trim();
+	const isPlain =
 		lines.length === 1 &&
 		key.trim().toLowerCase() === "hookspath" &&
-		value.join("=").trim() === pin;
-	return isPlainPin ? pin : askGit(repo, "--get", "core.hooksPath");
+		plain.includes(value);
+	return isPlain ? value : askGit(repo, "--get", "core.hooksPath");
 }
 
 const readConfig = ({ config }: SharedRepo): string =>
@@ -89,37 +92,65 @@ function settle({ found, repair, act, isRight }: Restore): Finding | null {
 	return { text: `${found} Put back.`, isStanding: false };
 }
 
+const buildWrite = (repo: SharedRepo, key: string, value: string) => ({
+	repair: `git config --file ${shellQuote(repo.config)} --replace-all ${key} ${value}`,
+	act: () => {
+		writeSetting(repo.common, [key, value], HOOK_GIT_TIMEOUT_MS);
+	},
+});
+
 function restoreBare(repo: SharedRepo): Finding | null {
 	if (!readBare(repo)) return null;
 	return settle({
 		found: `core.bare read true, so git in ${repo.checkout} refused every command that needs its files.`,
-		repair: `git config --file ${shellQuote(repo.config)} --replace-all core.bare false`,
-		act: () => {
-			writeSetting(repo.common, ["core.bare", "false"], HOOK_GIT_TIMEOUT_MS);
-		},
+		...buildWrite(repo, "core.bare", "false"),
 		isRight: () => !readBare(repo),
 	});
 }
 
-function restoreHooksPath(repo: SharedRepo): Finding | null {
+interface HooksPin {
+	at: string;
+	repair: string;
+	act: () => void;
+}
+
+function pickHooksPin(repo: SharedRepo): HooksPin | null {
 	const { hooks, shim } = shimPaths(repo.common);
 	const { state } = readShim(shim);
-	if (state === "absent") return null;
-	if (state !== "own" && !readConfig(repo).includes(ANCHORS_SECTION))
-		return null;
-	const isKept = (at: string) => at === hooks || at === ADOPTER_HOOKS;
-	const found = readHooksPath(repo, hooks);
-	if (isKept(found)) return null;
+	const text = readConfig(repo);
+	if (state === "own" || (state !== "absent" && text.includes(ANCHORS_SECTION)))
+		return {
+			at: hooks,
+			repair: `node ${scriptPath("install-hooks.js")}`,
+			act: () => {
+				if (
+					pinHooks(repo.common, { timeout: HOOK_GIT_TIMEOUT_MS }) === "unknown"
+				)
+					throw new Error(
+						`${shim} no longer carries husky's hook lookup \`${HUSKY_LOOKUP}\`.`,
+					);
+			},
+		};
+	if (STOCK_HOOKS_LINE.test(text) && hasHookShim(repo.common))
+		return {
+			at: ADOPTER_HOOKS,
+			...buildWrite(repo, "core.hooksPath", ADOPTER_HOOKS),
+		};
+	return null;
+}
+
+function restoreHooksPath(repo: SharedRepo): Finding | null {
+	const pin = pickHooksPin(repo);
+	if (pin === null) return null;
+	const { at, repair, act } = pin;
+	const kept = [at, ADOPTER_HOOKS];
+	const found = readHooksPath(repo, kept);
+	if (kept.includes(found)) return null;
 	return settle({
-		found: `core.hooksPath read "${found}", not ${hooks}, so a commit or push in a linked worktree could run no git hook.`,
-		repair: `node ${scriptPath("install-hooks.js")}`,
-		act: () => {
-			if (pinHooks(repo.common, { timeout: HOOK_GIT_TIMEOUT_MS }) === "unknown")
-				throw new Error(
-					`${shim} no longer carries husky's hook lookup \`${HUSKY_LOOKUP}\`.`,
-				);
-		},
-		isRight: () => isKept(readHooksPath(repo, hooks)),
+		found: `core.hooksPath read "${found}", not ${at}, so a commit or push in a linked worktree could run no git hook.`,
+		repair,
+		act,
+		isRight: () => kept.includes(readHooksPath(repo, kept)),
 	});
 }
 
