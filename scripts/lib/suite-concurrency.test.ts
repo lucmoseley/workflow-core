@@ -104,6 +104,7 @@ interface Over {
 	};
 	launchWeight?: Weight | null;
 	runCapMb?: number;
+	memoryJudged?: boolean;
 	windows?: WindowsRead;
 	tscPeakMb?: number;
 	tscPeaks?: Record<string, number>;
@@ -144,6 +145,7 @@ function harness(over: Over) {
 			over.gateSeats ?? { count: 0, part: 0, under: () => false, unread: null },
 		launchWeight: over.launchWeight ?? null,
 		...(over.runCapMb === undefined ? {} : { runCapMb: over.runCapMb }),
+		memoryJudged: over.memoryJudged,
 		partPeak: over.partPeak ?? (() => ({ peak: null })),
 		tripwire: () => over.tripwire ?? null,
 		...(over.noteAdmission ? { noteAdmission: over.noteAdmission } : {}),
@@ -3282,6 +3284,35 @@ describe("charges a queued whole non-vitest run no more than its repo's measured
 			capMb: HealthPeak,
 		});
 		expect(outcome(run({ runCapMb: undefined }).verdict)).toBe("deny");
+	});
+});
+
+describe("judges a launch whose caller judged its memory on the other limbs (#8558)", () => {
+	const Short = { state: "fresh", mb: 700, ageS: 0 } as const;
+	const run = (over: Over = {}) =>
+		judge("npm run test", 1, psWith(0), { memoryJudged: true, ...over })
+			.verdict;
+
+	it("holds it on no memory rung", () => {
+		expect(outcome(run())).toBe("allow");
+		expect(gateOf(run({ memoryJudged: false }))).toMatchObject({
+			limb: "memory",
+		});
+	});
+
+	it("holds it on Windows' memory, past the ladder's last rung too", () => {
+		for (const over of [
+			{},
+			{ ps: psWith(NEIGHBOURS_PAST_LADDER), mb: ROOMY_MB },
+		])
+			expect(gateOf(run({ ...over, windows: Short }))).toMatchObject({
+				limb: "windows",
+			});
+	});
+
+	it("holds a whole run on the count", () => {
+		pkg = { test: "vitest run" };
+		expect(gateOf(run({ ps: psWith(1) }))).toEqual({ limb: "count" });
 	});
 });
 

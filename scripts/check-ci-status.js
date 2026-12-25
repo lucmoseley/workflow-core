@@ -1075,7 +1075,7 @@ function sayBisectRange(ctx, branch, broken, { keyed, failuresOf }) {
 	const culprit = bisectable[0];
 	if (!culprit && broken.length > 0) {
 		ctx.say(
-			"\nNo bisect: each red job judges medians over three sweeps, which no single commit caused.",
+			"\nNo bisect: each red job judges medians over three runs, which no single commit caused.",
 		);
 		return;
 	}

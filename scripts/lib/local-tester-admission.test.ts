@@ -19,10 +19,12 @@ import {
 	write,
 } from "./local-tester-testkit.ts";
 import { markersDir } from "./marker-root.js";
+import { buildMeminfo } from "./meminfo-fake.ts";
 import { writePsStub } from "./ps-stub.js";
 import { queueExitLogPath } from "./queue-exit-log.js";
 import { shellQuote } from "./sh-quote.mts";
-import { EARLYOOM_FLOOR_MB, rungMb } from "./suite-ladder.js";
+import { WHOLE_SUITE_WORKERS } from "./suite-bounded.js";
+import { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } from "./suite-ladder.js";
 import { queueSeat } from "./suite-queue.js";
 import { type QueuePlace, suiteSlot } from "./suite-slot.js";
 import { admitted } from "./suite-slot-fake.ts";
@@ -551,6 +553,87 @@ describe("a run with memory held at 1000-1400 MB (#3764)", () => {
 				path.join(markersDir(work), ".lander-memory-holders.jsonl"),
 			),
 		).toBe(false);
+	});
+});
+
+describe("a named re-run beside running suites, against the real gate (#8558)", () => {
+	const NamedCharge = launchChargeMb({ kind: "lander", files: ["a.check.js"] });
+	const NamedRung = rungMb(NamedCharge);
+	const RunningSuite = "node /r/node_modules/.bin/vitest run";
+	const TwentyWorkers = Array.from(
+		{ length: 20 / WHOLE_SUITE_WORKERS },
+		() => RunningSuite,
+	);
+	const NoSuchPid = 2 ** 22 + 1;
+
+	const verdictAt = async (
+		mb: number,
+		{
+			files = ["a.check.js"],
+			ps = TwentyWorkers,
+			windowsMb,
+		}: { files?: string[]; ps?: string[]; windowsMb?: number } = {},
+	) => {
+		const meminfo = path.join(tmp, "meminfo");
+		fs.writeFileSync(
+			meminfo,
+			buildMeminfo({ availableMb: mb, swapTotalMb: 0, swapFreeMb: 0 }),
+		);
+		const minutes = path.join(tmp, "minute.jsonl");
+		if (windowsMb !== undefined)
+			fs.writeFileSync(
+				minutes,
+				`${JSON.stringify({ ts: new Date().toISOString(), win_avail_mb: windowsMb, win_age_s: 0 })}\n`,
+			);
+		vi.stubEnv("TMPDIR", tmp);
+		vi.stubEnv("WFC_MEMINFO", meminfo);
+		vi.stubEnv("WFC_PS", writePsStub(tmp, ps));
+		vi.stubEnv("MEMWATCH_MINUTE_LOG", minutes);
+		const verdict = await localTester({
+			root: work,
+			admit: (slot) => suiteSlot({ ...slot, timeoutMs: 30, pollMs: 10 }),
+			exec: recordingExec().exec,
+		}).verdict(BATCH0, passing, files);
+		const waits = fs
+			.readFileSync(String(queueExitLogPath(work)), "utf8")
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		return { kind: verdict.kind, limb: waits.at(-1).limb };
+	};
+	const Admitted = { kind: "green", limb: undefined };
+	const HeldOnMemory = { kind: "unknown", limb: "memory" };
+
+	it("admits it on its own rung with 20 workers running, and holds it under that rung", async () => {
+		expect(NamedRung).toBe(2050);
+		expect(await verdictAt(3795)).toEqual(Admitted);
+		expect(await verdictAt(1900)).toEqual(HeldOnMemory);
+	});
+
+	it("takes a running suite's undrawn memory off what is available, once", async () => {
+		const undrawn = launchChargeMb({ kind: "suite" });
+		const ps = [`${NoSuchPid} ${RunningSuite}`];
+		expect(await verdictAt(NamedRung + undrawn - 1, { ps })).toEqual(
+			HeldOnMemory,
+		);
+		expect(await verdictAt(NamedRung + undrawn, { ps })).toEqual(Admitted);
+	});
+
+	it("still holds it on Windows' own memory", async () => {
+		expect(await verdictAt(3795, { windowsMb: 100 })).toEqual({
+			kind: "unknown",
+			limb: "windows",
+		});
+	});
+
+	it("leaves a whole suite on the ladder's rung for the workers running and its own", async () => {
+		const ps = [RunningSuite];
+		const ladder = suiteRungMb(2 * WHOLE_SUITE_WORKERS);
+		expect(ladder).toBeGreaterThan(rungMb(WHOLE.chargeMb));
+		expect(await verdictAt(ladder - 1, { files: [], ps })).toEqual(
+			HeldOnMemory,
+		);
+		expect(await verdictAt(ladder, { files: [], ps })).toEqual(Admitted);
 	});
 });
 
