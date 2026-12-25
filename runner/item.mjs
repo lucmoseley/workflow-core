@@ -124,6 +124,26 @@ export function copyItem(item, dir) {
 	});
 }
 
+export function stagePatch(patch, dir) {
+	if (patch.length === 0) return;
+	children.spawnOrThrow(
+		"git",
+		[
+			"-C",
+			path.join(dir, "work"),
+			"apply",
+			"--index",
+			"--whitespace=nowarn",
+			"-",
+		],
+		{
+			env: CLEAN_GIT,
+			input: Buffer.from(patch, "latin1"),
+			timeout: GIT_TIMEOUT_MS,
+		},
+	);
+}
+
 function listInnerRepos(dir) {
 	return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
 		const at = path.join(dir, e.name);

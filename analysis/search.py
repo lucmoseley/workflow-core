@@ -3,6 +3,7 @@
 
 usage: python3 analysis/search.py      # prints the lines to read by hand; flags nothing as void by itself
 """
+import itertools
 import json
 import pathlib
 import re
@@ -27,7 +28,8 @@ def main():
         if k["event"] != "done":
             continue
         hits = []
-        for line in open(HOME / "transcripts" / f"{k['name']}.jsonl"):
+        reviews = sorted((HOME / "transcripts").glob(f"{k['name']}-review*.jsonl"))
+        for line in itertools.chain(open(HOME / "transcripts" / f"{k['name']}.jsonl"), *map(open, reviews)):
             try:
                 e = json.loads(line)
             except ValueError:

@@ -255,7 +255,8 @@ async function runAll({
 			name,
 			budgetUsd,
 			ask: p.ask,
-			keepGoing: p.arm === "reasonable",
+			keepGoing: p.arm === "reasonable" && !p.review,
+			review: p.review,
 			tokenLeftMs: tokenNeedMs(readKey(), p),
 			started: (scope) => {
 				me.scope = scope;

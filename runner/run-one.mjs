@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { at, ensureHome, removeTree } from "./home.mjs";
-import { copyItem, readPatch } from "./item.mjs";
+import { copyItem, readPatch, stagePatch } from "./item.mjs";
+import { countFindings, repairPrompt, reviewPrompt } from "./review.mjs";
 import { readAccessToken, SeatError } from "./seat.mjs";
 import { maxRead, runInWall, TOOLS, TOOLS_ALLOWED_AT_START } from "./wall.mjs";
 
@@ -20,6 +21,8 @@ const RUN_LIMIT_MS = 2 * 3_600_000; // guess, #8482
 export const TOKEN_LEFT_MS = 3_600_000; // guess, #8482
 
 const LEAST_TURN_MS = 1000; // guess, #8482
+const REVIEWS = 2; // ruled, #8550
+const REVIEW_TRIES = 2; // guess, #8550
 const TOKEN_WAIT_MS = 9 * 3_600_000; // guess, #8482: one token's life and a little more
 
 export function wallBreach(init, model = MODEL) {
@@ -182,8 +185,11 @@ export async function runOne({
 	item,
 	ask,
 	keepGoing,
+	review,
+	plant,
 	name = crypto.randomBytes(6).toString("hex"),
 	budgetUsd = BUDGET_USD,
+	repairUsd = budgetUsd,
 	limitMs = RUN_LIMIT_MS,
 	tokenLeftMs = TOKEN_LEFT_MS,
 	claude,
@@ -197,6 +203,7 @@ export async function runOne({
 	const events = at("transcripts", `${name}.jsonl`);
 	let waitedMs = 0;
 	let costUsd = 0;
+	let reviewUsd = 0;
 	let turns = 0;
 	let heldMb = null;
 	let oomKills = null;
@@ -205,7 +212,7 @@ export async function runOne({
 		if (over.status === "void")
 			fs.rmSync(results, { recursive: true, force: true });
 		return {
-			costUsd,
+			costUsd: costUsd + reviewUsd,
 			turns,
 			heldMb,
 			oomKills,
@@ -218,27 +225,36 @@ export async function runOne({
 		copyItem(item, dir);
 		const sessionId = crypto.randomUUID();
 		const base = { dir, name, item, sessionId, events, claude, started };
-		const go = async (over) => {
+		const startClock = () => {
+			const [from, waited] = [Date.now(), waitedMs];
+			return () => limitMs - (Date.now() - from - (waitedMs - waited));
+		};
+		let readLeftMs = startClock();
+		const goAs = async (who, over) => {
 			const askedAt = Date.now();
-			const leftMs = limitMs - (askedAt - startedAt - waitedMs);
+			const leftMs = readLeftMs();
 			const token = await getToken({
 				needMs: Math.min(leftMs, tokenLeftMs),
 				waitMs: TOKEN_WAIT_MS,
 			});
 			waitedMs += Date.now() - askedAt;
 			const t = await turn({
-				...base,
+				...who,
 				...over,
 				timeoutMs: Math.max(leftMs, LEAST_TURN_MS),
 				token,
 			});
-			// on a resume the total includes the earlier turns (https://code.claude.com/docs/en/headless)
-			if (t.result) costUsd = Math.max(costUsd, t.result.total_cost_usd);
-			else if (t.init) costUsd = budgetUsd;
-			turns += t.result?.num_turns ?? 0;
 			heldMb = maxRead(heldMb, t.heldMb);
 			if (t.oomKills !== null) oomKills = (oomKills ?? 0) + t.oomKills;
 			for (const f of t.named) keptFilesNamed.add(f);
+			return t;
+		};
+		const go = async (over) => {
+			const t = await goAs(base, over);
+			// on a resume the total includes the earlier turns (https://code.claude.com/docs/en/headless)
+			if (t.result) costUsd = Math.max(costUsd, t.result.total_cost_usd);
+			else if (t.init) costUsd += over.budgetUsd;
+			turns += t.result?.num_turns ?? 0;
 			return t;
 		};
 		const save = (file, t) => {
@@ -263,6 +279,7 @@ export async function runOne({
 		});
 		const failure = failureOf(first);
 		if (failure) return end({ status: "void", ...failure });
+		plant?.(path.join(dir, "work"));
 		const stop = save("stop", first);
 		const writeEnded = (ended) =>
 			writeResult(
@@ -271,6 +288,90 @@ export async function runOne({
 				JSON.stringify({ item: item.n, ignored: stop.ignored, ended }),
 			);
 		writeEnded({ stop: stop.ended });
+		const stopMinutes = +((limitMs - readLeftMs()) / 60_000).toFixed(1);
+		if (review) {
+			const spentAtStop = costUsd;
+			readLeftMs = startClock();
+			const readLeftUsd = () => repairUsd - reviewUsd - (costUsd - spentAtStop);
+			const isSpent = () =>
+				readLeftUsd() < LEAST_LEFT_USD || readLeftMs() < LEAST_TURN_MS;
+			const steps = [];
+			let last = first;
+			let cut = null;
+			const readReview = async (k) => {
+				const mine = path.join(dir, `review${k}`);
+				let failed = null;
+				for (let i = 1; i <= REVIEW_TRIES && !isSpent(); i++) {
+					removeTree(mine);
+					copyItem(item, mine);
+					stagePatch(readPatch(dir).patch, mine);
+					const called = `${name}-review${k}${i > 1 ? `-${i}` : ""}`;
+					const budget = readLeftUsd();
+					const t = await goAs(
+						{
+							dir: mine,
+							name: called,
+							item,
+							sessionId: crypto.randomUUID(),
+							events: at("transcripts", `${called}.jsonl`),
+							claude,
+							started,
+						},
+						{ prompt: reviewPrompt(item), budgetUsd: budget },
+					);
+					const usd = t.result?.total_cost_usd ?? (t.init ? budget : 0);
+					reviewUsd += usd;
+					failed = failureOf(t);
+					if (failed && ["seat", "wall"].includes(failed.cause)) break;
+					if (failed) continue;
+					const report = String(t.result?.result ?? t.said);
+					writeResult(results, `review${k}.md`, report);
+					const findings = countFindings(report);
+					if (findings !== null) return { findings, report, usd };
+				}
+				return { findings: null, failed };
+			};
+			for (let k = 1; k <= REVIEWS && !cut; k++) {
+				const { findings, report, usd, failed } = await readReview(k);
+				if (failed) return end({ status: "void", ...failed });
+				steps.push({ review: k, findings, costUsd: usd });
+				if (findings === null) cut = `review ${k}`;
+				if (!findings) continue;
+				if (isSpent()) {
+					cut = `repair ${k}`;
+					break;
+				}
+				const before = costUsd;
+				last = await go({
+					prompt: repairPrompt(report),
+					resume: true,
+					budgetUsd: readLeftUsd(),
+				});
+				const broke = failureOf(last);
+				if (broke) return end({ status: "void", ...broke });
+				const { ended, patch } = save(`repair${k}`, last);
+				steps.push({
+					repair: k,
+					ended,
+					costUsd: costUsd - before,
+					patchBytes: patch.length,
+				});
+				if (ended !== "success") cut = `repair ${k}`;
+			}
+			const repaired = save("repaired", last);
+			writeEnded({ stop: stop.ended, repaired: repaired.ended });
+			return end({
+				status: "done",
+				stopMinutes,
+				stop: brief(stop),
+				repaired: {
+					...brief(repaired),
+					costUsd: costUsd + reviewUsd,
+					cut,
+					steps,
+				},
+			});
+		}
 		if (!keepGoing) return end({ status: "done", stop: brief(stop) });
 
 		let last = first;

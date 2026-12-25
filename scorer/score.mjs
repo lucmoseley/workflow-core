@@ -31,7 +31,7 @@ const { values } = parseArgs({
 	},
 });
 const SCORES = at("scores.jsonl");
-const WHICH = ["stop", "kept-going"];
+const WHICH = ["stop", "kept-going", "repaired"];
 
 const gitIn = (tree, ...args) =>
 	git(["-C", tree, "-c", "core.hooksPath=/dev/null", ...args], {
@@ -136,8 +136,13 @@ function readUnscored() {
 		for (const which of WHICH) {
 			if (!Object.hasOwn(result.ended, which) || done.has(`${name} ${which}`))
 				continue;
-			const saved = (kind) =>
-				fs.readFileSync(path.join(dir, `${which}.${kind}`));
+			const saved = (kind, of = which) =>
+				fs.readFileSync(path.join(dir, `${of}.${kind}`));
+			if (
+				which === "repaired" &&
+				["patch", "md"].every((kind) => saved(kind).equals(saved(kind, "stop")))
+			)
+				continue;
 			if (!out.has(n)) out.set(n, []);
 			out.get(n).push({
 				name,

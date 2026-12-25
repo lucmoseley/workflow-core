@@ -59,11 +59,8 @@ export function buildFix(item, dir) {
 	return tree;
 }
 
-export function buildFault(item, name, dir) {
-	const fault = item.faults[name];
-	const tree =
-		fault.onto === "fix" ? buildFix(item, dir) : buildStart(item, dir);
-	for (const { file, append, find, put } of fault.edits) {
+export function plantEdits(tree, name, edits) {
+	for (const { file, append, find, put } of edits) {
 		const at = path.join(tree, file);
 		const was = fs.readFileSync(at, "utf8");
 		if (append === undefined && was.split(find).length !== 2)
@@ -77,5 +74,12 @@ export function buildFault(item, name, dir) {
 				: `${was}\n${append}\n`,
 		);
 	}
+}
+
+export function buildFault(item, name, dir) {
+	const fault = item.faults[name];
+	const tree =
+		fault.onto === "fix" ? buildFix(item, dir) : buildStart(item, dir);
+	plantEdits(tree, name, fault.edits);
 	return tree;
 }

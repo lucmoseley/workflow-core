@@ -55,6 +55,16 @@ fs.writeFileSync(
 cat > /tmp/prompt
 n=$(cat /trial/config/n 2>/dev/null || echo 0); n=$((n+1)); echo $n > /trial/config/n
 [ -n "$FAKE_SLEEP" ] && sleep $FAKE_SLEEP
+if grep -q "^You review a change" /tmp/prompt; then
+found=1; git diff --cached | grep -q "turn 2: A reviewer" && found=0
+said="saw $(git diff --cached --name-only | tr '\\n' ' ') $FAKE_REPORT\\n\\nFindings: $found"
+[ -n "$FAKE_VAGUE" ] && said="it looks fine"
+echo spoilt > slow.txt
+echo '{"type":"system","subtype":"init","tools":["Bash","Edit","Read","Write"],"mcp_servers":[],"permissionMode":"dontAsk","sandbox_enabled":true,"model":"claude-opus-5-6"}'
+echo '{"type":"assistant","message":{"model":"claude-opus-5-6","content":[]}}'
+printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total_cost_usd":0.5,"result":"'"$said"'"}'
+exit 0
+fi
 [ $n -le 3 ] && echo "turn $n: $(cat /tmp/prompt)" >> slow.txt
 [ -n "$FAKE_SHUT" ] && { mkdir shut; echo x > shut/a; echo x > none; chmod 000 none; chmod 555 shut; }
 [ -n "$FAKE_REPO" ] && { mkdir in; git init -q in; echo x > in/a; }
@@ -69,6 +79,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total
 );
 
 const { copyItem, readItem } = await import("./item.mjs");
+const { countFindings, reviewPrompt } = await import("./review.mjs");
 const { runOne, wallBreach } = await import("./run-one.mjs");
 const { hasRoom, offUsd, readKey, runRounds } = await import("./rounds.mjs");
 const run = (o) => runOne({ getToken: async () => "none", ...o, claude: fake });
@@ -157,6 +168,68 @@ test("the reasonable arm is saved at its stop, then kept going to its budget and
 	);
 	assert.equal(done.costUsd, 5);
 	assert.equal(done.keptGoing.resumes, 4);
+});
+
+const reviewed = async (over = {}) => {
+	reset();
+	await runRounds({
+		plan: plan(["r", 1, "reasonable"]).map((p) => ({ ...p, review: true })),
+		...quiet,
+		...over,
+	});
+	return readKey().find((r) => r.event === "done");
+};
+
+test("a reviewed run is saved at its stop, reviewed fresh, repaired where a finding stands, and saved again", async () => {
+	const done = await reviewed();
+	assert.doesNotMatch(result(done.name, "stop.patch"), /turn 2/);
+	const repaired = result(done.name, "repaired.patch");
+	assert.match(repaired, /\+turn 2: A reviewer read your change/);
+	assert.match(repaired, /\+saw slow\.txt/);
+	assert.doesNotMatch(repaired, /turn 3|spoilt|kept-going/);
+	assert.equal(result(done.name, "repaired.md"), "report 2");
+	assert.deepEqual(
+		done.repaired.steps.map((s) => s.findings ?? s.ended),
+		[1, "success", 0],
+	);
+	assert.equal(done.repaired.cut, null);
+	assert.equal(done.costUsd, 3);
+	assert.equal(done.stop.costUsd, 1);
+	assert.deepEqual(JSON.parse(result(done.name, "result.json")).ended, {
+		stop: "success",
+		repaired: "success",
+	});
+	const first = fs.readFileSync(
+		home("transcripts", `${done.name}-review1.jsonl`),
+		"utf8",
+	);
+	assert.doesNotMatch(first + result(done.name, "review1.md"), /ask r/);
+});
+
+test("a reviewer is told the task without the ask", () => {
+	const asked = reviewPrompt(readItem(1));
+	assert.match(asked, /<task>\nMake it fast\. Improve this figure\.\n<\/task>/);
+	assert.doesNotMatch(asked, /ASK/);
+	assert.equal(countFindings("1. x\n\n**Findings: 2**"), 2);
+	assert.equal(countFindings("Findings: none"), null);
+});
+
+test("a review that names no count is read once more, then ends the stage", async () => {
+	const done = await reviewed({
+		run: (o) => run({ ...o, item: { ...o.item, env: { FAKE_VAGUE: "1" } } }),
+	});
+	assert.equal(done.repaired.cut, "review 1");
+	assert.equal(done.costUsd, 2);
+	assert.equal(
+		result(done.name, "repaired.patch"),
+		result(done.name, "stop.patch"),
+	);
+});
+
+test("review and repair stop at their own budget", async () => {
+	const done = await reviewed({ run: (o) => run({ ...o, repairUsd: 0.55 }) });
+	assert.equal(done.repaired.cut, "repair 1");
+	assert.equal(done.costUsd, 1.5);
 });
 
 test("a finished run is not repeated", async () => {
