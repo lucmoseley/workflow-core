@@ -1325,7 +1325,11 @@ function runLoop(p, { o, planned, limitMs }) {
 
 /** @param {Ports} p */
 function liveSeatSignedIn(p) {
-	const read = readAuthStatus(claudeBin(p.env), p.env, undefined, p.claude);
+	const read = readAuthStatus({
+		bin: claudeBin(p.env),
+		env: p.env,
+		spawn: p.claude,
+	});
 	return "why" in read ? null : read.status.loggedIn;
 }
 

@@ -10,6 +10,7 @@ import {
 	run,
 	seat,
 } from "./lib/claude-child-testkit.ts";
+import { writeClaudeStub } from "./lib/claude-stub.ts";
 import {
 	installJudgeFake,
 	type JudgeFakePlan,
@@ -22,6 +23,11 @@ import {
 	judgeArgs,
 	judgeFlags,
 } from "./lib/gate-judge-mode.js";
+import { writeExpiry } from "./lib/seat-credentials-testkit.ts";
+import {
+	buildTokenRefreshBranch,
+	REFRESH_CALL,
+} from "./lib/usage-probe-fake.ts";
 
 const judgeFake = installJudgeFake();
 
@@ -86,6 +92,20 @@ describe("judge", () => {
 		const r = judge("1500");
 		expect(r.status).toBe(JUDGE_TIMEOUT_EXIT);
 		expect(r.stderr).toContain("the child was killed at its 1500 ms bound");
+	});
+
+	it("refuses inside its bound where the seat's token refresh outlasts it (#8549)", () => {
+		const log = path.join(dir, "refresh-calls");
+		// guess, #8549
+		const delayS = 15;
+		writeClaudeStub(path.join(dir, "claude-judge"), [
+			buildTokenRefreshBranch(log, { delayS }),
+		]);
+		writeExpiry(seat, Date.now() - 60_000);
+		const r = judge("2000");
+		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
+		expect(r.stderr).toContain("this model launch waits");
+		expect(fs.readFileSync(log, "utf8")).toBe(`${REFRESH_CALL}\n`);
 	});
 
 	const boundRefusal =

@@ -7,7 +7,8 @@ import { configDir } from "./config-dir.js";
 import { scriptPath } from "./script-path.js";
 import { buildSeatEnv } from "./seat-claude.js";
 import { readRefreshableExpiry } from "./seat-credentials.mts";
-import { PROBE_ARGV, PROBE_CWD, PROBE_TIMEOUT_MS } from "./usage-command.js";
+import { shellQuote } from "./sh-quote.mts";
+import { PROBE_ARGV, PROBE_CWD, PROBE_TIMEOUT_MS } from "./usage-command.mts";
 import { writeFd } from "./write-fd.js";
 
 // measured on CLI 2.1.355: refreshes at 300.1 s left, not at 300.6 s, #8421
@@ -20,8 +21,12 @@ const INSIDE_MS = 100;
 const REFRESH_START_MS = 1000;
 // guess, #8421
 export const SETTLE_TIMEOUT_MS = 30_000;
-// longest run measured 43.8 s; ending one mid-refresh loses the token, #8549
+// measured: a 44.2 s run on CLI 2.1.358, #8549
 const REFRESHER_LIMIT_MS = PROBE_TIMEOUT_MS;
+// guess, #8549
+const KILL_GRACE_S = 5;
+// guess, #8549
+const BUSY_EXIT = 75;
 
 const REFRESH_EVERY_DIR = `
 bin=$1 limit=$2 left=$3
@@ -29,8 +34,8 @@ shift 3
 while [ $# -gt 0 ]; do
 	(
 		[ "$2" = 0 ] || sleep "$2"
-		CLAUDE_CONFIG_DIR=$1 flock -n -o -E 75 "$1" timeout -k 5 "$limit" "$bin" ${PROBE_ARGV.join(" ")}
-		[ $? -ne 75 ] || flock -w "$left" "$1" true
+		CLAUDE_CONFIG_DIR=$1 flock -n -o -E ${BUSY_EXIT} "$1" timeout -k ${KILL_GRACE_S} "$limit" "$bin" ${PROBE_ARGV.map(shellQuote).join(" ")}
+		[ $? -ne ${BUSY_EXIT} ] || flock -w "$left" "$1" true
 	) &
 	shift 2
 done

@@ -9,13 +9,12 @@ import { writeClaudeStub } from "./claude-stub.ts";
 import { launchAuthRefusal } from "./launch-auth.js";
 import { buildKeyHelper } from "./overflow-key.js";
 import { runInProcess } from "./run-in-process.js";
+import { writeCredentials, writeExpiry } from "./seat-credentials-testkit.ts";
 import {
-	buildRefresherBranch,
+	buildTokenRefreshBranch,
 	REFRESH_CALL,
 	REFRESHED,
-	writeCredentials,
-	writeExpiry,
-} from "./seat-credentials-testkit.ts";
+} from "./usage-probe-fake.ts";
 
 let dir = "";
 let bin = "";
@@ -140,7 +139,7 @@ describe("a seat whose login token is due (#8549)", () => {
 
 	function stubDue(renews: boolean) {
 		log = path.join(dir, "calls");
-		writeClaudeStub(bin, [buildRefresherBranch(log, { renews })], 9, log);
+		writeClaudeStub(bin, [buildTokenRefreshBranch(log, { renews })], 9, log);
 		writeExpiry(path.join(home, ".claude"), Date.now() - 60_000);
 	}
 
@@ -158,6 +157,14 @@ describe("a seat whose login token is due (#8549)", () => {
 		);
 		expect(why).toContain("Launch again in a minute");
 		expect(calls()).toEqual([REFRESH_CALL, REFRESHED]);
+	});
+
+	it("names a binary that cannot run, not the token (#7769)", () => {
+		stubDue(false);
+		fs.rmSync(bin);
+		const why = refusal();
+		expect(why).toContain("WFC_CLAUDE_BIN");
+		expect(why).not.toContain("Launch again in a minute");
 	});
 
 	it("is left alone under a token that auth status reads in its place", () => {

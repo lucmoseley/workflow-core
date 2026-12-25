@@ -9,7 +9,7 @@ const {
 	PROBE_ARGV,
 	PROBE_CWD,
 	PROBE_TIMEOUT_MS,
-} = require("./usage-command.js");
+} = require("./usage-command.mts");
 
 const OUTCOME_PREFIX = "usage probe: ";
 

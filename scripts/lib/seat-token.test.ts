@@ -10,13 +10,13 @@ import { spawnRaw } from "./child-spawn.js";
 import { writeClaudeStub } from "./claude-stub.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { noop } from "./noop.js";
+import { writeExpiry as writeSeatExpiry } from "./seat-credentials-testkit.ts";
+import { settleSeatTokens } from "./seat-token.mts";
 import {
-	buildRefresherBranch,
+	buildTokenRefreshBranch,
 	REFRESH_CALL,
 	REFRESHED,
-	writeExpiry as writeSeatExpiry,
-} from "./seat-credentials-testkit.ts";
-import { settleSeatTokens } from "./seat-token.mts";
+} from "./usage-probe-fake.ts";
 import { waitUntil } from "./wait-for.ts";
 
 const NOW = Date.parse("2026-12-22T12:00:00Z");
@@ -50,7 +50,7 @@ const calls = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
 function stubClaude(delayS = 0.3) {
 	const bin = writeClaudeStub(
 		path.join(dir, "claude"),
-		[buildRefresherBranch(log, { delayS }), buildAgentsBranch([], {}, log)],
+		[buildTokenRefreshBranch(log, { delayS }), buildAgentsBranch([], {}, log)],
 		1,
 		log,
 	);
@@ -127,23 +127,31 @@ describe("a seat whose token is due (#8421)", () => {
 });
 
 describe("the refresher of a due seat (#8549)", () => {
+	// guess, #8549
+	const SlowS = 3;
+	// guess, #8549
+	const ShortWaitMs = 1500;
+	// guess, #8549
+	const LongWaitMs = 20_000;
+	// guess, #8549
+	const LimitMs = 1000;
 	const settle = (timeoutMs: number, limitMs?: number) =>
 		settleSeatTokens([seat], { timeoutMs, limitMs });
 
 	it("is one process however many settles overlap, and a later settle waits for it", () => {
-		stubClaude(3);
+		stubClaude(SlowS);
 		writeExpiry(Date.now() - 60_000);
-		expect(settle(1500).stillDue).toEqual([seat]);
+		expect(settle(ShortWaitMs).stillDue).toEqual([seat]);
 		expect(calls()).toEqual([REFRESH_CALL]);
-		settle(20_000);
+		settle(LongWaitMs);
 		expect(calls()).toEqual([REFRESH_CALL, REFRESHED]);
 	});
 
 	it("is ended at its upper limit, and the seat is free for the next", () => {
-		stubClaude(60);
+		stubClaude((3 * LongWaitMs) / 1000);
 		writeExpiry(Date.now() - 60_000);
-		settle(20_000, 1000);
-		settle(20_000, 1000);
+		settle(LongWaitMs, LimitMs);
+		settle(LongWaitMs, LimitMs);
 		expect(calls()).toEqual([REFRESH_CALL, REFRESH_CALL]);
 	});
 });
@@ -161,7 +169,8 @@ describe("which seats are settled, and when (#8421)", () => {
 			timeoutMs,
 			now: () => at,
 			spawn: (_file, args) => {
-				const seats = args.slice(6);
+				const [, , , , limitS, , ...seats] = args;
+				expect(limitS).toBe("120");
 				runs.push(seats);
 				at += onSpawn(seats);
 				return {

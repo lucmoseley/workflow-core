@@ -15,7 +15,7 @@ const {
 	seatOfLaunch,
 } = require("./refill-seats.js");
 const { readBlankedText } = require("./seat-credentials.mts");
-const { settleSeatTokens } = require("./seat-token.mts");
+const { SETTLE_TIMEOUT_MS, settleSeatTokens } = require("./seat-token.mts");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #2236
@@ -53,35 +53,40 @@ const providerFlags = (env) =>
 const seatOf = (env) =>
 	configDirFrom(env.CLAUDE_CONFIG_DIR, env.HOME ?? os.homedir());
 
-// measured on CLI 2.1.358: under these `auth status` refreshes no seat token, #8549
+// #8549
 /** @param {NodeJS.ProcessEnv} env */
-const bypassesSeatLogin = (env) =>
+const isSeatLoginBypassed = (env) =>
 	isSet(env.CLAUDE_CODE_OAUTH_TOKEN) || providerFlags(env).length > 0;
 
 /**
- * @param {string} bin
- * @param {NodeJS.ProcessEnv} env
+ * @typedef {{bin: string, env: NodeJS.ProcessEnv, spawn: typeof spawnRaw,
+ *   cwd?: string, leftMs?: number}} AuthRead
  */
-function hasDueToken(bin, env) {
-	if (bypassesSeatLogin(env)) return false;
-	const { unstarted, stillDue } = settleSeatTokens([seatOf(env)], { bin, env });
-	return unstarted.length + stillDue.length > 0;
+
+/**
+ * @param {AuthRead} read
+ * @returns {string[]}
+ */
+function settleSeat({ bin, env, spawn, leftMs = SETTLE_TIMEOUT_MS }) {
+	if (isSeatLoginBypassed(env)) return [];
+	const { unstarted, stillDue } = settleSeatTokens([seatOf(env)], {
+		bin,
+		env,
+		spawn,
+		timeoutMs: Math.min(leftMs, SETTLE_TIMEOUT_MS),
+	});
+	return [...unstarted, ...stillDue];
 }
 
 /**
- * @param {string} bin
- * @param {NodeJS.ProcessEnv} env
- * @param {string|undefined} cwd
- * @param {typeof spawnRaw} spawn
- * @returns {{why: string, error?: Error, due?: true}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
+ * @param {AuthRead} read
+ * @returns {{why: string}|{why: string, error: Error}|{why: string, due: true}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
  */
-function readAuthStatus(bin, env, cwd, spawn) {
-	if (hasDueToken(bin, env))
-		return {
-			why: `the login token of ${seatOf(env)} is due and \`claude -p /usage\` has not refreshed it, so \`auth status\` could sign the seat out (#8549)`,
-			due: true,
-		};
-	const r = spawn(bin, ["auth", "status", "--json"], {
+function readAuthStatus(read) {
+	const { bin, env, cwd, spawn } = read;
+	const due = settleSeat(read);
+	const command = due.length > 0 ? ["--version"] : ["auth", "status"];
+	const r = spawn(bin, due.length > 0 ? command : [...command, "--json"], {
 		env,
 		cwd,
 		stdio: ["ignore", "pipe", "pipe"],
@@ -89,13 +94,18 @@ function readAuthStatus(bin, env, cwd, spawn) {
 	});
 	if (r.error)
 		return {
-			why: `\`${bin} auth status\` failed: ${r.error.message}`,
+			why: `\`${bin} ${command.join(" ")}\` failed: ${r.error.message}`,
 			error: r.error,
 		};
+	if (due.length > 0)
+		return {
+			why: `the login token of ${due[0]} is due and \`claude -p /usage\` has not refreshed it, so \`auth status\` could sign the seat out (#8549)`,
+			due: true,
+		};
 	try {
-		const read = asObject(JSON.parse(r.stdout));
-		if (read === null) throw new Error("no JSON object");
-		const { authMethod, apiProvider, email, loggedIn } = read;
+		const said = asObject(JSON.parse(r.stdout));
+		if (said === null) throw new Error("no JSON object");
+		const { authMethod, apiProvider, email, loggedIn } = said;
 		return {
 			status: {
 				loggedIn: loggedIn === true,
@@ -266,10 +276,18 @@ const isSeatBilled = (method, env, seatHelper) =>
 
 /**
  * @param {{bin: string, env: NodeJS.ProcessEnv, cwd: string,
- *   settings?: string, bg: boolean, spawn?: typeof spawnRaw}} launch
+ *   settings?: string, bg: boolean, spawn?: typeof spawnRaw, leftMs?: number}} launch
  * @returns {string|null}
  */
-function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
+function launchAuthRefusal({
+	bin,
+	env,
+	cwd,
+	settings,
+	bg,
+	spawn = spawnRaw,
+	leftMs,
+}) {
 	const refused = (/** @type {string} */ why, remedy = UNSET_REMEDY) =>
 		`this model launch would not bill the subscription: ${why}. ${remedy} Rule: ${RULE}.`;
 	if (isSet(env.ANTHROPIC_BASE_URL))
@@ -293,11 +311,12 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 		return refused(
 			"an apiKeyHelper in --settings is in force, and is no declared overflow seat's on this config dir",
 		);
-	const read = readAuthStatus(bin, env, cwd, spawn);
-	if ("why" in read && read.due)
+	const read = readAuthStatus({ bin, env, cwd, spawn, leftMs });
+	if ("due" in read)
 		return `this model launch waits: ${read.why}. Launch again in a minute.`;
-	if ("why" in read)
+	if ("error" in read)
 		return unrunnableRefusal(bin, read.error) ?? refused(read.why);
+	if ("why" in read) return refused(read.why);
 	const { status } = read;
 	if (isSeatBilled(status.authMethod, env, seatHelper)) return null;
 	const source = sourceOf(status, env);

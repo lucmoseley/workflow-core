@@ -228,4 +228,4 @@ if (require.main === module)
 		ports,
 	});
 
-module.exports = { decide };
+module.exports = { decide, LAUNCH_ROOM_MS };
