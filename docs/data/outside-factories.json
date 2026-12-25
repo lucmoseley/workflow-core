@@ -81,7 +81,7 @@
 		{
 			"idea": "Ask before removing a worktree that holds ignored files",
 			"source": "obra/superpowers",
-			"reason": "#7478: ignored files can be made again"
+			"reason": "#7478: ignored files can be made again; the study folder #8204 lost is evidence against it"
 		},
 		{
 			"idea": "Hidden acceptance tests, and checks sized to the risk",
