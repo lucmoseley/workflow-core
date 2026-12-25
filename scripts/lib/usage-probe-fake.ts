@@ -185,11 +185,18 @@ export const REFRESHED = "refresh answered";
 
 export function buildTokenRefreshBranch(
 	callLog: string,
-	{ delayS = 0, renews = false }: { delayS?: number; renews?: boolean } = {},
+	{
+		delayS = 0,
+		renews = false,
+		holdFile,
+	}: { delayS?: number; renews?: boolean; holdFile?: string } = {},
 ) {
 	const log = shellQuote(callLog);
+	const wait = holdFile
+		? `while [ -e ${shellQuote(holdFile)} ]; do sleep 0.05; done`
+		: `sleep ${delayS}`;
 	const renew = renews
 		? `sed -i 's/"expiresAt":[0-9]*/"expiresAt":9999999999999/' "$CLAUDE_CONFIG_DIR/.credentials.json"; `
 		: "";
-	return `if [ "$1 $2" = "-p /usage" ]; then echo "$*" >> ${log}; sleep ${delayS}; ${renew}echo ${shellQuote(REFRESHED)} >> ${log}; exit 0; fi`;
+	return `if [ "$1 $2" = "-p /usage" ]; then echo "$*" >> ${log}; ${wait}; ${renew}echo ${shellQuote(REFRESHED)} >> ${log}; exit 0; fi`;
 }
