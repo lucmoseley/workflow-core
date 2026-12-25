@@ -68,6 +68,7 @@ const { decisionMarks, isDecisionTicket } = require("./lib/decision-labels.js");
 const { guessRefusal } = require("./lib/values-guesses.js");
 const {
 	conditionsRefusal,
+	buildCarriedReader,
 	buildGitTouchReader,
 } = require("./lib/close-conditions.mts");
 const { fromEnv: sessionFromEnv } = require("./lib/session-id.js");
@@ -304,14 +305,17 @@ function checkValuesGuesses(comment, issue) {
 /**
  * @param {string} comment
  * @param {Issue} issue
+ * @param {string} repo
  */
-function checkConditions(comment, issue) {
-	const refusal = conditionsRefusal(
-		issue.number,
-		issue.body,
-		comment,
-		buildGitTouchReader(worktreeRoot()),
-	);
+function checkConditions(comment, issue, repo) {
+	const refusal = conditionsRefusal(issue.number, issue.body, comment, {
+		readTouch: buildGitTouchReader(worktreeRoot()),
+		isCarried: buildCarriedReader(comment, repo, () =>
+			require("./lib/rulings.mts")
+				.loadRegister(worktreeRoot())
+				.entries.map((entry) => entry.id),
+		),
+	});
 	if (refusal) refuse(refusal);
 }
 
@@ -699,7 +703,7 @@ function checkCompletion(comment, issue, repo, n) {
 	if (comment.trim()) {
 		checkPracticeKind(comment, issue);
 		checkValuesGuesses(comment, issue);
-		checkConditions(comment, issue);
+		checkConditions(comment, issue, repo);
 		if (isOpen) checkOutstanding(comment, repo, n);
 	}
 	checkCompletable(issue, n);

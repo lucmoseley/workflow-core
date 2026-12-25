@@ -4,10 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildGitTouchReader, conditionsRefusal } from "./close-conditions.mts";
+import {
+	buildCarriedReader,
+	buildGitTouchReader,
+	conditionsRefusal,
+} from "./close-conditions.mts";
 import { defineTemplate } from "./git-fixture.ts";
 
-type ReadTouch = Parameters<typeof conditionsRefusal>[3];
+type Readers = Parameters<typeof conditionsRefusal>[3];
 
 const BODY = `## Question
 
@@ -30,17 +34,22 @@ an agent's note, not his words
 
 const SHA = "abc1234";
 const touches =
-	(at: string): ReadTouch =>
+	(at: string): Readers["readTouch"] =>
 	(sha, file, line) =>
 		sha === SHA
 			? { ok: true, touched: `${file}:${line}` === at }
 			: { ok: false, why: "unknown revision" };
 
+const buildReaders = (comment: string, at = ""): Readers => ({
+	readTouch: touches(at),
+	isCarried: buildCarriedReader(comment, "o/r", () => ["R12-1"]),
+});
+
 const refuse = (comment: string, body = BODY) =>
-	conditionsRefusal(569, body, comment, touches("plan.md:3"));
+	conditionsRefusal(569, body, comment, buildReaders(comment, "plan.md:3"));
 
 const pass = (towel: string) =>
-	`Done.\n\n**Conditions:**\n- "Please actually fix it this time" — \`3 passed, 0 failed\`\n- "Add a towel line" — ${towel}\n- "verify … via computer use" — unmet — only Chrome was checked\n`;
+	`Done.\n\n**Outstanding:** #7 (check on the phone)\n\n**Conditions:**\n- "Please actually fix it this time" — \`3 passed, 0 failed\`\n- "Add a towel line" — ${towel}\n- "verify … via computer use" — unmet — only Chrome was checked, #7\n`;
 
 describe("conditionsRefusal (#7409)", () => {
 	it("passes a ticket with no founder's-words section, whatever the comment", () => {
@@ -50,13 +59,13 @@ describe("conditionsRefusal (#7409)", () => {
 	it("refuses a close with no Conditions block, naming the forms", () => {
 		const r = refuse("Done.\n");
 		expect(r).toContain("has no **Conditions:** block");
-		expect(r).toContain("unmet — <why>");
+		expect(r).toContain("unmet — <why, naming");
 	});
 
 	it("reads a heading with trailing text, and ends the section at any heading", () => {
 		const body =
 			"## Luc's words (verbatim)\n\nMake it blue now.\n\n### Notes\n\nnot his\n";
-		expect(conditionsRefusal(1, body, "Done.", touches(""))).toContain(
+		expect(conditionsRefusal(1, body, "Done.", buildReaders(""))).toContain(
 			"has no **Conditions:** block",
 		);
 		expect(
@@ -64,7 +73,7 @@ describe("conditionsRefusal (#7409)", () => {
 				1,
 				body,
 				'**Conditions:**\n- "Make it blue now." — `colour: blue`\n',
-				touches(""),
+				buildReaders(""),
 			),
 		).toBe("");
 	});
@@ -105,7 +114,7 @@ describe("conditionsRefusal (#7409)", () => {
 	});
 
 	it("takes a fenced block under a line as its output, and an indented line as its evidence", () => {
-		const comment = `**Conditions:**\n- "Please actually fix it this time" — the suite:\n\n\`\`\`\n3 passed\n\`\`\`\n\n- "Add a towel line, and verify it works via computer use" —\n  unmet — not run\n`;
+		const comment = `**Conditions:**\n- "Please actually fix it this time" — the suite:\n\n\`\`\`\n3 passed\n\`\`\`\n\n- "Add a towel line, and verify it works via computer use" —\n  unmet — not run, dropped by R12-1\n`;
 		expect(refuse(comment)).toBe("");
 	});
 
@@ -116,8 +125,8 @@ describe("conditionsRefusal (#7409)", () => {
 			conditionsRefusal(
 				1,
 				body,
-				'**Conditions:**\n- "All of the "form video" links" — `200 OK`\n',
-				touches(""),
+				'**Conditions:**\n- "All of the "form video" links seem to be dead" — `200 OK`\n',
+				buildReaders(""),
 			),
 		).toBe("");
 	});
@@ -131,7 +140,7 @@ describe("conditionsRefusal (#7409)", () => {
 		);
 		expect(r).toContain(`"a"\n    is not in`);
 		expect(r).toContain(
-			"> Add a towel line, and verify it works via computer use\n    has no line",
+			`- "Add a towel line, and verify it works via computer use"\n    has no line`,
 		);
 	});
 
@@ -217,14 +226,14 @@ describe("conditionsRefusal edge cases (#7409 review round two)", () => {
 		const body =
 			"## Luc's words\n\n```\n# not a heading\n```\n\n> Please actually fix it this time\n";
 		expect(
-			conditionsRefusal(1, body, "**Conditions:**\n", touches("")),
+			conditionsRefusal(1, body, "**Conditions:**\n", buildReaders("")),
 		).toContain("has no **Conditions:** block");
 		expect(
 			conditionsRefusal(
 				1,
 				"## Question\n\n```\n## Luc's words\n\n> example\n```\n",
 				"Done.",
-				touches(""),
+				buildReaders(""),
 			),
 		).toBe("");
 	});
@@ -232,7 +241,7 @@ describe("conditionsRefusal edge cases (#7409 review round two)", () => {
 	it("takes neither a file name, a blank span nor an empty fence as output", () => {
 		for (const towel of ["added it to `packing.md`", "` `"])
 			expect(refuse(pass(towel))).toContain("gives no evidence");
-		const comment = `**Conditions:**\n- "Please actually fix it this time" — ran:\n\n\`\`\`\n\n\`\`\`\n- "Add a towel line, and verify it works via computer use" — unmet — not run\n`;
+		const comment = `**Conditions:**\n- "Please actually fix it this time" — ran:\n\n\`\`\`\n\n\`\`\`\n- "Add a towel line, and verify it works via computer use" — unmet — not run, dropped by R12-1\n`;
 		expect(refuse(comment)).toContain("gives no evidence");
 	});
 
@@ -241,7 +250,99 @@ describe("conditionsRefusal edge cases (#7409 review round two)", () => {
 	});
 
 	it("reads a quote wrapped onto a continuation line", () => {
-		const comment = `**Conditions:**\n- "Please actually fix it\n  this time" — \`ok\`\n- "Add a towel line, and verify it works via computer use" — unmet — not run\n`;
+		const comment = `**Conditions:**\n- "Please actually fix it\n  this time" — \`ok\`\n- "Add a towel line, and verify it works via computer use" — unmet — not run, dropped by R12-1\n`;
 		expect(refuse(comment)).toBe("");
+	});
+});
+
+const INCIDENT =
+	"## Luc's words\n\n> Let's start with gym videos, and once that's done may we can talk about re-assessing morning routine videos.\n\n## Out of scope\n\n- Re-assessing the morning-routine videos: a fresh effort after this map.\n";
+const GYM = `- "Let's start with gym videos" — \`ok\`\n`;
+const LATER =
+	"and once that's done may we can talk about re-assessing morning routine videos.";
+const close = (lines: string, outstanding = "none") =>
+	`**Outstanding:** ${outstanding}\n\n**Conditions:**\n${lines}`;
+
+describe("the founder's words no line covers (#8523)", () => {
+	it("shows the half of a sentence a close left out", () => {
+		expect(refuse(close(GYM), INCIDENT)).toContain(
+			`- "${LATER}"\n    has no line`,
+		);
+	});
+
+	it("passes that half once its unmet line names an issue on the Outstanding line, or a ruling in the register", () => {
+		for (const [why, outstanding] of [
+			["its own effort, #9", "#9 (the morning routine's videos)"],
+			["its own effort, #9", "o/r#9 (the morning routine's videos)"],
+			["dropped by R12-1", "none"],
+		])
+			expect(
+				refuse(
+					close(`${GYM}- "${LATER}" — unmet — ${why}\n`, outstanding),
+					INCIDENT,
+				),
+			).toBe("");
+	});
+
+	it("refuses an unmet line naming no issue, one the Outstanding line omits, or a ruling the register lacks", () => {
+		for (const [why, outstanding] of [
+			["a separate effort when Luc opens it", "none"],
+			["its own effort, #9", "none"],
+			["its own effort, #9", "#90 (another thing)"],
+			["its own effort, x/y#9", "#9 (another repo's number)"],
+			["put off by R12-10", "none"],
+		])
+			expect(
+				refuse(
+					close(`${GYM}- "${LATER}" — unmet — ${why}\n`, outstanding),
+					INCIDENT,
+				),
+			).toContain("is unmet, and names neither");
+	});
+
+	it("takes no condition as a line's whole answer, never as words in its prose", () => {
+		const said = (rest: string) =>
+			refuse(close(`${GYM}- "${LATER}" — ${rest}\n`), INCIDENT);
+		expect(said("no condition")).toBe("");
+		expect(said("no condition (an aside)")).toBe("");
+		expect(said("no conditions left")).toContain("gives no evidence");
+		expect(said("there is no condition")).toContain("gives no evidence");
+	});
+
+	it("shows a gap's words, and leaves out a stretch too short to quote", () => {
+		const body =
+			"## Luc's words\n\n> Make the header blue and drop the footer, please do\n";
+		expect(refuse(close('- "Make the … the footer" — `ok`\n'), body)).toContain(
+			'- "header blue and drop"\n    has no line',
+		);
+		expect(
+			refuse(
+				close('- "Make the header blue" — `ok`\n- "drop the footer" — `ok`\n'),
+				body,
+			),
+		).toBe("");
+	});
+
+	it("covers every place the quoted words stand", () => {
+		const body = "## Luc's words\n\n> Fix the page now, yes fix the page!\n";
+		expect(refuse(close('- "Fix the page" — `ok`\n'), body)).toBe("");
+	});
+
+	it("takes back each stretch it shows, quote marks, dashes and markup included", () => {
+		const said =
+			'I was *surprised* - "deeply" — flawed "search" — and [...] you... said **so**';
+		const body = `## Luc's words\n\n> Fix the page now. ${said}\n`;
+		const fix = '- "Fix the page now." — `ok`\n';
+		expect(refuse(close(fix), body)).toContain(`- "${said}"`);
+		expect(refuse(close(`${fix}- "${said}" — no condition\n`), body)).toBe("");
+	});
+
+	it("still owes a line to a paragraph under three words", () => {
+		const body = "## Luc's words\n\n> Fix the page now.\n\n> Then deploy\n";
+		const fix = '- "Fix the page now." — `ok`\n';
+		expect(refuse(close(fix), body)).toContain(
+			'- "Then deploy"\n    has no line',
+		);
+		expect(refuse(close(`${fix}- "Then deploy" — \`up\`\n`), body)).toBe("");
 	});
 });
