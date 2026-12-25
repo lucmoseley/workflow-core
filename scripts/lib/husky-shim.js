@@ -27,15 +27,31 @@ function readShim(shim) {
 	return { state: body.includes(HUSKY_LOOKUP) ? "stock" : "unknown", body };
 }
 
+const ANCHORS = "registry-anchors";
+const ANCHORS_SECTION = `[merge "${ANCHORS}"]`;
 // #6743
 const ANCHORS_DRIVER = [
-	"merge.registry-anchors.driver",
+	`merge.${ANCHORS}.driver`,
 	"node scripts/merge-registry-anchors.js %O %A %B",
 ];
 const ANCHORS_NAME = [
-	"merge.registry-anchors.name",
+	`merge.${ANCHORS}.name`,
 	"guard registry anchors, merged per row (scripts/merge-registry-anchors.js)",
 ];
+
+/**
+ * @param {string} commonDir
+ * @param {string[]} setting
+ * @param {number} [timeout]
+ */
+function writeSetting(commonDir, setting, timeout) {
+	const config = path.join(commonDir, "config");
+	execGit(["config", "--file", config, "--replace-all", ...setting], {
+		cwd: commonDir,
+		stdio: ["ignore", "pipe", "pipe"],
+		timeout,
+	});
+}
 
 /**
  * @param {string} commonDir
@@ -51,24 +67,20 @@ function pinHooks(commonDir, { timeout } = {}) {
 		writeFileAtomic(shim, read.body.replace(HUSKY_LOOKUP, OWN_LOOKUP), {
 			mode: (fs.statSync(shim).mode & 0o777) | 0o200,
 		});
-	const config = path.join(commonDir, "config");
 	for (const setting of [
 		["core.hooksPath", hooks],
 		ANCHORS_DRIVER,
 		ANCHORS_NAME,
 	])
-		execGit(["config", "--file", config, "--replace-all", ...setting], {
-			cwd: commonDir,
-			stdio: ["ignore", "pipe", "pipe"],
-			timeout,
-		});
+		writeSetting(commonDir, setting, timeout);
 	return read.state;
 }
 
 module.exports = {
+	ANCHORS_SECTION,
 	HUSKY_LOOKUP,
-	OWN_LOOKUP,
 	pinHooks,
 	readShim,
 	shimPaths,
+	writeSetting,
 };

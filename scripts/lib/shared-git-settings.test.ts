@@ -5,9 +5,9 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { writeFaultyGit } from "./git-fault-fake.ts";
 import { defineTemplate, initGitRepo, scratchPerCase } from "./git-fixture.ts";
-import { HUSKY_LOOKUP, OWN_LOOKUP, shimPaths } from "./husky-shim.js";
+import { HUSKY_LOOKUP, pinHooks, readShim, shimPaths } from "./husky-shim.js";
 import { gitIn, gitTrimmedIn } from "./repo-tree-testkit.ts";
-import { checkSharedGit } from "./shared-git-settings.mts";
+import { restoreSharedGit } from "./shared-git-settings.mts";
 
 const scratch = scratchPerCase("shared-git-settings-");
 const plainRepo = defineTemplate((root) => initGitRepo(root, "/dev/null"));
@@ -23,7 +23,7 @@ beforeEach(() => {
 	logs = [];
 });
 
-const check = (at = common) => checkSharedGit(at, (l) => logs.push(l));
+const check = (at = common) => restoreSharedGit(at, (l) => logs.push(l));
 const texts = () => check().map((f) => f.text);
 const configFile = () => path.join(common, "config");
 const readConfig = () => fs.readFileSync(configFile(), "utf8");
@@ -75,6 +75,7 @@ describe("core.bare", () => {
 		expect(check()).toEqual([
 			{
 				name: "core.bare",
+				file: configFile(),
 				isStanding: true,
 				text: expect.stringMatching(
 					/Putting it back failed: [\s\S]*lock[\s\S]*Run: git config --file \S+ --replace-all core\.bare false$/,
@@ -119,11 +120,12 @@ describe("core.hooksPath", () => {
 			expect.stringContaining('core.hooksPath read ".husky/_"'),
 		]);
 		expect(readHooks()).toBe(hooks);
-		expect(fs.readFileSync(shim, "utf8")).toContain(OWN_LOOKUP);
+		expect(readShim(shim).state).toBe("own");
 	});
 
 	it("is pinned again where it was unset", () => {
-		const { hooks } = plantShim(OWN_LOOKUP);
+		const { hooks } = plantShim(HUSKY_LOOKUP);
+		pinHooks(common);
 		gitIn(repo, "config", "--unset", "core.hooksPath");
 		expect(texts()).toEqual([
 			expect.stringContaining('core.hooksPath read ""'),
@@ -132,8 +134,8 @@ describe("core.hooksPath", () => {
 	});
 
 	it("is pinned again where a program appended a second value", () => {
-		const { hooks } = plantShim(OWN_LOOKUP);
-		gitIn(repo, "config", "core.hooksPath", hooks);
+		const { hooks } = plantShim(HUSKY_LOOKUP);
+		pinHooks(common);
 		fs.appendFileSync(configFile(), "[core]\n\thooksPath = /elsewhere\n");
 		expect(texts()).toEqual([expect.stringContaining("Put back.")]);
 		expect(gitTrimmedIn(repo, "config", "--get-all", "core.hooksPath")).toBe(
@@ -147,6 +149,7 @@ describe("core.hooksPath", () => {
 		expect(check()).toEqual([
 			{
 				name: "core.hooksPath",
+				file: configFile(),
 				isStanding: true,
 				text: expect.stringMatching(
 					/no longer carries husky's hook lookup[\s\S]*install-hooks\.js$/,

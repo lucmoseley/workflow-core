@@ -178,6 +178,21 @@ describe("the shared repository's git settings on a Bash call (#8531)", () => {
 		);
 	});
 
+	it("reports a fault again where it was repaired and came back in one session", () => {
+		const ref = sharedFile("refs", "heads", "main");
+		const sha = fs.readFileSync(ref, "utf8");
+		const breakMain = (seconds: number) => {
+			fs.writeFileSync(ref, "");
+			fs.utimesSync(ref, seconds, seconds);
+		};
+		breakMain(1);
+		expect(callBash().additionalContext).toContain(`${ref} is empty`);
+		fs.writeFileSync(ref, sha);
+		expect(callBash()).toBeNull();
+		breakMain(2);
+		expect(callBash().additionalContext).toContain(`${ref} is empty`);
+	});
+
 	it("reports a HEAD off main with the switch that repairs it, leaving it", () => {
 		gitIn(shared, "branch", "side");
 		fs.writeFileSync(sharedFile("HEAD"), "ref: refs/heads/side\n");
@@ -200,6 +215,7 @@ describe("the shared repository's git settings on a Bash call (#8531)", () => {
 	});
 
 	it("counts its own words against the hook context cap the other guards share", () => {
+		// guess, #8531: room for the message around it
 		const long = "x".repeat(HOOK_PERSIST_CHARS - 1000);
 		fs.writeFileSync(sharedFile("HEAD"), `${long}\n`);
 		const { additionalContext } = callBash({

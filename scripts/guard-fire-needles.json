@@ -78,6 +78,12 @@
 		"guard-dispatch.js": {
 			"needles": [
 				{
+					"id": "shared-git-settings",
+					"core": "guard-dispatch",
+					"kind": "warn",
+					"text": "THE SHARED REPOSITORY'S GIT SETTINGS WERE WRONG"
+				},
+				{
 					"id": "recurrence-checks",
 					"core": "inject-recurrence-checks",
 					"kind": "inject",

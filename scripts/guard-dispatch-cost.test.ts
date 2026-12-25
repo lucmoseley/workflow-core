@@ -8,6 +8,7 @@ import {
 	type CostFixture,
 	defineCostFixture,
 } from "./lib/hook-cost-testkit.ts";
+import { HUSKY_LOOKUP, pinHooks, shimPaths } from "./lib/husky-shim.js";
 
 const ENTRY = path.join(__dirname, "guard-dispatch.js");
 
@@ -76,6 +77,16 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 			// measured 1046671, #7718
 			maxBytes: 1_309_000,
 		});
+		expect(r.children).toEqual([]);
+	});
+
+	it("starts nothing for a plain Bash call where husky's hooks are pinned (#8531)", () => {
+		const common = path.join(fx.repo, ".git");
+		const { hooks, shim } = shimPaths(common);
+		fs.mkdirSync(hooks, { recursive: true });
+		fs.writeFileSync(shim, `#!/usr/bin/env sh\n${HUSKY_LOOKUP}\n`);
+		expect(pinHooks(common)).toBe("stock");
+		const r = dispatch({ hook_event_name: "PreToolUse", ...ls });
 		expect(r.children).toEqual([]);
 	});
 

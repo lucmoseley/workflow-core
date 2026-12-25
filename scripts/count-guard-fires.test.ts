@@ -180,14 +180,14 @@ describe("a needle's routes", () => {
 });
 
 describe("a needle's core", () => {
-	it("names a core the dispatcher runs, on every dispatcher needle", () => {
+	it("names a core the dispatcher runs, or the dispatcher itself, on every dispatcher needle", () => {
 		const names = new Set(
 			Object.values<Array<{ name: string }>>(
 				readManifest(path.join(ROOT, "scripts", "lib", "guard-cores.json")),
 			)
 				.flat()
 				.map((r) => r.name),
-		);
+		).add("guard-dispatch");
 		const dispatcher = needles.guards["guard-dispatch.js"].needles;
 		expect(dispatcher.length).toBeGreaterThan(0);
 		for (const n of dispatcher)
