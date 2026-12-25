@@ -17,6 +17,7 @@ import { readRuleText as readRuleTextAt } from "./rule-text.js";
 import { ANCHOR_HTML_COMMENTS } from "./ruling-anchor-token.mts";
 import { runInProcess } from "./run-in-process.js";
 import { TAKES_VALUES } from "./takes-label.js";
+import { COMMANDS } from "./tracker-inject-text.js";
 
 const ROOT = path.resolve(__dirname, "..", "..");
 const specReview = () =>
@@ -465,22 +466,27 @@ describe("the search for earlier efforts reaches /wayfinder alone (#8516)", () =
 		expect(ctx).toContain("what it delivered and why the complaint came back");
 	});
 
+	it("searches every tracker of the corpus, open and closed", () => {
+		const ctx = inject("/wayfinder 8516");
+		expect(ctx).toContain(
+			'`gh issue list --repo <tracker> --state all --search "<words>"`, for every tracker the `corpus` key',
+		);
+	});
+
 	it("aims the third effort at the shared cause", () => {
 		const ctx = inject("/wayfinder 8516");
-		expect(ctx).toContain("this is at least the third effort");
+		expect(ctx).toContain(
+			"Where two or more are found, this is at least the third effort",
+		);
 		expect(ctx).toContain("the destination names the cause they share");
 	});
 
-	it.each([
-		"implement",
-		"triage",
-		"to-spec",
-		"to-tickets",
-		"card-close",
-		"code-review",
-	])("stays out of /%s", (cmd) => {
-		expect(inject(`/${cmd} 8516`)).not.toContain(search);
-	});
+	it.each(COMMANDS.filter((cmd) => cmd !== "wayfinder"))(
+		"stays out of /%s",
+		(cmd) => {
+			expect(inject(`/${cmd} 8516`)).not.toContain(search);
+		},
+	);
 });
 
 describe("the review-axis Artefact paths are session-scoped (mantahostels#2220)", () => {
