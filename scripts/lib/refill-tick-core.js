@@ -235,7 +235,8 @@ function stopNeverStarted(registry, jobs, stop) {
  *   releaseAwayParks: (launches: LoopLaunch[], mode: "normal"|"away",
  *     served: string[], seen: Seen) => LoopLaunch[],
  *   attachProbeParks: (broken: string[], launches: LoopLaunch[]) => void,
- *   probeDueSeats: (seats: string[], triedAt: Record<string, number>) => Probe[],
+ *   probeDueSeats: (seats: string[],
+ *     marks: import("./seat-reading.js").SeatMarks) => Probe[],
  *   startDueConsoleReads: (declared: DeclaredSeats,
  *     seats: import("./refill-decide.js").SeatReading[], root: string|undefined) => void,
  *   launchBatch: (batch: import("./refill-decide.js").Launch[], served: string[]) =>
@@ -610,8 +611,8 @@ function settleRoom(
 	const probes = [
 		...walks,
 		...io.probeDueSeats(
-			control.seats,
-			seatTriedAfter(seatTriedAt, walks, io.now(), { retryUnmoved: false }),
+			control.seats.filter((seat) => !walks.some((p) => p.seat === seat)),
+			{ triedAt: seatTriedAt, loggedOut },
 		),
 	];
 	const overflow = overflowOf(seats);

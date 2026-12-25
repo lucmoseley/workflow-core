@@ -11,6 +11,9 @@ const readOauth = (seat: string) =>
 		asObject(dataOrNull(readJson(credentialsFile(seat))))?.claudeAiOauth,
 	);
 
+const readWrittenAt = (seat: string): number | null =>
+	orFallback(() => fs.statSync(credentialsFile(seat)).mtimeMs, null);
+
 export function readBlankedAt(seat: string): number | null {
 	const oauth = readOauth(seat);
 	const blanked =
@@ -19,9 +22,7 @@ export function readBlankedAt(seat: string): number | null {
 		oauth.refreshToken === "" &&
 		typeof oauth.refreshTokenExpiresAt === "number" &&
 		oauth.refreshTokenExpiresAt > 0;
-	return blanked
-		? orFallback(() => fs.statSync(credentialsFile(seat)).mtimeMs, null)
-		: null;
+	return blanked ? readWrittenAt(seat) : null;
 }
 
 export function readBlankedText(seat: string): string | null {
@@ -40,3 +41,6 @@ export function readRefreshableExpiry(seat: string): number | null {
 		? oauth.expiresAt
 		: null;
 }
+
+export const readLoginWrittenAt = (seat: string): number | null =>
+	readRefreshableExpiry(seat) === null ? null : readWrittenAt(seat);

@@ -517,10 +517,10 @@ function buildSpendState(status, now) {
 /**
  * @param {PanelStatus["seats"]["readings"][number]} reading
  * @param {number} now
+ * @returns {string|null}
  */
 function buildPlanFigure({ week, weekRead }, now) {
-	if (weekRead.percent === null)
-		return week === null ? "unread" : `${week}% used`;
+	if (weekRead.percent === null) return week === null ? null : `${week}% used`;
 	const age =
 		weekRead.at === null
 			? null
@@ -543,15 +543,21 @@ function buildPlanRows({ seats }, now) {
 		...seats.readings.flatMap((reading) => {
 			/** @type {Role} */
 			const role = "secondary";
-			const figure = {
-				text: `  ${reading.seat.replace("~/", "")}  ${buildPlanFigure(reading, now)}`,
-				role,
-			};
-			if (!reading.weekFull) return [figure];
+			const figure = buildPlanFigure(reading, now);
+			const noFigureText = reading.loggedOut ? "logged out" : "unread";
 			const resets = reading.weekResets
 				? buildClock(Date.parse(reading.weekResets), now)
 				: "time unread";
-			return [figure, { text: `    resets ${resets}`, role }];
+			return [
+				{
+					text: `  ${reading.seat.replace("~/", "")}  ${figure ?? noFigureText}`,
+					role,
+				},
+				...(reading.loggedOut && figure !== null
+					? [{ text: "    logged out", role }] // ruling:R8551-2
+					: []),
+				...(reading.weekFull ? [{ text: `    resets ${resets}`, role }] : []),
+			];
 		}),
 	];
 }

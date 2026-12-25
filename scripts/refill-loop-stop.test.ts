@@ -17,6 +17,7 @@ import {
 	runAt,
 	runEnv,
 } from "./lib/refill-command-testkit.ts";
+import { writeCredentials } from "./lib/seat-credentials-testkit.ts";
 import { ceilingsOf } from "./lib/seat-reading.js";
 import { SESSION_COST_TABLE } from "./lib/session-spend.js";
 import { buildUsageCache } from "./lib/usage-probe-fake.ts";
@@ -112,6 +113,23 @@ describe("stop and status", () => {
 		expect(json.seats.readings).toEqual([
 			expect.objectContaining({ week: 100, weekFull: true }),
 		]);
+	});
+
+	it("calls a plan logged out in status --json until its credentials hold a new login, with no loop running (#8551)", async () => {
+		declareOverflowKey();
+		fillPlanSeat();
+		const seat = path.join(dir, ".claude3");
+		fs.writeFileSync(
+			path.join(dir, ".refill-loop-state.json"),
+			JSON.stringify({ launches: [], loggedOut: { [seat]: AT_MS } }),
+		);
+		const readLoggedOut = async () =>
+			JSON.parse((await run("status", "--json")).stdout).seats.readings[0]
+				.loggedOut;
+		writeCredentials(seat, "blanked", AT_MS);
+		expect(await readLoggedOut()).toBe(true);
+		writeCredentials(seat, "signed-in", AT_MS + 60_000);
+		expect(await readLoggedOut()).toBe(false);
 	});
 
 	it("tells a plan seat from the overflow seat on its dir in status --json (#3693)", async () => {
