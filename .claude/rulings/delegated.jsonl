@@ -138,3 +138,4 @@
 {"id":"R8545-1","issue":8545,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8545#issuecomment-8048971223","governs":["scripts/lib/wide-read.js","docs/agents/tool-output.md#Where the thresholds come from"]}
 {"id":"R8545-2","issue":8545,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8545#issuecomment-8049046916","governs":["scripts/lib/wide-read.js","docs/agents/tool-output.md#Where the thresholds come from"],"supersedes":["R8545-1"]}
 {"id":"R8454-2","issue":8454,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8454#issuecomment-8050116277","governs":[]}
+{"id":"R8550-1","issue":8550,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8550#issuecomment-8051349445","governs":[]}
