@@ -15,6 +15,7 @@ const {
 	seatOfLaunch,
 } = require("./refill-seats.js");
 const { readBlankedText } = require("./seat-credentials.mts");
+const { settleSeatTokens } = require("./seat-token.mts");
 const { writeFd } = require("./write-fd.js");
 
 // guess, #2236
@@ -39,14 +40,47 @@ const UNRUNNABLE = ["ENOENT", "EACCES", "ENOTDIR"];
  */
 const isSet = (v) => v !== undefined && v !== "";
 
+/** @param {NodeJS.ProcessEnv} env */
+const providerFlags = (env) =>
+	Object.keys(env).filter(
+		(k) =>
+			k.startsWith("CLAUDE_CODE_USE_") &&
+			isSet(env[k]) &&
+			!OFF.includes(String(env[k]).toLowerCase()),
+	);
+
+/** @param {NodeJS.ProcessEnv} env */
+const seatOf = (env) =>
+	configDirFrom(env.CLAUDE_CONFIG_DIR, env.HOME ?? os.homedir());
+
+// measured on CLI 2.1.358: under these `auth status` refreshes no seat token, #8549
+/** @param {NodeJS.ProcessEnv} env */
+const bypassesSeatLogin = (env) =>
+	isSet(env.CLAUDE_CODE_OAUTH_TOKEN) || providerFlags(env).length > 0;
+
 /**
  * @param {string} bin
  * @param {NodeJS.ProcessEnv} env
- * @param {string} cwd
+ */
+function hasDueToken(bin, env) {
+	if (bypassesSeatLogin(env)) return false;
+	const { unstarted, stillDue } = settleSeatTokens([seatOf(env)], { bin, env });
+	return unstarted.length + stillDue.length > 0;
+}
+
+/**
+ * @param {string} bin
+ * @param {NodeJS.ProcessEnv} env
+ * @param {string|undefined} cwd
  * @param {typeof spawnRaw} spawn
- * @returns {{why: string, error?: Error}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
+ * @returns {{why: string, error?: Error, due?: true}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
  */
 function readAuthStatus(bin, env, cwd, spawn) {
+	if (hasDueToken(bin, env))
+		return {
+			why: `the login token of ${seatOf(env)} is due and \`claude -p /usage\` has not refreshed it, so \`auth status\` could sign the seat out (#8549)`,
+			due: true,
+		};
 	const r = spawn(bin, ["auth", "status", "--json"], {
 		env,
 		cwd,
@@ -109,15 +143,6 @@ function isSeatHelper(helper, env) {
 			!("why" in seatOfLaunch(list, { dir, keyVar: s.keyVar })),
 	);
 }
-
-/** @param {NodeJS.ProcessEnv} env */
-const providerFlags = (env) =>
-	Object.keys(env).filter(
-		(k) =>
-			k.startsWith("CLAUDE_CODE_USE_") &&
-			isSet(env[k]) &&
-			!OFF.includes(String(env[k]).toLowerCase()),
-	);
 
 /**
  * @param {string} bin
@@ -213,10 +238,7 @@ function sourceOf(status, env) {
 			);
 		}
 		case "none": {
-			const seat = configDirFrom(
-				env.CLAUDE_CONFIG_DIR,
-				env.HOME ?? os.homedir(),
-			);
+			const seat = seatOf(env);
 			const blanked = readBlankedText(seat);
 			return {
 				why: blanked === null ? NOT_LOGGED_IN : `${NOT_LOGGED_IN}: ${blanked}`,
@@ -272,6 +294,8 @@ function launchAuthRefusal({ bin, env, cwd, settings, bg, spawn = spawnRaw }) {
 			"an apiKeyHelper in --settings is in force, and is no declared overflow seat's on this config dir",
 		);
 	const read = readAuthStatus(bin, env, cwd, spawn);
+	if ("why" in read && read.due)
+		return `this model launch waits: ${read.why}. Launch again in a minute.`;
 	if ("why" in read)
 		return unrunnableRefusal(bin, read.error) ?? refused(read.why);
 	const { status } = read;

@@ -5,9 +5,12 @@ const { launchAuthRefusal, NOT_LOGGED_IN } = require("./launch-auth.js");
 const { LOGGED_OUT } = require("./probe-outcome.js");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { readUsageCache } = require("./usage-cache.js");
+const {
+	PROBE_ARGV,
+	PROBE_CWD,
+	PROBE_TIMEOUT_MS,
+} = require("./usage-command.js");
 
-/** The probe's ceiling: the dispatcher's `timeout 120` it replaced, itself a guess (#2306). */
-const PROBE_TIMEOUT_MS = 120_000;
 const OUTCOME_PREFIX = "usage probe: ";
 
 /** @type {Record<ProbeOutcome, number>} */
@@ -20,9 +23,6 @@ const EXIT = {
 	aborted: 1,
 	failed: 1,
 };
-
-const PROBE_ARGV = ["-p", "/usage", "--permission-mode", "manual"];
-const PROBE_CWD = "/";
 
 // #2306 guess
 const STAMP_POLL_MS = 250;
@@ -113,7 +113,4 @@ module.exports = {
 	probeUsage,
 	EXIT,
 	OUTCOME_PREFIX,
-	PROBE_ARGV,
-	PROBE_CWD,
-	PROBE_TIMEOUT_MS,
 };

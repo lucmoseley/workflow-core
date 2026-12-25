@@ -30,7 +30,7 @@ const {
 	PROBE_ARGV,
 	PROBE_CWD,
 	PROBE_TIMEOUT_MS,
-} = require("./lib/usage-probe.js");
+} = require("./lib/usage-command.js");
 const { writeFd } = require("./lib/write-fd.js");
 
 const RESUME_FIXTURE = path.join(__dirname, "fixtures", "bg-resume.json");

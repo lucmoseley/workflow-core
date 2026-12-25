@@ -7,6 +7,7 @@ import { configDir } from "./config-dir.js";
 import { scriptPath } from "./script-path.js";
 import { buildSeatEnv } from "./seat-claude.js";
 import { readRefreshableExpiry } from "./seat-credentials.mts";
+import { PROBE_ARGV, PROBE_CWD, PROBE_TIMEOUT_MS } from "./usage-command.js";
 import { writeFd } from "./write-fd.js";
 
 // measured on CLI 2.1.355: refreshes at 300.1 s left, not at 300.6 s, #8421
@@ -18,15 +19,18 @@ const INSIDE_MS = 100;
 // guess, #8421
 const REFRESH_START_MS = 1000;
 // guess, #8421
-const SETTLE_TIMEOUT_MS = 30_000;
+export const SETTLE_TIMEOUT_MS = 30_000;
+// longest run measured 43.8 s; ending one mid-refresh loses the token, #8549
+const REFRESHER_LIMIT_MS = PROBE_TIMEOUT_MS;
 
 const REFRESH_EVERY_DIR = `
-bin=$1
-shift
+bin=$1 limit=$2 left=$3
+shift 3
 while [ $# -gt 0 ]; do
 	(
 		[ "$2" = 0 ] || sleep "$2"
-		CLAUDE_CONFIG_DIR=$1 exec "$bin" auth status --json
+		CLAUDE_CONFIG_DIR=$1 flock -n -o -E 75 "$1" timeout -k 5 "$limit" "$bin" ${PROBE_ARGV.join(" ")}
+		[ $? -ne 75 ] || flock -w "$left" "$1" true
 	) &
 	shift 2
 done
@@ -37,6 +41,7 @@ interface SettleOpts {
 	bin?: string;
 	env?: NodeJS.ProcessEnv;
 	timeoutMs?: number;
+	limitMs?: number;
 	spawn?: typeof spawnRaw;
 	now?: () => number;
 }
@@ -60,6 +65,7 @@ export function settleSeatTokens(
 		env = process.env,
 		bin = claudeBin(env),
 		timeoutMs = SETTLE_TIMEOUT_MS,
+		limitMs = REFRESHER_LIMIT_MS,
 		spawn = spawnRaw,
 		now = clockNow,
 	}: SettleOpts = {},
@@ -85,6 +91,7 @@ export function settleSeatTokens(
 			detached: true,
 			timeout: Math.ceil(leftMs),
 			stdio: "ignore",
+			cwd: PROBE_CWD,
 			env: buildSeatEnv(env, dueDirs[0]),
 		};
 		spawn(
@@ -94,6 +101,8 @@ export function settleSeatTokens(
 				REFRESH_EVERY_DIR,
 				"sh",
 				bin,
+				String(limitMs / 1000),
+				String(leftMs / 1000),
 				...due.flatMap((d) => [d.dir, String(d.delayMs / 1000)]),
 			],
 			opts,
@@ -111,7 +120,7 @@ if (import.meta.main) {
 	for (const dir of [...unstarted, ...stillDue]) {
 		writeFd(
 			2,
-			`the token of ${dir} is still due: \`claude auth status\` did not refresh it\n`,
+			`the token of ${dir} is still due: \`claude -p /usage\` did not refresh it\n`,
 		);
 		process.exitCode = 1;
 	}

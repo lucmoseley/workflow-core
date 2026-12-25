@@ -5,10 +5,17 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthStatusBranch } from "./auth-status-fake.ts";
+import { writeClaudeStub } from "./claude-stub.ts";
 import { launchAuthRefusal } from "./launch-auth.js";
 import { buildKeyHelper } from "./overflow-key.js";
 import { runInProcess } from "./run-in-process.js";
-import { writeCredentials } from "./seat-credentials-testkit.ts";
+import {
+	buildRefresherBranch,
+	REFRESH_CALL,
+	REFRESHED,
+	writeCredentials,
+	writeExpiry,
+} from "./seat-credentials-testkit.ts";
 
 let dir = "";
 let bin = "";
@@ -124,6 +131,39 @@ describe("a plan seat", () => {
 		expect(refusal({ WFC_FAKE_AUTH_NO_LOGIN: "1" })).toContain(
 			"claude-sign-in.mts --config-dir ~/.claude --account",
 		);
+	});
+});
+
+describe("a seat whose login token is due (#8549)", () => {
+	let log = "";
+	const calls = () => fs.readFileSync(log, "utf8").split("\n").filter(Boolean);
+
+	function stubDue(renews: boolean) {
+		log = path.join(dir, "calls");
+		writeClaudeStub(bin, [buildRefresherBranch(log, { renews })], 9, log);
+		writeExpiry(path.join(home, ".claude"), Date.now() - 60_000);
+	}
+
+	it("is refreshed before auth status reads it", () => {
+		stubDue(true);
+		expect(refusal()).toBeNull();
+		expect(calls()).toEqual([REFRESH_CALL, REFRESHED, "auth status --json"]);
+	});
+
+	it("refuses the launch, and runs no auth status, where the refresh fails", () => {
+		stubDue(false);
+		const why = refusal();
+		expect(why).toContain(
+			`the login token of ${path.join(home, ".claude")} is due`,
+		);
+		expect(why).toContain("Launch again in a minute");
+		expect(calls()).toEqual([REFRESH_CALL, REFRESHED]);
+	});
+
+	it("is left alone under a token that auth status reads in its place", () => {
+		stubDue(false);
+		expect(refusal({ CLAUDE_CODE_OAUTH_TOKEN: "t" })).toBeNull();
+		expect(calls()).toEqual(["auth status --json"]);
 	});
 });
 

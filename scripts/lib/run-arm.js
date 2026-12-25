@@ -46,6 +46,7 @@ const {
 const { LEVELS, loadRouting } = require("./model-table.js");
 const { secondaryOf, summariseSecondary } = require("./arm-secondary.js");
 const { readRegisteredGuardSubjects } = require("./guard-fires.js");
+const { readAuthStatus } = require("./launch-auth.js");
 const { requiredGroup } = require("./regex-group.mts");
 const {
 	CALL_TIMEOUT_MS,
@@ -1324,15 +1325,8 @@ function runLoop(p, { o, planned, limitMs }) {
 
 /** @param {Ports} p */
 function liveSeatSignedIn(p) {
-	const r = p.claude(claudeBin(p.env), ["auth", "status"], {
-		env: p.env,
-		timeout: CALL_TIMEOUT_MS,
-	});
-	try {
-		return asObject(JSON.parse(r.stdout))?.loggedIn === true;
-	} catch {
-		return null;
-	}
+	const read = readAuthStatus(claudeBin(p.env), p.env, undefined, p.claude);
+	return "why" in read ? null : read.status.loggedIn;
 }
 
 /**
