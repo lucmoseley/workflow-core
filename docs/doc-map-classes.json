@@ -574,6 +574,11 @@
 				"gloss": "§2: the report it posts"
 			},
 			{
+				"kind": "path",
+				"ref": "docs/data/outside-factories.json",
+				"gloss": "§6: the list its scan reads and updates"
+			},
+			{
 				"kind": "issue",
 				"ref": "8065",
 				"gloss": "the spec it shipped under"
@@ -2399,6 +2404,14 @@
 		"classQualifier": null,
 		"role": "One JSON line per fault signature declared at filing, oldest first (#4796).",
 		"route": "Appended by scripts/file-issue.js --fault-signature, and by retro-sweep's late-signature backstop and its restore of a lost line; `log-late-signature.js --resign` rewrites a line in place where its fix reworded the text it matched (#7812); committed by the filing session. Each line's ticket carries the `fault-signature` label and the line in its `## Fault signature` body section (#4861).",
+		"consumes": null
+	},
+	"docs/data/outside-factories.json": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The outside software factories the quarterly machinery re-score scans (#8521, ruled at #8518): each repo's branch, state and pin, the ideas already turned down with their reason, and each run's count of important finds.",
+		"route": "machinery-rescore §6 updates it on each quarterly run, committed in that session",
 		"consumes": null
 	},
 	"docs/data/retro-runs.jsonl": {
