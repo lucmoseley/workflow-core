@@ -18,6 +18,7 @@ const {
 	readLastCloses,
 	readLastSweep,
 } = require("./chrome-child-store.js");
+const { copyText } = require("./copy-text.mts");
 const { parseJsonlRow } = require("./jsonl.js");
 const { readSeatTranscripts } = require("./project-dirs.js");
 
@@ -74,7 +75,7 @@ function lineReader(file, seat, sessions, closes) {
 	const noteSession = (/** @type {string} */ line) => {
 		if (!session) {
 			const id = SESSION_ID.exec(line)?.[1];
-			if (id) session = sessionOf(id);
+			if (id) session = sessionOf(copyText(id));
 		}
 		if (session && !session.headless)
 			session.headless = ENTRYPOINT.exec(line)?.[1] === HEADLESS_ENTRYPOINT;

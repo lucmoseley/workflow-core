@@ -1,4 +1,5 @@
 const { CHROME_TIMEOUT_MS_A_PAGE } = require("./child-spawn.js");
+const { copyText } = require("./copy-text.mts");
 const { envNumber } = require("./env-number.mts");
 
 // ruled, #1045 Q4
@@ -104,8 +105,8 @@ function listedTabs(text) {
 		if (m)
 			tabs.set(Number(m[1]), {
 				tabId: Number(m[1]),
-				title: m[2] ?? "",
-				url: m[3] ?? "",
+				title: copyText(m[2] ?? ""),
+				url: copyText(m[3] ?? ""),
 			});
 	}
 	return tabs;
