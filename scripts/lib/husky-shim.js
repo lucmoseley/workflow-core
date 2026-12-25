@@ -3,6 +3,9 @@ const path = require("node:path");
 const { writeFileAtomic } = require("./atomic-write.js");
 const { dataOrThrow, readText } = require("./file-read.js");
 const { execGit } = require("./git.js");
+const { isHookShim } = require("./hook-shim.js");
+
+const ADOPTER_HOOKS = ".husky";
 
 const HUSKY_LOOKUP = 's=$(dirname "$(dirname "$0")")/$n';
 const OWN_LOOKUP = `t=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f "$t/.husky/$n" ] && s="$t/.husky/$n" || ${HUSKY_LOOKUP}`;
@@ -25,6 +28,22 @@ function readShim(shim) {
 	if (body === null) return { state: "absent" };
 	if (body.includes(OWN_LOOKUP)) return { state: "own", body };
 	return { state: body.includes(HUSKY_LOOKUP) ? "stock" : "unknown", body };
+}
+
+/**
+ * @param {string} commonDir
+ * @returns {boolean}
+ */
+function hasHookShim(commonDir) {
+	const dir = path.join(path.dirname(commonDir), ADOPTER_HOOKS);
+	if (!fs.existsSync(dir)) return false;
+	return fs
+		.readdirSync(dir, { withFileTypes: true })
+		.some(
+			(entry) =>
+				entry.isFile() &&
+				isHookShim(dataOrThrow(readText(path.join(dir, entry.name))) ?? ""),
+		);
 }
 
 const ANCHORS = "registry-anchors";
@@ -77,8 +96,10 @@ function pinHooks(commonDir, { timeout } = {}) {
 }
 
 module.exports = {
+	ADOPTER_HOOKS,
 	ANCHORS_SECTION,
 	HUSKY_LOOKUP,
+	hasHookShim,
 	pinHooks,
 	readShim,
 	shimPaths,
