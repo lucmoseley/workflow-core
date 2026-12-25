@@ -74,8 +74,6 @@ describe("core.bare", () => {
 		fs.writeFileSync(`${configFile()}.lock`, "");
 		expect(check()).toEqual([
 			{
-				name: "core.bare",
-				file: configFile(),
 				isStanding: true,
 				text: expect.stringMatching(
 					/Putting it back failed: [\s\S]*lock[\s\S]*Run: git config --file \S+ --replace-all core\.bare false$/,
@@ -148,8 +146,6 @@ describe("core.hooksPath", () => {
 		markInstalled();
 		expect(check()).toEqual([
 			{
-				name: "core.hooksPath",
-				file: configFile(),
 				isStanding: true,
 				text: expect.stringMatching(
 					/no longer carries husky's hook lookup[\s\S]*install-hooks\.js$/,

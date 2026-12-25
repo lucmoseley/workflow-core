@@ -1,4 +1,4 @@
-const { caught } = require("./caught.js");
+const { caught, readLogged } = require("./caught.js");
 const { HOOK_GIT_TIMEOUT_MS } = require("./git.js");
 const { withGitReadMemo } = require("./git-read-memo.js");
 const { startEntryClock } = require("./hook-deadline.js");
@@ -36,11 +36,13 @@ function runEntry(only) {
 	startEntryClock(event);
 	const settings =
 		only === undefined && event === "PreToolUse" && payload.tool_name === "Bash"
-			? require("./shared-git-report.mts").reportSharedGit({
-					root,
-					payload,
-					log: entryLog,
-				})
+			? (readLogged(entryLog, "the shared git settings", () =>
+					require("./shared-git-report.mts").reportSharedGit({
+						root,
+						payload,
+						log: entryLog,
+					}),
+				) ?? "")
 			: "";
 	const cores = admittedCores(event, payload, only, {
 		log: entryLog,

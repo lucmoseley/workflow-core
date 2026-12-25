@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { caught, readLogged } from "./caught.js";
+import { caught, orFallback, readLogged } from "./caught.js";
 import { dataOrThrow, readText } from "./file-read.js";
 import { gitOutcome, HOOK_GIT_TIMEOUT_MS } from "./git.js";
 import {
@@ -19,9 +19,8 @@ import { shellQuote } from "./sh-quote.mts";
 type Log = (what: string) => void;
 
 export interface Finding {
-	name: string;
 	text: string;
-	file: string;
+	since?: string;
 	isStanding: boolean;
 }
 
@@ -71,35 +70,28 @@ const readConfig = ({ config }: SharedRepo): string =>
 	dataOrThrow(readText(config)) ?? "";
 
 interface Restore {
-	name: string;
 	found: string;
 	repair: string;
 	act: () => void;
 	isRight: () => boolean;
 }
 
-function settle(
-	{ config: file }: SharedRepo,
-	{ name, found, repair, act, isRight }: Restore,
-): Finding | null {
+function settle({ found, repair, act, isRight }: Restore): Finding | null {
 	try {
 		act();
 	} catch (e) {
-		if (isRight()) return null;
+		if (orFallback(isRight, false)) return null;
 		return {
-			name,
-			file,
 			text: `${found} Putting it back failed: ${caught(e).message.trim()} Run: ${repair}`,
 			isStanding: true,
 		};
 	}
-	return { name, file, text: `${found} Put back.`, isStanding: false };
+	return { text: `${found} Put back.`, isStanding: false };
 }
 
 function restoreBare(repo: SharedRepo): Finding | null {
 	if (!readBare(repo)) return null;
-	return settle(repo, {
-		name: "core.bare",
+	return settle({
 		found: `core.bare read true, so git in ${repo.checkout} refused every command that needs its files.`,
 		repair: `git config --file ${shellQuote(repo.config)} --replace-all core.bare false`,
 		act: () => {
@@ -118,8 +110,7 @@ function restoreHooksPath(repo: SharedRepo): Finding | null {
 	const isKept = (at: string) => at === hooks || at === ADOPTER_HOOKS;
 	const found = readHooksPath(repo, hooks);
 	if (isKept(found)) return null;
-	return settle(repo, {
-		name: "core.hooksPath",
+	return settle({
 		found: `core.hooksPath read "${found}", not ${hooks}, so a commit or push in a linked worktree could run no git hook.`,
 		repair: `node ${scriptPath("install-hooks.js")}`,
 		act: () => {
@@ -149,8 +140,7 @@ function judgeHead(repo: SharedRepo): Finding | null {
 		? `\`git -C ${shellQuote(repo.checkout)} switch main\``
 		: `write the one line \`ref: ${MAIN_REF}\` into ${file}`;
 	return {
-		name: "HEAD",
-		file,
+		since: file,
 		text: `HEAD reads "${head}", not \`ref: ${MAIN_REF}\`, so ${repo.checkout} is off main. Nothing was changed. Its repair is the founder's to run, since the main checkout takes no HEAD move from a session: ${repair}.`,
 		isStanding: true,
 	};
@@ -161,8 +151,7 @@ function judgeMain(repo: SharedRepo): Finding | null {
 	if (main === null || COMMIT_ID.test(main)) return null;
 	const file = path.join(repo.common, MAIN_REF);
 	return {
-		name: "main",
-		file,
+		since: file,
 		text: `${file} ${main === "" ? "is empty" : `reads "${main}", which is no commit id`}, so main names no commit. Nothing was changed. Run: node ${scriptPath("repair-main.js")}`,
 		isStanding: true,
 	};

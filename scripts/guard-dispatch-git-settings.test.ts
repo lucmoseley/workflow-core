@@ -73,12 +73,14 @@ const callBash = ({
 	event = "PreToolUse",
 	input = {},
 	args = [],
+	vars = {},
 }: {
 	project?: string;
 	session?: string;
 	event?: string;
 	input?: Record<string, unknown>;
 	args?: string[];
+	vars?: NodeJS.ProcessEnv;
 } = {}) => {
 	const call = buildBashPayload("ls", session);
 	return nodeGuardOutput(
@@ -89,7 +91,7 @@ const callBash = ({
 			...call,
 			tool_input: { ...call.tool_input, ...input },
 		},
-		{ project, config, cwd: project, env: { HUSKY: undefined }, args },
+		{ project, config, cwd: project, env: { HUSKY: undefined, ...vars }, args },
 	);
 };
 
@@ -191,6 +193,29 @@ describe("the shared repository's git settings on a Bash call (#8531)", () => {
 		expect(callBash()).toBeNull();
 		breakMain(2);
 		expect(callBash().additionalContext).toContain(`${ref} is empty`);
+	});
+
+	it("says a standing fault once, whatever else writes the config file", () => {
+		fs.writeFileSync(path.join(pin(), "h"), "#!/bin/sh\n");
+		gitIn(shared, "config", "core.hooksPath", ".husky/_");
+		expect(callBash().additionalContext).toContain("Putting it back failed");
+		gitIn(shared, "config", "branch.topic.remote", "origin");
+		expect(callBash()).toBeNull();
+	});
+
+	it("restores for a session started below the repository's top", () => {
+		gitIn(shared, "config", "core.bare", "true");
+		const { additionalContext } = callBash({
+			project: path.join(shared, ".husky"),
+		});
+		expect(additionalContext).toContain("Put back.");
+		expect(readSetting("core.bare")).toBe("false");
+	});
+
+	it("restores where GIT_DIR names the repository in the hook's environment", () => {
+		gitIn(shared, "config", "core.bare", "true");
+		callBash({ vars: { GIT_DIR: sharedFile() } });
+		expect(readSetting("core.bare")).toBe("false");
 	});
 
 	it("reports a HEAD off main with the switch that repairs it, leaving it", () => {

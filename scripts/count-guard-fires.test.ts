@@ -180,18 +180,21 @@ describe("a needle's routes", () => {
 });
 
 describe("a needle's core", () => {
-	it("names a core the dispatcher runs, or the dispatcher itself, on every dispatcher needle", () => {
+	it("names a core the dispatcher runs on every dispatcher needle but the shared git settings' own", () => {
 		const names = new Set(
 			Object.values<Array<{ name: string }>>(
 				readManifest(path.join(ROOT, "scripts", "lib", "guard-cores.json")),
 			)
 				.flat()
 				.map((r) => r.name),
-		).add("guard-dispatch");
+		);
 		const dispatcher = needles.guards["guard-dispatch.js"].needles;
 		expect(dispatcher.length).toBeGreaterThan(0);
-		for (const n of dispatcher)
-			expect(names.has(n.core), `guard-dispatch.js/${n.id}`).toBe(true);
+		expect(
+			dispatcher
+				.filter((n: { core: string }) => !names.has(n.core))
+				.map((n: { id: string; core: string }) => [n.id, n.core]),
+		).toEqual([["shared-git-settings", "guard-dispatch"]]);
 	});
 
 	it("is carried by no needle of a guard other than the dispatcher", () => {
