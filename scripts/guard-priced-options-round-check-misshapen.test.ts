@@ -1,7 +1,6 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-
 import {
 	CLOSE_RIVALS_PREFIX,
 	limbOf,
@@ -17,7 +16,6 @@ import {
 	SHAPE_TOO,
 	STILL_WRONG,
 } from "./lib/priced-options-testkit.ts";
-
 import {
 	append,
 	buildCallAfter,

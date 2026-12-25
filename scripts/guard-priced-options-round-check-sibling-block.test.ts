@@ -2,9 +2,7 @@
 
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-
 import { ROUND_CHECK_PREFIX } from "./lib/priced-options-limbs.js";
-
 import { firstDrafts, MIN_CALLS } from "./lib/round-check.js";
 import {
 	append,
@@ -23,7 +21,6 @@ import {
 	stopFeedback,
 	UNDER,
 } from "./lib/round-check-testkit.ts";
-
 import { writeTranscript } from "./lib/transcript-testkit.ts";
 
 setUpRoundCheck();
