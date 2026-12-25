@@ -5,12 +5,19 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readCensus } from "./chrome-child-census.js";
-import { buildTabContext, buildToolResultRow } from "./chrome-rows-fake.ts";
+import {
+	buildChromeCall,
+	buildTabContext,
+	buildToolResultRow,
+} from "./chrome-rows-fake.ts";
 import { fullGc } from "./full-gc.mts";
 
+// guess, #8570
 const SESSIONS = 40;
+// guess, #8570
 const LONG = 256 * 1024;
-const MB = 1024 * 1024;
+// measured 0.5 MB with each kept string copied, 21 MB without, #8570
+const MAX_GROWTH_BYTES = 5 * 1024 * 1024;
 
 let dir = "";
 
@@ -39,15 +46,7 @@ const buildRows = (
 		entrypoint: "sdk-cli",
 		message: { content: "x".repeat(firstLine) },
 	},
-	{
-		type: "assistant",
-		sessionId,
-		message: {
-			content: [
-				{ type: "tool_use", name: "mcp__claude-in-chrome__tabs_context_mcp" },
-			],
-		},
-	},
+	buildChromeCall(sessionId),
 	{
 		...buildToolResultRow(
 			buildTabContext([
@@ -60,7 +59,7 @@ const buildRows = (
 	},
 ];
 
-const useSeat = (name: string, padding: Padding) => {
+const writeSeat = (name: string, padding: Padding) => {
 	const seat = path.join(dir, name);
 	const slug = path.join(seat, "projects", "-repo");
 	fs.mkdirSync(slug, { recursive: true });
@@ -88,7 +87,7 @@ const readHeapUsed = () => {
 };
 
 const measureKept = async (name: string, padding: Padding) => {
-	useSeat(name, padding);
+	writeSeat(name, padding);
 	const before = readHeapUsed();
 	const census = await readCensus(0);
 	const kept = readHeapUsed() - before;
@@ -97,7 +96,7 @@ const measureKept = async (name: string, padding: Padding) => {
 	return kept;
 };
 
-describe("the memory a census keeps", () => {
+describe("the memory a census keeps (#8570)", () => {
 	it.each<[string, Padding]>([
 		["first line", { firstLine: LONG }],
 		["tab list's own text", { tabContext: LONG }],
@@ -107,7 +106,7 @@ describe("the memory a census keeps", () => {
 			await measureKept("warm-up", {});
 			const short = await measureKept("short", {});
 			const long = await measureKept("long", padding);
-			expect(long - short).toBeLessThan(MB);
+			expect(long - short).toBeLessThan(MAX_GROWTH_BYTES);
 		},
 	);
 });

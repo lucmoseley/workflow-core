@@ -1,3 +1,19 @@
+export const buildChromeCall = (sessionId: string) => ({
+	type: "assistant",
+	sessionId,
+	message: {
+		role: "assistant",
+		content: [
+			{
+				type: "tool_use",
+				id: "toolu_1",
+				name: "mcp__claude-in-chrome__tabs_context_mcp",
+				input: {},
+			},
+		],
+	},
+});
+
 export const buildToolResultRow = (...texts: string[]) => ({
 	type: "user",
 	message: {

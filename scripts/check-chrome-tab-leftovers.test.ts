@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import {
+	buildChromeCall,
+	buildTabContext,
+	buildToolResultRow,
+} from "./lib/chrome-rows-fake.ts";
 import { runInProcessAsync } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "check-chrome-tab-leftovers.js");
@@ -58,22 +62,6 @@ const keys = async (args: string[] = []) =>
 
 let n = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`;
-
-const buildChromeCall = (sessionId: string) => ({
-	type: "assistant",
-	sessionId,
-	message: {
-		role: "assistant",
-		content: [
-			{
-				type: "tool_use",
-				id: "toolu_1",
-				name: "mcp__claude-in-chrome__tabs_context_mcp",
-				input: {},
-			},
-		],
-	},
-});
 
 const buildResult = (sessionId: string, ...texts: string[]) => ({
 	...buildToolResultRow(...texts),
