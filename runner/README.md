@@ -17,6 +17,7 @@ node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop:
 - Everything lands in `~/extreme-target-trial/` (`TRIAL_HOME`), outside git: `results/<name>/` for the scorer, `key.jsonl` for which arm it was, `transcripts/<name>.jsonl`.
 - `rounds` ends with exit 3 when it pauses.
 - Up to six runs go at once. A run starts only where it could reach its memory limit, and each live run go a fifth of the way to its own, with 1,094 MB left free. `--change-seat` lets a round begun on one seat finish on another. `--at-once` changes the six; a number in `~/extreme-target-trial/at-once` changes it while the rounds run, and 0 starts no more.
+- **Before reusing this runner, set `OFF_PEAK_SHARE` in `rounds.mjs` to 1.** Runs reach their limits, so a fifth is too low: earlyoom killed 247 processes over the second trial (#8550).
 - A worker's `/tmp` is in memory and counts against its limit; a reviewer's is on disk, since a reviewer clones the repository to compare.
 - While burn mode is on, a run of the next round may start when no run left in this round fits the free memory.
 - A run starts only where the seat's sign-in outlasts one and a half times the longest run seen of its item (15 to 60 minutes, 60 where none is seen).
