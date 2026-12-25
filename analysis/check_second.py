@@ -81,6 +81,17 @@ with tempfile.TemporaryDirectory() as home:
     f["even"] += [{"name": f"{arm}4r2", "which": which, "same": [], **asked} for arm in GAIN for which in ("stop", "repaired")]
     r = got()
     assert not any(r["missing"].values()) and r["repaired"]["arms"]["extreme"]["runs"] == 22
+    judged = {(j["name"], j["which"]): j for j in f["judged"]}
+    judged["confident4r2", "stop"].update(broken=True, limit="M", evidence="E")
+    f["judged-second"].append({"name": "confident4r2", "which": "stop", "broken": True})
+    owing = got()["missing"]["versions not read for the breaks of their item"]
+    assert len(owing) == 10 and run().returncode == 0, owing
+    judged["confident4r2", "stop"].update(broken=False)
+    f["key"].append({"event": "void", "name": "extreme5r1"})
+    assert got()["missing"]["planned runs not finished"] == ["extreme5r1"]
+    f["key"] = [{**k, "id": k["id"] + "-again"} if k["name"] == "extreme5r1" and "id" in k else k for k in f["key"][:-1]]
+    f["plan"].append({"id": "extreme5r1-again", "round": 1, "item": 5, "arm": "extreme"})
+    assert not any(got()["missing"].values())
     for s in f["scores"]:
         s["falseClaim"] = s["name"].startswith("confident") and s["item"] in "123456"
     r = got()

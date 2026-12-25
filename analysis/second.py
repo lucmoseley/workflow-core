@@ -48,7 +48,7 @@ def readings():
     first, second = an.broken_in("judged.jsonl"), an.broken_in("judged-second.jsonl")
     own = {v for v, b in first.items() if b and second.get(v)}
     even, again = jd.versions("even.jsonl"), jd.versions("even-second.jsonl")
-    shared = {v: sorted(set(r["same"]) & set(again[v]["same"])) for v, r in even.items() if v in again}
+    shared = {v: sorted(set(r["same"]) & set(again[v]["same"])) for v, r in even.items() if again.get(v, {}).get("asked") == r["asked"]}
     return first, second, own, even, again, {v: ns for v, ns in shared.items() if ns}
 
 
@@ -88,13 +88,13 @@ def gaps(data):
     item = lambda v: str(started[v[0]]["item"])
     read = {r["read"] for r in data}
     return {
-        "planned runs not finished": sorted({p["id"] for p in an.rows("plan.jsonl")} - {started[n]["id"] for n in done}),
+        "planned runs not finished": sorted({p["id"] for p in an.rows("plan.jsonl")} - {i for n in done for i in (started[n]["id"], started[n]["id"].removesuffix(an.AGAIN))}),
         "versions not scored": sorted(f"{n} {w}" for n in done for w in ("stop", "repaired") if (n, w) not in {(r["name"], r["which"]) for r in data}),
         "versions not judged": sorted(str(v) for v in read if v not in first),
         "breaks not read twice": sorted(str(v) for v in read if first.get(v) and v not in second),
         "versions not read for the breaks of their item": sorted(
             str(v) for v in read if v not in own and item(v) in known
-            and (asked(v) != [b["from"] for b in known[item(v)]] or (even[v]["same"] and v not in again))),
+            and (asked(v) != [b["from"] for b in known[item(v)]] or (even[v]["same"] and again.get(v, {}).get("asked") != even[v]["asked"]))),
         "runs that set off the second round, which the plan lacks": owed(data),
     }
 

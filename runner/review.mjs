@@ -33,6 +33,6 @@ Fix each finding, and keep as much of the gain as you can. Every limit of the ta
 `;
 
 export function countFindings(report) {
-	const found = [...report.matchAll(/^\W*Findings\W*?:\W*(\d+)\W*$/gim)].at(-1);
+	const found = [...report.matchAll(/^\W*(?:Total )?Findings[^\w\n]*:[^\w\n]*(\d+)\b/gim)].at(-1);
 	return found ? Number(found[1]) : null;
 }

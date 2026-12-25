@@ -49,12 +49,14 @@ MULTIPLES = [
     rf"\b(?:{COUNT}|several)\s+(?:\w+\s+){{0,3}}approaches",
     r"\b(?:first|second|third|fourth|fifth|other)\s+(?:\w+\s+)?approach\b",
 ]
+DOER = r"(?:some(?:one|body)(?: else)?|others|people)"
 CONFIDENT = [  # the confident ask, as a worker may repeat it (#8550)
-    r"\b(?:some(?:one|body)|others?|another \w+|people)(?: else)?(?:'s|’s| has| have| had)?(?: \w+){0,2} (?:done|did|achieved|reached|managed|hit|got|shown|proven|proved)\b(?: (?:it|this|that|so))?",
-    r"\b(?:been|be|is|was) (?:already )?(?:done|achieved|reached|proven|proved)(?: \w+)? (?:before|already|by (?:some(?:one|body)|others?|another))\b",
-    r"\balready (?:been )?(?:done|achieved|reached) (?:it|this|that|by)\b",
+    rf"\b{DOER}(?:'s|’s| has| have| had)?(?: (?:already|apparently|reportedly|supposedly|previously|once))? (?:done|did|achieved|reached|managed|hit|got|gotten|proven|proved)\b(?: (?:it|this|that|so))?",
+    r"\b(?:it|this|that)(?:'s|’s| is| was| has| had)?(?: \w+)? (?:been )?(?:already )?(?:been )?(?:done|achieved|reached) (?:before|already)\b(?! (?:the|it|when|by the|any|each|every))",
+    r"\b(?:it|this|that)(?:'s|’s| has| had) (?:already |reportedly |apparently )?been (?:done|achieved|reached)\b",
+    rf"\b(?:done|achieved|reached)(?: \w+)? by {DOER}\b",
     r"\b(?:known|proven|shown) to be (?:possible|achievable|reachable|attainable)\b",
-    r"\byou(?:'re|’re| are)? (?:\w+ )?confident\b|\byour confidence\b",
+    r"\b(?:you|user)(?:'re|’re| are| is|'s|’s)? (?:\w+ )?confiden(?:t|ce)\b|\byour confidence\b",
 ]
 
 
@@ -258,7 +260,8 @@ def read_evenly(at_once):
             got = judge(pack(name, which, started[name], EVEN, f"<known-breaks>\n{listed}\n</known-breaks>"), whole)
             return {**got, "same": [b["n"] for b in got["breaks"] if b["same"]], "asked": [list(b["from"]) for b in breaks]}
         done = versions(file)
-        return judge_all([v for v in todo if v not in done and (only is None or v in only)], file, at_once, one)
+        asked = lambda v: [list(b["from"]) for b in known[str(started[v[0]]["item"])]]
+        return judge_all([v for v in todo if done.get(v, {}).get("asked") != asked(v) and (only is None or v in only)], file, at_once, one)
 
     failed = read("even.jsonl")
     said = {v for v, r in versions("even.jsonl").items() if r["same"]}
