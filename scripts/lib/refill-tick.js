@@ -308,13 +308,15 @@ function readSeats(
 
 /**
  * @param {string[]} seats
- * @param {Record<string, number>} triedAt
+ * @param {{triedAt: Record<string, number>,
+ *   loggedOut: import("./seat-reading.js").LoggedOut}} known
  */
-function probeDueSeats(seats, triedAt) {
+function probeDueSeats(seats, { triedAt, loggedOut }) {
 	const now = Date.now();
 	const due = seatReading.seatsDueRead(seats, {
 		barsOf: (seat) => readAllowance({ configDir: seat, now }),
 		triedAt,
+		loggedOut,
 		hasRunSince: (seat, since) =>
 			hasSeatRunSince(seat, since, projectSlug(PROBE_CWD)),
 		now,

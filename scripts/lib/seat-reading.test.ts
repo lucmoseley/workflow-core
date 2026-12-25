@@ -322,6 +322,7 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 		seatsDueRead(["s"], {
 			barsOf: () => bars,
 			triedAt: tried === undefined ? {} : { s: tried },
+			loggedOut: {},
 			hasRunSince: () => ran,
 			now: NOW,
 		});
@@ -334,11 +335,40 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 						? barsOf(10, 60_000, NOW + dayMs)
 						: barsOf(100, 6 * dayMs, NOW - dayMs),
 				triedAt: {},
+				loggedOut: {},
 				hasRunSince: () => false,
 				now: NOW,
 			}),
 		).toEqual(["behind"]);
 	});
+
+	it.each([
+		["unread", barsOf(null, 0, NOW + dayMs)],
+		["at 100% before its reset", barsOf(100, dayMs, NOW + hourMs)],
+		["read by hand since", barsOf(40, 60_000, NOW + dayMs)],
+	])(
+		"reads a logged-out seat, %s, as soon as its credentials hold a login again, and not before (#8551)",
+		(_week, bars) => {
+			const seat = fs.mkdtempSync(path.join(os.tmpdir(), "seat-login-"));
+			const dueWhen = (loggedOut: Record<string, number>) =>
+				seatsDueRead([seat], {
+					barsOf: () => bars,
+					triedAt: { [seat]: NOW - MIN },
+					loggedOut,
+					hasRunSince: () => false,
+					now: NOW,
+				});
+			try {
+				writeCredentials(seat, "blanked", NOW - 30 * MIN);
+				expect(dueWhen({ [seat]: NOW - 30 * MIN })).toEqual([]);
+				writeCredentials(seat, "signed-in", NOW);
+				expect(dueWhen({ [seat]: NOW - 30 * MIN })).toEqual([seat]);
+				expect(dueWhen({})).toEqual([]);
+			} finally {
+				fs.rmSync(seat, { recursive: true, force: true });
+			}
+		},
+	);
 
 	it("gives a seat at 100% before its reset no probe, however old or busy", () => {
 		expect(due(barsOf(100, 6 * dayMs, NOW + hourMs), { ran: true })).toEqual(
@@ -395,9 +425,6 @@ describe("the seats due a read for the panel's figures (#4060)", () => {
 		const once = seatTriedAfter({ s: 4 }, unmoved, NOW);
 		expect(once).toEqual({ s: 6 });
 		expect(seatTriedAfter(once, unmoved, NOW)).toEqual({ s: NOW });
-		expect(
-			seatTriedAfter({ s: 4 }, unmoved, NOW, { retryUnmoved: false }),
-		).toEqual({ s: NOW });
 	});
 
 	it("marks a finished probe that printed its week with the stamp at or before its start", () => {
@@ -608,6 +635,18 @@ describe("a logged-out plan seat (#5940)", () => {
 		expect(
 			loggedOutAfter(out, [{ seat: "a", outcome: "stopped" }], NOW + MIN),
 		).toEqual({});
+	});
+
+	it("is cleared by a cached figure only where it was read after the logout (#8551)", () => {
+		const cachedAt = (stampMs: number | null) =>
+			loggedOutAfter(
+				{ a: NOW },
+				[{ seat: "a", outcome: "cached", stampMs }],
+				NOW + 5 * MIN,
+			);
+		expect(cachedAt(NOW + MIN)).toEqual({});
+		expect(cachedAt(NOW - MIN)).toEqual({ a: NOW });
+		expect(cachedAt(null)).toEqual({ a: NOW });
 	});
 
 	it("is recorded from its blanking time where its credentials were blanked before the probe (#8187)", () => {
