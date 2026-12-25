@@ -1,17 +1,17 @@
-// #8470
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { payloadsOf, replaySettled } from "./census-replay.mts";
+import { replaySettled } from "./census-replay.mts";
 import {
 	buildCounted,
 	buildReading,
+	buildRow,
 	ceiling,
 	REL,
 	settleAt,
 	takeRuns,
 } from "./census-replay-kept-testkit.ts";
-import { buildEchoing, dir, shaOf } from "./census-replay-testkit.ts";
+import { dir, shaOf } from "./census-replay-testkit.ts";
 import { CeilingPassed } from "./git-ceiling.js";
 
 describe("a payload killed before it finishes (#8470)", () => {
@@ -52,15 +52,10 @@ describe("a payload killed before it finishes (#8470)", () => {
 		replaySettled(
 			dir,
 			{ sha: shaOf("HEAD"), rev: "HEAD" },
-			{
-				[REL]: {
-					anchor: shaOf("HEAD^"),
-					payloads: payloadsOf(REL, [
-						buildReading(),
-						buildEchoing("killed", 'process.kill(process.pid, "SIGKILL")'),
-					]),
-				},
-			},
+			buildRow("HEAD^", [
+				buildReading(),
+				buildCounted("killed", "kill -9 $$", { env: { RAN: "/dev/null" } }),
+			]),
 			{ ceiling: at },
 		);
 

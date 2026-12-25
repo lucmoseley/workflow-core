@@ -11,8 +11,8 @@ import { gitIn, writeIn } from "./repo-tree-testkit.ts";
 export const REL = "scripts/guard.js";
 const RECORD = "scripts/record.sh";
 
-export const { ceiling, ranFile, takeRuns, takeTreeCalls, storeDir } =
-	watchReplays(() => dir);
+const watched = watchReplays(() => dir);
+export const { ceiling, takeRuns, takeTreeCalls, storeDir } = watched;
 
 export const readStoredOutputs = () =>
 	fs
@@ -23,14 +23,19 @@ export const buildCounted = (name: string, script: string, extra = {}) => ({
 	name,
 	argv: ["sh", "-c", `sh ${RECORD}; ${script}`],
 	stdin: "",
-	env: { RAN: ranFile() },
+	env: { RAN: watched.ranFile() },
 	...extra,
 });
 
 export const buildReading = (extra = {}) =>
 	buildCounted("read", "printf same", extra);
 
-export const buildPrinting = () => buildCounted("read", "cat scripts/a.txt");
+export const buildPrintingFile = () =>
+	buildCounted("read", "cat scripts/a.txt");
+
+export const buildRow = (anchor: string, payloads: unknown[]) => ({
+	[REL]: { anchor: shaOf(anchor), payloads: payloadsOf(REL, payloads) },
+});
 
 export const settleAt = (
 	rev: string,
@@ -39,14 +44,10 @@ export const settleAt = (
 	host?: ReplayHost,
 ) =>
 	named(
-		replaySettled(
-			dir,
-			{ sha: shaOf(rev), rev },
-			{
-				[REL]: { anchor: shaOf(anchor), payloads: payloadsOf(REL, [payload]) },
-			},
-			{ ceiling, ...(host && { host }) },
-		).moved,
+		replaySettled(dir, { sha: shaOf(rev), rev }, buildRow(anchor, [payload]), {
+			ceiling,
+			...(host && { host }),
+		}).moved,
 	);
 
 const twoCommits = defineTemplate((at) => {

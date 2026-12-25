@@ -1,4 +1,3 @@
-// #8470
 // @vitest-environment node
 
 import fs from "node:fs";
@@ -7,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { payloadsOf, replayTwice } from "./census-replay.mts";
 import {
 	buildCounted,
-	buildPrinting,
+	buildPrintingFile,
 	ceiling,
 	REL,
 	readStoredOutputs,
@@ -15,11 +14,13 @@ import {
 	takeRuns,
 } from "./census-replay-kept-testkit.ts";
 import { commit, dir, shaOf } from "./census-replay-testkit.ts";
+import { shellQuote } from "./sh-quote.mts";
 
 const outside = () => path.join(dir, ".git", "outside");
 
 describe("a payload reading what its key leaves out (#8470)", () => {
-	const buildOutside = () => buildCounted("outside", `cat '${outside()}'`);
+	const buildOutside = () =>
+		buildCounted("outside", `cat ${shellQuote(outside())}`);
 	const ageConfirmations = () => {
 		for (const file of readStoredOutputs()) {
 			const { key, value } = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -53,7 +54,7 @@ describe("a payload reading what its key leaves out (#8470)", () => {
 	});
 
 	it("is run once more on each side to confirm a move, then never again", () => {
-		const read = buildPrinting();
+		const read = buildPrintingFile();
 		settleAt("HEAD", "HEAD^", read);
 		ageConfirmations();
 		commit("scripts/a.txt", "three\n");
