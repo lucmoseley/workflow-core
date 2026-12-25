@@ -22,10 +22,7 @@ const {
 const { DAY_MS } = require("./retained-jsonl.js");
 const { hasResetPassed } = require("./usage-cache.js");
 const { LOGGED_OUT } = require("./probe-outcome.js");
-const {
-	readBlankedAt,
-	readRefreshableExpiry,
-} = require("./seat-credentials.mts");
+const { readBlankedAt, readLoginWrittenAt } = require("./seat-credentials.mts");
 const { envNumber } = require("./env-number.mts");
 
 /** @typedef {import("./refill-decide.js").SeatReading} SeatReading */
@@ -221,14 +218,15 @@ function readSizedSeats(
  * @returns {string[]}
  */
 function seatsDueRead(seats, { barsOf, triedAt, loggedOut, hasRunSince, now }) {
+	const out = loggedOutAfter(loggedOut, [], now);
 	return seats.filter((seat) => {
-		if (seat in loggedOut && readRefreshableExpiry(seat) !== null) return true; // ruling:R8551-1
 		const bars = barsOf(seat);
 		const week = bars.weekly_all;
 		const resets = Date.parse(week.resetsAt ?? "");
 		if (isBarFull(week, now) || isTrustworthy(bars)) return false;
 		const last = Math.max(week.fetchedAtMs ?? 0, triedAt[seat] ?? 0);
 		return (
+			(seat in loggedOut && !(seat in out)) ||
 			(resets <= now && resets > last) ||
 			now - last >= DAY_MS ||
 			hasRunSince(seat, last)
@@ -266,22 +264,15 @@ const seatTriedAfter = (triedAt, probes, now) => ({
 	),
 });
 
-/** @typedef {Record<string, number>} LoggedOut */
+/**
+ * @typedef {Record<string, number>} LoggedOut
+ * @typedef {{triedAt: Record<string, number>, loggedOut: LoggedOut}} SeatMarks
+ */
 
 const SIGNED_IN = ["stopped", "finished"];
 
 /** @param {Probe} p */
 const probeKindOf = (p) => p.outcome.replace(/ .*/s, "");
-
-/**
- * @param {Probe} p
- * @param {number|undefined} loggedOutAt
- */
-const showsSignIn = (p, loggedOutAt) =>
-	SIGNED_IN.includes(probeKindOf(p)) ||
-	(p.outcome === "cached" &&
-		loggedOutAt !== undefined &&
-		(p.stampMs ?? 0) > loggedOutAt);
 
 /**
  * @param {LoggedOut} loggedOut
@@ -290,11 +281,15 @@ const showsSignIn = (p, loggedOutAt) =>
  * @returns {LoggedOut}
  */
 function loggedOutAfter(loggedOut, probes, now) {
-	const next = { ...loggedOut };
+	const next = Object.fromEntries(
+		Object.entries(loggedOut).filter(
+			([seat, outAt]) => (readLoginWrittenAt(seat) ?? 0) <= outAt, // ruling:R8551-3
+		),
+	);
 	for (const p of probes)
 		if (probeKindOf(p) === LOGGED_OUT)
 			next[p.seat] ??= readBlankedAt(p.seat) ?? now;
-		else if (showsSignIn(p, next[p.seat])) delete next[p.seat];
+		else if (SIGNED_IN.includes(probeKindOf(p))) delete next[p.seat];
 	return next;
 }
 

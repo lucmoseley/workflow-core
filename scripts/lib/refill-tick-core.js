@@ -235,8 +235,8 @@ function stopNeverStarted(registry, jobs, stop) {
  *   releaseAwayParks: (launches: LoopLaunch[], mode: "normal"|"away",
  *     served: string[], seen: Seen) => LoopLaunch[],
  *   attachProbeParks: (broken: string[], launches: LoopLaunch[]) => void,
- *   probeDueSeats: (seats: string[], known: {triedAt: Record<string, number>,
- *     loggedOut: import("./seat-reading.js").LoggedOut}) => Probe[],
+ *   probeDueSeats: (seats: string[],
+ *     marks: import("./seat-reading.js").SeatMarks) => Probe[],
  *   startDueConsoleReads: (declared: DeclaredSeats,
  *     seats: import("./refill-decide.js").SeatReading[], root: string|undefined) => void,
  *   launchBatch: (batch: import("./refill-decide.js").Launch[], served: string[]) =>

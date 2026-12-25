@@ -308,8 +308,7 @@ function readSeats(
 
 /**
  * @param {string[]} seats
- * @param {{triedAt: Record<string, number>,
- *   loggedOut: import("./seat-reading.js").LoggedOut}} known
+ * @param {import("./seat-reading.js").SeatMarks} marks
  */
 function probeDueSeats(seats, { triedAt, loggedOut }) {
 	const now = Date.now();

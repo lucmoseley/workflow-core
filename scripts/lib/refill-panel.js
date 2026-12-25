@@ -544,13 +544,13 @@ function buildPlanRows({ seats }, now) {
 			/** @type {Role} */
 			const role = "secondary";
 			const figure = buildPlanFigure(reading, now);
-			const unread = reading.loggedOut ? "logged out" : "unread";
+			const noFigureText = reading.loggedOut ? "logged out" : "unread";
 			const resets = reading.weekResets
 				? buildClock(Date.parse(reading.weekResets), now)
 				: "time unread";
 			return [
 				{
-					text: `  ${reading.seat.replace("~/", "")}  ${figure ?? unread}`,
+					text: `  ${reading.seat.replace("~/", "")}  ${figure ?? noFigureText}`,
 					role,
 				},
 				...(reading.loggedOut && figure !== null
