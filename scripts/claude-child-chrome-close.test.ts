@@ -35,6 +35,8 @@ import { buildResultRow } from "./lib/headless-run-fake.ts";
 
 childDirFixture();
 
+const OTHER_ID = "00000000-0000-4000-8000-0000000000c2";
+
 const findFile = (root: string, name: string): string => {
 	const hit = (fs.readdirSync(root, { recursive: true }) as string[]).find(
 		(f) => path.basename(f) === name,
@@ -107,6 +109,48 @@ describe("chrome-close", () => {
 			expect(r).toMatchObject({ status: 0, stderr: "" });
 			expect(desktop.read()).toEqual([page]);
 			expect(fs.existsSync(recorded)).toBe(false);
+		},
+	);
+
+	const done = ["--session", CLOSE_ID];
+	const trap = [...done, "--trap"];
+	it.each<[string, string[], string, boolean]>([
+		["closes, by the trap closer, its own", trap, CLOSE_ID, false],
+		["closes, by the done closer, its own", done, CLOSE_ID, false],
+		["leaves, by the trap closer, another child's", trap, OTHER_ID, true],
+		["leaves, by the done closer, another child's", done, OTHER_ID, true],
+		["leaves, by the sweep, the swept child's", ["--sweep"], CLOSE_ID, true],
+	])(
+		"%s page window, where no session launched the child (#8535)",
+		(_, args, child, stays) => {
+			writeRecordFile({ profile: "Profile 1", session: null });
+			resumeWith([CLOSED_ROW, buildResultRow()]);
+			const recorded = path.join(store(), "windows", "4.json");
+			fs.mkdirSync(path.dirname(recorded), { recursive: true });
+			fs.writeFileSync(
+				recorded,
+				JSON.stringify({
+					hwnd: 4,
+					profile: "Profile 1",
+					session: null,
+					child,
+					startedChrome: true,
+				}),
+			);
+			const app = "Chrome.UserData.Profile1";
+			const page = { hwnd: 4, title: "Example - Google Chrome", app };
+			const founder = { hwnd: 5, title: "Inbox - Google Chrome", app };
+			const desktop = buildFakeDesktop(dir);
+			desktop.write([page, founder]);
+			const r = run(["chrome-close", ...args], {
+				TMPDIR: dir,
+				WFC_NOW: NOW,
+				WFC_POWERSHELL: desktop.writePowershell(),
+			});
+			expect(r.status).toBe(0);
+			expect(desktop.read()).toEqual(stays ? [page, founder] : [founder]);
+			expect(r.stderr.includes("it shows a page")).toBe(stays);
+			expect(fs.existsSync(recorded)).toBe(stays);
 		},
 	);
 

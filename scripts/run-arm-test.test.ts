@@ -117,30 +117,6 @@ const planArgs = (root: string, seed: string) => [
 const readPlan = (root: string) =>
 	JSON.parse(fs.readFileSync(path.join(root, "plan.json"), "utf8"));
 
-describe("plan", () => {
-	it("records the versioned binary PATH's claude links to, and its version (#2289)", () => {
-		const versions = path.join(tmp, "versions");
-		const bin = path.join(tmp, "bin");
-		fs.mkdirSync(versions);
-		fs.mkdirSync(bin);
-		fs.renameSync(path.join(tmp, "claude"), path.join(versions, FAKE_VERSION));
-		fs.symlinkSync(path.join(versions, FAKE_VERSION), path.join(bin, "claude"));
-		const { WFC_CLAUDE_BIN: _, ...env } = process.env;
-		const root = path.join(tmp, "p");
-		expect(
-			run(planArgs(root, "1"), {
-				...env,
-				// claude-route-exempt: #5540
-				PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-			}).code,
-		).toBe(0);
-		expect(readPlan(root).cli).toEqual({
-			path: fs.realpathSync(path.join(versions, FAKE_VERSION)),
-			version: FAKE_VERSION,
-		});
-	});
-});
-
 describe("parts", () => {
 	it("prints its own usage where a flag is missing (#8481)", () => {
 		const r = run(["parts", "--root", path.join(tmp, "p")]);
@@ -173,6 +149,34 @@ describe("launch", () => {
 		"--node-modules",
 		tmp,
 	];
+
+	it("starts a pair on the app PATH finds once the version installed at planning is gone (#8536)", () => {
+		const versions = path.join(tmp, "versions");
+		const bin = path.join(tmp, "bin");
+		const link = path.join(bin, "claude");
+		fs.mkdirSync(versions);
+		fs.mkdirSync(bin);
+		const { env, log } = stubs();
+		const { WFC_CLAUDE_BIN: stub, ...rest } = env;
+		const onPath = {
+			...rest,
+			WFC_CLAUDE_BIN: undefined,
+			// claude-route-exempt: #5540
+			PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+		};
+		const planning = path.join(versions, FAKE_VERSION);
+		fs.copyFileSync(stub, planning);
+		fs.symlinkSync(planning, link);
+		const root = path.join(tmp, "p");
+		expect(run(planArgs(root, "3"), onPath).code).toBe(0);
+		expect(readPlan(root)).not.toHaveProperty("cli");
+		fs.rmSync(link);
+		fs.rmSync(planning);
+		fs.symlinkSync(stub, link);
+		const r = run(launchArgs(root, "1"), onPath);
+		expect(r.code, r.err).toBe(0);
+		expect(fs.readFileSync(log, "utf8").trim().split("\n")).toHaveLength(2);
+	});
 
 	it("starts each pair member in a worktree of its sandbox, in its arm's config dir, trusted, with the sandbox's env written where a --bg job reads it", () => {
 		const root = path.join(tmp, "p");
@@ -302,10 +306,7 @@ describe("run", () => {
 		expect(run(planArgs(root, "3")).code).toBe(0);
 		const { dir, runs, jobs } = seedLaunched(root, 42);
 		const { env, stops } = loopStub(jobs);
-		const r = run(runArgs(root, "--ceiling-min", "40"), {
-			...env,
-			WFC_CLAUDE_BIN: path.join(tmp, "absent"),
-		});
+		const r = run(runArgs(root, "--ceiling-min", "40"), env);
 		expect(r.code).toBe(0);
 		expect(r.out).toContain(
 			`${runs[0].id}: still going past the ceiling, stopped as hung`,
@@ -463,7 +464,7 @@ describe("report", () => {
 		return { id, sessionId, state };
 	};
 
-	it("scores each ended run from its arm's own dirs, and leaves a run on a stray CLI version out of the statistics", () => {
+	it("scores each ended run from its arm's own dirs, and counts a run on another CLI version", () => {
 		const root = path.join(tmp, "p");
 		const agents = [
 			launched(root, "r1", "2.1.302"),
@@ -487,11 +488,8 @@ describe("report", () => {
 			liveSeatSignedIn: true,
 			transcriptsInArmDir: true,
 			jobDirsInArmDir: true,
-			oneVersion: false,
 		});
-		expect(summary.version).toBe("2.1.302");
-		expect(summary.offVersion).toEqual([{ id: "r3", versions: ["2.1.303"] }]);
-		expect(summary.scored).toBe(2);
+		expect(summary.scored).toBe(3);
 		expect(summary.runsPerArm.baselineArm).toBe("A");
 		expect(summary.blockedByArm).toEqual({ A: 0 });
 		expect(summary.hungByArm).toEqual({ A: 0 });
