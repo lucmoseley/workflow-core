@@ -170,13 +170,6 @@ describe("core.hooksPath in an adopter pinned to .husky (#8561)", () => {
 	it.each([
 		["holds husky's stock shim", () => plantShim(HUSKY_LOOKUP)],
 		["never ran husky itself", () => undefined],
-		[
-			"holds a shim install-hooks.js patched",
-			() => {
-				plantShim(HUSKY_LOOKUP);
-				pinHooks(common);
-			},
-		],
 	])("is put back to .husky where the main checkout %s", (_, plant) => {
 		adopt();
 		plant();
@@ -199,6 +192,15 @@ describe("core.hooksPath in an adopter pinned to .husky (#8561)", () => {
 		moveHooks();
 		expect(texts()).toEqual([expect.stringContaining("Put back.")]);
 		expect(readHooks()).toBe(".husky");
+	});
+
+	it("is pinned to the main checkout's shim where install-hooks.js ran", () => {
+		adopt();
+		const { hooks } = plantShim(HUSKY_LOOKUP);
+		pinHooks(common);
+		moveHooks();
+		expect(texts()).toEqual([expect.stringContaining("Put back.")]);
+		expect(readHooks()).toBe(hooks);
 	});
 
 	it("is left at another path the adopter chose", () => {

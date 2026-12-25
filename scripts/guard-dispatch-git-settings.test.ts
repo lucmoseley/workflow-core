@@ -113,11 +113,9 @@ const commitInWorktree = () =>
 		env: env(),
 	}).stderr;
 
-const moveHooksFromWorktree = () => {
+const typeHuskyThenDropItsDir = () => {
 	typeHusky(wt);
 	fs.rmSync(path.join(wt, ".husky", "_"), { recursive: true });
-	expect(readSetting("core.hooksPath")).toBe(".husky/_");
-	expect(commitInWorktree()).not.toContain("own pre-commit");
 };
 
 const pin = () => path.join(shared, ".husky", "_");
@@ -148,7 +146,9 @@ describe("the shared repository's git settings on a Bash call (#8531)", () => {
 	);
 
 	it("restores the pinned path a typed husky moved in a linked worktree, so the next commit there runs its hooks (#3819)", () => {
-		moveHooksFromWorktree();
+		typeHuskyThenDropItsDir();
+		expect(readSetting("core.hooksPath")).toBe(".husky/_");
+		expect(commitInWorktree()).not.toContain("own pre-commit");
 
 		const out = callBash({ project: wt });
 		expect(out.additionalContext).toContain('core.hooksPath read ".husky/_"');
@@ -276,7 +276,9 @@ describe("the shared repository's git settings on a Bash call (#8531)", () => {
 			fs.chmodSync(hook, 0o755);
 		}
 		expect(commitInWorktree()).toContain("own pre-commit");
-		moveHooksFromWorktree();
+		typeHuskyThenDropItsDir();
+		expect(readSetting("core.hooksPath")).toBe(".husky/_");
+		expect(commitInWorktree()).not.toContain("own pre-commit");
 
 		const out = callBash({ project: wt });
 		expect(out.additionalContext).toContain('core.hooksPath read ".husky/_"');
