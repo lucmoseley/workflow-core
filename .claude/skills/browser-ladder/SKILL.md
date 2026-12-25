@@ -156,9 +156,8 @@ tab rule under §Safety.
   Never close a tab, group or window you did not open.
   - A Chrome child's launcher deletes the child's "Claude" tab group, its tabs
     and its saved copy on the bookmarks bar, on a failed or early-stopped task
-    too, through Chrome's own menu: no network, no model turn (#8542). The
-    next child to end on that profile, or the session-start sweep, clears a
-    dead child's.
+    too. The next child to end on that profile, or the session-start sweep,
+    clears a dead child's.
   - A session holding the Chrome tools itself calls `tabs_context_mcp`, then
     runs `node scripts/claude-child.js chrome-close --own`, when its Chrome
     work ends. To leave one tab for the founder, close the others with

@@ -118,7 +118,7 @@ describe("a seat whose token is due (#8421)", () => {
 });
 
 describe("the refresher of a due seat (#8549)", () => {
-	// guess, #8549
+	// guess, #8421
 	const PastCapS = 4;
 	// guess, #8549
 	const LongWaitMs = 20_000;

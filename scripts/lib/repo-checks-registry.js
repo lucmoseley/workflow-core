@@ -79,8 +79,7 @@ const REPO_CHECKS = [
 		id: "instruction-surface",
 		script: "check-instruction-surface.js",
 		kind: "check",
-		settled: ["GUARD-CHANGED-REANCHORS"], // ruling:R8565-1
-		gate: { input: SURFACE_ANCHORS },
+		gate: { input: SURFACE_ANCHORS }, // ruling:R8565-2
 	},
 	{
 		id: "suite-size",
