@@ -134,5 +134,6 @@
 	"#8033\t2026-12-15T03:57:31Z": "The session removed its own gate line by line once the founder's installer run met it (03:58:43Z comment), and wrote the reboot gate in its place at 03:58:39Z. No human text lost.",
 	"#8173\t2026-12-15T23:06:39Z": "Deleted a stray `gh issue view` header (the title and `OPEN`) pasted at the top of the body, and prefixed three Review lines with 'success test:'. No human text lost.",
 	"#8198\t2026-12-16T17:24:57Z": "Replaced the 'Re-judging the 443 removals' bullet with a narrower one in the same edit: a re-audit only where #8209 draws the line differently. No human text lost.",
-	"#8314\t2026-12-20T14:29:08Z": "Prepended the ticket's own ruling, R8314-1, to the Rulings line; the four rulings it already named stayed. No human text lost."
+	"#8314\t2026-12-20T14:29:08Z": "Prepended the ticket's own ruling, R8314-1, to the Rulings line; the four rulings it already named stayed. No human text lost.",
+	"#8431\t2026-12-23T00:29:04Z": "The session deleted the Gate judge override line it had itself added 4.7 minutes earlier with the Machinery assessment; the assessment and its Review line stayed. No human text lost."
 }
