@@ -164,7 +164,7 @@ function readGroups(run: Run, windows: ChromeWindow[]) {
 function deleteGroups(run: Run, targets: string[]) {
 	if (targets.length === 0)
 		return { left: new Set<unknown>(), blank: new Set<unknown>() };
-	const { left, blank } = call(run, ["delete", ...targets]);
+	const { left, blank } = call(run, ["delete", ...targets]); // ruling:R8542-2
 	if (!Array.isArray(left) || !Array.isArray(blank))
 		throw new Error("chrome-groups.ps1 did not say which groups are left");
 	return { left: new Set<unknown>(left), blank: new Set<unknown>(blank) };
