@@ -275,11 +275,13 @@ const probeKindOf = (p) => p.outcome.replace(/ .*/s, "");
 
 /**
  * @param {Probe} p
- * @param {number} loggedOutAt
+ * @param {number|undefined} loggedOutAt
  */
 const showsSignIn = (p, loggedOutAt) =>
 	SIGNED_IN.includes(probeKindOf(p)) ||
-	(p.outcome === "cached" && (p.stampMs ?? 0) > loggedOutAt);
+	(p.outcome === "cached" &&
+		loggedOutAt !== undefined &&
+		(p.stampMs ?? 0) > loggedOutAt);
 
 /**
  * @param {LoggedOut} loggedOut
