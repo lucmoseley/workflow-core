@@ -80,6 +80,7 @@ function renderReaped(r, cleared) {
 		[r.pruned, "pruned stale registration"],
 		[r.strays, "removed unregistered directory"],
 		[r.stores, "removed unlinked dependency store"],
+		[r.closed, "closed orphaned-edit filing"],
 	];
 	return [
 		...(r.fetchFailed

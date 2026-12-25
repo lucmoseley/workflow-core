@@ -21,7 +21,7 @@ Of a path a run read: the path holds now the content the run read, as far as the
 _Avoid_: settled (the whole tree, at the end snapshot), clean (a run that did not err outside its files)
 
 **Orphaned edit**:
-An uncommitted change in the main checkout or a linked worktree that no live session holds, claims, wrote or owns the worktree of. Nobody may have abandoned it: its last writer can believe it belongs to someone else.
+An uncommitted change in the main checkout or a linked worktree, a test run's launch snapshot excepted, that no live session holds, claims, wrote or owns the worktree of. Nobody may have abandoned it: its last writer can believe it belongs to someone else.
 _Avoid_: stray dirt, abandoned work, neighbour's dirt (a live session's uncommitted edit, which has an owner)
 
 **Founder hand-over**:

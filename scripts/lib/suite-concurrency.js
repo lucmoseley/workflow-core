@@ -81,7 +81,7 @@ const { treeOrHost } = require("./tree-or.js");
  * @property {() => import("./suite-ladder.js").GateSeats} gateSeats
  * @property {import("./suite-handoff.js").CarriedWeight | null} [launchWeight]
  * @property {number} [runCapMb] - #5802
- * @property {boolean} [memoryJudged] - #8558
+ * @property {boolean} [memoryJudged]
  * @property {(run: { kind: import("./part-suite-peak.js").PartKind, files: number }) => { peak: import("./part-suite-peak.js").PartPeak | null } | { why: string }} partPeak
  * @property {() => import("./peak-tripwire.js").Fallback | null} tripwire
  * @property {(admission: PartAdmission) => void} [noteAdmission]

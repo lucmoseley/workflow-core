@@ -1,5 +1,5 @@
 const { monotonicMs } = require("./clock.js");
-const { windowsSpell } = require("./gate-wait.js");
+const { climbClause, windowsSpell } = require("./gate-wait.js");
 const { readAvailableMb, readTotalMb } = require("./meminfo.js");
 const { queueExitLogger } = require("./queue-exit-log.js");
 const { clampedClause, reachableRung, rungMb } = require("./suite-ladder.js");
@@ -56,12 +56,13 @@ async function suiteSlot({
 	});
 	const reach = reachableRung(rungMb(chargeMb), totalMb());
 	let mem = memory();
+	let climbMb = 0;
 	let memoryShut = false;
 	const outcome = await seat.wait({
 		pollMs,
 		timeoutMs,
 		gate: (offRungMb) => {
-			const climbMb = named ? readQueuesClimbMb("all") : offRungMb;
+			climbMb = named ? readQueuesClimbMb("all") : offRungMb;
 			mem = memory();
 			memoryShut = !mem.ok || mem.mb - climbMb < reach.rungMb;
 			if (memoryShut)
@@ -80,7 +81,7 @@ async function suiteSlot({
 	if (outcome !== "refused")
 		return { ok: true, spawned: seat.spawned, release: seat.leave };
 	const memoryRead = mem.ok
-		? `${mem.mb} MB available against ${reach.rungMb} MB${clampedClause(reach.ladderMb)}`
+		? `${mem.mb} MB available${climbClause(climbMb)} against ${reach.rungMb} MB${clampedClause(reach.ladderMb)}`
 		: `memory unread: ${mem.error}`;
 	return {
 		ok: false,
