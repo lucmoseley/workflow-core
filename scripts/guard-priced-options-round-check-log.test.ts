@@ -21,7 +21,6 @@ import {
 	setUpRoundCheck,
 	stop,
 } from "./lib/round-check-testkit.ts";
-
 import { failOpenLog, writeTranscript } from "./lib/transcript-testkit.ts";
 
 setUpRoundCheck();
