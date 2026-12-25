@@ -135,6 +135,24 @@ describe("the adapters", () => {
 			expect(mergedSha(merge(onto, a, seed))).toBe(onto);
 		});
 
+		it("renders a lone branch's stale copy in a commit on top of it, and lands its own commit where the copy is current (#8571)", () => {
+			const seed = seeded(listing);
+			const current = pushGenerated("a", seed);
+			const stale = commitAt("b", seed);
+			const g = stubGatedGit({ regenerated: generated });
+			g.refs();
+			const lone = (name: string, tip: string) =>
+				mergedSha(
+					g.mergeMembers(seed, [{ name, sha: tip, pushedAt: 1 }]).result,
+				);
+
+			expect(lone("a", current)).toBe(current);
+			const sha = lone("b", stale);
+
+			expect(git(work, "rev-parse", `${sha}^`)).toBe(stale);
+			expect(genAt(sha)).toBe(`${txtsAt(sha).sort().join("\n")}\n`);
+		});
+
 		it("still drops a merge conflicting in any other file, naming that file", () => {
 			const seed = seeded(listing);
 			const a = commitAt("a", seed, clash("one"));
