@@ -1,5 +1,4 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { SLOW_FILE_RULE } from "./lib/file-ci-time.js";
 import { installGhStubServer } from "./lib/gh-stub.ts";
-import { defineTemplate, setIdentity } from "./lib/git-fixture.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
 import { basisFaults, resolveGate } from "./lib/issue-gate.js";
 import {
@@ -16,42 +14,21 @@ import {
 	parseReasons,
 	splitByReason,
 } from "./lib/slow-test-ticket.mts";
+import {
+	BATCH,
+	buildSuiteRuns,
+	FAST,
+	git,
+	OVER_LIMIT,
+	SLOW,
+} from "./lib/suite-runs-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "report-slow-test-files.mts");
-
-const SLOW = "scripts/report-slow-test-files.test.ts";
-const OVER_LIMIT = "scripts/check-file-ci-time.test.ts";
-const FAST = "scripts/lib/file-ci-time.test.ts";
 
 const RUN_IDS = Array.from({ length: SLOW_FILE_RULE.readings }, (_, i) =>
 	String(100 + SLOW_FILE_RULE.readings - i),
 );
 const [NEWEST, SECOND, ...OLDER] = RUN_IDS;
-
-const git = (cwd: string, ...args: string[]) =>
-	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-
-const commit = (at: string, tag: string, files: string[]) => {
-	for (const file of files) {
-		fs.mkdirSync(path.dirname(path.join(at, file)), { recursive: true });
-		fs.writeFileSync(path.join(at, file), tag);
-	}
-	git(at, "add", ".");
-	git(at, "commit", "-qm", tag);
-	git(at, "tag", tag);
-};
-
-const REPO = defineTemplate((at) => {
-	git(at, "init", "-q", "-b", "main");
-	setIdentity(at);
-	git(at, "remote", "add", "origin", ".");
-	commit(at, "uncut", [SLOW, OVER_LIMIT, FAST]);
-	commit(at, "cut", [SLOW]);
-	git(at, "update-ref", "refs/remotes/origin/main", "main");
-	git(at, "checkout", "-q", "-b", "side");
-	commit(at, "dropped", ["side.md"]);
-	git(at, "checkout", "-q", "main");
-});
 
 const serveGh = installGhStubServer(`const fs = require("node:fs");
 const path = require("node:path");
@@ -85,24 +62,16 @@ if (argv[0] === "run" && argv[1] === "download") {
 err("unrouted: " + argv.join(" "));
 exit(1);`);
 
-const shas = new Map<string, string>();
-const readSha = (tag: string) => {
-	const sha = shas.get(tag) ?? git(repo, "rev-parse", tag);
-	shas.set(tag, sha);
-	return sha;
-};
-
 let dir: string;
 let repo: string;
 let ticketBody: string;
-let runs: { databaseId: number; headBranch: string; headSha: string }[];
+let writeSweep: ReturnType<typeof buildSuiteRuns>["writeRun"];
 beforeEach(() => {
 	dir = fs.realpathSync(
 		fs.mkdtempSync(path.join(os.tmpdir(), "wfc-slow-test-files-")),
 	);
-	repo = REPO.instantiate(path.join(dir, "repo"));
+	({ repo, writeRun: writeSweep } = buildSuiteRuns(dir));
 	ticketBody = "";
-	runs = [];
 	vi.stubEnv("WFC_GH", serveGh(dir).env.WFC_GH);
 	fs.writeFileSync(path.join(dir, "open.json"), "[[]]");
 });
@@ -110,34 +79,6 @@ afterEach(() => {
 	vi.unstubAllEnvs();
 	fs.rmSync(dir, { recursive: true, force: true });
 });
-
-function writeSweep(
-	runId: string,
-	files: Record<string, number | null>,
-	{ at = "cut", branch = "main" } = {},
-) {
-	runs.push({
-		databaseId: Number(runId),
-		headBranch: branch,
-		headSha: readSha(at),
-	});
-	const shard = path.join(dir, "reports", runId, "vitest-report-1");
-	fs.mkdirSync(shard, { recursive: true });
-	const testResults = Object.entries(files).map(([file, seconds]) => ({
-		name: path.join(repo, file),
-		...(seconds === null ? {} : { duration: seconds * 1000 }),
-		status: "passed",
-		assertionResults: [],
-	}));
-	fs.writeFileSync(
-		path.join(shard, "vitest-1.json"),
-		JSON.stringify({ testResults }),
-	);
-	fs.writeFileSync(
-		path.join(dir, "reports", "runs.json"),
-		JSON.stringify(runs),
-	);
-}
 
 const runRemote = async (...flags: string[]) => {
 	const r = await inProcess(SCRIPT, flags, repo);
@@ -297,6 +238,29 @@ describe("report-slow-test-files.mts", () => {
 		);
 	});
 
+	it("lists a file over the 60 s limit, and waits for the rest, on fewer than eight runs", async () => {
+		for (const id of RUN_IDS.slice(0, 3))
+			writeSweep(id, { [SLOW]: 11, [OVER_LIMIT]: 70, [FAST]: 1 });
+		ticketBody = `- 11 s — \`${SLOW}\` (11 s in run 99)`;
+		writeTickets(41);
+		writeComments(41);
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).toContain(`70 s  ${OVER_LIMIT}`);
+		expect(out).toContain(
+			"1 test file(s) to cut to 10 s, 0 more with a stated reason, 1 the ticket lists waiting for readings",
+		);
+	});
+
+	it("skips, judging nothing, on fewer than three runs", async () => {
+		writeSweep("103", { [OVER_LIMIT]: 70 });
+		const { exit, out } = await run("--dry-run");
+		expect(exit).toBe(0);
+		expect(out).toContain(
+			"SKIP: judged nothing: 1 run(s) with vitest reports readable (103), 3 needed to judge a file.",
+		);
+	});
+
 	it("does not wait for a file CI reports without timing it", async () => {
 		for (const id of RUN_IDS) writeSweep(id, { [SLOW]: null, [FAST]: 1 });
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)`;
@@ -354,7 +318,7 @@ describe("report-slow-test-files.mts", () => {
 
 	it("counts the lander's batch runs that are on main as GitHub has it, and no other run", async () => {
 		git(repo, "update-ref", "refs/remotes/origin/main", "uncut");
-		const batch = { branch: "lander/batch-0" };
+		const batch = { branch: BATCH };
 		writeSweep("202", { [FAST]: 90 }, { ...batch, at: "dropped" });
 		writeSweep("201", { [FAST]: 90 }, { branch: "lander/iso-suite-0" });
 		writeSweep(NEWEST, { [SLOW]: 13, [FAST]: 1 });
@@ -384,9 +348,14 @@ describe("report-slow-test-files.mts", () => {
 	});
 });
 
-const buildTime = (file: string, medianSeconds: number) => ({
+const buildTime = (
+	file: string,
+	medianSeconds: number,
+	{ overLimit = false } = {},
+) => ({
 	file,
 	medianSeconds,
+	overLimit,
 	readings: [{ run: "103", seconds: medianSeconds }],
 });
 
@@ -420,9 +389,12 @@ describe("splitByReason", () => {
 });
 
 describe("buildBody", () => {
-	it("lists one line per file, marking a file over the 60 s limit", () => {
+	it("lists one line per file, marking only a file the 60 s limit's own verdict names", () => {
 		const body = buildBody({
-			toCut: [buildTime(OVER_LIMIT, 70), buildTime(SLOW, 11)],
+			toCut: [
+				buildTime(OVER_LIMIT, 70, { overLimit: true }),
+				buildTime(SLOW, 65),
+			],
 			excused: [{ ...buildTime(FAST, 12), reason: "one long case" }],
 			waiting: ["scripts/cut.test.ts"],
 		});
@@ -432,7 +404,7 @@ describe("buildBody", () => {
 		expect(body).toContain(
 			`- 70 s **over 60 s** — \`${OVER_LIMIT}\` (70 s in run 103)`,
 		);
-		expect(body).toContain(`- 11 s — \`${SLOW}\` (11 s in run 103)`);
+		expect(body).toContain(`- 65 s — \`${SLOW}\` (65 s in run 103)`);
 		expect(body).toContain(
 			`## Files with a stated reason\n\nNot to be cut:\n\n- 12 s — \`${FAST}\`: one long case`,
 		);

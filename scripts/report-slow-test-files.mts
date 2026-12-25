@@ -59,8 +59,7 @@ export const SPEC: CheckSpec = {
 	run(ctx: Ctx) {
 		const times = readCurrentTimes(ctx, hostRoot());
 		const verdict = judgeSlowFiles(times.sweeps);
-		if (!verdict.judged)
-			ctx.skip(judgedNothing(verdict.runs, SLOW_FILE_RULE.readings));
+		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
 		const { over } = verdict;
 		ctx.say(
 			`${times.waiting.length} test file(s) are waiting for ${SLOW_FILE_RULE.readings} readings of their current version, unjudged.`,

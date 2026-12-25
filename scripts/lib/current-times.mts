@@ -20,6 +20,13 @@ const gitLines =
 		return r.out.split("\n").filter(Boolean);
 	};
 
+function refuseShallow(git: Git, root: string) {
+	if (git("rev-parse", "--is-shallow-repository")[0] === "true")
+		throw brokenError(
+			`${root} is a shallow checkout, so git cannot say which runs are on main: run \`git fetch --unshallow\` there, or give the workflow's checkout \`fetch-depth: 0\`.`,
+		);
+}
+
 function fetchMain(ctx: Ctx, root: string) {
 	try {
 		fetchShared(root);
@@ -61,6 +68,7 @@ interface CurrentTimes {
 
 export function readCurrentTimes(ctx: Ctx, root: string): CurrentTimes {
 	const git = gitLines(root);
+	refuseShallow(git, root);
 	const listed = listSuiteRuns(ctx);
 	if (!ctx.has("--reports")) fetchMain(ctx, root);
 	const onMain = new Set(git("rev-list", MAIN));
