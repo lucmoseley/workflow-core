@@ -29,6 +29,8 @@ interface Session {
 	accept?: boolean | null;
 	denies?: number;
 	lost?: boolean;
+	minutes?: number;
+	hung?: boolean;
 }
 
 type Arm = "kept" | "removed";
@@ -36,7 +38,16 @@ type Sessions = Record<Arm, (n: number) => Session>;
 
 const HEAD = "PreToolUse:Bash hook error: [guard]: ";
 
-function transcriptOf({ shows = [], runs = [], refused = [] }: Session) {
+const STARTED = "2026-12-23T00:00:00.000Z";
+const minutesIn = (minutes: number) =>
+	new Date(Date.parse(STARTED) + minutes * 60_000).toISOString();
+
+function transcriptOf({
+	shows = [],
+	runs = [],
+	refused = [],
+	minutes = 0,
+}: Session) {
 	const calls = [...runs, ...refused].map((command, i) => ({
 		type: "assistant",
 		message: {
@@ -63,10 +74,12 @@ function transcriptOf({ shows = [], runs = [], refused = [] }: Session) {
 	return [
 		{
 			type: "attachment",
+			timestamp: STARTED,
 			attachment: { type: "instructions", files: shows },
 		},
 		...calls,
 		...denies,
+		{ type: "system", timestamp: minutesIn(minutes) },
 	]
 		.map((r) => `${JSON.stringify(r)}\n`)
 		.join("");
@@ -129,8 +142,9 @@ function writeRoot(name: string, perArm: number, sessions: Sessions) {
 					...run,
 					repo,
 					job,
-					launchedAt: "2026-12-23T00:00:00.000Z",
-					...(session.lost ? { limited: "2026-12-23T01:00:00.000Z" } : {}),
+					launchedAt: STARTED,
+					...(session.lost ? { limited: minutesIn(60) } : {}),
+					...(session.hung ? { hung: minutesIn(180) } : {}),
 				}),
 			);
 			return run;
@@ -402,6 +416,72 @@ describe("the per-part report (#8481)", () => {
 		});
 		const { out } = reportOn([root], [buildTextPart("edge")]);
 		expect(out).toMatch(/refusals, removed over kept: 5\.67 .*WORSE/);
+	});
+
+	describe("a hung run's minutes (#8536)", () => {
+		const writeHung = () =>
+			writeRoot("hung", 6, {
+				kept: (n) => ({ shows: ["the edge rule"], minutes: 20 + (n % 3) }),
+				removed: (n) => ({ minutes: 20 + (n % 3), hung: true }),
+			});
+		const hungIds = [1, 2, 3, 4, 5, 6].map((n) => `p${n}-t1-r${n}-removed`);
+
+		it("marks minutes worse where the removed arm's runs hung, however short their transcripts", () => {
+			const { code, out } = reportOn([writeHung()], [buildTextPart("edge")]);
+			expect(code).toBe(0);
+			expect(out).toMatch(/minutes, removed over kept: 4\.29 .*WORSE/);
+			expect(out).toContain("removed: 6 launched, 6 scored");
+			expect(out).toContain("mean 90.0 minutes");
+			expect(out).toContain(
+				`hung, counted at the 90-minute ceiling: ${hungIds.join(", ")}\n`,
+			);
+		});
+
+		it("counts them at the ceiling the run was given", () => {
+			const r = reportOn([writeHung()], [buildTextPart("edge")], {
+				more: ["--json", "--ceiling-min", "60"],
+			});
+			expect(JSON.parse(r.out).batch).toMatchObject({
+				kept: { meanMinutes: 21 },
+				removed: { meanMinutes: 60 },
+				hungAtCeiling: hungIds,
+			});
+		});
+
+		it("names none where none hung, and leaves an ended run at its transcript's length", () => {
+			const buildLong = () => ({ minutes: 100 });
+			const root = writeRoot("long", 6, {
+				kept: buildLong,
+				removed: buildLong,
+			});
+			const parts = [buildTextPart("edge")];
+			expect(reportOn([root], parts).out).not.toContain("hung");
+			expect(
+				JSON.parse(reportOn([root], parts, JSON_OUT).out).batch,
+			).toMatchObject({ removed: { meanMinutes: 100 }, hungAtCeiling: [] });
+		});
+
+		it("names only the hung runs whose pair counts", () => {
+			const root = writeRoot("half", 6, {
+				kept: (n) => ({ minutes: 20, lost: n === 0 }),
+				removed: (n) => ({ minutes: 20, hung: n < 2 }),
+			});
+			const { batch } = JSON.parse(
+				reportOn([root], [buildTextPart("edge")], JSON_OUT).out,
+			);
+			expect(batch.hungAtCeiling).toEqual([hungIds[1]]);
+		});
+
+		it("refuses a ceiling under 40 minutes with the parts usage", () => {
+			const r = reportOn([writeHung()], [buildTextPart("edge")], {
+				more: ["--ceiling-min", "39"],
+			});
+			expect(r.code).toBe(2);
+			expect(r.err).toContain(
+				"--ceiling-min takes minutes, at least 40, got 39\n\nUsage: node ",
+			);
+			expect(r.err).toContain("parts --root <dir>…");
+		});
 	});
 });
 
