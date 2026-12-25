@@ -145,3 +145,4 @@
 {"id":"R8549-1","issue":8549,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8549#issuecomment-8052055235","governs":["scripts/lib/seat-token.mts"]}
 {"id":"R8516-1","issue":8516,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8516#issuecomment-8057674299","governs":["scripts/lib/tracker-inject-text.js"]}
 {"id":"R8533-1","issue":8533,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8533#issuecomment-8059696756","governs":["scripts/lib/launch-spellings.mts"]}
+{"id":"R8535-1","issue":8535,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8535#issuecomment-8063523512","governs":["scripts/lib/chrome-windows.mts"]}
