@@ -569,13 +569,14 @@ const CHROME_NEEDS_LOGIN = "Claude Code keeps --chrome off on an API key";
  * @param {string} cwd
  * @param {NodeJS.ProcessEnv} env
  * @param {string} [settings]
+ * @param {number} [leftMs]
  * @returns {import("./lib/chrome-close.js").Launch & {args: string[]} | string}
  */
-function buildAdmittedLaunch(cwd, env, settings) {
+function buildAdmittedLaunch(cwd, env, settings, leftMs) {
 	const bin = claudeBin(env);
 	const args = settings === undefined ? [] : ["--settings", settings];
 	return (
-		launchAuthRefusal({ bin, env, cwd, settings, bg: false }) ?? {
+		launchAuthRefusal({ bin, env, cwd, settings, bg: false, leftMs }) ?? {
 			bin,
 			args,
 			env,
@@ -589,16 +590,17 @@ function buildAdmittedLaunch(cwd, env, settings) {
  * @param {string} seat
  * @param {string} cwd
  * @param {string|null} loginNeed
+ * @param {number} [leftMs]
  * @returns {import("./lib/chrome-close.js").Launch & {args: string[]} | string}
  */
-function seatLaunch(seat, cwd, loginNeed) {
+function seatLaunch(seat, cwd, loginNeed, leftMs) {
 	const seatEnv = buildSeatEnv(process.env, seat);
 	if (loginNeed === null) {
 		const child = buildChildLaunch(seat, seatEnv);
 		if ("why" in child) return child.why;
-		return buildAdmittedLaunch(cwd, child.env, child.settings);
+		return buildAdmittedLaunch(cwd, child.env, child.settings, leftMs);
 	}
-	const launch = buildAdmittedLaunch(cwd, seatEnv);
+	const launch = buildAdmittedLaunch(cwd, seatEnv, undefined, leftMs);
 	if (typeof launch !== "string" || !launch.includes(NOT_LOGGED_IN))
 		return launch;
 	const job = readJobSeatKey(seat, seatEnv);
@@ -944,6 +946,15 @@ async function launchDesktop(seat, flags) {
 /** @type {Record<string, (seat: string, flags: Record<string, string | true>) => Promise<void>>} */
 const LAUNCHERS = { chrome: launchChrome, desktop: launchDesktop };
 
+/**
+ * @param {number|undefined} boundMs
+ * @param {number} startedAt
+ */
+const msLeft = (boundMs, startedAt) =>
+	boundMs === undefined
+		? undefined
+		: Math.max(1, boundMs - (Date.now() - startedAt));
+
 async function main() {
 	const startedAt = Date.now();
 	const { command, flags } = parseOrExit(process.argv.slice(2), {
@@ -1034,12 +1045,12 @@ async function main() {
 		seat,
 		typeof opts.cwd === "string" ? opts.cwd : process.cwd(),
 		loginNeed,
+		msLeft(boundMs, startedAt),
 	);
 	if (typeof launch === "string")
 		return fail(`${launch}${cached}`, refusedExit);
 	const { bin, env } = launch;
-	if (boundMs !== undefined)
-		opts.timeout = Math.max(1, boundMs - (Date.now() - startedAt));
+	if (boundMs !== undefined) opts.timeout = msLeft(boundMs, startedAt);
 	const r = spawnSync(bin, [...launch.args, ...args], { ...opts, env });
 	if (
 		boundMs !== undefined &&

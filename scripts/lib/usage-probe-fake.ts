@@ -179,3 +179,17 @@ export function buildRefreshBranch(configDir: string, bars: Bars): string[] {
 		buildRefreshLine(bars, shellQuote(path.join(configDir, ".claude.json"))),
 	];
 }
+
+export const REFRESH_CALL = "-p /usage --permission-mode manual";
+export const REFRESHED = "refresh answered";
+
+export function buildTokenRefreshBranch(
+	callLog: string,
+	{ delayS = 0, renews = false }: { delayS?: number; renews?: boolean } = {},
+) {
+	const log = shellQuote(callLog);
+	const renew = renews
+		? `sed -i 's/"expiresAt":[0-9]*/"expiresAt":9999999999999/' "$CLAUDE_CONFIG_DIR/.credentials.json"; `
+		: "";
+	return `if [ "$1 $2" = "-p /usage" ]; then echo "$*" >> ${log}; sleep ${delayS}; ${renew}echo ${shellQuote(REFRESHED)} >> ${log}; exit 0; fi`;
+}

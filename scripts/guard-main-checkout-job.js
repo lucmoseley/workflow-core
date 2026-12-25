@@ -25,6 +25,7 @@ const {
 	launchAuthRefusal,
 	STATUS_TIMEOUT_MS,
 } = require("./lib/launch-auth.js");
+const { SETTLE_TIMEOUT_MS } = require("./lib/seat-token.mts");
 const { launchDir } = require("./lib/session-checkout.js");
 
 // #4340 guess
@@ -33,7 +34,10 @@ const HOOK_TIMEOUT_MS = 1_200_000;
 // #4340 guess
 const NODE_START_MS = 10_000;
 const LAUNCH_ROOM_MS =
-	2 * CLAUDE_TIMEOUT_MS + 2 * STATUS_TIMEOUT_MS + NODE_START_MS;
+	2 * CLAUDE_TIMEOUT_MS +
+	2 * STATUS_TIMEOUT_MS +
+	SETTLE_TIMEOUT_MS +
+	NODE_START_MS;
 
 /**
  * @typedef {import("./lib/job-paths.js").JobRef & { root: string,
@@ -224,4 +228,4 @@ if (require.main === module)
 		ports,
 	});
 
-module.exports = { decide };
+module.exports = { decide, LAUNCH_ROOM_MS };
