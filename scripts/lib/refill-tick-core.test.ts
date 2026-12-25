@@ -1328,6 +1328,38 @@ describe("away mode through the tick (#4846, #4976)", () => {
 	});
 });
 
+describe("a logged-out seat's sign-in (#8551)", () => {
+	it("is noticed by a tick with no free slot, which clears the seat's logout", async () => {
+		const asked: unknown[] = [];
+		const { io, disk } = fakeIo(stateOf({ loggedOut: { [SEAT]: NOW - MIN } }), {
+			readFreeSlots: () => ({ slots: 0, admission: null }),
+			probeDueSeats: (seats, { loggedOut }) => {
+				asked.push([seats, loggedOut]);
+				return [{ seat: SEAT, outcome: "stopped", stampMs: NOW }];
+			},
+		});
+		await tickOf(io);
+		expect(asked).toEqual([[[SEAT], { [SEAT]: NOW - MIN }]]);
+		expect(disk().loggedOut).toEqual({});
+	});
+
+	it("asks no second read of a seat the same tick already probed", async () => {
+		const asked: string[][] = [];
+		const { io } = fakeIo(stateOf({ loggedOut: { [SEAT]: NOW - MIN } }), {
+			readSeats: () => ({
+				seats: [sized],
+				probes: [{ seat: SEAT, outcome: "timed-out" }],
+			}),
+			probeDueSeats: (seats) => {
+				asked.push(seats);
+				return [];
+			},
+		});
+		await tickOf(io);
+		expect(asked).toEqual([[]]);
+	});
+});
+
 describe("a paused tick (#3856)", () => {
 	const paused = buildControl({ paused: { by: "founder", at: 7 } });
 

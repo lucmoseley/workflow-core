@@ -563,7 +563,8 @@ function buildGoalChange(control, asked, { now, readExclusionWhy }) {
  * @typedef {{week: number, session: number}} Ceilings
  * @typedef {{bar: "week"|"5h", percent: number, ceiling: number}} FailingLimit
  * @typedef {object} SeatsView
- * @property {{seat: string, week: number|null, weekFull: boolean,
+ * @property {{seat: string, loggedOut: boolean, week: number|null,
+ *   weekFull: boolean,
  *   weekResets: string|null,
  *   weekRead: {percent: number|null, at: string|null, rolled?: boolean},
  *   session: number|null, readAt: string, fresh: boolean}[]} readings
@@ -668,6 +669,7 @@ function buildSeatsView({ seats, overflow, typedSeat, ceilings, callerSeat }) {
 	return {
 		readings: walk.map((s) => ({
 			seat: buildSeatName(s.seat),
+			loggedOut: s.loggedOut === true,
 			week: s.week,
 			weekFull: s.weekFull,
 			weekResets: s.weekResets === null ? null : iso(s.weekResets),
