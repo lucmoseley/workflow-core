@@ -1,4 +1,5 @@
 import { median } from "./file-ci-time.js";
+import { lastEntry } from "./list-entry.mts";
 import { qualifyProse } from "./qualify-citations.js";
 import { scriptCommand } from "./script-path.js";
 import { buildStandaloneLine } from "./standalone-line.js";
@@ -18,36 +19,69 @@ const day = (at: string) => at.slice(0, 10);
 export const medianOf = (runs: Run[]) =>
 	median(runs.map((r) => r.perShardSeconds));
 
+const isLoadMissing = ({ tester, load }: Run) => tester === "local" && !load;
 const ownSeconds = ({ perShardSeconds, load }: Run) =>
 	load
 		? perShardSeconds * Math.min(1, load.cores / load.mean) // ruling:R8595-1
 		: perShardSeconds;
-export const ownMedianOf = (runs: Run[]) => median(runs.map(ownSeconds));
-export const machineExplains = (runs: Run[]) => ownMedianOf(runs) <= TARGET_S;
+const ownMedianOf = (runs: Run[]) => median(runs.map(ownSeconds));
+const leastOwnMedianOf = (runs: Run[]) =>
+	median(runs.map((r) => (isLoadMissing(r) ? 0 : ownSeconds(r))));
+
+type Cause = "machine" | "suite" | "undecided";
+function causeOf(runs: Run[]): Cause {
+	if (ownMedianOf(runs) <= TARGET_S) return "machine";
+	return leastOwnMedianOf(runs) > TARGET_S ? "suite" : "undecided";
+}
+
+export function buildGateReading(runs: Run[]): string {
+	const cause = causeOf(runs);
+	if (cause === "undecided")
+		return "unmet: too few runs carry a load to tell a slow suite from a busy machine";
+	return `${cause === "suite" ? "met" : "unmet"}: with each run's load taken out, the median is ${secs(ownMedianOf(runs))} against ${secs(TARGET_S)}`;
+}
 
 const loadCell = ({ tester, load }: Run) => {
 	if (load) return `${load.mean.toFixed(1)} on ${load.cores} cores`;
 	return tester === "actions" ? "its own runner" : "not recorded";
 };
 
-function loadReading(last: Run[]): string {
-	const unread = last.filter((r) => r.tester === "local" && !r.load).length;
-	if (unread === last.length)
-		return "These runs carry no load, so this reading cannot tell a slow suite from a busy machine.";
-	return `With each run's load taken out, the median is **${secs(ownMedianOf(last))}**. Load is the machine's 1-minute load average, averaged over the run, the run's own workers included. Above one per core the run gets only its share of the machine, so its time is scaled by cores divided by load.${unread > 0 ? ` ${unread} of the ${last.length} runs carry no load, and count at their measured time.` : ""}`;
+function buildLoadReading(last: Run[]): string[] {
+	const missing = last.filter(isLoadMissing).length;
+	const missingLine = `${missing} of the ${last.length} runs carry no load, and count at their measured time.`;
+	if (last.every((r) => !r.load)) return missing > 0 ? [missingLine, ""] : [];
+	return [
+		`With each run's load taken out, the median is **${secs(ownMedianOf(last))}**. Load is the machine's 1-minute load average, averaged over the run, the run's own workers included. Above one per core the run gets only its share of the machine, so its time is scaled by cores divided by load.${missing > 0 ? ` ${missingLine}` : ""}`,
+		"",
+	];
 }
 
 const COMMAND = scriptCommand("report-whole-suite-median.mts");
 
 const CUT_TESTS = `Cut the slowest test files by measured cost, profiled first. Re-read with \`${COMMAND} --dry-run\`. The daily reading closes this issue once the median is at or under the target.`;
 
-function waitForMachine(last: Run[]): string[] {
-	const cores = last.findLast((r) => r.load)?.load?.cores ?? 0;
+function buildMachineLimit(last: Run[]): string {
+	const { cores } = lastEntry(
+		last.flatMap((r) => r.load ?? []),
+		"run with a load",
+	);
 	const limit = (cores * TARGET_S) / ownMedianOf(last);
+	return `At this reading the machine's load, not the suite, puts the median over: the suite meets ${secs(TARGET_S)} up to a load of about ${limit.toFixed(1)} on ${cores} cores.`;
+}
+
+function buildAdvice(last: Run[]): string[] {
+	const cause = causeOf(last);
+	if (cause === "suite") return [CUT_TESTS];
+	const why =
+		cause === "machine"
+			? buildMachineLimit(last)
+			: "At this reading too few runs carry a load to tell a slow suite from a busy machine.";
 	return [
-		`Cut no tests: the machine's load, not the suite, puts the median over. The suite meets ${secs(TARGET_S)} up to a load of about ${limit.toFixed(1)} on ${cores} cores. The daily reading lifts the gate below if the suite's own time goes over the target, and closes this issue once the median is at or under it.`,
+		`${why} Cut no tests while a gate line stands below. Once it is gone, the suite's own time is over the target, and the work is this:`,
 		"",
-		`**Gated on:** the median with each run's load taken out goes over the target — check: ${COMMAND} --gate-check 2>&1 — abandon if: the measured median is back at or under the target`,
+		CUT_TESTS,
+		"",
+		`**Gated on:** the median with each run's load taken out reads over the target — check: ${COMMAND} --gate-check 2>&1 — abandon if: the measured median is back at or under the target`,
 		"**Gate basis:** an event, not a window: the daily reading rewrites this issue from the lander's run record.",
 	];
 }
@@ -85,13 +119,12 @@ export function buildBody(
 						`| ${r.at.slice(0, 16).replace("T", " ")} | \`${r.sha.slice(0, 9)}\` | ${r.tester} | ${secs(r.perShardSeconds)} | ${loadCell(r)} |`,
 				),
 			"",
-			loadReading(last),
-			"",
+			...buildLoadReading(last),
 			...files,
 			"",
 			"## What to do",
 			"",
-			...(machineExplains(last) ? waitForMachine(last) : [CUT_TESTS]),
+			...buildAdvice(last),
 			"",
 			buildStandaloneLine(
 				"workflow-core's whole-suite time target, read in every adopter (workflow-core#8389).",

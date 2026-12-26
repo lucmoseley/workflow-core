@@ -118,6 +118,7 @@ const run = async (...flags: string[]) => {
 		],
 		ROOT,
 	);
+	expect(r.exit).toBe(0);
 	return `${r.stdout}${r.stderr}`;
 };
 
@@ -170,7 +171,7 @@ describe("report-whole-suite-median.mts", () => {
 		return create[create.indexOf("--body") + 1] ?? "";
 	};
 
-	it("gates the issue on the suite's own time, sending no session to cut tests, when a busy machine explains the median", async () => {
+	it("gates the issue on the suite's own time, sending no session to cut tests, when a busy machine explains the median (#8595)", async () => {
 		writeRuns(new Array(10).fill(300), { loads: new Array(10).fill(24) });
 		await run();
 		const body = filedBody();
@@ -179,7 +180,7 @@ describe("report-whole-suite-median.mts", () => {
 		).toHaveLength(10);
 		expect(body).toContain("median is **100 s**");
 		expect(body).toContain("up to a load of about 14.4 on 8 cores");
-		expect(body).not.toContain("Cut the slowest test files");
+		expect(body).toContain("Cut no tests while a gate line stands below");
 		expect(gateOnOf(body)).toMatchObject({
 			command: expect.stringMatching(
 				/report-whole-suite-median\.mts --gate-check 2>&1$/,
@@ -210,12 +211,39 @@ describe("report-whole-suite-median.mts", () => {
 		},
 	);
 
-	it("counts a run with no recorded load at its measured time", async () => {
-		writeRuns(new Array(10).fill(300), { loads: new Array(4).fill(24) });
+	it.each([
+		{ why: "no run", loads: [] },
+		{ why: "too few runs", loads: new Array(4).fill(24) },
+	])(
+		"holds the issue as undecided where $why carries a load",
+		async ({ loads }) => {
+			writeRuns(new Array(10).fill(300), { loads });
+			await run();
+			const body = filedBody();
+			expect(body).toContain(
+				`${10 - loads.length} of the 10 runs carry no load`,
+			);
+			expect(body).toContain("too few runs carry a load to tell");
+			expect(gateOnOf(body)).not.toBeNull();
+			expect(await run("--gate-check")).toMatch(/^unmet: too few runs/m);
+		},
+	);
+
+	it("sends a session to cut tests where the recorded loads settle it without the missing ones", async () => {
+		writeRuns(new Array(10).fill(300), { loads: new Array(8).fill(6) });
+		await run();
+		expect(gateOnOf(filedBody())).toBeNull();
+	});
+
+	it("says nothing of load where every run had its own Actions runner", async () => {
+		writeRuns(new Array(10).fill(300), { shards: 4 });
 		await run();
 		const body = filedBody();
-		expect(body).toContain("6 of the 10 runs carry no load");
-		expect(body).toContain("Cut the slowest test files");
+		expect(
+			body.match(/\| actions \| 300 s \| its own runner \|/g),
+		).toHaveLength(10);
+		expect(body).not.toContain("load taken out");
+		expect(gateOnOf(body)).toBeNull();
 	});
 
 	it.each([

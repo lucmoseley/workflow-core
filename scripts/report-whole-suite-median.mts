@@ -11,10 +11,9 @@ import { readGreenWholeRuns, runRecordFile } from "./lib/lander-run-record.js";
 import { outcomeOf } from "./lib/outcome-error.js";
 import {
 	buildBody,
+	buildGateReading,
 	firstCrossing,
-	machineExplains,
 	medianOf,
-	ownMedianOf,
 	RUNS,
 	secs,
 	TARGET_S,
@@ -73,9 +72,7 @@ export const SPEC: CheckSpec = {
 		const last = runs.slice(-RUNS);
 		const m = medianOf(last);
 		if (ctx.has("--gate-check")) {
-			ctx.say(
-				`${machineExplains(last) ? "unmet" : "met"}: with each run's load taken out, the median is ${secs(ownMedianOf(last))} against ${secs(TARGET_S)}`,
-			);
+			ctx.say(buildGateReading(last));
 			return { okLine: "gate read, nothing filed." };
 		}
 		const reading = `the median of the last ${RUNS} green whole-suite lander runs is ${secs(m)} per shard`;

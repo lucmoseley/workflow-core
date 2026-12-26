@@ -67,9 +67,9 @@ const STAMP = path.join("node_modules", ".lander-lock-hash");
 
 /**
  * @typedef {import("./suite-slot.js").Admission} Admission
+ * @typedef {{peakKb: number, samples: number, loads: number[]}} TreeSample
  * @typedef {{code: number|null, signal: string|null, out: string,
- *   error: string|null, peakKb: number, samples: number,
- *   loads: number[]}} RunResult
+ *   error: string|null} & TreeSample} RunResult
  * @typedef {{command: string, args: string[], label?: string,
  *   env?: Record<string, string>}} Run
  * @typedef {(bin: string, args: string[], cwd: string,
@@ -135,7 +135,7 @@ const shellRun = ({ command, args, env }, cwd, onSpawn, treePss) =>
 		/** @type {number[]} */
 		const loads = [];
 		/** @param {number} pid */
-		const readSample = (pid) => {
+		const noteLoadAndReadPss = (pid) => {
 			const load = readLoad1();
 			if (load !== null) loads.push(load);
 			return treePss(pid);
@@ -147,7 +147,7 @@ const shellRun = ({ command, args, env }, cwd, onSpawn, treePss) =>
 		child.stdout.on("data", keep);
 		child.stderr.on("data", keep);
 		child.on("spawn", () => {
-			sampler = sampleTreePeak(child.pid, { treePss: readSample });
+			sampler = sampleTreePeak(child.pid, { treePss: noteLoadAndReadPss });
 			onSpawn();
 		});
 		child.on("error", (err) => {
@@ -330,8 +330,7 @@ function readRunsAt(dir, pytest, files, timings) {
  * @typedef {object} SlotRuns
  * @property {() => Promise<Admission>} admit
  * @property {(pid: number) => number} treePss
- * @property {{ran: number, peakKb: number, samples: number,
- *   loads: number[]}} tally
+ * @property {{ran: number} & TreeSample} tally
  * @property {() => void} beat
  */
 
