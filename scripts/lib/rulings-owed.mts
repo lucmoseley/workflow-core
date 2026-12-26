@@ -181,10 +181,25 @@ export const parsePaidRows = (text: string): PaidRow[] =>
 		isPaidRow(r),
 	);
 
-export function recordPaid(
-	row: Omit<PaidRow, "at"> & { issue: number },
-	root?: string,
-) {
+type NewPayment = Omit<PaidRow, "at"> & { issue: number };
+
+const isPaidUnder = (debt: Debt, session: string | null) => (r: PaidRow) =>
+	r.session === session && r.at >= debt.at;
+
+function isPaid(row: NewPayment, debt: Debt, root?: string): boolean {
+	const isSincePaid = isPaidUnder(debt, row.session);
+	const namesIds = parsePaidIds(row.why).length > 0;
+	return readPaidRows(root).some(
+		(r) =>
+			r.source === row.source &&
+			(namesIds
+				? r.why === row.why
+				: isSincePaid(r) && parsePaidIds(r.why).length === 0),
+	);
+}
+
+export function recordPaid(row: NewPayment, debt: Debt, root?: string) {
+	if (isPaid(row, debt, root)) return; // ruling:R8582-1
 	fs.mkdirSync(path.dirname(paidFile(root)), { recursive: true });
 	fs.appendFileSync(
 		paidFile(root),
@@ -212,6 +227,27 @@ function readPaidRows(root?: string): PaidRow[] {
 		throw new Error(`${PAID_REL} could not be read: ${read.message}`);
 	return parsePaidRows(read.state === "read" ? read.data : "");
 }
+
+const paySources = (debt: Debt, want: Want): string[] => {
+	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
+	return ask ? [askSource(ask)] : [debt.source];
+};
+
+export function readIdsPaidUnder(
+	session: string,
+	debt: Debt,
+	want: Want,
+	root?: string,
+): string[] {
+	const sources = paySources(debt, want);
+	return readPaidRows(root)
+		.filter(isPaidUnder(debt, session))
+		.filter((r) => sources.includes(r.source))
+		.flatMap((r) => parsePaidIds(r.why));
+}
+
+export const readPaidIds = (root?: string): Set<string> =>
+	new Set(readPaidRows(root).flatMap((r) => parsePaidIds(r.why)));
 
 export const readAnsweredIds = (root?: string): Set<string> =>
 	new Set(

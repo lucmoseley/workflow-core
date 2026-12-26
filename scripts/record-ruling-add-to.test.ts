@@ -66,7 +66,7 @@ describe("adding superseded entries to an answer already recorded (#8445)", () =
 			["R12-1", ["R1"]],
 		]);
 		expect(readLastCommit()).toContain(
-			"Record R1 as superseded by R12-1 in the rulings register (#12)",
+			"Record that R12-1 supersedes an entry (#12)",
 		);
 		const said = readCalls();
 		expect(said.find((c) => c.comment)?.body).toContain(
@@ -100,7 +100,9 @@ describe("adding superseded entries to an answer already recorded (#8445)", () =
 			["R1", undefined],
 			["R12-1", ["R3-1"]],
 		]);
-		expect(readLastCommit()).toContain("Record R3-1 as superseded by R12-1");
+		expect(readLastCommit()).toContain(
+			"Record that R12-1 supersedes an entry (#12)",
+		);
 	});
 
 	it("reads the round the entry's own source links", () => {

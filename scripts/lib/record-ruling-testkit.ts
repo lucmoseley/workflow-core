@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
+import { RECORDED_SHAPES } from "./gh-fake.ts";
 import { installGhStubServer } from "./gh-stub.ts";
 import { initGitRepo, mkScratchDir, setCutOver } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
@@ -11,12 +12,19 @@ import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "..", "record-ruling.mts");
 
-const HANDLER = `const fs = require("node:fs");
+const HANDLER = `${RECORDED_SHAPES}
+const fs = require("node:fs");
 const path = require("node:path");
 const f = (n) => path.join(env.STUB_DIR, n);
 const a = argv;
 const say = (o) => { out(typeof o === "string" ? o : JSON.stringify(o)); exit(0); };
 const log = (o) => fs.appendFileSync(f("calls.jsonl"), JSON.stringify(o) + "\\n");
+const logged = () => (fs.existsSync(f("calls.jsonl")) ? fs.readFileSync(f("calls.jsonl"), "utf8").split("\\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const refused = () => fs.existsSync(f("refuses.txt")) && a.join(" ").startsWith(fs.readFileSync(f("refuses.txt"), "utf8"));
+if (refused()) { err("HTTP 502: Bad Gateway\\n"); exit(1); }
+const citer = /^repos\\/acme\\/widgets\\/issues\\/(\\d+)\\/comments/.exec(a[1] ?? "")?.[1];
+if (a[0] === "api" && JSON.parse(fs.readFileSync(f("citers.json"), "utf8")).some((c) => String(c.number) === citer))
+	say(asRecorded("commentsPage", [logged().filter((c) => c.comment === citer).map((c, i) => ({ id: i, body: c.body, html_url: "https://github.com/acme/widgets/issues/" + citer + "#issuecomment-" + i, created_at: "2026-12-13T10:00:00Z", user: { login: "me" } }))]));
 if (a[0] === "issue" && a[1] === "list" && (a[a.indexOf("--search") + 1] ?? "").includes(" in:body")) say(JSON.parse(fs.readFileSync(f("citers.json"), "utf8")));
 if (a[0] === "issue" && a[1] === "comment") { log({ comment: a[2], body: stdin }); say("https://github.com/acme/widgets/issues/" + a[2] + "#issuecomment-1\\n"); }
 if (a[0] === "api" && a[1] === "repos/acme/widgets/labels") say([[{ name: "takes:implement" }, { name: "origin:founder" }]]);
@@ -30,7 +38,8 @@ if (a[0] === "api" && a[1].startsWith("repos/") && a[1].endsWith("/comments")) {
 }
 if (a[0] === "issue" && a[1] === "list") say([]);
 if (a[0] === "api" && a[1] === "graphql") say({ data: { search: { nodes: [], pageInfo: { hasNextPage: false } } } });
-if (a[0] === "api" && a[1].startsWith("repos/acme/widgets/issues") && a.some((x) => String(x).startsWith("since="))) say([[]]);
+if (a[0] === "api" && a[1].startsWith("repos/acme/widgets/issues") && a.some((x) => String(x).startsWith("since=")))
+	say(asRecorded("issuesPage", [logged().filter((c) => c.create).map((c) => ({ number: 901, title: c.create }))]));
 if (a[0] === "issue" && a[1] === "create") {
 	const title = a[a.indexOf("--title") + 1];
 	const labels = a.flatMap((x, i) => (a[i - 1] === "--label" ? [x] : []));
@@ -66,21 +75,60 @@ afterEach(() => {
 		fs.rmSync(d, { recursive: true, force: true });
 });
 
-export const run = (args: string[], sid = "s1", cwd = dir) =>
-	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, "12", ...args], {
-		cwd,
-		encoding: "utf8",
-		env: {
-			...process.env,
-			...serveGh(stubs).env,
-			STUB_DIR: stubs,
-			CLAUDE_CONFIG_DIR: path.join(stubs, "config"),
-			CLAUDE_PROJECT_DIR: cwd,
-			WFC_REPO_ROOT: cwd,
-			CLAUDE_CODE_SESSION_ID: sid,
-			WFC_PLUGIN_ROOT: path.join(__dirname, "..", ".."),
-		},
-	});
+const buildSpawnOptions = (sid: string, cwd: string, env: object = {}) => ({
+	cwd,
+	encoding: "utf8" as const,
+	env: {
+		...process.env,
+		...serveGh(stubs).env,
+		STUB_DIR: stubs,
+		CLAUDE_CONFIG_DIR: path.join(stubs, "config"),
+		CLAUDE_PROJECT_DIR: cwd,
+		WFC_REPO_ROOT: cwd,
+		CLAUDE_CODE_SESSION_ID: sid,
+		WFC_PLUGIN_ROOT: path.join(__dirname, "..", ".."),
+		...env,
+	},
+});
+
+export const run = (args: string[], sid = "s1", cwd = dir, issue = 12) =>
+	keptSpawn("boundary").spawnSync(
+		process.execPath,
+		[SCRIPT, String(issue), ...args],
+		buildSpawnOptions(sid, cwd),
+	);
+
+const KILLER = path.join(__dirname, "fixtures/kill-after.js");
+
+export const runKilledAfter = (call: string, args: string[]) =>
+	keptSpawn("signal").spawnSync(
+		process.execPath,
+		["--require", KILLER, SCRIPT, "12", ...args],
+		buildSpawnOptions("s1", dir, {
+			KILL_SCRIPT: path.basename(SCRIPT),
+			KILL_AFTER: call,
+		}),
+	);
+
+export const refuseGh = (call: string) => {
+	const file = path.join(stubs, "refuses.txt");
+	fs.writeFileSync(file, call);
+	return () => fs.rmSync(file);
+};
+
+export const refuseCommits = () => {
+	const hook = path.join(hooks, "pre-commit");
+	fs.writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+	return () => fs.rmSync(hook);
+};
+
+export const seedCiters = (id: string, ...numbers: number[]) =>
+	fs.writeFileSync(
+		path.join(stubs, "citers.json"),
+		JSON.stringify(
+			numbers.map((number) => ({ number, body: `Rulings: ${id}` })),
+		),
+	);
 
 export const readEntries = (root = dir): Row[] =>
 	fs
@@ -154,9 +202,9 @@ export const seed = (rows: Row[], k: object = {}) => {
 	execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
 };
 
-export const RULING = [
+export const buildRuling = (statement: string) => [
 	"--statement",
-	"Every move's video explains form aloud.",
+	statement,
 	"--words",
 	"accepted-option",
 	"--pick",
@@ -164,6 +212,7 @@ export const RULING = [
 	"--source",
 	"acme/widgets#12 Q1 (A)",
 ];
+export const RULING = buildRuling("Every move's video explains form aloud.");
 
 export const askedRound = () => {
 	const debt = roundDebt("❓ **Q1** — Clip?\n\n❓ **Q2** — Voice?");

@@ -1,7 +1,6 @@
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
-import { readText } from "./file-read.js";
 import { parseJsonl } from "./jsonl.js";
 import { byId, type Entry, parseRegister, type Register } from "./rulings.mts";
 import {
@@ -11,6 +10,11 @@ import {
 	REGISTER_REL,
 	RETIRED_REL,
 } from "./rulings-paths.mts";
+import {
+	type PathChange,
+	readRepoText,
+	regovern,
+} from "./rulings-regovern.mts";
 import {
 	parseRetired,
 	type Retired,
@@ -67,12 +71,7 @@ export function nextNumber(
 }
 
 export function readTexts(root: string): Texts {
-	const read = (rel: string) => {
-		const r = readText(path.join(root, rel));
-		if (r.state === "unreadable")
-			throw new Error(`${rel} could not be read: ${r.message}`);
-		return r.state === "read" ? r.data : "";
-	};
+	const read = (rel: string) => readRepoText(root, rel) ?? "";
 	return {
 		register: read(REGISTER_REL),
 		keys: read(KEYS_REL),
@@ -81,14 +80,13 @@ export function readTexts(root: string): Texts {
 }
 
 export function writeTexts(root: string, texts: Texts): void {
-	writeFileAtomic(path.join(root, REGISTER_REL), texts.register, {
-		mkdir: true,
-	});
 	writeFileAtomic(path.join(root, KEYS_REL), texts.keys, { mkdir: true });
 	if (texts.retired)
 		writeFileAtomic(path.join(root, RETIRED_REL), texts.retired, {
 			mkdir: true,
 		});
+	const register = path.join(root, REGISTER_REL);
+	writeFileAtomic(register, texts.register, { mkdir: true }); // ruling:R8582-1
 }
 
 const REGISTER_PATHS = [REGISTER_REL, KEYS_REL];
@@ -151,6 +149,11 @@ function additionFaults(reg: Register, addition: Addition): string[] {
 		: retireFaults(reg, addition, additionFault);
 }
 
+export const isSameList = (
+	a: readonly string[] | undefined,
+	b: readonly string[],
+) => JSON.stringify(a) === JSON.stringify(b);
+
 function planFaults(reg: Register, plan: Plan): string[] {
 	const { retire } = plan;
 	return [
@@ -158,9 +161,9 @@ function planFaults(reg: Register, plan: Plan): string[] {
 		...(retire && (plan.drafts ?? []).length === 0
 			? ["a supersession or reversal writes its successor"]
 			: []),
-		...Object.keys(plan.newKeys ?? {})
-			.filter((k) => k in reg.keys)
-			.map((k) => `key ${k} is in ${KEYS_REL} already`),
+		...Object.entries(plan.newKeys ?? {})
+			.filter(([k, words]) => k in reg.keys && !isSameList(reg.keys[k], words)) // ruling:R8582-1
+			.map(([k]) => `key ${k} is in ${KEYS_REL} already`),
 	];
 }
 
@@ -249,6 +252,23 @@ export function planAddition(
 	return settle(texts, reg.keys, render(texts.register, rw, []), {
 		ids: [],
 		retired: rw.retired,
+	});
+}
+
+export function planRegovern(
+	root: string,
+	texts: Texts,
+	ids: readonly string[],
+	change: PathChange,
+): Written | Refused {
+	const reg = parseRegister(texts.register, texts.keys);
+	if (reg.faults.length > 0) return { faults: malformed(reg) };
+	const planned = regovern(root, reg, ids, change);
+	if ("faults" in planned) return planned;
+	const rw: Rewrite = { changed: planned.changed, retired: [] };
+	return settle(texts, reg.keys, render(texts.register, rw, []), {
+		ids: [],
+		retired: [],
 	});
 }
 
