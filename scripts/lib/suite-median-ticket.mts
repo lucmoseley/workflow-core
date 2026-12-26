@@ -10,7 +10,7 @@ export const TITLE = "Whole suite's lander median is over its time target";
 export const RUNS = 10;
 export const TARGET_S = TARGET_MS / 1000;
 
-export type Run = ReturnType<
+type Run = ReturnType<
 	typeof import("./lander-run-record.js").readGreenWholeRuns
 >[number];
 
