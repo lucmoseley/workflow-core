@@ -104,7 +104,12 @@ function hookEnv() {
 	return {
 		WFC_HOOK_ROUTE: NAME,
 		WFC_HOOK_RUN_ID: commitRun.id,
-		...(commitRun.dir === null ? {} : traceTo(commitRun.dir).env),
+		...(commitRun.dir === null
+			? {}
+			: {
+					...traceTo(commitRun.dir).env,
+					WFC_RULINGS_PASSED: path.join(commitRun.dir, "rulings-passed"),
+				}),
 	};
 }
 

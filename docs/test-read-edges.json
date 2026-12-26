@@ -2898,6 +2898,7 @@
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
 			"scripts/check-ruling-ids.test.ts",
+			"scripts/check-rulings-trailer.test.ts",
 			"scripts/check-session-id-reads.test.ts",
 			"scripts/check-ts-module-loads-commonjs.test.ts",
 			"scripts/check-ts-module-loads.test.ts",
@@ -24748,6 +24749,7 @@
 		"scripts/commit-paths.js": [
 			"scripts/arm-tasks.test.ts",
 			"scripts/check-host-root.test.ts",
+			"scripts/check-rulings-trailer.test.ts",
 			"scripts/checker-registrations.test.ts",
 			"scripts/commit-paths-check.test.ts",
 			"scripts/commit-paths-claims.test.ts",

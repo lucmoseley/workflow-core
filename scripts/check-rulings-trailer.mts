@@ -19,7 +19,7 @@ import {
 	type Verdict,
 } from "./lib/rulings.mts";
 import { ID_FORM, REGISTER_REL } from "./lib/rulings-paths.mts";
-import type { Shown, UsableShown } from "./lib/rulings-shown.mts";
+import type { RulingList, Shown, UsableShown } from "./lib/rulings-shown.mts";
 
 const require = createRequire(import.meta.url);
 const shownLib = (): typeof import("./lib/rulings-shown.mts") =>
@@ -150,11 +150,30 @@ const okLineOf = ({ governing, watermark }: Verdict) =>
 		? `${governing.length} governing ruling(s), each named on the Rulings: trailer or already shown.${watermark ? ` ${watermark}` : ""}`
 		: "no governed path staged.";
 
-function judge(ctx: Ctx, verdict: Verdict, open: () => Shown): CheckResult {
+function recordPassed(
+	ctx: Ctx,
+	passed: RulingList,
+	governing: readonly Entry[],
+): void {
+	try {
+		passed.add(governing);
+	} catch (e) {
+		ctx.say(
+			`the rulings this message passed on could not be recorded (${caught(e).message}), so the commit's hook may print them.`,
+		);
+	}
+}
+
+interface Lists {
+	shown: () => Shown;
+	passed: () => RulingList;
+}
+
+function judge(ctx: Ctx, verdict: Verdict, lists: Lists): CheckResult {
 	const { governing, named, watermark } = verdict;
 	if (verdict.refusals.length === 0 && governing.length === 0)
 		return { okLine: okLineOf(verdict) };
-	const shown = open();
+	const shown = lists.shown();
 	const { refusals, toName, toRead } = owedBy(verdict, shown);
 	recordNamed(ctx, shown, named);
 	const printed = fitting(toName, 0);
@@ -163,7 +182,10 @@ function judge(ctx: Ctx, verdict: Verdict, open: () => Shown): CheckResult {
 	if (refusals.length > 0)
 		rows.push({ ids: refusedIds(governing, refusals), outcome: "refused" });
 	if (read.length > 0) rows.push({ ids: idsOf(read), outcome: "shown" });
-	if (rows.length === 0) return { okLine: okLineOf(verdict) };
+	if (rows.length === 0) {
+		recordPassed(ctx, lists.passed(), governing);
+		return { okLine: okLineOf(verdict) };
+	}
 	const unlogged = logNonPasses(process.cwd(), "trailer", rows);
 	if (unlogged) ctx.say(unlogged);
 	if (refusals.length > 0) sayMustName(ctx, refusals, toName);
@@ -199,12 +221,14 @@ export const SPEC: CheckSpec = {
 			);
 		}
 		const shown = once(() => shownLib().openShown());
+		const passed = once(() => shownLib().openPassed());
 		let verdict: Verdict;
 		try {
 			verdict = commitVerdict(reg, {
 				...touchesLib().readStaged(reg, process.cwd()),
 				message: recordedLines(message).join("\n"),
 				isShown: (e) => {
+					if (passed().has(e)) return true;
 					const record = shown();
 					return record.unusable === null && record.has(e);
 				},
@@ -213,7 +237,7 @@ export const SPEC: CheckSpec = {
 		} catch (e) {
 			return ctx.broken(caught(e).message);
 		}
-		return judge(ctx, verdict, shown);
+		return judge(ctx, verdict, { shown, passed });
 	},
 };
 
