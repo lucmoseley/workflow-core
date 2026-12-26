@@ -10,6 +10,7 @@ import type {
 	ListFilter,
 	Lists,
 	ParseStore,
+	ParseStores,
 } from "./derive-ledger.mts";
 import { listSpec } from "./derive-ledger.mts";
 import { readText } from "./file-read.js";
@@ -17,8 +18,9 @@ import { GIT_TIMEOUT_MS, gitCommonDir } from "./git.js";
 import { objectOrThrow } from "./json-shape.mts";
 import { entryAt } from "./list-entry.mts";
 import { loadedSources } from "./loaded-graph.mts";
+import { noop } from "./noop.js";
+import type { ParseCache } from "./read-edges-manifest.mts";
 import { coreRoot } from "./script-path.js";
-import type { ParseCache } from "./test-read-edges.js";
 
 const FORMAT = 2;
 
@@ -28,7 +30,21 @@ const KEPT_VERSIONS = 4;
 // guess, #7922: 64 bits of the digest name a version file with no collision among the few kept
 const VERSION_HEX_CHARS = 16;
 
-const DERIVER = path.join(import.meta.dirname, "test-read-edges.js");
+interface Group {
+	deriver: string;
+	subdir: string;
+	parsed: string;
+}
+const STEPS: Group = {
+	deriver: path.join(import.meta.dirname, "test-read-edges.js"),
+	subdir: "",
+	parsed: "file",
+};
+const LAUNCHES: Group = {
+	deriver: path.join(import.meta.dirname, "read-edges-manifest.mts"),
+	subdir: "launches",
+	parsed: "launch",
+};
 
 type PathState = string | 0;
 interface Row {
@@ -51,17 +67,22 @@ const sha1 = (text: string): string =>
 const blobSha = (content: string): string =>
 	sha1(`blob ${Buffer.byteLength(content, "utf8")}\0${content}`);
 
-let version: string | undefined;
+const versions = new Map<string, string>();
 
-function codeVersion(): string {
-	if (version !== undefined) return version;
-	const loaded = loadedSources([import.meta.filename, DERIVER], coreRoot());
-	if (!loaded.has(path.relative(coreRoot(), DERIVER)))
+function codeVersion(deriver: string): string {
+	const known = versions.get(deriver);
+	if (known !== undefined) return known;
+	const loaded = loadedSources([deriver], coreRoot());
+	if (!loaded.has(path.relative(coreRoot(), deriver)))
 		throw new Error("derive cache: the deriver's module graph is not loaded");
-	const hash = crypto.createHash("sha1").update(`format ${FORMAT}\n`);
+	const hash = crypto
+		.createHash("sha1")
+		.update(`format ${FORMAT}\n`)
+		.update(fs.readFileSync(import.meta.filename));
 	for (const [rel, source] of [...loaded].sort(([x], [y]) => (x < y ? -1 : 1)))
 		hash.update(`${rel}\0${source}\0`);
-	version = hash.digest("hex").slice(0, VERSION_HEX_CHARS);
+	const version = hash.digest("hex").slice(0, VERSION_HEX_CHARS);
+	versions.set(deriver, version);
 	return version;
 }
 
@@ -231,33 +252,24 @@ function prune(dir: string, keep: string): void {
 		fs.rmSync(path.join(dir, f), { force: true });
 }
 
-export function openDeriveCache(
-	root: string,
-	{
-		tracked,
-		read,
-		filterOf,
-		literalIn,
-		say,
-		dir = readCacheDir(root),
-	}: {
-		tracked: Set<string>;
-		read: (p: string) => string;
-		filterOf: ListFilter;
-		literalIn: (text: string, name: string) => string | null;
-		say: (line: string) => void;
-		dir?: string | null | undefined;
-	},
-): { cache: ParseCache; save: () => void } {
-	const file = dir && path.join(dir, `${codeVersion()}.json`);
-	const loaded: ReturnType<typeof load> = file
-		? load(file)
-		: { ...emptyTable(), why: `git names no common dir at ${root}` };
-	if (loaded.why) say(`${loaded.why}, so this render parses every file`);
-	const { strings, states } = loaded;
-	const fresh = new Map<string, Map<string, Row>>();
-	let changed = loaded.why !== null;
+interface Tree {
+	has: (p: string) => boolean;
+	shaOf: (p: string) => string;
+	listShaOf: (key: string) => string;
+	literalOf: (module: string, name: string) => string | null;
+}
 
+function hashTree({
+	tracked,
+	read,
+	filterOf,
+	literalOf,
+}: {
+	tracked: Set<string>;
+	read: (p: string) => string;
+	filterOf: ListFilter;
+	literalOf: Tree["literalOf"];
+}): Tree {
 	const shas = new Map<string, string>();
 	const shaOf = (p: string): string => {
 		let s = shas.get(p);
@@ -276,6 +288,17 @@ export function openDeriveCache(
 		}
 		return s;
 	};
+	return { has: (p) => tracked.has(p), shaOf, listShaOf, literalOf };
+}
+
+function openTable(
+	file: string,
+	loaded: ReturnType<typeof load>,
+	{ has, shaOf, listShaOf, literalOf }: Tree,
+): { stores: ParseStores<string>; save: () => string | null } {
+	const { strings, states } = loaded;
+	const fresh = new Map<string, Map<string, Row>>();
+	let changed = loaded.why !== null;
 
 	let ids: Map<string, number> | undefined;
 	const idOf = (text: string): number => {
@@ -295,12 +318,12 @@ export function openDeriveCache(
 		let same = unchanged.get(i);
 		if (same === undefined) {
 			const p = stringAt(i);
-			same = tracked.has(p) && shaOf(p) === states[i];
+			same = has(p) && shaOf(p) === states[i];
 			unchanged.set(i, same);
 		}
 		return same;
 	};
-	const isTracked = (i: number): boolean => tracked.has(stringAt(i));
+	const isTracked = (i: number): boolean => has(stringAt(i));
 	const literalAt = (i: number): string | null =>
 		i === NO_LITERAL ? null : stringAt(i);
 	const holds = (row: Row): boolean =>
@@ -312,8 +335,7 @@ export function openDeriveCache(
 			([module, name, literal]) =>
 				isUnchanged(module) ||
 				(isTracked(module) &&
-					literalIn(read(stringAt(module)), stringAt(name)) ===
-						literalAt(literal)),
+					literalOf(stringAt(module), stringAt(name)) === literalAt(literal)),
 		);
 
 	const found = (at: number[], isThere: boolean): [string, boolean][] =>
@@ -390,8 +412,7 @@ export function openDeriveCache(
 		);
 
 	const save = () => {
-		if (!dir || !file) return;
-		if (!changed && !hasDropped()) return;
+		if (!changed && !hasDropped()) return null;
 		try {
 			writeFileAtomic(
 				file,
@@ -399,13 +420,50 @@ export function openDeriveCache(
 				{ mkdir: true },
 			);
 		} catch (err) {
-			say(
-				`the derive cache at ${file} could not be written (${caught(err).message}), so the next render parses every file again`,
-			);
-			return;
+			return `the derive cache at ${file} could not be written (${caught(err).message})`;
 		}
-		prune(dir, path.basename(file));
+		prune(path.dirname(file), path.basename(file));
+		return null;
 	};
 
-	return { cache: { of: storeOf }, save };
+	return { stores: { of: storeOf }, save };
+}
+
+export function openDeriveCache(
+	root: string,
+	{
+		say,
+		dir = readCacheDir(root),
+		...given
+	}: Parameters<typeof hashTree>[0] & {
+		say: (line: string) => void;
+		dir?: string | null | undefined;
+	},
+): { cache: ParseCache | null; save: () => void } {
+	if (!dir) {
+		say(`git names no common dir at ${root}, so this render parses every file`);
+		return { cache: null, save: noop };
+	}
+	const tree = hashTree(given);
+	let isToldCold = false;
+	const open = ({ deriver, subdir, parsed }: Group) => {
+		const file = path.join(dir, subdir, `${codeVersion(deriver)}.json`);
+		const loaded = load(file);
+		if (loaded.why && !isToldCold) {
+			say(`${loaded.why}, so this render parses every ${parsed}`);
+			isToldCold = true;
+		}
+		return { ...openTable(file, loaded, tree), parsed };
+	};
+	const steps = open(STEPS);
+	const launches = open(LAUNCHES);
+	const save = () => {
+		for (const { save: saveTable, parsed } of [steps, launches]) {
+			const why = saveTable();
+			if (why === null) continue;
+			say(`${why}, so the next render parses every ${parsed} again`);
+			return;
+		}
+	};
+	return { cache: { steps: steps.stores, launches: launches.stores }, save };
 }

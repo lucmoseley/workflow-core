@@ -6,9 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate } from "./git-fixture.ts";
+import { loadedSources } from "./loaded-graph.mts";
+import { buildManifest } from "./read-edges-manifest.mts";
 import { buildManifestText, render } from "./read-edges-render.js";
+import { readWorkingTree } from "./read-edges-tree.mts";
 import { gitIn, writeIn } from "./repo-tree-testkit.ts";
-import { buildManifest, readWorkingTree } from "./test-read-edges.js";
 
 // #7925
 const require = createRequire(import.meta.url);
@@ -55,7 +57,10 @@ const uncached = () => {
 
 const cacheFiles = () => {
 	const at = path.join(dir, ".git", "workflow-core", "read-edges");
-	return fs.readdirSync(at).map((f) => path.join(at, f));
+	return fs
+		.readdirSync(at, { recursive: true, encoding: "utf8" })
+		.filter((f) => f.endsWith(".json"))
+		.map((f) => path.join(at, f));
 };
 
 beforeEach(() => {
@@ -177,8 +182,8 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		const after = rendered();
 		expect(after.parsed).toEqual([]);
 		expect(after.text).toBe(uncached());
-		const [file = ""] = cacheFiles();
-		expect(fs.readFileSync(file, "utf8")).not.toContain(ONE);
+		for (const file of cacheFiles())
+			expect(fs.readFileSync(file, "utf8")).not.toContain(ONE);
 	});
 
 	it("repeats a stored parse's warning on a warm render", () => {
@@ -276,7 +281,9 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		rendered();
 		for (const f of cacheFiles()) {
 			const stored = JSON.parse(fs.readFileSync(f, "utf8"));
-			spoil({ row: stored.parses.test[LISTER], strings: stored.strings });
+			const row = stored.parses.test?.[LISTER];
+			if (row === undefined) continue;
+			spoil({ row, strings: stored.strings });
 			stored.states = stored.strings.map(() => 0);
 			fs.writeFileSync(f, JSON.stringify(stored));
 		}
@@ -295,6 +302,34 @@ describe("the read-edges render's derive cache (#6740)", () => {
 		said = [];
 		expect(rendered().parsed).toEqual(ALL);
 		expect(said).toHaveLength(1);
+	});
+
+	it("parses only launches again once the launches' own store is gone, saying so once", () => {
+		writeIn(dir, "scripts/tool.js", 'require("./x.js");\n');
+		writeIn(dir, "scripts/run.sh", "node scripts/tool.js\n");
+		writeIn(dir, THREE, 'run("bash", [path.join(ROOT, "scripts/run.sh")]);\n');
+		gitIn(dir, "add", "-A");
+		const first = rendered();
+		expect(first.edges["scripts/tool.js"]).toEqual([THREE]);
+		for (const f of cacheFiles())
+			if (path.basename(path.dirname(f)) === "launches") fs.rmSync(f);
+		said = [];
+		const after = rendered();
+		expect(after.parsed).toEqual(["scripts/run.sh"]);
+		expect(after.text).toBe(first.text);
+		expect(said).toHaveLength(1);
+		expect(said[0]).toMatch(/so this render parses every launch/);
+		expect(rendered().parsed).toEqual([]);
+	});
+
+	it("files the steps under a graph that holds neither the guards nor what they load", () => {
+		const root = path.resolve(import.meta.dirname, "../..");
+		const graph = loadedSources(
+			[path.join(import.meta.dirname, "test-read-edges.js")],
+			root,
+		);
+		for (const heavy of ["guard-reach.js", "guard-cores.js", "git.js"])
+			expect([...graph.keys()]).not.toContain(`scripts/lib/${heavy}`);
 	});
 
 	it("still renders where the cache cannot be written, saying so", () => {

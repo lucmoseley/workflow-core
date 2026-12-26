@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { spellUrlPaths } from "./import-url-paths.mts";
-import { buildManifest } from "./test-read-edges.js";
+import { buildManifest } from "./read-edges-manifest.mts";
 
 const SELF = "bot/v1.test.js";
 const ZONES = "bot/zones.json";

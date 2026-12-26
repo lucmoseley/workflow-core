@@ -36,6 +36,8 @@ function readDirtyContributors(root, read) {
 	const used = new Set([
 		"scripts/generate-test-read-edges.js",
 		"scripts/lib/test-read-edges.js",
+		"scripts/lib/read-edges-manifest.mts",
+		"scripts/lib/read-edges-tree.mts",
 		"scripts/lib/read-edges-render.js",
 		...read,
 	]);
