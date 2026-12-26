@@ -270,7 +270,7 @@ function recordEmptied({ owner, mine }: Claim, blank: Set<unknown>) {
 			});
 }
 
-export const groupWindow = (target: string) => Number(target.split(":")[0]);
+export const parseGroupHwnd = (target: string) => Number(target.split(":")[0]);
 
 export function findOpenGroups(
 	owner: GroupOwner,

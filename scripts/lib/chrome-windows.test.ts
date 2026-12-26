@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readOwnIdentity } from "./arbiter-proc.js";
-import { writeRecord } from "./chrome-child-store.js";
+import { storeDir, writeRecord } from "./chrome-child-store.js";
+import { recordChildWindow } from "./chrome-child-windows.mts";
 import {
 	closeIdleChildWindows,
 	closeOpenedSince,
@@ -75,11 +76,12 @@ function leftovers(at: Parameters<typeof readLeftovers>[0]) {
 function launchFromCold(
 	command: string,
 	seatProfile: (seat: string) => string | null = noSeat,
+	restored: Win[] = [],
 ) {
 	const { host, deps } = fakeHost({ processes: 0, windows: [] });
 	recordBefore({ root, sid, command, seatProfile, ...deps });
 	host.processes = 11;
-	host.windows = [{ hwnd: 7, title: "Page - Google Chrome" }];
+	host.windows = [{ hwnd: 7, title: "Page - Google Chrome" }, ...restored];
 	recordAfter({ root, sid, command, ...deps });
 	return leftovers({ root, sid, ...deps });
 }
@@ -101,12 +103,22 @@ describe("#8188: which commands launch Chrome, and in which profile", () => {
 		]);
 	});
 
-	it("names the Chrome child's profile from its seat", () => {
+	it("claims for a Chrome child only a window the child recorded, in its seat's profile, never one Chrome restored (#8580)", () => {
+		recordChildWindow({
+			hwnd: 7,
+			profile: "Profile 1",
+			session: SIBLING,
+			child: CHILD,
+			startedChrome: true,
+		});
 		const found = launchFromCold(
-			"node scripts/claude-child.js chrome --config-dir /h/.claude3 --pages 1 --prompt-file p",
+			CHILD_LAUNCH,
 			(seat) => (seat === "/h/.claude3" ? "Profile 1" : null),
+			[{ hwnd: 8, title: "Bank - Google Chrome" }],
 		);
-		expect(found?.left.map((w) => w.profile)).toEqual(["Profile 1"]);
+		expect(found?.left.map((w) => [w.hwnd, w.profile])).toEqual([
+			[7, "Profile 1"],
+		]);
 	});
 
 	it.each([
@@ -432,6 +444,32 @@ function closeAfterOpening(
 	const { closed, notes } = child.close({ sawEveryTab: true });
 	return { host, end: { closed, notes } };
 }
+
+describe("#8580: a child closes the window its Chrome was opened with", () => {
+	const shutChrome = { processes: 0, windows: [] };
+	const untitled = { ...blank, title: "Untitled - Google Chrome" };
+
+	it("closes one first seen before it had its title", () => {
+		const { host, deps } = fakeHost({ processes: 9, windows: [untitled] });
+		const child = track(shutChrome, deps);
+		child.adopt({ window: untitled, startedChrome: true });
+		child.settleWake();
+		host.windows = [blank];
+		expect(child.close({ sawEveryTab: true }).closed).toEqual([4]);
+		expect(host.processes).toBe(0);
+	});
+
+	it("still reads the windows where that one could not be recorded", () => {
+		const { deps } = fakeHost({ processes: 9, windows: [page] });
+		const child = track(shutChrome, deps);
+		fs.mkdirSync(storeDir(), { recursive: true });
+		fs.writeFileSync(path.join(storeDir(), "windows"), "not a directory");
+		expect(() =>
+			child.adopt({ window: untitled, startedChrome: true }),
+		).toThrow();
+		expect(child.settleWake()).toMatchObject({ processes: 9 });
+	});
+});
 
 describe("#8302: a child closes the blank window it left in its seat's profile", () => {
 	const founder = { hwnd: 5, title: "Inbox", app: "Chrome" };

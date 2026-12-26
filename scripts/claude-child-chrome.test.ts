@@ -10,6 +10,7 @@ import {
 } from "./lib/chrome-windows-fake.ts";
 import {
 	buildRunEnv,
+	buildShutChromeEnv,
 	childDirFixture,
 	chrome,
 	dir,
@@ -30,12 +31,12 @@ import {
 	seat,
 	store,
 	TAB_8,
+	writeClaudeCopying,
 	writeRecordFile,
 	writeStub,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
-import { writeFakeBin } from "./lib/fake-bin.ts";
 import {
 	buildHeadlessBranch,
 	buildResultRow,
@@ -191,12 +192,7 @@ describe("chrome", () => {
 		const env = {
 			WFC_POWERSHELL: desktop.writePowershell(),
 			BROWSER_GUARD_WINDOWS_USERS: users,
-			WFC_CLAUDE_BIN: writeFakeBin(
-				dir,
-				"claude-with-window",
-				`if [ "$1" = "-p" ]; then cp ${shellQuote(after)} ${shellQuote(desktop.file)}; fi
-exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
-			),
+			WFC_CLAUDE_BIN: writeClaudeCopying(after, desktop.file),
 		};
 		return { desktop, env };
 	};
@@ -207,7 +203,7 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		expect(desktop.read()).toEqual([]);
 	});
 
-	const Restored = ["Bank", "Draft letter"].map((page, i) => ({
+	const restoredWindows = ["Bank", "Draft letter"].map((page, i) => ({
 		hwnd: 21 + i,
 		title: `${page} - Google Chrome`,
 		app: "Chrome.UserData.Profile1",
@@ -221,15 +217,8 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 			readShownToChild: () => JSON.parse(fs.readFileSync(seen, "utf8")),
 			env: {
 				...env,
-				WFC_CHROME_EXE: writeFakeBin(dir, "chrome", ""),
-				WFC_CHROME_PAIR_WAIT_MS: "1",
-				WFC_POWERSHELL: desktop.writePowershell({ quitsUnshown: true }),
-				WFC_CLAUDE_BIN: writeFakeBin(
-					dir,
-					"claude-seeing-windows",
-					`if [ "$1" = "-p" ]; then cp ${shellQuote(desktop.file)} ${shellQuote(seen)}; fi
-exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
-				),
+				...buildShutChromeEnv(desktop),
+				WFC_CLAUDE_BIN: writeClaudeCopying(desktop.file, seen),
 			},
 		};
 	};
@@ -252,11 +241,11 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 
 	it("leaves open the windows a shut Chrome restores as it starts, and Chrome with them (#8580)", () => {
 		const { desktop, env } = buildShutChrome();
-		desktop.writePowershell({ quitsUnshown: true, restored: Restored });
+		desktop.writePowershell({ quitsUnshown: true, restored: restoredWindows });
 		expect(oneLine(chrome(env)).notes).toEqual([
 			expect.stringContaining("stays up for 2 window(s) it did not open"),
 		]);
-		expect(desktop.read()).toEqual(Restored);
+		expect(desktop.read()).toEqual(restoredWindows);
 	});
 
 	it("closes a window Chrome opens for the child only after the wait for it ends (#8580)", () => {
@@ -283,7 +272,10 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 
 	it.each([
 		{ does: "closes that window", restored: [] },
-		{ does: "leaves open the windows Chrome restored", restored: Restored },
+		{
+			does: "leaves open the windows Chrome restored",
+			restored: restoredWindows,
+		},
 	])(
 		"$does where a signal ends the wait for the pairing, launching nothing (#8580)",
 		async ({ restored }) => {

@@ -536,7 +536,10 @@ function coreNarrowings(wired) {
 				`${MANIFEST_REL}: row ${row.name}'s \`denyTiming\` is not "delayed"`,
 			);
 		const rel = modulePath(row.core);
-		cores.set(rel, new Set([...(cores.get(rel) ?? []), ...rowClauses(row)]));
+		cores.set(
+			rel,
+			new Set([...(cores.get(rel) ?? []), ...rowClauses(row, () => [])]),
+		);
 	}
 	return cores;
 }

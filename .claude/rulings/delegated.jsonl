@@ -158,5 +158,8 @@
 {"id":"R8575-2","issue":8575,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8575#issuecomment-8080281513","governs":["scripts/lib/browser-charge.mts"]}
 {"id":"R8588-1","issue":8588,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8588#issuecomment-8081735745","governs":[]}
 {"id":"R8584-1","issue":8584,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8584#issuecomment-8081776648","governs":["docs/practice/code-review-process.md"]}
+{"id":"R8582-1","issue":8582,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8582#issuecomment-8082129467","governs":["scripts/record-ruling.mts"]}
+{"id":"R8582-2","issue":8582,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8582#issuecomment-8082137232","governs":["scripts/record-ruling.mts","scripts/lib/rulings-write.mts"]}
+{"id":"R8552-2","issue":8552,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8552#issuecomment-8082066158","governs":[]}
 {"id":"R8553-2","issue":8553,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8553#issuecomment-8083026003","governs":["scripts/lib/commit-reader.mts"]}
 {"id":"R8553-3","issue":8553,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8553#issuecomment-8083027091","governs":["scripts/check-rulings-trailer.mts"]}
