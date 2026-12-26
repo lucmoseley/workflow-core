@@ -8,9 +8,11 @@ import {
 	installRulingsTrailerHook,
 } from "./lib/commit-msg-testkit.ts";
 import { initGitRepo, mkScratchDir } from "./lib/git-fixture.ts";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { loadRegister } from "./lib/rulings.mts";
 import { buildEntry, type Row, writeRegister } from "./lib/rulings-testkit.ts";
 import { readStaged } from "./lib/rulings-touches.mts";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 let dir: string;
 let hooks: string;
@@ -54,11 +56,10 @@ const git = (args: string[]) => {
 };
 
 const COMMIT_COMMAND = `git commit -q -m "$MESSAGE" # the hook's caller`;
-const quote = (text: string) => `'${text.replaceAll("'", `'"'"'`)}'`;
-const gitCommit = (message: string) => {
-	const r = spawnSync(
+const gitCommit = (message: string, command = COMMIT_COMMAND) => {
+	const r = keptSpawn("boundary").spawnSync(
 		"bash",
-		["-c", `true && eval ${quote(COMMIT_COMMAND)} && pwd -P >| /dev/null`],
+		["-c", `true && eval ${shellQuote(command)} && pwd -P >| /dev/null`],
 		{ cwd: dir, encoding: "utf8", env: { ...buildEnv(), MESSAGE: message } },
 	);
 	return { status: r.status, out: `${r.stdout}${r.stderr}` };
@@ -439,6 +440,62 @@ describe("the split between naming and reading (#8553)", () => {
 		editFar("two");
 		expect(land().out).toContain(READ_ONCE);
 		expect(land().status).toBe(0);
+	});
+
+	describe("a compaction while a commit's tests run (#8591)", () => {
+		const startWithTests = (alsoRuns: readonly string[] = []) => {
+			write(".claude/workflow-core.json", [
+				JSON.stringify({ commands: { test: "sh compact.sh" } }),
+			]);
+			write("compact.sh", [
+				`cd ${shellQuote(dir)}`,
+				`echo ${shellQuote(JSON.stringify({ session_id: SID }))} | bash ${shellQuote(path.join(__dirname, "clear-rule-latch.sh"))}`,
+				...alsoRuns,
+				"touch .git/tests-ran",
+			]);
+			start([buildEntry("R1", { governs: ["g.md"] })]);
+		};
+		const command = `${shellQuote(process.execPath)} ${shellQuote(path.join(__dirname, "commit-paths.js"))} -m "$MESSAGE" -- g.md`;
+		const landTested = () => {
+			writeTranscript(null, [buildCall("main-1", command)]);
+			return gitCommit("Edit", command);
+		};
+		const ranTests = () => fs.existsSync(path.join(dir, ".git", "tests-ran"));
+
+		const expectShownOnce = () => {
+			const r = landTested();
+			expect(r.status).toBe(3);
+			expect(r.out).toContain(READ_ONCE);
+		};
+
+		it("lands the commit whose rulings were read before the tests, and shows them to the next one", () => {
+			startWithTests();
+			editFar("one");
+			expectShownOnce();
+			expect(ranTests()).toBe(false);
+			const r = landTested();
+			expect(r.out).not.toContain(READ_ONCE);
+			expect(r.status).toBe(0);
+			expect(ranTests()).toBe(true);
+			editFar("two");
+			expectShownOnce();
+		});
+
+		it("still refuses in the hook a ruling tied beside the change while the tests ran", () => {
+			const ties = ".claude/rulings/anchors.jsonl";
+			startWithTests([
+				`echo ${shellQuote(JSON.stringify({ path: "g.md", text: "line 19", ids: ["R1"] }))} > ${ties}`,
+				`git add ${ties}`,
+				`git commit -q --no-verify -m Tie -- ${ties}`,
+			]);
+			editFar("one");
+			expectShownOnce();
+			const r = landTested();
+			expect(ranTests()).toBe(true);
+			expect(r.status).toBe(3);
+			expect(r.out).toContain("trailer naming R1\n");
+			expect(git(["log", "-1", "--format=%s"]).out).toBe("Tie\n");
+		});
 	});
 
 	it("shows a subagent what its parent has seen, and the parent nothing twice", () => {

@@ -312,7 +312,7 @@ hrow_begin() {
   hrow_route=${WFC_HOOK_ROUTE:-}
   hrow_run_id=${WFC_HOOK_RUN_ID:-}
   hrow_into=${WFC_HOOK_ROW_INTO:-}
-  unset WFC_HOOK_ROUTE WFC_HOOK_RUN_ID WFC_HOOK_ROW_INTO
+  unset WFC_HOOK_ROUTE WFC_HOOK_RUN_ID WFC_HOOK_ROW_INTO WFC_RULINGS_PASSED
   hrow_here=$PWD
   hrow_writer="$(cd "${WFC_PLUGIN_ROOT:-.}" && pwd)/scripts/hook-run-row.mts" || hrow_writer=""
   hrow_load=""
