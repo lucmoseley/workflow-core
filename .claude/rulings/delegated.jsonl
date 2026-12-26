@@ -160,3 +160,4 @@
 {"id":"R8584-1","issue":8584,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8584#issuecomment-8081776648","governs":["docs/practice/code-review-process.md"]}
 {"id":"R8582-1","issue":8582,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8582#issuecomment-8082129467","governs":["scripts/record-ruling.mts"]}
 {"id":"R8582-2","issue":8582,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8582#issuecomment-8082137232","governs":["scripts/record-ruling.mts","scripts/lib/rulings-write.mts"]}
+{"id":"R8552-2","issue":8552,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8552#issuecomment-8082066158","governs":[]}
