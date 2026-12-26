@@ -135,5 +135,6 @@
 	"#8173\t2026-12-15T23:06:39Z": "Deleted a stray `gh issue view` header (the title and `OPEN`) pasted at the top of the body, and prefixed three Review lines with 'success test:'. No human text lost.",
 	"#8198\t2026-12-16T17:24:57Z": "Replaced the 'Re-judging the 443 removals' bullet with a narrower one in the same edit: a re-audit only where #8209 draws the line differently. No human text lost.",
 	"#8314\t2026-12-20T14:29:08Z": "Prepended the ticket's own ruling, R8314-1, to the Rulings line; the four rulings it already named stayed. No human text lost.",
-	"#8431\t2026-12-23T00:29:04Z": "The session deleted the Gate judge override line it had itself added 4.7 minutes earlier with the Machinery assessment; the assessment and its Review line stayed. No human text lost."
+	"#8431\t2026-12-23T00:29:04Z": "The session deleted the Gate judge override line it had itself added 4.7 minutes earlier with the Machinery assessment; the assessment and its Review line stayed. No human text lost.",
+	"#8590\t2026-12-26T10:09:52Z": "The session deleted the Outside Claude Code line it had itself added 7.9 minutes earlier, and put a reworded one back 15 seconds later at 10:10:07Z, still saying the founder deletes the old key and no session reads the new secret. No human text lost."
 }
