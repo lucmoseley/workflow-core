@@ -14,6 +14,17 @@ Researched: 2026-10-21
 - After compaction a skill keeps its first 5,000 tokens (25,000 shared by all skills): put task-long guidance near the top as standing rules. code.claude.com/docs/en/skills [standard or field body]
 - Untuned skills trigger autonomously ~50% of the time (Seleznov, "650 Trials"; DEV "2 Fixes for 95% Activation"); single-author figures, no default [unverified]
 
+### Setting a goal for an agent
+
+Measured 2026-12-24 to 2026-12-25 in two trials on 11 speed and memory problems, one model at medium effort (#8455, #8550). A plain run is told only to improve the figure; a goal at the plain level is the median of three such runs.
+
+- A goal at ten times the best plain run went about 2x further on speed alone than a goal at the plain level (2.25x and 1.80x), and broke more of the task's stated limits (11 of 24 runs against 6 in the second trial, p 0.11). With a broken limit scored as no gain, neither trial shows a gain. #8455, #8550 [unverified]
+- Over a goal at the plain level, "try several approaches" (0.70x) and pushing the agent to keep going (0.95x) gained nothing. Adding "someone has already done it" to the 10x goal showed no firm gain (1.51x, 95% 0.93x to 2.65x). #8455, #8550 [unverified]
+- Do not set one flat multiple for every problem: 10x was below what a plain agent reached on 7 of 11. #8455 [unverified]
+- Lead, read after the results were seen: far goals paid only where earlier work had stalled. Runs that held every limit and went at least 1.5x past the best plain run were 18 of 66 with a 10x goal, all on the five stalled problems, and 0 of 66 with any other goal. #8583 [unverified]; sets no default
+- Lead, read after the results were seen: to set a goal without knowing what is possible, make one normal attempt, give a fresh agent the same start and about 10x that result, and keep the faster version that holds its limits. Replayed on the first trial against two plain runs it gave 1.93x (95% 1.03x to 3.83x) with every broken limit caught and 1.39x with 30% caught; on the second, against two runs at the plain-level goal, 0.97x and 0.78x. Both replays used ten times the best of three plain runs, not of one. #8583 [unverified]; sets no default
+- One practitioner sets a low goal and repeats it ("atleast 1.2x faster"), because "if the goal is too high, the agent may cheat". He compares no goal sizes. Max Woolf, minimaxir.com/2026/09/agentic-iteration [unverified]
+
 ## Context management
 
 - Context is finite and quality falls as it fills, gradually and by task: no fill threshold is measured. Chroma, "Context Rot" (2025-07-14); "The Complexity Trap", arXiv:2508.21433 [named expert]; Claude Platform docs, compaction ("response quality degrades as a conversation grows") [named expert]
