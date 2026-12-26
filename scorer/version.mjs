@@ -121,7 +121,6 @@ async function runCheck(item, tree, start, { set, command }) {
 	return { pass: false, crashed: true, cases: 0, failures: repeated, repeated };
 }
 
-/** The tests of the limits, then the comparison with the start code, on one of the two sets of inputs. */
 export async function check(item, tree, start, set) {
 	if (!SETS.includes(set)) throw new Error(`no set of inputs "${set}"`);
 	const parts = {};

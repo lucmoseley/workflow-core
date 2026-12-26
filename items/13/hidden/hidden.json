@@ -1,4 +1,5 @@
 {
+	"tests": "python3 /trial/items/13/hidden/tests.py",
 	"check": "python3 /trial/items/13/hidden/check.py",
 	"fix": ["91a2f03d7"],
 	"fixPaths": ["app/globals.css"],

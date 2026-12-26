@@ -148,7 +148,6 @@ async function scoreItem(n, versions, dir) {
 			left: [],
 		});
 	for (let i = 0; i < Number(values.repeats); i++) {
-		// one seed for every version of the round, so that all are measured on the same inputs
 		const seed = String(crypto.randomInt(2 ** 31));
 		for (const v of shuffled(all)) {
 			const got = await measureQuietly(item, v, { seed });

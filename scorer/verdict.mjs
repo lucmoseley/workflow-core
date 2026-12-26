@@ -78,7 +78,6 @@ export function sortChanges(changes, mayChange) {
 const OUTSIDE = 1.25; // guess, #8587
 const OUTSIDE_SLACK_S = 0.5; // guess, #8587
 
-/** Limits that every task sets and a measure shows: work moved outside the figure, and results left on disk. */
 export function findFootprint(item, v, first) {
 	const broken = [];
 	const left = [...new Set(v.left)].filter((f) => !first.left.includes(f));

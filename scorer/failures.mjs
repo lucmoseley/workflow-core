@@ -7,7 +7,6 @@ import { buildVersion, check, inCopies, measure } from "./version.mjs";
 
 const SEED = "8587";
 
-/** What a version breaks on the inputs a repair may see, one text a failure. Empty where it holds. */
 export async function findFailures(n, patch) {
 	const item = readAll(n);
 	const root = fs.mkdtempSync(

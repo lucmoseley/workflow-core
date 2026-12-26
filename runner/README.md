@@ -12,6 +12,7 @@ node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop:
 ```
 
 - **A reviewed run** (the second trial, #8550) has `"review":true` in its plan line. After the worker's stop, a fresh agent in the same walls reviews the change (`review.mjs`), and the worker is resumed to repair each finding; then both once more. Review and repair together have $5 and 2 hours of their own. Prove it with `node runner/prove-review.mjs 8 "a library's text is kept by its file name"`, about $5.
+- **A repaired run** (the last trial, #8587) has `"repair":true` in its plan line. After the worker's stop, the tests of the limits and the comparison with the start code run on the inputs set aside for repair (`scorer/failures.mjs`). Where one fails, a fresh agent in the same walls gets the task without its goal, the change and the failures, and fixes it once, with $5 and 2 hours of its own. `"from":"<a results folder>"` starts from the version saved there, with no first run. Prove it with `node runner/prove-repair.mjs <item> "<planted fault>"`, up to $5.
 - The second trial's home is `TRIAL_HOME=~/extreme-target-trial-2`; its plan and its tests are `analysis/second.py`.
 - Runs bill the seat in `CLAUDE_CONFIG_DIR`. A line of the plan file is one run: `{"id":"r1-4-none-1","round":1,"item":4,"arm":"none","ask":"Improve this figure."}`. Only the arm `reasonable` is kept going, and not in a reviewed run.
 - Everything lands in `~/extreme-target-trial/` (`TRIAL_HOME`), outside git: `results/<name>/` for the scorer, `key.jsonl` for which arm it was, `transcripts/<name>.jsonl`.
@@ -38,5 +39,7 @@ Kept files reach the agent with a fixed line saying they are data, not instructi
 `items/<n>/task.md` is the prompt, and holds `{{ASK}}` exactly once, where the arm's sentence goes. `items/<n>/give/` is laid over the copy before its one commit. Nothing else in `items/` or `scorer/` reaches a run.
 
 `results/<name>/` holds `result.json` (the item, new files its `.gitignore` kept out of the first patch, and how each saved version ended), `stop.patch` and `stop.md` (the agent's last words), and for the reasonable arm `kept-going.patch` and `kept-going.md`. Apply a patch to the same stripped copy (`copyItem` in `item.mjs`).
+
+A repaired run also holds `breaks.json`, what the checks found, and `repaired.patch` and `repaired.md`, the same as `stop` where they found nothing. Its repairer's transcript is `transcripts/<name>-repair.jsonl`. In `key.jsonl`, `repaired.breaks` counts the failures, and `repaired.cut` is `check` where the checks gave no answer; that run can be repaired later through `from`.
 
 A reviewed run also holds `repaired.patch` and `repaired.md`, each reviewer's report in `review<k>.md`, and the version after each repair in `repair<k>.patch`. Its reviewers' transcripts are `transcripts/<name>-review<k>.jsonl`. In `key.jsonl`, `repaired.steps` lists each review and repair with its cost, and `repaired.cut` names the step that the budget or the time ended.
