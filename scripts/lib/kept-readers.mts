@@ -8,34 +8,50 @@ import { once } from "./once.mts";
 import { COMMITS_KEPT, hashOf, openResultStore } from "./result-store.mts";
 
 const DIGEST_CODE = "lib/census-digest.js";
+const TRANSPILE_CODE = "lib/census-transpile.mts";
+
+// guess, #8585: about seven versions of each file the digests transpile
+const TRANSPILES_KEPT = 1500;
 
 type Readers = Map<string, Reader[]>;
 
 type Asked = [rel: string, entries: string[]][];
 
-function readInstalledVersion(name: string): string | null {
+function readVersions(name: string, from: string): string[] {
+	const load = createRequire(from);
 	const inPackage = path.join("node_modules", name);
-	for (const from of [
+	const entry = load.resolve(name);
+	const at = entry.lastIndexOf(inPackage) + inPackage.length;
+	const file = path.join(entry.slice(0, at), "package.json");
+	const manifest = asObject(load(file));
+	if (typeof manifest?.version !== "string")
+		throw new Error(`${file} names no version`);
+	const dependencies = Object.keys(asObject(manifest.dependencies) ?? {});
+	return [
+		manifest.version,
+		...dependencies.flatMap((dependency) => readVersions(dependency, file)),
+	];
+}
+
+function readInstalledVersions(name: string): string[] | null {
+	const from = [
 		path.join(process.cwd(), "package.json"),
 		import.meta.filename,
-	]) {
-		const load = createRequire(from);
-		const version = orFallback(() => {
-			const entry = load.resolve(name);
-			const at = entry.lastIndexOf(inPackage) + inPackage.length;
-			return asObject(load(path.join(entry.slice(0, at), "package.json")))
-				?.version;
-		}, undefined);
-		if (typeof version === "string") return version;
-	}
-	return null;
+	].find((at) => orFallback(() => createRequire(at).resolve(name), null));
+	return from === undefined
+		? null
+		: orFallback(() => readVersions(name, from), null);
 }
+
+const readTypescript = once(() => readInstalledVersions("typescript"));
 
 const readDigestHost = once(() => ({
 	code: codeVersion(DIGEST_CODE),
-	typescript: readInstalledVersion("typescript"),
-	shfmt: process.env.WFC_SHFMT || readInstalledVersion("@wasm-fmt/shfmt"),
+	typescript: readTypescript(),
+	shfmt: process.env.WFC_SHFMT || readInstalledVersions("@wasm-fmt/shfmt"),
 }));
+
+const readTranspileCode = once(() => codeVersion(TRANSPILE_CODE));
 
 const packReaders = (readers: Readers, rels: string[]) => {
 	const at = new Map(rels.map((rel, i) => [rel, i]));
@@ -131,3 +147,25 @@ export const keptReads = (
 		unpack: (value) => (isStrings(value) ? value : undefined),
 		pack: (reads) => reads,
 	});
+
+export function keptTranspile(
+	root: string,
+	rel: string,
+	text: string,
+	read: () => string,
+): string {
+	const typescript = readTypescript();
+	if (typescript === null) return read();
+	const store = openResultStore(root, "census-transpiles", TRANSPILES_KEPT);
+	const key = {
+		rel,
+		text: hashOf(text),
+		code: readTranspileCode(),
+		typescript,
+	};
+	const held = store.read(key);
+	if (typeof held === "string") return held;
+	const code = read();
+	store.write(key, code);
+	return code;
+}
