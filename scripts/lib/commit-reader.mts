@@ -121,18 +121,24 @@ function readLaunchDir(main: string): string | null {
 const isRecent = (file: string) =>
 	now() - fs.statSync(file).mtimeMs < RUNNING_AGE_MS;
 
-function readRunning<T extends { file: string }>(readers: readonly T[]): T[] {
+function readRunning<T extends { file: string }>(
+	readers: readonly T[],
+	sleep: (ms: number) => void,
+): T[] {
 	const isCall = isCallOf(readCallerLines()); // ruling:R8553-2
 	const read = () => readers.filter((r) => isRunning(r.file, isCall));
 	let running = read();
 	for (let left = FLUSH_MS; running.length === 0 && left > 0; left -= POLL_MS) {
-		sleepSync(POLL_MS);
+		sleep(POLL_MS);
 		running = read();
 	}
 	return running;
 }
 
-export function readCommitReader(session: string): CommitReader {
+export function readCommitReader(
+	session: string,
+	{ sleep = sleepSync }: { sleep?: (ms: number) => void } = {},
+): CommitReader {
 	const main = findNewestTranscript(sessionDirs(), session)?.file;
 	if (!main) return { unknown: "this session's transcript was not found" };
 	const launchedIn = readLaunchDir(main);
@@ -140,10 +146,13 @@ export function readCommitReader(session: string): CommitReader {
 		return { unknown: "this session's transcript names no folder" };
 	const agents = readAgentFiles(subagentDirOf(main));
 	if (agents.length === 0) return { agent: MAIN_READER, launchedIn };
-	const [only, ...others] = readRunning([
-		{ agent: MAIN_READER, file: main },
-		...agents.filter((a) => isRecent(a.file)),
-	]);
+	const [only, ...others] = readRunning(
+		[
+			{ agent: MAIN_READER, file: main },
+			...agents.filter((a) => isRecent(a.file)),
+		],
+		sleep,
+	);
 	if (!only)
 		return {
 			unknown:
