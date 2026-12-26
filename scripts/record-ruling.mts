@@ -14,17 +14,19 @@ import { caught } from "./lib/caught.js";
 import { parseOrCode } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readHomeRefusal } from "./lib/commit-home.mts";
-import { closeDeclines, DECLINES_REL, readDeclines } from "./lib/declines.mts";
+import {
+	closeDeclines,
+	DECLINES_REL,
+	isOpen,
+	readDeclines,
+} from "./lib/declines.mts";
 import { readDelegatedIds } from "./lib/delegated-ledger.mts";
 import { readText } from "./lib/file-read.js";
-import { fileThrough, readFilerOutcome } from "./lib/file-through.js";
-import { gh, ghIssueListAll, parseErrLine } from "./lib/gh.js";
+import { parseErrLine } from "./lib/gh.js";
 import { transcriptPath } from "./lib/hook-message.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { type IssueComment, readIssueComments } from "./lib/issue-comments.mts";
 import { parseIssueNumber } from "./lib/issue-number.js";
-import { objectsIn } from "./lib/json-shape.mts";
-import { entryAt } from "./lib/list-entry.mts";
 import { localDate } from "./lib/local-date.js";
 import { readPostedComments } from "./lib/posted-comments.mts";
 import { requiredGroup } from "./lib/regex-group.mts";
@@ -32,14 +34,13 @@ import {
 	ACCEPTS_RULE,
 	BINDING_BAR,
 	byId,
-	citedIds,
-	describeEntry,
+	type Entry,
 	isPick,
+	loadRegister,
 	PICK_RULE,
 	PICKS,
 	parseRegister,
 	type Register,
-	requiredFor,
 	WORDS_KINDS,
 	WORDS_RULE,
 } from "./lib/rulings.mts";
@@ -53,7 +54,12 @@ import {
 	halfDone,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
-import { buildKeysLine, buildPathsLine } from "./lib/rulings-lines.mts";
+import {
+	fileBuild,
+	type Outcome,
+	type Retirement,
+	tellAllCiters,
+} from "./lib/rulings-follow.mts";
 import { reservePastPostedIds } from "./lib/rulings-mint.mts";
 import {
 	addDebt,
@@ -68,12 +74,21 @@ import {
 	payDebt,
 	questionsLeft,
 	readAnsweredIds,
+	readIdsPaidUnder,
 	readOwed,
+	readPaidIds,
 	readRecordedAt,
 	recordPaid,
 	type Want,
 } from "./lib/rulings-owed.mts";
 import { PAID_REL } from "./lib/rulings-paths.mts";
+import {
+	findRecorded,
+	hasUncommitted,
+	readRetiredEntries,
+	readUncommittedEntries,
+	rerunFaults,
+} from "./lib/rulings-resume.mts";
 import {
 	type Addition,
 	type Draft,
@@ -86,10 +101,8 @@ import {
 	writeTexts,
 	writtenPaths,
 } from "./lib/rulings-write.mts";
-import { buildScriptFilerArgv } from "./lib/script-filer-argv.js";
 import { scriptPath } from "./lib/script-path.js";
 import { fromEnv } from "./lib/session-id.js";
-import { takesLabel } from "./lib/takes-label.js";
 import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
@@ -150,6 +163,9 @@ function retireOf(flags: Flags, faults: string[]): Retire | null {
 	const ids = entryIds(flags, sup ? "--supersedes" : "--reverses", faults);
 	return { ids, as: sup ? "superseded" : "reversed" };
 }
+
+const heldOlds = (reg: Register, retire: Retire | null): Entry[] =>
+	(retire?.ids ?? []).flatMap((id) => byId(reg, id) ?? []);
 
 interface Built {
 	retire: Retire | null;
@@ -339,7 +355,7 @@ function buildAddition(
 	given: readonly string[],
 	recordedAt: Addition["recordedAt"],
 	reg: Register,
-): (Built & { addition: Addition }) | { faults: string[] } {
+): (Built & { addition: Addition; retire: Retire }) | { faults: string[] } {
 	const faults: string[] = [];
 	const extra = given.filter((f) => !ADD_TO_FLAGS.includes(f));
 	if (extra.length > 0)
@@ -353,7 +369,9 @@ function buildAddition(
 		);
 	const entry = byId(reg, addTo);
 	const governs = entry?.governs ?? [];
-	faults.push(...buildFaults(flags, reg, { retire, governs }));
+	faults.push(
+		...buildFaults(flags, { retire, governs }, heldOlds(reg, retire)),
+	);
 	if (faults.length > 0 || !retire) return { faults };
 	const source = entry?.source ?? "";
 	const byFounder = () =>
@@ -408,198 +426,99 @@ function buildWrite(
 	};
 }
 
+const RERUN =
+	"Fix the cause and run the same command again: it does only what is left."; // ruling:R8582-1
+
 interface Commit {
 	root: string;
 	issue: number;
-	written: Written;
-	what: string;
-	ledgered: boolean;
-	declinesAccepted: boolean;
+	paths: readonly string[];
+	written: string;
+	subject: string;
+	body?: string;
 }
 
-function commit({
-	root,
-	issue,
-	written,
-	what,
-	ledgered,
-	declinesAccepted,
-}: Commit): void {
-	const subject = `Record ${what} in the rulings register (#${issue})`;
-	const paths = [
-		...writtenPaths(written.texts),
-		...(ledgered ? [PAID_REL] : []),
-		...(declinesAccepted ? [DECLINES_REL] : []),
-	];
-	const done = commitRulings(root, subject, paths);
-	if (!done.ok)
-		io.fail(
-			halfDone(
-				`the register (${written.ids.join(", ") || what})`,
-				done,
-				`#${issue}`,
-			),
-			1,
-		);
-	io.out(`Committed: ${subject}. ${landHint(issue)}\n`);
-}
-
-function citers(repo: string, old: string): number[] {
-	return objectsIn(
-		ghIssueListAll(`the open issues citing ${old}`, [
-			"--repo",
-			repo,
-			"--state",
-			"open",
-			"--search",
-			`"${old}" in:body`,
-			"--json",
-			"number,body",
-		]),
-	).flatMap((r) =>
-		typeof r.number === "number" &&
-		citedIds(typeof r.body === "string" ? r.body : "").includes(old)
-			? [r.number]
-			: [],
-	);
-}
-
-function tellCiters(repo: string, { old, successor, as }: Retired): void {
-	let found: number[];
-	try {
-		found = citers(repo, old.id);
-	} catch (e) {
-		io.warn(
-			`the open issues citing ${old.id} were not searched (${parseErrLine(e)}): search ${repo} for "${old.id}" and tell each its successor is ${successor.id}.`,
-		);
-		return;
+function commit(c: Commit): Outcome {
+	const subject = `${c.subject} (#${c.issue})`;
+	if (!hasUncommitted(c.root, c.paths)) {
+		io.out("Done already: the commit.\n");
+		return "found"; // ruling:R8582-1
 	}
-	const body = `**Ruling replaced:** this issue's \`Rulings:\` line cites ${old.id}, which is now ${as} and deleted from the register. Its successor is ${describeEntry(successor)}. Cite ${successor.id} in its place, and re-check the work against it.\n`;
-	for (const number of found) {
-		try {
-			gh(
-				[
-					"issue",
-					"comment",
-					String(number),
-					"--repo",
-					repo,
-					"--body-file",
-					"-",
-				],
-				{ input: body, stdio: ["pipe", "pipe", "pipe"] },
-			);
-			io.out(
-				`#${number} cites ${old.id}: told its successor is ${successor.id}.\n`,
-			);
-		} catch (e) {
-			io.warn(
-				`#${number} cites ${old.id}, but the comment naming ${successor.id} failed (${parseErrLine(e)}); post it by hand.`,
-			);
-		}
-	}
-	if (found.length === 0) io.out(`No open issue cites ${old.id}.\n`);
+	const done = commitRulings(c.root, subject, c.paths, c.body);
+	if (!done.ok) return io.fail(halfDone(c.written, done, RERUN), 1);
+	io.out(`Committed: ${subject}. ${landHint(c.issue)}\n`);
+	return "did";
 }
 
-type Retired = Written["retired"][number];
-
-interface Retirement {
-	olds: Retired["old"][];
-	successor: Retired["successor"];
-	as: Retired["as"];
-}
-
-const oldIdsOf = ({ olds }: Retirement) => olds.map((o) => o.id).join(", ");
-
-function buildTicketBody(texts: Texts, n: number, retirement: Retirement) {
-	const { olds, successor, as } = retirement;
-	const oldIds = oldIdsOf(retirement);
-	const paths = [
-		...new Set([...olds.flatMap((o) => o.governs), ...successor.governs]),
-	];
-	const draft = (cited: string[]) => `## What to build
-
-${olds.map(describeEntry).join("; ")} ${olds.length > 1 ? "are" : "is"} ${as} by ${successor.id}, recorded on #${n}. Bring every file ${oldIds} governed into line with ${successor.id}: "${successor.statement}".
-
-## Acceptance criteria
-
-- [ ] Each governed path below honours ${successor.id}.
-
-Rulings: ${cited.join(", ")}
-${buildPathsLine(paths)}${successor.keys.length > 0 ? `\n${buildKeysLine(successor.keys)}` : ""}
-`;
-	const reg = parseRegister(texts.register, texts.keys);
-	const ids = [
-		successor.id,
-		...requiredFor(reg, draft([successor.id]))
-			.map((e) => e.id)
-			.filter((id) => id !== successor.id),
-	];
-	return draft(ids);
-}
-
-function fileBuild(
-	texts: Texts,
-	n: number,
-	retirement: Retirement,
-	root: string,
-): void {
-	const { successor } = retirement;
-	const oldIds = oldIdsOf(retirement);
-	const run = fileThrough(
-		buildScriptFilerArgv({
-			title: `Bring ${oldIds}'s governed files into line with ${successor.id}`,
-			labels: [takesLabel("implement")],
-			placement: {
-				standalone: `builds the change ${successor.id} makes to ${oldIds}, recorded on #${n}`,
-			},
-			origin: "founder",
-		}),
-		buildTicketBody(texts, n, retirement),
-		root,
-	);
-	const outcome = readFilerOutcome(run);
-	if ("why" in outcome) {
-		io.warn(
-			`the build ticket for ${successor.id} was not filed (${outcome.why}). File a takes:implement ticket whose Rulings: line names ${successor.id}.`,
-		);
-		return;
-	}
-	const sid = fromEnv();
-	if (sid)
-		payDebt(sid, {
-			cause: "filing",
-			repo: io.trackerOrFail(),
-			issue: outcome.n,
-		});
-	io.out(
-		`Filed #${outcome.n}: brings ${oldIds}'s files into line with ${successor.id}.\n`,
-	);
-}
-
-interface FollowThrough {
+interface Recording {
 	flags: Flags;
 	issue: number;
 	root: string;
-	written: Written;
+	texts: Texts;
+	entry: Entry;
+	retirement: Retirement | null;
+	isRerun: boolean;
 }
 
-function followThrough({ flags, issue, root, written }: FollowThrough): void {
-	if (written.retired.length === 0) return;
-	const repo = io.trackerOrFail();
+function followThrough(r: Recording): Outcome[] {
+	const { flags, issue, root, texts, retirement, isRerun } = r;
+	if (!retirement || retirement.olds.length === 0) return [];
+	const follow = { io, repo: io.trackerOrFail(), issue, root, isRerun };
+	const told = tellAllCiters(follow, retirement);
 	const ticket = text(flags, "--build-ticket");
 	const noBuild = text(flags, "--no-build");
-	for (const r of written.retired) tellCiters(repo, r);
 	if (ticket) io.out(`The build is #${ticket}.\n`);
 	else if (noBuild) io.out(`No build ticket: ${noBuild}\n`);
-	else {
-		const { successor, as } = entryAt(written.retired, 0, "a retired entry");
-		const olds = written.retired.map((r) => r.old);
-		fileBuild(written.texts, issue, { olds, successor, as }, root);
-	}
+	else return [...told, fileBuild(follow, texts, retirement)];
+	return told;
 }
 
-function buildFaults(flags: Flags, reg: Register, built: Built) {
+const SUPERSEDING = { superseded: "supersedes", reversed: "reverses" };
+
+const retireLine = (entry: Entry, { ids, as }: Retire) =>
+	`${entry.id} ${SUPERSEDING[as]} ${ids.join(", ")}.`;
+
+const countEntries = (n: number) => (n === 1 ? "an entry" : `${n} entries`);
+
+function readRerunRetirement(
+	root: string,
+	entry: Entry,
+	retire: Retire | null,
+): Retirement | null {
+	if (!retire) return null;
+	const ids = (entry.supersedes ?? []).filter((id) => retire.ids.includes(id));
+	const rows = readOrFail(() => readRetiredEntries(root, ids));
+	const lost = ids.filter((id) => !rows.get(id) && !isDelegated(id));
+	if (lost.length > 0)
+		return io.fail(
+			`git holds no row of ${lost.join(", ")}, which ${entry.id} retired, so its citers and governed files are not known. Nothing written.`,
+			1,
+		);
+	const olds = ids.flatMap((id) => rows.get(id) ?? []);
+	return { olds, successor: entry, as: retire.as };
+}
+
+function sayUnnamed(entry: Entry, retire: Retire | null): void {
+	const unnamed = (entry.supersedes ?? []).filter(
+		(id) => !retire?.ids.includes(id),
+	);
+	if (unnamed.length > 0)
+		io.out(
+			`Note: ${entry.id} also names ${unnamed.join(", ")}, which this command does not, so nothing was checked for ${unnamed.length > 1 ? "them" : "it"}.\n`,
+		);
+}
+
+function exitOf(outcomes: readonly Outcome[], { entry, isRerun }: Recording) {
+	if (outcomes.includes("failed")) {
+		io.warn(`${entry.id} is recorded, but not every step is done. ${RERUN}`);
+		return 1;
+	}
+	if (isRerun && !outcomes.includes("did"))
+		io.out(`${entry.id} is recorded in full: nothing was left to do.\n`);
+	return 0;
+}
+
+function buildFaults(flags: Flags, built: Built, olds: readonly Entry[]) {
 	const { retire } = built;
 	const faults: string[] = [];
 	const noBuild = text(flags, "--no-build");
@@ -615,8 +534,7 @@ function buildFaults(flags: Flags, reg: Register, built: Built) {
 	if (!retire) return faults;
 	if (noBuild) {
 		const governs = [
-			...retire.ids.flatMap((id) => byId(reg, id)?.governs ?? []),
-			...built.governs,
+			...new Set([...olds.flatMap((o) => o.governs), ...built.governs]),
 		];
 		if (governs.length > 0)
 			faults.push(
@@ -649,6 +567,7 @@ function owedFor(
 	flags: Flags,
 	issue: number,
 	mustPay: boolean,
+	isPaidAlready = false,
 ): OwedPayment | null {
 	const sid = fromEnv();
 	const want = sid ? wantOf(flags, issue, sid) : null;
@@ -665,7 +584,11 @@ function owedFor(
 	const owed = owedDebt(sid, want);
 	if ("why" in owed) {
 		if (mustPay) io.fail(`${owed.why}. Nothing written.`, 2);
-		io.out(`Note: this write paid no owed entry (${owed.why}).\n`);
+		io.out(
+			isPaidAlready
+				? "Done already: the payment.\n"
+				: `Note: this write paid no owed entry (${owed.why}).\n`,
+		);
 		return null;
 	}
 	return { sid, want, debt: owed.debt };
@@ -679,33 +602,42 @@ function ledgerPayment(
 	const ask = "question" in want ? debt.asks?.[want.question] : undefined;
 	const check = debt.cause;
 	if (ask)
-		recordPaid({ source: askSource(ask), why, session: sid, issue, check });
+		recordPaid(
+			{ source: askSource(ask), why, session: sid, issue, check },
+			debt,
+		);
 	const whole =
 		debt.cause === "filing" ||
 		(debt.cause === "github" && questionsLeft(debt, want).length === 0);
 	if (whole)
-		recordPaid({
-			source: debt.source,
-			why,
-			session: sid,
-			issue,
-			...(debt.cause === "filing" ? {} : { check }),
-		});
+		recordPaid(
+			{
+				source: debt.source,
+				why,
+				session: sid,
+				issue,
+				...(debt.cause === "filing" ? {} : { check }),
+			},
+			debt,
+		);
 	return ask !== undefined || whole;
 }
 
 const landHint = (n: number) =>
 	`It cites #${n}, so the close waits until it lands through your queue ref (\`node ${scriptPath("session-checkout.js")} land\`).`;
 
-function commitPaid(issue: number): void {
-	const subject = `Record that #${issue}'s round rules nothing (#${issue})`;
-	const done = commitRulings(worktreeRoot(), subject, [PAID_REL]);
-	if (!done.ok)
-		io.fail(
-			`${halfDone("the payment", done, `#${issue}`)} Then run this command again: the round stays owed until it does.`,
-			1,
-		);
-	io.out(`Committed: ${subject}. ${landHint(issue)}\n`);
+function findWrittenIds({ sid, want, debt }: OwedPayment, issue: number) {
+	const root = worktreeRoot();
+	const reg = loadRegister(root);
+	const asked = "question" in want ? want.question : "";
+	const uncommitted = readUncommittedEntries(root, reg, issue).filter((e) => {
+		const q = parseQuestion(e.source);
+		return !asked || !q || q === asked;
+	});
+	return new Set([
+		...readIdsPaidUnder(sid, debt, want),
+		...uncommitted.map((e) => e.id),
+	]);
 }
 
 function runNone(flags: Flags, issue: number): number {
@@ -714,7 +646,20 @@ function runNone(flags: Flags, issue: number): number {
 		io.fail("--none says why the answer rules nothing. Nothing written.", 2);
 	const owed = owedFor(flags, issue, true);
 	if (owed) {
-		if (ledgerPayment(owed, none, issue)) commitPaid(issue);
+		const written = readOrFail(() => findWrittenIds(owed, issue));
+		if (written.size > 0)
+			io.fail(
+				`this answer's ruling is written already, as ${[...written].join(", ")}, and its recording stopped part way. Run the command that wrote it again: it does only what is left. Nothing written.`,
+				2,
+			); // ruling:R8582-1
+		if (ledgerPayment(owed, none, issue))
+			commit({
+				root: worktreeRoot(),
+				issue,
+				paths: [PAID_REL],
+				written: "the payment",
+				subject: `Record that #${issue}'s round rules nothing`,
+			});
 		payDebt(owed.sid, owed.want);
 		io.out(`Paid: ${describeDebt(owed.debt)} — it rules nothing: ${none}\n`);
 	}
@@ -743,7 +688,7 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 	const faults: string[] = [];
 	const reg = parseRegister(texts.register, texts.keys);
 	const built = buildWrite(flags, newKeys, faults, localDate(new Date(now())));
-	faults.push(...buildFaults(flags, reg, built));
+	faults.push(...buildFaults(flags, built, heldOlds(reg, built.retire)));
 	if (faults.length > 0) return refuseUsage(faults);
 	const w = planWrite(
 		texts,
@@ -751,8 +696,7 @@ function plan(flags: Flags, newKeys: string[], texts: Texts, issue: number) {
 		issue,
 		reservePastPostedIds(issue, worktreeRoot(), io.trackerOrFail),
 	);
-	if ("faults" in w) return refuseWrite(w.faults);
-	return { ...w, accepts: built.plan.drafts?.[0]?.accepts ?? [] };
+	return "faults" in w ? refuseWrite(w.faults) : { ...w, retire: built.retire };
 }
 
 function buildAcceptedList(root: string, accepts: readonly string[]): string {
@@ -769,6 +713,50 @@ function readOrFail<T>(read: () => T): T {
 	}
 }
 
+const retirementOf = (
+	entry: Entry,
+	retire: Retire | null,
+	retired: Written["retired"],
+): Retirement | null =>
+	retire && {
+		olds: retired.map((r) => r.old),
+		successor: entry,
+		as: retire.as,
+	};
+
+const entryIn = ({ register, keys }: Texts, id: string): Entry => {
+	const entry = byId(parseRegister(register, keys), id);
+	return entry ?? io.fail(`the register holds no ${id} after its write`, 1);
+};
+
+const isAddedAlready = (reg: Register, { ids, addTo }: Addition) =>
+	reg.faults.length === 0 &&
+	ids.every((id) => byId(reg, addTo)?.supersedes?.includes(id));
+
+type Start = Pick<Recording, "texts" | "entry" | "retirement" | "isRerun">;
+
+function startAddTo(
+	root: string,
+	texts: Texts,
+	addition: Addition,
+	retire: Retire,
+): Start {
+	const reg = parseRegister(texts.register, texts.keys);
+	const { ids, as, addTo } = addition;
+	if (isAddedAlready(reg, addition)) {
+		const entry = entryIn(texts, addTo);
+		const retirement = readRerunRetirement(root, entry, retire);
+		return { texts, entry, retirement, isRerun: true }; // ruling:R8582-1
+	}
+	const written = planAddition(texts, addition);
+	if ("faults" in written) return refuseWrite(written.faults);
+	writeTexts(root, written.texts);
+	io.out(`Wrote ${ids.join(", ")} as ${as} by ${addTo}.\n`);
+	const entry = entryIn(written.texts, addTo);
+	const retirement = retirementOf(entry, retire, written.retired);
+	return { texts: written.texts, entry, retirement, isRerun: false };
+}
+
 function runAddTo(flags: Flags, given: string[], issue: number): number {
 	const root = worktreeRoot();
 	const texts = readOrFail(() => readTexts(root));
@@ -776,51 +764,132 @@ function runAddTo(flags: Flags, given: string[], issue: number): number {
 	const reg = parseRegister(texts.register, texts.keys);
 	const built = buildAddition(flags, given, recordedAt, reg);
 	if ("faults" in built) return refuseUsage(built.faults);
-	const written = planAddition(texts, built.addition);
-	if ("faults" in written) return refuseWrite(written.faults);
-	writeTexts(root, written.texts);
-	const { ids, as, addTo } = built.addition;
-	const what = `${ids.join(", ")} as ${as} by ${addTo}`;
-	io.out(`Wrote ${what}.\n`);
-	commit({
-		root,
-		issue,
-		written,
-		what,
-		ledgered: false,
-		declinesAccepted: false,
-	});
-	followThrough({ flags, issue, root, written });
-	return 0;
+	const { addition, retire } = built;
+	const start = startAddTo(root, texts, addition, retire);
+	const recording: Recording = { ...start, flags, issue, root };
+	const { entry, isRerun } = recording;
+	if (isRerun) {
+		const olds = start.retirement?.olds ?? [];
+		const faults = buildFaults(flags, built, olds);
+		if (faults.length > 0) return refuseUsage(faults);
+	}
+	const outcomes = [
+		commit({
+			root,
+			issue,
+			paths: writtenPaths(start.texts),
+			written: `the register (${retireLine(entry, retire)})`,
+			subject: `Record that ${entry.id} ${SUPERSEDING[retire.as]} ${countEntries(retire.ids.length)}`,
+			body: retireLine(entry, retire),
+		}),
+		...followThrough(recording),
+	];
+	if (isRerun && outcomes.every((o) => o === "found"))
+		return refuseWrite([
+			`${entry.id} names ${retire.ids.join(", ")} in supersedes already, and nothing is left to do`,
+		]);
+	return exitOf(outcomes, recording);
 }
 
-function runWrite(flags: Flags, newKeys: string[], issue: number): number {
-	const root = worktreeRoot();
+function startRerun(
+	flags: Flags,
+	root: string,
+	texts: Texts,
+	entry: Entry,
+): Start & { retire: Retire | null } {
+	const faults: string[] = [];
+	const retire = retireOf(flags, faults);
+	const pick = text(flags, "--pick");
+	const governs = governsList(flags, root, faults);
+	faults.push(
+		...rerunFaults(entry, {
+			wordsKind: text(flags, "--words"),
+			...(isPick(pick) ? { pick } : {}),
+			...(flags["--accepts"] === undefined
+				? {}
+				: { accepts: parseAccepts(text(flags, "--accepts"), faults) }),
+			keys: flagList(flags, "--keys"),
+			governs,
+			supersedes: retire?.ids ?? [],
+		}),
+	);
+	if (faults.length > 0) return refuseWrite(faults);
+	const retirement = readRerunRetirement(root, entry, retire);
+	const olds = retirement?.olds ?? [];
+	const unbuilt = buildFaults(flags, { retire, governs }, olds);
+	if (unbuilt.length > 0) return refuseUsage(unbuilt);
+	io.out(
+		`${entry.id} is in the register already: doing only what is left of its recording.\n`,
+	);
+	sayUnnamed(entry, retire);
+	return { texts, entry, retirement, retire, isRerun: true };
+}
+
+function startWrite(
+	flags: Flags,
+	newKeys: string[],
+	issue: number,
+	root: string,
+): Start & { retire: Retire | null } {
 	const texts = readOrFail(() => readTexts(root));
-	const written = plan(flags, newKeys, texts, issue);
+	const reg = parseRegister(texts.register, texts.keys);
+	const draft = {
+		source: text(flags, "--source"),
+		statement: text(flags, "--statement"),
+	};
+	const recorded =
+		reg.faults.length === 0 ? findRecorded(reg, issue, draft) : undefined;
+	if (recorded) return startRerun(flags, root, texts, recorded); // ruling:R8582-1
+	const { retire, ...written } = plan(flags, newKeys, texts, issue);
 	writeTexts(root, written.texts);
-	const { accepts } = written;
-	const what = joinPaidIds(written.ids);
-	if (accepts.length > 0) {
-		const acceptedBy = `${written.ids.join(", ")}, ${localDate(new Date(now()))}`;
-		closeDeclines(root, new Map(accepts.map((id) => [id, { acceptedBy }])));
-	}
-	io.out(`Wrote ${what}.\n${buildAcceptedList(root, accepts)}`);
-	const owed = owedFor(flags, issue, false);
-	commit({
-		root,
-		issue,
-		written,
-		what,
-		ledgered: owed !== null && ledgerPayment(owed, what, issue),
-		declinesAccepted: accepts.length > 0,
-	});
-	followThrough({ flags, issue, root, written });
+	const id = joinPaidIds(written.ids);
+	io.out(`Wrote ${id}.\n`);
+	const entry = entryIn(written.texts, id);
+	const retirement = retirementOf(entry, retire, written.retired);
+	return { texts: written.texts, entry, retirement, retire, isRerun: false };
+}
+
+function acceptDeclines(root: string, { id, date, accepts = [] }: Entry) {
+	if (accepts.length === 0) return;
+	const open = readDeclines(root).filter(
+		(r) => accepts.includes(r.id) && isOpen(r),
+	);
+	const closing = { acceptedBy: `${id}, ${date}` };
+	if (open.length > 0)
+		closeDeclines(root, new Map(open.map((r) => [r.id, closing])));
+	io.out(buildAcceptedList(root, accepts));
+}
+
+function runWrite(flags: Flags, newKeys: string[], issue: number): 0 | 1 {
+	const root = worktreeRoot();
+	const { retire, ...start } = startWrite(flags, newKeys, issue, root);
+	const recording: Recording = { ...start, flags, issue, root };
+	const { entry, texts } = recording;
+	acceptDeclines(root, entry);
+	const isPaid = () => readPaidIds(root).has(entry.id);
+	const owed = owedFor(flags, issue, false, isPaid());
+	if (owed) ledgerPayment(owed, entry.id, issue);
+	const outcomes = [
+		commit({
+			root,
+			issue,
+			paths: [
+				...writtenPaths(texts),
+				...(isPaid() ? [PAID_REL] : []),
+				...(entry.accepts?.length ? [DECLINES_REL] : []),
+			],
+			written: `the register (${entry.id})`,
+			subject: `Record ${entry.id} in the rulings register`,
+			...(retire ? { body: retireLine(entry, retire) } : {}),
+		}),
+		...followThrough(recording),
+	];
 	if (owed) {
 		payDebt(owed.sid, owed.want);
 		io.out(`Paid: ${describeDebt(owed.debt)}\n`);
+		outcomes.push("did");
 	}
-	return 0;
+	return exitOf(outcomes, recording);
 }
 
 function main(): number {

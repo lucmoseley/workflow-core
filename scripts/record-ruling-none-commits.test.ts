@@ -65,7 +65,7 @@ describe("paying with --none", () => {
 		});
 		const r = run([...RULING, "--question", "1"]);
 		expect(r.status).toBe(1);
-		expect(r.stderr).toContain(".claude/rulings/paid.jsonl by hand");
+		expect(r.stderr).toContain("run the same command again");
 		expect(readOwed("s1", dir)).toEqual([
 			expect.objectContaining({ source: url, questions: ["1"] }),
 		]);
@@ -82,7 +82,7 @@ describe("paying with --none", () => {
 		expect(r.stderr).toContain(
 			"HALF DONE: the payment is written but not committed",
 		);
-		expect(r.stderr).toContain("Then run this command again");
+		expect(r.stderr).toContain("run the same command again");
 		expect(readOwed("s1", dir)).toEqual([
 			expect.objectContaining({ source: url, questions: ["1"] }),
 		]);

@@ -73,7 +73,7 @@ function elementFault(tree: WorkTree, element: string, who: string) {
 	return null;
 }
 
-const governsFaults = (
+export const governsFaults = (
 	tree: WorkTree,
 	elements: readonly string[],
 	who: string,
@@ -113,7 +113,6 @@ export const bulleted = (lines: readonly string[]) =>
 interface Failed {
 	ok: false;
 	why: string;
-	paths: readonly string[];
 }
 export type Committed = { ok: true } | Failed;
 
@@ -126,10 +125,11 @@ export function commitRulings(
 	root: string,
 	subject: string,
 	paths: readonly string[],
+	body = "",
 ): Committed {
 	const ids = governingIds(root, paths);
-	const message =
-		ids.length > 0 ? `${subject}\n\nRulings: ${ids.join(", ")}` : subject;
+	const trailer = ids.length > 0 ? `Rulings: ${ids.join(", ")}` : "";
+	const message = [subject, body, trailer].filter(Boolean).join("\n\n");
 	const r = spawnRaw(
 		process.execPath,
 		[`${coreRoot()}/scripts/commit-paths.js`, "-m", message, "--", ...paths],
@@ -144,9 +144,8 @@ export function commitRulings(
 	return {
 		ok: false,
 		why: `${r.error ? `${r.error.message}\n` : ""}${r.stdout}${r.stderr}`,
-		paths,
 	};
 }
 
-export const halfDone = (written: string, f: Failed, cite: string) =>
-	`HALF DONE: ${written} is written but not committed — commit-paths.js said:\n${f.why}\nCommit ${f.paths.join(" and ")} by hand, citing ${cite}.`;
+export const halfDone = (written: string, f: Failed, next: string) =>
+	`HALF DONE: ${written} is written but not committed — commit-paths.js said:\n${f.why}\n${next}`;

@@ -81,14 +81,14 @@ export function readTexts(root: string): Texts {
 }
 
 export function writeTexts(root: string, texts: Texts): void {
-	writeFileAtomic(path.join(root, REGISTER_REL), texts.register, {
-		mkdir: true,
-	});
 	writeFileAtomic(path.join(root, KEYS_REL), texts.keys, { mkdir: true });
 	if (texts.retired)
 		writeFileAtomic(path.join(root, RETIRED_REL), texts.retired, {
 			mkdir: true,
 		});
+	writeFileAtomic(path.join(root, REGISTER_REL), texts.register, {
+		mkdir: true,
+	}); // ruling:R8582-1
 }
 
 const REGISTER_PATHS = [REGISTER_REL, KEYS_REL];
@@ -151,6 +151,9 @@ function additionFaults(reg: Register, addition: Addition): string[] {
 		: retireFaults(reg, addition, additionFault);
 }
 
+const isSameList = (a: readonly string[] | undefined, b: readonly string[]) =>
+	JSON.stringify(a) === JSON.stringify(b);
+
 function planFaults(reg: Register, plan: Plan): string[] {
 	const { retire } = plan;
 	return [
@@ -158,9 +161,9 @@ function planFaults(reg: Register, plan: Plan): string[] {
 		...(retire && (plan.drafts ?? []).length === 0
 			? ["a supersession or reversal writes its successor"]
 			: []),
-		...Object.keys(plan.newKeys ?? {})
-			.filter((k) => k in reg.keys)
-			.map((k) => `key ${k} is in ${KEYS_REL} already`),
+		...Object.entries(plan.newKeys ?? {})
+			.filter(([k, words]) => k in reg.keys && !isSameList(reg.keys[k], words)) // ruling:R8582-1
+			.map(([k]) => `key ${k} is in ${KEYS_REL} already`),
 	];
 }
 

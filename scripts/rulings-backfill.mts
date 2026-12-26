@@ -231,13 +231,14 @@ function check(arg: string): number {
 
 function commit(root: string, w: Written, issue: number): void {
 	const subject = `Back-fill the rulings register: ${w.ids.length} entries (#${issue})`;
-	const done = commitRulings(root, subject, writtenPaths(w.texts));
+	const paths = writtenPaths(w.texts);
+	const done = commitRulings(root, subject, paths);
 	if (!done.ok)
 		io.fail(
 			halfDone(
 				`the register (${w.ids.join(", ") || "the watermark"})`,
 				done,
-				`#${issue}`,
+				`Commit ${paths.join(" and ")} by hand, citing #${issue}.`,
 			),
 			1,
 		);

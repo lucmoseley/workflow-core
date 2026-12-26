@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
 	answered,
 	buildOld,
+	buildRuling,
 	dir,
 	RULING,
 	readCalls,
@@ -48,7 +49,8 @@ describe("superseding and reversing", () => {
 			["R1", null],
 			["R12-1", ["R9-2"]],
 		]);
-		expect(run([...answered(), "--reverses", "R9-7"]).stderr).toContain(
+		const other = buildRuling("Every clip carries captions.");
+		expect(run([...other, "--reverses", "R9-7"]).stderr).toContain(
 			"R9-7 is neither in the register nor a delegated decision's id",
 		);
 	});

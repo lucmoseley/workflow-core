@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { installRulingsTrailerHook } from "./lib/commit-msg-testkit.ts";
 import { lastCommitMessage, mkScratchDir } from "./lib/git-fixture.ts";
 import {
+	buildRuling,
 	dir,
 	hooks,
 	RULING,
@@ -97,7 +98,7 @@ describe("writing an answered question (#7737)", () => {
 	it("mints past the branch's own ids where the machine's mint ledger is missing", () => {
 		expect(run(RULING).status).toBe(0);
 		fs.rmSync(path.join(dir, ".claude/tmp/markers/rulings-minted.json"));
-		expect(run(RULING).status).toBe(0);
+		expect(run(buildRuling("Every clip carries captions.")).status).toBe(0);
 		expect(readEntries().map((e) => e.id)).toEqual(["R12-1", "R12-2"]);
 	});
 
