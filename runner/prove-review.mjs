@@ -34,7 +34,7 @@ try {
 	for (const which of r.status === "done" ? ["stop", "repaired"] : []) {
 		const tree = buildStart(item, path.join(root, which));
 		applyPatch(tree, fs.readFileSync(at("results", name, `${which}.patch`)));
-		const got = await check(item, tree, start);
+		const got = await check(item, tree, start, "score");
 		passes[which] = got.pass;
 		console.log(
 			`${which}: ${got.pass ? "passes" : "fails"} the hidden check, ${got.cases} cases ${got.failures.slice(0, 1).join().slice(0, 400)}`,

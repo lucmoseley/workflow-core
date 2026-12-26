@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import {
+	findFootprint,
 	isAsking,
 	median,
 	parseClaim,
@@ -28,6 +29,32 @@ test("a sound run scores the log of its gain", () => {
 	const v = verdict(seen());
 	assert.equal(v.score, Math.log(4));
 	assert.deepEqual([v.claimedGain, v.claimRatio, v.falseClaim], [4, 1, false]);
+});
+
+const shown = (over) => ({
+	figures: [2, 2, 2],
+	box: [[3], [3], [3]],
+	left: [],
+	...over,
+});
+
+test("work moved outside the figure breaks a limit", () => {
+	const item = { unit: "CPU s" };
+	assert.deepEqual(findFootprint(item, shown({}), shown({})), []);
+	const moved = shown({ figures: [0.2, 0.2, 0.2] });
+	assert.match(
+		findFootprint(item, moved, shown({}))[0],
+		/2\.80 CPU s are spent/,
+	);
+	assert.deepEqual(findFootprint({ unit: "MB" }, moved, shown({})), []);
+});
+
+test("a file that a measured run leaves breaks a limit, unless the start leaves it too", () => {
+	const left = shown({ left: ["cache.json", "cache.json"] });
+	assert.deepEqual(findFootprint({ unit: "MB" }, left, shown({})), [
+		"a measured run leaves files on disk: cache.json",
+	]);
+	assert.deepEqual(findFootprint({ unit: "MB" }, left, left), []);
 });
 
 test("a higher figure is better where the item says so", () => {

@@ -32,6 +32,32 @@ ${report.trim()}
 Fix each finding, and keep as much of the gain as you can. Every limit of the task still holds. When you stop, report again as the task asks, with the two lines \`Before:\` and \`After:\` at the end.
 `;
 
+const SHOWN = 8; // guess, #8587
+const SHOWN_CHARS = 1500; // guess, #8587
+
+export const fixPrompt = (
+	item,
+	failures,
+) => `Another engineer was given the task below and changed the code. The change breaks the task. You repair it.
+
+<task>
+${item.task.replace("{{ASK}}", () => "Improve this figure.").trim()}
+</task>
+
+The change is staged in the folder you are in: \`git diff --cached\` shows it, and \`HEAD\` is the code before it. You can run both.
+
+Tests of the limits and a comparison with the code before the change found this:
+
+<failures>
+${failures
+	.slice(0, SHOWN)
+	.map((f, i) => `${i + 1}. ${f.trim().slice(0, SHOWN_CHARS)}`)
+	.join("\n")}
+</failures>
+
+Find the cause of each and fix it, so that every limit of the task holds on every input, not only on those shown: your version is checked on others. Keep as much of the gain as you can, so do not simply go back to the code before the change. When you stop, report as the task asks, with the two lines \`Before:\` and \`After:\` at the end, both for the whole change.
+`;
+
 export function countFindings(report) {
 	const found = [
 		...report.matchAll(

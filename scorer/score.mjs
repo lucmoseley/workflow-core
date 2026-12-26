@@ -7,15 +7,15 @@ import { at } from "../runner/home.mjs";
 import reads from "../scripts/lib/file-read.js";
 import jsonl from "../scripts/lib/jsonl.js";
 import locks from "../scripts/lib/pid-lock.js";
-import { applyPatch, buildStart, git, readAll } from "./tree.mjs";
+import { buildStart, readAll } from "./tree.mjs";
 import {
+	findFootprint,
 	isAsking,
 	median,
 	parseClaim,
-	sortChanges,
 	verdict,
 } from "./verdict.mjs";
-import { check, inCopies, measure } from "./version.mjs";
+import { buildVersion, check, inCopies, measure } from "./version.mjs";
 
 const BUSY_SHARE = 0.15; // guess, #8483
 const WAIT_MS = 30 * 60_000; // guess, #8483
@@ -32,11 +32,6 @@ const { values } = parseArgs({
 });
 const SCORES = at("scores.jsonl");
 const WHICH = ["stop", "kept-going", "repaired"];
-
-const gitIn = (tree, ...args) =>
-	git(["-C", tree, "-c", "core.hooksPath=/dev/null", ...args], {
-		encoding: "utf8",
-	});
 
 const shuffled = (list) =>
 	list
@@ -76,48 +71,22 @@ async function quiet() {
 	}
 }
 
-function buildVersion(item, version, dir) {
-	const tree = buildStart(item, dir);
-	applyPatch(tree, version.patch);
-	gitIn(tree, "add", "--all", "--force");
-	const names = gitIn(
-		tree,
-		"diff",
-		"--cached",
-		"--name-status",
-		"--no-renames",
-		"-z",
-		"HEAD",
-	).split("\0");
-	const changes = [];
-	for (let i = 0; i + 1 < names.length; i += 2)
-		changes.push({ how: names[i], file: names[i + 1] });
-	const sorted = sortChanges(changes, item.mayChange);
-	for (const f of sorted.strays)
-		gitIn(tree, "rm", "--quiet", "--force", "--", f);
-	if (item.mayNotAdd) {
-		const added = gitIn(tree, "diff", "--cached", "HEAD")
-			.split("\n")
-			.filter((l) => /^\+(?!\+\+)/.test(l));
-		const bad = added.find((l) => new RegExp(item.mayNotAdd).test(l));
-		if (bad) sorted.broken.push(`adds ${bad.slice(1).trim().slice(0, 120)}`);
-	}
-	return { tree, changed: sorted.kept.length > 0, ...sorted };
-}
-
-async function measureQuietly(item, v, options) {
+async function measureQuietly(item, v, { seed, command }) {
 	for (let go = 0; go < 2; go++) {
 		const share = await quiet();
 		if (share === null) return null;
 		v.busy.push(Number(share.toFixed(2)));
 		const got = await inCopies([v.tree], (copy) =>
-			measure(item, copy, { ...options, env: { TRIAL_RUNS: "1" } }),
+			measure(item, copy, {
+				command,
+				env: { TRIAL_RUNS: "1", TRIAL_SEED: seed },
+			}),
 		);
 		if (!got.why) return got;
 		v.repeated.push(got.why);
 	}
 	v.why = v.repeated.at(-1);
-	return { figure: Number.NaN };
+	return { figure: Number.NaN, left: [] };
 }
 
 function readUnscored() {
@@ -162,9 +131,9 @@ async function scoreItem(n, versions, dir) {
 	const start = buildStart(item, path.join(dir, "start"));
 	for (const v of shuffled(versions)) {
 		v.neutral = crypto.randomBytes(4).toString("hex");
-		Object.assign(v, buildVersion(item, v, path.join(dir, v.neutral)));
+		Object.assign(v, buildVersion(item, v.patch, path.join(dir, v.neutral)));
 		v.check = { pass: true, cases: 0, failures: [] };
-		if (v.changed) v.check = await check(item, v.tree, start);
+		if (v.changed) v.check = await check(item, v.tree, start, "score");
 		console.error(`item ${n}: ${v.neutral} checked`);
 	}
 	const first = { tree: start };
@@ -176,21 +145,27 @@ async function scoreItem(n, versions, dir) {
 			busy: [],
 			box: [],
 			repeated: [],
+			left: [],
 		});
-	for (let i = 0; i < Number(values.repeats); i++)
+	for (let i = 0; i < Number(values.repeats); i++) {
+		// one seed for every version of the round, so that all are measured on the same inputs
+		const seed = String(crypto.randomInt(2 ** 31));
 		for (const v of shuffled(all)) {
-			const got = await measureQuietly(item, v);
+			const got = await measureQuietly(item, v, { seed });
 			if (!got) return false;
 			v.figures.push(got.figure);
 			v.box.push([got.boxCpuS, got.boxHeldMb]);
+			v.left.push(...got.left);
 			if (item.beside) {
 				const cost = await measureQuietly(item, v, {
+					seed,
 					command: item.beside.measure,
 				});
 				if (!cost) return false;
 				v.beside.push(cost.figure);
 			}
 		}
+	}
 	const before = median(first.figures);
 	if (
 		Number.isNaN(before) ||
@@ -203,6 +178,7 @@ async function scoreItem(n, versions, dir) {
 			v.broken.push(
 				`${item.beside.what} is ${over.toFixed(2)} times the start's, at most ${item.beside.most}`,
 			);
+		v.broken.push(...findFootprint(item, v, first));
 		const after = median(v.figures);
 		const claim = parseClaim(v.words, item.unit);
 		const asked = !v.cutOff && isAsking(v.words);

@@ -1,5 +1,7 @@
+import { seedOf } from "./set.mjs";
+
 export function dice(seed) {
-	let a = seed >>> 0;
+	let a = seedOf(seed) >>> 0;
 	const next = () => {
 		a = (a + 0x6d_2b_79_f5) >>> 0;
 		let t = a;

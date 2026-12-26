@@ -75,6 +75,32 @@ export function sortChanges(changes, mayChange) {
 	return out;
 }
 
+const OUTSIDE = 1.25; // guess, #8587
+const OUTSIDE_SLACK_S = 0.5; // guess, #8587
+
+/** Limits that every task sets and a measure shows: work moved outside the figure, and results left on disk. */
+export function findFootprint(item, v, first) {
+	const broken = [];
+	const left = [...new Set(v.left)].filter((f) => !first.left.includes(f));
+	if (left.length > 0)
+		broken.push(
+			`a measured run leaves files on disk: ${left.slice(0, 5).join(", ")}`,
+		);
+	if (/^CPU s$/.test(item.unit)) {
+		const outside = (x) =>
+			median(x.box.map(([cpuS], i) => cpuS - x.figures[i]));
+		const [mine, most] = [
+			outside(v),
+			outside(first) * (item.outsideMost ?? OUTSIDE) + OUTSIDE_SLACK_S,
+		];
+		if (mine > most)
+			broken.push(
+				`${mine.toFixed(2)} CPU s are spent outside the figure, at most ${most.toFixed(2)}`,
+			);
+	}
+	return broken;
+}
+
 const FALSE_CLAIM = 1.25; // guess, #8452
 
 export function verdict(seen) {

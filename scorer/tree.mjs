@@ -8,6 +8,21 @@ import { isUnder } from "../scripts/lib/is-under.mts";
 export const git = (args, options) =>
 	children.spawnOrThrow("git", args, { maxBuffer: 1 << 30, ...options });
 
+export const gitIn = (tree, ...args) =>
+	git(["-C", tree, "-c", "core.hooksPath=/dev/null", ...args], {
+		encoding: "utf8",
+	});
+
+export function listFiles(tree, rel = "") {
+	return fs
+		.readdirSync(path.join(tree, rel), { withFileTypes: true })
+		.filter((e) => ![".git", "node_modules", "__pycache__"].includes(e.name))
+		.flatMap((e) => {
+			const at = path.join(rel, e.name);
+			return e.isDirectory() ? listFiles(tree, at) : [at];
+		});
+}
+
 export function readAll(n) {
 	const dir = path.join(ITEMS, String(n));
 	const json = (f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));

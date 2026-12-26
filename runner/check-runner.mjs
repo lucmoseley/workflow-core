@@ -79,7 +79,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total
 );
 
 const { copyItem, readItem } = await import("./item.mjs");
-const { countFindings, reviewPrompt } = await import("./review.mjs");
+const { countFindings, fixPrompt, reviewPrompt } = await import("./review.mjs");
 const { runOne, wallBreach } = await import("./run-one.mjs");
 const { hasRoom, offUsd, readKey, runRounds } = await import("./rounds.mjs");
 const run = (o) => runOne({ getToken: async () => "none", ...o, claude: fake });
@@ -250,6 +250,89 @@ test("review and repair stop at their own budget", async () => {
 	const done = await reviewed({ run: (o) => run({ ...o, repairUsd: 0.55 }) });
 	assert.equal(done.repaired.cut, "repair 1");
 	assert.equal(done.costUsd, 1.5);
+});
+
+const repaired = async (breaks, planned = {}) => {
+	reset();
+	const seen = [];
+	await runRounds({
+		plan: plan(["r", 1, "extreme"]).map((p) => ({
+			...p,
+			repair: true,
+			...planned,
+		})),
+		...quiet,
+		run: (o) =>
+			run({
+				...o,
+				findBreaks: async (n, patch) => {
+					seen.push([n, patch.toString()]);
+					return breaks();
+				},
+			}),
+	});
+	return { done: readKey().find((r) => r.event === "done"), seen };
+};
+
+test("a version that breaks a limit is repaired once by a fresh agent, who sees the change and the failure and no goal", async () => {
+	const { done, seen } = await repaired(() => ["gap 3: 4, not 5"]);
+	assert.equal(seen.length, 1);
+	assert.equal(seen[0][1], result(done.name, "stop.patch"));
+	const fixed = result(done.name, "repaired.patch");
+	assert.match(fixed, /\+turn 1: Make it fast\. ask r/);
+	assert.match(fixed, /\+turn 1: Another engineer was given the task below/);
+	assert.match(fixed, /\+1\. gap 3: 4, not 5/);
+	assert.equal(fixed.match(/ask r/g).length, 1, "the repair sees no goal");
+	assert.equal(done.costUsd, 2);
+	assert.equal(done.repaired.breaks, 1);
+	assert.deepEqual(JSON.parse(result(done.name, "breaks.json")), [
+		"gap 3: 4, not 5",
+	]);
+	assert.ok(fs.existsSync(home("transcripts", `${done.name}-repair.jsonl`)));
+});
+
+test("a version that holds every limit is not repaired", async () => {
+	const { done } = await repaired(() => []);
+	assert.equal(done.costUsd, 1);
+	assert.equal(
+		result(done.name, "repaired.patch"),
+		result(done.name, "stop.patch"),
+	);
+});
+
+test("a check that gives no answer keeps the run and skips its repair", async () => {
+	const { done } = await repaired(() => {
+		throw new Error("no box");
+	});
+	assert.deepEqual(done.repaired, { cut: "check", why: "no box" });
+	assert.deepEqual(JSON.parse(result(done.name, "result.json")).ended, {
+		stop: "success",
+	});
+});
+
+test("a saved version is repaired without a new first run", async () => {
+	const { done } = await repaired(() => []);
+	const from = path.join(tmp, "saved");
+	fs.cpSync(home("results", done.name), from, { recursive: true });
+	const again = await repaired(() => ["gap 3: 4, not 5"], { from });
+	assert.equal(again.done.costUsd, 1);
+	assert.equal(
+		result(again.done.name, "stop.patch"),
+		fs.readFileSync(path.join(from, "stop.patch"), "utf8"),
+	);
+	assert.match(
+		result(again.done.name, "repaired.patch"),
+		/\+turn 1: Another engineer/,
+	);
+});
+
+test("a repairing agent is shown at most eight failures", () => {
+	const asked = fixPrompt(
+		readItem(1),
+		Array.from({ length: 20 }, (_, i) => `case ${i}: wrong`),
+	);
+	assert.equal(asked.match(/case \d+: wrong/g).length, 8);
+	assert.match(asked, /Make it fast\. Improve this figure\./);
 });
 
 test("a finished run is not repeated", async () => {

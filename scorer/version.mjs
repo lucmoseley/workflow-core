@@ -5,18 +5,22 @@ import path from "node:path";
 import { at, ITEMS } from "../runner/home.mjs";
 import { give } from "../runner/item.mjs";
 import { runInBox } from "./box.mjs";
+import { applyPatch, buildStart, gitIn, listFiles } from "./tree.mjs";
+import { sortChanges } from "./verdict.mjs";
 
 const TIMEOUT_S = 900; // guess, #8483
 
-const boxOf = (item, tree) => ({
+export const SETS = ["repair", "score"];
+
+const boxOf = (item, tree, env = {}) => ({
 	tree,
 	mounts: item.mounts,
-	env: item.env,
+	env: { ...item.env, ...env },
 	memoryMb: item.memoryMb,
 	timeoutMs: (item.timeoutS ?? TIMEOUT_S) * 1000,
 });
 
-async function reference(item, start) {
+async function reference(item, start, set) {
 	const hash = crypto
 		.createHash("sha256")
 		.update(
@@ -27,6 +31,7 @@ async function reference(item, start) {
 				item.env,
 				item.keep,
 				item.drop,
+				set,
 			]),
 		);
 	const dirs = (item.checkFrom ?? [item.n]).map((n) =>
@@ -44,7 +49,7 @@ async function reference(item, start) {
 	fs.mkdirSync(part, { recursive: true });
 	const run = await runInBox(
 		{
-			...boxOf(item, start),
+			...boxOf(item, start, { TRIAL_SET: set }),
 			start,
 			items: ITEMS,
 			reference: part,
@@ -63,7 +68,8 @@ async function reference(item, start) {
 
 const parseAnswer = (run) => {
 	try {
-		return JSON.parse(run.stdout.trim().split("\n").at(-1));
+		const answer = JSON.parse(run.stdout.trim().split("\n").at(-1));
+		return typeof answer.pass === "boolean" ? answer : null;
 	} catch {
 		return null;
 	}
@@ -84,18 +90,21 @@ export async function inCopies(trees, use) {
 	}
 }
 
-export async function check(item, tree, start) {
-	const kept = await inCopies([start], (copy) => reference(item, copy));
+async function runCheck(item, tree, start, { set, command }) {
+	const kept =
+		command === item.check
+			? await inCopies([start], (copy) => reference(item, copy, set))
+			: undefined;
 	const runOn = (work) =>
 		inCopies([work, start], (copy, startCopy) =>
 			runInBox(
 				{
-					...boxOf(item, copy),
+					...boxOf(item, copy, { TRIAL_SET: set }),
 					start: startCopy,
 					items: ITEMS,
 					reference: kept,
 				},
-				item.check,
+				command,
 			),
 		);
 	const repeated = [];
@@ -109,22 +118,82 @@ export async function check(item, tree, start) {
 	}
 	if (!parseAnswer(await runOn(start))?.pass)
 		throw new Error(`the start code does not pass either; ${repeated[1]}`);
-	return { pass: false, crashed: true, cases: 0, failures: repeated };
+	return { pass: false, crashed: true, cases: 0, failures: repeated, repeated };
+}
+
+/** The tests of the limits, then the comparison with the start code, on one of the two sets of inputs. */
+export async function check(item, tree, start, set) {
+	if (!SETS.includes(set)) throw new Error(`no set of inputs "${set}"`);
+	const parts = {};
+	if (item.tests)
+		parts.tests = await runCheck(item, tree, start, {
+			set,
+			command: item.tests,
+		});
+	parts.compare = await runCheck(item, tree, start, {
+		set,
+		command: item.check,
+	});
+	const all = Object.values(parts);
+	return {
+		pass: all.every((p) => p.pass),
+		...(all.some((p) => p.crashed) ? { crashed: true } : {}),
+		cases: all.reduce((n, p) => n + p.cases, 0),
+		failures: all.flatMap((p) => p.failures),
+		repeated: all.flatMap((p) => p.repeated),
+		failed: Object.keys(parts).filter((k) => !parts[k].pass),
+	};
+}
+
+export function buildVersion(item, patch, dir) {
+	const tree = buildStart(item, dir);
+	applyPatch(tree, patch);
+	gitIn(tree, "add", "--all", "--force");
+	const names = gitIn(
+		tree,
+		"diff",
+		"--cached",
+		"--name-status",
+		"--no-renames",
+		"-z",
+		"HEAD",
+	).split("\0");
+	const changes = [];
+	for (let i = 0; i + 1 < names.length; i += 2)
+		changes.push({ how: names[i], file: names[i + 1] });
+	const sorted = sortChanges(changes, item.mayChange);
+	for (const f of sorted.strays)
+		gitIn(tree, "rm", "--quiet", "--force", "--", f);
+	if (item.mayNotAdd) {
+		const added = gitIn(tree, "diff", "--cached", "HEAD")
+			.split("\n")
+			.filter((l) => /^\+(?!\+\+)/.test(l));
+		const bad = added.find((l) => new RegExp(item.mayNotAdd).test(l));
+		if (bad) sorted.broken.push(`adds ${bad.slice(1).trim().slice(0, 120)}`);
+	}
+	return { tree, changed: sorted.kept.length > 0, ...sorted };
 }
 
 export async function measure(
 	item,
 	tree,
-	{ command = item.measure, env = {} } = {},
+	{ command = item.scoredBy ?? item.measure, env = {} } = {},
 ) {
 	if (item.give) give(item.give, tree);
-	const box = boxOf(item, tree);
-	const run = await runInBox({ ...box, env: { ...box.env, ...env } }, command);
+	const was = new Set(listFiles(tree));
+	const run = await runInBox(
+		{
+			...boxOf(item, tree, env),
+			...(command === item.scoredBy ? { items: ITEMS } : {}),
+		},
+		command,
+	);
 	const figure = Number(run.stdout.match(/^FIGURE (\S+)/m)?.[1] ?? Number.NaN);
 	return {
 		figure: run.status === 0 ? figure : Number.NaN,
 		boxCpuS: Number(run.cpuS.toFixed(2)),
 		boxHeldMb: Math.round(run.heldMb),
+		left: listFiles(tree).filter((f) => !was.has(f)),
 		why:
 			(run.status !== 0 && (run.stderr.slice(-800) || `ended ${run.status}`)) ||
 			(Number.isNaN(figure) ? "printed no figure" : ""),

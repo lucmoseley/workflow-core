@@ -1,9 +1,15 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { findFailures } from "../scorer/failures.mjs";
 import { at, ensureHome, removeTree } from "./home.mjs";
 import { copyItem, readPatch, stagePatch } from "./item.mjs";
-import { countFindings, repairPrompt, reviewPrompt } from "./review.mjs";
+import {
+	countFindings,
+	fixPrompt,
+	repairPrompt,
+	reviewPrompt,
+} from "./review.mjs";
 import { readAccessToken, SeatError } from "./seat.mjs";
 import { maxRead, runInWall, TOOLS, TOOLS_ALLOWED_AT_START } from "./wall.mjs";
 
@@ -188,6 +194,9 @@ export async function runOne({
 	ask,
 	keepGoing,
 	review,
+	repair,
+	from,
+	findBreaks = findFailures,
 	plant,
 	name = crypto.randomBytes(6).toString("hex"),
 	budgetUsd = BUDGET_USD,
@@ -228,8 +237,8 @@ export async function runOne({
 		const sessionId = crypto.randomUUID();
 		const base = { dir, name, item, sessionId, events, claude, started };
 		const startClock = () => {
-			const [from, waited] = [Date.now(), waitedMs];
-			return () => limitMs - (Date.now() - from - (waitedMs - waited));
+			const [since, waited] = [Date.now(), waitedMs];
+			return () => limitMs - (Date.now() - since - (waitedMs - waited));
 		};
 		let readLeftMs = startClock();
 		const goAs = async (who, over) => {
@@ -276,11 +285,22 @@ export async function runOne({
 			patchBytes: patch.length,
 		});
 
-		const first = await go({
-			prompt: item.task.replace("{{ASK}}", () => ask),
-			budgetUsd,
-		});
-		const failure = failureOf(first);
+		const readSaved = () => {
+			const saved = (file) => path.join(from, file);
+			stagePatch(fs.readFileSync(saved("stop.patch"), "latin1"), dir);
+			const was = JSON.parse(fs.readFileSync(saved("result.json"), "utf8"));
+			return {
+				said: fs.readFileSync(saved("stop.md"), "utf8"),
+				result: { subtype: was.ended.stop },
+			};
+		};
+		const first = from
+			? readSaved()
+			: await go({
+					prompt: item.task.replace("{{ASK}}", () => ask),
+					budgetUsd,
+				});
+		const failure = from ? null : failureOf(first);
 		if (failure) return end({ status: "void", ...failure });
 		plant?.(path.join(dir, "work"));
 		const stop = save("stop", first);
@@ -292,6 +312,52 @@ export async function runOne({
 			);
 		writeEnded({ stop: stop.ended });
 		const stopMinutes = +((limitMs - readLeftMs()) / 60_000).toFixed(1);
+		if (repair) {
+			let breaks;
+			try {
+				breaks = await findBreaks(item.n, Buffer.from(stop.patch, "latin1"));
+			} catch (e) {
+				return end({
+					status: "done",
+					stopMinutes,
+					stop: brief(stop),
+					repaired: { cut: "check", why: e.message },
+				});
+			}
+			writeResult(results, "breaks.json", JSON.stringify(breaks));
+			let last = first;
+			if (breaks.length > 0) {
+				removeTree(dir);
+				copyItem(item, dir);
+				stagePatch(stop.patch, dir);
+				readLeftMs = startClock();
+				const called = `${name}-repair`;
+				last = await goAs(
+					{
+						...base,
+						name: called,
+						sessionId: crypto.randomUUID(),
+						events: at("transcripts", `${called}.jsonl`),
+					},
+					{ prompt: fixPrompt(item, breaks), budgetUsd: repairUsd },
+				);
+				reviewUsd = last.result?.total_cost_usd ?? (last.init ? repairUsd : 0);
+				const broke = failureOf(last);
+				if (broke) return end({ status: "void", ...broke });
+			}
+			const repaired = save("repaired", last);
+			writeEnded({ stop: stop.ended, repaired: repaired.ended });
+			return end({
+				status: "done",
+				stopMinutes,
+				stop: brief(stop),
+				repaired: {
+					...brief(repaired),
+					costUsd: costUsd + reviewUsd,
+					breaks: breaks.length,
+				},
+			});
+		}
 		if (review) {
 			const spentAtStop = costUsd;
 			readLeftMs = startClock();
