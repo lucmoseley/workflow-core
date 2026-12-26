@@ -130,7 +130,12 @@ export const firstDifference = (spec, wants, gots) => {
 };
 
 export const failure = (kind, spec, said) => {
-	const rest = JSON.stringify(spec).replaceAll("'", "'\\''");
+	const rest = JSON.stringify(spec)
+		.replaceAll("'", "'\\''")
+		.replace(
+			/(?:word ){20,}/,
+			(run) => `'"$(printf 'word %.0s' {1..${run.length / 5}})"'`,
+		);
 	const how = `To see it, run: node trial/replay.mjs '${rest}'`;
 	const text = `${said}\nThe case is ${kind}. `;
 	const room = MOST_CHARS - text.length;

@@ -30,6 +30,9 @@ commit() { git add -A; git commit -qm x --allow-empty; }`;
 const SETTING = `To run a case, start bash in a copy of your repository, all committed, and enter:
 ${WORDS}`;
 
+const CACHE_NAMES =
+	"# Below, put the cache files that your own run writes in place of those named: their names may change with the generator's code.";
+
 export const cutOf = ({ keeps }) =>
 	({
 		undefined: CUT,
@@ -506,15 +509,14 @@ function tellDifference(got, want) {
 function tell({ kase, at, got, want, done }, cut) {
 	const { name, test } = kase;
 	const head = `${test ? `Test "${test}", case "${name}"` : `Case "${name}"`}. Limit: ${SAME_MAP}.\n`;
+	const steps = kase.steps.map(stepOf).slice(0, at + 1);
 	const script = [
 		cut,
+		steps.some((s) => s.doToKept || s.doToWritten) && CACHE_NAMES,
 		layingOf(kase),
 		"commit",
 		"G",
-		...kase.steps
-			.map(stepOf)
-			.slice(0, at + 1)
-			.flatMap((s, i) => [done[i], runOf(s)]),
+		...steps.flatMap((s, i) => [done[i], runOf(s)]),
 	]
 		.filter(Boolean)
 		.join("\n");
