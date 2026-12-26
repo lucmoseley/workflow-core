@@ -116,11 +116,12 @@ function readOpenGroups(sessionId) {
 
 /**
  * @param {ChildRecord} record
+ * @param {Date} at
  * @returns {ChildRecord}
  */
-function shutTabs({ heldTab, heldSince, tabs = [], ...rest }) {
+function shutTabs({ heldTab, heldSince, tabs = [], ...rest }, at) {
 	const held = heldTab && tabs.length === 0 ? [heldTab] : tabs;
-	return { ...rest, tabs: held, tabsShut: true };
+	return { ...rest, tabs: held, tabsShut: true, shutAt: at.toISOString() };
 }
 
 /**
@@ -131,7 +132,7 @@ function shutTabs({ heldTab, heldSince, tabs = [], ...rest }) {
  * @returns {ChildRecord}
  */
 function buildRetry(record, { outcome, reason }, by, at) {
-	const next = isShut(outcome) ? shutTabs(record) : record;
+	const next = isShut(outcome) ? shutTabs(record, at) : record;
 	if (outcome === "no-window" || by === "launcher")
 		return { ...next, lastReason: reason };
 	return {

@@ -9,6 +9,7 @@ import {
 	named,
 } from "./chrome-child.js";
 import {
+	buildBashAnswer,
 	buildChromeCall,
 	buildTabContext,
 	buildToolResultRow,
@@ -155,33 +156,18 @@ describe("createTabTally", () => {
 		'const GROUP_GONE = "This session\'s tab group no longer exists";';
 	const Closed7 = "Closed tab 7. done";
 	const NoGroup = "This session has no tab group of its own";
-	const runBash = (text: string) => [
-		{
-			type: "assistant",
-			message: {
-				content: [{ type: "tool_use", id: "toolu_2", name: "Bash", input: {} }],
-			},
-		},
-		{
-			type: "user",
-			message: {
-				content: [
-					{ type: "tool_result", tool_use_id: "toolu_2", content: text },
-				],
-			},
-		},
-	];
-
 	it.each(["hello", Grep, Closed7])(
-		"keeps an open tab where a Bash call prints %j",
+		"keeps an open tab where a Bash call prints %j (#8576)",
 		(text) => {
-			expect(left(Open7, ...runBash(text))).toMatchObject([{ tabId: 7 }]);
+			expect(left(Open7, ...buildBashAnswer(text))).toMatchObject([
+				{ tabId: 7 },
+			]);
 		},
 	);
 
-	it("drops a closed tab though a Bash call printed that the session has no group", () => {
+	it("drops a closed tab though a Bash call printed that the session has no group (#8576)", () => {
 		expect(
-			left(Open7, ...runBash(NoGroup), buildToolResultRow(Closed7)),
+			left(Open7, ...buildBashAnswer(NoGroup), buildToolResultRow(Closed7)),
 		).toEqual([]);
 	});
 
@@ -190,9 +176,12 @@ describe("createTabTally", () => {
 		[Grep, 0],
 		[Closed7, 0],
 		[NoGroup, 1],
-	])("where a Chrome tool answers %j, holds %i tab(s)", (text, held) => {
-		expect(left(Open7, buildToolResultRow(text))).toHaveLength(held);
-	});
+	])(
+		"where a Chrome tool answers %j, holds %i tab(s) (#8576)",
+		(text, held) => {
+			expect(left(Open7, buildToolResultRow(text))).toHaveLength(held);
+		},
+	);
 
 	it("reads no tab list out of page text or the assistant's own words", () => {
 		expect(

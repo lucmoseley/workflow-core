@@ -166,7 +166,7 @@ describe("dropGroups", () => {
 		{ end: "still runs", isLive: true, outcome: "failed", gone: [] },
 		{ end: "ended too", isLive: false, outcome: "closed", gone: ["4:42.1"] },
 	])(
-		"ends $outcome where another child listed the group's page, its launcher died and it $end",
+		"ends $outcome where another child listed the group's page, its launcher died and it $end (#8576)",
 		({ isLive, outcome, gone }) => {
 			const tabs = [{ ...buildPage("Docs"), tabId: 11 }];
 			const live = buildLiveRecord();

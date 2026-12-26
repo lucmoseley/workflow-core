@@ -1,0 +1,40 @@
+{
+	"recordedBy": "jq -c 'select(.message.content | type == \"array\") | {type, message: {role: .message.role, content: .message.content}}' <a transcript of a session that called tabs_create_mcp>, keeping that call and its answer, their ids replaced",
+	"harness": "2.1.358 (Claude Code)",
+	"rows": [
+		{
+			"type": "assistant",
+			"message": {
+				"role": "assistant",
+				"content": [
+					{
+						"type": "tool_use",
+						"id": "toolu_1",
+						"name": "mcp__claude-in-chrome__tabs_create_mcp",
+						"input": {},
+						"caller": { "type": "direct" }
+					}
+				]
+			}
+		},
+		{
+			"type": "user",
+			"message": {
+				"role": "user",
+				"content": [
+					{
+						"tool_use_id": "toolu_1",
+						"type": "tool_result",
+						"content": [
+							{ "type": "text", "text": "Created new tab. Tab ID: 9" },
+							{
+								"type": "text",
+								"text": "\n\nTab Context:\n- Executed on tabId: 9\n- Available tabs:\n  • tabId 8: \"New tab\" (\"chrome://newtab/\")\n  • tabId 9: \"New tab\" (\"chrome://newtab/\")"
+							}
+						]
+					}
+				]
+			}
+		}
+	]
+}

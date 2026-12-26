@@ -29,7 +29,7 @@ const FAILED_BACKOFF_MS = 6 * 60 * 60 * 1000;
  *   startedAt: string, attempts: number, lastAttemptAt?: string,
  *   lastReason?: string, tabs?: HeldTab[],
  *   seen?: import("./chrome-child.js").Page[], tabsShut?: boolean,
- *   heldSince?: string, heldTab?: HeldTab, groups?: string[],
+ *   shutAt?: string, heldSince?: string, heldTab?: HeldTab, groups?: string[],
  *   profile?: string | null, session?: string | null, tabWindows?: number[],
  * }} ChildRecord
  * @typedef {ChildRecord & {givenUpAt: string, reason: string}} GivenUpRecord

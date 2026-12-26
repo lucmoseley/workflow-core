@@ -255,7 +255,7 @@ describe("classing each Chrome child", () => {
 		expect(r.text).toContain("held: 0 child(ren)");
 	});
 
-	it("counts a child whose tabs a close shut on its own line, not as a finding", async () => {
+	it("counts a child whose tabs a close shut on its own line, not as a finding (#8576)", async () => {
 		const tabs: [number, string, string][] = [
 			[5, "https://shut.example/", "Shut"],
 		];
@@ -268,6 +268,22 @@ describe("classing each Chrome child", () => {
 			`UNEXPLAINED-TAB\t${open}\t${seatA}\t"Shut" (https://shut.example/)`,
 		]);
 		expect(r.text).toContain("shut: 1 child(ren) whose tabs are closed");
+	});
+
+	it("reports a tab a session opened after a close shut its earlier ones (#8576)", async () => {
+		const id = uuid();
+		const open = (timestamp: string, ...tab: [number, string, string]) => [
+			{ ...buildChromeCall(id), timestamp },
+			{ ...buildResult(id, buildTabContext(tab)), timestamp },
+		];
+		transcript(id, [
+			...open("2026-11-24T10:00:00Z", 5, "https://shut.example/", "Shut"),
+			...open("2026-11-24T11:00:00Z", 9, "https://later.example/", "Later"),
+		]);
+		record(id, { tabsShut: true, shutAt: "2026-11-24T10:30:00Z" });
+		expect(await keys()).toEqual([
+			`UNEXPLAINED-TAB\t${id}\t${seatA}\t"Later" (https://later.example/)`,
+		]);
 	});
 
 	it("reports a given-up child, one whose transcript shows no tab left included", async () => {
