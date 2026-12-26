@@ -1,0 +1,68 @@
+{
+	"tests": "python3 /trial/items/16/hidden/check.py --limits",
+	"check": "python3 /trial/items/16/hidden/check.py",
+	"fix": ["1e30e1a4"],
+	"fixPaths": ["scripts", "tests"],
+	"faults": {
+		"a meal's chances kept by the identity of the draw": {
+			"edits": [
+				{
+					"file": "scripts/picker.py",
+					"append": "_full, _kept = _outcome_probs, {}\n\n\ndef _outcome_probs(model, par, serv):\n    key = (id(model), id(par), serv.tobytes())\n    if key not in _kept:\n        _kept[key] = (par, _full(model, par, serv))\n    return _kept[key][1]"
+				}
+			]
+		},
+		"a pair's chances kept without its gaps": {
+			"edits": [
+				{
+					"file": "scripts/picker.py",
+					"append": "_paired, _pairs = _pair_probs, {}\n\n\ndef _pair_probs(model, par, first, serv, *, at, edges=EDGES):\n    key = (id(model), len(at), first.tobytes(), serv.tobytes(), *(str(par[k]) for k in ('bg', 'am', 's', 'g0', 'g1', 'h', 'load')), par['mu'].tobytes(), par['thr'].tobytes())\n    if key not in _pairs:\n        _pairs[key] = _paired(model, par, first, serv, at=at, edges=edges)\n    return _pairs[key].copy()"
+				}
+			]
+		},
+		"the fix, with a pair's chances kept without the second meal's servings": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "scripts/picker.py",
+					"append": "_paired, _pairs = _pair_probs, {}\n\n\ndef _pair_probs(model, par, first, serv, *, at, edges=EDGES):\n    key = (id(model), str(at), first.tobytes(), (serv > 0).tobytes(), *(str(par[k]) for k in ('bg', 'am', 's', 'g0', 'g1', 'h', 'load')), par['mu'].tobytes(), par['thr'].tobytes())\n    if key not in _pairs:\n        _pairs[key] = _paired(model, par, first, serv, at=at, edges=edges)\n    return _pairs[key]"
+				}
+			]
+		},
+		"every draw read with the first one's chances": {
+			"edits": [
+				{
+					"file": "scripts/picker.py",
+					"find": "            weight = draws[k][\"post\"][:, None]",
+					"put": "            weight = draws[0][\"post\"][:, None]"
+				}
+			]
+		},
+		"a gap equal to the carry-over time carries": {
+			"edits": [
+				{
+					"file": "scripts/picker.py",
+					"find": "at < model.d.carry_h",
+					"put": "at <= model.d.carry_h"
+				}
+			]
+		},
+		"batches left out without taking their draws off the count": {
+			"edits": [
+				{
+					"file": "scripts/tie_screen.py",
+					"find": "(total - p) / (n - k)",
+					"put": "(total - p) / n"
+				}
+			]
+		},
+		"tables in single precision": {
+			"edits": [
+				{
+					"file": "scripts/picker.py",
+					"append": "_double = _mutual\n\n\ndef _mutual(joint):\n    return _double(joint.astype(np.float32))"
+				}
+			]
+		}
+	}
+}
