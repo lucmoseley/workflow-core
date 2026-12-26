@@ -80,16 +80,28 @@ function textParts(content) {
 
 /**
  * @param {unknown} row
- * @returns {string[]}
+ * @param {"assistant" | "user"} by
+ * @returns {({type?: unknown, id?: unknown, name?: unknown,
+ *   tool_use_id?: unknown, content?: unknown} | null)[]}
  */
-function toolResultTexts(row) {
+function contentBlocks(row, by) {
 	const { type, message } =
 		/** @type {{type?: unknown, message?: {content?: unknown}}} */ (row ?? {});
-	if (type !== "user" || !Array.isArray(message?.content)) return [];
-	return message.content
-		.filter((block) => block?.type === "tool_result")
-		.flatMap((block) => textParts(block.content));
+	return type === by && Array.isArray(message?.content) ? message.content : [];
 }
+
+/**
+ * @param {unknown} row
+ * @param {Set<unknown>} callIds
+ * @returns {string[]}
+ */
+const toolResultTexts = (row, callIds) =>
+	contentBlocks(row, "user")
+		.filter(
+			(block) =>
+				block?.type === "tool_result" && callIds.has(block.tool_use_id),
+		)
+		.flatMap((block) => textParts(block?.content));
 
 /**
  * @param {string} text
@@ -128,21 +140,19 @@ function applyLine(open, line) {
 
 /**
  * @param {unknown} row
- * @returns {boolean}
+ * @returns {unknown[]}
  */
-function isChromeCall(row) {
-	const { type, message } =
-		/** @type {{type?: unknown, message?: {content?: unknown}}} */ (row ?? {});
-	return (
-		type === "assistant" &&
-		Array.isArray(message?.content) &&
-		message.content.some(
+const chromeCallIds = (row) =>
+	contentBlocks(row, "assistant")
+		.filter(
 			(block) =>
 				block?.type === "tool_use" &&
 				String(block.name).startsWith(CHROME_TOOL_PREFIX),
 		)
-	);
-}
+		.map((block) => block?.id);
+
+/** @param {unknown} row */
+const isChromeCall = (row) => chromeCallIds(row).length > 0;
 
 /** @param {unknown} row */
 const readRowTime = (row) =>
@@ -156,6 +166,8 @@ function createTabTally(closedMs) {
 	const orphaned = [];
 	/** @type {Map<string, Page>} */
 	const seen = new Map();
+	/** @type {Set<unknown>} */
+	const callIds = new Set();
 	let hasCalled = false;
 	const readText = (/** @type {string} */ text) => {
 		for (const line of text.split("\n")) applyLine(open, line);
@@ -168,9 +180,11 @@ function createTabTally(closedMs) {
 	return {
 		/** @param {unknown} row */
 		read(row) {
+			const ids = chromeCallIds(row);
+			for (const id of ids) callIds.add(id);
 			if (closedMs !== undefined && !(readRowTime(row) > closedMs)) return;
-			hasCalled ||= isChromeCall(row);
-			toolResultTexts(row).forEach(readText);
+			hasCalled ||= ids.length > 0;
+			toolResultTexts(row, callIds).forEach(readText);
 		},
 		/** @returns {OpenTab[]} */
 		left() {

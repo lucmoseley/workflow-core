@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readProcStartOf } from "./lib/arbiter-proc.js";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { buildChromeAnswer, buildTabContext } from "./lib/chrome-rows-fake.ts";
 import {
 	buildFakeDesktop,
 	buildOpenGroup,
@@ -317,12 +317,14 @@ describe("chrome-close --own", () => {
 	const writeTranscript = () => {
 		const slug = path.join(seat, "projects", "-repo");
 		fs.mkdirSync(slug, { recursive: true });
-		const row = buildToolResultRow(
+		const rows = buildChromeAnswer(
 			buildTabContext([8, "https://example.com/", "Example"]),
 		);
 		fs.writeFileSync(
 			path.join(slug, `${OTHER_ID}.jsonl`),
-			`${JSON.stringify({ ...row, timestamp: ago(HOUR_MS) })}\n`,
+			rows
+				.map((r) => `${JSON.stringify({ ...r, timestamp: ago(HOUR_MS) })}\n`)
+				.join(""),
 		);
 	};
 	const markers = () => path.join(dir, ".claude", "tmp", "markers");
@@ -355,7 +357,10 @@ describe("chrome-close --own", () => {
 		writeTranscript();
 		const used = writeUsedMarker();
 		expect(readEnd(own({}))).toEqual({ status: 0, outcome: "no-window" });
-		expect(readStoredRecord(OTHER_ID)).toMatchObject({ tabsShut: true });
+		expect(readStoredRecord(OTHER_ID)).toMatchObject({
+			tabsShut: true,
+			shutAt: NOW,
+		});
 		expect(fs.existsSync(used)).toBe(false);
 	});
 

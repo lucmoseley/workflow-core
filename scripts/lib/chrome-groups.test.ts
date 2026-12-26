@@ -162,6 +162,30 @@ describe("dropGroups", () => {
 		expect(outcomes).toEqual(["failed"]);
 	});
 
+	it.each([
+		{ end: "still runs", isLive: true, outcome: "failed", gone: [] },
+		{ end: "ended too", isLive: false, outcome: "closed", gone: ["4:42.1"] },
+	])(
+		"ends $outcome where another child listed the group's page, its launcher died and it $end (#8576)",
+		({ isLive, outcome, gone }) => {
+			const tabs = [{ ...buildPage("Docs"), tabId: 11 }];
+			const live = buildLiveRecord();
+			writeRecord({
+				...live,
+				launcherStart: "1",
+				childPid: live.launcherPid,
+				childStart: isLive ? live.launcherStart : "1",
+				tabs,
+			});
+			const { deleted, outcomes } = drop(
+				[buildOwner({ tabs })],
+				[buildOpenGroup(4, "42.1", "Docs")],
+			);
+			expect(deleted).toEqual(gone);
+			expect(outcomes).toEqual([outcome]);
+		},
+	);
+
 	it("takes both groups of two ended children that show one page", () => {
 		const tabs = [buildPage("Docs")];
 		const { deleted } = drop(

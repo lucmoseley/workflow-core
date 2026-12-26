@@ -108,6 +108,9 @@ async function run(ctx) {
 	ctx.say(
 		`held: ${of("held").length} child(ren) holding a hand-over tab within its ${hours} h hold.`,
 	);
+	ctx.say(
+		`shut: ${of("shut").length} child(ren) whose tabs are closed but whose saved group is still to delete; the session-start sweep retries each.`,
+	);
 	const counted = census.children.length - of("running").length;
 	if (ctx.findings.length === 0)
 		return {

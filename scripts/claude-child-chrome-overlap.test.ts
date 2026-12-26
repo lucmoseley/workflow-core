@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { buildChromeAnswer, buildTabContext } from "./lib/chrome-rows-fake.ts";
 import { buildFakeDesktop, buildOpenGroup } from "./lib/chrome-windows-fake.ts";
 import {
 	buildRunEnv,
@@ -73,7 +73,7 @@ process.stdin.on("end", () => process.exit(0));
 process.stdin.once("data", async () => {
 	await until(${JSON.stringify(gate(`${name}-open`))});
 	open();
-	say(${JSON.stringify(buildToolResultRow(buildTabContext([8, `https://example.com/${name}`, `Page ${name}`])))});
+	${JSON.stringify(buildChromeAnswer(buildTabContext([8, `https://example.com/${name}`, `Page ${name}`])))}.forEach(say);
 	fs.writeFileSync(${JSON.stringify(gate(`${name}-opened`))}, "");
 	await until(${JSON.stringify(gate(`${name}-close`))});
 	say(${JSON.stringify(buildResultRow())});
