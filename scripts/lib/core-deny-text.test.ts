@@ -85,6 +85,17 @@ describe("coreDenyTexts", () => {
 		).toEqual([]);
 	});
 
+	it("keeps its place past a comment inside a template and an astral character", () => {
+		expect(
+			core(
+				`const label = \`\u{1F600} ${dollarBrace("/* deny( */ n")}\`;`,
+				"// \u{1F600}",
+				'const REASON = "kept";',
+				'const decide = () => ({ deny: "refused" });',
+			),
+		).toEqual(["kept", "refused"]);
+	});
+
 	it("is not derailed by a regex literal holding a backtick (#3001)", () => {
 		expect(
 			core(
@@ -117,6 +128,14 @@ describe("decideModule", () => {
 					'import { decide } from "./lib/agent-poll.mts";',
 					"run({ decide });",
 				].join("\n"),
+			),
+		).toBe("./lib/agent-poll.mts");
+	});
+
+	it("reads past a comment inside the import", () => {
+		expect(
+			decideModule(
+				'import { /* } */ de/**/cide } from // here\n"./lib/agent-poll.mts";',
 			),
 		).toBe("./lib/agent-poll.mts");
 	});

@@ -43,6 +43,8 @@ const ALL_KINDS = /** @type {EdgeKind[]} */ ([
 
 const SOURCE_RE = /(?:^|[\s;&|(])(?:source|\.)[ \t]+([^;&|\n]+)/gm;
 
+const SOURCE_WORD_RE = /(?<![^\s;&|(])(?:source|\.)[ \t]/g;
+
 const SOURCE_PREFIX_RE = /^.*[$})]\w*\//;
 
 const SOURCED_TAIL_RE = /^[\w.-]+(?:\/[\w.-]+)*\.sh$/;
@@ -127,46 +129,34 @@ function parseEdges(rel, text, opts) {
 		isFile: opts.isFile ?? (() => false),
 		manifest: opts.manifest ?? (() => null),
 	};
-	/** @param {EdgeKind} kind */
-	const isTextOnly = (kind) =>
-		TEXT_ONLY.has(kind) || (kind === "source" && !opts.isFile);
 	return [...new Set(opts.kinds ?? ALL_KINDS)].flatMap((kind) =>
-		(isTextOnly(kind) ? readOnce(kind, ctx) : READERS[kind](ctx)).map((to) =>
+		READERS[kind](ctx).map((to) =>
 			typeof to === "string" ? { kind, to } : { kind, ...to },
 		),
 	);
 }
 
-/** @type {Set<EdgeKind>} */
-const TEXT_ONLY = new Set([
-	"require",
-	"import",
-	"rule-file",
-	"dirname-path",
-	"root-file",
-]);
-
-/** @type {Map<string, Map<string, EdgeTarget[]>>} */
-const targetsByText = new Map();
-
 /**
- * @param {EdgeKind} kind
- * @param {ReadCtx} ctx
- * @returns {EdgeTarget[]}
+ * @template T
+ * @param {(dir: string, text: string) => T} parse
+ * @returns {(ctx: ReadCtx) => T}
  */
-function readOnce(kind, ctx) {
-	let targets = targetsByText.get(ctx.text);
-	if (!targets) {
-		targets = new Map();
-		targetsByText.set(ctx.text, targets);
-	}
-	const key = `${kind}\0${ctx.dir}`;
-	let read = targets.get(key);
-	if (!read) {
-		read = READERS[kind](ctx);
-		targets.set(key, read);
-	}
-	return read;
+function onceByText(parse) {
+	/** @type {Map<string, Map<string, T>>} */
+	const byText = new Map();
+	return ({ dir, text }) => {
+		let byDir = byText.get(text);
+		if (!byDir) {
+			byDir = new Map();
+			byText.set(text, byDir);
+		}
+		let parsed = byDir.get(dir);
+		if (parsed === undefined) {
+			parsed = parse(dir, text);
+			byDir.set(dir, parsed);
+		}
+		return parsed;
+	};
 }
 
 /**
@@ -174,13 +164,18 @@ function readOnce(kind, ctx) {
  * @typedef {{ rel: string, dir: string, text: string,
  *   isFile: (rel: string) => boolean,
  *   manifest: () => import("./guard-cores.js").Manifest | null }} ReadCtx
- * @type {Record<EdgeKind, (ctx: ReadCtx) => EdgeTarget[]>}
  */
+
+const sourcedIn = onceByText(parseSourced);
+const runsIn = onceByText(parseRuns);
+
+/** @type {Record<EdgeKind, (ctx: ReadCtx) => EdgeTarget[]>} */
 const READERS = {
-	source: ({ dir, text, isFile }) => parseSourced(dir, text, isFile),
-	require: ({ dir, text }) => parseRequires(dir, text),
-	import: ({ dir, text }) => parseImports(dir, text),
-	run: ({ dir, text, isFile }) => parseRuns(dir, text, isFile),
+	source: (ctx) =>
+		pickEach(sourcedIn(ctx), ctx.isFile).filter((to) => !isUnder(to, [".."])),
+	require: onceByText(parseRequires),
+	import: onceByText(parseImports),
+	run: (ctx) => pickEach(runsIn(ctx), ctx.isFile),
 	launch: ({ rel, dir, text, isFile }) => parseLaunches(rel, dir, text, isFile),
 	"manifest-core": ({ rel, manifest }) => {
 		const read = rel === DISPATCH_KIT ? manifest() : null;
@@ -191,10 +186,11 @@ const READERS = {
 		const host = read && hostOf(read, rel);
 		return host ? [host] : [];
 	},
-	"rule-file": ({ text }) => parseRuleFiles(text),
-	"dirname-path": ({ dir, text }) =>
+	"rule-file": onceByText((_, text) => parseRuleFiles(text)),
+	"dirname-path": onceByText((dir, text) =>
 		parseLiteralJoins(DIRNAME_PATH_RE, dir, text),
-	"root-file": ({ text }) =>
+	),
+	"root-file": onceByText((_, text) =>
 		[
 			...new Set([
 				...parseLiteralJoins(ROOT_PATH_RE, "", text),
@@ -204,25 +200,39 @@ const READERS = {
 				...parseQuotedPaths(PATH_CONST_RE, text),
 			]),
 		].sort(),
+	),
 };
 
 /**
  * @param {string} dir
  * @param {string} text
- * @param {(rel: string) => boolean} isFile
- * @returns {string[]}
+ * @returns {string[][]}
  */
-function parseSourced(dir, text, isFile) {
-	/** @type {string[]} */
+function parseSourced(dir, text) {
+	/** @type {string[][]} */
 	const out = [];
-	for (const line of shellCodeLines(text))
-		for (const m of line.matchAll(SOURCE_RE)) {
+	for (const { line } of linesHolding(text, SOURCE_WORD_RE))
+		for (const m of shellCode(line).matchAll(SOURCE_RE)) {
 			const tail = sourcedTail(requiredGroup(m, 1, SOURCE_RE));
-			if (tail === null) continue;
-			const to = pick(sourceCandidates(dir, tail), isFile);
-			if (!isUnder(to, [".."]) && !out.includes(to)) out.push(to);
+			if (tail !== null) out.push(sourceCandidates(dir, tail));
 		}
 	return out;
+}
+
+/**
+ * @param {string} text
+ * @param {RegExp} mark
+ * @returns {Generator<{ line: string, at: number }>}
+ */
+function* linesHolding(text, mark) {
+	let end = -1;
+	for (const { index } of text.matchAll(mark)) {
+		if (index < end) continue;
+		const at = text.lastIndexOf("\n", index) + 1;
+		const newline = text.indexOf("\n", index);
+		end = newline < 0 ? text.length : newline;
+		yield { line: text.slice(at, end), at };
+	}
 }
 
 /**
@@ -249,14 +259,10 @@ function sourceCandidates(dir, tail) {
 	return candidates;
 }
 
-/**
- * @param {string} text
- */
-function shellCodeLines(text) {
-	return text.split("\n").map((line) => {
-		const at = line.search(/(?:^|\s)#/);
-		return at < 0 ? line : line.slice(0, at);
-	});
+/** @param {string} line */
+function shellCode(line) {
+	const at = line.search(/(?:^|\s)#/);
+	return at < 0 ? line : line.slice(0, at);
 }
 
 /**
@@ -311,11 +317,7 @@ function parseImports(dir, text) {
  */
 function liveRequires(text) {
 	const out = [];
-	let offset = 0;
-	for (const line of text.split("\n")) {
-		const lineAt = offset;
-		offset += line.length + 1;
-		if (!line.includes("require(")) continue;
+	for (const { line, at: lineAt } of linesHolding(text, /require\(/g)) {
 		const comment = /^\s*(?:\/\*|\*)/.test(line) ? 0 : line.indexOf("//");
 		for (const m of line.matchAll(REQUIRE_RE)) {
 			const at = m.index ?? 0;
@@ -347,12 +349,14 @@ function destructuredBefore(text, at) {
 /**
  * @param {string} dir
  * @param {string} text
- * @param {(rel: string) => boolean} isFile
- * @returns {string[]}
+ * @returns {string[][]}
  */
-function parseRuns(dir, text, isFile) {
+function parseRuns(dir, text) {
 	/** @template {{prefix: string}} M @param {M[]} matches */
 	const live = (matches) => matches.filter((m) => !m.prefix.includes("//"));
+	const runs = live(parseProgramRuns(text));
+	const vars = live(parseProgramVars(text));
+	if (runs.length === 0 && vars.length === 0) return [];
 	const dirs = parseAssignments(
 		text,
 		VAR_DIR_RE,
@@ -361,24 +365,15 @@ function parseRuns(dir, text, isFile) {
 	);
 	const assigned = parseAssignments(text, VAR_PATH_RE, dirs);
 	const tails = [
-		...live(parseProgramRuns(text)).flatMap((m) =>
-			underLead(m.lead, m.value, dirs),
-		),
-		...live(parseProgramVars(text)).flatMap((m) => assigned.get(m.value) ?? []),
+		...runs.flatMap((m) => underLead(m.lead, m.value, dirs)),
+		...vars.flatMap((m) => assigned.get(m.value) ?? []),
 	];
 	// #3144
-	return [
-		...new Set(
-			tails.map((tail) => {
-				const root = path.posix.normalize(tail);
-				const sibling = path.posix.join(dir, tail);
-				return pick(
-					root.startsWith("scripts/") ? [sibling, root] : [sibling],
-					isFile,
-				);
-			}),
-		),
-	];
+	return tails.map((tail) => {
+		const root = path.posix.normalize(tail);
+		const sibling = path.posix.join(dir, tail);
+		return root.startsWith("scripts/") ? [sibling, root] : [sibling];
+	});
 }
 
 /**
@@ -492,12 +487,16 @@ function parseQuotedPaths(re, text) {
 }
 
 /**
- * @param {string[]} candidates
+ * @param {string[][]} candidates
  * @param {(rel: string) => boolean} isFile
- * @returns {string}
+ * @returns {string[]}
  */
-function pick(candidates, isFile) {
-	return candidates.find(isFile) ?? /** @type {string} */ (candidates[0]);
+function pickEach(candidates, isFile) {
+	return [
+		...new Set(
+			candidates.map((c) => c.find(isFile) ?? /** @type {string} */ (c[0])),
+		),
+	];
 }
 
 /**

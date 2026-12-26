@@ -1,4 +1,4 @@
-const { scanJs, stripComments } = require("./strip-comments.js");
+const { scanJs } = require("./strip-comments.js");
 
 const BOUND_TO_RE = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\+?=\s*$/;
 
@@ -118,21 +118,40 @@ const callRe = (name) =>
  * literals: Literal[],
  * bound: Map<string, string[]>,
  * bodies: Map<string, [number, number]>,
- * assigned: Map<string, [number, number][]>,
+ * assigned: Map<string, number[]>,
  * }} Lexed
  */
 
 /**
  * @param {string} source
+ * @param {{ from: number, to: number, fill: string }[]} spans
+ */
+function replaceSpans(source, spans) {
+	let out = "";
+	let done = 0;
+	for (const { from, to, fill } of spans.sort((a, b) => a.from - b.from)) {
+		if (from < done) continue;
+		out += source.slice(done, from) + fill.repeat(to - from);
+		done = to;
+	}
+	return out + source.slice(done);
+}
+
+/**
+ * @typedef {ReturnType<typeof scanJs>} Scan
+ * @param {string} source
+ * @param {Scan} scan
  * @returns {Lexed}
  */
-function lex(source) {
-	const { comments, literals } = scanJs(source);
-	// #4170
-	const units = source.split("");
-	for (const [from, to] of comments) units.fill(" ", from, to);
-	for (const { at, raw } of literals) units.fill("0", at, at + raw.length);
-	const blank = units.join("");
+function lex(source, { comments, literals }) {
+	const blank = replaceSpans(source, [
+		...comments.map(([from, to]) => ({ from, to, fill: " " })),
+		...literals.map(({ at, raw }) => ({
+			from: at,
+			to: at + raw.length,
+			fill: "0",
+		})),
+	]);
 
 	/** @type {Lexed} */
 	const lx = {
@@ -159,10 +178,9 @@ function lex(source) {
 	}
 	for (const m of blank.matchAll(ASSIGNED_RE)) {
 		const name = m[1] ?? "";
-		const from = m.index + m[0].length;
-		const spans = lx.assigned.get(name) ?? [];
-		spans.push([from, expressionEnd(blank, from, false)]);
-		lx.assigned.set(name, spans);
+		const starts = lx.assigned.get(name) ?? [];
+		starts.push(m.index + m[0].length);
+		lx.assigned.set(name, starts);
 	}
 	return lx;
 }
@@ -201,15 +219,19 @@ function followedSpans(lx, name) {
 	const body = lx.bodies.get(name);
 	if (body !== undefined) return [body];
 	if (lx.bound.has(name)) return [];
-	return lx.assigned.get(name) ?? [];
+	return (lx.assigned.get(name) ?? []).map((from) => [
+		from,
+		expressionEnd(lx.blank, from, false),
+	]);
 }
 
 /**
  * @param {string} source
+ * @param {Scan} [scan]
  * @returns {string[]}
  */
-function coreDenyTexts(source) {
-	const lx = lex(source);
+function coreDenyTexts(source, scan = scanJs(source)) {
+	const lx = lex(source, scan);
 	/** @type {Set<string>} */
 	const texts = new Set();
 	for (const [name, strings] of lx.bound)
@@ -221,9 +243,16 @@ function coreDenyTexts(source) {
 	return [...texts];
 }
 
-/** @param {string} source */
-function decideModule(source) {
-	return DECIDE_FROM_RE.exec(stripComments(source))?.[1] ?? null;
+/**
+ * @param {string} source
+ * @param {Scan} [scan]
+ */
+function decideModule(source, { comments } = scanJs(source)) {
+	const code = replaceSpans(
+		source,
+		comments.map(([from, to]) => ({ from, to, fill: "" })),
+	);
+	return DECIDE_FROM_RE.exec(code)?.[1] ?? null;
 }
 
 module.exports = { coreDenyTexts, decideModule };

@@ -8,14 +8,14 @@ import { ANCHORS, anchorExpiryKit } from "./lib/guard-registry-testkit.ts";
 describe("--against HEAD reads HEAD under HEAD's own checker, so a digest-code change that expires a row is refused (#4807)", () => {
 	const { stagingRepo, gate, review, added } = anchorExpiryKit();
 	const digestCode = "scripts/lib/guard-digest.js";
-	const loop = "for (const lib of sourcedBy(view, rel, text, !stack).sort())";
+	const loop = "for (const lib of source.deps)";
 	const widen = (root: string) => {
 		const code = fs.readFileSync(path.join(root, digestCode), "utf8");
 		if (!code.includes(loop)) throw new Error(`no ${loop} in ${digestCode}`);
 		return {
 			[digestCode]: code.replace(
 				loop,
-				'for (const lib of [...sourcedBy(view, rel, text, !stack), ...(rel === "scripts/guard-branch.sh" ? ["scripts/guard-amend.sh"] : [])].sort())',
+				'for (const lib of [...source.deps, ...(rel === "scripts/guard-branch.sh" ? ["scripts/guard-amend.sh"] : [])].sort())',
 			),
 		};
 	};

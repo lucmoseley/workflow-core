@@ -663,14 +663,15 @@ const { walkReach } = require("./lib/guard-reach.js");
 const {
 	DEP_KINDS,
 	ReadFault,
+	buildDiskView,
 	digestIn,
-	digestOf,
 	isDep,
 	isHashCandidate,
 	readOptsOf,
 } = require("./lib/guard-digest.js");
 const { isHookShim, shimAnnotation } = require("./lib/hook-shim.js");
 const { coreDenyTexts, decideModule } = require("./lib/core-deny-text.js");
+const { scanJs } = require("./lib/strip-comments.js");
 const { isUnder, relativeUnder } = require("./lib/is-under.mts");
 
 function readHuskyHooks() {
@@ -1494,9 +1495,11 @@ function stalenessWarnings(describedBy, implicitScripts, anchors, fresh) {
 	const targets = [
 		...new Set([...describedBy.keys(), ...implicitScripts.keys()]),
 	].sort();
+	const view = buildDiskView(root);
 
 	for (const g of targets) {
 		const warning = targetWarning(g, describedBy, implicitScripts, {
+			view,
 			anchors,
 			fresh,
 		});
@@ -1542,9 +1545,10 @@ function reanchorLibraryMoved(describedBy, implicitScripts, anchors) {
 	/** @type {string[]} */
 	const moved = [];
 	let upgraded = 0;
+	const view = buildDiskView(root);
 	for (const [g, recorded] of Object.entries(anchors)) {
 		if (!describedBy.has(g) && !implicitScripts.has(g)) continue;
-		const now = digestOf(root, g);
+		const now = digestIn(view, g);
 		if (now.row === null || now.row === recorded) continue;
 		const kind = anchorKind(recorded, now);
 		if (kind === "STALE-PROSE") continue;
@@ -1570,11 +1574,16 @@ function whyNoDigest(g) {
  * @param {string} g
  * @param {Map<string, RuleRef[]>} describedBy
  * @param {Map<string, WiredScript>} implicitScripts
- * @param {{ anchors: Record<string, string>, fresh?: Set<string> }} held
+ * @param {{ view: import("./lib/guard-digest.js").TreeView, anchors: Record<string, string>, fresh?: Set<string> }} held
  * @returns {Warning | null}
  */
-function targetWarning(g, describedBy, implicitScripts, { anchors, fresh }) {
-	const now = digestOf(root, g);
+function targetWarning(
+	g,
+	describedBy,
+	implicitScripts,
+	{ view, anchors, fresh },
+) {
+	const now = digestIn(view, g);
 	const { row: current, hashed } = now;
 	if (current === null) return null;
 	const hashes = [...hashed].sort();
@@ -1825,10 +1834,11 @@ function reprintedSpans(ruleText, denyShingles) {
 function readDenyFile(rel) {
 	const source = dataOrNull(readText(path.join(root, rel)));
 	if (source === null) return null;
-	const node = isJsPath(rel);
+	if (!isJsPath(rel)) return { texts: denyTextsOf(source), core: null };
+	const scan = scanJs(source);
 	return {
-		texts: node ? coreDenyTexts(source) : denyTextsOf(source),
-		core: node ? decideModule(source) : null,
+		texts: coreDenyTexts(source, scan),
+		core: decideModule(source, scan),
 	};
 }
 
@@ -2652,7 +2662,8 @@ function blobMismatch(rel, blob) {
  * @returns {{ hashedBy: Map<string, Set<string>>, inputs: string[], absent: Set<string> }}
  */
 function readDigestInputs(paths) {
-	const digests = paths.map((g) => ({ g, ...digestOf(root, g) }));
+	const view = buildDiskView(root);
+	const digests = paths.map((g) => ({ g, ...digestIn(view, g) }));
 	const hashedBy = new Map(digests.map((d) => [d.g, d.hashed]));
 	const inputs = [...new Set(digests.flatMap((d) => [...d.hashed]))];
 	const absent = new Set(digests.flatMap((d) => [...d.absent]));
@@ -2726,7 +2737,8 @@ function reanchor(request, describedBy, implicitScripts, anchors) {
 		anchored: [],
 	};
 
-	for (const g of targets) reanchorTarget(run, g);
+	const view = buildDiskView(root);
+	for (const g of targets) reanchorTarget(run, view, g);
 	for (const l of buildStaleAtHeadLines(readStaleAtHead(root, run.anchored)))
 		printLine(l);
 
@@ -2941,9 +2953,10 @@ function readTreeBlobs(sha, paths) {
 
 /**
  * @param {ReviewRun} run
+ * @param {import("./lib/guard-digest.js").TreeView} view
  * @param {string} g
  */
-function reanchorTarget(run, g) {
+function reanchorTarget(run, view, g) {
 	const inputs = run.hashedBy.get(g);
 	const holders = heldInputs(inputs, run.held);
 	const unclaimed = [...(inputs ?? [])].filter((p) => run.unclaimed.has(p));
@@ -2964,7 +2977,7 @@ function reanchorTarget(run, g) {
 		);
 		return;
 	}
-	const d = digestOf(root, g).row;
+	const d = digestIn(view, g).row;
 	if (d === null) {
 		run.missing.push(g);
 		delete run.next[g];
@@ -3563,9 +3576,10 @@ function expiredBy(touched, anchors, rowsChanged, sidesOf) {
 		return { expired, gone };
 	/** @type {Map<string, Set<string>>} */
 	const onDisk = new Map();
+	const view = buildDiskView(root);
 	for (const g of Object.keys(anchors).sort()) {
 		if (touched.get(g) === "D") gone.push(g);
-		else onDisk.set(g, digestOf(root, g).hashed);
+		else onDisk.set(g, digestIn(view, g).hashed);
 	}
 	const { warm, at, kindBefore } = sidesOf();
 	warm([...new Set([...onDisk.values()].flatMap((h) => [...h]))]);
@@ -3661,8 +3675,12 @@ function buildSidesReader(ctx, ceiling, rev) {
 function sayExpired(ctx, { expired, gone }, anchors) {
 	const { describedBy } = scanRegistry();
 	const { scripts: implicitScripts } = scanImplicit();
+	const view = buildDiskView(root);
 	const rows = expired.flatMap(({ guard, via }) => {
-		const w = targetWarning(guard, describedBy, implicitScripts, { anchors });
+		const w = targetWarning(guard, describedBy, implicitScripts, {
+			view,
+			anchors,
+		});
 		return w ? [{ w, via, annotated: implicitScripts.has(guard) }] : [];
 	});
 	const owedRows = [
