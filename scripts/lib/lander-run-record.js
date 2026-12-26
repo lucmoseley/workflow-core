@@ -20,7 +20,8 @@ const PEAK_RUN_FLOOR = 10;
  * @typedef {{sha: string, kind: "whole" | "named", files: number,
  *   shards: number, verdict: import("./queue-lander.js").Verdict["kind"],
  *   suiteSeconds: number}} RunCommon
- * @typedef {RunCommon & ({tester: "local", peakMb: number, samples: number}
+ * @typedef {RunCommon & ({tester: "local", peakMb: number, samples: number,
+ *       load: number | null, cores: number}
  *   | {tester: "actions", run: number, attempt: number})} RunLine
  */
 
@@ -44,6 +45,15 @@ function recordRun(root, run) {
 /** @param {number} samples */
 const localSeconds = (samples) => (samples * TREE_PEAK_SAMPLE_MS) / 1000;
 
+/**
+ * @param {number[]} loads
+ * @returns {number | null}
+ */
+const meanLoad = (loads) =>
+	loads.length === 0
+		? null
+		: Math.round((loads.reduce((n, l) => n + l, 0) / loads.length) * 100) / 100;
+
 /** @param {Record<string, unknown>} r */
 const isJudgedWholeRun = (r) =>
 	r.kind === "whole" && (r.verdict === "green" || r.verdict === "red");
@@ -57,6 +67,15 @@ const suiteSecondsOf = (r) =>
 	typeof r.suiteSeconds === "number"
 		? r.suiteSeconds
 		: localSeconds(Number(r.samples) || 0);
+
+/**
+ * @param {Record<string, unknown>} r
+ * @returns {{mean: number, cores: number} | null}
+ */
+const loadOf = (r) =>
+	typeof r.load === "number" && typeof r.cores === "number" && r.cores > 0
+		? { mean: r.load, cores: r.cores }
+		: null;
 
 /**
  * @param {string} root
@@ -73,7 +92,8 @@ function readWholeRuns(root) {
 
 /**
  * @param {string} file
- * @returns {{at: string, sha: string, tester: TesterKind, perShardSeconds: number}[]}
+ * @returns {{at: string, sha: string, tester: TesterKind, perShardSeconds: number,
+ *   load: {mean: number, cores: number} | null}[]}
  */
 function readGreenWholeRuns(file) {
 	/** @type {Record<string, unknown>[]} */
@@ -90,6 +110,7 @@ function readGreenWholeRuns(file) {
 			sha: typeof r.sha === "string" ? r.sha : "",
 			tester: testerOf(r),
 			perShardSeconds: suiteSecondsOf(r) / Math.max(1, Number(r.shards) || 1), // ruling:R8389-1
+			load: loadOf(r),
 		}));
 }
 
@@ -129,6 +150,7 @@ function readWholePeak(file, { since } = {}) {
 module.exports = {
 	RUN_RECORD_RETAIN_MS,
 	localSeconds,
+	meanLoad,
 	readGreenWholeRuns,
 	readWholePeak,
 	readWholeRuns,

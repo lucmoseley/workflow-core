@@ -18,6 +18,40 @@ const day = (at: string) => at.slice(0, 10);
 export const medianOf = (runs: Run[]) =>
 	median(runs.map((r) => r.perShardSeconds));
 
+const ownSeconds = ({ perShardSeconds, load }: Run) =>
+	load
+		? perShardSeconds * Math.min(1, load.cores / load.mean) // ruling:R8595-1
+		: perShardSeconds;
+export const ownMedianOf = (runs: Run[]) => median(runs.map(ownSeconds));
+export const machineExplains = (runs: Run[]) => ownMedianOf(runs) <= TARGET_S;
+
+const loadCell = ({ tester, load }: Run) => {
+	if (load) return `${load.mean.toFixed(1)} on ${load.cores} cores`;
+	return tester === "actions" ? "its own runner" : "not recorded";
+};
+
+function loadReading(last: Run[]): string {
+	const unread = last.filter((r) => r.tester === "local" && !r.load).length;
+	if (unread === last.length)
+		return "These runs carry no load, so this reading cannot tell a slow suite from a busy machine.";
+	return `With each run's load taken out, the median is **${secs(ownMedianOf(last))}**. Load is the machine's 1-minute load average, averaged over the run, the run's own workers included. Above one per core the run gets only its share of the machine, so its time is scaled by cores divided by load.${unread > 0 ? ` ${unread} of the ${last.length} runs carry no load, and count at their measured time.` : ""}`;
+}
+
+const COMMAND = scriptCommand("report-whole-suite-median.mts");
+
+const CUT_TESTS = `Cut the slowest test files by measured cost, profiled first. Re-read with \`${COMMAND} --dry-run\`. The daily reading closes this issue once the median is at or under the target.`;
+
+function waitForMachine(last: Run[]): string[] {
+	const cores = last.findLast((r) => r.load)?.load?.cores ?? 0;
+	const limit = (cores * TARGET_S) / ownMedianOf(last);
+	return [
+		`Cut no tests: the machine's load, not the suite, puts the median over. The suite meets ${secs(TARGET_S)} up to a load of about ${limit.toFixed(1)} on ${cores} cores. The daily reading lifts the gate below if the suite's own time goes over the target, and closes this issue once the median is at or under it.`,
+		"",
+		`**Gated on:** the median with each run's load taken out goes over the target — check: ${COMMAND} --gate-check 2>&1 — abandon if: the measured median is back at or under the target`,
+		"**Gate basis:** an event, not a window: the daily reading rewrites this issue from the lander's run record.",
+	];
+}
+
 export function firstCrossing(runs: Run[]): { at: string; since: boolean } {
 	let at = "";
 	for (let i = runs.length - 1; i >= RUNS - 1; i--) {
@@ -42,20 +76,22 @@ export function buildBody(
 			"",
 			"A run's time is its suite step's seconds divided by its shards: an Actions run records the sum over its shard jobs, a local run is one shard.",
 			"",
-			"| Landed (UTC) | Commit | Tester | Suite time per shard |",
-			"| --- | --- | --- | --- |",
+			"| Landed (UTC) | Commit | Tester | Suite time per shard | Load |",
+			"| --- | --- | --- | --- | --- |",
 			...last
 				.toReversed()
 				.map(
 					(r) =>
-						`| ${r.at.slice(0, 16).replace("T", " ")} | \`${r.sha.slice(0, 9)}\` | ${r.tester} | ${secs(r.perShardSeconds)} |`,
+						`| ${r.at.slice(0, 16).replace("T", " ")} | \`${r.sha.slice(0, 9)}\` | ${r.tester} | ${secs(r.perShardSeconds)} | ${loadCell(r)} |`,
 				),
+			"",
+			loadReading(last),
 			"",
 			...files,
 			"",
 			"## What to do",
 			"",
-			`Cut the slowest test files by measured cost, profiled first. Re-read with \`${scriptCommand("report-whole-suite-median.mts")} --dry-run\`. The daily reading closes this issue once the median is at or under the target.`,
+			...(machineExplains(last) ? waitForMachine(last) : [CUT_TESTS]),
 			"",
 			buildStandaloneLine(
 				"workflow-core's whole-suite time target, read in every adopter (workflow-core#8389).",

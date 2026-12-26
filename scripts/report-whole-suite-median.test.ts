@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { installGhStubServer, readGhLog } from "./lib/gh-stub.ts";
 import { hostRoot } from "./lib/host-root.js";
+import { gateOnOf } from "./lib/issue-gate.js";
 import { firstCrossing, TITLE } from "./lib/suite-median-ticket.mts";
 
 const SCRIPT = path.join(__dirname, "report-whole-suite-median.mts");
@@ -47,7 +48,10 @@ afterEach(() => {
 const at = (i: number) =>
 	new Date(Date.UTC(2026, 11, 1) + i * 3_600_000).toISOString();
 
-function writeRuns(seconds: number[], shards = 1) {
+function writeRuns(
+	seconds: number[],
+	{ shards = 1, loads = [] }: { shards?: number; loads?: number[] } = {},
+) {
 	const rows = seconds.flatMap((s, i) => [
 		{
 			at: at(i),
@@ -58,6 +62,7 @@ function writeRuns(seconds: number[], shards = 1) {
 			verdict: "green",
 			tester: shards > 1 ? "actions" : "local",
 			suiteSeconds: s * shards,
+			...(loads[i] === undefined ? {} : { load: loads[i], cores: 8 }),
 		},
 		{
 			at: at(i),
@@ -138,7 +143,9 @@ describe("report-whole-suite-median.mts", () => {
 		const body = create[create.indexOf("--body") + 1] ?? "";
 		expect(body).toContain("**300 s** per shard");
 		expect(body).toContain(`crossed it on ${at(14).slice(0, 10)}`);
-		expect(body.match(/\| local \| \d+ s \|/g)).toHaveLength(10);
+		expect(body.match(/\| local \| \d+ s \| not recorded \|/g)).toHaveLength(
+			10,
+		);
 		expect(body).not.toContain("9999");
 	});
 
@@ -152,10 +159,77 @@ describe("report-whole-suite-median.mts", () => {
 	});
 
 	it("judges an Actions run by its summed shard time divided by its shards", async () => {
-		writeRuns(new Array(10).fill(120), 4);
+		writeRuns(new Array(10).fill(120), { shards: 4 });
 		const out = await run();
 		expect(out).toContain("is 120 s per shard, at or under the 180 s target");
 	});
+
+	const filedBody = () => {
+		const create =
+			ghCalls().find((a) => a[0] === "issue" && a[1] === "create") ?? [];
+		return create[create.indexOf("--body") + 1] ?? "";
+	};
+
+	it("gates the issue on the suite's own time, sending no session to cut tests, when a busy machine explains the median", async () => {
+		writeRuns(new Array(10).fill(300), { loads: new Array(10).fill(24) });
+		await run();
+		const body = filedBody();
+		expect(
+			body.match(/\| local \| 300 s \| 24\.0 on 8 cores \|/g),
+		).toHaveLength(10);
+		expect(body).toContain("median is **100 s**");
+		expect(body).toContain("up to a load of about 14.4 on 8 cores");
+		expect(body).not.toContain("Cut the slowest test files");
+		expect(gateOnOf(body)).toMatchObject({
+			command: expect.stringMatching(
+				/report-whole-suite-median\.mts --gate-check 2>&1$/,
+			),
+			abandonIf: expect.any(String),
+		});
+	});
+
+	it.each([
+		{ why: "ordinary load", seconds: 300, load: 6, own: "300 s" },
+		{
+			why: "a high load too low to explain it",
+			seconds: 600,
+			load: 16,
+			own: "300 s",
+		},
+	])(
+		"sends a session to cut tests, ungated, under $why",
+		async ({ seconds, load, own }) => {
+			writeRuns(new Array(10).fill(seconds), {
+				loads: new Array(10).fill(load),
+			});
+			await run();
+			const body = filedBody();
+			expect(body).toContain("Cut the slowest test files");
+			expect(body).toContain(`median is **${own}**`);
+			expect(gateOnOf(body)).toBeNull();
+		},
+	);
+
+	it("counts a run with no recorded load at its measured time", async () => {
+		writeRuns(new Array(10).fill(300), { loads: new Array(4).fill(24) });
+		await run();
+		const body = filedBody();
+		expect(body).toContain("6 of the 10 runs carry no load");
+		expect(body).toContain("Cut the slowest test files");
+	});
+
+	it.each([
+		{ load: 24, verdict: "unmet" },
+		{ load: 6, verdict: "met" },
+	])(
+		"answers the issue's gate $verdict at a load of $load, filing nothing",
+		async ({ load, verdict }) => {
+			writeRuns(new Array(10).fill(300), { loads: new Array(10).fill(load) });
+			const out = await run("--gate-check");
+			expect(out).toMatch(new RegExp(`^${verdict}: `, "m"));
+			expect(ghCalls()).toEqual([]);
+		},
+	);
 
 	it("closes the open issue once the median is back at or under 180 s", async () => {
 		writeRuns([300, 300, 300, 100, 100, 100, 100, 100, 100, 100, 100]);
@@ -197,6 +271,7 @@ describe("firstCrossing", () => {
 			sha: "",
 			tester: "local" as const,
 			perShardSeconds,
+			load: null,
 		}));
 
 	it("names the run that took the median over in the streak still running", () => {

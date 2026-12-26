@@ -2,17 +2,20 @@ const { spawn } = require("node:child_process");
 const { execGit, gitBinary, gitSpawnOptions } = require("./git.js");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { noop } = require("./noop.js");
 const { readPsRows, readTreePssKb, sampleTreePeak } = require("./admission.js");
 const { caught } = require("./caught.js");
 const { spawnOrThrow } = require("./child-spawn.js");
+const { readLoad1 } = require("./cpu-sample.js");
 const { readBytes, readText } = require("./file-read.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
 const { appendRetained } = require("./retained-jsonl.js");
 const {
 	RUN_RECORD_RETAIN_MS,
 	localSeconds,
+	meanLoad,
 	readWholePeak,
 	runRecordFile,
 	recordRun,
@@ -65,7 +68,8 @@ const STAMP = path.join("node_modules", ".lander-lock-hash");
 /**
  * @typedef {import("./suite-slot.js").Admission} Admission
  * @typedef {{code: number|null, signal: string|null, out: string,
- *   error: string|null, peakKb: number, samples: number}} RunResult
+ *   error: string|null, peakKb: number, samples: number,
+ *   loads: number[]}} RunResult
  * @typedef {{command: string, args: string[], label?: string,
  *   env?: Record<string, string>}} Run
  * @typedef {(bin: string, args: string[], cwd: string,
@@ -128,11 +132,22 @@ const shellRun = ({ command, args, env }, cwd, onSpawn, treePss) =>
 		};
 		/** @type {ReturnType<typeof sampleTreePeak> | undefined} */
 		let sampler;
-		const stop = () => sampler?.stop() ?? { peakKb: 0, samples: 0 };
+		/** @type {number[]} */
+		const loads = [];
+		/** @param {number} pid */
+		const readSample = (pid) => {
+			const load = readLoad1();
+			if (load !== null) loads.push(load);
+			return treePss(pid);
+		};
+		const stop = () => ({
+			...(sampler?.stop() ?? { peakKb: 0, samples: 0 }),
+			loads,
+		});
 		child.stdout.on("data", keep);
 		child.stderr.on("data", keep);
 		child.on("spawn", () => {
-			sampler = sampleTreePeak(child.pid, { treePss });
+			sampler = sampleTreePeak(child.pid, { treePss: readSample });
 			onSpawn();
 		});
 		child.on("error", (err) => {
@@ -315,7 +330,8 @@ function readRunsAt(dir, pytest, files, timings) {
  * @typedef {object} SlotRuns
  * @property {() => Promise<Admission>} admit
  * @property {(pid: number) => number} treePss
- * @property {{ran: number, peakKb: number, samples: number}} tally
+ * @property {{ran: number, peakKb: number, samples: number,
+ *   loads: number[]}} tally
  * @property {() => void} beat
  */
 
@@ -439,6 +455,7 @@ async function runInSlot(
 		const r = await shellRun(run, dir, spawned, treePss);
 		tally.peakKb = Math.max(tally.peakKb, r.peakKb);
 		tally.samples += r.samples;
+		tally.loads.push(...r.loads);
 		const command = run.label ?? run.command;
 		if (r.error !== null) return `${command} did not start: ${r.error}`;
 		tally.ran += 1;
@@ -572,7 +589,8 @@ function localTester({
 			if (typeof groups === "string")
 				return { kind: "unknown", reason: groups };
 			const kind = files.length > 0 ? "named" : "whole";
-			const tally = { ran: 0, peakKb: 0, samples: 0 };
+			/** @type {SlotRuns["tally"]} */
+			const tally = { ran: 0, peakKb: 0, samples: 0, loads: [] };
 			const chargeMb = landerChargeMb(root, files);
 			const ask = [sha, ...files].join("\n");
 			const watched = watchMemoryShut(async () => {
@@ -600,6 +618,8 @@ function localTester({
 					shards: kind === "whole" ? groups.length : 1,
 					peakMb: Math.round(tally.peakKb / 1024),
 					samples: tally.samples,
+					load: meanLoad(tally.loads),
+					cores: os.cpus().length,
 					verdict: verdict.kind,
 					tester: "local",
 					suiteSeconds: localSeconds(tally.samples),

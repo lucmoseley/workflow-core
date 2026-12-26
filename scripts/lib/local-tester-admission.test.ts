@@ -2,8 +2,10 @@
 
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { writeLoadavg } from "./admission-testkit.ts";
 import { readWholeRuns } from "./lander-run-record.js";
 import { chargeMb as launchChargeMb } from "./launch-charge.js";
 import { localTester, readLiveLanders } from "./local-tester.js";
@@ -420,7 +422,8 @@ it("opens the gate's memory rung at a whole suite's and a named-file rerun's cha
 	}
 });
 
-it("appends each run's kind, file count, tree-PSS peak, tester and suite seconds to the lander run record (#3323, #5524)", async () => {
+it("appends each run's kind, file count, tree-PSS peak, machine load, tester and suite seconds to the lander run record (#3323, #5524)", async () => {
+	vi.stubEnv("WFC_LOADAVG", writeLoadavg(tmp, 12.5));
 	const tester = localTester({
 		root: work,
 		admit: admitted().admit,
@@ -442,6 +445,7 @@ it("appends each run's kind, file count, tree-PSS peak, tester and suite seconds
 		{ sha: passing, kind: "named", files: 1, shards: 1, peakMb: 700 },
 	]);
 	for (const line of record) {
+		expect(line).toMatchObject({ load: 12.5, cores: os.cpus().length });
 		expect(line.tester).toBe("local");
 		expect(line.suiteSeconds).toBe(line.samples * 2);
 	}

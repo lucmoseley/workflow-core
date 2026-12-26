@@ -163,3 +163,4 @@
 {"id":"R8552-2","issue":8552,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8552#issuecomment-8082066158","governs":[]}
 {"id":"R8553-2","issue":8553,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8553#issuecomment-8083026003","governs":["scripts/lib/commit-reader.mts"]}
 {"id":"R8553-3","issue":8553,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8553#issuecomment-8083027091","governs":["scripts/check-rulings-trailer.mts"]}
+{"id":"R8595-1","issue":8595,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8595#issuecomment-8093447681","governs":["scripts/lib/suite-median-ticket.mts"]}
