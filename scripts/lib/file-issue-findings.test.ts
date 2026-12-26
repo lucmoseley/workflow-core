@@ -509,6 +509,16 @@ describe("cluster promotion", () => {
 		expect(readBodySeen()).not.toContain("parser-corner");
 	});
 
+	it("never raises a class ticket from findings that name no file, and still promotes one on its third sighting (#8597; positive pair: raises one class ticket on the fifth distinct fingerprint)", () => {
+		for (const c of five) log(["host", c, "host"]);
+		expect(readCreates()).toEqual([]);
+		log(["host", "a", "host"]);
+		const r = log(["host", "a", "host"]);
+		expect(r.stdout).toContain("Promoted: #");
+		expect(readCreates()).toHaveLength(1);
+		expect(readBodySeen()).toContain("**Fingerprint:** `host a host`");
+	});
+
 	it("files its class ticket declaring the sightings' keys and files, for the keyed rulings read (#8152; positive pair: raises one class ticket on the fifth distinct fingerprint)", () => {
 		const register = buildRegister(
 			[

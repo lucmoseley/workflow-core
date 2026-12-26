@@ -5761,6 +5761,7 @@
 			"scripts/priced-options-copies.test.ts",
 			"scripts/report-cycle-review-due.test.ts",
 			"scripts/report-slow-test-files.test.ts",
+			"scripts/report-whole-suite-median.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"docs/agents/rules/gh-cli-limits.txt": [
@@ -82676,6 +82677,11 @@
 			"scripts/lib/cpu-sample.test.ts",
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
+			"scripts/lib/local-tester-admission.test.ts",
+			"scripts/lib/local-tester-install.test.ts",
+			"scripts/lib/local-tester-red.test.ts",
+			"scripts/lib/local-tester-shards.test.ts",
+			"scripts/lib/local-tester.test.ts",
 			"scripts/lib/meminfo.contract.test.ts",
 			"scripts/lib/proc.contract.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",

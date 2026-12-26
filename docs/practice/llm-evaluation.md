@@ -19,6 +19,8 @@ Researched: 2026-10-28
 - Judges have position bias; swap the order and accept only verdicts that agree in both orders. Zheng et al., MT-Bench, NeurIPS 2023 §3.3–3.4 [named expert]
 - Judges favour their own output, and the bias grows with self-recognition. Prefer a judge from another model family, or report the limit. Panickssery, Bowman, Feng, NeurIPS 2024 [named expert]
 - Correct an imperfect judge with a small gold set by prediction-powered inference, which gives valid intervals without assumptions on the judge. Angelopoulos et al., Science 2023 [named expert]
+- When a judge finds a fault in one version of an item, ask about that fault in every version of the item before scoring: measurement that could differ between groups is a named source of bias. Cochrane Handbook ch. 8, "Bias in measurement of the outcome" [standard or field body]. Skipping this once named a false winner. #8583 [unverified]
+- Tell the judge which differences from the old output are allowed: "exactly the same output" marks down a more accurate answer. #8454 [unverified]; sets no default
 
 ## Statistics and power
 
@@ -51,6 +53,7 @@ Researched: 2026-10-28
 
 - Compare a variant with its control at the same team size or budget, with one factor changed. Laitenberger, El Emam, Harbich, IEEE TSE 2001 [named expert]; Naik et al., DIV-SE, arXiv 2310.07088 [named expert]
 - Log the cost of every run and report it beside each arm's score; compare methods on the accuracy–cost frontier. Naik et al., DIV-SE, arXiv 2310.07088 [named expert]; Kapoor et al., arXiv 2407.01502 (2024) [named expert]
+- To test whether a far goal helps, compare it with the goal a person would ask for as well as with one at the plain agent's level. #8454 [unverified]; sets no default
 
 ## Tools
 
