@@ -86,6 +86,20 @@ describe("chrome-close", () => {
 		expect(desktop.read()).toEqual([WINDOW_8]);
 	});
 
+	it.each<[string, string, object, boolean]>([
+		["deletes", "a tab that close shut", { tabs: [TAB_8] }, false],
+		["leaves", "a page the child closed", { tabs: [], seen: [PAGE_8] }, true],
+	])(
+		"%s, on a retry after a close shut its tabs, an open group showing %s (#8579)",
+		(_, __, pages, stays) => {
+			writeRecordFile({ ...pages, tabsShut: true });
+			const { desktop, env } = openDesktop();
+			const before = desktop.readGroups();
+			close(ONE, env);
+			expect(desktop.readGroups()).toEqual(stays ? before : []);
+		},
+	);
+
 	const writeBlankWindow = () => {
 		const recorded = path.join(store(), "windows", "4.json");
 		fs.mkdirSync(path.dirname(recorded), { recursive: true });

@@ -30,6 +30,7 @@ const OWNER = {
 	tabs: [PAGE],
 	seen: [],
 	groups: [],
+	tabState: "open" as const,
 };
 
 let dir = "";
