@@ -326,7 +326,9 @@ describe("classing each Chrome child", () => {
 			],
 			{ at: "2026-11-24T11:00:00Z", name: uuid() },
 		);
-		expect(await keys()).toHaveLength(1);
+		expect(await keys()).toEqual([
+			`UNEXPLAINED-TAB\t${id}\t${seatA}\t"Page A" (https://a.example/)`,
+		]);
 	});
 
 	it("skips a child whose launcher still runs", async () => {
@@ -346,7 +348,11 @@ describe("classing each Chrome child", () => {
 			childPid: process.pid,
 			childStart: readProcStartOf(process.pid),
 		});
-		expect(await keys()).toHaveLength(1);
+		const r = await report();
+		expect(r.status).toBe(0);
+		expect(r.findings.map((f: { key: string }) => f.key)).toEqual([
+			`UNEXPLAINED-TAB\t${id}\t${seatA}\t"Live" (https://live.example/)`,
+		]);
 	});
 });
 

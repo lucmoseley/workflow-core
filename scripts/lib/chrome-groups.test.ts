@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readOwnIdentity } from "./arbiter-proc.js";
-import { writeRecord } from "./chrome-child-store.js";
+import { tabStateOf, writeRecord } from "./chrome-child-store.js";
 import {
 	listChildWindows,
 	recordChildWindow,
@@ -32,20 +32,23 @@ afterEach(() => {
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
-function judgeTabs({ tabs, seen }: Partial<GroupOwner>) {
-	if (tabs) return "open";
-	return seen ? "none" : "unknown";
+function buildOwner({
+	tabs = [],
+	seen = [],
+	...over
+}: Partial<GroupOwner> = {}): GroupOwner {
+	const listed = tabs.map((page, tabId) => ({ tabId, ...page }));
+	return {
+		sessionId: CHILD,
+		session: null,
+		profile: "Profile 1",
+		tabs,
+		seen,
+		groups: [],
+		tabState: tabStateOf({ ...buildLiveRecord(), tabs: listed, seen }),
+		...over,
+	};
 }
-const buildOwner = (over: Partial<GroupOwner> = {}): GroupOwner => ({
-	sessionId: CHILD,
-	session: null,
-	profile: "Profile 1",
-	tabs: [],
-	seen: [],
-	groups: [],
-	tabState: judgeTabs(over),
-	...over,
-});
 const buildLiveRecord = () => {
 	const me = readOwnIdentity();
 	return {

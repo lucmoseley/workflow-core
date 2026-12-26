@@ -5,6 +5,7 @@ import {
 	type ChildRecord,
 	isRunning,
 	shutTimeOf,
+	type TabState,
 	tabStateOf,
 } from "./chrome-child-store.js";
 
@@ -12,16 +13,16 @@ const TAB = { tabId: 8, title: "Example", url: "https://example.com/" };
 const PAGE = { title: "Example", url: "https://example.com/" };
 const SHUT_AT = "2026-12-25T12:00:00.000Z";
 
-const me = readOwnIdentity();
-const LIVE_LAUNCHER = { launcherPid: me.pid, launcherStart: me.procStart };
-const LIVE_CHILD = { childPid: me.pid, childStart: me.procStart };
+const ME = readOwnIdentity();
+const LIVE_LAUNCHER = { launcherPid: ME.pid, launcherStart: ME.procStart };
+const LIVE_CHILD = { childPid: ME.pid, childStart: ME.procStart };
 
 const buildRecord = (over: Partial<ChildRecord>): ChildRecord => ({
 	sessionId: "00000000-0000-4000-8000-0000000000a1",
 	seat: "/seat",
-	launcherPid: me.pid,
+	launcherPid: ME.pid,
 	launcherStart: "gone",
-	childPid: me.pid,
+	childPid: ME.pid,
 	childStart: "gone",
 	startedAt: "2026-12-25T10:00:00.000Z",
 	attempts: 0,
@@ -29,57 +30,57 @@ const buildRecord = (over: Partial<ChildRecord>): ChildRecord => ({
 });
 
 describe("#8579: what a Chrome child's record means", () => {
-	it.each<[string, Partial<ChildRecord>, boolean, string]>([
-		["launcher and child dead, no tab list", {}, false, "unknown"],
-		["launcher live, no tab list yet", LIVE_LAUNCHER, true, "unknown"],
+	it.each<[string, TabState, boolean, Partial<ChildRecord>]>([
+		["launcher and child dead, no tab list", "unknown", false, {}],
+		["launcher live, no tab list yet", "unknown", true, LIVE_LAUNCHER],
 		[
 			"launcher dead, child live, a tab listed",
-			{ ...LIVE_CHILD, tabs: [TAB], seen: [PAGE] },
-			true,
 			"open",
+			true,
+			{ ...LIVE_CHILD, tabs: [TAB], seen: [PAGE] },
 		],
-		["a tab listed", { tabs: [TAB], seen: [PAGE] }, false, "open"],
-		["cut off before it saw a page", { tabs: [], seen: [] }, false, "unknown"],
+		["a tab listed", "open", false, { tabs: [TAB], seen: [PAGE] }],
+		["cut off before it saw a page", "unknown", false, { tabs: [], seen: [] }],
 		[
 			"every page it saw closed by the child",
-			{ tabs: [], seen: [PAGE] },
-			false,
 			"none",
+			false,
+			{ tabs: [], seen: [PAGE] },
 		],
 		[
 			"a tab held for the founder",
-			{ tabs: [TAB], seen: [PAGE], heldTab: TAB },
-			false,
 			"held",
+			false,
+			{ tabs: [TAB], seen: [PAGE], heldTab: TAB },
 		],
 		[
 			"a held tab, its list empty",
-			{ tabs: [], seen: [PAGE], heldTab: TAB },
-			false,
 			"held",
+			false,
+			{ tabs: [], seen: [PAGE], heldTab: TAB },
 		],
 		[
 			"tabs shut by a close",
-			{ tabs: [TAB], seen: [PAGE], tabsShut: true, shutAt: SHUT_AT },
-			false,
 			"shut",
+			false,
+			{ tabs: [TAB], seen: [PAGE], tabsShut: true, shutAt: SHUT_AT },
 		],
 		[
 			"shut with no page ever seen",
-			{ tabs: [], tabsShut: true },
-			false,
 			"shut",
+			false,
+			{ tabs: [], tabsShut: true },
 		],
 		[
 			"shut after the child closed every page",
-			{ tabs: [], seen: [PAGE], tabsShut: true },
-			false,
 			"none",
+			false,
+			{ tabs: [], seen: [PAGE], tabsShut: true },
 		],
-	])("%s", (_, over, runs, tabs) => {
+	])("reads a child with %s: tab %s, running %s", (_, tabState, runs, over) => {
 		const record = buildRecord(over);
 		expect(isRunning(record)).toBe(runs);
-		expect(tabStateOf(record)).toBe(tabs);
+		expect(tabStateOf(record)).toBe(tabState);
 	});
 
 	it.each<[string, Partial<ChildRecord>, number | null]>([
