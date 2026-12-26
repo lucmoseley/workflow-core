@@ -120,7 +120,7 @@ const listRunningOthers = ({ profile }: GroupOwner, ending: Set<string>) =>
 			isPossiblySameProfile(r.profile ?? null, profile),
 	);
 
-const isMaybeOpen = ({ tabState }: GroupOwner) => tabState !== "none";
+const isGroupMaybeLeft = ({ tabState }: GroupOwner) => tabState !== "none";
 
 function findAloneInOwnWindow(
 	owner: GroupOwner,
@@ -137,7 +137,7 @@ function findAloneInOwnWindow(
 
 function findOpen(owner: GroupOwner, open: Group[], ending: Set<string>) {
 	const handed = open.filter((g) => owner.groups.includes(g.target));
-	if (handed.length > 0 || !isMaybeOpen(owner)) return handed;
+	if (handed.length > 0 || !isGroupMaybeLeft(owner)) return handed;
 	const paged = open.filter((g) => hasOnlyPagesOf(g, owner));
 	return paged.length > 0 ? paged : findAloneInOwnWindow(owner, open, ending);
 }
@@ -246,7 +246,7 @@ function judgeUnclaimed(
 	if (owner.profile === null && owner.tabs.length + owner.seen.length > 0)
 		return failed("its Chrome profile is not known");
 	if (
-		isMaybeOpen(owner) &&
+		isGroupMaybeLeft(owner) &&
 		visible.some((g) => g.kind === "open" && !claimed.has(g))
 	)
 		return failed("an open Claude tab group shows a page it never listed");
