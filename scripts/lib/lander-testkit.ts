@@ -215,25 +215,20 @@ export const asAdopter = () => {
 	commit("adopter");
 };
 
-export const stubTester = (code: number, failing = "") => {
+export const writeTester = (body: string) => {
 	const script = path.join(tmp, "tester.sh");
-	fs.writeFileSync(
-		script,
-		`#!/bin/sh\nprintf '%s' ${shellQuote(failing)}\nexit ${code}\n`,
-	);
+	fs.writeFileSync(script, `#!/bin/sh\n${body}\n`);
 	fs.chmodSync(script, 0o700);
 	return script;
 };
 
-export const stubRedWhile = (name: string, alongside?: string) => {
-	const script = path.join(tmp, "tester.sh");
-	fs.writeFileSync(
-		script,
-		`#!/bin/sh\nif git cat-file -e "$1:"${shellQuote(`${name}.txt`)} 2>/dev/null${alongside ? ` && git cat-file -e "$1:"${shellQuote(`${alongside}.txt`)} 2>/dev/null` : ""}; then echo ${shellQuote(`scripts/${name}.test.ts`)}; exit 1; fi\nexit 0\n`,
+export const stubTester = (code: number, failing = "") =>
+	writeTester(`printf '%s' ${shellQuote(failing)}\nexit ${code}`);
+
+export const stubRedWhile = (name: string, alongside?: string) =>
+	writeTester(
+		`if git cat-file -e "$1:"${shellQuote(`${name}.txt`)} 2>/dev/null${alongside ? ` && git cat-file -e "$1:"${shellQuote(`${alongside}.txt`)} 2>/dev/null` : ""}; then echo ${shellQuote(`scripts/${name}.test.ts`)}; exit 1; fi\nexit 0`,
 	);
-	fs.chmodSync(script, 0o700);
-	return script;
-};
 
 export const runLander = (
 	tester: string,

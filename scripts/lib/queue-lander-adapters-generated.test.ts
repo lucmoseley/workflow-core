@@ -10,7 +10,11 @@ import {
 	tmp,
 	work,
 } from "./lander-testkit.ts";
-import { mergedSha, stubGatedGit } from "./queue-lander-adapters-testkit.ts";
+import {
+	buildMember,
+	mergedSha,
+	stubGatedGit,
+} from "./queue-lander-adapters-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 landerSandbox({ coreHost: true });
@@ -142,9 +146,7 @@ describe("the adapters", () => {
 			const g = stubGatedGit({ regenerated: generated });
 			g.refs();
 			const lone = (name: string, tip: string) =>
-				mergedSha(
-					g.mergeMembers(seed, [{ name, sha: tip, pushedAt: 1 }]).result,
-				);
+				mergedSha(g.mergeMembers(seed, [buildMember(name, tip)]).result);
 
 			expect(lone("a", current)).toBe(current);
 			const sha = lone("b", stale);

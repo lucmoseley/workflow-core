@@ -2885,7 +2885,7 @@
 		"class": "generated-only",
 		"classQualifier": null,
 		"role": "The read-graph vitest cannot see: a tracked file mapped to the test files reaching it through readFileSync rather than an import. `--changed` unions these in, so a doc change selects the tests asserting over it instead of the zero it selected at mantahostels#2031.",
-		"route": "`npm run gen:test-read-edges`, re-derived from the tracked test corpus; never hand-edited. The queue lander regenerates and commits it once per merged stack.",
+		"route": "`npm run gen:test-read-edges`, re-derived from the tracked test corpus; never hand-edited. The queue lander regenerates it once per landing and commits it where it changed.",
 		"consumes": null
 	},
 	"docs/working-contract.md": {

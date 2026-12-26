@@ -11,7 +11,11 @@ import {
 	writeBaselineIn,
 } from "./check-instruction-surface-testkit.ts";
 import { git, landerSandbox, OWN_CORE, work } from "./lander-testkit.ts";
-import { mergedSha, stubGatedGit } from "./queue-lander-adapters-testkit.ts";
+import {
+	buildMember,
+	mergedSha,
+	stubGatedGit,
+} from "./queue-lander-adapters-testkit.ts";
 import { writeIn } from "./repo-tree-testkit.ts";
 
 const CHECKER = "scripts/check-instruction-surface.js";
@@ -79,17 +83,16 @@ export const installCensusSandbox = () => {
 
 export const readSeedSha = () => git(work, "rev-parse", "HEAD");
 
-type GitOptions = Parameters<typeof stubGatedGit>[0];
+type GitOptions = NonNullable<Parameters<typeof stubGatedGit>[0]>;
 
-const mergeOnto = (seed: string, shas: string[], options: GitOptions) => {
+const mergeOnto = (
+	seed: string,
+	members: ReturnType<typeof buildMember>[],
+	options: GitOptions,
+) => {
 	const g = stubGatedGit(options);
 	g.refs();
-	return mergedSha(
-		g.mergeMembers(
-			seed,
-			shas.map((sha, i) => ({ name: "ab"[i] ?? "", sha, pushedAt: i + 1 })),
-		).result,
-	);
+	return mergedSha(g.mergeMembers(seed, members).result);
 };
 
 export const mergeTwo = (
@@ -97,10 +100,10 @@ export const mergeTwo = (
 	a: string,
 	b: string,
 	options: GitOptions = {},
-) => mergeOnto(seed, [a, b], options);
+) => mergeOnto(seed, [buildMember("a", a), buildMember("b", b)], options);
 
 export const mergeLone = (seed: string, a: string, options: GitOptions = {}) =>
-	mergeOnto(seed, [a], options);
+	mergeOnto(seed, [buildMember("a", a)], options);
 
 export const captureStderr = () => {
 	const real = fs.writeSync.bind(fs);
