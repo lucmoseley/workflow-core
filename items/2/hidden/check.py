@@ -17,7 +17,7 @@ LOOKS = {  # guess, #8587
     "first": ((2000, SMALL), (500, LARGE), (300, WHOLE)),
     "second": ((4000, SMALL), (1000, LARGE), (600, WHOLE)),
 }
-ASKED_AGAIN, FAILED = 2.8, 3.6  # measured, #8587: one false alarm in 3,900 to 5,800 runs
+ASKED_AGAIN, FAILED = 2.8, 3.6  # measured, #8587: a false alarm in about 4,000 runs
 FEWEST_LOGS = 1 / 20  # guess, #8587
 LOG_LIKELIHOOD = "the log-likelihood"
 
