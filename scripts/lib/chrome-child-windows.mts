@@ -5,7 +5,7 @@ import { caught } from "./caught.js";
 import {
 	type ChildRecord,
 	isLauncherLive,
-	isProcessLive,
+	isRunning,
 	listRecords,
 	readRecordsIn,
 	storeDir,
@@ -92,13 +92,7 @@ function whyUsed(w: ShownChildWindow, self: string | null) {
 	const users = listRecords().filter((r) =>
 		isPossiblySameProfile(r.profile ?? null, w.profile),
 	);
-	if (
-		users.some(
-			(r) =>
-				r.sessionId !== self &&
-				(isLauncherLive(r) || isProcessLive(r.childPid, r.childStart)),
-		)
-	)
+	if (users.some((r) => r.sessionId !== self && isRunning(r)))
 		return {
 			why: "another Chrome child still runs on its profile, and the last to end closes it",
 			isRunning: true,

@@ -1,4 +1,4 @@
-export const buildChromeCall = (sessionId: string) => ({
+export const buildChromeCall = (sessionId?: string) => ({
 	type: "assistant",
 	sessionId,
 	message: {
@@ -27,6 +27,11 @@ export const buildToolResultRow = (...texts: string[]) => ({
 		],
 	},
 });
+
+export const buildChromeAnswer = (...texts: string[]) => [
+	buildChromeCall(),
+	buildToolResultRow(...texts),
+];
 
 export const buildTabContext = (
 	...tabs: [tabId: number, url: string, title?: string][]

@@ -8,7 +8,11 @@ import {
 	isBlankTab,
 	named,
 } from "./chrome-child.js";
-import { buildTabContext, buildToolResultRow } from "./chrome-rows-fake.ts";
+import {
+	buildChromeCall,
+	buildTabContext,
+	buildToolResultRow,
+} from "./chrome-rows-fake.ts";
 
 const NEW_TAB = { tabId: 1, title: "New tab", url: "chrome://newtab/" };
 const CONTEXT = buildTabContext(
@@ -18,7 +22,7 @@ const CONTEXT = buildTabContext(
 
 const left = (...rows: unknown[]) => {
 	const tally = createTabTally();
-	for (const row of rows) tally.read(row);
+	for (const row of [buildChromeCall(), ...rows]) tally.read(row);
 	return tally.left();
 };
 
@@ -91,6 +95,7 @@ describe("createTabTally", () => {
 
 	it("keeps every page it ever listed, a closed one included", () => {
 		const tally = createTabTally();
+		tally.read(buildChromeCall());
 		tally.read(buildToolResultRow(CONTEXT));
 		tally.read(
 			buildToolResultRow("Closed tab 2. Group is now empty (auto-removed)."),
@@ -102,8 +107,9 @@ describe("createTabTally", () => {
 		]);
 	});
 
-	it("reads only the rows after the session's group was last deleted", () => {
+	it("reads only the results after the session's group was last deleted, that of a call made before it included", () => {
 		const tally = createTabTally(Date.parse("2026-12-25T12:00:00Z"));
+		tally.read({ ...buildChromeCall(), timestamp: "2026-12-25T11:58:00Z" });
 		const buildListing = (timestamp: string, title: string) => ({
 			...buildToolResultRow(
 				buildTabContext([1, "https://example.com/", title]),
@@ -129,9 +135,63 @@ describe("createTabTally", () => {
 		expect(
 			left({
 				type: "user",
-				message: { content: [{ type: "tool_result", content: CONTEXT }] },
+				message: {
+					content: [
+						{
+							type: "tool_result",
+							tool_use_id: "toolu_1",
+							content: CONTEXT,
+						},
+					],
+				},
 			}),
 		).toHaveLength(2);
+	});
+
+	const Open7 = buildToolResultRow(
+		buildTabContext([7, "https://example.com/", "Seven"]),
+	);
+	const Grep =
+		'const GROUP_GONE = "This session\'s tab group no longer exists";';
+	const Closed7 = "Closed tab 7. done";
+	const NoGroup = "This session has no tab group of its own";
+	const runBash = (text: string) => [
+		{
+			type: "assistant",
+			message: {
+				content: [{ type: "tool_use", id: "toolu_2", name: "Bash", input: {} }],
+			},
+		},
+		{
+			type: "user",
+			message: {
+				content: [
+					{ type: "tool_result", tool_use_id: "toolu_2", content: text },
+				],
+			},
+		},
+	];
+
+	it.each(["hello", Grep, Closed7])(
+		"keeps an open tab where a Bash call prints %j",
+		(text) => {
+			expect(left(Open7, ...runBash(text))).toMatchObject([{ tabId: 7 }]);
+		},
+	);
+
+	it("drops a closed tab though a Bash call printed that the session has no group", () => {
+		expect(
+			left(Open7, ...runBash(NoGroup), buildToolResultRow(Closed7)),
+		).toEqual([]);
+	});
+
+	it.each([
+		["hello", 1],
+		[Grep, 0],
+		[Closed7, 0],
+		[NoGroup, 1],
+	])("where a Chrome tool answers %j, holds %i tab(s)", (text, held) => {
+		expect(left(Open7, buildToolResultRow(text))).toHaveLength(held);
 	});
 
 	it("reads no tab list out of page text or the assistant's own words", () => {

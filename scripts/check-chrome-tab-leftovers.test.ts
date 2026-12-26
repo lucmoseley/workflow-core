@@ -255,11 +255,30 @@ describe("classing each Chrome child", () => {
 		expect(r.text).toContain("held: 0 child(ren)");
 	});
 
+	it("counts a child whose tabs a close shut on its own line, not as a finding", async () => {
+		const tabs: [number, string, string][] = [
+			[5, "https://shut.example/", "Shut"],
+		];
+		const shut = child(tabs);
+		const open = child(tabs);
+		record(shut, { tabsShut: true });
+		record(open, {});
+		const r = await report();
+		expect(r.findings.map((f: { key: string }) => f.key)).toEqual([
+			`UNEXPLAINED-TAB\t${open}\t${seatA}\t"Shut" (https://shut.example/)`,
+		]);
+		expect(r.text).toContain("shut: 1 child(ren) whose tabs are closed");
+	});
+
 	it("reports a given-up child, one whose transcript shows no tab left included", async () => {
 		const open = child([[5, "https://gone.example/", "Gone"]]);
 		const closed = child([]);
 		for (const id of [open, closed])
-			record(id, { givenUpAt: NOW, reason: "failed" }, "given-up");
+			record(
+				id,
+				{ givenUpAt: NOW, reason: "failed", tabsShut: true },
+				"given-up",
+			);
 		const r = await report();
 		expect(r.findings.map((f: { key: string }) => f.key).sort()).toEqual([
 			`GIVEN-UP-TAB\t${open}\t${seatA}\t"Gone" (https://gone.example/)`,
