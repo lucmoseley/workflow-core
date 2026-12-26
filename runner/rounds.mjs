@@ -64,7 +64,9 @@ export function tokenNeedMs(key, { item }) {
 			.map((r) => r.name),
 	);
 	const seen = key
-		.filter((r) => r.event === "done" && like.has(r.name))
+		.filter(
+			(r) => r.event === "done" && like.has(r.name) && r.stopMinutes !== 0,
+		)
 		.map((r) => r.minutes * 60_000 * LONGER_THAN_SEEN);
 	if (seen.length < LEAST_SEEN) return TOKEN_LEFT_MS;
 	return Math.min(TOKEN_LEFT_MS, Math.max(LEAST_TOKEN_MS, ...seen));
@@ -326,7 +328,7 @@ async function runAll({
 			: [];
 		const signedInMs = roomy.length > 0 ? signInLeftMs() : 0;
 		const fits = queue.indexOf(
-			roomy.find(({ p }) => tokenNeedMs(readKey(), p) <= signedInMs),
+			roomy.find(({ p }) => p.from || tokenNeedMs(readKey(), p) <= signedInMs),
 		);
 		if (fits >= 0) {
 			const { round } = queue[fits].p;

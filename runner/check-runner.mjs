@@ -638,6 +638,31 @@ test("near the sign-in's renewal, runs seen to be short go first", async () => {
 	assert.deepEqual(ids("done").slice(4), ["short", "long"]);
 });
 
+test("a saved version starts near the sign-in's renewal, and its short time says nothing of a full run's", async () => {
+	reset();
+	const saved = plan(...[1, 2, 3, 4].map((n) => [`saved${n}`, 1, "wild"]));
+	const [full] = plan(["full", 2, "three"]);
+	let polls = 0;
+	const needs = [];
+	await runRounds({
+		plan: [...saved.map((p) => ({ ...p, from: "saved" })), full],
+		...quiet,
+		signInLeftMs: () =>
+			ids("done").length === 4 && ++polls > 3 ? 28_800_000 : 1_200_000,
+		run: async ({ from, tokenLeftMs }) => {
+			needs.push([from, tokenLeftMs, polls]);
+			return { status: "done", minutes: 0.1, stopMinutes: 0, costUsd: 0 };
+		},
+	});
+	assert.deepEqual(ids("done").at(-1), "full");
+	assert.deepEqual(
+		needs.slice(0, 4),
+		new Array(4).fill(["saved", 3_600_000, 0]),
+	);
+	assert.deepEqual(needs[4].slice(0, 2), [undefined, 3_600_000]);
+	assert.ok(needs[4][2] > 3);
+});
+
 test("a pause raised while the next round opens still stands", async () => {
 	reset();
 	let opened = 0;

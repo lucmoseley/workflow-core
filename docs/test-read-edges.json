@@ -8499,6 +8499,12 @@
 			"scripts/generate-plugin-hooks.test.ts",
 			"scripts/lib/plugin-tree.test.ts"
 		],
+		"items/10/give/trial/measure.sh": [
+			"scripts/pipefail-grep-quiet.test.ts"
+		],
+		"items/4/give/trial/measure.sh": [
+			"scripts/pipefail-grep-quiet.test.ts"
+		],
 		"migrations/v1.1.1.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
@@ -27949,6 +27955,7 @@
 			"scripts/lib/test-read-edges.test.ts",
 			"scripts/lost-deny-rates.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/proving-run.test.ts",
 			"scripts/review-hold-gate-declaration.test.ts",
 			"scripts/review-hold-gate-earlier-commit-head.test.ts",
@@ -113581,6 +113588,7 @@
 			"scripts/lib/review-suffix.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/pipefail-grep-quiet.test.ts",
 			"scripts/post-commit-dispatch.test.ts",
 			"scripts/practice-guard-machine-copy.test.ts",
 			"scripts/practice-guard-stop-exempt-kinds.test.ts",
