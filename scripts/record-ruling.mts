@@ -230,10 +230,9 @@ function readAskedOnIssue(flags: Flags, question: string): Asked | null {
 }
 
 function readAsked(flags: Flags, question: string): Asked[] {
-	// ruling:R8394-1
 	return pickAsked(
-		readAskedOnIssue(flags, question),
-		readAskedInChat(question),
+		readAskedOnIssue(flags, question), // ruling:R8394-1
+		readAskedInChat(question), // ruling:R8394-1
 	);
 }
 
@@ -524,7 +523,7 @@ ${olds.map(describeEntry).join("; ")} ${olds.length > 1 ? "are" : "is"} ${as} by
 
 ## Acceptance criteria
 
-- [ ] Each governed path below honours ${successor.id}, and its commit names it on a \`Rulings:\` trailer.
+- [ ] Each governed path below honours ${successor.id}.
 
 Rulings: ${cited.join(", ")}
 ${buildPathsLine(paths)}${successor.keys.length > 0 ? `\n${buildKeysLine(successor.keys)}` : ""}

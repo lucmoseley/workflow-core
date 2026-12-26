@@ -11,6 +11,7 @@ export const RULING_CHECK_LOG = "ruling-checks.jsonl";
 export type RulingCheck = "anchor" | "trailer";
 export type RulingOutcome =
 	| "refused"
+	| "shown"
 	| "superseded"
 	| "departed"
 	| "stands"

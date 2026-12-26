@@ -10,6 +10,7 @@ import {
 } from "./lib/chrome-rows-fake.ts";
 import { buildOpenGroup } from "./lib/chrome-windows-fake.ts";
 import {
+	buildShutChromeEnv,
 	childDirFixture,
 	chrome,
 	close,
@@ -29,11 +30,10 @@ import {
 	signIntoProfile,
 	TAB_8,
 	WINDOW_8,
+	writeClaudeCopying,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
-import { writeFakeBin } from "./lib/fake-bin.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
-import { shellQuote } from "./lib/sh-quote.mts";
 
 childDirFixture();
 
@@ -100,20 +100,13 @@ describe("chrome", () => {
 		signIntoProfile(seat);
 		writeTurns([[...OPEN_8, buildResultRow()]]);
 		const { desktop, env } = openDesktop({ windows: [] });
-		desktop.writePowershell({ quitsUnshown: true });
 		const shown = path.join(dir, "shown-after-tab.json");
 		const blank = { ...WINDOW_8, hwnd: 1, title: "New tab - Google Chrome" };
 		fs.writeFileSync(shown, JSON.stringify([blank, WINDOW_8]));
 		const shutEnv = {
 			...env,
-			WFC_CHROME_EXE: writeFakeBin(dir, "chrome", ""),
-			WFC_CHROME_PAIR_WAIT_MS: "1",
-			WFC_CLAUDE_BIN: writeFakeBin(
-				dir,
-				"claude-with-window",
-				`if [ "$1" = "-p" ]; then cp ${shellQuote(shown)} ${shellQuote(desktop.file)}; fi
-exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
-			),
+			...buildShutChromeEnv(desktop),
+			WFC_CLAUDE_BIN: writeClaudeCopying(shown, desktop.file),
 		};
 		const { sessionId, heldTab } = oneLine(chrome(shutEnv, ["--hand-over"]));
 		expect(heldTab).toMatchObject(TAB_8);

@@ -43,7 +43,7 @@ const FORM_TEXTS: Record<LaunchForm, string[]> = {
 		...PYTEST_NAMES.map(anywhere),
 		withArgs(COVERAGE),
 	],
-	vitest: [withArgs(VITEST), `*${VITEST}`],
+	vitest: [withArgs(VITEST), `*${VITEST}`, anywhere(`${VITEST}@`)],
 };
 
 export const isLaunchForm = (value: unknown): value is LaunchForm =>

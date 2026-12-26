@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeFakeBin } from "./fake-bin.ts";
 import { isStrings } from "./json-shape.mts";
+import { readJsonl } from "./jsonl.js";
 import { shellQuote } from "./sh-quote.mts";
 import { writeWslpath } from "./wslpath-fake.ts";
 
@@ -73,7 +74,7 @@ const QUITS_UNSHOWN = ${JSON.stringify(quitsUnshown)};
 const relayed = process.argv[process.argv.indexOf("-Argv") + 1];
 const argv = JSON.parse(Buffer.from(relayed, "base64").toString("utf8"));
 const [file, act, ...hwnds] = argv.slice(argv.indexOf("-File") + 1);
-fs.appendFileSync(CALLS, JSON.stringify(argv) + "\\n");
+fs.appendFileSync(CALLS, JSON.stringify({ argv }) + "\\n");
 const flag = (name) => argv[argv.indexOf(name) + 1];
 let windows = JSON.parse(fs.readFileSync(FILE, "utf8"));
 const countProcesses = () => (QUITS_UNSHOWN && windows.length === 0 ? 0 : 9);
@@ -135,11 +136,8 @@ console.log(JSON.stringify({ ...reply, processes: countProcesses(), windows }));
 		write: (windows: FakeWindow[]) =>
 			fs.writeFileSync(file, JSON.stringify(windows)),
 		readCalls: () =>
-			fs
-				.readFileSync(callsFile, "utf8")
-				.trim()
-				.split("\n")
-				.map((line): unknown => JSON.parse(line))
+			(readJsonl(callsFile)?.rows ?? [])
+				.map((row) => row.argv)
 				.filter(isStrings),
 		groupsFile,
 		readGroups: (): FakeGroup[] =>

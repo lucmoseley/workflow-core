@@ -9,13 +9,11 @@ import { isPattern } from "./regex-group.mts";
 import type { TranscriptRecord } from "./transcript.js";
 import { mainChainRecords, parseContentText } from "./transcript.js";
 
-// ruling:R8461-3 ruling:R8461-5
 const FIRST_SIZE = 12; // ruling:R8461-5
 const DOUBLED_SIZE = 24; // ruling:R8461-5
 const KEEPS_AT_FIRST = 4; // ruling:R8461-3
 const KEEPS_AT_DOUBLED = 3; // ruling:R8461-3
 const REACHED_FLOOR = 12;
-// ruling:R8481-1
 const OFTEN = 2 / 3; // ruling:R8481-1
 // guess, #8461
 const CONFIDENCE = 0.95;
@@ -288,7 +286,7 @@ function verdictOf(batch: Batch): { verdict: Verdict; why: string } {
 			why: `${size} pairs scored in both arms: run more until there are ${FIRST_SIZE}`,
 		};
 	const doubled = size >= DOUBLED_SIZE;
-	const keeps = doubled ? KEEPS_AT_DOUBLED : KEEPS_AT_FIRST;
+	const keeps = doubled ? KEEPS_AT_DOUBLED : KEEPS_AT_FIRST; // ruling:R8461-3
 	const gap = removed.wrong - kept.wrong;
 	if (gap >= keeps)
 		return {

@@ -1,7 +1,7 @@
 import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { canonicalJson } from "./canonical-json.js";
-import { orFallback } from "./caught.js";
+import { caught, orFallback } from "./caught.js";
 import { dataOrThrow, readText } from "./file-read.js";
 import { isObject } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
@@ -212,59 +212,61 @@ function readStage(tree: MergingTree, file: string, n: string): string {
 	return present ? tree.git(["show", `:${n}:${file}`]) : "";
 }
 
-function readAt(tree: MergingTree, rev: string, file: string): string {
-	return tree.git(["ls-tree", rev, "--", file]).trim()
-		? tree.git(["show", `${rev}:${file}`])
+const readAt = (tree: MergingTree, rev: string, file: string): string =>
+	tree.git(["ls-tree", rev, "--", file]).trim()
+		? tree.git(["show", `${rev}:${file}`]).trimEnd()
 		: "";
-}
 
-const readMergeBases = (
+function readMergeBases(
 	tree: MergingTree,
 	one: string,
 	others: readonly string[],
-): string[] =>
-	tree
-		.git(["merge-base", "--all", one, ...others])
-		.split("\n")
-		.filter(Boolean);
+): string[] {
+	try {
+		return tree
+			.git(["merge-base", "--all", one, ...others])
+			.split("\n")
+			.filter(Boolean);
+	} catch (err) {
+		if (caught(err).status === 1) return [];
+		throw err;
+	}
+}
+
+interface Ledger {
+	file: string;
+	merge: Merger;
+}
 
 // #8552
 function foldBases(
 	tree: MergingTree,
-	file: string,
-	merge: Merger,
+	ledger: Ledger,
 	bases: readonly string[],
 ): string | null {
 	const folded: string[] = [];
 	let text = "";
 	for (const next of [...bases].reverse()) {
-		const theirs = readAt(tree, next, file);
+		const theirs = readAt(tree, next, ledger.file);
 		if (folded.length === 0) text = theirs;
 		else if (theirs !== text) {
-			const base = foldBases(
-				tree,
-				file,
-				merge,
-				readMergeBases(tree, next, folded),
-			);
-			const merged = base === null ? null : merge(base, text, theirs);
+			const base = foldBases(tree, ledger, readMergeBases(tree, next, folded));
+			if (base === null) return null;
+			const picked = pick(base, text, theirs);
+			const merged =
+				picked === CONFLICT ? ledger.merge(base, text, theirs) : picked;
 			if (merged === null) return null;
-			text = merged;
+			text = merged.trimEnd();
 		}
 		folded.push(next);
 	}
 	return text;
 }
 
-function readBase(
-	tree: MergingTree,
-	file: string,
-	merge: Merger,
-): string | null {
+function readBase(tree: MergingTree, ledger: Ledger): string {
 	const bases = readMergeBases(tree, "HEAD", ["MERGE_HEAD"]);
-	return bases.length > 1
-		? foldBases(tree, file, merge, bases)
-		: readStage(tree, file, "1");
+	const folded = bases.length > 1 ? foldBases(tree, ledger, bases) : null;
+	return folded ?? readStage(tree, ledger.file, "1");
 }
 
 function readWorking(tree: MergingTree, rel: string): string {
@@ -285,21 +287,18 @@ export function settleRulingsConflicts(
 			rest.push(file);
 			continue;
 		}
-		const base = readBase(tree, file, merge);
-		const text =
-			base === null
-				? null
-				: merge(
-						base,
-						readStage(tree, file, trunkStage),
-						readStage(tree, file, branchStage),
-					);
+		const base = readBase(tree, { file, merge });
+		const text = merge(
+			base,
+			readStage(tree, file, trunkStage),
+			readStage(tree, file, branchStage),
+		);
 		if (!text) {
-			const why =
-				base === null
+			const stopped =
+				merge(base, base, base) === null
 					? "its merge bases do not fold into one"
 					: "a row or key changed both ways";
-			writeFd(2, `${file}: ${why}, so it is left for a hand merge\n`);
+			writeFd(2, `${file}: ${stopped}, so it is left for a hand merge\n`);
 			return [...conflicted];
 		}
 		settled.set(file, text);

@@ -11,6 +11,7 @@ describe("checkNameOf", () => {
 		["check-access.py", ["sh", "-c", "python3 scripts/check-access.py x"]],
 		["shoot.mjs", ["node", "--import", "./setup.mjs", "scripts/shoot.mjs"]],
 		["tools.shoot", ["python3", "-B", "-m", "tools.shoot", "a.html"]],
+		["shoot", ["python3", "-m", "coverage", "run", "-m", "shoot"]],
 		["env", ["env", "A=1"]],
 		["check:layout", ["npm", "run", "check:layout", "--", "a.html"]],
 		["pa11y", ["npx", "--no-install", "pa11y", "http://127.0.0.1/a"]],

@@ -56,15 +56,16 @@ const shown = (body: string) =>
 	checkRulingsFiling({ body }, { readRulings: () => REGISTER }).said;
 
 const commitTo = (paths: string[], message: string, noteLines?: number[]) =>
-	commitVerdict(
-		REGISTER,
-		paths.map((p) => ({
+	commitVerdict(REGISTER, {
+		touched: paths.map((p) => ({
 			path: p,
 			headings:
 				p === NOTE_PATH && noteLines ? headingsAt(NOTE, noteLines) : null,
 		})),
+		nearIds: new Set(["R1", "R2"]),
 		message,
-	);
+		isShown: () => false,
+	});
 
 const staged = (file: string, removed: string, added: string | null) =>
 	anchorVerdict({

@@ -220,15 +220,14 @@ function hookFieldsOf(stdout: string): Pick<Outcome, "controls" | "told"> {
 	return { controls, told };
 }
 
-// ruling:R8089-1
 function outcomeOf(output: string): Outcome {
 	const cut = output.indexOf("\0");
 	const exit = output.slice(0, cut).replace(/^exit /, "");
 	const stdout = output.slice(cut + 1);
 	return {
 		exit,
-		stdout: stdout.trim() !== "",
-		...hookFieldsOf(stdout.trim()),
+		stdout: stdout.trim() !== "", // ruling:R8089-1
+		...hookFieldsOf(stdout.trim()), // ruling:R8089-1
 	};
 }
 

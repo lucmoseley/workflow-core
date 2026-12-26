@@ -78,11 +78,10 @@ function outputsIn(value: unknown): Map<string, KeptOutput> {
 
 const NOTHING_KEPT: KeptOutputs = { read: () => new Map(), write: noop };
 
-// ruling:R8469-1
 export function openKeptOutputs(root: string, host: ReplayHost): KeptOutputs {
 	if (host.modules === null) return NOTHING_KEPT;
 	const store = openResultStore(root, "census-outputs", COMMITS_KEPT);
-	const keyOf = (sha: string) => ({ sha, ...host });
+	const keyOf = (sha: string) => ({ sha, ...host }); // ruling:R8469-1
 	const read = (sha: string) => outputsIn(store.read(keyOf(sha)));
 	return {
 		read,

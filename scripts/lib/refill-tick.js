@@ -5,8 +5,8 @@ const { readCurrentBootId } = require("./arbiter-proc.js");
 const { readRegistryAgents } = require("./registry-agents.js");
 const { readActsBy, readLastActAt } = require("./arbiter-store.js");
 const { LOGGED_OUT } = require("./probe-outcome.js");
-const { PROBE_CWD, PROBE_TIMEOUT_MS } = require("./usage-command.mts");
-const { EXIT } = require("./usage-probe.js");
+const { PROBE_CWD } = require("./usage-command.mts");
+const { EXIT, PROBE_CHILD_TIMEOUT_MS } = require("./usage-probe.js");
 const { hasSeatRunSince } = require("./project-dirs.js");
 const { projectSlug } = require("./project-slug.js");
 const { printsWeek, readAllowance } = require("./allowance.js");
@@ -130,9 +130,6 @@ const { pidLock } = require("./pid-lock.js");
 const { parkedPromptOf } = require("./loop-prompts.js");
 const { files, log, servedRoots } = require("./refill-io.js");
 const { registrationGate } = require("./git-file.js");
-
-// guess, #2306
-const PROBE_CHILD_TIMEOUT_MS = PROBE_TIMEOUT_MS + 15 * 1000;
 
 const SCRIPTS = path.dirname(__dirname);
 const REVIEW_ROOT = path.dirname(SCRIPTS);

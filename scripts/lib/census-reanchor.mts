@@ -33,7 +33,6 @@ type Mark = "replay" | "reworded";
 
 const MARK_PART = /^(replay|reworded) @[0-9a-f]+$/;
 
-// ruling:R7738-917
 function markSource(
 	source: string | undefined,
 	kind: Mark,
@@ -45,7 +44,7 @@ function markSource(
 			(part) =>
 				part !== "" && !(MARK_PART.test(part) && part.startsWith(`${kind} @`)),
 		);
-	return [...kept, `${kind} @${sha.slice(0, SHORT_SHA)}`].join("; ");
+	return [...kept, `${kind} @${sha.slice(0, SHORT_SHA)}`].join("; "); // ruling:R7738-917
 }
 
 export const unmarkSource = (source: string | undefined): string | undefined =>

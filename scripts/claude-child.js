@@ -66,7 +66,7 @@ const {
 	startStreamChild,
 	trimCaps,
 } = require("./lib/chrome-stream.js");
-const { groupWindow } = require("./lib/chrome-groups.mts");
+const { parseGroupHwnd } = require("./lib/chrome-groups.mts");
 const { readSessionTabs } = require("./lib/chrome-session-tabs.mts");
 const { usedMarker } = require("./lib/chrome-used-marker.mts");
 const { fromEnv } = require("./lib/session-id.js");
@@ -87,6 +87,7 @@ const {
 	buildLoginRemedy,
 	launchAuthRefusal,
 	NOT_LOGGED_IN,
+	OUT_OF_TIME,
 } = require("./lib/launch-auth.js");
 const { buildChildLaunch, readJobSeatKey } = require("./lib/overflow-key.js");
 const { spawnOutliving } = require("./lib/user-scope.js");
@@ -488,7 +489,7 @@ function chromeChild({
 				`could not read the held tab's group (${caught(e).message}), so it is closed only while it shows a page the child listed.`,
 			);
 		}
-		heldWindows = groups.map(groupWindow);
+		heldWindows = groups.map(parseGroupHwnd);
 		keep({
 			heldSince: stamp(),
 			heldTab,
@@ -585,12 +586,11 @@ function chromeChild({
 			}
 			const why = await wakeChromeProfile(seat, {
 				onOpened: adoptWindow,
+				onLate: windows.expectLate,
 				readState: windows.settleWake,
 			});
-			if (why !== null) {
-				windows.expectLate();
+			if (why !== null)
 				said.push(`the seat's Chrome profile may not be loaded: ${why}.`);
-			}
 			return null;
 		},
 		spawned(pid) {
@@ -1020,6 +1020,13 @@ const msLeft = (boundMs, startedAt) =>
 		? undefined
 		: Math.max(1, boundMs - (Date.now() - startedAt));
 
+/**
+ * @param {string} why
+ * @param {1 | typeof JUDGE_REFUSED_EXIT} refusedExit
+ */
+const exitOfRefusal = (why, refusedExit) =>
+	why.includes(OUT_OF_TIME) ? JUDGE_TIMEOUT_EXIT : refusedExit;
+
 async function main() {
 	const startedAt = Date.now();
 	const { command, flags } = parseOrExit(process.argv.slice(2), {
@@ -1114,7 +1121,7 @@ async function main() {
 		msLeft(boundMs, startedAt),
 	);
 	if (typeof launch === "string")
-		return fail(`${launch}${cached}`, refusedExit);
+		return fail(`${launch}${cached}`, exitOfRefusal(launch, refusedExit));
 	const { bin, env } = launch;
 	if (boundMs !== undefined) opts.timeout = msLeft(boundMs, startedAt);
 	const r = spawnSync(bin, [...launch.args, ...args], { ...opts, env });

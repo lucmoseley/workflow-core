@@ -1,9 +1,13 @@
 // @vitest-environment node
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { identityRepoTemplate, mkScratchDir } from "./git-fixture.ts";
+import {
+	defineKeyedTemplate,
+	identityRepoTemplate,
+	mkScratchDir,
+} from "./git-fixture.ts";
 import { byId, citedIds, parseRegister } from "./rulings.mts";
 import { settleRulingsConflicts } from "./rulings-merge.mts";
 import {
@@ -207,7 +211,10 @@ describe("settleRulingsConflicts on a real merge", () => {
 			cwd: dir,
 			encoding: "utf8",
 		});
-		if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr}`);
+		if (r.status !== 0)
+			throw Object.assign(new Error(`git ${args.join(" ")}: ${r.stderr}`), {
+				status: r.status,
+			});
 		return r.stdout;
 	};
 
@@ -266,7 +273,7 @@ describe("settleRulingsConflicts on a real merge", () => {
 			.filter(Boolean);
 	}
 
-	function settleHeard(conflicted: readonly string[]) {
+	function settleCapturingStderr(conflicted: readonly string[]) {
 		const writeSync = fs.writeSync;
 		const stderr = vi
 			.spyOn(fs, "writeSync")
@@ -363,7 +370,7 @@ describe("settleRulingsConflicts on a real merge", () => {
 		git(["commit", "-qm", "record a paid round"]);
 	}
 
-	const paidText = () => fs.readFileSync(path.join(dir, PAID_REL), "utf8");
+	const readRel = (rel: string) => fs.readFileSync(path.join(dir, rel), "utf8");
 
 	it.each([
 		["main", "side", "ours"],
@@ -381,7 +388,7 @@ describe("settleRulingsConflicts on a real merge", () => {
 			expect(settleRulingsConflicts(buildTree(), conflicted, trunk)).toEqual(
 				[],
 			);
-			expect(paidText()).toBe(
+			expect(readRel(PAID_REL)).toBe(
 				jsonl([
 					buildPaidRow("base"),
 					buildPaidRow("main"),
@@ -391,13 +398,14 @@ describe("settleRulingsConflicts on a real merge", () => {
 		},
 	);
 
+	const buildDelegatedRow = (id: string): Row => ({
+		id,
+		issue: 9,
+		comment: `https://example.test/9#${id}`,
+		governs: ["docs/a.md#Rules, with a comma"],
+	});
+
 	it("keeps both sessions' appended delegated-ledger rows", () => {
-		const buildRow = (id: string) => ({
-			id,
-			issue: 9,
-			comment: `https://example.test/9#${id}`,
-			governs: ["docs/a.md#Rules, with a comma"],
-		});
 		const write = (branch: string, rows: readonly Row[]) => {
 			git(["checkout", "-q", branch]);
 			fs.mkdirSync(path.join(dir, path.dirname(DELEGATED_REL)), {
@@ -408,15 +416,19 @@ describe("settleRulingsConflicts on a real merge", () => {
 			git(["commit", "-qm", "record a delegated decision"]);
 		};
 		startRepo();
-		write("main", [buildRow("R9-1")]);
+		write("main", [buildDelegatedRow("R9-1")]);
 		git(["branch", "-f", "side", "main"]);
-		write("side", [buildRow("R9-1"), buildRow("R9-3")]);
-		write("main", [buildRow("R9-1"), buildRow("R9-2")]);
+		write("side", [buildDelegatedRow("R9-1"), buildDelegatedRow("R9-3")]);
+		write("main", [buildDelegatedRow("R9-1"), buildDelegatedRow("R9-2")]);
 		const conflicted = mergeInto("main", "side");
 		expect(conflicted).toEqual([DELEGATED_REL]);
 		expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual([]);
-		expect(fs.readFileSync(path.join(dir, DELEGATED_REL), "utf8")).toBe(
-			jsonl([buildRow("R9-1"), buildRow("R9-2"), buildRow("R9-3")]),
+		expect(readRel(DELEGATED_REL)).toBe(
+			jsonl([
+				buildDelegatedRow("R9-1"),
+				buildDelegatedRow("R9-2"),
+				buildDelegatedRow("R9-3"),
+			]),
 		);
 	});
 
@@ -431,7 +443,7 @@ describe("settleRulingsConflicts on a real merge", () => {
 		expect(conflicted).toContain(REGISTER_REL);
 		expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual([]);
 		expect(ids().entries.map((e) => e.id)).toEqual(["R1", "R11-1", "R10-1"]);
-		expect(paidText()).toBe(
+		expect(readRel(PAID_REL)).toBe(
 			jsonl([buildPaidRow("main"), buildPaidRow("side")]),
 		);
 	});
@@ -451,13 +463,13 @@ describe("settleRulingsConflicts on a real merge", () => {
 			writePaid("main", [buildPaidRow("base"), buildPaidRow("main")]);
 			const conflicted = mergeInto("main", "side");
 			expect(conflicted).toContain(PAID_REL);
-			const before = paidText();
-			const { left, said } = settleHeard(conflicted);
+			const before = readRel(PAID_REL);
+			const { left, said } = settleCapturingStderr(conflicted);
 			expect(left).toEqual(conflicted);
 			expect(said).toBe(
 				`${PAID_REL}: a row or key changed both ways, so it is left for a hand merge\n`,
 			);
-			expect(paidText()).toBe(before);
+			expect(readRel(PAID_REL)).toBe(before);
 		},
 	);
 
@@ -471,45 +483,62 @@ describe("settleRulingsConflicts on a real merge", () => {
 		rewrite("side", [buildEntry("R9-1", { supersedes: ["R1"] })]);
 		rewrite("main", [{ ...R1, statement: "edited" }]);
 		const conflicted = mergeInto("main", "side");
-		const before = fs.readFileSync(path.join(dir, REGISTER_REL), "utf8");
+		const before = readRel(REGISTER_REL);
 		expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(
 			conflicted,
 		);
-		expect(fs.readFileSync(path.join(dir, REGISTER_REL), "utf8")).toBe(before);
+		expect(readRel(REGISTER_REL)).toBe(before);
 	});
 
 	// #8552
 	describe("with several merge bases", () => {
-		const readText = (rel: string) =>
-			fs.readFileSync(path.join(dir, rel), "utf8");
+		type History = Record<string, { on: readonly string[]; text: string }>;
 
-		function commitOn(parents: readonly string[], rel: string, text: string) {
-			git(["checkout", "-q", "--detach", String(parents[0])]);
-			fs.mkdirSync(path.join(dir, path.dirname(rel)), { recursive: true });
-			fs.writeFileSync(path.join(dir, rel), text);
-			git(["add", "--", rel]);
-			const tree = git(["write-tree"]).trim();
-			const sha = git([
-				"commit-tree",
-				tree,
-				...parents.flatMap((p) => ["-p", p]),
-				"-m",
-				`write ${rel}`,
-			]).trim();
-			git(["reset", "-q", "--hard", sha]);
-			return sha;
-		}
+		const buildData = (text: string) =>
+			`data ${Buffer.byteLength(text)}\n${text}\n`;
 
-		const writePaidOn = (parents: readonly string[], ...sessions: string[]) =>
-			commitOn(parents, PAID_REL, jsonl(sessions.map(buildPaidRow)));
+		const buildStream = (rel: string, history: History) =>
+			Object.entries(history)
+				.map(([name, { on, text }]) =>
+					[
+						`commit refs/heads/${name}\n`,
+						"committer t <t@t> 1766000000 +0000\n",
+						buildData(name),
+						...on.map(
+							(parent, i) =>
+								`${i === 0 ? "from" : "merge"} refs/heads/${parent}\n`,
+						),
+						`M 100644 inline ${rel}\n`,
+						buildData(text),
+					].join(""),
+				)
+				.join("\n");
 
-		const mergeBases = (a: string, b: string) =>
-			git(["merge-base", "--all", a, b]).split("\n").filter(Boolean).sort();
+		const repos = defineKeyedTemplate(
+			({ stream }: { stream: string }) =>
+				(at) => {
+					identityRepoTemplate(at);
+					execFileSync("git", ["fast-import", "--quiet"], {
+						cwd: at,
+						input: stream,
+					});
+					execFileSync("git", ["reset", "-q", "--hard"], { cwd: at });
+				},
+		);
 
-		function setBranches(main: string, side: string, bases: string[]) {
-			git(["branch", "-f", "main", main]);
-			git(["branch", "-f", "side", side]);
-			expect(mergeBases("main", "side")).toEqual([...bases].sort());
+		const readRevs = (args: string[]) =>
+			git(args).split("\n").filter(Boolean).sort();
+
+		function startHistory(
+			rel: string,
+			history: History,
+			bases: readonly string[],
+		) {
+			dir = mkScratchDir("rulings-merge-");
+			repos.instantiate(dir, { stream: buildStream(rel, history) });
+			expect(readRevs(["merge-base", "--all", "main", "side"])).toEqual(
+				readRevs(["rev-parse", ...bases]),
+			);
 		}
 
 		interface Texts {
@@ -520,66 +549,79 @@ describe("settleRulingsConflicts on a real merge", () => {
 			side: string;
 		}
 
-		function crossBranches(rel: string, texts: Texts) {
-			startRepo();
-			const start = commitOn(["HEAD"], rel, texts.start);
-			const a = commitOn([start], rel, texts.a);
-			const b = commitOn([start], rel, texts.b);
-			setBranches(
-				commitOn([a, b], rel, texts.main),
-				commitOn([b, a], rel, texts.side),
-				[a, b],
+		const crossBranches = (rel: string, texts: Texts) =>
+			startHistory(
+				rel,
+				{
+					start: { on: [], text: texts.start },
+					a: { on: ["start"], text: texts.a },
+					b: { on: ["start"], text: texts.b },
+					main: { on: ["a", "b"], text: texts.main },
+					side: { on: ["b", "a"], text: texts.side },
+				},
+				["a", "b"],
 			);
-		}
 
-		const buildDelegatedRow = (id: string): Row => ({
-			id,
-			issue: 9,
-			comment: `https://example.test/9#${id}`,
-			governs: [],
-		});
 		const buildRegisterRow = (id: string): Row => buildEntry(id);
-		const Appended = [
+		const appended = [
 			[PAID_REL, buildPaidRow],
 			[DELEGATED_REL, buildDelegatedRow],
 		] as const;
-		const Ledgers = [...Appended, [REGISTER_REL, buildRegisterRow]] as const;
-		const Start = "R1";
-		const A = "R2-1";
-		const B = "R3-1";
-		const Main = "R4-1";
-		const Side = "R5-1";
+		const ledgers = [...appended, [REGISTER_REL, buildRegisterRow]] as const;
 
 		const crossAppends = (
 			rel: string,
 			build: (id: string) => Row,
-			mainStart: readonly Row[] = [build(Start)],
-			sideStart: readonly Row[] = [build(Start)],
+			starts: { main: readonly Row[]; side: readonly Row[] },
 		) =>
 			crossBranches(rel, {
-				start: jsonl([build(Start)]),
-				a: jsonl([Start, A].map(build)),
-				b: jsonl([Start, B].map(build)),
-				main: jsonl([...mainStart, ...[A, B, Main].map(build)]),
-				side: jsonl([...sideStart, ...[B, A, Side].map(build)]),
+				start: jsonl([build("R1")]),
+				a: jsonl(["R1", "R2-1"].map(build)),
+				b: jsonl(["R1", "R3-1"].map(build)),
+				main: jsonl([...starts.main, ...["R2-1", "R3-1", "R4-1"].map(build)]),
+				side: jsonl([...starts.side, ...["R3-1", "R2-1", "R5-1"].map(build)]),
 			});
 
+		function expectSettled(rel: string, text: string) {
+			const conflicted = mergeInto("main", "side");
+			expect(conflicted).toEqual([rel]);
+			expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(
+				[],
+			);
+			expect(readRel(rel)).toBe(text);
+		}
+
+		function expectLeft(rel: string, stopped: string) {
+			const conflicted = mergeInto("main", "side");
+			const before = readRel(rel);
+			expect(settleCapturingStderr(conflicted)).toEqual({
+				left: [rel],
+				said: `${rel}: ${stopped}, so it is left for a hand merge\n`,
+			});
+			expect(readRel(rel)).toBe(before);
+		}
+
+		const bothWays = "a row or key changed both ways";
+		const unfolded = "its merge bases do not fold into one";
+
 		it.each(
-			Ledgers.flatMap(([rel, build]) => [
+			ledgers.flatMap(([rel, build]) => [
 				[rel, "main", "side", build] as const,
 				[rel, "side", "main", build] as const,
 			]),
 		)(
 			"keeps every row of %s once, main's first, merging into %s from %s",
 			(rel, into, from, build) => {
-				const trunk = into === "main" ? "ours" : "theirs";
-				crossAppends(rel, build);
+				crossAppends(rel, build, { main: [build("R1")], side: [build("R1")] });
 				const conflicted = mergeInto(into, from);
 				expect(conflicted).toEqual([rel]);
+				const trunk = into === "main" ? "ours" : "theirs";
 				expect(settleRulingsConflicts(buildTree(), conflicted, trunk)).toEqual(
 					[],
 				);
-				expect(readText(rel)).toBe(jsonl([Start, A, B, Main, Side].map(build)));
+				expect(readRel(rel)).toBe(
+					jsonl(["R1", "R2-1", "R3-1", "R4-1", "R5-1"].map(build)),
+				);
 			},
 		);
 
@@ -596,122 +638,180 @@ describe("settleRulingsConflicts on a real merge", () => {
 				main: buildMap(1, 2, 3, 4),
 				side: buildMap(1, 2, 3, 5),
 			});
-			const conflicted = mergeInto("main", "side");
-			expect(conflicted).toEqual([rel]);
-			expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(
-				[],
-			);
-			expect(readText(rel)).toBe(buildMap(1, 2, 3, 4, 5));
+			expectSettled(rel, buildMap(1, 2, 3, 4, 5));
 		});
 
 		it.each(
-			Appended.flatMap(([rel, build]) => [
-				[rel, "changed", build, [{ ...build(Start), edited: true }]] as const,
+			appended.flatMap(([rel, build]) => [
+				[rel, "changed", build, [{ ...build("R1"), edited: true }]] as const,
 				[rel, "removed", build, []] as const,
 			]),
 		)(
 			"leaves %s for a hand merge where one side's base row is %s",
-			(rel, _name, build, sideStart) => {
-				crossAppends(rel, build, [build(Start)], sideStart);
-				const conflicted = mergeInto("main", "side");
-				const before = readText(rel);
-				expect(settleHeard(conflicted)).toEqual({
-					left: [rel],
-					said: `${rel}: a row or key changed both ways, so it is left for a hand merge\n`,
-				});
-				expect(readText(rel)).toBe(before);
+			(rel, _name, build, side) => {
+				crossAppends(rel, build, { main: [build("R1")], side });
+				expectLeft(rel, bothWays);
 			},
 		);
 
 		const buildEdited = (statement: string): Row => ({ ...R1, statement });
 
 		it("leaves a register row the two sides changed differently for a hand merge", () => {
-			crossAppends(
-				REGISTER_REL,
-				buildRegisterRow,
-				[buildEdited("main's")],
-				[buildEdited("the side's")],
-			);
-			const conflicted = mergeInto("main", "side");
-			expect(settleHeard(conflicted)).toEqual({
-				left: [REGISTER_REL],
-				said: `${REGISTER_REL}: a row or key changed both ways, so it is left for a hand merge\n`,
+			crossAppends(REGISTER_REL, buildRegisterRow, {
+				main: [buildEdited("main's")],
+				side: [buildEdited("the side's")],
 			});
+			expectLeft(REGISTER_REL, bothWays);
 		});
 
 		it("takes a register row's change made on one side only", () => {
-			crossAppends(
+			const edited = buildEdited("the side's");
+			crossAppends(REGISTER_REL, buildRegisterRow, {
+				main: [R1],
+				side: [edited],
+			});
+			expectSettled(
 				REGISTER_REL,
-				buildRegisterRow,
-				[R1],
-				[buildEdited("the side's")],
-			);
-			const conflicted = mergeInto("main", "side");
-			expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(
-				[],
-			);
-			expect(readText(REGISTER_REL)).toBe(
 				jsonl([
-					buildEdited("the side's"),
-					...[A, B, Main, Side].map(buildRegisterRow),
+					edited,
+					...["R2-1", "R3-1", "R4-1", "R5-1"].map(buildRegisterRow),
 				]),
 			);
 		});
 
 		it("says the merge bases do not fold where they changed one row differently", () => {
+			const kept = buildEdited("a");
 			crossBranches(REGISTER_REL, {
 				start: jsonl([R1]),
-				a: jsonl([buildEdited("a")]),
+				a: jsonl([kept]),
 				b: jsonl([buildEdited("b")]),
-				main: jsonl([buildEdited("a"), buildEntry(Main)]),
-				side: jsonl([buildEdited("a"), buildEntry(Side)]),
+				main: jsonl([kept, buildEntry("R4-1")]),
+				side: jsonl([kept, buildEntry("R5-1")]),
 			});
-			const conflicted = mergeInto("main", "side");
-			expect(settleHeard(conflicted)).toEqual({
-				left: [REGISTER_REL],
-				said: `${REGISTER_REL}: its merge bases do not fold into one, so it is left for a hand merge\n`,
+			expectLeft(REGISTER_REL, unfolded);
+		});
+
+		const buildDelegated = (kept: readonly Row[], ...more: string[]) =>
+			jsonl([...kept, ...more.map(buildDelegatedRow)]);
+		const rows = ["R1", "R2-1", "R3-1", "R4-1", "R5-1"].map(buildDelegatedRow);
+		const edited = [
+			{ ...buildDelegatedRow("R1"), governs: ["docs/b.md"] },
+			...rows.slice(1),
+		];
+
+		it("settles where one merge base edited an appended row and the other appended", () => {
+			crossBranches(DELEGATED_REL, {
+				start: buildDelegated(rows),
+				a: buildDelegated(edited),
+				b: buildDelegated(rows, "R8-1"),
+				main: buildDelegated(edited, "R8-1", "R6-1"),
+				side: buildDelegated(edited, "R8-1", "R7-1"),
 			});
+			expectSettled(
+				DELEGATED_REL,
+				buildDelegated(edited, "R8-1", "R6-1", "R7-1"),
+			);
+		});
+
+		it("names the changed row where the merge bases do not fold but git merged them", () => {
+			const twice = [
+				...edited.slice(0, -1),
+				{ ...buildDelegatedRow("R5-1"), governs: ["docs/c.md"] },
+			];
+			crossBranches(DELEGATED_REL, {
+				start: buildDelegated(rows),
+				a: buildDelegated(edited),
+				b: buildDelegated(rows, "R8-1"),
+				main: buildDelegated(edited, "R8-1", "R6-1"),
+				side: buildDelegated(twice, "R8-1", "R7-1"),
+			});
+			expectLeft(DELEGATED_REL, bothWays);
+		});
+
+		it("takes a row one deeper merge base edited and the other left alone", () => {
+			startHistory(
+				DELEGATED_REL,
+				{
+					start: { on: [], text: buildDelegated(rows) },
+					a: { on: ["start"], text: buildDelegated(edited) },
+					b: { on: ["start"], text: buildDelegated(rows) },
+					c: { on: ["a", "b"], text: buildDelegated(edited, "R6-1") },
+					d: { on: ["b", "a"], text: buildDelegated(edited, "R7-1") },
+					main: {
+						on: ["c", "d"],
+						text: buildDelegated(edited, "R6-1", "R7-1", "R8-1"),
+					},
+					side: {
+						on: ["d", "c"],
+						text: buildDelegated(edited, "R7-1", "R6-1", "R9-1"),
+					},
+				},
+				["c", "d"],
+			);
+			expectSettled(
+				DELEGATED_REL,
+				buildDelegated(edited, "R6-1", "R7-1", "R8-1", "R9-1"),
+			);
+		});
+
+		const buildPaid = (on: readonly string[], ...sessions: string[]) => ({
+			on,
+			text: jsonl(sessions.map(buildPaidRow)),
 		});
 
 		it("settles where the merge bases themselves have two merge bases", () => {
-			startRepo();
-			const start = writePaidOn(["HEAD"], "start");
-			const a = writePaidOn([start], "start", "a");
-			const b = writePaidOn([start], "start", "b");
-			const c = writePaidOn([a, b], "start", "a", "b", "c");
-			const d = writePaidOn([b, a], "start", "b", "a", "d");
-			expect(mergeBases(c, d)).toEqual([a, b].sort());
-			setBranches(
-				writePaidOn([c, d], "start", "a", "b", "c", "d", "main"),
-				writePaidOn([d, c], "start", "b", "a", "d", "c", "side"),
-				[c, d],
+			startHistory(
+				PAID_REL,
+				{
+					start: buildPaid([], "start"),
+					a: buildPaid(["start"], "start", "a"),
+					b: buildPaid(["start"], "start", "b"),
+					c: buildPaid(["a", "b"], "start", "a", "b", "c"),
+					d: buildPaid(["b", "a"], "start", "b", "a", "d"),
+					main: buildPaid(["c", "d"], "start", "a", "b", "c", "d", "main"),
+					side: buildPaid(["d", "c"], "start", "b", "a", "d", "c", "side"),
+				},
+				["c", "d"],
 			);
-			const conflicted = mergeInto("main", "side");
-			expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(
-				[],
-			);
-			expect(paidText()).toBe(
+			expectSettled(
+				PAID_REL,
 				jsonl(["start", "a", "b", "c", "d", "main", "side"].map(buildPaidRow)),
 			);
 		});
 
 		it("settles over three merge bases", () => {
-			startRepo();
-			const start = writePaidOn(["HEAD"], "start");
-			const bases = ["a", "b", "c"].map((s) =>
-				writePaidOn([start], "start", s),
+			startHistory(
+				PAID_REL,
+				{
+					start: buildPaid([], "start"),
+					a: buildPaid(["start"], "start", "a"),
+					b: buildPaid(["start"], "start", "b"),
+					c: buildPaid(["start"], "start", "c"),
+					main: buildPaid(["a", "b", "c"], "start", "a", "b", "c", "main"),
+					side: buildPaid(["c", "b", "a"], "start", "c", "b", "a", "side"),
+				},
+				["a", "b", "c"],
 			);
-			setBranches(
-				writePaidOn(bases, "start", "a", "b", "c", "main"),
-				writePaidOn([...bases].reverse(), "start", "c", "b", "a", "side"),
-				bases,
-			);
-			const conflicted = mergeInto("main", "side");
-			expect(settleRulingsConflicts(buildTree(), conflicted, "ours")).toEqual(
-				[],
-			);
-			expect(paidText()).toBe(
+			expectSettled(
+				PAID_REL,
 				jsonl(["start", "a", "b", "c", "main", "side"].map(buildPaidRow)),
+			);
+		});
+
+		it("settles where the merge bases share no ancestor", () => {
+			startHistory(
+				PAID_REL,
+				{
+					a: buildPaid([], "a"),
+					b: buildPaid([], "b"),
+					main: buildPaid(["a", "b"], "a", "b", "main"),
+					side: buildPaid(["b", "a"], "b", "a", "side"),
+				},
+				["a", "b"],
+			);
+			expectSettled(
+				PAID_REL,
+				jsonl(["a", "b", "main", "side"].map(buildPaidRow)),
 			);
 		});
 	});

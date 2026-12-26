@@ -27,6 +27,7 @@ import {
 	replayEach,
 	type Seen,
 } from "./lib/parse-fallback-tally.mts";
+import { declaredRunners } from "./lib/workflow-core-config.js";
 import { writeFd } from "./lib/write-fd.js";
 
 // #7140 guess: set by the spec, untraced there
@@ -85,6 +86,7 @@ const inert = <C extends object>(ctx: C): C => {
 function buildReplay(root: string, here: string): Replay {
 	const adapters = hostAdapters(root, noop);
 	const cores = loadCores("PreToolUse").filter(isCommandCore);
+	const reads = { log: noop, runners: () => declaredRunners(root) };
 	return (command, cwd) => {
 		const payload = {
 			session_id: "measure-parse-fallback",
@@ -95,7 +97,7 @@ function buildReplay(root: string, here: string): Replay {
 		};
 		const tree = lazyTree(payload, adapters, root);
 		return replayEach(
-			cores.filter((core) => isAdmitted(core, payload, { log: noop })),
+			cores.filter((core) => isAdmitted(core, payload, reads)),
 			(core) => {
 				const ctx = coreContext(
 					core,

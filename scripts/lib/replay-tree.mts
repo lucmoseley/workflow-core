@@ -223,7 +223,7 @@ export function withReplayTree<T>(
 					outputOf(entry, result, placeOf(entry)),
 				]),
 		);
-		return { finished, cut: ran.filter(({ result }) => isUnfinished(result)) };
+		return { finished, cut: ran.filter(({ result }) => isUnfinished(result)) }; // ruling:R8469-1
 	};
 	try {
 		return use({ runSide });
@@ -233,7 +233,6 @@ export function withReplayTree<T>(
 	}
 }
 
-// ruling:R8469-1
 function buildTree(
 	root: string,
 	tree: string,
