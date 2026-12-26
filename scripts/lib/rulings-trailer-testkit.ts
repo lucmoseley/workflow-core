@@ -2,7 +2,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, onTestFinished, vi } from "vitest";
-import { inProcess } from "./check-in-process-testkit.ts";
+import { SPEC } from "../check-rulings-trailer.mts";
+import { checkInProcess } from "./check.js";
 import { defineTemplate, initGitRepo, scratchPerCase } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { makeProcRoot } from "./proc-fake.ts";
@@ -30,8 +31,8 @@ export const buildAnswer = (id: string, toolUseResult: object = {}) => ({
 
 export const anchor = (id: string) => `<!-- ${["ruling", id].join(":")} -->`;
 
-export const Filler = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
-export const withLine = (at: number, text: string, lines = Filler) =>
+const FILLER = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+export const withLine = (at: number, text: string, lines = FILLER) =>
 	lines.map((l, i) => (i + 1 === at ? text : l));
 
 export function buildTrailerKit(installHook: (hooks: string) => void) {
@@ -42,7 +43,7 @@ export function buildTrailerKit(installHook: (hooks: string) => void) {
 		initGitRepo(root, hooks);
 		fs.writeFileSync(path.join(root, ".git", "info", "exclude"), ".hooks/\n");
 		fs.writeFileSync(path.join(root, ".gitignore"), ".claude/tmp/\n");
-		fs.writeFileSync(path.join(root, "g.md"), `${Filler.join("\n")}\n`);
+		fs.writeFileSync(path.join(root, "g.md"), `${FILLER.join("\n")}\n`);
 	});
 	const scratch = scratchPerCase("rulings-trailer-");
 	const dir = () => path.join(scratch(), "repo");
@@ -50,8 +51,6 @@ export function buildTrailerKit(installHook: (hooks: string) => void) {
 
 	const buildEnv = (): NodeJS.ProcessEnv => ({
 		...process.env,
-		CLAUDE_CONFIG_DIR: configDir(),
-		CLAUDE_PROJECT_DIR: dir(),
 		WFC_PLUGIN_ROOT: path.join(SCRIPTS, ".."),
 	});
 	const git = (args: string[]) => {
@@ -117,14 +116,24 @@ export function buildTrailerKit(installHook: (hooks: string) => void) {
 		git(["add", "-A"]);
 		const file = path.join(scratch(), "message");
 		fs.writeFileSync(file, `${message}\n`);
-		const r = await inProcess(CHECK, [file], dir());
-		if (r.exit === 0) git(["commit", "-q", "--no-verify", "-m", message]);
-		return { status: r.exit, out: `${r.stdout}${r.stderr}` };
+		const was = process.cwd();
+		process.chdir(dir());
+		try {
+			const r = await checkInProcess(SPEC, [file], { script: CHECK });
+			const out = `${r.stdout}${r.stderr}`;
+			if (r.exit !== 0) return { status: r.exit, out };
+			const made = git(["commit", "-q", "--no-verify", "-m", message]);
+			return { status: made.status, out: `${out}${made.out}` };
+		} finally {
+			process.chdir(was);
+		}
 	}
 
 	beforeEach(() => {
 		template.instantiate(dir());
 		vi.stubEnv("HOME", scratch());
+		vi.stubEnv("CLAUDE_CONFIG_DIR", configDir());
+		vi.stubEnv("CLAUDE_PROJECT_DIR", dir());
 		vi.stubEnv("CLAUDE_CODE_SESSION_ID", SID);
 		writeTranscript(null, [buildCall("main-1")]);
 	});

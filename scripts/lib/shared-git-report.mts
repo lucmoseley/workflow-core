@@ -1,16 +1,11 @@
 import fs from "node:fs";
 import { createRequire } from "node:module";
-import type { PortEnv } from "./kit-context.js";
+import { writeLatches } from "./guard-render.js";
+import { readGitDirs } from "./host-root.js";
+import { agentKey, type PortEnv, readLatch } from "./kit-context.js";
 import { type Finding, restoreSharedGit } from "./shared-git-settings.mts";
 
 const require = createRequire(import.meta.url);
-// #8585
-const { writeLatches }: typeof import("./guard-render.js") =
-	require("./guard-render.js");
-const { readGitDirs }: typeof import("./host-root.js") =
-	require("./host-root.js");
-const { agentKey, readLatch }: typeof import("./kit-context.js") =
-	require("./kit-context.js");
 
 const LATCH = "shared-git";
 const BETWEEN_FAULTS = "\0";

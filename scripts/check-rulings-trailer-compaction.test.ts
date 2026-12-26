@@ -37,7 +37,7 @@ describe("a compaction while a commit's tests run (#8591)", () => {
 	};
 	const ranTests = () => fs.existsSync(path.join(dir(), ".git", "tests-ran"));
 
-	it("lands the commit whose rulings were read before the tests, and shows them to the next one", async () => {
+	it("lands the commit whose rulings were read before the tests, and shows them to the next one", () => {
 		startWithTests();
 		editFar("one");
 		const first = landTested();
@@ -49,7 +49,9 @@ describe("a compaction while a commit's tests run (#8591)", () => {
 		expect(r.status).toBe(0);
 		expect(ranTests()).toBe(true);
 		editFar("two");
-		expect((await land()).out).toContain(READ_ONCE);
+		const next = landTested();
+		expect(next.status).toBe(3);
+		expect(next.out).toContain(READ_ONCE);
 	});
 
 	it("still refuses in the hook a ruling tied beside the change while the tests ran", async () => {
@@ -60,7 +62,9 @@ describe("a compaction while a commit's tests run (#8591)", () => {
 			`git commit -q --no-verify -m Tie -- ${ties}`,
 		]);
 		editFar("one");
-		expect((await land()).out).toContain(READ_ONCE);
+		const first = await land();
+		expect(first.status).toBe(1);
+		expect(first.out).toContain(READ_ONCE);
 		const r = landTested();
 		expect(ranTests()).toBe(true);
 		expect(r.status).toBe(3);

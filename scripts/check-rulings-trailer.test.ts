@@ -105,11 +105,12 @@ describe("the governed-path commit-msg row (#7736)", () => {
 		expect((await editDoc(Doc)).status).toBe(0);
 		register([buildEntry("R1", { governs: ["doc.md#Gate"] })]);
 		expect((await editDoc(Doc.replace("hello", "hi"))).status).toBe(0);
-		const r = await editDoc(Doc.replace("talks", "is silent"));
+		write("doc.md", Doc.replace("talks", "is silent").trimEnd().split("\n"));
+		const r = commit("Edit gate");
 		expect(r.status).toBe(1);
 		expect(r.out).toContain(READ_ONCE);
 		expect(r.out).toContain('R1 (binding) — "statement of R1"');
-		expect((await land()).status).toBe(0);
+		expect(commit("Edit gate").status).toBe(0);
 	});
 
 	it("passes every commit while the register holds no entry", () => {

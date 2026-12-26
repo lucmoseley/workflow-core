@@ -34,6 +34,18 @@ it("drops the oldest entries past its limit, and a tenth more", () => {
 	expect(held.slice(2)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
 
+it("keeps an entry that is still read over one written later", () => {
+	const store = openResultStore(dir, "kept", 10);
+	const at = path.join(dir, ".git", "workflow-core", "kept");
+	for (let i = 0; i < 10; i += 1) store.write(i, i);
+	for (const name of fs.readdirSync(at))
+		fs.utimesSync(path.join(at, name), 1, 1);
+	store.read(0);
+	store.write(10, 10);
+	expect(store.read(0)).toBe(0);
+	expect(store.read(10)).toBe(10);
+});
+
 it("reads and writes nothing outside a repository", () => {
 	const store = openResultStore(path.parse(dir).root, "kept", 10);
 	store.write("a", 1);

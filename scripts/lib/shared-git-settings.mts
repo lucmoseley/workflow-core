@@ -1,17 +1,9 @@
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
-import { shellQuote } from "./sh-quote.mts";
-
-const require = createRequire(import.meta.url);
-// #8585
-const { caught, orFallback, readLogged }: typeof import("./caught.js") =
-	require("./caught.js");
-const { dataOrThrow, readText }: typeof import("./file-read.js") =
-	require("./file-read.js");
-const { gitOutcome, HOOK_GIT_TIMEOUT_MS }: typeof import("./git.js") =
-	require("./git.js");
-const {
+import { caught, orFallback, readLogged } from "./caught.js";
+import { dataOrThrow, readText } from "./file-read.js";
+import { gitOutcome, HOOK_GIT_TIMEOUT_MS } from "./git.js";
+import {
 	ADOPTER_HOOKS,
 	ANCHORS_SECTION,
 	HUSKY_LOOKUP,
@@ -20,12 +12,11 @@ const {
 	readShim,
 	shimPaths,
 	writeSetting,
-}: typeof import("./husky-shim.js") = require("./husky-shim.js");
-const { checkoutOfCommonDir }: typeof import("./main-checkout.js") =
-	require("./main-checkout.js");
-const { MAIN_REF }: typeof import("./main-ref.js") = require("./main-ref.js");
-const { scriptPath }: typeof import("./script-path.js") =
-	require("./script-path.js");
+} from "./husky-shim.js";
+import { checkoutOfCommonDir } from "./main-checkout.js";
+import { MAIN_REF } from "./main-ref.js";
+import { scriptPath } from "./script-path.js";
+import { shellQuote } from "./sh-quote.mts";
 
 type Log = (what: string) => void;
 

@@ -6,6 +6,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { coreDenyTexts, decideModule } from "./core-deny-text.js";
 import { readManifest } from "./guard-cores.js";
+import { scanJs } from "./strip-comments.js";
 
 const SCRIPTS = path.resolve(__dirname, "..");
 
@@ -25,7 +26,8 @@ function liveCores(): string[] {
 	);
 	for (const f of fs.readdirSync(SCRIPTS)) {
 		if (!/^guard-.*\.(js|mts)$/.test(f)) continue;
-		const lib = decideModule(fs.readFileSync(path.join(SCRIPTS, f), "utf8"));
+		const source = fs.readFileSync(path.join(SCRIPTS, f), "utf8");
+		const lib = decideModule(source, scanJs(source));
 		if (lib !== null) cores.add(path.basename(lib));
 	}
 	return [...cores].sort();
@@ -37,7 +39,10 @@ describe("the live guard cores' deny text (#3001)", () => {
 	it.each(cores)("%s yields deny text where it refuses", (core) => {
 		const source = fs.readFileSync(path.join(SCRIPTS, "lib", core), "utf8");
 		if (!refuses(source) || core in KNOWN_MISSES) return;
-		const words = coreDenyTexts(source).join(" ").split(/\s+/).filter(Boolean);
+		const words = coreDenyTexts(source, scanJs(source))
+			.join(" ")
+			.split(/\s+/)
+			.filter(Boolean);
 		expect(words.length).toBeGreaterThan(0);
 	});
 

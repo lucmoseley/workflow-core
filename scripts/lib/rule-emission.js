@@ -23,6 +23,7 @@ const {
 } = require("./guard-cores.js");
 const { walkReachAll } = require("./guard-reach.js");
 const { entryAt } = require("./list-entry.mts");
+const { oncePer } = require("./once.mts");
 const {
 	RULE_ARG_RE,
 	RULE_ID,
@@ -39,17 +40,31 @@ const EVENT = "PreToolUse";
 
 const CAP_SOURCE = path.join("scripts", "lib", "hook-limits.js");
 
-const LATCHED_RULE_RE = /\bctx\.told\(\s*["'](?:rule:)?([a-z0-9-]+)["']\s*\)/g;
+const LATCHED_LEAD = String.raw`\bctx\.told`;
+const MARKED_LEAD = String.raw`\blatchAfter`;
+const MODULE_LEAD = String.raw`\bruleModule`;
+const MODULE_PREFIX = String.raw`skip:\s*`;
 
-const MARKED_RULE_RE = /\blatchAfter:\s*["'](?:rule:)?([a-z0-9-]+)["']/g;
+const QUOTED_RULE = `["'](?:rule:)?([a-z0-9-]+)["']`;
+
+const LATCHED_RULE_RE = new RegExp(
+	String.raw`${LATCHED_LEAD}\(\s*${QUOTED_RULE}\s*\)`,
+	"g",
+);
+
+const MARKED_RULE_RE = new RegExp(
+	String.raw`${MARKED_LEAD}:\s*${QUOTED_RULE}`,
+	"g",
+);
 
 const MODULE_RULE_RE = new RegExp(
-	`^[ \\t]*(?:skip:\\s*)?(?:\\.\\.\\.)?ruleModule\\(\\s*\\w+\\s*,\\s*["']([a-z]+)["']\\s*,\\s*\\[((?:\\s*["']${RULE_ID}["']\\s*,?)+)\\s*\\]`,
+	`^[ \\t]*(?:${MODULE_PREFIX})?(?:\\.\\.\\.)?${MODULE_LEAD}\\(\\s*\\w+\\s*,\\s*["']([a-z]+)["']\\s*,\\s*\\[((?:\\s*["']${RULE_ID}["']\\s*,?)+)\\s*\\]`,
 	"gm",
 );
 
-const WORD_OF_EACH_RULE_RE =
-	/\b(?:ctx\.told|latchAfter|ruleModule)\b|skip:\s*$/;
+const LEAD_OF_EACH_RULE_RE = new RegExp(
+	`(?:${[LATCHED_LEAD, MARKED_LEAD, MODULE_LEAD].join("|")})\\b|${MODULE_PREFIX}$`,
+);
 
 const WIRED_SCRIPT_RE = new RegExp(
 	String.raw`(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*(?:${JS_EXT_SOURCE}|\.sh))`,
@@ -386,31 +401,13 @@ function readClosureTexts(rel, text, readLib) {
 	return [text, ...libs.values()];
 }
 
-/**
- * @template T
- * @param {(text: string) => T} read
- * @returns {(text: string) => T}
- */
-function oncePerText(read) {
-	/** @type {Map<string, T>} */
-	const answers = new Map();
-	return (text) => {
-		let answer = answers.get(text);
-		if (answer === undefined) {
-			answer = read(text);
-			answers.set(text, answer);
-		}
-		return answer;
-	};
-}
-
-const blankOnce = oncePerText(blankComments);
+const blankOnce = oncePer(blankComments);
 
 /** @param {string} text */
-const mayEmit = (text) =>
-	namesAnEmission(text) || WORD_OF_EACH_RULE_RE.test(text);
+const hasRuleLead = (text) =>
+	namesAnEmission(text) || LEAD_OF_EACH_RULE_RE.test(text);
 
-const mayEmitOnce = oncePerText(mayEmit);
+const hasRuleLeadOnce = oncePer(hasRuleLead);
 
 const NEVER_IN_A_CALL = [";", "{", "}"];
 
@@ -418,9 +415,9 @@ const NEVER_IN_A_CALL = [";", "{", "}"];
  * @param {string} text
  * @param {boolean} isOpen
  */
-function mayRunOver(text, isOpen) {
+function isCallLeftOpen(text, isOpen) {
 	const last = Math.max(...NEVER_IN_A_CALL.map((c) => text.lastIndexOf(c)));
-	return mayEmit(text.slice(last + 1)) || (isOpen && last === -1);
+	return hasRuleLead(text.slice(last + 1)) || (isOpen && last === -1);
 }
 
 /**
@@ -430,9 +427,10 @@ function mayRunOver(text, isOpen) {
 function emittingTexts(texts) {
 	let isOpen = false;
 	return texts.filter((text) => {
-		const isKept = isOpen || mayEmitOnce(text);
+		const isKept = isOpen || hasRuleLeadOnce(text);
 		if (isKept)
-			isOpen = mayRunOver(text, isOpen) || mayRunOver(blankOnce(text), isOpen);
+			isOpen =
+				isCallLeftOpen(text, isOpen) || isCallLeftOpen(blankOnce(text), isOpen);
 		return isKept;
 	});
 }

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-	defineKeyedTemplate,
+	defineTemplate,
 	identityRepoTemplate,
 	mkScratchDir,
 } from "./git-fixture.ts";
@@ -48,17 +48,7 @@ describe("settleRulingsConflicts with several merge bases", () => {
 			)
 			.join("\n");
 
-	const repos = defineKeyedTemplate(
-		({ stream }: { stream: string }) =>
-			(at) => {
-				identityRepoTemplate(at);
-				execFileSync("git", ["fast-import", "--quiet"], {
-					cwd: at,
-					input: stream,
-				});
-				execFileSync("git", ["reset", "-q", "--hard"], { cwd: at });
-			},
-	);
+	const repo = defineTemplate(identityRepoTemplate);
 
 	let dir = "";
 	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -74,7 +64,12 @@ describe("settleRulingsConflicts with several merge bases", () => {
 		bases: readonly string[],
 	) {
 		dir = mkScratchDir("rulings-merge-bases-");
-		repos.instantiate(dir, { stream: buildStream(rel, history) });
+		repo.instantiate(dir);
+		execFileSync("git", ["fast-import", "--quiet"], {
+			cwd: dir,
+			input: buildStream(rel, history),
+		});
+		git(["reset", "-q", "--hard"]);
 		expect(readRevs(["merge-base", "--all", "main", "side"])).toEqual(
 			readRevs(["rev-parse", ...bases]),
 		);

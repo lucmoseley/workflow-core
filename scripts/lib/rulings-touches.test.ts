@@ -89,9 +89,11 @@ describe("the rulings a staged change sits beside (#8553)", () => {
 	});
 
 	it("counts a contradicting rule added beside an anchored line (#7507 case 2)", () => {
-		const fixture = path.join(__dirname, "..", "fixtures", "rulings-replay");
 		const note = fs
-			.readFileSync(path.join(fixture, "learning-curation.md"), "utf8")
+			.readFileSync(
+				path.join(__dirname, "../fixtures/rulings-replay/learning-curation.md"),
+				"utf8",
+			)
 			.trimEnd()
 			.split("\n");
 		const at = note.findIndex((l) => l.includes("silent or text-only"));
@@ -104,5 +106,19 @@ describe("the rulings a staged change sits beside (#8553)", () => {
 			anchored.toSpliced(at + 1, 0, "Bracket the demonstration in each clip."),
 		);
 		expect(readNear()).toEqual(["R1"]);
+	});
+
+	it("names each heading a staged change falls under, where a ruling governs one", () => {
+		const doc = ["# Intro", "hello", "# Gate", "Every video talks."];
+		write("doc.md", doc);
+		start([buildEntry("R1", { governs: ["doc.md#Gate"] })]);
+		const readHeadings = () => {
+			git(["add", "doc.md"]);
+			return readStaged(loadRegister(dir()), dir()).touched;
+		};
+		write("doc.md", doc.with(1, "hi"));
+		expect(readHeadings()).toEqual([{ path: "doc.md", headings: ["Intro"] }]);
+		write("doc.md", doc.with(3, "Every video is silent."));
+		expect(readHeadings()).toEqual([{ path: "doc.md", headings: ["Gate"] }]);
 	});
 });
