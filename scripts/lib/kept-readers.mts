@@ -106,7 +106,8 @@ function keep<T>(
 		pack: (value: T) => unknown;
 	},
 ): T {
-	if (!isDecidedByCommit(snap)) return read();
+	const isHostKnown = !Object.values(readDigestHost()).includes(null);
+	if (!isDecidedByCommit(snap) || !isHostKnown) return read();
 	const store = openResultStore(snap.root, name, COMMITS_KEPT);
 	const key = {
 		commit: snap.commit, // ruling:R8469-1

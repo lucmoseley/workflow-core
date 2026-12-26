@@ -11,6 +11,7 @@ const {
 const { RULES_DIR } = require("./rule-text.js");
 const { isUnder } = require("./is-under.mts");
 const { entryAt } = require("./list-entry.mts");
+const { oncePer } = require("./once.mts");
 const {
 	isJsPath,
 	isProgramPath,
@@ -142,21 +143,10 @@ function parseEdges(rel, text, opts) {
  * @returns {(ctx: ReadCtx) => T}
  */
 function onceByText(parse) {
-	/** @type {Map<string, Map<string, T>>} */
-	const byText = new Map();
-	return ({ dir, text }) => {
-		let byDir = byText.get(text);
-		if (!byDir) {
-			byDir = new Map();
-			byText.set(text, byDir);
-		}
-		let parsed = byDir.get(dir);
-		if (parsed === undefined) {
-			parsed = parse(dir, text);
-			byDir.set(dir, parsed);
-		}
-		return parsed;
-	};
+	const byText = oncePer((/** @type {string} */ text) =>
+		oncePer((/** @type {string} */ dir) => parse(dir, text)),
+	);
+	return ({ dir, text }) => byText(text)(dir);
 }
 
 /**
@@ -494,7 +484,7 @@ function parseQuotedPaths(re, text) {
 function pickEach(candidates, isFile) {
 	return [
 		...new Set(
-			candidates.map((c) => c.find(isFile) ?? /** @type {string} */ (c[0])),
+			candidates.map((c) => c.find(isFile) ?? entryAt(c, 0, "candidate")),
 		),
 	];
 }

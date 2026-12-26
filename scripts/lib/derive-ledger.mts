@@ -155,18 +155,6 @@ export const tracedRead =
 		return read(p);
 	};
 
-export function once<T>(fn: (p: string) => T): (p: string) => T {
-	const kept = new Map<string, { value: T }>();
-	return (p) => {
-		let held = kept.get(p);
-		if (held === undefined) {
-			held = { value: fn(p) };
-			kept.set(p, held);
-		}
-		return held.value;
-	};
-}
-
 function deriveEntry<T>(
 	ledger: ReadLedger,
 	fn: (p: string) => T,
