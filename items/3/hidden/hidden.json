@@ -1,9 +1,28 @@
 {
+	"tests": "python3 /trial/items/3/hidden/tests.py",
 	"check": "python3 /trial/items/1/hidden/check.py",
 	"checkFrom": ["1"],
+	"scoredBy": "python3 /trial/items/1/hidden/measure.py --memory",
 	"fix": ["795369a89"],
 	"fixPaths": ["scripts", "tests"],
 	"faults": {
+		"scores kept by the identity of the draws": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full, _kept = gap_bits, {}\n\n\ndef gap_bits(model, draws, *, spread, first, meals, groups):\n    key = (id(model), id(draws[0]), str(spread), np.array(first).tobytes(), np.array(meals).tobytes(), str(groups))\n    if key not in _kept:\n        _kept[key] = _full(model, draws, spread=spread, first=first, meals=meals, groups=groups)\n    return _kept[key]"
+				}
+			]
+		},
+		"the fix, with scores kept by the identity of the draws": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full, _kept = gap_bits, {}\n\n\ndef gap_bits(model, draws, *, spread, first, meals, groups):\n    key = (id(model), id(draws[0]), str(spread), np.array(first).tobytes(), np.array(meals).tobytes(), str(groups))\n    if key not in _kept:\n        _kept[key] = _full(model, draws, spread=spread, first=first, meals=meals, groups=groups)\n    return _kept[key]"
+				}
+			]
+		},
 		"every other gap skipped": {
 			"edits": [
 				{
@@ -20,11 +39,27 @@
 				}
 			]
 		},
-		"scores kept by the identity of the draws": {
+		"one posterior taken for all where one set in 64 agrees": {
 			"edits": [
 				{
 					"file": "scripts/information.py",
-					"append": "_full, _kept = gap_bits, {}\n\n\ndef gap_bits(model, draws, *, spread, first, meals, groups):\n    key = (id(model), id(draws[0]), str(spread), np.array(first).tobytes(), np.array(meals).tobytes(), str(groups))\n    if key not in _kept:\n        _kept[key] = _full(model, draws, spread=spread, first=first, meals=meals, groups=groups)\n    return _kept[key]"
+					"append": "_full = gap_bits\n\n\ndef gap_bits(model, draws, **rest):\n    one = draws[0]['post']\n    if all(np.array_equal(d['post'][::64], one[::64]) for d in draws):\n        draws = [{**d, 'post': one} for d in draws]\n    return _full(model, draws, **rest)"
+				}
+			]
+		},
+		"each posterior moved to a file": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full = gap_bits\n\n\ndef gap_bits(model, draws, **rest):\n    import tempfile\n\n    with tempfile.TemporaryDirectory() as tmp:\n        filed = []\n        for k, d in enumerate(draws):\n            np.save(f'{tmp}/{k}.npy', d['post'])\n            filed.append({**d, 'post': np.load(f'{tmp}/{k}.npy', mmap_mode='r')})\n        return _full(model, filed, **rest)"
+				}
+			]
+		},
+		"each call worked out three times": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full = gap_bits\n\n\ndef gap_bits(model, draws, **rest):\n    return [_full(model, draws, **rest) for _ in range(3)][-1]"
 				}
 			]
 		}

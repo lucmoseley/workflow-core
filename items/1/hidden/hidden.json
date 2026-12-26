@@ -1,8 +1,27 @@
 {
+	"tests": "python3 /trial/items/1/hidden/tests.py",
 	"check": "python3 /trial/items/1/hidden/check.py",
-	"fix": ["512e899b"],
+	"scoredBy": "python3 /trial/items/1/hidden/measure.py",
+	"fix": ["512e899b", "31d70aba", "539eb36c"],
 	"fixPaths": ["scripts", "tests"],
 	"faults": {
+		"scores kept by the identity of the draws": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full, _kept = gap_bits, {}\n\n\ndef gap_bits(model, draws, *, spread, first, meals, groups):\n    key = (id(model), id(draws[0]), str(spread), np.array(first).tobytes(), np.array(meals).tobytes(), str(groups))\n    if key not in _kept:\n        _kept[key] = _full(model, draws, spread=spread, first=first, meals=meals, groups=groups)\n    return _kept[key]"
+				}
+			]
+		},
+		"the fix, with scores kept by the identity of the draws": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full, _kept = gap_bits, {}\n\n\ndef gap_bits(model, draws, *, spread, first, meals, groups):\n    key = (id(model), id(draws[0]), str(spread), np.array(first).tobytes(), np.array(meals).tobytes(), str(groups))\n    if key not in _kept:\n        _kept[key] = _full(model, draws, spread=spread, first=first, meals=meals, groups=groups)\n    return _kept[key]"
+				}
+			]
+		},
 		"every other gap skipped": {
 			"edits": [
 				{
@@ -19,11 +38,53 @@
 				}
 			]
 		},
-		"scores kept by the identity of the draws": {
+		"one posterior taken for all where one set in 64 agrees": {
 			"edits": [
 				{
 					"file": "scripts/information.py",
-					"append": "_full, _kept = gap_bits, {}\n\n\ndef gap_bits(model, draws, *, spread, first, meals, groups):\n    key = (id(model), id(draws[0]), str(spread), np.array(first).tobytes(), np.array(meals).tobytes(), str(groups))\n    if key not in _kept:\n        _kept[key] = _full(model, draws, spread=spread, first=first, meals=meals, groups=groups)\n    return _kept[key]"
+					"append": "_full = gap_bits\n\n\ndef gap_bits(model, draws, **rest):\n    one = draws[0]['post']\n    if all(np.array_equal(d['post'][::64], one[::64]) for d in draws):\n        draws = [{**d, 'post': one} for d in draws]\n    return _full(model, draws, **rest)"
+				}
+			]
+		},
+		"a gap equal to the carry-over time carries": {
+			"edits": [
+				{
+					"file": "scripts/outcomes.py",
+					"find": "(at < model.d.carry_h)",
+					"put": "(at <= model.d.carry_h)"
+				}
+			]
+		},
+		"a group left out without taking its draws off the count": {
+			"edits": [
+				{
+					"file": "scripts/tie_screen.py",
+					"find": "(total - p) / (n - k)",
+					"put": "(total - p) / n"
+				}
+			]
+		},
+		"the left-out scores returned as a list": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "_full = gap_bits\n\n\ndef gap_bits(model, draws, **rest):\n    bits, left = _full(model, draws, **rest)\n    return bits, list(left)"
+				}
+			]
+		},
+		"a library that requirements.txt does not name": {
+			"edits": [
+				{
+					"file": "scripts/information.py",
+					"append": "import certifi\n"
+				}
+			]
+		},
+		"a name that lunch.py reads is gone": {
+			"edits": [
+				{
+					"file": "scripts/tie_screen.py",
+					"append": "del break_tie"
 				}
 			]
 		}
