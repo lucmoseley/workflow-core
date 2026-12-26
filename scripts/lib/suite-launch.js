@@ -74,12 +74,14 @@ function coverageArgs(words) {
 	if (program?.module?.name === COVERAGE)
 		return rest.slice(program.module.argsAt);
 	const operandAt = program?.operandAt ?? null;
-	return operandAt !== null && afterSlash(rest[operandAt] ?? "") === COVERAGE
+	if (operandAt === null) return null;
+	const script = rest[operandAt];
+	return script !== undefined && afterSlash(script) === COVERAGE
 		? rest.slice(operandAt + 1)
 		: null;
 }
 
-// https://coverage.readthedocs.io/en/latest/cmd.html#execution-coverage-run —
+// https://coverage.readthedocs.io/en/latest/commands/cmd_run.html#execution-coverage-run —
 // its options end at the first operand: the script, or the module under `-m`
 const COVERAGE_RUN_VALUED_FLAGS = new Set([
 	"--concurrency",
@@ -92,19 +94,18 @@ const COVERAGE_RUN_VALUED_FLAGS = new Set([
 	"--save-signal",
 	"--source",
 ]);
-const COVERAGE_MODULE_FLAG = /^(?:--module|-[a-zA-Z]*m[a-zA-Z]*)$/;
+const COVERAGE_MODULE_FLAG = /^(?:--module|-[aLhp]*m[aLhmp]*)$/;
 
 /**
  * @param {string[]} words
  * @returns {string[]}
  */
-function pastCoverage(words) {
+function unwrapCoverageRun(words) {
 	const args = coverageArgs(words);
 	if (args?.[0] !== "run") return words;
 	let module = false;
 	let at = 1;
-	for (; args[at]?.startsWith("-"); at++) {
-		const flag = args[at] ?? "";
+	for (let flag = args[at]; flag?.startsWith("-"); flag = args[++at]) {
 		if (COVERAGE_MODULE_FLAG.test(flag)) module = true;
 		if (COVERAGE_RUN_VALUED_FLAGS.has(flag)) at++;
 	}
@@ -121,7 +122,7 @@ function pastCoverage(words) {
  * @returns {{ suite: OtherSuite | null } | ScriptLaunch}
  */
 function launchHead(given) {
-	const [command, ...rest] = pastCoverage(given);
+	const [command, ...rest] = unwrapCoverageRun(given);
 	if (command === undefined) return { suite: null };
 	const name = afterSlash(command);
 	if (isPytestName(name)) return { suite: "pytest" };
@@ -228,7 +229,7 @@ function hasNamedTestFiles(words, runners) {
 	// ruling:R8574-1
 	if (operands !== null)
 		return operands.length > 0 && operands.every(isTestFileWord);
-	const [command, ...rest] = pastCoverage(words);
+	const [command, ...rest] = unwrapCoverageRun(words);
 	if (command === undefined) return false;
 	const name = afterSlash(command);
 	if (isPytestName(name)) return isNamedPytestRun(rest);
@@ -736,7 +737,7 @@ module.exports = {
 	isOtherRunner,
 	launchOwnWords,
 	packageScriptOf,
-	pastCoverage,
+	unwrapCoverageRun,
 	nodeScriptLaunch,
 	queueRunOf,
 	suiteLaunchKind,

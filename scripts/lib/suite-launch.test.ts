@@ -418,7 +418,7 @@ describe("a suite behind node flags outside the test runner's (#8474)", () => {
 	});
 });
 
-describe("coverage's own command reads as `python3 -m coverage` (#8474)", () => {
+describe("`coverage run` reads as the Python run it wraps (#8474, #8578)", () => {
 	it.each([
 		["coverage run -m pytest tests/", "pytest"],
 		[".venv/bin/coverage run --source=src -m unittest", "unittest"],
