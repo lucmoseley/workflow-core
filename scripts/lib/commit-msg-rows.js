@@ -61,6 +61,7 @@ const ROWS = [
 		run: (file) =>
 			checkInProcess(RULINGS, [file], {
 				script: path.join(__dirname, "..", "check-rulings-trailer.mts"),
+				releases: true,
 			}),
 	},
 	{
