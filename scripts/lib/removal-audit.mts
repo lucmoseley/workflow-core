@@ -4,7 +4,6 @@ import { dataOrThrow, readText } from "./file-read.js";
 import { requiredGroup } from "./regex-group.mts";
 import { byId, loadRegister } from "./rulings.mts";
 
-// ruling:R8461-5
 const AUDIT_SESSION_STOP = 100; // ruling:R8461-5
 const LEDGER = "launches.jsonl";
 const AGREED = /^(\d+)@(\S+)$/;

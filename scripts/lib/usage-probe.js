@@ -1,7 +1,11 @@
 const { spawn } = require("node:child_process");
 const { readAllowance, isTrustworthy } = require("./allowance.js");
 const { killGroup } = require("./grouped-child.js");
-const { launchAuthRefusal, NOT_LOGGED_IN } = require("./launch-auth.js");
+const {
+	launchAuthRefusal,
+	LOGIN_CHECK_TIMEOUT_MS,
+	NOT_LOGGED_IN,
+} = require("./launch-auth.js");
 const { LOGGED_OUT } = require("./probe-outcome.js");
 const { buildSeatEnv } = require("./seat-claude.js");
 const { readUsageCache } = require("./usage-cache.js");
@@ -23,6 +27,11 @@ const EXIT = {
 	aborted: 1,
 	failed: 1,
 };
+
+// guess, #2306
+const PROBE_CHILD_SPARE_MS = 15_000;
+const PROBE_CHILD_TIMEOUT_MS =
+	LOGIN_CHECK_TIMEOUT_MS + PROBE_TIMEOUT_MS + PROBE_CHILD_SPARE_MS;
 
 // #2306 guess
 const STAMP_POLL_MS = 250;
@@ -113,4 +122,5 @@ module.exports = {
 	probeUsage,
 	EXIT,
 	OUTCOME_PREFIX,
+	PROBE_CHILD_TIMEOUT_MS,
 };

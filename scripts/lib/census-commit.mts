@@ -406,22 +406,17 @@ export function settleRows<R extends MeasuredRow>(
 	};
 }
 
-// ruling:R8299-1
 export function readCommitOwes<R extends MeasuredRow>(
 	root: string,
 	commit: Commit,
 	census: Census<R>,
 	ceiling: GitCeiling,
 ) {
-	const reach = readReach(root, commit, census, ceiling);
-	const read = readRowsUntilPassed(reach, census.guards);
+	const reach = readReach(root, commit, census, ceiling); // ruling:R8299-1
+	const read = readRowsUntilPassed(reach, census.guards); // ruling:R8299-1
 	const { rows } = read;
-	const { verdicts, passed, owed, staleBefore } = settleRows(
-		root,
-		reach,
-		read,
-		ceiling,
-	);
+	const settled = settleRows(root, reach, read, ceiling); // ruling:R8299-1
+	const { verdicts, passed, owed, staleBefore } = settled;
 	const classified = new Set(relsOf(rows));
 	const whyOf = ({ rel }: CommitRow<R>) => verdicts[rel]?.why;
 	const movedOf = (of: CommitRow<R>[], keep: (why: MovedWhy) => boolean) => {

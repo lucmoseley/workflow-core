@@ -23,7 +23,9 @@ import {
 	judgeArgs,
 	judgeFlags,
 } from "./lib/gate-judge-mode.js";
+import { OUT_OF_TIME } from "./lib/launch-auth.js";
 import { writeExpiry } from "./lib/seat-credentials-testkit.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 import {
 	buildTokenRefreshBranch,
 	REFRESH_CALL,
@@ -34,6 +36,8 @@ const judgeFake = installJudgeFake();
 childDirFixture();
 
 describe("judge", () => {
+	// guess, #8549
+	const outlastS = 15;
 	const judgeLog = () => path.join(dir, "judge-calls.jsonl");
 	const spec = { model: "sonnet", effort: "medium", schema: JUDGE_SCHEMA };
 	const shape = judgeFlags(spec);
@@ -94,18 +98,30 @@ describe("judge", () => {
 		expect(r.stderr).toContain("the child was killed at its 1500 ms bound");
 	});
 
-	it("refuses inside its bound where the seat's token refresh outlasts it (#8549)", () => {
+	it("exits as a timeout does where the seat's token refresh outlasts its bound, where a billing refusal below exits as one (#8549, #8577)", () => {
 		const log = path.join(dir, "refresh-calls");
-		// guess, #8549
-		const delayS = 15;
 		writeClaudeStub(path.join(dir, "claude-judge"), [
-			buildTokenRefreshBranch(log, { delayS }),
+			buildTokenRefreshBranch(log, { delayS: outlastS }),
 		]);
 		writeExpiry(seat, Date.now() - 60_000);
 		const r = judge("2000");
-		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
-		expect(r.stderr).toContain("this model launch waits");
+		expect(r.status).toBe(JUDGE_TIMEOUT_EXIT);
+		expect(r.stderr).toContain(OUT_OF_TIME);
 		expect(fs.readFileSync(log, "utf8")).toBe(`${REFRESH_CALL}\n`);
+	});
+
+	it("kills a login check that hangs and ignores SIGTERM at the bound, exiting as a timeout does, where a billing refusal below exits as one (#8577)", () => {
+		const outlived = path.join(dir, "outlived");
+		fs.writeFileSync(
+			path.join(dir, "claude-judge"),
+			`#!/bin/bash\ntrap '' TERM\nsleep ${outlastS}\ntouch ${shellQuote(outlived)}\n`,
+			{ mode: 0o755 },
+		);
+		const r = judge("2000");
+		expect(r.status).toBe(JUDGE_TIMEOUT_EXIT);
+		expect(r.stderr).toContain(OUT_OF_TIME);
+		expect(r.stderr).not.toContain("would not bill the subscription");
+		expect(fs.existsSync(outlived)).toBe(false);
 	});
 
 	const boundRefusal =

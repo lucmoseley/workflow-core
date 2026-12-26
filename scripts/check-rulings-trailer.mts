@@ -20,11 +20,12 @@ import {
 } from "./lib/rulings.mts";
 import { ID_FORM, REGISTER_REL } from "./lib/rulings-paths.mts";
 import type { Shown, UsableShown } from "./lib/rulings-shown.mts";
-import { readStaged } from "./lib/rulings-touches.mts";
 
 const require = createRequire(import.meta.url);
 const shownLib = (): typeof import("./lib/rulings-shown.mts") =>
 	require("./lib/rulings-shown.mts");
+const touchesLib = (): typeof import("./lib/rulings-touches.mts") =>
+	require("./lib/rulings-touches.mts");
 
 // guess, #8553
 const READABLE_CHARS = 6000; // ruling:R8553-3
@@ -201,7 +202,7 @@ export const SPEC: CheckSpec = {
 		let verdict: Verdict;
 		try {
 			verdict = commitVerdict(reg, {
-				...readStaged(reg, process.cwd()),
+				...touchesLib().readStaged(reg, process.cwd()),
 				message: recordedLines(message).join("\n"),
 				isShown: (e) => {
 					const record = shown();

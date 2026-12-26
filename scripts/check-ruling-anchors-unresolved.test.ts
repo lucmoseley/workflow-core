@@ -20,7 +20,7 @@ installAnchorRepo();
 describe("the ruling-anchor commit-msg row (#8175)", () => {
 	it("refuses adding or deleting an anchor that resolves nowhere, naming its id, and holds one the tracked ledger names (#8369)", () => {
 		seedDose();
-		write("fixture.txt", `<!-- ${anchor("R7-1")} -->\n`);
+		write("fixture.txt", `alpha <!-- ${anchor("R7-1")} -->\n`);
 		const added = commit("Add a fixture");
 		expect(added.status).toBe(1);
 		expect(added.out).toContain(
@@ -37,7 +37,7 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 			commit("Delete the fixture", { WFC_RULING_EDIT: "R7-1" }).status,
 		).toBe(0);
 		ledger(buildDelegatedRow("R7-2"));
-		write("fixture.txt", `<!-- ${anchor("R7-2")} -->\n`);
+		write("fixture.txt", `alpha <!-- ${anchor("R7-2")} -->\n`);
 		expect(commit("Add a decided fixture").status).toBe(0);
 		expect(fs.existsSync(path.join(dir, ".claude", "tmp"))).toBe(false);
 		fs.rmSync(path.join(dir, "fixture.txt"));
@@ -48,9 +48,9 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 
 	it("passes re-indenting a line whose anchor resolves nowhere, but refuses a second copy added beside it, as adding one alone is refused (#8173)", () => {
 		seedDose();
-		write("fixture.txt", `<!-- ${anchor("R7-1")} -->\n`);
+		write("fixture.txt", `alpha <!-- ${anchor("R7-1")} -->\n`);
 		expect(commit("Add a fixture", { WFC_RULING_EDIT: "R7-1" }).status).toBe(0);
-		write("fixture.txt", `\t<!-- ${anchor("R7-1")} -->\n`);
+		write("fixture.txt", `\talpha <!-- ${anchor("R7-1")} -->\n`);
 		write("other.txt", `beta <!-- ${anchor("R7-1")} -->\n`);
 		const copied = commit("Re-indent and copy the fixture");
 		expect(copied.status).toBe(1);

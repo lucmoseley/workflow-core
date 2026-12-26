@@ -1,7 +1,9 @@
 const os = require("node:os");
 const { parseArgs } = require("node:util");
 const { spawnRaw } = require("./child-spawn.js");
+const { caught } = require("./caught.js");
 const { claudeBin } = require("./claude-bin.js");
+const { durationClock } = require("./clock.js");
 const { configDirFrom } = require("./config-dir.js");
 const { asObject } = require("./json-shape.mts");
 const { secretsFile } = require("./env-file.js");
@@ -20,11 +22,15 @@ const { writeFd } = require("./write-fd.js");
 
 // guess, #2236
 const STATUS_TIMEOUT_MS = 30_000;
+const LOGIN_CHECK_TIMEOUT_MS = SETTLE_TIMEOUT_MS + STATUS_TIMEOUT_MS;
 
 const RULE =
 	"a workflow-core model launch bills the subscription seat, never per token (#2236)"; // ruling:R7738-669
 
 const NOT_LOGGED_IN = "the seat is not logged in";
+
+const OUT_OF_TIME =
+	"this model launch did not start: its time limit ran out during the login check";
 
 const UNSET_REMEDY = "Unset what set it, or launch from a shell without it.";
 
@@ -64,10 +70,10 @@ const isSeatLoginBypassed = (env) =>
  */
 
 /**
- * @param {AuthRead} read
+ * @param {AuthRead & {leftMs: number}} read
  * @returns {string[]}
  */
-function settleSeat({ bin, env, spawn, leftMs = SETTLE_TIMEOUT_MS }) {
+function settleSeat({ bin, env, spawn, leftMs }) {
 	if (isSeatLoginBypassed(env)) return [];
 	const { unstarted, stillDue } = settleSeatTokens([seatOf(env)], {
 		bin,
@@ -78,25 +84,47 @@ function settleSeat({ bin, env, spawn, leftMs = SETTLE_TIMEOUT_MS }) {
 	return [...unstarted, ...stillDue];
 }
 
+const OUT_OF_TIME_READ = /** @type {const} */ ({
+	why: OUT_OF_TIME,
+	outOfTime: true,
+});
+
+/**
+ * @param {Error} error
+ * @param {string} call
+ * @param {boolean} isCallerBound
+ */
+const nameSpawnFault = (error, call, isCallerBound) =>
+	isCallerBound && caught(error).code === "ETIMEDOUT"
+		? OUT_OF_TIME_READ
+		: { why: `\`${call}\` failed: ${error.message}`, error };
+
 /**
  * @param {AuthRead} read
- * @returns {{why: string}|{why: string, error: Error}|{why: string, due: true}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
+ * @returns {{why: string}|typeof OUT_OF_TIME_READ|{why: string, error: Error}|{why: string, due: true}|{status: {loggedIn: boolean, email?: string, authMethod?: string, apiProvider?: string}}}
  */
 function readAuthStatus(read) {
-	const { bin, env, cwd, spawn } = read;
-	const due = settleSeat(read);
+	const { bin, env, cwd, spawn, leftMs = Number.POSITIVE_INFINITY } = read;
+	const clock = durationClock();
+	const startedAt = clock();
+	const due = settleSeat({ ...read, leftMs });
+	const statusLeftMs = leftMs - (clock() - startedAt);
+	if (statusLeftMs <= 0) return OUT_OF_TIME_READ;
+	const isCallerBound = statusLeftMs < STATUS_TIMEOUT_MS;
 	const command = due.length > 0 ? ["--version"] : ["auth", "status"];
 	const r = spawn(bin, due.length > 0 ? command : [...command, "--json"], {
 		env,
 		cwd,
 		stdio: ["ignore", "pipe", "pipe"],
-		timeout: STATUS_TIMEOUT_MS,
+		timeout: Math.min(statusLeftMs, STATUS_TIMEOUT_MS),
+		killSignal: Number.isFinite(leftMs) ? "SIGKILL" : undefined,
 	});
 	if (r.error)
-		return {
-			why: `\`${bin} ${command.join(" ")}\` failed: ${r.error.message}`,
-			error: r.error,
-		};
+		return nameSpawnFault(
+			r.error,
+			`${bin} ${command.join(" ")}`,
+			isCallerBound,
+		);
 	if (due.length > 0)
 		return {
 			why: `the login token of ${due[0]} is due and \`claude -p /usage\` has not refreshed it, so \`auth status\` could sign the seat out (#8549)`,
@@ -312,6 +340,7 @@ function launchAuthRefusal({
 			"an apiKeyHelper in --settings is in force, and is no declared overflow seat's on this config dir",
 		);
 	const read = readAuthStatus({ bin, env, cwd, spawn, leftMs });
+	if ("outOfTime" in read) return `${read.why}.`;
 	if ("due" in read)
 		return `this model launch waits: ${read.why}. Launch again in a minute.`;
 	if ("error" in read)
@@ -340,7 +369,9 @@ if (require.main === module) {
 module.exports = {
 	buildLoginRemedy,
 	launchAuthRefusal,
+	LOGIN_CHECK_TIMEOUT_MS,
 	NOT_LOGGED_IN,
+	OUT_OF_TIME,
 	readAuthStatus,
 	STATUS_TIMEOUT_MS,
 };

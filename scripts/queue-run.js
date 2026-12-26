@@ -1602,9 +1602,8 @@ function spawnGate({
 				`${LABEL}: ${ceilingHeadline(`'${holder.command}'`, { elapsed: clock() - spawnedAt, ceiling })}. ${CEILING_CLOSE.join(" ")}\n`,
 			);
 			if (!running.pid) return;
-			const children = readProcessChildren();
-			// ruling:R8395-1
-			for (const failure of killTree("the gate", running.pid, children))
+			const children = readProcessChildren(); // ruling:R8395-1
+			for (const failure of killTree("the gate", running.pid, children)) // ruling:R8395-1
 				err.write(`${LABEL}: ${failure}`);
 		},
 	});

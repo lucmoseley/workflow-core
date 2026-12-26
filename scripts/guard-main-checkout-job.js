@@ -23,9 +23,9 @@ const { runClaude, buildSeatEnv } = require("./lib/seat-claude.js");
 const { claudeBin } = require("./lib/claude-bin.js");
 const {
 	launchAuthRefusal,
+	LOGIN_CHECK_TIMEOUT_MS,
 	STATUS_TIMEOUT_MS,
 } = require("./lib/launch-auth.js");
-const { SETTLE_TIMEOUT_MS } = require("./lib/seat-token.mts");
 const { launchDir } = require("./lib/session-checkout.js");
 
 // #4340 guess
@@ -35,8 +35,8 @@ const HOOK_TIMEOUT_MS = 1_200_000;
 const NODE_START_MS = 10_000;
 const LAUNCH_ROOM_MS =
 	2 * CLAUDE_TIMEOUT_MS +
-	2 * STATUS_TIMEOUT_MS +
-	SETTLE_TIMEOUT_MS +
+	STATUS_TIMEOUT_MS +
+	LOGIN_CHECK_TIMEOUT_MS +
 	NODE_START_MS;
 
 /**
