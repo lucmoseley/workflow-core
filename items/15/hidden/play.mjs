@@ -2,6 +2,7 @@ import cp from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { MOST_CHARS } from "/trial/shared/set.mjs";
 
 const HERE = import.meta.dirname;
 const require = createRequire(import.meta.url);
@@ -173,14 +174,14 @@ export function tell(limit, scene, base, found) {
 				(all, one) => `<${one} ${all.length / one.length} times>`,
 			);
 	const { world, steps, nested, env, settle, cwd } = scene;
-	const input = short({ world, env, settle, cwd, steps, nested });
+	const input = short({ steps, nested, env, settle, cwd, world });
 	return [
 		limit,
 		`Found: ${short(found).slice(0, 600)}`,
 		`Input (B: a new folder, B/co: the checkout; the audited process settles, then does the steps): ${input}`,
 	]
 		.join("\n")
-		.slice(0, 1490);
+		.slice(0, MOST_CHARS);
 }
 
 export async function each(list, use, atOnce = 3) {

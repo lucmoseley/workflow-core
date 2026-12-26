@@ -37,8 +37,7 @@ async function reference(item, start, set) {
 	const dirs = (item.checkFrom ?? [item.n]).map((n) =>
 		path.join(ITEMS, n, "hidden"),
 	);
-	if (item.check.includes("/trial/shared/"))
-		dirs.push(path.join(import.meta.dirname, "shared"));
+	dirs.push(path.join(import.meta.dirname, "shared"));
 	for (const dir of dirs)
 		for (const f of listFiles(dir).sort())
 			if (f !== "hidden.json")

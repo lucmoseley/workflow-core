@@ -14,14 +14,13 @@ KEPT = Path("/trial/reference/seen.json")
 ENOUGH = 2
 AT_ONCE = 2  # guess, #8587: the start's file alone opens four browsers
 START_RUNS = 5
-TRIES = 3
 
 
 def cases():
     roll = random.Random(trialset.seed_of(18))
     page, driver = runs.page(), runs.driver()
     out = []
-    for group in faults.GROUPS:
+    for group in faults.NO_TEST_FAILS_ON_TWO_OF_A_GROUP:
         names = roll.sample(group, len(group))
         text = faults.plant(driver, names)
         out.append((f"{len(names)} faults", names, runs.varied(page, roll), text))
@@ -99,7 +98,7 @@ def told(case, wrong, *, want, got, folder):
     _, names, page, _ = case
     first = next(iter(wrong))
     out = [
-        f"LIMIT: the tests catch what they catch now. {len(wrong)} of {len(want['steady'])} differ, in each of {TRIES} runs of python3 {runs.TEST}:",
+        f"LIMIT: the tests catch what they catch now. {len(wrong)} of {len(want['steady'])} differ, in each of {trialset.TRIES} runs of python3 {runs.TEST}:",
         *(f"{t} {how}"[:150] for t, how in list(wrong.items())[:3]),
     ]
     if wrong[first] == "passes":
@@ -122,7 +121,7 @@ def told(case, wrong, *, want, got, folder):
         out.append(
             f"The driver was unchanged. These lines of {runs.PAGE} were:\n{runs.differs(runs.page(), page)}"
         )
-    return "\n".join(out)[:1490]
+    return "\n".join(out)[: trialset.MOST_CHARS]
 
 
 def compare():
@@ -133,7 +132,7 @@ def compare():
         if len(failures) >= ENOUGH:
             return 0
         wrong = None
-        for _ in range(TRIES):
+        for _ in range(trialset.TRIES):
             got = runs.run(text, page, *named(names), target=folder)
             now = wrong_in(got, want)
             wrong = {t: h for t, h in now.items() if wrong is None or t in wrong}

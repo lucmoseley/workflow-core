@@ -143,7 +143,9 @@ function buildWallArgs({
 		"/proc",
 		"--dev",
 		"/dev",
-		...(tmpOnDisk ? ["--bind", path.join(dir, "tmp"), "/tmp"] : ["--tmpfs", "/tmp"]),
+		...(tmpOnDisk
+			? ["--bind", path.join(dir, "tmp"), "/tmp"]
+			: ["--tmpfs", "/tmp"]),
 		"--dir",
 		"/run",
 		"--dir",

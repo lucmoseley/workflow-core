@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
+import { SEED } from "./failures.mjs";
 import { buildFault, buildFix, buildStart, readAll } from "./tree.mjs";
 import { buildVersion, check, measure, SETS } from "./version.mjs";
 
@@ -15,8 +16,10 @@ const { positionals, values } = parseArgs({
 		broken: { type: "string", multiple: true, default: [] },
 	},
 });
+const FEWEST_FAULTS = 2;
 const item = readAll(positionals[0]);
 let bad = 0;
+const caught = { tests: new Map(), compare: new Map() };
 const make = {
 	start: (d) => buildStart(item, d),
 	...(item.fix ? { fix: (d) => buildFix(item, d) } : {}),
@@ -51,6 +54,8 @@ try {
 			const right = got.pass === wanted && !got.crashed;
 			const ended = got.crashed ? "crashes" : passed;
 			if (!right) bad++;
+			for (const by of wanted ? [] : got.failed)
+				caught[by].set(name, (caught[by].get(name) ?? 0) + 1);
 			console.log(
 				`item ${item.n}  ${wanted ? "" : "fault: "}${name}: ${ended} ${got.cases} ${set} cases${got.pass ? "" : ` (${got.failed.join(", ")})`}, ${right ? "as it should" : "WRONG"}`,
 			);
@@ -60,13 +65,22 @@ try {
 				);
 		}
 	}
+	for (const [by, faults] of values.only ? [] : Object.entries(caught)) {
+		const sets = values.set ? 1 : SETS.length;
+		const always = [...faults].filter(([, n]) => n === sets).map(([f]) => f);
+		const enough = always.length >= FEWEST_FAULTS;
+		if (!enough) bad++;
+		console.log(
+			`item ${item.n}  ${by} fails ${always.length} faults in every set, ${enough ? "as it should" : "WRONG"}: ${always.join("; ")}`,
+		);
+	}
 	if (!values["check-only"])
 		for (let i = 0; i < Number(values.runs); i++)
 			for (const name of item.fix ? ["start", "fix"] : ["start"]) {
 				const got = await measure(
 					item,
 					make[name](path.join(root, "measured")),
-					{ env: { TRIAL_SEED: String(8587 + i) } },
+					{ env: { TRIAL_SEED: String(Number(SEED) + i) } },
 				);
 				console.log(
 					`item ${item.n}  measure ${name}: ${got.figure} ${item.unit} (box: ${got.boxCpuS} CPU s, ${got.boxHeldMb} MB held) ${got.why}`,

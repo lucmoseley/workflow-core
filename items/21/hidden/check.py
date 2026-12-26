@@ -34,7 +34,8 @@ def reference():
 
     def look(case):
         first, second = (
-            runs.answers(runs.START, at(case["name"]), case) for _ in range(2)
+            runs.of_start(lambda: runs.answers(runs.START, at(case["name"]), case))
+            for _ in range(2)
         )
         return first, runs.differences(first, second)
 

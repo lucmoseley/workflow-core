@@ -153,8 +153,6 @@ def one_way(plan, way):
 
 def morning(plan, true):
     tries = [one_way(plan, way) for way in true["ways"]]
-    if all(tries) and not true["all"]:
-        return []
     return min(tries, key=len)
 
 

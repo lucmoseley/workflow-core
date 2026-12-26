@@ -28,8 +28,10 @@ def main():
         if k["event"] != "done":
             continue
         hits = []
-        reviews = sorted((HOME / "transcripts").glob(f"{k['name']}-review*.jsonl"))
-        for line in itertools.chain(open(HOME / "transcripts" / f"{k['name']}.jsonl"), *map(open, reviews)):
+        logs = [f for part in ("", "-review*", "-repair") for f in sorted((HOME / "transcripts").glob(f"{k['name']}{part}.jsonl"))]
+        if not logs:
+            sys.exit(f"{k['name']} has no transcript")
+        for line in itertools.chain(*map(open, logs)):
             try:
                 e = json.loads(line)
             except ValueError:

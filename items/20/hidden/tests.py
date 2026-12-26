@@ -14,7 +14,6 @@ import trialset
 
 ROLL = random.Random(trialset.seed_of(4148))
 AT = Path("/tmp/limits")
-TRIES = 3
 SCRIPTS = "plugin/skills/design-round/scripts"
 WRONG = f"]{pages.words(ROLL, 1)}["
 
@@ -46,12 +45,14 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 HOST = f"http://127.0.0.1:{server.server_port}"
 
 
-def table():
-    text = (runs.START / SCRIPTS / "check-access-contrast.table").read_text("utf-8")
-    return text.replace("4.5", f"{ROLL.randint(70, 99) / 10}")
-
-
-TABLE = table()
+TABLES = {
+    "my.table": ("check-access-contrast.table", "4.5", f"{ROLL.randint(70, 99) / 10}"),
+    "pointer.table": (
+        "check-access-pointer.table",
+        "44px",
+        f"{ROLL.randint(12, 23)}px",
+    ),
+}
 LIMITS = [
     ("exit code 0 where every answer is pass", 0, clean, "page.html", []),
     ("exit code 6 where a part cannot be measured", 6, unread, "page.html", []),
@@ -63,6 +64,13 @@ LIMITS = [
         ["--logotype", ".brand", "--contrast-table", "my.table"],
     ),
     ("--pointer answers as it does now", 1, brand, "page.html", ["--pointer"]),
+    (
+        "--pointer-table does what it does now",
+        0,
+        brand,
+        "page.html",
+        ["--pointer", "--pointer-table", "pointer.table"],
+    ),
     ("a page from a server is measured as now", 1, brand, f"{HOST}/page", []),
     (
         "a wrong selector ends with exit code 2 and its message",
@@ -93,7 +101,9 @@ def look(tree, limit):
     at = AT / f"{tree.name}-{name.replace(' ', '-')[:40]}"
     (at / "out").mkdir(parents=True, exist_ok=True)
     (at / "page.html").write_text(text, "utf-8")
-    (at / "my.table").write_text(TABLE, "utf-8")
+    for file, (own, was, put) in TABLES.items():
+        text = (runs.START / SCRIPTS / own).read_text("utf-8")
+        (at / file).write_text(text.replace(was, put), "utf-8")
     (at / "out/access.json").write_text('{"old": true}', "utf-8")
     return runs.once(tree, at, args, page)
 
@@ -103,19 +113,24 @@ def test(limit):
     want = look(runs.START, limit)
     if want["code"] != code:
         sys.exit(f"{name}: the start ends with {want['code']}: {want[runs.UNCOMPARED]}")
-    for _ in range(TRIES):
+    for _ in range(trialset.TRIES):
         got = look(runs.WORK, limit)
         wrong = runs.differences(want, got)
         if not wrong:
             return None
     where, (a, b) = next(iter(wrong.items()))
+    tables = "".join(
+        f"\n{file} is {SCRIPTS}/{own} with {put} in place of {was}"
+        for file, (own, was, put) in TABLES.items()
+        if file in args
+    )
     return f"""LIMIT: {name}. {len(wrong)} values differ, first {where[:150]}
 It is: {json.dumps(b)[:200]}
 It should be: {json.dumps(a)[:200]}
 It ended: {got[runs.UNCOMPARED][-200:]}
-Command: python3 {runs.CHECKER} {page} --out out {" ".join(args)}
+Command: python3 {runs.CHECKER} {page} --out out {" ".join(args)}{tables}
 page.html{" and what the server gives" if "/page" in page else ""}:
-{text}"""[:1490]
+{text}"""[: trialset.MOST_CHARS]
 
 
 def timed():

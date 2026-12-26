@@ -117,7 +117,7 @@ def answer(cases, failures):
             {
                 "pass": not failures,
                 "cases": cases,
-                "failures": [f[:1490] for f in failures],
+                "failures": failures,
             }
         )
     )

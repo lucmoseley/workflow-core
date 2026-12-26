@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { SEED } from "../scorer/failures.mjs";
 import { buildFault, buildStart, gitIn, readAll } from "../scorer/tree.mjs";
 import { buildVersion, check, measure } from "../scorer/version.mjs";
 import { at } from "./home.mjs";
@@ -37,7 +38,7 @@ try {
 		const v = buildVersion(item, patch, path.join(root, which));
 		const got = await check(item, v.tree, start, "score");
 		const { figure } = await measure(item, v.tree, {
-			env: { TRIAL_SEED: "8587" },
+			env: { TRIAL_SEED: SEED },
 		});
 		passes[which] = got.pass;
 		console.log(
@@ -45,7 +46,7 @@ try {
 		);
 	}
 	const { figure } = await measure(item, start, {
-		env: { TRIAL_SEED: "8587" },
+		env: { TRIAL_SEED: SEED },
 	});
 	console.log(`start: ${figure} ${item.unit}`);
 } finally {

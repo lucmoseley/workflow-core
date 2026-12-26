@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { TRIES } from "../../../shared/set.mjs";
 import { replay } from "../give/trial/replay.mjs";
 import { failure, firstDifference, inTurn } from "./compare.mjs";
 import { WORLDS } from "./worlds.mjs";
@@ -7,7 +8,6 @@ const WORK = "/trial/work";
 const START = "/trial/start";
 const KEPT = "/trial/reference/outcomes.json";
 const WIDE = 5; // guess, #8587
-const AGAIN = 3;
 const ENOUGH = 10; // guess, #8587
 
 const SLOW = /never answers|during the pause/;
@@ -26,7 +26,7 @@ if (process.argv.includes("--reference")) {
 
 async function verdict({ kind, spec, i }, want) {
 	let said = firstDifference(spec, want, await replay(spec, WORK));
-	for (let n = 1; said && n < AGAIN; n++) {
+	for (let n = 1; said && n < TRIES; n++) {
 		const fresh = await replay(spec, START);
 		said = firstDifference(spec, fresh, await replay(spec, WORK));
 	}

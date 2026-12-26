@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { SET, seedOf, share } from "../../../shared/set.mjs";
+import { SET, seedOf, share, TRIES } from "../../../shared/set.mjs";
 import { dice, drawPrompt, hex, OVERFLOW, pick } from "../give/trial/draw.mjs";
 import { replay } from "../give/trial/replay.mjs";
 import { KEY_VAR, SELF } from "../give/trial/rig.mjs";
@@ -7,7 +7,6 @@ import { failure, inTurn, pace } from "./compare.mjs";
 
 const WORK = process.env.TRIAL_WORK ?? "/trial/work";
 const WIDE = 5; // guess, #8587
-const TRIES = 3;
 const roll = dice(seedOf(1717));
 const PLAN = {
 	cache: { session: 20 + roll(20), week: 30 + roll(20), ageS: 5 },

@@ -1,5 +1,6 @@
+import { MOST_CHARS } from "../../../shared/set.mjs";
+
 const MARKER_NOTE = /^WARNING: burn-mode marker path unresolved.*\n/gm;
-const ENOUGH = 1450;
 
 const show = (thing, most = 260) => {
 	const s = typeof thing === "string" ? thing : JSON.stringify(thing);
@@ -132,7 +133,7 @@ export const failure = (kind, spec, said) => {
 	const rest = JSON.stringify(spec).replaceAll("'", "'\\''");
 	const how = `To see it, run: node trial/replay.mjs '${rest}'`;
 	const text = `${said}\nThe case is ${kind}. `;
-	const room = ENOUGH - text.length;
+	const room = MOST_CHARS - text.length;
 	return text + (how.length > room ? `${how.slice(0, room - 40)}… (cut)` : how);
 };
 

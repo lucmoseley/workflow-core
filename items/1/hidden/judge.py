@@ -7,9 +7,11 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
+from trialset import MOST_CHARS
+
 HERE = Path(__file__).resolve().parent
 START, WORK = "/trial/start", "/trial/work"
-MOST_CHARS, MOST_SHOWN, MOST_OF_A_KIND = 1490, 8, 2
+MOST_SHOWN, MOST_OF_A_KIND = 8, 2
 HOW = "To rebuild it, in the repository's folder, run with python3: "
 
 

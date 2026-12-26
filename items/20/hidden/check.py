@@ -11,8 +11,6 @@ import trialset
 KEPT = Path("/trial/reference/answers.json")
 SEED = trialset.seed_of(2120)
 AT_ONCE = 2  # guess, #8587: a browser takes some 500 MB
-TRIES = 3
-LONGEST = 1490
 TWICE = 2
 FEWEST = 12  # guess, #8587
 
@@ -31,7 +29,8 @@ def reference():
         name, steps, args = case
         for _ in range(TWICE):
             one, *more = (
-                runs.answers(runs.START, at(name), steps, args) for _ in range(TRIES)
+                runs.answers(runs.START, at(name), steps, args)
+                for _ in range(trialset.TRIES)
             )
             unsteady = [d for m in more for d in runs.differences(one, m)]
             if not unsteady:
@@ -70,7 +69,7 @@ def told(case, wrong, got):
     parts = where.split("/", 2)
     step = int(parts[1]) if len(parts) > 1 else 0
     lines = [
-        f"LIMIT: the same answers on every page. {name}: {len(wrong)} values differ, in each of {TRIES} runs. The first is {''.join(parts[2:])[:160]}",
+        f"LIMIT: the same answers on every page. {name}: {len(wrong)} values differ, in each of {trialset.TRIES} runs. The first is {''.join(parts[2:])[:160]}",
         f"It is: {json.dumps(have)[:200]}",
         f"It should be: {json.dumps(want)[:200]}",
     ]
@@ -84,7 +83,7 @@ def told(case, wrong, got):
         f"Command: python3 {runs.CHECKER} page.html --out out {' '.join(args)}".rstrip()
     )
     head = "\n".join(lines)
-    return f"{head}\n{rebuilt(name, steps[step])}"[:LONGEST]
+    return f"{head}\n{rebuilt(name, steps[step])}"[: trialset.MOST_CHARS]
 
 
 def compare():
@@ -94,7 +93,7 @@ def compare():
     def look(case):
         name, steps, args = case
         wrong = None
-        for _ in range(TRIES):
+        for _ in range(trialset.TRIES):
             got = runs.answers(runs.WORK, at(name), steps, args)
             now = runs.differences(want[name], got)
             wrong = {k: v for k, v in now.items() if wrong is None or k in wrong}

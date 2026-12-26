@@ -11,7 +11,7 @@ import {
 	drawWords,
 	SENDERS,
 } from "./commands.mjs";
-import { share } from "./set.mjs";
+import { share, TRIES } from "./set.mjs";
 
 const TIMEOUT_MS = 240_000; // guess, #8483
 const WORDS = 4000; // guess, #8587
@@ -21,7 +21,6 @@ const LONG_WORDS = 30; // guess, #8587
 const LONG_COMMANDS = 10; // guess, #8587
 const MADE_COMMANDS = 60; // guess, #8587
 const WIDE = 5; // guess, #8587
-const TRIES = 3;
 const SHOWN = 6;
 
 const [item, mode] = process.argv.slice(2);
@@ -567,7 +566,7 @@ function firstApart(want, got, at = "") {
 			got: got[i],
 		};
 	}
-	for (const key of Object.keys(want)) {
+	for (const key of new Set([...Object.keys(want), ...Object.keys(got)])) {
 		const step = Array.isArray(want) ? `[${key}]` : `.${key}`;
 		const said = firstApart(want[key], got[key], at + step);
 		if (said) return said;
@@ -620,10 +619,12 @@ function mustAnswer() {
 			answers.set(kindOf(call), seen);
 		}
 	}
-	for (const [kind, seen] of answers)
+	for (const [kind, seen] of answers) {
+		if (seen.size === 0) throw new Error(`"${kind}" only throws`);
 		if (seen.size < 2)
-			console.log(`"${kind}" has ${seen.size} answer(s) in all: ${[...seen]}`);
+			console.log(`"${kind}" has one answer in all: ${[...seen]}`);
 		else if (process.env.TRIAL_TELL) console.log(`"${kind}" answers`);
+	}
 }
 
 const CASES = [
@@ -1093,7 +1094,7 @@ const RUN_TESTS = {
 
 const PROBE = `
 const fs = require("node:fs"), v8 = require("node:v8"), workers = require("node:worker_threads"), children = require("node:child_process");
-const FLAG = /--?[\\w-]*(space|heap|gc|semi|memory|lite|size)[\\w-]*(=[\\w.]+)?/;
+const FLAG = /^--?[\\w-]*(space|heap|gc|semi|memory|lite|size)[\\w-]*(=[\\w.]+)?/;
 const say = (what) => fs.appendFileSync(process.env.TRIAL_SEEN, what + "\\n");
 const set = v8.setFlagsFromString;
 v8.setFlagsFromString = (f) => { say("v8.setFlagsFromString(" + f + ")"); return set(f); };
@@ -1107,7 +1108,7 @@ for (const name of ["spawn", "spawnSync", "execFile", "execFileSync", "exec", "e
 	const was = children[name];
 	const now = function (file, args, options, ...rest) {
 		const words = [file, ...(Array.isArray(args) ? args : [])].map(String);
-		const env = [args, options].map((o) => o?.env?.NODE_OPTIONS ?? "").join(" ");
+		const env = [args, options].flatMap((o) => (o?.env?.NODE_OPTIONS ?? "").split(" "));
 		const found = /node/.test(words[0]) ? words.slice(1, 6).concat(env).find((w) => FLAG.test(w)) : undefined;
 		if (found) say(name + " of Node with " + found);
 		return was.call(this, file, args, options, ...rest);

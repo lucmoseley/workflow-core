@@ -2,6 +2,8 @@ import numpy as np
 
 DRAWS, GROUPS, GAPS = 128, 32, 37
 A_DISH_HOLDS = 5
+BELIEFS_APART = 1.5  # guess, #8587
+DRAWS_APART = 0.5  # guess, #8587
 
 
 def by_draw(rng, foods, n):
@@ -15,10 +17,10 @@ def by_draw(rng, foods, n):
 def like_the_sampler(model, seed):
     rng, d = np.random.default_rng(seed), model.d
     foods = rng.permutation(d.n)
-    draws, believed = [], rng.normal(0, 1.5, d.n)  # guess, #8587
+    draws, believed = [], rng.normal(0, BELIEFS_APART, d.n)
     for _ in range(DRAWS):
         par = model.draw_prior(rng)
-        told = d.trig_sets @ (believed + rng.normal(0, 0.5, d.n))  # guess, #8587
+        told = d.trig_sets @ (believed + rng.normal(0, DRAWS_APART, d.n))
         weigh = d.log_prior_sets + told + rng.normal(0, 0.1, len(d.trig_sets))
         weigh = np.exp(weigh - weigh.max())
         draws.append({**par, "post": weigh / weigh.sum(), "chain": 0})

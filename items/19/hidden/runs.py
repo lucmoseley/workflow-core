@@ -14,16 +14,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pages
+import trialset
 
 START = Path(os.environ.get("TRIAL_START", "/trial/start"))
 WORK = Path(os.environ.get("TRIAL_WORK", "/trial/work"))
 SCRIPTS = "plugin/skills/design-round/scripts"
 CHECKER = f"{SCRIPTS}/check-frames.py"
 AT_ONCE = 6  # guess, #8587
-TRIES_THAT_MUST_AGREE = 3
 HUNG_S = 300  # guess, #8587
 HUNG = threading.Event()
-LONGEST = 1490
 ANOTHER = "another picture"
 UNCOMPARED = "how it ended"
 TYPES = {
@@ -313,13 +312,13 @@ def told(case, wrong, got):
         },
     }
     return "\n".join([*lines, *(f"{name}:\n{text}" for name, text in given.items())])[
-        :LONGEST
+        : trialset.MOST_CHARS
     ]
 
 
 def compared(case, want, at):
     wrong = None
-    for _ in range(TRIES_THAT_MUST_AGREE):
+    for _ in range(trialset.TRIES):
         if HUNG.is_set():
             return None
         got = answers(WORK, at, case)

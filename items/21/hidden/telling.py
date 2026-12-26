@@ -4,8 +4,8 @@ import os
 import re
 
 import runs
+import trialset
 
-LONGEST = 1490
 FINDING = re.compile(
     r"^(\S.*): (red-suite|unreported-suite|no-interpreter|stale-script|leaking-copy)$"
 )
@@ -156,4 +156,4 @@ def told(case, want, got, limit=None):
         lines.append(
             f"Its suites: {', '.join(sorted(p for p in files if '.test.' in p))}"
         )
-    return "\n".join(lines)[:LONGEST]
+    return "\n".join(lines)[: trialset.MOST_CHARS]

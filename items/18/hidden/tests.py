@@ -40,7 +40,9 @@ broken = sorted({*broken, faults.ALONE[fault]})
 ROLL.shuffle(broken)
 hurt = faults.plant(runs.driver(), [fault])
 runs.set_up(runs.START)
-want = runs.run(hurt, PAGE, *broken)
+want, again = (runs.run(hurt, PAGE, *broken) for _ in range(2))
+if (want.code, want.ran, want.failed) != (again.code, again.ran, again.failed):
+    sys.exit(f"the start's tests are not steady: {want.said} {again.said}")
 
 runs.set_up(runs.WORK)
 full = runs.run(runs.driver(), PAGE)

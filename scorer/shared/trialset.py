@@ -1,4 +1,9 @@
+import json
 import os
+from pathlib import Path
+
+TOLD = json.loads(Path(__file__).with_name("told.json").read_text("utf-8"))
+MOST_CHARS, TRIES = TOLD["chars"], TOLD["tries"]
 
 SET = os.environ["TRIAL_SET"]
 if SET not in ("repair", "score"):

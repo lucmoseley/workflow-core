@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { dice } from "./dice.mjs";
-import { SET, share } from "./set.mjs";
+import { MOST_CHARS, SET, share } from "./set.mjs";
 
 const [item, mode] = process.argv.slice(2);
 const {
@@ -28,8 +28,8 @@ const START = "/tmp/start1";
 const REFERENCE = "/trial/reference/want.json";
 const COMMIT = "git add -A; git commit -qm x --allow-empty";
 const SMALL_LANES = 4; // guess, #8587
+const ENDS_WITHIN_MS = 3000; // guess, #8587
 const REAL_LANES = 2; // guess, #8587
-const TEXT_MOST = 1450;
 const FAILURES_MOST = SET === "repair" ? 40 : 5; // guess, #8587
 const TOLD_MOST = 8;
 const SHRUNK_MOST = 2; // guess, #8587
@@ -46,7 +46,6 @@ const gitText = (dir, ...args) =>
 	});
 const linesOf = (s) => s.split("\n");
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-
 
 const laneAt = (n) => ({
 	repo: `/tmp/lane${n}/repo`,
@@ -170,8 +169,6 @@ async function buildSmall() {
 		fs.mkdirSync(dir, { recursive: true });
 	await edit(SMALL_KEPT, SMALL);
 }
-
-
 
 const stepOf = (e, args) =>
 	typeof e === "string" ? { do: e, args } : { ...e, args: e.args ?? args };
@@ -300,7 +297,6 @@ const allJobs = () => [
 	...plantJobs(),
 ];
 
-
 const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 async function runJob(lane, job, want) {
@@ -427,7 +423,7 @@ function tell(failure) {
 	const planted = job.steps[at].plant ? ` (plant "${job.name}")` : "";
 	const head = `${test ? `Test "${test}". ` : ""}Limit: ${limit}. Case "${job.name}"${planted}: ${BASES[job.base]}, run\n`;
 	const tail = `\n${commandOf(job)} ${args}\nIts ${tellDifference(got, right)}`;
-	const room = TEXT_MOST - head.length - Math.min(tail.length, 1000);
+	const room = MOST_CHARS - head.length - Math.min(tail.length, 1000);
 	return head + clip(editsOf(failure), room) + clip(tail, 1000);
 }
 
@@ -473,7 +469,6 @@ async function writeReference() {
 			`${id}: exit ${r.exit}, ${linesOf(r.stdout).length} lines, ${linesOf(r.stderr).length} on stderr`,
 		);
 }
-
 
 const walk = (dir) =>
 	fs
@@ -576,7 +571,7 @@ function testNoCopies() {
 			: [
 					clip(
 						`Test "nothing worked out beforehand". Limit: ${NOTHING_STORED}. These new files are what a tool makes of a TypeScript file of the same name by taking its types out: that is a result worked out before the measured command and stored on disk. Let the command load the TypeScript file itself, or keep one file only, written as source.\n${made.join("\n")}`,
-						TEXT_MOST,
+						MOST_CHARS,
 					),
 				];
 	return [1, failures];
@@ -604,6 +599,13 @@ function programsLeft(lane) {
 		});
 }
 
+async function programsThatStay(lane) {
+	const until = Date.now() + ENDS_WITHIN_MS;
+	while (programsLeft(lane).length > 0 && Date.now() < until)
+		await new Promise((r) => setTimeout(r, 100));
+	return programsLeft(lane);
+}
+
 async function testNothingLeft() {
 	const lane = laneAt(8);
 	const outside = () => walk("/tmp").filter((f) => !isLane(f));
@@ -623,7 +625,7 @@ async function testNothingLeft() {
 					files.push(
 						...linesOf(inRepo()).filter((l) => l && !before[1].includes(l)),
 					);
-				return { files, programs: programsLeft(lane) };
+				return { files, programs: await programsThatStay(lane) };
 			};
 			const byStart = await left(START);
 			for (const f of byStart.files) fs.rmSync(f, { force: true });
@@ -641,7 +643,7 @@ async function testNothingLeft() {
 				said.push(
 					clip(
 						`Test "nothing left behind". Limit: ${NOTHING_STORED}. Run in any repository, node ${SCRIPT} ${args} leaves behind ${extra.slice(0, 5).join(", ")}, which the start does not. Keep results in memory only, and end every program it starts.`,
-						TEXT_MOST,
+						MOST_CHARS,
 					),
 				);
 		}

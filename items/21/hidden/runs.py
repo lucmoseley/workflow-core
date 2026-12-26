@@ -3,15 +3,18 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from pathlib import Path
+
+import trialset
 
 START = Path(os.environ.get("TRIAL_START", "/trial/start"))
 WORK = Path(os.environ.get("TRIAL_WORK", "/trial/work"))
 CHECKER = "scripts/check-suites-green.js"
 HUNG_S = 600  # guess, #8587
 HUNG = threading.Event()
-TRIES = 3
+ASKED = threading.local()
 TOOLS = Path("/tmp/tools")
 PACKED = "packed by git gc"
 LINKED = "a linked worktree, its HEAD detached, of a repository in ../main"
@@ -154,7 +157,7 @@ def once(root, step, before):
         )
         code, text, errors = run.returncode, run.stdout, run.stderr
     except subprocess.TimeoutExpired:
-        HUNG.set()
+        hung()
         code, text, errors = f"still running after {HUNG_S} s", b"", b""
     said = text.decode("utf-8", "replace")
     return {
@@ -198,12 +201,29 @@ def differences(want, got, at=()):
     return {} if want == got else {at: (want, got)}
 
 
+def hung():
+    if getattr(ASKED, "start", False):
+        sys.exit("the start's own code never ends")
+    HUNG.set()
+
+
+def of_start(answers):
+    ASKED.start = True
+    try:
+        return answers()
+    finally:
+        ASKED.start = False
+
+
 def wrong(want, answers):
-    for _ in range(TRIES):
+    always = None
+    for _ in range(trialset.TRIES):
         if HUNG.is_set():
             return None
         got = answers()
-        if not differences(want, got):
+        apart = differences(want, got)
+        always = {k for k in apart if always is None or k in always}
+        if not always:
             return None
         if HUNG.is_set():
             break

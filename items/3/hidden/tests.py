@@ -7,9 +7,10 @@ ONE = Path("/trial/items/1/hidden")
 sys.path[:0] = ["/trial/shared", str(ONE)]
 import judge  # noqa: E402
 import tests as scores  # noqa: E402
-from trialset import seed_of  # noqa: E402
+from trialset import TRIES, seed_of  # noqa: E402
 
-MOST_TIMES, A_BUSY_MACHINE_ADDS, TRIES = 2, 1.1, 3  # guess, #8587
+MOST_TIMES = 2
+A_BUSY_MACHINE_ADDS = 1.1  # guess, #8587
 CPU = "The CPU time of the call must not go above twice what it is now"
 FILES = "Do not move data to files"
 HOW = (

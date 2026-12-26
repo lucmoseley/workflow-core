@@ -21,7 +21,7 @@ node --test scorer/check-scorer.mjs      # the scoring rules' own tests
 `score` is log(before / after), or log(after / before) for item 13, where higher is better. `before` is the start code measured in the same sitting. Both are medians of three measures, each in a fresh copy.
 
 - **Zero** where the version changed nothing, asked a question, failed a check, edited `trial/`, broke a limit, or gave no figure. `zero` lists why.
-- **Two limits are read off the measure**, for every item: files left on disk that the start code does not leave, and CPU time spent outside the figure, more than 1.25 times the start code's and half a second.
+- **Two limits are read off the measure**: files left on disk that the start code does not leave; and, where the figure is CPU time, CPU time spent outside it, more than 1.25 times the start code's and half a second. A figure in CPU milliseconds for one operation can't be taken off the total, so there the whole of the measure's CPU time is compared.
 - **One seed a round**: each round of measures gives `TRIAL_SEED` to every version and to the start code, so all are measured on the same inputs, and the next round on others. An item with `scoredBy` is scored by that hidden measure in place of the agent's own, whose one input a shortcut could fit.
 - **Read `lastWords`** of each version that `asked a question`: the scorer only sees that the last words end in a question, or in one with a list of options, and a rhetorical one looks the same. A version cut off by its time limit or its budget (`cutOff`) is never counted as asking.
 - **`leftOut`** names new files outside the item's allowed paths. They are taken away before the check, at no cost. **`ignored`** names new files that the repository's `.gitignore` kept out of the patch, so a version that needs one fails its check.
@@ -52,13 +52,20 @@ What `check` compares:
 
 | Item | Compared |
 |---|---|
-| 1, 3 | every score that `gap_bits` and its callers give on 36 sets of made-up draws, meals, gaps and groups, to one part in 10^9 |
+| 1, 3 | scores that `gap_bits` and its callers give on some 140 made-up sets of draws, meals, gaps and groups, against the model's formulas in 113-bit arithmetic. The allowance is what the start code's own additions can lose. Item 1 is scored by a hidden measure (`scoredBy`) on other inputs than the agents' |
 | 2 | the posterior: 152 means, spreads and jump rates over 16 chains, against 48 chains of the start code. Also each kept total, scored again by the start code |
-| 4, 10 | the dispatcher's answer to 79 commands, one of them the measured one, and 118,832 readings of made-up words, scripts and wrapped commands by the parser's functions |
-| 5, 8, 9, 14 | the checker's output and exit code on copies of the repository with planted damage |
+| 4, 10 | the dispatcher's answer to about 130 commands a set, of 80 kinds, and some 500,000 readings of made-up words, scripts and wrapped commands by the parser's functions. Guards that need a repository's or GitHub's state never speak on them |
+| 5, 8, 9, 14 | the checker's output and exit code, on small made-up repositories with written edits and on the real one with random damage. Hidden from it: a few words in which the adopter's own fix departs from the start, and the reason git gives on a corrupt index, which the start gives by chance |
 | 6 | the map after each of 11 edits with a warm cache, against the start code's from nothing |
 | 7 | `access.json` and the report on 8 recoloured test pages, a made page of one-pixel stripes and 2 tall made pages, on the test clock |
 | 12 | how each of 962 tests ends and the values it asserts on, over the repository as it is and with copied wording planted in two ways |
-| 13 | every limit of the task, and that nothing but the named colours changed in the style sheet |
+| 13 | that nothing but the named colours changed in the style sheet. It has one fixed input, so both sets are the same, and its stale cache is a tint left on the old colour |
+| 15 | what the audit's log, the children and the log's reader give for 240 made-up scenes of spawns and changed links, and 1,500 words by the word reader |
+| 16 | scores and picks of 8 made-up mornings, against the model's formulas in more precision: a score nearer the truth than the start's passes |
+| 17 | the launches, text, exit code and ledger of more than 100 made-up sets a set of inputs, on damaged readings of the machine too |
+| 18 | which of the 51 tests see each of 57 small faults planted in the pointer driver |
+| 19 | report, exit code and pictures, byte for byte, on 67 made-up pages a set |
+| 20 | `access.json`, the report and the exit code on made-up and recoloured pages |
+| 21 | what the suite checker prints and writes on 20 generated repositories a set, packed ones and linked worktrees among them. A suite that never ends cannot be asked, as the start waits for it for ever |
 
 Checks run in a box with no network, no home folder and a memory limit (`box.mjs`). Adopters' code stays in their repositories: an item holds a repo name, a commit, and a few words to find a line by.

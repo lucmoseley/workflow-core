@@ -22,7 +22,12 @@ def once(tree, at, args, page="page.html"):
             timeout=HUNG_S,
         )
     except subprocess.TimeoutExpired:
-        return {"code": f"still running after {HUNG_S} s", "stdout": "", "files": {}}
+        return {
+            "code": f"still running after {HUNG_S} s",
+            "stdout": "",
+            UNCOMPARED: "",
+            "files": {},
+        }
 
     def clean(text):
         return text.replace(str(at), "<dir>")

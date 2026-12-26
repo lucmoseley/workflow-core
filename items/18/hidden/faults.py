@@ -331,8 +331,7 @@ FAULTS = {
         ),
     ),
 }
-# Faults that go into one driver together: no test fails on two of them (measured, #8587).
-GROUPS = (
+NO_TEST_FAILS_ON_TWO_OF_A_GROUP = (
     (
         "the watch never sees anything queued",
         "a click lands twice or not at all",

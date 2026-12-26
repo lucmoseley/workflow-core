@@ -10,13 +10,14 @@ sys.path[:0] = ["/trial/shared", str(HERE)]
 import cases as questions  # noqa: E402
 from calls import CALLS  # noqa: E402
 from judge import judge  # noqa: E402
+from trialset import MOST_CHARS  # noqa: E402
 
 KEPT = Path("/trial/reference/mornings.pkl")
 HOW = (
     "To rebuild it, in the repository's folder, with OPENBLAS_NUM_THREADS=1: "
     "import sys; sys.path[:0] = ['trial', 'scripts']; import made_up, picker, numpy as np; "
 )
-MOST_CHARS, MOST_SHOWN, MOST_OF_A_LIMIT = 1450, 8, 2
+MOST_SHOWN, MOST_OF_A_LIMIT = 8, 2
 
 
 def ask(tree, role, cases):

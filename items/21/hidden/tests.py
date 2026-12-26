@@ -17,9 +17,7 @@ HIDDEN = Path(__file__).resolve().parent
 AT = Path("/tmp/limits")
 SEED = trialset.seed_of(4321)
 AT_ONCE = 3  # guess, #8587
-LATE_S = (
-    12  # guess, #8587: a limit on a suite's time that is longer than this goes unseen
-)
+LATE_S = 12  # guess, #8587
 HUNG_S = 300  # guess, #8587
 STUCK = f"still running after {HUNG_S} s"
 HEAD, FOOT = suites.HEAD, suites.FOOT
@@ -51,7 +49,7 @@ def maker(name):
 
 
 def compared(name, limit, case):
-    want = runs.answers(runs.START, at(name), case)
+    want = runs.of_start(lambda: runs.answers(runs.START, at(name), case))
     got = runs.wrong(want, lambda: runs.answers(runs.WORK, at(name), case))
     return [telling.told(case, want, got, limit)] if got else []
 
@@ -236,7 +234,7 @@ def unusable(name, spoil, variables=None):
         spoil(root)
         return [runs.once(root, case["steps"][0], runs.left(root))]
 
-    want = answers(runs.START)
+    want = runs.of_start(lambda: answers(runs.START))
     got = runs.wrong(want, lambda: answers(runs.WORK))
     limit = f"what it says where something cannot be used, here: {name}"
     return [telling.told(case, want, got, limit)] if got else []
@@ -335,7 +333,7 @@ def called(tree, root, plan):
             timeout=HUNG_S,
         )
     except subprocess.TimeoutExpired:
-        runs.HUNG.set()
+        runs.hung()
         return [STUCK]
     answers = Path(f"{file}.answers")
     if not answers.exists():
@@ -350,7 +348,7 @@ def calls_compared(name, limit, plan, lay):
         lay(tree, root)
         return called(tree, root, plan)
 
-    want = answers(runs.START)
+    want = runs.of_start(lambda: answers(runs.START))
     got = runs.wrong(want, lambda: answers(runs.WORK))
     if not got:
         return []
@@ -361,7 +359,7 @@ def calls_compared(name, limit, plan, lay):
     return [
         f"LIMIT: {limit}. Call {step + 1} of {len(plan)} in one process: {'/'.join(map(str, place[1:]))}\n"
         f"It is: {it_is}\nIt should be: {should_be}\n"
-        f"The calls: {json.dumps(plan[: step + 1])}"[: telling.LONGEST]
+        f"The calls: {json.dumps(plan[: step + 1])}"[: trialset.MOST_CHARS]
     ]
 
 
@@ -483,13 +481,13 @@ def in_the_background(name, shape):
         except (OSError, ValueError, TypeError, AttributeError) as error:
             said.append([f"{type(error).__name__}: {error}"[:300]])
         except (TooLateError, subprocess.TimeoutExpired) as error:
-            runs.HUNG.set()
+            runs.hung()
             said.append([str(error)[:300]])
         finally:
             go.touch()
         return said
 
-    want = answers(runs.START)
+    want = runs.of_start(lambda: answers(runs.START))
     got = runs.wrong(want, lambda: answers(runs.WORK))
     if not got:
         return []
@@ -499,7 +497,7 @@ def in_the_background(name, shape):
     it_is, should_be = telling.with_what_differs(json.dumps(b), json.dumps(a), 500)
     return [
         f"LIMIT: --report and --background do what they do now, and leave the same files{shape and f', here in {shape}'}. In turn: --report; --report while a suite of the run it started waits; the result in {folder}/.git/suites-green once it has ended; --report; --report --json; a suite changed so that it throws; --background; the result; --report.\n"
-        f"It is: {it_is}\nIt should be: {should_be}"[: telling.LONGEST]
+        f"It is: {it_is}\nIt should be: {should_be}"[: trialset.MOST_CHARS]
     ]
 
 
@@ -648,20 +646,20 @@ def own_suite():
                 timeout=HUNG_S,
             )
         except subprocess.TimeoutExpired:
-            runs.HUNG.set()
+            runs.hung()
             last[:] = [STUCK, "", ""]
         else:
             last[:] = [f"exit code {done.returncode}", done.stdout, done.stderr]
         return last[0]
 
-    if run(runs.START) != "exit code 0":
+    if runs.of_start(lambda: run(runs.START)) != "exit code 0":
         sys.exit("the start fails scripts/check-suites-green.test.js")
     if not runs.wrong("exit code 0", lambda: run(runs.WORK)):
         return []
     ended, said, errors = last
     return [
         f"LIMIT: scripts/check-suites-green.test.js passes. It ended thus: {ended}. It said last:\n{said[-500:]}\n{errors[-800:]}"[
-            : telling.LONGEST
+            : trialset.MOST_CHARS
         ]
     ]
 

@@ -1,4 +1,5 @@
 import json
+import random
 import re
 import shutil
 import subprocess
@@ -11,6 +12,8 @@ import runs
 import trialset
 
 SEED = trialset.seed_of(4819)
+ROLL = random.Random(SEED)
+WORD = "".join(ROLL.choices("abcdfg", k=5))
 AT = Path("/tmp/limits")
 STARTS = 4  # guess, #8587
 OWN = Path("/tmp/own")
@@ -233,11 +236,13 @@ def limits():
         (
             5,
             options(
-                "a server that is not there", page="http://127.0.0.1:81/", limit=CODES
+                "a server that is not there",
+                page=f"http://127.0.0.1:{ROLL.randint(81, 86)}/",
+                limit=CODES,
             ),
         ),
-        (2, options("a page that is not there", page="gone.html", limit=CODES)),
-        (2, options("--times with a word", "--times", "0,soon", limit=CODES)),
+        (2, options("a page that is not there", page=f"{WORD}.html", limit=CODES)),
+        (2, options("--times with a word", "--times", f"0,{WORD}", limit=CODES)),
         (
             2,
             options(
@@ -258,7 +263,15 @@ def limits():
                 limit=CODES,
             ),
         ),
-        (2, options("a viewport of one number", "--viewport", "640", limit=CODES)),
+        (
+            2,
+            options(
+                "a viewport of one number",
+                "--viewport",
+                f"{ROLL.randint(300, 900)}",
+                limit=CODES,
+            ),
+        ),
         (6, restless()),
         (0, last("a last frame that is the asset", square=True)),
         (
@@ -350,7 +363,7 @@ def parts_of_own_suite():
 
 def own_suite(part):
     limit = f"LIMIT: python3 {OWN_SUITE}, as it is at the start, still passes. Its part {part}: "
-    for _ in range(runs.TRIES_THAT_MUST_AGREE):
+    for _ in range(trialset.TRIES):
         if runs.HUNG.is_set():
             return None
         try:

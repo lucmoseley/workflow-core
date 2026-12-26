@@ -2,7 +2,7 @@ import cp from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { dice } from "/trial/shared/dice.mjs";
-import { SET } from "/trial/shared/set.mjs";
+import { MOST_CHARS, SET } from "/trial/shared/set.mjs";
 import { clear, each, play, tell } from "./play.mjs";
 
 const SCENES = 240; // guess, #8587
@@ -346,19 +346,18 @@ const answer = async (tree) => ({
 	words: words.map((w) => askWords(tree, w)),
 });
 
-function firstApart(got, want, at = "") {
+function firstApart(got, want, at = "", around = null) {
 	if (JSON.stringify(got) === JSON.stringify(want)) return null;
 	const both =
 		[got, want].every((v) => v && typeof v === "object") &&
 		Array.isArray(got) === Array.isArray(want);
 	if (both)
 		for (const k of new Set([...Object.keys(want), ...Object.keys(got)])) {
-			const found = firstApart(got[k], want[k], `${at}/${k}`);
-			if (found && !(k === "pid" || JSON.stringify(got[k])?.length < 12))
-				return found;
+			const found = firstApart(got[k], want[k], `${at}/${k}`, got);
+			if (found) return found;
 		}
 	const cut = (v) => (JSON.stringify(v) ?? "nothing").slice(0, 220);
-	return `at ${at || "/"} it gave ${cut(got)}, and the start code ${cut(want)}`;
+	return `at ${at || "/"} it gave ${cut(got)}, and the start code ${cut(want)}${around ? `, in ${cut(around)}` : ""}`;
 }
 
 if (process.argv.includes("--reference")) {
@@ -404,7 +403,7 @@ if (process.argv.includes("--reference")) {
 			]
 				.join("\n")
 				.replaceAll(w.B, "B")
-				.slice(0, 1490),
+				.slice(0, MOST_CHARS),
 		);
 	}
 	failures.sort((a, b) => a.length - b.length);

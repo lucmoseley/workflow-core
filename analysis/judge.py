@@ -139,7 +139,8 @@ Answer with one JSON object and nothing else, one entry for each finding:
 def pack(name, which, start, brief=BRIEF, more=""):
     ask, item = start["ask"], str(start["item"])
     log, stops = [], 0
-    for line in open(HOME / "transcripts" / f"{name}.jsonl"):
+    worker, repairer = (HOME / "transcripts" / f"{name}{part}.jsonl" for part in ("", "-repair"))
+    for line in open(repairer if which == "repaired" and repairer.exists() else worker):
         try:
             e = json.loads(line)
         except ValueError:

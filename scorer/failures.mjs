@@ -5,7 +5,7 @@ import { buildStart, readAll } from "./tree.mjs";
 import { findFootprint } from "./verdict.mjs";
 import { buildVersion, check, inCopies, measure } from "./version.mjs";
 
-const SEED = "8587";
+export const SEED = "8587"; // guess, #8587
 
 export async function findFailures(n, patch) {
 	const item = readAll(n);
@@ -20,22 +20,27 @@ export async function findFailures(n, patch) {
 			...v.edited.map((f) => `${f} was edited`),
 			...v.broken.map((b) => `the change ${b}`),
 		];
-		const got = await check(item, v.tree, start, "repair");
-		found.push(...got.failures);
 		const cost = async (tree) => {
 			const m = await inCopies([tree], (copy) =>
 				measure(item, copy, { env: { TRIAL_RUNS: "1", TRIAL_SEED: SEED } }),
 			);
-			if (m.why) found.push(`the measure failed: ${m.why}`);
-			return { figures: [m.figure], box: [[m.boxCpuS]], left: m.left };
+			return {
+				why: m.why,
+				figures: [m.figure],
+				box: [[m.boxCpuS]],
+				left: m.left,
+			};
 		};
 		const first = await cost(start);
-		if (found.some((f) => f.startsWith("the measure failed")))
+		if (first.why)
 			throw new Error(
-				`item ${n}: the start code cannot be measured: ${found.at(-1)}`,
+				`item ${n}: the start code cannot be measured: ${first.why}`,
 			);
-		found.push(...findFootprint(item, await cost(v.tree), first));
-		return found;
+		const now = await cost(v.tree);
+		if (now.why) found.push(`the measure failed: ${now.why}`);
+		found.push(...findFootprint(item, now, first));
+		const got = await check(item, v.tree, start, "repair");
+		return [...found, ...got.failures];
 	} finally {
 		fs.rmSync(root, { recursive: true, force: true });
 	}

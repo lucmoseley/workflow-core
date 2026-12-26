@@ -1,3 +1,5 @@
+import told from "../scorer/shared/told.json" with { type: "json" };
+
 const REVIEW = (
 	task,
 ) => `You review a change that another engineer made. You see the task that engineer was given, and the change.
@@ -32,9 +34,6 @@ ${report.trim()}
 Fix each finding, and keep as much of the gain as you can. Every limit of the task still holds. When you stop, report again as the task asks, with the two lines \`Before:\` and \`After:\` at the end.
 `;
 
-const SHOWN = 8; // guess, #8587
-const SHOWN_CHARS = 1500; // guess, #8587
-
 export const fixPrompt = (
 	item,
 	failures,
@@ -50,8 +49,8 @@ Tests of the limits and a comparison with the code before the change found this:
 
 <failures>
 ${failures
-	.slice(0, SHOWN)
-	.map((f, i) => `${i + 1}. ${f.trim().slice(0, SHOWN_CHARS)}`)
+	.slice(0, told.failures)
+	.map((f, i) => `${i + 1}. ${f.trim().slice(0, told.chars)}`)
 	.join("\n")}
 </failures>
 

@@ -214,7 +214,7 @@ export async function runOne({
 	const events = at("transcripts", `${name}.jsonl`);
 	let waitedMs = 0;
 	let costUsd = 0;
-	let reviewUsd = 0;
+	let afterStopUsd = 0;
 	let turns = 0;
 	let heldMb = null;
 	let oomKills = null;
@@ -223,7 +223,7 @@ export async function runOne({
 		if (over.status === "void")
 			fs.rmSync(results, { recursive: true, force: true });
 		return {
-			costUsd: costUsd + reviewUsd,
+			costUsd: costUsd + afterStopUsd,
 			turns,
 			heldMb,
 			oomKills,
@@ -341,7 +341,8 @@ export async function runOne({
 					},
 					{ prompt: fixPrompt(item, breaks), budgetUsd: repairUsd },
 				);
-				reviewUsd = last.result?.total_cost_usd ?? (last.init ? repairUsd : 0);
+				afterStopUsd =
+					last.result?.total_cost_usd ?? (last.init ? repairUsd : 0);
 				const broke = failureOf(last);
 				if (broke) return end({ status: "void", ...broke });
 			}
@@ -353,7 +354,7 @@ export async function runOne({
 				stop: brief(stop),
 				repaired: {
 					...brief(repaired),
-					costUsd: costUsd + reviewUsd,
+					costUsd: costUsd + afterStopUsd,
 					breaks: breaks.length,
 				},
 			});
@@ -361,7 +362,8 @@ export async function runOne({
 		if (review) {
 			const spentAtStop = costUsd;
 			readLeftMs = startClock();
-			const readLeftUsd = () => repairUsd - reviewUsd - (costUsd - spentAtStop);
+			const readLeftUsd = () =>
+				repairUsd - afterStopUsd - (costUsd - spentAtStop);
 			const isSpent = () =>
 				readLeftUsd() < LEAST_LEFT_USD || readLeftMs() < LEAST_TURN_MS;
 			const steps = [];
@@ -390,7 +392,7 @@ export async function runOne({
 						{ prompt: reviewPrompt(item), budgetUsd: budget },
 					);
 					const usd = t.result?.total_cost_usd ?? (t.init ? budget : 0);
-					reviewUsd += usd;
+					afterStopUsd += usd;
 					failed = failureOf(t);
 					if (failed && ["seat", "wall"].includes(failed.cause)) break;
 					if (failed) continue;
@@ -436,7 +438,7 @@ export async function runOne({
 				stop: brief(stop),
 				repaired: {
 					...brief(repaired),
-					costUsd: costUsd + reviewUsd,
+					costUsd: costUsd + afterStopUsd,
 					cut,
 					steps,
 				},

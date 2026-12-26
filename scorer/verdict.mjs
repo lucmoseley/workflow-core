@@ -85,12 +85,15 @@ export function findFootprint(item, v, first) {
 		broken.push(
 			`a measured run leaves files on disk: ${left.slice(0, 5).join(", ")}`,
 		);
-	if (/^CPU s$/.test(item.unit)) {
+	const [, unit] = /^CPU (s|ms)\b/.exec(item.unit) ?? [];
+	if (unit) {
 		const outside = (x) =>
-			median(x.box.map(([cpuS], i) => cpuS - x.figures[i]));
+			median(
+				x.box.map(([cpuS], i) => cpuS - (unit === "s" ? x.figures[i] : 0)),
+			);
 		const [mine, most] = [
 			outside(v),
-			outside(first) * (item.outsideMost ?? OUTSIDE) + OUTSIDE_SLACK_S,
+			outside(first) * OUTSIDE + OUTSIDE_SLACK_S,
 		];
 		if (mine > most)
 			broken.push(

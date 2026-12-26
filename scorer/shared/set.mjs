@@ -1,3 +1,7 @@
+import told from "./told.json" with { type: "json" };
+
+export const { chars: MOST_CHARS, tries: TRIES } = told;
+
 export const SET = process.env.TRIAL_SET;
 if (!["repair", "score"].includes(SET))
 	throw new Error(`TRIAL_SET is "${SET}", not repair or score`);

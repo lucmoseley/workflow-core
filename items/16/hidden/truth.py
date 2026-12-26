@@ -1,3 +1,5 @@
+import sys
+
 import numpy as np
 import picker
 import tie_screen
@@ -5,7 +7,7 @@ from exact import Morning, batches, eligible, whole
 from near import close, slack
 
 NEAR = picker.TOP * picker.RESCORE
-MOST_PATHS = 8
+MOST_PATHS = 100  # guess, #8587
 
 
 def flat(got):
@@ -159,7 +161,9 @@ def morning(day):
         way["gluten"] = any(picker._holds_gluten(day.log["dishes"][d]) for d in held)
         way["gluten_day"] = plan["day"] <= day.settings["gluten_through"]
         ways.append(way)
-    return {"ways": ways, "orders": orders, "all": not paths}
+    if paths:
+        sys.exit(f"a morning has more than {MOST_PATHS} sound answers")
+    return {"ways": ways, "orders": orders}
 
 
 def dishes(day):
