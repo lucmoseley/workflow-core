@@ -6,6 +6,7 @@ import { spawnRaw } from "./child-spawn.js";
 import {
 	forgetChildWindow,
 	forgetGone,
+	isBlankWindow,
 	isInProfile,
 	isPossiblySameProfile,
 	judgeChildWindows,
@@ -121,53 +122,67 @@ const isWindow = (v: unknown): v is ChromeWindow => {
 	);
 };
 
-export interface Launched {
-	window: ChromeWindow | null;
+export interface OpenedChrome {
+	window: ChromeWindow;
 	startedChrome: boolean;
 }
+interface LaunchAt {
+	exe: string;
+	profile: string;
+}
 
-export function launchChromeWindow(
+function callLaunch(
 	mode: "open" | "wake",
-	{ exe, profile, url }: { exe: string; profile: string; url?: string },
-): Launched | Why {
-	let reply: Record<string, unknown> | null;
+	{ exe, profile }: LaunchAt,
+	more: string[] = [],
+): Record<string, unknown> | Why {
+	const args = [
+		mode,
+		"-Exe",
+		toWin(exe),
+		"-ProfileDirectory",
+		profile,
+		"-App",
+		profileApp(profile),
+		"-WaitMs",
+		String(OPEN_WAIT_MS),
+		...more,
+	];
 	try {
-		reply = asObject(
-			JSON.parse(
-				runChromeScript(
-					[
-						mode,
-						"-Exe",
-						toWin(exe),
-						"-ProfileDirectory",
-						profile,
-						"-App",
-						profileApp(profile),
-						...(url === undefined ? [] : ["-Url", url]),
-						"-WaitMs",
-						String(OPEN_WAIT_MS),
-					],
-					OPEN_WAIT_MS,
-				),
-			),
-		);
+		return asObject(JSON.parse(runChromeScript(args, OPEN_WAIT_MS))) ?? {};
 	} catch (e) {
 		return {
 			why: `Chrome's window was not seen, so a page may be open unrecorded (${caught(e).message})`,
 		};
 	}
-	if (reply?.windowless === true) return { window: null, startedChrome: false };
-	const opened = reply?.opened;
+}
+
+function readOpened(reply: Record<string, unknown>): OpenedChrome | Why {
+	const { opened, exit, wasRunning } = reply;
 	if (!isWindow(opened))
 		return {
-			why: reply?.exit
-				? `Chrome exited ${reply.exit} and opened no window`
+			why: exit
+				? `Chrome exited ${exit} and opened no window`
 				: `no window opened in ${OPEN_WAIT_MS / 1000} s, and one that opens later is not recorded`,
 		};
 	return {
 		window: { hwnd: opened.hwnd, title: opened.title },
-		startedChrome: reply?.wasRunning === false,
+		startedChrome: wasRunning === false,
 	};
+}
+
+const isWhy = (v: Record<string, unknown> | Why): v is Why =>
+	typeof v.why === "string";
+
+export function openChromePage(at: LaunchAt, url: string): OpenedChrome | Why {
+	const reply = callLaunch("open", at, ["-Url", url]);
+	return isWhy(reply) ? reply : readOpened(reply);
+}
+
+export function wakeChrome(at: LaunchAt): OpenedChrome | "windowless" | Why {
+	const reply = callLaunch("wake", at);
+	if (isWhy(reply)) return reply;
+	return reply.windowless === true ? "windowless" : readOpened(reply);
 }
 
 function callScript(
@@ -257,23 +272,49 @@ export function trackChildWindows(
 	let known = before;
 	let claimed = false;
 	let isClaimDue = false;
+	let isWakeLate = false;
+	let adopted: number | null = null;
+	const record = (hwnd: number, startedByIt: boolean) =>
+		recordChildWindow({
+			hwnd,
+			profile,
+			session,
+			child,
+			startedChrome: startedByIt,
+		});
+	const forgetPagedAdopted = (state: ChromeState) => {
+		const shown = state.windows.find((w) => w.hwnd === adopted);
+		if (shown && !isBlankWindow(shown)) forgetChildWindow(shown.hwnd);
+		adopted = null;
+	};
+	const recordLate = (state: ChromeState) => {
+		if ("why" in known) return;
+		for (const w of childWindowsSince(known, state, profile))
+			if (isBlankWindow(w)) record(w.hwnd, startedChrome);
+	};
 	const claimIn = (state: ChromeState) => {
 		if ("why" in known) return;
 		for (const { hwnd } of childWindowsSince(known, state, profile))
-			recordChildWindow({ hwnd, profile, session, child, startedChrome });
+			record(hwnd, startedChrome);
 		known = { processes: known.processes, windows: state.windows };
 		claimed = true;
 		isClaimDue = false;
 	};
 	return {
-		adopt({ hwnd }: ChromeWindow, startedByLaunch: boolean) {
-			recordChildWindow({
-				hwnd,
-				profile,
-				session,
-				child,
-				startedChrome: startedByLaunch,
-			});
+		adopt(opened: OpenedChrome) {
+			if (!isBlankWindow(opened.window)) return;
+			adopted = opened.window.hwnd;
+			record(adopted, opened.startedChrome);
+		},
+		settleWake() {
+			const state = readChromeState(deps);
+			if ("why" in state) return state;
+			forgetPagedAdopted(state);
+			if (!("why" in known)) known = { ...known, windows: state.windows };
+			return state;
+		},
+		expectLate() {
+			isWakeLate = true;
 		},
 		claim() {
 			if ("why" in known) return;
@@ -298,7 +339,9 @@ export function trackChildWindows(
 				session,
 				startedChrome,
 				onRead: (state) => {
+					if (adopted !== null) forgetPagedAdopted(state);
 					if (isClaimDue || (!sawEveryTab && !claimed)) claimIn(state);
+					if (isWakeLate) recordLate(state);
 					tabWindows = state.windows
 						.filter((w) => isInProfile(w, profile))
 						.map((w) => w.hwnd);

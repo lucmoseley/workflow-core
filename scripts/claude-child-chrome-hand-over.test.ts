@@ -1,4 +1,6 @@
 // @vitest-environment node
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TRIM_PROMPT } from "./lib/chrome-child.js";
 import {
@@ -11,6 +13,7 @@ import {
 	childDirFixture,
 	chrome,
 	close,
+	dir,
 	isStdinClosed,
 	NOW,
 	OPEN_8,
@@ -25,9 +28,12 @@ import {
 	seat,
 	signIntoProfile,
 	TAB_8,
+	WINDOW_8,
 	writeTurns,
 } from "./lib/claude-child-testkit.ts";
+import { writeFakeBin } from "./lib/fake-bin.ts";
 import { buildResultRow } from "./lib/headless-run-fake.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 childDirFixture();
 
@@ -88,6 +94,35 @@ describe("chrome", () => {
 		const row = oneLine(r);
 		expect(row).toMatchObject({ heldTab: null, tabsLeftOpen: [], notes: [] });
 		expect(readRecords()).toEqual([]);
+	});
+
+	it("leaves on a Chrome it started only the held tab's window, and shuts that and Chrome on the founder's done (#8580)", () => {
+		signIntoProfile(seat);
+		writeTurns([[...OPEN_8, buildResultRow()]]);
+		const { desktop, env } = openDesktop({ windows: [] });
+		desktop.writePowershell({ quitsUnshown: true });
+		const shown = path.join(dir, "shown-after-tab.json");
+		const blank = { ...WINDOW_8, hwnd: 1, title: "New tab - Google Chrome" };
+		fs.writeFileSync(shown, JSON.stringify([blank, WINDOW_8]));
+		const shutEnv = {
+			...env,
+			WFC_CHROME_EXE: writeFakeBin(dir, "chrome", ""),
+			WFC_CHROME_PAIR_WAIT_MS: "1",
+			WFC_CLAUDE_BIN: writeFakeBin(
+				dir,
+				"claude-with-window",
+				`if [ "$1" = "-p" ]; then cp ${shellQuote(shown)} ${shellQuote(desktop.file)}; fi
+exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
+			),
+		};
+		const { sessionId, heldTab } = oneLine(chrome(shutEnv, ["--hand-over"]));
+		expect(heldTab).toMatchObject(TAB_8);
+		expect(desktop.read()).toEqual([WINDOW_8]);
+		expect(readEnd(close(["--session", sessionId], env))).toEqual({
+			status: 0,
+			outcome: "closed",
+		});
+		expect(desktop.read()).toEqual([]);
 	});
 
 	it("deletes a held tab's group on the founder's done, whatever page it shows by then", () => {

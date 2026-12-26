@@ -44,11 +44,14 @@ const libProfile = async (
 	const why = await wakeChromeProfile(seat, {
 		usersDir: users,
 		chromeExe: writeFakeBin(dir, "chrome", ""),
-		launch: (_exe, profile) => {
+		launch: ({ profile }) => {
 			launches.push(profile);
-			return { window: null, startedChrome: false };
+			return "windowless";
 		},
-		readState: () => ({ processes: 9, windows: [] }),
+		readState: () => ({
+			processes: 9,
+			windows: [{ hwnd: 1, title: "New tab", app: "Chrome" }],
+		}),
 		pairWait: () => Promise.resolve(),
 	});
 	const [launch, ...more] = launches;

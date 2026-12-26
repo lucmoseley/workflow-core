@@ -66,6 +66,7 @@ const {
 	startStreamChild,
 	trimCaps,
 } = require("./lib/chrome-stream.js");
+const { groupWindow } = require("./lib/chrome-groups.mts");
 const { readSessionTabs } = require("./lib/chrome-session-tabs.mts");
 const { usedMarker } = require("./lib/chrome-used-marker.mts");
 const { fromEnv } = require("./lib/session-id.js");
@@ -430,6 +431,8 @@ function chromeChild({
 	});
 	/** @type {ChildRecord | undefined} */
 	let record;
+	/** @type {number[]} */
+	let heldWindows = [];
 
 	/**
 	 * @param {Partial<ChildRecord>} [over]
@@ -485,7 +488,13 @@ function chromeChild({
 				`could not read the held tab's group (${caught(e).message}), so it is closed only while it shows a page the child listed.`,
 			);
 		}
-		keep({ heldSince: stamp(), heldTab, groups });
+		heldWindows = groups.map(groupWindow);
+		keep({
+			heldSince: stamp(),
+			heldTab,
+			groups,
+			...(heldWindows.length > 0 ? { tabWindows: heldWindows } : {}),
+		});
 	};
 
 	const claimWindows = () => {
@@ -499,13 +508,10 @@ function chromeChild({
 		}
 	};
 
-	/**
-	 * @param {import("./lib/chrome-windows.mts").ChromeWindow} window
-	 * @param {boolean} startedChrome
-	 */
-	const adoptWindow = (window, startedChrome) => {
+	/** @param {import("./lib/chrome-windows.mts").OpenedChrome} opened */
+	const adoptWindow = (opened) => {
 		try {
-			windows.adopt(window, startedChrome);
+			windows.adopt(opened);
 		} catch (e) {
 			// #8515
 			said.push(
@@ -536,12 +542,14 @@ function chromeChild({
 		return dropGroup();
 	};
 
-	/** @param {{sawEveryTab: boolean, hasTabs: boolean}} ended */
-	const closeWindows = ({ sawEveryTab, hasTabs }) => {
+	/** @param {{kind: string, isAnswered: boolean, hasTabs: boolean}} ended */
+	const closeWindows = ({ kind, isAnswered, hasTabs }) => {
+		const sawEveryTab = isAnswered || kind === "failed";
 		try {
 			const end = windows.close({ sawEveryTab });
 			said.push(...end.notes);
-			if (hasTabs && end.tabWindows) keep({ tabWindows: end.tabWindows });
+			if (hasTabs && end.tabWindows && heldWindows.length === 0)
+				keep({ tabWindows: end.tabWindows });
 		} catch (e) {
 			// #8515
 			said.push(
@@ -575,9 +583,14 @@ function chromeChild({
 			} catch (e) {
 				return `could not write the child's record (${caught(e).message}).`;
 			}
-			const why = await wakeChromeProfile(seat, { onOpened: adoptWindow });
-			if (why !== null)
+			const why = await wakeChromeProfile(seat, {
+				onOpened: adoptWindow,
+				readState: windows.settleWake,
+			});
+			if (why !== null) {
+				windows.expectLate();
 				said.push(`the seat's Chrome profile may not be loaded: ${why}.`);
+			}
 			return null;
 		},
 		spawned(pid) {
@@ -603,7 +616,8 @@ function chromeChild({
 			else if (ending.kind === "ended") left = endGroup(Boolean(row));
 			if (record)
 				closeWindows({
-					sawEveryTab: Boolean(row),
+					kind: ending.kind,
+					isAnswered: Boolean(row),
 					hasTabs: left.length + held.length > 0,
 				});
 			if (ending.kind === "killed") startCloser();
