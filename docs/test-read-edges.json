@@ -61956,6 +61956,7 @@
 			"scripts/lib/inject-tracker-docs-host.contract.test.ts",
 			"scripts/lib/lander-start.test.ts",
 			"scripts/lib/landing-stall.test.ts",
+			"scripts/lib/launch-auth.test.ts",
 			"scripts/lib/local-tester-admission.test.ts",
 			"scripts/lib/local-tester-install.test.ts",
 			"scripts/lib/local-tester-red.test.ts",

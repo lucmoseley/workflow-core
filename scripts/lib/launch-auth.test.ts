@@ -5,8 +5,13 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAuthStatusBranch } from "./auth-status-fake.ts";
+import type { spawnRaw } from "./child-spawn.js";
 import { writeClaudeStub } from "./claude-stub.ts";
-import { launchAuthRefusal } from "./launch-auth.js";
+import {
+	launchAuthRefusal,
+	OUT_OF_TIME,
+	STATUS_TIMEOUT_MS,
+} from "./launch-auth.js";
 import { buildKeyHelper } from "./overflow-key.js";
 import { runInProcess } from "./run-in-process.js";
 import { writeCredentials, writeExpiry } from "./seat-credentials-testkit.ts";
@@ -38,6 +43,8 @@ beforeEach(() => {
 afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
+
+type SpawnOpts = Parameters<typeof spawnRaw>[2];
 
 const buildTimeoutResult = (file: string) => ({
 	status: null,
@@ -335,6 +342,56 @@ describe("a status that will not read", () => {
 			`this model launch would not bill the subscription: \`${bin} auth status\` failed: spawnSync ${bin} ETIMEDOUT. Unset what set it`,
 		);
 	});
+
+	// guess, #8577
+	const settleMs = 1000;
+	const notBilled = "would not bill the subscription";
+	it.each([
+		[
+			"in full, with no time left passed",
+			undefined,
+			[{ timeout: STATUS_TIMEOUT_MS, killSignal: undefined }],
+			notBilled,
+		],
+		[
+			"in full, with that much left after the token wait",
+			STATUS_TIMEOUT_MS + settleMs,
+			[{ timeout: STATUS_TIMEOUT_MS, killSignal: "SIGKILL" }],
+			notBilled,
+		],
+		[
+			"what the token wait left over",
+			STATUS_TIMEOUT_MS,
+			[{ timeout: STATUS_TIMEOUT_MS - settleMs, killSignal: "SIGKILL" }],
+			OUT_OF_TIME,
+		],
+		["no run, with nothing left over", settleMs, [], OUT_OF_TIME],
+	])(
+		"gives the status read %s, and names the caller's time only where that ran out (#8577)",
+		(_, leftMs, bounds, said) => {
+			vi.stubEnv("WFC_STEP_MS", String(settleMs));
+			const spawn = vi.fn((file: string, _args: string[], _opts: SpawnOpts) =>
+				buildTimeoutResult(file),
+			);
+			const why = launchAuthRefusal({
+				bin,
+				env: { PATH: process.env.PATH, HOME: home },
+				cwd: dir,
+				bg: false,
+				spawn,
+				...(leftMs === undefined ? {} : { leftMs }),
+			});
+			expect(
+				spawn.mock.calls.map(([, , { timeout, killSignal }]) => ({
+					timeout,
+					killSignal,
+				})),
+			).toEqual(bounds);
+			expect([OUT_OF_TIME, notBilled].filter((t) => why?.includes(t))).toEqual([
+				said,
+			]);
+		},
+	);
 });
 
 describe("a --bg launch, which runs under the daemon's environment (#5607)", () => {

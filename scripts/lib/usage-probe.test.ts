@@ -9,8 +9,11 @@ import {
 	REFUSED_AUTH,
 	writeSeatHelper,
 } from "./auth-status-fake.ts";
+import { launchAuthRefusal } from "./launch-auth.js";
+import { writeExpiry } from "./seat-credentials-testkit.ts";
 import { shellQuote } from "./sh-quote.mts";
-import { probeUsage } from "./usage-probe.js";
+import { PROBE_TIMEOUT_MS } from "./usage-command.mts";
+import { PROBE_CHILD_TIMEOUT_MS, probeUsage } from "./usage-probe.js";
 import { buildUsageBranch } from "./usage-probe-fake.ts";
 
 let dir: string;
@@ -130,4 +133,31 @@ describe("the probe's auth (#2236)", () => {
 		expect(r.outcome).toBe("finished");
 		expect(launched()).toBe(true);
 	});
+});
+
+it("gives the probe's process longer than its login check and its probe may take together (#8577)", () => {
+	fs.mkdirSync(seat());
+	writeExpiry(seat(), Date.now() - 60_000);
+	const limits: number[] = [];
+	launchAuthRefusal({
+		bin: hanging,
+		env: { CLAUDE_CONFIG_DIR: seat() },
+		cwd: dir,
+		bg: false,
+		spawn: (_file, _args, { timeout }) => {
+			limits.push(timeout);
+			return {
+				status: 0,
+				signal: null,
+				stdout: "",
+				stderr: "",
+				error: undefined,
+			};
+		},
+	});
+	expect(limits).toHaveLength(2);
+	const steps = [...limits, PROBE_TIMEOUT_MS];
+	expect(PROBE_CHILD_TIMEOUT_MS).toBeGreaterThan(
+		steps.reduce((sum, ms) => sum + ms, 0),
+	);
 });
