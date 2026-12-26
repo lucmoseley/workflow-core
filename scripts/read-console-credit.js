@@ -23,8 +23,8 @@ const { scriptPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
 const { writeFd } = require("./lib/write-fd.js");
 
-// guess: room for the child's four window reads at their 20 s limit and its 5 s pairing wait, #8302
-const CHILD_TIMEOUT_MS = CHROME_TIMEOUT_MS_A_PAGE + 90_000;
+// guess: room for the child's five window reads at their 20 s limit, the 60 s its Chrome has to show a window and its 5 s pairing wait, #8580
+const CHILD_TIMEOUT_MS = CHROME_TIMEOUT_MS_A_PAGE + 170_000;
 // guess: past the 10 minutes that ended 99% of Windows shortages and the 15.5 that ended 90% of Chrome children, #8541
 const TURN_WAIT_MS = 60 * 60 * 1000; // ruling:R8541-3
 // measured: the extension connected 8 s after the child gave up on it, #8302; guess: over three times that

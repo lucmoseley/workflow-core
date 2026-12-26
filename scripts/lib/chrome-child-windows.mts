@@ -79,8 +79,13 @@ export const profileApp = (profile: string) =>
 export const isInProfile = (w: ChromeWindow, profile: string | null) =>
 	profile === null || w.app === profileApp(profile);
 
+export const isInOwnChrome = ({ app }: ChromeWindow) =>
+	app === "Chrome" || app?.startsWith("Chrome.UserData.") === true;
+
 // measured: an emptied window in this machine's English Chrome 158 reads "New tab - Google Chrome", #8302
 const BLANK_TITLE = /^New tab( - |$)/i;
+
+export const isBlankWindow = (w: ChromeWindow) => BLANK_TITLE.test(w.title);
 
 export const isPossiblySameProfile = (a: string | null, b: string | null) =>
 	a === b || a === null || b === null;
@@ -138,7 +143,7 @@ export function judgeChildWindows(
 		const window = { ...w, ...shown };
 		const use = whyUsed(window, self);
 		if (use !== null) judged.used.push({ window, ...use });
-		else if (BLANK_TITLE.test(window.title)) judged.blank.push(window);
+		else if (isBlankWindow(window)) judged.blank.push(window);
 		else judged.paged.push(window);
 	}
 	return judged;

@@ -95,10 +95,12 @@ public static class ChromeWindows {
 $PollMs = 400
 if ($Mode -notin 'list', 'close', 'open', 'wake') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir> -App <id> -WaitMs <ms> | open -Exe <path> -ProfileDirectory <dir> -App <id> -Url <url> -WaitMs <ms>" }
 $reply = @{}
-$had = @([Wfc.ChromeWindows]::List() | ForEach-Object { $_.hwnd })
+$shown = @([Wfc.ChromeWindows]::List())
+$had = @($shown | ForEach-Object { $_.hwnd })
+$ownChrome = @($shown | Where-Object { $_.app -eq 'Chrome' -or $_.app -like 'Chrome.UserData.*' })
 $launchArgs = @("--profile-directory=`"$ProfileDirectory`"")
-# measured: a Chrome started with no window quits within 2 s where no other window is open, #8580
-$reply.windowless = $Mode -eq 'wake' -and $had.Count -gt 0
+# #8580
+$reply.windowless = $Mode -eq 'wake' -and $ownChrome.Count -gt 0
 if ($reply.windowless) {
 	Start-Process -FilePath $Exe -ArgumentList ($launchArgs + '--no-startup-window')
 } elseif ($Mode -in 'open', 'wake') {
