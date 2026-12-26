@@ -12,32 +12,25 @@ import {
 } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { MARKERS_REL } from "./lib/marker-root.js";
+import { runProgram } from "./lib/program-scope.js";
 import { RUN_LEDGER } from "./lib/run-ledger.js";
 import { EDGES_FILE } from "./lib/test-pass-marker.js";
+import { main } from "./list-touched-tests.mts";
 
 const SCRIPT = path.join(__dirname, "list-touched-tests.mts");
-
-const many = (name: (n: string) => string) =>
-	Array.from({ length: 121 }, (_, i) => name(String(i).padStart(3, "0")));
-const PY_MANY = many((n) => `scripts/test_b${n}.py`);
-const JS_MANY = many((n) => `bot/b${n}.test.js`);
 
 const FILES: Record<string, string> = {
 	"scripts/scan.py": "X = 1\n",
 	"scripts/test_scan.py": "import scan\n",
 	"scripts/test_scan_more.py": "import scan\n",
 	"scripts/test_other.py": "import os\n",
-	"scripts/hub.py": "X = 1\n",
 	"bot/a.js": "module.exports = 1;\n",
 	"bot/a.test.js": 'require("node:test");\nrequire("./a.js");\n',
 	"bot/more.test.js": 'require("node:test");\nrequire("./a.js");\n',
 	"bot/other.test.js": 'require("node:test");\n',
-	"bot/hub.js": "module.exports = 1;\n",
 	"docs/facts.md": "# facts\n",
 	"bot/facts.test.js":
 		'const fs = require("node:fs");\nconst path = require("node:path");\nfs.readFileSync(path.join(__dirname, "..", "docs/facts.md"), "utf8");\n',
-	...Object.fromEntries(PY_MANY.map((f) => [f, "import hub\n"])),
-	...Object.fromEntries(JS_MANY.map((f) => [f, 'require("./hub.js");\n'])),
 };
 
 const adopter = defineTemplate((dir) => {
@@ -67,26 +60,29 @@ function repo(...edited: string[]) {
 	return dir;
 }
 
+const buildEnv = (dir: string, sessionId: string) => ({
+	...process.env,
+	CLAUDE_PROJECT_DIR: dir,
+	CLAUDE_CODE_SESSION_ID: sessionId,
+});
+
 function list(dir: string, ...argv: string[]) {
 	return listAs("", dir, ...argv);
 }
 
 function listAs(sessionId: string, dir: string, ...argv: string[]) {
-	const r = keptSpawn("boundary").spawnSync(
-		process.execPath,
-		[SCRIPT, ...argv],
-		{
-			cwd: dir,
-			encoding: "utf8",
-			env: {
-				...process.env,
-				CLAUDE_PROJECT_DIR: dir,
-				CLAUDE_CODE_SESSION_ID: sessionId,
-			},
-		},
+	const r = runProgram({ cwd: dir, env: buildEnv(dir, sessionId) }, () =>
+		main(argv),
 	);
 	return { ...r, files: r.stdout.split("\n").filter(Boolean) };
 }
+
+const spawnList = (dir: string, ...argv: string[]) =>
+	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...argv], {
+		cwd: dir,
+		encoding: "utf8",
+		env: buildEnv(dir, ""),
+	});
 
 // #7864
 const RUNS_ENOUGH_TO_MEASURE = 10;
@@ -113,24 +109,20 @@ const SUITES = [
 	{
 		suite: "pytest",
 		touched: ["scripts/test_scan.py", "scripts/test_scan_more.py"],
-		hub: "scripts/hub.py",
-		hubReaders: PY_MANY,
 	},
 	{
 		suite: "vitest",
 		touched: ["bot/a.test.js", "bot/more.test.js"],
-		hub: "bot/hub.js",
-		hubReaders: JS_MANY,
 	},
 ];
 
 describe.each(SUITES)("listing $suite's touched tests", (row) => {
-	const { suite, touched, hub, hubReaders } = row;
+	const { suite, touched } = row;
 
 	it("prints exactly that suite's files, the banner on stderr, and records no run", () => {
 		const dir = repo("scripts/scan.py", "bot/a.js");
 		const r = list(dir, suite);
-		expect(r.status, r.stderr).toBe(0);
+		expect(r.exit, r.stderr).toBe(0);
 		expect(r.stdout).toBe(touched.map((f) => `${f}\n`).join(""));
 		expect(r.stderr).toContain("TOUCHED TESTS ONLY — 2 test file(s)");
 		expect(fs.existsSync(ledgerOf(dir))).toBe(false);
@@ -146,12 +138,6 @@ describe.each(SUITES)("listing $suite's touched tests", (row) => {
 		expect(all.files).toEqual(touched);
 		expect(all.stderr).not.toContain("LEFT TO THE LANDER");
 	});
-
-	it("cuts to 120 files, which --unbounded lifts", () => {
-		const dir = repo(hub);
-		expect(list(dir, suite).files).toHaveLength(120);
-		expect(list(dir, suite, "--unbounded").files).toEqual(hubReaders);
-	});
 });
 
 describe("with a session id, after a Bash route no ledger records wrote the files (#8432)", () => {
@@ -161,7 +147,7 @@ describe("with a session id, after a Bash route no ledger records wrote the file
 		const dir = cutWorktree(repo());
 		for (const f of edited) fs.appendFileSync(path.join(dir, f), "\n");
 		const r = listAs("bash-route", dir, "pytest");
-		expect(r.status, r.stderr).toBe(0);
+		expect(r.exit, r.stderr).toBe(0);
 		expect(r.files).toEqual([
 			"scripts/test_scan.py",
 			"scripts/test_scan_more.py",
@@ -173,7 +159,7 @@ describe("with a session id, after a Bash route no ledger records wrote the file
 		const dir = repo(...edited);
 		fs.writeFileSync(path.join(dir, "bot/new.test.js"), "\n");
 		const r = listAs("bash-route", dir, "pytest");
-		expect(r).toMatchObject({ status: 0, stdout: "" });
+		expect(r).toMatchObject({ exit: 0, stdout: "" });
 		expect(r.stderr).toContain("NOT SELECTED FOR — 3 uncommitted file(s)");
 		expect(r.stderr).toContain("run its tests by name");
 		for (const f of [...edited, "bot/new.test.js"])
@@ -199,16 +185,16 @@ describe("the read-edge manifest", () => {
 		const dir = repo("docs/facts.md");
 		fs.writeFileSync(path.join(dir, EDGES_FILE), "{");
 		const r = list(dir, "vitest");
-		expect(r).toMatchObject({ status: 1, stdout: "" });
+		expect(r).toMatchObject({ exit: 1, stdout: "" });
 		expect(r.stderr).toContain("FELL BACK");
 	});
 });
 
-describe("a listing that cannot be made", () => {
+describe("a listing that cannot be made, in a real process", () => {
 	it("exits 1 with nothing on stdout where the selection fails", () => {
 		const dir = repo("scripts/scan.py");
 		fs.mkdirSync(path.join(dir, "pytest.ini"));
-		const r = list(dir, "pytest");
+		const r = spawnList(dir, "pytest");
 		expect(r).toMatchObject({ status: 1, stdout: "" });
 		expect(r.stderr).toContain("could not be selected");
 	});
@@ -217,7 +203,7 @@ describe("a listing that cannot be made", () => {
 		[["jest"], "no suite named jest"],
 		[["pytest", "--no-such-flag"], "--no-such-flag"],
 	])("exits 2 with nothing on stdout on argv %j", (argv, said) => {
-		const r = list(repo(), ...argv);
+		const r = spawnList(repo(), ...argv);
 		expect(r).toMatchObject({ status: 2, stdout: "" });
 		expect(r.stderr).toContain(said);
 	});

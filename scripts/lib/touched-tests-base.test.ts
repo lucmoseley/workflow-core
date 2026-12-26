@@ -270,6 +270,19 @@ describe("a touched selection over 120 collected files is bounded (#5878)", () =
 		}
 	});
 
+	it("runs every selected file, over either bound, where unbounded", () => {
+		for (const timeBound of [() => null, () => buildMeasured(67)]) {
+			const r = pick(
+				["hub.md"],
+				{ "hub.md": span(121) },
+				{ timeBound, unbounded: true },
+			);
+			expect(r.files).toEqual(span(121));
+			expect(r.leftOut).toEqual([]);
+			expect(r.banner).not.toContain("LEFT TO THE LANDER");
+		}
+	});
+
 	it("caps edited tests at the measured bound where they alone exceed it (#7864, #5995)", () => {
 		const edited = span(5, 100);
 		const r = pick(
