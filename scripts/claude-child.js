@@ -356,7 +356,20 @@ async function runStreamChild(child) {
 			(e) => fail(caught(e).message, 1),
 		);
 	};
+	/** @type {StreamRun | undefined} */
+	let started;
+	trapSignals((signal) => {
+		process.exitCode = 1;
+		if (!started)
+			return cut({
+				kind: "failed",
+				why: `no child was launched: ${signal} ended its setup.`,
+			});
+		started.signalGroup("SIGTERM");
+		cut({ kind: "killed", signal });
+	});
 	const why = await child.setup();
+	if (reported) return;
 	if (why !== null) return cut({ kind: "failed", why });
 	const run = startStreamChild(
 		child.bin,
@@ -367,12 +380,8 @@ async function runStreamChild(child) {
 	run.child.on("error", (e) =>
 		cut({ kind: "failed", why: `the child did not finish (${e.message}).` }),
 	);
+	started = run;
 	if (run.child.pid) child.spawned(run.child.pid);
-	trapSignals((signal) => {
-		run.signalGroup("SIGTERM");
-		process.exitCode = 1;
-		cut({ kind: "killed", signal });
-	});
 	run.send(child.prompt);
 	const first = await run.turn({
 		capMs: child.limitMs,
@@ -490,6 +499,21 @@ function chromeChild({
 		}
 	};
 
+	/**
+	 * @param {import("./lib/chrome-windows.mts").ChromeWindow} window
+	 * @param {boolean} startedChrome
+	 */
+	const adoptWindow = (window, startedChrome) => {
+		try {
+			windows.adopt(window, startedChrome);
+		} catch (e) {
+			// #8515
+			said.push(
+				`could not record the Chrome window opened for the child (${caught(e).message}).`,
+			);
+		}
+	};
+
 	/** @param {Row} row */
 	const readRow = (row) => {
 		const had = tally.left().length;
@@ -551,6 +575,9 @@ function chromeChild({
 			} catch (e) {
 				return `could not write the child's record (${caught(e).message}).`;
 			}
+			const why = await wakeChromeProfile(seat, { onOpened: adoptWindow });
+			if (why !== null)
+				said.push(`the seat's Chrome profile may not be loaded: ${why}.`);
 			return null;
 		},
 		spawned(pid) {
@@ -651,17 +678,6 @@ function seatLaunch(seat, cwd, loginNeed, leftMs) {
 	return `${seat} is this overflow job's seat (key=${job.keyVar}), and \`claude auth status\` there reads authMethod "none", so it has no claude.ai login. This child cannot bill the job's key instead: ${loginNeed}. ${buildLoginRemedy(seat)} Or run this from a session on a plan seat.`;
 }
 
-/**
- * @param {string} seat
- * @returns {Promise<string|null>}
- */
-async function profileNote(seat) {
-	const why = await wakeChromeProfile(seat);
-	return why === null
-		? null
-		: `the seat's Chrome profile was not loaded: ${why}.`;
-}
-
 function closeOwnGroup() {
 	const sid = fromEnv();
 	if (!sid) return refuseUsage("--own needs CLAUDE_CODE_SESSION_ID.");
@@ -753,7 +769,6 @@ async function launchChrome(seat, flags) {
 			state: chromeBefore,
 		});
 	if (!turn.ok) return printUnlaunched(turn.why);
-	const note = await profileNote(seat);
 	untrap();
 	return runStreamChild(
 		chromeChild({
@@ -778,7 +793,7 @@ async function launchChrome(seat, flags) {
 			prompt,
 			limitMs: limits.limitMs,
 			handOver,
-			notes: [...turn.notes, ...(note ? [note] : [])],
+			notes: turn.notes,
 			chromeBefore,
 		}),
 	);

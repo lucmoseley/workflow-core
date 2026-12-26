@@ -91,18 +91,21 @@ public static class ChromeWindows {
 }
 '@
 
-if ($Mode -eq 'wake') {
-	Start-Process -FilePath $Exe -ArgumentList "--profile-directory=`"$ProfileDirectory`"", '--no-startup-window'
-	return
-}
 # guess: a tenth of the 4 s a cold Chrome was measured to take, #8188
 $PollMs = 400
-if ($Mode -notin 'list', 'close', 'open') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir> | open -Exe <path> -ProfileDirectory <dir> -App <id> -Url <url> -WaitMs <ms>" }
+if ($Mode -notin 'list', 'close', 'open', 'wake') { throw "usage: chrome-windows.ps1 list | close <hwnd>... | wake -Exe <path> -ProfileDirectory <dir> -App <id> -WaitMs <ms> | open -Exe <path> -ProfileDirectory <dir> -App <id> -Url <url> -WaitMs <ms>" }
 $reply = @{}
-if ($Mode -eq 'open') {
+$had = @([Wfc.ChromeWindows]::List() | ForEach-Object { $_.hwnd })
+$launchArgs = @("--profile-directory=`"$ProfileDirectory`"")
+# measured: a Chrome started with no window quits within 2 s where no other window is open, #8580
+$reply.windowless = $Mode -eq 'wake' -and $had.Count -gt 0
+if ($reply.windowless) {
+	Start-Process -FilePath $Exe -ArgumentList ($launchArgs + '--no-startup-window')
+} elseif ($Mode -in 'open', 'wake') {
+	$launchArgs += '--new-window'
+	if ($Url) { $launchArgs += "`"$Url`"" }
 	$reply.wasRunning = @(Get-Process chrome -ErrorAction SilentlyContinue).Count -gt 0
-	$had = @([Wfc.ChromeWindows]::List() | ForEach-Object { $_.hwnd })
-	$launched = Start-Process -FilePath $Exe -ArgumentList "--profile-directory=`"$ProfileDirectory`"", '--new-window', "`"$Url`"" -PassThru
+	$launched = Start-Process -FilePath $Exe -ArgumentList $launchArgs -PassThru
 	# Windows PowerShell reads ExitCode as null unless the handle was taken before the exit:
 	# https://stackoverflow.com/a/23797762
 	$null = $launched.Handle
