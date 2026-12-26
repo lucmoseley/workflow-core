@@ -84,7 +84,10 @@ const {
 } = require("./assignment-word.mts");
 const { expandTildeWord } = require("./home-path.js");
 const { decodeAnsiC } = require("./ansi-c.js");
-const { memoScriptParse } = require("./script-parse-memo.mts");
+const {
+	memoCommandParse,
+	memoScriptParse,
+} = require("./script-parse-memo.mts");
 const {
 	dirsAfter,
 	isSureStep,
@@ -901,6 +904,34 @@ const likelierFallback = (a, b) =>
 		? b
 		: a;
 
+/** @type {WeakMap<SegmentRead, SegmentRead>} */
+const keptParses = new WeakMap();
+
+/** @template T */
+class ReadMemo {
+	/** @type {WeakMap<SegmentRead, T>} */
+	#values = new WeakMap();
+
+	/** @param {SegmentRead} parsed */
+	get(parsed) {
+		return this.#values.get(keptParses.get(parsed) ?? parsed);
+	}
+
+	/** @param {SegmentRead} parsed @param {T} value */
+	set(parsed, value) {
+		this.#values.set(keptParses.get(parsed) ?? parsed, value);
+	}
+}
+
+/** @param {Parsed["vars"]} a @param {Parsed["vars"]} b */
+function isSameVars(a, b) {
+	const names = Object.keys(a);
+	return (
+		names.length === Object.keys(b).length &&
+		names.every((name) => Object.hasOwn(b, name) && a[name] === b[name])
+	);
+}
+
 /**
  * #6697 #6858 #7054 #7458
  * @param {string} subject
@@ -912,11 +943,29 @@ const likelierFallback = (a, b) =>
 function parseCommand(
 	subject,
 	vars,
-	spans = [],
+	spans,
 	inheritedHoldable = splicePass === null || splicePass.holdable,
 ) {
 	const env = Object.freeze({ ...vars });
 	const holdable = inheritedHoldable && !hasHoldUnsoundVar(env);
+	if (spans) return parseUnder(subject, env, spans, holdable);
+	const kept = memoCommandParse(
+		subject,
+		(/** @type {{ holdable: boolean, parsed: Parsed }} */ read) =>
+			read.holdable === holdable && isSameVars(read.parsed.vars, env),
+		() => ({ holdable, parsed: parseUnder(subject, env, [], holdable) }),
+	).parsed;
+	const own = { ...kept, spans: [...kept.spans] };
+	keptParses.set(own, kept);
+	return own;
+}
+
+/**
+ * @param {string} subject @param {Parsed["vars"]} env
+ * @param {string[]} spans @param {boolean} holdable
+ * @returns {Parsed}
+ */
+function parseUnder(subject, env, spans, holdable) {
 	const start = spans.length;
 	const probe = buildProbePass(holdable);
 	const probed = parseInPass(probe, subject, spans, env);
@@ -4756,26 +4805,57 @@ function andChainEnd({ parsed, bindings }, segIdx) {
 const HELD_ON = [JOIN.AND, JOIN.PIPE];
 
 /**
+ * @template T
+ * @param {Map<number, T>} ends @param {number} from
+ * @param {(at: number) => { end: NoInfer<T> } | { next: number }} step
+ * @returns {T}
+ */
+function endReached(ends, from, step) {
+	/** @type {number[]} */
+	const passed = [];
+	let at = from;
+	let end = ends.get(at);
+	while (end === undefined) {
+		passed.push(at);
+		const read = step(at);
+		if ("end" in read) end = read.end;
+		else {
+			at = read.next;
+			end = ends.get(at);
+		}
+	}
+	for (const place of passed) ends.set(place, end);
+	return end;
+}
+
+/** @type {ReadMemo<Map<number, number>>} */
+const heldEndMemo = new ReadMemo();
+
+/**
  * #7228
  * @param {Parsed} parsed @param {number} segIdx
  * @returns {number | null}
  */
 function successEnd(parsed, segIdx) {
-	const end = chainAt(parsed, segIdx).to;
-	if (joinAfter(parsed, end) === JOIN.PIPE) return null;
-	let held = end;
-	for (let next = nextInList(parsed, held); ; next = nextInList(parsed, held))
+	const { to } = chainAt(parsed, segIdx);
+	if (joinAfter(parsed, to) === JOIN.PIPE) return null;
+	/** @type {Map<number, number>} */
+	const ends = heldEndMemo.get(parsed) ?? new Map();
+	heldEndMemo.set(parsed, ends);
+	return endReached(ends, to, (held) => {
+		const next = nextInList(parsed, held);
 		if (HELD_ON.includes(joinWithin(parsed.joins, next)))
-			held = Math.max(
-				chainAt(parsed, next).to,
-				...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
-			);
-		else if (
-			!isBackgroundedUnderSomeReading(parsed, held) &&
+			return {
+				next: Math.max(
+					chainAt(parsed, next).to,
+					...extglobReadings(parsed).map((on) => commandEnd(parsed, next, on)),
+				),
+			};
+		return !isBackgroundedUnderSomeReading(parsed, held) &&
 			isStatusGroupClose(parsed, next)
-		)
-			held = next;
-		else return held;
+			? { next }
+			: { end: held };
+	});
 }
 
 const STATUS_GROUP_LEAD = new Set(["{", "then", "do", "else"]);
@@ -5139,8 +5219,8 @@ const apartSnapshot = ({ dirs, cdAt, cwdNames, cwdLost, gitEnv, scope }) => ({
 const loopsAt = (parsed, segIdx, edge) =>
 	loopSpans(parsed).filter((span) => span[edge] === segIdx);
 
-/** @type {WeakMap<Parsed, Span[]>} */
-const loopSpansMemo = new WeakMap();
+/** @type {ReadMemo<Span[]>} */
+const loopSpansMemo = new ReadMemo();
 
 /** @param {Parsed} parsed @returns {Span[]} */
 function loopSpans(parsed) {
@@ -5664,7 +5744,7 @@ const isWithin = (from, to, i) => from <= i && i <= to;
 
 /** @typedef {(parsed: Parsed, i: number) => (string | null)[]} SegmentWriter */
 
-/** @type {Map<SegmentWriter, Record<"doubt" | "everyPass", WeakMap<Parsed, Map<number, (string | null)[]>>>>} */
+/** @type {Map<SegmentWriter, Record<"doubt" | "everyPass", ReadMemo<Map<number, (string | null)[]>>>>} */
 const bodyWritesMemo = new Map();
 
 /**
@@ -5677,7 +5757,7 @@ const bodyWritesMemo = new Map();
 function bodyWrites(parsed, everyPass = false, writesOf = segmentWrites) {
 	let memos = bodyWritesMemo.get(writesOf);
 	if (!memos) {
-		memos = { doubt: new WeakMap(), everyPass: new WeakMap() };
+		memos = { doubt: new ReadMemo(), everyPass: new ReadMemo() };
 		bodyWritesMemo.set(writesOf, memos);
 	}
 	const memo = memos[everyPass ? "everyPass" : "doubt"];
@@ -7026,12 +7106,29 @@ function isStdinPassing({ kind, target }, spans) {
 	return kind === "read" && text !== null && STDIN_PATHS.has(text);
 }
 
-/** @param {Parsed} parsed @param {ChainCommand} command @param {boolean} [noRedirects] */
-const chainWords = (parsed, { segment, head }, noRedirects = false) =>
-	commandWords(segment, {
-		noRedirects,
-		place: buildSegmentPlace(parsed, head),
-	});
+/** @typedef {{ segment: string, noRedirects: boolean, words: CommandWords }} KeptWords */
+
+/** @type {ReadMemo<Map<number, KeptWords[]>>} */
+const chainWordsMemo = new ReadMemo();
+
+/**
+ * @param {Parsed} parsed @param {ChainCommand} command @param {boolean} [noRedirects]
+ * @returns {CommandWords}
+ */
+function chainWords(parsed, { segment, head }, noRedirects = false) {
+	/** @type {Map<number, KeptWords[]>} */
+	const byHead = chainWordsMemo.get(parsed) ?? new Map();
+	chainWordsMemo.set(parsed, byHead);
+	const reads = byHead.get(head) ?? [];
+	const hit = reads.find(
+		(r) => r.segment === segment && r.noRedirects === noRedirects,
+	);
+	if (hit) return hit.words;
+	const place = buildSegmentPlace(parsed, head);
+	const words = commandWords(segment, { noRedirects, place });
+	byHead.set(head, [...reads, { segment, noRedirects, words }]);
+	return words;
+}
 
 /** @param {Parsed} parsed @param {number} at */
 const segmentWords = (parsed, at) =>
@@ -7129,8 +7226,8 @@ function callersStdin(parsed, scope, { def, inherited }, calling) {
 	return fed.length > 0 ? fed.join("\n") : null;
 }
 
-/** @type {WeakMap<Parsed, Map<number, CommandSite[]>>} */
-const callSitesMemo = new WeakMap();
+/** @type {ReadMemo<Map<number, CommandSite[]>>} */
+const callSitesMemo = new ReadMemo();
 
 /** @param {Parsed} parsed @param {Definition} def @returns {CommandSite[]} */
 function callSites(parsed, def) {
@@ -8018,8 +8115,8 @@ function isRunApart(parsed, segIdx) {
 	);
 }
 
-/** @type {WeakMap<Parsed, boolean>} */
-const lastpipeMemo = new WeakMap();
+/** @type {ReadMemo<boolean>} */
+const lastpipeMemo = new ReadMemo();
 
 /** @param {Parsed} parsed */
 function isLastpipeMaybeOn(parsed) {
@@ -8040,8 +8137,8 @@ function isLastpipeMaybeOn(parsed) {
 	return may;
 }
 
-/** @type {WeakMap<Parsed, boolean>} */
-const lastpipeExportMemo = new WeakMap();
+/** @type {ReadMemo<boolean>} */
+const lastpipeExportMemo = new ReadMemo();
 
 /** @param {Parsed} parsed */
 function isLastpipeEnvExportedIn(parsed) {
@@ -8163,8 +8260,8 @@ function popEndingAt(stack, segIdx) {
 	return left;
 }
 
-/** @type {WeakMap<Parsed, Map<number, FoundSpan[]>>} */
-const apartMemo = new WeakMap();
+/** @type {ReadMemo<Map<number, FoundSpan[]>>} */
+const apartMemo = new ReadMemo();
 
 /**
  * #6456
@@ -8322,8 +8419,8 @@ const isAfterSureCoproc = (parsed, segIdx, coprocRedefinable) =>
 		sureCoprocEnds(parsed, extglobOn).has(prevInList(parsed, segIdx)),
 	);
 
-/** @type {WeakMap<Parsed, Map<boolean, ReadonlySet<number>>>} */
-const sureCoprocEndsMemo = new WeakMap();
+/** @type {ReadMemo<Map<boolean, ReadonlySet<number>>>} */
+const sureCoprocEndsMemo = new ReadMemo();
 
 /**
  * @param {Parsed} parsed @param {boolean} extglobOn
@@ -8351,7 +8448,7 @@ function sureCoprocEnds(parsed, extglobOn) {
 
 /**
  * @template T
- * @param {WeakMap<Parsed, Map<boolean, T>>} memo
+ * @param {ReadMemo<Map<boolean, T>>} memo
  * @param {Parsed} parsed @param {boolean} extglobOn
  * @param {() => T} compute
  * @returns {T}
@@ -8456,8 +8553,8 @@ const buildTypedReading = (parsed, extglobOn) => ({
 	extglobOn,
 });
 
-/** @type {WeakMap<Parsed, (Place | null)[]>} */
-const placeMemo = new WeakMap();
+/** @type {ReadMemo<(Place | null)[]>} */
+const placeMemo = new ReadMemo();
 
 /** @param {Parsed} parsed */
 function typedPlaces(parsed) {
@@ -8550,20 +8647,27 @@ function listBackground(reading, segIdx) {
 	return after?.op === "&" ? after : null;
 }
 
-/** @param {TypedReading} reading @param {number} segIdx */
+/** @typedef {{ to: number, after: ReturnType<typeof operatorAfter> }} ListTail */
+
+/** @type {ReadMemo<Map<boolean, Map<number, ListTail>>>} */
+const listTailMemo = new ReadMemo();
+
+/** @param {TypedReading} reading @param {number} segIdx @returns {ListTail} */
 function listTail({ parsed, places, text, extglobOn }, segIdx) {
-	let to = substitutionTail(parsed, places, text, segIdx);
-	while (true) {
-		const after = operatorAfter(text, endPlace(parsed, places, text, to));
-		if (!after || after.op === "&" || !LIST_OPERATORS.includes(after.op))
-			return { to, after };
-		to = substitutionTail(
-			parsed,
-			places,
-			text,
-			commandEnd(parsed, nextInList(parsed, to), extglobOn),
-		);
-	}
+	/** @param {number} at */
+	const tailAt = (at) => substitutionTail(parsed, places, text, at);
+	return endReached(
+		memoPerReading(listTailMemo, parsed, extglobOn, () => new Map()),
+		tailAt(segIdx),
+		(to) => {
+			const after = operatorAfter(text, endPlace(parsed, places, text, to));
+			return !after || after.op === "&" || !LIST_OPERATORS.includes(after.op)
+				? { end: { to, after } }
+				: {
+						next: tailAt(commandEnd(parsed, nextInList(parsed, to), extglobOn)),
+					};
+		},
+	);
 }
 
 /** @param {TypedReading} reading @param {number} segIdx @returns {number[]} */
@@ -8601,9 +8705,10 @@ const spansAround = (spans, segIdx) =>
 function enclosingOpens(parsed, segIdx) {
 	/** @type {number[]} */
 	const opens = [];
+	const marks = scopeMarks(parsed);
 	let depth = 0;
 	for (let i = segIdx - 1; i >= 0; i--) {
-		const mark = scopeMarkAt(parsed, i);
+		const mark = entryAt(marks, i, "scope mark");
 		if (mark === "close") depth++;
 		else if (mark !== "open") continue;
 		else if (depth > 0) depth--;
@@ -8627,8 +8732,8 @@ function enclosingLevels(parsed, segIdx) {
 	return levels;
 }
 
-/** @type {WeakMap<Parsed, Map<number, { open: number, tail: number }[]>>} */
-const enclosingLevelsMemo = new WeakMap();
+/** @type {ReadMemo<Map<number, { open: number, tail: number }[]>>} */
+const enclosingLevelsMemo = new ReadMemo();
 
 /**
  * @param {Parsed} parsed
@@ -8705,8 +8810,8 @@ function reemit(text, edits) {
 	return out + text.slice(at);
 }
 
-/** @type {WeakMap<Parsed, Map<boolean, Compound[] | null>>} */
-const compoundMemo = new WeakMap();
+/** @type {ReadMemo<Map<boolean, Compound[] | null>>} */
+const compoundMemo = new ReadMemo();
 
 /**
  * @typedef {{ from: number, to: number }} Span
@@ -8762,8 +8867,8 @@ const buildSegmentPlace = (parsed, segIdx) => ({
 	namesFunction: isFunctionName(parsed, segIdx),
 });
 
-/** @type {WeakMap<SegmentRead, boolean[]>} */
-const caseWordMemo = new WeakMap();
+/** @type {ReadMemo<boolean[]>} */
+const caseWordMemo = new ReadMemo();
 
 /** @typedef {"open" | "close" | "pattern" | "none"} ScopeMark */
 
@@ -8773,8 +8878,8 @@ const SCOPE_EDGES = new Map([
 	[SCOPE_CLOSE, "close"],
 ]);
 
-/** @type {WeakMap<SegmentRead, ScopeMark[]>} */
-const scopeMarkMemo = new WeakMap();
+/** @type {ReadMemo<ScopeMark[]>} */
+const scopeMarkMemo = new ReadMemo();
 
 /** #6418 @param {SegmentRead} parsed @returns {ScopeMark[]} */
 function scopeMarks(parsed) {
@@ -8838,8 +8943,8 @@ function caseWordMarks(parsed) {
 	return marks;
 }
 
-/** @type {WeakMap<SegmentRead, boolean[][]>} */
-const caseReadingsMemo = new WeakMap();
+/** @type {ReadMemo<boolean[][]>} */
+const caseReadingsMemo = new ReadMemo();
 
 /** @param {SegmentRead} parsed @returns {boolean[][]} */
 function caseWordReadings(parsed) {
@@ -9175,8 +9280,8 @@ function functionParensName(segments, close) {
 const isFunctionDefinition = (kind, extglobOn) =>
 	kind === "function" || (kind === "extglob-dependent" && !extglobOn);
 
-/** @type {WeakMap<SegmentRead, readonly boolean[]>} */
-const extglobReadingsMemo = new WeakMap();
+/** @type {ReadMemo<readonly boolean[]>} */
+const extglobReadingsMemo = new ReadMemo();
 
 /** @param {SegmentRead} parsed @returns {readonly boolean[]} */
 function extglobReadings(parsed) {
@@ -9241,8 +9346,8 @@ const FUNCTION_NAME = /^[^\s$=<>|&;`'"]+$/;
 
 /** @typedef {KeywordDefinition | { form: "parens", name: string }} SegmentDefinition */
 
-/** @type {WeakMap<Parsed, SegmentDefinition[][]>} */
-const definitionsMemo = new WeakMap();
+/** @type {ReadMemo<SegmentDefinition[][]>} */
+const definitionsMemo = new ReadMemo();
 
 /** @param {Parsed} parsed @returns {SegmentDefinition[][]} */
 function segmentDefinitions(parsed) {
@@ -9290,8 +9395,8 @@ function hasDefinitionAt(parsed, segIdx) {
 
 /** @typedef {Span & { name: string, opensBefore: number }} Definition */
 
-/** @type {WeakMap<Parsed, ShellDefinitions>} */
-const shellDefinitionsMemo = new WeakMap();
+/** @type {ReadMemo<ShellDefinitions>} */
+const shellDefinitionsMemo = new ReadMemo();
 
 const LOOP_OPENERS = new Set(["for", "while", "until", "select"]);
 
@@ -9392,8 +9497,8 @@ const isCoprocOpenedBefore = ({ segments }, { from, opensBefore }) =>
 		(n) => n < opensBefore,
 	);
 
-/** @type {WeakMap<Parsed, Compound[][]>} */
-const runApartMemo = new WeakMap();
+/** @type {ReadMemo<Compound[][]>} */
+const runApartMemo = new ReadMemo();
 
 /** @param {Parsed} parsed @returns {Compound[][]} */
 function compoundsRunApartByReading(parsed) {
@@ -11688,8 +11793,8 @@ const FREEZES_RE = new RegExp(
 	`\\breadonly\\b|\\b(?:${[...NAME_DECLARERS].map(escapeRe).join("|")})\\b[^;&|\\n]*\\s${READONLY_FLAG}`,
 );
 
-/** @type {WeakMap<Parsed, boolean>} */
-const cdSetFrozenMemo = new WeakMap();
+/** @type {ReadMemo<boolean>} */
+const cdSetFrozenMemo = new ReadMemo();
 
 /**
  * #6952
@@ -12969,8 +13074,15 @@ function stripWrappers(st, spans) {
 
 /** @param {Strip} st @param {(number | null)[]} left */
 function noteWrapper(st, left) {
-	const kept = new Set(left);
-	const took = typedIndices(st.stepAt).filter((i) => !kept.has(i));
+	let shared = 0;
+	while (
+		shared < left.length &&
+		left.at(-1 - shared) === st.stepAt.at(-1 - shared)
+	)
+		shared++;
+	const took = typedIndices(
+		st.stepAt.slice(0, st.stepAt.length - shared),
+	).filter((i) => !left.includes(i));
 	if (took.length > 0) st.typedWrappers = [...st.typedWrappers, took];
 	st.stepAt = left;
 }
@@ -13520,6 +13632,7 @@ function stripShellIn(st, w, spans) {
 	}
 	const at = shellStringIn(st, w, spans);
 	if (at !== null) return stripShell(st, at + 1, spans);
+	if (!SOURCERS.has(w) && !SHELLS.includes(w)) return null;
 	const args = decodedWords(st.ws.slice(1), spans);
 	const sourced = isStdinSourced(w, args);
 	if (!sourced && !isStdinShell(w, args)) return null;

@@ -127,7 +127,7 @@ const sharedReaders = (root, log) => ({
 });
 
 /**
- * @template {Pick<KitContext, "moduleOn" | "treeClass">} R
+ * @template {Pick<KitContext, "moduleOn" | "treeClass"> & Partial<Pick<KitContext, "vars">>} R
  * @param {PortEnv} env
  * @param {R} readers
  * @returns {KitContext & R}
@@ -155,7 +155,7 @@ function kitContext({ root, payload, log }, readers) {
 			typeof payload.prompt_id === "string" ? payload.prompt_id : undefined,
 		cwd: typeof payload.cwd === "string" ? payload.cwd : undefined,
 		fallbackCwd: sessionDir(payload),
-		vars: shellVars(),
+		vars: readers.vars ?? shellVars(),
 		isDir: (p) =>
 			fs.statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false,
 		statKind,
@@ -185,5 +185,6 @@ module.exports = {
 	latchPath,
 	readLatch,
 	sharedReaders,
+	shellVars,
 	warnId,
 };
