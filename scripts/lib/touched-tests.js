@@ -7,11 +7,8 @@ const {
 } = require("./test-kind.mts");
 const { pytestCollected } = require("./pytest-collection.js");
 const { pythonReads } = require("./python-test-reads.js");
-const {
-	directImports,
-	testsReading,
-	readWorkingTree,
-} = require("./test-read-edges.js");
+const { directImports, testsReading } = require("./test-read-edges.js");
+const { readWorkingTree } = require("./read-edges-tree.mts");
 const {
 	liveEdges,
 	readChangedPaths,

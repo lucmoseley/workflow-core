@@ -87,7 +87,7 @@ describe("generate-test-read-edges.js", () => {
 		try {
 			const { cost } = render(dir, { cacheDir, say: noop });
 			expect(cost.read).toBeGreaterThan(0);
-			expect(fs.readdirSync(cacheDir)).toHaveLength(1);
+			expect(fs.readdirSync(cacheDir)).toHaveLength(2);
 		} finally {
 			fs.rmSync(cacheDir, { recursive: true, force: true });
 		}

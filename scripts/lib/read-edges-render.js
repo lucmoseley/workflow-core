@@ -1,12 +1,8 @@
 const { performance } = require("node:perf_hooks");
 const { openDeriveCache } = require("./read-edges-cache.mts");
-const {
-	buildManifest,
-	exportedLiteral,
-	filterOf,
-	gitList,
-	readWorkingTree,
-} = require("./test-read-edges.js");
+const { buildManifest, filterOf } = require("./read-edges-manifest.mts");
+const { gitList, readWorkingTree } = require("./read-edges-tree.mts");
+const { buildLiteralOf } = require("./test-read-edges.js");
 const { listTree } = require("./git-objects.js");
 const { lexedSoFar } = require("./strip-comments.js");
 const { GIT_TIMEOUT_MS, gitOutcome } = require("./git.js");
@@ -147,7 +143,7 @@ function render(
 				tracked: tree.tracked,
 				read: readOnce,
 				filterOf,
-				literalIn: exportedLiteral,
+				literalOf: buildLiteralOf(readOnce),
 				say,
 				dir: cacheDir,
 			});

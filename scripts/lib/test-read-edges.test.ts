@@ -1,7 +1,8 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { buildManifest, testsReading } from "./test-read-edges.js";
+import { buildManifest } from "./read-edges-manifest.mts";
+import { testsReading } from "./test-read-edges.js";
 
 const DOC = ["docs", "doc-map.md"].join("/");
 const CLAUDE = ["CLAUDE", "md"].join(".");

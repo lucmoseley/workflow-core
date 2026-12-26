@@ -2,7 +2,6 @@ const { SPACE, bodyFlag, newBody } = require("./gh-body.js");
 const { ISSUE_VALUE_FLAGS } = require("./gh-issue-ref.js");
 const { fallbackDeny } = require("./guard-verdict.js");
 const { expandHome } = require("./home-path.js");
-const { hasGateLine } = require("./issue-gate.js");
 const { NOT_READY_OPENING } = require("./prose-blockers.js");
 const { isJobDir } = require("./job-dir.js");
 const { readJobDir } = require("./job-paths.js");
@@ -100,7 +99,10 @@ const writesNotReadyOrGate = (words, { parsed, ctx, cmd }) => {
 	if (body.fault)
 		ctx.log(`${body.fault} — rule:blocked-ticket-gate not judged`);
 	if (!body.given || body.hidden) return false;
-	return NOT_READY_OPENING.test(body.text) || hasGateLine(body.text);
+	return (
+		NOT_READY_OPENING.test(body.text) ||
+		require("./issue-gate.js").hasGateLine(body.text)
+	);
 };
 
 const CHECK_RUNS = /statusCheckRollup|\/check-runs/;

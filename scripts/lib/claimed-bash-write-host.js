@@ -2,7 +2,7 @@ const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { budgetMs } = require("./hook-deadline.js");
 
-const STORE = path.join(__dirname, "arbiter-store.js");
+const LEDGER = path.join(__dirname, "arbiter-ledger.js");
 
 // guess, #2788
 const LEDGER_TIMEOUT_MS = 3000;
@@ -11,7 +11,7 @@ const RECORD =
 	"require(process.argv[1])[process.argv[2]](process.argv[3], process.argv[4])";
 
 /** @returns {typeof import("./arbiter-store.js")} */
-const store = () => require(STORE);
+const store = () => require("./arbiter-store.js");
 
 function buildHostPorts() {
 	let wedged = false;
@@ -24,7 +24,7 @@ function buildHostPorts() {
 		if (wedged) throw new Error(`${fn} skipped — the claim store hung`);
 		const r = spawnSync(
 			process.execPath,
-			["-e", RECORD, STORE, fn, rel, session],
+			["-e", RECORD, LEDGER, fn, rel, session],
 			{
 				stdio: "ignore",
 				timeout: budgetMs(LEDGER_TIMEOUT_MS),
