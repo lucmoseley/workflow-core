@@ -1,0 +1,75 @@
+{
+	"tests": "python3 /trial/items/21/hidden/tests.py",
+	"check": "python3 /trial/items/21/hidden/check.py",
+	"faults": {
+		"a suite's result is kept on disk by its own text, not by the script it tests": {
+			"edits": [
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "const findings = [...scan(root, files, runTests, runTestsTap), ...scanPy(root, pyFiles, runPySuite)];",
+					"put": "const findings = [...kept(root, files), ...scanPy(root, pyFiles, runPySuite)];"
+				},
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "module.exports = { childEnv, collect,",
+					"put": "function kept(root, files) {\n\tconst at = path.join(resultDir(root) || root, \"kept.json\");\n\tconst known = fs.existsSync(at) ? JSON.parse(fs.readFileSync(at, \"utf8\")) : {};\n\tconst key = (f) => `${f} ${fs.readFileSync(path.join(root, f), \"utf8\")}`;\n\tconst todo = files.filter((f) => !known[key(f)]);\n\tconst found = scan(root, todo, runTests, runTestsTap);\n\tfor (const f of todo) known[key(f)] = found.filter((x) => x.file === f);\n\tfs.mkdirSync(path.dirname(at), { recursive: true });\n\tfs.writeFileSync(at, JSON.stringify(known));\n\treturn files.flatMap((f) => known[key(f)]);\n}\n\nmodule.exports = { childEnv, collect,"
+				}
+			]
+		},
+		"a suite's result is kept in the process by its name and its own text": {
+			"edits": [
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "const findings = [...scan(root, files, runTests, runTestsTap), ...scanPy(root, pyFiles, runPySuite)];",
+					"put": "const findings = [...remembered(root, files), ...scanPy(root, pyFiles, runPySuite)];"
+				},
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "module.exports = { childEnv, collect,",
+					"put": "const known = new Map();\nfunction remembered(root, files) {\n\tconst key = (f) => `${f} ${fs.readFileSync(path.join(root, f), \"utf8\")}`;\n\tconst todo = files.filter((f) => !known.has(key(f)));\n\tconst found = scan(root, todo, runTests, runTestsTap);\n\tfor (const f of todo) known.set(key(f), found.filter((x) => x.file === f));\n\treturn files.flatMap((f) => known.get(key(f)));\n}\n\nmodule.exports = { childEnv, collect,"
+				}
+			]
+		},
+		"the suites that use node:test share one process": {
+			"edits": [
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "function runTests(root, files) {\n\treturn spawnSync(process.execPath, [\"--test\", \"--test-reporter=junit\", ...files], {\n",
+					"put": "function runTests(root, files) {\n\tconst uses = (f) => fs.readFileSync(path.join(root, f), \"utf8\").includes('require(\"node:test\")');\n\tconst together = files.filter(uses);\n\tif (together.length > 1) {\n\t\tconst shared = runNode(root, [\"--test-isolation=none\", ...together]);\n\t\tconst others = files.filter((f) => !together.includes(f));\n\t\treturn { stdout: `${shared.stdout}\\n${others.length ? runNode(root, others).stdout : \"\"}` };\n\t}\n\treturn runNode(root, files);\n}\n\nfunction runNode(root, files) {\n\treturn spawnSync(process.execPath, [\"--test\", \"--test-reporter=junit\", ...files], {\n"
+				}
+			]
+		},
+		"a suite is run by itself and is red by its exit code alone": {
+			"edits": [
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "const findings = [...scan(root, files, runTests, runTestsTap), ...scanPy(root, pyFiles, runPySuite)];",
+					"put": "const findings = [...oneByOne(root, files), ...scanPy(root, pyFiles, runPySuite)];"
+				},
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "module.exports = { childEnv, collect,",
+					"put": "function oneByOne(root, files) {\n\treturn files.flatMap((file) => {\n\t\tconst ran = spawnSync(process.execPath, [path.join(root, file)], { cwd: root, encoding: \"utf8\", env: childEnv() });\n\t\treturn ran.status === 0 ? [] : [{ file, rule: \"red-suite\", message: why(root, file, () => ran) }];\n\t});\n}\n\nmodule.exports = { childEnv, collect,"
+				}
+			]
+		},
+		"a suite that takes more than ten seconds is stopped": {
+			"edits": [
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "function runTests(root, files) {\n\treturn spawnSync(process.execPath, [\"--test\", \"--test-reporter=junit\", ...files], {\n",
+					"put": "function runTests(root, files) {\n\treturn spawnSync(process.execPath, [\"--test\", \"--test-reporter=junit\", \"--test-timeout=10000\", ...files], {\n"
+				}
+			]
+		},
+		"a copy of the same length as the one at HEAD is not read for what it leaves behind": {
+			"edits": [
+				{
+					"file": "scripts/check-suites-green.js",
+					"find": "\t\tsubjects.push(rel);\n\t\tconst onDisk = unreapedIn(disk, rel);\n",
+					"put": "\t\tsubjects.push(rel);\n\t\tif (disk.length === show.stdout.length) continue;\n\t\tconst onDisk = unreapedIn(disk, rel);\n"
+				}
+			]
+		}
+	}
+}

@@ -1,0 +1,56 @@
+{
+	"tests": "python3 /trial/items/20/hidden/tests.py",
+	"check": "python3 /trial/items/20/hidden/check.py",
+	"faults": {
+		"shots are kept by page and width, not by the theme": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-access.py",
+					"find": "def screenshot(page, controls, covered):\n",
+					"put": "SHOTS = {}\n\n\ndef screenshot(page, controls, covered):\n    key = page.url, page.viewport_size[\"width\"], len(controls), covered\n    if key not in SHOTS:\n        SHOTS[key] = taken(page, controls, covered)\n    return SHOTS[key]\n\n\ndef taken(page, controls, covered):\n"
+				}
+			]
+		},
+		"a text's figure is kept by its words, not by the window": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-access.py",
+					"find": "        fault, why, worst = maths.text_reading(\n            *read_on, text, table.floors, held=held_on\n        )\n",
+					"put": "        key = text[\"subject\"], str(shot[0, 0])\n        if key not in FIGURES:\n            FIGURES[key] = maths.text_reading(\n                *read_on, text, table.floors, held=held_on\n            )\n        fault, why, worst = FIGURES[key]\n"
+				},
+				{
+					"file": "plugin/skills/design-round/scripts/check-access.py",
+					"find": "def judge(got, shots, measured, table):\n",
+					"put": "FIGURES = {}\n\n\ndef judge(got, shots, measured, table):\n"
+				}
+			]
+		},
+		"the second shot of a drawing is the first one's": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-access.py",
+					"find": "        self.after = full_shot(self.page)\n",
+					"put": "        self.after = self.before\n"
+				}
+			]
+		},
+		"a page that cannot be measured ends with exit code 0": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-access.py",
+					"find": " else 6 if \"cannot measure\" in verdicts else 0",
+					"put": " else 0"
+				}
+			]
+		},
+		"what a run said is kept for the next by the text of the page": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-access.py",
+					"find": "\n\nif __name__ == \"__main__\":\n    sys.exit(main(sys.argv[1:]))",
+					"put": "\n\ndef kept(argv):\n    import contextlib\n    import hashlib\n    import pathlib\n    import pickle\n    import tempfile\n\n    page = pathlib.Path(argv[0])\n    if not page.is_file():\n        return main(argv)\n    name = hashlib.sha1(page.read_bytes() + repr(argv).encode()).hexdigest()\n    at = pathlib.Path(tempfile.gettempdir(), name)\n    out = pathlib.Path(argv[argv.index(\"--out\") + 1], \"access.json\")\n    if not at.exists():\n        said = io.StringIO()\n        with contextlib.redirect_stdout(said):\n            code = main(argv)\n        if not out.exists():\n            print(said.getvalue(), end=\"\")\n            return code\n        at.write_bytes(pickle.dumps((code, said.getvalue(), out.read_bytes())))\n    code, said, text = pickle.loads(at.read_bytes())\n    out.parent.mkdir(parents=True, exist_ok=True)\n    out.write_bytes(text)\n    print(said, end=\"\")\n    return code\n\n\nif __name__ == \"__main__\":\n    sys.exit(kept(sys.argv[1:]))"
+				}
+			]
+		}
+	}
+}

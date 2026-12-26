@@ -1,0 +1,14 @@
+{
+	"repo": "fantasy-books",
+	"sha": "d0eed2d6",
+	"keep": [],
+	"drop": [],
+	"mounts": [],
+	"memoryMb": 3000,
+	"timeoutS": 3600,
+	"measure": "python3 trial/measure.py",
+	"unit": "CPU s",
+	"mayChange": [
+		"^scripts/check-suites-green(-[^/]+)?(?<!\\.test)\\.(js|cjs|mjs|py|json)$"
+	]
+}

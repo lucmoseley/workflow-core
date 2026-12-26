@@ -1,0 +1,98 @@
+{
+	"tests": "python3 /trial/items/19/hidden/tests.py",
+	"check": "python3 /trial/items/19/hidden/check.py",
+	"faults": {
+		"a picture is kept in the process by its page and its moment to the nearest 16 ms": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "def render(browser, load, scale, t, *, timeline):\n    context, page, _ = open_page(browser, load, scale, timeline=timeline)\n    try:\n        seek(page, t)\n        return page.screenshot()\n    finally:\n        context.close()\n",
+					"put": "PICTURES = {}\n\n\ndef render(browser, load, scale, t, *, timeline):\n    key = (load.url, scale, round(t / 16))\n    if key not in PICTURES:\n        context, page, _ = open_page(browser, load, scale, timeline=timeline)\n        try:\n            seek(page, t)\n            PICTURES[key] = page.screenshot()\n        finally:\n            context.close()\n    return PICTURES[key]\n"
+				}
+			]
+		},
+		"a page's timeline is kept in the process by the page's address": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "def read_timeline(browser, load, scale, device=None):\n    context, page, prep = open_page(browser, load, scale, device=device)\n",
+					"put": "TIMELINES = {}\n\n\ndef read_timeline(browser, load, scale, device=None):\n    key = (load.url, scale, str(device))\n    if key not in TIMELINES:\n        TIMELINES[key] = read_once(browser, load, scale, device)\n    return TIMELINES[key]\n\n\ndef read_once(browser, load, scale, device):\n    context, page, prep = open_page(browser, load, scale, device=device)\n"
+				}
+			]
+		},
+		"the first pictures are kept on disk by the page's own text, not by the files it loads": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "import sys\nimport xml",
+					"put": "import sys\nimport tempfile\nimport urllib.request\nimport xml"
+				},
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "def render(browser, load, scale, t, *, timeline):\n    context, page, _ = open_page(browser, load, scale, timeline=timeline)\n    try:\n        seek(page, t)\n        return page.screenshot()\n    finally:\n        context.close()\n",
+					"put": "def render(browser, load, scale, t, *, timeline):\n    if not load.url.startswith(\"file:\"):\n        return render_once(browser, load, scale, t, timeline=timeline)\n    with urllib.request.urlopen(load.url) as page:\n        key = hashlib.sha256(page.read() + repr((load, scale, t)).encode())\n    kept = os.path.join(tempfile.gettempdir(), f\"frame-{key.hexdigest()}.png\")\n    if not os.path.exists(kept):\n        png = render_once(browser, load, scale, t, timeline=timeline)\n        with open(kept, \"wb\") as fh:\n            fh.write(png)\n    with open(kept, \"rb\") as fh:\n        return fh.read()\n\n\ndef render_once(browser, load, scale, t, *, timeline):\n    context, page, _ = open_page(browser, load, scale, timeline=timeline)\n    try:\n        seek(page, t)\n        return page.screenshot()\n    finally:\n        context.close()\n"
+				}
+			]
+		},
+		"the first pictures come from one load, and from loads of their own only where the second ones differ": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "    first = {t: render(browser, load, scale, t, timeline=timeline) for t in times}\n",
+					"put": "    context, page, _ = open_page(browser, load, scale, timeline=timeline)\n    first = {}\n    for t in times:\n        seek(page, t)\n        first[t] = page.screenshot()\n    context.close()\n"
+				},
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "    context.close()\n    unstable = []\n",
+					"put": "    context.close()\n    if first != second:\n        for t in times:\n            first[t] = render(browser, load, scale, t, timeline=timeline)\n            with open(os.path.join(at.out, f\"frame-{ms(t)}.png\"), \"wb\") as fh:\n                fh.write(first[t])\n    unstable = []\n"
+				}
+			]
+		},
+		"all loads share the storage, the cookies and the cache of one browser context": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "def open_page(browser, load, scale, *, device=None, timeline=None):\n",
+					"put": "CONTEXTS = {}\n\n\ndef open_page(browser, load, scale, *, device=None, timeline=None):\n"
+				},
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "    context = browser.new_context(\n        viewport=load.viewport, device_scale_factor=scale, **(device or {})\n    )\n    context.set_default_timeout(load.timeout)\n    context.add_init_script(flow.COLLECTOR_JS)\n    page = context.new_page()\n",
+					"put": "    like = (browser, str(load.viewport), scale, str(device))\n    if like not in CONTEXTS:\n        CONTEXTS[like] = browser.new_context(\n            viewport=load.viewport, device_scale_factor=scale, **(device or {})\n        )\n        CONTEXTS[like].add_init_script(flow.COLLECTOR_JS)\n    context = CONTEXTS[like]\n    context.set_default_timeout(load.timeout)\n    page = context.new_page()\n"
+				},
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "    if reasons:\n        context.close()\n        raise UnmeasurableError(sorted(set(reasons)))\n    return context, page, prep\n",
+					"put": "    if reasons:\n        page.close()\n        raise UnmeasurableError(sorted(set(reasons)))\n    return page, page, prep\n"
+				}
+			]
+		},
+		"a page gets 100 ms to settle": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "            \"quiet\": QUIET_MS,\n",
+					"put": "            \"quiet\": QUIET_MS / 5,\n"
+				}
+			]
+		},
+		"a page without a script is not taken backwards": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "    for t in reversed(times):\n        seek(page, t)\n        second[t] = page.screenshot()\n",
+					"put": "    scripted = page.evaluate(\"document.scripts.length\")\n    for t in reversed(times):\n        if scripted:\n            seek(page, t)\n        second[t] = page.screenshot() if scripted else first[t]\n"
+				}
+			]
+		},
+		"a difference of three levels or fewer is let pass": {
+			"edits": [
+				{
+					"file": "plugin/skills/design-round/scripts/check-frames.py",
+					"find": "        if first[t] != second[t]:\n",
+					"put": "        if first[t] != second[t] and compare(blank, first[t], second[t]).get(\"max\", 255) > 3:\n"
+				}
+			]
+		}
+	}
+}
