@@ -11,6 +11,7 @@ import { readGreenWholeRuns, runRecordFile } from "./lib/lander-run-record.js";
 import { outcomeOf } from "./lib/outcome-error.js";
 import {
 	buildBody,
+	buildGateReading,
 	firstCrossing,
 	medianOf,
 	RUNS,
@@ -57,9 +58,9 @@ function slowestFiles(ctx: Ctx, root: string): string[] {
 export const SPEC: CheckSpec = {
 	name: "whole-suite-median",
 	usage:
-		"node report-whole-suite-median.mts [--record <file>] [--reports <dir>] [--dry-run] [--json]",
+		"node report-whole-suite-median.mts [--record <file>] [--reports <dir>] [--dry-run | --gate-check] [--json]",
 	valueFlags: ["--record", "--reports"],
-	flags: ["--dry-run"],
+	flags: ["--dry-run", "--gate-check"],
 	run(ctx: Ctx) {
 		const root = hostRoot();
 		const file = ctx.value("--record", "") || runRecordFile(root);
@@ -70,6 +71,10 @@ export const SPEC: CheckSpec = {
 			);
 		const last = runs.slice(-RUNS);
 		const m = medianOf(last);
+		if (ctx.has("--gate-check")) {
+			ctx.say(buildGateReading(last));
+			return { okLine: "gate read, nothing filed." };
+		}
 		const reading = `the median of the last ${RUNS} green whole-suite lander runs is ${secs(m)} per shard`;
 		if (m <= TARGET_S)
 			return {
