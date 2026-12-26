@@ -235,16 +235,25 @@ describe("queue-run.js --browser (#8575)", () => {
 	it("as a program, runs from an environment naming no session", () => {
 		const f = buildFixture();
 		machine(f.dir, rungMb(launchChargeMb({ kind: "browser" })));
+		const host = emptyRepo.instantiate(path.join(f.dir, "host"));
 		const { PATH, WFC_PS, WFC_MEMINFO } = process.env;
 		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[PROGRAM, "--browser", "--", "node", "-e", "process.exit(7)"],
 			{
-				cwd: emptyRepo.instantiate(path.join(f.dir, "host")),
+				cwd: host,
 				encoding: "utf8",
 				// guess, #8575
 				timeout: 20_000,
-				env: { PATH, HOME: f.dir, TMPDIR: f.dir, WFC_PS, WFC_MEMINFO },
+				env: {
+					PATH,
+					HOME: f.dir,
+					TMPDIR: f.dir,
+					CLAUDE_PROJECT_DIR: host,
+					CLAUDE_CONFIG_DIR: path.join(f.dir, "config"),
+					WFC_PS,
+					WFC_MEMINFO,
+				},
 			},
 		);
 		expect(r.stderr).toBe("");
