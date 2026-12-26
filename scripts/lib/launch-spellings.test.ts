@@ -47,7 +47,7 @@ const admittedAmong = (names: string[], command: string) =>
 		)
 		.map((row) => row.name);
 
-describe("the launch spellings (#8533)", () => {
+describe("the launch spellings (#8533, #8578)", () => {
 	it.each(spellings)(
 		"reads `$command` as $form, admitted to every guard of that form",
 		({ command, form }) => {

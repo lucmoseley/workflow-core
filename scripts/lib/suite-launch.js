@@ -61,23 +61,55 @@ const buildOtherLaunch = (queueRun) => ({
 
 /**
  * @param {string[]} words
+ * @returns {string[] | null}
+ */
+function coverageArgs(words) {
+	const [command, ...rest] = words;
+	if (command === undefined) return null;
+	const name = afterSlash(command);
+	if (name === COVERAGE) return rest;
+	if (!isPythonName(name)) return null;
+	const { interpreterProgram } = require("./shell-words.js");
+	const program = interpreterProgram(name, rest);
+	if (program?.module?.name === COVERAGE)
+		return rest.slice(program.module.argsAt);
+	const operandAt = program?.operandAt ?? null;
+	if (operandAt === null) return null;
+	const script = rest[operandAt];
+	return script !== undefined && afterSlash(script) === COVERAGE
+		? rest.slice(operandAt + 1)
+		: null;
+}
+
+// https://coverage.readthedocs.io/en/latest/commands/cmd_run.html#execution-coverage-run —
+// its options end at the first operand: the script, or the module under `-m`
+const COVERAGE_RUN_VALUED_FLAGS = new Set([
+	"--concurrency",
+	"--context",
+	"--data-file",
+	"--debug",
+	"--include",
+	"--omit",
+	"--rcfile",
+	"--save-signal",
+	"--source",
+]);
+const COVERAGE_MODULE_FLAG = /^(?:--module|-[aLhp]*m[aLhmp]*)$/;
+
+/**
+ * @param {string[]} words
  * @returns {string[]}
  */
-function coverageAsModule(words) {
-	const [command, ...rest] = words;
-	if (command === undefined) return words;
-	const name = afterSlash(command);
-	let at = 0;
-	if (isPythonName(name)) {
-		const { interpreterProgram } = require("./shell-words.js");
-		const operandAt = interpreterProgram(name, rest)?.operandAt ?? null;
-		if (operandAt === null) return words;
-		at = operandAt + 1;
+function unwrapCoverageRun(words) {
+	const args = coverageArgs(words);
+	if (args?.[0] !== "run") return words;
+	let module = false;
+	let at = 1;
+	for (let flag = args[at]; flag?.startsWith("-"); flag = args[++at]) {
+		if (COVERAGE_MODULE_FLAG.test(flag)) module = true;
+		if (COVERAGE_RUN_VALUED_FLAGS.has(flag)) at++;
 	}
-	const script = words[at];
-	return script !== undefined && afterSlash(script) === COVERAGE
-		? ["python3", "-m", COVERAGE, ...words.slice(at + 1)]
-		: words;
+	return ["python3", ...(module ? ["-m"] : []), ...args.slice(at)];
 }
 
 /**
@@ -90,7 +122,7 @@ function coverageAsModule(words) {
  * @returns {{ suite: OtherSuite | null } | ScriptLaunch}
  */
 function launchHead(given) {
-	const [command, ...rest] = coverageAsModule(given);
+	const [command, ...rest] = unwrapCoverageRun(given);
 	if (command === undefined) return { suite: null };
 	const name = afterSlash(command);
 	if (isPytestName(name)) return { suite: "pytest" };
@@ -196,7 +228,7 @@ function hasNamedTestFiles(words, runners) {
 	const operands = declaredRunnerArgs(words, runners);
 	if (operands !== null)
 		return operands.length > 0 && operands.every(isTestFileWord); // ruling:R8574-1
-	const [command, ...rest] = coverageAsModule(words);
+	const [command, ...rest] = unwrapCoverageRun(words);
 	if (command === undefined) return false;
 	const name = afterSlash(command);
 	if (isPytestName(name)) return isNamedPytestRun(rest);
@@ -270,6 +302,10 @@ function isUnittestTarget(word) {
 const isVitestWord = (word) =>
 	word !== undefined && (word === VITEST || word.endsWith(`/${VITEST}`));
 
+/** @param {string | undefined} word */
+const isNpxVitestWord = (word) =>
+	isVitestWord(word) || word?.startsWith(`${VITEST}@`) === true;
+
 /**
  * @param {string[]} words
  * @returns {string[] | null}
@@ -277,7 +313,7 @@ const isVitestWord = (word) =>
 function bareVitestArgs(words) {
 	if (isVitestWord(words[0])) return words.slice(1);
 	const at = npxTargetAt(words);
-	return at > 0 && isVitestWord(words[at]) ? words.slice(at + 1) : null;
+	return at > 0 && isNpxVitestWord(words[at]) ? words.slice(at + 1) : null;
 }
 
 /**
@@ -700,6 +736,7 @@ module.exports = {
 	isOtherRunner,
 	launchOwnWords,
 	packageScriptOf,
+	unwrapCoverageRun,
 	nodeScriptLaunch,
 	queueRunOf,
 	suiteLaunchKind,

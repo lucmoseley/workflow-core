@@ -124,10 +124,10 @@ const toolOf = (payload) =>
 
 /**
  * @param {Pick<CoreRow, "if" | "launches">} row
- * @param {() => string[]} [runners]
+ * @param {() => string[]} runners
  * @returns {string[]}
  */
-const rowClauses = (row, runners = () => []) => [
+const rowClauses = (row, runners) => [
 	...(row.if ?? []),
 	...(row.launches
 		? require("./launch-spellings.mts").launchClauses(row.launches, runners)
@@ -139,7 +139,7 @@ const rowClauses = (row, runners = () => []) => [
  * @param {Record<string, unknown>} payload
  * @param {AdmitReads} [reads]
  */
-function isAdmitted(row, payload, { log, runners } = {}) {
+function isAdmitted(row, payload, { log, runners = () => [] } = {}) {
 	if (!row.if && !row.launches) return true;
 	const input = /** @type {Record<string, unknown> | undefined} */ (
 		payload.tool_input

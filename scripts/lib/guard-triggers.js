@@ -152,10 +152,11 @@ function addRegistration(row, reg, note) {
 /**
  * @param {Trigger} row
  * @param {import("./guard-cores.js").CoreRow} core
+ * @param {() => string[]} runners
  * @param {(guard: string, reason: string) => string} note
  * @returns {void}
  */
-function addCore(row, core, note) {
+function addCore(row, core, runners, note) {
 	let matcher;
 	try {
 		matcher = new RegExp(`^(?:${core.tools})$`);
@@ -173,7 +174,7 @@ function addCore(row, core, note) {
 		glob: null,
 		test: null,
 	});
-	row.conditions.push(...rowClauses(core));
+	row.conditions.push(...rowClauses(core, runners));
 }
 
 /**
@@ -189,7 +190,8 @@ function triggerTable(settings, guardDirs, options = {}) {
 	assertTableOptions(scope, event);
 	const isDenyCapable = isDenyCapableIn(guardDirs);
 	const manifestFile = options.manifest ?? MANIFEST;
-	const cores = hostCores(manifestFile, event, options.host ?? ALL_ON);
+	const host = options.host ?? ALL_ON;
+	const cores = hostCores(manifestFile, event, host);
 	/** @type {Map<string, Trigger>} */
 	const table = new Map();
 	/** @type {Map<string, string[]>} */
@@ -215,7 +217,8 @@ function triggerTable(settings, guardDirs, options = {}) {
 				event === DENY_EVENT &&
 				isDenyingCore(corePath(core.core, path.dirname(manifestFile)));
 			if (!isInScope(scope, capable)) continue;
-			addCore(ensureRow(table, core.name, capable, DISPATCHER), core, note);
+			const row = ensureRow(table, core.name, capable, DISPATCHER);
+			addCore(row, core, host.runners, note);
 			continue;
 		}
 		const [guard] = cutAt(reg.key, " ");

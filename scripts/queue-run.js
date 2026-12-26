@@ -118,7 +118,7 @@ const {
 const LABEL = QUEUE_RUNNER;
 const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --browser | --gate --tree <sha>] -- <command…>
 Waits for a suite slot in the shared queue, then runs <command>: a node --test,
-pytest (under coverage run too) or Python test file, npm run test:py, a declared
+pytest or a Python test file (under coverage run too), npm run test:py, a declared
 suiteRunners script, or a package test script that does not run run-vitest.js,
 by node --run or npm (#1776). A session's
 command runs in a snapshot of the tree as it stood at launch; one naming a
