@@ -17,7 +17,7 @@
 	"scripts/check-digest-version.js": "ba918cbd38b21303:b3d3724345c7fdba",
 	"scripts/check-doc-map.js": "b358f502f5c9bfc5:2c566520b38d3e40",
 	"scripts/check-gate-switches.js": "d769ee0fac605383:aab941236919ed64",
-	"scripts/check-guard-registry.js": "6b7bee825ed2b243:ed5dfaf4f709ae33",
+	"scripts/check-guard-registry.js": "f48045b20694ea45:981a00a801cb23d8",
 	"scripts/check-harness-canary.js": "736ace939e0e1213:49e679ad031361d4",
 	"scripts/check-idle-efforts.js": "502eaa0112ac6539:087777266a6588b8",
 	"scripts/check-interop-latency.js": "3ab620b0b5842586:c61ce931c04b1407",
@@ -114,6 +114,6 @@
 	"scripts/vitest-pass-reporter.ts": "1eea600ad10c3860:eacc984105cd981f",
 	"scripts/vitest-temp-root.ts": "7c610b9aac57e15f:848cfe86a7f0f126",
 	"scripts/vitest-tree-watch.ts": "047a1229eded9c87:297cbd574681fc05",
-	"scripts/watch-artefact.js": "213dd84824149e92:ae49e5e4d4771be7",
+	"scripts/watch-artefact.js": "407125a2c16f4705:e0ddd608e1591a9a",
 	"scripts/write-self-plugin-marker.sh": "f62fd99234248e84:d4eb7d48f0657f8c"
 }
