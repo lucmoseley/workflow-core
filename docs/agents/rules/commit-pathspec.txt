@@ -1,0 +1,18 @@
+COMMIT BY PATHSPEC.
+
+  node scripts/commit-paths.js -m "…" -- <paths>   (Bash `timeout: 600000`)
+
+Exits: 0 done, 2 fix the input, 3 git or a hook refused, each fault printed and
+the output saved in the file its last line names; `--check` gives the verdict
+without committing. By hand: `git commit -m "…" -- <paths>`, after
+`git add -N <path>` for an untracked file.
+
+A pathspec takes each path's working-tree copy, a subagent's unfinished edit
+included (mantahostels#1539); `git commit -a` is refused. `--patch` commits
+chosen lines (docs/agents/partial-commit.md).
+
+NEVER AMEND A PUSHED COMMIT: make a follow-up commit.
+
+The guard's warns are advisory; they and its denies stand down mid-merge,
+rebase, cherry-pick or revert, and a commit run from a terminal or a script
+never reaches the hook.

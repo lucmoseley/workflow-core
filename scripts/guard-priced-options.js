@@ -1,0 +1,1298 @@
+#!/usr/bin/env node
+
+// workflow-core#2645
+const disarmLoadFailure =
+	require.main === module
+		? require("./lib/load-failure-stop").armLoadFailureStop(
+				"the lettered priced round, the founder hand-over, a credential " +
+					"asked by any route but `write-secret.js`, the status marker",
+			)
+		: require("./lib/noop.js").noop;
+
+const fs = require("node:fs");
+const hookMessage = require("./lib/hook-message");
+const { owedFile } = require("./lib/rulings-paths.mts");
+const hookBlock = require("./lib/hook-block");
+const {
+	groupByPrefix,
+	isLive,
+	liveGroups,
+	ceilingPlan,
+	blockOn,
+	limbCounter,
+} = require("./lib/priced-options-ceiling");
+const stopGuard = require("./lib/stop-guard");
+const { parseStatus } = require("./lib/status-marker");
+const { isBackgroundJob } = require("./lib/job-paths");
+const { INVENTORY } = require("./lib/inventory-format");
+/** @typedef {import("./lib/status-marker").StatusReading} StatusReading */
+const { requiredGroup } = require("./lib/regex-group.mts");
+const {
+	OPTION_LABEL,
+	PRICED,
+	CONFIDENCE_ANY,
+	splitQuestions,
+	optionSpans,
+	parseOptionBody,
+	parseRelation,
+	isRivalSet,
+} = require("./lib/round-marker");
+const {
+	codeSpans,
+	hasBangSecretRoute,
+	hasFedSecretRoute,
+} = require("./lib/secret-ask");
+const { readMeaning } = require("./lib/message-meaning.mts");
+const {
+	readOutputStylePath,
+	resolveKey,
+} = require("./lib/workflow-core-config");
+const { failOpenLogger } = require("./lib/fail-open-logger");
+const {
+	BANG,
+	NAMES_A_LETTER,
+	parkKind,
+	shareChecklist,
+} = require("./lib/needs-input-shape");
+
+const {
+	SESSION_PREFIX,
+	SHAPE_PREFIX,
+	NEEDS_INPUT_ROUND_PREFIX,
+	FOUNDER_ACT_PREFIX,
+	ACTOR_ONLY_PREFIX,
+	RECURRENCE_PREFIX,
+	DECLINED_PREFIX,
+	NEEDS_INPUT_UNDERCUT_PREFIX,
+	NEEDS_INPUT_MISPLACED_PREFIX,
+	RESULT_MISPLACED_PREFIX,
+	UNMARKED_STOP_PREFIX,
+	MISSING_NEEDS_INPUT_PREFIX,
+	EMPTY_MARKER_PREFIX,
+	WAITING_IN_JOB_PREFIX,
+	CLOSE_RIVALS_PREFIX,
+	ROUND_CHECK_PREFIX,
+	RESEARCH_LADDER_PREFIX,
+	RULING_OWED_PREFIX,
+} = require("./lib/priced-options-limbs");
+const { closeRivalsTurn } = require("./lib/close-rivals");
+const { readRoundRecord, roundCheckTurn } = require("./lib/round-check");
+const { passedNumbers } = require("./lib/refusal-limb");
+const { declinedBlockReason } = require("./lib/declined-block.mts");
+const { readDeclines } = require("./lib/declines.mts");
+const { sessionDir, worktreeRoot } = require("./lib/host-root");
+const { readClaimedIssues } = require("./lib/arbiter-issue-claims");
+
+const OPTION_TITLE_BOLD = /^\s{0,3}\([A-Z]\)\s+\*\*/;
+// guess, origin untraced, workflow-core#5621
+const OPENER_CHARS = 40;
+
+const UNPRICEABLE_WORDS = [
+	"unknowable",
+	"ungroundable",
+	"unquantifiable",
+	"not quantifiable",
+	"subjective",
+];
+const UNPRICEABLE = new RegExp(
+	String.raw`\b(?:${UNPRICEABLE_WORDS.join("|")})\b`,
+	"i",
+);
+const FIGURE = /\bConfidence(?:\*\*|__)?:/i;
+
+/** @param {string} span */
+const isUnpriceable = (span) =>
+	span.split("\n").some((line) => {
+		const at = line.search(FIGURE);
+		return at >= 0 && UNPRICEABLE.test(line.slice(at));
+	});
+
+const CLASSIFIER_TAIL_CHARS = 4000;
+
+/**
+ * @param {StatusReading} status
+ * @param {string[]} [names]
+ * @returns {string}
+ */
+function decoratedMarker(
+	status,
+	names = ["result:", "waiting:", "needs input:"],
+) {
+	const { decorated } = status;
+	if (!decorated || !names.includes(decorated.name)) return "";
+	const { name, lead } = decorated;
+	return (
+		"This turn ends a background job on a decorated status marker — `" +
+		name +
+		"` led by `" +
+		lead +
+		"` — and no bare one. The job-status classifier files a decorated " +
+		"marker less reliably than a bare one, so the job may be filed as if it " +
+		"carried none. Rewrite the same marker bare, with no backtick, bold, " +
+		"italic or quote around it, as the last line:\n\n" +
+		name +
+		" <what the marker is for>"
+	);
+}
+
+// guess: hand-priced figures round, workflow-core#38
+const SUM_SLACK = 5;
+
+const TABLE_ROW = /^\s{0,3}\|.*\|/;
+const HORIZONTAL_RULE = /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
+const NUMBERED_ITEM = /^\s{0,3}\d+[.)]\s+\S/;
+const RECOMMENDATION = /^\s{0,3}\u27a1/u;
+const BULLET_ITEM = /^\s{0,3}[-*+]\s+\S/;
+
+/**
+ * @typedef {{ letter: string, confidence: number | null }} Option
+ * @typedef {{ letter: string, confidence: number }} PricedOption
+ */
+
+/**
+ * @param {Option} o
+ * @returns {o is PricedOption}
+ */
+function isPriced(o) {
+	return o.confidence !== null;
+}
+
+/**
+ * @param {string[]} lines
+ * @returns {string[]}
+ */
+function unletteredDefects(lines) {
+	const numbered = lines.filter((l) => NUMBERED_ITEM.test(l)).length;
+	const bulleted = lines.filter((l) => BULLET_ITEM.test(l)).length;
+	if (numbered >= 2 || bulleted >= 2) {
+		return [
+			"its options are listed as a " +
+				(numbered >= 2 ? "numbered" : "bulleted") +
+				" list instead of lettered (A)/(B)/(C) options, so none of them is priced",
+		];
+	}
+	return [
+		"it offers no lettered options at all. A question put to the founder " +
+			"enumerates its answers as priced options — a yes/no is (A) yes and " +
+			"(B) no, both priced. Obviousness is not an exemption and there is no " +
+			"stakes threshold",
+	];
+}
+
+/** @param {{ letter: string, span: string }[]} labelled */
+function unpricedLetters(labelled) {
+	const unpriced = [];
+	const unbanded = [];
+	for (const { letter, span } of labelled) {
+		if (PRICED.test(span)) continue;
+		if (CONFIDENCE_ANY.test(span)) unbanded.push(letter);
+		else if (!isUnpriceable(span)) unpriced.push(letter);
+	}
+	return { unpriced, unbanded };
+}
+
+/**
+ * @param {{ letter: string, span: string }[]} labelled
+ * @returns {string[]}
+ */
+function pricingDefects(labelled) {
+	/** @type {string[]} */
+	const defects = [];
+	const { unpriced, unbanded } = unpricedLetters(labelled);
+	if (unpriced.length > 0) {
+		defects.push(
+			"option" +
+				(unpriced.length > 1 ? "s " : " ") +
+				unpriced.map((l) => `(${l})`).join(", ") +
+				" carr" +
+				(unpriced.length > 1 ? "y" : "ies") +
+				" no Confidence line",
+		);
+	}
+	if (unbanded.length > 0) {
+		defects.push(
+			"option" +
+				(unbanded.length > 1 ? "s " : " ") +
+				unbanded.map((l) => `(${l})`).join(", ") +
+				" give" +
+				(unbanded.length > 1 ? "" : "s") +
+				" a bare percentage with no error band in brackets",
+		);
+	}
+	return defects;
+}
+
+/**
+ * @param {{ letter: string, line: string }[]} labelled
+ * @returns {string[]}
+ */
+function boldTitleDefects(labelled) {
+	const bolded = labelled.filter((o) => OPTION_TITLE_BOLD.test(o.line));
+	if (bolded.length === 0) return [];
+	return [
+		"option" +
+			(bolded.length > 1 ? "s " : " ") +
+			bolded.map((o) => `(${o.letter})`).join(", ") +
+			" give" +
+			(bolded.length > 1 ? "" : "s") +
+			" the option a bold or titled name, which this guard bans — " +
+			bolded
+				.map(
+					(o) =>
+						`(${o.letter}) opens \`${o.line.slice(0, OPENER_CHARS).trim()}…\``,
+				)
+				.join("; ") +
+			". Only bold in the title slot is read; bold later is prose",
+	];
+}
+
+/**
+ * @param {string[]} lines
+ * @param {{ span: string }[]} labelled
+ * @returns {string[]}
+ */
+function letteredDefects(lines, labelled) {
+	/** @type {string[]} */
+	const defects = [];
+	const rec = lines.filter((l) => RECOMMENDATION.test(l));
+	if (rec.length > 0 && !rec.some((l) => NAMES_A_LETTER.test(l))) {
+		defects.push(
+			"its recommendation does not name an option by its letter, which is what " +
+				"the founder replies with",
+		);
+	}
+
+	if (parseRelation(lines) === null) {
+		defects.push(
+			"it states no relation between its options. Add a line of its own: " +
+				"`Relation: rivals` where only one option can be taken, or " +
+				"`Relation: combinable` where more than one can. Those two words are " +
+				"the only ones read; where some options conflict and others combine, " +
+				"split them into two questions",
+		);
+	}
+
+	const sum = rivalFigureSum(lines, labelled);
+	if (sum !== null && Math.abs(sum - 100) > SUM_SLACK) {
+		defects.push(
+			`its \`Relation:\` line declares the options rivals, but their figures sum to ${sum}%. ` +
+				"Rivals' figures are the probability each option is the right choice, so " +
+				"they sum to 100% — re-derive them as one split, or, where two options " +
+				"can in fact be taken together, write `Relation: combinable`",
+		);
+	}
+	return defects;
+}
+
+/**
+ * @param {string[]} lines
+ * @param {{ span: string }[]} labelled
+ * @returns {number | null}
+ */
+function rivalFigureSum(lines, labelled) {
+	const figures = labelled.map((o) => {
+		const m = o.span.match(CONFIDENCE_FIGURE);
+		return m ? Number(m[1]) : null;
+	});
+	if (!isRivalSet(lines) || !figures.every((f) => f !== null)) return null;
+	return figures.reduce((a, f) => a + Number(f), 0);
+}
+
+/**
+ * @param {string[]} lines
+ * @returns {string[]}
+ */
+function layoutDefects(lines) {
+	/** @type {string[]} */
+	const defects = [];
+	if (lines.some((l) => TABLE_ROW.test(l))) {
+		defects.push("it lays the options out as a table, which the format bans");
+	}
+	if (lines.some((l) => HORIZONTAL_RULE.test(l))) {
+		defects.push(
+			"it separates the options with a horizontal rule, which the format bans",
+		);
+	}
+	return defects;
+}
+
+/**
+ * @param {{number: string, lines: string[]}} block
+ * @returns {string[]}
+ */
+function defectsIn(block) {
+	const lines = block.lines;
+	const labelled = optionSpans(lines);
+	const lettered = labelled.length >= 2;
+	return [
+		...(lettered ? pricingDefects(labelled) : unletteredDefects(lines)),
+		...boldTitleDefects(labelled),
+		...(lettered ? letteredDefects(lines, labelled) : []),
+		...layoutDefects(lines),
+	];
+}
+
+const FENCED_BANG = String.raw`\x60{3}[^\n]*\n\s*${BANG}`;
+
+const PLACEHOLDER = /<[A-Za-z][^<>\n]*>|(?<!\S)\.\.\.|…/;
+const BANG_LINE = new RegExp(String.raw`^\x60${BANG}|^${FENCED_BANG}`);
+const MISREAD =
+	"A model read this in the message: where it misread, reword until the " +
+	"words cannot be taken that way.";
+/** @param {string} phrase */
+const quoted = (phrase) => `“${phrase.replace(/\s+/g, " ").slice(0, 80)}”`;
+
+/**
+ * @param {string} message
+ * @returns {string[]}
+ */
+function placeholderPastes(message) {
+	return splitQuestions(message).flatMap((block) =>
+		optionSpans(block.lines).flatMap((option) => {
+			const paste = codeSpans(parseOptionBody(option.span)).find(
+				({ text }) => BANG_LINE.test(text) && PLACEHOLDER.test(text),
+			);
+			return paste
+				? [`Q${block.number} (${option.letter}): ${quoted(paste.text)}`]
+				: [];
+		}),
+	);
+}
+
+/**
+ * @param {string} message
+ * @param {import("./lib/message-meaning.mts").Meaning} meaning
+ * @returns {string}
+ */
+function founderActRefusal(message, { secret, stepsElsewhere }) {
+	/** @type {string[]} */
+	const leads = [];
+	if (stepsElsewhere !== "")
+		leads.push(
+			"This turn sends the founder away for his steps — to the tracker, " + // ruling:R8435-2
+				"a file, or back to something given earlier:\n\n" +
+				`${quoted(stepsElsewhere)}\n\n` +
+				"Write every step into this message instead (workflow-core#4058).",
+		);
+	const pastes = placeholderPastes(message);
+	if (pastes.length > 0)
+		leads.push(
+			"This turn hands the founder a `!` paste with a placeholder in it, " +
+				"where he needs the literal text:\n\n" +
+				pastes.join("\n"),
+		);
+	if (secret !== "")
+		leads.push(
+			"This turn has the founder give a credential's value by a route " + // ruling:R8435-2
+				"that leaves it in the chat, a command line or a file — follow the " +
+				"SECRET paragraph below:\n\n" +
+				quoted(secret),
+		);
+	if (hasBangSecretRoute(message))
+		leads.push(
+			"A `write-secret.js` line after `!` runs on a stdin that is no " +
+				"terminal, so no hidden prompt can show (workflow-core#2554): a secret's line " +
+				"goes in a normal terminal, never after `!`.",
+		);
+	if (hasFedSecretRoute(message))
+		leads.push(
+			"This turn's `write-secret.js` line is fed its value by a pipe or a " +
+				"redirect, which puts the value in a command line or a file: hand " +
+				"over the line alone, and it asks for the value with typing hidden.",
+		);
+	if (leads.length === 0) return "";
+	return (
+		`${leads.join("\n\n")}\n\n` +
+		(secret || stepsElsewhere ? `${MISREAD}\n\n` : "") +
+		readHandoverRule() +
+		"\n\nRE-SEND THE CORRECTED MESSAGE."
+	);
+}
+
+/** @returns {string} */
+function readHouseDecisionRule() {
+	return require("./lib/rule-text").readRuleTextOr(
+		"house-decision",
+		"Only a house decision reaches the founder: ask only what research " +
+			"leaves open, and name that gap",
+		"guard-priced-options house-decision",
+	);
+}
+
+/** @returns {string} */
+function readHandoverRule() {
+	return require("./lib/rule-text").readRuleTextOr(
+		"founder-handover",
+		"Give the founder the exact literal text of each step, where to paste " +
+			"it and what he should see. Where nothing stops you, act and report " +
+			"rather than asking who does it, and name what does stop you on a " +
+			"line of its own: `Blocked: <the refusal you hit, quoted, or the act " +
+			"only a person can do>`",
+		"guard-priced-options founder-hand-over",
+	);
+}
+
+const BLOCKED_LINE =
+	/^\s{0,3}(?:\*\*)?Blocked(?:\*\*)?:(?:\*\*)?\s*(?!\*\*\s*$)\S/i;
+
+/** @returns {string[] | null} */
+function corpusTrackers() {
+	try {
+		return resolveKey("corpus");
+	} catch (e) {
+		failOpenLogger("guard-priced-options research-ladder")?.(
+			`corpus unreadable: ${e} — any tracker counts`,
+		);
+		return null;
+	}
+}
+
+/**
+ * @param {string} message
+ * @param {import("./lib/message-meaning.mts").Meaning} meaning
+ * @param {{ruleShown?: boolean}} [opts]
+ * @returns {string}
+ */
+function actorOnlyRound(message, { whoActs }, { ruleShown = false } = {}) {
+	const flagged = splitQuestions(message).flatMap(({ number, lines }) => {
+		const words = whoActs.get(number);
+		return words === undefined || lines.some((l) => BLOCKED_LINE.test(l))
+			? []
+			: [`Q${number}: ${quoted(words)}`];
+	});
+	if (flagged.length === 0) return "";
+	return (
+		"This turn asks the founder who performs an act — one option has him do " +
+		"it, another has you do it — and says nothing about what stops you:\n\n" +
+		flagged.join("\n") +
+		"\n\nWhere nothing stops you, do not ask: act, then report what you " +
+		"did. Where something does, keep the question and add the `Blocked:` " +
+		"line the founder hand-over in this block states. " +
+		MISREAD +
+		(ruleShown ? "" : `\n\n${readHandoverRule()}`) +
+		"\n\nRE-SEND ONLY THE CORRECTED QUESTION, not the whole round."
+	);
+}
+
+/**
+ * @param {string | undefined} transcript
+ * @returns {() => boolean | null}
+ */
+function searchedClosedIssues(transcript) {
+	/** @type {boolean | null | undefined} */
+	let found;
+	const read = () => {
+		if (!transcript) return null;
+		try {
+			const calls = require("./lib/tool-calls-since").toolCallsSince(
+				transcript,
+				0,
+			);
+			if (calls === null) return null;
+			const { isRulingsCommand } = require("./lib/research-ladder");
+			const corpus = corpusTrackers();
+			return calls.some(
+				(c) =>
+					c.name === "Bash" &&
+					typeof c.input.command === "string" &&
+					isRulingsCommand(c.input.command, corpus),
+			);
+		} catch (e) {
+			failOpenLogger("guard-priced-options recurrence")?.(
+				`transcript unreadable: ${e} — Recurrence: taken on its word`,
+			);
+			return null;
+		}
+	};
+	return () => {
+		if (found === undefined) found = read();
+		return found;
+	};
+}
+
+/**
+ * @param {string} message
+ * @returns {Map<number, string>}
+ */
+function recommendedByIndex(message) {
+	const groups = optionGroups(message);
+	const picked = pickedLetters(parseRecommendationLines(message), groups);
+	/** @type {Map<number, string>} */
+	const out = new Map();
+	groups.forEach((group, i) => {
+		const letters = picked.get(i)?.letters;
+		const pool = group
+			.filter(isPriced)
+			.filter((o) => !letters || letters.has(o.letter));
+		const [first, ...rest] = pool;
+		if (!first) return;
+		const top = rest.reduce(
+			(a, b) => (b.confidence > a.confidence ? b : a),
+			first,
+		);
+		out.set(i, top.letter);
+	});
+	return out;
+}
+
+/** @returns {string} */
+function readRecurrenceRule() {
+	return require("./lib/rule-text").readRuleTextOr(
+		"recurring-handover",
+		"Search the closed issues for the same act before handing it over; " +
+			"where it was handed over before, recommend the durable fix, and " +
+			"give the round a `Recurrence:` line",
+		"guard-priced-options recurrence",
+	);
+}
+
+/**
+ * @param {string} message
+ * @param {string | undefined} transcript
+ * @returns {string}
+ */
+function recurrenceRound(message, transcript) {
+	const recommended = recommendedByIndex(message);
+	const rounds = splitQuestions(message).flatMap((block, i) =>
+		block.lines.some((l) => BLOCKED_LINE.test(l))
+			? [
+					{
+						number: block.number,
+						lines: block.lines,
+						recommended: recommended.get(i) ?? null,
+					},
+				]
+			: [],
+	);
+	return require("./lib/handover-recurrence").recurrenceRefusal(
+		rounds,
+		searchedClosedIssues(transcript),
+		readRecurrenceRule,
+	);
+}
+
+const shapePointer = () => `\`${readOutputStylePath()}\``;
+
+const STANDING_ROUND_POINTER =
+	"where a round you posted in an earlier turn still stands — the founder " +
+	"has not replied since, and no Stop hook sent that turn back — point at it " +
+	"by number instead of re-printing it: " +
+	`\`needs input: Q1 above — <the decision> ${INVENTORY.refsTail}\` (workflow-core#924).`;
+
+/**
+ * @param {StatusReading} status
+ * @param {number} count
+ * @returns {string}
+ */
+function missingNeedsInput(status, count) {
+	if (status.last["needs input:"]) return "";
+	const decorated = decoratedMarker(status, ["needs input:"]);
+	if (decorated) return decorated;
+
+	return (
+		"This turn ends on " +
+		count +
+		" question(s) to the founder, so nothing but a human will wake this " +
+		"session. The job-status classifier reads this message text alone, so a " +
+		"round that ends by recommending an answer is filed Completed and the " +
+		"founder is never told you are waiting. Two shapes pass.\n\n" +
+		"First, re-send every round in one message with the marker below them, " +
+		"as that message's last line:\n\n" +
+		"<every round, in full>\n\n" +
+		INVENTORY.needsInputLine +
+		"\n\n" +
+		"A marker sent alone, with the rounds left in this refused turn, has no " +
+		"round above it and is refused again.\n\n" +
+		`Second, ${STANDING_ROUND_POINTER}\n\n` +
+		"A grilling round is human-in-the-loop, so you may not answer it yourself " +
+		"and the marker is always owed."
+	);
+}
+
+/**
+ * @param {StatusReading} status
+ * @returns {string}
+ */
+function needsInputUndercut(status) {
+	const m = status.last["needs input:"];
+	if (!m) return "";
+
+	// workflow-core#228
+	if (m.below.trim()) return "";
+
+	const { fromEnd } = m;
+	if (fromEnd <= CLASSIFIER_TAIL_CHARS) return "";
+	return (
+		"This turn's `needs input:` line is " +
+		fromEnd +
+		" characters from the end, and the job-status classifier is given only " +
+		"the last " +
+		CLASSIFIER_TAIL_CHARS +
+		", so it cannot see the marker at all. Keep the marker's own line " +
+		`short, naming the decision and its \`${INVENTORY.refsTail}\` tail, nothing ` +
+		"else, and put what it summarises above it."
+	);
+}
+
+/**
+ * @param {StatusReading} status
+ * @returns {string}
+ */
+function needsInputMisplaced(status) {
+	const m = status.last["needs input:"];
+	if (!m) return "";
+
+	if (status.hasLaterMarker("needs input:")) return "";
+
+	const below = m.below;
+	if (!below.trim()) return "";
+
+	return (
+		"This turn writes `needs input:` and then keeps going — " +
+		below.trim().length +
+		" characters sit below it. The job-status classifier reads this message " +
+		"text alone and takes the strongest signal in it, so a marker with the " +
+		"round written underneath reads as a delivered conclusion and the job is " +
+		"filed Completed while it waits on the founder. Put the round above and " +
+		"end on the marker, as the last line:\n\n" +
+		INVENTORY.needsInputLine
+	);
+}
+
+/**
+ * @param {StatusReading} status
+ * @returns {string}
+ */
+function resultMisplaced(status) {
+	const m = status.last["result:"];
+	if (!m) return "";
+
+	if (status.hasLaterMarker("result:")) return "";
+
+	const below = m.below;
+	if (below.trim()) {
+		return (
+			"This turn writes `result:` and then keeps going — " +
+			below.trim().length +
+			" characters of report sit below it. The job-status classifier reads " +
+			"this message text alone and takes the strongest signal in it, so a " +
+			"marker with the work written underneath reads as a session still " +
+			"running and the job stays Working with nobody told it finished. Move " +
+			"everything above the marker and end on it, as the last line:\n\n" +
+			INVENTORY.resultLine
+		);
+	}
+
+	const { fromEnd } = m;
+	if (fromEnd > CLASSIFIER_TAIL_CHARS) {
+		return (
+			"This turn's `result:` line is " +
+			fromEnd +
+			" characters from the end, and the job-status classifier is given only " +
+			"the last " +
+			CLASSIFIER_TAIL_CHARS +
+			", so it cannot see the marker at all. Keep the marker's own line short " +
+			"and put what it summarises above it:\n\n" +
+			INVENTORY.resultLine
+		);
+	}
+
+	return "";
+}
+
+/**
+ * @param {StatusReading} status
+ * @returns {string}
+ */
+function unmarkedStop(status) {
+	if (status.governing) return "";
+
+	const decorated = decoratedMarker(status);
+	if (decorated) return decorated;
+
+	return (
+		"This turn ends a background job carrying neither status marker. The " +
+		"job-status classifier reads this message text alone and files the job on " +
+		"the marker it finds, so a turn with none leaves the job sitting where it " +
+		"stopped — its work committed and nobody told it finished. End on " +
+		"whichever of these two is true, as the last line, holding the turn while " +
+		"anything you launched still runs, waiting in the foreground only once " +
+		"no other work is left:\n\n" +
+		INVENTORY.resultLine +
+		"\n" +
+		INVENTORY.needsInputLine
+	);
+}
+
+const RECOMMENDS_IN_PROSE = /\brecommend(?:s|ation|ations|ing|ed)?\b/i;
+
+const OPTION_REF = /(?<!\d)(\d+)?(?<!\s)\s*\*{0,2}\(([A-Z])\)/g;
+
+const CONFIDENCE_FIGURE = /Confidence:\s*(\d{1,3})\s*%/;
+
+const WHY_NOT_LINE = /\bwhy not\s*\*{0,2}\(([A-Z])\)/gi;
+
+/**
+ * @param {string} message
+ * @returns {Set<string>}
+ */
+function explainedLetters(message) {
+	const out = new Set();
+	WHY_NOT_LINE.lastIndex = 0;
+	for (let m = WHY_NOT_LINE.exec(message); m; m = WHY_NOT_LINE.exec(message))
+		out.add(requiredGroup(m, 1, WHY_NOT_LINE).toUpperCase());
+	return out;
+}
+
+/**
+ * @param {string} message
+ * @returns {Option[][]}
+ */
+function optionGroups(message) {
+	const lines = message.split("\n");
+	/** @type {{ letter: string, at: number }[]} */
+	const found = [];
+	lines.forEach((line, i) => {
+		const m = line.match(OPTION_LABEL);
+		if (m) found.push({ letter: requiredGroup(m, 1, OPTION_LABEL), at: i });
+	});
+
+	/** @type {Option[][]} */
+	const groups = [];
+	/** @type {Option[]} */
+	let current = [];
+	found.forEach((opt, k) => {
+		const prev = current.length > 0 ? current.at(-1) : null;
+		if (!prev || opt.letter <= prev.letter) {
+			current = [];
+			groups.push(current);
+		}
+		const next = found[k + 1];
+		const to = next ? next.at : lines.length;
+		const span = lines.slice(opt.at, to).join("\n");
+		const fig = span.match(CONFIDENCE_FIGURE);
+		current.push({
+			letter: opt.letter,
+			confidence: fig ? Number(fig[1]) : null,
+		});
+	});
+	return groups.filter((g) => g.some((o) => o.confidence !== null));
+}
+
+/**
+ * @typedef {{ qn: number | null, letters: Set<string>, group: Option[] }} PickedQuestion
+ * @typedef {{ label: string, picked: PricedOption, top: PricedOption, others: number }} PriceFault
+ */
+
+/**
+ * @param {string} message
+ * @returns {string[]}
+ */
+function parseRecommendationLines(message) {
+	const lines = message.split("\n");
+	/** @type {string[]} */
+	const recLines = [];
+	lines.forEach((line, i) => {
+		if (!RECOMMENDS_IN_PROSE.test(line) && !RECOMMENDATION.test(line)) return;
+		OPTION_REF.lastIndex = 0;
+		if (OPTION_REF.test(line)) {
+			recLines.push(line);
+			return;
+		}
+		if (!line.trim().endsWith(":")) return;
+		const next = lines.slice(i + 1).find((l) => l.trim());
+		if (next && OPTION_LABEL.test(next)) recLines.push(next);
+	});
+	return recLines;
+}
+
+/**
+ * @param {number | null} qn
+ * @param {Option[][]} groups
+ * @returns {number | null}
+ */
+function questionIndex(qn, groups) {
+	if (qn) return qn - 1;
+	if (groups.length === 1) return 0;
+	return null;
+}
+
+/**
+ * @param {string[]} recLines
+ * @param {Option[][]} groups
+ * @returns {Map<number, PickedQuestion>}
+ */
+function pickedLetters(recLines, groups) {
+	/** @type {Map<number, PickedQuestion>} */
+	const picked = new Map();
+	for (const line of recLines) {
+		OPTION_REF.lastIndex = 0;
+		for (let m = OPTION_REF.exec(line); m; m = OPTION_REF.exec(line)) {
+			const qn = m[1] ? Number(m[1]) : null;
+			const index = questionIndex(qn, groups);
+			const group = index === null ? undefined : groups[index];
+			if (index === null || group === undefined) continue;
+			const seen = picked.get(index) ?? { qn, letters: new Set(), group };
+			picked.set(index, seen);
+			seen.letters.add(requiredGroup(m, 2, OPTION_REF));
+		}
+	}
+	return picked;
+}
+
+/**
+ * @param {PickedQuestion} question
+ * @param {Set<string>} explained
+ * @returns {PriceFault | null}
+ */
+function priceFault({ qn, letters, group }, explained) {
+	const priced = group.filter(isPriced);
+	if (priced.length < 2) return null;
+
+	const chosen = priced.filter((o) => letters.has(o.letter));
+	if (chosen.length === 0) return null;
+	const best = chosen.reduce((a, b) => (b.confidence > a.confidence ? b : a));
+
+	const unexplained = priced.filter(
+		(o) => o.confidence > best.confidence && !explained.has(o.letter),
+	);
+	if (unexplained.length === 0) return null;
+
+	const top = unexplained.reduce((a, b) =>
+		b.confidence > a.confidence ? b : a,
+	);
+	return {
+		label: `${qn ? `Q${qn} ` : ""}(${best.letter})`,
+		picked: best,
+		top,
+		others: unexplained.length - 1,
+	};
+}
+
+/**
+ * @param {PriceFault} f
+ * @returns {string}
+ */
+function buildBelowPriceReason(f) {
+	return (
+		"This turn recommends " +
+		f.label +
+		", priced " +
+		f.picked.confidence +
+		"%, over (" +
+		f.top.letter +
+		"), which the same message priced " +
+		f.top.confidence +
+		"%" +
+		(f.others ? ` (and ${f.others} other(s) priced above it)` : "") +
+		" — and says nothing about why the lower figure wins. The founder can " +
+		"only read one price per option as answering one question, so a " +
+		"recommendation that goes the other way reads as a contradiction (mantahostels#1344).\n\n" +
+		"Before rewriting, check the likelier fault: that the two figures price " +
+		"DIFFERENT propositions. Pricing (" +
+		f.top.letter +
+		") on *is this right* while recommending " +
+		f.label +
+		" on *should we act now* is exactly the defect this exists to catch. If " +
+		"that is what happened, re-price every option in that question on one " +
+		"stated axis and let the recommendation follow.\n\n" +
+		"Otherwise, keep the recommendation and add a line naming what you passed " +
+		"over:\n\n" +
+		"**Why not (" +
+		f.top.letter +
+		"):** <the cost or risk the price does not capture>\n\n" +
+		"Then end the turn again."
+	);
+}
+
+/**
+ * @param {string} message
+ * @returns {string}
+ */
+function recommendationBelowPrice(message) {
+	const groups = optionGroups(message);
+	if (groups.length === 0) return "";
+
+	const recLines = parseRecommendationLines(message);
+	if (recLines.length === 0) return "";
+
+	const picked = pickedLetters(recLines, groups);
+	const explained = explainedLetters(message);
+	/** @type {PriceFault[]} */
+	const faults = [];
+	for (const question of picked.values()) {
+		const fault = priceFault(question, explained);
+		if (fault) faults.push(fault);
+	}
+	const [f] = faults;
+	if (!f) return "";
+
+	return buildBelowPriceReason(f);
+}
+
+/** @type {Partial<Record<import("./lib/status-marker").MarkerName, string>>} */
+const TAUGHT_LINE = {
+	"needs input:": INVENTORY.needsInputLine,
+	"result:": INVENTORY.resultLine,
+};
+
+/**
+ * @param {StatusReading} status
+ * @returns {string}
+ */
+function emptyStatusMarker(status) {
+	if (!status.governing) return "";
+	const { name, payload } = status.governing;
+
+	if (!payload.trim()) {
+		return (
+			"This turn ends on a bare `" +
+			name +
+			"` carrying nothing after the colon. The job-status classifier is a " +
+			"model reading the message text, not a regex over the marker, so an " +
+			"empty marker is a dangling fragment to it and the strongest signal " +
+			"left is whatever sits above — a recommendation reads as a delivered " +
+			"conclusion and the job files Completed while it waits on the " +
+			"founder. Say what the marker is for, on the marker's own line:\n\n" +
+			(TAUGHT_LINE[name] ?? `${name} <what will wake this session>`)
+		);
+	}
+	return "";
+}
+
+/**
+ * @param {string} message
+ * @param {StatusReading} status
+ * @param {string} [transcript]
+ * @returns {string}
+ */
+function needsInputWithoutRound(message, status, transcript) {
+	if (splitQuestions(message).length > 0) return "";
+
+	const marker = status.governing;
+	if (marker?.name !== "needs input:") return "";
+
+	if (parkKind(message, marker.payload, transcript) !== "prose") return "";
+
+	return (
+		"This turn ends a background job on `needs input:` with no `\u2753 **Qn**` " +
+		"round above it. The founder opens the job at exactly this text, and a " +
+		"decision put as prose is one he cannot answer with a letter. Put it as a " +
+		"round instead:\n\n" +
+		"\u2753 **Q1** \u2014 <the decision, in one line>\n\n" +
+		"Relation: <rivals, where only one can be taken, or combinable>\n\n" +
+		"(A) <option>\n" +
+		"Confidence: 70% (60% - 80%). <what drives it, one clause>\n\n" +
+		"(B) <option>\n" +
+		"Confidence: 30% (20% - 40%). <what drives it, one clause>\n\n" +
+		"Then one recommendation, then the `needs input:` line last, naming the " +
+		"decision and the issue the round is posted on, nothing else:\n\n" +
+		INVENTORY.needsInputLine +
+		"\n\nA yes/no is lettered too \u2014 (A) do it, (B) do " +
+		"not \u2014 the round has no exemption for an obvious choice.\n\n" +
+		"Three exceptions. First, a single founder act is not a decision: hand it over " +
+		"instead \u2014 its literal `!` line or fenced text, then what to send back \u2014 with no " +
+		"round and no lettered options (workflow-core#926).\n\n" +
+		`Second, ${STANDING_ROUND_POINTER}\n\n` +
+		"Third, a job attached to an open repo hold (`repo-hold.js attach`): " +
+		"its line names `hold <id>` and that hold's `#<issue>`.\n\n" +
+		"If you are not blocked on a decision at all, the marker is the wrong one: " +
+		"`result:` where nothing waits on the founder; while something you " +
+		"launched runs, hold the turn until it reports, waiting in the foreground " +
+		"only once no other work is left."
+	);
+}
+
+/**
+ * @param {StatusReading} status
+ * @returns {string}
+ */
+function waitingInJob(status) {
+	if (status.governing?.name !== "waiting:") return "";
+	return (
+		"This turn ends a background job on `waiting:`.\n\n" +
+		require("./lib/rule-text").readRuleTextOr(
+			"job-holds-turn",
+			"A background job never ends its turn on `waiting:`: it holds the turn " +
+				"until what it launched reports, waiting in the foreground only once " +
+				"no other work is left",
+			"guard-priced-options waiting",
+		) +
+		"\n\nThen end on what is true:\n\n" +
+		INVENTORY.resultLine +
+		"\n" +
+		INVENTORY.needsInputLine
+	);
+}
+
+/**
+ * @param {number} count
+ * @param {string[]} bad
+ * @returns {string}
+ */
+function formatReason(count, bad) {
+	const pointer = shapePointer();
+	return (
+		"This turn puts " +
+		count +
+		" question(s) to the founder and " +
+		bad.length +
+		" of them break the priced-options format that " +
+		pointer +
+		" requires and `scripts/inject-tracker-docs.js` pasted into this session " +
+		"at start. Defective:\n\n" +
+		bad.join("\n") +
+		"\n\nThe lettered priced form is written out in " +
+		pointer +
+		" — read it there; each defect above states its own fix. Every option the " +
+		"founder is asked to choose between is lettered and priced; the grilling " +
+		"skill's round template governs WHICH questions you ask, this governs the " +
+		"options INSIDE each one, and they compose — the round marker and the " +
+		"recommendation arrow both stay.\n\n" +
+		"RE-SEND ONLY THE CORRECTED QUESTION, not the whole round: the founder has " +
+		"already read the rest. End the turn with the mandatory `needs input:` " +
+		"line enumerating EVERY open question in the round, a few words each, " +
+		`then its \`${INVENTORY.refsTail}\` tail.\n\n` +
+		"The only escape is declaring a figure genuinely ungroundable: on the " +
+		"option's own `Confidence` line, in place of the figure, write one of " +
+		"these words and say why — " +
+		UNPRICEABLE_WORDS.map((w) => `\`${w}\``).join(", ") +
+		". Omitting the price is never the escape, and neither is a figure you " +
+		"made up to satisfy this check."
+	);
+}
+
+/**
+ * @param {string} message
+ * @returns {StatusReading | null}
+ */
+function jobStatus(message) {
+	return isBackgroundJob(process.env) ? parseStatus(message) : null;
+}
+
+/**
+ * @param {ReturnType<typeof splitQuestions>} blocks
+ * @returns {string}
+ */
+function buildShapeReason(blocks) {
+	const bad = [];
+	for (const block of blocks) {
+		const defects = defectsIn(block);
+		if (defects.length > 0)
+			bad.push(`Q${block.number}: ${defects.join("; ")}.`);
+	}
+	return bad.length > 0 ? formatReason(blocks.length, bad) : "";
+}
+
+/**
+ * @param {string} message
+ * @param {{transcript?: string, verdicts?: Part[],
+ *   meaning: import("./lib/message-meaning.mts").Meaning,
+ *   declines?: () => import("./lib/declined-block.mts").DeclineEvidence}} evidence
+ * @param {StatusReading | null} status
+ * @returns {Part[]}
+ */
+function reviewParts(message, evidence, status) {
+	/** @type {Part[]} */
+	const parts = [];
+	/** @type {(prefix: string, reason: string) => void} */
+	const push = (prefix, reason) => {
+		if (reason) parts.push({ prefix, reason });
+	};
+
+	const blocks = splitQuestions(message);
+	const { meaning } = evidence;
+	const founderAct = founderActRefusal(message, meaning);
+	if (blocks.length > 0) {
+		push(SHAPE_PREFIX, buildShapeReason(blocks));
+		for (const { prefix, reason } of evidence.verdicts ?? [])
+			push(prefix, reason);
+		push(FOUNDER_ACT_PREFIX, founderAct);
+		push(
+			ACTOR_ONLY_PREFIX,
+			actorOnlyRound(message, meaning, { ruleShown: Boolean(founderAct) }),
+		);
+		push(RECURRENCE_PREFIX, recurrenceRound(message, evidence.transcript));
+		push(
+			DECLINED_PREFIX,
+			declinedBlockReason(
+				message,
+				meaning.approval,
+				evidence.declines ?? (() => ({ rows: [], claimed: [] })),
+			),
+		);
+	} else push(FOUNDER_ACT_PREFIX, founderAct);
+
+	if (status) {
+		if (blocks.length > 0)
+			push(
+				MISSING_NEEDS_INPUT_PREFIX,
+				missingNeedsInput(status, blocks.length),
+			);
+		else push(UNMARKED_STOP_PREFIX, unmarkedStop(status));
+		push(EMPTY_MARKER_PREFIX, emptyStatusMarker(status));
+		push(WAITING_IN_JOB_PREFIX, waitingInJob(status));
+		push(NEEDS_INPUT_UNDERCUT_PREFIX, needsInputUndercut(status));
+		push(NEEDS_INPUT_MISPLACED_PREFIX, needsInputMisplaced(status));
+		push(RESULT_MISPLACED_PREFIX, resultMisplaced(status));
+	}
+	push(SHAPE_PREFIX, recommendationBelowPrice(message));
+	return parts;
+}
+
+/** @typedef {import("./lib/priced-options-ceiling").Part} Part */
+
+/** @type {Record<string, "research" | "round" | "status">} */
+const PIECE_OF = {
+	[CLOSE_RIVALS_PREFIX]: "research",
+	[ROUND_CHECK_PREFIX]: "research",
+	[RESEARCH_LADDER_PREFIX]: "research",
+	[SHAPE_PREFIX]: "round",
+	[NEEDS_INPUT_ROUND_PREFIX]: "round",
+	[FOUNDER_ACT_PREFIX]: "round",
+	[ACTOR_ONLY_PREFIX]: "round",
+	[RECURRENCE_PREFIX]: "round",
+	[DECLINED_PREFIX]: "round",
+	[MISSING_NEEDS_INPUT_PREFIX]: "status",
+	[EMPTY_MARKER_PREFIX]: "status",
+	[NEEDS_INPUT_UNDERCUT_PREFIX]: "status",
+	[NEEDS_INPUT_MISPLACED_PREFIX]: "status",
+};
+
+/**
+ * @param {{ sessionId: string, message: string, status: StatusReading | null,
+  transcript?: string }} turn
+ * @param {Part[]} parts
+ * @returns {string}
+ */
+function checklistTail({ sessionId, message, status, transcript }, parts) {
+	const marker = status?.governing;
+	if (marker?.name !== "needs input:") return "";
+	/** @type {import("./lib/needs-input-shape").Judgement} */
+	const judged =
+		splitQuestions(message).length > 0 ? { research: "met", round: "met" } : {};
+	for (const { prefix } of parts) {
+		const piece = PIECE_OF[prefix];
+		if (piece) judged[piece] = "missing";
+	}
+	return shareChecklist({
+		sessionId,
+		message,
+		payload: marker.payload,
+		transcript,
+		judged,
+	});
+}
+
+/**
+ * @param {string} sessionId
+ * @returns {Part[]}
+ */
+function rulingParts(sessionId) {
+	if (!fs.existsSync(owedFile(sessionId))) return [];
+	const { readOwed } = require("./lib/rulings-owed.mts");
+	const { owedReason } = require("./lib/rulings-stop.mts");
+	const reason = owedReason(readOwed(sessionId));
+	return reason ? [{ prefix: RULING_OWED_PREFIX, reason }] : [];
+}
+
+/**
+ * @param {string} sessionId
+ * @param {{ cwd?: unknown } | null | undefined} payload
+ * @returns {import("./lib/declined-block.mts").DeclineEvidence}
+ */
+function readDeclineEvidence(sessionId, payload) {
+	return {
+		rows: readDeclines(worktreeRoot(sessionDir(payload ?? {}))),
+		claimed: readClaimedIssues(sessionId),
+	};
+}
+
+/** @param {{sessionId: string, message: string,
+  payload?: {transcript_path?: string, cwd?: unknown}|null}} ctx */
+function judge({ sessionId, message, payload }) {
+	const transcript = hookMessage.transcriptPath(payload, sessionId);
+	const status = jobStatus(message);
+	const unlettered = status
+		? needsInputWithoutRound(message, status, transcript)
+		: "";
+	const meaning = readMeaning(message, sessionId);
+	/** @param {Part[]} verdicts */
+	const partsWith = (verdicts) => {
+		const parts = reviewParts(
+			message,
+			{
+				transcript,
+				verdicts,
+				meaning,
+				declines: () => readDeclineEvidence(sessionId, payload),
+			},
+			status,
+		);
+		parts.push(...rulingParts(sessionId));
+		if (unlettered)
+			parts.push({ prefix: NEEDS_INPUT_ROUND_PREFIX, reason: unlettered });
+		return parts;
+	};
+
+	/** @type {(max: number) => boolean} */
+	const ceilingAt = (max) =>
+		hookBlock.capSpent({ prefix: SESSION_PREFIX, sessionId, max });
+
+	const shapeHeard = ceilingPlan(
+		liveGroups(groupByPrefix(partsWith([])), sessionId),
+		ceilingAt,
+	).blocking.some((group) => group.prefix === SHAPE_PREFIX);
+	const silencedShape = shapeHeard ? null : defectsIn;
+	/** @param {string} prefix */
+	const isLastRefusal = (prefix) =>
+		hookBlock.isLastBlock(limbCounter(prefix, sessionId));
+	const roundRecord = readRoundRecord(sessionId, transcript);
+	const close = closeRivalsTurn(message, {
+		sessionId,
+		transcript,
+		houseDecision: readHouseDecisionRule,
+		silencedShape,
+		isLastRefusal: isLastRefusal(CLOSE_RIVALS_PREFIX),
+		isLastLadder: isLastRefusal(RESEARCH_LADDER_PREFIX),
+		corpus: corpusTrackers,
+		roundPasses: passedNumbers(roundRecord),
+	});
+	/** @param {{ prefix: string, refusing: string[] }} limbTurn */
+	const refusingOf = (limbTurn) =>
+		isLive(limbTurn.prefix, sessionId) ? limbTurn.refusing : [];
+	const roundCheck = roundCheckTurn(message, {
+		sessionId,
+		transcript,
+		stored: roundRecord,
+		houseDecision: readHouseDecisionRule,
+		closeJudged: close.rounds,
+		rivalLimbsRefusing: [...refusingOf(close), ...refusingOf(close.ladder)],
+		silencedShape,
+		isLastRefusal: isLastRefusal(ROUND_CHECK_PREFIX),
+	});
+	const parts = partsWith([close, close.ladder, roundCheck]);
+
+	// lucmoseley/mantahostels#2786
+	const live = liveGroups(groupByPrefix(parts), sessionId);
+	if (
+		blockOn(ceilingPlan(live, ceilingAt), {
+			sessionId,
+			recorders: [close, close.ladder, roundCheck],
+			tail: () =>
+				checklistTail({ sessionId, message, status, transcript }, parts),
+		})
+	)
+		return;
+
+	close.onPassed(!isLive(close.prefix, sessionId));
+	roundCheck.onPassed(
+		!isLive(roundCheck.prefix, sessionId),
+		hookBlock.readCount(roundCheck.prefix, sessionId),
+	);
+}
+
+if (require.main === module) {
+	disarmLoadFailure();
+	stopGuard.onMessage({ review: judge });
+}
