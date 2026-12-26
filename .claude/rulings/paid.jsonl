@@ -115,3 +115,4 @@
 {"source":"ask 4b7e33ac2b42","why":"R8454-1","session":"f3370444-6372-428c-977c-754d712369e5","issue":8454,"check":"round","at":"2026-12-24T23:53:50.511Z"}
 {"source":"ask 34772cfaa78c","why":"R8528-1","session":"20588dd2-965c-4fda-aff9-8e42cba6a9aa","issue":8528,"check":"round","at":"2026-12-24T23:54:00.089Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8551","why":"He asked why the panel read unread; a question, setting no rule","session":"0d67f0bc-b059-4360-8cf0-2be3f5b02cc9","issue":8551,"at":"2026-12-25T00:06:33.347Z"}
+{"source":"ask 0e1f9e3a8df1","why":"He asked for a simpler explanation and said he is not ready to decide, so his reply rules nothing; Q1 stays open","session":"0ad0c003-947b-4188-932d-4a03f448b7bd","issue":8454,"check":"round","at":"2026-12-26T01:15:18.625Z"}
