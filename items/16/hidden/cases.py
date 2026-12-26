@@ -1,5 +1,3 @@
-"""The questions: each case makes a morning with trial/made_up.py, then asks the picker, changes something in place and asks again."""
-
 import numpy as np
 from trialset import seed_of
 
@@ -17,7 +15,6 @@ class Dice:
         return float(f"{self.rng.uniform(lo, hi):.4g}")
 
     def small(self, lo, hi):
-        """A power of ten between these exponents."""
         return float(f"{10 ** self.rng.uniform(lo, hi):.3g}")
 
     def pick(self, *of):
@@ -51,7 +48,6 @@ SMALL = {"logged": 2, "menu": 1, "sides": 2, "breakfasts": 1}
 
 
 def limits():
-    """One entry for each limit in task.md: {limit: cases}."""
     d = Dice(1)
     own = "Every score is right where each draw has its own chances of the trigger sets"
     out = {own: [case(own, [*ALL, "morning"], d) for _ in range(2)]}
@@ -297,7 +293,6 @@ def limits():
 
 
 def mornings():
-    """Whole mornings of every size, nearer the real thing."""
     out = []
     for n, (draws, chains) in enumerate(
         ((12, 12), (40, 2), (1, 1), (26, 13), (70, 3), (200, 4), (17, 1), (11, 11))

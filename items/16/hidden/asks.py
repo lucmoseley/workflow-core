@@ -1,9 +1,5 @@
-"""Asks the picker in one tree every question of a list of cases, in one process, and keeps what it answers.
-
-python3 asks.py <tree> start|version <cases, in> <answers, out>: "start" also writes each case's draws and works out the exact scores.
-"""
-
 import json
+import logging
 import os
 import pickle
 import sys
@@ -66,7 +62,6 @@ def short(ask, got):
 
 
 def looks(day):
-    """Everything a caller passes, as values."""
     return repr(
         [
             [
@@ -115,7 +110,8 @@ def main():
             try:
                 got = plain(short(step, eval(CALLS[step], scope)))
                 answers.append({"got": got, "handed": list(handed)})
-            except Exception as err:  # noqa: BLE001
+            except Exception as err:
+                logging.exception(step)
                 answers.append({"raised": f"{type(err).__name__}: {err}"[:300]})
             answers[-1]["changed"] = looks(day) != before
         out.append(answers)

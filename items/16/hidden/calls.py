@@ -1,5 +1,3 @@
-"""What a script asks of the picker, as code that a failure can quote."""
-
 CALLS = {
     "dishes": "picker.dish_scores(day.model, day.log, day.draws)",
     "challenges": "picker.challenge_order(day.model, day.config, day.draws)",

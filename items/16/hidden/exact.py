@@ -1,5 +1,3 @@
-"""The picker's scores by the model's own formulas, in extended precision and with nothing kept between calls."""
-
 import math
 
 import numpy as np
@@ -17,7 +15,6 @@ def ld(x):
 
 
 def through(lag, median, shape):
-    """The share of a cause's onsets that fall within `lag` hours, one row for each median."""
     lag, out = ld(lag), np.zeros((len(median), *np.shape(lag)), LD)
     past = lag > 0
     for row, m in zip(out, median, strict=True):
@@ -26,8 +23,6 @@ def through(lag, median, shape):
 
 
 class Eater:
-    """One draw's parameters: what a meal's foods add to each slot's log chance of no gas."""
-
     def __init__(self, model, config, par):
         pr = config["priors"]
         self.model, self.n = model, model.d.n
@@ -47,7 +42,6 @@ class Eater:
         return through(lag, self.median, self.shape)
 
     def chances(self, serv):
-        """The load's chance to fire, then each suspect's as a trigger."""
         serv = ld(serv)
         out = np.zeros(self.n + 1, LD)
         out[0] = -np.expm1(-self.load * serv[self.loads].sum())
@@ -57,13 +51,11 @@ class Eater:
         return out
 
     def fires(self, serv, before, after):
-        """Cause × level × the slots' own axes."""
         q = self.chances(serv).reshape(-1, *(1,) * before.ndim)
         c = self.shares.reshape(1, -1, *(1,) * (before.ndim - 1))
         return np.log1p(-c * q * after[:, None]) - np.log1p(-c * q * before[:, None])
 
     def quiet(self, edges):
-        """The background's log chance of no gas: level × slot."""
         lo, hi = ld(edges[:-1]), ld(edges[1:])
         meal = np.clip(np.minimum(hi, 1) - lo, 0, None) / (hi - lo)
         rate = -np.log1p(-self.bg) * (hi - lo) * (1 + (self.am - 1) * meal)
@@ -71,12 +63,10 @@ class Eater:
 
 
 def patterns(held):
-    """Every choice of triggers among the suspects held, bit j for the jth."""
     return ((np.arange(2 ** len(held))[:, None] >> np.arange(len(held))) & 1).astype(LD)
 
 
 def first_episode(low):
-    """From (..., level, slot) log chances: the chance of no gas, and of the first episode at (level, slot)."""
     stay = np.exp(np.concatenate([low, 0 * low[..., :1, :]], -2))
     so_far = np.cumsum(low[..., 0, :], -1)
     before = np.exp(np.concatenate([0 * so_far[..., :1], so_far[..., :-1]], -1))
@@ -84,7 +74,6 @@ def first_episode(low):
 
 
 def alone(eater, serv):
-    """(suspects held, trigger pattern × outcome) of one meal watched for the whole window."""
     edges = np.arange(0, WINDOW + SLOT / 2, SLOT)
     f = eater.onsets(edges)
     terms = eater.fires(serv, f[:, :-1], f[:, 1:])
@@ -95,7 +84,6 @@ def alone(eater, serv):
 
 
 def pair(eater, first, serv, gap):
-    """The same for a breakfast and a meal `gap` hours after it, inside the window: pattern × 16 joint outcomes."""
     held = tuple(np.flatnonzero((np.asarray(first) > 0) | (np.asarray(serv) > 0)))
     on, rows = patterns(held), [1 + i for i in held]
     cuts = [c for c in np.arange(0, gap, SLOT) if gap - c >= LAST_SLOT_AT_LEAST]
@@ -135,7 +123,6 @@ def shared_bits(joint):
     apart = joint.sum(1, keepdims=True) * joint.sum(0, keepdims=True)
     there = joint > 0
     p, q = joint[there], apart[there]
-    # A double's logarithm is off by 1 part in 10^16, near 1 too where it is handed the lift over 1.
     near = p > q / 2
     log = np.where(
         near, np.log1p(((p - q) / q).astype(float)), np.log((p / q).astype(float))
@@ -144,7 +131,6 @@ def shared_bits(joint):
 
 
 def told(model, draws, tables, groups):
-    """The bits, and the bits with each group of draws left out, from chances that `tables(k)` gives under draw k."""
     parts = []
     for group in groups:
         part = 0
@@ -169,15 +155,12 @@ def batches(draws):
 
 
 class Morning:
-    """Exact scores for one set of draws; `groups` is whole(draws) where no error estimate is needed."""
-
     def __init__(self, day, draws, groups):
         self.day, self.draws, self.groups = day, draws, groups
         self.eaters = [Eater(day.model, day.config, par) for par in draws]
         self.known = {}
 
     def meals(self, meals_of):
-        """The bits a run of meals tells, each on a day of its own."""
 
         def table(k):
             out = np.ones((2**self.day.model.d.n, 1), LD)
@@ -197,7 +180,6 @@ class Morning:
         return [picker._order_servings(self.day.model, ids, par) for par in self.draws]
 
     def after(self, first, meals):
-        """What these second meals add to the breakfast order `first`, at the log's own gaps."""
         model, breakfast = self.day.model, self.servings(first)
         bits, rest = (-x for x in self.order(first))
         for gap, share in picker.gaps(self.day.log):

@@ -19,7 +19,6 @@ NEAR, FAR = 6, 2  # guess, #8587
 
 
 def morning(day):
-    """What scripts/suspects.py asks of the picker once a morning."""
     model, log, draws = day.model, day.log, day.draws
     scores = picker.dish_scores(model, log, draws)
     bare = picker.no_garlic(model, log, draws, day.seed)

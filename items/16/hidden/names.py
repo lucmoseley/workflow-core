@@ -1,5 +1,3 @@
-"""Names that a script in the tree reads from the picker's modules and that are no longer there."""
-
 import ast
 import importlib
 import json

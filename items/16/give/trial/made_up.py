@@ -1,5 +1,3 @@
-"""A made-up log, menu and set of draws in the shapes that scripts/suspects.py gives scripts/picker.py."""
-
 import copy
 import json
 from datetime import date, timedelta
@@ -27,7 +25,6 @@ def doses(rng, low, high):
 
 
 def dish(rng, name, cafe, tests, others, **flags):
-    """A dish that holds the suspects `tests` for all but sure, and `others` more by a small chance."""
     rest = [i for i in IDS if i not in (*tests, "alcohol", "fructans")]
     has = {i: doses(rng, 0.6, 1) for i in tests}
     has |= {
@@ -44,7 +41,6 @@ def dish(rng, name, cafe, tests, others, **flags):
 
 
 def dishes(rng, breakfasts, sides, logged, menu, others):
-    """The logged dishes, the menu's own and the prices. The suspect each one tests differs from seed to seed."""
     single = [i for i in IDS if i not in ("fat", "alcohol", "fructans", *orders.LEAVE)]
     turn = [str(i) for i in rng.permutation(single)]
     log, more, prices = {}, {}, {}
@@ -57,7 +53,6 @@ def dishes(rng, breakfasts, sides, logged, menu, others):
             others,
             breakfast=True,
         )
-        # Every breakfast holds some fat, as every one in the real log does.
         log[f"breakfast-{k}"]["has"]["fat"] = [1, 1, int(rng.integers(1, 4))]
         prices[f"breakfast-{k}"] = int(rng.integers(11, 16)) * 5000
     for k in range(sides):
@@ -77,7 +72,6 @@ def dishes(rng, breakfasts, sides, logged, menu, others):
 
 
 def days(rng, gaps, log):
-    """A day for each gap in minutes between breakfast and the next meal, some with a third meal, and gas."""
     mornings = [d for d, x in log.items() if x.get("breakfast")]
     rest = [d for d, x in log.items() if not x.get("breakfast") and not x.get("side")]
     out = []
@@ -107,7 +101,6 @@ def days(rng, gaps, log):
 
 
 def draw(model, seed, chain, fix=None):
-    """What the sampler saves, from the prior: made-up parameters with the exact chances of every trigger set under them."""
     got = sm.Sampler(model, np.random.default_rng(seed)).draw()
     got["chain"] = chain
     for key, value in (fix or {}).items():
@@ -131,7 +124,6 @@ def make(
     onset_spread=None,
     carry_h=None,
 ):
-    """Everything one morning's picks need. The gaps are in minutes; `fix` sets parameters of every draw."""
     rng = np.random.default_rng([seed, 1])
     config = copy.deepcopy(CONFIG)
     config["daily_picks"] = {

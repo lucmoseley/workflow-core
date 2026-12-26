@@ -1,5 +1,3 @@
-"""python3 check.py [--reference]: whole made-up mornings against exact scores. python3 check.py --limits: a test for each limit of task.md."""
-
 import json
 import pickle
 import subprocess

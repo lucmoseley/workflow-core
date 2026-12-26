@@ -1,4 +1,4 @@
-"""Whether an answer is right, given what `truth.py` found: a list of (what is asked, what came out, what should have)."""
+from itertools import pairwise
 
 from near import close, most
 
@@ -18,10 +18,9 @@ def by_name(what, got, true):
 
 
 def falling(what, rows):
-    """Rows ranked by true score, most first, but for scores too close to rank."""
     return [
         (f"the order of {what}", f"{a} before {b}", f"{b} first: {y!r} is over {x!r}")
-        for (a, x), (b, y) in zip(rows, rows[1:])
+        for (a, x), (b, y) in pairwise(rows)
         if y > x and not close(x, y)
     ]
 
@@ -88,7 +87,6 @@ def second(got, true):
 
 
 def handed(calls, true, pick):
-    """The scores that went to tie_screen.tie_set: `true` is {id: (bits, bits with each batch left out)}."""
     out, seen = [], set()
     for call in calls:
         for cid, bits, rest in call:

@@ -1,5 +1,3 @@
-"""What the picker should answer: exact scores, and every pick they allow where two are too close for ordinary arithmetic to part."""
-
 import numpy as np
 import picker
 import tie_screen
@@ -16,7 +14,6 @@ def flat(got):
 
 
 def screened(rough):
-    """The candidates scored on every draw: (those sure to be, those the coarse scores leave open)."""
     if len(rough) <= NEAR:
         return list(rough), []
     ranked = sorted(rough.values(), reverse=True)
@@ -30,7 +27,6 @@ def screened(rough):
 
 
 def tied(lead, scored):
-    """The candidates tied with this leader: (sure, open)."""
     top, top_rest = scored[lead]
     k, n = len(scored), len(top_rest)
     if k == 1 or n < tie_screen.MIN_BATCHES:
@@ -51,7 +47,6 @@ def tied(lead, scored):
 
 
 def winners(scored, *, dirt, price, seed, day):
-    """Every candidate that may win: one, unless two scores are within rounding of each other where it matters."""
     top = max(float(b) for b, _ in scored.values())
     out = []
     for lead in (c for c, (b, _) in scored.items() if close(float(b), top)):
@@ -67,7 +62,6 @@ def winners(scored, *, dirt, price, seed, day):
 
 
 def second(day, first):
-    """order_scores: the scores of every candidate, and who may win."""
     cands = eligible(day, first, ())
     fine, coarse = day.fine, day.coarse
 
@@ -106,7 +100,6 @@ def second(day, first):
 
 
 def morning(day):
-    """todays_picks, once for each way that close scores leave open."""
     scores = dishes(day)
     paths, ways, orders = [[]], [], {}
     real = picker._screen_orders, picker.order_scores
@@ -193,7 +186,6 @@ def challenges(day):
 
 
 def garlic(day):
-    """Every dish asked about, whether or not it gains."""
     out = {}
     trust = picker.orders.trust_of(day.log)
     for did, dish in day.log["dishes"].items():
