@@ -3,7 +3,7 @@ import { writeFileAtomic } from "./atomic-write.js";
 import { canonicalJson } from "./canonical-json.js";
 import { caught, orFallback } from "./caught.js";
 import { dataOrThrow, readText } from "./file-read.js";
-import { isObject } from "./json-shape.mts";
+import { isObject, isStrings } from "./json-shape.mts";
 import { parseJsonl } from "./jsonl.js";
 import { parseRegister } from "./rulings.mts";
 import { union } from "./rulings-cut.mts";
@@ -54,6 +54,31 @@ function withoutSupersedes(row: Fields): Fields {
 const hasOnlyAddedIds = (base: Fields, row: Fields) =>
 	same(withoutSupersedes(base), withoutSupersedes(row));
 
+const without = (from: readonly string[], these: readonly string[]) =>
+	from.filter((p) => !these.includes(p));
+
+function mergeGoverns(
+	base: unknown,
+	ours: unknown,
+	theirs: unknown,
+): Merged<unknown> {
+	const picked = pick(base, ours, theirs);
+	if (picked !== CONFLICT) return picked;
+	if (!isStrings(base) || !isStrings(ours) || !isStrings(theirs))
+		return CONFLICT;
+	const [oursLeft, theirsLeft] = [without(base, ours), without(base, theirs)];
+	const [oursNew, theirsNew] = [without(ours, base), without(theirs, base)];
+	const isMovedApart =
+		oursLeft.some((p) => theirsLeft.includes(p)) &&
+		without(oursNew, theirsNew).length > 0 &&
+		without(theirsNew, oursNew).length > 0;
+	const kept = without(
+		[...new Set([...ours, ...theirs])],
+		[...oursLeft, ...theirsLeft],
+	);
+	return isMovedApart || kept.length === 0 ? CONFLICT : kept; // ruling:R8582-2 ruling:R8589-1
+}
+
 function mergeRow(
 	base: Fields | undefined,
 	ours: Fields | undefined,
@@ -66,8 +91,13 @@ function mergeRow(
 	if (!ours || !theirs)
 		return hasOnlyAddedIds(base, kept) ? undefined : CONFLICT;
 	const supersedes = union(ours.supersedes, theirs.supersedes);
-	if (supersedes.length === 0) return mergeFields(base, ours, theirs);
-	return mergeFields(base, { ...ours, supersedes }, { ...theirs, supersedes });
+	const governs = mergeGoverns(base.governs, ours.governs, theirs.governs);
+	if (governs === CONFLICT) return CONFLICT;
+	const merged = {
+		...(supersedes.length > 0 ? { supersedes } : {}),
+		...(governs === undefined ? {} : { governs }),
+	};
+	return mergeFields(base, { ...ours, ...merged }, { ...theirs, ...merged });
 }
 
 interface Side {

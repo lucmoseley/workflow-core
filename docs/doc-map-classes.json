@@ -101,7 +101,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": "The rulings register: one JSON line per binding founder ruling, an overturned one deleted and named by its successor; `scripts/rulings-review.mts` reads the in-force entries for the Spec axis",
-		"route": "Written by `scripts/record-ruling.mts`, committed by pathspec in that session, and cut to binding rulings by `scripts/cut-rulings-register.mts`; never hand-edited",
+		"route": "Written by `scripts/record-ruling.mts`, whose `--regovern` changes the paths an entry in force governs, committed by pathspec in that session, and cut to binding rulings by `scripts/cut-rulings-register.mts`; never hand-edited",
 		"consumes": null
 	},
 	".claude/rulings/retired.json": {

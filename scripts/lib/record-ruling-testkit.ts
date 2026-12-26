@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
+import { RECORDED_SHAPES } from "./gh-fake.ts";
 import { installGhStubServer } from "./gh-stub.ts";
 import { initGitRepo, mkScratchDir, setCutOver } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
@@ -11,7 +12,8 @@ import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
 
 const SCRIPT = path.resolve(__dirname, "..", "record-ruling.mts");
 
-const HANDLER = `const fs = require("node:fs");
+const HANDLER = `${RECORDED_SHAPES}
+const fs = require("node:fs");
 const path = require("node:path");
 const f = (n) => path.join(env.STUB_DIR, n);
 const a = argv;
@@ -22,9 +24,7 @@ const refused = () => fs.existsSync(f("refuses.txt")) && a.join(" ").startsWith(
 if (refused()) { err("HTTP 502: Bad Gateway\\n"); exit(1); }
 const citer = /^repos\\/acme\\/widgets\\/issues\\/(\\d+)\\/comments/.exec(a[1] ?? "")?.[1];
 if (a[0] === "api" && JSON.parse(fs.readFileSync(f("citers.json"), "utf8")).some((c) => String(c.number) === citer))
-	say([logged().filter((c) => c.comment === citer).map((c, i) => ({ id: i, body: c.body, html_url: "https://github.com/acme/widgets/issues/" + citer + "#issuecomment-" + i, created_at: "2026-12-13T10:00:00Z", user: { login: "me" } }))]);
-if (a[0] === "api" && (a[1] ?? "").startsWith("repos/acme/widgets/issues?state=all&labels=origin:founder&"))
-	say([logged().filter((c) => c.create).map((c) => ({ number: 901, title: c.create }))]);
+	say(asRecorded("commentsPage", [logged().filter((c) => c.comment === citer).map((c, i) => ({ id: i, body: c.body, html_url: "https://github.com/acme/widgets/issues/" + citer + "#issuecomment-" + i, created_at: "2026-12-13T10:00:00Z", user: { login: "me" } }))]));
 if (a[0] === "issue" && a[1] === "list" && (a[a.indexOf("--search") + 1] ?? "").includes(" in:body")) say(JSON.parse(fs.readFileSync(f("citers.json"), "utf8")));
 if (a[0] === "issue" && a[1] === "comment") { log({ comment: a[2], body: stdin }); say("https://github.com/acme/widgets/issues/" + a[2] + "#issuecomment-1\\n"); }
 if (a[0] === "api" && a[1] === "repos/acme/widgets/labels") say([[{ name: "takes:implement" }, { name: "origin:founder" }]]);
@@ -38,7 +38,8 @@ if (a[0] === "api" && a[1].startsWith("repos/") && a[1].endsWith("/comments")) {
 }
 if (a[0] === "issue" && a[1] === "list") say([]);
 if (a[0] === "api" && a[1] === "graphql") say({ data: { search: { nodes: [], pageInfo: { hasNextPage: false } } } });
-if (a[0] === "api" && a[1].startsWith("repos/acme/widgets/issues") && a.some((x) => String(x).startsWith("since="))) say([[]]);
+if (a[0] === "api" && a[1].startsWith("repos/acme/widgets/issues") && a.some((x) => String(x).startsWith("since=")))
+	say(asRecorded("issuesPage", [logged().filter((c) => c.create).map((c) => ({ number: 901, title: c.create }))]));
 if (a[0] === "issue" && a[1] === "create") {
 	const title = a[a.indexOf("--title") + 1];
 	const labels = a.flatMap((x, i) => (a[i - 1] === "--label" ? [x] : []));

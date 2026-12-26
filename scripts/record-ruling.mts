@@ -31,6 +31,13 @@ import { localDate } from "./lib/local-date.js";
 import { readPostedComments } from "./lib/posted-comments.mts";
 import { requiredGroup } from "./lib/regex-group.mts";
 import {
+	buildRegovernMessage,
+	type Lists,
+	PATH_FLAGS,
+	readRegovern,
+	resolveRegovern,
+} from "./lib/regovern-mode.mts";
+import {
 	ACCEPTS_RULE,
 	BINDING_BAR,
 	byId,
@@ -57,7 +64,7 @@ import {
 import {
 	fileBuild,
 	type Outcome,
-	type Retirement,
+	type Succession,
 	tellAllCiters,
 } from "./lib/rulings-follow.mts";
 import { reservePastPostedIds } from "./lib/rulings-mint.mts";
@@ -109,6 +116,7 @@ const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
   node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--accepts D<ticket>-<n>[,…]|none] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> --add-to <id of an entry already recorded> (--supersedes | --reverses) <id>[,<id>…] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> --regovern <id>[,<id>…] [--add-path "<path[#heading]>"]… [--drop-path "<path[#heading]>"]… [--move-path "<path[#heading]> -> <path[#heading]>"]…
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
 ${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE} ${ACCEPTS_RULE}`;
 
@@ -126,6 +134,10 @@ const FLAGS = {
 	"--supersedes": "value",
 	"--reverses": "value",
 	"--add-to": "value",
+	"--regovern": "value",
+	"--add-path": "list",
+	"--drop-path": "list",
+	"--move-path": "list",
 	"--no-build": "value",
 	"--build-ticket": "value",
 	"--none": "value",
@@ -456,7 +468,7 @@ interface Recording {
 	root: string;
 	texts: Texts;
 	entry: Entry;
-	retirement: Retirement | null;
+	retirement: Succession | null;
 	isRerun: boolean;
 }
 
@@ -473,10 +485,10 @@ function followThrough(r: Recording): Outcome[] {
 	return told;
 }
 
-const SUPERSEDING = { superseded: "supersedes", reversed: "reverses" };
+const RETIRING_VERB = { superseded: "supersedes", reversed: "reverses" };
 
-const retireLine = (entry: Entry, { ids, as }: Retire) =>
-	`${entry.id} ${SUPERSEDING[as]} ${ids.join(", ")}.`;
+const buildRetireLine = (entry: Entry, { ids, as }: Retire) =>
+	`${entry.id} ${RETIRING_VERB[as]} ${ids.join(", ")}.`;
 
 const countEntries = (n: number) => (n === 1 ? "an entry" : `${n} entries`);
 
@@ -484,7 +496,7 @@ function readRerunRetirement(
 	root: string,
 	entry: Entry,
 	retire: Retire | null,
-): Retirement | null {
+): Succession | null {
 	if (!retire) return null;
 	const ids = (entry.supersedes ?? []).filter((id) => retire.ids.includes(id));
 	const rows = readOrFail(() => readRetiredEntries(root, ids));
@@ -640,6 +652,12 @@ function findWrittenIds({ sid, want, debt }: OwedPayment, issue: number) {
 	]);
 }
 
+const refuseWritten = (ids: ReadonlySet<string>): never =>
+	io.fail(
+		`this answer's ruling is written already, as ${[...ids].join(", ")}, and its recording stopped part way. Run the command that wrote it again: it does only what is left. Nothing written.`,
+		2,
+	);
+
 function runNone(flags: Flags, issue: number): number {
 	const none = text(flags, "--none");
 	if (!none)
@@ -647,11 +665,7 @@ function runNone(flags: Flags, issue: number): number {
 	const owed = owedFor(flags, issue, true);
 	if (owed) {
 		const written = readOrFail(() => findWrittenIds(owed, issue));
-		if (written.size > 0)
-			io.fail(
-				`this answer's ruling is written already, as ${[...written].join(", ")}, and its recording stopped part way. Run the command that wrote it again: it does only what is left. Nothing written.`,
-				2,
-			); // ruling:R8582-1
+		if (written.size > 0) refuseWritten(written); // ruling:R8582-1
 		if (ledgerPayment(owed, none, issue))
 			commit({
 				root: worktreeRoot(),
@@ -717,7 +731,7 @@ const retirementOf = (
 	entry: Entry,
 	retire: Retire | null,
 	retired: Written["retired"],
-): Retirement | null =>
+): Succession | null =>
 	retire && {
 		olds: retired.map((r) => r.old),
 		successor: entry,
@@ -778,9 +792,9 @@ function runAddTo(flags: Flags, given: string[], issue: number): number {
 			root,
 			issue,
 			paths: writtenPaths(start.texts),
-			written: `the register (${retireLine(entry, retire)})`,
-			subject: `Record that ${entry.id} ${SUPERSEDING[retire.as]} ${countEntries(retire.ids.length)}`,
-			body: retireLine(entry, retire),
+			written: `the register (${buildRetireLine(entry, retire)})`,
+			subject: `Record that ${entry.id} ${RETIRING_VERB[retire.as]} ${countEntries(retire.ids.length)}`,
+			body: buildRetireLine(entry, retire),
 		}),
 		...followThrough(recording),
 	];
@@ -789,6 +803,26 @@ function runAddTo(flags: Flags, given: string[], issue: number): number {
 			`${entry.id} names ${retire.ids.join(", ")} in supersedes already, and nothing is left to do`,
 		]);
 	return exitOf(outcomes, recording);
+}
+
+function runRegovern(flags: Flags, lists: Lists, issue: number): number {
+	const root = worktreeRoot();
+	const asked = readOrFail(() => readRegovern(root, flags, lists));
+	if ("faults" in asked) return refuseUsage(asked.faults);
+	const texts = readOrFail(() => readTexts(root));
+	const resolved = readOrFail(() => resolveRegovern(root, texts, asked));
+	if ("faults" in resolved) return refuseWrite(resolved.faults);
+	writeTexts(root, resolved.texts);
+	const message = buildRegovernMessage(resolved.texts, asked.ids);
+	io.out(`${message.body}\n`);
+	commit({
+		root,
+		issue,
+		paths: writtenPaths(texts),
+		written: "the register",
+		...message,
+	});
+	return 0;
 }
 
 function startRerun(
@@ -880,7 +914,7 @@ function runWrite(flags: Flags, newKeys: string[], issue: number): 0 | 1 {
 			],
 			written: `the register (${entry.id})`,
 			subject: `Record ${entry.id} in the rulings register`,
-			...(retire ? { body: retireLine(entry, retire) } : {}),
+			...(retire ? { body: buildRetireLine(entry, retire) } : {}),
 		}),
 		...followThrough(recording),
 	];
@@ -914,6 +948,11 @@ function main(): number {
 	const refused = readHomeRefusal(worktreeRoot());
 	if (refused !== null) return io.fail(refused, 2);
 	const flags: Flags = { ...parsed.flags };
+	if (flags["--regovern"] !== undefined)
+		return runRegovern(flags, parsed.lists, issue); // ruling:R8582-2
+	const stray = PATH_FLAGS.filter((f) => parsed.lists[f] !== undefined);
+	if (stray.length > 0)
+		return refuseUsage([`${stray.join(", ")} apply only to --regovern`]);
 	if (flags["--add-to"] !== undefined) {
 		const given = Object.keys({ ...parsed.flags, ...parsed.lists });
 		return runAddTo(flags, given, issue);

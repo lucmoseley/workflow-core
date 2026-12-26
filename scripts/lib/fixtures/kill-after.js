@@ -4,6 +4,7 @@ const { syncBuiltinESMExports } = require("node:module");
 
 const { KILL_SCRIPT = "", KILL_AFTER = "" } = process.env;
 
+// #8589
 /**
  * @param {Record<string, any>} mod
  * @param {string} name

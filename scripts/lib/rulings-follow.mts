@@ -1,5 +1,11 @@
 import { fileThrough, readFilerOutcome } from "./file-through.js";
-import { gh, ghApiSlurp, ghIssueListAll, parseErrLine } from "./gh.js";
+import {
+	gh,
+	ghIssueListAll,
+	ghIssuesUpdatedSince,
+	parseErrLine,
+	SINCE_SKEW_MS,
+} from "./gh.js";
 import { readIssueComments } from "./issue-comments.mts";
 import { objectsIn } from "./json-shape.mts";
 import {
@@ -17,11 +23,11 @@ import { fromEnv } from "./session-id.js";
 import { takesLabel } from "./takes-label.js";
 import type { scriptIo } from "./tracker-ops.js";
 
-export type Outcome = "did" | "found" | "failed"; // ruling:R8582-1
+export type Outcome = "did" | "found" | "failed";
 
 type Io = Pick<ReturnType<typeof scriptIo>, "out" | "warn">;
 
-export interface Follow {
+interface Follow {
 	io: Io;
 	repo: string;
 	issue: number;
@@ -29,15 +35,15 @@ export interface Follow {
 	isRerun: boolean;
 }
 
-type Retired = Written["retired"][number];
+type RetiredEntry = Written["retired"][number];
 
-export interface Retirement {
+export interface Succession {
 	olds: Entry[];
 	successor: Entry;
-	as: Retired["as"];
+	as: RetiredEntry["as"];
 }
 
-function citers(repo: string, old: string): number[] {
+function readCiters(repo: string, old: string): number[] {
 	return objectsIn(
 		ghIssueListAll(`the open issues citing ${old}`, [
 			"--repo",
@@ -59,26 +65,39 @@ function citers(repo: string, old: string): number[] {
 
 const NOTICE = "**Ruling replaced:**";
 
-const citesLine = (old: Entry) =>
+const buildCitesLine = (old: Entry) =>
 	`this issue's \`Rulings:\` line cites ${old.id}, which is now`;
 
-const successorLine = (successor: Entry) => `Its successor is ${successor.id} `;
+const buildSuccessorLine = (successor: Entry) =>
+	`Its successor is ${successor.id} `;
 
-const buildNotice = ({ old, successor, as }: Retired) =>
-	`${NOTICE} ${citesLine(old)} ${as} and deleted from the register. Its successor is ${describeEntry(successor)}. Cite ${successor.id} in its place, and re-check the work against it.\n`;
+const buildNotice = ({ old, successor, as }: RetiredEntry) =>
+	`${NOTICE} ${buildCitesLine(old)} ${as} and deleted from the register. Its successor is ${describeEntry(successor)}. Cite ${successor.id} in its place, and re-check the work against it.\n`;
 
-const isTold = (repo: string, number: number, { old, successor }: Retired) =>
+const isTold = (
+	repo: string,
+	number: number,
+	{ old, successor }: RetiredEntry,
+) =>
 	readIssueComments(repo, number).some(({ body }) =>
-		[NOTICE, citesLine(old), successorLine(successor)].every((s) =>
+		[NOTICE, buildCitesLine(old), buildSuccessorLine(successor)].every((s) =>
 			body.includes(s),
 		),
 	);
 
-function tellCiter(follow: Follow, number: number, retired: Retired): Outcome {
+function tellCiter(
+	follow: Follow,
+	number: number,
+	retired: RetiredEntry,
+): Outcome {
 	const { io, repo, isRerun } = follow;
 	const { old, successor } = retired;
 	try {
-		if (isRerun && isTold(repo, number, retired)) return "found"; // ruling:R8582-1
+		const isDone = isRerun && isTold(repo, number, retired); // ruling:R8582-1
+		if (isDone) {
+			io.out(`Done already: #${number} was told of ${successor.id}.\n`); // ruling:R8582-1
+			return "found";
+		}
 		gh(
 			["issue", "comment", String(number), "--repo", repo, "--body-file", "-"],
 			{ input: buildNotice(retired), stdio: ["pipe", "pipe", "pipe"] },
@@ -95,12 +114,12 @@ function tellCiter(follow: Follow, number: number, retired: Retired): Outcome {
 	return "did";
 }
 
-function tellCiters(follow: Follow, retired: Retired): Outcome[] {
+function tellCiters(follow: Follow, retired: RetiredEntry): Outcome[] {
 	const { io, repo, isRerun } = follow;
 	const { old, successor } = retired;
 	let found: number[];
 	try {
-		found = citers(repo, old.id);
+		found = readCiters(repo, old.id);
 	} catch (e) {
 		io.warn(
 			`the open issues citing ${old.id} were not searched (${parseErrLine(e)}), so none was told its successor is ${successor.id}.`,
@@ -112,9 +131,9 @@ function tellCiters(follow: Follow, retired: Retired): Outcome[] {
 	return found.map((number) => tellCiter(follow, number, retired));
 }
 
-const oldIdsOf = ({ olds }: Retirement) => olds.map((o) => o.id).join(", ");
+const oldIdsOf = ({ olds }: Succession) => olds.map((o) => o.id).join(", ");
 
-function buildTicketBody(texts: Texts, n: number, retirement: Retirement) {
+function buildTicketBody(texts: Texts, n: number, retirement: Succession) {
 	const { olds, successor, as } = retirement;
 	const oldIds = oldIdsOf(retirement);
 	const paths = [
@@ -141,16 +160,11 @@ ${buildPathsLine(paths)}${successor.keys.length > 0 ? `\n${buildKeysLine(success
 	return draft(ids);
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-// #8589
 function findFiled(repo: string, title: string, date: string) {
-	const since = new Date(Date.parse(date) - DAY_MS).toISOString();
-	return objectsIn(
-		ghApiSlurp([
-			`repos/${repo}/issues?state=all&labels=origin:founder&since=${since}&per_page=100`,
-		]),
-	).find((i) => i.title === title)?.number;
+	const recorded = new Date(`${date}T00:00:00`).getTime();
+	const since = new Date(recorded - SINCE_SKEW_MS).toISOString();
+	return ghIssuesUpdatedSince(repo, since).find((i) => i.title === title)
+		?.number;
 }
 
 function payFiling(repo: string, issue: number): void {
@@ -161,7 +175,7 @@ function payFiling(repo: string, issue: number): void {
 export function fileBuild(
 	follow: Follow,
 	texts: Texts,
-	retirement: Retirement,
+	retirement: Succession,
 ): Outcome {
 	const { io, repo, issue, root, isRerun } = follow;
 	const { successor } = retirement;
@@ -204,7 +218,7 @@ export function fileBuild(
 	return "did";
 }
 
-export const tellAllCiters = (follow: Follow, retirement: Retirement) =>
+export const tellAllCiters = (follow: Follow, retirement: Succession) =>
 	retirement.olds.flatMap((old) =>
 		tellCiters(follow, {
 			old,

@@ -135,6 +135,10 @@ describe("a second run of the same command (#8589)", () => {
 		expect(again.stdout).toContain(
 			"R12-1 is recorded in full: nothing was left to do",
 		);
+		for (const told of ["#40", "#41"])
+			expect(again.stdout).toContain(
+				`Done already: ${told} was told of R12-1.`,
+			);
 		expect(git("rev-parse", "HEAD")).toBe(head);
 		expect(readCalls().filter((c) => !c.read)).toEqual(calls);
 		expectWhole();

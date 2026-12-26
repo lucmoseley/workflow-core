@@ -174,6 +174,39 @@ describe("settleRegister", () => {
 		expect(settleRegister(base, ended, added)).toBe(jsonl([R1, later]));
 	});
 
+	describe("one entry's governed paths, changed on both sides (#8589)", () => {
+		const settle = (base: string[], trunk: string[], branch: string[]) =>
+			settleRegister(
+				...([base, trunk, branch].map((governs) =>
+					jsonl([buildEntry("R4", { governs })]),
+				) as [string, string, string]),
+			);
+		const buildMerged = (...governs: string[]) =>
+			jsonl([buildEntry("R4", { governs })]);
+
+		it("keeps the path each side added", () => {
+			expect(settle(["a"], ["a", "b"], ["a", "c"])).toBe(
+				buildMerged("a", "b", "c"),
+			);
+		});
+
+		it("drops what either side dropped, and keeps a move beside an addition", () => {
+			expect(settle(["a", "b"], ["a2", "b"], ["a", "b", "c"])).toBe(
+				buildMerged("a2", "b", "c"),
+			);
+			expect(settle(["a", "b", "c"], ["b", "c"], ["a", "c"])).toBe(
+				buildMerged("c"),
+			);
+		});
+
+		it.each([
+			["one path moved to two places", ["a"], ["b"], ["c"]],
+			["drops that together leave none", ["a", "b"], ["a"], ["b"]],
+		])("leaves %s for a hand merge", (_, base, trunk, branch) => {
+			expect(settle(base, trunk, branch)).toBeNull();
+		});
+	});
+
 	it("merges the watermark by source", () => {
 		const buildMark = (issues: string | null) => ({ watermark: { issues } });
 		expect(
