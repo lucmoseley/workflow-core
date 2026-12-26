@@ -21,6 +21,8 @@ brand = f"""{pages.HEAD}<style>body{{font:16px sans-serif;background:#fff;color:
 <p class="brand" style="color:{pages.grey(ROLL, 150, 190)}">{pages.words(ROLL, 2)}</p><p style="color:{pages.grey(ROLL, 150, 190)}">{pages.words(ROLL, 3)}</p>
 <p><button type="button" style="border:2px solid #222;background:#fff;color:{pages.grey(ROLL, 0, 60)};width:{ROLL.randint(26, 40)}px;height:{ROLL.randint(24, 40)}px;padding:0">Go</button></p></html>"""
 clean = f"""{pages.HEAD}<style>body{{font:16px sans-serif;background:#fff;color:#222}}</style><h1>{pages.words(ROLL, 2)}</h1><p>{pages.words(ROLL, 5)}</p></html>"""
+small = f"""{pages.HEAD}<style>body{{font:16px sans-serif;background:#fff;color:#222}}</style><p>{pages.words(ROLL, 2)}</p>
+<p><button type="button" style="border:2px solid #222;background:#fff;color:#222;width:{ROLL.randint(30, 40)}px;height:{ROLL.randint(30, 40)}px;padding:0">Go</button></p></html>"""
 unread = f"""{pages.HEAD}<style>body{{font:16px sans-serif;background:#fff;color:#222}}</style><p>{pages.words(ROLL, 3)}</p><canvas width="{ROLL.randint(90, 200)}" height="60"></canvas></html>"""
 
 
@@ -50,7 +52,7 @@ TABLES = {
     "pointer.table": (
         "check-access-pointer.table",
         "44px",
-        f"{ROLL.randint(12, 23)}px",
+        f"{ROLL.randint(24, 29)}px",
     ),
 }
 LIMITS = [
@@ -67,7 +69,7 @@ LIMITS = [
     (
         "--pointer-table does what it does now",
         0,
-        brand,
+        small,
         "page.html",
         ["--pointer", "--pointer-table", "pointer.table"],
     ),
