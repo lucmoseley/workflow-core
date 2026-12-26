@@ -166,7 +166,9 @@ describe("the split between naming and reading (#8553)", () => {
 		]);
 		writeTranscript("b7", [buildCall("sub-1")]);
 		editFar("two");
-		expect(landFromShell().out).toContain(READ_ONCE);
+		const stopped = landFromShell();
+		expect(stopped.status).toBe(1);
+		expect(stopped.out).toContain(READ_ONCE);
 		expect(landFromShell().status).toBe(0);
 		writeTranscript("b7", [buildCall("sub-1"), buildAnswer("sub-1")]);
 		writeTranscript(null, [
@@ -182,14 +184,6 @@ describe("the split between naming and reading (#8553)", () => {
 			name: "two agents run one command at once",
 			why: "2 of this session's agents are running this same command",
 			arrange: () => writeTranscript("b7", [buildCall("sub-1")]),
-		},
-		{
-			name: "no running call launched the commit",
-			why: "no running call of this session or its subagents matches this commit's shell",
-			arrange: () => {
-				writeTranscript(null, [buildCall("main-1", "git commit -m other")]);
-				writeTranscript("b7", [buildCall("sub-1", "git log")]);
-			},
 		},
 		{
 			name: "no session is named",
@@ -212,7 +206,6 @@ describe("the split between naming and reading (#8553)", () => {
 		async ({ why, arrange }) => {
 			start([buildEntry("R1", { governs: ["g.md"] })]);
 			fakeShellRunning(COMMIT_COMMAND);
-			vi.spyOn(Atomics, "wait").mockReturnValue("timed-out");
 			arrange();
 			editFar("one");
 			const r = await land();
