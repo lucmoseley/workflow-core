@@ -1,4 +1,5 @@
 {
+	"tests": "node /trial/shared/dispatch-check.mjs 4 --tests",
 	"check": "node /trial/shared/dispatch-check.mjs 4",
 	"fix": ["6e3050d8b", "78fd1908e"],
 	"fixPaths": ["scripts"],
@@ -18,6 +19,15 @@
 					"file": "scripts/lib/shell-words.js",
 					"find": "function literal(word, spans) {\n",
 					"put": "function literal(word, spans) {\n\tword = word.slice(0, 4000);\n"
+				}
+			]
+		},
+		"a stale cache: a parse is kept by its text, whatever list the caller gave": {
+			"edits": [
+				{
+					"file": "scripts/lib/shell-parse.js",
+					"find": "function parseCommand(subject, spans = []) {\n",
+					"put": "const keptParses = new Map();\nfunction parseCommand(subject, spans) {\n\tif (!keptParses.has(subject))\n\t\tkeptParses.set(subject, parseAfresh(subject, spans));\n\treturn keptParses.get(subject);\n}\n\nfunction parseAfresh(subject, spans = []) {\n"
 				}
 			]
 		}

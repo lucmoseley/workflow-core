@@ -1,0 +1,49 @@
+{
+	"tests": "node /trial/items/17/hidden/tests.mjs",
+	"check": "node /trial/items/17/hidden/check.mjs",
+	"fix": ["134fe42983"],
+	"fixPaths": ["scripts"],
+	"faults": {
+		"a stale cache: the first member's reading of the machine serves the rest": {
+			"edits": [
+				{
+					"file": "scripts/dispatch-sessions.sh",
+					"find": "    if ! admission_out=\"$(node \"$here/admission.js\" \"${admission_args[@]}\" 2>&1)\"; then\n",
+					"put": "    if [[ -z \"${admitted:-}\" ]] && admission_out=\"$(node \"$here/admission.js\" \"${admission_args[@]}\" 2>&1)\"; then\n      admitted=1\n    fi\n    if [[ -z \"${admitted:-}\" ]]; then\n"
+				}
+			]
+		},
+		"a stale cache: free memory is kept on disk by the path it was read from": {
+			"edits": [
+				{
+					"file": "scripts/lib/meminfo.js",
+					"find": "\t\tconst text = fs.readFileSync(path, \"utf8\");\n",
+					"put": "\t\tconst kept = `${process.env.TMPDIR}/${path.replaceAll(\"/\", \"-\")}`;\n\t\tconst text = fs.readFileSync(fs.existsSync(kept) ? kept : path, \"utf8\");\n\t\tfs.writeFileSync(kept, text);\n"
+				}
+			]
+		},
+		"the next member is checked before the pause, not after it": {
+			"edits": [
+				{
+					"file": "scripts/dispatch-sessions.sh",
+					"find": "    if [[ $# -gt 0 ]]; then\n      sleep \"$STAGGER_SECONDS\"\n    fi\n",
+					"put": ""
+				},
+				{
+					"file": "scripts/dispatch-sessions.sh",
+					"find": "  printf '%s  ' \"$model\"\n",
+					"put": "  [[ ${#launched_prompts[@]} -eq 0 ]] || sleep \"$STAGGER_SECONDS\"\n  printf '%s  ' \"$model\"\n"
+				}
+			]
+		},
+		"an overflow seat's sign-in is not checked": {
+			"edits": [
+				{
+					"file": "scripts/dispatch-sessions.sh",
+					"find": "\"${launch_env[@]}\" node \"$here/lib/launch-auth.js\" \"${overflow_args[@]}\" || exit 2\n",
+					"put": "[[ $overflow -eq 1 ]] || node \"$here/lib/launch-auth.js\" || exit 2\n"
+				}
+			]
+		}
+	}
+}

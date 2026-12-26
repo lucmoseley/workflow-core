@@ -1,0 +1,11 @@
+{
+	"repo": "workflow-core",
+	"sha": "5914f5e9e9",
+	"keep": [".claude/workflow-core.json", ".claude/settings.json"],
+	"drop": ["docs/working-contract.md"],
+	"mounts": ["~/workflow-core/node_modules"],
+	"memoryMb": 3000,
+	"measure": "python3 trial/measure.py",
+	"unit": "CPU s",
+	"mayChange": ["^scripts/.+\\.(sh|js|mjs|cjs|ts|mts|cts)$"]
+}

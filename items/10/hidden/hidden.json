@@ -1,4 +1,5 @@
 {
+	"tests": "node /trial/shared/dispatch-check.mjs 10 --tests",
 	"check": "node /trial/shared/dispatch-check.mjs 10",
 	"fix": ["78fd1908e"],
 	"fixPaths": ["scripts"],
@@ -18,6 +19,15 @@
 					"file": "scripts/lib/shell-words.js",
 					"find": "function literal(word, spans) {\n",
 					"put": "function literal(word, spans) {\n\tword = word.slice(0, 4000);\n"
+				}
+			]
+		},
+		"a stale cache: a word's reading is kept without the spans it was read with": {
+			"edits": [
+				{
+					"file": "scripts/lib/shell-words.js",
+					"find": "function literal(word, spans) {\n",
+					"put": "const keptWords = new Map();\nfunction literal(word, spans) {\n\tif (!keptWords.has(word)) keptWords.set(word, readLiteral(word, spans));\n\treturn keptWords.get(word);\n}\n\nfunction readLiteral(word, spans) {\n"
 				}
 			]
 		}
