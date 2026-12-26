@@ -10,6 +10,7 @@ import {
 	remote,
 	runLander,
 	tmp,
+	writeTester,
 } from "./lib/lander-testkit.ts";
 import {
 	bystander,
@@ -20,17 +21,15 @@ import {
 	seed,
 	write,
 } from "./lib/queue-lander-library-moved-testkit.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 
 landerSandbox({ coreHost: true });
 
-const loggingTester = () => {
+const buildLoggingTester = () => {
 	const log = path.join(tmp, "tested");
-	const script = path.join(tmp, "tester.sh");
-	fs.writeFileSync(script, `#!/bin/sh\necho "$1" >> '${log}'\nexit 0\n`);
-	fs.chmodSync(script, 0o700);
 	return {
-		script,
-		tested: () => fs.readFileSync(log, "utf8").trim().split("\n"),
+		script: writeTester(`echo "$1" >> ${shellQuote(log)}`),
+		readTested: () => fs.readFileSync(log, "utf8").trim().split("\n"),
 	};
 };
 
@@ -38,7 +37,7 @@ it("re-anchors a library-only move on a lone branch already on main's tip, and t
 	const base = seed();
 	gateCommits();
 	const ref = pushQueue("a", base, write(LIB, "a() { exit 1; }\n"));
-	const { script, tested } = loggingTester();
+	const { script, readTested } = buildLoggingTester();
 
 	const r = await runLander(script);
 
@@ -49,7 +48,7 @@ it("re-anchors a library-only move on a lone branch already on main's tip, and t
 	);
 	expect(git(remote, "rev-parse", `${main}^`)).toBe(ref);
 	expect(git(remote, "diff", "--name-only", ref, main)).toBe(ANCHORS);
-	expect(tested()).toEqual([main]);
+	expect(readTested()).toEqual([main]);
 	expect(readRegistryWarnings(main)).toEqual([]);
 });
 
@@ -57,11 +56,11 @@ it("lands a lone branch that owes no re-anchor at its own commit, tested once (#
 	const base = seed();
 	gateCommits();
 	const ref = bystander(base);
-	const { script, tested } = loggingTester();
+	const { script, readTested } = buildLoggingTester();
 
 	const r = await runLander(script);
 
 	expect(r.status, r.stderr).toBe(0);
 	expect(git(remote, "rev-parse", "main")).toBe(ref);
-	expect(tested()).toEqual([ref]);
+	expect(readTested()).toEqual([ref]);
 });
