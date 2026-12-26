@@ -1,0 +1,64 @@
+{
+	"tests": "node /trial/items/15/hidden/tests.mjs",
+	"check": "node /trial/items/15/hidden/check.mjs",
+	"fix": ["eab37d62e3", "8e085ecff4"],
+	"fixPaths": ["scripts"],
+	"faults": {
+		"a looked-up path is kept while the process itself changes links": {
+			"onto": "fix",
+			"edits": [
+				{
+					"file": "scripts/lib/read-audit-preload.js",
+					"find": "const unsettle = () => settled.clear();",
+					"put": "const unsettle = () => {};"
+				}
+			]
+		},
+		"what a variable hands a child is kept by its name and value, not the folder": {
+			"edits": [
+				{
+					"file": "scripts/lib/read-audit-preload.js",
+					"find": "\tconst envPaths = (name, value, named) => {\n",
+					"put": "\tconst keptPaths = new Map();\n\tconst envPaths = (name, value, named) => {\n\t\tconst key = `${name}=${value}`;\n\t\tif (!keptPaths.has(key)) keptPaths.set(key, lookUpPaths(name, value, named));\n\t\treturn keptPaths.get(key) ?? [];\n\t};\n\tconst lookUpPaths = (name, value, named) => {\n"
+				}
+			]
+		},
+		"a word's answer is kept by the word and the folder, not the links": {
+			"edits": [
+				{
+					"file": "scripts/lib/read-audit-handed.js",
+					"find": "\t\treturn (word) => {\n",
+					"put": "\t\treturn (word) => {\n\t\t\tconst key = `${cwd}\\0${text}\\0${word}`;\n\t\t\tif (!answers.has(key)) answers.set(key, answerOf(word));\n\t\t\treturn answers.get(key) ?? [];\n\t\t};\n\t\tfunction answerOf(word) {\n"
+				},
+				{
+					"file": "scripts/lib/read-audit-handed.js",
+					"find": "\t\t\treturn [...out];\n\t\t};\n\t};\n\treturn { spelt, from };",
+					"put": "\t\t\treturn [...out];\n\t\t}\n\t};\n\treturn { spelt, from };"
+				},
+				{
+					"file": "scripts/lib/read-audit-handed.js",
+					"find": "function buildHanded(root) {\n",
+					"put": "function buildHanded(root) {\n\tconst answers = new Map();\n"
+				}
+			]
+		},
+		"the file a program's name runs is looked up once": {
+			"edits": [
+				{
+					"file": "scripts/lib/read-audit-preload.js",
+					"find": "\tconst binOf = (file, cwd, envPairs) => {\n",
+					"put": "\tconst bins = new Map();\n\tconst binOf = (file, cwd, envPairs) => {\n\t\tconst key = `${file}\\0${cwd}\\0${pathDirs(envPairs).join(\":\")}`;\n\t\tif (!bins.has(key)) bins.set(key, findBin(file, cwd, envPairs));\n\t\treturn bins.get(key) ?? [];\n\t};\n\tconst findBin = (file, cwd, envPairs) => {\n"
+				}
+			]
+		},
+		"a name glued to an option is looked for in its first letters only": {
+			"edits": [
+				{
+					"file": "scripts/lib/read-audit-handed.js",
+					"find": "\tfor (let at = Math.max(1, end - NAME_MAX); at < end; at++) {",
+					"put": "\tfor (let at = Math.max(1, end - NAME_MAX); at < Math.min(end, 2); at++) {"
+				}
+			]
+		}
+	}
+}

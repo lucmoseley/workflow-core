@@ -1,0 +1,11 @@
+{
+	"repo": "workflow-core",
+	"sha": "47ba1f25c7",
+	"keep": [],
+	"drop": [],
+	"mounts": ["~/workflow-core/node_modules"],
+	"memoryMb": 3000,
+	"measure": "python3 trial/measure.py",
+	"unit": "CPU ms a spawn",
+	"mayChange": ["^scripts/.+\\.(js|mjs|cjs|ts|mts|cts)$"]
+}
