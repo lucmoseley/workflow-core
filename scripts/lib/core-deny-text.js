@@ -1,5 +1,3 @@
-const { scanJs } = require("./strip-comments.js");
-
 const BOUND_TO_RE = /(?<![\w$.])([A-Za-z_$][\w$]*)\s*\+?=\s*$/;
 
 // guess, #5529
@@ -129,7 +127,7 @@ const callRe = (name) =>
 function replaceSpans(source, spans) {
 	let out = "";
 	let done = 0;
-	for (const { from, to, fill } of spans.sort((a, b) => a.from - b.from)) {
+	for (const { from, to, fill } of spans.toSorted((a, b) => a.from - b.from)) {
 		if (from < done) continue;
 		out += source.slice(done, from) + fill.repeat(to - from);
 		done = to;
@@ -138,7 +136,7 @@ function replaceSpans(source, spans) {
 }
 
 /**
- * @typedef {ReturnType<typeof scanJs>} Scan
+ * @typedef {ReturnType<typeof import("./strip-comments.js").scanJs>} Scan
  * @param {string} source
  * @param {Scan} scan
  * @returns {Lexed}
@@ -227,10 +225,10 @@ function followedSpans(lx, name) {
 
 /**
  * @param {string} source
- * @param {Scan} [scan]
+ * @param {Scan} scan
  * @returns {string[]}
  */
-function coreDenyTexts(source, scan = scanJs(source)) {
+function coreDenyTexts(source, scan) {
 	const lx = lex(source, scan);
 	/** @type {Set<string>} */
 	const texts = new Set();
@@ -245,9 +243,9 @@ function coreDenyTexts(source, scan = scanJs(source)) {
 
 /**
  * @param {string} source
- * @param {Scan} [scan]
+ * @param {Scan} scan
  */
-function decideModule(source, { comments } = scanJs(source)) {
+function decideModule(source, { comments }) {
 	const code = replaceSpans(
 		source,
 		comments.map(([from, to]) => ({ from, to, fill: "" })),
