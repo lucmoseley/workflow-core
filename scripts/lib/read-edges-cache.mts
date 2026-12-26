@@ -259,17 +259,14 @@ interface Tree {
 	literalOf: (module: string, name: string) => string | null;
 }
 
-function hashTree({
-	tracked,
-	read,
-	filterOf,
-	literalOf,
-}: {
+interface TreeReaders {
 	tracked: Set<string>;
 	read: (p: string) => string;
 	filterOf: ListFilter;
 	literalOf: Tree["literalOf"];
-}): Tree {
+}
+
+function hashTree({ tracked, read, filterOf, literalOf }: TreeReaders): Tree {
 	const shas = new Map<string, string>();
 	const shaOf = (p: string): string => {
 		let s = shas.get(p);
@@ -435,7 +432,7 @@ export function openDeriveCache(
 		say,
 		dir = readCacheDir(root),
 		...given
-	}: Parameters<typeof hashTree>[0] & {
+	}: TreeReaders & {
 		say: (line: string) => void;
 		dir?: string | null | undefined;
 	},

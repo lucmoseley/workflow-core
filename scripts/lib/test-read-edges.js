@@ -23,7 +23,8 @@ const {
 } = require("./test-kind.mts");
 const { localRequires, stripTypeOnly } = require("./local-requires.js");
 const { spellUrlPaths } = require("./import-url-paths.mts");
-const { once, traced, tracedRead } = require("./derive-ledger.mts");
+const { traced, tracedRead } = require("./derive-ledger.mts");
+const { oncePer } = require("./once.mts");
 
 /**
  * @typedef {import("./derive-ledger.mts").PathLookup} PathLookup
@@ -221,7 +222,7 @@ function exportedLiterals(text) {
 
 /** @param {(p: string) => string} read @returns {LiteralOf} */
 function buildLiteralOf(read) {
-	const literalsOf = once((module) => exportedLiterals(read(module)));
+	const literalsOf = oncePer((module) => exportedLiterals(read(module)));
 	return (module, name) => literalsOf(module)(name);
 }
 
@@ -2768,7 +2769,6 @@ function nodeReadsOf(file, text, tracked, consts) {
  * @param {import("./derive-ledger.mts").Parse<StepKind>} parse
  */
 function buildSteps(tracked, given, ledger, parse) {
-	// #8585
 	const read = tracedRead(ledger, given);
 	/** @type {(kind: StepKind, fn: (p: string) => string[]) => (p: string) => string[]} */
 	const parseList = (kind, fn) => {

@@ -10,7 +10,6 @@ import type {
 import {
 	type ListFilter,
 	newLedger,
-	once,
 	TracedPaths,
 	traced,
 	tracedParse,
@@ -21,6 +20,7 @@ import { parseEdges } from "./guard-reach.js";
 import { isUnder } from "./is-under.mts";
 import { asObject, objectsIn } from "./json-shape.mts";
 import { entryAt } from "./list-entry.mts";
+import { oncePer } from "./once.mts";
 import { programLibs } from "./program-libs.js";
 import { pythonUnseenSites } from "./python-test-reads.js";
 import { escapeRe, requiredGroup } from "./regex-group.mts";
@@ -253,14 +253,14 @@ interface Walk {
 	depth: number;
 }
 
-function isFirstMet(node: PathNode, { id }: Walk): boolean {
+function markMet(node: PathNode, { id }: Walk): boolean {
 	if (node.walk === id) return false;
 	node.walk = id;
 	return true;
 }
 
-function isNewlyReached(node: PathNode, walk: Walk): boolean {
-	if (!isFirstMet(node, walk)) return false;
+function markReached(node: PathNode, walk: Walk): boolean {
+	if (!markMet(node, walk)) return false;
 	if (walk.depth < node.depth) {
 		node.depth = walk.depth;
 		node.readers = [];
@@ -305,8 +305,8 @@ function buildNearestReaders(
 		for (const s of frontier) {
 			expand(s);
 			for (const d of s.loads)
-				if (isNewlyReached(d, walk) && d.isScript) next.push(d);
-			for (const d of s.reads) isNewlyReached(d, walk);
+				if (markReached(d, walk) && d.isScript) next.push(d);
+			for (const d of s.reads) markReached(d, walk);
 		}
 		return next;
 	};
@@ -315,7 +315,7 @@ function buildNearestReaders(
 		walk: (test, reads) => {
 			const walk = { test, id: ++walks, depth: 0 };
 			const held = [...reads].map(nodeOf);
-			for (const node of [nodeOf(test), ...held]) isFirstMet(node, walk);
+			for (const node of [nodeOf(test), ...held]) markMet(node, walk);
 			let frontier = held.filter((n) => n.isScript);
 			while (frontier.length > 0) {
 				walk.depth++;
@@ -395,19 +395,19 @@ function buildDeriver(
 		}).map((e) => e.to),
 	]);
 	const launchesOf = (p: string) => entryAt(launches(p), 0, "launches parse");
-	const programLibsOf = once(buildLibsResolver(tracked, steps.requiresOf));
-	const programReadsOf = once((p) => {
+	const programLibsOf = oncePer(buildLibsResolver(tracked, steps.requiresOf));
+	const programReadsOf = oncePer((p: string) => {
 		const found = programLibReads(steps.programCallsOf(p), programLibsOf);
 		ledger.warn(found.warnings);
 		return found.reads;
 	});
 	// #5946
-	const helperOf = once((h) => {
+	const helperOf = oncePer((h: string) => {
 		const { reads, imports, loadsRules } = steps.helperOf(h);
 		return { reads: [...reads, ...programReadsOf(h)], imports, loadsRules };
 	});
 	const coreEdges = buildCoreEdges(tracked, read, ledger, parses.launches);
-	const ruleIdsOf = once((p) => ruleEdgesFor(read(p), tracked));
+	const ruleIdsOf = oncePer((p: string) => ruleEdgesFor(read(p), tracked));
 	const closures = buildNearestReaders(loadsOf, readsOf);
 	const ruleReads = (t: string, loadsRules: boolean, helpers: string[]) => {
 		if (loadsRules) return [t, ...helpers].flatMap(ruleIdsOf);
