@@ -4,8 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wakeChromeProfile } from "./chrome-profile.mts";
-import { relayedArgv } from "./desktop-powershell-fake.ts";
+import { buildFakeDesktop } from "./chrome-windows-fake.ts";
 import { writeFakeBin } from "./fake-bin.ts";
+import { toWin } from "./windows-host.js";
 
 let dir = "";
 let users = "";
@@ -15,8 +16,22 @@ let exe = "";
 let launches: string[] = [];
 let pairWaitsDone = 0;
 
-const RUNNING = { processes: 9, windows: [] };
-const BLANK = { hwnd: 4, title: "New tab - Google Chrome" };
+const BLANK_1 = {
+	hwnd: 1,
+	title: "New tab - Google Chrome",
+	app: "Chrome.UserData.Profile1",
+};
+const RUNNING = { processes: 9, windows: [BLANK_1] };
+const ELSEWHERE_7 = {
+	hwnd: 7,
+	title: "Test page - Google Chrome",
+	app: "Chrome.probe.Default",
+};
+const OTHER_3 = {
+	hwnd: 3,
+	title: "Inbox - Google Chrome",
+	app: "Chrome.UserData.Profile2",
+};
 
 const countedPairWait = async () => {
 	pairWaitsDone += 1;
@@ -54,9 +69,9 @@ afterEach(() => {
 const buildDeps = () => ({
 	usersDir: users,
 	chromeExe: exe,
-	launch: (_exe: string, profile: string) => {
+	launch: ({ profile }: { profile: string }) => {
 		launches.push(profile);
-		return { window: null, startedChrome: false };
+		return "windowless" as const;
 	},
 	readState: () => RUNNING,
 	pairWait: countedPairWait,
@@ -90,7 +105,10 @@ describe("wakeChromeProfile", () => {
 		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
 		const why = await wakeChromeProfile(seat, {
 			...buildDeps(),
-			readState: () => ({ processes: pairWaitsDone > 0 ? 0 : 9, windows: [] }),
+			readState: () => ({
+				processes: 9,
+				windows: pairWaitsDone > 0 ? [ELSEWHERE_7] : [BLANK_1],
+			}),
 		});
 		expect(why).toBe("Chrome quit again after it was started");
 	});
@@ -101,52 +119,58 @@ describe("wakeChromeProfile", () => {
 		const opened: unknown[] = [];
 		const why = await wakeChromeProfile(seat, {
 			...buildDeps(),
-			launch: () => ({ window: BLANK, startedChrome: true }),
-			onOpened: (window, startedChrome) => {
-				opened.push({ window, startedChrome, pairWaitsDone });
+			launch: () => ({ window: BLANK_1, startedChrome: true }),
+			onOpened: (shown) => {
+				opened.push({ ...shown, pairWaitsDone });
 			},
 		});
 		expect(why).toBeNull();
 		expect(opened).toEqual([
-			{ window: BLANK, startedChrome: true, pairWaitsDone: 0 },
+			{ window: BLANK_1, startedChrome: true, pairWaitsDone: 0 },
 		]);
 	});
 
-	it("launches through the Windows script, which reaches the desktop's session", async () => {
-		writeSeatAccount("seat@example.com");
-		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
-		const log = path.join(dir, "powershell-args.log");
-		vi.stubEnv(
-			"WFC_POWERSHELL",
-			writeFakeBin(
-				dir,
-				"powershell",
-				`printf '%s\\n' "$@" > ${log}
-echo '{"windowless":true}'`,
-			),
-		);
-		vi.stubEnv("WFC_WSLPATH", writeFakeBin(dir, "wslpath", 'echo "win:$2"'));
-		const { usersDir, chromeExe, pairWait, readState } = buildDeps();
-		expect(
-			await wakeChromeProfile(seat, {
-				usersDir,
-				chromeExe,
-				pairWait,
-				readState,
-			}),
-		).toBeNull();
-		const args = relayedArgv(fs.readFileSync(log, "utf8").split("\n")) ?? [];
-		expect(args[args.indexOf("-File") + 1]).toMatch(/chrome-windows\.ps1$/);
-		expect(args.slice(args.indexOf("wake")).slice(0, 7)).toEqual([
-			"wake",
-			"-Exe",
-			`win:${exe}`,
-			"-ProfileDirectory",
-			"Profile 1",
-			"-App",
-			"Chrome.UserData.Profile1",
-		]);
-	});
+	it.each([
+		{ shown: [], state: "shows no window", opened: [BLANK_1] },
+		{ shown: [OTHER_3], state: "shows a window", opened: [] },
+		{
+			shown: [ELSEWHERE_7],
+			state: "shows only another user data folder's window",
+			opened: [{ ...BLANK_1, hwnd: 8 }],
+		},
+	])(
+		"opens a window through the Windows script only where Chrome shows none: it $state (#8580)",
+		async ({ shown, opened }) => {
+			writeSeatAccount("seat@example.com");
+			const desktop = buildFakeDesktop(dir);
+			desktop.write(shown);
+			for (const [name, value] of Object.entries(
+				desktop.buildEnv({ "Profile 1": { user_name: "seat@example.com" } }),
+			))
+				vi.stubEnv(name, value);
+			const why = await wakeChromeProfile(seat, {
+				usersDir: path.join(dir, "users"),
+				chromeExe: exe,
+				pairWait: countedPairWait,
+			});
+			expect(why).toBeNull();
+			expect(desktop.read()).toEqual([...shown, ...opened]);
+			const args =
+				desktop.readCalls().find((call) => call.includes("wake")) ?? [];
+			expect(args[args.indexOf("-File") + 1]).toMatch(/chrome-windows\.ps1$/);
+			expect(args.slice(args.indexOf("wake"))).toEqual([
+				"wake",
+				"-Exe",
+				toWin(exe),
+				"-ProfileDirectory",
+				"Profile 1",
+				"-App",
+				"Chrome.UserData.Profile1",
+				"-WaitMs",
+				"60000",
+			]);
+		},
+	);
 
 	it("loads a seat's profile once a process", async () => {
 		writeSeatAccount("seat@example.com");

@@ -76,6 +76,7 @@ describe("#8524: one opener, whose page the session can close", () => {
 
 	it("records that it started Chrome where none ran", () => {
 		desktop.write([]);
+		desktop.writePowershell({ quitsUnshown: true });
 		open(["--profile", "Profile 2", URL]);
 		expect(readRecord(dir)).toMatchObject({
 			startedChrome: true,

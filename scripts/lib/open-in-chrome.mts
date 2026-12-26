@@ -1,7 +1,7 @@
 import { readChromeProfiles } from "./chrome-profile.mts";
 import {
-	launchChromeWindow,
 	type OpenedWindow,
+	openChromePage,
 	recordOpened,
 } from "./chrome-windows.mts";
 import { sessionRoot } from "./session-root.mts";
@@ -32,15 +32,12 @@ export function openInChrome({
 }): OpenedPage | { why: string } {
 	const refusal = refusalFor(url, profile);
 	if (refusal) return { why: refusal };
-	const launched = launchChromeWindow("open", {
-		exe: CHROME_EXE,
-		profile,
-		url: new URL(url).href,
-	});
-	if ("why" in launched) return launched;
-	const { window, startedChrome } = launched;
-	if (window === null) return { why: "Chrome opened no window" };
-	const page = { window: { ...window, profile }, startedChrome };
+	const opened = openChromePage(
+		{ exe: CHROME_EXE, profile },
+		new URL(url).href,
+	);
+	if ("why" in opened) return opened;
+	const page = { ...opened, window: { ...opened.window, profile } };
 	if (sid) recordOpened({ root: sessionRoot(sid), sid, ...page });
 	return page;
 }
