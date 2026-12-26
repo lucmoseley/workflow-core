@@ -64,13 +64,15 @@ export function openResultStore(
 	const fileOf = (key: unknown) => path.join(dir, hashOf(key) + ENTRY_EXT);
 	return {
 		read: (key) => {
+			const file = fileOf(key);
 			const entry = orFallback(
-				() => asObject(JSON.parse(fs.readFileSync(fileOf(key), "utf8"))),
+				() => asObject(JSON.parse(fs.readFileSync(file, "utf8"))),
 				null,
 			);
-			return JSON.stringify(entry?.key) === JSON.stringify(key)
-				? entry?.value
-				: undefined;
+			if (JSON.stringify(entry?.key) !== JSON.stringify(key)) return;
+			const now = new Date();
+			ignoreFailure(() => fs.utimesSync(file, now, now));
+			return entry?.value;
 		},
 		write: (key, value) =>
 			ignoreFailure(() => {
