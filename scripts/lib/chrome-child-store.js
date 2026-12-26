@@ -32,6 +32,7 @@ const FAILED_BACKOFF_MS = 6 * 60 * 60 * 1000;
  *   shutAt?: string, heldSince?: string, heldTab?: HeldTab, groups?: string[],
  *   profile?: string | null, session?: string | null, tabWindows?: number[],
  * }} ChildRecord
+ * @typedef {"held" | "open" | "shut" | "unknown" | "none"} TabState
  * @typedef {ChildRecord & {givenUpAt: string, reason: string}} GivenUpRecord
  * @typedef {"launcher" | "trap" | "done" | "sweep"} ClosedBy
  * @typedef {{sessionId: string, heldSince?: string, closedAt: string,
@@ -227,6 +228,23 @@ const findOrphan = () =>
 		(r) => !isLauncherLive(r) && isProcessLive(r.childPid, r.childStart),
 	);
 
+/**
+ * @param {ChildRecord} record
+ * @returns {TabState}
+ */
+function tabStateOf({ tabs, heldTab, seen = [], tabsShut }) {
+	if (!heldTab && tabs?.length === 0 && seen.length > 0) return "none";
+	if (tabsShut) return "shut";
+	if (heldTab) return "held";
+	return tabs && tabs.length > 0 ? "open" : "unknown";
+}
+
+/** @param {ChildRecord} record */
+function shutTimeOf({ tabsShut, shutAt }) {
+	if (!tabsShut) return null;
+	return shutAt ? Date.parse(shutAt) : Number.POSITIVE_INFINITY;
+}
+
 /** @param {ChildRecord} record */
 function clockStart(record) {
 	return record.heldSince
@@ -285,8 +303,10 @@ module.exports = {
 	readRecordsIn,
 	recordLock,
 	reviveGivenUp,
+	shutTimeOf,
 	storeDir,
 	sweepSkip,
+	tabStateOf,
 	writeLastSweep,
 	writeRecord,
 };

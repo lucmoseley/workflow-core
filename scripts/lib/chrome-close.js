@@ -17,6 +17,7 @@ const {
 	recordLock,
 	reviveGivenUp,
 	sweepSkip,
+	tabStateOf,
 	writeLastSweep,
 	writeRecord,
 } = require("./chrome-child-store.js");
@@ -91,22 +92,26 @@ function closeIdleWindows(ended) {
 }
 
 /** @param {ChildRecord} record */
-const buildOwner = ({
-	sessionId,
-	session = null,
-	profile = null,
-	tabs = [],
-	heldTab,
-	seen,
-	groups,
-}) => ({
-	sessionId,
-	session,
-	profile,
-	tabs: heldTab ? [...tabs, heldTab] : tabs,
-	seen: seen ?? [],
-	groups: groups ?? [],
-});
+function buildOwner(record) {
+	const {
+		sessionId,
+		session = null,
+		profile = null,
+		tabs = [],
+		heldTab,
+		seen = [],
+		groups = [],
+	} = record;
+	return {
+		sessionId,
+		session,
+		profile,
+		tabs: heldTab ? [...tabs, heldTab] : tabs,
+		seen,
+		groups,
+		tabState: tabStateOf(record),
+	};
+}
 
 /** @param {string} sessionId */
 function readOpenGroups(sessionId) {
