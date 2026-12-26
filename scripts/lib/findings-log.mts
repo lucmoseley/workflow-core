@@ -440,6 +440,7 @@ function clusterOf(events: LogEvent[], subsystem: string, now: number) {
 			isSighting(e) &&
 			e.subsystem === subsystem &&
 			kindOf(e.fingerprint) !== "parser-corner" &&
+			fileOf(e.fingerprint) !== HOST_FILE && // ruling:R8597-1
 			at(e) > from &&
 			openTicketOf(events, printKey(e.fingerprint)) === null &&
 			!inFlight(events, printKey(e.fingerprint), now) &&
@@ -644,9 +645,7 @@ function draftFor(action: Action): Draft | null {
 			const prints = [...action.prints];
 			const sightings = prints.flatMap(([, ss]) => ss);
 			const keys = new Set(sightings.flatMap((s) => parseKeysLine(s.body)));
-			const files = new Set(
-				prints.map(([f]) => fileOf(f)).filter((f) => f !== HOST_FILE),
-			);
+			const files = new Set(prints.map(([f]) => fileOf(f)));
 			return {
 				title: `Redesign or guard \`${action.subsystem}\`: ${prints.length} distinct findings in ${WINDOW_DAYS} days`,
 				labels: [
@@ -671,7 +670,7 @@ function draftFor(action: Action): Draft | null {
 					standalone(`promoted by the findings log's cluster count (#8101)`),
 					"",
 					...(keys.size > 0 ? [buildKeysLine(keys)] : []),
-					...(files.size > 0 ? [buildPathsLine(files)] : []),
+					buildPathsLine(files),
 					"",
 				].join("\n"),
 				event: {
