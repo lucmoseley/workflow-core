@@ -6,12 +6,12 @@ unit_dir="${WFC_SYSTEM_UNIT_DIR:-/etc/systemd/system}"
   echo "error: cannot write $unit_dir - run as root: sudo bash $0" >&2
   exit 1
 }
-ethtool_bin="$(command -v ethtool)" || {
+command -v ethtool >/dev/null || {
   echo "error: ethtool is not on PATH; the unit needs it: sudo apt install ethtool" >&2
   exit 1
 }
 
-cat >"$unit_dir/eth0-one-channel.service" <<UNIT
+cat >"$unit_dir/eth0-one-channel.service" <<'UNIT'
 [Unit]
 Description=Run eth0 on one channel, so a re-attach needs one memory block (workflow-core#8596)
 Wants=sys-subsystem-net-devices-eth0.device
@@ -22,7 +22,7 @@ RefuseManualStart=yes
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=$ethtool_bin -L eth0 combined 1
+ExecStart=ethtool -L eth0 combined 1
 
 [Install]
 WantedBy=multi-user.target
