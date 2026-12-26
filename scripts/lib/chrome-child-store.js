@@ -218,6 +218,10 @@ function isProcessLive(pid, start) {
 const isLauncherLive = ({ launcherPid, launcherStart }) =>
 	isProcessLive(launcherPid, launcherStart);
 
+/** @param {ChildRecord} record */
+const isRunning = (record) =>
+	isLauncherLive(record) || isProcessLive(record.childPid, record.childStart);
+
 const findOrphan = () =>
 	listRecords().find(
 		(r) => !isLauncherLive(r) && isProcessLive(r.childPid, r.childStart),
@@ -268,6 +272,7 @@ module.exports = {
 	findOrphan,
 	giveUp,
 	isLauncherLive,
+	isRunning,
 	isSpent,
 	listGivenUp,
 	listRecords,

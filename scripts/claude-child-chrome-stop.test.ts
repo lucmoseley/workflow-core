@@ -19,7 +19,7 @@ childDirFixture();
 
 describe("chrome", () => {
 	it("interrupts a child still running at its limit through stdin, never a signal first, then deletes its group", () => {
-		writeTurns([[OPEN_8]]);
+		writeTurns([OPEN_8]);
 		const { desktop, env } = openDesktop();
 		const r = chrome({ WFC_CHROME_CHILD_LIMIT_MS: "300", ...env });
 		expect(readSeen().argv.join("\n")).toContain("or 0.3 seconds");
@@ -41,7 +41,7 @@ describe("chrome", () => {
 	});
 
 	it("stops by signal a child that gives no result row after its interrupt, its group deleted all the same", () => {
-		writeTurns([[OPEN_8]], { ignoreInterrupt: true });
+		writeTurns([OPEN_8], { ignoreInterrupt: true });
 		const { desktop, env } = openDesktop();
 		const r = chrome({
 			WFC_CHROME_CHILD_LIMIT_MS: "300",
@@ -99,7 +99,7 @@ describe("chrome", () => {
 	});
 
 	it("SIGKILLs a child that outlives SIGTERM by 1.5 s", () => {
-		writeTurns([[OPEN_8]], { ignoreInterrupt: true, ignoreTerm: true });
+		writeTurns([OPEN_8], { ignoreInterrupt: true, ignoreTerm: true });
 		const r = chrome({
 			WFC_CHROME_CHILD_LIMIT_MS: "300",
 			WFC_CHROME_INTERRUPT_WAIT_MS: "300",

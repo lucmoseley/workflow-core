@@ -3,7 +3,7 @@ import { caught } from "./caught.js";
 import type { Page } from "./chrome-child.js";
 import {
 	type ChildRecord,
-	isLauncherLive,
+	isRunning,
 	listRecords,
 } from "./chrome-child-store.js";
 import {
@@ -110,11 +110,11 @@ function hasOnlyPagesOf(
 	return paged.length > 0 && paged.every((l) => isKnown(l, known));
 }
 
-const listLiveOthers = ({ profile }: GroupOwner, ending: Set<string>) =>
+const listRunningOthers = ({ profile }: GroupOwner, ending: Set<string>) =>
 	listRecords().filter(
 		(r: ChildRecord) =>
 			!ending.has(r.sessionId) &&
-			isLauncherLive(r) &&
+			isRunning(r) &&
 			isPossiblySameProfile(r.profile ?? null, profile),
 	);
 
@@ -126,7 +126,7 @@ function findAloneInOwnWindow(
 	open: Group[],
 	ending: Set<string>,
 ) {
-	if (listLiveOthers(owner, ending).length > 0) return [];
+	if (listRunningOthers(owner, ending).length > 0) return [];
 	return listChildWindows()
 		.filter((w) => w.child === owner.sessionId)
 		.map((w) => open.filter((g) => g.hwnd === w.hwnd))
@@ -208,10 +208,11 @@ function buildClaims(
 		const saved = visible.filter(
 			(g) => g.kind === "saved" && hasOnlyPagesOf(g, owner),
 		);
-		const isContested = listLiveOthers(owner, ending).some((r: ChildRecord) =>
-			open.some(
-				(g) => !owner.groups.includes(g.target) && hasOnlyPagesOf(g, r),
-			),
+		const isContested = listRunningOthers(owner, ending).some(
+			(r: ChildRecord) =>
+				open.some(
+					(g) => !owner.groups.includes(g.target) && hasOnlyPagesOf(g, r),
+				),
 		);
 		const mine = [...open, ...saved];
 		return { owner, shown, visible, open, mine, isContested };

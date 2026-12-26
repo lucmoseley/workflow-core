@@ -28,8 +28,8 @@ const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
 /**
  * @typedef {import("./chrome-child-store.js").ChildRecord} ChildRecord
  * @typedef {import("./chrome-child.js").OpenTab} OpenTab
- * @typedef {"running" | "clean" | "held" | "given-up" | "unexplained"
- *   | "parent"} ChildClass
+ * @typedef {"running" | "clean" | "held" | "shut" | "given-up"
+ *   | "unexplained" | "parent"} ChildClass
  * @typedef {{sessionId: string, seat: string, left: OpenTab[],
  *   class: ChildClass, recorded: boolean}} Child
  * @typedef {{children: Child[], listed: number, absent: string[],
@@ -126,6 +126,7 @@ function classify({
 }) {
 	if (record && launcherLive) return "running";
 	if (givenUp) return "given-up";
+	if (record?.tabsShut) return "shut";
 	if (left.length === 0) return "clean";
 	if (record?.heldSince && lastSweepMs < Date.parse(record.heldSince) + HOLD_MS)
 		return "held";
