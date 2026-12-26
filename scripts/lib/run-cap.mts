@@ -88,7 +88,7 @@ const nativeSuiteOf = ({ command, files }: NamedRun) =>
 
 const nodeWorkersOf = (command: string) =>
 	Number(/ --test-concurrency[= ](\d+)/.exec(command)?.[1]) ||
-	os.availableParallelism();
+	Math.max(1, os.availableParallelism() - 1);
 
 function workersOf(run: NamedRun): number {
 	const suite = nativeSuiteOf(run);
