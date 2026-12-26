@@ -357,7 +357,10 @@ describe("chrome-close --own", () => {
 		writeTranscript();
 		const used = writeUsedMarker();
 		expect(readEnd(own({}))).toEqual({ status: 0, outcome: "no-window" });
-		expect(readStoredRecord(OTHER_ID)).toMatchObject({ tabsShut: true });
+		expect(readStoredRecord(OTHER_ID)).toMatchObject({
+			tabsShut: true,
+			shutAt: NOW,
+		});
 		expect(fs.existsSync(used)).toBe(false);
 	});
 
