@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, vi } from "vitest";
+import { expect } from "vitest";
 import { settleRulingsConflicts } from "./rulings-merge.mts";
 import type { Row } from "./rulings-testkit.ts";
+import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 export const jsonl = (rows: readonly Row[]) =>
 	rows.map((r) => `${JSON.stringify(r)}\n`).join("");
@@ -15,14 +16,14 @@ export const buildPaidRow = (session: string): Row => ({
 	at: "2026-12-20T10:00:00.000Z",
 });
 
-export const buildDelegatedRow = (id: string): Row => ({
+export const buildDelegatedEntry = (id: string): Row => ({
 	id,
 	issue: 9,
 	comment: `https://example.test/9#${id}`,
 	governs: ["docs/a.md#Rules, with a comma"],
 });
 
-export function mergingRepo(at: () => string) {
+export function buildMergeKit(at: () => string) {
 	const run = (args: string[]) =>
 		spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
 			cwd: at(),
@@ -52,23 +53,12 @@ export function mergingRepo(at: () => string) {
 	}
 
 	function settleCapturingStderr(conflicted: readonly string[]) {
-		const writeSync = fs.writeSync;
-		const stderr = vi
-			.spyOn(fs, "writeSync")
-			.mockImplementation((...args) =>
-				args[0] === 2
-					? String(args[1]).length
-					: Reflect.apply(writeSync, fs, args),
-			);
+		const write = spyStderr();
 		try {
 			const left = settle(conflicted);
-			const said = stderr.mock.calls
-				.filter(([fd]) => fd === 2)
-				.map(([, bytes]) => String(bytes))
-				.join("");
-			return { left, said };
+			return { left, said: write.mock.calls.flat().join("") };
 		} finally {
-			stderr.mockRestore();
+			restoreStderr();
 		}
 	}
 

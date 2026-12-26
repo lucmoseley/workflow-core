@@ -190,7 +190,16 @@ describe("the read-edge manifest", () => {
 	});
 });
 
-describe("a listing that cannot be made, in a real process", () => {
+describe("in a real process", () => {
+	it("prints the listing on stdout and exits 0", () => {
+		const r = spawnList(repo("scripts/scan.py"), "pytest");
+		expect(r).toMatchObject({
+			status: 0,
+			stdout: "scripts/test_scan.py\nscripts/test_scan_more.py\n",
+		});
+		expect(r.stderr).toContain("TOUCHED TESTS ONLY — 2 test file(s)");
+	});
+
 	it("exits 1 with nothing on stdout where the selection fails", () => {
 		const dir = repo("scripts/scan.py");
 		fs.mkdirSync(path.join(dir, "pytest.ini"));
@@ -199,12 +208,15 @@ describe("a listing that cannot be made, in a real process", () => {
 		expect(r.stderr).toContain("could not be selected");
 	});
 
-	it.each([
-		[["jest"], "no suite named jest"],
-		[["pytest", "--no-such-flag"], "--no-such-flag"],
-	])("exits 2 with nothing on stdout on argv %j", (argv, said) => {
-		const r = spawnList(repo(), ...argv);
+	it("exits 2 with nothing on stdout on a flag it does not know", () => {
+		const r = spawnList(repo(), "pytest", "--no-such-flag");
 		expect(r).toMatchObject({ status: 2, stdout: "" });
-		expect(r.stderr).toContain(said);
+		expect(r.stderr).toContain("--no-such-flag");
 	});
+});
+
+it("exits 2 with nothing on stdout on a suite it does not know", () => {
+	const r = list(repo(), "jest");
+	expect(r).toMatchObject({ exit: 2, stdout: "" });
+	expect(r.stderr).toContain("no suite named jest");
 });

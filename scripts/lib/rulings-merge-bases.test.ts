@@ -8,10 +8,10 @@ import {
 	mkScratchDir,
 } from "./git-fixture.ts";
 import {
-	buildDelegatedRow,
+	buildDelegatedEntry,
+	buildMergeKit,
 	buildPaidRow,
 	jsonl,
-	mergingRepo,
 } from "./rulings-merge-testkit.ts";
 import {
 	DELEGATED_REL,
@@ -63,7 +63,7 @@ describe("settleRulingsConflicts with several merge bases", () => {
 	let dir = "";
 	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 	const { git, readRel, settle, mergeInto, settleCapturingStderr } =
-		mergingRepo(() => dir);
+		buildMergeKit(() => dir);
 
 	const readRevs = (args: string[]) =>
 		git(args).split("\n").filter(Boolean).sort();
@@ -104,7 +104,7 @@ describe("settleRulingsConflicts with several merge bases", () => {
 	const buildRegisterRow = (id: string): Row => buildEntry(id);
 	const appended = [
 		[PAID_REL, buildPaidRow],
-		[DELEGATED_REL, buildDelegatedRow],
+		[DELEGATED_REL, buildDelegatedEntry],
 	] as const;
 	const ledgers = [...appended, [REGISTER_REL, buildRegisterRow]] as const;
 
@@ -227,10 +227,10 @@ describe("settleRulingsConflicts with several merge bases", () => {
 	});
 
 	const buildDelegated = (kept: readonly Row[], ...more: string[]) =>
-		jsonl([...kept, ...more.map(buildDelegatedRow)]);
-	const rows = ["R1", "R2-1", "R3-1", "R4-1", "R5-1"].map(buildDelegatedRow);
+		jsonl([...kept, ...more.map(buildDelegatedEntry)]);
+	const rows = ["R1", "R2-1", "R3-1", "R4-1", "R5-1"].map(buildDelegatedEntry);
 	const edited = [
-		{ ...buildDelegatedRow("R1"), governs: ["docs/b.md"] },
+		{ ...buildDelegatedEntry("R1"), governs: ["docs/b.md"] },
 		...rows.slice(1),
 	];
 
@@ -251,7 +251,7 @@ describe("settleRulingsConflicts with several merge bases", () => {
 	it("names the changed row where the merge bases do not fold but git merged them", () => {
 		const twice = [
 			...edited.slice(0, -1),
-			{ ...buildDelegatedRow("R5-1"), governs: ["docs/c.md"] },
+			{ ...buildDelegatedEntry("R5-1"), governs: ["docs/c.md"] },
 		];
 		crossBranches(DELEGATED_REL, {
 			start: buildDelegated(rows),

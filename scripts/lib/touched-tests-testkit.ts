@@ -90,6 +90,7 @@ export interface Options {
 	loadEdges?: () => Record<string, string[]>;
 	renderEdges?: () => Record<string, string[]>;
 	timeBound?: () => TimeBound | null;
+	unbounded?: boolean;
 	execFn?: ExecFn;
 }
 

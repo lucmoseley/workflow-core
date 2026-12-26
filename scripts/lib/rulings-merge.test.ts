@@ -6,10 +6,10 @@ import { identityRepoTemplate, mkScratchDir } from "./git-fixture.ts";
 import { byId, citedIds, parseRegister } from "./rulings.mts";
 import { settleRulingsConflicts } from "./rulings-merge.mts";
 import {
-	buildDelegatedRow,
+	buildDelegatedEntry,
+	buildMergeKit,
 	buildPaidRow,
 	jsonl,
-	mergingRepo,
 } from "./rulings-merge-testkit.ts";
 import {
 	DELEGATED_REL,
@@ -237,7 +237,7 @@ describe("settleRulingsConflicts on a real merge", () => {
 	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 	const { git, readRel, settle, mergeInto, settleCapturingStderr } =
-		mergingRepo(() => dir);
+		buildMergeKit(() => dir);
 
 	function record(
 		branch: string,
@@ -372,18 +372,18 @@ describe("settleRulingsConflicts on a real merge", () => {
 			git(["commit", "-qm", "record a delegated decision"]);
 		};
 		startRepo();
-		write("main", [buildDelegatedRow("R9-1")]);
+		write("main", [buildDelegatedEntry("R9-1")]);
 		git(["branch", "-f", "side", "main"]);
-		write("side", [buildDelegatedRow("R9-1"), buildDelegatedRow("R9-3")]);
-		write("main", [buildDelegatedRow("R9-1"), buildDelegatedRow("R9-2")]);
+		write("side", [buildDelegatedEntry("R9-1"), buildDelegatedEntry("R9-3")]);
+		write("main", [buildDelegatedEntry("R9-1"), buildDelegatedEntry("R9-2")]);
 		const conflicted = mergeInto("main", "side");
 		expect(conflicted).toEqual([DELEGATED_REL]);
 		expect(settle(conflicted)).toEqual([]);
 		expect(readRel(DELEGATED_REL)).toBe(
 			jsonl([
-				buildDelegatedRow("R9-1"),
-				buildDelegatedRow("R9-2"),
-				buildDelegatedRow("R9-3"),
+				buildDelegatedEntry("R9-1"),
+				buildDelegatedEntry("R9-2"),
+				buildDelegatedEntry("R9-3"),
 			]),
 		);
 	});
