@@ -263,19 +263,10 @@ function foldBases(
 	return text;
 }
 
-function readBase(
-	tree: MergingTree,
-	ledger: Ledger,
-): { base: string; stopped: string } {
+function readBase(tree: MergingTree, ledger: Ledger): string {
 	const bases = readMergeBases(tree, "HEAD", ["MERGE_HEAD"]);
-	const folded = bases.length > 1 ? foldBases(tree, ledger, bases) : undefined;
-	return {
-		base: folded ?? readStage(tree, ledger.file, "1"),
-		stopped:
-			folded === null
-				? "its merge bases do not fold into one"
-				: "a row or key changed both ways",
-	};
+	const folded = bases.length > 1 ? foldBases(tree, ledger, bases) : null;
+	return folded ?? readStage(tree, ledger.file, "1");
 }
 
 function readWorking(tree: MergingTree, rel: string): string {
@@ -296,13 +287,17 @@ export function settleRulingsConflicts(
 			rest.push(file);
 			continue;
 		}
-		const { base, stopped } = readBase(tree, { file, merge });
+		const base = readBase(tree, { file, merge });
 		const text = merge(
 			base,
 			readStage(tree, file, trunkStage),
 			readStage(tree, file, branchStage),
 		);
 		if (!text) {
+			const stopped =
+				merge(base, base, base) === null
+					? "its merge bases do not fold into one"
+					: "a row or key changed both ways";
 			writeFd(2, `${file}: ${stopped}, so it is left for a hand merge\n`);
 			return [...conflicted];
 		}
