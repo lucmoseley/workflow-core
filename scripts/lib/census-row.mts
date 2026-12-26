@@ -28,12 +28,11 @@ export interface MeasuredRow extends AnchoredRow {
 	ownDigest?: string;
 }
 
-// ruling:R8089-1
 function ownMovedAt(snap: Snapshot, rel: string, row: MeasuredRow): boolean {
 	const { digestAt, ownDigestAt } = digestLib();
 	if (digestAt(snap, rel) === row.digest) return false;
 	if (row.ownDigest === undefined) return true;
-	return ownDigestAt(snap, rel) !== row.ownDigest;
+	return ownDigestAt(snap, rel) !== row.ownDigest; // ruling:R8089-1
 }
 
 export type RowMove =

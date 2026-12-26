@@ -530,6 +530,7 @@
 			"scripts/upgrade.test.ts"
 		],
 		".claude/rulings/anchors.jsonl": [
+			"scripts/check-ruling-anchors-own-line.test.ts",
 			"scripts/check-ruling-anchors-sidecar.test.ts",
 			"scripts/check-ruling-anchors-split-line.test.ts",
 			"scripts/check-ruling-anchors-supersession.test.ts",
@@ -590,6 +591,7 @@
 			"scripts/check-jsdoc-any-typescript.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
+			"scripts/check-ruling-anchors-own-line.test.ts",
 			"scripts/check-ruling-anchors-sidecar.test.ts",
 			"scripts/check-ruling-anchors-split-line.test.ts",
 			"scripts/check-ruling-anchors-supersession.test.ts",
@@ -660,6 +662,7 @@
 			"scripts/session-checkout.test.ts"
 		],
 		".claude/rulings/keys.json": [
+			"scripts/check-ruling-anchors-own-line.test.ts",
 			"scripts/check-ruling-anchors-sidecar.test.ts",
 			"scripts/check-ruling-anchors-split-line.test.ts",
 			"scripts/check-ruling-anchors-supersession.test.ts",
@@ -714,6 +717,7 @@
 			"scripts/upgrade.test.ts"
 		],
 		".claude/rulings/paid.jsonl": [
+			"scripts/check-ruling-anchors-own-line.test.ts",
 			"scripts/check-ruling-anchors-sidecar.test.ts",
 			"scripts/check-ruling-anchors-split-line.test.ts",
 			"scripts/check-ruling-anchors-supersession.test.ts",
@@ -776,6 +780,7 @@
 			"scripts/check-jsdoc-any-typescript.test.ts",
 			"scripts/check-jsdoc-any.test.ts",
 			"scripts/check-read-edges-cost.test.ts",
+			"scripts/check-ruling-anchors-own-line.test.ts",
 			"scripts/check-ruling-anchors-sidecar.test.ts",
 			"scripts/check-ruling-anchors-split-line.test.ts",
 			"scripts/check-ruling-anchors-supersession.test.ts",
@@ -849,6 +854,7 @@
 			"scripts/upgrade.test.ts"
 		],
 		".claude/rulings/retired.json": [
+			"scripts/check-ruling-anchors-own-line.test.ts",
 			"scripts/check-ruling-anchors-sidecar.test.ts",
 			"scripts/check-ruling-anchors-split-line.test.ts",
 			"scripts/check-ruling-anchors-supersession.test.ts",
@@ -20973,6 +20979,15 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
+		"scripts/check-ruling-anchors-own-line.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
+		],
 		"scripts/check-ruling-anchors-sidecar.test.ts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -21011,6 +21026,7 @@
 		],
 		"scripts/check-ruling-anchors.mts": [
 			"scripts/check-issue-labels-takes-human-table.test.ts",
+			"scripts/check-ruling-anchors-own-line.test.ts",
 			"scripts/check-ruling-anchors-sidecar.test.ts",
 			"scripts/check-ruling-anchors-split-line.test.ts",
 			"scripts/check-ruling-anchors-supersession.test.ts",

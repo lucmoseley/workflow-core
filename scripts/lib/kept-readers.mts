@@ -74,7 +74,6 @@ function unpackReaders(value: unknown, rels: string[]): Readers | undefined {
 const isDecidedByCommit = ({ commit, disk }: Snapshot) =>
 	commit !== null && !disk;
 
-// ruling:R8469-1
 function keep<T>(
 	snap: Snapshot,
 	{
@@ -94,9 +93,9 @@ function keep<T>(
 	if (!isDecidedByCommit(snap)) return read();
 	const store = openResultStore(snap.root, name, COMMITS_KEPT);
 	const key = {
-		commit: snap.commit,
-		asked: hashOf(asked),
-		...readDigestHost(),
+		commit: snap.commit, // ruling:R8469-1
+		asked: hashOf(asked), // ruling:R8469-1
+		...readDigestHost(), // ruling:R8469-1
 	};
 	const held = unpack(store.read(key));
 	if (held !== undefined) return held;

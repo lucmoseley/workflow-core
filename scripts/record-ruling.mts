@@ -230,10 +230,9 @@ function readAskedOnIssue(flags: Flags, question: string): Asked | null {
 }
 
 function readAsked(flags: Flags, question: string): Asked[] {
-	// ruling:R8394-1
 	return pickAsked(
-		readAskedOnIssue(flags, question),
-		readAskedInChat(question),
+		readAskedOnIssue(flags, question), // ruling:R8394-1
+		readAskedInChat(question), // ruling:R8394-1
 	);
 }
 

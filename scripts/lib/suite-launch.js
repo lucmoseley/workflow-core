@@ -194,9 +194,8 @@ const isTestFileWord = (word) => {
  */
 function hasNamedTestFiles(words, runners) {
 	const operands = declaredRunnerArgs(words, runners);
-	// ruling:R8574-1
 	if (operands !== null)
-		return operands.length > 0 && operands.every(isTestFileWord);
+		return operands.length > 0 && operands.every(isTestFileWord); // ruling:R8574-1
 	const [command, ...rest] = coverageAsModule(words);
 	if (command === undefined) return false;
 	const name = afterSlash(command);

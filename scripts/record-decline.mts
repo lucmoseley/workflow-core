@@ -38,7 +38,6 @@ const refuse = (faults: string[]) =>
 	);
 
 function closeFixed(pairs: string[]) {
-	// ruling:R8406-1
 	const root = worktreeRoot();
 	const faults: string[] = [];
 	const closings = new Map<string, Closing>();
@@ -52,7 +51,7 @@ function closeFixed(pairs: string[]) {
 		const read = readCommit(gitReader(root), sha);
 		if (!read.ok) faults.push(`git could not look up ${sha}: ${read.why}`);
 		else if (!read.sha) faults.push(`${sha} is not a commit in this repo`);
-		closings.set(id, { fixedBy: (read.ok && read.sha) || "" });
+		closings.set(id, { fixedBy: (read.ok && read.sha) || "" }); // ruling:R8406-1
 	}
 	faults.push(...closingFaults(readDeclines(root), [...closings.keys()]));
 	if (faults.length > 0) return refuse(faults);

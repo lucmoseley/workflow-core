@@ -101,8 +101,7 @@ import {
 import { scriptPath } from "./lib/script-path.js";
 import { writeFd } from "./lib/write-fd.js";
 
-// ruling:R8353-1
-const GATE_SAMPLE = 40;
+const GATE_SAMPLE = 40; // ruling:R8353-1
 // guess, #8353
 const GATE_CLEAR = 30; // ruling:R8353-1
 // measured 22, #8352
