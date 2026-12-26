@@ -1,5 +1,7 @@
 {
+	"tests": "node /trial/items/6/hidden/tests.mjs",
 	"check": "node /trial/items/6/hidden/check.mjs",
+	"scoredBy": "python3 /trial/items/6/hidden/measure.py",
 	"fix": ["c708d00be"],
 	"fixPaths": ["scripts"],
 	"faults": {

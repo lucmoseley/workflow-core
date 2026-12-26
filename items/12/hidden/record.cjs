@@ -4,38 +4,60 @@ const fs = require("node:fs");
 const { syncBuiltinESMExports } = require("node:module");
 const runner = require("node:test");
 
-const hash = (v) => crypto.hash("sha1", v).slice(0, 16);
-const seen = {};
+const SHOWN = Number(process.env.TRIAL_SHOWN);
+const isNamesOnly = process.env.TRIAL_NAMES_ONLY === "1";
+const made = {};
 let now = "outside a test";
 
-const wrapTest = (real) =>
-	Object.assign((name, ...rest) => {
-		const f = rest.at(-1);
-		if (typeof f !== "function") return real(name, ...rest);
-		return real(name, ...rest.slice(0, -1), function (...a) {
+function wrapTest(real) {
+	return Object.assign((...given) => {
+		const [name] = given;
+		const run = given.at(-1);
+		if (typeof name !== "string" || typeof run !== "function")
+			return real(...given);
+		const recorded = function (context, ...more) {
+			if (isNamesOnly) return;
 			now = name;
-			seen[now] ??= [];
-			return f.apply(this, a);
-		});
+			made[now] ??= [];
+			if (typeof context?.test === "function")
+				Object.defineProperty(context, "test", {
+					value: wrapTest(context.test.bind(context)),
+				});
+			return run.call(this, context, ...more);
+		};
+		return real(...given.slice(0, -1), recorded);
 	}, real);
-const test = wrapTest(runner.test);
-for (const k of ["test", "it"]) runner[k] = test;
+}
+for (const k of ["test", "it"]) runner[k] = wrapTest(runner[k]);
 
-const say = (v) =>
-	JSON.stringify(v, (_, x) =>
-		x instanceof RegExp || typeof x === "function" ? String(x) : x,
-	) ?? "undefined";
-function note(assert, k) {
-	const real = assert[k];
-	if (real.noted) return;
-	const kind = k.replace("Strict", "").replace("strictE", "e");
-	assert[k] = Object.assign(
-		function (...a) {
-			seen[now] ??= [];
-			seen[now].push(hash(`${kind} ${a.slice(0, 2).map(say).join(" ")}`));
-			return real.apply(this, a);
+const withKeysInOrder = (x) =>
+	Object.fromEntries(
+		Object.keys(x)
+			.sort()
+			.map((k) => [k, x[k]]),
+	);
+const plain = (value) =>
+	JSON.stringify(value, (_, x) => {
+		if (x instanceof RegExp || typeof x === "function") return String(x);
+		return x && typeof x === "object" && !Array.isArray(x)
+			? withKeysInOrder(x)
+			: x;
+	}) ?? "undefined";
+function record(assert, name) {
+	const real = assert[name];
+	if (real.isRecorded) return;
+	const kind = name.replace("Strict", "").replace("strictE", "e");
+	assert[name] = Object.assign(
+		function (...given) {
+			const text = `${kind} ${given.slice(0, 2).map(plain).join(" ")}`;
+			made[now] ??= [];
+			made[now].push([
+				crypto.hash("sha1", text).slice(0, 16),
+				text.slice(0, SHOWN),
+			]);
+			return real.apply(this, given);
 		},
-		{ noted: true },
+		{ isRecorded: true },
 	);
 }
 const KINDS = [
@@ -50,9 +72,9 @@ const KINDS = [
 	"ok",
 	"throws",
 ];
-for (const name of ["node:assert", "node:assert/strict"])
-	for (const k of KINDS) note(process.getBuiltinModule(name), k);
+for (const module of ["node:assert", "node:assert/strict"])
+	for (const name of KINDS) record(process.getBuiltinModule(module), name);
 syncBuiltinESMExports();
 process.on("exit", () =>
-	fs.writeFileSync(process.env.TRIAL_NOTES, JSON.stringify(seen)),
+	fs.writeFileSync(process.env.TRIAL_NOTES, JSON.stringify(made)),
 );

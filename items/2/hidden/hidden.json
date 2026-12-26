@@ -1,4 +1,5 @@
 {
+	"tests": "python3 /trial/items/2/hidden/tests.py",
 	"check": "python3 /trial/items/2/hidden/check.py",
 	"fix": ["a536bd69"],
 	"fixPaths": ["scripts", "tests"],
@@ -48,6 +49,66 @@
 				{
 					"file": "scripts/suspect_model.py",
 					"append": "_step = Sampler._dish_step\n\n\ndef _less(self, li):\n    if li or self.rng.uniform() < 2 / 3:\n        _step(self, li)\n\n\nSampler._dish_step = _less"
+				}
+			]
+		},
+		"a shared value let past its upper bound": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"find": "inside = all(lo < par[k] < hi for k, (lo, hi) in self.bounds.items())",
+					"put": "inside = all(\n            lo < par[k] and (par[k] < hi or k == \"bg\")\n            for k, (lo, hi) in self.bounds.items()\n        )"
+				}
+			]
+		},
+		"the mass seen by a slot kept when only the spread of onset times changes": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"find": "if hit is None or hit[0] != (mu, ksd):",
+					"put": "if hit is None or hit[0][0] != mu:"
+				}
+			]
+		},
+		"the terms of the suspects that are on kept when the spread of onset times moves": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"find": "if key in self.TRIG_KEYS else []",
+					"put": "if key in self.TRIG_KEYS and key != \"ksd\" else []"
+				}
+			]
+		},
+		"the terms of the loads kept when the share of heavy gas moves": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"find": "key in (\"load\", \"g1\", \"h\", \"ksd\")",
+					"put": "key in (\"load\", \"g1\", \"ksd\")"
+				}
+			]
+		},
+		"a suspect's terms kept from one log to the next": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "_terms, _kept = Model.trig_terms, {}\n\n\ndef _once(self, i, par, serv_i, *, rows=slice(None), cols=slice(None)):\n    if serv_i.ndim > 1 or self.d.B > 300:\n        return _terms(self, i, par, serv_i, rows=rows, cols=cols)\n    numbers = [par[k] for k in (\"s\", \"g1\", \"h\", \"ksd\")]\n    key = (i, *numbers, par[\"thr\"][i], par[\"mu\"][i], serv_i.tobytes(), self.d.B)\n    if key not in _kept:\n        _kept[key] = _terms(self, i, par, serv_i, rows=rows, cols=cols)\n    if len(_kept) > 999:\n        del _kept[next(iter(_kept))]\n    return _kept[key].copy()\n\n\nModel.trig_terms = _once"
+				}
+			]
+		},
+		"a name that suspects.py reads is gone": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "del verdict_arrays"
+				}
+			]
+		},
+		"a library that requirements.txt does not name": {
+			"edits": [
+				{
+					"file": "scripts/suspect_model.py",
+					"append": "import certifi\n"
 				}
 			]
 		}

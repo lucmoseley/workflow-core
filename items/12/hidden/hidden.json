@@ -1,4 +1,5 @@
 {
+	"tests": "node /trial/items/12/hidden/tests.mjs",
 	"check": "node /trial/items/12/hidden/check.mjs",
 	"fix": ["edf5c92d"],
 	"fixPaths": ["test"],
