@@ -1,6 +1,6 @@
 import { readJsonl } from "./jsonl.js";
 import { WINDOW_MS } from "./part-suite-peak.js";
-import { inWindow, openPeakLog, pricedPeakMb } from "./peak-price.mts";
+import { isInPeakWindow, openPeakLog, pricedPeakMb } from "./peak-price.mts";
 
 const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 
@@ -48,7 +48,7 @@ const peakLog = openPeakLog(
 export const tscPeakLogPath = peakLog.pathOf;
 
 export const windowRows = (rows: readonly TscPeak[], now: number) =>
-	rows.filter((r) => inWindow(r, now));
+	rows.filter((r) => isInPeakWindow(r, now));
 
 const pricedRows = (rows: readonly TscPeak[]) =>
 	rows.filter((r) => r.cold && r.capKilled !== true);
@@ -96,7 +96,7 @@ export function outgrown(
 	for (const [major, seedMb] of TSC_PEAKS_MB) {
 		const priced = pricedRows(rows).filter((r) => r.major === major);
 		for (const [i, row] of priced.entries()) {
-			if (!inWindow(row, now)) continue;
+			if (!isInPeakWindow(row, now)) continue;
 			cold += 1;
 			const derivedMb = derivedColdMb(priced.slice(0, i), {
 				major,

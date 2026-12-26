@@ -164,6 +164,15 @@ describe.skipIf(!hasProc)("a fake /proc entry for this process", () => {
 		expect(readUptime(fake.root)).toBe(uptime);
 	});
 
+	it("writes comm as the kernel writes it (#8575)", () => {
+		fake = makeProcRoot();
+		fake.proc(process.pid, { comm });
+
+		expect(fs.readFileSync(`${fake.root}/${process.pid}/comm`, "utf8")).toBe(
+			fs.readFileSync(`/proc/${process.pid}/comm`, "utf8"),
+		);
+	});
+
 	it("reads its cgroup through readCgroup as from /proc (#7860)", () => {
 		const real = readCgroup(process.pid);
 		expect(real).toMatch(/^\//);

@@ -54,13 +54,27 @@ describe("a browser check's charge (#8575)", () => {
 		expect(browserChargeMb("check-layout.py")).toBe(SEED_MB);
 	});
 
-	it("leaves out a run that ended without a verdict", () => {
+	it("never falls below the seed on runs that ended without a verdict", () => {
 		const root = buildCheckout([
 			...Array.from({ length: 30 }, () => buildRow(500, { code: 143 })),
 			buildRow(SEED_MB + 100, { code: 1 }),
 		]);
 		expect(browserChargeMb("check-layout.py", root)).toBe(SEED_MB + 150);
 	});
+
+	it.each([
+		["under 30 runs", 1],
+		["at 30 runs", 30],
+	])(
+		"rises to a run killed at a higher peak, %s with a verdict",
+		(_when, runs) => {
+			const root = buildCheckout([
+				...Array.from({ length: runs }, () => buildRow(500)),
+				buildRow(SEED_MB + 700, { code: 137 }),
+			]);
+			expect(browserChargeMb("check-layout.py", root)).toBe(SEED_MB + 750);
+		},
+	);
 
 	it("is the check's own 7-day p99 plus 50 MB once 30 runs are recorded, below the seed if they are", () => {
 		const root = buildCheckout(

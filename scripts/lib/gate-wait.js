@@ -104,7 +104,7 @@ const LIMB_NAMES = {
 	windows: "the Windows-memory hold",
 	fifo: "the waiters ahead",
 	admitted: "a launch admitted and not yet up",
-	peer: "an older waiter in the other queue the climb charge holds",
+	peer: "an older waiter in another queue the climb charge holds",
 	claim: "an older touched run's first claim on memory",
 	turn: "the queue's turn",
 	yielded: "yielding to a launch admitted on the same poll",

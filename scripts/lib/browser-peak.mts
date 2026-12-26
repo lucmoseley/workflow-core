@@ -1,9 +1,11 @@
 import path from "node:path";
 import { dataOrNull, readText } from "./file-read.js";
+import { isNodeName, isPythonName, npxTargetAt } from "./launch-spellings.mts";
 import { entryAt } from "./list-entry.mts";
 import { procRoot } from "./proc-root.mts";
 import { appendRetained, DAY_MS } from "./retained-jsonl.js";
 import { unwrapArgv } from "./shell-parse.js";
+import { interpreterProgram } from "./shell-words.js";
 import { nodeScriptLaunch, packageScriptOf } from "./suite-launch.js";
 
 // guess, #8575
@@ -12,12 +14,19 @@ const BROWSER_PEAK_RETAIN_MS = 30 * DAY_MS;
 const SCRIPT_WORD = /\.(?:[cm]?[jt]s|py|sh)$/;
 
 const scriptNameOf = (words: string[]): string | undefined => {
+	const [program, ...rest] = words;
+	if (program === undefined) return undefined;
+	const npxAt = npxTargetAt(words);
+	const tool = words[npxAt];
+	if (tool !== undefined)
+		return isNodeName(tool) || isPythonName(tool)
+			? scriptNameOf(words.slice(npxAt))
+			: path.basename(tool);
 	const script =
 		packageScriptOf(words)?.script ??
 		nodeScriptLaunch(words)?.script ??
-		(path.basename(words[0] ?? "") === "npx"
-			? words.slice(1).find((w) => !w.startsWith("-"))
-			: words.find((w) => SCRIPT_WORD.test(w)));
+		interpreterProgram(path.basename(program), rest)?.module?.name ??
+		words.find((w) => SCRIPT_WORD.test(w));
 	return script === undefined ? undefined : path.basename(script);
 };
 

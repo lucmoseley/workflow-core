@@ -20,6 +20,7 @@ const {
 	isNodeName,
 	isPytestName,
 	isPythonName,
+	npxTargetAt,
 } = require("./launch-spellings.mts");
 
 /**
@@ -264,36 +265,20 @@ function isUnittestTarget(word) {
 	return UNITTEST_MODULE_SEGMENT.test(module.at(-1) ?? "");
 }
 
-const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
-
 /**
  * @param {string | undefined} word
  */
 const isVitestWord = (word) =>
 	word !== undefined && (word === VITEST || word.endsWith(`/${VITEST}`));
 
-/** @param {string[]} words */
-function npxTarget(words) {
-	for (let i = 0; i < words.length; ) {
-		const w = words[i];
-		if (w === undefined || !w.startsWith("-")) return i;
-		i += NPX_VALUE_FLAGS.has(w) ? 2 : 1;
-	}
-	return -1;
-}
-
 /**
  * @param {string[]} words
  * @returns {string[] | null}
  */
 function bareVitestArgs(words) {
-	const head = words[0];
-	if (isVitestWord(head)) return words.slice(1);
-	if (head !== "npx" && !head?.endsWith("/npx")) return null;
-	const rest = words.slice(1);
-	const at = npxTarget(rest);
-	if (at < 0 || !isVitestWord(rest[at])) return null;
-	return rest.slice(at + 1);
+	if (isVitestWord(words[0])) return words.slice(1);
+	const at = npxTargetAt(words);
+	return at > 0 && isVitestWord(words[at]) ? words.slice(at + 1) : null;
 }
 
 /**

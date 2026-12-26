@@ -1,6 +1,6 @@
 import { hasFields, type RowOf } from "./json-shape.mts";
 import { readJsonl } from "./jsonl.js";
-import { inWindow, openPeakLog, pricedPeakMb } from "./peak-price.mts";
+import { isInPeakWindow, openPeakLog, pricedPeakMb } from "./peak-price.mts";
 
 const BROWSER_PEAK_LOG = ".browser-peaks.jsonl";
 
@@ -14,7 +14,7 @@ const PEAK_ROW = {
 	code: "number",
 } as const;
 
-const reachedVerdict = ({ code }: { code: number }) => code === 0 || code === 1;
+const hasVerdict = ({ code }: { code: number }) => code === 0 || code === 1;
 
 const peakLog = openPeakLog<RowOf<typeof PEAK_ROW>>(BROWSER_PEAK_LOG, (file) =>
 	(readJsonl(file)?.rows ?? []).filter((r) => hasFields(r, PEAK_ROW)),
@@ -25,11 +25,10 @@ export const browserPeakLogPath = peakLog.pathOf;
 export function browserChargeMb(check?: string, root?: string): number {
 	const now = Date.now();
 	const rows = root === undefined ? [] : peakLog.rowsOf(root);
-	return pricedPeakMb(
-		rows
-			.filter((r) => r.check === check && inWindow(r, now)) // ruling:R8575-2
-			.filter(reachedVerdict)
-			.map((r) => r.peakMb),
-		BROWSER_SEED_MB,
+	const own = rows.filter((r) => r.check === check && isInPeakWindow(r, now)); // ruling:R8575-2
+	const peaksOf = (runs: typeof own) => runs.map((r) => r.peakMb);
+	return Math.max(
+		pricedPeakMb(peaksOf(own.filter(hasVerdict)), BROWSER_SEED_MB),
+		pricedPeakMb(peaksOf(own.filter((r) => !hasVerdict(r))), 0),
 	);
 }

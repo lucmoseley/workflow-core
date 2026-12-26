@@ -157,7 +157,7 @@ const BROWSER_REFUSAL =
 
 /** @param {number} peakMb */
 const buildTscWaitText = (peakMb) => ({
-	waiting: `waiting for the type-check slot: a \`tsc\` running, a suite starting (#3203), or MemAvailable, less what a climbing suite has yet to draw (#3416), under its ~${rungMb(peakMb)} MB rung, or Windows' own free memory under what it draws (#4557)`,
+	waiting: `waiting for the type-check slot: a \`tsc\` running, a suite starting (#3203), or MemAvailable, less what running suites and browser checks have yet to draw (#3416), under its ~${rungMb(peakMb)} MB rung, or Windows' own free memory under what it draws (#4557)`,
 	cap: "one `tsc` runs at a time (#3163)",
 	traceLimbs: true,
 });
@@ -963,7 +963,7 @@ function buildGateWait(options, words) {
 								shortMb,
 							),
 						part: true,
-						waiting: `waiting as a short commit gate, a part-suite (#5450): MemAvailable, less what a climbing suite has yet to draw, under its ~${rungMb(shortMb)} MB rung, or Windows' own free memory under what it draws`,
+						waiting: `waiting as a short commit gate, a part-suite (#5450): MemAvailable, less what running suites and browser checks have yet to draw, under its ~${rungMb(shortMb)} MB rung, or Windows' own free memory under what it draws`,
 					},
 		refused: refusedRun,
 		sayPlace,

@@ -1682,7 +1682,7 @@ describe("the queues ordered against each other where the climb decides (#4760)"
 		});
 		expect(outcome).toBe("run");
 		expect(lines[1]).toBe(
-			"q: after 0s, held on an older waiter in the other queue the climb charge holds, PID 22 in wfc-tsc-queue\n",
+			"q: after 0s, held on an older waiter in another queue the climb charge holds, PID 22 in wfc-tsc-queue\n",
 		);
 	});
 });

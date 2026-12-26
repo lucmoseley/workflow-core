@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readJsonl } from "./lib/jsonl.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { chargeMb as launchChargeMb } from "./lib/launch-charge.js";
+import { buildMeminfo } from "./lib/meminfo-fake.ts";
 import { writePsStub } from "./lib/ps-stub.ts";
 import { buildFixture, emptyRepo, tick } from "./lib/queue-run-testkit.ts";
 import { rungMb } from "./lib/suite-ladder.js";
@@ -24,7 +25,10 @@ const CHECK = ["--browser", "--", "python3", "scripts/check-layout.py", "a"];
 const machine = (dir: string, mb: number) => {
 	vi.stubEnv("WFC_PS", writePsStub(dir, ["bash -l"], { name: "ps-browser" }));
 	const meminfo = path.join(dir, "meminfo");
-	fs.writeFileSync(meminfo, `MemAvailable:    ${mb * 1024} kB\n`);
+	fs.writeFileSync(
+		meminfo,
+		buildMeminfo({ availableMb: mb, swapTotalMb: 0, swapFreeMb: 0 }),
+	);
 	vi.stubEnv("WFC_MEMINFO", meminfo);
 };
 

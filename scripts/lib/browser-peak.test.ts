@@ -1,12 +1,8 @@
 // @vitest-environment node
 
-import fs from "node:fs";
-import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { checkNameOf, isBrowserPid } from "./browser-peak.mts";
-import { scratchPerCase } from "./git-fixture.ts";
-
-const scratch = scratchPerCase("browser-peak-");
+import { makeProcRoot } from "./proc-fake.ts";
 
 describe("checkNameOf", () => {
 	it.each([
@@ -14,8 +10,13 @@ describe("checkNameOf", () => {
 		["shoot.mjs", ["env", "A=1", "node", "scripts/shoot.mjs", "--all"]],
 		["check-access.py", ["sh", "-c", "python3 scripts/check-access.py x"]],
 		["shoot.mjs", ["node", "--import", "./setup.mjs", "scripts/shoot.mjs"]],
+		["tools.shoot", ["python3", "-B", "-m", "tools.shoot", "a.html"]],
+		["env", ["env", "A=1"]],
 		["check:layout", ["npm", "run", "check:layout", "--", "a.html"]],
 		["pa11y", ["npx", "--no-install", "pa11y", "http://127.0.0.1/a"]],
+		["shoot.mjs", ["npx", "-p", "playwright", "node", "scripts/shoot.mjs"]],
+		["pa11y-ci", ["npx", "pa11y-ci", "--config", "scripts/pa11y.js"]],
+		["lhci", ["npx", "--package", "@lhci/cli", "lhci", "autorun"]],
 		["lighthouse", ["/usr/bin/lighthouse", "http://127.0.0.1/a"]],
 	])("names %s", (name, words) => {
 		expect(checkNameOf(words)).toBe(name);
@@ -29,10 +30,10 @@ describe("isBrowserPid", () => {
 		["firefox-bin", true],
 		["python3", false],
 	])("reads %s as %s", (comm, browser) => {
-		const proc = scratch();
-		fs.mkdirSync(path.join(proc, "7"));
-		fs.writeFileSync(path.join(proc, "7", "comm"), `${comm}\n`);
-		vi.stubEnv("WFC_PROC", proc);
+		const fake = makeProcRoot();
+		onTestFinished(fake.remove);
+		fake.proc(7, { comm });
+		vi.stubEnv("WFC_PROC", fake.root);
 		expect(isBrowserPid(7)).toBe(browser);
 		expect(isBrowserPid(8)).toBe(false);
 	});

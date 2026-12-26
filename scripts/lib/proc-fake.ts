@@ -152,7 +152,14 @@ export function makeProcRoot(uptime = UPTIME) {
 
 	function proc(
 		pid: number,
-		{ argv = "bash", ageS = 3600, stat, cgroup, ...fields }: ProcSpec,
+		{
+			argv = "bash",
+			ageS = 3600,
+			comm = "bash",
+			stat,
+			cgroup,
+			...fields
+		}: ProcSpec,
 	) {
 		const dir = path.join(root, String(pid));
 		fs.mkdirSync(dir, { recursive: true });
@@ -161,8 +168,9 @@ export function makeProcRoot(uptime = UPTIME) {
 		const startTicks = startTicksOf(ageS, uptime);
 		fs.writeFileSync(
 			path.join(dir, "stat"),
-			stat ?? buildStatLine(pid, { ...fields, startTicks }),
+			stat ?? buildStatLine(pid, { ...fields, comm, startTicks }),
 		);
+		fs.writeFileSync(path.join(dir, "comm"), `${comm}\n`);
 		if (cgroup !== undefined)
 			fs.writeFileSync(path.join(dir, "cgroup"), `0::${cgroup}\n`);
 	}

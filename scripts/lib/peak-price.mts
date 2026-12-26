@@ -7,7 +7,7 @@ import { MIN_SAMPLES, p99Of, WINDOW_MS } from "./part-suite-peak.js";
 // measured 0.18% of cold TypeScript 7 runs over the 7-day p99 plus 50 MB, #7340
 const MARGIN_MB = 50;
 
-export const inWindow = (row: { at: string }, now: number) => {
+export const isInPeakWindow = (row: { at: string }, now: number) => {
 	const at = Date.parse(row.at);
 	return at >= now - WINDOW_MS && at <= now;
 };
