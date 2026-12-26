@@ -282,7 +282,6 @@ const isSpent = (record, now) =>
 	record.attempts >= GIVE_UP_ATTEMPTS || now - clockStart(record) >= GIVE_UP_MS;
 
 module.exports = {
-	GIVE_UP_MS,
 	HOLD_MS,
 	appendClosed,
 	chromeTurnLock,
