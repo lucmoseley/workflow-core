@@ -151,3 +151,4 @@
 {"id":"R8565-1","issue":8565,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8565#issuecomment-8067440160","governs":["scripts/lib/repo-checks-registry.js"]}
 {"id":"R8542-2","issue":8542,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8542#issuecomment-8067714270","governs":["scripts/lib/chrome-groups.mts"]}
 {"id":"R8565-2","issue":8565,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8565#issuecomment-8067797476","governs":["scripts/lib/repo-checks-registry.js"],"supersedes":["R8565-1"]}
+{"id":"R8569-1","issue":8569,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8569#issuecomment-8079444677","governs":["docs/environment.md#3. earlyoom — the OOM safety net"]}
