@@ -1,22 +1,43 @@
 import fs from "node:fs";
 import { caught } from "./caught.js";
 import { MAIN_READER, readCommitReader } from "./commit-reader.mts";
-import { readText } from "./file-read.js";
+import { dataOrThrow, readText } from "./file-read.js";
 import { hostRoot } from "./host-root.js";
 import { agentKey, latchPath } from "./kit-context.js";
+import { noop } from "./noop.js";
 import { digestOf, type Entry } from "./rulings.mts";
 import { fromEnv } from "./session-id.js";
 
 const LATCH = "rulings-shown";
 
-export interface UsableShown {
-	unusable: null;
+export interface RulingList {
 	has: (e: Entry) => boolean;
 	add: (entries: readonly Entry[]) => void;
+}
+export interface UsableShown extends RulingList {
+	unusable: null;
 }
 export type Shown = UsableShown | { unusable: string };
 
 const lineOf = (e: Entry) => `${e.id} ${digestOf(e.statement)}`;
+
+function openList(file: string): RulingList {
+	const lines = new Set((dataOrThrow(readText(file)) ?? "").split("\n"));
+	return {
+		has: (e) => lines.has(lineOf(e)),
+		add: (entries) => {
+			const added = entries.map(lineOf).filter((l) => !lines.has(l));
+			fs.appendFileSync(file, added.map((l) => `${l}\n`).join(""));
+			for (const l of added) lines.add(l);
+		},
+	};
+}
+
+// #8591
+export function openPassed(): RulingList {
+	const file = process.env.WFC_RULINGS_PASSED;
+	return file ? openList(file) : { has: () => false, add: noop };
+}
 
 function findFile(): { file: string } | { unusable: string } {
 	const session = fromEnv();
@@ -37,18 +58,7 @@ export function openShown(): Shown {
 		const found = findFile();
 		if ("unusable" in found) return found;
 		fs.appendFileSync(found.file, "");
-		const got = readText(found.file);
-		if (got.state === "unreadable") return { unusable: got.message };
-		const lines = new Set(got.state === "read" ? got.data.split("\n") : []);
-		return {
-			unusable: null,
-			has: (e) => lines.has(lineOf(e)),
-			add: (entries) => {
-				const added = entries.map(lineOf).filter((l) => !lines.has(l));
-				fs.appendFileSync(found.file, added.map((l) => `${l}\n`).join(""));
-				for (const l of added) lines.add(l);
-			},
-		};
+		return { unusable: null, ...openList(found.file) };
 	} catch (e) {
 		return { unusable: caught(e).message };
 	}
