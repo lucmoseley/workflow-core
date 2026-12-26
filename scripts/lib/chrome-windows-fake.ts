@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeFakeBin } from "./fake-bin.ts";
+import { isStrings } from "./json-shape.mts";
 import { shellQuote } from "./sh-quote.mts";
 import { writeWslpath } from "./wslpath-fake.ts";
 
@@ -46,26 +47,36 @@ export const buildSavedGroup = (
 export function buildFakeDesktop(dir: string) {
 	const file = path.join(dir, "desktop.json");
 	const groupsFile = path.join(dir, "groups.json");
+	const callsFile = path.join(dir, "powershell-calls.jsonl");
 	const script = path.join(dir, "fake-powershell.js");
 	const writePowershell = ({
 		refusedWith,
 		quitsUnshown = false,
+		restored = [],
+		opensLate = false,
 	}: {
 		refusedWith?: number;
 		quitsUnshown?: boolean;
+		restored?: FakeWindow[];
+		opensLate?: boolean;
 	} = {}) => {
 		fs.writeFileSync(
 			script,
 			`const fs = require("node:fs");
 const FILE = ${JSON.stringify(file)};
+const CALLS = ${JSON.stringify(callsFile)};
 const GROUPS = ${JSON.stringify(groupsFile)};
 const REFUSED = ${JSON.stringify(refusedWith ?? null)};
+const RESTORED = ${JSON.stringify(restored)};
+const OPENS_LATE = ${JSON.stringify(opensLate)};
 const QUITS_UNSHOWN = ${JSON.stringify(quitsUnshown)};
 const relayed = process.argv[process.argv.indexOf("-Argv") + 1];
 const argv = JSON.parse(Buffer.from(relayed, "base64").toString("utf8"));
 const [file, act, ...hwnds] = argv.slice(argv.indexOf("-File") + 1);
+fs.appendFileSync(CALLS, JSON.stringify(argv) + "\\n");
 const flag = (name) => argv[argv.indexOf(name) + 1];
 let windows = JSON.parse(fs.readFileSync(FILE, "utf8"));
+const countProcesses = () => (QUITS_UNSHOWN && windows.length === 0 ? 0 : 9);
 if (file.endsWith("chrome-groups.ps1")) {
 	const state = fs.existsSync(GROUPS)
 		? JSON.parse(fs.readFileSync(GROUPS, "utf8"))
@@ -89,22 +100,27 @@ if (file.endsWith("chrome-groups.ps1")) {
 	process.exit(0);
 }
 const reply = {};
-if (act === "wake" && windows.length > 0) reply.windowless = true;
+const isOwnApp = ({ app }) => app === "Chrome" || app.startsWith("Chrome.UserData.");
+if (act === "wake" && windows.some(isOwnApp)) reply.windowless = true;
 else if (act === "open" || act === "wake") {
 	const hwnd = 1 + Math.max(0, ...windows.map((w) => w.hwnd));
-	reply.wasRunning = windows.length > 0;
+	reply.wasRunning = countProcesses() > 0;
 	reply.exit = REFUSED;
 	reply.opened = REFUSED === null
 		? { hwnd, title: act === "open" ? flag("-Url") : "New tab - Google Chrome", app: flag("-App") }
 		: null;
-	if (reply.opened) windows.push(reply.opened);
+	if (reply.opened && RESTORED.length > 0) {
+		reply.opened = RESTORED[0];
+		windows.push(...RESTORED);
+	} else if (reply.opened) windows.push(reply.opened);
+	if (OPENS_LATE) reply.opened = null;
 	fs.writeFileSync(FILE, JSON.stringify(windows));
 }
 if (act === "close") {
 	windows = windows.filter((w) => !hwnds.includes(String(w.hwnd)));
 	fs.writeFileSync(FILE, JSON.stringify(windows));
 }
-console.log(JSON.stringify({ ...reply, processes: QUITS_UNSHOWN && windows.length === 0 ? 0 : 9, windows }));
+console.log(JSON.stringify({ ...reply, processes: countProcesses(), windows }));
 `,
 		);
 		return writeFakeBin(
@@ -118,6 +134,13 @@ console.log(JSON.stringify({ ...reply, processes: QUITS_UNSHOWN && windows.lengt
 		read: (): FakeWindow[] => JSON.parse(fs.readFileSync(file, "utf8")),
 		write: (windows: FakeWindow[]) =>
 			fs.writeFileSync(file, JSON.stringify(windows)),
+		readCalls: () =>
+			fs
+				.readFileSync(callsFile, "utf8")
+				.trim()
+				.split("\n")
+				.map((line): unknown => JSON.parse(line))
+				.filter(isStrings),
 		groupsFile,
 		readGroups: (): FakeGroup[] =>
 			JSON.parse(fs.readFileSync(groupsFile, "utf8")).groups,

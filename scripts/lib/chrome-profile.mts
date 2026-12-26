@@ -2,12 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { caught } from "./caught.js";
+import { isInOwnChrome } from "./chrome-child-windows.mts";
 import {
 	type ChromeState,
-	type ChromeWindow,
-	type Launched,
-	launchChromeWindow,
+	type OpenedChrome,
 	readChromeState,
+	wakeChrome,
 } from "./chrome-windows.mts";
 import { envNumber } from "./env-number.mts";
 import { readText } from "./file-read.js";
@@ -22,8 +22,8 @@ const PAIR_WAIT_MS = 5000;
 interface WakeDeps {
 	usersDir: string;
 	chromeExe: string;
-	launch: (exe: string, profile: string) => Launched | { why: string };
-	onOpened: (window: ChromeWindow, startedChrome: boolean) => void;
+	launch: typeof wakeChrome;
+	onOpened: (opened: OpenedChrome) => void;
 	readState: () => ChromeState | { why: string };
 	pairWait: () => Promise<unknown>;
 }
@@ -33,7 +33,7 @@ const DEFAULT_DEPS: WakeDeps = {
 	chromeExe:
 		process.env.WFC_CHROME_EXE ||
 		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
-	launch: (exe, profile) => launchChromeWindow("wake", { exe, profile }),
+	launch: wakeChrome,
 	onOpened: noop,
 	readState: readChromeState,
 	pairWait: () => sleep(envNumber("WFC_CHROME_PAIR_WAIT_MS", PAIR_WAIT_MS)),
@@ -124,11 +124,15 @@ async function wakeOnce(seat: string, deps: WakeDeps): Promise<string | null> {
 	if (email === null) return `${seat} names no claude.ai account`;
 	const found = findChromeProfile(email, deps.usersDir);
 	if ("why" in found) return found.why;
-	const launched = deps.launch(deps.chromeExe, found.profile);
-	if ("why" in launched) return launched.why;
-	if (launched.window) deps.onOpened(launched.window, launched.startedChrome);
+	const launched = deps.launch({ exe: deps.chromeExe, profile: found.profile });
+	if (launched !== "windowless") {
+		if ("why" in launched) return launched.why;
+		deps.onOpened(launched);
+	}
 	await deps.pairWait();
 	const state = deps.readState();
 	if ("why" in state) return state.why;
-	return state.processes > 0 ? null : "Chrome quit again after it was started";
+	return state.windows.some(isInOwnChrome)
+		? null
+		: "Chrome quit again after it was started";
 }

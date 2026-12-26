@@ -207,7 +207,13 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		expect(desktop.read()).toEqual([]);
 	});
 
-	const openShutChrome = () => {
+	const Restored = ["Bank", "Draft letter"].map((page, i) => ({
+		hwnd: 21 + i,
+		title: `${page} - Google Chrome`,
+		app: "Chrome.UserData.Profile1",
+	}));
+
+	const buildShutChrome = () => {
 		const { desktop, env } = openAtLaunch();
 		const seen = path.join(dir, "seen-by-child.json");
 		return {
@@ -229,7 +235,7 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 	};
 
 	it("gives a child launched on a shut Chrome a blank window to pair with, and leaves Chrome shut (#8580)", () => {
-		const { desktop, env, readShownToChild } = openShutChrome();
+		const { desktop, env, readShownToChild } = buildShutChrome();
 		const r = chrome(env);
 		expect(r.status).toBe(0);
 		expect(oneLine(r).notes).toEqual([]);
@@ -244,41 +250,81 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		expect(readRecords()).toEqual([]);
 	});
 
-	it("closes that window where a signal ends the wait for the pairing, launching nothing (#8580)", async () => {
-		const { desktop, env } = openShutChrome();
-		const launcher = keptSpawn("concurrent").spawn(
-			process.execPath,
-			[
-				SCRIPT,
-				"chrome",
-				"--config-dir",
-				seat,
-				"--pages",
-				"1",
-				"--prompt-file",
-				prompt(),
-			],
-			{
-				env: buildRunEnv({ ...env, WFC_CHROME_PAIR_WAIT_MS: "60000" }),
-				stdio: ["ignore", "pipe", "pipe"],
-			},
-		);
-		let stdout = "";
-		launcher.stdout.on("data", (d) => {
-			stdout += d;
-		});
-		await waitUntil("the wake's window to be recorded", () =>
-			expect(fs.readdirSync(path.join(store(), "windows"))).toEqual(["1.json"]),
-		);
-		launcher.kill("SIGTERM");
-		expect(await exitCodeOf(launcher)).toBe(1);
-		expect(oneLine({ stdout })).toMatchObject({
-			subtype: "launcher_failed",
-			notes: ["claude-child: no child was launched: SIGTERM ended its setup."],
-		});
-		expect(desktop.read()).toEqual([]);
-		expect(readRecords()).toEqual([]);
+	it("leaves open the windows a shut Chrome restores as it starts, and Chrome with them (#8580)", () => {
+		const { desktop, env } = buildShutChrome();
+		desktop.writePowershell({ quitsUnshown: true, restored: Restored });
+		expect(oneLine(chrome(env)).notes).toEqual([
+			expect.stringContaining("stays up for 2 window(s) it did not open"),
+		]);
+		expect(desktop.read()).toEqual(Restored);
 	});
+
+	it("closes a window Chrome opens for the child only after the wait for it ends (#8580)", () => {
+		const { desktop, env } = buildShutChrome();
+		desktop.writePowershell({ quitsUnshown: true, opensLate: true });
+		expect(oneLine(chrome(env)).notes).toEqual([
+			expect.stringContaining("no window opened in 60 s"),
+		]);
+		expect(desktop.read()).toEqual([]);
+	});
+
+	it("says so where the window opened for the child cannot be recorded, and launches it all the same (#8580)", () => {
+		const { env } = buildShutChrome();
+		fs.mkdirSync(store(), { recursive: true });
+		fs.writeFileSync(path.join(store(), "windows"), "not a directory");
+		const row = oneLine(chrome(env));
+		expect(row.subtype).toBe("success");
+		expect(row.notes).toContainEqual(
+			expect.stringContaining(
+				"could not record the Chrome window opened for the child",
+			),
+		);
+	});
+
+	it.each([
+		{ does: "closes that window", restored: [] },
+		{ does: "leaves open the windows Chrome restored", restored: Restored },
+	])(
+		"$does where a signal ends the wait for the pairing, launching nothing (#8580)",
+		async ({ restored }) => {
+			const { desktop, env } = buildShutChrome();
+			desktop.writePowershell({ quitsUnshown: true, restored });
+			const launcher = keptSpawn("signal").spawn(
+				process.execPath,
+				[
+					SCRIPT,
+					"chrome",
+					"--config-dir",
+					seat,
+					"--pages",
+					"1",
+					"--prompt-file",
+					prompt(),
+				],
+				{
+					env: buildRunEnv({ ...env, WFC_CHROME_PAIR_WAIT_MS: "60000" }),
+					stdio: ["ignore", "pipe", "pipe"],
+				},
+			);
+			let stdout = "";
+			launcher.stdout.on("data", (d) => {
+				stdout += d;
+			});
+			await waitUntil("the wake to open Chrome", () =>
+				expect(desktop.read()).not.toEqual([]),
+			);
+			launcher.kill("SIGTERM");
+			expect(await exitCodeOf(launcher)).toBe(1);
+			expect(oneLine({ stdout })).toMatchObject({
+				subtype: "launcher_failed",
+			});
+			expect(oneLine({ stdout }).notes).toContain(
+				"claude-child: no child was launched: SIGTERM ended its setup.",
+			);
+			expect(desktop.read()).toEqual(restored);
+			expect(readRecords()).toEqual([]);
+		},
+	);
 
 	it("ends as usual, saying so, where the child's windows cannot be recorded or closed (#8515)", () => {
 		const { desktop, env } = openAtLaunch();
