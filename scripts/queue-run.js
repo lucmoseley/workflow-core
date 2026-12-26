@@ -59,6 +59,17 @@ const {
 	recordTscPeak,
 } = require("./lib/tsc-peak.js");
 const { tscPeakLogPath } = require("./lib/tsc-charge.mts");
+const { browserPeakLogPath } = require("./lib/browser-charge.mts");
+const {
+	checkNameOf,
+	isBrowserPid,
+	recordBrowserPeak,
+} = require("./lib/browser-peak.mts");
+const {
+	BROWSER_SLOT_ENV,
+	defaultBrowserQueueDir,
+} = require("./lib/browser-slot.mts");
+const { chargeMb: launchChargeMb } = require("./lib/launch-charge.js");
 const { rungMb } = require("./lib/suite-ladder.js");
 const { readWindowsRecorded } = require("./lib/windows-memory.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -105,7 +116,7 @@ const {
 } = require("./lib/suite-ceiling.js");
 
 const LABEL = QUEUE_RUNNER;
-const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --gate --tree <sha>] -- <command…>
+const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --browser | --gate --tree <sha>] -- <command…>
 Waits for a suite slot in the shared queue, then runs <command>: a node --test,
 pytest (under coverage run too) or Python test file, npm run test:py, a declared
 suiteRunners script, or a package test script that does not run run-vitest.js,
@@ -119,6 +130,10 @@ tree (#8402).
           queue and wait on the memory rung alone (#2918)
   --tsc   wait for the machine-wide type-check slot, then run <command>, a
           type-check such as \`tsc --noEmit\` (#3163)
+  --browser
+          wait, however long it takes, until memory has room for the
+          command's measured peak, then run <command>, a check that opens a
+          browser and is no test suite; it takes no suite slot (#8575)
   --gate  wait for the whole-suite slot as a commit gate, never refused at the
           wait bound, then run <command>, the repo's declared test command,
           under the suite ceiling (#5274), recorded against --tree, the sha
@@ -137,6 +152,9 @@ const SEAT_REFUSAL =
 const TSC_REFUSAL =
 	"--tsc holds the type-check slot, and this command is a suite; queue it without --tsc.";
 
+const BROWSER_REFUSAL =
+	"--browser waits for memory alone, and this command is a suite; queue it without --browser.";
+
 /** @param {number} peakMb */
 const buildTscWaitText = (peakMb) => ({
 	waiting: `waiting for the type-check slot: a \`tsc\` running, a suite starting (#3203), or MemAvailable, less what a climbing suite has yet to draw (#3416), under its ~${rungMb(peakMb)} MB rung, or Windows' own free memory under what it draws (#4557)`,
@@ -152,15 +170,20 @@ function tscGate(climbMb, peakMb) {
 	const log = logger(LABEL);
 	const ports = buildHostPorts(hostRoot(), log);
 	const rows = ports.psRows();
-	const mb = ports.availableMb();
 	if (rows === null) log("ps unreadable — the type-check slot read as free");
-	if (mb === null) log("MemAvailable unreadable — the type-check rung unread");
-	const windows = readWindowsRecorded(
-		ports.windowsMemory,
-		log,
-		"the type-check slot",
-	);
+	const { mb, windows } = readMemory(ports, log, "the type-check slot");
 	return tscDenial(rows, mb, climbMb, { windows, peakMb });
+}
+
+/**
+ * @param {ReturnType<typeof buildHostPorts>} ports
+ * @param {ReturnType<typeof logger>} log
+ * @param {string} what
+ */
+function readMemory(ports, log, what) {
+	const mb = ports.availableMb();
+	if (mb === null) log(`MemAvailable unreadable — ${what}'s rung unread`);
+	return { mb, windows: readWindowsRecorded(ports.windowsMemory, log, what) };
 }
 
 const SEAT_WEIGHT = { resolvedFiles: 1, wholeSlot: false };
@@ -271,7 +294,10 @@ const suiteRefusedWith = (why) => (words) => {
  *   schedule?: Parameters<typeof armCeiling>[0]["schedule"],
  *   sampleMs?: number,
  *   inSuite?: () => boolean,
- *   shortGate?: typeof shortGateDenial,
+ *   shortGate?: (climbMb: number, peakMb: number) => ReturnType<typeof memoryDenial>,
+ *   browserChargeMb?: number,
+ *   browserPeakLog?: string | null,
+ *   isBrowser?: (pid: number) => boolean,
  *   tree?: string,
  *   stdout?: Out,
  *   worktree?: { toplevel: string, cwd: string },
@@ -706,46 +732,100 @@ function buildTreeReads(readTree, see) {
 	};
 }
 
+/** @typedef {{ code: number, peakKb: number, samples: number, unread: string | null }} TreePeak */
+
+/**
+ * @param {SlotWait["start"]} start
+ * @param {Options} options
+ * @param {{ ms: number, see?: (pids: number[]) => void, note: (err: Out, peak: TreePeak) => void }} sampling
+ * @returns {SlotWait["start"]}
+ */
+const samplingTree =
+	(start, options, { ms, see, note }) =>
+	(words, launch) => {
+		const { readTreeSample, sampleTreePeak } = require("./lib/admission.js");
+		const samples = buildTreeReads(options.treeSample ?? readTreeSample, see);
+		/** @type {ReturnType<typeof sampleTreePeak> | undefined} */
+		let sampler;
+		const child = start(words, {
+			...launch,
+			finish: (code) => {
+				try {
+					note(launch.err, {
+						code,
+						...(sampler?.stop() ?? { peakKb: 0, samples: 0 }),
+						unread: samples.firstUnread(),
+					});
+				} finally {
+					launch.finish(code);
+				}
+			},
+		});
+		child.once("spawn", () => {
+			sampler = sampleTreePeak(child.pid, {
+				ms: options.sampleMs ?? ms,
+				treePss: samples.treePss,
+			});
+		});
+		return child;
+	};
+
 /**
  * @param {SlotWait["start"]} start
  * @param {Options} options
  * @param {string[]} named
- * @returns {SlotWait["start"]}
  */
-const samplingPeak = (start, options, named) => (words, launch) => {
-	const { readTreeSample, sampleTreePeak } = require("./lib/admission.js");
-	const { SAMPLE_MS } = require("./lib/run-memory.js");
-	const samples = buildTreeReads(options.treeSample ?? readTreeSample);
-	/** @type {ReturnType<typeof sampleTreePeak> | undefined} */
-	let sampler;
-	const child = start(words, {
-		...launch,
-		finish: (code) => {
-			try {
-				noteNamedPeak(options, launch.err, {
-					named,
+const samplingPeak = (start, options, named) =>
+	samplingTree(start, options, {
+		ms: require("./lib/run-memory.js").SAMPLE_MS,
+		note: (err, peak) => noteNamedPeak(options, err, { named, ...peak }),
+	});
+
+/**
+ * @param {SlotWait["start"]} start
+ * @param {Options} options
+ * @param {{ check: string, chargeMb: number, command: string, waitS: number }} launched
+ */
+function samplingBrowser(start, options, launched) {
+	const isBrowser = options.isBrowser ?? isBrowserPid;
+	const wall = options.clock ?? Date.now;
+	const startedAt = wall();
+	let opened = false;
+	return samplingTree(start, options, {
+		ms: require("./lib/admission.js").TREE_PEAK_SAMPLE_MS,
+		see: (pids) => {
+			opened ||= pids.some(isBrowser);
+		},
+		note: (err, { code, peakKb, unread }) => {
+			if (unread === null && !opened) return;
+			const file =
+				options.browserPeakLog === undefined
+					? browserPeakLogPath(hostRoot())
+					: options.browserPeakLog;
+			const landed =
+				unread === null &&
+				recordBrowserPeak(file, {
+					at: new Date(wall()).toISOString(),
+					session: sessionOf(options),
+					...launched,
+					peakMb: Math.round(peakKb / 1024),
 					code,
-					...(sampler?.stop() ?? { peakKb: 0, samples: 0 }),
-					unread: samples.firstUnread(),
+					wallS: Math.round((wall() - startedAt) / 1000),
 				});
-			} finally {
-				launch.finish(code);
-			}
+			if (!landed)
+				sayUnrecorded(err, file, {
+					whose: launched.check,
+					unread,
+					later: "a later run will not be charged on it (#8575)",
+				});
 		},
 	});
-	child.once("spawn", () => {
-		sampler = sampleTreePeak(child.pid, {
-			ms: options.sampleMs ?? SAMPLE_MS,
-			treePss: samples.treePss,
-		});
-	});
-	return child;
-};
+}
 
 /**
  * @param {Options} options
  * @param {Out} err
- * @param {{ named: string[], code: number, peakKb: number, samples: number, unread: string | null }} reading
+ * @param {{ named: string[] } & TreePeak} reading
  */
 function noteNamedPeak(options, err, { named, code, peakKb, samples, unread }) {
 	const peakMb = Math.round(peakKb / 1024);
@@ -760,9 +840,23 @@ function noteNamedPeak(options, err, { named, code, peakKb, samples, unread }) {
 			peakMb,
 			code,
 		});
-	if (!landed && file)
+	if (!landed)
+		sayUnrecorded(err, file, {
+			whose: "this run",
+			unread,
+			later: "a later run of its files will not be charged on it (#8530)",
+		});
+}
+
+/**
+ * @param {Out} err
+ * @param {string | null} file
+ * @param {{ whose: string, unread: string | null, later: string }} said
+ */
+function sayUnrecorded(err, file, { whose, unread, later }) {
+	if (file)
 		err.write(
-			`${LABEL}: this run's memory peak was not recorded (${unread ?? `${file} would not take it`}), so a later run of its files will not be charged on it (#8530).\n`,
+			`${LABEL}: ${whose}'s memory peak was not recorded (${unread ?? `${file} would not take it`}), so ${later}.\n`,
 		);
 }
 
@@ -864,7 +958,10 @@ function buildGateWait(options, words) {
 				: {
 						...unbounded,
 						gate: (/** @type {number} */ climbMb) =>
-							(options.shortGate ?? shortGateDenial)(climbMb, shortMb),
+							(options.shortGate ?? memoryGate("the short gate"))(
+								climbMb,
+								shortMb,
+							),
 						part: true,
 						waiting: `waiting as a short commit gate, a part-suite (#5450): MemAvailable, less what a climbing suite has yet to draw, under its ~${rungMb(shortMb)} MB rung, or Windows' own free memory under what it draws`,
 					},
@@ -899,21 +996,58 @@ function readGateRuns(options, err) {
 }
 
 /**
- * @param {number} climbMb
- * @param {number} peakMb
+ * @param {string} what
+ * @returns {NonNullable<Options["shortGate"]>}
  */
-function shortGateDenial(climbMb, peakMb) {
+const memoryGate = (what) => (climbMb, peakMb) => {
 	const log = logger(LABEL);
-	const ports = buildHostPorts(hostRoot(), log);
-	const mb = ports.availableMb();
-	if (mb === null)
-		log("MemAvailable unreadable — the short gate's rung unread");
-	const windows = readWindowsRecorded(
-		ports.windowsMemory,
+	const { mb, windows } = readMemory(
+		buildHostPorts(hostRoot(), log),
 		log,
-		"the short gate",
+		what,
 	);
 	return memoryDenial(mb, climbMb, { windows, peakMb });
+};
+
+/**
+ * @param {Options} options
+ * @param {string[]} words
+ * @returns {SlotWait}
+ */
+function buildBrowserWait(options, words) {
+	const check = checkNameOf(words);
+	const chargeMb =
+		options.browserChargeMb ??
+		launchChargeMb({ kind: "browser", check, root: hostRoot() });
+	const queue = {
+		...options,
+		queueDir: options.queueDir ?? defaultBrowserQueueDir(),
+		slots: Number.POSITIVE_INFINITY, // ruling:R8575-1
+	};
+	const clock = options.monoClock ?? monotonicMs;
+	const askedAt = clock();
+	const gate = memoryGate("the browser check");
+	return {
+		queue,
+		join: { ...queue, chargeMb },
+		wait: waitOn({
+			gate:
+				options.gate ??
+				((/** @type {number} */ climbMb) => gate(climbMb, chargeMb)),
+			timeoutMs: Number.POSITIVE_INFINITY,
+			waiting: `waiting for memory for ${check}: MemAvailable, less what running suites, type-checks and browser checks have yet to draw, under its ~${rungMb(chargeMb)} MB rung, or Windows' own free memory under what it draws (#8575)`,
+			traceLimbs: true,
+		}),
+		refused: refusedRun,
+		sayPlace: sayNoPlace,
+		start: (startWords, launch) =>
+			samplingBrowser(handing(BROWSER_SLOT_ENV), options, {
+				check,
+				chargeMb,
+				command: words.join(" "),
+				waitS: Math.round((clock() - askedAt) / 1000),
+			})(startWords, launch),
+	};
 }
 
 /**
@@ -950,11 +1084,16 @@ function readTicket(session) {
 /** @param {string[]} words */
 const asGiven = (words) => words;
 
+/** @param {Options} options */
+const isRunInSuite = (options) =>
+	(options.inSuite ?? (() => isInSuite(options)))();
+
 /**
  * @satisfies {Record<string, {
  *   refusal: (words: string[]) => string | null,
  *   heldMarkerEnv: string,
  *   runsAtOnceInSuite: (options: Options) => boolean,
+ *   logsWait: boolean,
  *   wait: (options: Options, words: string[]) => SlotWait,
  *   argv: (words: string[]) => string[],
  * }>}
@@ -964,6 +1103,7 @@ const SLOT_KINDS = {
 		refusal: suiteRefusedWith(SEAT_REFUSAL),
 		heldMarkerEnv: GATE_ENV,
 		runsAtOnceInSuite: () => false,
+		logsWait: true,
 		wait: buildSeatWait,
 		argv: asGiven,
 	},
@@ -971,14 +1111,23 @@ const SLOT_KINDS = {
 		refusal: suiteRefusedWith(TSC_REFUSAL),
 		heldMarkerEnv: TSC_SLOT_ENV,
 		runsAtOnceInSuite: () => false,
+		logsWait: true,
 		wait: buildTscWait,
+		argv: asGiven,
+	},
+	browser: {
+		refusal: suiteRefusedWith(BROWSER_REFUSAL),
+		heldMarkerEnv: BROWSER_SLOT_ENV,
+		runsAtOnceInSuite: isRunInSuite,
+		logsWait: false,
+		wait: buildBrowserWait,
 		argv: asGiven,
 	},
 	gate: {
 		refusal: () => null,
 		heldMarkerEnv: GATE_ENV,
-		runsAtOnceInSuite: (options) =>
-			(options.inSuite ?? (() => isInSuite(options)))(),
+		runsAtOnceInSuite: isRunInSuite,
+		logsWait: true,
 		wait: buildGateWait,
 		argv: (words) => ["sh", "-c", words.join(" ")],
 	},
@@ -986,6 +1135,7 @@ const SLOT_KINDS = {
 		refusal: plainRefusal,
 		heldMarkerEnv: GATE_ENV,
 		runsAtOnceInSuite: () => false,
+		logsWait: true,
 		wait: buildOtherWait,
 		argv: asGiven,
 	},
@@ -1029,7 +1179,7 @@ async function main(argv, options = {}) {
 	const err = options.err ?? STDERR;
 	if (slot === undefined) {
 		err.write(
-			`${LABEL}: --seat, --tsc and --gate hold different slots; give one.\n`,
+			`${LABEL}: ${SLOT_FLAGS.map((f) => `--${f}`).join(", ")} hold different slots; give one.\n`,
 		);
 		return 2;
 	}
@@ -1057,6 +1207,12 @@ async function main(argv, options = {}) {
 	);
 }
 
+/** @param {Options} options */
+const queueLogOf = (options) =>
+	options.queueLog === undefined
+		? queueExitLogPath(hostRoot())
+		: options.queueLog;
+
 /**
  * @param {string[]} words
  * @param {Slot} slot
@@ -1066,18 +1222,15 @@ async function main(argv, options = {}) {
  */
 async function run(words, slot, options, err) {
 	const session = sessionOf(options);
+	const kind = SLOT_KINDS[slot];
 	const logExit = queueExitLogger({
-		file:
-			options.queueLog === undefined
-				? queueExitLogPath(hostRoot())
-				: options.queueLog,
+		file: kind.logsWait ? queueLogOf(options) : null,
 		kind: slot,
 		session,
 		label: LABEL,
 		err,
 	});
 
-	const kind = SLOT_KINDS[slot];
 	const held = heldMarker(kind.heldMarkerEnv, options) !== null;
 	const pin =
 		slot === "other" && !held ? pinLaunch(words, session, options, err) : null;

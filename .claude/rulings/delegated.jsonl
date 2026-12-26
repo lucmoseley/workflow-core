@@ -154,3 +154,5 @@
 {"id":"R8569-1","issue":8569,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8569#issuecomment-8079444677","governs":["docs/environment.md#3. earlyoom — the OOM safety net"]}
 {"id":"R8571-1","issue":8571,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8571#issuecomment-8079648871","governs":["scripts/lib/queue-lander-adapters.js"]}
 {"id":"R8574-1","issue":8574,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8574#issuecomment-8080055489","governs":["scripts/lib/suite-launch.js","scripts/lib/run-cap.mts","docs/environment.md"],"supersedes":["R8530-1"]}
+{"id":"R8575-1","issue":8575,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8575#issuecomment-8080280583","governs":["scripts/queue-run.js"]}
+{"id":"R8575-2","issue":8575,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8575#issuecomment-8080281513","governs":["scripts/lib/browser-charge.mts"]}

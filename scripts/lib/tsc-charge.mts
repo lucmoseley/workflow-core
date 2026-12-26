@@ -1,9 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
-import { repoRoot } from "./git.js";
 import { readJsonl } from "./jsonl.js";
-import { markersDir } from "./marker-root.js";
-import { MIN_SAMPLES, p99Of, WINDOW_MS } from "./part-suite-peak.js";
+import { WINDOW_MS } from "./part-suite-peak.js";
+import { inWindow, openPeakLog, pricedPeakMb } from "./peak-price.mts";
 
 const TSC_PEAK_LOG = ".tsc-peaks.jsonl";
 
@@ -12,8 +9,6 @@ const TSC_PEAKS_MB = new Map([
 	[5, 2045],
 	[7, 2050],
 ]);
-// measured 0.18% of cold TypeScript 7 runs over the 7-day p99 plus 50 MB, #7340
-const TSC_MARGIN_MB = 50;
 // measured #6377's 2,050 MB cold charge against its 1,750 MB warm cap
 const TSC_WARM_GAP_MB = 300;
 const TSC_WARM_MAJORS = new Set([7]);
@@ -34,19 +29,6 @@ export interface TscPeak {
 	command: string;
 }
 
-const logPaths = new Map<string, string | null>();
-
-export function tscPeakLogPath(root: string): string | null {
-	const known = logPaths.get(root);
-	if (known !== undefined) return known;
-	const canonical = repoRoot(root);
-	const file = canonical
-		? path.join(markersDir(canonical), TSC_PEAK_LOG)
-		: null;
-	logPaths.set(root, file);
-	return file;
-}
-
 export function readTscPeaks(
 	file: string,
 ): { rows: TscPeak[]; bad: number } | null {
@@ -58,10 +40,12 @@ export function readTscPeaks(
 	return { rows, bad: read.bad.length + read.rows.length - rows.length };
 }
 
-const inWindow = (row: TscPeak, now: number) => {
-	const at = Date.parse(row.at);
-	return at >= now - WINDOW_MS && at <= now;
-};
+const peakLog = openPeakLog(
+	TSC_PEAK_LOG,
+	(file) => readTscPeaks(file)?.rows ?? [],
+);
+
+export const tscPeakLogPath = peakLog.pathOf;
 
 export const windowRows = (rows: readonly TscPeak[], now: number) =>
 	rows.filter((r) => inWindow(r, now));
@@ -76,25 +60,7 @@ function derivedColdMb(
 	const peaks = pricedRows(windowRows(rows, now))
 		.filter((r) => r.major === major)
 		.map((r) => r.peakMb);
-	if (peaks.length >= MIN_SAMPLES) return p99Of(peaks) + TSC_MARGIN_MB;
-	return Math.max(seedMb, ...peaks.map((mb) => mb + TSC_MARGIN_MB));
-}
-
-let cached: { file: string; stamp: string; rows: TscPeak[] } | null = null;
-
-function readTscPeakRows(root: string): TscPeak[] {
-	const file = tscPeakLogPath(root);
-	if (file === null) return [];
-	try {
-		const { mtimeMs, size } = fs.statSync(file);
-		const stamp = `${mtimeMs}:${size}`;
-		if (cached?.file === file && cached.stamp === stamp) return cached.rows;
-		const rows = readTscPeaks(file)?.rows ?? [];
-		cached = { file, stamp, rows };
-		return rows;
-	} catch {
-		return [];
-	}
+	return pricedPeakMb(peaks, seedMb);
 }
 
 export function coldTscMb(
@@ -104,7 +70,7 @@ export function coldTscMb(
 	const seeds = [...TSC_PEAKS_MB].filter(
 		([m]) => major == null || !TSC_PEAKS_MB.has(major) || m === major,
 	);
-	const rows = root === undefined ? [] : readTscPeakRows(root);
+	const rows = root === undefined ? [] : peakLog.rowsOf(root);
 	const now = Date.now();
 	return Math.max(
 		...seeds.map(([m, seedMb]) =>

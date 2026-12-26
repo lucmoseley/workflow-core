@@ -42,6 +42,10 @@ const {
 	isTscRunner,
 	runnerPeakMb,
 } = require("./tsc-slot.js");
+const {
+	BROWSER_QUEUE_NAME,
+	defaultBrowserQueueDir,
+} = require("./browser-slot.mts");
 const { sweepJoinFiles } = require("./tsc-join-files.js");
 const { isLanderRun } = require("./session-id.js");
 const {
@@ -137,6 +141,7 @@ const directDirOf = (queueDir) =>
 const PEAK_MB = {
 	[QUEUE_NAME]: () => launchChargeMb({ kind: "suite" }),
 	[TSC_QUEUE_NAME]: () => launchChargeMb({ kind: "tsc", root: hostRoot() }),
+	[BROWSER_QUEUE_NAME]: () => launchChargeMb({ kind: "browser" }),
 };
 const ADMITTING_QUEUES = Object.keys(PEAK_MB);
 
@@ -165,6 +170,15 @@ function peerQueueDirs(queueDir) {
 		path.join(path.dirname(queueDir), n),
 	);
 }
+
+/**
+ * @param {string} queueDir
+ * @returns {string[]}
+ */
+const climbQueueDirs = (queueDir) =>
+	path.basename(queueDir) === BROWSER_QUEUE_NAME
+		? [...peerQueueDirs(queueDir), queueDir]
+		: peerQueueDirs(queueDir);
 
 /** @param {QueueRecord} record */
 function isUnspawnedAdmission(record) {
@@ -582,7 +596,7 @@ function readLivePrecommits({
  */
 const readPeerClimbMb = (queueDir, options) =>
 	readClimbMb(
-		peerQueueDirs(queueDir),
+		climbQueueDirs(queueDir),
 		path.basename(queueDir) === QUEUE_NAME
 			? { ...options, directQueue: queueDir, rungQueue: QUEUE_NAME }
 			: options,
@@ -793,6 +807,7 @@ function placeOf(r, queue) {
 /** @param {QueueRecord} r @param {string} queue */
 function placeKindOf(r, queue) {
 	if (queue === TSC_QUEUE_NAME) return "tsc";
+	if (queue === BROWSER_QUEUE_NAME) return "browser check";
 	return r.role === GATE_ROLE ? "gate seat" : waiterOf(r);
 }
 
@@ -1038,6 +1053,30 @@ function readLiveTypechecks({
 				spawned: r.spawned === true,
 			})),
 		unread: null,
+	};
+}
+
+/**
+ * @returns {import("./admission.js").ChargedLive}
+ */
+function readLiveBrowserChecks() {
+	const queueDir = defaultBrowserQueueDir();
+	const { markers, error } = readMarkers(queueDir);
+	return {
+		live: markers
+			.map((m) => m.record)
+			.filter((r) => hasPlace(r) && !isMarkerStale(r))
+			.map((r) => ({
+				pid: r.pid,
+				chargeMb: peakMbOf(BROWSER_QUEUE_NAME, r),
+			})),
+		unread:
+			error === null
+				? null
+				: {
+						why: `the browser-check queue ${queueDir} would not read (${caught(error).message})`,
+						chargeMb: peakMbOf(BROWSER_QUEUE_NAME, {}),
+					},
 	};
 }
 
@@ -1623,6 +1662,7 @@ module.exports = {
 	readGateSeats,
 	readLiveGateSeats,
 	readLiveTypechecks,
+	readLiveBrowserChecks,
 	PART_PASS_AGE_MS,
 	partLaneOf,
 	turnOf,
