@@ -80,7 +80,8 @@ function readSizeOf(file) {
 }
 
 /** @param {number} ms */
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+const sleep = (ms) =>
+	new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
 
 class SizeTrack {
 	/**
