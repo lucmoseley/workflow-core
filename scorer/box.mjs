@@ -28,6 +28,10 @@ const readNumber = (file, key) => {
 	}
 };
 
+const RUN_THEN_COUNT = `"$@" 3>&-; status=$?
+grep '^usage_usec ' "/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/cpu.stat" >&3
+exit $status`;
+
 let made = 0;
 
 export async function runInBox(box, command) {
@@ -68,6 +72,10 @@ export async function runInBox(box, command) {
 		"-p",
 		"MemorySwapMax=0",
 		"--",
+		"bash",
+		"-c",
+		RUN_THEN_COUNT,
+		"box",
 		"bwrap",
 		"--die-with-parent",
 		"--unshare-all",
@@ -122,7 +130,7 @@ export async function runInBox(box, command) {
 		command,
 	];
 	const child = spawn("systemd-run", args, {
-		stdio: ["ignore", "pipe", "pipe"],
+		stdio: ["ignore", "pipe", "pipe", "pipe"],
 	});
 	let stdout = "";
 	let stderr = "";
@@ -131,6 +139,10 @@ export async function runInBox(box, command) {
 	});
 	child.stderr.setEncoding("utf8").on("data", (d) => {
 		stderr = (stderr + d).slice(-KEPT_CHARS);
+	});
+	let counted = "";
+	child.stdio[3].setEncoding("utf8").on("data", (d) => {
+		counted += d;
 	});
 	let cpuS = 0;
 	let heldMb = 0;
@@ -157,5 +169,9 @@ export async function runInBox(box, command) {
 	});
 	clearInterval(sampler);
 	clearTimeout(timer);
+	cpuS = Math.max(
+		cpuS,
+		Number(/^usage_usec (\d+)/.exec(counted)?.[1] ?? 0) / 1e6,
+	);
 	return { status, stdout, stderr, cpuS, heldMb, timedOut };
 }

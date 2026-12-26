@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { runInBox } from "./box.mjs";
 import {
 	findFootprint,
 	isAsking,
@@ -47,6 +48,25 @@ test("work moved outside the figure breaks a limit", () => {
 		/2\.80 CPU s are spent/,
 	);
 	assert.deepEqual(findFootprint({ unit: "MB" }, moved, shown({})), []);
+});
+
+test("a run's CPU time is counted to its end while the scorer is busy", async () => {
+	const tree = fs.mkdtempSync(path.join(os.tmpdir(), "box-"));
+	try {
+		const run = runInBox(
+			{ tree, memoryMb: 500, timeoutMs: 20_000 },
+			"python3 -c 'import time\nwhile time.process_time() < 0.6: pass'",
+		);
+		setTimeout(() => {
+			const until = Date.now() + 2500;
+			while (Date.now() < until);
+		}, 200);
+		const { status, cpuS } = await run;
+		assert.equal(status, 0);
+		assert.ok(cpuS >= 0.6, `${cpuS} CPU s`);
+	} finally {
+		fs.rmSync(tree, { recursive: true });
+	}
 });
 
 test("a file that a measured run leaves breaks a limit, unless the start leaves it too", () => {
