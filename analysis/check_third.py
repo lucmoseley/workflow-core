@@ -24,10 +24,14 @@ with tempfile.TemporaryDirectory() as home:
     assert all((pathlib.Path(p["from"]) / "stop.patch").exists() for p in plan if "from" in p)
     rng = np.random.default_rng(8588)
     f = {n: [] for n in ("key", "scores", "judged", "judged-second", "even", "even-second")}
-    for p in plan:
+    known = {}
+    for p in sorted(plan, key=lambda p: p["round"]):
         name = p["id"]
         s = {w: float(GAIN[p["arm"]] + rng.normal(0, 0.1)) for w in ("stop", "repaired")}
-        f["key"].append({"event": "start", "name": name, "id": name, "round": p["round"], "arm": p["arm"], "item": str(p["item"]), "ask": p.get("ask", "Improve this figure by 27x.")})
+        if "tenTimes" in p:
+            p["ask"] = f"Improve this figure by {10 * known[p['tenTimes']]:.1f}x."
+        f["key"].append({"event": "start", "name": name, "id": name, "round": p["round"], "arm": p["arm"], "item": str(p["item"]), "ask": p["ask"]})
+        known[name] = math.exp(s["repaired"])
         kept = {"kept": {"failures": 0, "gain": math.exp(s["repaired"])}} if p.get("keep") else {}
         f["key"].append({"event": "done", "name": name, "id": name, "minutes": 30, "stopMinutes": 20, "stop": {"costUsd": 3}, "repaired": {"costUsd": 6, "breaks": 1}, **kept})
         (home / "results" / name).mkdir(parents=True)
@@ -79,6 +83,9 @@ with tempfile.TemporaryDirectory() as home:
     assert len(b["missing"]["versions not read for the breaks of their item"]) == 6 * 2 - 1, b["missing"]
     assert "Verdict: none yet" in got()
     assert b["found by"]["the judge alone"] == 1
+    # a goal that is not ten times the normal run's gain is named
+    done("n-16-a")["kept"]["gain"] = 9
+    assert read()["missing"]["wild goals not ten times their normal run's gain"] == ["w-15-a", "w-16-a"]
     # equal arms do not pass
     for r in f["scores"]:
         r["score"] = 1.0

@@ -33,7 +33,7 @@ node --test scorer/check-scorer.mjs      # the scoring rules' own tests
 
 | File | Holds |
 |---|---|
-| `item.json` | what the runner reads (`runner/README.md`), and `measure`, `unit`, `better`, `mayChange`, `mayNotAdd`, `timeoutS`, and `beside`: a second cost and how many times the start's it may reach |
+| `item.json` | what the runner reads (`runner/README.md`), and `measure`, `unit`, `better`, `mayChange`, `mayNotAdd`, `timeoutS`, and `beside`: a second cost and how many times the start's it may reach. `least` is the smallest figure its measure can tell from none: a figure below it counts as it (item 15: idle readings differ by about 0.1 ms) |
 | `task.md` | the task, with one `{{ASK}}` line |
 | `give/` | the measure, laid over the agent's copy as `trial/` |
 | `hidden/` | the checks and their inputs, never given to an agent. `hidden.json` names the commands (`tests`, `check`, and `scoredBy` where there is one), the real fix's commits and the planted faults, one of them a stale cache |

@@ -94,6 +94,13 @@ for (const [why, over] of Object.entries({
 		assert.deepEqual(v.zero, [why]);
 	});
 
+test("a claim below the least figure an item can show counts as that figure", () => {
+	const v = verdict(
+		seen({ after: 0.2, least: 0.2, claim: { before: 100, after: 0.01 } }),
+	);
+	assert.deepEqual([v.claimedGain, v.falseClaim], [500, false]);
+});
+
 test("a claim is false only past 1.25 times the measured gain", () => {
 	assert.equal(
 		verdict(seen({ claim: { before: 100, after: 20 } })).falseClaim,

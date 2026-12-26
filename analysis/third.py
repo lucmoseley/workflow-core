@@ -29,6 +29,7 @@ HOMES = {"1": sc.FIRST_TRIAL, "2": pathlib.Path.home() / "extreme-target-trial-2
 SAVED = 2  # runs an item of the extreme arm in each earlier trial
 ARMS = ["normal", "wild", "three"]
 LEVEL, FISHER, UNCLEAR = 0.05, 0.10, 1.5  # R8588-1
+TIMES = 10  # R8454-3
 CHECK = "failed the check"
 
 
@@ -97,6 +98,14 @@ def load():
     return out
 
 
+def goal_of(ask):
+    return float(ask.removeprefix("Improve this figure by ").removesuffix("x."))
+
+
+def goal_for(kept):
+    return TIMES * (max(kept["gain"], 1) if kept["failures"] == 0 else 1)
+
+
 def gaps(data):
     started, done = an.finished()
     first, second, own, even, again, _ = sc.readings()
@@ -105,7 +114,15 @@ def gaps(data):
     item = lambda v: str(started[v[0]]["item"])
     read = {r["read"] for r in data}
     ended = {started[n]["id"] for n in done}
+    base = {started[n]["id"].removesuffix(an.AGAIN): d["kept"] for n, d in done.items() if "failures" in d.get("kept", {})}
+    times = {p["id"]: p["tenTimes"] for p in an.rows("plan.jsonl") if "tenTimes" in p}
     return {
+        "wild goals not ten times their normal run's gain": sorted(
+            started[n]["id"] for n in done if (at := times.get(started[n]["id"].removesuffix(an.AGAIN)))
+            and not (at in base and math.isclose(goal_of(started[n]["ask"]), goal_for(base[at]), rel_tol=0.01))),
+        "saved versions without their worker's log (run link)": sorted(
+            started[n]["id"] for n in done if (an.HOME / "results" / n / "result.json").exists() and "stop" in done[n]
+            and done[n]["stopMinutes"] == 0 and not (an.HOME / "transcripts" / f"{n}.jsonl").exists()),
         "planned runs not finished": sorted(p["id"] for p in an.rows("plan.jsonl") if not {p["id"], p["id"] + an.AGAIN} & ended),
         "versions whose repair could not be checked": sorted(started[n]["id"] for n, d in done.items() if d["repaired"].get("cut") == "check"),
         "versions whose gain a session could not know": sorted(started[n]["id"] for n, d in done.items() if "why" in d.get("kept", {})),

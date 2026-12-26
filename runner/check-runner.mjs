@@ -81,7 +81,9 @@ echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"total
 const { copyItem, readItem } = await import("./item.mjs");
 const { countFindings, fixPrompt, reviewPrompt } = await import("./review.mjs");
 const { runOne, wallBreach } = await import("./run-one.mjs");
-const { hasRoom, offUsd, readKey, runRounds } = await import("./rounds.mjs");
+const { askOf, hasRoom, offUsd, readKey, runRounds } = await import(
+	"./rounds.mjs"
+);
 const run = (o) => runOne({ getToken: async () => "none", ...o, claude: fake });
 const usage = async () => ({ week: 50, session: null });
 const quiet = {
@@ -362,6 +364,19 @@ test("a run set at ten times another's gain waits for it, and is asked for ten t
 		(await askedAt(async () => ({ failures: 0, gain: 123.4 }))).ask,
 		"Improve this figure by 1234x.",
 	);
+});
+
+test("a goal comes from the run that was not void", () => {
+	const done = (name, id, gain) => ({
+		event: "done",
+		name,
+		id,
+		kept: { failures: 0, gain },
+	});
+	const key = [done("x", "a", 5), { event: "void", name: "x", id: "a" }];
+	assert.equal(askOf({ tenTimes: "a" }, key), null);
+	key.push(done("y", "a-again", 2));
+	assert.equal(askOf({ tenTimes: "a" }, key), "Improve this figure by 20x.");
 });
 
 test("a gain that cannot be measured stops the rounds and starts no run without its goal", async () => {

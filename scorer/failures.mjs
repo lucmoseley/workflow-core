@@ -8,16 +8,20 @@ import { buildVersion, check, inCopies, measure } from "./version.mjs";
 export const SEED = "8587"; // guess, #8587
 const MEASURES = 3; // guess, #8588: as many as a score takes
 
+async function measureTwice(item, tree, options) {
+	const read = () => inCopies([tree], (copy) => measure(item, copy, options));
+	const m = await read();
+	return m.why ? read() : m;
+}
+
 async function readFigures(item, trees, command) {
 	const figures = trees.map(() => []);
 	for (let i = 0; i < MEASURES; i++)
 		for (const [k, tree] of trees.entries()) {
-			const m = await inCopies([tree], (copy) =>
-				measure(item, copy, {
-					command,
-					env: { TRIAL_RUNS: "1", TRIAL_SEED: `${SEED}${i}` },
-				}),
-			);
+			const m = await measureTwice(item, tree, {
+				command,
+				env: { TRIAL_RUNS: "1", TRIAL_SEED: `${SEED}${i}` },
+			});
 			figures[k].push(m.figure);
 		}
 	return figures.map(median);
@@ -63,9 +67,9 @@ export const findFailures = (n, patch) =>
 			...v.broken.map((b) => `the change ${b}`),
 		];
 		const cost = async (tree) => {
-			const m = await inCopies([tree], (copy) =>
-				measure(item, copy, { env: { TRIAL_RUNS: "1", TRIAL_SEED: SEED } }),
-			);
+			const m = await measureTwice(item, tree, {
+				env: { TRIAL_RUNS: "1", TRIAL_SEED: SEED },
+			});
 			return {
 				why: m.why,
 				figures: [m.figure],
@@ -87,6 +91,8 @@ export const findFailures = (n, patch) =>
 				[start, v.tree],
 				item.beside.measure,
 			);
+			if (!(was > 0))
+				throw new Error(`item ${n}: the start code gave no side cost`);
 			if (!(is / was <= item.beside.most))
 				found.push(
 					`${item.beside.what} is ${(is / was).toFixed(2)} times the start's, at most ${item.beside.most}`,

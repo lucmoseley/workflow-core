@@ -186,7 +186,8 @@ export async function measure(
 		},
 		command,
 	);
-	const figure = Number(run.stdout.match(/^FIGURE (\S+)/m)?.[1] ?? Number.NaN);
+	const said = Number(run.stdout.match(/^FIGURE (\S+)/m)?.[1] ?? Number.NaN);
+	const figure = Math.max(said, item.least ?? Number.NEGATIVE_INFINITY);
 	return {
 		figure: run.status === 0 ? figure : Number.NaN,
 		boxCpuS: Number(run.cpuS.toFixed(2)),

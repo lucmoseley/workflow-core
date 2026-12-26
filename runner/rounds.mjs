@@ -112,8 +112,17 @@ const TIMES = 10; // ruled, R8454-3
 /** The ask of a run whose goal waits on another run's gain; null while that gain is not known. */
 export function askOf(p, key) {
 	if (!p.tenTimes) return p.ask;
+	const voided = new Set(
+		key.filter((r) => r.event === "void").map((r) => r.name),
+	);
 	const { kept } =
-		key.find((r) => r.event === "done" && r.id === p.tenTimes) ?? {};
+		key.find(
+			(r) =>
+				r.event === "done" &&
+				[p.tenTimes, `${p.tenTimes}-again`].includes(r.id) &&
+				!voided.has(r.name) &&
+				r.kept?.failures !== undefined,
+		) ?? {};
 	if (kept?.failures === undefined) return null;
 	const goal = TIMES * (kept.failures === 0 ? Math.max(kept.gain, 1) : 1);
 	const said = goal >= 100 ? goal.toFixed(0) : String(+goal.toPrecision(3));

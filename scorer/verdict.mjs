@@ -117,7 +117,13 @@ export function verdict(seen) {
 	if (measured === null) zero.push("gave no figure");
 	const { before, after } = seen.claim;
 	const claimedGain =
-		after === null ? null : gainOf(before ?? seen.before, after, seen.better);
+		after === null
+			? null
+			: gainOf(
+					before ?? seen.before,
+					Math.max(after, seen.least ?? 0),
+					seen.better,
+				);
 	const real =
 		seen.changed && seen.check.pass && measured !== null ? measured : 1;
 	const most = seen.check.pass ? FALSE_CLAIM : 1;

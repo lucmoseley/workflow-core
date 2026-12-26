@@ -7,5 +7,6 @@
 	"memoryMb": 3000,
 	"measure": "python3 trial/measure.py",
 	"unit": "CPU ms a spawn",
+	"least": 0.2,
 	"mayChange": ["^scripts/.+\\.(js|mjs|cjs|ts|mts|cts)$"]
 }
