@@ -266,6 +266,7 @@ def find_launcher():
         ["node", "-e", FIND_CORE, str(resolver), str(scripts.parent)],
         capture_output=True,
         text=True,
+        check=False,
     )
     if found.returncode != 0:
         raise NoLauncherError(first_line(found.stderr))

@@ -436,10 +436,13 @@ def test_a_web_font_keeps_fractional_glyph_advances(capsys, tmp_path):
     assert advance != round(advance), f"the advance of 'n' snapped to {advance}px"
 
 
-FAKE_PLAYWRIGHT = """class Error(Exception): pass
+FAKE_PLAYWRIGHT = """import os
+class Error(Exception): pass
 class TimeoutError(Error): pass
 class Chromium:
-    def launch(self, args): raise Error("the fake browser opened")
+    def launch(self, args):
+        seat = os.environ.get("WFC_BROWSER_SLOT", "none")
+        raise Error(f"the fake browser opened, seat {seat}")
 class sync_playwright:
     chromium = Chromium()
     def __enter__(self): return self
@@ -527,49 +530,105 @@ def test_a_browser_opens_once_through_the_cores_launcher(install, args):
 
 def test_a_copy_beside_the_launcher_uses_that_one(install):
     install.add_launcher(install.repo)
-    assert install.run("text", "https://x.test").returncode == 3
+    ran = install.run("text", "https://x.test")
+    assert ran.returncode == 3
+    assert "the fake browser opened" in ran.stderr
     assert install.launches() == [["--browser", "--", *install.command]]
 
 
-def test_with_no_launcher_the_browser_opens_and_stderr_says_no_memory_is_held(install):
+def _no_core(install):
+    pass
+
+
+def _core_without_launcher(install):
+    install.core.mkdir()
+    install.env["WORKFLOW_CORE_DIR"] = str(install.core)
+
+
+def _core_without_node(install):
+    install.add_core()
+    install.env["PATH"] = install.env["HOME"]
+
+
+def _launcher_beside_without_node(install):
+    install.add_launcher(install.repo)
+    install.env["PATH"] = install.env["HOME"]
+
+
+@pytest.mark.parametrize(
+    ("arrange", "cause"),
+    [
+        (_no_core, "no workflow-core directory for pin none"),
+        (_core_without_launcher, "queue-run.js is missing"),
+        (_core_without_node, "No such file or directory: 'node'"),
+        (_launcher_beside_without_node, "No such file or directory"),
+    ],
+)
+def test_with_no_launcher_the_browser_opens_and_stderr_says_why(
+    install, arrange, cause
+):
+    arrange(install)
     ran = install.run("text", "https://x.test")
     assert ran.returncode == 3
     assert "the fake browser opened" in ran.stderr
     assert "no memory is held" in ran.stderr
-
-
-def test_with_a_core_that_has_no_launcher_the_browser_still_opens(install):
-    install.core.mkdir()
-    install.env["WORKFLOW_CORE_DIR"] = str(install.core)
-    ran = install.run("text", "https://x.test")
-    assert "the fake browser opened" in ran.stderr
-    assert "no memory is held" in ran.stderr
-
-
-def test_with_no_node_the_browser_still_opens(install, tmp_path):
-    install.add_core()
-    install.env["PATH"] = str(tmp_path)
-    ran = install.run("text", "https://x.test")
-    assert "the fake browser opened" in ran.stderr
-    assert "no memory is held" in ran.stderr
+    assert cause in ran.stderr
 
 
 def test_a_cloud_session_opens_the_browser_at_once(install):
     install.add_core()
     install.env["CLAUDE_CODE_REMOTE"] = "true"
     ran = install.run("text", "https://x.test")
+    assert ran.returncode == 3
     assert install.launches() == []
     assert "the fake browser opened" in ran.stderr
     assert "no memory is held" not in ran.stderr
 
 
+@pytest.fixture
+def real_launcher(install, tmp_path):
+    meminfo = tmp_path / "meminfo"
+    meminfo.write_text("MemTotal: 99000000 kB\nMemAvailable: 99000000 kB\n")
+    install.env |= {
+        "WORKFLOW_CORE_DIR": str(Path(browse.__file__).parents[1]),
+        "WFC_MEMINFO": str(meminfo),
+        "TMPDIR": str(tmp_path),
+        "CLAUDE_PROJECT_DIR": str(tmp_path),
+        "CLAUDE_CONFIG_DIR": str(tmp_path),
+    }
+    return install
+
+
+def test_the_real_launcher_seats_the_browser_and_keeps_the_exit_code(real_launcher):
+    ran = real_launcher.run("text", "https://x.test")
+    assert ran.returncode == 3
+    assert ran.stderr.count("the fake browser opened") == 1
+    assert "seat none" not in ran.stderr
+
+
+def test_the_real_playwright_with_no_browser_reads_as_the_fake_does(
+    real_launcher, tmp_path
+):
+    pytest.importorskip("playwright.sync_api")
+    del real_launcher.env["PYTHONPATH"]
+    real_launcher.env["PLAYWRIGHT_BROWSERS_PATH"] = str(tmp_path)
+    ran = real_launcher.run("text", "https://x.test")
+    assert ran.returncode == 3
+    assert "Playwright is installed but its browser is not" in ran.stderr
+
+
 @pytest.mark.parametrize(
-    ("args", "code"),
-    [(("shot", "https://x.test"), 2), (("pdf", "file:///nowhere.pdf"), 5)],
+    ("args", "code", "said"),
+    [
+        (("shot", "https://x.test"), 2, "shot needs --out PATH"),
+        (("pdf", "file:///nowhere.pdf"), 5, "could not fetch file:///nowhere.pdf"),
+    ],
 )
-def test_what_opens_no_browser_takes_no_launcher(install, args, code):
+def test_what_opens_no_browser_takes_no_launcher(install, args, code, said):
     install.add_core()
-    assert install.run(*args).returncode == code
+    ran = install.run(*args)
+    assert ran.returncode == code
+    assert said in ran.stderr
     assert install.launches() == []
 
 
