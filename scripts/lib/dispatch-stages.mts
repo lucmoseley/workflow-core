@@ -5,6 +5,7 @@ import { dispatch } from "./guard-judge.js";
 import { hostRoot } from "./host-root.js";
 import { asObject } from "./json-shape.mts";
 import { noop } from "./noop.js";
+import { declaredRunners } from "./workflow-core-config.js";
 
 // guess, #6332
 export const STAGE_SIZES = [3000, 30_000, 300_000];
@@ -75,7 +76,9 @@ export function measureCores(command: string, only?: string) {
 	const { admitMs, verdict } = withGitReadMemo(() => {
 		let cores: ReturnType<typeof admittedCores> = [];
 		const ms = timed(() => {
-			cores = admittedCores("PreToolUse", payload, only);
+			cores = admittedCores("PreToolUse", payload, only, {
+				runners: () => declaredRunners(root),
+			});
 		});
 		for (const core of cores) {
 			if (!("decide" in core)) continue;
