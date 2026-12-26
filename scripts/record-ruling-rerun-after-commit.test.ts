@@ -31,7 +31,7 @@ describeStoppedAfter([
 	["the first notice is posted", "issue comment 40", "R12-1"],
 	["the last notice is posted", "issue comment 41", "R12-1"],
 	["the build ticket is filed", "file-issue.js", "R12-1"],
-	["the debt is cleared", "ruling-owed-s1", "R12-1"],
+	["the build ticket's debt is cleared", "ruling-owed-s1", "R12-1"],
 ]);
 
 describe("a second run after a kill, with a finding accepted (#8589)", () => {

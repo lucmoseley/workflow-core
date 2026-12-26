@@ -31,9 +31,7 @@ const NOTIFIED = /<tool-use-id>([\w-]+)<\/tool-use-id>/g;
 
 export const MAIN_READER = "";
 
-export type CommitReader =
-	| { agent: string; launchedIn: string }
-	| { unknown: string };
+type CommitReader = { agent: string; launchedIn: string } | { unknown: string };
 
 const blocksOf = (row: Record<string, unknown>): Record<string, unknown>[] => {
 	if (row.type !== "assistant" && row.type !== "user") return [];

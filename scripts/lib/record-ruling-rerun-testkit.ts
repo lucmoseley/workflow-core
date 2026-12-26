@@ -50,18 +50,18 @@ export const setUpSuperseding = () => {
 
 const DONE = "every step is done";
 
-// #8603
 export function recordOnce(steps: Record<string, string> = {}) {
 	let kept = "";
 	afterAll(() => {
 		if (kept) fs.rmSync(kept, { recursive: true, force: true });
 	});
 	const record = () => {
-		kept = mkScratchDir("record-ruling-steps-");
+		const to = mkScratchDir("record-ruling-steps-");
 		setUpSuperseding();
-		const r = runCopiedAfter(steps, kept, SUPERSEDING);
+		const r = runCopiedAfter(steps, to, SUPERSEDING);
 		expect(r.status, r.stderr).toBe(0);
-		copyState(path.join(kept, DONE));
+		copyState(path.join(to, DONE));
+		kept = to;
 	};
 	return (step = DONE) => {
 		if (!kept) record();
