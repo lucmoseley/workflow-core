@@ -36,11 +36,49 @@ it("charges the highest peak of the runs that covered every file asked for", () 
 	expect(peakOf(TWICE, "sh t.sh test_a.py test_b.py")).toBe(300);
 	expect(peakOf(TWICE, "sh t.sh test_b.py")).toBe(300);
 	expect(peakOf(TWICE, "sh t.sh test_a.py test_c.py")).toBeNull();
+	expect(peakOf([TWICE[0]], "sh t.sh test_a.py")).toBeNull();
 });
 
-it("reads another command's runs of the same files as no measure of this one", () => {
-	expect(peakOf(TWICE, "pytest test_a.py")).toBeNull();
-	expect(peakOf(TWICE, "sh t.sh -n8 test_a.py")).toBeNull();
+it("charges a changed command from another command's runs of the same files", () => {
+	expect(peakOf(TWICE, "python3 -m pytest -q -n 2 test_a.py")).toBe(300);
+	const native = [
+		buildRow("python3 -m pytest -n 4 test_a.py", 500),
+		buildRow("pytest -q -p prof test_a.py", 200),
+		buildRow("pytest --durations=5 test_a.py", 210),
+	];
+	expect(peakOf(native, "pytest -v test_a.py")).toBe(500);
+});
+
+it("sizes no run from one on fewer workers, a script's own count being unread", () => {
+	const serial = [
+		buildRow("pytest test_a.py", 200),
+		buildRow("pytest -n 2 test_a.py", 210),
+		buildRow("pytest -n 2 test_a.py", 220),
+	];
+	expect(peakOf(serial, "pytest -n2 -v test_a.py")).toBe(220);
+	expect(peakOf(serial, "pytest -n 8 test_a.py")).toBeNull();
+	expect(peakOf(serial, "sh t.sh test_a.py")).toBeNull();
+});
+
+it("sums the files' own peaks where no 2 runs covered them together", () => {
+	const apart = [
+		buildRow("sh t.sh test_a.py", 300),
+		buildRow("sh t.sh test_a.py test_c.py", 350),
+		buildRow("sh t.sh test_b.py", 100),
+		buildRow("sh t.sh test_b.py", 120),
+	];
+	expect(peakOf(apart, "sh t.sh test_a.py test_b.py")).toBe(470);
+	expect(peakOf(apart, "sh t.sh test_a.py test_b.py test_c.py")).toBeNull();
+	const together = [...apart, ...TWICE];
+	expect(peakOf(together, "sh t.sh test_a.py test_b.py")).toBe(300);
+});
+
+it("reads a unittest run of modules on its own command alone", () => {
+	const modules = "python3 -m unittest test_one";
+	expect(peakOf(TWICE, modules)).toBeNull();
+	expect(peakOf(TWICE, `${modules} test_a.py`)).toBeNull();
+	const ran = [buildRow(modules, 40), buildRow(modules, 45)];
+	expect(peakOf(ran, modules)).toBe(45);
 });
 
 it("lets an unfiltered run size a filtered one, and never the reverse", () => {
@@ -62,11 +100,23 @@ it("lets an unfiltered run size a filtered one, and never the reverse", () => {
 	expect(peakOf(filtered, "pytest test_b.py")).toBeNull();
 });
 
-it("needs 2 passing runs, and counts a failed run's peak beside them", () => {
-	const failed = buildRow("sh t.sh test_a.py", 900, { code: 1 });
-	expect(peakOf([failed, failed, failed], "sh t.sh test_a.py")).toBeNull();
-	expect(peakOf([failed, ...TWICE.slice(1)], "sh t.sh test_a.py")).toBeNull();
-	expect(peakOf([failed, ...TWICE], "sh t.sh test_a.py")).toBe(900);
+it.each([
+	"python3 -m pytest -m slow",
+	"pytest -x",
+	"pytest --maxfail=1",
+	"pytest --collect-only",
+	"node --test --test-name-pattern=one",
+])("sizes no other command from a run narrowed by %s", (narrowed) => {
+	const rows = [1, 2].map(() => buildRow(`${narrowed} test_a.py`, 50));
+	expect(peakOf(rows, "pytest test_a.py")).toBeNull();
+	expect(peakOf(rows, `${narrowed} test_a.py`)).toBe(50);
+});
+
+it("counts a red run as it does a passing one", () => {
+	const red = buildRow("sh t.sh test_a.py", 900, { code: 1 });
+	expect(peakOf([red], "sh t.sh test_a.py")).toBeNull();
+	expect(peakOf([red, red], "sh t.sh test_a.py")).toBe(900);
+	expect(peakOf([red, ...TWICE], "sh t.sh test_a.py")).toBe(900);
 });
 
 it("reads the last 5 covering runs of the last 7 days", () => {

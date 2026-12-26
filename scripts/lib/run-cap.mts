@@ -9,13 +9,17 @@ import { readWholePeak, runRecordFile } from "./lander-run-record.js";
 import { markersDir } from "./marker-root.js";
 import { WINDOW_MS } from "./part-suite-peak.js";
 import { appendRetained } from "./retained-jsonl.js";
-import { isTestFileWord } from "./suite-launch.js";
+import { isNativeRun, isTestFileWord, otherSuiteOf } from "./suite-launch.js";
+import { pytestWorkersOf } from "./suite-queue.js";
 
 const NAMED_RUN_LOG = ".named-run-peaks.jsonl";
-// measured on 2,824 vitest runs: the highest of the last 5 fell at most 277 MB short, inside the rung's 300 MB margin, #8530
+// measured: none of 96 recorded runs fell over 300 MB short, the rung's margin; 10 runs charge 99 MB more for no more reach, #8574
 const LAST_RUNS = 5;
-// measured: 1 run fell up to 677 MB short, #8530
-const MIN_PASSES = 2;
+// measured on 18,171 vitest runs: 3 fell over 300 MB short, the worst 368; 1 run let 16 through, the worst 916, #8574
+const MIN_RUNS = 2;
+
+const RUNS_PART_OF_ITS_FILES =
+	/(?:^| )(?:-k|-x|-m(?! (?:pytest|unittest|coverage)(?: |$))|--(?:exitfirst|failfast|maxfail|lf|last-failed|sw|stepwise|co|collect-?only|deselect|ignore|ignore-glob|setup-only|setup-plan|test-name-pattern|test-skip-pattern|test-only|test-shard)(?=[ =]|$))|::/;
 
 interface NamedRun {
 	command: string;
@@ -67,31 +71,56 @@ const namedRunOf = (words: readonly string[]): NamedRun => ({
 	files: words.filter(isWholeFile),
 });
 
-const withoutFilter = (words: readonly string[]) =>
-	words
-		.filter((w, i) => w !== "-k" && words[i - 1] !== "-k")
-		.map((w) => (isTestFileWord(w) ? (w.split("::")[0] ?? w) : w));
+const filesTouched = ({ command, files }: NamedRun) => [
+	...files,
+	...command
+		.split(" ")
+		.filter((w) => w.includes("::") && isTestFileWord(w))
+		.map((w) => w.split("::")[0] ?? w),
+];
+
+const SCRIPTS_OWN_COUNT = Number.POSITIVE_INFINITY;
+const workersOf = (command: string) =>
+	isNativeRun(command.split(" "))
+		? Math.max(1, pytestWorkersOf(command))
+		: SCRIPTS_OWN_COUNT;
+
+const isUnittest = (command: string) =>
+	otherSuiteOf(command.split(" "), () => []) === "unittest";
 
 function namedRunPeakMb(
 	rows: readonly PeakRow[],
 	words: readonly string[],
 	now: number,
 ): number | null {
-	const asked = [namedRunOf(words), namedRunOf(withoutFilter(words))];
-	const covering = rows
+	const asked = namedRunOf(words);
+	const files = [...new Set(filesTouched(asked))];
+	const workers = workersOf(asked.command);
+	const readsFiles = files.length > 0 && !isUnittest(asked.command);
+	const sizing = rows
 		.filter(
 			(r) =>
 				Date.parse(r.at) >= now - WINDOW_MS &&
-				asked.some(
-					({ command, files }) =>
-						r.command === command && files.every((f) => r.files.includes(f)),
-				),
+				(r.command === asked.command ||
+					(readsFiles &&
+						!RUNS_PART_OF_ITS_FILES.test(r.command) &&
+						workersOf(r.command) >= workers)),
 		)
-		.slice(-LAST_RUNS);
-	const passes = covering.filter((r) => r.code === 0);
-	return passes.length < MIN_PASSES
-		? null
-		: Math.max(...covering.map((r) => r.peakMb));
+		.map((r) => ({ peakMb: r.peakMb, files: filesTouched(r) }));
+	const peakOver = (wanted: readonly string[]) => {
+		const covering = sizing
+			.filter((r) => wanted.every((f) => r.files.includes(f)))
+			.slice(-LAST_RUNS);
+		return covering.length < MIN_RUNS
+			? null
+			: Math.max(...covering.map((r) => r.peakMb));
+	};
+	const together = peakOver(files);
+	if (together !== null) return together;
+	const each = files.flatMap((f) => peakOver([f]) ?? []);
+	return each.length > 0 && each.length === files.length
+		? each.reduce((sum, mb) => sum + mb, 0)
+		: null;
 }
 
 export function readRunCapMb(
@@ -103,7 +132,7 @@ export function readRunCapMb(
 		named === null ? null : readNamedPeak(named, logs.namedRunLog, at),
 		readWholeCap(logs, at),
 	].flatMap((mb) => mb ?? []);
-	return caps.length > 0 ? Math.min(...caps) : null; // ruling:R8530-1
+	return caps.length > 0 ? Math.min(...caps) : null; // ruling:R8574-1
 }
 
 function readNamedPeak(

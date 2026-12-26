@@ -1619,6 +1619,7 @@ function readGateSeats({ queueDir, parentOf = readParentOf } = {}) {
 }
 
 module.exports = {
+	pytestWorkersOf,
 	readGateSeats,
 	readLiveGateSeats,
 	readLiveTypechecks,
