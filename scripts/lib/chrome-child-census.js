@@ -28,8 +28,8 @@ const ENTRYPOINT = /"entrypoint":"([^"]+)"/;
 /**
  * @typedef {import("./chrome-child-store.js").ChildRecord} ChildRecord
  * @typedef {import("./chrome-child.js").OpenTab} OpenTab
- * @typedef {"running" | "clean" | "held" | "given-up" | "unexplained"
- *   | "parent"} ChildClass
+ * @typedef {"running" | "clean" | "held" | "shut" | "given-up"
+ *   | "unexplained" | "parent"} ChildClass
  * @typedef {{sessionId: string, seat: string, left: OpenTab[],
  *   class: ChildClass, recorded: boolean}} Child
  * @typedef {{children: Child[], listed: number, absent: string[],
@@ -52,10 +52,10 @@ const isResultLine = (line, session) =>
  * @param {string} file
  * @param {string} seat
  * @param {Map<string, Session>} sessions
- * @param {Map<string, number>} closes
+ * @param {Map<string, number>} cutOffs
  * @returns {(line: string) => void}
  */
-function lineReader(file, seat, sessions, closes) {
+function lineReader(file, seat, sessions, cutOffs) {
 	/** @type {Session | undefined} */
 	let session;
 	const sessionOf = (/** @type {string} */ id) => {
@@ -66,7 +66,7 @@ function lineReader(file, seat, sessions, closes) {
 				seat,
 				chrome: false,
 				headless: false,
-				tally: createTabTally(closes.get(id)),
+				tally: createTabTally(cutOffs.get(id)),
 			};
 			sessions.set(id, s);
 		}
@@ -96,10 +96,10 @@ function lineReader(file, seat, sessions, closes) {
  * @param {string} file
  * @param {string} seat
  * @param {Map<string, Session>} sessions
- * @param {Map<string, number>} closes
+ * @param {Map<string, number>} cutOffs
  */
-async function readTranscript(file, seat, sessions, closes) {
-	const read = lineReader(file, seat, sessions, closes);
+async function readTranscript(file, seat, sessions, cutOffs) {
+	const read = lineReader(file, seat, sessions, cutOffs);
 	const lines = readline.createInterface({
 		input: fs.createReadStream(file, { encoding: "utf8" }),
 		crlfDelay: Number.POSITIVE_INFINITY,
@@ -126,11 +126,22 @@ function classify({
 }) {
 	if (record && launcherLive) return "running";
 	if (givenUp) return "given-up";
-	if (left.length === 0) return "clean";
+	if (left.length === 0) return record?.tabsShut ? "shut" : "clean";
 	if (record?.heldSince && lastSweepMs < Date.parse(record.heldSince) + HOLD_MS)
 		return "held";
 	if (!record && !headless) return "parent";
 	return "unexplained";
+}
+
+function readCutOffs() {
+	const cutOffs = readLastCloses();
+	for (const { sessionId, tabsShut, shutAt } of listRecords())
+		if (tabsShut)
+			cutOffs.set(
+				sessionId,
+				shutAt ? Date.parse(shutAt) : Number.POSITIVE_INFINITY,
+			);
+	return cutOffs;
 }
 
 /**
@@ -153,13 +164,13 @@ async function readCensus(fromMs) {
 	dated.sort((a, b) => a.mtimeMs - b.mtimeMs);
 	/** @type {Map<string, Session>} */
 	const sessions = new Map();
-	const closes = readLastCloses();
+	const cutOffs = readCutOffs();
 	for (const { file } of dated)
 		await readTranscript(
 			file,
 			path.dirname(path.dirname(path.dirname(file))),
 			sessions,
-			closes,
+			cutOffs,
 		);
 	const records = new Map(listRecords().map((r) => [r.sessionId, r]));
 	const givenUp = new Set(listGivenUp().map((r) => r.sessionId));

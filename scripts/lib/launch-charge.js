@@ -1,3 +1,4 @@
+const { browserChargeMb } = require("./browser-charge.mts");
 const { coldTscMb, warmTscMb } = require("./tsc-charge.mts");
 
 // measured 2,935 MiB, the highest RSS sum of 80 5-worker runs, rounded up, #7516
@@ -39,6 +40,7 @@ const NAMED_MEASURED_FILES = 6;
  *   | { kind: "precommit-dispatch", landing?: boolean }
  *   | { kind: "biome" }
  *   | { kind: "tsc", major?: number | null, warm?: boolean, root?: string }
+ *   | { kind: "browser", check?: string, root?: string }
  *   | { kind: "lander", files: readonly string[], wholeMb?: number }} Launch
  */
 
@@ -78,6 +80,8 @@ function chargeMb(launch) {
 				(launch.warm ? warmTscMb(launch.major, launch.root) : null) ??
 				coldTscMb(launch.major, launch.root)
 			);
+		case "browser":
+			return browserChargeMb(launch.check, launch.root);
 		case "lander":
 			return isWholeLanderRun(launch.files)
 				? (launch.wholeMb ?? LANDER_CHARGE_MB.whole)

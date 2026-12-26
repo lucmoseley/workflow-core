@@ -351,6 +351,36 @@ describe("the type-check reserve (#5703)", () => {
 	});
 });
 
+describe("the browser-check reserve (#8575)", () => {
+	const chargeMb = 1500;
+	const big = { mb: 9000, sessions: [SELF, GROWN], pss: GROWN_PSS };
+
+	it("holds a running check's charge less the PSS its tree already holds, and none for one still waiting", () => {
+		const without = run(big).json;
+		expect(without.browserMb).toBe(0);
+		const { json } = run({
+			...big,
+			browserChecks: [
+				{ pid: process.pid, chargeMb, spawned: true },
+				{ pid: process.ppid, chargeMb },
+			],
+			pss: { ...GROWN_PSS, "9001": mbKb(600) },
+			parents: { "9001": String(process.pid) },
+		});
+		expect(json.browserMb).toBe(chargeMb - 600);
+		expect(json.budgetMb).toBe(without.budgetMb - (chargeMb - 600));
+	});
+
+	it("leaves a memory-held check to the held-run reserve", () => {
+		const { json } = run({
+			...big,
+			browserChecks: [{ pid: process.pid, chargeMb, memoryHeld: true }],
+		});
+		expect(json.browserMb).toBe(0);
+		expect(json.heldRunMb).toBe(chargeMb);
+	});
+});
+
 describe("the lander's suite reserve (#2416)", () => {
 	const LanderDraw = WHOLE_LANDER.chargeMb;
 	const big = {
@@ -442,7 +472,7 @@ describe("the held-run reserve (#5555)", () => {
 		expect(json.slots).toBe(0);
 		expect(json.reason).toMatch(
 			new RegExp(
-				`holding ${Suite} MB for the queued test run the memory rung holds`,
+				`holding ${Suite} MB for the queued run the memory rung holds`,
 			),
 		);
 	});

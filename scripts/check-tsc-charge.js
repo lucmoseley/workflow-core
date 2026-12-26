@@ -68,7 +68,7 @@ runCheck({
 		}
 		if (outgrowing) {
 			const worst = over.reduce((a, r) => (r.peakMb > a.peakMb ? r : a));
-			const line = `${overLine} ${days}, past ${pct(OUTGROWN_SHARE_WARN)} over at least ${OUTGROWN_MIN_RUNS}, the highest ${worst.peakMb} MB at ${worst.at} against ${worst.derivedMb} MB: the charge is the p99 of those cold peaks plus a margin, so widen \`TSC_MARGIN_MB\` in \`scripts/lib/tsc-charge.mts\`, in workflow-core itself; the p99 is \`PERCENTILE\` in \`scripts/lib/part-suite-peak.js\`, which prices part-suites too (#7340)${torn}.`;
+			const line = `${overLine} ${days}, past ${pct(OUTGROWN_SHARE_WARN)} over at least ${OUTGROWN_MIN_RUNS}, the highest ${worst.peakMb} MB at ${worst.at} against ${worst.derivedMb} MB: the charge is the p99 of those cold peaks plus a margin, so widen \`MARGIN_MB\` in \`scripts/lib/peak-price.mts\`, in workflow-core itself, which prices browser checks too (#8575); the p99 is \`PERCENTILE\` in \`scripts/lib/part-suite-peak.js\`, which prices part-suites too (#7340)${torn}.`;
 			ctx.warn("OUTGROWN", line);
 			ctx.say(line);
 		}

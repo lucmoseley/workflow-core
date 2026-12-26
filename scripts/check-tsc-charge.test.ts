@@ -89,7 +89,7 @@ describe("check-tsc-charge", () => {
 			`4 of 304 cold run(s) peaked above what the derivation charged from the runs before them (1.3%) over the last 7 days, past 1.0% over at least 100, the highest ${CHARGE + 50} MB`,
 		);
 		expect(r.stdout).toContain(
-			"widen `TSC_MARGIN_MB` in `scripts/lib/tsc-charge.mts`",
+			"widen `MARGIN_MB` in `scripts/lib/peak-price.mts`",
 		);
 	});
 

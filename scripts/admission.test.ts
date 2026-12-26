@@ -323,7 +323,7 @@ describe("admissionFrom's own fallback and wording", () => {
 		expect(held.admit).toBe(false);
 		expect(held.freeSlots).toBe(0);
 		expect(held.reason).toBe(
-			"2 queued test run(s) are held on Windows memory, so no session is added until they run (#4956)",
+			"2 queued run(s) are held on Windows memory, so no session is added until they run (#4956)",
 		);
 		const charged = admissionFrom(roomy, one, {
 			host,
@@ -403,6 +403,7 @@ describe("selectionAdmission, pick-next.js's readings and verdict", () => {
 				heldRuns,
 				typechecks: readLiveTypechecks({ unreadMb: () => 0 }),
 				precommits: { live: [], unread: null },
+				browserChecks: { live: [], unread: null },
 				testsHeld: 0,
 			},
 		});

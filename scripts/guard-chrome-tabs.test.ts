@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import { buildChromeAnswer, buildTabContext } from "./lib/chrome-rows-fake.ts";
 import { writeFakeBin } from "./lib/fake-bin.ts";
 import { spawnStopGuard } from "./lib/stop-guard-testkit.ts";
 
@@ -29,7 +29,10 @@ afterEach(() => {
 const writeTranscript = (...results: string[][]) =>
 	fs.writeFileSync(
 		transcript,
-		`${results.map((texts) => JSON.stringify(buildToolResultRow(...texts))).join("\n")}\n`,
+		`${results
+			.flatMap((texts) => buildChromeAnswer(...texts))
+			.map((row) => JSON.stringify(row))
+			.join("\n")}\n`,
 	);
 
 const callChrome = (entrypoint = "cli") =>

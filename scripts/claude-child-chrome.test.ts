@@ -102,7 +102,7 @@ describe("chrome", () => {
 		writeTurns([
 			[
 				{ type: "system", subtype: "init" },
-				OPEN_8,
+				...OPEN_8,
 				buildResultRow({ result: "read it" }),
 			],
 		]);
@@ -126,7 +126,7 @@ describe("chrome", () => {
 	});
 
 	it("keeps the record of a child whose group Chrome would not delete, no attempt spent, for the next sweep", () => {
-		writeTurns([[OPEN_8, buildResultRow()]]);
+		writeTurns([[...OPEN_8, buildResultRow()]]);
 		const { env } = openDesktop({ groups: [{ ...GROUP_8, isStuck: true }] });
 		const r = chrome(env);
 		expect(r.status).toBe(0);
@@ -144,7 +144,7 @@ describe("chrome", () => {
 
 	it("deletes, as it ends, the saved group an earlier child left while its profile had no window", () => {
 		writeRecordFile({ profile: null, tabs: [], seen: [PAGE_8] });
-		writeTurns([[OPEN_8, buildResultRow()]]);
+		writeTurns([[...OPEN_8, buildResultRow()]]);
 		const { desktop, env } = openDesktop({
 			groups: [GROUP_8, buildSavedGroup(4, "42.7", "Example")],
 		});
@@ -156,7 +156,7 @@ describe("chrome", () => {
 	});
 
 	const openAtLaunch = () => {
-		writeTurns([[OPEN_8, buildResultRow()]]);
+		writeTurns([[...OPEN_8, buildResultRow()]]);
 		fs.writeFileSync(
 			path.join(seat, ".claude.json"),
 			JSON.stringify({ oauthAccount: { emailAddress: "seat@example.com" } }),
@@ -223,7 +223,7 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 	});
 
 	it("on SIGTERM stops the child, keeps the record, starts an outliving closer and still prints its line", async () => {
-		writeTurns([[OPEN_8]]);
+		writeTurns([OPEN_8]);
 		const trapLog = path.join(dir, "trap.log");
 		const wrap = path.join(dir, "wrap.sh");
 		fs.writeFileSync(wrap, `#!/bin/bash\necho "$*" >> ${trapLog}\n`, {
@@ -286,7 +286,7 @@ exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
 		writeClaudeStub(path.join(dir, "claude"), [
 			buildHeadlessBranch(
 				path.join(dir, "claude-p"),
-				`printf '%s\\n' ${shellQuote(JSON.stringify(OPEN_8))}; exit 0;`,
+				`printf '%s\\n' ${OPEN_8.map((said) => shellQuote(JSON.stringify(said))).join(" ")}; exit 0;`,
 			),
 		]);
 		const row = oneLine(chrome());

@@ -34,6 +34,7 @@ import {
 	PART_PASS_AGE_MS,
 	queuedRunnerPeakMb,
 	queueSeat,
+	readLiveBrowserChecks,
 	readLiveCharged,
 	readLivePrecommits,
 	readLiveTypechecks,
@@ -520,6 +521,23 @@ describe("readLiveTypechecks (#5703)", () => {
 				/type-check queue .* would not read \(EACCES\)/,
 			),
 			chargeMb: 1497,
+		});
+	});
+});
+
+describe("readLiveBrowserChecks (#8575)", () => {
+	it("holds one seed charge, and says why, where the queue will not read", () => {
+		const root = qdir();
+		vi.stubEnv("TMPDIR", root);
+		fs.writeFileSync(path.join(root, "wfc-browser-queue"), "");
+		expect(readLiveBrowserChecks()).toEqual({
+			live: [],
+			unread: {
+				why: expect.stringMatching(
+					/browser-check queue .* would not read \(ENOTDIR/,
+				),
+				chargeMb: launchChargeMb({ kind: "browser" }),
+			},
 		});
 	});
 });
@@ -1664,7 +1682,7 @@ describe("the queues ordered against each other where the climb decides (#4760)"
 		});
 		expect(outcome).toBe("run");
 		expect(lines[1]).toBe(
-			"q: after 0s, held on an older waiter in the other queue the climb charge holds, PID 22 in wfc-tsc-queue\n",
+			"q: after 0s, held on an older waiter in another queue the climb charge holds, PID 22 in wfc-tsc-queue\n",
 		);
 	});
 });
@@ -1829,6 +1847,15 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		expect(climbOf(tscDir, 100)).toBe(0);
 		stamp(false);
 		expect(climbOf(tscDir, 100)).toBe(SUITE_PEAK_MB - 100);
+	});
+
+	it("charges a suite and a type-check the climb of a running browser check, not of one waiting (#8575)", () => {
+		const { suiteDir, tscDir } = queues();
+		const browserDir = path.join(path.dirname(suiteDir), "wfc-browser-queue");
+		joined(browserDir, 33, 0, { chargeMb: 1900 });
+		expect(climbOf(suiteDir, 400)).toBe(0);
+		joined(browserDir, 22, 0, { chargeMb: 1900 }).spawned();
+		for (const dir of [suiteDir, tscDir]) expect(climbOf(dir, 400)).toBe(1500);
 	});
 
 	it("charges a spawned suite its measured peak less its tree", () => {

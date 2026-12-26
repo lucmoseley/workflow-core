@@ -150,7 +150,7 @@ function cpuSlotsRow(cpu) {
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean }[], unread: UnreadReserve | null }} Typechecks
  * @typedef {ChargedLive} Precommits
  * @typedef {{ running: import("./heavy-steps.mts").RunningStep[], unread: UnreadReserve | null, problems: string[] }} HeavySteps
- * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, testsHeld: number }} Reserves
+ * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, browserChecks: ChargedLive, testsHeld: number }} Reserves
  * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, selfPid?: string }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
  * @typedef {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} PsRead
@@ -422,7 +422,7 @@ const buildHeldBackNote = ({
 
 /** @param {number} testsHeld */
 const buildTestsHeldText = (testsHeld) =>
-	`${testsHeld} queued test run(s) are held on Windows memory, so no session is added until they run (#4956)`;
+	`${testsHeld} queued run(s) are held on Windows memory, so no session is added until they run (#4956)`;
 
 const HELD_NOTE = `, holding ${EARLYOOM_FLOOR_MB} + ${DRAW_MARGIN_MB} MB above earlyoom's kill line`; // ruling:R7738-120 ruling:R7738-674
 
@@ -752,13 +752,13 @@ const selfPidOf = (pids, id) => {
 };
 
 /**
- * @param {Landers} landers
+ * @param {ChargedLive} charged
  * @param {HeldTree} tree
  */
-function landerHeldMb(landers, tree) {
+function chargesHeldMb({ live }, tree) {
 	const treeKb = undrawnTreeKb(tree);
 	let mb = 0;
-	for (const { pid, chargeMb } of landers.live)
+	for (const { pid, chargeMb } of live)
 		mb += Math.max(0, chargeMb - Math.floor(treeKb(String(pid)) / 1024));
 	return mb;
 }
@@ -868,13 +868,13 @@ function heavyStepsHeld(running, { pssKbOf, children, sessionPids }) {
  * @returns {HeldReserve[]}
  */
 const heldReserves = (
-	{ landers, gates, heldRuns, precommits },
+	{ landers, gates, heldRuns, precommits, browserChecks },
 	tree,
 	heavySteps,
 ) => [
 	{
 		field: /** @type {const} */ ("landerMb"),
-		...heldOrUnread(landers.unread, () => landerHeldMb(landers, tree), {
+		...heldOrUnread(landers.unread, () => chargesHeldMb(landers, tree), {
 			holding: "the lander's suite",
 		}),
 		term: "lander",
@@ -889,7 +889,7 @@ const heldReserves = (
 	{
 		field: /** @type {const} */ ("heldRunMb"),
 		mb: heldRunMb(heldRuns),
-		holding: "the queued test run the memory rung holds",
+		holding: "the queued run the memory rung holds",
 		term: "held run",
 	},
 	{
@@ -900,6 +900,15 @@ const heldReserves = (
 			{ holding: "pre-commit's running dispatchers and Biome launches" },
 		),
 		term: "pre-commit",
+	},
+	{
+		field: /** @type {const} */ ("browserMb"),
+		...heldOrUnread(
+			browserChecks.unread,
+			() => chargesHeldMb(browserChecks, tree),
+			{ holding: "the browser checks running" },
+		),
+		term: "browser check",
 	},
 	{
 		field: /** @type {const} */ ("heavyStepMb"),
@@ -939,7 +948,7 @@ const heldOrUnread = (unread, heldMb, { holding }) =>
 		: { mb: unread.chargeMb, holding: `${holding}, as ${unread.why}` };
 
 /**
- * @typedef {"landerMb" | "gateMb" | "heldRunMb" | "precommitMb" | "heavyStepMb"} HeldField
+ * @typedef {"landerMb" | "gateMb" | "heldRunMb" | "precommitMb" | "browserMb" | "heavyStepMb"} HeldField
  * @typedef {{ field: HeldField, mb: number, holding: string, term: string, problems?: string[] }} HeldReserve
  */
 
@@ -1267,7 +1276,7 @@ function buildSlotLine(s) {
 		slotsNote = `, raised to ${s.memorySlots} as no session is running`;
 	if (s.overloaded) slotsNote += ", held to 0 on CPU load (#830)";
 	else if (s.testsHeld)
-		slotsNote += `, held to 0 while ${s.testsHeld} queued test run(s) wait on Windows memory (#4956)`;
+		slotsNote += `, held to 0 while ${s.testsHeld} queued run(s) wait on Windows memory (#4956)`;
 	else if (s.slots !== s.memorySlots)
 		slotsNote += `, capped to ${s.slots} by the cpu slots below`;
 	return s.unknown === null

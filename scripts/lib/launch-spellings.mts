@@ -62,3 +62,16 @@ export function launchClauses(
 	];
 	return [...new Set(texts)].map((text) => `Bash(${text})`);
 }
+
+const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
+
+export function npxTargetAt(words: readonly string[]) {
+	const head = words[0];
+	if (head !== "npx" && !head?.endsWith("/npx")) return -1;
+	for (let i = 1; i < words.length; ) {
+		const w = words[i];
+		if (w === undefined || !w.startsWith("-")) return i;
+		i += NPX_VALUE_FLAGS.has(w) ? 2 : 1;
+	}
+	return -1;
+}

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
-import { buildTabContext, buildToolResultRow } from "./chrome-rows-fake.ts";
+import { buildChromeAnswer, buildTabContext } from "./chrome-rows-fake.ts";
 import {
 	buildFakeDesktop,
 	buildOpenGroup,
@@ -191,7 +191,7 @@ export const readSignals = () =>
 export const isStdinClosed = () =>
 	readStreamEvents(eventsLog()).some((e) => "stdinClosed" in e);
 
-export const OPEN_8 = buildToolResultRow(
+export const OPEN_8 = buildChromeAnswer(
 	"Created new tab. Tab ID: 8",
 	buildTabContext([8, "https://example.com/", "Example"]),
 );

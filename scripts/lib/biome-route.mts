@@ -2,12 +2,11 @@ import type { Decision } from "./guard-entry.js";
 import { denyText, type Echoed, fallbackDeny } from "./guard-verdict.js";
 import type { KitContext } from "./kit-context.js";
 import { chargeMb } from "./launch-charge.js";
+import { npxTargetAt } from "./launch-spellings.mts";
 import { parseCommand, unmask, walkCommands } from "./shell-parse.js";
 import { decodedWords, literal, runText } from "./shell-words.js";
 
 const SCANNING = new Set(["check", "lint", "ci"]);
-
-const NPX_VALUE_FLAGS = new Set(["-p", "--package", "-c", "--call"]);
 
 const NPX_TARGETS = /^(@biomejs\/biome|biome)(@\S*)?$/;
 
@@ -16,25 +15,15 @@ const REASON = `This runs Biome outside \`scripts/biome-run.mts\`: @CMD@\n\nIts 
 const isBiomeWord = (word: string) =>
 	word === "biome" || word.endsWith("/biome");
 
-function npxTarget(words: string[]) {
-	for (let i = 0; i < words.length; ) {
-		const w = words[i];
-		if (w === undefined || !w.startsWith("-")) return i;
-		i += NPX_VALUE_FLAGS.has(w) ? 2 : 1;
-	}
-	return -1;
-}
-
 function biomeArgs(words: string[], spans: string[]): string[] | null {
 	const text = decodedWords(words, spans);
 	const [head] = text;
 	if (head === undefined) return null;
 	if (isBiomeWord(head)) return words.slice(1);
-	if (head !== "npx" && !head.endsWith("/npx")) return null;
-	const at = npxTarget(text.slice(1));
-	const target = at < 0 ? undefined : text[at + 1];
+	const at = npxTargetAt(text);
+	const target = text[at];
 	return target !== undefined && NPX_TARGETS.test(target)
-		? words.slice(at + 2)
+		? words.slice(at + 1)
 		: null;
 }
 

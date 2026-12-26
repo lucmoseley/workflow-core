@@ -1,7 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { TRIM_PROMPT } from "./lib/chrome-child.js";
-import { buildTabContext, buildToolResultRow } from "./lib/chrome-rows-fake.ts";
+import {
+	buildChromeAnswer,
+	buildTabContext,
+	buildToolResultRow,
+} from "./lib/chrome-rows-fake.ts";
 import { buildOpenGroup } from "./lib/chrome-windows-fake.ts";
 import {
 	childDirFixture,
@@ -27,7 +31,7 @@ import { buildResultRow } from "./lib/headless-run-fake.ts";
 
 childDirFixture();
 
-const OPEN_8_9 = buildToolResultRow(
+const OPEN_8_9 = buildChromeAnswer(
 	"Created new tab. Tab ID: 9",
 	buildTabContext(
 		[8, "https://example.com/", "Example"],
@@ -47,7 +51,7 @@ const readInterrupts = () =>
 
 describe("chrome", () => {
 	it("holds the one tab a --hand-over child leaves, naming it and the command that closes it", () => {
-		writeTurns([[OPEN_8, buildResultRow()]]);
+		writeTurns([[...OPEN_8, buildResultRow()]]);
 		const { desktop, env } = openDesktop();
 		const r = chrome({ WFC_NOW: NOW, ...env }, ["--hand-over"]);
 		expect(r.status).toBe(0);
@@ -71,7 +75,7 @@ describe("chrome", () => {
 		signIntoProfile(seat);
 		writeTurns([
 			[
-				OPEN_8,
+				...OPEN_8,
 				buildToolResultRow(
 					"Closed tab 8. 1 tab(s) remain.",
 					buildTabContext([9, "chrome://newtab/", "New tab"]),
@@ -88,7 +92,7 @@ describe("chrome", () => {
 
 	it("deletes a held tab's group on the founder's done, whatever page it shows by then", () => {
 		signIntoProfile(seat);
-		writeTurns([[OPEN_8, buildResultRow()]]);
+		writeTurns([[...OPEN_8, buildResultRow()]]);
 		const { desktop, env } = openDesktop();
 		const r = chrome(env, ["--hand-over"]);
 		expect(r.status).toBe(0);
@@ -103,7 +107,7 @@ describe("chrome", () => {
 
 	it("trims a --hand-over child's group to one tab, then holds it", () => {
 		writeTurns([
-			[OPEN_8_9, buildResultRow()],
+			[...OPEN_8_9, buildResultRow()],
 			[TRIMMED, buildResultRow()],
 		]);
 		const row = oneLine(chrome({}, ["--hand-over"]));
@@ -113,7 +117,7 @@ describe("chrome", () => {
 	});
 
 	it("holds every tab a --hand-over child could not trim, saying a hand-over leaves one", () => {
-		writeTurns([[OPEN_8_9, buildResultRow()], [buildResultRow()]]);
+		writeTurns([[...OPEN_8_9, buildResultRow()], [buildResultRow()]]);
 		const r = chrome({}, ["--hand-over"]);
 		expect(r.status).toBe(0);
 		const row = oneLine(r);
@@ -124,7 +128,7 @@ describe("chrome", () => {
 
 	it("interrupts the trim turn at a 6th assistant message", () => {
 		writeTurns([
-			[OPEN_8_9, buildResultRow()],
+			[...OPEN_8_9, buildResultRow()],
 			["m1", "m2", "m3", "m4", "m5", "m6"].map(buildAssistant),
 		]);
 		const r = chrome({}, ["--hand-over"]);
@@ -136,7 +140,7 @@ describe("chrome", () => {
 
 	it("lets the trim turn's 5th assistant message, however many rows it takes, finish its call", () => {
 		writeTurns([
-			[OPEN_8_9, buildResultRow()],
+			[...OPEN_8_9, buildResultRow()],
 			[
 				...["m1", "m2", "m3", "m4", "m5", "m5", "m5"].map(buildAssistant),
 				TRIMMED,
@@ -151,7 +155,7 @@ describe("chrome", () => {
 	});
 
 	it("caps the trim turn at its seconds too", () => {
-		writeTurns([[OPEN_8_9, buildResultRow()], [buildAssistant("m1")]]);
+		writeTurns([[...OPEN_8_9, buildResultRow()], [buildAssistant("m1")]]);
 		const r = chrome({ WFC_CHROME_TRIM_CAP_MS: "300" }, ["--hand-over"]);
 		expect(r.status).toBe(0);
 		expect(oneLine(r).notes[0]).toContain("a hand-over leaves one tab");

@@ -606,7 +606,7 @@ describe("waitForGate's timeout, judged on the last poll (#2421, #2714)", () => 
 				],
 			]);
 			expect(wait.said).toMatch(
-				/turn still closed on an older waiter in the other queue the climb charge holds after 30s/,
+				/turn still closed on an older waiter in another queue the climb charge holds after 30s/,
 			);
 		});
 

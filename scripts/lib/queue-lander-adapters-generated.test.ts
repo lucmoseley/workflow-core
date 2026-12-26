@@ -10,7 +10,11 @@ import {
 	tmp,
 	work,
 } from "./lander-testkit.ts";
-import { mergedSha, stubGatedGit } from "./queue-lander-adapters-testkit.ts";
+import {
+	buildMember,
+	mergedSha,
+	stubGatedGit,
+} from "./queue-lander-adapters-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 landerSandbox({ coreHost: true });
@@ -133,6 +137,22 @@ describe("the adapters", () => {
 			const onto = commit("late, unrendered");
 
 			expect(mergedSha(merge(onto, a, seed))).toBe(onto);
+		});
+
+		it("renders a lone branch's stale copy in a commit on top of it, and lands its own commit where the copy is current (#8571)", () => {
+			const seed = seeded(listing);
+			const current = pushGenerated("a", seed);
+			const stale = commitAt("b", seed);
+			const g = stubGatedGit({ regenerated: generated });
+			g.refs();
+			const lone = (name: string, tip: string) =>
+				mergedSha(g.mergeMembers(seed, [buildMember(name, tip)]).result);
+
+			expect(lone("a", current)).toBe(current);
+			const sha = lone("b", stale);
+
+			expect(git(work, "rev-parse", `${sha}^`)).toBe(stale);
+			expect(genAt(sha)).toBe(`${txtsAt(sha).sort().join("\n")}\n`);
 		});
 
 		it("still drops a merge conflicting in any other file, naming that file", () => {

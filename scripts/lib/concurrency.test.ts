@@ -170,6 +170,7 @@ const buildAdmission = (over: Partial<AdmissionJson> = {}): AdmissionJson => ({
 	gateMb: 0,
 	heldRunMb: 0,
 	precommitMb: 0,
+	browserMb: 0,
 	heavyStepMb: 0,
 	typecheckReserveMb: 0,
 	windowsChargeMb: 0,
@@ -353,7 +354,7 @@ describe("readout's verdict (#3317)", () => {
 			now: T0 + 5 * MIN,
 		});
 		expect(buildBlockText(r, unread)).toContain(
-			"held run:  3000 MB held at the last tick for a queued test run the memory rung holds (#5555)",
+			"held run:  3000 MB held at the last tick for a queued run the memory rung holds (#5555)",
 		);
 		expect(
 			buildBlockText(
@@ -372,7 +373,7 @@ describe("readout's verdict (#3317)", () => {
 				() => 2256,
 			),
 		).toContain(
-			"held run:  2256 MB held now for a queued test run the memory rung holds (#5555)",
+			"held run:  2256 MB held now for a queued run the memory rung holds (#5555)",
 		);
 	});
 
@@ -952,7 +953,7 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 			expect(r.ceiling).toBe(r.live);
 			expect(r.binding).toEqual({
 				limit: "Windows memory",
-				why: "1 queued test run(s) are held on it",
+				why: "1 queued run(s) are held on it",
 			});
 		});
 

@@ -188,7 +188,7 @@ const buildManifestText = (edges) =>
 	`${JSON.stringify({ $note: NOTE, edges }, null, "\t")}\n`;
 
 const buildRefreshHint = () =>
-	`The lander regenerates it on every stack it merges; to refresh it here, run node ${scriptPath("generate-test-read-edges.js")}`;
+	`The lander regenerates it on every landing; to refresh it here, run node ${scriptPath("generate-test-read-edges.js")}`;
 
 module.exports = {
 	buildCostLine,

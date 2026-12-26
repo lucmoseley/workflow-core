@@ -33,18 +33,19 @@ def is_package_test(words):
     return bool(PACKAGE_TEST_SCRIPT.fullmatch(words.package_script or ""))
 
 
+def queue_flags(words):
+    args = script_args(words, QUEUE_RUNNER) or []
+    return args[: args.index("--")] if "--" in args else args
+
+
 def is_typecheck(words):
-    if words.package_script == "typecheck":
-        return True
-    args = script_args(words, QUEUE_RUNNER)
-    if args is None:
-        return False
-    own = args[: args.index("--")] if "--" in args else args
-    return "--tsc" in own
+    return words.package_script == "typecheck" or "--tsc" in queue_flags(words)
 
 
 def is_test(words, declared=None):
-    return not is_typecheck(words) and (
+    if is_typecheck(words) or "--browser" in queue_flags(words):
+        return False
+    return (
         words.launch is not None
         or is_package_test(words)
         or script_args(words, QUEUE_RUNNER) is not None

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { SUITE_RESTING_MB } from "./admission.js";
 import {
+	type BrowserCheck,
 	buildIsolatedEnv,
 	type Gate,
 	type HeldRun,
@@ -124,6 +125,7 @@ export interface Machine {
 	gates?: Gate[];
 	heldRuns?: HeldRun[];
 	typechecks?: Typecheck[];
+	browserChecks?: BrowserCheck[];
 	states?: Record<string, string>;
 	windowsMb?: number;
 	diskFreeGb?: number;
@@ -156,6 +158,7 @@ export const machineEnv = (m: Machine) => {
 		gates = [],
 		heldRuns = [],
 		typechecks = [],
+		browserChecks = [],
 		states = {},
 		windowsMb,
 		psPath,
@@ -169,7 +172,13 @@ export const machineEnv = (m: Machine) => {
 		fs.writeFileSync(minuteLog, buildWindowsMinute(windowsMb));
 	return {
 		MEMWATCH_MINUTE_LOG: minuteLog,
-		...buildIsolatedEnv(dir, { landers, gates, heldRuns, typechecks }),
+		...buildIsolatedEnv(dir, {
+			landers,
+			gates,
+			heldRuns,
+			typechecks,
+			browserChecks,
+		}),
 		WFC_MEMINFO: meminfo(mb),
 		WFC_PS: psPath ?? ps(psLines, { fails: psFails }),
 		WFC_CLAUDE_BIN: claude(sessions, { raw: agentsRaw, cwd: host, states }),

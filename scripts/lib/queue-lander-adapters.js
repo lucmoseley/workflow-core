@@ -134,6 +134,8 @@ class GateTimeout extends Error {}
  * @typedef {import("./regenerated-files.js").Regenerated} Regenerated
  * @typedef {{dir: string, inTree: (args: string[], timeout?: number) => string,
  *   gates: (set: "merge") => void}} MergeTree
+ * @typedef {{dir: string, inTree: MergeTree["inTree"],
+ *   gates: (set: GateSet) => void, gateCopy: (rel: string) => string}} GatedTree
  */
 
 /**
@@ -437,7 +439,9 @@ function queueGit(
 			repairing(() => {
 				const [lone] = members;
 				const landed =
-					members.length === 1 && lone ? onAncestor(onto, lone, fresh) : null;
+					members.length === 1 && lone && !fresh
+						? settleLone(onto, lone, started)
+						: null;
 				if (landed) return { result: landed, deferred: [], alone: null };
 				const {
 					result: whole,
@@ -508,8 +512,7 @@ function queueGit(
 	function aloneFor(defer) {
 		return (m) =>
 			defer?.names.includes(m.name)
-				? (onAncestor(defer.onto, m, false) ??
-					mergeGated(defer.onto, [m]).result)
+				? (settleLone(defer.onto, m) ?? mergeGated(defer.onto, [m]).result)
 				: null;
 	}
 
@@ -529,13 +532,69 @@ function queueGit(
 	/**
 	 * @param {string} onto
 	 * @param {Member} m
-	 * @param {boolean} fresh
+	 * @param {(sha: string) => void} [started]
 	 * @returns {MergeResult|null}
 	 */
-	function onAncestor(onto, m, fresh) {
-		return !fresh && isAncestor(root, onto, m.sha)
-			? judgeWhole(onto, { kind: "merged", sha: m.sha }, m)
-			: null;
+	function settleLone(onto, m, started) {
+		if (!isAncestor(root, onto, m.sha)) return null; // ruling:R8571-1
+		return inMergeTree(m.sha, (tree) =>
+			settleTree(onto, tree, { last: m, names: [m.name], started }),
+		);
+	}
+
+	/**
+	 * @template T
+	 * @param {string} from
+	 * @param {(tree: GatedTree) => T} use
+	 * @returns {T}
+	 */
+	function inMergeTree(from, use) {
+		return withThrowawayTree(
+			root,
+			from,
+			{ program: "queue-lander", use: "merge" },
+			(dir, unbeaten) =>
+				use({
+					dir,
+					inTree: (args, timeout) => {
+						beat();
+						return unbeaten(args, timeout);
+					},
+					gates: hookGates(dir),
+					gateCopy: gateCopies(dir),
+				}),
+		);
+	}
+
+	/**
+	 * @param {string} onto
+	 * @param {GatedTree} tree
+	 * @param {{last: Member, names: string[],
+	 *   started?: (sha: string) => void}} stack
+	 * @returns {MergeResult}
+	 */
+	function settleTree(onto, tree, { last, names, started }) {
+		const { inTree, gates, gateCopy } = tree;
+		// #7253
+		const unrendered =
+			readHead(inTree) !== onto &&
+			mergeFailure(last, inTree, () => {
+				regenerate(tree);
+				reanchorCensus(tree, names);
+				reanchorLibraryMoved(tree);
+			});
+		if (unrendered) return unrendered;
+		const sha = readHead(inTree);
+		if (sha === onto) return { kind: "merged", sha };
+		if (sha === last.sha)
+			return judgeWhole(onto, { kind: "merged", sha }, last, gateCopy);
+		if (ciRepeats) started?.(sha);
+		return judgeWhole(
+			onto,
+			batchPass({ onto, sha, last }, inTree, gates),
+			last,
+			gateCopy,
+		);
 	}
 
 	/**
@@ -549,77 +608,37 @@ function queueGit(
 	function mergeGated(onto, members, started, tryAlone = () => null) {
 		beat();
 		const { head: from, reused, rest } = stackedPrefix(onto, members);
-		return withThrowawayTree(
-			root,
-			from,
-			{ program: "queue-lander", use: "merge" },
-			(dir, unbeaten) => {
-				/** @type {MergeTree["inTree"]} */
-				const inTree = (args, timeout) => {
-					beat();
-					return unbeaten(args, timeout);
-				};
-				const gates = hookGates(dir);
-				const gateCopy = gateCopies(dir);
-				const linked = linkedIgnorePatterns(dir).flatMap((p) => ["-e", p]);
-				let head = from;
-				const stacked = stackMembers(
-					{ members: rest, lastStacked: reused.at(-1) },
-					() => {
-						inTree(["reset", "--hard", "--quiet", "HEAD"]);
-						inTree(["clean", "-fdq", ...linked]);
-					},
-					(m) => {
-						const failed = mergeFailure(m, inTree, () =>
-							mergeMember(m, { dir, inTree, gates }),
-						);
-						if (failed) return failed;
-						const at = inTree(["rev-parse", "HEAD"]).trim();
-						memberMerges.set(memberMergeKey(head, m), at);
-						head = at;
-						return null;
-					},
-					tryAlone,
-				);
-				const { failed, alone, deferred, last } = stacked;
-				if (failed) return { result: failed, byMember: true, deferred, alone };
-				// #7253
-				const unrendered =
-					last &&
-					head !== onto &&
-					mergeFailure(last, inTree, () => {
-						regenerate(dir, inTree, gateCopy);
-						reanchorCensus(
-							dir,
-							{ inTree, gateCopy },
-							members.map((m) => m.name),
-						);
-						reanchorLibraryMoved(dir, inTree, gateCopy);
-					});
-				if (unrendered)
-					return { result: unrendered, byMember: false, deferred, alone: null };
-				const sha = inTree(["rev-parse", "HEAD"]).trim();
-				if (sha === onto || !last)
-					return {
-						result: { kind: "merged", sha },
-						byMember: false,
-						deferred,
-						alone: null,
-					};
-				if (ciRepeats) started?.(sha);
-				return {
-					result: judgeWhole(
-						onto,
-						batchPass({ onto, sha, last }, inTree, gates),
-						last,
-						gateCopy,
-					),
-					byMember: false,
-					deferred,
-					alone: null,
-				};
-			},
-		);
+		return inMergeTree(from, (tree) => {
+			const { inTree } = tree;
+			const linked = linkedIgnorePatterns(tree.dir).flatMap((p) => ["-e", p]);
+			let head = from;
+			const { failed, alone, deferred, last } = stackMembers(
+				{ members: rest, lastStacked: reused.at(-1) },
+				() => {
+					inTree(["reset", "--hard", "--quiet", "HEAD"]);
+					inTree(["clean", "-fdq", ...linked]);
+				},
+				(m) => {
+					const refused = mergeFailure(m, inTree, () => mergeMember(m, tree));
+					if (refused) return refused;
+					const at = readHead(inTree);
+					memberMerges.set(memberMergeKey(head, m), at);
+					head = at;
+					return null;
+				},
+				tryAlone,
+			);
+			if (failed) return { result: failed, byMember: true, deferred, alone };
+			const names = members.map((m) => m.name);
+			return {
+				result: last
+					? settleTree(onto, tree, { last, names, started })
+					: { kind: "merged", sha: head },
+				byMember: false,
+				deferred,
+				alone: null,
+			};
+		});
 	}
 
 	/**
@@ -736,7 +755,7 @@ function queueGit(
 			],
 			mergeTimeoutMs,
 		);
-		return { kind: "merged", sha: inTree(["rev-parse", "HEAD"]).trim() };
+		return { kind: "merged", sha: readHead(inTree) };
 	}
 
 	/**
@@ -833,11 +852,9 @@ function queueGit(
 	}
 
 	/**
-	 * @param {string} dir
-	 * @param {MergeTree["inTree"]} inTree
-	 * @param {(rel: string) => string} gateCopy
+	 * @param {GatedTree} tree
 	 */
-	function regenerate(dir, inTree, gateCopy) {
+	function regenerate({ dir, inTree, gateCopy }) {
 		for (const [file, { generator }] of regenerated) {
 			if (!fs.existsSync(path.join(dir, file))) continue;
 			beat();
@@ -865,15 +882,14 @@ function queueGit(
 	}
 
 	/**
-	 * @param {string} dir
-	 * @param {{ inTree: MergeTree["inTree"], gateCopy: (rel: string) => string }} tree
+	 * @param {GatedTree} tree
 	 * @param {string[]} members
 	 */
-	function reanchorCensus(dir, { inTree, gateCopy }, members) {
+	function reanchorCensus({ dir, inTree, gateCopy }, members) {
 		if (!fs.existsSync(path.join(dir, SURFACE_ANCHORS))) return;
 		const checker = gateCopy(CENSUS_CHECKER);
 		if (!fs.existsSync(checker)) return;
-		const at = short(inTree(["rev-parse", "HEAD"]).trim());
+		const at = short(readHead(inTree));
 		const say = (/** @type {string} */ line) =>
 			writeFd(2, `queue-lander: ${line}\n`);
 		beat();
@@ -940,15 +956,13 @@ function queueGit(
 	}
 
 	/**
-	 * @param {string} dir
-	 * @param {MergeTree["inTree"]} inTree
-	 * @param {(rel: string) => string} gateCopy
+	 * @param {GatedTree} tree
 	 */
-	function reanchorLibraryMoved(dir, inTree, gateCopy) {
+	function reanchorLibraryMoved({ dir, inTree, gateCopy }) {
 		if (!fs.existsSync(path.join(dir, ANCHORS))) return;
 		const checker = gateCopy(REGISTRY_CHECKER);
 		if (!fs.existsSync(checker)) return;
-		const at = short(inTree(["rev-parse", "HEAD"]).trim());
+		const at = short(readHead(inTree));
 		const say = (/** @type {string} */ line) =>
 			writeFd(
 				2,
@@ -1126,6 +1140,9 @@ function runHook(hook, set, { dir, limitMs, graceMs }) {
 		);
 	}
 }
+
+/** @param {(args: string[]) => string} inTree */
+const readHead = (inTree) => inTree(["rev-parse", "HEAD"]).trim();
 
 /** @param {(args: string[]) => string} inTree */
 const isMerging = (inTree) => {
