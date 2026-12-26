@@ -1,27 +1,37 @@
 """The trial's fixed tests (#8455). No choice here depends on a result."""
+import functools
 import itertools
 
 import numpy as np
 from scipy import stats
 
 
+@functools.lru_cache(2)
+def signs_of(n):
+    return np.array(list(itertools.product((1, -1), repeat=n)), float)
+
+
 def flip_p(d):
     """Exact one-sided sign-flip over items: the chance of a mean this high if each item's sign were a coin toss."""
     d = np.asarray(d, float)
-    signs = np.array(list(itertools.product((1, -1), repeat=len(d))))
-    return float(np.mean(signs @ d >= d.sum() - 1e-9))
+    return float(np.mean(signs_of(len(d)) @ d >= d.sum() - 1e-9))
 
 
 def flip_interval(d, level=0.95):
     """The mean differences that a two-sided sign-flip test does not reject."""
     d = np.asarray(d, float)
     side = (1 - level) / 2
+    signs = signs_of(len(d))
+    sums, counts = signs @ d, signs.sum(axis=1)
+
+    def p_above(mid, sign):
+        return np.mean(sign * (sums - mid * counts) >= sign * (d.sum() - mid * len(d)) - 1e-9)
 
     def edge(sign):
         lo, hi = -20.0, 20.0
         for _ in range(60):
             mid = (lo + hi) / 2
-            if flip_p(sign * (d - mid)) > side:
+            if p_above(mid, sign) > side:
                 lo, hi = (lo, mid) if sign > 0 else (mid, hi)
             else:
                 lo, hi = (mid, hi) if sign > 0 else (lo, mid)

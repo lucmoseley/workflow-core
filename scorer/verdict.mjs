@@ -60,7 +60,7 @@ export function median(list) {
 		: (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 }
 
-const gainOf = (before, after, better = "lower") =>
+export const gainOf = (before, after, better = "lower") =>
 	better === "higher" ? after / before : before / after;
 
 export function sortChanges(changes, mayChange) {

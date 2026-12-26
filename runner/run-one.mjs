@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { findFailures } from "../scorer/failures.mjs";
+import { findFailures, readKept } from "../scorer/failures.mjs";
 import { at, ensureHome, removeTree } from "./home.mjs";
 import { copyItem, readPatch, stagePatch } from "./item.mjs";
 import {
@@ -30,6 +30,14 @@ const LEAST_TURN_MS = 1000; // guess, #8482
 const REVIEWS = 2; // ruled, #8550
 const REVIEW_TRIES = 2; // guess, #8550
 const TOKEN_WAIT_MS = 9 * 3_600_000; // guess, #8482: one token's life and a little more
+
+async function askTwice(ask) {
+	try {
+		return await ask();
+	} catch {
+		return ask();
+	}
+}
 
 export function wallBreach(init, model = MODEL) {
 	const tools = (init.tools ?? []).filter(
@@ -195,8 +203,10 @@ export async function runOne({
 	keepGoing,
 	review,
 	repair,
+	keep,
 	from,
 	findBreaks = findFailures,
+	readGain = readKept,
 	plant,
 	name = crypto.randomBytes(6).toString("hex"),
 	budgetUsd = BUDGET_USD,
@@ -315,7 +325,9 @@ export async function runOne({
 		if (repair) {
 			let breaks;
 			try {
-				breaks = await findBreaks(item.n, Buffer.from(stop.patch, "latin1"));
+				breaks = await askTwice(() =>
+					findBreaks(item.n, Buffer.from(stop.patch, "latin1")),
+				);
 			} catch (e) {
 				return end({
 					status: "done",
@@ -348,6 +360,19 @@ export async function runOne({
 			}
 			const repaired = save("repaired", last);
 			writeEnded({ stop: stop.ended, repaired: repaired.ended });
+			let kept;
+			if (keep)
+				try {
+					kept = await askTwice(() =>
+						readGain(
+							item.n,
+							Buffer.from(repaired.patch, "latin1"),
+							breaks.length === 0 ? [] : undefined,
+						),
+					);
+				} catch (e) {
+					kept = { why: e.message };
+				}
 			return end({
 				status: "done",
 				stopMinutes,
@@ -357,6 +382,7 @@ export async function runOne({
 					costUsd: costUsd + afterStopUsd,
 					breaks: breaks.length,
 				},
+				...(kept ? { kept } : {}),
 			});
 		}
 		if (review) {

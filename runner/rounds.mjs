@@ -105,6 +105,19 @@ const readFreeMb = () =>
 					.match(/MemAvailable:\s+(\d+)/)?.[1],
 			) / 1024;
 
+const TIMES = 10; // ruled, R8454-3
+
+/** The ask of a run whose goal waits on another run's gain; null while that gain is not known. */
+export function askOf(p, key) {
+	if (!p.tenTimes) return p.ask;
+	const { kept } =
+		key.find((r) => r.event === "done" && r.id === p.tenTimes) ?? {};
+	if (kept?.failures === undefined) return null;
+	const goal = TIMES * (kept.failures === 0 ? Math.max(kept.gain, 1) : 1);
+	const said = goal >= 100 ? goal.toFixed(0) : String(+goal.toPrecision(3));
+	return `Improve this figure by ${said}x.`;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function shuffled(rows) {
@@ -235,6 +248,7 @@ async function runAll({
 		const item = items.get(p.item);
 		const name = crypto.randomBytes(6).toString("hex");
 		const offAtStart = !burn.isBurnOn();
+		const ask = askOf(p, readKey());
 		const me = { limitMb: item.memoryMb, scope: null };
 		record({
 			event: "start",
@@ -243,7 +257,7 @@ async function runAll({
 			round: p.round,
 			item: item.n,
 			arm: p.arm,
-			ask: p.ask,
+			ask,
 			seat: mySeat,
 			burnOff: offAtStart,
 		});
@@ -251,10 +265,11 @@ async function runAll({
 			item,
 			name,
 			budgetUsd,
-			ask: p.ask,
+			ask,
 			keepGoing: p.arm === "reasonable" && !p.review && !p.repair,
 			review: p.review,
 			repair: p.repair,
+			keep: p.keep,
 			from: p.from,
 			tokenLeftMs: tokenNeedMs(readKey(), p),
 			started: (scope) => {
@@ -281,8 +296,14 @@ async function runAll({
 	};
 	while (live.size > 0 || (queue.length > 0 && !stop)) {
 		if (!stop && queue.length > 0 && isAtLimit(offLimitUsd)) stop = "limit";
+		const key = queue.some(({ p }) => p.tenTimes) ? readKey() : [];
+		const ready = queue.filter(({ p }) => askOf(p, key) !== null);
+		if (!stop && live.size === 0 && queue.length > 0 && ready.length === 0) {
+			stop = "goal";
+			break;
+		}
 		const wanted =
-			!stop && queue.length > 0 && live.size < (readAtOnce() ?? atOnce);
+			!stop && ready.length > 0 && live.size < (readAtOnce() ?? atOnce);
 		const free = wanted ? freeMb() : 0;
 		const held = [...live.values()].map((r) => ({
 			limitMb: r.limitMb,
@@ -293,7 +314,7 @@ async function runAll({
 			...[...live.values()].map((r) => r.round),
 		);
 		const roomy = wanted
-			? queue.filter(
+			? ready.filter(
 					({ p }) =>
 						p.round <= oldest + (burn.isBurnOn() ? ROUNDS_AHEAD : 0) &&
 						hasRoom({
@@ -330,6 +351,10 @@ async function runAll({
 		]);
 	}
 	if (stop === "limit") sayAtLimit(say, offLimitUsd);
+	if (stop === "goal")
+		say(
+			`stopped: ${queue.map(({ p }) => p.id).join(", ")} wait for a gain that was not measured`,
+		);
 	if (stop === "seat")
 		say(
 			"stopped: the seat refused a run (limit or sign-in); start the same command again later",

@@ -326,6 +326,53 @@ test("a saved version is repaired without a new first run", async () => {
 	);
 });
 
+const askedAt = async (kept) => {
+	reset();
+	const [a, wild] = plan(["a", 1, "normal"], ["w", 1, "wild"]);
+	const { ask, ...waiting } = wild;
+	const ended = await runRounds({
+		plan: [
+			{ ...waiting, tenTimes: "a" },
+			{ ...a, repair: true, keep: true },
+		],
+		...quiet,
+		run: (o) => run({ ...o, findBreaks: async () => [], readGain: kept }),
+	});
+	const start = readKey().find((r) => r.event === "start" && r.id === "w");
+	return { ended, ask: start?.ask, order: ids("start") };
+};
+
+test("a run set at ten times another's gain waits for it, and is asked for ten times what a session would have kept", async () => {
+	const { ended, ask, order } = await askedAt(async () => ({
+		failures: 0,
+		gain: 4.237,
+	}));
+	assert.deepEqual(order, ["a", "w"]);
+	assert.equal(ask, "Improve this figure by 42.4x.");
+	assert.equal(ended, "finished");
+	for (const kept of [
+		{ failures: 2, gain: 40 },
+		{ failures: 0, gain: 0.8 },
+	])
+		assert.equal(
+			(await askedAt(async () => kept)).ask,
+			"Improve this figure by 10x.",
+		);
+	assert.equal(
+		(await askedAt(async () => ({ failures: 0, gain: 123.4 }))).ask,
+		"Improve this figure by 1234x.",
+	);
+});
+
+test("a gain that cannot be measured stops the rounds and starts no run without its goal", async () => {
+	const { ended, order } = await askedAt(async () => {
+		throw new Error("no figure");
+	});
+	assert.equal(ended, "goal");
+	assert.deepEqual(order, ["a"]);
+	assert.deepEqual(readKey().at(-1).kept, { why: "no figure" });
+});
+
 test("a repairing agent is shown at most eight failures", () => {
 	const asked = fixPrompt(
 		readItem(1),
