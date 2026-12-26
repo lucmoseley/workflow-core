@@ -34,6 +34,13 @@ export interface Typecheck {
 	memoryHeld?: boolean;
 }
 
+export interface BrowserCheck {
+	pid: number;
+	chargeMb: number;
+	spawned?: boolean;
+	memoryHeld?: boolean;
+}
+
 export const tmpRootWithMarkers = (
 	dir: string,
 	{
@@ -41,11 +48,13 @@ export const tmpRootWithMarkers = (
 		gates = [],
 		heldRuns = [],
 		typechecks = [],
+		browserChecks = [],
 	}: {
 		landers?: Lander[];
 		gates?: Gate[];
 		heldRuns?: HeldRun[];
 		typechecks?: Typecheck[];
+		browserChecks?: BrowserCheck[];
 	},
 ) => {
 	const root = path.join(dir, "tmp");
@@ -72,13 +81,18 @@ export const tmpRootWithMarkers = (
 				memoryHeld: true,
 			}),
 		);
-	const tsc = path.join(root, "wfc-tsc-queue");
-	fs.mkdirSync(tsc, { recursive: true });
-	for (const { pid, ...record } of typechecks)
-		fs.writeFileSync(
-			path.join(tsc, `wfc-suite-queue-${pid}.json`),
-			JSON.stringify({ pid, at: 1, ...record }),
-		);
+	for (const [name, records] of [
+		["wfc-tsc-queue", typechecks],
+		["wfc-browser-queue", browserChecks],
+	] as const) {
+		const queue = path.join(root, name);
+		fs.mkdirSync(queue, { recursive: true });
+		for (const { pid, ...record } of records)
+			fs.writeFileSync(
+				path.join(queue, `wfc-suite-queue-${pid}.json`),
+				JSON.stringify({ pid, at: 1, ...record }),
+			);
+	}
 	return root;
 };
 
@@ -159,16 +173,24 @@ export const buildIsolatedEnv = (
 		gates = [],
 		heldRuns = [],
 		typechecks = [],
+		browserChecks = [],
 		configDir = path.join(dir, "no-such-config"),
 	}: {
 		landers?: Lander[];
 		gates?: Gate[];
 		heldRuns?: HeldRun[];
 		typechecks?: Typecheck[];
+		browserChecks?: BrowserCheck[];
 		configDir?: string;
 	} = {},
 ) => ({
-	TMPDIR: tmpRootWithMarkers(dir, { landers, gates, heldRuns, typechecks }),
+	TMPDIR: tmpRootWithMarkers(dir, {
+		landers,
+		gates,
+		heldRuns,
+		typechecks,
+		browserChecks,
+	}),
 	CLAUDE_CODE_SESSION_ID: SELF,
 	CLAUDE_CONFIG_DIR: configDir,
 	WFC_REAP_SCRIPT: writeReapScript(dir, []),

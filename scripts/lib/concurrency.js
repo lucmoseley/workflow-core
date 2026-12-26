@@ -147,7 +147,7 @@ function resourceFailing(a) {
 	if (a.testsHeld > 0)
 		out.push({
 			limit: WINDOWS_MEMORY,
-			why: `${a.testsHeld} queued test run(s) are held on it`,
+			why: `${a.testsHeld} queued run(s) are held on it`,
 		});
 	else if (a.memorySlots === 0 && a.windowsCapped)
 		out.push({
@@ -472,7 +472,7 @@ function buildBlockText(r, readLive, readHeldRun = () => null) {
 	const heldRun = r.stale ? readHeldRun() : t?.memory?.heldRunMb;
 	if (heldRun)
 		lines.push(
-			`held run:  ${heldRun} MB held ${r.stale ? "now" : "at the last tick"} for a queued test run the memory rung holds (#5555)`,
+			`held run:  ${heldRun} MB held ${r.stale ? "now" : "at the last tick"} for a queued run the memory rung holds (#5555)`,
 		);
 	const unlisted = buildUnlistedLine(r, readLive);
 	if (unlisted) lines.push(unlisted);
