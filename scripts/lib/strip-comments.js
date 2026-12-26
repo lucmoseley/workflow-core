@@ -53,6 +53,8 @@ const TYPE_OPERATOR_WORDS = new Set([
 	"unique",
 ]);
 
+const LONG_PUNCTUATOR_STARTS = new Set([".", "+", "-", "?", "="]);
+
 const OPERAND = "operand";
 const EMBED_START = "${";
 
@@ -89,8 +91,12 @@ const JSX_NAME = /[\w$.:-]/;
  * }} State
  */
 
+/** @param {string} c */
+const isBlank = (c) => c === " " || c === "\n" || /\s/.test(c);
+
 /** @param {string} source @param {number} i */
 function commentEnd(source, i) {
+	if (i > 0 && source.charAt(i) !== "/") return -1;
 	if ((i === 0 && source.startsWith("#!")) || source.startsWith("//", i)) {
 		const end = source.indexOf("\n", i);
 		return end < 0 ? source.length : end;
@@ -305,7 +311,7 @@ function punctuatorEnd(st, i) {
 		if (c === "}" && depth === 0) return templateTextEnd(st, i + 1);
 		st.placeholders.push(c === "{" ? depth + 1 : depth - 1);
 	}
-	const long = longPunctuatorEnd(st, i);
+	const long = LONG_PUNCTUATOR_STARTS.has(c) ? longPunctuatorEnd(st, i) : -1;
 	if (long >= 0) return long;
 	const postfixBang =
 		c === "!" && source.charAt(i + 1) !== "=" && !hasLineBreakBefore(st, i);
@@ -490,7 +496,7 @@ function wordTokenEnd(st, i) {
 function step(st, i) {
 	const { source } = st;
 	const c = source.charAt(i);
-	if (/\s/.test(c)) return runEnd(BLANK_RUN, source, i);
+	if (isBlank(c)) return runEnd(BLANK_RUN, source, i);
 	const comment = commentEnd(source, i);
 	if (comment >= 0) {
 		st.comments.push([i, comment]);
@@ -606,7 +612,9 @@ function blankRanges(source, ranges) {
 	for (const [start, end] of ranges) {
 		out +=
 			source.slice(from, start) +
-			source.slice(start, end).replace(/[^\n]/g, " ");
+			source
+				.slice(start, end)
+				.replace(/[^\n]+/g, (line) => " ".repeat(line.length));
 		from = end;
 	}
 	return out + source.slice(from);

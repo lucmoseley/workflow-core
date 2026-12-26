@@ -1449,6 +1449,11 @@ describe("reading a Node core's direct call, bound and mark (#2905)", () => {
 		expect(nodeCensus(core, ["held"])).toEqual({ held: "none" });
 	});
 
+	it("reads a function whose parameters never close as returning what the first block does", () => {
+		const core = `function rule() { return ctx.ruleText("unclosed"); }\nsay(later());\n${told("unclosed")}return { latchAfter: "unclosed" };\nfunction later(`;
+		expect(census(core, ["unclosed"])).toEqual({ unclosed: "ambiguous" });
+	});
+
 	it("reads readRuleTextOr and a ruleOrFallback call", () => {
 		const core = [
 			'const a = readRuleTextOr("fallback-taker", "sentence");',
@@ -1459,6 +1464,37 @@ describe("reading a Node core's direct call, bound and mark (#2905)", () => {
 			"fallback-taker": "none",
 			"kit-taker": "none",
 		});
+	});
+});
+
+describe("a call that runs over the end of a file into the next one's text", () => {
+	const across = (...texts: string[]) => {
+		const names = texts.map((_, i) =>
+			i ? `scripts/lib/part${i}.js` : "scripts/guard-split.js",
+		);
+		const requires = names.map((_, i) =>
+			i + 1 < names.length
+				? `require("./${i ? "" : "lib/"}part${i + 1}.js");\n`
+				: "",
+		);
+		return figures(
+			{ Bash: ["scripts/guard-split.js"] },
+			Object.fromEntries(names.map((n, i) => [n, `${requires[i]}${texts[i]}`])),
+			{ split: "x" },
+		);
+	};
+
+	it("reads an id list the next file closes", () => {
+		const r = across("", "return { injectRules: [", '"split"] };');
+		expect(r.ratchet.ids).toEqual(["split"]);
+	});
+
+	it("reads a mark whose id the next file holds, past a comment's semicolon", () => {
+		const r = across(
+			'const rule = () => ctx.ruleText("split");\nif (ctx.told("split")) return;\nt({ text: rule(), latchAfter: // ;',
+			'"split" });',
+		);
+		expect(r.direct.map((d) => d.latched)).toEqual(["bounded"]);
 	});
 });
 

@@ -29,6 +29,7 @@ const {
 	directAccessorCalls,
 	directRuleCounts,
 	emissionMatches,
+	namesAnEmission,
 } = require("./rule-emission-calls.js");
 const { stringMembers } = require("./json-shape.mts");
 
@@ -46,6 +47,9 @@ const MODULE_RULE_RE = new RegExp(
 	`^[ \\t]*(?:skip:\\s*)?(?:\\.\\.\\.)?ruleModule\\(\\s*\\w+\\s*,\\s*["']([a-z]+)["']\\s*,\\s*\\[((?:\\s*["']${RULE_ID}["']\\s*,?)+)\\s*\\]`,
 	"gm",
 );
+
+const WORD_OF_EACH_RULE_RE =
+	/\b(?:ctx\.told|latchAfter|ruleModule)\b|skip:\s*$/;
 
 const WIRED_SCRIPT_RE = new RegExp(
 	String.raw`(?:^|[\s"'/=([])((?:scripts|\.husky|\.claude)\/[\w.-]+(?:\/[\w.-]+)*(?:${JS_EXT_SOURCE}|\.sh))`,
@@ -153,7 +157,8 @@ const NODE_FUNCTION_VALUE_RE =
  * @typedef {object} NodeBinding
  * @property {string} name
  * @property {[number, number]} head
- * @property {[number, number][]} values
+ * @property {number} from
+ * @property {() => [number, number][]} values
  */
 
 /** @param {string} text @param {number} open @returns {[number, number][]} */
@@ -165,14 +170,8 @@ function returnSpans(text, open) {
 	});
 }
 
-/**
- * @param {string} text
- * @param {RegExpMatchArray} m
- * @returns {[number, number][]}
- */
-function valueSpans(text, m) {
-	const at = (m.index ?? 0) + m[0].length;
-	if (!m[1]) return returnSpans(text, text.indexOf("{", closeOf(text, at - 1)));
+/** @param {string} text @param {number} at @returns {[number, number][]} */
+function valueSpans(text, at) {
 	const end = statementEnd(text, at);
 	const fn = NODE_FUNCTION_VALUE_RE.exec(text.slice(at, end));
 	if (!fn) return [[at, end]];
@@ -187,10 +186,18 @@ function valueSpans(text, m) {
 function nodeBindings(text) {
 	return [...text.matchAll(NODE_BINDING_RE)].map((m) => {
 		const index = m.index ?? 0;
+		const at = index + m[0].length;
+		const from = m[1] ? at : text.indexOf("{", closeOf(text, at - 1));
+		/** @type {[number, number][] | undefined} */
+		let spans;
 		return {
 			name: m[1] ?? requiredGroup(m, 2, NODE_BINDING_RE),
-			head: [index, index + m[0].length],
-			values: valueSpans(text, m),
+			head: [index, at],
+			from,
+			values: () => {
+				spans ??= m[1] ? valueSpans(text, at) : returnSpans(text, from);
+				return spans;
+			},
 		};
 	});
 }
@@ -229,15 +236,17 @@ function fetchMentions(text, id, carriers) {
 function nodeCarriers(text, bindings, id) {
 	/** @type {Set<string>} */
 	const carriers = new Set();
+	let lastNamed = text.lastIndexOf(id);
 	for (let grew = true; grew; ) {
 		grew = false;
-		for (const { name, values } of bindings) {
-			const value = values.map(([a, b]) => text.slice(a, b)).join("\n");
-			if (
-				!carriers.has(name) &&
-				fetchMentions(value, id, carriers).length > 0
-			) {
+		for (const { name, from, values } of bindings) {
+			if (from > lastNamed || carriers.has(name)) continue;
+			const value = values()
+				.map(([a, b]) => text.slice(a, b))
+				.join("\n");
+			if (fetchMentions(value, id, carriers).length > 0) {
 				carriers.add(name);
+				lastNamed = Math.max(lastNamed, text.lastIndexOf(name));
 				grew = true;
 			}
 		}
@@ -272,7 +281,7 @@ function emissionSites(text, id) {
 	const covered = [
 		...latched,
 		...bindings.map((b) => b.head),
-		...bindings.filter((b) => carriers.has(b.name)).flatMap((b) => b.values),
+		...bindings.filter((b) => carriers.has(b.name)).flatMap((b) => b.values()),
 	];
 	const spends = fetchMentions(text, id, carriers).filter(
 		(at) => !covered.some(([a, b]) => a <= at && at < b),
@@ -377,17 +386,55 @@ function readClosureTexts(rel, text, readLib) {
 	return [text, ...libs.values()];
 }
 
-/** @type {Map<string, string>} */
-const blankedByText = new Map();
+/**
+ * @template T
+ * @param {(text: string) => T} read
+ * @returns {(text: string) => T}
+ */
+function oncePerText(read) {
+	/** @type {Map<string, T>} */
+	const answers = new Map();
+	return (text) => {
+		let answer = answers.get(text);
+		if (answer === undefined) {
+			answer = read(text);
+			answers.set(text, answer);
+		}
+		return answer;
+	};
+}
 
-/** @param {string} text @returns {string} */
-function blankOnce(text) {
-	let code = blankedByText.get(text);
-	if (code === undefined) {
-		code = blankComments(text);
-		blankedByText.set(text, code);
-	}
-	return code;
+const blankOnce = oncePerText(blankComments);
+
+/** @param {string} text */
+const mayEmit = (text) =>
+	namesAnEmission(text) || WORD_OF_EACH_RULE_RE.test(text);
+
+const mayEmitOnce = oncePerText(mayEmit);
+
+const NEVER_IN_A_CALL = [";", "{", "}"];
+
+/**
+ * @param {string} text
+ * @param {boolean} isOpen
+ */
+function mayRunOver(text, isOpen) {
+	const last = Math.max(...NEVER_IN_A_CALL.map((c) => text.lastIndexOf(c)));
+	return mayEmit(text.slice(last + 1)) || (isOpen && last === -1);
+}
+
+/**
+ * @param {string[]} texts
+ * @returns {string[]}
+ */
+function emittingTexts(texts) {
+	let isOpen = false;
+	return texts.filter((text) => {
+		const isKept = isOpen || mayEmitOnce(text);
+		if (isKept)
+			isOpen = mayRunOver(text, isOpen) || mayRunOver(blankOnce(text), isOpen);
+		return isKept;
+	});
 }
 
 /**
@@ -644,17 +691,22 @@ function guardLatchFaults({ counts, latched, marked }, calls, resolve) {
  * @returns {GuardReach}
  */
 function guardReach(rel, texts, root, cap) {
-	const effective = texts.join("\n");
+	const emitting = emittingTexts(texts);
+	const effective = emitting.join("\n");
 	const calls = liveRuleCalls(rel, effective, root);
 	const resolve = (/** @type {string} */ id) => readRuleText(id, root);
 	const reached = reachedIds(rel, calls, cap, resolve);
-	const code = isJsPath(rel) ? texts.map(blankOnce).join("\n") : effective;
+	const asCode = (/** @type {string[]} */ from) =>
+		(isJsPath(rel) ? from.map(blankOnce) : from).join("\n");
+	const code = asCode(emitting);
 	const ids = {
 		counts: directRuleCounts(code),
 		latched: new Set(latchedRuleIds(code)),
 		marked: new Set(markedRuleIds(code)),
 	};
-	const direct = directCensus(ids, (id) => emissionSites(code, id), resolve);
+	const sitesOf = (/** @type {string} */ id) =>
+		emissionSites(asCode(texts), id);
+	const direct = directCensus(ids, sitesOf, resolve);
 	const latchFaults = guardLatchFaults(ids, calls, resolve);
 	return { ...reached, calls: calls.length, direct, latchFaults };
 }
