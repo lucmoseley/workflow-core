@@ -8,6 +8,7 @@ import {
 	forgetGone,
 	isBlankWindow,
 	isInProfile,
+	isPaged,
 	isPossiblySameProfile,
 	judgeChildWindows,
 	listChildWindows,
@@ -34,7 +35,7 @@ const READ_TIMEOUT_MS = 20_000;
 // guess: a relay missed 18.5 s on a paging machine at load 28, near threefold of it, #8524
 export const COMMAND_START_MS = 60_000;
 // guess: a window took over 15 s on a paging machine at load 32, fourfold, #8524
-const OPEN_WAIT_MS = 60_000;
+export const OPEN_WAIT_MS = 60_000;
 // measured: 13 processes gone 2 s after each window's WM_CLOSE, #8188
 const QUIT_WAIT_MS = 10_000;
 // guess: twice a second, #8188
@@ -126,6 +127,9 @@ export interface OpenedChrome {
 	window: ChromeWindow;
 	startedChrome: boolean;
 }
+interface Unseen extends Why {
+	mayOpenLate: boolean;
+}
 interface LaunchAt {
 	exe: string;
 	profile: string;
@@ -135,35 +139,37 @@ function callLaunch(
 	mode: "open" | "wake",
 	{ exe, profile }: LaunchAt,
 	more: string[] = [],
-): Record<string, unknown> | Why {
-	const args = [
-		mode,
-		"-Exe",
-		toWin(exe),
-		"-ProfileDirectory",
-		profile,
-		"-App",
-		profileApp(profile),
-		"-WaitMs",
-		String(OPEN_WAIT_MS),
-		...more,
-	];
+): Record<string, unknown> | Unseen {
 	try {
+		const args = [
+			mode,
+			"-Exe",
+			toWin(exe),
+			"-ProfileDirectory",
+			profile,
+			"-App",
+			profileApp(profile),
+			"-WaitMs",
+			String(OPEN_WAIT_MS),
+			...more,
+		];
 		return asObject(JSON.parse(runChromeScript(args, OPEN_WAIT_MS))) ?? {};
 	} catch (e) {
 		return {
 			why: `Chrome's window was not seen, so a page may be open unrecorded (${caught(e).message})`,
+			mayOpenLate: true,
 		};
 	}
 }
 
-function readOpened(reply: Record<string, unknown>): OpenedChrome | Why {
+function readOpened(reply: Record<string, unknown>): OpenedChrome | Unseen {
 	const { opened, exit, wasRunning } = reply;
 	if (!isWindow(opened))
 		return {
 			why: exit
 				? `Chrome exited ${exit} and opened no window`
-				: `no window opened in ${OPEN_WAIT_MS / 1000} s, and one that opens later is not recorded`,
+				: `no window opened in ${OPEN_WAIT_MS / 1000} s`,
+			mayOpenLate: !exit,
 		};
 	return {
 		window: { hwnd: opened.hwnd, title: opened.title },
@@ -171,17 +177,21 @@ function readOpened(reply: Record<string, unknown>): OpenedChrome | Why {
 	};
 }
 
-const isWhy = (v: Record<string, unknown> | Why): v is Why =>
+const isUnseen = (v: Record<string, unknown> | Unseen): v is Unseen =>
 	typeof v.why === "string";
 
 export function openChromePage(at: LaunchAt, url: string): OpenedChrome | Why {
 	const reply = callLaunch("open", at, ["-Url", url]);
-	return isWhy(reply) ? reply : readOpened(reply);
+	if (isUnseen(reply)) return reply;
+	const opened = readOpened(reply);
+	return "why" in opened && opened.mayOpenLate
+		? { why: `${opened.why}, and one that opens later is not recorded` }
+		: opened;
 }
 
-export function wakeChrome(at: LaunchAt): OpenedChrome | "windowless" | Why {
+export function wakeChrome(at: LaunchAt): OpenedChrome | "windowless" | Unseen {
 	const reply = callLaunch("wake", at);
-	if (isWhy(reply)) return reply;
+	if (isUnseen(reply)) return reply;
 	return reply.windowless === true ? "windowless" : readOpened(reply);
 }
 
@@ -284,7 +294,7 @@ export function trackChildWindows(
 		});
 	const forgetPagedAdopted = (state: ChromeState) => {
 		const shown = state.windows.find((w) => w.hwnd === adopted);
-		if (shown && !isBlankWindow(shown)) forgetChildWindow(shown.hwnd);
+		if (shown && isPaged(shown)) forgetChildWindow(shown.hwnd);
 		adopted = null;
 	};
 	const recordLate = (state: ChromeState) => {
@@ -302,9 +312,8 @@ export function trackChildWindows(
 	};
 	return {
 		adopt(opened: OpenedChrome) {
-			if (!isBlankWindow(opened.window)) return;
+			record(opened.window.hwnd, opened.startedChrome);
 			adopted = opened.window.hwnd;
-			record(adopted, opened.startedChrome);
 		},
 		settleWake() {
 			const state = readChromeState(deps);
@@ -488,7 +497,7 @@ const LAUNCHER = "claude-child.js";
 function launchOf(
 	command: string,
 	seatProfile: (seat: string) => string | null,
-): { profile: string | null; why?: string } | null {
+): { profile: string | null; recordsWindows: boolean; why?: string } | null {
 	if (!command.includes(LAUNCHER)) return null;
 	const { words, at } = parseCommandNaming(
 		command,
@@ -496,13 +505,17 @@ function launchOf(
 	);
 	const [mode, ...flags] = at < 0 ? [] : words.slice(at + 1);
 	if (mode === "desktop")
-		return { profile: parseFlag(flags, "--browser-profile")?.value ?? null };
+		return {
+			profile: parseFlag(flags, "--browser-profile")?.value ?? null,
+			recordsWindows: false,
+		};
 	if (mode !== "chrome" || flags.includes("--hand-over")) return null;
 	const seat = parseFlag(flags, "--config-dir")?.value;
 	const dir = seat && expandShellHome(seat, homeDir());
 	const profile = dir ? seatProfile(dir) : null;
 	return {
 		profile,
+		recordsWindows: true,
 		...(seat && profile === null
 			? {
 					why: `no Chrome profile is known for the seat ${seat}, so this launch is recorded without one`,
@@ -635,14 +648,17 @@ export function recordAfter({
 	command,
 	...deps
 }: { root: string; sid: string; command: string } & Deps): string | null {
-	if (!launchOf(command, () => null)) return null;
+	const launched = launchOf(command, () => null);
+	if (!launched) return null;
 	if (!readMarker(root, sid)?.launches.length) return null;
 	const state = readChromeState(deps);
 	updateMarker({ root, sid }, false, (marker) => {
 		const launch = marker.launches.pop();
 		if (!launch || "why" in state) return;
+		const recorded = new Set(listChildWindows().map((w) => w.hwnd));
 		for (const w of freshFor(marker, launch, state.windows))
-			marker.opened.push({ ...w, profile: launch.profile });
+			if (!launched.recordsWindows || recorded.has(w.hwnd))
+				marker.opened.push({ ...w, profile: launch.profile });
 	});
 	return "why" in state
 		? `${state.why}, so this launch's windows are not claimed`

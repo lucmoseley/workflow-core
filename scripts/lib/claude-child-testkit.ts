@@ -18,6 +18,7 @@ import {
 	writeHeadlessFake,
 } from "./headless-run-fake.ts";
 import { keptSpawn } from "./kept-spawn.js";
+import { shellQuote } from "./sh-quote.mts";
 
 export const SCRIPT = path.resolve(__dirname, "..", "claude-child.js");
 
@@ -279,6 +280,22 @@ export const openDesktop = ({
 	desktop.writeGroups(groups, { hasBar });
 	return { desktop, env: { WFC_POWERSHELL: desktop.writePowershell() } };
 };
+
+export const buildShutChromeEnv = (
+	desktop: ReturnType<typeof buildFakeDesktop>,
+) => ({
+	WFC_CHROME_EXE: writeFakeBin(dir, "chrome", ""),
+	WFC_CHROME_PAIR_WAIT_MS: "1",
+	WFC_POWERSHELL: desktop.writePowershell({ quitsUnshown: true }),
+});
+
+export const writeClaudeCopying = (from: string, to: string) =>
+	writeFakeBin(
+		dir,
+		"claude-copying",
+		`if [ "$1" = "-p" ]; then cp ${shellQuote(from)} ${shellQuote(to)}; fi
+exec ${shellQuote(path.join(dir, "claude"))} "$@"`,
+	);
 
 export const closeStoreFixture = () => {
 	beforeEach(() => {

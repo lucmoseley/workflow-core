@@ -66,7 +66,7 @@ const {
 	startStreamChild,
 	trimCaps,
 } = require("./lib/chrome-stream.js");
-const { groupWindow } = require("./lib/chrome-groups.mts");
+const { parseGroupHwnd } = require("./lib/chrome-groups.mts");
 const { readSessionTabs } = require("./lib/chrome-session-tabs.mts");
 const { usedMarker } = require("./lib/chrome-used-marker.mts");
 const { fromEnv } = require("./lib/session-id.js");
@@ -488,7 +488,7 @@ function chromeChild({
 				`could not read the held tab's group (${caught(e).message}), so it is closed only while it shows a page the child listed.`,
 			);
 		}
-		heldWindows = groups.map(groupWindow);
+		heldWindows = groups.map(parseGroupHwnd);
 		keep({
 			heldSince: stamp(),
 			heldTab,
@@ -585,12 +585,11 @@ function chromeChild({
 			}
 			const why = await wakeChromeProfile(seat, {
 				onOpened: adoptWindow,
+				onLate: windows.expectLate,
 				readState: windows.settleWake,
 			});
-			if (why !== null) {
-				windows.expectLate();
+			if (why !== null)
 				said.push(`the seat's Chrome profile may not be loaded: ${why}.`);
-			}
 			return null;
 		},
 		spawned(pid) {
