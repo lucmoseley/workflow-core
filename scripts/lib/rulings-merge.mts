@@ -187,7 +187,9 @@ function mergeAppendedText(
 	return serialiseRows([...t, ...appended]);
 }
 
-const MERGERS = new Map([
+type Merger = (base: string, trunk: string, branch: string) => string | null;
+
+const MERGERS = new Map<string, Merger>([
 	[REGISTER_REL, mergeRegisterText],
 	[KEYS_REL, mergeKeysText],
 	[PAID_REL, mergeAppendedText],
@@ -210,6 +212,61 @@ function readStage(tree: MergingTree, file: string, n: string): string {
 	return present ? tree.git(["show", `:${n}:${file}`]) : "";
 }
 
+function readAt(tree: MergingTree, rev: string, file: string): string {
+	return tree.git(["ls-tree", rev, "--", file]).trim()
+		? tree.git(["show", `${rev}:${file}`])
+		: "";
+}
+
+const readMergeBases = (
+	tree: MergingTree,
+	one: string,
+	others: readonly string[],
+): string[] =>
+	tree
+		.git(["merge-base", "--all", one, ...others])
+		.split("\n")
+		.filter(Boolean);
+
+// #8552
+function foldBases(
+	tree: MergingTree,
+	file: string,
+	merge: Merger,
+	bases: readonly string[],
+): string | null {
+	const folded: string[] = [];
+	let text = "";
+	for (const next of [...bases].reverse()) {
+		const theirs = readAt(tree, next, file);
+		if (folded.length === 0) text = theirs;
+		else if (theirs !== text) {
+			const base = foldBases(
+				tree,
+				file,
+				merge,
+				readMergeBases(tree, next, folded),
+			);
+			const merged = base === null ? null : merge(base, text, theirs);
+			if (merged === null) return null;
+			text = merged;
+		}
+		folded.push(next);
+	}
+	return text;
+}
+
+function readBase(
+	tree: MergingTree,
+	file: string,
+	merge: Merger,
+): string | null {
+	const bases = readMergeBases(tree, "HEAD", ["MERGE_HEAD"]);
+	return bases.length > 1
+		? foldBases(tree, file, merge, bases)
+		: readStage(tree, file, "1");
+}
+
 function readWorking(tree: MergingTree, rel: string): string {
 	return dataOrThrow(readText(path.join(tree.root, rel))) ?? "";
 }
@@ -228,16 +285,21 @@ export function settleRulingsConflicts(
 			rest.push(file);
 			continue;
 		}
-		const text = merge(
-			readStage(tree, file, "1"),
-			readStage(tree, file, trunkStage),
-			readStage(tree, file, branchStage),
-		);
+		const base = readBase(tree, file, merge);
+		const text =
+			base === null
+				? null
+				: merge(
+						base,
+						readStage(tree, file, trunkStage),
+						readStage(tree, file, branchStage),
+					);
 		if (!text) {
-			writeFd(
-				2,
-				`${file}: a row or key changed both ways, so it is left for a hand merge\n`,
-			);
+			const why =
+				base === null
+					? "its merge bases do not fold into one"
+					: "a row or key changed both ways";
+			writeFd(2, `${file}: ${why}, so it is left for a hand merge\n`);
 			return [...conflicted];
 		}
 		settled.set(file, text);
