@@ -158,6 +158,19 @@ function splitRunsBy(head) {
 }
 
 /**
+ * #8586
+ * @param {string} tail
+ * @returns {number|null}
+ */
+function lateCheckAt(tail) {
+	const [a] = allMatches(ABANDON_SEG, tail);
+	if (!a) return null;
+	return (
+		allMatches(CHECK_SEG, tail).find((c) => c.index > a.index)?.index ?? null
+	);
+}
+
+/**
  * @param {string} body
  * @returns {null
  *   | {malformed: true, raw: string, reason: string, condition?: undefined, command?: undefined, abandonIf?: undefined}
@@ -174,10 +187,11 @@ function gateOnOf(body) {
 	const [a, secondAbandon] = allMatches(ABANDON_SEG, tail);
 	if (!a) return malformed("no `— abandon if:`");
 	if (secondAbandon) return malformed("more than one `— abandon if:`");
-	const abandonIf = tail.slice(a.index + a[0].length).trim();
+	const lateAt = lateCheckAt(tail) ?? tail.length;
+	const abandonIf = tail.slice(a.index + a[0].length, lateAt).trim();
 	if (!abandonIf) return malformed("empty `abandon if:` clause");
 
-	const dated = splitRunsBy(tail.slice(0, a.index));
+	const dated = splitRunsBy(tail.slice(0, a.index) + tail.slice(lateAt));
 	if ("reason" in dated) return malformed(dated.reason);
 	const { head, runsBy } = dated;
 	const checkMatches = allMatches(CHECK_SEG, head);
@@ -1460,6 +1474,7 @@ module.exports = {
 	isLiveQuote,
 	untouchedBases,
 	wordedBasisFaults,
+	lateCheckAt,
 	parseAddedGateLines,
 	MAP_LABEL,
 	UNFILLED_DESTINATION,

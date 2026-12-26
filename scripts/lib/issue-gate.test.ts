@@ -214,6 +214,39 @@ describe("gateOnOf — the data-condition marker", () => {
 			).toEqual({ condition: "c", command: "cmd", abandonIf: "a" });
 	});
 
+	it("reads a check after the abort clause as it reads one before it (#8586)", () => {
+		const read = {
+			condition: "x is there",
+			command: 'echo "met: 1"',
+			abandonIf: "y goes",
+		};
+		const check = '— check: echo "met: 1"';
+		const runsBy = "2027-01-08";
+		const dated = `— runs by: ${runsBy}`;
+		for (const [tail, want] of [
+			[`${check} — abandon if: y goes`, read],
+			[`— abandon if: y goes ${check}`, read],
+			[`${dated} — abandon if: y goes ${check}`, { ...read, runsBy }],
+			[`— abandon if: y goes ${check} ${dated}`, { ...read, runsBy }],
+		] as const)
+			expect(gateOnOf(`**Gated on:** x is there ${tail}`)).toEqual(want);
+	});
+
+	it.each([
+		["x — check: a — abandon if: y — check: b", "more than one `— check:`"],
+		["x — abandon if: y — check: a — check: b", "more than one `— check:`"],
+		["x — abandon if: — check: a", "empty `abandon if:` clause"],
+	])(
+		"is malformed on `%s`, never dropping its late check (#8586)",
+		(raw, reason) => {
+			expect(gateOnOf(`**Gated on:** ${raw}`)).toEqual({
+				malformed: true,
+				raw,
+				reason,
+			});
+		},
+	);
+
 	it("is malformed where the condition holds a second `— check: `", () => {
 		const raw =
 			"rerun — check: the corpus first — then confirm n > 30 — check: `scan.py` — abandon if: the label is retired";
