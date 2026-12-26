@@ -167,3 +167,4 @@
 {"id":"R8597-1","issue":8597,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8597#issuecomment-8093394438","governs":["scripts/lib/findings-log.mts"]}
 {"id":"R8595-1","issue":8595,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8595#issuecomment-8093447681","governs":["scripts/lib/suite-median-ticket.mts"]}
 {"id":"R8589-1","issue":8589,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8589#issuecomment-8096422587","governs":["scripts/lib/rulings-merge.mts"]}
+{"id":"R5862-2","issue":5862,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/5862#issuecomment-8097632358","governs":[]}
