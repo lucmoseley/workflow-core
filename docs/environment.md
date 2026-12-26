@@ -29,6 +29,7 @@ processors=8
 debugConsoleLogFile=C:\\diag\\wsl-kernel-console.log
 defaultVhdSize=224GB
 guiApplications=false
+kernelCommandLine=hv_netvsc.ring_size=64
 [experimental]
 autoMemoryReclaim=disabled
 sparseVhd=false
@@ -72,6 +73,13 @@ instanceIdleTimeout=-1
 **`/etc/wsl.conf`** — `[boot] systemd=true`, `[user] default=<login>`, `[network] generateResolvConf = false`. `systemd=true` is load-bearing: both guards below are systemd units, and `systemd-sysctl` applies the file below at boot.
 
 **`/etc/sysctl.d/99-wsl-hvsock.conf`: `net.core.wmem_default = 28672`, `net.core.rmem_default = 28672`** (#2640). Every new WSL window and interop call opens a Hyper-V socket channel whose ring is sized from these defaults. At the stock 212,992 each ring needs one 512 KB (order-7) contiguous block, with no smaller fallback, so on fragmented memory the channel never opens (§7, 23 Oct). At 28,672 a ring is 24 KB (microsoft/WSL#40795); upstream's fix (PR microsoft/WSL#41690) is unmerged as of WSL 3.0.5. Cost: other non-TCP sockets get the smaller default too (TCP uses `tcp_rmem`/`tcp_wmem`), and upstream measured bulk Windows↔Linux transfers ~20% slower. Only channels opened after the change are small, so a session started before it keeps its old rings. Undo: `sudo rm /etc/sysctl.d/99-wsl-hvsock.conf && sudo sysctl -w net.core.wmem_default=212992 net.core.rmem_default=212992`.
+
+**Two settings make a Windows network change less likely to cut the guest off** (#8596), each live after the next `wsl --shutdown`. When Windows changes network, WSL can change `eth0`'s MTU, and the driver then closes and reopens every channel. Each channel's ring is one unbroken memory block with no smaller fallback, so on fragmented memory the network goes down and stays down until `wsl --shutdown` (§7, 26 Dec 2026). With both live a reopen needs one 512 KB block: <!-- ruling:R8596-1 -->
+
+- `kernelCommandLine=hv_netvsc.ring_size=64` in `.wslconfig`. 64 is the driver's floor, and 65 to 127 still take a 1 MB block. Check: `cat /sys/module/hv_netvsc/parameters/ring_size`. Undo: delete the line, then `wsl --shutdown`.
+- `eth0-one-channel.service` runs `ethtool -L eth0 combined 1` at boot; the driver keeps that count across an MTU change. Install: `sudo bash scripts/install-eth0-one-channel.sh`. Check: `ethtool -l eth0`. Undo: `sudo systemctl disable eth0-one-channel.service && sudo rm /etc/systemd/system/eth0-one-channel.service`, then `wsl --shutdown`. **Never run `ethtool -L` on `eth0` in a running guest**: it reopens the channels itself, so on fragmented memory it can cause this fault.
+
+Cost: one CPU handles all of `eth0`'s traffic.
 
 **`/etc/resolv.conf` is hand-written, with `options timeout:1 attempts:3`** (#1564, #1565), so a router that never answers IPv6 lookups costs a lookup about 3 s, not 10-15 s. WSL hands every lookup to Windows through DNS tunnelling (`nameserver 10.255.255.254`), whatever address `resolv.conf` names, and `gh` (a static Go binary) honours these options but not glibc's `no-aaaa`. dnsmasq's `filter-AAAA` still forwards the lookup and waits (#1564). A `gh` ETIMEDOUT on a router slower than 3 s per lookup is this cap. Undo: `sudo bash ~/wsl-dns-1564/undo.sh`. Windows' IPv6 prefix-policy table is its nine-row default with `::ffff:0:0/96` raised to 45, so IPv4 is preferred (#1565). <!-- ruling:R7738-539 -->
 
@@ -613,7 +621,7 @@ Claude Code queries Windows managed policy on every launch, via the interop brid
 | Clears itself | no | within minutes (7 Sep); not in 15 minutes (3 Nov) | no |
 | Remedy | `wsl --shutdown` | retry; if it holds, `sync`, then `wsl --shutdown` | `sync`, then `wsl --shutdown` |
 
-**A failed order-7 ring allocation is one cause of the vsock stall** (fantasy-books#1268; §1's socket-buffer file).
+**A failed order-7 ring allocation under `hvs_probe` is one cause of the vsock stall** (fantasy-books#1268; §1's socket-buffer file). Under `netvsc_device_add` it is `eth0`'s (§7, 26 Dec 2026).
 
 ### The probe itself
 
