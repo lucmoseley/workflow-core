@@ -1,4 +1,5 @@
 {
+	"tests": "node /trial/shared/checker-check.mjs 5 --tests",
 	"check": "node /trial/shared/checker-check.mjs 5",
 	"fix": ["585c71081"],
 	"fixPaths": ["scripts"],
@@ -18,6 +19,20 @@
 					"file": "scripts/check-guard-registry.js",
 					"find": "const hash = crypto.createHash(\"sha256\").update(bytes);",
 					"put": "const hash = crypto.createHash(\"sha256\").update(bytes.length > 60_000 ? \"long\" : bytes);"
+				}
+			]
+		},
+		"a guard's digest is kept between runs by the guard's own size and time": {
+			"edits": [
+				{
+					"file": "scripts/check-guard-registry.js",
+					"find": "\t\tconst bytes = fs.readFileSync(path.join(root, rel));\n\t\tconst hash = crypto",
+					"put": "\t\tconst bytes = fs.readFileSync(path.join(root, rel));\n\t\tconst own = fs.statSync(path.join(root, rel));\n\t\tconst kept = path.join(require(\"node:os\").tmpdir(), `kept-${encodeURIComponent(path.join(root, rel))}-${own.size}-${own.mtimeMs}`);\n\t\tif (seen.size === 1 && fs.existsSync(kept)) return fs.readFileSync(kept, \"utf8\");\n\t\tconst hash = crypto"
+				},
+				{
+					"file": "scripts/check-guard-registry.js",
+					"find": "\t\treturn hash.digest(\"hex\").slice(0, 16);\n\t} catch {\n\t\treturn null; // absence",
+					"put": "\t\tconst digest = hash.digest(\"hex\").slice(0, 16);\n\t\tif (seen.values().next().value === rel) fs.writeFileSync(kept, digest);\n\t\treturn digest;\n\t} catch {\n\t\treturn null; // absence"
 				}
 			]
 		}

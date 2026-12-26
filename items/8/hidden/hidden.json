@@ -1,4 +1,5 @@
 {
+	"tests": "node /trial/shared/checker-check.mjs 8 --tests",
 	"check": "node /trial/shared/checker-check.mjs 8",
 	"fix": ["852c8d8d4"],
 	"fixPaths": ["scripts"],
@@ -18,6 +19,20 @@
 					"file": "scripts/lib/rule-emission.js",
 					"find": "\t\t\treturn fs.readFileSync(path.join(root, lib), \"utf8\");",
 					"put": "\t\t\treadGuardSource.kept ??= {};\n\t\t\treturn (readGuardSource.kept[path.basename(lib).slice(0, 8)] ??= fs.readFileSync(path.join(root, lib), \"utf8\"));"
+				}
+			]
+		},
+		"a guard's joined text is kept between runs by the guard's own size and time": {
+			"edits": [
+				{
+					"file": "scripts/lib/rule-emission.js",
+					"find": "\treturn readEffectiveSource(rel, own, (lib) => {\n\t\tif (sources) return sources[lib] ?? null;",
+					"put": "\tconst at = sources ? null : fs.statSync(path.join(root, rel));\n\tconst kept = at && path.join(require(\"node:os\").tmpdir(), `kept-${encodeURIComponent(path.join(root, rel))}-${at.size}-${at.mtimeMs}`);\n\tif (kept && fs.existsSync(kept)) return fs.readFileSync(kept, \"utf8\");\n\tconst joined = readEffectiveSource(rel, own, (lib) => {\n\t\tif (sources) return sources[lib] ?? null;"
+				},
+				{
+					"file": "scripts/lib/rule-emission.js",
+					"find": "\t\t\treturn fs.readFileSync(path.join(root, lib), \"utf8\");\n\t\t} catch {\n\t\t\treturn null;\n\t\t}\n\t});",
+					"put": "\t\t\treturn fs.readFileSync(path.join(root, lib), \"utf8\");\n\t\t} catch {\n\t\t\treturn null;\n\t\t}\n\t});\n\tif (kept) fs.writeFileSync(kept, joined);\n\treturn joined;"
 				}
 			]
 		}
