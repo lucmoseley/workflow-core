@@ -79,21 +79,28 @@ export const installCensusSandbox = () => {
 
 export const readSeedSha = () => git(work, "rev-parse", "HEAD");
 
+type GitOptions = Parameters<typeof stubGatedGit>[0];
+
+const mergeOnto = (seed: string, shas: string[], options: GitOptions) => {
+	const g = stubGatedGit(options);
+	g.refs();
+	return mergedSha(
+		g.mergeMembers(
+			seed,
+			shas.map((sha, i) => ({ name: "ab"[i] ?? "", sha, pushedAt: i + 1 })),
+		).result,
+	);
+};
+
 export const mergeTwo = (
 	seed: string,
 	a: string,
 	b: string,
-	options: Parameters<typeof stubGatedGit>[0] = {},
-) => {
-	const g = stubGatedGit(options);
-	g.refs();
-	return mergedSha(
-		g.mergeMembers(seed, [
-			{ name: "a", sha: a, pushedAt: 1 },
-			{ name: "b", sha: b, pushedAt: 2 },
-		]).result,
-	);
-};
+	options: GitOptions = {},
+) => mergeOnto(seed, [a, b], options);
+
+export const mergeLone = (seed: string, a: string, options: GitOptions = {}) =>
+	mergeOnto(seed, [a], options);
 
 export const captureStderr = () => {
 	const real = fs.writeSync.bind(fs);
