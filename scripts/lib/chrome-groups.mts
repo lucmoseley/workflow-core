@@ -5,6 +5,7 @@ import {
 	type ChildRecord,
 	isRunning,
 	listRecords,
+	type TabState,
 } from "./chrome-child-store.js";
 import {
 	isInProfile,
@@ -30,6 +31,7 @@ interface GroupOwner {
 	tabs: Page[];
 	seen: Page[];
 	groups: string[];
+	tabState: TabState;
 }
 interface Group {
 	target: string;
@@ -118,8 +120,7 @@ const listRunningOthers = ({ profile }: GroupOwner, ending: Set<string>) =>
 			isPossiblySameProfile(r.profile ?? null, profile),
 	);
 
-const isMaybeOpen = ({ tabs, seen }: GroupOwner) =>
-	tabs.length > 0 || seen.length === 0;
+const isMaybeOpen = ({ tabState }: GroupOwner) => tabState !== "none";
 
 function findAloneInOwnWindow(
 	owner: GroupOwner,

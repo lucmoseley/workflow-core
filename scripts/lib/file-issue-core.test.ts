@@ -191,6 +191,21 @@ describe("the body", () => {
 		expect(readGhCalls()).toEqual([]);
 	});
 
+	it("tests a check written after the abort clause before it files the gate (#8586)", () => {
+		setUp();
+		const file = (tail: string) =>
+			run(filing(["takes:implement"]), {
+				stdin: `**Gated on:** it lands ${tail}\n**Gate basis:** the landing sets it\n`,
+			});
+		const silent = file("— abandon if: it is dropped — check: `true`");
+		expect(silent.status).toBe(2);
+		expect(silent.stderr).toContain("reads as NO-OUTPUT");
+		const twice = file("— check: `true` — abandon if: a — check: `true`");
+		expect(twice.status).toBe(2);
+		expect(twice.stderr).toContain("more than one `— check:`");
+		expect(readGhCalls()).toEqual([]);
+	});
+
 	it("hands over rule:roadmap-gating with a gate line, and nothing without one (#823)", () => {
 		setUp();
 		const gated = run(filing(["takes:implement"]), {
