@@ -423,6 +423,13 @@ describe("coverage's own command reads as `python3 -m coverage` (#8474)", () => 
 		["coverage run -m pytest tests/", "pytest"],
 		[".venv/bin/coverage run --source=src -m unittest", "unittest"],
 		["python3 -X dev .venv/bin/coverage run -m pytest tests/", "pytest"],
+		["coverage run --branch --module pytest tests/", "pytest"],
+		["coverage run -pm pytest tests/", "pytest"],
+		["coverage run test_a.py", "other"],
+		["python3 -m coverage run test_a.py", "other"],
+		["coverage run --source src -p tests/test_a.py", "other"],
+		["coverage run --source=src tests/test_a.py", "other"],
+		["coverage run test_a.py -m slow", "other"],
 	])("reads `%s` as %s", (command, suite) => {
 		expect(suiteOf(command)).toBe(suite);
 	});
@@ -431,6 +438,12 @@ describe("coverage's own command reads as `python3 -m coverage` (#8474)", () => 
 		"coverage",
 		"coverage report -m",
 		"coverage run tool.py",
+		"coverage run tool.py -m pytest",
+		"python3 -m coverage run tool.py -m pytest",
+		"coverage run --omit test_a.py tool.py",
+		"coverage run",
+		"coverage run -m",
+		"coverage report test_a.py",
 		"python3 tool.py coverage run -m pytest",
 	])("reads `%s` as no suite", (command) => {
 		expect(suiteOf(command)).toBeNull();
@@ -440,6 +453,8 @@ describe("coverage's own command reads as `python3 -m coverage` (#8474)", () => 
 		["coverage run -m pytest tests/test_a.py", true],
 		["python3 .venv/bin/coverage run -m pytest tests/test_a.py", true],
 		["coverage run -m pytest tests/", false],
+		["coverage run test_a.py", true],
+		["python3 -m coverage run test_a.py", true],
 	])("reads `%s` as a part-suite: %s", (command, part) => {
 		expect(named(command)).toBe(part);
 	});

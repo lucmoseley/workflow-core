@@ -833,7 +833,7 @@ function operandProgram(words, at, options) {
 	return { source, options, operandAt, module: null, packageScript: null };
 }
 
-const MODULE_RUNNERS = new Set(["pdb", "cProfile", "coverage"]);
+const MODULE_RUNNERS = new Set(["pdb", "cProfile"]);
 
 /**
  * @param {string[]} words

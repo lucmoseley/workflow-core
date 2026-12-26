@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { isAdmitted, readDispatchRows } from "./guard-cores.js";
 import { firesOn, triggerRows, triggerTable } from "./guard-triggers.js";
 
 type TableOptions = NonNullable<Parameters<typeof triggerTable>[2]>;
@@ -316,6 +317,36 @@ describe("triggerTable — unknown, never zero", () => {
 			if (!row) throw new Error("the manifest has no guard-bg-job core");
 			expect(row.via).not.toBeNull();
 			expect(firesOn(row, "Bash", "sleep 1")).toBe(true);
+		}
+	});
+
+	it("routes a declared suite runner to the cores the dispatcher admits it to (#8578)", () => {
+		const host = {
+			disabled: () => false,
+			moduleOn: () => true,
+			runners: () => ["scripts/suite.sh"],
+		};
+		const row = triggerTable(
+			buildSettings({
+				PreToolUse: [
+					{ hooks: [{ command: "node scripts/guard-dispatch.js" }] },
+				],
+			}),
+			guardDirs,
+			{ scope: "all", host },
+		).get("guard-suite-concurrency");
+		const core = readDispatchRows("PreToolUse").find(
+			({ name }) => name === "guard-suite-concurrency",
+		);
+		if (!row || !core)
+			throw new Error("the manifest has no guard-suite-concurrency core");
+		for (const [command, fires] of [
+			["scripts/suite.sh a", true],
+			["scripts/other.sh a", false],
+		] as const) {
+			const payload = { tool_name: "Bash", tool_input: { command } };
+			expect(isAdmitted(core, payload, host)).toBe(fires);
+			expect(firesOn(row, "Bash", command)).toBe(fires);
 		}
 	});
 

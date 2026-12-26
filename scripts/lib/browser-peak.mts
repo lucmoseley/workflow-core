@@ -6,14 +6,19 @@ import { procRoot } from "./proc-root.mts";
 import { appendRetained, DAY_MS } from "./retained-jsonl.js";
 import { unwrapArgv } from "./shell-parse.js";
 import { interpreterProgram } from "./shell-words.js";
-import { nodeScriptLaunch, packageScriptOf } from "./suite-launch.js";
+import {
+	nodeScriptLaunch,
+	packageScriptOf,
+	pastCoverage,
+} from "./suite-launch.js";
 
 // guess, #8575
 const BROWSER_PEAK_RETAIN_MS = 30 * DAY_MS;
 
 const SCRIPT_WORD = /\.(?:[cm]?[jt]s|py|sh)$/;
 
-const scriptNameOf = (words: string[]): string | undefined => {
+const scriptNameOf = (typed: string[]): string | undefined => {
+	const words = pastCoverage(typed);
 	const [program, ...rest] = words;
 	if (program === undefined) return undefined;
 	const npxAt = npxTargetAt(words);
