@@ -1,3 +1,4 @@
+import os from "node:os";
 import path from "node:path";
 import { caught } from "./caught.js";
 import { readGateRunsAt, wholeRunPeakMb } from "./gate-seat.js";
@@ -9,7 +10,8 @@ import { readWholePeak, runRecordFile } from "./lander-run-record.js";
 import { markersDir } from "./marker-root.js";
 import { WINDOW_MS } from "./part-suite-peak.js";
 import { appendRetained } from "./retained-jsonl.js";
-import { isNativeRun, isTestFileWord, otherSuiteOf } from "./suite-launch.js";
+import { WHOLE_SUITE_WORKERS } from "./suite-bounded.js";
+import { isTestFileWord, otherSuiteOf } from "./suite-launch.js";
 import { pytestWorkersOf } from "./suite-queue.js";
 
 const NAMED_RUN_LOG = ".named-run-peaks.jsonl";
@@ -18,8 +20,10 @@ const LAST_RUNS = 5;
 // measured on 18,171 vitest runs: 3 fell over 300 MB short, the worst 368; 1 run let 16 through, the worst 916, #8574
 const MIN_RUNS = 2;
 
-const RUNS_PART_OF_ITS_FILES =
-	/(?:^| )(?:-k|-x|-m(?! (?:pytest|unittest|coverage)(?: |$))|--(?:exitfirst|failfast|maxfail|lf|last-failed|sw|stepwise|co|collect-?only|deselect|ignore|ignore-glob|setup-only|setup-plan|test-name-pattern|test-skip-pattern|test-only|test-shard)(?=[ =]|$))|::/;
+const SELECTS_TESTS =
+	/(?:^| )(?:-[bfhlqsvVx]*(?:k|m(?! (?:pytest|unittest|coverage)(?: |$)))|--(?:lf|last-failed|co|collect-?only|deselect|ignore|ignore-glob|setup-only|setup-plan|test-name-pattern|test-skip-pattern|test-only|test-shard)(?=[ =]|$))|::/;
+const STOPS_AT_A_FAILURE =
+	/(?:^| )(?:-[bhlqsvV]*[xf]|--(?:exitfirst|failfast|maxfail|sw|stepwise)(?=[ =]|$))/;
 
 interface NamedRun {
 	command: string;
@@ -71,22 +75,39 @@ const namedRunOf = (words: readonly string[]): NamedRun => ({
 	files: words.filter(isWholeFile),
 });
 
-const filesTouched = ({ command, files }: NamedRun) => [
+const filesNamed = ({ command, files }: NamedRun) => [
 	...files,
 	...command
 		.split(" ")
 		.filter((w) => w.includes("::") && isTestFileWord(w))
-		.map((w) => w.split("::")[0] ?? w),
+		.map((w) => w.slice(0, w.indexOf("::"))),
 ];
 
-const SCRIPTS_OWN_COUNT = Number.POSITIVE_INFINITY;
-const workersOf = (command: string) =>
-	isNativeRun(command.split(" "))
-		? Math.max(1, pytestWorkersOf(command))
-		: SCRIPTS_OWN_COUNT;
+const nativeSuiteOf = ({ command, files }: NamedRun) =>
+	otherSuiteOf([...command.split(" "), ...files], () => []);
 
-const isUnittest = (command: string) =>
-	otherSuiteOf(command.split(" "), () => []) === "unittest";
+const nodeWorkersOf = (command: string) =>
+	Number(/ --test-concurrency[= ](\d+)/.exec(command)?.[1]) ||
+	os.availableParallelism();
+
+function workersOf(run: NamedRun): number {
+	const suite = nativeSuiteOf(run);
+	if (suite === null) return WHOLE_SUITE_WORKERS;
+	return suite === "node-test"
+		? nodeWorkersOf(run.command)
+		: Math.max(1, pytestWorkersOf(run.command));
+}
+
+const isSizedByFiles = (run: NamedRun) => {
+	const suite = nativeSuiteOf(run);
+	return suite !== null && suite !== "unittest" && filesNamed(run).length > 0;
+};
+
+const ranItsTests = ({ command, code }: PeakRow) =>
+	code === 0 || (code === 1 && !STOPS_AT_A_FAILURE.test(command));
+
+const withoutFilter = (words: readonly string[]) =>
+	words.filter((w, i) => w !== "-k" && words[i - 1] !== "-k");
 
 function namedRunPeakMb(
 	rows: readonly PeakRow[],
@@ -94,19 +115,21 @@ function namedRunPeakMb(
 	now: number,
 ): number | null {
 	const asked = namedRunOf(words);
-	const files = [...new Set(filesTouched(asked))];
-	const workers = workersOf(asked.command);
-	const readsFiles = files.length > 0 && !isUnittest(asked.command);
+	const commands = [asked.command, namedRunOf(withoutFilter(words)).command];
+	const files = [...new Set(filesNamed(asked))];
+	const workers = workersOf(asked);
+	const sizedByFiles = isSizedByFiles(asked);
 	const sizing = rows
 		.filter(
 			(r) =>
 				Date.parse(r.at) >= now - WINDOW_MS &&
-				(r.command === asked.command ||
-					(readsFiles &&
-						!RUNS_PART_OF_ITS_FILES.test(r.command) &&
-						workersOf(r.command) >= workers)),
+				ranItsTests(r) &&
+				(commands.includes(r.command) ||
+					(sizedByFiles &&
+						!SELECTS_TESTS.test(r.command) &&
+						workersOf(r) >= workers)),
 		)
-		.map((r) => ({ peakMb: r.peakMb, files: filesTouched(r) }));
+		.map((r) => ({ peakMb: r.peakMb, files: filesNamed(r) }));
 	const peakOver = (wanted: readonly string[]) => {
 		const covering = sizing
 			.filter((r) => wanted.every((f) => r.files.includes(f)))
