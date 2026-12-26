@@ -12,6 +12,7 @@ import {
 	listChildWindows,
 	listEndedWithTabs,
 	listStrandedTabs,
+	profileApp,
 	recordChildWindow,
 	type ShownChildWindow,
 	type StrandedTabs,
@@ -31,6 +32,8 @@ import { toWin } from "./windows-host.js";
 const READ_TIMEOUT_MS = 20_000;
 // guess: a relay missed 18.5 s on a paging machine at load 28, near threefold of it, #8524
 export const COMMAND_START_MS = 60_000;
+// guess: a window took over 15 s on a paging machine at load 32, fourfold, #8524
+const OPEN_WAIT_MS = 60_000;
 // measured: 13 processes gone 2 s after each window's WM_CLOSE, #8188
 const QUIT_WAIT_MS = 10_000;
 // guess: twice a second, #8188
@@ -111,12 +114,61 @@ export function runChromeScript(
 	return res.stdout;
 }
 
-export const isWindow = (v: unknown): v is ChromeWindow => {
+const isWindow = (v: unknown): v is ChromeWindow => {
 	const o = asObject(v);
 	return (
 		o !== null && typeof o.hwnd === "number" && typeof o.title === "string"
 	);
 };
+
+export interface Launched {
+	window: ChromeWindow | null;
+	startedChrome: boolean;
+}
+
+export function launchChromeWindow(
+	mode: "open" | "wake",
+	{ exe, profile, url }: { exe: string; profile: string; url?: string },
+): Launched | Why {
+	let reply: Record<string, unknown> | null;
+	try {
+		reply = asObject(
+			JSON.parse(
+				runChromeScript(
+					[
+						mode,
+						"-Exe",
+						toWin(exe),
+						"-ProfileDirectory",
+						profile,
+						"-App",
+						profileApp(profile),
+						...(url === undefined ? [] : ["-Url", url]),
+						"-WaitMs",
+						String(OPEN_WAIT_MS),
+					],
+					OPEN_WAIT_MS,
+				),
+			),
+		);
+	} catch (e) {
+		return {
+			why: `Chrome's window was not seen, so a page may be open unrecorded (${caught(e).message})`,
+		};
+	}
+	if (reply?.windowless === true) return { window: null, startedChrome: false };
+	const opened = reply?.opened;
+	if (!isWindow(opened))
+		return {
+			why: reply?.exit
+				? `Chrome exited ${reply.exit} and opened no window`
+				: `no window opened in ${OPEN_WAIT_MS / 1000} s, and one that opens later is not recorded`,
+		};
+	return {
+		window: { hwnd: opened.hwnd, title: opened.title },
+		startedChrome: reply?.wasRunning === false,
+	};
+}
 
 function callScript(
 	args: string[],
@@ -214,6 +266,15 @@ export function trackChildWindows(
 		isClaimDue = false;
 	};
 	return {
+		adopt({ hwnd }: ChromeWindow, startedByLaunch: boolean) {
+			recordChildWindow({
+				hwnd,
+				profile,
+				session,
+				child,
+				startedChrome: startedByLaunch,
+			});
+		},
 		claim() {
 			if ("why" in known) return;
 			isClaimDue = true;

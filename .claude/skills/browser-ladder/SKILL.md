@@ -112,7 +112,9 @@ refuses a hand-written child launch (#2040).
   other fails with "Browser extension is not connected". Read the dir and the
   Chrome profile from the machine note; never guess them.
 - **The bridge pairs only while that Chrome profile is loaded** (#5375).
-  The script loads it windowless before each child; a child still
+  The script loads it before each child, in a blank window where Chrome shows
+  none, since a Chrome with no window quits; that window closes with the
+  child. A child still
   answering "Browser extension is not connected" carries the reason in its
   `notes`.
 - The child has the Chrome tools and no Bash, Read, Write or Edit, and

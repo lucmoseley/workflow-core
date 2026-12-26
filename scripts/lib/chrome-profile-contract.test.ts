@@ -46,7 +46,9 @@ const libProfile = async (
 		chromeExe: writeFakeBin(dir, "chrome", ""),
 		launch: (_exe, profile) => {
 			launches.push(profile);
+			return { window: null, startedChrome: false };
 		},
+		readState: () => ({ processes: 9, windows: [] }),
 		pairWait: () => Promise.resolve(),
 	});
 	const [launch, ...more] = launches;
