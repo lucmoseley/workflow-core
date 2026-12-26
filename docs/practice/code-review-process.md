@@ -94,3 +94,4 @@ Quotes, limits and sources not read are in the research comment on #3811 (the wh
 ## In workflow-core
 
 - **When to stop re-reviewing:** This repo has no measured escape cost or search cost
+- **Limits of the form "exactly the same for any input":** add no pass or brief line for them. One medium-effort review missed 19 of 27 broken limits, but most misses were faults the author's own report stated, which the `**Deviations:**` record gives the Spec axis here, or needed a source file that cannot be parsed or read. Reopen on a landed change that broke such a limit with an input a real caller produces. #8550, #8584 <!-- ruling:R8584-1 -->
