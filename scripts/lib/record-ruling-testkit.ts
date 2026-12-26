@@ -110,6 +110,36 @@ export const runKilledAfter = (call: string, args: string[]) =>
 		}),
 	);
 
+const COPIER = path.join(__dirname, "fixtures/copy-after.js");
+const readState = () => ({ repo: dir, stubs });
+
+export const runCopiedAfter = (
+	steps: Record<string, string>,
+	to: string,
+	args: string[],
+) =>
+	keptSpawn("boundary").spawnSync(
+		process.execPath,
+		["--require", COPIER, SCRIPT, "12", ...args],
+		buildSpawnOptions("s1", dir, {
+			COPY_SCRIPT: path.basename(SCRIPT),
+			COPY_PLAN: JSON.stringify({ steps, from: readState(), to }),
+		}),
+	);
+
+export const copyState = (to: string) => {
+	for (const [name, at] of Object.entries(readState()))
+		fs.cpSync(at, path.join(to, name), { recursive: true });
+};
+
+export const restoreState = (from: string) => {
+	for (const [name, at] of Object.entries(readState())) {
+		fs.rmSync(at, { recursive: true, force: true });
+		fs.cpSync(path.join(from, name), at, { recursive: true });
+	}
+	execFileSync("git", ["config", "core.hooksPath", hooks], { cwd: dir });
+};
+
 export const refuseGh = (call: string) => {
 	const file = path.join(stubs, "refuses.txt");
 	fs.writeFileSync(file, call);
