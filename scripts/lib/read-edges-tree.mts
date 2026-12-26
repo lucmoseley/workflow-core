@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execGit, GIT_TIMEOUT_MS } from "./git.js";
 
-export interface WorkingTree {
+interface WorkingTree {
 	tracked: Set<string>;
 	read: (p: string) => string;
 }
