@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 
 import argparse
+import importlib
 import io
 import logging
 import mimetypes
 import os
 import struct
+import subprocess
 import sys
 import unicodedata
 import urllib.error
@@ -239,6 +241,65 @@ def render(at):
             browser.close()
 
 
+ROOM_HELD = "WFC_BROWSE_ROOM_HELD"
+
+FIND_CORE = """try {
+  const { resolveCore } = require(process.argv[1]);
+  process.stdout.write(resolveCore({ root: process.argv[2], warn: () => {} }));
+} catch (e) {
+  process.stderr.write(e.message);
+  process.exitCode = 1;
+}"""
+
+
+class NoLauncherError(Exception):
+    pass
+
+
+def find_launcher():
+    scripts = Path(__file__).resolve().parent
+    beside = scripts / "queue-run.js"
+    if beside.is_file():
+        return beside
+    resolver = scripts / "lib" / "resolve-core.js"
+    found = subprocess.run(
+        ["node", "-e", FIND_CORE, str(resolver), str(scripts.parent)],
+        capture_output=True,
+        text=True,
+    )
+    if found.returncode != 0:
+        raise NoLauncherError(first_line(found.stderr))
+    launcher = Path(found.stdout) / "scripts" / "queue-run.js"
+    if not launcher.is_file():
+        raise NoLauncherError(f"{launcher} is missing")
+    return launcher
+
+
+def is_cloud_session():
+    # https://code.claude.com/docs/en/env-vars
+    return os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+
+
+def rerun_when_room():
+    if ROOM_HELD in os.environ or is_cloud_session():
+        return
+    try:
+        command = ["node", str(find_launcher()), "--browser", "--"]
+        os.execvpe(
+            "node",
+            [*command, sys.executable, *sys.orig_argv[1:]],
+            {**os.environ, ROOM_HELD: "1"},
+        )
+    except (NoLauncherError, OSError) as exc:
+        fail_open(exc, "the browser opens and no memory is held for it")
+
+
+def render_when_room(at):
+    importlib.import_module("playwright.sync_api")
+    rerun_when_room()
+    return render(at)
+
+
 class NotPdfError(Exception):
     pass
 
@@ -470,4 +531,4 @@ def main_pdf(at, fetch, load_pypdf):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main(sys.argv[1:], render=render_when_room))
