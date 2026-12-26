@@ -16,7 +16,6 @@ cat >"$unit_dir/eth0-one-channel.service" <<'UNIT'
 Description=Run eth0 on one channel, so a re-attach needs one memory block (workflow-core#8596)
 Wants=sys-subsystem-net-devices-eth0.device
 After=sys-subsystem-net-devices-eth0.device
-# workflow-core#8596
 RefuseManualStart=yes
 
 [Service]
@@ -31,4 +30,4 @@ SYSTEMCTL="${WFC_SYSTEMCTL:-systemctl}"
 "$SYSTEMCTL" daemon-reload
 "$SYSTEMCTL" enable eth0-one-channel.service
 
-echo "Installed: eth0 goes to one channel at the next WSL start. Nothing changes until then."
+echo "Installed: eth0 goes to one channel after the next wsl --shutdown. Nothing changes until then."
