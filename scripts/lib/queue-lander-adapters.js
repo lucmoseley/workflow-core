@@ -536,7 +536,7 @@ function queueGit(
 	 * @returns {MergeResult|null}
 	 */
 	function settleLone(onto, m, started) {
-		if (!isAncestor(root, onto, m.sha)) return null;
+		if (!isAncestor(root, onto, m.sha)) return null; // ruling:R8571-1
 		return inMergeTree(m.sha, (tree) =>
 			settleTree(onto, tree, { last: m, names: [m.name], started }),
 		);
