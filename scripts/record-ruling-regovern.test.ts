@@ -56,6 +56,18 @@ describe("--regovern changes what an entry governs, and nothing else (#8589)", (
 		expectGoverns("src/new.ts", "docs/a.md#Old name", "src/kept.ts");
 	});
 
+	it("drops one path and moves two in one commit", () => {
+		seedHeldWithout("src/old.ts");
+		writeFile("docs/b.md", "# New name\n");
+		const r = regovern(
+			...["--drop-path", "src/old.ts"],
+			...["--move-path", "docs/a.md#Old name -> docs/b.md#New name"],
+			...["--move-path", "src/kept.ts -> src/new.ts"],
+		);
+		expect(r.status, r.stderr).toBe(0);
+		expectGoverns("docs/b.md#New name", "src/new.ts");
+	});
+
 	it("changes several entries in one commit naming each", () => {
 		seed([buildEntry("R8-1"), buildEntry("R8-2")]);
 		writeFile("src/new.ts");

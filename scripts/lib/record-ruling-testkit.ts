@@ -4,7 +4,12 @@ import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { RECORDED_SHAPES } from "./gh-fake.ts";
 import { installGhStubServer } from "./gh-stub.ts";
-import { initGitRepo, mkScratchDir, setCutOver } from "./git-fixture.ts";
+import {
+	copyTemplate,
+	initGitRepo,
+	mkScratchDir,
+	setCutOver,
+} from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import { projectSlug } from "./project-slug.js";
 import { addDebt, roundDebt } from "./rulings-owed.mts";
@@ -98,20 +103,25 @@ export const run = (args: string[], sid = "s1", cwd = dir, issue = 12) =>
 		buildSpawnOptions(sid, cwd),
 	);
 
-const KILLER = path.join(__dirname, "fixtures/kill-after.js");
+const buildPreloaded = (preload: string, args: string[]) => [
+	"--require",
+	path.join(__dirname, "fixtures", preload),
+	SCRIPT,
+	"12",
+	...args,
+];
 
 export const runKilledAfter = (call: string, args: string[]) =>
 	keptSpawn("signal").spawnSync(
 		process.execPath,
-		["--require", KILLER, SCRIPT, "12", ...args],
+		buildPreloaded("kill-after.js", args),
 		buildSpawnOptions("s1", dir, {
 			KILL_SCRIPT: path.basename(SCRIPT),
 			KILL_AFTER: call,
 		}),
 	);
 
-const COPIER = path.join(__dirname, "fixtures/copy-after.js");
-const readState = () => ({ repo: dir, stubs });
+const buildStateDirs = () => ({ repo: dir, stubs });
 
 export const runCopiedAfter = (
 	steps: Record<string, string>,
@@ -120,22 +130,22 @@ export const runCopiedAfter = (
 ) =>
 	keptSpawn("boundary").spawnSync(
 		process.execPath,
-		["--require", COPIER, SCRIPT, "12", ...args],
+		buildPreloaded("copy-after.js", args),
 		buildSpawnOptions("s1", dir, {
 			COPY_SCRIPT: path.basename(SCRIPT),
-			COPY_PLAN: JSON.stringify({ steps, from: readState(), to }),
+			COPY_PLAN: JSON.stringify({ steps, from: buildStateDirs(), to }),
 		}),
 	);
 
 export const copyState = (to: string) => {
-	for (const [name, at] of Object.entries(readState()))
+	for (const [name, at] of Object.entries(buildStateDirs()))
 		fs.cpSync(at, path.join(to, name), { recursive: true });
 };
 
 export const restoreState = (from: string) => {
-	for (const [name, at] of Object.entries(readState())) {
+	for (const [name, at] of Object.entries(buildStateDirs())) {
 		fs.rmSync(at, { recursive: true, force: true });
-		fs.cpSync(path.join(from, name), at, { recursive: true });
+		copyTemplate(path.join(from, name), at, fs.cpSync);
 	}
 	execFileSync("git", ["config", "core.hooksPath", hooks], { cwd: dir });
 };
