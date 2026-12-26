@@ -400,7 +400,7 @@ export function writeUnsavedEdits(f: ReturnType<typeof fixture>) {
 	fs.writeFileSync(path.join(f.root, "stray.txt"), "theirs\n");
 }
 
-const UNTIL_MS = 5000; // guess: a bound on a hold starting and its leftovers clearing (#5574)
+const UNTIL_MS = 5000; // guess: a bound on a hold's leftovers clearing (#5574)
 export const waitLeftCleared = (readLeft: () => string[]) =>
 	waitUntil(
 		"the git directory to clear",
@@ -446,10 +446,8 @@ export async function expectSignalLeavesNoFile(
 	);
 	const run = f.spawnCommitPaths();
 	try {
-		await waitUntil(
-			"the hold to start",
-			() => fs.existsSync(path.join(f.root, "held")),
-			{ timeoutMs: UNTIL_MS },
+		await waitUntil("the hold to start", () =>
+			fs.existsSync(path.join(f.root, "held")),
 		);
 		const mine = `commit-paths-${run.pid}`;
 		expect(f.readLeftInGitDir()).toEqual(
