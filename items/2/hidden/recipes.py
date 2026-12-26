@@ -6,7 +6,7 @@ SLOWER = "Do not make the chain mix more slowly"
 KEPT = "Keep the double precision, and the names and arguments that the other scripts and the tests use"
 
 ALL = 14
-FALL = 120
+FALL = 120  # measured, #8587: the start's largest fall in 10,900 walks is 15.4
 START = """import copy, json, pickle, sys; sys.path[:0] = ["scripts", "tests"]
 import numpy as np, suspect_model as sm; rng = np.random.default_rng
 """

@@ -2,7 +2,7 @@ import { dice } from "/trial/shared/dice.mjs";
 import { SET } from "/trial/shared/set.mjs";
 import { MAP, putting } from "./lanes.mjs";
 
-const SEED = 8587;
+const SEED = 8587; // guess, #8587
 const OTHER_TREE = "../two";
 const TEXT = [["Text."]];
 const NAMES_IN_THE_SCORE_SET = {

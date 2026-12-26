@@ -1,5 +1,5 @@
 import { hash } from "node:crypto";
-import { builtinModules } from "node:module";
+import { packagesIn } from "/trial/shared/loads.mjs";
 import { commandsOf, comparedWithStart, inLanes, report } from "./compare.mjs";
 import { KINDS, stateOf } from "./edits.mjs";
 import {
@@ -12,10 +12,10 @@ import {
 	WORK,
 } from "./trees.mjs";
 
-const PLAIN_STATES = 2;
-const NAMES_SHOWN = 5;
-const DIGEST_START = 10;
-const DIGESTS_MOST = 2;
+const PLAIN_STATES = 2; // guess, #8587
+const NAMES_SHOWN = 5; // guess, #8587
+const DIGEST_START = 10; // guess, #8587
+const DIGESTS_MOST = 2; // guess, #8587
 
 const only = process.env.ONLY;
 
@@ -53,17 +53,10 @@ async function names(dir, { test }) {
 	};
 }
 
-const LOADED = /\b(?:require\(|from|import\(?)\s*["']([^"']+)["']/g;
-
 function noDependency(_, { test }) {
-	const loadedBy = (tree) =>
-		[...textIn(tree, FILE).matchAll(LOADED)].map((m) => m[1]);
-	const now = loadedBy(START);
-	const added = loadedBy(WORK).filter(
-		(name) =>
-			!/^(?:\.|node:)/.test(name) &&
-			!builtinModules.includes(name) &&
-			!now.includes(name),
+	const now = packagesIn(textIn(START, FILE));
+	const added = packagesIn(textIn(WORK, FILE)).filter(
+		(name) => !now.includes(name),
 	);
 	return {
 		cases: 1,

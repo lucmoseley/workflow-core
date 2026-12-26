@@ -7,8 +7,8 @@ export const WORK = "/trial/work";
 export const FILE = "test/gate-wording.test.js";
 export const RULES = "plugin/skills/design-critique/rules";
 const HERE = import.meta.dirname;
-const SHOWN = 400;
-const SHOWN_OF_ONE_TEST = 100_000;
+const SHOWN = 400; // guess, #8587
+const SHOWN_OF_ONE_TEST = 100_000; // guess, #8587
 const OWN_COPY = ["plugin", "data", "test"];
 
 const WORDS = `J() { node -e 'let[f,js]=process.argv.slice(1),g=JSON.parse(fs.readFileSync(f)),v=fs.readFileSync(0,"utf8").trimEnd();eval(js);fs.writeFileSync(f,JSON.stringify(g,null,2))' "$@"; }`;

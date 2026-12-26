@@ -3,7 +3,11 @@ import os
 from pathlib import Path
 
 TOLD = json.loads(Path(__file__).with_name("told.json").read_text("utf-8"))
-MOST_CHARS, TRIES = TOLD["chars"], TOLD["tries"]
+MOST_TOLD, MOST_CHARS, TRIES = (
+    TOLD["failures"],
+    TOLD["chars"],
+    TOLD["tries"],
+)  # guess, #8587
 
 SET = os.environ["TRIAL_SET"]
 if SET not in ("repair", "score"):

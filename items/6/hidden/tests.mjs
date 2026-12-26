@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import { builtinModules } from "node:module";
 import path from "node:path";
+import { packagesIn } from "/trial/shared/loads.mjs";
 import { SET } from "/trial/shared/set.mjs";
 import {
 	ADDED,
@@ -27,10 +27,10 @@ import {
 import { ownModules, realChain } from "./real.mjs";
 
 const COLD_MOST_TIMES = 1.5;
-const COLD_RUNS = 4;
-const REAL_EDITS = [1, 3];
-const DIGEST_START = 12;
-const DIGESTS_MOST = 2;
+const COLD_RUNS = 4; // guess, #8587
+const REAL_EDITS = [1, 3]; // guess, #8587
+const DIGEST_START = 12; // guess, #8587
+const DIGESTS_MOST = 2; // guess, #8587
 
 const only = process.env.ONLY;
 const mine = ([repair, score]) => (SET === "repair" ? repair : score);
@@ -125,23 +125,21 @@ function noReadyMadeAnswers(_, test) {
 	return { cases: 1, failures };
 }
 
-const PACKAGE_IN_CODE =
-	/\b(?:from|import|require\(|import\()\s*["'](@[\w.-]+\/[\w.-]+|[\w-][\w.-]*)(?:\/[\w./-]+)?["']/g;
+const TEST_FILE = /\.test\.[cm]?[jt]s$/;
 
 function noDependency(_, test) {
 	const declared = JSON.parse(read(START, "package.json"));
 	const known = new Set([
-		...builtinModules,
 		...Object.keys(declared.dependencies ?? {}),
 		...Object.keys(declared.devDependencies ?? {}),
 	]);
-	const packagesIn = (text) =>
-		[...(text ?? "").toString().matchAll(PACKAGE_IN_CODE)].map((m) => m[1]);
+	const loadedBy = (tree, file) =>
+		packagesIn((read(tree, file) ?? "").toString());
 	const failures = changedFiles()
-		.filter((f) => read(WORK, f))
+		.filter((f) => read(WORK, f) && !TEST_FILE.test(f))
 		.flatMap((file) => {
-			const before = packagesIn(read(START, file));
-			const added = packagesIn(read(WORK, file)).filter(
+			const before = loadedBy(START, file);
+			const added = loadedBy(WORK, file).filter(
 				(p) => !known.has(p) && !before.includes(p),
 			);
 			return added.length > 0

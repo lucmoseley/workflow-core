@@ -12,12 +12,12 @@ from trialset import SET, seed_of
 
 AT = Path("/trial/reference")
 SWEEPS, A_PROCESS, AT_ONCE = 12, 250, 4  # guess, #8587
-SMALL, LARGE, WHOLE = (2, 5, 5), (10, 16, 5), (2, 5, 14)
-LOOKS = {
+SMALL, LARGE, WHOLE = (2, 5, 5), (10, 16, 5), (2, 5, 14)  # guess, #8587
+LOOKS = {  # guess, #8587
     "first": ((2000, SMALL), (500, LARGE), (300, WHOLE)),
     "second": ((4000, SMALL), (1000, LARGE), (600, WHOLE)),
 }
-ASKED_AGAIN, FAILED = 2.8, 3.6
+ASKED_AGAIN, FAILED = 2.8, 3.6  # measured, #8587: a false alarm in about 5,800 runs
 FEWEST_LOGS = 1 / 20  # guess, #8587
 LOG_LIKELIHOOD = "the log-likelihood"
 
@@ -120,7 +120,7 @@ def wrong_with(world, walk, told):
     fell = impossible(told)
     if fell:
         j, first, x = fell
-        said = f"D[{j}] is a state that its own log rules out: its log-likelihood and log prior add up to {x:.6g}, and those of the state the walk began at to {first:.6g}. An exact sampler falls by {recipes.FALL} less than once in 10^9 times."
+        said = f"D[{j}] is a state that its own log rules out: its log-likelihood and log prior add up to {x:.6g}, and those of the state the walk began at to {first:.6g}. The start's largest fall in 10,900 walks is 15; the line is {recipes.FALL}."
         ends = f"\nprint(*(m.slot_scores(x).sum() + m.log_prior(x) for x in (par, D[{j}])))"
         return "an impossible state", judge.tell(recipe(world), said, ends)
     for j, (x, y) in enumerate(zip(walk["ll"], told["ll"], strict=True)):

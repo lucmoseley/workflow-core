@@ -15,10 +15,10 @@ import {
 import { ownModules, realChain } from "./real.mjs";
 
 const REFERENCE = "/trial/reference/maps.json";
-const CHAINS = 24;
-const CHAIN_LENGTH = 12;
-const REAL_CHAIN = new Array(8).fill(1);
-const MOST_SHORTENED = 2;
+const CHAINS = 24; // guess, #8587
+const CHAIN_LENGTH = 12; // guess, #8587
+const REAL_CHAIN = new Array(8).fill(1); // guess, #8587
+const MOST_SHORTENED = 2; // guess, #8587
 
 const only = process.env.ONLY;
 const isWanted = ({ name }) => !only || name.includes(only);

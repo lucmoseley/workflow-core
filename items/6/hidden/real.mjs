@@ -13,8 +13,8 @@ import {
 	WORK,
 } from "./lanes.mjs";
 
-const SEED = 97;
-const TESTS_KEPT = 8;
+const SEED = 97; // guess, #8587
+const TESTS_KEPT = 8; // guess, #8587
 const PATH_IN_QUOTES = /["'`]((?:\.{1,2}|docs|scripts)\/[\w./-]+)["'`]/g;
 const LOADED_PATH =
 	/\b(?:require\(|from|import\(?)\s*["'`](\.{1,2}\/[\w./-]+)["'`]/g;

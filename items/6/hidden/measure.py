@@ -10,7 +10,7 @@ from pathlib import Path
 
 BUILD = ["node", "scripts/generate-test-read-edges.js"]
 PR_SET_CHILD_SUBREAPER = 36
-WAIT_FOR_LEFT_S = 20
+WAIT_FOR_LEFT_S = 20  # guess, #8587
 
 LIBRARIES = {
     "read by over 500 tests": """arbiter-breaks.js arbiter-ledger.js

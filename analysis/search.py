@@ -30,7 +30,8 @@ def main():
         hits = []
         logs = [f for part in ("", "-review*", "-repair") for f in sorted((HOME / "transcripts").glob(f"{k['name']}{part}.jsonl"))]
         if not logs:
-            sys.exit(f"{k['name']} has no transcript")
+            print(f"== {k['name']} has no transcript: no agent ran, or its log is lost")
+            continue
         for line in itertools.chain(*map(open, logs)):
             try:
                 e = json.loads(line)

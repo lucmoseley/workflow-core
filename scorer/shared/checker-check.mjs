@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { dice } from "./dice.mjs";
-import { MOST_CHARS, SET, share } from "./set.mjs";
+import { MOST_CHARS, MOST_TOLD, SET, share } from "./set.mjs";
 
 const [item, mode] = process.argv.slice(2);
 const {
@@ -31,7 +31,6 @@ const SMALL_LANES = 4; // guess, #8587
 const ENDS_WITHIN_MS = 3000; // guess, #8587
 const REAL_LANES = 2; // guess, #8587
 const FAILURES_MOST = SET === "repair" ? 40 : 5; // guess, #8587
-const TOLD_MOST = 8;
 const SHRUNK_MOST = 2; // guess, #8587
 const PROBES_MOST = 24; // guess, #8587
 const PROBE_MS = 150_000; // guess, #8587
@@ -441,7 +440,7 @@ function tellAll(failures) {
 		.map(({ f }) => f);
 	const texts = ordered.map(tell);
 	const setting = `For the cases below: C=<your repository>/${SCRIPT}. In what comes out, <core> is that repository and <repo> the one the command runs in.`;
-	if (ordered.slice(0, TOLD_MOST).some((f) => f.job.base === "small"))
+	if (ordered.slice(0, MOST_TOLD).some((f) => f.job.base === "small"))
 		texts.unshift(
 			`${setting} The small repository is what this makes in an empty folder:\n${SMALL.trim()}`,
 		);

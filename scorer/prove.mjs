@@ -19,7 +19,10 @@ const { positionals, values } = parseArgs({
 const FEWEST_FAULTS = 2;
 const item = readAll(positionals[0]);
 let bad = 0;
-const caught = { tests: new Map(), compare: new Map() };
+const caught = {
+	...(item.tests ? { tests: new Map() } : {}),
+	compare: new Map(),
+};
 const make = {
 	start: (d) => buildStart(item, d),
 	...(item.fix ? { fix: (d) => buildFix(item, d) } : {}),

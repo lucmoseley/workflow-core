@@ -9,11 +9,11 @@ export const START = "/trial/start";
 export const MAP = "docs/test-read-edges.json";
 export const GENERATOR = "scripts/generate-test-read-edges.js";
 
-const SAID_MOST = 400;
-const LANES = 16;
-const BUSY_MOST = 2;
+const SAID_MOST = 400; // guess, #8587
+const LANES = 16; // guess, #8587
+const BUSY_MOST = 2; // guess, #8587
 const SETTLED_MS = 3300; // measured, #8587: the most careful version trusts a file's times after 3 s
-const QUICK_MS = 200;
+const QUICK_MS = 200; // guess, #8587
 const SAME_MOMENT_MS = 10; // guess, #8587
 const TRIES_AT_ONCE_WHERE_WAITS_ARE_SHORT = 3; // guess, #8587
 export const SHORTENING_MOST_MS = 100_000; // guess, #8587

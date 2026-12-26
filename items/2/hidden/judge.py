@@ -8,12 +8,12 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from trialset import MOST_CHARS, TOLD
+from trialset import MOST_CHARS, MOST_TOLD
 
 HERE = Path(__file__).resolve().parent
 START, WORK = "/trial/start", "/trial/work"
-MOST_OF_A_KIND = 2
-SINGLE_PRECISION_IS_OFF, THE_START_ITSELF_IS_OFF = 1e-7, 1e-11
+MOST_OF_A_KIND = 2  # guess, #8587
+SINGLE_PRECISION_IS_OFF, THE_START_ITSELF_IS_OFF = 1e-7, 1e-11  # guess, #8587
 SAME = (SINGLE_PRECISION_IS_OFF * THE_START_ITSELF_IS_OFF) ** 0.5
 HOW = "To rebuild it, in the repository's folder, run with python3:\n"
 ONE_THREAD = {"OPENBLAS_NUM_THREADS": "1", "OMP_NUM_THREADS": "1"}
@@ -100,5 +100,5 @@ def show(count, failures):
         seen[kind] += 1
         if seen[kind] <= MOST_OF_A_KIND:
             shown.append(text[:MOST_CHARS])
-    said = {"pass": not failures, "cases": count, "failures": shown[: TOLD["failures"]]}
+    said = {"pass": not failures, "cases": count, "failures": shown[:MOST_TOLD]}
     print(json.dumps(said))

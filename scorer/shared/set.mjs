@@ -1,6 +1,6 @@
 import told from "./told.json" with { type: "json" };
 
-export const { chars: MOST_CHARS, tries: TRIES } = told;
+export const { failures: MOST_TOLD, chars: MOST_CHARS, tries: TRIES } = told; // guess, #8587
 
 export const SET = process.env.TRIAL_SET;
 if (!["repair", "score"].includes(SET))

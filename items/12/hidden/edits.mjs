@@ -11,8 +11,8 @@ import {
 	textIn,
 } from "./trees.mjs";
 
-const SEED = 12;
-const RUN = 8;
+const SEED = 12; // guess, #8587
+const RUN = 8; // guess, #8587
 const ALWAYS_KEPT = "content.md";
 const OTHERS_KEPT = share([
 	"buttons.md",
@@ -37,8 +37,8 @@ const CRITIQUE = "plugin/skills/design-critique/SKILL.md";
 const GALLERY = "data/gallery.json";
 const STYLES = "data/styles.json";
 const PLANTED = [SKILL, SCRIPT, CRITIQUE];
-const GATES_KEPT = 8;
-const SCRIPT_MOST = 640;
+const GATES_KEPT = 8; // guess, #8587
+const SCRIPT_MOST = 640; // guess, #8587
 const GATE_FORM = "plugin/skills/design-round/scripts/gate-form.js";
 const COUNTS = "test/rule-store.js";
 const WORD = /[\p{L}\p{N}'’]+/gu;

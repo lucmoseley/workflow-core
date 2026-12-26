@@ -4,7 +4,7 @@ import { stateOf } from "./edits.mjs";
 import { layRepositoryAt, runTests, START } from "./trees.mjs";
 
 const REFERENCE = "/trial/reference/runs.json";
-const STATES = 40;
+const STATES = 40; // guess, #8587
 const EDITS_OF_THE_WHOLE = [
 	"gates whose words run on from the lines before a plant",
 	"wording copied",

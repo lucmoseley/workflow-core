@@ -332,4 +332,12 @@ def compared(case, want, at):
 
 
 def answer(cases, failures):
-    print(json.dumps({"pass": not failures, "cases": cases, "failures": failures[:8]}))
+    print(
+        json.dumps(
+            {
+                "pass": not failures,
+                "cases": cases,
+                "failures": failures[: trialset.MOST_TOLD],
+            }
+        )
+    )

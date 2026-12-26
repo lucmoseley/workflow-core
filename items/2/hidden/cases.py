@@ -40,9 +40,7 @@ SCORED = "E = [scored(m, d) for d in D]"
 FALLS = """D = sum((sm.run(m, rng({seed} + k), sweeps={sweeps}, burn=0, thin=1)[0] for k in range({chains})), [])
 F = [j for j in range(1, len(D)) if j % {sweeps} and not D[j - 1]["ll"] - D[j]["ll"] < {fall}]
 D.append({{"every j where the log-likelihood fell by {fall}": F}})"""
-SELDOM = (
-    f"an exact sweep lowers the log-likelihood by {FALL} less than once in 10^9 times"
-)
+SELDOM = f"an exact sweep never lowers the log-likelihood by {FALL}; the start's largest fall in 10,900 walks is 15"
 NEVER = f"""E = [*(scored(m, d) for d in D[:-1]), {{"every j where the log-likelihood fell by {FALL}": []}}]"""
 OWN = "the scores in a draw are those of its own state"
 ENDS = {
@@ -64,7 +62,7 @@ HEAVY_FROM_FOOD = {
     "score": {"ids": ["garlic", "carbonation"], "meal": "09:20", "gas": "11:10"},
 }
 EIGHT_DAYS = [f"2026-01-0{k}" for k in range(1, 9)]
-MOST_LOG_CHARS = 600
+MOST_LOG_CHARS = 600  # guess, #8587
 
 
 def later(log):

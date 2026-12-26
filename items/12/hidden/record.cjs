@@ -1,7 +1,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const { syncBuiltinESMExports } = require("node:module");
+const Module = require("node:module");
 const runner = require("node:test");
 
 const SHOWN = Number(process.env.TRIAL_SHOWN);
@@ -29,6 +29,10 @@ function wrapTest(real) {
 	}, real);
 }
 for (const k of ["test", "it"]) runner[k] = wrapTest(runner[k]);
+const recordedRunner = wrapTest(runner);
+const load = Module._load;
+Module._load = (name, ...more) =>
+	name === "node:test" ? recordedRunner : load(name, ...more);
 
 const withKeysInOrder = (x) =>
 	Object.fromEntries(
@@ -74,7 +78,7 @@ const KINDS = [
 ];
 for (const module of ["node:assert", "node:assert/strict"])
 	for (const name of KINDS) record(process.getBuiltinModule(module), name);
-syncBuiltinESMExports();
+Module.syncBuiltinESMExports();
 process.on("exit", () =>
 	fs.writeFileSync(process.env.TRIAL_NOTES, JSON.stringify(made)),
 );

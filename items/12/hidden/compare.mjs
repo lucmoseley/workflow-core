@@ -1,4 +1,4 @@
-import { SET } from "/trial/shared/set.mjs";
+import { MOST_CHARS, MOST_TOLD, SET } from "/trial/shared/set.mjs";
 import {
 	FILE,
 	layRepositoryAt,
@@ -8,11 +8,9 @@ import {
 	WORK,
 } from "./trees.mjs";
 
-const TEXT_MOST = 1450;
-const LANES = 2;
-const TEXTS_SHOWN = 8;
+const LANES = 2; // guess, #8587
 const OUTCOME_LEAST = 160; // guess, #8587
-const OUTCOME_MOST = 260;
+const OUTCOME_MOST = 260; // guess, #8587
 const SHARED_START_SHOWN = 60; // guess, #8587
 
 const SAME_ENDS =
@@ -112,9 +110,9 @@ In a copy of your repository, enter in bash:\n`;
 	const outcomes = (most) => `
 ${subject} ${clip(difference.is, most)}.
 With the file as it was, it ${clip(difference.was, most)}.${count > 1 ? `\nIn this state ${count} tests differ.` : ""}`;
-	const room = TEXT_MOST - head.length - script.length - outcomes(1).length;
+	const room = MOST_CHARS - head.length - script.length - outcomes(1).length;
 	const tail = outcomes(Math.max(OUTCOME_LEAST, Math.floor(room / 2)));
-	return head + clip(script, TEXT_MOST - head.length - tail.length) + tail;
+	return head + clip(script, MOST_CHARS - head.length - tail.length) + tail;
 }
 
 export async function inLanes(jobs, use) {
@@ -144,9 +142,7 @@ export async function comparedWithStart(dir, state, want) {
 	if (found.length === 0) return result;
 	const whole = { commands: commandsOf(state), difference: found[0] };
 	const isToShorten =
-		SET === "repair" &&
-		state.edits.length > 0 &&
-		shortenedCount++ < TEXTS_SHOWN;
+		SET === "repair" && state.edits.length > 0 && shortenedCount++ < MOST_TOLD;
 	const short = isToShorten
 		? await fewestEditsShowing(dir, state, found[0])
 		: null;

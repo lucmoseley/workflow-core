@@ -7,11 +7,11 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from trialset import MOST_CHARS
+from trialset import MOST_CHARS, MOST_TOLD
 
 HERE = Path(__file__).resolve().parent
 START, WORK = "/trial/start", "/trial/work"
-MOST_SHOWN, MOST_OF_A_KIND = 8, 2
+MOST_OF_A_KIND = 2  # guess, #8587
 HOW = "To rebuild it, in the repository's folder, run with python3: "
 
 
@@ -90,5 +90,5 @@ def show(count, failures):
         seen[kind] += 1
         if seen[kind] <= MOST_OF_A_KIND:
             shown.append(text)
-    said = {"pass": not failures, "cases": count, "failures": shown[:MOST_SHOWN]}
+    said = {"pass": not failures, "cases": count, "failures": shown[:MOST_TOLD]}
     print(json.dumps(said))

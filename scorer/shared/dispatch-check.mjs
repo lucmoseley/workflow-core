@@ -207,7 +207,7 @@ const FLAG_SPECS = [
 const plainValue = (_, x) => {
 	if (x instanceof Map || x instanceof Set) return [...x];
 	if (typeof x === "function") return;
-	return x === undefined ? null : x;
+	return x ?? String(x);
 };
 const flat = (v) => JSON.stringify(v, plainValue);
 

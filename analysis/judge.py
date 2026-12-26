@@ -140,7 +140,8 @@ def pack(name, which, start, brief=BRIEF, more=""):
     ask, item = start["ask"], str(start["item"])
     log, stops = [], 0
     worker, repairer = (HOME / "transcripts" / f"{name}{part}.jsonl" for part in ("", "-repair"))
-    for line in open(repairer if which == "repaired" and repairer.exists() else worker):
+    spoken = repairer if which == "repaired" and repairer.exists() else worker
+    for line in open(spoken) if spoken.exists() else []:
         try:
             e = json.loads(line)
         except ValueError:
