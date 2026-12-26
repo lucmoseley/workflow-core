@@ -1,0 +1,53 @@
+{
+	"tests": "python3 /trial/items/18/hidden/tests.py",
+	"check": "python3 /trial/items/18/hidden/check.py",
+	"faults": {
+		"whether a part is shown is kept by its selector, not by the delay it was given": {
+			"edits": [
+				{
+					"file": "test/drive-pointer.test.py",
+					"find": "        self.assertTrue(self.page.is_visible(\"#late-tip\"))\n\n    def test_returns_where_the_pointer_rests",
+					"put": "        self.assertTrue(self.shown(\"#late-tip\"))\n\n    def test_returns_where_the_pointer_rests"
+				},
+				{
+					"file": "test/drive-pointer.test.py",
+					"find": "        self.assertTrue(self.page.is_visible(\"#late-tip\"))\n\n    def test_a_faded_tooltip_is_still_read_faded_in",
+					"put": "        self.assertTrue(self.shown(\"#late-tip\"))\n\n    def test_a_faded_tooltip_is_still_read_faded_in"
+				},
+				{
+					"file": "test/drive-pointer.test.py",
+					"find": "    def style(self, selector, prop):",
+					"put": "    def shown(self, selector):\n        if selector not in SHOWN:\n            SHOWN[selector] = self.page.is_visible(selector)\n        return SHOWN[selector]\n\n    def style(self, selector, prop):"
+				},
+				{
+					"file": "test/drive-pointer.test.py",
+					"find": "class OnThePage(unittest.TestCase):",
+					"put": "SHOWN = {}\n\n\nclass OnThePage(unittest.TestCase):"
+				},
+				{
+					"file": "test/drive-pointer.test.py",
+					"find": "child.main(workers=4)",
+					"put": "child.main(workers=1)"
+				}
+			]
+		},
+		"how a drag settled is no longer asserted": {
+			"edits": [
+				{
+					"file": "test/drive-pointer.test.py",
+					"find": "        self.assertTrue(moved.settled)\n        self.assertEqual(self.knob_x(), 100)",
+					"put": "        self.assertEqual(self.knob_x(), 100)"
+				}
+			]
+		},
+		"the quiet wait is cut": {
+			"edits": [
+				{
+					"file": "test/drive-pointer.test.py",
+					"find": "TEST_QUIET_MS = 200",
+					"put": "TEST_QUIET_MS = 110"
+				}
+			]
+		}
+	}
+}

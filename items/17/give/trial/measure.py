@@ -57,7 +57,7 @@ def one_round():
 
 print(f"seed {SEED}", flush=True)
 rounds = [one_round() for _ in range(TIMES)]
-least = [(runs[0][0], min(cpu for _, cpu in runs)) for runs in zip(*rounds)]
+least = [(runs[0][0], min(cpu for _, cpu in runs)) for runs in zip(*rounds, strict=True)]
 for launches, cpu in least:
     print(f"a set that launches {launches}: {cpu:.3f} CPU s")
 print(f"FIGURE {sum(cpu for _, cpu in least) / len(least):.3f} CPU s")
