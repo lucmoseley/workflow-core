@@ -47,22 +47,46 @@ const readJson = (file) =>
 
 /**
  * @param {string} file
+ * @param {(size: number) => { from: number, length: number }} pick
+ * @returns {{ text: string, from: number }}
+ */
+function readSlice(file, pick) {
+	const fd = fs.openSync(file, "r");
+	try {
+		const { from, length } = pick(fs.fstatSync(fd).size);
+		const buf = Buffer.alloc(length);
+		const got = fs.readSync(fd, buf, 0, length, from);
+		return { text: buf.toString("utf8", 0, got), from };
+	} finally {
+		fs.closeSync(fd);
+	}
+}
+
+/**
+ * @param {string} file
  * @param {number} bytes
  * @returns {FileRead<{ text: string, partial: boolean }>}
  */
 const readTail = (file, bytes) =>
 	attempt(() => {
-		const fd = fs.openSync(file, "r");
-		try {
-			const { size } = fs.fstatSync(fd);
+		const { text, from } = readSlice(file, (size) => {
 			const start = Math.max(0, size - bytes);
-			const buf = Buffer.alloc(size - start);
-			const got = fs.readSync(fd, buf, 0, buf.length, start);
-			return { text: buf.toString("utf8", 0, got), partial: start > 0 };
-		} finally {
-			fs.closeSync(fd);
-		}
+			return { from: start, length: size - start };
+		});
+		return { text, partial: from > 0 };
 	});
+
+/**
+ * @param {string} file
+ * @param {number} bytes
+ * @returns {FileRead<string>}
+ */
+const readHead = (file, bytes) =>
+	attempt(
+		() =>
+			readSlice(file, (size) => ({ from: 0, length: Math.min(size, bytes) }))
+				.text,
+	);
 
 /**
  * @template T
@@ -84,6 +108,7 @@ const dataOrNull = (got) => (got.state === "read" ? got.data : null);
 module.exports = {
 	readBytes,
 	readJson,
+	readHead,
 	readTail,
 	readText,
 	dataOrNull,

@@ -76,7 +76,7 @@ function main(): number {
 	}
 	const mark = watermarkLine(reg);
 	print([
-		"The rulings-register entries this diff's Rulings: trailer names or must name:",
+		"The rulings-register entries that govern what this diff touches or that its Rulings: trailer names:",
 		...entries.map((e) => `  ${describeEntry(e)}`),
 		...departed.map(
 			(d) => `  Departs from the means of ${d.id} (${d.effect}): ${d.reason}`,

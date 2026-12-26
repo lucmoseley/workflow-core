@@ -11,6 +11,7 @@ import {
 	loadRegister,
 	type Register,
 	reviewEntries,
+	type Touch,
 	watermarkLine,
 } from "./rulings.mts";
 import { buildEntry, buildRegister, type Row } from "./rulings-testkit.ts";
@@ -25,6 +26,20 @@ const reg = (rows: readonly (Row | string)[], keys: object = KEYS): Register =>
 
 const COMPLETE = { watermark: { issues: "complete" } };
 const ids = (es: readonly { id: string }[]) => es.map((e) => e.id);
+
+const nearVerdict = (
+	r: Register,
+	touched: readonly Touch[],
+	message: string,
+	ledgerIds?: ReadonlySet<string>,
+) =>
+	commitVerdict(r, {
+		touched,
+		nearIds: new Set(r.entries.map((e) => e.id)),
+		message,
+		isShown: () => false,
+		ledgerIds,
+	});
 
 describe("loading the register", () => {
 	it("reads a repo with no register as empty and inert", () => {
@@ -306,7 +321,7 @@ describe("the Rulings: grammar", () => {
 		(_name, text, error) => {
 			const touched = [{ path: "g.md", headings: null }];
 			expect(
-				commitVerdict(governed, touched, text).refusals.join("\n"),
+				nearVerdict(governed, touched, text).refusals.join("\n"),
 			).toContain(error);
 		},
 	);
@@ -430,7 +445,7 @@ describe("how hard an accepted option binds (#8143)", () => {
 	const others = (except: string) =>
 		["R1", "R2", "R3", "R4", "R5"].filter((id) => id !== except).join(", ");
 	const commit = (id: string, departure: string) =>
-		commitVerdict(
+		nearVerdict(
 			r,
 			touched,
 			`Edit\n\nRulings: ${others(id)}, ${id} ${departure}\n`,
@@ -506,7 +521,7 @@ describe("an uncut register (#8367)", () => {
 	const touch = [{ path: "notes.txt", headings: null }];
 
 	it("folds every fault of an entry carrying removed fields into one line naming the upgrade step, keeping other faults", () => {
-		const { refusals } = commitVerdict(old, touch, "Edit\n");
+		const { refusals } = nearVerdict(old, touch, "Edit\n");
 		expect(refusals).toEqual([
 			expect.stringContaining("3 rows carry fields it no longer holds"),
 			expect.stringContaining("register.jsonl:4 is not a JSON object"),
@@ -517,7 +532,7 @@ describe("an uncut register (#8367)", () => {
 
 	it("names a lone uncut entry in the singular", () => {
 		const one = reg([buildEntry("R1", { kind: "binding" })]);
-		expect(commitVerdict(one, touch, "Edit\n").refusals).toEqual([
+		expect(nearVerdict(one, touch, "Edit\n").refusals).toEqual([
 			expect.stringContaining("1 row carries fields it no longer holds"),
 		]);
 	});
@@ -542,7 +557,7 @@ describe("the commit verdict", () => {
 
 	it("refuses a governed commit with no trailer", () => {
 		expect(
-			commitVerdict(r, touch("docs/practice/video.md"), "Edit\n").refusals[0],
+			nearVerdict(r, touch("docs/practice/video.md"), "Edit\n").refusals[0],
 		).toContain("carries no `Rulings:` trailer naming R1");
 	});
 
@@ -552,7 +567,7 @@ describe("the commit verdict", () => {
 			COMPLETE,
 		]);
 		expect(
-			commitVerdict(next, touch("g.md"), "Edit\n\nRulings: R1, R2\n").refusals,
+			nearVerdict(next, touch("g.md"), "Edit\n\nRulings: R1, R2\n").refusals,
 		).toEqual([
 			expect.stringContaining(
 				"R1 was superseded and deleted: name its successor R2",
@@ -562,7 +577,7 @@ describe("the commit verdict", () => {
 
 	it("names a delegated decision's id on the trailer as the ledger's, and any other unknown id as not in the register (#8360)", () => {
 		expect(
-			commitVerdict(
+			nearVerdict(
 				r,
 				touch("docs/practice/video.md"),
 				"Edit\n\nRulings: R1, R1242-1, R9\n",
@@ -578,14 +593,14 @@ describe("the commit verdict", () => {
 
 	it("passes a governed commit naming each governing entry", () => {
 		expect(
-			commitVerdict(r, touch("docs/practice/video.md"), "Edit\n\nRulings: R1\n")
+			nearVerdict(r, touch("docs/practice/video.md"), "Edit\n\nRulings: R1\n")
 				.refusals,
 		).toEqual([]);
 	});
 
 	it("names a governing entry the trailer leaves out", () => {
 		expect(
-			commitVerdict(
+			nearVerdict(
 				r,
 				touch("plan/ramp.md"),
 				"Edit\n\nRulings: R1\n",
@@ -594,12 +609,12 @@ describe("the commit verdict", () => {
 	});
 
 	it("passes an ungoverned commit with no trailer", () => {
-		expect(commitVerdict(r, touch("src/a.js"), "Edit\n").refusals).toEqual([]);
+		expect(nearVerdict(r, touch("src/a.js"), "Edit\n").refusals).toEqual([]);
 	});
 
 	it("passes an ungoverned commit quoting a free-form Rulings: line", () => {
 		expect(
-			commitVerdict(
+			nearVerdict(
 				r,
 				touch("src/a.js"),
 				"Edit\n\n**Rulings:** none — the register holds no entry yet\n",
@@ -609,12 +624,58 @@ describe("the commit verdict", () => {
 
 	it("still refuses a superseded id on an ungoverned commit", () => {
 		expect(
-			commitVerdict(r, touch("src/a.js"), "Edit\n\nRulings: R2\n").refusals,
+			nearVerdict(r, touch("src/a.js"), "Edit\n\nRulings: R2\n").refusals,
 		).toEqual([
 			expect.stringContaining(
 				"R2 was superseded and deleted: name its successor R3",
 			),
 		]);
+	});
+});
+
+describe("the commit verdict's split between naming and reading (#8553)", () => {
+	const r = reg([
+		buildEntry("R1", { governs: ["a.md"] }),
+		buildEntry("R2", { governs: ["a.md"] }),
+		buildEntry("R3", { governs: ["a.md"] }),
+		buildEntry("R4", { governs: ["b.md"] }),
+	]);
+	const split = (message: string, near: string[], shown: string[] = []) => {
+		const v = commitVerdict(r, {
+			touched: [{ path: "a.md", headings: null }],
+			nearIds: new Set(near),
+			message,
+			isShown: (e) => shown.includes(e.id),
+		});
+		return {
+			refusals: v.refusals.length,
+			toName: ids(v.toName),
+			toRead: ids(v.toRead),
+		};
+	};
+
+	it("owes a trailer only for the rulings near the change, and a read for the rest", () => {
+		expect(split("Edit\n", ["R1", "R4"])).toEqual({
+			refusals: 1,
+			toName: ["R1"],
+			toRead: ["R2", "R3"],
+		});
+	});
+
+	it("counts a ruling the message names, or departs from, as read", () => {
+		expect(split("Edit\n\nRulings: R1, R2\n", ["R1"])).toEqual({
+			refusals: 0,
+			toName: [],
+			toRead: ["R3"],
+		});
+	});
+
+	it("asks for no read of a shown ruling, and still owes a near one its name", () => {
+		expect(split("Edit\n", ["R1"], ["R1", "R2", "R3"])).toEqual({
+			refusals: 1,
+			toName: ["R1"],
+			toRead: [],
+		});
 	});
 });
 

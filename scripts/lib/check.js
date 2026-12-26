@@ -1436,11 +1436,15 @@ function runCheck(spec) {
 /**
  * @param {CheckSpec} spec
  * @param {string[]} argv
- * @param {{ script: string, sides?: SideRun }} opts
+ * @param {{ script: string, sides?: SideRun, releases?: boolean }} opts
  * @returns {Promise<{ exit: number, stdout: string, stderr: string }>}
  */
-async function checkInProcess(spec, argv, { script, sides = "in-process" }) {
-	const sink = new BufferSink();
+async function checkInProcess(
+	spec,
+	argv,
+	{ script, sides = "in-process", releases },
+) {
+	const sink = new BufferSink(releases);
 	const started = startRun(spec, argv, {
 		sink,
 		script,
@@ -1670,7 +1674,10 @@ function finish(ctx, spec, { outcome, result, message }, persist) {
 	if (persist) persistReport(spec, outcome, result, persist);
 	ctx.flushBuffered();
 	try {
-		result.afterReport?.();
+		if (result.afterReport) {
+			ctx.sink.release?.();
+			result.afterReport();
+		}
 	} catch (e) {
 		ctx.sink.write(
 			2,

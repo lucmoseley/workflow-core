@@ -130,8 +130,23 @@ interface Match {
 }
 export interface Verdict {
 	refusals: string[];
-	advisories: string[];
-	match: Match | null;
+	toName: Entry[];
+	toRead: Entry[];
+	named: Entry[];
+	governing: Entry[];
+	watermark: string | null;
+}
+interface Commit {
+	touched: readonly Touch[];
+	nearIds: ReadonlySet<string>;
+	message: string;
+	isShown: (e: Entry) => boolean;
+	ledgerIds?: ReadonlySet<string>;
+}
+interface Trailer {
+	line: RulingsLine | null;
+	toName: readonly Entry[];
+	ledgerIds: ReadonlySet<string>;
 }
 
 const NOTHING_SWEPT: Watermark = { issues: null };
@@ -586,6 +601,9 @@ function parseArtefact(
 export const describeEntry = (e: Entry) =>
 	`${e.id} (${classLabel(e)}${e.keys.length > 0 ? `; keys: ${e.keys.join(", ")}` : ""}${e.governs.length > 0 ? `; governs: ${writeGoverns(e.governs)}` : ""}) — "${e.statement}" — ${e.source}`;
 
+export const describeRule = (e: Entry) =>
+	`${e.id} (${classLabel(e)}) — "${e.statement}"`;
+
 const unlistedKeys = (reg: Register, keys: readonly string[]) =>
 	keys.filter((k) => !(k in reg.keys));
 
@@ -630,12 +648,9 @@ function lineRefusals(
 	reg: Register,
 	line: RulingsLine,
 	m: Match,
-	ledgerIds: ReadonlySet<string>,
+	{ toName, ledgerIds }: Trailer,
 ): string[] {
-	const out = [...line.errors];
-	const named = new Set(citedIn(line));
-	for (const e of m.required.filter((r) => !named.has(r.id)))
-		out.push(`it leaves out ${describeEntry(e)}`);
+	const out = [...line.errors, ...toName.map((e) => `it leaves out ${e.id}`)];
 	for (const id of m.unknown) out.push(unknownRefusal(reg, id, ledgerIds));
 	for (const d of line.departed) {
 		const refusal = departureRefusal(byId(reg, d.id), d);
@@ -646,13 +661,16 @@ function lineRefusals(
 }
 
 function verdictBeforeMatch(reg: Register): Verdict | null {
-	if (isInert(reg)) return { refusals: [], advisories: [], match: null };
-	if (reg.faults.length === 0) return null;
-	return {
-		refusals: foldedFaults(reg, "the register is malformed"),
-		advisories: [],
-		match: null,
+	const none = {
+		toName: [],
+		toRead: [],
+		named: [],
+		governing: [],
+		watermark: null,
 	};
+	if (isInert(reg)) return { refusals: [], ...none };
+	if (reg.faults.length === 0) return null;
+	return { refusals: foldedFaults(reg, "the register is malformed"), ...none };
 }
 
 export function foldedFaults(reg: Register, heading: string): string[] {
@@ -712,37 +730,41 @@ export function filingRead(reg: Register, body: string): FilingRead {
 	};
 }
 
+function trailerRefusals(reg: Register, m: Match, trailer: Trailer): string[] {
+	const { line, toName } = trailer;
+	if (m.required.length === 0) return supersededRefusals(reg, m);
+	if (line !== null) return lineRefusals(reg, line, m, trailer);
+	return toName.length === 0
+		? []
+		: [
+				`it changes or sits beside a line a ruling anchors, and its message carries no \`Rulings:\` trailer naming ${toName.map((e) => e.id).join(", ")}`,
+			];
+}
+
 export function commitVerdict(
 	reg: Register,
-	touched: readonly Touch[],
-	message: string,
-	ledgerIds: ReadonlySet<string> = new Set(),
+	{ touched, nearIds, message, isShown, ledgerIds = new Set() }: Commit,
 ): Verdict {
 	const early = verdictBeforeMatch(reg);
 	if (early) return early;
 	const line = parseRulings(message);
+	const cited = citedIn(line);
 	const m = matchEntries(reg, {
-		cited: citedIn(line),
+		cited,
 		touches: [...touched],
 		keys: [],
 		checked: [],
 		body: "",
 	});
-	m.advisories = [];
-	if (m.required.length === 0)
-		return { refusals: supersededRefusals(reg, m), advisories: [], match: m };
-	if (line === null)
-		return {
-			refusals: [
-				`it touches a governed path, and its message carries no \`Rulings:\` trailer naming ${m.required.map((e) => e.id).join(", ")}`,
-			],
-			advisories: [],
-			match: m,
-		};
+	const unnamed = m.required.filter((e) => !cited.includes(e.id));
+	const toName = unnamed.filter((e) => nearIds.has(e.id));
 	return {
-		refusals: lineRefusals(reg, line, m, ledgerIds),
-		advisories: [],
-		match: m,
+		refusals: trailerRefusals(reg, m, { line, toName, ledgerIds }),
+		toName,
+		toRead: unnamed.filter((e) => !nearIds.has(e.id) && !isShown(e)),
+		named: m.required.filter((e) => cited.includes(e.id)),
+		governing: m.required,
+		watermark: m.watermark,
 	};
 }
 

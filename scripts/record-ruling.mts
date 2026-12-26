@@ -524,7 +524,7 @@ ${olds.map(describeEntry).join("; ")} ${olds.length > 1 ? "are" : "is"} ${as} by
 
 ## Acceptance criteria
 
-- [ ] Each governed path below honours ${successor.id}, and its commit names it on a \`Rulings:\` trailer.
+- [ ] Each governed path below honours ${successor.id}.
 
 Rulings: ${cited.join(", ")}
 ${buildPathsLine(paths)}${successor.keys.length > 0 ? `\n${buildKeysLine(successor.keys)}` : ""}

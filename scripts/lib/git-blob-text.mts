@@ -5,8 +5,8 @@ const ABSENT =
 
 export const INDEX_REV = "";
 
-export function readBlobText(rev: string, rel: string): string {
-	const r = gitOutcome(["show", `${rev}:${rel}`], []);
+export function readBlobText(rev: string, rel: string, cwd?: string): string {
+	const r = gitOutcome(["show", `${rev}:${rel}`], [], cwd);
 	if (r.ok) return r.out;
 	if (!r.isUnrun && ABSENT.test(r.why)) return "";
 	throw new Error(

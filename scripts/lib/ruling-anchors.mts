@@ -2,6 +2,7 @@ import { canonicalJson } from "./canonical-json.js";
 import { orFallback } from "./caught.js";
 import { CORE_DOCS } from "./core-docs.js";
 import { type DelegatedRow, parseDelegated } from "./delegated-ledger.mts";
+import { splitPointer } from "./json-pointer-lines.mts";
 import { escapeRe } from "./regex-group.mts";
 import {
 	ANCHOR_HTML_COMMENTS,
@@ -159,8 +160,8 @@ function step(at: unknown, key: string): unknown {
 
 function valueAt(doc: unknown, pointer: string): unknown {
 	let at: unknown = doc;
-	for (const raw of pointer.split("/").slice(1)) {
-		at = step(at, raw.replace(/~1/g, "/").replace(/~0/g, "~"));
+	for (const key of splitPointer(pointer)) {
+		at = step(at, key);
 		if (at === undefined) return MISSING;
 	}
 	return at;
