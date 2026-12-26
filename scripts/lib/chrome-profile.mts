@@ -17,13 +17,14 @@ import { readSeatAccount } from "./seat-account.mts";
 import { CHROME_EXE } from "./windows-host.js";
 
 // #6128: measured 4-5 s from launch to a paired extension
-const PAIR_WAIT_MS = 5000;
+export const PAIR_WAIT_MS = 5000;
 
 interface WakeDeps {
 	usersDir: string;
 	chromeExe: string;
 	launch: typeof wakeChrome;
 	onOpened: (opened: OpenedChrome) => void;
+	onLate: () => void;
 	readState: () => ChromeState | { why: string };
 	pairWait: () => Promise<unknown>;
 }
@@ -35,6 +36,7 @@ const DEFAULT_DEPS: WakeDeps = {
 		(process.env.VITEST ? "/nonexistent/chrome.exe" : CHROME_EXE),
 	launch: wakeChrome,
 	onOpened: noop,
+	onLate: noop,
 	readState: readChromeState,
 	pairWait: () => sleep(envNumber("WFC_CHROME_PAIR_WAIT_MS", PAIR_WAIT_MS)),
 };
@@ -126,7 +128,10 @@ async function wakeOnce(seat: string, deps: WakeDeps): Promise<string | null> {
 	if ("why" in found) return found.why;
 	const launched = deps.launch({ exe: deps.chromeExe, profile: found.profile });
 	if (launched !== "windowless") {
-		if ("why" in launched) return launched.why;
+		if ("why" in launched) {
+			if (launched.mayOpenLate) deps.onLate();
+			return launched.why;
+		}
 		deps.onOpened(launched);
 	}
 	await deps.pairWait();

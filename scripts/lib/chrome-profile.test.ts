@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { wakeChromeProfile } from "./chrome-profile.mts";
+import { wakeChrome } from "./chrome-windows.mts";
 import { buildFakeDesktop } from "./chrome-windows-fake.ts";
 import { writeFakeBin } from "./fake-bin.ts";
 import { toWin } from "./windows-host.js";
@@ -66,6 +67,13 @@ afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
+const stubDesktop = (desktop: ReturnType<typeof buildFakeDesktop>) => {
+	const env = desktop.buildEnv({
+		"Profile 1": { user_name: "seat@example.com" },
+	});
+	for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+};
+
 const buildDeps = () => ({
 	usersDir: users,
 	chromeExe: exe,
@@ -94,7 +102,10 @@ describe("wakeChromeProfile", () => {
 		writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
 		const why = await wakeChromeProfile(seat, {
 			...buildDeps(),
-			launch: () => ({ why: "Chrome exited 1 and opened no window" }),
+			launch: () => ({
+				why: "Chrome exited 1 and opened no window",
+				mayOpenLate: false,
+			}),
 		});
 		expect(why).toBe("Chrome exited 1 and opened no window");
 		expect(pairWaitsDone).toBe(0);
@@ -111,6 +122,48 @@ describe("wakeChromeProfile", () => {
 			}),
 		});
 		expect(why).toBe("Chrome quit again after it was started");
+	});
+
+	it.each([
+		{ does: "expects a late window", mayOpenLate: true, lateCalls: 1 },
+		{ does: "expects none", mayOpenLate: false, lateCalls: 0 },
+	])(
+		"$does where the launch says so (#8580)",
+		async ({ mayOpenLate, lateCalls }) => {
+			writeSeatAccount("seat@example.com");
+			writeLocalState("me", { "Profile 1": { user_name: "seat@example.com" } });
+			const onLate = vi.fn();
+			await wakeChromeProfile(seat, {
+				...buildDeps(),
+				launch: () => ({ why: "no window opened", mayOpenLate }),
+				onLate,
+			});
+			expect(onLate).toHaveBeenCalledTimes(lateCalls);
+		},
+	);
+
+	it.each([
+		{ fails: "exits in error", exit: 21, mayOpenLate: false },
+		{ fails: "shows nothing in time", exit: 0, mayOpenLate: true },
+	])(
+		"tells a Chrome that $fails from one whose window may yet open (#8580)",
+		({ exit, mayOpenLate }) => {
+			const desktop = buildFakeDesktop(dir);
+			desktop.write([]);
+			stubDesktop(desktop);
+			desktop.writePowershell({ refusedWith: exit });
+			expect(wakeChrome({ exe, profile: "Profile 1" })).toMatchObject({
+				mayOpenLate,
+			});
+		},
+	);
+
+	it("gives the reason where the path of Chrome cannot be told to Windows (#8580)", () => {
+		stubDesktop(buildFakeDesktop(dir));
+		vi.stubEnv("WFC_WSLPATH", writeFakeBin(dir, "wslpath-failing", "exit 1"));
+		expect(wakeChrome({ exe, profile: "Profile 1" })).toMatchObject({
+			why: expect.stringContaining("Chrome's window was not seen"),
+		});
 	});
 
 	it("hands over the window it opened before it waits for the pairing (#8580)", async () => {
@@ -144,10 +197,7 @@ describe("wakeChromeProfile", () => {
 			writeSeatAccount("seat@example.com");
 			const desktop = buildFakeDesktop(dir);
 			desktop.write(shown);
-			for (const [name, value] of Object.entries(
-				desktop.buildEnv({ "Profile 1": { user_name: "seat@example.com" } }),
-			))
-				vi.stubEnv(name, value);
+			stubDesktop(desktop);
 			const why = await wakeChromeProfile(seat, {
 				usersDir: path.join(dir, "users"),
 				chromeExe: exe,

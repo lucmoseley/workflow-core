@@ -87,6 +87,11 @@ const BLANK_TITLE = /^New tab( - |$)/i;
 
 export const isBlankWindow = (w: ChromeWindow) => BLANK_TITLE.test(w.title);
 
+// measured: a window first seen as it loads reads "Untitled - Google Chrome", #8580
+const LOADING_TITLE = /^Untitled( - |$)/i;
+export const isPaged = (w: ChromeWindow) =>
+	!isBlankWindow(w) && !LOADING_TITLE.test(w.title);
+
 export const isPossiblySameProfile = (a: string | null, b: string | null) =>
 	a === b || a === null || b === null;
 
