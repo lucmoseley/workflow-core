@@ -32,6 +32,10 @@ afterEach(() => {
 	fs.rmSync(root, { recursive: true, force: true });
 });
 
+function judgeTabs({ tabs, seen }: Partial<GroupOwner>) {
+	if (tabs) return "open";
+	return seen ? "none" : "unknown";
+}
 const buildOwner = (over: Partial<GroupOwner> = {}): GroupOwner => ({
 	sessionId: CHILD,
 	session: null,
@@ -39,6 +43,7 @@ const buildOwner = (over: Partial<GroupOwner> = {}): GroupOwner => ({
 	tabs: [],
 	seen: [],
 	groups: [],
+	tabState: judgeTabs(over),
 	...over,
 });
 const buildLiveRecord = () => {

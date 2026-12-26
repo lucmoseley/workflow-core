@@ -51,6 +51,35 @@ describe("a check the write adds", () => {
 		);
 	});
 
+	it("runs a check written after the abort clause (#8586)", () => {
+		const late = (check: string) =>
+			`**Gated on:** it lands — abandon if: it is dropped — check: ${check}\n`;
+		const { refusals } = verdictOf("", late("`true`"));
+		expect(refusals).toHaveLength(1);
+		expect(refusals[0]).toContain("reads as NO-OUTPUT");
+		expect(verdictOf("", late("`echo met: on main`"))).toEqual({
+			refusals: [],
+			warnings: [],
+		});
+	});
+
+	it.each([
+		"it lands — check: echo met: a — abandon if: it is dropped — check: echo met: b",
+		"it lands — abandon if: — check: echo met: a",
+		"it lands — abandon if: a — check: echo met: a — abandon if: b",
+	])(
+		"refuses `%s`, whose late check cannot be tested, naming the order to write (#8586)",
+		(tail) => {
+			for (const run of [true, false]) {
+				const { refusals } = verdictOf("", `**Gated on:** ${tail}\n`, run);
+				expect(refusals).toHaveLength(1);
+				expect(refusals[0]).toContain(
+					"`**Gated on:** <condition> — check: <command> — abandon if: <clause>`",
+				);
+			}
+		},
+	);
+
 	it("passes a check that prints a verdict, whatever its exit code", () => {
 		for (const check of ["`echo met: on main`", "echo unmet: nothing; false"])
 			expect(verdictOf("", gate(check))).toEqual({

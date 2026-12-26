@@ -9,6 +9,8 @@ import {
 	listRecords,
 	readRecordsIn,
 	storeDir,
+	type TabState,
+	tabStateOf,
 } from "./chrome-child-store.js";
 import type { ChromeState, ChromeWindow } from "./chrome-windows.mts";
 import { asObject, isStringOrNull } from "./json-shape.mts";
@@ -95,6 +97,9 @@ export const isPaged = (w: ChromeWindow) =>
 export const isPossiblySameProfile = (a: string | null, b: string | null) =>
 	a === b || a === null || b === null;
 
+const HOLDS_WINDOW: TabState[] = ["open", "held"];
+const MAY_BE_LEFT: TabState[] = ["open", "unknown"];
+
 const isPossiblyTabWindow = (r: ChildRecord, hwnd: number) =>
 	r.tabWindows?.includes(hwnd) ?? true;
 
@@ -110,9 +115,7 @@ function whyUsed(w: ShownChildWindow, self: string | null) {
 	if (
 		users.some(
 			(r) =>
-				!r.tabsShut &&
-				(r.heldTab || (r.tabs ?? []).length > 0) &&
-				isPossiblyTabWindow(r, w.hwnd),
+				HOLDS_WINDOW.includes(tabStateOf(r)) && isPossiblyTabWindow(r, w.hwnd),
 		)
 	)
 		return {
@@ -171,8 +174,6 @@ export const listEndedWithTabs = (session: string) =>
 	listRecords().filter(
 		(r) =>
 			r.session === session &&
-			r.heldTab === undefined &&
-			!r.tabsShut &&
-			r.tabs?.length !== 0 &&
+			MAY_BE_LEFT.includes(tabStateOf(r)) &&
 			!isLauncherLive(r),
 	);

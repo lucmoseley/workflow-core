@@ -11,12 +11,13 @@ const {
 } = require("./chrome-child.js");
 const {
 	HOLD_MS,
+	isLauncherLive,
 	listGivenUp,
 	listRecords,
-	isProcessLive,
 	readClosedLog,
 	readLastCloses,
 	readLastSweep,
+	shutTimeOf,
 } = require("./chrome-child-store.js");
 const { copyText } = require("./copy-text.mts");
 const { parseJsonlRow } = require("./jsonl.js");
@@ -113,20 +114,14 @@ async function readTranscript(file, seat, sessions, cutOffs) {
 
 /**
  * @param {{left: OpenTab[], record: ChildRecord | undefined, headless: boolean,
- *   givenUp: boolean, lastSweepMs: number, launcherLive: boolean}} seen
+ *   givenUp: boolean, lastSweepMs: number}} seen
  * @returns {ChildClass}
  */
-function classify({
-	left,
-	record,
-	headless,
-	givenUp,
-	lastSweepMs,
-	launcherLive,
-}) {
-	if (record && launcherLive) return "running";
+function classify({ left, record, headless, givenUp, lastSweepMs }) {
+	if (record && isLauncherLive(record)) return "running";
 	if (givenUp) return "given-up";
-	if (left.length === 0) return record?.tabsShut ? "shut" : "clean";
+	if (left.length === 0)
+		return record && shutTimeOf(record) !== null ? "shut" : "clean";
 	if (record?.heldSince && lastSweepMs < Date.parse(record.heldSince) + HOLD_MS)
 		return "held";
 	if (!record && !headless) return "parent";
@@ -135,12 +130,10 @@ function classify({
 
 function readCutOffs() {
 	const cutOffs = readLastCloses();
-	for (const { sessionId, tabsShut, shutAt } of listRecords())
-		if (tabsShut)
-			cutOffs.set(
-				sessionId,
-				shutAt ? Date.parse(shutAt) : Number.POSITIVE_INFINITY,
-			);
+	for (const record of listRecords()) {
+		const shutTime = shutTimeOf(record);
+		if (shutTime !== null) cutOffs.set(record.sessionId, shutTime);
+	}
 	return cutOffs;
 }
 
@@ -194,9 +187,6 @@ async function readCensus(fromMs) {
 					headless: s.headless,
 					givenUp: givenUp.has(s.sessionId),
 					lastSweepMs,
-					launcherLive: record
-						? isProcessLive(record.launcherPid, record.launcherStart)
-						: false,
 				}),
 			};
 		});

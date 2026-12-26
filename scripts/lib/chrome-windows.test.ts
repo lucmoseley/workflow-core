@@ -666,6 +666,12 @@ describe("#8515: a child's window belongs to the machine's children, and the las
 			{ tabs: [{ tabId: 8, title: "", url: "" }] },
 			"tab is still open",
 		],
+		[
+			"a dead sibling holds a tab for the founder (#8579)",
+			false,
+			{ heldTab: { tabId: 8, title: "", url: "" } },
+			"tab is still open",
+		],
 	])("leaves its window, saying why, while %s", (_, live, over, why) => {
 		writeChild(SIBLING, live, over);
 		const { host, end } = closeAfterOpening(RUNNING, [blank]);
@@ -810,6 +816,11 @@ describe("#8535: the window of a child launched with no session is that child's 
 
 describe("#8515: the desktop child, the stop check and the close command read the children's windows", () => {
 	const buildAt = (deps: object) => ({ root, sid, ...deps });
+	const exampleTab = {
+		tabId: 8,
+		title: "Example",
+		url: "https://example.com/",
+	};
 
 	it("leaves a Chrome child's window to that child where a desktop child saw it open", () => {
 		const { host, deps } = fakeHost({ processes: 2, windows: [blank] });
@@ -853,6 +864,7 @@ describe("#8515: the desktop child, the stop check and the close command read th
 			"whose closer failed",
 			{ tabs: [{ tabId: 8, title: "", url: "" }], lastReason: "no Chrome" },
 		],
+		["cut off before it saw a page (#8579)", { tabs: [], seen: [] }],
 	])("names the child %s, whose page still shows", (_, over) => {
 		const { deps } = fakeHost({ processes: 2, windows: [page] });
 		track(RUNNING, deps).claim();
@@ -861,6 +873,20 @@ describe("#8515: the desktop child, the stop check and the close command read th
 			left: [],
 			stranded: [{ child: CHILD, window: page }],
 		});
+	});
+
+	it.each<[string, object]>([
+		["closed every page it saw", { tabs: [], seen: [exampleTab] }],
+		["had its tabs shut by a close", { tabs: [exampleTab], tabsShut: true }],
+		[
+			"holds a tab for the founder",
+			{ tabs: [exampleTab], heldTab: exampleTab },
+		],
+	])("names no child that %s (#8579)", (_, over) => {
+		const { deps } = fakeHost({ processes: 2, windows: [page] });
+		track(RUNNING, deps).claim();
+		writeChild(CHILD, false, over);
+		expect(leftovers(buildAt(deps))?.stranded).toEqual([]);
 	});
 
 	it("names a child's window that shows a page, leaving it to a reply that names it", () => {

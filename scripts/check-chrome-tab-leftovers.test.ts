@@ -339,6 +339,15 @@ describe("classing each Chrome child", () => {
 		expect(r.findings).toEqual([]);
 		expect(r.summary).toContain("0 counted");
 	});
+
+	it("reports the tab of a child that outlives its launcher (#8579)", async () => {
+		const id = child([[5, "https://live.example/", "Live"]]);
+		record(id, {
+			childPid: process.pid,
+			childStart: readProcStartOf(process.pid),
+		});
+		expect(await keys()).toHaveLength(1);
+	});
 });
 
 describe("the window", () => {

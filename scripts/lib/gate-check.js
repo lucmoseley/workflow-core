@@ -26,7 +26,12 @@ const {
 	reachableFloor,
 	recordReading,
 } = require("./gate-projection.js");
-const { basisOf, gateOnOf, parseAddedGateLines } = require("./issue-gate.js");
+const {
+	basisOf,
+	gateOnOf,
+	lateCheckAt,
+	parseAddedGateLines,
+} = require("./issue-gate.js");
 const { hostRoot } = require("./host-root.js");
 const { isSameRepo } = require("./issue-ref.mts");
 const {
@@ -708,6 +713,23 @@ function readCheckTree(repo) {
 }
 
 /**
+ * @param {string} line
+ * @returns {{command: string} | {refusal: string} | null}
+ */
+function readCheck(line) {
+	const gateOn = gateOnOf(line);
+	if (gateOn?.malformed)
+		return lateCheckAt(gateOn.raw) === null
+			? null
+			: { refusal: buildLateCheckRefusal(gateOn) };
+	if (!gateOn?.command) return null;
+	const u = unwrap(gateOn.command);
+	return u.ok
+		? { command: u.command }
+		: { refusal: buildSilentRefusal(gateOn.command, u.why, "NOT-A-COMMAND") };
+}
+
+/**
  * @param {string} before
  * @param {string} after
  * @param {{run: boolean, repo?: string, issue?: number, timeoutMs?: number,
@@ -730,11 +752,10 @@ function addedCheckVerdict(
 		return where;
 	};
 	for (const line of parseAddedGateLines(before, after)) {
-		const gateOn = gateOnOf(line);
-		if (!gateOn || gateOn.malformed || !gateOn.command) continue;
-		const u = unwrap(gateOn.command);
-		if (!u.ok) {
-			refusals.push(buildSilentRefusal(gateOn.command, u.why, "NOT-A-COMMAND"));
+		const u = readCheck(line);
+		if (u === null) continue;
+		if ("refusal" in u) {
+			refusals.push(u.refusal);
 			continue;
 		}
 		const shapeFault = shapeFaultOf(u.command, treeOf);
@@ -887,6 +908,10 @@ function judgeRun(command, where, timeoutMs, { refusals, warnings }) {
 		);
 	return r.state === "READING" ? r.reading : null;
 }
+
+/** @param {{raw: string, reason: string}} gateOn */
+const buildLateCheckRefusal = ({ raw, reason }) =>
+	`the \`**Gated on:**\` line \`${raw}\` is malformed (${reason}) and carries a \`check:\` after its \`abandon if:\`, so that check was not tested (#8586). Write one of each, in this order: \`**Gated on:** <condition> — check: <command> — abandon if: <clause>\`. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 
 /**
  * @param {string} command

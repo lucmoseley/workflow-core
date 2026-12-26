@@ -197,6 +197,27 @@ describe("the CLI", () => {
 		expect(readEdits()).toBe(0);
 	});
 
+	it("tests a check written after the abort clause before it writes the gate (#8586)", () => {
+		fs.writeFileSync(store, "## Log\n\nv0\n");
+		for (const [tail, says] of [
+			["— abandon if: it is dropped — check: `true`", "reads as NO-OUTPUT"],
+			[
+				"— check: `true` — abandon if: a — check: `true`",
+				"more than one `— check:`",
+			],
+		] as const) {
+			const r = refusal(
+				"append",
+				"96",
+				"--text",
+				`**Gated on:** it lands ${tail}\n**Gate basis:** the landing sets it`,
+			);
+			expect(r.status).toBe(2);
+			expect(r.stderr).toContain(says);
+		}
+		expect(readEdits()).toBe(0);
+	});
+
 	it("judges a --repo edit's check against that repo's checkout, and refuses where there is none (#3487)", () => {
 		const home = path.join(dir, "home");
 		const root = path.join(home, "theirs");
