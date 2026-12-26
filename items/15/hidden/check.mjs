@@ -5,8 +5,6 @@ import { dice } from "/trial/shared/dice.mjs";
 import { SET } from "/trial/shared/set.mjs";
 import { clear, each, play, tell } from "./play.mjs";
 
-/* The logs, the children's ends and the reader's verdicts of many made-up scenes, and the word reader's answers, against the start code's. */
-
 const SCENES = 240; // guess, #8587
 const WORLDS = 10; // guess, #8587
 const WORDS = 150; // guess, #8587
@@ -15,7 +13,6 @@ const WORK = "/trial/work";
 const KEPT = `/trial/reference/${SET}.json`;
 const GUARD = "TREE/scripts/lib/host-git-guard";
 
-/** Names, links and words of one scene. `fixed` links are named by settled variables, `loose` ones never by an absolute path there. */
 function makePlace(roll, B) {
 	const pick = (list) => list[roll(list.length)];
 	const letters = (n) =>
@@ -226,7 +223,6 @@ function makeScene(roll, B) {
 		}
 		return step;
 	};
-	/** A change to a loose link by any process, or to a settled one by the audited process. */
 	const change = () => {
 		const own = roll(2) === 0;
 		const link = pick(own ? [...fixed, ...loose] : loose)[0];
@@ -294,7 +290,6 @@ function makeScene(roll, B) {
 	};
 }
 
-/* The word reader itself, asked outside any spawn. */
 function makeWords(n) {
 	const B = `/tmp/ra-words/${n}`;
 	const roll = dice(9000 + n);
@@ -351,7 +346,6 @@ const answer = async (tree) => ({
 	words: words.map((w) => askWords(tree, w)),
 });
 
-/** The first place where two answers part. */
 function firstApart(got, want, at = "") {
 	if (JSON.stringify(got) === JSON.stringify(want)) return null;
 	const both =

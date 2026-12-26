@@ -3,8 +3,6 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-/* Plays scenes under one tree's audit and gives back what the logs hold, what the children gave and what the audit makes of it. */
-
 const HERE = import.meta.dirname;
 const require = createRequire(import.meta.url);
 
@@ -45,7 +43,6 @@ const readLines = (file) =>
 		.filter(Boolean)
 		.map((l) => JSON.parse(l));
 
-/** The logs with each process named by the order it was started in. */
 function readLogs(log) {
 	const files = fs.readdirSync(log);
 	const byPid = new Map();
@@ -167,7 +164,6 @@ export async function play(tree, scene, base) {
 	}
 }
 
-/** A failure as text: the limit, how to rebuild the input, what came out. `B` stands for the scene's folder. */
 export function tell(limit, scene, base, found) {
 	const short = (v) =>
 		(typeof v === "string" ? v : JSON.stringify(v))
@@ -187,7 +183,6 @@ export function tell(limit, scene, base, found) {
 		.slice(0, 1490);
 }
 
-/** Runs `use` on each entry, a few at a time, and keeps the order. */
 export async function each(list, use, atOnce = 3) {
 	const out = new Array(list.length);
 	let next = 0;

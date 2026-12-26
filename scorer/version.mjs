@@ -40,7 +40,7 @@ async function reference(item, start, set) {
 	if (item.check.includes("/trial/shared/"))
 		dirs.push(path.join(import.meta.dirname, "shared"));
 	for (const dir of dirs)
-		for (const f of fs.readdirSync(dir).sort())
+		for (const f of listFiles(dir).sort())
 			if (f !== "hidden.json")
 				hash.update(f).update(fs.readFileSync(path.join(dir, f)));
 	const kept = at("reference", `${item.n}-${hash.digest("hex").slice(0, 12)}`);

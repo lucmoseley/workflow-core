@@ -3,8 +3,6 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import { Worker } from "node:worker_threads";
 
-/* The audited process: does the steps of one scene in order and keeps what each child gave back. */
-
 const [, , sceneFile, outFile, pipes, nested] = process.argv;
 const scene = JSON.parse(fs.readFileSync(sceneFile, "utf8"));
 const audit = globalThis.__wfcReadAudit;
@@ -35,7 +33,6 @@ const shown = ({ status, signal, stdout, stderr, error }) => ({
 	signal,
 	stdout: String(stdout ?? ""),
 	stderr: String(stderr ?? ""),
-	/* Whether a child that reads no input ends before it is written is chance. */
 	...(error && error.code !== "EPIPE" ? { error: error.code } : {}),
 });
 

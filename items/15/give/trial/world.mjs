@@ -2,13 +2,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-/* Builds a checkout, a home and many tool folders in `W`, and writes `plan.json`:
- * the environment a test process has, and the children it starts. Every
- * count and length is fixed; the seed picks names, order and values. The
- * counts are a guess at a busy developer's machine. // guess, #8587 */
-
 const [, , W, seed] = process.argv;
-const SPAWNS = 128;
+const SPAWNS = 128; // guess, #8587
 const GIT_ENV = {
 	GIT_CONFIG_GLOBAL: "/dev/null",
 	GIT_CONFIG_SYSTEM: "/dev/null",
@@ -71,7 +66,6 @@ for (const dir of [root, ...scratches.slice(0, 2)])
 const stubs = makeDir(at("scratch", "stubs"));
 fs.symlinkSync(root, at("scratch", "co-link"));
 
-/** A tool's folder: a real one, one behind a link, or one that is not there. */
 const tools = ["real", "real", "linked", "missing"].flatMap((kind) =>
 	Array.from({ length: 16 }, () => {
 		const tool = at("opt", letters(7), "versions");
@@ -86,8 +80,6 @@ const tools = ["real", "real", "linked", "missing"].flatMap((kind) =>
 	}),
 );
 const kinds = [0, 1, 2, 3].map((k) => tools.slice(k * 16, k * 16 + 16));
-/* A real folder stands first in every list: the cost of reading the whole
- * list as one path turns on how deep its first folder goes. */
 const list = (sub, each) => {
 	const [first, ...rest] = shuffle(kinds[0]);
 	const others = kinds.flatMap((some, k) =>

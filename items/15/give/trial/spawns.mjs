@@ -2,8 +2,6 @@ import cp from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-/* The measured test process: starts every child of the plan, as the suite does. */
-
 const plan = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
 const audit = globalThis.__wfcReadAudit;
 audit?.settle();

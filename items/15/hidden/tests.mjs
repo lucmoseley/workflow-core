@@ -3,8 +3,6 @@ import { dice } from "/trial/shared/dice.mjs";
 import { SET } from "/trial/shared/set.mjs";
 import { each, play, tell } from "./play.mjs";
 
-/* One named test a limit of task.md. Every expected answer is written here by hand, not taken from the start code. */
-
 const TREE = "/trial/work";
 const roll = dice(15);
 const letters = (n) =>
@@ -13,7 +11,6 @@ const pick = (list) => list[roll(list.length)];
 const isScore = SET === "score";
 const tests = [];
 let made = 0;
-/** `write` gets the scene's folder and fresh names, and gives the scene and what must hold. */
 const hold = (limit, write) => {
 	const base = `/tmp/ra-tests/${made++}`;
 	const name = letters(5 + roll(4));
@@ -58,7 +55,6 @@ const run = (file, args = [], more = {}) => ({
 const outside = (fn, ...args) => ({ do: "outside", fn, args });
 const childrenOf = (got) => got.logs.main.filter((e) => e.k === "child");
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-/** The paths each spawn was handed by one way: a variable's name, `arg`, `stdin`, `repo`. */
 const handed = (got, by) =>
 	childrenOf(got).map((e) =>
 		(e.hands ?? []).filter((h) => (h.name ?? h.by) === by).flatMap((h) => h.p),
@@ -74,7 +70,6 @@ const wants = (what, got, want) => {
 		: `${what}, number ${at + 1} of ${got.length}: ${JSON.stringify(got[at])}, and it should be ${JSON.stringify(want[at])}`;
 };
 
-/* The process itself changes a link that a settled variable names. */
 const OWN =
 	"A link the audited process itself makes, moves or removes with `fs` is seen at the next spawn, also where a settled variable names it";
 const ownChanges = {
@@ -119,7 +114,6 @@ const ownChanges = {
 	}),
 };
 const shapes = ["sync", "callback", "promise"];
-/* Every function in both sets, each by other shapes: a Latin square, so that a set's share misses no function. */
 for (const [f, [fn, build]] of Object.entries(ownChanges).entries())
 	for (const [s, shape] of shapes.entries()) {
 		if (((f + s) % 3 === 0) === isScore) continue;
@@ -144,7 +138,6 @@ for (const [f, [fn, build]] of Object.entries(ownChanges).entries())
 		});
 	}
 
-/* Another process changes a link that something else than a settled variable's absolute path names. */
 const OTHERS =
 	"A link another process makes, moves or removes is seen at the next spawn where an argument, the input, the folder, the program, a relative path or a variable off its settled value names it";
 const ways = {
@@ -713,7 +706,6 @@ for (const [i, found] of outcomes.entries())
 	if (found)
 		failures.push(tell(tests[i].limit, tests[i].scene, tests[i].base, found));
 
-/* The exported names, by module. */
 const exported = {
 	"read-audit.js": ["install", "readAudits", "remove"],
 	"read-audit-handed.js": ["buildHanded"],
