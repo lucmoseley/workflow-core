@@ -139,14 +139,6 @@ export async function lay(lane, tree, cut) {
 	await shell(lane, `cd ..; rm -rf ./* ; mkdir home; cp -a ${from} repo`);
 }
 
-/**
- * @typedef {{ do: string, at?: string, run?: string, isSoon?: boolean, isRunLater?: boolean, isOwnCode?: boolean,
- *   doToWritten?: (written: string[][]) => string,
- *   doToKept?: (kept: string[], written: string[][]) => string }} Step
- * @typedef {{ name: string, files?: Record<string, string>, before?: string,
- *   steps: (string | Step)[], keeps?: "all" | string[], isLoose?: boolean }} Case
- */
-
 export const stepOf = (s) => (typeof s === "string" ? { do: s } : s);
 
 function runOf(step) {
