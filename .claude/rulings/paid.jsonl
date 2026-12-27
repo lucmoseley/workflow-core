@@ -128,3 +128,4 @@
 {"source":"ask 6747f9ff80aa","why":"He left the statement's structure to the session","session":"84c4c72c-2356-489a-8f71-147fee536103","issue":8619,"check":"round","at":"2026-12-27T18:32:08.059Z"}
 {"source":"ask e677023a394f","why":"R8619-12","session":"84c4c72c-2356-489a-8f71-147fee536103","issue":8619,"check":"round","at":"2026-12-27T18:39:27.458Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8628","why":"The words quoted on this ticket are already in the register as R8585-1; the ticket sets no new rule.","session":"ab827f25-6c1d-4a64-ac88-107805cd98ea","issue":8628,"at":"2026-12-27T21:07:14.182Z"}
+{"source":"ask cb931bb34058","why":"The same answer was already recorded on 26 December as R8454-4, and the trial it covers has finished","session":"0ad0c003-947b-4188-932d-4a03f448b7bd","issue":8454,"check":"round","at":"2026-12-27T21:44:01.388Z"}
