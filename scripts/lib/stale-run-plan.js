@@ -132,6 +132,7 @@ const CLASS_ORDER = /** @type {Cls[]} */ (Object.keys(CLASS_NAMES));
  * @property {string|null} tracker
  * @property {string|null} fault
  * @property {boolean} served
+ * @property {string|null} servedSince
  * @property {string|null} pin
  * @property {{number: number, assigned: boolean}[]} bumps
  * @property {number[] | {error: string}} frontier
@@ -957,7 +958,13 @@ function planUnclassified(rc, iss, tl, owedDays) {
 	const n = iss.number;
 	if (rc.found.has(n) || owedDays !== null || !rc.r.served) return;
 	if (!rc.takeable?.has(n)) return;
-	const since = rc.ctx.takeableSince[rc.repo]?.[n] ?? iss.createdAt;
+	const takeable = rc.ctx.takeableSince[rc.repo]?.[n] ?? iss.createdAt;
+	const { servedSince } = rc.r;
+	// #8613
+	const since =
+		servedSince !== null && Date.parse(servedSince) > Date.parse(takeable)
+			? servedSince
+			: takeable;
 	const age = daysSince(since, rc.ctx.now);
 	if (age <= FLOOR_DAYS) return;
 	const claims = tl.filter((e) => e.event === "assigned").length;

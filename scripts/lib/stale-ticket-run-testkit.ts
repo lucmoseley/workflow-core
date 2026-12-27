@@ -41,7 +41,7 @@ const checkout = (name: string, tracker: string) => {
 	return root;
 };
 
-const buildRaw = (
+export const buildRaw = (
 	number: number,
 	title: string,
 	body: string,
