@@ -9,6 +9,7 @@ const {
 	proofState,
 } = require("./verdict-probe.js");
 const { caught } = require("./caught.js");
+const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");
 const { writeFd } = require("./write-fd.js");
 
 /**
@@ -56,7 +57,7 @@ function testGate(opts) {
  */
 function settleTestGate(say, opts = {}) {
 	const at = proofInputs(opts);
-	return gateFor(at.command, ensureProof({ ...at, say }));
+	return gateFor(at.command, ensureProof({ ...at, say, env: opts.env }));
 }
 
 /** @param {TestGate} found */
@@ -75,7 +76,10 @@ if (require.main === module) {
 	}
 	let found;
 	try {
-		found = settleTestGate((line) => writeFd(2, `${line}\n`));
+		// #6038
+		found = settleTestGate((line) => writeFd(2, `${line}\n`), {
+			env: { ...process.env, [LOAD_NO_HOLD_ENV]: "1" },
+		});
 	} catch (e) {
 		writeFd(2, `BROKEN: ${caught(e).message}\n`);
 		process.exit(2);
