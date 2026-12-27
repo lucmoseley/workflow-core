@@ -5,8 +5,6 @@ import { caught } from "./caught.js";
 import {
 	type ChildRecord,
 	isLauncherLive,
-	isRunning,
-	listRecords,
 	readRecordsIn,
 	storeDir,
 	type TabState,
@@ -16,7 +14,7 @@ import type { ChromeState, ChromeWindow } from "./chrome-windows.mts";
 import { asObject, isStringOrNull } from "./json-shape.mts";
 import { writeFd } from "./write-fd.js";
 
-interface ChildWindow {
+export interface ChildWindow {
 	hwnd: number;
 	profile: string | null;
 	session: string | null;
@@ -24,15 +22,6 @@ interface ChildWindow {
 	startedChrome: boolean;
 }
 export type ShownChildWindow = ChildWindow & ChromeWindow;
-interface Judged {
-	blank: ShownChildWindow[];
-	paged: ShownChildWindow[];
-	used: { window: ShownChildWindow; why: string; isRunning: boolean }[];
-}
-export interface StrandedTabs {
-	child: string;
-	window: ShownChildWindow;
-}
 
 const WINDOW_FILE = /^\d+\.json$/;
 
@@ -97,35 +86,9 @@ export const isPaged = (w: ChromeWindow) =>
 export const isPossiblySameProfile = (a: string | null, b: string | null) =>
 	a === b || a === null || b === null;
 
-const HOLDS_WINDOW: TabState[] = ["open", "held"];
 const MAY_BE_LEFT: TabState[] = ["open", "unknown"];
 
-const isPossiblyTabWindow = (r: ChildRecord, hwnd: number) =>
-	r.tabWindows?.includes(hwnd) ?? true;
-
-function whyUsed(w: ShownChildWindow, self: string | null) {
-	const users = listRecords().filter((r) =>
-		isPossiblySameProfile(r.profile ?? null, w.profile),
-	);
-	if (users.some((r) => r.sessionId !== self && isRunning(r)))
-		return {
-			why: "another Chrome child still runs on its profile, and the last to end closes it",
-			isRunning: true,
-		};
-	if (
-		users.some(
-			(r) =>
-				HOLDS_WINDOW.includes(tabStateOf(r)) && isPossiblyTabWindow(r, w.hwnd),
-		)
-	)
-		return {
-			why: "a Chrome child's tab is still open on its profile, and the closer of that tab closes it",
-			isRunning: false,
-		};
-	return null;
-}
-
-function findShown(w: ChildWindow, state: ChromeState) {
+export function findShown(w: ChildWindow, state: ChromeState) {
 	return state.windows.find(
 		(s) => s.hwnd === w.hwnd && isInProfile(s, w.profile),
 	);
@@ -139,39 +102,8 @@ export function forgetGone(
 		if (!findShown(w, state)) forgetChildWindow(w.hwnd);
 }
 
-export function judgeChildWindows(
-	windows: ChildWindow[],
-	state: ChromeState,
-	self: string | null = null,
-): Judged {
-	const judged: Judged = { blank: [], paged: [], used: [] };
-	for (const w of windows) {
-		const shown = findShown(w, state);
-		if (!shown) continue;
-		const window = { ...w, ...shown };
-		const use = whyUsed(window, self);
-		if (use !== null) judged.used.push({ window, ...use });
-		else if (isBlankWindow(window)) judged.blank.push(window);
-		else judged.paged.push(window);
-	}
-	return judged;
-}
-
-export const listStrandedTabs = (
-	session: string,
-	windows: ShownChildWindow[],
-): StrandedTabs[] =>
-	listEndedWithTabs(session).flatMap((r) => {
-		const window = windows.find(
-			(w) =>
-				isPossiblySameProfile(w.profile, r.profile ?? null) &&
-				isPossiblyTabWindow(r, w.hwnd),
-		);
-		return window ? [{ child: r.sessionId, window }] : [];
-	});
-
-export const listEndedWithTabs = (session: string) =>
-	listRecords().filter(
+export const filterEndedWithTabs = (records: ChildRecord[], session: string) =>
+	records.filter(
 		(r) =>
 			r.session === session &&
 			MAY_BE_LEFT.includes(tabStateOf(r)) &&
