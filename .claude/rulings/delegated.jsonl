@@ -171,3 +171,4 @@
 {"id":"R8579-1","issue":8579,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8579#issuecomment-8097594633","governs":[]}
 {"id":"R8609-1","issue":8609,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8609#issuecomment-8116467809","governs":["scripts/lib/queue-alarms.js"]}
 {"id":"R8203-1","issue":8203,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8203#issuecomment-8116612666","governs":[]}
+{"id":"R8612-1","issue":8612,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8612#issuecomment-8120763924","governs":["scripts/commit-paths.js"]}
