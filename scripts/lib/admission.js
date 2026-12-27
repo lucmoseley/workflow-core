@@ -724,7 +724,7 @@ function sessionsPssKb(ids, { pids, pairs, pssKbOf, children, gateSeatPids }) {
 /**
  * #2416
  * @param {HeldTree} tree
- * @returns {(pid: string) => number}
+ * @returns {(pid: string, ownKb?: number) => number}
  */
 function undrawnTreeKb({ pssKbOf, children, sessionPids, selfPid }) {
 	/** @type {string[]} */
@@ -736,10 +736,11 @@ function undrawnTreeKb({ pssKbOf, children, sessionPids, selfPid }) {
 				{ children, stopPids: sessionPids, pssKbOf: () => 0 },
 				underSessions,
 			);
-	return (pid) =>
+	return (pid, ownKb = 0) =>
 		underSessions.includes(pid)
 			? 0
-			: descendantsPssKb(pid, { children, stopPids: sessionPids, pssKbOf }, []);
+			: ownKb +
+				descendantsPssKb(pid, { children, stopPids: sessionPids, pssKbOf }, []);
 }
 
 /**
@@ -815,18 +816,16 @@ const heldRunMb = (heldRuns) =>
 
 /**
  * @param {Precommits["live"]} precommits
- * @param {Pick<HeldTree, "pssKbOf" | "children">} tree
+ * @param {HeldTree} tree
  */
-function precommitHeldMb(precommits, { pssKbOf, children }) {
+function precommitHeldMb(precommits, tree) {
+	const treeKb = undrawnTreeKb(tree);
 	let mb = 0;
 	for (const { pid: n, chargeMb: peakMb } of precommits) {
 		const pid = String(n);
-		const ownKb = pssKbOf(pid);
+		const ownKb = tree.pssKbOf(pid);
 		if (ownKb === null) continue;
-		const treeKb =
-			ownKb +
-			descendantsPssKb(pid, { children, stopPids: new Set(), pssKbOf }, []);
-		mb += Math.max(0, peakMb - Math.floor(treeKb / 1024));
+		mb += Math.max(0, peakMb - Math.floor(treeKb(pid, ownKb) / 1024));
 	}
 	return mb;
 }

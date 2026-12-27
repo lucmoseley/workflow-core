@@ -224,6 +224,63 @@ describe("pre-commit's dispatcher reserve (#5936)", () => {
 		expect(json.precommitMb).toBe(Charge - 300);
 	});
 
+	it.each([
+		["dispatcher", Dispatch, Peak],
+		[
+			"Biome launch",
+			"node /plug/scripts/biome-staged.js",
+			launchChargeMb({ kind: "biome" }),
+		],
+	])("holds a %s under another session at its full charge, that session's PSS already crediting its tree (#8614)", (_, launch, charge) => {
+		const { json } = run({
+			...big,
+			mb: 3000 + HELD + PAIR + charge,
+			psPath: twoFormatPs([
+				[701, "claude"],
+				[9200, launch],
+				[9201, "git rev-parse HEAD"],
+			]),
+			pss: { "701": mbKb(100), "9200": mbKb(280), "9201": mbKb(20) },
+			parents: { "9200": "701", "9201": "9200" },
+		});
+		expect(json.precommitMb).toBe(charge);
+	});
+
+	it("leaves the budget less the live sessions' need no higher as another session's dispatcher draws (#8614)", () => {
+		const headroomAt = (drawnMb: number) => {
+			const { json } = run({
+				...big,
+				mb: 4000 + HELD + PAIR - drawnMb,
+				psPath: twoFormatPs([
+					[701, "claude"],
+					[9200, Dispatch],
+				]),
+				pss: { "701": mbKb(100), "9200": mbKb(drawnMb) },
+				parents: { "9200": "701" },
+			});
+			return json.budgetMb - json.drawNeedMb;
+		};
+		const undrawn = headroomAt(0);
+		for (const drawnMb of [150, 300, Peak])
+			expect(headroomAt(drawnMb)).toBeLessThanOrEqual(undrawn);
+	});
+
+	it("credits a dispatcher under this session its own and its children's PSS (#8614)", () => {
+		const { json } = run({
+			...big,
+			sessions: [`${SELF}@600`, GROWN],
+			psPath: twoFormatPs([
+				[600, "claude"],
+				[701, "claude"],
+				[9200, Dispatch],
+				[9201, "git rev-parse HEAD"],
+			]),
+			pss: { ...GROWN_PSS, "9200": mbKb(150), "9201": mbKb(20) },
+			parents: { "9200": "600", "9201": "9200" },
+		});
+		expect(json.precommitMb).toBe(Peak - 170);
+	});
+
 	it("sums the dispatchers running at once, each floored at nothing", () => {
 		const { json } = run({
 			...big,
