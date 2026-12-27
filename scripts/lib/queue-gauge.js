@@ -1,5 +1,10 @@
 const { queueBranch, queueHead } = require("./landing-refs.js");
-const { BASELINE_MS, pendingSince, queueBaseline } = require("./queue-log.js");
+const {
+	BASELINE_MS,
+	newestEventOf,
+	pendingSince,
+	queueBaseline,
+} = require("./queue-log.js");
 const { upSince } = require("./machine-clock.js");
 const { DAY_MS } = require("./retained-jsonl.js");
 
@@ -148,11 +153,13 @@ function queueGaugeOf(queue, rows, now) {
 	const pending = pendingSince(rows);
 	return {
 		now,
-		waiting: queue.map(({ name, sha, pushedAt }) => ({
-			name,
-			sha,
-			since: pending.get(queueHead(name)) ?? pushedAt,
-		})),
+		waiting: queue
+			.filter((r) => newestEventOf(rows, queueHead(r.name), r.sha) !== "land")
+			.map(({ name, sha, pushedAt }) => ({
+				name,
+				sha,
+				since: pending.get(queueHead(name)) ?? pushedAt,
+			})),
 		baseline: queueBaseline(rows, now),
 	};
 }

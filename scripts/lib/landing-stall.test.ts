@@ -67,6 +67,7 @@ const reading = (
 		main: "a".repeat(40),
 		movedAt: NOW - 10 * MIN,
 		gauge: buildGauge(since),
+		refsOnOrigin: since === null ? 0 : 1,
 		clock: { floor: NOW - 24 * 60 * MIN, wakes: [] },
 		heartbeat: { pid: 7, at: new Date(NOW - MIN).toISOString(), batch: null },
 		alive: () => false,
@@ -450,6 +451,12 @@ describe("supervision", () => {
 			start: false,
 			ticket: null,
 		});
+	});
+
+	it("starts a lander with no queue ref waiting where a landed ref is still on origin (#8630)", () => {
+		expect(
+			supervision(reading({ since: null, refsOnOrigin: 1, heartbeat: null })),
+		).toEqual({ start: true, ticket: null });
 	});
 
 	it("starts a lander with no queue ref waiting where a drop is owed a decision, and none while a lander runs (#4950)", () => {

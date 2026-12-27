@@ -65,6 +65,7 @@ const HUNG_MS = LONGEST_GAP_MS + HEARTBEAT_MS;
  * @property {import("./machine-clock.js").MachineClock} clock
  * @property {import("./lander-files.js").Heartbeat|null} heartbeat
  * @property {(beat: import("./lander-files.js").Heartbeat) => boolean} alive
+ * @property {number} refsOnOrigin
  * @property {number} owed
  * @property {HeldRead} held
  */
@@ -177,7 +178,7 @@ function supervision(r) {
 	const dead = found.some((f) => f.tag === "LANDER-DEAD");
 	const stalled = found.find((f) => "movedAt" in f);
 	return {
-		start: (oldest !== null || r.owed > 0) && !live,
+		start: (r.refsOnOrigin > 0 || r.owed > 0) && !live,
 		ticket:
 			stalled && "movedAt" in stalled && oldest !== null && (dead || live)
 				? {
@@ -217,6 +218,7 @@ function readQueue(root, now) {
 		main,
 		movedAt: main === null ? null : mainMovedAt(committedAt(root, main), rows),
 		gauge: queueGaugeOf(queue, rows, now),
+		refsOnOrigin: queue.length,
 		clock: recordWake(path.join(markersDir(root), WAKE), {
 			startedAt:
 				now -

@@ -5,6 +5,7 @@ import {
 	buildQueueLine,
 	buildWaitedText,
 	queueCrossings,
+	queueGaugeOf,
 } from "./queue-gauge.js";
 import { queueBaseline } from "./queue-log.js";
 
@@ -114,6 +115,44 @@ describe("queueCrossings", () => {
 		expect(lines.depth).toBe(
 			"25 queue refs wait, past the limit of 22, the larger of 2 × the 7-day p90 depth (11) and 10",
 		);
+	});
+});
+
+describe("queueGaugeOf", () => {
+	const x = { name: "x", sha: A, pushedAt: NOW - 62 * MIN };
+	const landed = [
+		buildRow(62, "enqueue", "x"),
+		buildRow(50, "take", "x"),
+		buildRow(3, "land", "x"),
+	];
+	const waitingOf = (rows: typeof landed, queue = [x]) =>
+		queueGaugeOf(queue, rows, NOW).waiting;
+
+	it("leaves out a ref whose current sha landed but is still on origin (#8630)", () => {
+		const y = { name: "y", sha: A, pushedAt: NOW - 5 * MIN };
+		expect(waitingOf(landed, [x, y])).toEqual([
+			{ name: "y", sha: A, since: NOW - 5 * MIN },
+		]);
+	});
+
+	it("counts a landed sha pushed again from its new enqueue", () => {
+		expect(waitingOf([...landed, buildRow(1, "enqueue", "x")])).toEqual([
+			{ name: "x", sha: A, since: NOW - MIN },
+		]);
+	});
+
+	it("counts new work on a landed ref from its push where no row names its sha", () => {
+		const sha = "b".repeat(40);
+		const pushedAt = NOW - 2 * MIN;
+		expect(waitingOf(landed, [{ name: "x", sha, pushedAt }])).toEqual([
+			{ name: "x", sha, since: pushedAt },
+		]);
+	});
+
+	it("counts a ref with no logged row from its push", () => {
+		expect(waitingOf([])).toEqual([
+			{ name: "x", sha: A, since: NOW - 62 * MIN },
+		]);
 	});
 });
 

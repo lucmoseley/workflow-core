@@ -51,14 +51,21 @@ function readEnqueueTimes(file) {
 }
 
 /**
+ * @param {readonly LoggedRow[]} rows
+ * @param {string} ref
+ * @param {string} sha
+ * @returns {QueueEvent|null}
+ */
+const newestEventOf = (rows, ref, sha) =>
+	rows.findLast((r) => r.ref === ref && r.sha === sha)?.event ?? null;
+
+/**
  * @param {string} file
  * @param {string} ref
  * @param {string} sha
- * @returns {string|null}
  */
 const readNewestEvent = (file, ref, sha) =>
-	readWrittenRows(file).findLast((r) => r.ref === ref && r.sha === sha)
-		?.event ?? null;
+	newestEventOf(readWrittenRows(file), ref, sha);
 
 /**
  * @typedef {{at: number, event: QueueEvent, ref: string, sha: string}} LoggedRow
@@ -198,6 +205,7 @@ module.exports = {
 	BASELINE_MS,
 	logEnqueue,
 	logQueueEvent,
+	newestEventOf,
 	pendingSince,
 	percentile,
 	prunedWindow,
