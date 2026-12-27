@@ -124,3 +124,4 @@
 {"source":"filed lucmoseley/workflow-core-tracker#8596","why":"He reported a stuck session and a refill panel error and asked what was broken; he set no rule.","session":"79bc2577-b411-47d2-aa12-e40b91c34ca1","issue":8596,"at":"2026-12-26T09:41:35.125Z"}
 {"source":"ask d30a75b31c01","why":"A one-off act on his own Higgsfield account; it sets no standing rule.","session":"5f8a22e9-77e1-401d-86cc-0c9087446739","issue":8590,"check":"round","at":"2026-12-26T10:00:17.538Z"}
 {"source":"ask 4be6ad4202ec","why":"A one-off act on his own Higgsfield account; it sets no standing rule.","session":"5f8a22e9-77e1-401d-86cc-0c9087446739","issue":8590,"check":"round","at":"2026-12-26T10:42:23.250Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8618","why":"R8618-1","session":"912c23de-8da8-44c0-94de-784e26287ad3","issue":8618,"at":"2026-12-27T14:04:54.799Z"}
