@@ -1,0 +1,5 @@
+**On these native endpoints a false success is the ordinary failure.**
+
+- Link every blocker with `node scripts/link-blocker.js <blocked> <blocker>`: `POST …/dependencies/blocked_by` takes a database id, and its response confirms nothing.
+- Read the list back in a separate call, never the same chained command; never gate on `issue_dependencies_summary.blocked_by`.
+- Sub-issues 422 at two caps. At 7 layers, give the new issue the **same parent**. At 100 children, closed ones counted, a peer does not help: run `node scripts/archive-closed-children.js <map>` (#92). Re-root with `scripts/link-sub-issue.sh <parent> <child> --replace-parent`; without the flag a 422 naming an existing parent reads as success.

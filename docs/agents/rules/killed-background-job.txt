@@ -1,0 +1,31 @@
+A KILLED BACKGROUND JOB IS NOT A FINISHED ONE: ITS OUTPUT FILE READS THE SAME.
+
+GOING IDLE IS WHAT KILLS IT — SETTLED AT ~95% (mantahostels#2695): an
+idle-triggered reaper on memory pressure kills it unless you interacted within
+30 min, the main loop is busy, or a subagent is live. A BACKGROUND-JOB SESSION
+IS NOT EXEMPT.
+`CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1` (set in `.claude/settings.json`)
+turns it off; a session launched outside this repo never reads it. As idleness rather than load decides, the memory ladder is the
+wrong place to look.
+
+Wrap anything whose partial output could pass for a verdict in
+`scripts/bg-run.sh run <name> <command...>`; `scripts/bg-run.sh check <name>`
+exits 0 DONE, 1 KILLED, 2 RUNNING, 3 UNKNOWN for the run (a SIGKILL to the
+wrapper alone orphans the command: use `ps`).
+
+A `killed` notification often lies, MECHANISM confirmed (mantahostels#2836):
+CHECK TWICE, 20+ S APART, BEFORE YOU RE-ISSUE. Where the second says KILLED,
+never read the output file as an answer, nor call an agent abandoned on it.
+
+A JOB THAT HAS ALREADY REPORTED OWES NO `waiting:`: read the output and carry
+on in the same turn.
+
+{rule:job-holds-turn}
+
+A hung job never notifies: arm a timer in the turn that launches the job, a
+backgrounded `sleep <n>; scripts/bg-run.sh check <name>`, cadence over two
+minutes (the poll guard warns from the fourth in five minutes and never
+refuses one, #518).
+
+A FRESH BEAT IS A LIVE JOB: {rule:job-wait-ceiling} That ceiling reads the
+beat: a subagent has no beat to read (mantahostels#2591).

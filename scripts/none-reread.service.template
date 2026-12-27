@@ -1,0 +1,9 @@
+[Unit]
+Description=Re-read every repo's "none" ruling payments with a fresh judge (#8142)
+
+[Service]
+Type=oneshot
+@ENVIRONMENT@
+Nice=@NICE@
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/env node @SCRIPT@

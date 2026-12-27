@@ -1,0 +1,1 @@
+THE SPEC AXIS READS THE IMPLEMENTER'S DEVIATIONS RECORD: paste any `**Deviations:**` comment on the originating issue (`gh issue view <n> --comments`) into the Spec prompt, to be reported under `## Declared departures`, apart from its findings, never suppressed or counted.
