@@ -65,7 +65,7 @@ const HUNG_MS = LONGEST_GAP_MS + HEARTBEAT_MS;
  * @property {import("./machine-clock.js").MachineClock} clock
  * @property {import("./lander-files.js").Heartbeat|null} heartbeat
  * @property {(beat: import("./lander-files.js").Heartbeat) => boolean} alive
- * @property {Pick<import("./queue-lander.js").QueueRef, "name" | "sha">[]} queueRefs
+ * @property {readonly Pick<import("./queue-lander.js").QueueRef, "name" | "sha">[]} queueRefs
  * @property {number} owed
  * @property {HeldRead} held
  */
