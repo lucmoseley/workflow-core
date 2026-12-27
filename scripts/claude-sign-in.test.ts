@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildFakeDesktop } from "./lib/chrome-windows-fake.ts";
 import { writeFakeBin } from "./lib/fake-bin.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
+import { isGroupDead, killGroup } from "./lib/process-fixture.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 const ACCOUNT = "work@example.test";
 const CODE = `${"a".repeat(24)}#${"b".repeat(24)}`;
@@ -17,6 +19,7 @@ const SID = "00000000-0000-4000-8000-000000008524";
 
 let dir = "";
 let desktop: ReturnType<typeof buildFakeDesktop>;
+const groups: number[] = [];
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-sign-in-"));
@@ -24,7 +27,11 @@ beforeEach(() => {
 	desktop.write([FOUNDERS]);
 });
 
-afterEach(() => {
+afterEach(async () => {
+	for (const pgid of groups.splice(0)) {
+		killGroup(pgid);
+		await waitUntil("the sign-in's processes to die", () => isGroupDead(pgid));
+	}
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -73,6 +80,7 @@ function start(copied: string, account = ACCOUNT) {
 			account,
 		],
 		{
+			detached: true,
 			env: {
 				...process.env,
 				CLAUDE_CODE_SESSION_ID: SID,
@@ -83,6 +91,7 @@ function start(copied: string, account = ACCOUNT) {
 			},
 		},
 	);
+	if (child.pid) groups.push(child.pid);
 	let out = "";
 	const opened = new Promise<void>((resolve) => {
 		const read = (chunk: Buffer) => {

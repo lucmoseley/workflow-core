@@ -1,35 +1,21 @@
 // @vitest-environment node
 
-import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { openKept, sweepIsolated } from "./lib/isolated-worktree.js";
-import { keptSpawn } from "./lib/kept-spawn.js";
+import { liveScriptProcess } from "./lib/pid-lock-testkit.ts";
+import { isDead } from "./lib/process-fixture.ts";
 import { gitIn, gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 import { dirtyCheckout, runSeeing } from "./lib/run-vitest-snapshot-testkit.ts";
 import { isolateEach, repoWithDeps, sink } from "./lib/run-vitest-testkit.ts";
+import { waitUntil } from "./lib/wait-for.ts";
 
 isolateEach();
 
 const OWNER = 7967;
 const LINUX_PID_MAX_CEILING = 2 ** 22;
 const DEAD = LINUX_PID_MAX_CEILING + 1;
-
-const holders: ChildProcess[] = [];
-afterEach(() => {
-	for (const h of holders.splice(0)) h.kill();
-});
-
-function liveWrapper(runner = "run-vitest.js") {
-	const child = keptSpawn("concurrent").spawn(
-		process.execPath,
-		["-e", "setTimeout(() => {}, 60000)", runner],
-		{ stdio: "ignore" },
-	);
-	holders.push(child);
-	return child.pid as number;
-}
 
 function committedRepo() {
 	const dir = repoWithDeps();
@@ -135,16 +121,16 @@ describe("a session's kept snapshot worktree (#7967)", () => {
 		expect(open(dir, tree)?.dir).toBe(keptAt(dir, 0));
 	});
 
-	it("gives a concurrent call of the session the next slot, and none past the last", () => {
+	it("gives a concurrent call of the session the next slot, and none past the last", async () => {
 		const dir = committedRepo();
 		const tree = gitTrimmedIn(dir, "write-tree");
-		holdSlot(dir, 0, liveWrapper());
+		holdSlot(dir, 0, await liveScriptProcess("run-vitest.js"));
 
 		const next = open(dir, tree);
 		expect(next?.dir).toBe(keptAt(dir, 1));
 		next?.release();
 
-		holdSlot(dir, 1, liveWrapper("queue-run.js"));
+		holdSlot(dir, 1, await liveScriptProcess("queue-run.js"));
 		expect(open(dir, tree)).toBe(null);
 	});
 
@@ -164,21 +150,15 @@ describe("a session's kept snapshot worktree (#7967)", () => {
 		const dir = committedRepo();
 		const tree = gitTrimmedIn(dir, "write-tree");
 		open(dir, tree)?.release();
-		holdSlot(dir, 0, liveWrapper());
+		const holder = await liveScriptProcess("run-vitest.js");
+		holdSlot(dir, 0, holder);
 		holdSlot(dir, 1, DEAD);
 		const sessionGone = (pid: number) => pid !== OWNER;
 
 		const sessionAlive = sweepIsolated(dir, { err: sink(), alive: () => true });
 		const heldByRun = sweepIsolated(dir, { err: sink(), alive: sessionGone });
-		await Promise.all(
-			holders.splice(0).map(
-				(h) =>
-					new Promise((exited) => {
-						h.once("exit", exited);
-						h.kill();
-					}),
-			),
-		);
+		process.kill(holder);
+		await waitUntil("the holder to die", () => isDead(holder));
 		const unheld = sweepIsolated(dir, { err: sink(), alive: sessionGone });
 
 		expect(sessionAlive).toEqual([]);
