@@ -16,13 +16,14 @@ Researched: 2026-10-21
 
 ### Setting a goal for an agent
 
-Measured 2026-12-23 to 2026-12-25 in two trials on 12 speed and memory problems, gains averaged over 11, one model at medium effort (#8455, #8550). A plain run is told only to improve the figure; a goal at the plain level is the median of three such runs, about 20x on average; a far goal is ten times the best of the three. No modest goal, such as 3x, was tested (#8454).
+Measured 2026-12-23 to 2026-12-27 in three trials on speed and memory problems, one model at medium effort (#8455, #8550, #8588). A plain run is told only to improve the figure; a goal at the plain level is the median of three such runs. A far goal is ten times the best plain run; in the third trial's new problems, ten times one plain run. A broken limit of the task scores as no gain unless a line says speed alone. No goal-setting method ships on this evidence (#8454).
 
-- A far goal went about 2x further on speed alone than a goal at the plain level (2.25x and 1.80x). With a broken limit of the task scored as no gain, neither trial shows a gain. More far-goal runs broke one, though not by a firm margin. #8455, #8550 [unverified]; sets no default
+- A far goal went about 2x further on speed alone than a goal at the plain level (2.25x and 1.80x), and neither trial shows a gain once broken limits count. More far-goal runs broke one, though not by a firm margin. #8455, #8550 [unverified]; sets no default
 - Over a goal at the plain level, "try several approaches" (0.70x) and pushing the agent to keep going (0.95x) gained nothing. Adding "someone has already done it" to a far goal showed no firm gain (1.51x, 95% 0.93x to 2.65x). #8455, #8550 [unverified]; sets no default
 - Do not set the same multiple of the starting figure for every problem: a plain run passed 10x on 7 of 11. #8455 [unverified]; sets no default
-- Lead, read after the results were seen: far goals paid only where earlier work had stalled: 18 of 66 far-goal runs beat the best plain run by 1.5x or more with every limit held, all on stalled problems, against 0 of 66 with any other goal. Some of the 18 lean on shortcuts that fit only the measure. #8583 [unverified]; sets no default
-- Lead, read after the results were seen, its own trial still to run (#8588): one attempt, then a fresh agent from the same start given about ten times that result as its goal, keeping the faster version that held its limits. Replayed on each trial against two attempts without a far goal, it gave 1.93x (95% 1.03x to 3.83x) and 0.97x (0.57x to 1.61x) with every broken limit caught, and 1.39x and 0.78x with 30% caught, about what code review catches. The replayed goal was ten times the best of three runs, not of one. #8583 [unverified]; sets no default
+- Against a modest goal of 3x, on 18 problems after one repair, a far goal shows no firm gain: 1.29x (95% 0.65x to 2.52x), and 2.72x (1.77x to 4.21x) on speed alone. #8588 [unverified]; sets no default
+- One plain run, then a fresh agent given ten times its result as the goal, keeping the faster version that passes the checks, did not beat the better of two plain runs on 7 stalled problems: 0.76x (95% 0.20x to 2.36x). Seven is few: a true 2x gain would have shown 47% of the time. #8588 [unverified]; sets no default
+- Tests written beforehand do not make a far goal safe: of 39 versions that broke a limit, 18 passed every check and only a blind judge reading the code found the break. #8588 [unverified]; sets no default
 - One practitioner starts low ("atleast 1.2x faster") and repeats the prompt, because "if the goal is too high, the agent may cheat". Max Woolf, minimaxir.com/2026/09/agentic-iteration [unverified]; sets no default
 
 ## Context management
