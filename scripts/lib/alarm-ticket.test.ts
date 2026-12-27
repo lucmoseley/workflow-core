@@ -107,6 +107,7 @@ it.each([
 it.each([
 	["Landing quiet 14h", 13, 0],
 	["Landing quiet 14h", 15, 1],
+	["Landing quiet 14h", -1, 1],
 	["Queue ref waiting 2h", 13, 1],
 ])(
 	"a red %s run with the loop's last launch %i h before files %i ticket(s) (#8609)",
