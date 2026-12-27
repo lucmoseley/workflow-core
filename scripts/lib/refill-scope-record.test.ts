@@ -15,6 +15,13 @@ import {
 
 const AT = Date.parse("2026-12-09T08:31:20Z");
 
+const buildMove = (day: number, before: string[] | null, after: string[]) => ({
+	at: `2026-12-0${day}T01:00:00.000Z`,
+	source: "the panel",
+	before,
+	after,
+});
+
 describe("a scope change (#7430)", () => {
 	it("is null where the set is the same, order aside", () => {
 		expect(buildScopeChange(["/a", "/b"], ["/b", "/a"], "x", AT)).toBeNull();
@@ -76,16 +83,6 @@ describe("a scope change (#7430)", () => {
 	});
 
 	it("dates a root's served stretch from its last tick, and not where it was unticked, never ticked or the record is unread (#8613)", () => {
-		const buildMove = (
-			day: number,
-			before: string[] | null,
-			after: string[],
-		) => ({
-			at: `2026-12-0${day}T01:00:00.000Z`,
-			source: "the panel",
-			before,
-			after,
-		});
 		const changes = [
 			buildMove(1, ["/b"], ["/b", "/a"]),
 			buildMove(2, ["/b", "/a"], ["/b"]),
@@ -96,10 +93,17 @@ describe("a scope change (#7430)", () => {
 		expect(buildServedSince(changes.slice(0, 2), "/a")).toBeNull();
 		expect(buildServedSince(changes, "/b")).toBeNull();
 		expect(buildServedSince(null, "/a")).toBeNull();
-		const unreadBefore = buildMove(5, null, ["/b", "/a"]);
-		expect(buildServedSince([...changes, unreadBefore], "/a")).toBe(
-			"2026-12-03T01:00:00.000Z",
+	});
+
+	it("dates a served stretch across a row whose before set was unread (#8613)", () => {
+		const tick = buildMove(1, [], ["/a"]);
+		const untick = buildMove(2, ["/a"], []);
+		const unreadTick = buildMove(3, null, ["/a"]);
+		expect(buildServedSince([tick, unreadTick], "/a")).toBe(tick.at);
+		expect(buildServedSince([tick, untick, unreadTick], "/a")).toBe(
+			unreadTick.at,
 		);
+		expect(buildServedSince([unreadTick], "/a")).toBeNull();
 	});
 
 	it("reads only well-formed rows from the record", () => {

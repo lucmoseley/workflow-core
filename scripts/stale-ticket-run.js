@@ -39,6 +39,7 @@ const {
 const {
 	buildServedSince,
 	readScopeChanges,
+	scopeRecordPath,
 } = require("./lib/refill-scope-record.mts");
 const { homeDir } = require("./lib/home-path.js");
 const { labelPin } = require("./lib/release-lag.js");
@@ -555,6 +556,10 @@ async function gather({ home, coreRoot, now }) {
 	const previous = record.readNewestRow(record.recordPath());
 	const served = readServed();
 	const scopeChanges = readScopeChanges();
+	if (scopeChanges === null)
+		warn(
+			`${scopeRecordPath()} would not read, so never-picked days count time a repo was not served`,
+		);
 	const live = listedSessionIds();
 	const repos = [];
 	for (const root of readAdopterCheckouts(home).included)
