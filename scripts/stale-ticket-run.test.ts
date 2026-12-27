@@ -9,9 +9,15 @@
 // code-edges loads: ./retire-stale-containers.js
 
 import fs from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { buildPrintedAnswer } from "./lib/gh-stub.ts";
+import { buildFreshControl } from "./lib/refill-commands.js";
+import { writeControlFile } from "./lib/refill-files.js";
+import { buildShortlist, buildShortlistRow } from "./lib/shortlist-fake.ts";
 import {
+	ago,
 	at,
+	buildRaw,
 	record,
 	run,
 	setUpStaleRun,
@@ -61,6 +67,41 @@ describe("stale-ticket-run", () => {
 			"o/a#6:C5",
 		]);
 		expect(row.hub.number).toBe(77);
+	});
+
+	it("counts a served repo's never-picked days from its last tick (#8613)", async () => {
+		const root = at("home", "a");
+		const tick = (days: number, after: string[]) =>
+			writeControlFile(
+				{
+					...buildFreshControl(root, [], 0),
+					scope: { mode: "normal", repos: after, goal: null },
+				},
+				{
+					source: "the panel",
+					log: vi.fn(),
+					now: () => Date.parse(ago(days)),
+				},
+			);
+		vi.stubEnv("WFC_REFILL_DIR", at("refill"));
+		tick(20, [root]);
+		tick(15, []);
+		tick(8, [root]);
+		vi.unstubAllEnvs();
+		const r = await run(["--dry-run"], {
+			envelopes: {
+				"pick-next.js": buildShortlist({ frontier: [buildShortlistRow()] }),
+			},
+			routes: {
+				"repos/o/a/issues?state=open&per_page=100": buildPrintedAnswer(
+					JSON.stringify([
+						[buildRaw(5, "A takeable ticket", "", ["takes:implement"])],
+					]),
+				),
+			},
+		});
+		expect(r.stdout).toMatch(/^o\/a: 1 takeable, oldest 30 d, served$/m);
+		expect(r.stdout).toContain("o/a#5 takeable 8 d, never picked (claims: 0)");
 	});
 
 	it("exits 1 when the host checkout resolves no tracker", async () => {
