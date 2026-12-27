@@ -58,7 +58,7 @@ describe("the 200,000-token wind-up notice (mantahostels#1548, the policy; manta
 	it("says in its own text that it repeats, and at what rate", () => {
 		writeTranscript([PAST_WIND_UP]);
 		const reason = run().reason;
-		expect(reason).toContain("AGAIN AND AGAIN FROM HERE ON");
+		expect(reason).toContain("This can fire again, with no limit");
 		expect(reason).toContain("every other Stop");
 	});
 

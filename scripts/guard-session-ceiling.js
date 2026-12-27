@@ -36,7 +36,7 @@ const {
 
 // guess, lucmoseley/mantahostels#1094
 const WIND_UP = 200_000;
-// lucmoseley/mantahostels#2627 measured crossing response median 99 over 990 sessions
+// #8203 measured 51 of 58 Opus 5.6 sessions compacted back under WIND_UP by response 100
 const TURN_BAND = 100;
 // lucmoseley/mantahostels#2619 measured compliance flat past block 3
 const TURN_BAND_MAX_BLOCKS = 3;
@@ -109,7 +109,7 @@ function bandFor(tokens, turns, firstBlock, closing) {
 				"",
 				readFounderDeliverableRule(firstBlock.windUp),
 				"",
-				`THIS FIRES AGAIN AND AGAIN FROM HERE ON, not once (mantahostels#2601) — at every other Stop ending on \`result:\` or no status marker, the one straight after each block being stood down; \`waiting:\` and \`needs input:\` pass and spend no block (#919). Every further turn costs one of its own, so the cheap move is to finish and end rather than to read past it. Read the figure yourself with \`node ${scriptPath("session-context.js")}\`.`,
+				`This can fire again, with no limit (mantahostels#2601): at every other Stop ending on \`result:\` or no status marker, the one straight after each block being stood down; \`waiting:\` and \`needs input:\` pass and spend no block (#919). A \`result:\` ending with a passing inventory and no background work still out stands it down, so the cheap move is to finish and end on one. Read the figure yourself with \`node ${scriptPath("session-context.js")}\`.`,
 			].join("\n"),
 		};
 	if (turns >= TURN_BAND)
@@ -126,7 +126,7 @@ function bandFor(tokens, turns, firstBlock, closing) {
 				"",
 				readFounderDeliverableRule(firstBlock.turns),
 				"",
-				"THIS FIRES AGAIN, up to three times in all (mantahostels#2619) — at every other Stop ending on `result:` or no status marker, the one straight after each block being stood down; `waiting:` and `needs input:` pass (#919). Every further turn costs one of its own, so the cheap move is to finish and end rather than to read past it.",
+				"This can fire again, up to three times in all (mantahostels#2619): at every other Stop ending on `result:` or no status marker, the one straight after each block being stood down; `waiting:` and `needs input:` pass (#919). A `result:` ending with a passing inventory and no background work still out stands it down, so the cheap move is to finish and end on one.",
 			].join("\n"),
 		};
 	return null;
