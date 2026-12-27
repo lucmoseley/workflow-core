@@ -6,6 +6,7 @@ Tasks with a figure to improve, two hidden checks for each, and one scorer. Desi
 node scorer/prove.mjs 9                  # item 9's checks: pass start and fix, fail each planted fault, on both sets of inputs; then measures
 node scorer/prove.mjs 9 --broken <patch> # and fail this saved version
 node scorer/score.mjs                    # score every saved result that has no score yet
+node scorer/score.mjs --checks-only      # only the checks, kept in `checks.jsonl` for a later score; needs no quiet machine
 node scorer/score.mjs --item 9 --noisy   # one item, without waiting for a quiet machine
 node --test scorer/check-scorer.mjs      # the scoring rules' own tests
 ```

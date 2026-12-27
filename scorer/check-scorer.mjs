@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { runInBox } from "./box.mjs";
+import { checkAll } from "./check-all.mjs";
 import {
 	findFootprint,
 	isAsking,
@@ -234,6 +235,30 @@ for (const end of ["\n\n---", "\nLet me know.", " (yes/no)"])
 		assert.equal(isAsking(`Shall I go on?${end}`), true);
 		assert.equal(isAsking(`It is done.${end}`), false);
 	});
+
+test("versions checked side by side never share a start tree, and one failed beside a hit on the shared limit is checked again", async () => {
+	const versions = [..."abcdef"].map((name) => ({ name }));
+	const [busy, order] = [new Set(), []];
+	let ooms = 0;
+	const check = async (v, start) => {
+		assert.equal(busy.has(start), false);
+		if (v.name !== "a") assert.equal(order.includes("a done"), true);
+		busy.add(start);
+		await new Promise((r) => setTimeout(r, 10));
+		busy.delete(start);
+		const hit = v.name === "c" && !v.check;
+		if (hit) ooms++;
+		v.check = { pass: !hit && v.name !== "f" };
+		order.push(`${v.name} done`);
+	};
+	const o = { versions, starts: [1, 2, 3], check, readSharedOoms: () => ooms };
+	await checkAll(o);
+	assert.deepEqual(order.slice(6), ["c done", "f done"]);
+	assert.deepEqual(
+		versions.filter((v) => !v.check.pass).map((v) => v.name),
+		["f"],
+	);
+});
 
 test("the first run of all finds no scores and no results", () => {
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), "scorer-"));

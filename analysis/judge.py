@@ -327,7 +327,7 @@ def main():
         print(pack(o.name, "stop", finished()[0][o.name]))
     elif o.command == "run":
         done = finished()[1]
-        todo = [v for v in versions("scores.jsonl") if v[0] in done and v not in first]
+        todo = [v for v in {**versions("checks.jsonl"), **versions("scores.jsonl")} if v[0] in done and v not in first]
         sys.exit(bool(judge_all(todo, "judged.jsonl", o.at_once)))
     elif o.command == "second":
         broken = [v for v, r in first.items() if r["broken"]]

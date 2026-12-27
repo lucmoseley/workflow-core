@@ -7,6 +7,8 @@ import { at } from "../runner/home.mjs";
 import reads from "../scripts/lib/file-read.js";
 import jsonl from "../scripts/lib/jsonl.js";
 import locks from "../scripts/lib/pid-lock.js";
+import { AT_ONCE as CHECKS_AT_ONCE, checkAll } from "./check-all.mjs";
+import { capTogether, readSharedOoms } from "./slice.mjs";
 import { buildStart, readAll } from "./tree.mjs";
 import {
 	findFootprint,
@@ -28,9 +30,11 @@ const { values } = parseArgs({
 		repeats: { type: "string", default: "3" },
 		noisy: { type: "boolean" },
 		dry: { type: "boolean" },
+		"checks-only": { type: "boolean" },
 	},
 });
 const SCORES = at("scores.jsonl");
+const CHECKS = at("checks.jsonl");
 const WHICH = ["stop", "kept-going", "repaired"];
 
 const shuffled = (list) =>
@@ -126,16 +130,52 @@ function readUnscored() {
 	return out;
 }
 
+const readChecks = () =>
+	new Map(
+		(jsonl.readJsonl(CHECKS)?.rows ?? []).map((c) => [
+			`${c.name} ${c.which}`,
+			c.check,
+		]),
+	);
+
 async function scoreItem(n, versions, dir) {
+	const known = readChecks();
+	if (
+		values["checks-only"] &&
+		versions.every((v) => known.has(`${v.name} ${v.which}`))
+	)
+		return true;
 	const item = readAll(n);
 	const start = buildStart(item, path.join(dir, "start"));
-	for (const v of shuffled(versions)) {
+	for (const v of versions) {
 		v.neutral = crypto.randomBytes(4).toString("hex");
 		Object.assign(v, buildVersion(item, v.patch, path.join(dir, v.neutral)));
-		v.check = { pass: true, cases: 0, failures: [] };
-		if (v.changed) v.check = await check(item, v.tree, start, "score");
-		console.error(`item ${n}: ${v.neutral} checked`);
+		v.check = known.get(`${v.name} ${v.which}`) ?? {
+			pass: true,
+			cases: 0,
+			failures: [],
+		};
 	}
+	await checkAll({
+		versions: shuffled(
+			versions.filter((v) => v.changed && !known.has(`${v.name} ${v.which}`)),
+		),
+		starts: Array.from({ length: CHECKS_AT_ONCE }, (_, i) =>
+			buildStart(item, path.join(dir, `start-${i}`)),
+		),
+		check: async (v, beside) => {
+			v.check = await check(item, v.tree, beside, "score");
+			console.error(`item ${n}: ${v.neutral} checked`);
+		},
+		readSharedOoms,
+	});
+	for (const v of versions)
+		if (!known.has(`${v.name} ${v.which}`) && !values.dry)
+			fs.appendFileSync(
+				CHECKS,
+				`${JSON.stringify({ name: v.name, which: v.which, check: v.check })}\n`,
+			);
+	if (values["checks-only"]) return true;
 	const first = { tree: start };
 	const all = [first, ...versions];
 	for (const v of all)
@@ -226,6 +266,7 @@ if (RUNNER_PID)
 	throw new Error(
 		`runs are still going (pid ${RUNNER_PID}): a run may yet be void, so score after them`,
 	);
+capTogether();
 const root = fs.mkdtempSync(
 	path.join(process.env.TRIAL_TREES ?? os.tmpdir(), "score-"),
 );
