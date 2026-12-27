@@ -958,13 +958,13 @@ function planUnclassified(rc, iss, tl, owedDays) {
 	const n = iss.number;
 	if (rc.found.has(n) || owedDays !== null || !rc.r.served) return;
 	if (!rc.takeable?.has(n)) return;
-	const takeable = rc.ctx.takeableSince[rc.repo]?.[n] ?? iss.createdAt;
+	const takeableSince = rc.ctx.takeableSince[rc.repo]?.[n] ?? iss.createdAt;
 	const { servedSince } = rc.r;
 	// #8613
 	const since =
-		servedSince !== null && Date.parse(servedSince) > Date.parse(takeable)
+		servedSince !== null && Date.parse(servedSince) > Date.parse(takeableSince)
 			? servedSince
-			: takeable;
+			: takeableSince;
 	const age = daysSince(since, rc.ctx.now);
 	if (age <= FLOOR_DAYS) return;
 	const claims = tl.filter((e) => e.event === "assigned").length;

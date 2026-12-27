@@ -1287,7 +1287,7 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 	});
 
-	const buildServedSince = (servedSince: string | null) =>
+	const buildPlanServedSince = (servedSince: string | null) =>
 		buildPlan([
 			buildRepo({
 				servedSince,
@@ -1302,20 +1302,20 @@ describe("planStaleRun: the catalogue", () => {
 		]);
 
 	it("unclassified: a repo ticked within the floor lists no ticket it waited out unserved, nor one blocked by it (#8613)", () => {
-		const p = buildServedSince(daysAgo(1));
+		const p = buildPlanServedSince(daysAgo(1));
 		expect(p.lines).toEqual([]);
 		expect(p.takeable).toEqual({ "o/r": { 2: daysAgo(29) } });
 	});
 
 	it("unclassified: past the floor, the days count from the tick (#8613)", () => {
-		expect(texts(buildServedSince(daysAgo(8)))).toContain(
+		expect(texts(buildPlanServedSince(daysAgo(8)))).toContain(
 			"o/r#2 takeable 8 d, never picked (claims: 0)",
 		);
 	});
 
 	it("unclassified: a tick older than the takeable date, or none known, leaves the count on the takeable date (#8613)", () => {
 		for (const since of [daysAgo(40), null])
-			expect(texts(buildServedSince(since))).toEqual([
+			expect(texts(buildPlanServedSince(since))).toEqual([
 				"o/r#2 takeable 29 d, never picked (claims: 0)",
 				"o/r#1 blocked by o/r#2 (unclassified, 29 d)",
 			]);

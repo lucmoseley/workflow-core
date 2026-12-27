@@ -71,7 +71,7 @@ describe("stale-ticket-run", () => {
 
 	it("counts a served repo's never-picked days from its last tick (#8613)", async () => {
 		const root = at("home", "a");
-		const tick = (days: number, after: string[]) =>
+		const setServedRepos = (days: number, after: string[]) =>
 			writeControlFile(
 				{
 					...buildFreshControl(root, [], 0),
@@ -84,9 +84,9 @@ describe("stale-ticket-run", () => {
 				},
 			);
 		vi.stubEnv("WFC_REFILL_DIR", at("refill"));
-		tick(20, [root]);
-		tick(15, []);
-		tick(8, [root]);
+		setServedRepos(20, [root]);
+		setServedRepos(15, []);
+		setServedRepos(8, [root]);
 		vi.unstubAllEnvs();
 		const r = await run(["--dry-run"], {
 			envelopes: {
@@ -100,8 +100,20 @@ describe("stale-ticket-run", () => {
 				),
 			},
 		});
+		expect(r.status).toBe(0);
 		expect(r.stdout).toMatch(/^o\/a: 1 takeable, oldest 30 d, served$/m);
 		expect(r.stdout).toContain("o/a#5 takeable 8 d, never picked (claims: 0)");
+	});
+
+	it("warns where the scope record would not read (#8613)", async () => {
+		fs.mkdirSync(at("refill", ".refill-scope-changes.jsonl"), {
+			recursive: true,
+		});
+		const r = await run(["--dry-run"]);
+		expect(r.status).toBe(0);
+		expect(r.stderr).toContain(
+			".refill-scope-changes.jsonl would not read, so never-picked days count time a repo was not served",
+		);
 	});
 
 	it("exits 1 when the host checkout resolves no tracker", async () => {
