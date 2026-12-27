@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { cgroupOf, SLICE } from "../scorer/slice.mjs";
 import claudeBins from "../scripts/lib/claude-bin.js";
 import nothing from "../scripts/lib/noop.js";
 import { at } from "./home.mjs";
@@ -208,10 +209,6 @@ function buildWallEnv({ token, env = {} }) {
 	};
 }
 
-const UID = process.getuid?.();
-const cgroupOf = (scope) =>
-	`/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service/app.slice/${scope}`;
-
 function readCgroup(scope, file, keys) {
 	let text;
 	try {
@@ -244,6 +241,7 @@ export async function runInWall(run, command) {
 			"--quiet",
 			"--collect",
 			`--unit=${scope}`,
+			`--slice=${SLICE}`,
 			"-p",
 			`MemoryMax=${run.memoryMb}M`,
 			"-p",

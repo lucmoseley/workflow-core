@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { capTogether, SHARED_MB } from "../scorer/slice.mjs";
 import burn from "../scripts/lib/burn-mode.js";
 import reads from "../scripts/lib/file-read.js";
 import jsonl from "../scripts/lib/jsonl.js";
@@ -92,10 +93,14 @@ function readAtOnce() {
 }
 
 export function hasRoom({ freeMb, live, limitMb }) {
-	const mayGrowMb = [limitMb, ...live.map((r) => r.limitMb - r.heldMb)]
-		.map((mb) => Math.max(mb, 0))
-		.reduce((sum, mb) => sum + mb, 0);
-	return freeMb - mayGrowMb >= FLOOR_MB;
+	const sum = (all) => all.reduce((a, b) => a + b, 0);
+	const apart = sum(
+		[limitMb, ...live.map((r) => r.limitMb - r.heldMb)].map((mb) =>
+			Math.max(mb, 0),
+		),
+	);
+	const together = SHARED_MB - sum(live.map((r) => r.heldMb));
+	return freeMb - Math.min(apart, together) >= FLOOR_MB;
 }
 
 const readFreeMb = () =>
@@ -180,6 +185,7 @@ export async function runRounds({
 	if (!lock.acquire())
 		throw new Error(`rounds already run as pid ${lock.holder()}`);
 	try {
+		capTogether();
 		closeCutOff(budgetUsd);
 		const finished = finishedIds(readKey());
 		const byRound = Map.groupBy(

@@ -20,7 +20,7 @@ node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop:
 - Runs bill the seat in `CLAUDE_CONFIG_DIR`. A line of the plan file is one run: `{"id":"r1-4-none-1","round":1,"item":4,"arm":"none","ask":"Improve this figure."}`. Only the arm `reasonable` is kept going, and not in a reviewed run.
 - Everything lands in `~/extreme-target-trial/` (`TRIAL_HOME`), outside git: `results/<name>/` for the scorer, `key.jsonl` for which arm it was, `transcripts/<name>.jsonl`.
 - `rounds` ends with exit 3 when it pauses.
-- Up to six runs go at once. A run starts only where it and every live run could reach their memory limits with 1,094 MB left free. `--change-seat` lets a round begun on one seat finish on another. `--at-once` changes the six; a number in `~/extreme-target-trial/at-once` changes it while the rounds run, and 0 starts no more.
+- Up to six runs go at once. A run starts only where it and every live run could reach their memory limits with 1,094 MB left free. Runs and checks share one limit of 6,000 MB (`scorer/slice.mjs`), and no more than that is ever kept for them together. `--change-seat` lets a round begun on one seat finish on another. `--at-once` changes the six; a number in `~/extreme-target-trial/at-once` changes it while the rounds run, and 0 starts no more.
 - A worker's `/tmp` is in memory and counts against its limit; a reviewer's is on disk, since a reviewer clones the repository to compare.
 - While burn mode is on, a run of the next round may start when no run left in this round fits the free memory.
 - A run starts only where the seat's sign-in outlasts one and a half times the longest run seen of its item (15 to 60 minutes, 60 where none is seen).

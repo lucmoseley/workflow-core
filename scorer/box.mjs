@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isUnder } from "../scripts/lib/is-under.mts";
+import { cgroupOf, SLICE } from "./slice.mjs";
 
 const WORK = "/trial/work";
 const START = "/trial/start";
@@ -12,10 +13,6 @@ const HERE = import.meta.dirname;
 
 const NODE = path.resolve(path.dirname(process.execPath), "..");
 const CONDA = path.join(os.homedir(), "miniforge3");
-const USER = process.getuid?.();
-const cgroup = (scope) =>
-	`/sys/fs/cgroup/user.slice/user-${USER}.slice/user@${USER}.service/app.slice/${scope}`;
-
 const readNumber = (file, key) => {
 	try {
 		return Number(
@@ -67,6 +64,7 @@ export async function runInBox(box, command) {
 		"--quiet",
 		"--collect",
 		`--unit=${scope}`,
+		`--slice=${SLICE}`,
 		"-p",
 		`MemoryMax=${box.memoryMb}M`,
 		"-p",
@@ -147,7 +145,7 @@ export async function runInBox(box, command) {
 	let cpuS = 0;
 	let heldMb = 0;
 	const sampler = setInterval(() => {
-		const at = cgroup(scope);
+		const at = cgroupOf(scope);
 		cpuS = Math.max(cpuS, readNumber(`${at}/cpu.stat`, "usage_usec") / 1e6);
 		heldMb = Math.max(
 			heldMb,

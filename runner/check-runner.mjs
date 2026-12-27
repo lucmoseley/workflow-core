@@ -512,6 +512,12 @@ test("a run starts only where it and every live run could reach their limits, ab
 	assert.equal(hasRoom({ freeMb: 6093, live: two, limitMb: 2000 }), false);
 });
 
+test("two large runs may start where the limit they share fits", () => {
+	const live = [{ limitMb: 4000, heldMb: 500 }];
+	assert.equal(hasRoom({ freeMb: 6594, live, limitMb: 4000 }), true);
+	assert.equal(hasRoom({ freeMb: 6593, live, limitMb: 4000 }), false);
+});
+
 test("a start-up event with a tool, server or plugin past the wall stops the run", () => {
 	const ok = {
 		tools: ["Bash", "Edit", "Read", "Write", "EndConversation"],
