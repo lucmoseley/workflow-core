@@ -29,9 +29,10 @@ const {
 	stampFile,
 	writeStamp,
 } = require("./lib/commit-key.js");
-const { settleTestGate } = require("./lib/test-gate.js");
+const { settleTestGate, testGate } = require("./lib/test-gate.js");
 const { isHoldArmable, readConfig } = require("./lib/workflow-core-config.js");
 const { durationClock } = require("./lib/clock.js");
+const { buildOverloadText, overloadReading } = require("./lib/cpu-sample.js");
 const { runInTree } = require("./lib/isolated-worktree.js");
 const { SUITE_NOT_RUN_EXIT } = require("./lib/suite-output.js");
 const { trimEndRun } = require("./lib/trim-run.mts");
@@ -1319,6 +1320,23 @@ const runHold = (root, env, mode) =>
 		timeout: NO_TIMEOUT,
 	});
 
+/** @returns {{command: string|null, isStillDue: () => boolean}} */
+function readPreLockTest() {
+	const load = overloadReading();
+	const settle = () => settleTestGate((line) => err(`${NAME}: ${line}\n`));
+	const { gate, command, proof } = load.overloaded ? testGate({}) : settle();
+	return {
+		command: gate === "commit" ? command : null,
+		isStillDue: () => {
+			if (!load.overloaded || proof.state !== "stale") return true;
+			err(
+				`${NAME}: ${buildOverloadText(load)}; the verdict probe waits here, printing nothing, while its test command holds for load to fall.\n`,
+			);
+			return settle().gate === "commit";
+		},
+	};
+}
+
 /**
  * #1763
  * @param {() => RunFiles} runFilesNow
@@ -1329,9 +1347,9 @@ const runHold = (root, env, mode) =>
  */
 function preLockRun(runFilesNow, build, named, message) {
 	recordNewFiles(named);
-	let found;
+	let test;
 	try {
-		found = settleTestGate((line) => err(`${NAME}: ${line}\n`));
+		test = readPreLockTest();
 	} catch {
 		// #1639
 		err(
@@ -1339,7 +1357,7 @@ function preLockRun(runFilesNow, build, named, message) {
 		);
 		return;
 	}
-	const command = found.gate === "commit" ? found.command : null;
+	const { command } = test;
 	const holdOn = isHoldArmed();
 	if (command === null && !holdOn) return;
 	const files = runFilesNow();
@@ -1387,6 +1405,7 @@ function preLockRun(runFilesNow, build, named, message) {
 		env: runEnv,
 		due,
 	});
+	if (command !== null && !test.isStillDue()) due.shift();
 	const keyEnv = { ...process.env, GIT_INDEX_FILE: index };
 	/** @type {NodeJS.ProcessEnv} */
 	const stampEnv = {};
