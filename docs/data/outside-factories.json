@@ -13,6 +13,12 @@
 			"pin": null
 		},
 		{
+			"repo": "ray-amjad/skills",
+			"branch": "main",
+			"state": "unread",
+			"pin": null
+		},
+		{
 			"repo": "danielmiessler/LifeOS",
 			"branch": "main",
 			"state": "known",
