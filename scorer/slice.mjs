@@ -1,13 +1,22 @@
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 
 export const SLICE = "app-trial.slice";
 export const SHARED_MB = 6000; // guess, #8588
 
 const UID = process.getuid?.();
-export const cgroupOf = (scope) =>
-	`/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service/app.slice/${SLICE}/${scope}`;
+const SLICE_DIR = `/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service/app.slice/${SLICE}`;
+export const cgroupOf = (scope) => `${SLICE_DIR}/${scope}`;
 
-/** Every run and check of the trial, taken together, never holds more than SHARED_MB. */
+export function readSharedOoms() {
+	try {
+		const text = fs.readFileSync(`${SLICE_DIR}/memory.events.local`, "utf8");
+		return Number(/^oom (\d+)$/m.exec(text)?.[1] ?? 0);
+	} catch {
+		return 0;
+	}
+}
+
 export function capTogether() {
 	const user = (...args) =>
 		execFileSync("systemctl", ["--user", ...args], { encoding: "utf8" });

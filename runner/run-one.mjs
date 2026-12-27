@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { findFailures, readKept } from "../scorer/failures.mjs";
+import { readSharedOoms } from "../scorer/slice.mjs";
 import { at, ensureHome, removeTree } from "./home.mjs";
 import { copyItem, readPatch, stagePatch } from "./item.mjs";
 import {
@@ -228,6 +229,7 @@ export async function runOne({
 	let turns = 0;
 	let heldMb = null;
 	let oomKills = null;
+	const sharedOomsBefore = readSharedOoms();
 	const keptFilesNamed = new Set();
 	const end = (over) => {
 		if (over.status === "void")
@@ -237,6 +239,7 @@ export async function runOne({
 			turns,
 			heldMb,
 			oomKills,
+			sharedOoms: readSharedOoms() - sharedOomsBefore,
 			keptFilesNamed: [...keptFilesNamed],
 			minutes: +((Date.now() - startedAt - waitedMs) / 60_000).toFixed(1),
 			...over,
