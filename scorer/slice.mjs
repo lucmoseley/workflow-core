@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
 export const SLICE = "app-trial.slice";
-export const SHARED_MB = 6000; // guess, #8588
+export const SHARED_MB = 5000; // guess, #8588
 
 const UID = process.getuid?.();
 const SLICE_DIR = `/sys/fs/cgroup/user.slice/user-${UID}.slice/user@${UID}.service/app.slice/${SLICE}`;
