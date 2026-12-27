@@ -8,7 +8,7 @@ node runner/check-runner.mjs                       # the runner's own tests, wit
 node runner/prove-outer.mjs                        # the outer wall, no model; --tmp-on-disk for a reviewer's
 node runner/prove-agent.mjs walls                  # as an agent meets them, about $0.30; also no-sandbox, two-stage
 node runner/trial.mjs run --item 4 --arm none --ask "Improve this figure."
-node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop: finished runs are skipped
+node runner/trial.mjs rounds --plan plan.jsonl     # start again after any stop: finished runs are skipped, rows added to the plan are picked up
 ```
 
 - **A reviewed run** (the second trial, #8550) has `"review":true` in its plan line. After the worker's stop, a fresh agent in the same walls reviews the change (`review.mjs`), and the worker is resumed to repair each finding; then both once more. Review and repair together have $5 and 2 hours of their own. Prove it with `node runner/prove-review.mjs 8 "a library's text is kept by its file name"`, about $5.

@@ -167,6 +167,7 @@ function closeCutOff(budgetUsd) {
 
 export async function runRounds({
 	plan,
+	readPlan = () => plan,
 	atOnce = AT_ONCE,
 	offLimitUsd = OFF_LIMIT_USD,
 	budgetUsd = BUDGET_USD,
@@ -199,7 +200,7 @@ export async function runRounds({
 		const openRound = async (round) => {
 			const key = readKey();
 			say(
-				`round ${round}: ${byRound.get(round).length} to run, burn mode ${burn.isBurnOn() ? "on" : "off"}, $${offUsd(key).toFixed(2)} spent while off`,
+				`round ${round}: ${byRound.get(round)?.length ?? 0} to run, burn mode ${burn.isBurnOn() ? "on" : "off"}, $${offUsd(key).toFixed(2)} spent while off`,
 			);
 			if (isAtLimit(offLimitUsd)) return "limit";
 			const began = key.find(
@@ -221,8 +222,18 @@ export async function runRounds({
 			}
 			return null;
 		};
+		const known = new Set(plan.map((p) => p.id));
+		const readAdded = () => {
+			const added = readPlan().filter((p) => !known.has(p.id));
+			for (const p of added) {
+				known.add(p.id);
+				if (!items.has(p.item)) items.set(p.item, readItem(p.item));
+			}
+			return added;
+		};
 		const stopped = await runAll({
 			todo,
+			readAdded,
 			openRound,
 			items,
 			mySeat,
@@ -245,6 +256,7 @@ export async function runRounds({
 
 async function runAll({
 	todo,
+	readAdded,
 	openRound,
 	items,
 	mySeat,
@@ -313,6 +325,7 @@ async function runAll({
 		live.set(name, Object.assign(me, { ending, round: p.round }));
 	};
 	while (live.size > 0 || (queue.length > 0 && !stop)) {
+		queue.unshift(...readAdded().map((p) => ({ p, voids: 0 })));
 		if (!stop && queue.length > 0 && isAtLimit(offLimitUsd)) stop = "limit";
 		const key = queue.some(({ p }) => p.tenTimes) ? readKey() : [];
 		const ready = queue.filter(({ p }) => askOf(p, key) !== null);

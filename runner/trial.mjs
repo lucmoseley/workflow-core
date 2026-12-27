@@ -55,9 +55,10 @@ const limits = {
 	atOnce: readLimit("--at-once"),
 	offLimitUsd: readLimit("--off-limit-usd"),
 };
-async function runPlan(plan) {
+async function runPlan(readPlan) {
 	const ended = await runRounds({
-		plan,
+		plan: readPlan(),
+		readPlan,
 		changeSeat: flags["--change-seat"] === true,
 		...limits,
 	});
@@ -74,7 +75,7 @@ if (command === "run")
 			ask: need("--ask"),
 		},
 	]);
-else if (command === "rounds") await runPlan(readRuns(need("--plan")));
+else if (command === "rounds") await runPlan(() => readRuns(need("--plan")));
 else if (command === "status") {
 	const key = readKey();
 	const planned = cli.flagValue(flags, "--plan");

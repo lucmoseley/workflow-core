@@ -380,6 +380,20 @@ test("a run marked last starts after every other run", async () => {
 	assert.deepEqual(order.slice(3).sort(), ["a", "b", "c"]);
 });
 
+test("a run added to the plan while the rounds go on starts next", async () => {
+	reset();
+	const rows = plan(["a", 1, "normal"], ["b", 1, "normal"]);
+	const added = plan(["c", 1, "normal"]);
+	await runRounds({
+		plan: rows,
+		readPlan: () => (ids("done").length > 0 ? [...rows, ...added] : rows),
+		...quiet,
+		atOnce: 1,
+	});
+	assert.equal(ids("start")[1], "c");
+	assert.deepEqual(ids("done").sort(), ["a", "b", "c"]);
+});
+
 test("a goal comes from the run that was not void", () => {
 	const done = (name, id, gain) => ({
 		event: "done",
