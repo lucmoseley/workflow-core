@@ -112,10 +112,12 @@ const {
 	armCeiling,
 	ceilingHeadline,
 	ceilingMs,
+	carrierUnkilled,
+	killCarrying,
 	killGroup,
 	killTree,
 } = require("./lib/suite-ceiling.js");
-const { endSignalledTree } = require("./lib/signalled-tree.js");
+const { endSignalledGate } = require("./lib/signalled-tree.mts");
 
 const LABEL = QUEUE_RUNNER;
 const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --browser | --gate --tree <sha>] -- <command…>
@@ -1613,6 +1615,10 @@ function spawnGate({
 			const children = readProcessChildren(); // ruling:R8395-1
 			for (const failure of killTree("the gate", running.pid, children)) // ruling:R8395-1
 				err.write(`${LABEL}: ${failure}`);
+			const missed = seat.ticket
+				? killCarrying(GATE_ENV, seat.ticket, {})
+				: null;
+			if (missed) err.write(`${LABEL}: ${carrierUnkilled(missed, "the gate")}`);
 		},
 	});
 	if (held.error)
@@ -1693,15 +1699,12 @@ function spawnGate({
 			if (!pid || isClosed) running.kill(signal);
 			else if (ending) killGroup(pid, signal);
 			else
-				ending = endSignalledTree({
-					what: "the gate",
+				ending = endSignalledGate({
 					pgid: pid,
+					ticket: seat.ticket,
 					signal,
-					readChildren: readProcessChildren,
 					say: (text) => err.write(`${LABEL}: ${text}`),
-					...(options.signalGraceMs === undefined
-						? {}
-						: { graceMs: options.signalGraceMs }),
+					graceMs: options.signalGraceMs,
 				});
 		},
 	});

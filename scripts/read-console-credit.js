@@ -44,11 +44,11 @@ const FAILURE_CHARS = 400;
 
 /**
  * @typedef {{status: number|null, stdout: string, stderr: string}} ChildRun
- * @typedef {{runChild: (planDir: string) => ChildRun, sleep: (ms: number) => void}} Deps
+ * @typedef {{runChild: (planDir: string, timeoutMs: number) => ChildRun, sleep: (ms: number) => void}} Deps
  */
 
-/** @param {string} planDir */
-function runChromeChild(planDir) {
+/** @param {string} planDir @param {number} timeoutMs */
+function runChromeChild(planDir, timeoutMs) {
 	return spawnChild(
 		process.execPath,
 		[
@@ -64,7 +64,7 @@ function runChromeChild(planDir) {
 		{
 			cwd: "/",
 			env: { ...process.env, WFC_CHROME_TURN_WAIT_MS: String(TURN_WAIT_MS) },
-			timeout: TURN_WAIT_MS + CHILD_TIMEOUT_MS,
+			timeout: timeoutMs,
 		},
 	);
 }
@@ -94,10 +94,12 @@ const DEFAULT_DEPS = { runChild: runChromeChild, sleep: sleepSync };
  * @param {Deps} deps
  */
 function readConsole(planDir, { runChild, sleep }) {
-	const read = parseChildRun(runChild(planDir), planDir);
+	const run = () =>
+		parseChildRun(runChild(planDir, TURN_WAIT_MS + CHILD_TIMEOUT_MS), planDir);
+	const read = run();
 	if (!("why" in read) || read.why !== NOT_CONNECTED) return read;
 	sleep(RECONNECT_WAIT_MS);
-	return parseChildRun(runChild(planDir), planDir);
+	return run();
 }
 
 /**
@@ -142,6 +144,6 @@ function main(args, over = {}) {
 	return 0;
 }
 
-module.exports = { CHILD_SCRIPT_RUNS, CHILD_TIMEOUT_MS, main };
+module.exports = { main };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

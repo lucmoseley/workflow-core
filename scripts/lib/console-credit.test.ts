@@ -3,11 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-	CHILD_SCRIPT_RUNS,
-	CHILD_TIMEOUT_MS,
-	main,
-} from "../read-console-credit.js";
+import { main } from "../read-console-credit.js";
 import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake.ts";
 import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import { CHROME_TIMEOUT_MS_A_PAGE } from "./child-spawn.js";
@@ -24,6 +20,10 @@ import { LOGIN_CHECK_TIMEOUT_MS, launchAuthRefusal } from "./launch-auth.js";
 import { seatBudget } from "./overflow-budget.js";
 import { runInProcess } from "./run-in-process.js";
 
+// ruled, #8541 Q3
+const TURN_WAIT_MS = 60 * 60 * 1000;
+// measured: a child's script starts on a shut Chrome, #8580
+const CHILD_SCRIPT_RUNS = 9;
 const ACCOUNT = "seat@example.com";
 const ROW = {
 	remainingUsd: 170.02,
@@ -245,14 +245,22 @@ describe("read-console-credit.js", () => {
 		fs.rmSync(tmp, { recursive: true, force: true });
 	});
 
-	it("gives the Chrome child time for its login check on top of its other steps (#8615)", () => {
-		expect(CHILD_TIMEOUT_MS).toBeGreaterThanOrEqual(
-			LOGIN_CHECK_TIMEOUT_MS +
+	it("gives the Chrome child time for its login check on top of its turn wait and its page's steps (#8615)", () => {
+		const limits: number[] = [];
+		main(["WFC_TEST_KEY"], {
+			runChild: (_dir: string, timeoutMs: number) => {
+				limits.push(timeoutMs);
+				return succeeded(report(PAGE))();
+			},
+		});
+		expect(limits).toEqual([
+			TURN_WAIT_MS +
+				LOGIN_CHECK_TIMEOUT_MS +
 				CHROME_TIMEOUT_MS_A_PAGE +
 				CHILD_SCRIPT_RUNS * COMMAND_START_MS +
 				OPEN_WAIT_MS +
 				PAIR_WAIT_MS,
-		);
+		]);
 	});
 
 	it("logs a good read as the key's reading, on its plan seat", () => {

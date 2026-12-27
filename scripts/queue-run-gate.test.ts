@@ -27,6 +27,10 @@ import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./queue-run.js";
 
+// guess, #8615
+const HELD_MS = 400;
+// guess, #8615
+const SHORT_GRACE_MS = 300;
 const PYTEST_COST = path.resolve(__dirname, "pytest-cost.mts");
 
 describe("queue-run.js", () => {
@@ -606,7 +610,7 @@ describe("queue-run.js", () => {
 				);
 				const one = await awaitStarted("the child", path.join(f.dir, "one"));
 				f.signals.emit("SIGTERM");
-				const pause = new Promise((r) => setTimeout(r, 400, "held"));
+				const pause = new Promise((r) => setTimeout(r, HELD_MS, "held"));
 				expect(await Promise.race([done, pause])).toBe("held");
 				expect(f.readMarkers()).toHaveLength(1);
 				fs.writeFileSync(path.join(f.dir, "may"), "");
@@ -623,7 +627,7 @@ describe("queue-run.js", () => {
 				const { f, done } = startGate(
 					(dir) =>
 						`${buildDeaf(path.join(dir, "one"))} & setsid ${buildDeaf(path.join(dir, "two"))} & wait`,
-					{ signalGraceMs: 300 },
+					{ signalGraceMs: SHORT_GRACE_MS },
 				);
 				const one = await awaitStarted("the deaf", path.join(f.dir, "one"));
 				const two = await awaitStarted("the apart", path.join(f.dir, "two"));
@@ -632,6 +636,28 @@ describe("queue-run.js", () => {
 				expect([one, two].map(pidAlive)).toEqual([false, false]);
 				expect(f.err.join("")).toMatch(/still running 0\.3s after SIGTERM/);
 			});
+
+			it.each([
+				["the ceiling", 1],
+				["a signal", 143],
+			])(
+				"ends a process whose parent had already exited, in a group outside the gate's tree, on %s (#8615)",
+				async (by, status) => {
+					const { f, done, fire } = startGate(
+						(dir) =>
+							`${buildShell(`setsid ${buildSleeper(path.join(dir, "one"))} & exit 0`)}; sleep 300 && true`,
+						{ signalGraceMs: SHORT_GRACE_MS },
+					);
+					const orphan = await awaitStarted(
+						"the orphan",
+						path.join(f.dir, "one"),
+					);
+					if (by === "a signal") f.signals.emit("SIGTERM");
+					else fire();
+					expect(await done).toBe(status);
+					await waitGone("the orphan", orphan);
+				},
+			);
 
 			it("ends the group where the process table will not read (#8615)", async () => {
 				const { f, done } = startGate(
