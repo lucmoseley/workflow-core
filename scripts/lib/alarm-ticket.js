@@ -56,7 +56,7 @@ function buildCloseComment(rec, main, firing) {
  * @param {string} markers
  * @returns {(pass: {main: string|null,
  *   alarms: import("./queue-alarms.js").FiringAlarm[],
- *   loop: import("./queue-alarms.js").LoopReading}) => string[]}
+ *   loop: import("./queue-alarms.js").LoopActivity}) => string[]}
  */
 function alarmTicketTender(deps, markers) {
 	const ticket = recordTicket(deps, {
