@@ -21,7 +21,7 @@ const RUN_LIMIT = 24;
  * @typedef {{
  *   control: Pick<import("./refill-loop.js").Control, "paused"|"lastPause">|null,
  *   launches: Pick<import("./refill-loop.js").LoopLaunch, "launchedAt">[],
- * }} LoopReading
+ * }} LoopActivity
  */
 
 const ALARM_RUN_FIELDS = /** @type {const} */ ({
@@ -59,13 +59,17 @@ function firingAlarm(name, runs, main) {
 
 /**
  * @param {FiringAlarm} a
- * @param {LoopReading} loop
+ * @param {LoopActivity} loop
  */
 const isQuietExplained = (a, { control, launches }) =>
 	a.name === QUIET_NAME &&
-	(launches.some((l) => a.at - l.launchedAt < QUIET_MS) || // ruling:R8609-1
+	(launches.some((l) => isJustBefore(l.launchedAt, a.at)) || // ruling:R8609-1
 		(control !== null &&
 			(control.paused !== undefined || isInGrace(a.at, control.lastPause))));
+
+/** @param {number} launchedAt @param {number} at */
+const isJustBefore = (launchedAt, at) =>
+	launchedAt <= at && at - launchedAt < QUIET_MS;
 
 /**
  * @param {number} at

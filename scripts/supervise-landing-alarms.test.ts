@@ -64,16 +64,51 @@ it("files one urgent alarm ticket for two failed Landing quiet 14h runs at main'
 	);
 });
 
+const writePause = () =>
+	fs.writeFileSync(
+		path.join(tmp, ".refill-loop-control.json"),
+		JSON.stringify({ paused: { by: "founder", at: 5 } }),
+	);
+const writeLaunch = (ago: number) =>
+	fs.writeFileSync(
+		path.join(tmp, REFILL_STATE_FILE),
+		JSON.stringify({
+			launches: [
+				{
+					root: "/elsewhere",
+					issues: [1],
+					prompt: "/implement 1",
+					seat: "/seat",
+					launchedAt: Date.now() - ago,
+					finishedAt: null,
+					jobId: null,
+				},
+			],
+		}),
+	);
+
 it.each([
-	["landing-quiet.yml", 0],
-	["queue-wait.yml", 1],
+	["paused (#8287)", "landing-quiet.yml", writePause, 0],
+	["paused (#8287)", "queue-wait.yml", writePause, 1],
+	[
+		"last launching 1 h ago (#8609)",
+		"landing-quiet.yml",
+		() => writeLaunch(60 * MIN),
+		0,
+	],
+	[
+		"last launching 15 h ago (#8609)",
+		"landing-quiet.yml",
+		() => writeLaunch(15 * 60 * MIN),
+		1,
+	],
 ])(
-	"with the refill loop paused, a red %s run files %i ticket(s) (#8287)",
-	(file, filed) => {
+	"with the refill loop %s, a red %s run files its ticket only where owed",
+	(_loop, workflow, writeLoop, filed) => {
 		const main = commit("seed", 40 * 60 * MIN, "main");
 		const workflows = path.join(work, ".github", "workflows");
 		fs.mkdirSync(workflows, { recursive: true });
-		fs.writeFileSync(path.join(workflows, file), "");
+		fs.writeFileSync(path.join(workflows, workflow), "");
 		fs.writeFileSync(
 			runs,
 			JSON.stringify([
@@ -87,10 +122,7 @@ it.each([
 				},
 			]),
 		);
-		fs.writeFileSync(
-			path.join(tmp, ".refill-loop-control.json"),
-			JSON.stringify({ paused: { by: "founder", at: 5 } }),
-		);
+		writeLoop();
 
 		const r = supervise();
 
@@ -98,47 +130,6 @@ it.each([
 		expect(readIssues()).toHaveLength(filed);
 	},
 );
-
-it("files no ticket for a red landing-quiet.yml run while the refill loop's state shows a launch in its 14 hours (#8609)", () => {
-	const main = commit("seed", 15 * 60 * MIN, "main");
-	const workflows = path.join(work, ".github", "workflows");
-	fs.mkdirSync(workflows, { recursive: true });
-	fs.writeFileSync(path.join(workflows, "landing-quiet.yml"), "");
-	fs.writeFileSync(
-		runs,
-		JSON.stringify([
-			{
-				databaseId: 1,
-				headBranch: "main",
-				event: "schedule",
-				conclusion: "failure",
-				createdAt: new Date(Date.now() - MIN).toISOString(),
-				headSha: main,
-			},
-		]),
-	);
-	fs.writeFileSync(
-		path.join(tmp, REFILL_STATE_FILE),
-		JSON.stringify({
-			launches: [
-				{
-					root: "/elsewhere",
-					issues: [1],
-					prompt: "/implement 1",
-					seat: "/seat",
-					launchedAt: Date.now() - 60 * MIN,
-					finishedAt: null,
-					jobId: null,
-				},
-			],
-		}),
-	);
-
-	const r = supervise();
-
-	expect(r.status, r.stderr).toBe(0);
-	expect(readIssues()).toEqual([]);
-});
 
 it("names an alarm read that fails and fails the pass, the queue's acts still made (#4772)", () => {
 	commit("seed", 0, "main");
