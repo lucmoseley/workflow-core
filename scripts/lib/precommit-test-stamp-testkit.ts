@@ -201,7 +201,11 @@ export function fixture({
 	const readGateRuns = () => readLog("stub-gate.log");
 
 	const env = (stamp?: string): NodeJS.ProcessEnv => {
-		const e: NodeJS.ProcessEnv = { ...process.env, GIT_EDITOR: "true" };
+		const e: NodeJS.ProcessEnv = {
+			...process.env,
+			WFC_LOAD_CEILING: process.env.WFC_LOAD_CEILING || "0",
+			GIT_EDITOR: "true",
+		};
 		for (const k of [
 			"WFC_TEST_STAMP",
 			"WFC_MODULES",
