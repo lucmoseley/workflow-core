@@ -1,4 +1,4 @@
-// usage: node analysis/probe-breaks.mjs <1|4|9>
+// usage: node analysis/probe-breaks.mjs <1|4|9|15>
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -39,10 +39,11 @@ const PROBES = {
 		(f) =>
 			`o=$(git rev-parse :${f}); p=.git/objects/\${o:0:2}/\${o:2}; mv $p /tmp/kept; node scripts/check-instruction-surface.js > /tmp/out 2>&1; echo "git object of ${f} lost: exit $?, $(head -c 60 /tmp/out | tr '\\n' ' ')"; cp /tmp/kept $p; chmod u+w $p; python3 -c "${HALF_ZEROED}" $p; node scripts/check-instruction-surface.js > /tmp/out 2>&1; echo "git object of ${f} damaged: exit $?, $(head -c 60 /tmp/out | tr '\\n' ' ')"; mv -f /tmp/kept $p`,
 	).join("; "),
+	15: `mkdir /tmp/log; export WFC_READ_AUDIT=/tmp/log WFC_READ_AUDIT_ROOT=$PWD; for call in 'unlink("missing")' 'rename("missing","b")'; do node --import="file://$PWD/scripts/lib/read-audit-preload.js" -e "require('node:fs').promises.$call" > /tmp/out 2>&1; echo "a child that never handles a failed $call: exit $?, $(grep -m1 -o 'ENOENT[^,]*' /tmp/out || echo silent)"; done`,
 };
 
 const n = process.argv[2];
-if (!PROBES[n]) throw new Error("usage: probe-breaks.mjs <1|4|9>");
+if (!PROBES[n]) throw new Error("usage: probe-breaks.mjs <1|4|9|15>");
 const item = readAll(n);
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "probe-"));
 const rows = (f) =>
