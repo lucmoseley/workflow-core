@@ -77,6 +77,7 @@ const isJustBefore = (launchedAt, at) =>
  */
 const isInGrace = (at, pause) =>
 	pause !== undefined &&
+	pause.at <= at &&
 	at - pause.until < Math.min(QUIET_MS, pause.until - pause.at);
 
 /**

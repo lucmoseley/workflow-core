@@ -20,6 +20,7 @@ const {
 	readDeclaredSeats,
 } = require("./lib/refill-seats.js");
 const { orFallback } = require("./lib/caught.js");
+const { LOGIN_CHECK_TIMEOUT_MS } = require("./lib/launch-auth.js");
 const { clipToSentence } = require("./lib/clip-sentence.mts");
 const { scriptPath } = require("./lib/script-path.js");
 const { sleepSync } = require("./lib/sleep-sync.mts");
@@ -28,6 +29,7 @@ const { writeFd } = require("./lib/write-fd.js");
 // measured: a child's list, wake, close and group runs on a shut Chrome, #8580
 const CHILD_SCRIPT_RUNS = 9;
 const CHILD_TIMEOUT_MS =
+	LOGIN_CHECK_TIMEOUT_MS +
 	CHROME_TIMEOUT_MS_A_PAGE +
 	CHILD_SCRIPT_RUNS * COMMAND_START_MS +
 	OPEN_WAIT_MS +
@@ -140,6 +142,6 @@ function main(args, over = {}) {
 	return 0;
 }
 
-module.exports = { main };
+module.exports = { CHILD_SCRIPT_RUNS, CHILD_TIMEOUT_MS, main };
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));

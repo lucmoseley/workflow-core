@@ -3,9 +3,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { main } from "../read-console-credit.js";
+import {
+	CHILD_SCRIPT_RUNS,
+	CHILD_TIMEOUT_MS,
+	main,
+} from "../read-console-credit.js";
 import { buildAgentsBranch, buildJobRow } from "./agents-stop-fake.ts";
 import { buildAuthStatusBranch } from "./auth-status-fake.ts";
+import { CHROME_TIMEOUT_MS_A_PAGE } from "./child-spawn.js";
+import { PAIR_WAIT_MS } from "./chrome-profile.mts";
+import { COMMAND_START_MS, OPEN_WAIT_MS } from "./chrome-windows.mts";
 import { writeClaudeStub } from "./claude-stub.ts";
 import {
 	isConsoleReadDue,
@@ -13,7 +20,7 @@ import {
 	readConsoleLog,
 } from "./console-credit.js";
 import { writeCostTable } from "./cost-table-testkit.ts";
-import { launchAuthRefusal } from "./launch-auth.js";
+import { LOGIN_CHECK_TIMEOUT_MS, launchAuthRefusal } from "./launch-auth.js";
 import { seatBudget } from "./overflow-budget.js";
 import { runInProcess } from "./run-in-process.js";
 
@@ -236,6 +243,16 @@ describe("read-console-credit.js", () => {
 
 	afterEach(() => {
 		fs.rmSync(tmp, { recursive: true, force: true });
+	});
+
+	it("gives the Chrome child time for its login check on top of its other steps (#8615)", () => {
+		expect(CHILD_TIMEOUT_MS).toBeGreaterThanOrEqual(
+			LOGIN_CHECK_TIMEOUT_MS +
+				CHROME_TIMEOUT_MS_A_PAGE +
+				CHILD_SCRIPT_RUNS * COMMAND_START_MS +
+				OPEN_WAIT_MS +
+				PAIR_WAIT_MS,
+		);
 	});
 
 	it("logs a good read as the key's reading, on its plan seat", () => {

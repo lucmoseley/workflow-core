@@ -462,7 +462,7 @@ describe("queue-run.js", () => {
 			]);
 		});
 
-		describe("a real command killed at the suite ceiling", () => {
+		describe("a real command killed at the suite ceiling or by a signal", () => {
 			const started: number[] = [];
 			afterEach(() => {
 				vi.restoreAllMocks();
@@ -488,7 +488,10 @@ describe("queue-run.js", () => {
 			const waitGone = (what: string, pid: number) =>
 				waitUntil(`${what} to be gone`, () => !pidAlive(pid));
 
-			const startGate = (buildCommand: (dir: string) => string) => {
+			const startGate = (
+				buildCommand: (dir: string) => string,
+				extra: object = {},
+			) => {
 				const f = buildFixture();
 				vi.stubEnv("TMPDIR", f.dir);
 				let fire: () => void = noop;
@@ -498,6 +501,7 @@ describe("queue-run.js", () => {
 						fire = onCeiling;
 						return noop;
 					},
+					...extra,
 				});
 				const done = main(
 					["--gate", "--tree", emptyTree, "--", buildCommand(f.dir)],
@@ -579,6 +583,66 @@ describe("queue-run.js", () => {
 				expect(f.err.join("")).toContain(
 					`a process of the gate could not be killed (pid ${one}: EPERM)`,
 				);
+			});
+
+			it("leaves no process of a compound command once SIGTERM has ended the run (#8615)", async () => {
+				const { f, g, done } = startGate(
+					(dir) => `${buildSleeper(path.join(dir, "one"))} && true`,
+				);
+				const one = await awaitStarted("the child", path.join(f.dir, "one"));
+				f.signals.emit("SIGTERM");
+				expect(await done).toBe(143);
+				expect(pidAlive(one)).toBe(false);
+				expect(f.readMarkers()).toEqual([]);
+				expect(g.readGates()).toEqual([
+					expect.objectContaining({ outcome: "killed" }),
+				]);
+			});
+
+			it("keeps the seat while a signalled child cleans up, and lets it finish (#8615)", async () => {
+				const { f, done } = startGate(
+					(dir) =>
+						`cd ${shellQuote(dir)} && ${buildShell("exec 2>/dev/null; trap 'until [ -e may ]; do sleep 0.05; done; echo 1 > cleaned; exit' TERM; echo $$ > one; while :; do sleep 0.05; done")} && true`,
+				);
+				const one = await awaitStarted("the child", path.join(f.dir, "one"));
+				f.signals.emit("SIGTERM");
+				const pause = new Promise((r) => setTimeout(r, 400, "held"));
+				expect(await Promise.race([done, pause])).toBe("held");
+				expect(f.readMarkers()).toHaveLength(1);
+				fs.writeFileSync(path.join(f.dir, "may"), "");
+				expect(await done).toBe(143);
+				expect(pidAlive(one)).toBe(false);
+				expect(fs.existsSync(path.join(f.dir, "cleaned"))).toBe(true);
+			});
+
+			it("kills what outlives the signal's grace, one in its own group included (#8615)", async () => {
+				const buildDeaf = (file: string) =>
+					buildShell(
+						`trap '' TERM; echo $$ > ${shellQuote(file)}; exec sleep 300`,
+					);
+				const { f, done } = startGate(
+					(dir) =>
+						`${buildDeaf(path.join(dir, "one"))} & setsid ${buildDeaf(path.join(dir, "two"))} & wait`,
+					{ signalGraceMs: 300 },
+				);
+				const one = await awaitStarted("the deaf", path.join(f.dir, "one"));
+				const two = await awaitStarted("the apart", path.join(f.dir, "two"));
+				f.signals.emit("SIGTERM");
+				expect(await done).toBe(143);
+				expect([one, two].map(pidAlive)).toEqual([false, false]);
+				expect(f.err.join("")).toMatch(/still running 0\.3s after SIGTERM/);
+			});
+
+			it("ends the group where the process table will not read (#8615)", async () => {
+				const { f, done } = startGate(
+					(dir) => `${buildSleeper(path.join(dir, "one"))} && true`,
+				);
+				const one = await awaitStarted("the child", path.join(f.dir, "one"));
+				vi.stubEnv("WFC_PROC", path.join(f.dir, "no-proc"));
+				f.signals.emit("SIGTERM");
+				expect(await done).toBe(143);
+				expect(pidAlive(one)).toBe(false);
+				expect(f.err.join("")).toMatch(/process table would not read/);
 			});
 		});
 
