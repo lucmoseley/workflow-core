@@ -478,18 +478,16 @@ describe("rows run side by side", () => {
 		expect(r.started).toEqual(["a"]);
 	});
 
-	it("starts no row where a signalled row's verdict lands while the dispatcher reads its own signals (#8611)", async () => {
-		const reads: PromiseWithResolvers<null>[] = [];
-		const r = await start(buildRows("a", "b", "c"), 2, () => {
-			const read = Promise.withResolvers<null>();
-			reads.push(read);
-			if (reads.length !== 3) read.resolve(null);
-			return read.promise;
-		});
+	it("starts no row where a signalled row's verdict lands while the dispatcher reads its own signals (#8611); paired with 'stops on a signal only a row's own process caught'", async () => {
+		const heldRead = Promise.withResolvers<null>();
+		let isReadHeld = false;
+		const r = await start(buildRows("a", "b", "c"), 2, async () =>
+			isReadHeld ? heldRead.promise : null,
+		);
+		isReadHeld = true;
 		await r.finish("a");
-		expect(reads).toHaveLength(3);
 		await r.finish("b", { stopped: 130 });
-		reads[2]?.resolve(null);
+		heldRead.resolve(null);
 		await new Promise(setImmediate);
 		expect(r.started).toEqual(["a", "b"]);
 		expect(await r.done).toBe(130);
