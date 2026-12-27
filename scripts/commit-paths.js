@@ -1324,7 +1324,7 @@ const runHold = (root, env, mode) =>
 function readPreLockTest() {
 	const load = overloadReading();
 	const settle = () => settleTestGate((line) => err(`${NAME}: ${line}\n`));
-	const { gate, command, proof } = load.overloaded ? testGate({}) : settle();
+	const { gate, command, proof } = load.overloaded ? testGate({}) : settle(); // ruling:R8612-1
 	return {
 		command: gate === "commit" ? command : null,
 		isStillDue: () => {
