@@ -81,6 +81,18 @@ function lastMoveOf(changes: ScopeChange[], roots: string[]) {
 	return null;
 }
 
+export function buildServedSince(
+	changes: ScopeChange[] | null,
+	root: string,
+): string | null {
+	const rows = changes ?? [];
+	const start = rows.findLastIndex((c) => !c.after.includes(root)) + 1;
+	const first = rows.at(start);
+	if (first === undefined) return null;
+	const wasUnserved = start > 0 || first.before?.includes(root) === false;
+	return wasUnserved ? first.at : null;
+}
+
 export function buildUntickText(
 	changes: ScopeChange[] | null,
 	roots: string[],

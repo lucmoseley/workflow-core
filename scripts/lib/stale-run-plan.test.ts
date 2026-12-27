@@ -54,6 +54,7 @@ const buildRepo = (over: Partial<SnapRepo> = {}): SnapRepo => ({
 	tracker: REPO,
 	fault: null,
 	served: true,
+	servedSince: null,
 	pin: null,
 	bumps: [],
 	frontier: [],
@@ -1284,6 +1285,40 @@ describe("planStaleRun: the catalogue", () => {
 		expect(texts(unseen)).toEqual([
 			"o/r#1 takeable 9 d, never picked (claims: 0)",
 		]);
+	});
+
+	const buildPlanServedSince = (servedSince: string | null) =>
+		buildPlan([
+			buildRepo({
+				servedSince,
+				frontier: [2],
+				issues: [
+					buildIssue(1, {
+						blockedBy: [{ repo: null, number: 2, state: "open" }],
+					}),
+					buildIssue(2, { createdAt: daysAgo(29) }),
+				],
+			}),
+		]);
+
+	it("unclassified: a repo ticked within the floor lists no ticket it waited out unserved, nor one blocked by it (#8613)", () => {
+		const p = buildPlanServedSince(daysAgo(1));
+		expect(p.lines).toEqual([]);
+		expect(p.takeable).toEqual({ "o/r": { 2: daysAgo(29) } });
+	});
+
+	it("unclassified: past the floor, the days count from the tick (#8613)", () => {
+		expect(texts(buildPlanServedSince(daysAgo(8)))).toContain(
+			"o/r#2 takeable 8 d, never picked (claims: 0)",
+		);
+	});
+
+	it("unclassified: a tick older than the takeable date, or none known, leaves the count on the takeable date (#8613)", () => {
+		for (const since of [daysAgo(40), null])
+			expect(texts(buildPlanServedSince(since))).toEqual([
+				"o/r#2 takeable 29 d, never picked (claims: 0)",
+				"o/r#1 blocked by o/r#2 (unclassified, 29 d)",
+			]);
 	});
 
 	it("unclassified: a frontier error or tracker fault carries the repo's takeable record forward (#6117)", () => {
