@@ -65,7 +65,7 @@ const HUNG_MS = LONGEST_GAP_MS + HEARTBEAT_MS;
  * @property {import("./machine-clock.js").MachineClock} clock
  * @property {import("./lander-files.js").Heartbeat|null} heartbeat
  * @property {(beat: import("./lander-files.js").Heartbeat) => boolean} alive
- * @property {number} refsOnOrigin
+ * @property {readonly Pick<import("./queue-lander.js").QueueRef, "name" | "sha">[]} queueRefs
  * @property {number} owed
  * @property {HeldRead} held
  */
@@ -80,11 +80,13 @@ const running = (r) => r.heartbeat !== null && r.alive(r.heartbeat);
 function stallFindings(r) {
 	const { now, gauge, heartbeat } = r;
 	const oldest = oldestWaiting(gauge.waiting);
-	if (oldest === null) return [];
+	const ref = oldest ?? r.queueRefs[0];
+	if (!ref) return [];
 	/** @type {StallFinding[]} */
 	const found = [];
-	const at = `${queueBranch(oldest.name)} ${short(oldest.sha)}`;
-	const stalled = buildStalledFinding(r, oldest, at);
+	const at = `${queueBranch(ref.name)} ${short(ref.sha)}`;
+	const owes = oldest ? `${at} waits` : `${at} has landed but is not deleted`;
+	const stalled = oldest && buildStalledFinding(r, oldest, at);
 	if (stalled) found.push(stalled);
 	if (r.held.kind === "held")
 		found.push({ tag: "LANDER-HELD", line: buildHeldLine(r.held) });
@@ -95,14 +97,14 @@ function stallFindings(r) {
 		if (age > HUNG_MS)
 			found.push({
 				tag: "LANDER-HUNG",
-				line: `${at} waits and the queue lander, pid ${heartbeat.pid}, still runs but last beat ${Math.round(age / 60_000)} min ago, past the ${HUNG_MS / 60_000} min its longest step between beats can take`,
+				line: `${owes} and the queue lander, pid ${heartbeat.pid}, still runs but last beat ${Math.round(age / 60_000)} min ago, past the ${HUNG_MS / 60_000} min its longest step between beats can take`,
 			});
 		return found;
 	}
 	if (!(heartbeat && now - Date.parse(heartbeat.at) <= STALE_MS))
 		found.push({
 			tag: "LANDER-DEAD",
-			line: `${at} waits and no queue lander is running, its heartbeat ${heartbeat ? `last written ${heartbeat.at}` : "absent"}`,
+			line: `${owes} and no queue lander is running, its heartbeat ${heartbeat ? `last written ${heartbeat.at}` : "absent"}`,
 		});
 	return found;
 }
@@ -178,7 +180,7 @@ function supervision(r) {
 	const dead = found.some((f) => f.tag === "LANDER-DEAD");
 	const stalled = found.find((f) => "movedAt" in f);
 	return {
-		start: (r.refsOnOrigin > 0 || r.owed > 0) && !live,
+		start: (r.queueRefs.length > 0 || r.owed > 0) && !live,
 		ticket:
 			stalled && "movedAt" in stalled && oldest !== null && (dead || live)
 				? {
@@ -218,7 +220,7 @@ function readQueue(root, now) {
 		main,
 		movedAt: main === null ? null : mainMovedAt(committedAt(root, main), rows),
 		gauge: queueGaugeOf(queue, rows, now),
-		refsOnOrigin: queue.length,
+		queueRefs: queue,
 		clock: recordWake(path.join(markersDir(root), WAKE), {
 			startedAt:
 				now -

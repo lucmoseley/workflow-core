@@ -67,7 +67,7 @@ const reading = (
 		main: "a".repeat(40),
 		movedAt: NOW - 10 * MIN,
 		gauge: buildGauge(since),
-		refsOnOrigin: since === null ? 0 : 1,
+		queueRefs: since === null ? [] : [{ name: "fix-it", sha: Q }],
 		clock: { floor: NOW - 24 * 60 * MIN, wakes: [] },
 		heartbeat: { pid: 7, at: new Date(NOW - MIN).toISOString(), batch: null },
 		alive: () => false,
@@ -453,10 +453,20 @@ describe("supervision", () => {
 		});
 	});
 
-	it("starts a lander with no queue ref waiting where a landed ref is still on origin (#8630)", () => {
-		expect(
-			supervision(reading({ since: null, refsOnOrigin: 1, heartbeat: null })),
-		).toEqual({ start: true, ticket: null });
+	it("starts a lander, reports it dead and files no stall ticket where only a landed ref is left on origin (#8630)", () => {
+		const r = reading({
+			since: null,
+			queueRefs: [{ name: "fix-it", sha: Q }],
+			heartbeat: null,
+			movedAt: stale(1),
+		});
+		expect(stallFindings(r)).toEqual([
+			{
+				tag: "LANDER-DEAD",
+				line: "queue/fix-it bbbbbbbbb has landed but is not deleted and no queue lander is running, its heartbeat absent",
+			},
+		]);
+		expect(supervision(r)).toEqual({ start: true, ticket: null });
 	});
 
 	it("starts a lander with no queue ref waiting where a drop is owed a decision, and none while a lander runs (#4950)", () => {
