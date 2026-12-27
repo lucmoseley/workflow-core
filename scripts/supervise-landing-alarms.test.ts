@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
+import { REFILL_STATE_FILE } from "./lib/refill-dir.js";
 import {
 	commit,
 	installLandingSandbox,
@@ -97,6 +98,47 @@ it.each([
 		expect(readIssues()).toHaveLength(filed);
 	},
 );
+
+it("files no ticket for a red landing-quiet.yml run while the refill loop's state shows a launch in its 14 hours (#8609)", () => {
+	const main = commit("seed", 15 * 60 * MIN, "main");
+	const workflows = path.join(work, ".github", "workflows");
+	fs.mkdirSync(workflows, { recursive: true });
+	fs.writeFileSync(path.join(workflows, "landing-quiet.yml"), "");
+	fs.writeFileSync(
+		runs,
+		JSON.stringify([
+			{
+				databaseId: 1,
+				headBranch: "main",
+				event: "schedule",
+				conclusion: "failure",
+				createdAt: new Date(Date.now() - MIN).toISOString(),
+				headSha: main,
+			},
+		]),
+	);
+	fs.writeFileSync(
+		path.join(tmp, REFILL_STATE_FILE),
+		JSON.stringify({
+			launches: [
+				{
+					root: "/elsewhere",
+					issues: [1],
+					prompt: "/implement 1",
+					seat: "/seat",
+					launchedAt: Date.now() - 60 * MIN,
+					finishedAt: null,
+					jobId: null,
+				},
+			],
+		}),
+	);
+
+	const r = supervise();
+
+	expect(r.status, r.stderr).toBe(0);
+	expect(readIssues()).toEqual([]);
+});
 
 it("names an alarm read that fails and fails the pass, the queue's acts still made (#4772)", () => {
 	commit("seed", 0, "main");

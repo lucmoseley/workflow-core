@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROOT } from "./lib/precommit-gate-testkit.ts";
-import { isPauseQuiet } from "./lib/queue-alarms.js";
+import { isQuietExplained } from "./lib/queue-alarms.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { loadWorkflow } from "./lib/workflow-yaml-testkit.ts";
 
@@ -68,15 +68,23 @@ describe("landing-quiet.yml", () => {
 		expect(job?.name).toContain(`${hours} hours`);
 	});
 
-	it("allows a resumed loop the same hours before its ticket", () => {
-		const span = Number(quietHours) * 3600 * 1000;
-		const isHeldAt = (at: number) =>
-			isPauseQuiet(
-				{ name: String(workflow.name), run: 1, at, count: 1 },
-				{ lastPause: { at: -2 * span, until: 0 } },
-			);
-		expect([isHeldAt(span - 1), isHeldAt(span)]).toEqual([true, false]);
-	});
+	it.each([
+		["resumed", 0, []],
+		["launching", undefined, [{ launchedAt: 0 }]],
+	])(
+		"allows a %s loop the same hours before its ticket",
+		(_name, until, launches) => {
+			const span = Number(quietHours) * 3600 * 1000;
+			const control =
+				until === undefined ? null : { lastPause: { at: -2 * span, until } };
+			const isHeldAt = (at: number) =>
+				isQuietExplained(
+					{ name: String(workflow.name), run: 1, at, count: 1 },
+					{ control, launches },
+				);
+			expect([isHeldAt(span - 1), isHeldAt(span)]).toEqual([true, false]);
+		},
+	);
 
 	it("passes on a push inside the 14 hours", () => {
 		const run = runStep(pushed(13.9));

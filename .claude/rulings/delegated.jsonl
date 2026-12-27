@@ -169,3 +169,4 @@
 {"id":"R8589-1","issue":8589,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8589#issuecomment-8096422587","governs":["scripts/lib/rulings-merge.mts"]}
 {"id":"R5862-2","issue":5862,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/5862#issuecomment-8097632358","governs":[]}
 {"id":"R8579-1","issue":8579,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8579#issuecomment-8097594633","governs":[]}
+{"id":"R8609-1","issue":8609,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8609#issuecomment-8116467809","governs":["scripts/lib/queue-alarms.js"]}
