@@ -200,8 +200,10 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 				"lib/deny-capable.js": "#3272",
 				"lib/echo-record.js": "#2787",
 				"lib/git-file.js": "#5933",
+				"lib/guard-fires.js": "#8585",
 				"lib/hook-envelope.js": "#2786",
 				"lib/hook-events.js": "#3438",
+				"lib/issue-gate.js": "#8585",
 				"lib/launch-route.js": "#5800",
 				"lib/level-main.js": "#4248",
 				"lib/part-suite-peak.js": "#5366",
@@ -216,8 +218,8 @@ describe("guard-dispatch.js's per-call cost under PreToolUse (#5338)", () => {
 				"lib/tree-drift.js": "#1464",
 				"lib/vitest-runner.mts": "#6140",
 			},
-			// measured 1640063, #7718
-			maxBytes: 2_051_000,
+			// measured 1276601, #8585
+			maxBytes: 1_596_000,
 		});
 		expect(r.children).toEqual(["git rev-parse"]);
 	});
@@ -266,6 +268,8 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 		// #1497
 		assertPin(r, {
 			deny: {
+				"lib/agent-liveness.js": "#8585",
+				"lib/arbiter-store.js": "#8585",
 				"lib/core-contract.js": "#6219",
 				"lib/deny-capable.js": "#3272",
 				"lib/git-file.js": "#5933",
@@ -280,13 +284,14 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 				"lib/run-memory.js": "#5175",
 				"lib/scratch-stem.mts": "#7368",
 				"lib/seat-reading.js": "#5940",
+				"lib/shell-parse.js": "#8585",
 				"lib/suite-handoff.js": "#3632",
 				"lib/test-file-timings.js": "#2770",
 				"lib/tree-drift.js": "#1464",
 				"lib/vitest-runner.mts": "#6140",
 			},
-			// measured 1214317, #7718
-			maxBytes: 1_518_000,
+			// measured 417368, #8585
+			maxBytes: 522_000,
 		});
 		expect(r.children).toEqual([
 			"git ls-files",
@@ -315,6 +320,8 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 		});
 		assertPin(r, {
 			deny: {
+				"lib/agent-liveness.js": "#8585",
+				"lib/arbiter-store.js": "#8585",
 				"lib/core-contract.js": "#6219",
 				"lib/deny-capable.js": "#3272",
 				"lib/git-file.js": "#5933",
@@ -334,8 +341,8 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 				"lib/tree-drift.js": "#1464",
 				"lib/vitest-runner.mts": "#6140",
 			},
-			// measured 1256970, #7718
-			maxBytes: 1_572_000,
+			// measured 1062416, #8585
+			maxBytes: 1_328_000,
 		});
 		expect(r.children).toEqual(plain.children);
 	});
@@ -381,6 +388,8 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 		assertPin(r, {
 			deny: {
 				"lib/after-commit-notice.js": "#6226",
+				"lib/agent-liveness.js": "#8585",
+				"lib/arbiter-store.js": "#8585",
 				"lib/baseline-cache.mts": "#6226",
 				"lib/core-contract.js": "#4543",
 				"lib/deny-capable.js": "#3272",
@@ -407,8 +416,8 @@ describe("guard-dispatch.js's per-call cost under PostToolUse (#5338)", () => {
 				"lib/tree-listing.mts": "#6237",
 				"lib/vitest-runner.mts": "#6140",
 			},
-			// measured 852413, #7718
-			maxBytes: 1_066_000,
+			// measured 644316, #8585
+			maxBytes: 806_000,
 		});
 		expect(r.children).toEqual(["git rev-parse"]);
 	});

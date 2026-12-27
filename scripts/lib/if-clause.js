@@ -440,24 +440,29 @@ function commandTexts(subject) {
 	return lastRead.texts;
 }
 
+/** @param {string[]} texts */
+const distinct = (texts) => [...new Set(texts)];
+
 /**
  * @param {string} subject
  * @param {number} depth
  * @returns {string[]}
  */
 function commandReadings(subject, depth) {
-	const texts = [
+	const typed = [
 		subject,
 		...[...subject.split(SEGMENT_RE), ...quotedSegments(subject)].map(
 			afterPrefix,
 		),
-	].flatMap(readings);
+	];
+	const texts = distinct(distinct(typed).flatMap(readings));
 	if (depth >= MAX_SCRIPT_DEPTH) return texts;
-	return texts.concat(
-		inlineScripts(subject).flatMap((script) =>
+	return distinct([
+		...texts,
+		...distinct(inlineScripts(subject)).flatMap((script) =>
 			commandReadings(script, depth + 1),
 		),
-	);
+	]);
 }
 
 const INLINE_SCRIPT_RE = new RegExp(

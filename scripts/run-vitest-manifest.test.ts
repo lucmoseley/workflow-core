@@ -68,6 +68,7 @@ describe("the read-edge manifest a snapshot run brings up to date first (#1860)"
 		for (const rel of [
 			"scripts/lib/read-edges-render.js",
 			"scripts/lib/test-read-edges.js",
+			"scripts/lib/read-edges-manifest.mts",
 		]) {
 			const file = path.join(tree, rel);
 			const text = fs.readFileSync(file, "utf8");

@@ -1,5 +1,4 @@
 const { scratchDir, tabRecords, textOf } = require("./guard-entry.js");
-const { ruleOrFallback } = require("./guard-verdict.js");
 const { segment } = require("./review-suffix.js");
 const {
 	PARENT_WAIT,
@@ -63,7 +62,7 @@ const WATCHES = {
 		next: "space the next to `sleep 120` or more",
 		/** @param {PollContext} ctx */
 		ceiling: (ctx) =>
-			ruleOrFallback(
+			require("./guard-verdict.js").ruleOrFallback(
 				ctx,
 				"job-wait-ceiling",
 				"stop waiting only on a beat no newer than the last landing's",

@@ -11,7 +11,7 @@ const { withGitReadMemo, withoutGitReadMemo } = require("./git-read-memo.js");
 const { withScriptParseMemo } = require("./script-parse-memo.mts");
 const { subjectFor } = require("./guard-entry.js");
 const { hasOwnText, render } = require("./guard-render.js");
-const { kitContext } = require("./kit-context.js");
+const { kitContext, shellVars } = require("./kit-context.js");
 const { sessionDir, sessionTree } = require("./host-root.js");
 const { TreeUnresolved } = require("./tree-or.js");
 const { corePath, isEnabledOn } = require("./guard-cores.js");
@@ -94,9 +94,10 @@ function judgeAndMerge(cores, env) {
 	const { payload, adapters, disabled } = env;
 	const host = { disabled, moduleOn: adapters.moduleOn };
 	const tree = lazyTree(payload, adapters, env.root);
+	const shared = { ...env, adapters: { vars: shellVars(), ...adapters } };
 	const judged = cores
 		.filter((core) => isEnabledOn(core, host))
-		.map((core) => runCore(core, env, tree));
+		.map((core) => runCore(core, shared, tree));
 	/** @type {{ file: string | null } | undefined} */
 	let resolved;
 	const overflow = () => {

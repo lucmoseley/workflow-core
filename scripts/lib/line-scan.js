@@ -1,15 +1,9 @@
 const { PROGRAM_EXT_SUFFIXES } = require("./test-kind.mts");
 
-const RUNNERS = ["node", "bash", "sh"];
+const RUN_DOLLAR_RE = /(?:node|bash|sh)\s+"?\$/g;
 
 const atLineStart = (/** @type {string} */ text, /** @type {number} */ i) =>
 	i === 0 || "\n\r  ".includes(text[i - 1] ?? "");
-
-function blankEnd(/** @type {string} */ text, /** @type {number} */ from) {
-	let end = from;
-	while (end < text.length && /\s/.test(text[end] ?? "")) end++;
-	return end;
-}
 
 /**
  * @param {string} text
@@ -40,84 +34,51 @@ function nextOnLine(text, endAt) {
 
 /**
  * @param {string} text
- * @param {RegExp} boundary
- * @param {string[]} heads
+ * @param {number} open
+ * @param {number} from
+ * @param {number} to
+ */
+function openLineStart(text, open, from, to) {
+	let start = open;
+	const line = from + text.slice(from, to - 1).lastIndexOf("\n") + 1;
+	for (let i = line; i < to; i++) {
+		const before = text[i - 1];
+		if (before === "#" || before === "\n") start = -1;
+		if (start < 0 && atLineStart(text, i)) start = i;
+	}
+	return start;
+}
+
+/**
+ * @param {string} text
  * @template {{end: number}} T
- * @param {(tailStart: number) => T | null} tailAt
+ * @param {(pathFrom: number) => T | null} tailAt
  * @returns {({prefix: string} & Omit<T, "end">)[]}
  */
-function lineHeadMatches(text, boundary, heads, tailAt) {
-	const n = text.length;
-	const nextAt = heads.map(() => -1);
-	/** @param {number} from */
-	const nextHead = (from) => {
-		let best = -1;
-		heads.forEach((head, k) => {
-			if ((nextAt[k] ?? -1) < from && nextAt[k] !== n + 1)
-				nextAt[k] = text.indexOf(head, from);
-			if (nextAt[k] === -1) nextAt[k] = n + 1;
-			const at = nextAt[k] ?? n + 1;
-			if (at <= n && (best === -1 || at < best)) best = at;
-		});
-		return best;
-	};
-	/** @param {number} tailStart @param {number} from @param {number} stop */
-	const hitAt = (tailStart, from, stop) => {
-		const before = tailStart - 1;
-		const afterBoundary =
-			before >= from && before <= stop && boundary.test(text[before] ?? "");
-		const opensLine = tailStart <= stop && atLineStart(text, tailStart);
-		const found = afterBoundary || opensLine ? tailAt(tailStart) : null;
-		if (!found) return null;
-		return { prefixEnd: afterBoundary ? before : tailStart, found };
-	};
+function runMatches(text, tailAt) {
 	const out = [];
-	let lineStart = 0;
-	while (lineStart < n) {
-		if (!atLineStart(text, lineStart)) {
-			lineStart++;
-			continue;
-		}
-		let stop = lineStart;
-		while (stop < n && text[stop] !== "#" && text[stop] !== "\n") stop++;
-		let hit = null;
-		for (
-			let tailStart = nextHead(lineStart);
-			tailStart >= 0 && tailStart <= stop + 1 && !hit;
-			tailStart = nextHead(tailStart + 1)
-		)
-			hit = hitAt(tailStart, lineStart, stop);
-		if (!hit) {
-			lineStart = stop + 1;
-			continue;
-		}
-		const { end, ...fields } = hit.found;
-		out.push({ prefix: text.slice(lineStart, hit.prefixEnd), ...fields });
-		lineStart = end;
+	let read = 0;
+	let lineStart = -1;
+	for (const head of text.matchAll(RUN_DOLLAR_RE)) {
+		const at = head.index;
+		if (at < read) continue;
+		lineStart = openLineStart(text, lineStart, read, at);
+		read = at;
+		const inLine = lineStart >= 0;
+		const opens = inLine
+			? /[\s(|;&]/.test(text[at - 1] ?? "")
+			: atLineStart(text, at);
+		const found = opens ? tailAt(at + head[0].length) : null;
+		if (!found) continue;
+		const { end, ...fields } = found;
+		out.push({
+			prefix: inLine ? text.slice(lineStart, at - 1) : "",
+			...fields,
+		});
+		read = end;
+		lineStart = -1;
 	}
 	return out;
-}
-
-function afterRunDollar(/** @type {string} */ text, /** @type {number} */ at) {
-	const runner = RUNNERS.find((r) => text.startsWith(r, at));
-	if (!runner) return -1;
-	const keywordEnd = at + runner.length;
-	let argStart = blankEnd(text, keywordEnd);
-	if (argStart === keywordEnd) return -1;
-	if (text[argStart] === '"') argStart++;
-	return text[argStart] === "$" ? argStart + 1 : -1;
-}
-
-function hasRunDollar(/** @type {string} */ text) {
-	return RUNNERS.some((runner) => {
-		for (
-			let at = text.indexOf(runner);
-			at >= 0;
-			at = text.indexOf(runner, at + 1)
-		)
-			if (afterRunDollar(text, at) >= 0) return true;
-		return false;
-	});
 }
 
 /** @param {string} line */
@@ -168,11 +129,9 @@ function programTailReader(text) {
  * @returns {{prefix: string, lead: string, value: string}[]}
  */
 function parseProgramRuns(text) {
-	if (!hasRunDollar(text)) return [];
 	const tailFrom = programTailReader(text);
-	return lineHeadMatches(text, /[\s(|;&]/, RUNNERS, (tailStart) => {
-		const pathFrom = afterRunDollar(text, tailStart);
-		const tail = pathFrom < 0 ? null : tailFrom(pathFrom);
+	return runMatches(text, (pathFrom) => {
+		const tail = tailFrom(pathFrom);
 		if (!tail) return null;
 		return {
 			end: tail.end,
@@ -187,11 +146,8 @@ function parseProgramRuns(text) {
  * @returns {{prefix: string, value: string}[]}
  */
 function parseProgramVars(text) {
-	if (!hasRunDollar(text)) return [];
-	return lineHeadMatches(text, /[\s(|;&]/, RUNNERS, (tailStart) => {
-		let nameStart = afterRunDollar(text, tailStart);
-		if (nameStart < 0) return null;
-		if (text[nameStart] === "{") nameStart++;
+	return runMatches(text, (pathFrom) => {
+		const nameStart = text[pathFrom] === "{" ? pathFrom + 1 : pathFrom;
 		let nameEnd = nameStart;
 		while (nameEnd < text.length && /\w/.test(text[nameEnd] ?? "")) nameEnd++;
 		const end = text[nameEnd] === "}" ? nameEnd + 1 : nameEnd;

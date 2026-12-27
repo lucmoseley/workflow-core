@@ -32,48 +32,70 @@ class ReadFault extends Error {}
  * @returns {TreeView}
  */
 function buildDiskView(base) {
+	/** @type {Map<string, boolean>} */
+	const members = new Map();
 	return {
 		key: base,
-		has: (rel) => isTreeMember(base, rel),
+		has: (rel) => {
+			const known = members.get(rel) ?? isTreeMember(base, rel);
+			members.set(rel, known);
+			return known;
+		},
 		read: (rel) => dataOrThrow(readBytes(path.join(base, rel))),
 		manifest: () => readManifest(manifestAt(base)),
 	};
 }
 
 /**
+ * @typedef {object} Source
+ * @property {string} text
+ * @property {crypto.Hash} hash
+ * @property {string[]} deps
+ * @property {Set<string>} runs
+ * @property {string[] | null} named
+ */
+
+/** @type {WeakMap<TreeView, Map<string, Source | null>>} */
+const sourcesOf = new WeakMap();
+
+/**
  * @param {TreeView} view
  * @param {string} rel
- * @param {string} text
- * @param {boolean} withRuns
+ * @returns {Source | null}
  */
-function sourcedBy(view, rel, text, withRuns) {
-	const { deps, runs } = parsedSources(view, rel, text);
-	return withRuns ? [...deps] : deps.filter((p) => !runs.has(p));
+function readSource(view, rel) {
+	let sources = sourcesOf.get(view);
+	if (!sources) {
+		sources = new Map();
+		sourcesOf.set(view, sources);
+	}
+	let source = sources.get(rel);
+	if (source === undefined) {
+		const bytes = view.read(rel);
+		source = bytes === null ? null : parseSource(view, rel, bytes);
+		sources.set(rel, source);
+	}
+	return source;
 }
 
 /**
  * @param {TreeView} view
  * @param {string} rel
- * @param {string} text
+ * @param {Buffer} bytes
+ * @returns {Source}
  */
-function parsedSources(view, rel, text) {
-	const key = `${view.key}\0${rel}`;
-	const known = sourcedCache.get(key);
-	if (known?.text === text) return known;
-	const header = parseHeaderLines(text);
-	const parsed = {
+function parseSource(view, rel, bytes) {
+	const text = bytes.toString("utf8");
+	const header = text.includes(RUNS_MARK) ? parseHeaderLines(text) : [];
+	return {
 		text,
+		hash: crypto.createHash("sha256").update(bytes),
 		...parseSourcedBy(view, rel, text),
 		named: isGateStack(header)
 			? headerNamed(header).filter((p) => view.has(p))
 			: null,
 	};
-	sourcedCache.set(key, parsed);
-	return parsed;
 }
-
-/** @type {Map<string, { text: string, deps: string[], runs: Set<string>, named: string[] | null }>} */
-const sourcedCache = new Map();
 
 /**
  * @param {TreeView} view
@@ -85,7 +107,7 @@ function parseSourcedBy(view, rel, text) {
 		...readOptsIn(view),
 		kinds: DEP_KINDS,
 	}).filter(isDep);
-	const deps = [...new Set(kept.map((e) => e.to))];
+	const deps = [...new Set(kept.map((e) => e.to))].sort();
 	const linked = new Set(kept.filter((e) => e.kind !== "run").map((e) => e.to));
 	return {
 		deps,
@@ -127,8 +149,9 @@ function isDep(edge) {
 	return edge.kind !== "run" || edge.to.startsWith("scripts/");
 }
 
+const RUNS_MARK = "RUNS:";
 const RUNS_GATES_RE = new RegExp(
-	`${COMMENT_LEAD}RUNS:[ \\t]*gates\\s*[—:-]\\s*\\S`,
+	`${COMMENT_LEAD}${RUNS_MARK}[ \\t]*gates\\s*[—:-]\\s*\\S`,
 );
 const NAMED_SCRIPT_RE = new RegExp(
 	String.raw`\bscripts\/[\w./-]+${PROGRAM_EXT_SOURCE}\b`,
@@ -175,21 +198,13 @@ function digestIn(view, rel) {
 	const closure = hashClosure(view, rel, out, false);
 	if (closure === null) return { digest: null, own: null, row: null, ...out };
 	const digest = withImplicitRow(view, rel, closure, out);
-	const own = withImplicitRow(view, rel, ownBytesDigest(view, rel), out);
+	const { hash } = /** @type {Source} */ (readSource(view, rel));
+	const own = withImplicitRow(view, rel, shortHex(hash.copy()), out);
 	return { digest, own, row: buildAnchorRow(digest, own), ...out };
 }
 
-/**
- * @param {TreeView} view
- * @param {string} rel
- */
-function ownBytesDigest(view, rel) {
-	return crypto
-		.createHash("sha256")
-		.update(view.read(rel) ?? "")
-		.digest("hex")
-		.slice(0, DIGEST_CHARS);
-}
+/** @param {crypto.Hash} hash */
+const shortHex = (hash) => hash.digest("hex").slice(0, DIGEST_CHARS);
 
 /**
  * @param {TreeView} view
@@ -202,12 +217,12 @@ function withImplicitRow(view, rel, closure, acc) {
 	const row = text === null ? null : implicitRowOfText(view.key, text, rel);
 	if (row === null) return closure;
 	acc.hashed.add(IMPLICIT_MANIFEST);
-	return crypto
-		.createHash("sha256")
-		.update(closure)
-		.update(`\0${hashedRowForm(row)}`)
-		.digest("hex")
-		.slice(0, DIGEST_CHARS);
+	return shortHex(
+		crypto
+			.createHash("sha256")
+			.update(closure)
+			.update(`\0${hashedRowForm(row)}`),
+	);
 }
 
 /**
@@ -216,7 +231,7 @@ function withImplicitRow(view, rel, closure, acc) {
  */
 function readImplicitText(view) {
 	try {
-		return view.read(IMPLICIT_MANIFEST)?.toString("utf8") ?? null;
+		return readSource(view, IMPLICIT_MANIFEST)?.text ?? null;
 	} catch (e) {
 		if (e instanceof ReadFault) throw e;
 		return null;
@@ -236,18 +251,14 @@ function hashClosure(view, rel, acc, inStack) {
 	// #4517
 	if (!view.has(rel)) return null;
 	try {
-		const bytes = view.read(rel);
-		if (bytes === null) return null;
-		const text = bytes.toString("utf8");
-		const hash = crypto.createHash("sha256").update(bytes);
-		const parsed = parsedSources(view, rel, text);
-		const named = inStack ? null : parsed.named;
+		const source = readSource(view, rel);
+		if (source === null) return null;
+		const hash = source.hash.copy();
+		const named = inStack ? null : source.named;
 		const stack = inStack || named !== null;
-		for (const lib of sourcedBy(view, rel, text, !stack).sort()) {
-			const input = depInput(view, lib, acc, {
-				stack,
-				onlyRun: parsed.runs.has(lib),
-			});
+		for (const lib of source.deps) {
+			const onlyRun = source.runs.has(lib);
+			const input = depInput(view, lib, acc, { stack, onlyRun });
 			if (input !== null) hash.update(input);
 		}
 		for (const p of named ?? []) {
@@ -256,7 +267,7 @@ function hashClosure(view, rel, acc, inStack) {
 			const namedBytes = view.read(p);
 			if (namedBytes !== null) hash.update(namedBytes);
 		}
-		return hash.digest("hex").slice(0, DIGEST_CHARS);
+		return shortHex(hash);
 	} catch (e) {
 		if (e instanceof ReadFault) throw e;
 		return null;
@@ -271,6 +282,7 @@ function hashClosure(view, rel, acc, inStack) {
  * @returns {string | null}
  */
 function depInput(view, lib, acc, { stack, onlyRun }) {
+	if (stack && onlyRun) return null;
 	if (view.has(lib))
 		return `\0${lib}\0${hashClosure(view, lib, acc, stack) || ""}`;
 	acc.hashed.add(lib);
@@ -289,6 +301,7 @@ const isHashCandidate = (anchors, p) =>
 module.exports = {
 	DEP_KINDS,
 	ReadFault,
+	buildDiskView,
 	digestIn,
 	digestOf,
 	isDep,

@@ -18,7 +18,10 @@ const RUN_LIMIT = 24;
  * @typedef {{databaseId: number, conclusion: string|null, createdAt: string,
  *   headSha: string}} AlarmRun
  * @typedef {{name: string, run: number, at: number, count: number}} FiringAlarm
- * @typedef {Pick<import("./refill-loop.js").Control, "paused"|"lastPause">|null} LoopPause
+ * @typedef {{
+ *   control: Pick<import("./refill-loop.js").Control, "paused"|"lastPause">|null,
+ *   launches: Pick<import("./refill-loop.js").LoopLaunch, "launchedAt">[],
+ * }} LoopActivity
  */
 
 const ALARM_RUN_FIELDS = /** @type {const} */ ({
@@ -56,12 +59,17 @@ function firingAlarm(name, runs, main) {
 
 /**
  * @param {FiringAlarm} a
- * @param {LoopPause} loop
+ * @param {LoopActivity} loop
  */
-const isPauseQuiet = (a, loop) =>
+const isQuietExplained = (a, { control, launches }) =>
 	a.name === QUIET_NAME &&
-	loop !== null &&
-	(loop.paused !== undefined || isInGrace(a.at, loop.lastPause));
+	(launches.some((l) => isJustBefore(l.launchedAt, a.at)) || // ruling:R8609-1
+		(control !== null &&
+			(control.paused !== undefined || isInGrace(a.at, control.lastPause))));
+
+/** @param {number} launchedAt @param {number} at */
+const isJustBefore = (launchedAt, at) =>
+	launchedAt <= at && at - launchedAt < QUIET_MS;
 
 /**
  * @param {number} at
@@ -137,6 +145,6 @@ module.exports = {
 	ALARMS,
 	ALARM_NAMES,
 	buildAlarmLine,
-	isPauseQuiet,
+	isQuietExplained,
 	readFiringAlarms,
 };

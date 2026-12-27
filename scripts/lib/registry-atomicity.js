@@ -1,6 +1,5 @@
 const { SELF_PLUGIN_HOOKS } = require("./core-hooks.js");
 const { fallbackDeny } = require("./guard-verdict.js");
-const { registeredGuards } = require("./guard-fires.js");
 const { CORPUS_DIRS } = require("./needle-corpus.js");
 const {
 	HOST_NEEDLES,
@@ -892,6 +891,7 @@ Drop that entry in the SAME commit as the deletion.
  * @returns {{ event: string, matcher: string, key: string }[] | { error: string }}
  */
 function registrationsIn(text) {
+	const { registeredGuards } = require("./guard-fires.js");
 	try {
 		return registeredGuards(asObject(JSON.parse(text)) ?? {}).map((r) => ({
 			event: r.event,

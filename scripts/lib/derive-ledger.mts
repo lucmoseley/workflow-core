@@ -26,6 +26,19 @@ export interface ParseStore {
 	recall: (p: string) => Entry<Lists> | null;
 	keep: (p: string, value: Lists, frame: Frame) => void;
 }
+export interface ParseStores<Kind extends string> {
+	of: (kind: Kind) => ParseStore;
+}
+export type Parse<Kind extends string> = (
+	kind: Kind,
+	fn: (p: string) => Lists,
+) => (p: string) => Lists;
+export interface PathLookup {
+	has: (p: string) => boolean;
+}
+export interface TrackedPaths extends PathLookup {
+	list: (spec: ListSpec) => string[];
+}
 export type ListFilter = (spec: ListSpec) => (p: string) => boolean;
 
 export function listSpec(v: unknown): ListSpec {
@@ -104,7 +117,7 @@ export function newLedger(): ReadLedger {
 	};
 }
 
-export class TracedPaths {
+export class TracedPaths implements TrackedPaths {
 	base: Set<string>;
 	ledger: ReadLedger;
 	filterOf: ListFilter;
@@ -135,16 +148,12 @@ export class TracedPaths {
 	}
 }
 
-export type TrackedPaths = Set<string> | TracedPaths;
-
-export const listTracked = (
-	tracked: TrackedPaths,
-	spec: ListSpec,
-	filterOf: ListFilter,
-): string[] =>
-	tracked instanceof TracedPaths
-		? tracked.list(spec)
-		: [...tracked].filter(filterOf(spec));
+export const tracedRead =
+	(ledger: ReadLedger, read: (p: string) => string) =>
+	(p: string): string => {
+		ledger.file(p);
+		return read(p);
+	};
 
 function deriveEntry<T>(
 	ledger: ReadLedger,

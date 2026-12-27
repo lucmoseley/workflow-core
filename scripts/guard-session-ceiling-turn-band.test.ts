@@ -56,7 +56,7 @@ describe("the 100-turn band (mantahostels#2601's (B), mantahostels#2619)", () =>
 	it("tells the session it will fire again, so the first block does not read as the only one (mantahostels#2619)", () => {
 		writeTurns(PAST_TURN_BAND);
 		const reason = run().reason;
-		expect(reason).toContain("THIS FIRES AGAIN");
+		expect(reason).toContain("This can fire again, up to three times");
 		expect(reason).toContain("`waiting:` and `needs input:` pass");
 	});
 

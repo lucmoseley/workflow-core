@@ -5,7 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
-import { digestOf, isHashCandidate } from "./guard-digest.js";
+import {
+	buildDiskView,
+	digestIn,
+	digestOf,
+	isHashCandidate,
+} from "./guard-digest.js";
 import { IMPLICIT_MANIFEST } from "./registry-anchors-file.js";
 
 const scratch = mkScratchDir("guard-digest-");
@@ -378,6 +383,48 @@ describe("a guard's closure in a git checkout: the index's members, the disk's b
 		expect(d.digest).toBeNull();
 		expect(sorted(d.hashed)).toEqual(["scripts/g.js"]);
 		expect(d.absent.size).toBe(0);
+	});
+});
+
+describe("one view shared by several guards", () => {
+	it("gives each guard the digest a view of its own gives, whatever was read before it", () => {
+		const root = committed({
+			"scripts/a.js": 'require("./lib/x.js");\n',
+			"scripts/b.sh": '. "$here/lib/s.sh"\nnode "$here/a.js"\n',
+			"scripts/c.js": 'require("./lib/y.js");\n',
+			"scripts/lib/s.sh": "s() { :; }\n",
+			"scripts/lib/x.js": 'require("./y.js");\n',
+			"scripts/lib/y.js": 'require("./x.js"); require("./gone.js");\n',
+			".husky/pre-commit":
+				'# RUNS:      gates — scripts/a.js\n. "$ROOT"/scripts/lib/s.sh\nnode "$ROOT"/scripts/a.js\n',
+		});
+		const guards = [
+			"scripts/a.js",
+			"scripts/b.sh",
+			"scripts/c.js",
+			".husky/pre-commit",
+			"scripts/lib/s.sh",
+			"scripts/none.js",
+		];
+		const alone = guards.map((g) => digestOf(root, g));
+
+		const view = buildDiskView(root);
+		expect(guards.map((g) => digestIn(view, g))).toEqual(alone);
+		const back = buildDiskView(root);
+		expect(guards.toReversed().map((g) => digestIn(back, g))).toEqual(
+			alone.toReversed(),
+		);
+	});
+
+	it("leaves digestOf reading an edit made since its last call", () => {
+		const root = plainTree({
+			"scripts/g.js": 'require("./lib/a.js");\n',
+			"scripts/lib/a.js": "1\n",
+		});
+		const before = digestOf(root, "scripts/g.js").digest;
+		writeTree(root, { "scripts/lib/a.js": "2\n" });
+
+		expect(digestOf(root, "scripts/g.js").digest).not.toBe(before);
 	});
 });
 

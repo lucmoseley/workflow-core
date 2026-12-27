@@ -8,7 +8,7 @@ import { writeFd } from "./lib/write-fd.js";
 const UNBOUNDED = "--unbounded";
 const USAGE = `usage: list-touched-tests.mts <pytest|vitest> [${UNBOUNDED}]`;
 
-function main(argv = process.argv.slice(2)): number {
+export function main(argv = process.argv.slice(2)): number {
 	const args = parseOrCode(argv, {
 		usage: USAGE,
 		flags: { [UNBOUNDED]: "boolean" },

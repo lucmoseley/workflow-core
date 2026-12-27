@@ -1,8 +1,8 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs");
-const { createRequire } = require("node:module");
 const path = require("node:path");
-const { caught, orFallback } = require("./caught.js");
+const { caught } = require("./caught.js");
+const { DigestUnavailable, transpile } = require("./census-transpile.mts");
 const { readCommit } = require("./commit-sha.js");
 const { loadShfmt } = require("./formatters.js");
 const { NO_CEILING } = require("./git-ceiling.js");
@@ -22,8 +22,6 @@ const { isJsPath, isProgramPath } = require("./test-kind.mts");
 const DIGEST_HEX_LENGTH = 16;
 
 /** @typedef {{ disk?: boolean, ceiling?: import("./git-ceiling.js").GitCeiling }} CensusReadOpts */
-
-class DigestUnavailable extends Error {}
 
 const MODULE_EDGES = /** @type {const} */ (["require", "import"]);
 
@@ -47,6 +45,8 @@ const KIT_LIBS = new Set([
 const treeByCommit = new Map();
 /** @type {Map<string, Buffer>} */
 const bytesByBlob = new Map();
+/** @type {Map<string, string>} */
+const textByBlob = new Map();
 /** @type {Map<string, number>} */
 const sizeByBlob = new Map();
 /** @type {Map<string, string[]>} */
@@ -260,15 +260,39 @@ function readAt(snap, rel) {
 /**
  * @param {Snapshot} snap
  * @param {string} rel
+ * @param {Buffer} bytes
+ * @returns {string}
+ */
+function textOf(snap, rel, bytes) {
+	const oid = snap.tree?.get(rel);
+	if (oid === undefined) return bytes.toString("utf8");
+	const text = textByBlob.get(oid) ?? bytes.toString("utf8");
+	textByBlob.set(oid, text);
+	return text;
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string} rel
+ * @returns {string | null}
+ */
+function readTextAt(snap, rel) {
+	const bytes = readAt(snap, rel);
+	return bytes === null ? null : textOf(snap, rel, bytes);
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string} rel
  * @returns {string[]}
  */
 function readLibRuleFiles(snap, rel) {
 	const oid = snap.tree?.get(rel);
 	const cached = oid === undefined ? undefined : ruleFilesByBlob.get(oid);
 	if (cached !== undefined) return cached;
-	const bytes = readAt(snap, rel);
-	if (bytes === null) return [];
-	const files = namesAnEmission(bytes.toString("utf8"))
+	const text = readTextAt(snap, rel);
+	if (text === null) return [];
+	const files = namesAnEmission(text)
 		? ruleFilesIn(rel, String(readCode(snap, rel)))
 		: [];
 	if (oid !== undefined) ruleFilesByBlob.set(oid, files);
@@ -285,7 +309,7 @@ const REACH = {
  * @param {string[]} rels
  */
 function readTexts(snap, rels) {
-	return rels.map((rel) => readAt(snap, rel)?.toString("utf8") ?? null);
+	return rels.map((rel) => readTextAt(snap, rel));
 }
 
 /**
@@ -376,29 +400,13 @@ function readManifestAt(snap) {
 	}
 }
 
-/** @type {any} */
-let typescript;
-
-function loadTypescript() {
-	if (typescript) return typescript;
-	for (const from of [path.join(process.cwd(), "package.json"), __filename]) {
-		const loaded = orFallback(() => createRequire(from)("typescript"), null);
-		if (loaded) {
-			typescript = loaded;
-			return typescript;
-		}
-	}
-	throw new DigestUnavailable(
-		"typescript is not installed, so no JavaScript guard can be digested — run npm install.",
-	);
-}
-
 /**
+ * @param {Snapshot} snap
  * @param {string} rel
  * @param {Buffer} bytes
  * @returns {string | Buffer}
  */
-function codeOf(rel, bytes) {
+function codeOf(snap, rel, bytes) {
 	if (rel.endsWith(".sh")) {
 		const format = loadShfmt();
 		if (!format)
@@ -412,16 +420,10 @@ function codeOf(rel, bytes) {
 		}
 	}
 	if (isJsPath(rel)) {
-		const ts = loadTypescript();
-		return ts.transpileModule(bytes.toString("utf8"), {
-			compilerOptions: {
-				removeComments: true,
-				target: ts.ScriptTarget.ESNext,
-				module: ts.ModuleKind.Preserve,
-				allowJs: true,
-			},
-			fileName: rel,
-		}).outputText;
+		const text = textOf(snap, rel, bytes);
+		return keptLib().keptTranspile(snap.root, rel, text, () =>
+			transpile(rel, text),
+		);
 	}
 	return bytes;
 }
@@ -439,7 +441,7 @@ function readCode(snap, rel) {
 	if (cached !== undefined) return cached;
 	const bytes = readAt(snap, rel);
 	if (bytes === null) return null;
-	const code = codeOf(rel, bytes);
+	const code = codeOf(snap, rel, bytes);
 	if (key !== undefined) codeByBlobAndExt.set(key, code);
 	return code;
 }
@@ -516,12 +518,27 @@ function libDirOf(rel) {
  *   ruleFiles: string[], unhashed: string[] }} Inputs
  */
 
+/** @type {WeakMap<Snapshot, Map<string, Inputs | null>>} */
+const inputsBySnapshot = new WeakMap();
+
 /**
  * @param {Snapshot} snap
  * @param {string} rel
  * @returns {Inputs | null}
  */
 function readInputs(snap, rel) {
+	const held = inputsBySnapshot.get(snap) ?? new Map();
+	inputsBySnapshot.set(snap, held);
+	if (!held.has(rel)) held.set(rel, readInputsAfresh(snap, rel));
+	return held.get(rel) ?? null;
+}
+
+/**
+ * @param {Snapshot} snap
+ * @param {string} rel
+ * @returns {Inputs | null}
+ */
+function readInputsAfresh(snap, rel) {
 	const code = readCode(snap, rel);
 	if (code === null) return null;
 	// #3129
@@ -582,11 +599,9 @@ function readDataInputs(snap, rels) {
 	/** @type {Set<string>} */
 	const inputs = new Set();
 	for (const rel of rels.filter(isJsPath)) {
-		const code = readAt(snap, rel);
-		if (code === null) continue;
-		for (const { to } of parseEdges(rel, code.toString("utf8"), {
-			kinds: DATA_EDGES,
-		}))
+		const text = readTextAt(snap, rel);
+		if (text === null) continue;
+		for (const { to } of parseEdges(rel, text, { kinds: DATA_EDGES }))
 			if (!isProgramPath(to) && hasFile(snap, to)) inputs.add(to);
 	}
 	return [...inputs].sort();
@@ -758,11 +773,9 @@ function readsIn(snap, rels, readers) {
 		[...readers.keys()].filter((file) => !isPathAdmitted(file)),
 	);
 	for (const rel of new Set([...rels, ...readers.keys()])) {
-		const code = isJsPath(rel) ? readAt(snap, rel) : null;
-		if (code === null) continue;
-		for (const { to } of parseEdges(rel, code.toString("utf8"), {
-			kinds: ["root-file"],
-		}))
+		const text = isJsPath(rel) ? readTextAt(snap, rel) : null;
+		if (text === null) continue;
+		for (const { to } of parseEdges(rel, text, { kinds: ["root-file"] }))
 			if (isUnbornFile(snap, to)) reads.add(to);
 	}
 	return [...reads].sort();

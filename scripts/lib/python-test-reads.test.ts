@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { pythonReads, pythonUnseenSites } from "./python-test-reads.js";
-import { buildManifest } from "./test-read-edges.js";
+import { buildManifest } from "./read-edges-manifest.mts";
 
 const TEST = "tests/test_training.py";
 

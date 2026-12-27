@@ -36,13 +36,16 @@ const {
 
 // guess, lucmoseley/mantahostels#1094
 const WIND_UP = 200_000;
-// lucmoseley/mantahostels#2627 measured crossing response median 99 over 990 sessions
+// ruled, #1178 Q4
 const TURN_BAND = 100;
 // lucmoseley/mantahostels#2619 measured compliance flat past block 3
 const TURN_BAND_MAX_BLOCKS = 3;
 
 // #958
 const INVENTORY_STEP = `Before you end, take the inventory. Look over everything this session produced or named, and find each founder-facing item: (1) a deliverable the founder must still act on, such as a draft to send or a file to upload; (2) an act only he can do that is written only in chat or inside a comment, such as a check by eye; (3) a decision he has not answered, whose round you post on the issue that carries it. Each one must sit in an open issue: name the issue that carries it, or file one now. Chat, the status line and a closed issue's comment never count. Then end with the inventory ${INVENTORY.placement}: \`waits on you:\`, then ${INVENTORY.itemLines}, or ${INVENTORY.nothingLine}. In a background job, also end the status line with ${INVENTORY.statusTail}.`;
+
+const STAND_DOWN =
+	"A `result:` ending with a passing inventory, and nothing this session launched still out, stands it down, so the cheap move is to finish and end on one.";
 
 /** @returns {string} */
 function jobHoldsTurn() {
@@ -109,7 +112,7 @@ function bandFor(tokens, turns, firstBlock, closing) {
 				"",
 				readFounderDeliverableRule(firstBlock.windUp),
 				"",
-				`THIS FIRES AGAIN AND AGAIN FROM HERE ON, not once (mantahostels#2601) — at every other Stop ending on \`result:\` or no status marker, the one straight after each block being stood down; \`waiting:\` and \`needs input:\` pass and spend no block (#919). Every further turn costs one of its own, so the cheap move is to finish and end rather than to read past it. Read the figure yourself with \`node ${scriptPath("session-context.js")}\`.`,
+				`This can fire again, with no limit (mantahostels#2601): at every other Stop ending on \`result:\` or no status marker, the one straight after each block being stood down; \`waiting:\` and \`needs input:\` pass and spend no block (#919). ${STAND_DOWN} Read the figure yourself with \`node ${scriptPath("session-context.js")}\`.`,
 			].join("\n"),
 		};
 	if (turns >= TURN_BAND)
@@ -126,7 +129,7 @@ function bandFor(tokens, turns, firstBlock, closing) {
 				"",
 				readFounderDeliverableRule(firstBlock.turns),
 				"",
-				"THIS FIRES AGAIN, up to three times in all (mantahostels#2619) — at every other Stop ending on `result:` or no status marker, the one straight after each block being stood down; `waiting:` and `needs input:` pass (#919). Every further turn costs one of its own, so the cheap move is to finish and end rather than to read past it.",
+				`This can fire again, up to three times in all (mantahostels#2619): at every other Stop ending on \`result:\` or no status marker, the one straight after each block being stood down; \`waiting:\` and \`needs input:\` pass (#919). ${STAND_DOWN}`,
 			].join("\n"),
 		};
 	return null;

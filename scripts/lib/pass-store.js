@@ -30,7 +30,7 @@ const {
 	readDocsByTest,
 	shortSha,
 } = require("./test-pass-marker.js");
-const { readWorkingTree } = require("./test-read-edges.js");
+const { readWorkingTree } = require("./read-edges-tree.mts");
 const { listingId } = require("./listing-id.js");
 const { pathKind } = require("./path-kind.js");
 const { buildGitRunner, keyOf } = require("./read-audit-git.js");

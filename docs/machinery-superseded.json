@@ -3080,5 +3080,26 @@
 			}
 		],
 		"allowlist": []
+	},
+	"turn-band-calibration": {
+		"needles": [
+			{
+				"needle": "104th response",
+				"scanned": true
+			},
+			{
+				"needle": "**8.0%** of sessions",
+				"scanned": true
+			},
+			{
+				"needle": "8.0%",
+				"scanned": false
+			},
+			{
+				"needle": "0.080",
+				"scanned": false
+			}
+		],
+		"allowlist": []
 	}
 }

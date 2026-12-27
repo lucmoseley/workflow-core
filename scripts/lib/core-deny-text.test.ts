@@ -3,8 +3,13 @@
 import { describe, expect, it } from "vitest";
 import { coreDenyTexts, decideModule } from "./core-deny-text.js";
 import { dollarBrace } from "./sh-quote.mts";
+import { scanJs } from "./strip-comments.js";
 
-const core = (...lines: string[]) => coreDenyTexts(lines.join("\n"));
+const core = (...lines: string[]) => {
+	const source = lines.join("\n");
+	return coreDenyTexts(source, scanJs(source));
+};
+const decidedBy = (source: string) => decideModule(source, scanJs(source));
 
 describe("coreDenyTexts", () => {
 	it("reads a REASON or *_REASON constant", () => {
@@ -85,6 +90,17 @@ describe("coreDenyTexts", () => {
 		).toEqual([]);
 	});
 
+	it("keeps its place past a comment inside a template and an astral character", () => {
+		expect(
+			core(
+				`const label = \`\u{1F600} ${dollarBrace("/* deny( */ n")}\`;`,
+				"// \u{1F600}",
+				'const REASON = "kept";',
+				'const decide = () => ({ deny: "refused" });',
+			),
+		).toEqual(["kept", "refused"]);
+	});
+
 	it("is not derailed by a regex literal holding a backtick (#3001)", () => {
 		expect(
 			core(
@@ -99,7 +115,7 @@ describe("coreDenyTexts", () => {
 describe("decideModule", () => {
 	it("names the module an entry takes decide from", () => {
 		expect(
-			decideModule(
+			decidedBy(
 				[
 					'const { run } = require("./lib/guard-entry.js");',
 					'const { decide, field } = require("./lib/agent-poll.js");',
@@ -111,7 +127,7 @@ describe("decideModule", () => {
 
 	it("names the module an .mts entry imports decide from (#6266)", () => {
 		expect(
-			decideModule(
+			decidedBy(
 				[
 					'import { run } from "./lib/guard-entry.js";',
 					'import { decide } from "./lib/agent-poll.mts";',
@@ -121,7 +137,15 @@ describe("decideModule", () => {
 		).toBe("./lib/agent-poll.mts");
 	});
 
+	it("reads past a comment inside the import", () => {
+		expect(
+			decidedBy(
+				'import { /* } */ de/**/cide } from // here\n"./lib/agent-poll.mts";',
+			),
+		).toBe("./lib/agent-poll.mts");
+	});
+
 	it("is null for a guard that runs no core", () => {
-		expect(decideModule('const fs = require("node:fs");')).toBeNull();
+		expect(decidedBy('const fs = require("node:fs");')).toBeNull();
 	});
 });

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 
 const {
+	memoCommandParse,
 	memoScriptParse,
 	withScriptParseMemo,
 }: typeof import("./script-parse-memo.mts") = require("./script-parse-memo.mts");
@@ -124,6 +125,68 @@ describe("memoScriptParse", () => {
 		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute, noDirs));
 		withScriptParseMemo(() => memoScriptParse(["s"], twice.compute, noDirs));
 		expect(twice.calls()).toBe(2);
+	});
+});
+
+describe("memoCommandParse", () => {
+	it("computes once per command and same reading inside the scope, and every time outside it", () => {
+		const inside = counted();
+		const isAny = () => true;
+		const got = withScriptParseMemo(() => [
+			memoCommandParse("a", isAny, inside.compute),
+			withScriptParseMemo(() => memoCommandParse("a", isAny, inside.compute)),
+			memoCommandParse("b", isAny, inside.compute),
+			memoCommandParse("a", (n) => n !== 1, inside.compute),
+			memoCommandParse("a", (n) => n === 3, inside.compute),
+		]);
+		expect(got).toEqual([1, 1, 2, 3, 3]);
+		const outside = counted();
+		memoCommandParse("a", isAny, outside.compute);
+		memoCommandParse("a", isAny, outside.compute);
+		expect(outside.calls()).toBe(2);
+	});
+});
+
+describe("a shared command parse", () => {
+	const command = `git commit -m "a b" && cat <<'E' > "$D/f"\nx\nE`;
+
+	it("gives each caller its own spans to add to, over one parse", () => {
+		const [first, second] = withScriptParseMemo(() => {
+			const edited = parseCommand(command, {});
+			edited.spans.push("'added");
+			return [edited, parseCommand(command, {})];
+		});
+		expect(second.segments).toBe(first.segments);
+		expect(second).toEqual(parseCommand(command, {}));
+	});
+
+	it("parses again for other variables or another inherited reading", () => {
+		const reads = withScriptParseMemo(() => [
+			parseCommand(command, { D: "/a" }),
+			parseCommand(command, { D: "/b" }),
+			parseCommand(command, { D: "/a", E: "" }),
+			parseCommand(command, { D: "/a" }, undefined, false),
+		]);
+		expect(new Set(reads.map((read) => read.segments)).size).toBe(4);
+		expect(reads.map((read) => read.vars)).toEqual([
+			{ D: "/a" },
+			{ D: "/b" },
+			{ D: "/a", E: "" },
+			{ D: "/a" },
+		]);
+	});
+
+	it("keeps one core's edits to a command's words out of the next core's", () => {
+		const alone = walkRuns(command);
+		const next = withScriptParseMemo(() => {
+			walkParsedCommand(command, (cmd) => {
+				cmd.words.push("edited");
+				cmd.leading.push("edited");
+				cmd.typed.length = 0;
+			});
+			return walkRuns(command);
+		});
+		expect(next).toEqual(alone);
 	});
 });
 

@@ -45,6 +45,12 @@ describe("one text read more than once (#8310)", () => {
 			targets("scripts/hooks/x.sh", sourced, "source", { isFile });
 		expect(read(inLib)).toEqual(["scripts/hooks/lib/a.sh"]);
 		expect(read(inScripts)).toEqual(["scripts/lib/a.sh"]);
+
+		const ran = 'node "$root/scripts/a.js"\n';
+		const run = (present: string) =>
+			targets("scripts/x.sh", ran, "run", { isFile: inTree(present) });
+		expect(run("scripts/scripts/a.js")).toEqual(["scripts/scripts/a.js"]);
+		expect(run("scripts/a.js")).toEqual(["scripts/a.js"]);
 	});
 });
 
