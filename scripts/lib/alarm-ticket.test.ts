@@ -78,6 +78,8 @@ it.each([
 	["a three-day pause ended 13 h before", 72, 13, false],
 	["a three-day pause ended 15 h before", 72, 15, true],
 	["a one-hour pause ended 2 h before", 1, 2, true],
+	["a one-hour pause began 1 h after", 1, -2, true],
+	["a three-hour pause began 1 h before and ended 2 h after", 3, -2, false],
 ])(
 	"a red Landing quiet 14h run after %s (#8287)",
 	(_name, length, since, isFiled) => {

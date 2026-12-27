@@ -294,6 +294,8 @@ module.exports = {
 	killGroup,
 	killPid,
 	killTree,
+	seconds,
+	sendSignal,
 	sweepAtStart,
 	sweepOrphanedRuns,
 };
