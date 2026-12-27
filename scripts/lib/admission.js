@@ -151,7 +151,7 @@ function cpuSlotsRow(cpu) {
  * @typedef {ChargedLive} Precommits
  * @typedef {{ running: import("./heavy-steps.mts").RunningStep[], unread: UnreadReserve | null, problems: string[] }} HeavySteps
  * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, browserChecks: ChargedLive, testsHeld: number }} Reserves
- * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, selfPid?: string }} HeldTree
+ * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, creditedPids: Set<string> }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
  * @typedef {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} PsRead
  * @typedef {import("./meminfo.js").MeminfoRead} MeminfoRead
@@ -319,6 +319,25 @@ function selfId(ids) {
 const NO_PROCESS_CHARGED = 2;
 
 /**
+ * @param {{ ids?: Set<string>, terminal?: Set<string> }} listed
+ */
+function drawnIds({ ids, terminal }) {
+	const me = fromEnv();
+	return [...(ids ?? [])].filter((id) => id !== me && !terminal?.has(id));
+}
+
+/**
+ * @param {{ ids?: Set<string>, pids?: Map<string, number>, terminal?: Set<string> }} listed
+ */
+const creditedPidsOf = (listed) =>
+	new Set(
+		drawnIds(listed).flatMap((id) => {
+			const pid = listed.pids?.get(id);
+			return pid === undefined ? [] : [String(pid)];
+		}),
+	);
+
+/**
  * @param {{ ids?: Set<string>, pids?: Map<string, number>, terminal?: Set<string>, cwds?: Map<string, string> }} listed
  * @param {{ pairs: SparePair[], pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, gateSeatPids?: Set<string> }} readings
  * @returns {LiveDraw}
@@ -330,8 +349,6 @@ function liveDraw(
 	/** @type {LiveDraw} */
 	const draw = { ...NO_LIVE_DRAW, problems: [] };
 	if (!ids) return { ...draw, refused: true };
-	const me = fromEnv();
-	const ended = terminal ?? new Set();
 	/** @type {Map<string, SessionDraw>} */
 	const byRoot = new Map();
 	let heldKb = 0;
@@ -342,8 +359,7 @@ function liveDraw(
 		draw.varianceMb2 += d.sigmaMb ** 2;
 		draw.thirdMomentMb3 += d.skew * d.sigmaMb ** 3;
 	};
-	for (const id of ids) {
-		if (id === me || ended.has(id)) continue;
+	for (const id of drawnIds({ ids, terminal })) {
 		const own = readLiveSessionDraw(id, cwds?.get(id) ?? "", byRoot);
 		if (own.problem) draw.problems.push(own.problem);
 		draw.sessions++;
@@ -724,39 +740,30 @@ function sessionsPssKb(ids, { pids, pairs, pssKbOf, children, gateSeatPids }) {
 /**
  * #2416
  * @param {HeldTree} tree
- * @returns {(pid: string) => number}
+ * @returns {(pid: string, ownKb?: number) => number}
  */
-function undrawnTreeKb({ pssKbOf, children, sessionPids, selfPid }) {
+function uncreditedTreeKb({ pssKbOf, children, sessionPids, creditedPids }) {
 	/** @type {string[]} */
 	const underSessions = [];
-	for (const pid of sessionPids)
-		if (pid !== selfPid)
-			descendantsPssKb(
-				pid,
-				{ children, stopPids: sessionPids, pssKbOf: () => 0 },
-				underSessions,
-			);
-	return (pid) =>
+	for (const pid of creditedPids)
+		descendantsPssKb(
+			pid,
+			{ children, stopPids: sessionPids, pssKbOf: () => 0 },
+			underSessions,
+		);
+	return (pid, ownKb = 0) =>
 		underSessions.includes(pid)
 			? 0
-			: descendantsPssKb(pid, { children, stopPids: sessionPids, pssKbOf }, []);
+			: ownKb +
+				descendantsPssKb(pid, { children, stopPids: sessionPids, pssKbOf }, []);
 }
-
-/**
- * @param {Map<string, number> | undefined} pids
- * @param {string | null} id
- */
-const selfPidOf = (pids, id) => {
-	const pid = id ? pids?.get(id) : undefined;
-	return pid === undefined ? undefined : String(pid);
-};
 
 /**
  * @param {ChargedLive} charged
  * @param {HeldTree} tree
  */
 function chargesHeldMb({ live }, tree) {
-	const treeKb = undrawnTreeKb(tree);
+	const treeKb = uncreditedTreeKb(tree);
 	let mb = 0;
 	for (const { pid, chargeMb } of live)
 		mb += Math.max(0, chargeMb - Math.floor(treeKb(String(pid)) / 1024));
@@ -771,7 +778,7 @@ function chargesHeldMb({ live }, tree) {
 function typecheckChargeMb({ live, unread }, tree) {
 	if (unread !== null) return unread.chargeMb;
 	if (live.length === 0) return 0;
-	const treeKb = undrawnTreeKb(tree);
+	const treeKb = uncreditedTreeKb(tree);
 	let drawnKb = 0;
 	for (const { pid } of live.filter((t) => t.spawned))
 		drawnKb += treeKb(String(pid));
@@ -815,18 +822,16 @@ const heldRunMb = (heldRuns) =>
 
 /**
  * @param {Precommits["live"]} precommits
- * @param {Pick<HeldTree, "pssKbOf" | "children">} tree
+ * @param {HeldTree} tree
  */
-function precommitHeldMb(precommits, { pssKbOf, children }) {
+function precommitHeldMb(precommits, tree) {
+	const treeKb = uncreditedTreeKb(tree);
 	let mb = 0;
 	for (const { pid: n, chargeMb: peakMb } of precommits) {
 		const pid = String(n);
-		const ownKb = pssKbOf(pid);
+		const ownKb = tree.pssKbOf(pid);
 		if (ownKb === null) continue;
-		const treeKb =
-			ownKb +
-			descendantsPssKb(pid, { children, stopPids: new Set(), pssKbOf }, []);
-		mb += Math.max(0, peakMb - Math.floor(treeKb / 1024));
+		mb += Math.max(0, peakMb - Math.floor(treeKb(pid, ownKb) / 1024));
 	}
 	return mb;
 }
@@ -1670,7 +1675,7 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 		pssKbOf: readPssKb,
 		children,
 		sessionPids: new Set([...(listed.pids?.values() ?? [])].map(String)),
-		selfPid: selfPidOf(listed.pids, fromEnv()),
+		creditedPids: creditedPidsOf(listed),
 	};
 	const reserveReadings = {
 		windows: readWindowsMemory(),
