@@ -89,7 +89,7 @@
 	"scripts/open-in-chrome.mts": "cc0b5d548f48e86c:4f5da36b4b28c9c4",
 	"scripts/park-on-round.js": "1f978ee792b2a5fb:d572161d0c80b640",
 	"scripts/practice-guard.sh": "d6ba8a4ba46015d8:1413ef33bf00c184",
-	"scripts/queue-run.js": "ed1556fcb044b1e0:3f6fc2ce1bc51769",
+	"scripts/queue-run.js": "109e32d42db93570:a0f5dea4fdf586b1",
 	"scripts/reap-finished-sessions.js": "0379ea841d75db0d:a39e7482b4341786",
 	"scripts/reap-orphan-hooks.js": "4d857c6d6764c0a2:4a0f722393d8e443",
 	"scripts/reconcile-plugin.js": "a8167feceb607d9a:fb88f0c2cb59c072",
