@@ -9,6 +9,7 @@ import { noop } from "./noop.js";
 const A = "a".repeat(40);
 const B = "b".repeat(40);
 const ALARM = { name: "queue-wait", run: 1, at: 0, count: 1 };
+const IDLE = { control: null, launches: [] };
 
 let markers: string;
 beforeEach(() => {
@@ -39,8 +40,8 @@ it("ticks the criterion before closing the ticket once main moves", () => {
 		markers,
 	);
 
-	tend({ main: A, alarms: [ALARM], loop: null });
-	expect(tend({ main: B, alarms: [], loop: null })).toEqual([
+	tend({ main: A, alarms: [ALARM], loop: IDLE });
+	expect(tend({ main: B, alarms: [], loop: IDLE })).toEqual([
 		"alarm ticket: closed #3.",
 	]);
 
@@ -55,6 +56,24 @@ it("ticks the criterion before closing the ticket once main moves", () => {
 
 const HOUR = 3600 * 1000;
 
+const buildFilingTender = () => {
+	const filed: string[] = [];
+	const tend = alarmTicketTender(
+		{
+			openIssue: () => null,
+			fileIssue: (_args, input) => {
+				filed.push(input);
+				return { status: 0, stdout: "Filed #3: https://x/3\n", stderr: "" };
+			},
+			refresh: () => "refreshed",
+			addLabels: noop,
+			close: noop,
+		},
+		markers,
+	);
+	return { filed, tend };
+};
+
 it.each([
 	["a three-day pause ended 13 h before", 72, 13, false],
 	["a three-day pause ended 15 h before", 72, 15, true],
@@ -62,20 +81,7 @@ it.each([
 ])(
 	"a red Landing quiet 14h run after %s (#8287)",
 	(_name, length, since, isFiled) => {
-		const filed: string[] = [];
-		const tend = alarmTicketTender(
-			{
-				openIssue: () => null,
-				fileIssue: (_args, input) => {
-					filed.push(input);
-					return { status: 0, stdout: "Filed #3: https://x/3\n", stderr: "" };
-				},
-				refresh: () => "refreshed",
-				addLabels: noop,
-				close: noop,
-			},
-			markers,
-		);
+		const { filed, tend } = buildFilingTender();
 		const until = 100 * HOUR;
 
 		tend({
@@ -88,9 +94,32 @@ it.each([
 					count: 1,
 				},
 			],
-			loop: { lastPause: { at: until - length * HOUR, until } },
+			loop: {
+				control: { lastPause: { at: until - length * HOUR, until } },
+				launches: [],
+			},
 		});
 
 		expect(filed).toHaveLength(isFiled ? 1 : 0);
+	},
+);
+
+it.each([
+	["Landing quiet 14h", 13, 0],
+	["Landing quiet 14h", 15, 1],
+	["Queue ref waiting 2h", 13, 1],
+])(
+	"a red %s run with the loop's last launch %i h before files %i ticket(s) (#8609)",
+	(name, ago, count) => {
+		const { filed, tend } = buildFilingTender();
+		const at = 100 * HOUR;
+
+		tend({
+			main: A,
+			alarms: [{ name, run: 1, at, count: 1 }],
+			loop: { control: null, launches: [{ launchedAt: at - ago * HOUR }] },
+		});
+
+		expect(filed).toHaveLength(count);
 	},
 );
