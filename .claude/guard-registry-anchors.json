@@ -69,7 +69,7 @@
 	"scripts/guard-plugin-gap.js": "4e4d0c0dbea68cb7:07d79cfadcf5a380",
 	"scripts/guard-priced-options.js": "c50a555df0e26b07:7befa2b0363cbcd5",
 	"scripts/guard-selection-sum.js": "c50083f4d2e2df7f:b12d17a82f10026c",
-	"scripts/guard-session-ceiling.js": "0f2f91ae02c6daf9:120ee5b8a41b4215",
+	"scripts/guard-session-ceiling.js": "28243dc28742502d:d1a6d252c78b9c46",
 	"scripts/guard-session-id-prose.js": "48efcb7455ccab4b:267426970445931a",
 	"scripts/guard-typecheck-owed.js": "eef6278e747fcfaf:fda24800ac177099",
 	"scripts/guard-uncommitted-work.js": "c3d07fb661b47a65:48a122e3988c6c38",
