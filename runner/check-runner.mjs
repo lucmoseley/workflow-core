@@ -366,6 +366,20 @@ test("a run set at ten times another's gain waits for it, and is asked for ten t
 	);
 });
 
+test("a run marked last starts after every other run", async () => {
+	reset();
+	const rows = plan(
+		...[..."abcdef"].map((id, i) => [id, 1 + (i % 2), "normal"]),
+	);
+	await runRounds({
+		plan: rows.map((r) => ("abc".includes(r.id) ? { ...r, last: true } : r)),
+		...quiet,
+	});
+	const order = ids("start");
+	assert.deepEqual(order.slice(0, 3).sort(), ["d", "e", "f"]);
+	assert.deepEqual(order.slice(3).sort(), ["a", "b", "c"]);
+});
+
 test("a goal comes from the run that was not void", () => {
 	const done = (name, id, gain) => ({
 		event: "done",

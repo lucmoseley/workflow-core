@@ -188,7 +188,8 @@ export async function runRounds({
 		);
 		const todo = [...byRound.keys()]
 			.sort((a, b) => a - b)
-			.flatMap((round) => shuffled(byRound.get(round)));
+			.flatMap((round) => shuffled(byRound.get(round)))
+			.sort((a, b) => Number(a.last ?? false) - Number(b.last ?? false));
 		const openRound = async (round) => {
 			const key = readKey();
 			say(
