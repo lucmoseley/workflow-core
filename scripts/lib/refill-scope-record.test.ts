@@ -8,6 +8,7 @@ import { writeControlFile } from "./refill-files.js";
 import {
 	buildScopeChange,
 	buildScopeChangeLine,
+	buildServedSince,
 	buildUntickText,
 	readScopeChanges,
 } from "./refill-scope-record.mts";
@@ -72,6 +73,33 @@ describe("a scope change (#7430)", () => {
 		expect(buildUntickText(changes, ["/b"])).toBeNull();
 		expect(buildUntickText(changes, ["/z"])).toBe("no scope change on record");
 		expect(buildUntickText(null, ["/a"])).toMatch(/would not read$/);
+	});
+
+	it("dates a root's served stretch from its last tick, and not where it was unticked, never ticked or the record is unread (#8613)", () => {
+		const buildMove = (
+			day: number,
+			before: string[] | null,
+			after: string[],
+		) => ({
+			at: `2026-12-0${day}T01:00:00.000Z`,
+			source: "the panel",
+			before,
+			after,
+		});
+		const changes = [
+			buildMove(1, ["/b"], ["/b", "/a"]),
+			buildMove(2, ["/b", "/a"], ["/b"]),
+			buildMove(3, ["/b"], ["/b", "/a"]),
+			buildMove(4, ["/b", "/a"], ["/b", "/a", "/c"]),
+		];
+		expect(buildServedSince(changes, "/a")).toBe("2026-12-03T01:00:00.000Z");
+		expect(buildServedSince(changes.slice(0, 2), "/a")).toBeNull();
+		expect(buildServedSince(changes, "/b")).toBeNull();
+		expect(buildServedSince(null, "/a")).toBeNull();
+		const unreadBefore = buildMove(5, null, ["/b", "/a"]);
+		expect(buildServedSince([...changes, unreadBefore], "/a")).toBe(
+			"2026-12-03T01:00:00.000Z",
+		);
 	});
 
 	it("reads only well-formed rows from the record", () => {

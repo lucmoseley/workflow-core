@@ -36,6 +36,10 @@ const {
 	readAdopterCheckouts,
 	readExclusionWhy,
 } = require("./lib/refill-repos.js");
+const {
+	buildServedSince,
+	readScopeChanges,
+} = require("./lib/refill-scope-record.mts");
 const { homeDir } = require("./lib/home-path.js");
 const { labelPin } = require("./lib/release-lag.js");
 const { scriptPath } = require("./lib/script-path.js");
@@ -62,6 +66,7 @@ const FINDING_CHECKS = [
 /** @typedef {import("./lib/stale-run-plan.js").SnapRepo} SnapRepo */
 /** @typedef {import("./lib/stale-run-plan.js").SnapIssue} SnapIssue */
 /** @typedef {import("./lib/stale-run-plan.js").Act} Act */
+/** @typedef {import("./lib/refill-scope-record.mts").ScopeChange} ScopeChange */
 
 /**
  * @param {string} script
@@ -360,10 +365,10 @@ function readPin(root) {
 
 /**
  * @param {string} root
- * @param {{served: Set<string>, now: number}} at
+ * @param {{served: Set<string>, scopeChanges: ScopeChange[] | null, now: number}} at
  * @returns {Promise<SnapRepo>}
  */
-async function gatherRepo(root, { served, now }) {
+async function gatherRepo(root, { served, scopeChanges, now }) {
 	const { tracker, fault } = readTracker(root);
 	/** @type {SnapRepo} */
 	const base = {
@@ -371,6 +376,7 @@ async function gatherRepo(root, { served, now }) {
 		tracker,
 		fault,
 		served: served.has(root),
+		servedSince: buildServedSince(scopeChanges, root),
 		pin: null,
 		bumps: [],
 		frontier: [],
@@ -548,10 +554,13 @@ async function gather({ home, coreRoot, now }) {
 		throw new Error(`no tracker resolves for ${coreRoot}`);
 	const previous = record.readNewestRow(record.recordPath());
 	const served = readServed();
+	const scopeChanges = readScopeChanges();
 	const live = listedSessionIds();
 	const repos = [];
 	for (const root of readAdopterCheckouts(home).included)
-		repos.push(await gatherRepo(root, { served, now: now.getTime() }));
+		repos.push(
+			await gatherRepo(root, { served, scopeChanges, now: now.getTime() }),
+		);
 	return {
 		now: now.toISOString(),
 		coreTracker,

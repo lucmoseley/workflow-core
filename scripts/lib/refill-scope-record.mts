@@ -81,6 +81,15 @@ function lastMoveOf(changes: ScopeChange[], roots: string[]) {
 	return null;
 }
 
+export function buildServedSince(
+	changes: ScopeChange[] | null,
+	root: string,
+): string | null {
+	const read = (changes ?? []).filter((c) => c.before !== null);
+	const last = lastMoveOf(read, [root]);
+	return last?.ticked ? last.change.at : null;
+}
+
 export function buildUntickText(
 	changes: ScopeChange[] | null,
 	roots: string[],
