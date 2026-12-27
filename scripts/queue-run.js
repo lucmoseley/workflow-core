@@ -112,8 +112,12 @@ const {
 	armCeiling,
 	ceilingHeadline,
 	ceilingMs,
+	carrierUnkilled,
+	killCarrying,
+	killGroup,
 	killTree,
 } = require("./lib/suite-ceiling.js");
+const { endSignalledGate } = require("./lib/signalled-tree.mts");
 
 const LABEL = QUEUE_RUNNER;
 const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --browser | --gate --tree <sha>] -- <command…>
@@ -269,6 +273,7 @@ const suiteRefusedWith = (why) => (words) => {
  * @property {ChildStream | null} stderr
  * @property {readonly unknown[]} [stdio]
  * @property {(signal: NodeJS.Signals) => unknown} kill
+ * @property {(signal: NodeJS.Signals) => void} [passSignal]
  * @property {{ (event: "spawn", fn: () => void): unknown,
  *   (event: "error", fn: (error: Error) => void): unknown,
  *   (event: "exit" | "close", fn: (code: number | null, signal: NodeJS.Signals | null) => void): unknown }} once
@@ -292,6 +297,7 @@ const suiteRefusedWith = (why) => (words) => {
  *   gatePidsDir?: string,
  *   budgetNotice?: typeof import("./lib/budget-notice.mts").readBudgetNotice,
  *   schedule?: Parameters<typeof armCeiling>[0]["schedule"],
+ *   signalGraceMs?: number,
  *   sampleMs?: number,
  *   inSuite?: () => boolean,
  *   shortGate?: (climbMb: number, peakMb: number) => ReturnType<typeof memoryDenial>,
@@ -1471,7 +1477,8 @@ const signalsOf = (options) => ({
  */
 function passOn(child, signal) {
 	if (!child) return false;
-	child.kill(signal);
+	if (child.passSignal) child.passSignal(signal);
+	else child.kill(signal);
 	return true;
 }
 
@@ -1591,6 +1598,9 @@ function spawnGate({
 	let capRecord = null;
 	/** @type {import("./lib/gate-seat.js").GateOutcome | null} */
 	let forced = null;
+	/** @type {Promise<void> | null} */
+	let ending = null;
+	let isClosed = false;
 	const ceiling = ceilingMs();
 	const held = armCeiling({
 		pgid: running.pid,
@@ -1605,6 +1615,10 @@ function spawnGate({
 			const children = readProcessChildren(); // ruling:R8395-1
 			for (const failure of killTree("the gate", running.pid, children)) // ruling:R8395-1
 				err.write(`${LABEL}: ${failure}`);
+			const missed = seat.ticket
+				? killCarrying(GATE_ENV, seat.ticket, {})
+				: null;
+			if (missed) err.write(`${LABEL}: ${carrierUnkilled(missed, "the gate")}`);
 		},
 	});
 	if (held.error)
@@ -1632,6 +1646,7 @@ function spawnGate({
 	});
 	/** @param {number} code @param {import("./lib/gate-seat.js").GateOutcome} outcome */
 	const close = (code, outcome) => {
+		isClosed = true;
 		const { peakKb } = sampler?.stop() ?? { peakKb: 0 };
 		try {
 			capRecord?.stop();
@@ -1673,10 +1688,26 @@ function spawnGate({
 	running.once("exit", (code, signal) => {
 		if (forced === "ceiling") return close(1, "ceiling");
 		const status = exitStatus(code, signal);
-		if (signal) return close(status, "killed");
-		close(status, gateOutcome(status));
+		const outcome = signal ? "killed" : gateOutcome(status);
+		if (!ending) return close(status, outcome);
+		ending.then(() => close(status, outcome));
 	});
-	return running;
+	return Object.assign(running, {
+		/** @param {NodeJS.Signals} signal */
+		passSignal: (signal) => {
+			const { pid } = running;
+			if (!pid || isClosed) running.kill(signal);
+			else if (ending) killGroup(pid, signal);
+			else
+				ending = endSignalledGate({
+					pgid: pid,
+					ticket: seat.ticket,
+					signal,
+					say: (text) => err.write(`${LABEL}: ${text}`),
+					graceMs: options.signalGraceMs,
+				});
+		},
+	});
 }
 
 /**

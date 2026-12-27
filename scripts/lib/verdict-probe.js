@@ -5,7 +5,6 @@ const { spawnRaw } = require("./child-spawn.js");
 const { noop } = require("./noop.js");
 const { caught, orFallback } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
-const { LOAD_NO_HOLD_ENV } = require("./cpu-sample.js");
 const { now } = require("./clock.js");
 const { readRunReach } = require("./code-edges.js");
 const { isFile } = require("./file-reach.js");
@@ -299,8 +298,7 @@ function inconclusiveWhy(r, which) {
  */
 function probe({ root, command, canary, run = shellRun, env = process.env }) {
 	const line = `${command} ${shellQuote(canary)}`;
-	const { [PROBE_VAR]: _, ...rest } = env;
-	const plain = { ...rest, [LOAD_NO_HOLD_ENV]: "1" };
+	const { [PROBE_VAR]: _, ...plain } = env;
 	const red = run(line, { cwd: root, env: { ...plain, [PROBE_VAR]: "1" } });
 	const redWhy = inconclusiveWhy(red, "red");
 	if (redWhy !== null) return { outcome: "inconclusive", why: redWhy };
@@ -342,7 +340,8 @@ function probe({ root, command, canary, run = shellRun, env = process.env }) {
 
 /**
  * @param {{ root: string, command: string | null, canary: string | null,
- *   markers?: string, run?: Runner, say?: (line: string) => void }} at
+ *   markers?: string, run?: Runner, env?: NodeJS.ProcessEnv,
+ *   say?: (line: string) => void }} at
  * @returns {ProofState}
  */
 function ensureProof({
@@ -351,6 +350,7 @@ function ensureProof({
 	canary,
 	markers = markersDir(),
 	run,
+	env,
 	say = noop,
 }) {
 	const before = proofState({ root, command, canary, markers });
@@ -369,7 +369,7 @@ function ensureProof({
 	say(
 		`verdict probe: running \`${command} ${canary}\` with and without ${PROBE_VAR}=1`,
 	);
-	const result = probe({ root, command, canary, run });
+	const result = probe({ root, command, canary, run, env });
 	if (result.outcome === "inconclusive") {
 		say(
 			`verdict probe: inconclusive, nothing recorded — ${result.why}; the next commit probes again`,

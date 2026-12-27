@@ -363,13 +363,16 @@ describe("a run that never reached a verdict (#5983)", () => {
 		);
 	});
 
-	it("runs both canary runs with the load hold off, so a hot machine refuses them inside the hook limit (#6038)", () => {
-		const run = vi.fn(healthy);
-		ensureProof({ ...buildAt(), run });
-		expect(run).toHaveBeenCalledTimes(2);
-		for (const [, opts] of run.mock.calls)
-			expect(opts.env.WFC_LOAD_NO_HOLD).toBe("1");
-	});
+	it.each([undefined, "1"])(
+		"gives both canary runs its caller's load hold setting, %s (#8612)",
+		(noHold) => {
+			const run = vi.fn(healthy);
+			ensureProof({ ...buildAt(), run, env: { WFC_LOAD_NO_HOLD: noHold } });
+			expect(run).toHaveBeenCalledTimes(2);
+			for (const [, opts] of run.mock.calls)
+				expect(opts.env.WFC_LOAD_NO_HOLD).toBe(noHold);
+		},
+	);
 
 	it("names the runner's load refusal in its inconclusive line (#6038)", () => {
 		const said: string[] = [];

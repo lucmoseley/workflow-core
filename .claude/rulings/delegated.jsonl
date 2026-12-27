@@ -171,5 +171,12 @@
 {"id":"R8579-1","issue":8579,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8579#issuecomment-8097594633","governs":[]}
 {"id":"R8609-1","issue":8609,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8609#issuecomment-8116467809","governs":["scripts/lib/queue-alarms.js"]}
 {"id":"R8203-1","issue":8203,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8203#issuecomment-8116612666","governs":[]}
+{"id":"R8612-1","issue":8612,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8612#issuecomment-8120763924","governs":["scripts/commit-paths.js"]}
+{"id":"R8615-1","issue":8615,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8615#issuecomment-8121513934","governs":["scripts/lib/signalled-tree.mts"]}
+{"id":"R8614-1","issue":8614,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8614#issuecomment-8122467097","governs":["scripts/lib/admission.js","docs/environment.md#Session admission — the aggregate draw at p95, never a fixed count"]}
+{"id":"R8619-1","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8122929977","governs":[]}
+{"id":"R8619-5","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8127457836","governs":[]}
+{"id":"R8619-8","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8127564804","governs":[]}
+{"id":"R8619-9","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8127565507","governs":[]}
 {"id":"R8588-3","issue":8588,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8588#issuecomment-8130417352","governs":[]}
 {"id":"R8588-5","issue":8588,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8588#issuecomment-8130428732","governs":[]}

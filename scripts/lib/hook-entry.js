@@ -1,3 +1,4 @@
+const { setImmediate: nextImmediate } = require("node:timers/promises");
 const { signalStatus } = require("./signal-status.js");
 
 /**
@@ -14,7 +15,12 @@ function catchSignals(onFirst) {
 		onFirst?.();
 	};
 	for (const name of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(name, record);
-	return () => new Promise((resolve) => setImmediate(() => resolve(code)));
+	return async () => {
+		await nextImmediate();
+		// #8611
+		await nextImmediate();
+		return code;
+	};
 }
 
 /**

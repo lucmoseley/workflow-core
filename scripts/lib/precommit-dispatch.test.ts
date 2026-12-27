@@ -391,7 +391,11 @@ describe("rows run side by side", () => {
 		return { started, judge, finish };
 	};
 
-	const start = async (rows: StubRow[], atOnce: number, caught = [false]) => {
+	const start = async (
+		rows: StubRow[],
+		atOnce: number,
+		interrupted: () => Promise<number | null> = async () => null,
+	) => {
 		const { started, judge, finish } = buildHeldRows();
 		let out = "";
 		let err = "";
@@ -407,7 +411,7 @@ describe("rows run side by side", () => {
 						if (fd === 1) out += text;
 						else err += text;
 					},
-					interrupted: async () => (caught[0] ? 143 : null),
+					interrupted,
 				}),
 				apart: { atOnce, run: judge },
 			},
@@ -456,7 +460,9 @@ describe("rows run side by side", () => {
 
 	it("starts no row after a signal, and prints what the rows in hand found", async () => {
 		const caught = [false];
-		const r = await start(buildRows("a", "b", "c"), 2, caught);
+		const r = await start(buildRows("a", "b", "c"), 2, async () =>
+			caught[0] ? 143 : null,
+		);
 		caught[0] = true;
 		await r.finish("a", { exit: 1 });
 		await r.finish("b");
@@ -470,6 +476,21 @@ describe("rows run side by side", () => {
 		await r.finish("a", { stopped: 130 });
 		expect(await r.done).toBe(130);
 		expect(r.started).toEqual(["a"]);
+	});
+
+	it("starts no row where a signalled row's verdict lands while the dispatcher reads its own signals (#8611); paired with 'stops on a signal only a row's own process caught'", async () => {
+		const heldRead = Promise.withResolvers<null>();
+		let isReadHeld = false;
+		const r = await start(buildRows("a", "b", "c"), 2, async () =>
+			isReadHeld ? heldRead.promise : null,
+		);
+		isReadHeld = true;
+		await r.finish("a");
+		await r.finish("b", { stopped: 130 });
+		heldRead.resolve(null);
+		await new Promise(setImmediate);
+		expect(r.started).toEqual(["a", "b"]);
+		expect(await r.done).toBe(130);
 	});
 });
 

@@ -186,7 +186,7 @@ async function runRows(rows, staged, ports, voice) {
 	const room = async (/** @type {number} */ held) => {
 		while (inFlight.size > held) await Promise.race(inFlight);
 	};
-	const signalled = async () => lane.stopped() ?? (await ports.interrupted());
+	const signalled = async () => (await ports.interrupted()) ?? lane.stopped();
 
 	for (const row of rows) {
 		await room(atOnce - 1);
