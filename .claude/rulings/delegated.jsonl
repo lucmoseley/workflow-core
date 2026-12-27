@@ -176,3 +176,5 @@
 {"id":"R8614-1","issue":8614,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8614#issuecomment-8122467097","governs":["scripts/lib/admission.js","docs/environment.md#Session admission — the aggregate draw at p95, never a fixed count"]}
 {"id":"R8619-1","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8122929977","governs":[]}
 {"id":"R8619-5","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8127457836","governs":[]}
+{"id":"R8619-8","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8127564804","governs":[]}
+{"id":"R8619-9","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8127565507","governs":[]}
