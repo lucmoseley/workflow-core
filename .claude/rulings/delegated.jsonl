@@ -205,3 +205,6 @@
 {"id":"R8647-1","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162904695","governs":["scripts/lib/cut-sample.mts"],"supersedes":["R8637-1","R8637-2"]}
 {"id":"R8647-2","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162905706","governs":["scripts/measure-lapse-check.mts"]}
 {"id":"R8647-3","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162906808","governs":["scripts/lib/machinery-rescore.mts"]}
+{"id":"R8653-1","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165154660","governs":[]}
+{"id":"R8653-2","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165155762","governs":[]}
+{"id":"R8653-3","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165157058","governs":[]}
