@@ -2419,7 +2419,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": "One JSON line per repo per four-weekly gain reading, one for the seats' weekly allowance and one for the balance slip, oldest first (#8637). No figure is a target (R7738-725).",
-		"route": "`node scripts/measure-repo-gain.mts --if-due --write`, run by retro-sweep §6d and committed with its run line",
+		"route": "`node scripts/measure-repo-gain.mts --sample <file> --marks <file> --write`, run by retro-sweep §6d and committed with its run line",
 		"consumes": null
 	},
 	"docs/data/repo-states.json": {

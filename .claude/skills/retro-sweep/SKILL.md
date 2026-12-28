@@ -362,17 +362,43 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
 
 ## 6d. Gain reading — weekly only, every 28 days
 
-```
-scripts/bg-run.sh run gain node scripts/measure-repo-gain.mts --if-due --write
-```
+1. **Draw** a sample of each repo's closed tickets:
 
-First bring `docs/data/repo-states.json` up to date where a repo has become
-active, stopped, or begun to block another (R8623-6). Claim
-`docs/data/repo-gain.jsonl` with `session-arbiter.js`, and run it in the
-background: a due reading takes over 10 minutes. `scripts/bg-run.sh check
-gain` names the `out=` file it printed to. Put the table of a due reading in
-the close comment whole, its notes included. Exit 3 wrote no row: name the
-unread input in the close. File nothing on a figure (R7738-725).
+   ```
+   node scripts/measure-repo-gain.mts --draw --if-due > "$R/goal-sample.json"
+   ```
+
+   A repo it names as not drawn has no purpose line: file a ticket to give
+   its `CLAUDE.md` one, and go on. Where the file says `Not due`, skip to §7.
+   Exit 3 drew nothing: name the unread input in the close and skip to §7.
+2. **Mark** them: dispatch one agent, `subagent_type: "general-purpose"`,
+   `model: "sonnet"`, with this brief, both paths absolute:
+
+   > Read `$R/goal-sample.json`. It holds, for each repo, its purpose and some
+   > closed tickets, each with its title and opening text. Mark every ticket
+   > against its own repo's purpose, from that text alone:
+   > `step` — the result itself is a step towards the purpose: what its user
+   > gets, or a decision or finding that shapes that.
+   > `support` — tests, tooling, checks, speed, tidying, documents agents read.
+   > `neither` — anything else.
+   > Where the purpose is itself to provide tools or checks, a change to what
+   > its users get from them is a `step`.
+   > Write `$R/goal-marks.json`:
+   > `{"<repo>": {"<number>": "step"|"support"|"neither"}}`, every ticket
+   > marked once.
+3. **Read.** First bring `docs/data/repo-states.json` up to date where a repo
+   has become active, stopped, or begun to block another (R8623-6). Claim
+   `docs/data/repo-gain.jsonl` with `session-arbiter.js`, and run in the
+   background, as it takes over 10 minutes:
+
+   ```
+   scripts/bg-run.sh run gain node scripts/measure-repo-gain.mts --sample "$R/goal-sample.json" --marks "$R/goal-marks.json" --write
+   ```
+
+   `scripts/bg-run.sh check gain` names the `out=` file it printed to. Put its
+   table in the close comment whole, its notes included. Exit 3 wrote no row:
+   mend a missing mark, or pass the `--now` it names, and run it again; else
+   name the unread input in the close. File nothing on a figure (R7738-725).
 
 ## 7. Run record
 

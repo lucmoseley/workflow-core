@@ -28,6 +28,7 @@ const buildRow = (over: Partial<Parameters<typeof buildGainRow>[0]> = {}) =>
 		window: { start: "2026-11-30T00:00:00Z", end: "2026-12-28T00:00:00Z" },
 		closed: 10,
 		claims: [],
+		goal: null,
 		use: { usd: 50, hours: 20, rounds: 2 },
 		total: { usd: 200, hours: 80, rounds: 9 },
 		prompts: 5,
@@ -51,19 +52,19 @@ describe("a repo's gain row (#8637)", () => {
 				buildClaim(1, 10),
 				buildClaim(1, 20),
 				buildClaim(2, 50, ["bug"]),
-				buildClaim(3, 10, ["origin:ci-red"]),
-				buildClaim(6, 10, ["origin:retro"]),
+				buildClaim(3, 10),
+				buildClaim(6, 10),
 				buildClaim(4, 900, ["origin:release-bump"]),
 				buildClaim(5, 900, [], "o/b"),
 			],
 		});
 		expect(row.speed).toMatchObject({ tickets: 4, median: 20, mean: 25 });
-		expect(row.goalShare).toBe(0.3);
 		expect(row.usdShare).toBe(0.25);
 	});
 
 	it("reads back what it wrote", () => {
-		const rows = [buildRow({ claims: [buildClaim(1, 10)] }), SEATS];
+		const goal = { step: [1, 4], support: [2], neither: [] };
+		const rows = [buildRow({ claims: [buildClaim(1, 10)], goal }), SEATS];
 		expect(parseGainRows(JSON.parse(JSON.stringify(rows)), "d")).toEqual(rows);
 		expect(daysSinceNewest(rows, Date.parse("2027-01-25T05:00:00Z"))).toBe(28);
 	});

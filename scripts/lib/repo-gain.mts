@@ -1,8 +1,4 @@
-import {
-	isScriptOrigin,
-	originOfLabels,
-	RELEASE_BUMP_LABEL,
-} from "./issue-origin.js";
+import { RELEASE_BUMP_LABEL } from "./issue-origin.js";
 import {
 	numberOrNull,
 	objectOrThrow,
@@ -14,6 +10,12 @@ import {
 	buildBalanceText,
 	parseBalanceRow,
 } from "./repo-balance.mts";
+import {
+	buildGoalText,
+	type GoalMarks,
+	parseGoal,
+	SAMPLE_SIZE,
+} from "./repo-goal.mts";
 import { bootstrap, median, ratio, sum } from "./throughput-readout.js";
 
 export const DATASET = "docs/data/repo-gain.jsonl";
@@ -58,7 +60,7 @@ export interface GainRow {
 	hoursShare: number | null;
 	prompts: number;
 	rounds: number;
-	goalShare: number | null;
+	goal: GoalMarks | null;
 	feltHere: number;
 	quality: Quality | null;
 }
@@ -91,16 +93,6 @@ export function parseClaims(rows: unknown[], what: string): ClaimWindow[] {
 const isBump = (c: ClaimWindow) =>
 	c.labels?.includes(RELEASE_BUMP_LABEL) === true;
 
-const UPKEEP_ORIGINS = ["retro", "architecture-scan"];
-function isGoalWork(labels: string[]): boolean {
-	const origin = originOfLabels(labels);
-	return !(
-		labels.includes("bug") ||
-		isScriptOrigin(origin) ||
-		(origin !== null && UPKEEP_ORIGINS.includes(origin))
-	);
-}
-
 const meanOf = (xs: number[]) => ratio(sum(xs), xs.length);
 
 function spreadOf(minutes: number[]): Spread | null {
@@ -123,23 +115,12 @@ function spreadOf(minutes: number[]): Spread | null {
 	};
 }
 
-function measureWork(claims: ClaimWindow[]) {
-	const own = claims.filter((c) => !isBump(c));
+function measureSpeed(claims: ClaimWindow[]): GainRow["speed"] {
 	const byTicket = new Map<number, number>();
-	for (const c of own)
+	for (const c of claims.filter((x) => !isBump(x)))
 		byTicket.set(c.issue, (byTicket.get(c.issue) ?? 0) + c.processingMin);
 	const spread = spreadOf([...byTicket.values()]);
-	const minutesOf = (cs: ClaimWindow[]) => sum(cs.map((c) => c.processingMin));
-	const labelled = own.filter((c) => c.labels !== null);
-	return {
-		speed: spread === null ? null : { tickets: byTicket.size, ...spread },
-		goalShare: roundOrNull(
-			ratio(
-				minutesOf(labelled.filter((c) => isGoalWork(c.labels ?? []))),
-				minutesOf(labelled),
-			),
-		),
-	};
+	return spread === null ? null : { tickets: byTicket.size, ...spread };
 }
 
 interface GainInput {
@@ -149,6 +130,7 @@ interface GainInput {
 	window: { start: string; end: string };
 	closed: number;
 	claims: ClaimWindow[];
+	goal: GoalMarks | null;
 	use: SessionUse;
 	total: SessionUse;
 	prompts: number;
@@ -164,7 +146,10 @@ export function buildGainRow(input: GainInput): GainRow {
 		date: input.date,
 		window: { start: input.window.start, end: input.window.end },
 		closed: input.closed,
-		...measureWork(input.claims.filter((c) => c.tracker === input.tracker)),
+		speed: measureSpeed(
+			input.claims.filter((c) => c.tracker === input.tracker),
+		),
+		goal: input.goal,
 		usd: round(use.usd),
 		usdShare: roundOrNull(ratio(use.usd, total.usd)),
 		hours: round(use.hours),
@@ -231,7 +216,7 @@ function parseGainRow(v: unknown, what: string): GainRow {
 		window: { start: window.start, end: window.end },
 		closed: o.closed,
 		speed: parseSpeed(o.speed, `${what}: speed`),
-		goalShare: numberOrNull(o.goalShare, `${what}: goalShare`),
+		goal: parseGoal(o.goal, `${what}: goal`),
 		usd: o.usd,
 		usdShare: numberOrNull(o.usdShare, `${what}: usdShare`),
 		hours: o.hours,
@@ -318,7 +303,7 @@ function buildCells(row: GainRow): string[] {
 		own(isIdle ? "" : `$${round(row.usd / row.closed)}`),
 		own(isIdle ? "" : rate(row.prompts)),
 		own(isIdle ? "" : rate(row.rounds)),
-		percent(row.goalShare),
+		row.goal === null ? own("n/a") : buildGoalText(row.goal),
 		`${Math.round(row.hours)} h, ${percent(row.hoursShare)}`,
 		String(row.feltHere),
 		row.quality === null
@@ -337,7 +322,7 @@ const HEADINGS = [
 	"Spend a ticket",
 	"Prompts the founder typed per 100 closes",
 	"Question rounds per 100 closes",
-	"Goal work, a proxy for impact",
+	"Goal work, a proxy for impact (95% interval)",
 	"Active hours, share of all",
 	"workflow-core tickets felt here",
 	"Escapes per 100 closes",
@@ -346,7 +331,7 @@ const HEADINGS = [
 const NOTES = [
 	"No figure here is a target (R7738-725). Read a repo against its own past only, never against another repo. No line proves workflow-core caused a change.",
 	"Version bumps are out of every ticket count and minute; spend and active hours still hold their sessions.",
-	"Goal work is the share of ticket minutes on tickets that are no `bug` and that neither a script, a retro nor an architecture scan raised.",
+	`Goal work is the share of ${SAMPLE_SIZE} closed tickets drawn at random, or of all where a repo closed fewer, that one agent marked as a step towards the repo's purpose line (\`CLAUDE.md\` §Project). It counts tickets, whatever their size, and no person checked the marks.`,
 ];
 
 const tableLine = (cells: string[]) => `| ${cells.join(" | ")} |`;
