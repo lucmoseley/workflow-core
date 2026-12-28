@@ -39,6 +39,7 @@ describe("writing an answered question (#7737)", () => {
 		const r = run(RULING.filter((a) => !KEYED.includes(a)));
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("has no key and governs no path");
+		expect(r.stderr).toContain("give it a key from .claude/rulings/keys.json");
 		expect(
 			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
 		).toBe(false);

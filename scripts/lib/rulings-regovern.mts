@@ -4,6 +4,7 @@ import { splitPath } from "./governs-list.mts";
 import { anchorIdsIn } from "./ruling-anchor-token.mts";
 import { parseTies } from "./ruling-ties.mts";
 import { byId, type Entry, type Register } from "./rulings.mts";
+import { absentFaults, twiceFaults } from "./rulings-change.mts";
 import { ANCHORS_REL } from "./rulings-paths.mts";
 
 interface Move {
@@ -107,8 +108,7 @@ function entryFaults(root: string, entry: Entry, change: PathChange) {
 function clashFaults(change: PathChange): string[] {
 	const targets = new Set(change.moves.map((m) => m.to));
 	const named = [...change.add, ...targets, ...pathsLeft(change)];
-	const twice = new Set(named.filter((p, i) => named.indexOf(p) !== i));
-	return [...twice].map((p) => `${p} is named twice in one change`);
+	return twiceFaults(named);
 }
 
 export function regovern(
@@ -119,9 +119,7 @@ export function regovern(
 ): { changed: Entry[] } | { faults: string[] } {
 	const entries = ids.flatMap((id) => byId(reg, id) ?? []);
 	const faults = [
-		...ids
-			.filter((id) => !byId(reg, id))
-			.map((id) => `${id} is not an entry in force`),
+		...absentFaults(reg, ids),
 		...clashFaults(change),
 		...entries.flatMap((e) => entryFaults(root, e, change)),
 	];

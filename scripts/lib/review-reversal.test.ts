@@ -166,7 +166,7 @@ describe("the record-ruling command a reversal ticket prints (#8443)", () => {
 		expect(printedFlags([])).toEqual([
 			...before,
 			"--keys",
-			"<a key from .claude/rulings/keys.json>",
+			"<a key from .claude/rulings/keys.json, or a new one also given to --new-key>",
 			...after,
 		]);
 	});

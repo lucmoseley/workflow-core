@@ -68,7 +68,9 @@ describe("--rekey changes an entry's keys, and nothing else (#8635)", () => {
 		seedHeld();
 		const r = rekey("R9-1", "--drop-key", "video");
 		expect(r.status, r.stdout).toBe(2);
-		expect(r.stderr).toContain("R9-1 would carry no key and govern no path");
+		expect(r.stderr).toContain(
+			"R9-1 would carry no key and govern no path: add a key in the same change",
+		);
 		expectKeys({});
 		expect(readKeys()).toEqual(KEYS);
 	});
@@ -89,6 +91,14 @@ describe("--rekey changes an entry's keys, and nothing else (#8635)", () => {
 		expect(first.status).toBe(1);
 		expect(first.stderr).toContain("run the same command again");
 		allow();
+		const reworded = rekey(
+			"R8-1",
+			...["--add-key", "dose", "--new-key", "dose=sets"],
+		);
+		expect(reworded.status).toBe(2);
+		expect(reworded.stderr).toContain(
+			"key dose is in .claude/rulings/keys.json already",
+		);
 		const second = again();
 		expect(second.status, second.stderr).toBe(0);
 		expectKeys({ "R8-1": ["dose"] });

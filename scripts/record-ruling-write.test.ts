@@ -64,7 +64,8 @@ describe("writing an answered question (#7737)", () => {
 				governs: ["guides/move.html"],
 			}),
 		]);
-		expect(readKeys()).toMatchObject({
+		expect(readKeys()).toEqual({
+			form: ["clip"],
 			"form-video": ["narrated", "voiceover"],
 		});
 		const commit = readLastCommit();

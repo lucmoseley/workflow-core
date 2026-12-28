@@ -31,16 +31,23 @@ export const hasUncommitted = (
 export const readCommittedEntries = (root: string): Entry[] =>
 	entriesIn(readBlobText("HEAD", REGISTER_REL, root));
 
-export function isListUncommitted(
+export interface AppliedChange {
+	ids: readonly string[];
+	field: "governs" | "keys";
+	isApplied: (entry: Entry) => boolean;
+}
+
+export function isChangeUncommitted(
 	root: string,
 	reg: Register,
-	ids: readonly string[],
-	field: "governs" | "keys",
+	{ ids, field, isApplied }: AppliedChange,
 ): boolean {
+	const entries = ids.flatMap((id) => byId(reg, id) ?? []);
+	if (reg.faults.length > 0 || entries.length < ids.length) return false;
+	if (!entries.every(isApplied)) return false;
 	const committed = new Map(readCommittedEntries(root).map((e) => [e.id, e]));
-	return ids.some(
-		(id) =>
-			!isSameList(committed.get(id)?.[field], byId(reg, id)?.[field] ?? []),
+	return entries.some(
+		(e) => !isSameList(committed.get(e.id)?.[field], e[field]),
 	);
 }
 

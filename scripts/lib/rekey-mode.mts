@@ -1,4 +1,3 @@
-import type { Lists } from "./regovern-mode.mts";
 import {
 	byId,
 	type Entry,
@@ -7,19 +6,23 @@ import {
 	type Register,
 } from "./rulings.mts";
 import {
-	entryIds,
-	type Flags,
-	flagText,
-	parseNewKeys,
-} from "./rulings-cli.mts";
-import { isListUncommitted } from "./rulings-resume.mts";
-import { planChange, type Texts } from "./rulings-write.mts";
+	absentFaults,
+	listed,
+	nameEntries,
+	readChangedIds,
+	twiceFaults,
+} from "./rulings-change.mts";
+import { type Flags, parseNewKeys } from "./rulings-cli.mts";
+import { type AppliedChange, isChangeUncommitted } from "./rulings-resume.mts";
+import {
+	isSameList,
+	type Lists,
+	planChange,
+	type Refused,
+	type Texts,
+} from "./rulings-write.mts";
 
 export const KEY_FLAGS = ["--add-key", "--drop-key"];
-
-interface Refused {
-	faults: string[];
-}
 
 interface Rekey {
 	ids: string[];
@@ -30,22 +33,13 @@ interface Rekey {
 
 export function readRekey(flags: Flags, lists: Lists): Rekey | Refused {
 	const faults: string[] = [];
-	const taken = ["--rekey", "--new-key", ...KEY_FLAGS];
-	const extra = Object.keys({ ...flags, ...lists }).filter(
-		(f) => !taken.includes(f),
-	);
-	if (extra.length > 0)
-		faults.push(`--rekey does not take ${extra.join(", ")}`);
-	const ids = entryIds(flags, "--rekey", faults);
-	if (!flagText(flags, "--rekey")) faults.push("--rekey names no entry id");
-	const [add = [], drop = []] = KEY_FLAGS.map((f) =>
-		(lists[f] ?? []).map((v) => v.trim()).filter(Boolean),
-	);
+	const mode = { mode: "--rekey", takes: ["--new-key", ...KEY_FLAGS] };
+	const ids = readChangedIds(flags, lists, mode, faults);
+	const [add = [], drop = []] = KEY_FLAGS.map((f) => listed(lists, f));
 	const newKeys = parseNewKeys(lists["--new-key"] ?? [], faults);
 	const named = [...add, ...drop];
-	const twice = new Set(named.filter((k, i) => named.indexOf(k) !== i));
 	faults.push(
-		...[...twice].map((k) => `${k} is named twice in one change`),
+		...twiceFaults(named),
 		...Object.keys(newKeys)
 			.filter((k) => !add.includes(k))
 			.map((k) => `new key ${k} goes on no entry: name it with --add-key too`),
@@ -72,16 +66,16 @@ function entryFaults(entry: Entry, asked: Rekey): string[] {
 			.map((k) => `${id} carries key ${k} already`),
 		...(isReachable(changeKeys(entry, asked))
 			? []
-			: [`${id} would carry no key and govern no path`]),
+			: [
+					`${id} would carry no key and govern no path: add a key in the same change, or give it a path with --regovern first`,
+				]),
 	];
 }
 
 function rekey(reg: Register, asked: Rekey): { changed: Entry[] } | Refused {
 	const entries = asked.ids.flatMap((id) => byId(reg, id) ?? []);
 	const faults = [
-		...asked.ids
-			.filter((id) => !byId(reg, id))
-			.map((id) => `${id} is not an entry in force`),
+		...absentFaults(reg, asked.ids),
 		...entries.flatMap((e) => entryFaults(e, asked)),
 	];
 	return faults.length > 0
@@ -89,16 +83,14 @@ function rekey(reg: Register, asked: Rekey): { changed: Entry[] } | Refused {
 		: { changed: entries.map((e) => changeKeys(e, asked)) };
 }
 
-const isAppliedAlready = (reg: Register, { ids, add, drop }: Rekey) =>
-	reg.faults.length === 0 &&
-	ids.every((id) => {
-		const keys = byId(reg, id)?.keys;
-		return (
-			keys !== undefined &&
-			add.every((k) => keys.includes(k)) &&
-			!drop.some((k) => keys.includes(k))
+const isRekeyed =
+	(reg: Register, { add, drop, newKeys }: Rekey) =>
+	({ keys }: Entry) =>
+		add.every((k) => keys.includes(k)) &&
+		!drop.some((k) => keys.includes(k)) &&
+		Object.entries(newKeys).every(([k, words]) =>
+			isSameList(reg.keys[k], words),
 		);
-	});
 
 export function resolveRekey(
 	root: string,
@@ -106,11 +98,12 @@ export function resolveRekey(
 	asked: Rekey,
 ): { texts: Texts } | Refused {
 	const reg = parseRegister(texts.register, texts.keys);
-	if (
-		isAppliedAlready(reg, asked) &&
-		isListUncommitted(root, reg, asked.ids, "keys")
-	)
-		return { texts }; // ruling:R8582-1
+	const applied = {
+		ids: asked.ids,
+		field: "keys",
+		isApplied: isRekeyed(reg, asked),
+	} as const satisfies AppliedChange;
+	if (isChangeUncommitted(root, reg, applied)) return { texts }; // ruling:R8582-1
 	return planChange(texts, (held) => rekey(held, asked), asked.newKeys);
 }
 
@@ -119,13 +112,8 @@ export function buildRekeyMessage(
 	ids: readonly string[],
 ): { subject: string; body: string } {
 	const reg = parseRegister(texts.register, texts.keys);
-	const more = ids.length - 1;
-	const who =
-		more === 0
-			? `${ids[0]}'s keys`
-			: `the keys of ${ids[0]} and ${more} more ${more === 1 ? "entry" : "entries"}`;
 	return {
-		subject: `Change ${who}`,
+		subject: `Change ${ids.length === 1 ? `${ids[0]}'s keys` : `the keys of ${nameEntries(ids)}`}`,
 		body: ids
 			.map((id) => `${id}'s keys: ${byId(reg, id)?.keys.join(", ") || "none"}.`)
 			.join("\n"),

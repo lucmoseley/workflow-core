@@ -108,6 +108,7 @@ import {
 	type Plan,
 	planAddition,
 	planWrite,
+	type Refused,
 	readTexts,
 	type Texts,
 	type Written,
@@ -797,10 +798,6 @@ function runAddTo(flags: Flags, given: string[], issue: number): number {
 			`${entry.id} names ${retire.ids.join(", ")} in supersedes already, and nothing is left to do`,
 		]);
 	return exitOf(outcomes, recording);
-}
-
-interface Refused {
-	faults: string[];
 }
 
 interface ChangeMode<A extends { ids: string[] }> {

@@ -209,7 +209,9 @@ function render(registerText: string, rw: Rewrite, appended: object[]) {
 	return `${[...rows, ...appended].map((r) => JSON.stringify(r)).join("\n")}\n`;
 }
 
-interface Refused {
+export type Lists = Record<string, string[]>;
+
+export interface Refused {
 	faults: string[];
 }
 

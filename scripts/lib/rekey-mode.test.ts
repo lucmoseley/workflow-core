@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Lists } from "./regovern-mode.mts";
 import { readRekey, resolveRekey } from "./rekey-mode.mts";
 import { buildEntry } from "./rulings-testkit.ts";
+import type { Lists } from "./rulings-write.mts";
 
 const TEXTS = {
 	register: `${JSON.stringify(buildEntry("R9-1", { keys: ["video"] }))}\n`,
@@ -15,7 +15,7 @@ const refuse = (ids: string, lists: Lists) => {
 	return "faults" in got ? got.faults.join("\n") : "";
 };
 
-describe("--rekey refuses (#8635)", () => {
+describe("--rekey's refusals (#8635)", () => {
 	it.each<[string, string, Lists, string]>([
 		[
 			"a key outside the closed list",
@@ -59,14 +59,19 @@ describe("--rekey refuses (#8635)", () => {
 			{ "--add-key": ["voice"], "--new-key": ["voice=sound"] },
 			"key voice is in .claude/rulings/keys.json already",
 		],
-		["no change", "R9-1", {}, "--rekey takes at least one of --add-key"],
+		[
+			"a run that changes nothing",
+			"R9-1",
+			{},
+			"--rekey takes at least one of --add-key",
+		],
 		[
 			"another mode's flag",
 			"R9-1",
 			{ "--add-key": ["voice"], "--add-path": ["src/a.ts"] },
 			"--rekey does not take --add-path",
 		],
-	])("%s", (_, ids, lists, why) => {
+	])("refuses %s", (_, ids, lists, why) => {
 		expect(refuse(ids, lists)).toContain(why);
 	});
 });
