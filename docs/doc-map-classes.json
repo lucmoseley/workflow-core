@@ -2363,7 +2363,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "One JSON line per repo per weekly lapse check, and one for the pool of repos too small to judge alone, oldest first (#8064, #8637): the 4-week window, closed tickets with version bumps out, filter candidates and their verdicts, escapes per 100, `bug` tickets closed, founder-reaching count, each escape's traced cuts and the put-back readings. workflow-core's baseline and every repo's budget are the newest seed or quarter line of `docs/data/machinery-rescore.jsonl`; another repo's baseline is the rate of its first line with a closed ticket. The morning review reads each repo's newest line; the next run carries that repo's verdicts forward.",
+		"role": "One JSON line per repo per weekly lapse check, and one for the pool of repos too small to judge alone, oldest first (#8064, #8637): the 4-week window, closed tickets, filter candidates and their verdicts, escapes per 100, founder-reaching count, each escape's traced cuts and the put-back readings. The newest seed or quarter line of `docs/data/machinery-rescore.jsonl` sets workflow-core's baseline and every repo's budget. The morning review reads each repo's newest line; the next run carries that repo's verdicts forward.",
 		"route": "`node scripts/measure-lapse-check.mts --classified <file> --write`, run by retro-sweep §6c and committed with its run line",
 		"consumes": null
 	},
@@ -2418,7 +2418,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "One JSON line per repo per four-weekly gain reading, one for the seats' weekly allowance and one for the balance slip, oldest first (#8637): active minutes a ticket, spend at list price, prompts and question rounds, goal-work share, active hours, workflow-core tickets felt there and the newest lapse-check rate. No figure is a target (R7738-725).",
+		"role": "One JSON line per repo per four-weekly gain reading, one for the seats' weekly allowance and one for the balance slip, oldest first (#8637). No figure is a target (R7738-725).",
 		"route": "`node scripts/measure-repo-gain.mts --if-due --write`, run by retro-sweep §6d and committed with its run line",
 		"consumes": null
 	},
@@ -2427,7 +2427,7 @@
 		"class": "source-of-truth",
 		"classQualifier": null,
 		"role": "Each adopter's state, whether it is important, and the repos it blocks (R8623-7, #8623): the balance slip counts ready work only in active important repos and in those that block one.",
-		"route": "Changed when a repo becomes active, stops, or begins to block another; retro-sweep §6d checks it before each reading",
+		"route": "Changed when a repo becomes active, stops, or begins to block another",
 		"consumes": null
 	},
 	"docs/data/retro-runs.jsonl": {
