@@ -17,6 +17,7 @@ Researched: 2026-10-21
 ### Giving agents a statement of the repo's goals
 
 - One page of ranked goals, loaded beside CLAUDE.md, showed no firm gain on 144 past decisions whose better course is now known: +1.9 points (95% -1.6 to 5.6) on Opus 5.6 and -1.2 (-5.1 to 2.5) on Sonnet 5.6. One-shot written choices, not whole sessions. #8621 [unverified]; sets no default
+- Nor did it help Opus 5.6 after about 165,000 tokens of unrelated real work, on 63 of those decisions: 0.0 points (-4.8 to 4.8) loaded at the start, -1.6 (-7.9 to 3.2) shown just before the choice. Slow drift across a session's many choices was not measured. #8621 [unverified]; sets no default
 - A first run on 39 of them had left a gain of up to 12 points open, and its best subgroup result (+16.7 on 12 cases) shrank to +6.1 (-4.0 to 17.2) on new cases: size the set before reading a subgroup. #8621 [unverified]; sets no default
 
 ### Setting a goal for an agent
