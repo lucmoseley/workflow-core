@@ -199,3 +199,4 @@
 {"id":"R8628-2","issue":8628,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8628#issuecomment-8153187160","governs":[]}
 {"id":"R8628-3","issue":8628,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8628#issuecomment-8153188329","governs":[]}
 {"id":"R8627-1","issue":8627,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8627#issuecomment-8155226614","governs":[]}
+{"id":"R8645-1","issue":8645,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8645#issuecomment-8157795113","governs":[".claude/skills/retro-sweep/SKILL.md#6d. Gain reading — weekly only, every 28 days"]}
