@@ -24,7 +24,7 @@
 	"scripts/check-issue-cycles.js": "e9c76b15651dc3fd:b63e5411e54e38c1",
 	"scripts/check-issue-labels.js": "5f8a522a59ce04ad:acaaa201526fca6a",
 	"scripts/check-jev-flags.js": "956ae35be9600e52:0e7e83f7a295e479",
-	"scripts/check-kernel-stall.js": "89303134dd0598ff:302310aa65d6d0c5",
+	"scripts/check-kernel-stall.js": "2658fae0a195ab50:832b7fe6bf774a18",
 	"scripts/check-lockfile-sync.js": "502f7108ef93c1e0:9f0a305c2dbfbb4c",
 	"scripts/check-machinery-assessment.mts": "a2fdb8122a29499b:6ac3ba205828ec9f",
 	"scripts/check-main-checkout-commit.js": "b2f8d13a016b7ee2:238b1a094525a154",
