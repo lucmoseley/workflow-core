@@ -371,7 +371,7 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    A repo it names as not drawn has no purpose line: file a ticket to give
    its `CLAUDE.md` one, and go on. Where the file says `Not due`, skip to §7.
    Exit 3 drew nothing: name the unread input in the close and skip to §7.
-2. **Mark** them: dispatch one agent, `subagent_type: "general-purpose"`,
+2. **Mark** them: dispatch one agent, `subagent_type: "general-purpose"`, <!-- ruling:R8645-1 -->
    `model: "sonnet"`, with this brief, both paths absolute:
 
    > Read `$R/goal-sample.json`. It holds, for each repo, its purpose and some
