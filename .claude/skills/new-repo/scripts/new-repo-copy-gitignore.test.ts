@@ -22,7 +22,9 @@ describe("new-repo.js copying a source repo", () => {
 		fs.appendFileSync(ignore, ".husky/\n");
 		const r = s.resume();
 		expect(r.status, r.stdout).toBe(2);
-		const line = `${SOURCE_IGNORE}${IGNORE_BLOCK}`.split("\n").length;
+		const line = `${SOURCE_IGNORE}/node_modules\n${IGNORE_BLOCK}`.split(
+			"\n",
+		).length;
 		expect(r.stdout).toMatch(
 			new RegExp(
 				`^gitignore {6}STOPPED — \\.gitignore:${line} \\("\\.husky/"\\) hides \\.husky/prepare-commit-msg, .*, and no negation can undo it$`,
@@ -34,7 +36,7 @@ describe("new-repo.js copying a source repo", () => {
 		);
 		const written = fs.readFileSync(ignore, "utf8");
 		expect(written).toBe(
-			`${SOURCE_IGNORE}${IGNORE_BLOCK}.husky/\n${KEEP_BLOCK.replace(
+			`${SOURCE_IGNORE}/node_modules\n${IGNORE_BLOCK}.husky/\n${KEEP_BLOCK.replace(
 				"# --- end",
 				`${[...HOOKS.filter((h) => h !== "pre-commit"), "pre-commit.local"]
 					.map((h) => `!/.husky/${h}\n`)

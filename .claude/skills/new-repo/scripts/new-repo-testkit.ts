@@ -27,7 +27,8 @@ import type { StubServer } from "../../../../scripts/lib/stub-server-kit.ts";
 import { TEST_TIMEOUT_MS } from "../../../../scripts/lib/test-ceiling.js";
 import { waitUntil } from "../../../../scripts/lib/wait-for.ts";
 
-const SCRIPT = path.join(__dirname, "new-repo.js");
+const CHECKOUT = path.resolve(__dirname, "../../../..");
+const SCRIPT = ".claude/skills/new-repo/scripts/new-repo.js";
 export const IDEA =
 	"A tide-table app for surfers.\n\n## It has a heading\n\nAnd a second paragraph, kept as written.";
 
@@ -357,6 +358,56 @@ const buildSeedLabels = (labels: ReturnType<typeof labelPlan>) => ({
 	),
 });
 
+const NPM_STUB = `#!${process.execPath}
+const fs = require("node:fs");
+const path = require("node:path");
+const args = process.argv.slice(2);
+fs.appendFileSync(path.join(process.env.NEW_REPO_SB, "npm-calls"), JSON.stringify(args) + "\\n");
+if (fs.existsSync(path.join(process.env.NEW_REPO_SB, "fail/npm"))) {
+	console.error("npm error code ENOTFOUND");
+	process.exit(1);
+}
+const read = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {});
+const write = (f, v) => fs.writeFileSync(f, JSON.stringify(v, null, 2) + "\\n");
+const manifest = read("package.json");
+const specs = args.slice(1).filter((a) => !a.startsWith("--"));
+for (const spec of specs) {
+	const at = spec.lastIndexOf("@");
+	manifest.devDependencies = { ...manifest.devDependencies, [spec.slice(0, at)]: spec.slice(at + 1) };
+}
+if (specs.length > 0) write("package.json", manifest);
+const { dependencies, devDependencies } = manifest;
+write("package-lock.json", { name: "tides", lockfileVersion: 3, packages: { "": { dependencies, devDependencies } } });
+for (const name of Object.keys({ ...dependencies, ...devDependencies })) {
+	const at = path.join("node_modules", name);
+	fs.mkdirSync(path.dirname(at), { recursive: true });
+	fs.rmSync(at, { recursive: true, force: true });
+	fs.symlinkSync(path.join(${JSON.stringify(CHECKOUT)}, at), at, "dir");
+}
+`;
+
+const CORE_DATA = /^docs\/(?:data|research)\//;
+
+function copyCoreWithoutPackages(to: string) {
+	const tracked = execFileSync("git", ["ls-files", "-z"], {
+		cwd: CHECKOUT,
+		encoding: "utf8",
+		maxBuffer: 64 * 1024 * 1024,
+	})
+		.split("\0")
+		.filter((f) => f && !CORE_DATA.test(f));
+	for (const f of tracked) {
+		const from = path.join(CHECKOUT, f);
+		const at = path.join(to, f);
+		const stat = fs.lstatSync(from, { throwIfNoEntry: false });
+		if (!stat) continue;
+		fs.mkdirSync(path.dirname(at), { recursive: true });
+		if (stat.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), at);
+		else fs.copyFileSync(from, at);
+	}
+	return to;
+}
+
 export function sandbox({
 	tags = ["v1.9.3", "v1.10.0", "nightly", "v0.99.0"],
 	bashrc = BASHRC as string | null,
@@ -366,6 +417,7 @@ export function sandbox({
 	globalIgnore = null as string | null,
 	hooks = true,
 	seedLabels = true,
+	corePackages = true,
 	tmpPrefix = "new-repo-",
 } = {}) {
 	const sb = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix)));
@@ -390,8 +442,14 @@ export function sandbox({
 		path.join(sb, "seed-labels"),
 		JSON.stringify(buildSeedLabels(seedLabels ? SKELETON_LABELS : [])),
 	);
-	const checkout = path.resolve(__dirname, "../../../..");
-	const entries = fs.readdirSync(checkout);
+	const checkout = corePackages
+		? CHECKOUT
+		: copyCoreWithoutPackages(path.join(sb, "core"));
+	const npmStub = path.join(sb, "npm");
+	fs.writeFileSync(npmStub, NPM_STUB, { mode: 0o755 });
+	const entries = fs
+		.readdirSync(CHECKOUT)
+		.filter((entry) => fs.existsSync(path.join(checkout, entry)));
 	for (const tag of tags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t))) {
 		const at = pinned(home, tag);
 		fs.mkdirSync(at, { recursive: true });
@@ -431,6 +489,7 @@ export function sandbox({
 		TMPDIR: path.join(sb, "tmp"),
 		CLAUDE_CODE_SESSION_ID: "new-repo-test-session",
 		WFC_PYTHON: "true",
+		WFC_NPM: npmStub,
 	};
 	setHooks(env, hooks);
 	for (const k of [
@@ -457,8 +516,8 @@ export function sandbox({
 		...extra,
 	];
 	const spawn = (argv: string[]) =>
-		spawnSync(process.execPath, [SCRIPT, ...argv], {
-			cwd: path.resolve(__dirname, "../../../.."),
+		spawnSync(process.execPath, [path.join(checkout, SCRIPT), ...argv], {
+			cwd: checkout,
 			encoding: "utf8",
 			env,
 			timeout: RUN_TIMEOUT_MS,
@@ -474,6 +533,14 @@ export function sandbox({
 		fs.existsSync(path.join(sb, "gh-calls"))
 			? fs
 					.readFileSync(path.join(sb, "gh-calls"), "utf8")
+					.trim()
+					.split("\n")
+					.map((l) => JSON.parse(l) as string[])
+			: [];
+	const readNpmCalls = () =>
+		fs.existsSync(path.join(sb, "npm-calls"))
+			? fs
+					.readFileSync(path.join(sb, "npm-calls"), "utf8")
 					.trim()
 					.split("\n")
 					.map((l) => JSON.parse(l) as string[])
@@ -497,6 +564,7 @@ export function sandbox({
 		resume,
 		readState,
 		readCalls,
+		readNpmCalls,
 		git,
 		rc,
 		readBackups,
@@ -581,6 +649,21 @@ function asideByHand(s: Sandbox) {
 	fs.rmSync(path.join(s.clone, ".husky/pre-commit"));
 }
 
+const { devDependencies } = JSON.parse(
+	fs.readFileSync(path.join(CHECKOUT, "package.json"), "utf8"),
+) as { devDependencies: Record<string, string> };
+
+export const INSTALL_ARGS = [
+	"install",
+	"--ignore-scripts",
+	"--no-audit",
+	"--no-fund",
+	"--package-lock",
+	"--save-dev",
+	"--save-exact",
+	...["@wasm-fmt/shfmt", "js-yaml"].map((n) => `${n}@${devDependencies[n]}`),
+];
+
 type Step = [string, (s: Sandbox, g: Golden) => void];
 
 const ghOf = (s: Sandbox) => s.env.WFC_GH ?? "";
@@ -611,6 +694,17 @@ const steps = (copy: boolean): Step[] => [
 	...(copy ? [["source repo", copyByHand] as Step] : []),
 	["bashrc", (s) => fs.appendFileSync(s.rc, `\n${TIDES_BLOCK}\n`)],
 	...(copy ? [["set aside", asideByHand] as Step] : []),
+	[
+		"hook packages",
+		(s) => {
+			fs.appendFileSync(path.join(s.clone, ".gitignore"), "/node_modules\n");
+			execFileSync(s.env.WFC_NPM ?? "", INSTALL_ARGS, {
+				cwd: s.clone,
+				env: s.env,
+				stdio: "ignore",
+			});
+		},
+	],
 	[
 		"init-adopter",
 		(s) =>
@@ -933,7 +1027,7 @@ export function useWorlds(copy: boolean, { seedLabels = true } = {}) {
 const FINISH_GROUPS = {
 	repo: ["github repo"],
 	clone: ["clone", "bashrc"],
-	init: ["init-adopter", "first map"],
+	init: ["hook packages", "init-adopter", "first map"],
 	project: ["project", "plugin reads"],
 	commit: ["commit"],
 	push: ["push"],

@@ -70,6 +70,17 @@ const {
 	UNFILLED_DESTINATION,
 } = require("../../../../scripts/lib/issue-gate.js");
 const { shellQuote } = require("../../../../scripts/lib/sh-quote.mts");
+const { npmBin } = require("../../../../scripts/lib/npm-bin.js");
+const {
+	INSTALL_TIMEOUT_MS,
+	LOCKFILE,
+} = require("../../../../scripts/lib/npm-ci-staging.js");
+const { readText } = require("../../../../scripts/lib/file-read.js");
+const {
+	NPM_LOCKS,
+	OTHER_LOCKS,
+} = require("../../../../scripts/check-lockfile-sync.js");
+const { devDependencies } = require("../../../../package.json");
 const { newestTag } = require("../../../../scripts/lib/release-tag-shape.mts");
 const {
 	TRACKER_SHAPE,
@@ -93,6 +104,7 @@ const ASIDE = [
 		instructions: false,
 	},
 ];
+const HOOK_PACKAGES = /** @type {const} */ (["@wasm-fmt/shfmt", "js-yaml"]);
 const RECONCILE_LABEL = "wayfinder:grilling";
 const RECONCILE_LABELS = [RECONCILE_LABEL, "takes:wayfinder"];
 
@@ -649,7 +661,8 @@ function buildHidingClauses(stuck) {
 /**
  * @typedef {{branch: string, licence: string|null, workflows: string[],
  *   commands: ReturnType<typeof inferCommands>, modules: string[],
- *   copied: boolean, negated: string[], aside: string[]|null}} Source
+ *   copied: boolean, negated: string[], aside: string[]|null,
+ *   packages: HookPackages}} Source
  */
 
 /**
@@ -737,6 +750,7 @@ function sourcePreflight(inp, clone) {
 			copied,
 			negated,
 			aside,
+			packages: readHookPackages(tree),
 		};
 	} finally {
 		if (scratch) fs.rmSync(scratch, { recursive: true, force: true });
@@ -787,7 +801,7 @@ function judgeScratchClone(src, tree) {
 				"pick another source repo: the core's files cannot be kept trackable past that line",
 			fresh: true,
 		},
-		aside: moving.map((m) => m.to),
+		aside: [...moving.map((m) => m.to), ...npmLockPaths(tree)],
 	});
 	return { negated, aside };
 }
@@ -1704,6 +1718,10 @@ const buildStateLine = (inp, map) =>
  */
 function projectSection(inp, clone, map, dry = false) {
 	const file = path.join(clone, "CLAUDE.md");
+	const lead = `${inp.name} — `;
+	const oneLiner = inp.oneLiner.startsWith(lead)
+		? inp.oneLiner.slice(lead.length)
+		: inp.oneLiner;
 	const text =
 		dry && (map === null || !fs.existsSync(file))
 			? null
@@ -1714,7 +1732,7 @@ function projectSection(inp, clone, map, dry = false) {
 		return report(
 			"project",
 			"would",
-			`fill CLAUDE.md's Project section: "${inp.oneLiner}"`,
+			`fill CLAUDE.md's Project section: "${oneLiner}"`,
 		);
 	const found = /** @type {string} */ (text);
 	const state = buildStateLine(inp, /** @type {number} */ (map));
@@ -1722,16 +1740,16 @@ function projectSection(inp, clone, map, dry = false) {
 		writeFileAtomic(
 			file,
 			found
-				.replace(ONE_LINER_SLOT, () => inp.oneLiner)
+				.replace(ONE_LINER_SLOT, () => oneLiner)
 				.replace(STATE_SLOT, () => state),
 		);
 		return report("project", "done", "CLAUDE.md's Project section filled");
 	}
-	if (found.includes(inp.oneLiner) && found.includes(state))
+	if (found.includes(oneLiner) && found.includes(state))
 		return report("project", SKIPPED);
 	report("project", "skipped — kept as found");
 	out(
-		`  warning: CLAUDE.md's Project section differs from what this run would write, and is kept — "${inp.oneLiner}" / "${state}"`,
+		`  warning: CLAUDE.md's Project section differs from what this run would write, and is kept — "${oneLiner}" / "${state}"`,
 	);
 }
 
@@ -1789,10 +1807,148 @@ function pluginReads(clone, dry = false) {
 	);
 }
 
+/**
+ * @typedef {{lock: string|null, undeclared: string[], unwritten: boolean,
+ *   pending: boolean}} HookPackages
+ */
+
+/** @param {string} tree */
+const readLocks = (tree) =>
+	[...NPM_LOCKS, ...OTHER_LOCKS].filter((f) =>
+		fs.existsSync(path.join(tree, f)),
+	);
+
+/**
+ * @param {string} tree
+ * @returns {string[]}
+ */
+function readDeclared(tree) {
+	const file = path.join(tree, "package.json");
+	const got = readText(file);
+	if (got.state === "absent") return [];
+	if (got.state === "unreadable")
+		throw new Stop(`could not read ${file} (${got.message})`, { code: 1 });
+	try {
+		const manifest = asObject(JSON.parse(got.data.replace(/^\uFEFF/, "")));
+		return [manifest?.dependencies, manifest?.devDependencies].flatMap((deps) =>
+			Object.keys(asObject(deps) ?? {}),
+		);
+	} catch (e) {
+		throw new Stop(`${file} does not parse (${String(e)})`, {
+			code: 2,
+			cause: e,
+			manual: `fix ${file}`,
+		});
+	}
+}
+
+/**
+ * @param {string} tree
+ * @returns {HookPackages}
+ */
+function readHookPackages(tree) {
+	const declared = readDeclared(tree);
+	const undeclared = HOOK_PACKAGES.filter((name) => !declared.includes(name));
+	const lock = readLocks(tree)[0] ?? null;
+	const ignored =
+		fs.existsSync(tree) && readHiddenPaths(tree, ["node_modules"]).size > 0;
+	const unwritten = undeclared.length > 0 || lock === null || !ignored;
+	return {
+		lock,
+		undeclared: undeclared.map((name) => `${name}@${devDependencies[name]}`),
+		unwritten,
+		pending:
+			unwritten ||
+			HOOK_PACKAGES.some(
+				(name) =>
+					!fs.existsSync(path.join(tree, "node_modules", name, "package.json")),
+			),
+	};
+}
+
+/** @param {string|null} lock */
+const isNpmLock = (lock) => lock === null || NPM_LOCKS.includes(lock);
+
+/** @param {string} tree */
+const npmLockPaths = (tree) =>
+	isNpmLock(readLocks(tree)[0] ?? null) ? [LOCKFILE] : [];
+
+/** @param {string} clone */
+function ignoreNodeModules(clone) {
+	if (readHiddenPaths(clone, ["node_modules"]).size > 0) return;
+	const file = path.join(clone, ".gitignore");
+	const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
+	writeFileAtomic(file, appendLines(text, ["/node_modules"]));
+}
+
+/**
+ * @param {string} clone
+ * @param {string[]} undeclared
+ * @param {NodeJS.ProcessEnv} env
+ */
+function npmInstall(clone, undeclared, env) {
+	const r = runChild(
+		clone,
+		[
+			npmBin(),
+			"install",
+			"--ignore-scripts",
+			"--no-audit",
+			"--no-fund",
+			"--package-lock",
+			...(undeclared.length > 0
+				? ["--save-dev", "--save-exact", ...undeclared]
+				: []),
+		],
+		env,
+		INSTALL_TIMEOUT_MS,
+	);
+	if (r.status !== 0)
+		throw new Stop(`npm install exited ${r.status}`, {
+			code: 1,
+			output: r.output,
+		});
+}
+
+/**
+ * @param {Step} step
+ * @param {Source|null} src
+ */
+function hookPackages({ inp, clone, env, dry }, src) {
+	const { lock, undeclared, pending } =
+		dry && src && !src.copied ? src.packages : readHookPackages(clone);
+	if (!pending) return report("hook packages", SKIPPED);
+	const what =
+		undeclared.length > 0
+			? `${undeclared.join(", ")} as dev dependencies`
+			: `the declared ${HOOK_PACKAGES.join(", ")}`;
+	const manager = isNpmLock(lock) ? "npm" : String(lock).split(/[-.]/)[0];
+	if (dry)
+		return report(
+			"hook packages",
+			"would",
+			manager === "npm"
+				? `install ${what} with npm, which the first commit's checks load`
+				: `stop for you to install ${what} with ${manager}, which the first commit's checks load`,
+		);
+	ignoreNodeModules(clone);
+	if (manager !== "npm")
+		throw new Stop(
+			`the source repo locks with ${manager}, and the first commit's checks load ${HOOK_PACKAGES.join(", ")}`,
+			{
+				code: 2,
+				manual: `install ${what} with ${manager} in ~/${inp.name}, into node_modules`,
+			},
+		);
+	npmInstall(clone, undeclared, env);
+	report("hook packages", "done", `${what}, installed with npm`);
+}
+
 /** @param {string} clone */
 function readSkeletonState(clone) {
 	const spec = [
 		...skeletonPaths((h) => fs.existsSync(path.join(clone, h))),
+		...readLocks(clone),
 		...(readHiddenPaths(clone, [LOCAL_SETTINGS]).size > 0
 			? []
 			: [`:(exclude)${LOCAL_SETTINGS}`]),
@@ -1825,6 +1981,7 @@ function commitPending(inp, pre, clone, dry) {
 	return (
 		hook !== renderHookShim("pre-commit").trimEnd() ||
 		Boolean(readSkeletonState(clone).dirty) ||
+		readHookPackages(clone).unwritten ||
 		initChangesHead(inp, pre, clone)
 	);
 }
@@ -1956,6 +2113,10 @@ function commitBeside(clone, spec, message, env) {
 		git(clone, ["worktree", "add", "-q", "--detach", tree, headSha]);
 		added = true;
 		git(tree, ["read-tree", "-u", "--reset", skeletonTree]);
+		const modules = path.join(clone, "node_modules");
+		const link = path.join(tree, "node_modules");
+		if (fs.existsSync(modules) && !present(link))
+			fs.symlinkSync(modules, link, "dir");
 		const treeEnv = { ...env, CLAUDE_PROJECT_DIR: tree };
 		const judged = skeletonRangeRun(tree, treeEnv);
 		if (judged.status !== 0) return judged;
@@ -2324,12 +2485,17 @@ function steps(inp, pre, clone, { env, noInstall, resumeCmd, dry, at }) {
 		making = setAside(step, base, src);
 	}
 
+	at.step = "hook packages";
+	hookPackages(step, src);
+
 	at.step = "init-adopter";
 	initAdopter(step, pre);
 
 	if (src) {
 		at.step = "gitignore";
-		gitignore(step, src, [...new Set([...asideIn(clone), ...making])]);
+		gitignore(step, src, [
+			...new Set([...asideIn(clone), ...making, ...npmLockPaths(clone)]),
+		]);
 		at.step = "source docs";
 		sourceDocs(inp, clone, env, dry);
 	}
