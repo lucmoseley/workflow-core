@@ -19,6 +19,7 @@ import {
 	stubGhScript,
 } from "../../../../scripts/lib/gh-stub.ts";
 import { isUnder } from "../../../../scripts/lib/is-under.mts";
+import { writeNpmFake } from "../../../../scripts/lib/npm-bin-fake.ts";
 import { installPathFor } from "../../../../scripts/lib/plugin-state.js";
 import { readProcTable } from "../../../../scripts/lib/proc-table.js";
 import { requiredGroup } from "../../../../scripts/lib/regex-group.mts";
@@ -27,7 +28,8 @@ import type { StubServer } from "../../../../scripts/lib/stub-server-kit.ts";
 import { TEST_TIMEOUT_MS } from "../../../../scripts/lib/test-ceiling.js";
 import { waitUntil } from "../../../../scripts/lib/wait-for.ts";
 
-const SCRIPT = path.join(__dirname, "new-repo.js");
+export const CHECKOUT = path.resolve(__dirname, "../../../..");
+const SCRIPT = ".claude/skills/new-repo/scripts/new-repo.js";
 export const IDEA =
 	"A tide-table app for surfers.\n\n## It has a heading\n\nAnd a second paragraph, kept as written.";
 
@@ -366,6 +368,7 @@ export function sandbox({
 	globalIgnore = null as string | null,
 	hooks = true,
 	seedLabels = true,
+	checkout = CHECKOUT,
 	tmpPrefix = "new-repo-",
 } = {}) {
 	const sb = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), tmpPrefix)));
@@ -390,8 +393,14 @@ export function sandbox({
 		path.join(sb, "seed-labels"),
 		JSON.stringify(buildSeedLabels(seedLabels ? SKELETON_LABELS : [])),
 	);
-	const checkout = path.resolve(__dirname, "../../../..");
-	const entries = fs.readdirSync(checkout);
+	const npm = writeNpmFake(path.join(sb, "npm"), {
+		packages: CHECKOUT,
+		calls: path.join(sb, "npm-calls"),
+		failure: path.join(sb, "fail/npm"),
+	});
+	const entries = fs
+		.readdirSync(CHECKOUT)
+		.filter((entry) => fs.existsSync(path.join(checkout, entry)));
 	for (const tag of tags.filter((t) => /^v\d+\.\d+\.\d+$/.test(t))) {
 		const at = pinned(home, tag);
 		fs.mkdirSync(at, { recursive: true });
@@ -431,6 +440,7 @@ export function sandbox({
 		TMPDIR: path.join(sb, "tmp"),
 		CLAUDE_CODE_SESSION_ID: "new-repo-test-session",
 		WFC_PYTHON: "true",
+		WFC_NPM: npm,
 	};
 	setHooks(env, hooks);
 	for (const k of [
@@ -457,8 +467,8 @@ export function sandbox({
 		...extra,
 	];
 	const spawn = (argv: string[]) =>
-		spawnSync(process.execPath, [SCRIPT, ...argv], {
-			cwd: path.resolve(__dirname, "../../../.."),
+		spawnSync(process.execPath, [path.join(checkout, SCRIPT), ...argv], {
+			cwd: checkout,
 			encoding: "utf8",
 			env,
 			timeout: RUN_TIMEOUT_MS,
@@ -470,14 +480,18 @@ export function sandbox({
 		const f = path.join(sb, "github", `${repo}.json`);
 		return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
 	};
-	const readCalls = () =>
-		fs.existsSync(path.join(sb, "gh-calls"))
+	const readCallLog = (name: string) => {
+		const file = path.join(sb, name);
+		return fs.existsSync(file)
 			? fs
-					.readFileSync(path.join(sb, "gh-calls"), "utf8")
+					.readFileSync(file, "utf8")
 					.trim()
 					.split("\n")
 					.map((l) => JSON.parse(l) as string[])
 			: [];
+	};
+	const readCalls = () => readCallLog("gh-calls");
+	const readNpmCalls = () => readCallLog("npm-calls");
 	const git = (...a: string[]) =>
 		execFileSync("git", a, {
 			cwd: path.join(home, "tides"),
@@ -497,6 +511,7 @@ export function sandbox({
 		resume,
 		readState,
 		readCalls,
+		readNpmCalls,
 		git,
 		rc,
 		readBackups,
@@ -581,6 +596,22 @@ function asideByHand(s: Sandbox) {
 	fs.rmSync(path.join(s.clone, ".husky/pre-commit"));
 }
 
+const { devDependencies } = JSON.parse(
+	fs.readFileSync(path.join(CHECKOUT, "package.json"), "utf8"),
+) as { devDependencies: Record<string, string> };
+
+export const INSTALL_ARGS = [
+	"install",
+	"--prefix=.",
+	"--ignore-scripts",
+	"--no-audit",
+	"--no-fund",
+	"--package-lock",
+	"--save-dev",
+	"--save-exact",
+	...["@wasm-fmt/shfmt", "js-yaml"].map((n) => `${n}@${devDependencies[n]}`),
+];
+
 type Step = [string, (s: Sandbox, g: Golden) => void];
 
 const ghOf = (s: Sandbox) => s.env.WFC_GH ?? "";
@@ -611,6 +642,17 @@ const steps = (copy: boolean): Step[] => [
 	...(copy ? [["source repo", copyByHand] as Step] : []),
 	["bashrc", (s) => fs.appendFileSync(s.rc, `\n${TIDES_BLOCK}\n`)],
 	...(copy ? [["set aside", asideByHand] as Step] : []),
+	[
+		"hook packages",
+		(s) => {
+			fs.appendFileSync(path.join(s.clone, ".gitignore"), "/node_modules\n");
+			execFileSync(s.env.WFC_NPM ?? "", INSTALL_ARGS, {
+				cwd: s.clone,
+				env: s.env,
+				stdio: "ignore",
+			});
+		},
+	],
 	[
 		"init-adopter",
 		(s) =>
@@ -933,7 +975,7 @@ export function useWorlds(copy: boolean, { seedLabels = true } = {}) {
 const FINISH_GROUPS = {
 	repo: ["github repo"],
 	clone: ["clone", "bashrc"],
-	init: ["init-adopter", "first map"],
+	init: ["hook packages", "init-adopter", "first map"],
 	project: ["project", "plugin reads"],
 	commit: ["commit"],
 	push: ["push"],
