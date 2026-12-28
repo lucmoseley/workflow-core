@@ -579,6 +579,16 @@
 				"gloss": "§6: the list its scan reads and updates"
 			},
 			{
+				"kind": "path",
+				"ref": "docs/purpose.md",
+				"gloss": "§7: the aims it checks"
+			},
+			{
+				"kind": "path",
+				"ref": "docs/data/purpose-check.jsonl",
+				"gloss": "§7: the record it reads and appends to"
+			},
+			{
 				"kind": "issue",
 				"ref": "8065",
 				"gloss": "the spec it shipped under"
@@ -2430,6 +2440,14 @@
 		"route": "machinery-rescore §6 updates it on each quarterly run, committed in that session",
 		"consumes": null
 	},
+	"docs/data/purpose-check.jsonl": {
+		"section": "Evidence & data",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "One JSON line per quarterly check of the four aims, oldest first (#8654): a seed line from the trial on #8653, then a quarter line per run with each aim's state and figure and the tickets filed. The morning review tells of the newest line's slipping aims once.",
+		"route": "machinery-rescore §7 appends it on each quarterly run, committed in that session",
+		"consumes": null
+	},
 	"docs/data/repo-gain.jsonl": {
 		"section": "Evidence & data",
 		"class": "source-of-truth",
@@ -2753,6 +2771,15 @@
 		"role": "Every file under `docs/practice/` — one practice note per craft, `docs/practice/<craft>.md`, holding what leading professionals of that craft do and use, under one `Researched:` date (#2258)",
 		"route": "Direct. A refresh rewrites the note in place, git history the record",
 		"consumes": null
+	},
+	"docs/purpose.md": {
+		"section": "Governance & process docs",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": "The agreed statement of what workflow-core is for: one purpose, four aims in order, the rules for a clash and the limits (#8619, R8621-2). Read by the quarterly check of the four aims alone. Core-only.",
+		"route": "Direct, when a ruling changes what it states",
+		"consumes": null,
+		"reader": "agent"
 	},
 	"docs/research/adopter-suite-cost.md": {
 		"section": "Research runs",
