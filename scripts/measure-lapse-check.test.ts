@@ -9,6 +9,7 @@ import {
 	cutWorktree,
 	defineTemplate,
 	identityRepoTemplate,
+	setIdentity,
 } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
@@ -283,6 +284,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 
 	it("draws once across every repo's log and writes the estimate, interval and shares (#8647)", () => {
 		gitTrimmedIn(root, "init", "-q");
+		setIdentity(root);
 		const adopter = path.join(root, "home/small");
 		fs.mkdirSync(path.join(adopter, ".claude"), { recursive: true });
 		gitTrimmedIn(adopter, "init", "-q");
