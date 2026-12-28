@@ -1,6 +1,5 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
 const { caught, ignoreFailure } = require("./caught.js");
 const { readText } = require("./file-read.js");
 const { isUnder } = require("./is-under.mts");
@@ -144,6 +143,7 @@ function findStrace(dir, env) {
 	if (strace === undefined) return null;
 	const name = "trial.trace";
 	try {
+		const { spawnSync } = require("node:child_process");
 		const trial = [SH, "-c", "test -e trial.probe"];
 		const [file, ...args] = buildTraceArgv(strace, path.join(dir, name), trial);
 		const r = spawnSync(String(file), args, {

@@ -55,7 +55,15 @@ const readers = (boot) => ({
 	journal: {
 		name: "journalctl",
 		read: () =>
-			runJournalctl(["-k", "-b", boot, "--no-pager", "-o", "short-iso"]).stdout,
+			runJournalctl([
+				"--system",
+				"-k",
+				"-b",
+				boot,
+				"--no-pager",
+				"-o",
+				"short-iso",
+			]).stdout,
 		time: (/** @type {string} */ line) => line.split(/\s+/)[0],
 	},
 	dmesg: {
