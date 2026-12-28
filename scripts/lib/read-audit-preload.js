@@ -5,18 +5,19 @@ const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
 const { listingId } = require("./listing-id.js");
-const { absoluteWords, buildHanded } = require("./read-audit-handed.js");
+const { buildHanded, Settled } = require("./read-audit-handed.js");
 const { pathKind } = require("./path-kind.js");
 const { isStringOrNull } = require("./json-shape.mts");
 const {
 	GIT_EVENTS,
+	GIT_READS,
 	EXITED,
 	PATH_MAX,
 	pairValue,
 	parseStanding,
 	repoPath,
+	stepGitOptions,
 } = require("./read-audit-paths.js");
-const { GIT_READS, stepGitOptions } = require("./read-audit-git.js");
 const { buildVerdictOf, GUARD } = require("./read-audit-provenance.js");
 const {
 	awaitCopied,
@@ -156,7 +157,6 @@ function install() {
 		unlinkSync: fs.unlinkSync,
 	};
 
-	/** @type {import("./read-audit-handed.js").Settled} */
 	const settled = readSettled(process.env[SETTLED]);
 	const unsettle = (/** @type {Untyped[]} */ args) => {
 		const changed = args.slice(0, 2).flatMap((arg) => {
@@ -424,7 +424,7 @@ function install() {
 		if (value === undefined) return;
 		let at = settlings.get(name);
 		if (at === undefined) {
-			at = { cache: settled, words: absoluteWords(namedText(name, value)) };
+			at = handed.settle(settled, namedText(name, value));
 			settlings.set(name, at);
 		}
 		return at;
@@ -588,6 +588,26 @@ function install() {
 	let handings = 0;
 	let handedText = "";
 	let handedFile = "";
+	let handedVersion = -1;
+	let hasKept = false;
+	const writeSettled = () => {
+		if (handedVersion === settled.version) return;
+		const kept = [...settled].filter(
+			([abs, real]) => !isWritable(abs) && (real === null || !isWritable(real)),
+		);
+		const text = JSON.stringify(kept);
+		if (kept.length > 0 && text !== handedText) {
+			const file = path.join(
+				dir,
+				`${owner}.${process.pid}.${++handings}.settled.json`,
+			);
+			fs.writeFileSync(file, text);
+			handedText = text;
+			handedFile = file;
+		}
+		hasKept = kept.length > 0;
+		handedVersion = settled.version;
+	};
 	const isWritable = (/** @type {string} */ at) =>
 		[root, ...tmps].some((under) => relativeUnder(under, at) !== null);
 	/**
@@ -599,20 +619,8 @@ function install() {
 		const pairs = opts.envPairs.filter(
 			(/** @type {string} */ p) => !String(p).startsWith(`${SETTLED}=`),
 		);
-		const kept = [...settled].filter(
-			([abs, real]) => !isWritable(abs) && (real === null || !isWritable(real)),
-		);
-		if (kept.length === 0) return { ...opts, envPairs: pairs };
-		const text = JSON.stringify(kept);
-		if (text !== handedText) {
-			const file = path.join(
-				dir,
-				`${owner}.${process.pid}.${++handings}.settled.json`,
-			);
-			fs.writeFileSync(file, text);
-			handedText = text;
-			handedFile = file;
-		}
+		writeSettled();
+		if (!hasKept) return { ...opts, envPairs: pairs };
 		return { ...opts, envPairs: [...pairs, `${SETTLED}=${handedFile}`] };
 	};
 	/**
@@ -892,15 +900,14 @@ function readStanding(file) {
 
 /**
  * @param {string|undefined} file
- * @returns {import("./read-audit-handed.js").Settled}
+ * @returns {InstanceType<typeof Settled>}
  */
 function readSettled(file) {
-	if (!file) return new Map();
+	if (!file) return new Settled();
 	try {
 		/** @type {unknown} */
 		const pairs = JSON.parse(fs.readFileSync(file, "utf8"));
-		/** @type {import("./read-audit-handed.js").Settled} */
-		const settled = new Map();
+		const settled = new Settled();
 		if (!Array.isArray(pairs)) return settled;
 		for (const p of pairs) {
 			if (!Array.isArray(p)) continue;
@@ -909,7 +916,7 @@ function readSettled(file) {
 		}
 		return settled;
 	} catch {
-		return new Map();
+		return new Settled();
 	}
 }
 

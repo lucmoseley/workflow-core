@@ -1,4 +1,5 @@
 const path = require("node:path");
+const { GIT_VALUED } = require("./git-options.js");
 const { relativeUnder } = require("./is-under.mts");
 const { asObject, stringRecord } = require("./json-shape.mts");
 
@@ -63,14 +64,36 @@ function parseStanding(text) {
 
 const GIT_EVENTS = "GIT_TRACE2_EVENT";
 
+/**
+ * @param {readonly unknown[]} words
+ * @param {(option: string, at: number) => void} onOption
+ * @returns {number}
+ */
+function stepGitOptions(words, onOption) {
+	let at = 0;
+	while (at < words.length) {
+		const word = String(words[at]);
+		if (!word.startsWith("-")) break;
+		onOption?.(word, at);
+		at += GIT_VALUED.has(word) ? 2 : 1;
+	}
+	return Math.min(at, words.length);
+}
+
+const GIT_READ_NAMES = "GIT_.*|HOME|XDG_CONFIG_HOME";
+const GIT_READS = new RegExp(`^(${GIT_READ_NAMES})$`);
+
 module.exports = {
 	parseStanding,
 	GIT_EVENTS,
+	GIT_READ_NAMES,
+	GIT_READS,
 	EXITED,
 	isNode,
 	PATH_MAX,
 	pairValue,
 	repoPath,
 	SHOWN_MAX,
+	stepGitOptions,
 	toPosix,
 };

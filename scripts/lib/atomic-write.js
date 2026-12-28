@@ -1,4 +1,3 @@
-const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
@@ -48,7 +47,11 @@ const isAside = (name) => ANY_ASIDE.test(name);
 
 /** @param {string} file */
 const newAside = (file) =>
-	asidePath(file, process.pid, crypto.randomBytes(4).toString("hex"));
+	asidePath(
+		file,
+		process.pid,
+		require("node:crypto").randomBytes(4).toString("hex"),
+	);
 
 /**
  * @param {string} file

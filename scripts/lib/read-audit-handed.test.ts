@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildHanded } from "./read-audit-handed.js";
+import { buildHanded, Settled } from "./read-audit-handed.js";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -49,5 +49,43 @@ describe("a word that does not stand whole", () => {
 	it("names nothing in the checkout for a word that stands nowhere under it", () => {
 		const { outside, named } = layout();
 		expect(named(path.join(outside, "gone/a/b"))).toEqual([]);
+	});
+});
+
+describe("a value settled once for many spawns", () => {
+	const settledLayout = () => {
+		const { root, outside } = layout();
+		const cache = new Settled();
+		const value = `${path.join(outside, "in/a/hop")}:/no/such/dir`;
+		const handed = buildHanded(root);
+		return { outside, cache, value, handed };
+	};
+
+	it("names what the same value names unsettled", () => {
+		const { outside, cache, value, handed } = settledLayout();
+		const named = handed.from(outside);
+		expect(named(value, handed.settle(cache, value))).toEqual(named(value));
+	});
+
+	it("follows a link moved since, once the cache forgets it", () => {
+		const { outside, cache, value, handed } = settledLayout();
+		handed.from(outside)(value, handed.settle(cache, value));
+		const link = path.join(outside, "in");
+		fs.rmSync(link);
+		fs.symlinkSync(tmp(), link);
+		cache.clear();
+		expect(
+			handed.from(outside)(value, handed.settle(cache, value)),
+		).not.toContain("a/b");
+	});
+
+	it("moves the cache's version on a write and never on a read", () => {
+		const { outside, cache, value, handed } = settledLayout();
+		const settling = handed.settle(cache, value);
+		handed.from(outside)(value, settling);
+		const { version } = cache;
+		expect(version).toBeGreaterThan(0);
+		handed.from(outside)(value, settling);
+		expect(cache.version).toBe(version);
 	});
 });
