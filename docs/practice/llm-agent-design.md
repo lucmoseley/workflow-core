@@ -14,6 +14,11 @@ Researched: 2026-10-21
 - After compaction a skill keeps its first 5,000 tokens (25,000 shared by all skills): put task-long guidance near the top as standing rules. code.claude.com/docs/en/skills [standard or field body]
 - Untuned skills trigger autonomously ~50% of the time (Seleznov, "650 Trials"; DEV "2 Fixes for 95% Activation"); single-author figures, no default [unverified]
 
+### Giving agents a statement of the repo's goals
+
+- One page of ranked goals, loaded beside CLAUDE.md, showed no firm gain on 144 past decisions whose better course is now known: +1.9 points (95% -1.6 to 5.6) on Opus 5.6 and -1.2 (-5.1 to 2.5) on Sonnet 5.6. One-shot written choices, not whole sessions. #8621 [unverified]; sets no default
+- A first run on 39 of them had left a gain of up to 12 points open, and its best subgroup result (+16.7 on 12 cases) shrank to +6.1 (-4.0 to 17.2) on new cases: size the set before reading a subgroup. #8621 [unverified]; sets no default
+
 ### Setting a goal for an agent
 
 Measured 2026-12-23 to 2026-12-27 in three trials on speed and memory problems, one model at medium effort (#8455, #8550, #8588). A plain run is told only to improve the figure; a goal at the plain level is the median of three such runs. A far goal is ten times the best plain run; in the third trial's new problems, ten times one plain run. A broken limit of the task scores as no gain unless a line says speed alone. No goal-setting method ships on this evidence (#8454).
