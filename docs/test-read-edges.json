@@ -1102,6 +1102,7 @@
 			"scripts/lib/session-start-roster.test.ts",
 			"scripts/lib/settings-lockout.test.ts",
 			"scripts/link-config-dirs.test.ts",
+			"scripts/measure-lapse-check.test.ts",
 			"scripts/pick-retro-sessions.test.ts",
 			"scripts/precommit-context-budget-gate.test.ts",
 			"scripts/precommit-staged-gate.test.ts",
