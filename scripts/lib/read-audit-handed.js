@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
+const { entryAt } = require("./list-entry.mts");
 const { PATH_MAX, toPosix } = require("./read-audit-paths.js");
 
 /**
@@ -13,7 +14,7 @@ const { PATH_MAX, toPosix } = require("./read-audit-paths.js");
 
 /**
  * @typedef {{tried: string, abs: string|null}} Tried
- * @typedef {{tried: Tried} | {piece: string}} Step
+ * @typedef {{by: "tried"} & Tried | {by: "glued", piece: string}} Step
  * @typedef {{spelt: string[], steps: Step[]}} Parsed
  */
 
@@ -106,7 +107,7 @@ function buildHanded(root) {
 	const settle = (cache, value) => {
 		const parsed = parse(value);
 		const words = parsed.steps.flatMap((step) =>
-			"tried" in step && step.tried.abs !== null ? [step.tried.tried] : [],
+			step.by === "tried" && step.abs !== null ? [step.tried] : [],
 		);
 		return { cache, value, parsed, words: new Set(words), rels: new Map() };
 	};
@@ -133,7 +134,7 @@ function buildHanded(root) {
 	 * @param {{text?: boolean}} [kind]
 	 */
 	const from = (cwd, { text = false } = {}) => {
-		/** @type {Map<string, Standing>} */
+		/** @type {Map<string, Lookup>} */
 		const known = new Map();
 		const lookKept = (/** @type {string} */ name) => {
 			let found = known.get(name);
@@ -154,11 +155,10 @@ function buildHanded(root) {
 		 */
 		const realBelow = (abs) => {
 			const base = path.resolve(cwd);
-			const under = base === path.sep ? base : base + path.sep;
-			if (text || !abs.startsWith(under)) return realOf(abs, false);
-			const rest = abs.slice(under.length);
-			if (look(rest.split(path.sep, 1)[0] ?? "") !== "absent")
-				return realOf(abs, false);
+			const rest = relativeUnder(base, abs);
+			if (text || !rest) return realOf(abs, false);
+			const first = entryAt(rest.split(path.sep, 1), 0, "path part");
+			if (look(first) !== "absent") return realOf(abs, false);
 			realCwd ??= realOf(base, false);
 			return realCwd === null ? null : path.join(realCwd, rest);
 		};
@@ -181,7 +181,7 @@ function buildHanded(root) {
 		 * @returns {Tried[]}
 		 */
 		const triedIn = (step) => {
-			if ("tried" in step) return [step.tried];
+			if (step.by === "tried") return [step];
 			if (text) return [];
 			return glued(step.piece, isHeld).map((tried) => ({ tried, abs: null }));
 		};
@@ -209,12 +209,12 @@ function buildHanded(root) {
 const isBareName = (tried) =>
 	!tried.includes("/") && tried !== "." && tried !== "..";
 
-/** @typedef {"held"|"absent"|"unreadable"} Standing */
+/** @typedef {"held"|"absent"|"unreadable"} Lookup */
 
 /**
  * @param {string} cwd
  * @param {string} name
- * @returns {Standing}
+ * @returns {Lookup}
  */
 function lookFor(cwd, name) {
 	try {
@@ -275,9 +275,9 @@ function parseSteps(word) {
 			if (!tried || tried.length > PATH_MAX || seen.has(tried)) continue;
 			seen.add(tried);
 			const abs = path.isAbsolute(tried) ? path.resolve(tried) : null;
-			steps.push({ tried: { tried, abs } });
+			steps.push({ by: "tried", tried, abs });
 		}
-		if (canGlue(piece)) steps.push({ piece });
+		if (isGluable(piece)) steps.push({ by: "glued", piece });
 	}
 	return steps;
 }
@@ -286,7 +286,7 @@ function parseSteps(word) {
 const isShort = (piece) => piece[0] === "-" && piece[1] !== "-";
 
 /** @param {string} piece */
-const canGlue = (piece) =>
+const isGluable = (piece) =>
 	piece.length <= PATH_MAX && (isShort(piece) || piece[0] === "@");
 
 /**
@@ -295,7 +295,7 @@ const canGlue = (piece) =>
  * @returns {string[]}
  */
 function glued(piece, isHeld) {
-	const canCluster = isShort(piece);
+	const isShortPiece = isShort(piece);
 	const slash = piece.indexOf("/");
 	const end = slash < 0 ? piece.length : slash;
 	/** @type {string[]} */
@@ -303,7 +303,7 @@ function glued(piece, isHeld) {
 	for (let at = Math.max(1, end - NAME_MAX); at < end; at++) {
 		const name = piece.slice(at, end);
 		const isDots = name === "." || name === "..";
-		const isCluster = canCluster && at >= 2;
+		const isCluster = isShortPiece && at >= 2;
 		if (isDots ? isCluster : isHeld(name)) out.push(piece.slice(at));
 	}
 	return out;

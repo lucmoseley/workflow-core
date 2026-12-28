@@ -5,18 +5,17 @@ const path = require("node:path");
 const { caught, ignoreFailure } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
 const { listingId } = require("./listing-id.js");
+const { GIT_READS, stepGitOptions } = require("./read-audit-git-words.js");
 const { buildHanded, Settled } = require("./read-audit-handed.js");
 const { pathKind } = require("./path-kind.js");
 const { isStringOrNull } = require("./json-shape.mts");
 const {
 	GIT_EVENTS,
-	GIT_READS,
 	EXITED,
 	PATH_MAX,
 	pairValue,
 	parseStanding,
 	repoPath,
-	stepGitOptions,
 } = require("./read-audit-paths.js");
 const { buildVerdictOf, GUARD } = require("./read-audit-provenance.js");
 const {

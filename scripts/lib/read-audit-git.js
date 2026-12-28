@@ -2,13 +2,8 @@ const path = require("node:path");
 const { withoutGitRedirects } = require("./git-local-env.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, stringMembers } = require("./json-shape.mts");
-const {
-	GIT_EVENTS,
-	GIT_READ_NAMES,
-	SHOWN_MAX,
-	stepGitOptions,
-	toPosix,
-} = require("./read-audit-paths.js");
+const { GIT_READ_NAMES, stepGitOptions } = require("./read-audit-git-words.js");
+const { GIT_EVENTS, SHOWN_MAX, toPosix } = require("./read-audit-paths.js");
 
 const GIT_ANSWER_VARS = new RegExp(
 	`^(${GIT_READ_NAMES}|TZ|LANG|LANGUAGE|LC_.*)$`,

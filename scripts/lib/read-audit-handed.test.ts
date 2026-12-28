@@ -53,7 +53,7 @@ describe("a word that does not stand whole", () => {
 });
 
 describe("a value settled once for many spawns", () => {
-	const settledLayout = () => {
+	const buildSettledLayout = () => {
 		const { root, outside } = layout();
 		const cache = new Settled();
 		const value = `${path.join(outside, "in/a/hop")}:/no/such/dir`;
@@ -62,13 +62,13 @@ describe("a value settled once for many spawns", () => {
 	};
 
 	it("names what the same value names unsettled", () => {
-		const { outside, cache, value, handed } = settledLayout();
+		const { outside, cache, value, handed } = buildSettledLayout();
 		const named = handed.from(outside);
 		expect(named(value, handed.settle(cache, value))).toEqual(named(value));
 	});
 
 	it("follows a link moved since, once the cache forgets it", () => {
-		const { outside, cache, value, handed } = settledLayout();
+		const { outside, cache, value, handed } = buildSettledLayout();
 		handed.from(outside)(value, handed.settle(cache, value));
 		const link = path.join(outside, "in");
 		fs.rmSync(link);
@@ -80,7 +80,7 @@ describe("a value settled once for many spawns", () => {
 	});
 
 	it("moves the cache's version on a write and never on a read", () => {
-		const { outside, cache, value, handed } = settledLayout();
+		const { outside, cache, value, handed } = buildSettledLayout();
 		const settling = handed.settle(cache, value);
 		handed.from(outside)(value, settling);
 		const { version } = cache;

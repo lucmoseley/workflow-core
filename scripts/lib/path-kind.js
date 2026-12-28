@@ -1,5 +1,4 @@
 const fs = require("node:fs");
-const { caught } = require("./caught.js");
 
 /**
  * @param {string} abs
@@ -12,9 +11,8 @@ function pathKind(abs, stat = fs.statSync) {
 		if (st === undefined) return "absent";
 		if (st.isFile()) return "file";
 		return st.isDirectory() ? "dir" : "other";
-	} catch (e) {
-		const code = caught(e).code;
-		return code === "ENOENT" || code === "ENOTDIR" ? "absent" : "other";
+	} catch {
+		return "other";
 	}
 }
 
