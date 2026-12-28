@@ -82,5 +82,5 @@ and no part explains it, halve the batch and run again:
 
 In the commit that makes the cut, add its row to `docs/data/cuts.json` with the
 shadow log that watches it (`scripts/lib/shadow-log.mts` writes one) and its
-`predictedPer100`. The cut spends the loss budget: over budget, the most recent <!-- ruling:R7947-1 -->
+`predictedPer100`. The cut spends the loss budget: over budget, the most recent <!-- ruling:R8636-1 -->
 cuts are put back first.
