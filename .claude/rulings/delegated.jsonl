@@ -180,3 +180,7 @@
 {"id":"R8619-9","issue":8619,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8619#issuecomment-8127565507","governs":[]}
 {"id":"R8588-3","issue":8588,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8588#issuecomment-8130417352","governs":[]}
 {"id":"R8588-5","issue":8588,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8588#issuecomment-8130428732","governs":[]}
+{"id":"R8626-1","issue":8626,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8626#issuecomment-8138539668","governs":[]}
+{"id":"R8626-2","issue":8626,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8626#issuecomment-8138540590","governs":[]}
+{"id":"R8626-3","issue":8626,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8626#issuecomment-8138541605","governs":[]}
+{"id":"R8626-4","issue":8626,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8626#issuecomment-8138578556","governs":["scripts/measure-lapse-check.mts"],"supersedes":["R8626-2"]}
