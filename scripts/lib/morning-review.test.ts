@@ -1206,7 +1206,7 @@ describe("the WSL currency section (#4082)", () => {
 	});
 });
 
-describe("the review's escapes section (#8064)", () => {
+describe("the review's let-through faults section (#8064)", () => {
 	it("tells the founder of a balance slip, and has no section without one (#8637)", () => {
 		expect(renderWith({ slip: "Balance slipped: a" })).toContain(
 			"## Balance\n\nBalance slipped: a\n",

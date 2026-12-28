@@ -361,7 +361,8 @@ draws other commits.
    ```
 
    Another repo's reading, or the pool's, is filed the same way, in
-   workflow-core, with `--felt-in <repo>`, left off for the pool.
+   workflow-core, with `--felt-in <repo>`, left off for the pool. One that asks for a
+   pin move is titled `Move the pin past <cut>: <reading>`.
 
    A re-score reading files `Re-score <cut> by the verdict rule (#7947): <reading>`
    the same way; its session runs the `machinery-rescore` skill's one-unit form.

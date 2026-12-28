@@ -6,7 +6,7 @@ import {
 	objectsOrThrow,
 	oneOf,
 } from "./json-shape.mts";
-import { type Cut, newestActive, type Row } from "./lapse-check.mts";
+import type { Cut, Row } from "./lapse-check.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 import { type DueIssue, judgePeriodic } from "./periodic-due.mts";
 import { sum } from "./throughput-readout.js";
@@ -353,15 +353,28 @@ function judgeUnit(
 const isJudgedRow = (r: Row) => r.standing !== "pooled" && r.cutFaults !== null;
 
 function spentOf(lapse: Row[], cuts: Cut[]) {
-	const newest = new Map(lapse.map((r) => [r.repo, r]));
-	const judged = [...newest.values()].filter(isJudgedRow);
-	const rate = Math.max(0, ...judged.map((r) => r.cutFaults?.per100 ?? 0)); // ruling:R8647-3
+	const newestRun = lapse
+		.map((r) => r.date)
+		.sort()
+		.at(-1);
+	const judged = lapse.filter((r) => r.date === newestRun && isJudgedRow(r));
+	const putBack = new Set(
+		cuts.filter((c) => c.restoredAt !== null).map((c) => c.id),
+	);
+	const rateLeft = ({ cutFaults }: Row) =>
+		(cutFaults?.per100 ?? 0) -
+		sum(
+			(cutFaults?.byCut ?? [])
+				.filter((c) => putBack.has(c.cut))
+				.map((c) => c.per100),
+		);
+	const rate = round(Math.max(0, ...judged.map(rateLeft))); // ruling:R8647-3
 	const read = new Set(
 		judged.flatMap((r) =>
 			(r.cutFaults?.byCut ?? []).filter((c) => c.read > 0).map((c) => c.cut),
 		),
 	);
-	const unread = newestActive(cuts).filter((c) => !read.has(c.id));
+	const unread = cuts.filter((c) => c.restoredAt === null && !read.has(c.id));
 	return { rate, unread: round(sum(unread.map((c) => c.predictedPer100))) };
 }
 

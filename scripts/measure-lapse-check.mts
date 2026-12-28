@@ -37,6 +37,7 @@ import {
 	buildRowText,
 	CUTS,
 	type Cut,
+	type CutsThere,
 	carriedVerdicts,
 	countBugs,
 	DATASET,
@@ -50,6 +51,7 @@ import {
 	parseRows,
 	parseVerdicts,
 	type Row,
+	splitCuts,
 	strataSince,
 	type Verdict,
 	WINDOW_DAYS,
@@ -131,26 +133,16 @@ function readCutsThere(
 	root: string,
 	source: PluginRepo,
 	cuts: Cut[],
-): { inForce: Cut[]; putBack: Set<string> } {
-	const buildSplit = (made: Cut[], isBack: (c: Cut) => boolean) => ({
-		inForce: made
-			.filter((c) => !isBack(c))
-			.map((c) => ({ ...c, restoredAt: null })),
-		putBack: new Set(made.filter(isBack).map((c) => c.id)),
-	});
+): CutsThere {
 	if (source.repo === CORE_REPO)
-		return buildSplit(cuts, (c) => c.restoredAt !== null);
+		return splitCuts(cuts, Number.POSITIVE_INFINITY);
 	const pinnedMs = readPinnedReleaseTime(root, source.root);
 	if (pinnedMs === null)
 		writeFd(
 			2,
 			`${source.repo}: its pinned release is unread, so no cut is named for it\n`,
 		);
-	const pinned = pinnedMs ?? 0;
-	return buildSplit(
-		cuts.filter((c) => Date.parse(c.cutAt) <= pinned),
-		(c) => c.restoredAt !== null && Date.parse(c.restoredAt) <= pinned,
-	);
+	return splitCuts(cuts, pinnedMs ?? 0);
 }
 
 function readRepo(
@@ -320,7 +312,7 @@ function record(
 	given: NonNullable<Inputs["given"]>,
 	run: { root: string; nowMs: number; json: boolean; write: boolean },
 ): 0 | 1 | 2 {
-	const { cuts, repos, past, recorded, limits, draws } = inputs;
+	const { repos, past, recorded, limits, draws } = inputs;
 	const merged = repos.map((read) => {
 		const listed = mergeVerdicts(
 			read.candidates,
@@ -351,24 +343,18 @@ function record(
 		);
 		return 2;
 	}
-	const own = merged.map((m) => buildRepoRow(m.read, m, inputs, run.nowMs));
-	const pooled = merged.filter((m) => m.read.isPooled);
-	const pooledCuts = new Set(
-		pooled.flatMap((m) => m.read.inForce.map((c) => c.id)),
-	);
+	const own = merged.map((m) => ({
+		row: buildRepoRow(m.read, m, inputs, run.nowMs),
+		strata: [...m.pastStrata, ...m.strata],
+		inForce: m.read.inForce,
+	}));
 	const pool = recorded.has(POOL)
 		? null
 		: buildPoolRow(
-				own.filter((row) => row.standing === "pooled"),
-				{
-					strata: pooled.flatMap((m) => [...m.pastStrata, ...m.strata]),
-					cuts: cuts
-						.filter((c) => pooledCuts.has(c.id))
-						.map((c) => ({ ...c, restoredAt: null })),
-					budget: limits.budget,
-				},
+				own.filter((m) => m.row.standing === "pooled"),
+				limits.budget,
 			);
-	const rows = [...own, ...(pool === null ? [] : [pool])];
+	const rows = [...own.map((m) => m.row), ...(pool === null ? [] : [pool])];
 	if (run.write)
 		fs.appendFileSync(
 			path.join(run.root, DATASET),

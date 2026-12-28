@@ -37,7 +37,7 @@ const primitivesSection = (stdout: string) =>
 	);
 
 describe("morning-review-filing.js (#2011, #5148)", () => {
-	describe("the escapes line from the lapse check's newest row (#8064)", () => {
+	describe("the let-through faults line from the lapse check's newest row (#8064)", () => {
 		const seedCore = () => {
 			const core = fs.mkdtempSync(path.join(os.tmpdir(), "lapse-core-"));
 			vi.stubEnv("WFC_SCRIPT_ROOT", core);

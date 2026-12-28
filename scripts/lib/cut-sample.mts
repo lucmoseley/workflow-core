@@ -135,24 +135,31 @@ const parseDatedRead = (v: unknown, what: string): DatedRead => ({
 	at: objectOrThrow(v, what, { at: "string" }).at,
 });
 
+function parseEach<T>(
+	v: unknown,
+	what: string,
+	parseOne: (x: unknown, what: string) => T,
+): Record<string, T> {
+	return Object.fromEntries(
+		Object.entries(objectOrThrow(v, what)).map(([key, x]) => [
+			key,
+			parseOne(x, `${what} ${key}`),
+		]),
+	);
+}
+
 const parseReads = (v: unknown, what: string): Reads =>
 	Object.fromEntries(
-		Object.entries(objectOrThrow(v, what)).map(([sha, x]) => [
+		Object.entries(parseEach(v, what, parseReadVerdict)).map(([sha, read]) => [
 			sha.toLowerCase(),
-			parseReadVerdict(x, `${what} ${sha}`),
+			read,
 		]),
 	);
 
 export const parseReadsByCut = (
 	v: unknown,
 	what: string,
-): Record<string, Reads> =>
-	Object.fromEntries(
-		Object.entries(objectOrThrow(v, what)).map(([cut, x]) => [
-			cut,
-			parseReads(x, `${what}: ${cut}`),
-		]),
-	);
+): Record<string, Reads> => parseEach(v, what, parseReads);
 
 export const parseStrata = (v: unknown, what: string): Stratum[] =>
 	objectsOrThrow(v, what, {
@@ -165,11 +172,7 @@ export const parseStrata = (v: unknown, what: string): Stratum[] =>
 		start: s.start,
 		end: s.end,
 		logged: s.logged,
-		reads: Object.fromEntries(
-			Object.entries(objectOrThrow(s.reads, `${what}: ${s.cut}`)).map(
-				([sha, x]) => [sha, parseDatedRead(x, `${what}: ${s.cut} ${sha}`)],
-			),
-		),
+		reads: parseEach(s.reads, `${what}: ${s.cut}`, parseDatedRead),
 	}));
 
 export function judgeDraws(

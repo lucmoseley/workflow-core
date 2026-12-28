@@ -116,7 +116,7 @@ describe("the verdicts on a draw", () => {
 
 	it("refuses a fault with no why", () => {
 		expect(() => parseReadsByCut({ a: { s0: { fault: true } } }, "f")).toThrow(
-			"f: a s0: a fault needs its why",
+			"f a s0: a fault needs its why",
 		);
 	});
 });

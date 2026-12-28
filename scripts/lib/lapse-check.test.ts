@@ -12,6 +12,7 @@ import {
 	parseCuts,
 	parseRows,
 	type Row,
+	splitCuts,
 	type Verdict,
 	WINDOW_DAYS,
 } from "./lapse-check.mts";
@@ -209,17 +210,19 @@ describe("the weekly row and its put-back readings", () => {
 					cutAt: "2026-12-05T00:00:00Z",
 					predictedPer100: 5,
 				}),
-				buildCut({
-					id: "gone",
-					cutAt: "2026-12-10T00:00:00Z",
-					restoredAt: "2026-12-12T00:00:00Z",
-				}),
 			],
 			shadow: new Map(),
 			untraced: new Map(),
 			strata: [buildStratum(100, { read: 20, faults })],
 			...over,
 		});
+
+	it("asks for a pin move where the cut is already put back in a later release", () => {
+		const cuts = [buildCut({ restoredAt: "2026-12-12T00:00:00Z" })];
+		expect(buildOverRow(7, { cuts }).readings[0]?.act).toContain(
+			"move the workflow-core pin past 2026-12-12T00:00:00Z",
+		);
+	});
 
 	it("puts the most recent active cut back where a cut lets through over 3 per 100, and none under it (R8636-1)", () => {
 		expect(buildOverRow(7).cutFaults?.per100).toBe(3.5);
@@ -371,7 +374,7 @@ describe("the cuts registry", () => {
 	});
 });
 
-describe("the morning review's escapes line", () => {
+describe("the morning review's let-through faults line", () => {
 	const row = buildCoreRow({
 		nowMs: NOW,
 		window: WINDOW,
@@ -462,11 +465,10 @@ describe("a repo judged alone, or in the pool (#8637)", () => {
 			});
 		const now = [buildMember("a", 3, 60), buildMember("b", 1, 40)];
 		expect(now.flatMap((r) => r.readings)).toEqual([]);
-		const pool = buildPoolRow(now, {
-			strata: now.flatMap((r) => r.strata),
-			cuts: [],
-			budget: 3,
-		});
+		const pool = buildPoolRow(
+			now.map((row) => ({ row, strata: row.strata, inForce: [] })),
+			3,
+		);
 		expect(pool).toMatchObject({
 			repo: "pool",
 			closed: 100,
@@ -549,8 +551,30 @@ describe("where a weekly draw starts and what it is weighed over (#8647)", () =>
 		]);
 	});
 
-	it("draws nothing for a cut put back there, and leaves its past draws out", () => {
+	it("draws nothing for a cut put back there", () => {
 		const logs = { ...buildLogs("a", false, 10), putBack: new Set(["notify"]) };
 		expect(drawWeek([logs], [], WINDOW).get("a")).toEqual([]);
+	});
+});
+
+describe("the cuts in force at a pinned release (#8647)", () => {
+	it("puts a cut back only from a release later than its restoration", () => {
+		const cuts = parseCuts([
+			{
+				id: "a",
+				ticket: 1,
+				cutAt: "2026-12-02T00:00:00Z",
+				restoredAt: "2026-12-10T00:00:00Z",
+				shadowLog: "a.jsonl",
+				predictedPer100: 0.1,
+			},
+		]);
+		const splitAt = (pin: string) => {
+			const { inForce, putBack } = splitCuts(cuts, Date.parse(pin));
+			return [inForce.map((c) => c.id), [...putBack]];
+		};
+		expect(splitAt("2026-12-01T00:00:00Z")).toEqual([[], []]);
+		expect(splitAt("2026-12-05T00:00:00Z")).toEqual([["a"], []]);
+		expect(splitAt("2026-12-11T00:00:00Z")).toEqual([[], ["a"]]);
 	});
 });

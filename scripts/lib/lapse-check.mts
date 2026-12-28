@@ -266,7 +266,7 @@ function judgeSevere(
 				{
 					kind: "severe",
 					cut: cut.id,
-					act: `put back ${cut.id} (#${cut.ticket}) at once: hard-to-undo or outside-visible fault ${severe.join(", ")} traces to it`,
+					act: `${describePutBack(cut)}, at once: hard-to-undo or outside-visible fault ${severe.join(", ")} traces to it`,
 				},
 			];
 }
@@ -293,10 +293,28 @@ function judgeRescore(
 		: [];
 }
 
-export const newestActive = (cuts: Cut[]): Cut[] =>
-	cuts
-		.filter((c) => c.restoredAt === null)
-		.sort((a, b) => Date.parse(b.cutAt) - Date.parse(a.cutAt));
+export interface CutsThere {
+	inForce: Cut[];
+	putBack: Set<string>;
+}
+
+export function splitCuts(cuts: Cut[], pinnedMs: number): CutsThere {
+	const made = cuts.filter((c) => Date.parse(c.cutAt) <= pinnedMs);
+	const isBack = (c: Cut) =>
+		c.restoredAt !== null && Date.parse(c.restoredAt) <= pinnedMs;
+	return {
+		inForce: made.filter((c) => !isBack(c)),
+		putBack: new Set(made.filter(isBack).map((c) => c.id)),
+	};
+}
+
+const newestFirst = (cuts: Cut[]): Cut[] =>
+	cuts.toSorted((a, b) => Date.parse(b.cutAt) - Date.parse(a.cutAt));
+
+const describePutBack = (cut: Cut): string =>
+	cut.restoredAt === null
+		? `put back ${cut.id} (#${cut.ticket})`
+		: `move the workflow-core pin past ${cut.restoredAt}, when ${cut.id} (#${cut.ticket}) was put back`;
 
 function judgeOver(
 	repo: string,
@@ -304,7 +322,7 @@ function judgeOver(
 	{ cuts, budget }: { cuts: Cut[]; budget: number },
 ): Reading[] {
 	if (faults === null || faults.per100 <= budget) return [];
-	const [latest] = newestActive(cuts);
+	const [latest] = newestFirst(cuts);
 	const said = `${repo === CORE_REPO ? "" : `${repo}: `}the cuts let through ${describeEstimate(faults)}, over the ${budget} allowed`;
 	return [
 		{
@@ -313,7 +331,7 @@ function judgeOver(
 			act:
 				latest === undefined
 					? `${said}, with no cut in force: file a ticket on the cause`
-					: `${said}: put back ${latest.id} (#${latest.ticket}) (R8636-1)`,
+					: `${said}: ${describePutBack(latest)} (R8636-1)`,
 		},
 	];
 }
@@ -349,7 +367,7 @@ function judgeReadings(
 	},
 ): Reading[] {
 	const { repo, standing, cuts, budget, untraced } = input;
-	const active = newestActive(cuts);
+	const active = newestFirst(cuts);
 	const faults = faultsRead(strata, input.window.start);
 	return [
 		...(standing === "pooled"
@@ -464,17 +482,27 @@ const sumRuns = (runs: (LongRun | null)[]): LongRun => ({
 	escapes: sum(runs.map((r) => r?.escapes ?? 0)),
 });
 
-export function buildPoolRow(
-	members: Row[],
-	{ strata, cuts, budget }: { strata: Stratum[]; cuts: Cut[]; budget: number },
-): Row | null {
+interface PoolMember {
+	row: Row;
+	strata: Stratum[];
+	inForce: Cut[];
+}
+
+export function buildPoolRow(pooled: PoolMember[], budget: number): Row | null {
+	const members = pooled.map((m) => m.row);
+	const cutsById = new Map(
+		pooled.flatMap((m) => m.inForce.map((c) => [c.id, c])),
+	);
 	const [first] = members;
 	if (first === undefined) return null;
 	const count = sumRuns(members);
-	const cutFaults = estimateCutFaults(strata, {
-		windowStart: first.window.start,
-		closed: count.closed,
-	});
+	const cutFaults = estimateCutFaults(
+		pooled.flatMap((m) => m.strata),
+		{
+			windowStart: first.window.start,
+			closed: count.closed,
+		},
+	);
 	return {
 		repo: POOL,
 		standing: "pool",
@@ -494,7 +522,7 @@ export function buildPoolRow(
 		readings: judgeOver(
 			`pool of ${members.map((m) => m.repo).join(", ")}`,
 			cutFaults,
-			{ cuts, budget },
+			{ cuts: [...cutsById.values()], budget },
 		),
 		verdicts: {},
 	};

@@ -39,7 +39,12 @@ const buildLapseRow = (
 	{
 		readings = [],
 		...over
-	}: { readings?: unknown[]; repo?: string; standing?: string } = {},
+	}: {
+		readings?: unknown[];
+		repo?: string;
+		standing?: string;
+		date?: string;
+	} = {},
 ) => ({
 	repo: "workflow-core",
 	standing: "own",
@@ -274,11 +279,26 @@ describe("the loss budget", () => {
 	it("takes the allowance left from what the cuts are read to let through, and the prediction only of a cut not read yet", () => {
 		const run = runOn(twoCuts, measured, {
 			cuts: [buildCut("read", 2.9), buildCut("new", 0.2)],
-			lapse: [buildLapseRow(2), buildLapseRow(0.5)],
+			lapse: [
+				buildLapseRow(2, {
+					repo: "pool",
+					standing: "pool",
+					date: "2026-12-25",
+				}),
+				buildLapseRow(0.5),
+			],
 		});
 		expect(run.text).toContain(
 			"delegated cuts: 0.3 per 100 (the cuts let through an estimated 0.5, and those no commit was read for are predicted to let through 0.2)",
 		);
+	});
+
+	it("charges nothing for a cut put back since the newest row", () => {
+		const run = runOn(twoCuts, measured, {
+			cuts: [{ ...buildCut("read", 1), restoredAt: "2027-01-02T00:00:00Z" }],
+			lapse: [buildLapseRow(4.3)],
+		});
+		expect(run.text).toContain("the cuts let through an estimated 0,");
 	});
 
 	it("holds every cut while any repo is over the allowance", () => {

@@ -258,7 +258,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 		);
 	});
 
-	const writeCut = (shadowLog: string) =>
+	const writeCut = (shadowLog: string, made: object = {}) =>
 		fs.writeFileSync(
 			path.join(root, "docs/data/cuts.json"),
 			JSON.stringify([
@@ -268,6 +268,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 					cutAt: "2026-12-01T00:00:00Z",
 					shadowLog,
 					predictedPer100: 0.1,
+					...made,
 				},
 			]),
 		);
@@ -394,6 +395,41 @@ describe("a weekly lapse-check run (#8064)", () => {
 		expect(next.stdout).toContain("read 1 of the 1 commits it skipped");
 		expect(next.stdout).toContain("- cc1 — ");
 		expect(next.stdout).not.toContain("- aa1");
+	});
+
+	it("leaves a put-back cut's recorded faults out of the figure (#8647)", () => {
+		writeCut("notify.jsonl");
+		writeLog("notify.jsonl", buildLog(["aa1"], "2026-12-12T00:00:00Z"));
+		const classified = [
+			"--classified",
+			writeVerdicts({ "1": { escape: false } }),
+		];
+		const first = run([
+			...classified,
+			"--sampled",
+			writeSampled({
+				"workflow-core": { notify: { aa1: { fault: true, why: "w" } } },
+			}),
+			"--write",
+		]);
+		expect(JSON.parse(dataset()).cutFaults.per100).toBe(50);
+		expect(first.status).toBe(0);
+		const runNext = () =>
+			JSON.parse(
+				run([
+					"--now",
+					"2026-12-17T09:00:00Z",
+					"--classified",
+					writeVerdicts({}),
+					"--json",
+				]).stdout,
+			)[0];
+		expect(runNext().cutFaults.per100).toBe(50);
+		writeCut("notify.jsonl", { restoredAt: "2026-12-16T00:00:00Z" });
+		expect(runNext()).toMatchObject({
+			cutFaults: { per100: 0, byCut: [] },
+			readings: [],
+		});
 	});
 
 	it("refuses --sampled without --classified", () => {
