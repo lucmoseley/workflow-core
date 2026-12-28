@@ -19,6 +19,7 @@ const LEFT_BEHIND = new Set([
 	"scripts/lib/trial-watch.mts",
 	"scripts/lib/trial-watch-host.mts",
 	"scripts/typecheck-mods.js",
+	".claude/skills/machinery-rescore",
 	".claude/skills/new-repo",
 ]);
 const KEPT = new Set([

@@ -210,4 +210,5 @@
 {"id":"R8653-3","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165157058","governs":[]}
 {"id":"R8653-4","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165601910","governs":[".claude/skills/machinery-rescore/SKILL.md"],"supersedes":["R8653-1"]}
 {"id":"R8653-5","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165609710","governs":[".claude/skills/machinery-rescore/SKILL.md"],"supersedes":["R8653-3"]}
+{"id":"R8616-1","issue":8616,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8616#issuecomment-8166705769","governs":[]}
 {"id":"R8640-2","issue":8640,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8640#issuecomment-8167025088","governs":["scripts/check-refill-loop-stop.js"]}

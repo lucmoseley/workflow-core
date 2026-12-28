@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { spawnGitSync } from "./lib/git.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "generate-plugin-tree.js");
@@ -35,6 +36,33 @@ describe("generate-plugin-tree", () => {
 		expect(r.status).toBe(0);
 		expect(fs.existsSync(path.join(dir, "out/scripts/a.js"))).toBe(true);
 		expect(fs.existsSync(path.join(dir, "out/hooks/hooks.json"))).toBe(true);
+	});
+
+	it("builds the worktree it runs in, not the main checkout (#8657)", () => {
+		const git = (...args: string[]) => {
+			const r = spawnGitSync(args, { cwd: dir, encoding: "utf8" });
+			expect(r.status, String(r.stderr)).toBe(0);
+		};
+		git("init", "-q");
+		git("add", "-A");
+		git(
+			"-c",
+			"user.name=t",
+			"-c",
+			"user.email=t@example.invalid",
+			"commit",
+			"-qm",
+			"base",
+		);
+		git("worktree", "add", "-q", "--detach", "wt");
+		write("wt/scripts/only-here.js", "");
+		const wt = path.join(dir, "wt");
+		const r = runInProcess(SCRIPT, ["out"], {
+			cwd: wt,
+			env: { ...process.env, CLAUDE_PROJECT_DIR: wt },
+		});
+		expect(r.stderr).toBe("");
+		expect(fs.existsSync(path.join(wt, "out/scripts/only-here.js"))).toBe(true);
 	});
 
 	it("ships the core prose and hooks a guard reads at run time", () => {

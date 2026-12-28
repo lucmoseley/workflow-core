@@ -7,7 +7,6 @@ import {
 	buildGainRow,
 	buildGainText,
 	buildSlipLine,
-	type ClaimWindow,
 	daysSinceNewest,
 	parseGainRows,
 	type SeatRow,
@@ -19,7 +18,7 @@ const buildClaim = (
 	processingMin: number,
 	labels: string[] | null = [],
 	tracker = "o/a",
-): ClaimWindow => ({ tracker, issue, labels, processingMin });
+) => ({ tracker, issue, labels, processingMin });
 const buildRow = (over: Partial<Parameters<typeof buildGainRow>[0]> = {}) =>
 	buildGainRow({
 		repo: "a",
@@ -201,14 +200,13 @@ describe("a balance slip (R8623-6)", () => {
 			{ repo: "a", tickets: 2, oldestDays: 9 },
 			{ repo: "b", tickets: 1, oldestDays: 4 },
 		]);
-		expect(buildSlipLine([row], "2026-12-27T07:00:00Z")).toContain(
-			"took 50.0% of session hours",
-		);
-		expect(buildSlipLine([row], "2026-12-29T07:00:00Z")).toBeNull();
+		expect(buildSlipLine([row])).toContain("took 50.0% of session hours");
 	});
 
 	it("names none where they had no ready work, or the core took a third or less", () => {
-		expect(judge(0.5, { a: [], b: [], c: [5] }).slips).toEqual([]);
+		const row = judge(0.5, { a: [], b: [], c: [5] });
+		expect(row.slips).toEqual([]);
+		expect(buildSlipLine([row])).toBeNull();
 		expect(judge(0.33, { a: [3], b: [] }).slips).toEqual([]);
 	});
 

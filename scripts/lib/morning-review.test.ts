@@ -135,6 +135,7 @@ const renderWith = (overrides: Partial<Reading>) =>
 		staleRun: { why: "no stale-ticket run recorded" },
 		lapse: { why: "no weekly row" },
 		slip: null,
+		aims: null,
 		...overrides,
 	});
 
@@ -1212,6 +1213,13 @@ describe("the review's let-through faults section (#8064)", () => {
 			"## Balance\n\nBalance slipped: a\n",
 		);
 		expect(renderWith({})).not.toContain("## Balance");
+	});
+
+	it("tells the founder of a slipping aim, and has no section without one (#8654)", () => {
+		expect(renderWith({ aims: "Slipping: a" })).toContain(
+			"## Aims\n\nSlipping: a\n",
+		);
+		expect(renderWith({})).not.toContain("## Aims");
 	});
 
 	it("prints the lapse check's numbers line, or why it is unread", () => {
