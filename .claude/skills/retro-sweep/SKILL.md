@@ -384,12 +384,11 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    > Where the purpose is itself to provide tools or checks, a change to what
    > its users get from them is a `step`.
    > Write `$R/goal-marks.json`:
-   > `{"<repo>": {"<number>": "step"|"support"|"neither"}}`, every ticket
-   > marked once.
+   > `{"<repo>": {"<number>": "step"|"support"|"neither"}}`.
 3. **Read.** First bring `docs/data/repo-states.json` up to date where a repo
    has become active, stopped, or begun to block another (R8623-6). Claim
    `docs/data/repo-gain.jsonl` with `session-arbiter.js`, and run in the
-   background, as it takes over 10 minutes:
+   background:
 
    ```
    scripts/bg-run.sh run gain node scripts/measure-repo-gain.mts --sample "$R/goal-sample.json" --marks "$R/goal-marks.json" --write
