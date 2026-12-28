@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { installGhStubServer } from "./lib/gh-stub.ts";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { defineTemplate, identityRepoTemplate } from "./lib/git-fixture.ts";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { gitTrimmedIn } from "./lib/repo-tree-testkit.ts";
 
@@ -18,7 +18,7 @@ out(JSON.stringify(search.startsWith("closed:") ? [issue] : []) + "\\n");
 `);
 
 const hostRepo = defineTemplate((dir) => {
-	gitTrimmedIn(dir, "init", "-q");
+	identityRepoTemplate(dir);
 	fs.writeFileSync(
 		path.join(dir, "CLAUDE.md"),
 		"# CLAUDE.md\n\n## Project\n\nIt serves.\n",
