@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { dir, seed, writeFile } from "./record-ruling-testkit.ts";
-import { type Lists, readRegovern, resolveRegovern } from "./regovern-mode.mts";
+import { readRegovern, resolveRegovern } from "./regovern-mode.mts";
 import {
 	ANCHOR,
 	buildRegister,
@@ -11,6 +11,7 @@ import {
 	seedHeldWithout,
 } from "./regovern-testkit.ts";
 import { buildEntry } from "./rulings-testkit.ts";
+import type { Lists } from "./rulings-write.mts";
 import { readTexts } from "./rulings-write.mts";
 
 const resolve = (ids: string, lists: Lists) => {

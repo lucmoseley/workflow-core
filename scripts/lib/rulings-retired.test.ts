@@ -10,7 +10,10 @@ import { buildEntry } from "./rulings-testkit.ts";
 import { type Draft, nextNumber, planWrite } from "./rulings-write.mts";
 
 const draft = (statement: string): Draft => {
-	const { id: _, ...rest } = buildEntry("R0-1", { statement });
+	const { id: _, ...rest } = buildEntry("R0-1", {
+		statement,
+		governs: ["a.md"],
+	});
 	return rest as unknown as Draft;
 };
 

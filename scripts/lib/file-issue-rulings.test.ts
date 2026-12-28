@@ -209,6 +209,7 @@ describe("a ticket filed from the founder's words owes a record (#8140)", () => 
 		expect(r.stdout).toContain(
 			`#${NEW} is filed from the founder's words, so the rulings register is owed a record before this turn ends`,
 		);
+		expect(r.stdout).toContain('--keys "<key>,…"` (or `--governs "<path>,…"`');
 		expect(r.stdout).toContain('--none "<why>"');
 	});
 

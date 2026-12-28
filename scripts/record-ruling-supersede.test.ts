@@ -7,6 +7,7 @@ import {
 	answered,
 	buildOld,
 	dir,
+	KEYED,
 	RULING,
 	readCalls,
 	readEntries,
@@ -48,6 +49,7 @@ describe("superseding and reversing", () => {
 			"acme/widgets#12",
 			"--supersedes",
 			"R1",
+			...KEYED,
 		];
 		const queued = {
 			type: "attachment",

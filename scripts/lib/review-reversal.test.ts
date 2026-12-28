@@ -162,8 +162,13 @@ describe("the record-ruling command a reversal ticket prints (#8443)", () => {
 	];
 	const after = ["--build-ticket", "77"];
 
-	it("leaves --governs out where the decision governs nothing", () => {
-		expect(printedFlags([])).toEqual([...before, ...after]);
+	it("asks for a key where the decision governs nothing", () => {
+		expect(printedFlags([])).toEqual([
+			...before,
+			"--keys",
+			"<a key from .claude/rulings/keys.json, or a new one also given to --new-key>",
+			...after,
+		]);
 	});
 
 	it("hands a heading holding spaces, a comma and parentheses over whole", () => {

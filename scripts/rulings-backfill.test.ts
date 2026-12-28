@@ -27,7 +27,7 @@ const EMPTY = { register: "", keys: "", retired: "" };
 
 type Row = Record<string, unknown>;
 const ruling = (over: Row = {}): Row => {
-	const { id: _, ...rest } = buildEntry("R1", over);
+	const { id: _, ...rest } = buildEntry("R1", { governs: ["a.md"], ...over });
 	return rest;
 };
 const jsonl = (rows: readonly Row[]) =>

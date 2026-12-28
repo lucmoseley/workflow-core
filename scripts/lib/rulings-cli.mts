@@ -95,6 +95,22 @@ export function governsList(
 	return governs;
 }
 
+export function parseNewKeys(raw: readonly string[], faults: string[]) {
+	const keys: Record<string, string[]> = {};
+	for (const spec of raw) {
+		const at = spec.indexOf("=");
+		const key = (at < 0 ? spec : spec.slice(0, at)).trim();
+		const syns = at < 0 ? [] : spec.slice(at + 1).split("|");
+		const words = syns.map((s) => s.trim()).filter(Boolean);
+		if (!key || words.length === 0)
+			faults.push(
+				`--new-key "${spec}" must be <key>=<synonym>|<synonym>…, with at least one synonym`,
+			);
+		else keys[key] = words;
+	}
+	return keys;
+}
+
 export function entryIds(flags: Flags, name: string, faults: string[]) {
 	const ids = [...new Set(flagList(flags, name))];
 	if (flagText(flags, name) && ids.length === 0)

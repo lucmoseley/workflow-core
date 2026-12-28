@@ -32,11 +32,16 @@ import { readPostedComments } from "./lib/posted-comments.mts";
 import { requiredGroup } from "./lib/regex-group.mts";
 import {
 	buildRegovernMessage,
-	type Lists,
 	PATH_FLAGS,
 	readRegovern,
 	resolveRegovern,
 } from "./lib/regovern-mode.mts";
+import {
+	buildRekeyMessage,
+	KEY_FLAGS,
+	readRekey,
+	resolveRekey,
+} from "./lib/rekey-mode.mts";
 import {
 	ACCEPTS_RULE,
 	BINDING_BAR,
@@ -59,6 +64,7 @@ import {
 	flagList,
 	governsList,
 	halfDone,
+	parseNewKeys,
 	flagText as text,
 } from "./lib/rulings-cli.mts";
 import {
@@ -102,6 +108,7 @@ import {
 	type Plan,
 	planAddition,
 	planWrite,
+	type Refused,
 	readTexts,
 	type Texts,
 	type Written,
@@ -114,9 +121,10 @@ import { scriptIo } from "./lib/tracker-ops.js";
 
 const SELF = scriptPath("record-ruling.mts");
 const USAGE = `usage:
-  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--accepts D<ticket>-<n>[,…]|none] [--keys <key>,…] [--new-key "<key>=<synonym>|<synonym>…"]… [--governs <path[#heading]>,…] [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
+  node ${SELF} <n> [--question <q>] --statement "<text>" --words ${WORDS_KINDS.join("|")} --source "<repo#n Q<q> (<letter>), comment link>" [--pick ${PICKS.join("|")}] [--accepts D<ticket>-<n>[,…]|none] (--keys <key>,… [--new-key "<key>=<synonym>|<synonym>…"]… | --governs <path[#heading]>,… | both) [--supersedes <id>[,<id>…] | --reverses <id>[,<id>…]] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> --add-to <id of an entry already recorded> (--supersedes | --reverses) <id>[,<id>…] [--said "<his message, or a passage of it, word for word>"] [--no-build "<why>" | --build-ticket <n>]
   node ${SELF} <n> --regovern <id>[,<id>…] [--add-path "<path[#heading]>"]… [--drop-path "<path[#heading]>"]… [--move-path "<path[#heading]> -> <path[#heading]>"]…
+  node ${SELF} <n> --rekey <id>[,<id>…] [--add-key <key>]… [--drop-key <key>]… [--new-key "<key>=<synonym>|<synonym>…"]…
   node ${SELF} <n> [--question <q>] --none "<why the answer rules nothing>" [--you-decide]
 ${BINDING_BAR} ${WORDS_RULE} ${PICK_RULE} ${ACCEPTS_RULE}`;
 
@@ -138,6 +146,9 @@ const FLAGS = {
 	"--add-path": "list",
 	"--drop-path": "list",
 	"--move-path": "list",
+	"--rekey": "value",
+	"--add-key": "list",
+	"--drop-key": "list",
 	"--no-build": "value",
 	"--build-ticket": "value",
 	"--none": "value",
@@ -145,22 +156,6 @@ const FLAGS = {
 } as const;
 
 const io = scriptIo("record-ruling");
-
-function parseNewKeys(raw: string[], faults: string[]) {
-	const keys: Record<string, string[]> = {};
-	for (const spec of raw) {
-		const at = spec.indexOf("=");
-		const key = (at < 0 ? spec : spec.slice(0, at)).trim();
-		const syns = at < 0 ? [] : spec.slice(at + 1).split("|");
-		const words = syns.map((s) => s.trim()).filter(Boolean);
-		if (!key || words.length === 0)
-			faults.push(
-				`--new-key "${spec}" must be <key>=<synonym>|<synonym>…, with at least one synonym`,
-			);
-		else keys[key] = words;
-	}
-	return keys;
-}
 
 interface Retire {
 	ids: string[];
@@ -805,15 +800,27 @@ function runAddTo(flags: Flags, given: string[], issue: number): number {
 	return exitOf(outcomes, recording);
 }
 
-function runRegovern(flags: Flags, lists: Lists, issue: number): number {
+interface ChangeMode<A extends { ids: string[] }> {
+	read: (root: string) => A | Refused;
+	resolve: (root: string, texts: Texts, asked: A) => { texts: Texts } | Refused;
+	buildMessage: (
+		texts: Texts,
+		ids: readonly string[],
+	) => { subject: string; body: string };
+}
+
+function runChange<A extends { ids: string[] }>(
+	mode: ChangeMode<A>,
+	issue: number,
+): number {
 	const root = worktreeRoot();
-	const asked = readOrFail(() => readRegovern(root, flags, lists));
+	const asked = readOrFail(() => mode.read(root));
 	if ("faults" in asked) return refuseUsage(asked.faults);
 	const texts = readOrFail(() => readTexts(root));
-	const resolved = readOrFail(() => resolveRegovern(root, texts, asked));
+	const resolved = readOrFail(() => mode.resolve(root, texts, asked));
 	if ("faults" in resolved) return refuseWrite(resolved.faults);
 	writeTexts(root, resolved.texts);
-	const message = buildRegovernMessage(resolved.texts, asked.ids);
+	const message = mode.buildMessage(resolved.texts, asked.ids);
 	io.out(`${message.body}\n`);
 	commit({
 		root,
@@ -949,10 +956,32 @@ function main(): number {
 	if (refused !== null) return io.fail(refused, 2);
 	const flags: Flags = { ...parsed.flags };
 	if (flags["--regovern"] !== undefined)
-		return runRegovern(flags, parsed.lists, issue); // ruling:R8582-2
-	const stray = PATH_FLAGS.filter((f) => parsed.lists[f] !== undefined);
-	if (stray.length > 0)
-		return refuseUsage([`${stray.join(", ")} apply only to --regovern`]);
+		return runChange(
+			{
+				read: (root) => readRegovern(root, flags, parsed.lists),
+				resolve: resolveRegovern, // ruling:R8582-2
+				buildMessage: buildRegovernMessage,
+			},
+			issue,
+		);
+	if (flags["--rekey"] !== undefined)
+		return runChange(
+			{
+				read: () => readRekey(flags, parsed.lists),
+				resolve: resolveRekey,
+				buildMessage: buildRekeyMessage,
+			},
+			issue,
+		);
+	const strays = [
+		["--regovern", PATH_FLAGS],
+		["--rekey", KEY_FLAGS],
+	] as const;
+	for (const [mode, modeFlags] of strays) {
+		const stray = modeFlags.filter((f) => parsed.lists[f] !== undefined);
+		if (stray.length > 0)
+			return refuseUsage([`${stray.join(", ")} apply only to ${mode}`]);
+	}
 	if (flags["--add-to"] !== undefined) {
 		const given = Object.keys({ ...parsed.flags, ...parsed.lists });
 		return runAddTo(flags, given, issue);

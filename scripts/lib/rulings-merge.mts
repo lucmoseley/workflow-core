@@ -57,7 +57,7 @@ const hasOnlyAddedIds = (base: Fields, row: Fields) =>
 const without = (from: readonly string[], these: readonly string[]) =>
 	from.filter((p) => !these.includes(p));
 
-function mergeGoverns(
+function mergeList(
 	base: unknown,
 	ours: unknown,
 	theirs: unknown,
@@ -91,11 +91,13 @@ function mergeRow(
 	if (!ours || !theirs)
 		return hasOnlyAddedIds(base, kept) ? undefined : CONFLICT;
 	const supersedes = union(ours.supersedes, theirs.supersedes);
-	const governs = mergeGoverns(base.governs, ours.governs, theirs.governs);
-	if (governs === CONFLICT) return CONFLICT;
+	const governs = mergeList(base.governs, ours.governs, theirs.governs);
+	const keys = mergeList(base.keys, ours.keys, theirs.keys);
+	if (governs === CONFLICT || keys === CONFLICT) return CONFLICT;
 	const merged = {
 		...(supersedes.length > 0 ? { supersedes } : {}),
 		...(governs === undefined ? {} : { governs }),
+		...(keys === undefined ? {} : { keys }),
 	};
 	return mergeFields(base, { ...ours, ...merged }, { ...theirs, ...merged });
 }
