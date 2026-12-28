@@ -320,8 +320,7 @@ NOW=$(date -u +%FT%TZ)
 node scripts/measure-lapse-check.mts --now "$NOW" > "$R/lapse.txt"
 ```
 
-Write down the `NOW` it used: the record command takes the same one, or it
-draws other commits.
+Write down the `NOW` it used: the record command takes the same one.
 
 1. **Classify** each candidate it lists from its title, opening its body
    where the title leaves it open. An escape is a behaviour fault that reached `main`, a red `main` or
@@ -335,8 +334,7 @@ draws other commits.
    check miss a behaviour fault that reached `main`? Read what the cut's
    ticket says the check did, then the commit's diff at the paths listed. Call
    a fault only where you can quote what is wrong and the check would have
-   shown it; a style-only fault is not one (#7947). One subagent per repo can
-   read them. Write `$R/lapse-sampled.json`,
+   shown it; a style-only fault is not one (#7947). Write `$R/lapse-sampled.json`,
    `{"<repo>": {"<cut>": {"<sha>": {"fault": true|false, "outsideVisible": bool, "why": "<what you found>"}}}}`,
    with every sha as printed.
 3. **Record:**
