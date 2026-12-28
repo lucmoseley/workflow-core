@@ -47,7 +47,7 @@ export interface WeightedCount {
 	count: number;
 }
 
-// Fay and Feuer 1997: docs/practice/measurement-and-experiment-design.md §Before and after samples
+// Fay and Feuer 1997: https://seer.cancer.gov/help/seerstat/equations-and-algorithms/rate-algorithms
 export function weightedRateInterval(parts: WeightedCount[]): {
 	low: number;
 	high: number;

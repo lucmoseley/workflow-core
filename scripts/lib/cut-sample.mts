@@ -5,7 +5,7 @@ import { malformedAnswerError } from "./outcome-error.js";
 import { sum } from "./throughput-readout.js";
 import { weightedRateInterval } from "./weighted-rate-interval.mts";
 
-// ruled, #8636 Q1: the cost shown to Luc
+// ruled, #8636 Q1
 export const READS_PER_RUN = 30;
 // guess, #8647
 const NAMES_SHOWN = 6;
