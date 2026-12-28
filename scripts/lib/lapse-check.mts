@@ -393,9 +393,8 @@ export function buildPoolRow(
 	const [first] = members;
 	if (first === undefined) return null;
 	const count = sumRuns(members);
-	const baseline = rateOf(
-		sumRuns(members.map((m) => firstReading([...past, m], m.repo))),
-	);
+	const firsts = members.map((m) => firstReading([...past, m], m.repo)); // ruling:R8637-2
+	const baseline = rateOf(sumRuns(firsts));
 	return {
 		repo: POOL,
 		standing: "pool",

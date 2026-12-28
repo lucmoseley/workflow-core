@@ -1,6 +1,6 @@
 import { buildLineRe } from "./marker-line.js";
 
-const FELT_IN = buildLineRe("Felt in", "(\\S.*?)[ \\t]*$");
+const FELT_IN = buildLineRe("Felt in", "(\\S.*?)[ \\t]*$"); // ruling:R8637-5
 
 export const buildFeltInLine = (repo: string): string => `**Felt in:** ${repo}`;
 
