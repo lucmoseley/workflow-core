@@ -32,27 +32,21 @@ const ROW = {
 	expiresOn: "2099-12-01",
 };
 const PAGE = { page: "billing", signedInAs: ACCOUNT, credits: [ROW] };
-const childSaid = (result: unknown, subtype = "success") =>
-	JSON.stringify({ subtype, result });
-const report = (page: object) => childSaid(JSON.stringify(page));
+const report = (page: unknown, subtype = "success") =>
+	JSON.stringify({
+		subtype,
+		result: "I've read the billing page, so here is the result:",
+		structured_output: page,
+	});
 
 describe("parseConsoleRead", () => {
 	it("takes the rows of a Billing page signed in to the seat's account", () => {
 		expect(parseConsoleRead(report(PAGE), ACCOUNT)).toEqual({ credits: [ROW] });
 	});
 
-	it("takes the report in a fence, and any case of the email", () => {
-		const fenced = childSaid(
-			`\`\`\`json\n${JSON.stringify({ ...PAGE, signedInAs: "SEAT@example.com" })}\n\`\`\``,
-		);
-		expect(parseConsoleRead(fenced, ACCOUNT)).toEqual({ credits: [ROW] });
-	});
-
-	it("refuses a report fenced on one line", () => {
-		const oneLine = childSaid(`\`\`\`json${JSON.stringify(PAGE)}\`\`\``);
-		expect(parseConsoleRead(oneLine, ACCOUNT)).toEqual({
-			why: "the Chrome child's report is no JSON object",
-		});
+	it("takes any case of the email", () => {
+		const page = { ...PAGE, signedInAs: "SEAT@example.com" };
+		expect(parseConsoleRead(report(page), ACCOUNT)).toEqual({ credits: [ROW] });
 	});
 
 	it("keeps only the row's four fields", () => {
@@ -70,10 +64,10 @@ describe("parseConsoleRead", () => {
 		["output that is no JSON", "not json", "no finished result"],
 		[
 			"a child stopped at its turn limit",
-			childSaid("x", "error_max_turns"),
+			report(PAGE, "error_max_turns"),
 			"no finished result",
 		],
-		["prose around the report", childSaid("Here: {}"), "no JSON object"],
+		["a result with no report", report(undefined), "holds no report"],
 		[
 			"a sign-in page",
 			report({ ...PAGE, page: "sign-in" }),
