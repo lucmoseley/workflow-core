@@ -8,7 +8,6 @@ const LEFT_BEHIND = new Set([
 	"scripts/check-surface-contract.js",
 	"scripts/generate-plugin-tree.js",
 	"scripts/lib/plugin-tree.js",
-	"scripts/lib/release-tags.js",
 	"scripts/lib/surface-closure.js",
 	"scripts/release-contains.js",
 	"scripts/release-plugin.js",
@@ -30,6 +29,7 @@ const KEPT = new Set([
 	"scripts/measure-outcome-review.js",
 	"scripts/measure-ticket-mix.js",
 	"scripts/measure-lapse-check.mts",
+	"scripts/measure-repo-gain.mts",
 	"scripts/sample_session_memory.py",
 ]);
 /**

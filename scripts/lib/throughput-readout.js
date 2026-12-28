@@ -595,4 +595,13 @@ function readout(r) {
 
 /** @typedef {ReturnType<typeof readout>} Readout */
 
-module.exports = { LIMBS, MARGINAL_FROM_SESSIONS, THIN_HOURS, readout };
+module.exports = {
+	LIMBS,
+	MARGINAL_FROM_SESSIONS,
+	THIN_HOURS,
+	bootstrap,
+	median,
+	ratio,
+	readout,
+	sum,
+};

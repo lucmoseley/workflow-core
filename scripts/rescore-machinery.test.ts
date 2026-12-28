@@ -48,7 +48,7 @@ const seed = (dir: string) => {
 	fs.writeFileSync(at("cuts.json"), "[]\n");
 	fs.writeFileSync(
 		at("lapse-check.jsonl"),
-		`${JSON.stringify({ date: "2027-01-05", window: { start: "2026-12-29", end: "2027-01-05" }, closed: 1000, candidates: 10, escapes: 10, founderReaching: 0, per100: 1, baseline: 1.3, budget: 3, escapeList: Array.from({ length: 10 }, (_, i) => ({ issue: i + 1, cuts: [] })), readings: [] })}\n`,
+		`${JSON.stringify({ repo: "workflow-core", standing: "own", date: "2027-01-05", window: { start: "2026-12-29", end: "2027-01-05" }, closed: 1000, candidates: 10, escapes: 10, founderReaching: 0, per100: 1, baseline: 1.3, budget: 3, escapeList: Array.from({ length: 10 }, (_, i) => ({ issue: i + 1, cuts: [] })), readings: [] })}\n`,
 	);
 };
 

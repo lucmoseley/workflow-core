@@ -279,6 +279,8 @@ Overrides `.agents/skills/to-tickets/SKILL.md`'s "numbers/titles" (vendored, has
 
 **Whoever establishes that a commit caused a bug writes `**Caused by:** <sha>[, <sha>…]` on its ticket, opening its own line, each sha lowercase as git prints it** (#5781): the filer through `file-issue.js --caused-by <sha>`, or a triage or resolution comment once the cause is found. The outcome review counts a `bug` ticket against a fix only through this line, so a cause named in prose alone never reaches it. Clearing a commit writes no line, nor does a guess or a list of suspects. **Unenforced** on comments: no hook reads a triage or close comment.
 
+**A problem felt in one repo and filed in another names the first with `file-issue.js --felt-in <repo>`**, its checkout's folder name, which writes a `**Felt in:** <repo>` line on the ticket. The four-weekly gain reading (`scripts/measure-repo-gain.mts`) counts workflow-core tickets begun from another repo only through this line (#8637). **Unenforceable**: no hook knows where a problem was felt.
+
 ## Pull requests as a triage surface
 
 **PRs as a request surface: no.** _(Set to `yes` if this repo treats external PRs as feature requests; `/triage` reads this flag.)_ When `yes`, PRs run the same labels and states as issues via the `gh pr` equivalents, filtering `gh pr list --json …,authorAssociation` to `CONTRIBUTOR`, `FIRST_TIME_CONTRIBUTOR` or `NONE` to drop your own.

@@ -134,6 +134,7 @@ const renderWith = (overrides: Partial<Reading>) =>
 		wslCurrency: null,
 		staleRun: { why: "no stale-ticket run recorded" },
 		lapse: { why: "no weekly row" },
+		slip: null,
 		...overrides,
 	});
 
@@ -1206,6 +1207,13 @@ describe("the WSL currency section (#4082)", () => {
 });
 
 describe("the review's escapes section (#8064)", () => {
+	it("tells the founder of a balance slip, and has no section without one (#8637)", () => {
+		expect(renderWith({ slip: "Balance slipped: a" })).toContain(
+			"## Balance\n\nBalance slipped: a\n",
+		);
+		expect(renderWith({})).not.toContain("## Balance");
+	});
+
 	it("prints the lapse check's numbers line, or why it is unread", () => {
 		expect(renderWith({ lapse: { line: "1.1 escapes per 100" } })).toContain(
 			"## Escapes\n\n1.1 escapes per 100\n",

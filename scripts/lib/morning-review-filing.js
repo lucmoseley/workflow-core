@@ -19,6 +19,7 @@ const { readAbsence, discoverRepos } = require("./refill-repos.js");
 const { foldHome, homeDir } = require("./home-path.js");
 const { coreRoot, foldPostedText } = require("./script-path.js");
 const lapse = require("./lapse-check.mts");
+const gain = require("./repo-gain.mts");
 const { readJsonl } = require("./jsonl.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const { objectsOrThrow, stringOrEmpty } = require("./json-shape.mts");
@@ -605,12 +606,31 @@ function readLapse(nowMs) {
 	const root = coreRoot();
 	try {
 		const file = path.join(root, lapse.DATASET);
-		const row = lapse.newestRow(readJsonl(file)?.rows, file);
-		return row === null
-			? { why: `no weekly row in ${foldHome(path.join(root, lapse.DATASET))}` }
-			: { line: lapse.buildMorningLine(row, nowMs) };
+		const line = lapse.buildMorningLine(
+			lapse.parseRows(readJsonl(file)?.rows, file),
+			nowMs,
+		);
+		return line === null
+			? { why: `no weekly row in ${foldHome(file)}` }
+			: { line };
 	} catch (e) {
 		return { why: parseErrLine(e) };
+	}
+}
+
+/**
+ * @param {string} since
+ * @returns {string|null}
+ */
+function readSlip(since) {
+	try {
+		const file = path.join(coreRoot(), gain.DATASET);
+		return gain.buildSlipLine(
+			gain.parseGainRows(readJsonl(file)?.rows, file),
+			since,
+		);
+	} catch (e) {
+		return `Not read: ${parseErrLine(e)}`;
 	}
 }
 
@@ -852,6 +872,7 @@ async function renderWindow({
 		wslCurrency: await readWslCurrency(wslCurrency),
 		staleRun: readStaleRun(),
 		lapse: readLapse(now.getTime()),
+		slip: readSlip(since),
 	});
 }
 

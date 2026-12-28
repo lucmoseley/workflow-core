@@ -852,9 +852,10 @@ def label_rows(rows, *, home, cache):
         if tracker and issue_key(tracker, r["issue"]) not in cache:
             want[tracker].add(r["issue"])
     labels = {**cache, **fetch_labels(want)}
+    found = [labels.get(issue_key(r["tracker"], r["issue"])) for r in tracked]
     return [
-        {**r, "kind": kind_of(labels.get(issue_key(r["tracker"], r["issue"])))}
-        for r in tracked
+        {**r, "kind": kind_of(labs), "labels": labs}
+        for r, labs in zip(tracked, found, strict=True)
     ]
 
 
@@ -871,6 +872,7 @@ FIELDS = (
     "tracker",
     "issue",
     "kind",
+    "labels",
     "close_kind",
     "claim",
     "close",
