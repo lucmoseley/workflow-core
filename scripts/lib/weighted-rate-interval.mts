@@ -1,6 +1,6 @@
-// guess, #8647
-const BISECTION_STEPS = 64;
-const SERIES_TOLERANCE = 1e-15;
+import { sum } from "./throughput-readout.js";
+
+// measured 6e-11 largest error of the series from here, #8647
 const STIRLING_FROM = 10;
 const LOWER_TAIL = 0.025;
 const UPPER_TAIL = 0.975;
@@ -23,8 +23,10 @@ function logGamma(a: number): number {
 function gammaBelow(shape: number, x: number): number {
 	let term = 1 / shape;
 	let total = term;
-	for (let n = 1; term > SERIES_TOLERANCE * total; n++) {
+	let before = 0;
+	for (let n = 1; total !== before; n++) {
 		term *= x / (shape + n);
+		before = total;
 		total += term;
 	}
 	return total * Math.exp(shape * Math.log(x) - x - logGamma(shape));
@@ -34,28 +36,30 @@ function gammaQuantile(p: number, shape: number): number {
 	let lo = 0;
 	let hi = shape;
 	while (gammaBelow(shape, hi) < p) hi *= 2;
-	for (let i = 0; i < BISECTION_STEPS; i++) {
+	while (true) {
 		const mid = (lo + hi) / 2;
+		if (mid === lo || mid === hi) return mid;
 		if (gammaBelow(shape, mid) < p) lo = mid;
 		else hi = mid;
 	}
-	return (lo + hi) / 2;
 }
 
-export interface WeightedCount {
+interface WeightedCount {
 	weight: number;
 	count: number;
 }
 
-// Fay and Feuer 1997: https://seer.cancer.gov/help/seerstat/equations-and-algorithms/rate-algorithms
-export function weightedRateInterval(parts: WeightedCount[]): {
+export const sumWeighted = (parts: WeightedCount[]) =>
+	sum(parts.map((p) => p.weight * p.count));
+
+export function fayFeuerInterval(parts: WeightedCount[]): {
 	low: number;
 	high: number;
 } {
 	const widest = Math.max(0, ...parts.map((p) => p.weight));
 	if (widest === 0) return { low: 0, high: 0 };
-	const rate = parts.reduce((a, p) => a + p.weight * p.count, 0);
-	const variance = parts.reduce((a, p) => a + p.weight ** 2 * p.count, 0);
+	const rate = sumWeighted(parts);
+	const variance = sum(parts.map((p) => p.weight ** 2 * p.count));
 	const boundAt = (p: number, mean: number, spread: number) =>
 		(spread / mean) * gammaQuantile(p, mean ** 2 / spread);
 	return {

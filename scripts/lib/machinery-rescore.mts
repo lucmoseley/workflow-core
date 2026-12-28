@@ -352,7 +352,7 @@ function judgeUnit(
 
 const isJudgedRow = (r: Row) => r.standing !== "pooled" && r.cutFaults !== null;
 
-function readSpent(lapse: Row[], cuts: Cut[]) {
+function spentOf(lapse: Row[], cuts: Cut[]) {
 	const newest = new Map(lapse.map((r) => [r.repo, r]));
 	const judged = [...newest.values()].filter(isJudgedRow);
 	const rate = Math.max(0, ...judged.map((r) => r.cutFaults?.per100 ?? 0)); // ruling:R8647-3
@@ -367,7 +367,7 @@ function readSpent(lapse: Row[], cuts: Cut[]) {
 
 function applyBudget(
 	judged: Judged[],
-	{ rate, unread }: ReturnType<typeof readSpent>,
+	{ rate, unread }: ReturnType<typeof spentOf>,
 	{ budget }: Limits,
 ): { judged: Judged[]; headroom: number } {
 	const over = rate > budget;
@@ -402,6 +402,7 @@ function resetLimits(
 			budget: limits.budget,
 			why: "no weekly lapse row this quarter: the budget carries",
 		};
+	const weeks = new Set(counted.map((r) => r.date)).size;
 	const quiet = quarterRows.every((r) => r.readings.length === 0);
 	const budget = quiet
 		? Math.max(BUDGET_FLOOR, round(limits.budget - TIGHTEN_STEP))
@@ -409,8 +410,8 @@ function resetLimits(
 	return {
 		budget,
 		why: quiet
-			? `no reading in ${counted.length} weekly rows, so it tightens from ${limits.budget} to ${budget}`
-			: `a weekly row gave a reading, so it stays ${limits.budget}`,
+			? `no reading in ${weeks} weekly ${weeks === 1 ? "run" : "runs"}, so it tightens from ${limits.budget} to ${budget}`
+			: `a weekly run gave a reading, so it stays ${limits.budget}`,
 	};
 }
 
@@ -482,7 +483,7 @@ export function judgeRun(
 				budget: input.limits.budget,
 				why: "a one-unit re-score: the budget carries",
 			};
-	const spent = readSpent(input.lapse, input.cuts);
+	const spent = spentOf(input.lapse, input.cuts);
 	const { judged, headroom } = applyBudget(
 		scope.map((u) => judgeUnit(u, input.measured.get(u.id), nowMs)),
 		spent,
@@ -495,7 +496,7 @@ export function judgeRun(
 		...judged.map(buildJudgedLine),
 		"",
 		`Loss budget ${next.budget} per 100: ${next.why}.`,
-		`Loss budget left after this run's delegated cuts: ${headroom} per 100 (the cuts in force let through an estimated ${spent.rate}, and those no commit was read for are predicted to let through ${spent.unread}).`,
+		`Loss budget left after this run's delegated cuts: ${headroom} per 100 (the cuts let through an estimated ${spent.rate}, and those no commit was read for are predicted to let through ${spent.unread}).`,
 	].join("\n");
 	const verdicts = judged.map(
 		({ unit, verdict, route, basis, predictedPer100 }) => ({

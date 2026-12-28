@@ -291,6 +291,38 @@ describe("a weekly lapse-check run (#8064)", () => {
 			JSON.stringify({ tracker: "acme/small" }),
 		);
 		writeCut("notify.jsonl");
+		gitTrimmedIn(root, "add", "docs");
+		gitTrimmedIn(root, "commit", "-qm", "release");
+		gitTrimmedIn(root, "tag", "v1.0.0");
+		fs.writeFileSync(
+			path.join(root, "issues.json"),
+			JSON.stringify([
+				...JSON.parse(fs.readFileSync(path.join(root, "issues.json"), "utf8")),
+				{
+					repo: "acme/small",
+					number: 8,
+					title: "Broken",
+					body: "",
+					closedAt: "2026-12-10T01:00:00Z",
+					labels: [],
+				},
+			]),
+		);
+		fs.writeFileSync(
+			path.join(adopter, ".claude/settings.json"),
+			JSON.stringify({
+				enabledPlugins: { "workflow-core@pinned": true },
+				extraKnownMarketplaces: {
+					pinned: {
+						source: {
+							source: "github",
+							repo: "acme/workflow-core",
+							ref: "v1.0.0",
+						},
+					},
+				},
+			}),
+		);
 		writeLog("notify.jsonl", buildLog(["aa1"], "2026-12-12T00:00:00Z"));
 		writeLog(
 			"notify.jsonl",
@@ -310,22 +342,22 @@ describe("a weekly lapse-check run (#8064)", () => {
 		expect(short.stderr).toContain("workflow-core notify aa1 is not judged");
 		expect(short.stderr).toContain("small notify bb1 is not judged");
 
+		const fault = { fault: true, why: "the rule it left false" };
 		const r = run([
 			...classified,
 			"--sampled",
 			writeSampled({
-				"workflow-core": {
-					notify: { aa1: { fault: true, why: "the rule it left false" } },
-				},
-				small: { notify: { bb1: { fault: false } } },
+				"workflow-core": { notify: { aa1: fault } },
+				small: { notify: { bb1: fault } },
 			}),
 			"--write",
 		]);
 		expect(r.status).toBe(0);
-		const [core] = dataset()
+		const rows = dataset()
 			.trim()
 			.split("\n")
 			.map((l) => JSON.parse(l));
+		const [core] = rows;
 		expect(core.cutFaults).toEqual({
 			per100: 50,
 			low: 1.27,
@@ -335,6 +367,10 @@ describe("a weekly lapse-check run (#8064)", () => {
 		expect(core.readings).toContainEqual(
 			expect.objectContaining({ kind: "over-budget", cut: "notify" }),
 		);
+		expect(rows.at(-1)).toMatchObject({
+			repo: "pool",
+			readings: [{ kind: "over-budget", cut: "notify" }],
+		});
 	});
 
 	it("draws next time only from what the log gained since the last draw (#8647)", () => {

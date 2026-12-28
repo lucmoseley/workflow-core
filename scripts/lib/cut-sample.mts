@@ -3,7 +3,7 @@ import { byCodeUnit } from "./by-code-unit.js";
 import { isStrings, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 import { sum } from "./throughput-readout.js";
-import { weightedRateInterval } from "./weighted-rate-interval.mts";
+import { fayFeuerInterval, sumWeighted } from "./weighted-rate-interval.mts";
 
 // ruled, #8636 Q1
 export const READS_PER_RUN = 30;
@@ -16,18 +16,21 @@ export interface LoggedCommit {
 	atMs: number;
 	skipped: Record<string, string[]>;
 }
-export interface ReadVerdict {
+interface ReadVerdict {
 	fault: boolean;
 	outsideVisible: boolean;
 	why: string;
 }
 export type Reads = Record<string, ReadVerdict>;
+interface DatedRead extends ReadVerdict {
+	at: string;
+}
 export interface Stratum {
 	cut: string;
 	start: string;
 	end: string;
 	logged: number;
-	reads: Reads;
+	reads: Record<string, DatedRead>;
 }
 export interface Population {
 	repo: string;
@@ -93,27 +96,26 @@ const weightDrop = ({ commits, judgedOver }: Population, n: number) =>
 	commits.length / Math.max(judgedOver, 1) / (n * (n + 1));
 
 export function drawSample(populations: Population[], size: number): Draw[] {
-	const sizes = populations.map((p) => Math.min(1, p.commits.length));
-	for (let left = size - sum(sizes); left > 0; left--) {
-		let next = -1;
-		let most = 0;
-		for (const [i, p] of populations.entries()) {
-			const n = sizes[i] ?? 0;
-			const drop = n < p.commits.length ? weightDrop(p, n) : 0;
-			if (drop > most) {
-				most = drop;
-				next = i;
-			}
-		}
-		if (next === -1) break;
-		sizes[next] = (sizes[next] ?? 0) + 1; // ruling:R8647-1
+	const slots = populations.map((population) => ({
+		population,
+		reads: Math.min(1, population.commits.length),
+	}));
+	for (let left = size - sum(slots.map((s) => s.reads)); left > 0; left--) {
+		const [next] = slots
+			.filter((s) => s.reads < s.population.commits.length)
+			.sort(
+				(a, b) =>
+					weightDrop(b.population, b.reads) - weightDrop(a.population, a.reads), // ruling:R8647-1
+			);
+		if (next === undefined) break;
+		next.reads++;
 	}
-	return populations.map((p, i) => ({
-		...p,
-		drawn: p.commits
-			.map((c) => ({ c, key: drawKey(p, c.sha) }))
+	return slots.map(({ population, reads }) => ({
+		...population,
+		drawn: population.commits
+			.map((c) => ({ c, key: drawKey(population, c.sha) }))
 			.sort((a, b) => byCodeUnit(a.key, b.key))
-			.slice(0, sizes[i])
+			.slice(0, reads)
 			.map(({ c }) => c),
 	}));
 }
@@ -128,7 +130,12 @@ function parseReadVerdict(v: unknown, what: string): ReadVerdict {
 	return { fault: o.fault, outsideVisible: o.outsideVisible === true, why };
 }
 
-export const parseReads = (v: unknown, what: string): Reads =>
+const parseDatedRead = (v: unknown, what: string): DatedRead => ({
+	...parseReadVerdict(v, what),
+	at: objectOrThrow(v, what, { at: "string" }).at,
+});
+
+const parseReads = (v: unknown, what: string): Reads =>
 	Object.fromEntries(
 		Object.entries(objectOrThrow(v, what)).map(([sha, x]) => [
 			sha.toLowerCase(),
@@ -158,7 +165,11 @@ export const parseStrata = (v: unknown, what: string): Stratum[] =>
 		start: s.start,
 		end: s.end,
 		logged: s.logged,
-		reads: parseReads(s.reads, `${what}: ${s.cut}`),
+		reads: Object.fromEntries(
+			Object.entries(objectOrThrow(s.reads, `${what}: ${s.cut}`)).map(
+				([sha, x]) => [sha, parseDatedRead(x, `${what}: ${s.cut} ${sha}`)],
+			),
+		),
 	}));
 
 export function judgeDraws(
@@ -175,9 +186,11 @@ export function judgeDraws(
 			end: d.end,
 			logged: d.commits.length,
 			reads: Object.fromEntries(
-				d.drawn.flatMap(({ sha }) => {
+				d.drawn.flatMap(({ sha, atMs }) => {
 					const verdict = given[d.cut]?.[sha];
-					return verdict === undefined ? [] : [[sha, verdict]];
+					return verdict === undefined
+						? []
+						: [[sha, { ...verdict, at: new Date(atMs).toISOString() }]];
 				}),
 			),
 		})),
@@ -199,29 +212,20 @@ export function judgeDraws(
 	};
 }
 
-function shareInWindow({ start, end }: Stratum, windowStart: string): number {
-	const from = Date.parse(start);
-	const to = Date.parse(end);
-	return (to - Math.max(from, Date.parse(windowStart))) / (to - from);
-}
-
-export const faultsRead = (strata: Stratum[], cut: string) =>
-	strata
-		.filter((s) => s.cut === cut)
-		.flatMap((s) =>
-			Object.entries(s.reads).flatMap(([sha, v]) =>
-				v.fault ? [{ sha, ...v }] : [],
-			),
-		);
+export const faultsRead = (strata: Stratum[], windowStart: string) =>
+	strata.flatMap((s) =>
+		Object.entries(s.reads).flatMap(([sha, v]) =>
+			v.fault && v.at >= windowStart ? [{ sha, cut: s.cut, ...v }] : [],
+		),
+	);
 
 const countReads = ({ reads }: Stratum) => Object.keys(reads).length;
 
 const weighStratum = (s: Stratum, windowStart: string) => {
 	const read = countReads(s);
 	return {
-		cut: s.cut,
-		weight: read === 0 ? 0 : (s.logged * shareInWindow(s, windowStart)) / read,
-		count: Object.values(s.reads).filter((v) => v.fault).length,
+		weight: read === 0 ? 0 : s.logged / read,
+		count: faultsRead([s], windowStart).length,
 	};
 };
 
@@ -230,11 +234,10 @@ export function countLetThrough(
 	cut: string,
 	windowStart: string,
 ): number {
-	return sum(
+	return sumWeighted(
 		strata
 			.filter((s) => s.cut === cut)
-			.map((s) => weighStratum(s, windowStart))
-			.map((w) => w.weight * w.count),
+			.map((s) => weighStratum(s, windowStart)),
 	);
 }
 
@@ -244,12 +247,10 @@ export function estimateCutFaults(
 ): CutFaults | null {
 	if (closed === 0) return null;
 	const weighed = strata.map((s) => weighStratum(s, windowStart));
-	const { low, high } = weightedRateInterval(weighed);
+	const { low, high } = fayFeuerInterval(weighed);
 	const cuts = [...new Set(strata.map((s) => s.cut))];
 	return {
-		per100: round(
-			perHundred(sum(weighed.map((w) => w.weight * w.count)), closed),
-		),
+		per100: round(perHundred(sumWeighted(weighed), closed)),
 		low: round(perHundred(low, closed)),
 		high: round(perHundred(high, closed)),
 		byCut: cuts.map((cut) => {
@@ -257,11 +258,11 @@ export function estimateCutFaults(
 			return {
 				cut,
 				per100: round(
-					perHundred(countLetThrough(own, cut, windowStart), closed),
+					perHundred(countLetThrough(strata, cut, windowStart), closed),
 				),
 				logged: sum(own.map((s) => s.logged)),
 				read: sum(own.map(countReads)),
-				faults: faultsRead(own, cut).length,
+				faults: faultsRead(own, windowStart).length,
 			};
 		}),
 	};

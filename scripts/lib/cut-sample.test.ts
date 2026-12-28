@@ -28,8 +28,8 @@ const buildPopulation = (
 });
 const sizesOf = (populations: Population[], size: number) =>
 	drawSample(populations, size).map((d) => d.drawn.length);
-const OK = { fault: false, outsideVisible: false, why: "" };
-const BAD = { fault: true, outsideVisible: false, why: "w" };
+const OK = { fault: false, outsideVisible: false, why: "", at: START };
+const BAD = { ...OK, fault: true, why: "w" };
 
 describe("the commits a shadow log holds", () => {
 	it("joins a commit's rows, dates it by the first, and leaves out a row with no sha", () => {
@@ -104,7 +104,13 @@ describe("the verdicts on a draw", () => {
 			"a x is judged but was not drawn",
 		]);
 		expect(got.strata).toEqual([
-			{ cut: "a", start: START, end: END, logged: 2, reads: { s0: OK } },
+			{
+				cut: "a",
+				start: START,
+				end: END,
+				logged: 2,
+				reads: { s0: { ...OK, at: "1970-01-01T00:00:00.000Z" } },
+			},
 		]);
 	});
 
@@ -151,13 +157,17 @@ describe("the faults the cuts let through (#8647)", () => {
 		).toMatchObject({ per100: 0, low: 0, high: 3.69 });
 	});
 
-	it("counts only the part of an old draw still inside the window", () => {
-		expect(
-			estimateCutFaults([buildStratum("a", 70, { s0: BAD })], {
-				windowStart: "2026-12-07T00:00:00.000Z",
-				closed: 1000,
-			})?.per100,
-		).toBe(1);
+	it("counts a fault whole until its commit leaves the window, then not at all", () => {
+		const strata = [
+			buildStratum("a", 20, {
+				s0: { ...BAD, at: "2026-12-06T12:00:00.000Z" },
+				s1: OK,
+			}),
+		];
+		const rateFrom = (windowStart: string) =>
+			estimateCutFaults(strata, { windowStart, closed: 1000 })?.per100;
+		expect(rateFrom("2026-12-06T00:00:00.000Z")).toBe(1);
+		expect(rateFrom("2026-12-07T00:00:00.000Z")).toBe(0);
 	});
 
 	it("reads nothing where no ticket closed", () => {

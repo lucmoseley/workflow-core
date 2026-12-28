@@ -6,6 +6,7 @@ import {
 	buildPoolRow,
 	buildRow,
 	type Cut,
+	drawWeek,
 	filterCandidates,
 	mergeVerdicts,
 	parseCuts,
@@ -158,7 +159,12 @@ const buildStratum = (
 	reads: Object.fromEntries(
 		Array.from({ length: read }, (_, i) => [
 			`sha${i}`,
-			{ fault: i < faults, outsideVisible: false, why: "w" },
+			{
+				fault: i < faults,
+				outsideVisible: false,
+				why: "w",
+				at: WINDOW.start,
+			},
 		]),
 	),
 	...over,
@@ -275,7 +281,16 @@ describe("the weekly row and its put-back readings", () => {
 				buildStratum(
 					1,
 					{ read: 0, faults: 0 },
-					{ reads: { abc: { fault: true, outsideVisible: true, why: "w" } } },
+					{
+						reads: {
+							abc: {
+								fault: true,
+								outsideVisible: true,
+								why: "w",
+								at: WINDOW.start,
+							},
+						},
+					},
 				),
 			],
 		});
@@ -445,10 +460,13 @@ describe("a repo judged alone, or in the pool (#8637)", () => {
 				standing: "pooled",
 				longRun: { closed: closed * 3, escapes: 1 },
 			});
-		const past = [{ ...buildMember("c", 9, 100) }];
 		const now = [buildMember("a", 3, 60), buildMember("b", 1, 40)];
 		expect(now.flatMap((r) => r.readings)).toEqual([]);
-		const pool = buildPoolRow(now, past, { cuts: [], budget: 3 });
+		const pool = buildPoolRow(now, {
+			strata: now.flatMap((r) => r.strata),
+			cuts: [],
+			budget: 3,
+		});
 		expect(pool).toMatchObject({
 			repo: "pool",
 			closed: 100,
@@ -458,5 +476,81 @@ describe("a repo judged alone, or in the pool (#8637)", () => {
 		expect(pool?.readings).toEqual([
 			expect.objectContaining({ kind: "over-budget", cut: null }),
 		]);
+	});
+});
+
+describe("where a weekly draw starts and what it is weighed over (#8647)", () => {
+	const buildLogged = (sha: string, day: string) => ({
+		sha,
+		atMs: Date.parse(`${day}T12:00:00Z`),
+		skipped: {},
+	});
+	const buildLogs = (repo: string, isPooled: boolean, closed: number) => ({
+		repo,
+		putBack: new Set<string>(),
+		isPooled,
+		closedInWindow: closed,
+		logged: new Map([
+			[
+				"notify",
+				[buildLogged("aa", "2026-12-02"), buildLogged("bb", "2026-12-12")],
+			],
+		]),
+	});
+	const [startDay, endDay] = [WINDOW.start, WINDOW.end];
+
+	it("starts at the cut's last recorded draw, else at the window, and stops at its end", () => {
+		const past = buildCoreRow({
+			...CORE,
+			nowMs: NOW,
+			window: WINDOW,
+			closedAts: closedOn(10),
+			candidates: [],
+			verdicts: {},
+			cuts: [],
+			shadow: new Map(),
+			untraced: new Map(),
+			strata: [
+				buildStratum(
+					1,
+					{ read: 1, faults: 0 },
+					{ end: "2026-12-08T00:00:00.000Z" },
+				),
+			],
+		});
+		const draws = drawWeek(
+			[buildLogs("workflow-core", false, 10), buildLogs("a", false, 10)],
+			[past],
+			WINDOW,
+		);
+		expect(draws.get("workflow-core")).toMatchObject([
+			{
+				start: "2026-12-08T00:00:00.000Z",
+				end: endDay,
+				drawn: [{ sha: "bb" }],
+			},
+		]);
+		expect(draws.get("a")?.[0]).toMatchObject({ start: startDay });
+		expect(draws.get("a")?.[0]?.drawn).toHaveLength(2);
+	});
+
+	it("weighs a pooled repo over the pool's closes", () => {
+		const draws = drawWeek(
+			[
+				buildLogs("a", true, 10),
+				buildLogs("b", true, 30),
+				buildLogs("c", false, 200),
+			],
+			[],
+			WINDOW,
+		);
+		expect([...draws.values()].map(([d]) => d?.judgedOver)).toEqual([
+			40, 40, 200,
+		]);
+	});
+
+	it("draws nothing for a cut put back there, and leaves its past draws out", () => {
+		const logs = { ...buildLogs("a", false, 10), putBack: new Set(["notify"]) };
+		expect(drawWeek([logs], [], WINDOW).get("a")).toEqual([]);
 	});
 });

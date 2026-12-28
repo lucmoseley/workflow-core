@@ -18,11 +18,8 @@ import {
 	withCauseComments,
 } from "./lib/closed-issues.mts";
 import {
-	type Draw,
-	drawSample,
 	judgeDraws,
 	type LoggedCommit,
-	type Population,
 	parseLoggedCommits,
 	parseReadsByCut,
 	READS_PER_RUN,
@@ -43,6 +40,7 @@ import {
 	carriedVerdicts,
 	countBugs,
 	DATASET,
+	drawWeek,
 	filterCandidates,
 	LONG_RUN_DAYS,
 	mergeVerdicts,
@@ -129,8 +127,19 @@ function readCuts(root: string): Cut[] {
 	return [];
 }
 
-function readCutsInForce(root: string, source: PluginRepo, cuts: Cut[]): Cut[] {
-	if (source.repo === CORE_REPO) return cuts;
+function readCutsThere(
+	root: string,
+	source: PluginRepo,
+	cuts: Cut[],
+): { inForce: Cut[]; putBack: Set<string> } {
+	const buildSplit = (made: Cut[], isBack: (c: Cut) => boolean) => ({
+		inForce: made
+			.filter((c) => !isBack(c))
+			.map((c) => ({ ...c, restoredAt: null })),
+		putBack: new Set(made.filter(isBack).map((c) => c.id)),
+	});
+	if (source.repo === CORE_REPO)
+		return buildSplit(cuts, (c) => c.restoredAt !== null);
 	const pinnedMs = readPinnedReleaseTime(root, source.root);
 	if (pinnedMs === null)
 		writeFd(
@@ -138,12 +147,10 @@ function readCutsInForce(root: string, source: PluginRepo, cuts: Cut[]): Cut[] {
 			`${source.repo}: its pinned release is unread, so no cut is named for it\n`,
 		);
 	const pinned = pinnedMs ?? 0;
-	return cuts.flatMap((c) => {
-		if (Date.parse(c.cutAt) > pinned) return [];
-		const isBackThere =
-			c.restoredAt !== null && Date.parse(c.restoredAt) <= pinned;
-		return isBackThere ? [] : [{ ...c, restoredAt: null }];
-	});
+	return buildSplit(
+		cuts.filter((c) => Date.parse(c.cutAt) <= pinned),
+		(c) => c.restoredAt !== null && Date.parse(c.restoredAt) <= pinned,
+	);
 }
 
 function readRepo(
@@ -169,7 +176,7 @@ function readRepo(
 		isPooled ? readOwnClosed(tracker, span) : recent,
 	);
 	return {
-		inForce: readCutsInForce(root, source, cuts),
+		...readCutsThere(root, source, cuts),
 		repo,
 		root: source.root,
 		shadow,
@@ -184,44 +191,6 @@ function readRepo(
 	};
 }
 type RepoRead = ReturnType<typeof readRepo>;
-
-function drawFrom(
-	repos: RepoRead[],
-	past: Row[],
-	nowMs: number,
-): Map<string, Draw[]> {
-	const window = windowOf(nowMs, WINDOW_DAYS);
-	const pooledClosed = repos
-		.filter((r) => r.isPooled)
-		.reduce((a, r) => a + r.closedInWindow, 0);
-	const populations = repos.flatMap((r) =>
-		[...r.shadow.commits].flatMap(([cut, commits]): Population[] => {
-			const start =
-				strataSince(past, r.repo, window.start)
-					.filter((s) => s.cut === cut)
-					.map((s) => s.end)
-					.sort()
-					.at(-1) ?? window.start;
-			if (start >= window.end) return [];
-			const from = Date.parse(start);
-			const to = Date.parse(window.end);
-			return [
-				{
-					repo: r.repo,
-					cut,
-					start,
-					end: window.end,
-					commits: commits.filter((c) => c.atMs >= from && c.atMs < to),
-					judgedOver: r.isPooled ? pooledClosed : r.closedInWindow,
-				},
-			];
-		}),
-	);
-	const draws = drawSample(populations, READS_PER_RUN);
-	return new Map(
-		repos.map((r) => [r.repo, draws.filter((d) => d.repo === r.repo)]),
-	);
-}
 
 function readGiven<T>(
 	file: string,
@@ -275,7 +244,11 @@ function readInputs(
 		recorded,
 		given,
 		repos,
-		draws: drawFrom(repos, past, nowMs),
+		draws: drawWeek(
+			repos.map((r) => ({ ...r, logged: r.shadow.commits })),
+			past,
+			windowOf(nowMs, WINDOW_DAYS),
+		),
 	};
 }
 
@@ -286,8 +259,13 @@ function buildRepoRow(
 	{
 		verdicts,
 		strata,
-	}: { verdicts: Record<string, Verdict>; strata: Stratum[] },
-	{ limits, past }: Inputs,
+		pastStrata,
+	}: {
+		verdicts: Record<string, Verdict>;
+		strata: Stratum[];
+		pastStrata: Stratum[];
+	},
+	{ limits }: Inputs,
 	nowMs: number,
 ): Row {
 	const isEscape = (n: number) => verdicts[String(n)]?.escape === true;
@@ -319,7 +297,7 @@ function buildRepoRow(
 		untraced: read.shadow.untraced,
 		budget: limits.budget,
 		strata,
-		pastStrata: strataSince(past, read.repo, window.start),
+		pastStrata,
 	});
 }
 
@@ -355,6 +333,11 @@ function record(
 			read,
 			verdicts: listed.verdicts,
 			strata: judged.strata,
+			pastStrata: strataSince(
+				past,
+				read,
+				windowOf(run.nowMs, WINDOW_DAYS).start,
+			),
 			faults: [...listed.faults, ...judged.faults],
 		};
 	});
@@ -369,14 +352,19 @@ function record(
 		return 2;
 	}
 	const own = merged.map((m) => buildRepoRow(m.read, m, inputs, run.nowMs));
-	const pooled = repos.filter((r) => r.isPooled);
+	const pooled = merged.filter((m) => m.read.isPooled);
+	const pooledCuts = new Set(
+		pooled.flatMap((m) => m.read.inForce.map((c) => c.id)),
+	);
 	const pool = recorded.has(POOL)
 		? null
 		: buildPoolRow(
 				own.filter((row) => row.standing === "pooled"),
-				past,
 				{
-					cuts: cuts.filter((c) => pooled.some((r) => r.inForce.includes(c))),
+					strata: pooled.flatMap((m) => [...m.pastStrata, ...m.strata]),
+					cuts: cuts
+						.filter((c) => pooledCuts.has(c.id))
+						.map((c) => ({ ...c, restoredAt: null })),
 					budget: limits.budget,
 				},
 			);

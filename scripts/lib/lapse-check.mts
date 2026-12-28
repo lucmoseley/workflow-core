@@ -6,11 +6,15 @@ import {
 	countLetThrough,
 	type Draw,
 	describeEstimate,
+	drawSample,
 	estimateCutFaults,
 	faultsRead,
+	type LoggedCommit,
+	type Population,
 	parseCutFaults,
 	parseStrata,
 	perHundred,
+	READS_PER_RUN,
 	round,
 	type Stratum,
 } from "./cut-sample.mts";
@@ -24,7 +28,7 @@ import { sum } from "./throughput-readout.js";
 export const WINDOW_DAYS = 28;
 // guess, #8626
 export const LONG_RUN_DAYS = 91;
-// measured, #8626
+// guess, #8647
 export const POOL_UNDER = 184;
 export const POOL = "pool";
 const BUG_LABEL = "bug";
@@ -226,13 +230,13 @@ export const countBugs = (issues: ClosedIssue[]): number =>
 
 export const strataSince = (
 	rows: Row[],
-	repo: string,
+	{ repo, putBack }: { repo: string; putBack: Set<string> },
 	start: string,
 ): Stratum[] =>
 	rows
 		.filter((r) => r.repo === repo)
 		.flatMap((r) => r.strata)
-		.filter((s) => s.end > start);
+		.filter((s) => s.end > start && !putBack.has(s.cut));
 
 export const carriedVerdicts = (
 	rows: Row[],
@@ -246,14 +250,14 @@ export const carriedVerdicts = (
 function judgeSevere(
 	cut: Cut,
 	escapes: EscapedDefect[],
-	strata: Stratum[],
+	faults: ReturnType<typeof faultsRead>,
 ): Reading[] {
 	const severe = [
 		...escapes
 			.filter((e) => e.outsideVisible && e.cuts.includes(cut.id))
 			.map((e) => `#${e.issue}`),
-		...faultsRead(strata, cut.id)
-			.filter((f) => f.outsideVisible)
+		...faults
+			.filter((f) => f.outsideVisible && f.cut === cut.id)
 			.map((f) => f.sha),
 	];
 	return severe.length === 0
@@ -334,17 +338,24 @@ interface RowInput {
 
 function judgeReadings(
 	input: RowInput,
-	escapes: EscapedDefect[],
-	cutFaults: CutFaults | null,
+	{
+		escapes,
+		cutFaults,
+		strata,
+	}: {
+		escapes: EscapedDefect[];
+		cutFaults: CutFaults | null;
+		strata: Stratum[];
+	},
 ): Reading[] {
 	const { repo, standing, cuts, budget, untraced } = input;
-	const strata = [...input.pastStrata, ...input.strata];
 	const active = newestActive(cuts);
+	const faults = faultsRead(strata, input.window.start);
 	return [
 		...(standing === "pooled"
 			? []
 			: judgeOver(repo, cutFaults, { cuts, budget })),
-		...active.flatMap((c) => judgeSevere(c, escapes, strata)),
+		...active.flatMap((c) => judgeSevere(c, escapes, faults)),
 		...(repo === CORE_REPO ? active : []).flatMap((c): Reading[] => {
 			const why = untraced.get(c.id);
 			return why === undefined
@@ -358,6 +369,52 @@ function judgeReadings(
 					];
 		}),
 	];
+}
+
+interface RepoLogs {
+	repo: string;
+	putBack: Set<string>;
+	isPooled: boolean;
+	closedInWindow: number;
+	logged: Map<string, LoggedCommit[]>;
+}
+
+export function drawWeek(
+	repos: RepoLogs[],
+	past: Row[],
+	window: Window,
+): Map<string, Draw[]> {
+	const pooledClosed = sum(
+		repos.filter((r) => r.isPooled).map((r) => r.closedInWindow),
+	);
+	const populations = repos.flatMap((r) =>
+		[...r.logged].flatMap(([cut, commits]): Population[] => {
+			if (r.putBack.has(cut)) return [];
+			const start =
+				strataSince(past, r, window.start)
+					.filter((s) => s.cut === cut)
+					.map((s) => s.end)
+					.sort()
+					.at(-1) ?? window.start;
+			if (start >= window.end) return [];
+			const from = Date.parse(start);
+			const to = Date.parse(window.end);
+			return [
+				{
+					repo: r.repo,
+					cut,
+					start,
+					end: window.end,
+					commits: commits.filter((c) => c.atMs >= from && c.atMs < to),
+					judgedOver: r.isPooled ? pooledClosed : r.closedInWindow,
+				},
+			];
+		}),
+	);
+	const draws = drawSample(populations, READS_PER_RUN);
+	return new Map(
+		repos.map((r) => [r.repo, draws.filter((d) => d.repo === r.repo)]),
+	);
 }
 
 export function buildRow(input: RowInput): Row {
@@ -376,7 +433,8 @@ export function buildRow(input: RowInput): Row {
 			: [];
 	});
 	const closed = input.closedAts.length;
-	const cutFaults = estimateCutFaults([...input.pastStrata, ...input.strata], {
+	const strata = [...input.pastStrata, ...input.strata];
+	const cutFaults = estimateCutFaults(strata, {
 		windowStart: input.window.start,
 		closed,
 	});
@@ -396,7 +454,7 @@ export function buildRow(input: RowInput): Row {
 		cutFaults,
 		strata: input.strata,
 		escapeList: escapes,
-		readings: judgeReadings(input, escapes, cutFaults),
+		readings: judgeReadings(input, { escapes, cutFaults, strata }),
 		verdicts: input.verdicts,
 	};
 }
@@ -408,19 +466,15 @@ const sumRuns = (runs: (LongRun | null)[]): LongRun => ({
 
 export function buildPoolRow(
 	members: Row[],
-	past: Row[],
-	{ cuts, budget }: { cuts: Cut[]; budget: number },
+	{ strata, cuts, budget }: { strata: Stratum[]; cuts: Cut[]; budget: number },
 ): Row | null {
 	const [first] = members;
 	if (first === undefined) return null;
 	const count = sumRuns(members);
-	const cutFaults = estimateCutFaults(
-		members.flatMap((m) => [
-			...strataSince(past, m.repo, m.window.start),
-			...m.strata,
-		]),
-		{ windowStart: first.window.start, closed: count.closed },
-	);
+	const cutFaults = estimateCutFaults(strata, {
+		windowStart: first.window.start,
+		closed: count.closed,
+	});
 	return {
 		repo: POOL,
 		standing: "pool",

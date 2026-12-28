@@ -55,7 +55,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			writeDataset('{"date":1}\n');
 			expect((await file()).status).toBe(0);
 			expect(readCreated()[0].body).toMatch(
-				/## Escapes\n\nNot read: `.*field date is not a string`/,
+				/## Faults let through\n\nNot read: `.*field date is not a string`/,
 			);
 		});
 
@@ -64,7 +64,7 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 			seedCore();
 			expect((await file()).status).toBe(0);
 			expect(readCreated()[0].body).toMatch(
-				/## Escapes\n\nNot read: `no weekly row in /,
+				/## Faults let through\n\nNot read: `no weekly row in /,
 			);
 		});
 	});

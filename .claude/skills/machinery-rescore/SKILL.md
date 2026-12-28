@@ -45,8 +45,8 @@ Write `$R/measured.json`, one entry per unit that is not pending:
   "tickets": <closed tickets> }` over the quarter. Fires and their true share
   from `node scripts/count-guard-fires.js --since 91d --json` and
   `node scripts/check-stop-guard-outcomes.js --days 91`; what a cut unit
-  let through from `cutFaults.byCut` in the quarter's rows of
-  `docs/data/lapse-check.jsonl`; tickets from
+  let through from the quarter's rows of `docs/data/lapse-check.jsonl`, each
+  `strata` entry's faults times its `logged` over the commits it read; tickets from
   `python3 scripts/claim_to_close.py --since <quarter start>`.
 - **Growth, time-saved or unmeasured scoring:** `{ "verdict": "keep" | …,
   "why": "<the figure judged>" }`, adding `"predictedPer100"` (the escapes

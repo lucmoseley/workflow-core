@@ -277,7 +277,7 @@ describe("the loss budget", () => {
 			lapse: [buildLapseRow(2), buildLapseRow(0.5)],
 		});
 		expect(run.text).toContain(
-			"delegated cuts: 0.3 per 100 (the cuts in force let through an estimated 0.5, and those no commit was read for are predicted to let through 0.2)",
+			"delegated cuts: 0.3 per 100 (the cuts let through an estimated 0.5, and those no commit was read for are predicted to let through 0.2)",
 		);
 	});
 

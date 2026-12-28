@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { weightedRateInterval } from "./weighted-rate-interval.mts";
+import { fayFeuerInterval } from "./weighted-rate-interval.mts";
 
 describe("the 95% interval of a weighted count", () => {
 	it.each([
@@ -9,14 +9,14 @@ describe("the 95% interval of a weighted count", () => {
 	])(
 		"is the exact Poisson interval where every weight is 1, at %i faults",
 		(count, low, high) => {
-			const got = weightedRateInterval([{ weight: 1, count }]);
+			const got = fayFeuerInterval([{ weight: 1, count }]);
 			expect(got.low).toBeCloseTo(low, 3);
 			expect(got.high).toBeCloseTo(high, 2);
 		},
 	);
 
 	it("takes its zero-fault bound from the widest weight", () => {
-		const got = weightedRateInterval([
+		const got = fayFeuerInterval([
 			{ weight: 0.5, count: 0 },
 			{ weight: 2, count: 0 },
 		]);
@@ -25,7 +25,7 @@ describe("the 95% interval of a weighted count", () => {
 	});
 
 	it("holds the estimate inside it where weights differ", () => {
-		const got = weightedRateInterval([
+		const got = fayFeuerInterval([
 			{ weight: 0.5, count: 4 },
 			{ weight: 3, count: 1 },
 		]);
@@ -34,6 +34,6 @@ describe("the 95% interval of a weighted count", () => {
 	});
 
 	it("is empty where nothing was skipped", () => {
-		expect(weightedRateInterval([])).toEqual({ low: 0, high: 0 });
+		expect(fayFeuerInterval([])).toEqual({ low: 0, high: 0 });
 	});
 });

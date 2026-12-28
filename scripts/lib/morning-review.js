@@ -180,7 +180,7 @@ function renderWslCurrencyLines(reading) {
  * @returns {string[]}
  */
 const renderLapseLines = (reading) => [
-	"## Escapes",
+	"## Faults let through",
 	"",
 	"line" in reading ? reading.line : `Not read: ${quoted(reading.why)}`,
 	"",
