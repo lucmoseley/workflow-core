@@ -194464,7 +194464,7 @@
 			"scripts/run-vitest-pass-store.test.ts",
 			"vitest.setup.test.ts"
 		],
-		"scripts/lib/read-audit-git-words.js": [
+		"scripts/lib/read-audit-git-words.mts": [
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge.test.ts",
