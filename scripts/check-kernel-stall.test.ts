@@ -396,7 +396,7 @@ describe("the readers", () => {
 		});
 		expect(r.stdout).toContain("Nothing was shut down");
 		expect(fs.readFileSync(calls, "utf8").trim().split("\n")).toEqual([
-			"journalctl -k -b 0 --no-pager -o short-iso",
+			"journalctl --system -k -b 0 --no-pager -o short-iso",
 			"dmesg -T",
 		]);
 	});
@@ -409,7 +409,7 @@ describe("--boot <n>, for the boot that already died", () => {
 			WFC_DMESG: writeDmesg(dir, [DMESG_STALL]),
 		});
 		expect(fs.readFileSync(path.join(dir, "calls"), "utf8")).toBe(
-			"journalctl -k -b -1 --no-pager -o short-iso\n",
+			"journalctl --system -k -b -1 --no-pager -o short-iso\n",
 		);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("boot -1 reported 1 RCU stall(s)");
