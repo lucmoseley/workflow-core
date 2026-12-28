@@ -132,3 +132,4 @@
 {"source":"ask 1a6727b3a9a6","why":"He did not choose: he said he was not sure we were ready to decide and asked about undone tests. Round 1 is withdrawn; Q2 replaces it.","session":"c5ef6d9e-b5b9-4d87-ba01-cc3a164a824e","issue":8621,"check":"round","at":"2026-12-28T10:53:50.577Z"}
 {"source":"ask 202a5c712b09","why":"He did not choose: he said he is not ready to decide and asked what 'the page stays with Luc' means and how he sees it. Q2 stays open.","session":"c5ef6d9e-b5b9-4d87-ba01-cc3a164a824e","issue":8621,"check":"round","at":"2026-12-28T11:04:45.899Z"}
 {"source":"ask db1a684ab3d8","why":"R8621-2","session":"c5ef6d9e-b5b9-4d87-ba01-cc3a164a824e","issue":8621,"check":"round","at":"2026-12-28T12:21:34.022Z"}
+{"source":"ask a864ab142779","why":"R8625-1","session":"06c2ac84-41f3-4bee-9ce9-41498ba50a4b","issue":8625,"check":"round","at":"2026-12-28T12:39:21.366Z"}
