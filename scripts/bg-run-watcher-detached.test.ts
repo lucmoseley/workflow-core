@@ -27,6 +27,7 @@ import {
 } from "./lib/bg-run-testkit.ts";
 import { ignoreFailure } from "./lib/caught.js";
 import { closeCodeOf, exitCodeOf } from "./lib/process-fixture.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 bgRunRoot();
@@ -59,7 +60,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 	const exitsOnTerm = (code: number) => [
 		"sh",
 		"-c",
-		`trap 'exit ${code}' TERM; sh -c 'echo trapped; exec sleep ${KILLED_LIFETIME_S}'`,
+		`trap ${shellQuote(`exit ${code}`)} TERM; (echo trapped; exec sleep ${KILLED_LIFETIME_S})`,
 	];
 
 	it("appends the kill record on its own — no `check` call anywhere in this test", async () => {
