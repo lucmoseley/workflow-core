@@ -1,9 +1,9 @@
 import { gitOutcome } from "./git.js";
 import { readBlobText } from "./git-blob-text.mts";
 import { parseJsonl } from "./jsonl.js";
-import { type Entry, isDraftEntry, type Register } from "./rulings.mts";
+import { byId, type Entry, isDraftEntry, type Register } from "./rulings.mts";
 import { parseMintedId, REGISTER_REL } from "./rulings-paths.mts";
-import type { Draft } from "./rulings-write.mts";
+import { type Draft, isSameList } from "./rulings-write.mts";
 
 type Row = Record<string, unknown>;
 
@@ -28,8 +28,28 @@ export const hasUncommitted = (
 		root,
 	) !== "";
 
-export const readCommittedEntries = (root: string): Entry[] =>
+const readCommittedEntries = (root: string): Entry[] =>
 	entriesIn(readBlobText("HEAD", REGISTER_REL, root));
+
+export interface AppliedChange {
+	ids: readonly string[];
+	field: "governs" | "keys";
+	isApplied: (entry: Entry) => boolean;
+}
+
+export function isChangeUncommitted(
+	root: string,
+	reg: Register,
+	{ ids, field, isApplied }: AppliedChange,
+): boolean {
+	const entries = ids.flatMap((id) => byId(reg, id) ?? []);
+	if (reg.faults.length > 0 || entries.length < ids.length) return false;
+	if (!entries.every(isApplied)) return false;
+	const committed = new Map(readCommittedEntries(root).map((e) => [e.id, e]));
+	return entries.some(
+		(e) => !isSameList(committed.get(e.id)?.[field], e[field]),
+	);
+}
 
 function readDeletedEntry(root: string, id: string): Entry | undefined {
 	const deletedBy = gitOrThrow(

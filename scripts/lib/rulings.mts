@@ -448,6 +448,9 @@ const classLabel = (e: Entry) =>
 export const byId = (reg: Register, id: string) =>
 	reg.entries.find((e) => e.id === id);
 
+export const isReachable = (e: { governs: string[]; keys: string[] }) =>
+	e.governs.length + e.keys.length > 0;
+
 const successorOf = (reg: Register, id: string) =>
 	reg.entries.find((e) => e.supersedes?.includes(id)) ?? null;
 

@@ -809,7 +809,7 @@ function oweFounderRecord(io, ports, { repo, n, labels }) {
 	if (sessionId === null || !labels.includes(originLabel("founder"))) return;
 	ports.oweFiling(sessionId, repo, n);
 	io.out(
-		`#${n} is filed from the founder's words, so the rulings register is owed a record before this turn ends: \`node ${scriptPath("record-ruling.mts")} ${n} --statement "${STATEMENT_HINT}" --words founder-words --source "${repo}#${n}"\` for the rule they set, or \`--none "<why>"\` where they set none.\n`,
+		`#${n} is filed from the founder's words, so the rulings register is owed a record before this turn ends: \`node ${scriptPath("record-ruling.mts")} ${n} --statement "${STATEMENT_HINT}" --words founder-words --source "${repo}#${n}" --keys "<key>,…"\` (or \`--governs "<path>,…"\`, or both) for the rule they set, or \`--none "<why>"\` where they set none.\n`,
 	);
 }
 

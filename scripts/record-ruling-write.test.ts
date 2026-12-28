@@ -64,7 +64,10 @@ describe("writing an answered question (#7737)", () => {
 				governs: ["guides/move.html"],
 			}),
 		]);
-		expect(readKeys()).toEqual({ "form-video": ["narrated", "voiceover"] });
+		expect(readKeys()).toEqual({
+			form: ["clip"],
+			"form-video": ["narrated", "voiceover"],
+		});
 		const commit = readLastCommit();
 		expect(commit).toContain("Record R12-1 in the rulings register (#12)");
 		expect(commit).toContain(".claude/rulings/register.jsonl");

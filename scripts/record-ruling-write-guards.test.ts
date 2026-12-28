@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { setCutOver } from "./lib/git-fixture.ts";
 import {
 	dir,
+	KEYED,
 	RULING,
 	readLastCommit,
 	run,
@@ -29,6 +30,16 @@ describe("writing an answered question (#7737)", () => {
 		const r = run([...RULING, "--keys", "nope"]);
 		expect(r.status).toBe(2);
 		expect(r.stderr).toContain("key nope is not in .claude/rulings/keys.json");
+		expect(
+			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
+		).toBe(false);
+	});
+
+	it("refuses an entry with no key and no governed path, writing nothing (#8635)", () => {
+		const r = run(RULING.filter((a) => !KEYED.includes(a)));
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("has no key and governs no path");
+		expect(r.stderr).toContain("give it a key from .claude/rulings/keys.json");
 		expect(
 			fs.existsSync(path.join(dir, ".claude/rulings/register.jsonl")),
 		).toBe(false);

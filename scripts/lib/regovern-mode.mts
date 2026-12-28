@@ -1,28 +1,23 @@
-import { byId, parseRegister, type Register } from "./rulings.mts";
-import {
-	entryIds,
-	type Flags,
-	flagText,
-	governsFaults,
-	readWorkTree,
-} from "./rulings-cli.mts";
+import { byId, parseRegister } from "./rulings.mts";
+import { listed, nameEntries, readChangedIds } from "./rulings-change.mts";
+import { type Flags, governsFaults, readWorkTree } from "./rulings-cli.mts";
 import {
 	isNoChange,
 	isRegoverned,
 	type PathChange,
 	parseMove,
 	pathsTaken,
+	regovern,
 } from "./rulings-regovern.mts";
-import { readCommittedEntries } from "./rulings-resume.mts";
-import { isSameList, planRegovern, type Texts } from "./rulings-write.mts";
+import { type AppliedChange, isChangeUncommitted } from "./rulings-resume.mts";
+import {
+	type Lists,
+	planChange,
+	type Refused,
+	type Texts,
+} from "./rulings-write.mts";
 
 export const PATH_FLAGS = ["--add-path", "--drop-path", "--move-path"];
-
-export type Lists = Record<string, string[]>;
-
-interface Refused {
-	faults: string[];
-}
 
 interface Regovern {
 	ids: string[];
@@ -31,7 +26,7 @@ interface Regovern {
 
 function readPathChange(root: string, lists: Lists, faults: string[]) {
 	const [add = [], drop = [], moves = []] = PATH_FLAGS.map((f) =>
-		(lists[f] ?? []).map((v) => v.trim()).filter(Boolean),
+		listed(lists, f),
 	);
 	const change: PathChange = {
 		add,
@@ -53,34 +48,12 @@ export function readRegovern(
 	lists: Lists,
 ): Regovern | Refused {
 	const faults: string[] = [];
-	const given = Object.keys({ ...flags, ...lists });
-	const extra = given.filter(
-		(f) => f !== "--regovern" && !PATH_FLAGS.includes(f),
-	);
-	if (extra.length > 0)
-		faults.push(`--regovern does not take ${extra.join(", ")}`);
-	const ids = entryIds(flags, "--regovern", faults);
-	if (!flagText(flags, "--regovern"))
-		faults.push("--regovern names no entry id");
+	const mode = { mode: "--regovern", takes: PATH_FLAGS };
+	const ids = readChangedIds(flags, lists, mode, faults);
 	const change = readPathChange(root, lists, faults);
 	if (faults.length === 0 && isNoChange(change))
 		faults.push(`--regovern takes at least one of ${PATH_FLAGS.join(", ")}`);
 	return faults.length > 0 ? { faults } : { ids, change };
-}
-
-const isAppliedAlready = (reg: Register, { ids, change }: Regovern) =>
-	reg.faults.length === 0 &&
-	ids.every((id) => {
-		const entry = byId(reg, id);
-		return entry !== undefined && isRegoverned(entry, change);
-	});
-
-function isUncommitted(root: string, reg: Register, ids: readonly string[]) {
-	const committed = new Map(readCommittedEntries(root).map((e) => [e.id, e]));
-	return ids.some(
-		(id) =>
-			!isSameList(committed.get(id)?.governs, byId(reg, id)?.governs ?? []),
-	);
 }
 
 export function resolveRegovern(
@@ -89,9 +62,15 @@ export function resolveRegovern(
 	asked: Regovern,
 ): { texts: Texts } | Refused {
 	const reg = parseRegister(texts.register, texts.keys);
-	if (isAppliedAlready(reg, asked) && isUncommitted(root, reg, asked.ids))
-		return { texts }; // ruling:R8582-1
-	return planRegovern(root, texts, asked.ids, asked.change);
+	const applied = {
+		ids: asked.ids,
+		field: "governs",
+		isApplied: (e) => isRegoverned(e, asked.change),
+	} as const satisfies AppliedChange;
+	if (isChangeUncommitted(root, reg, applied)) return { texts }; // ruling:R8582-1
+	return planChange(texts, (held) =>
+		regovern(root, held, asked.ids, asked.change),
+	);
 }
 
 export function buildRegovernMessage(
@@ -99,13 +78,8 @@ export function buildRegovernMessage(
 	ids: readonly string[],
 ): { subject: string; body: string } {
 	const reg = parseRegister(texts.register, texts.keys);
-	const more = ids.length - 1;
-	const who =
-		more === 0
-			? `${ids[0]} governs`
-			: `${ids[0]} and ${more} more ${more === 1 ? "entry" : "entries"} govern`;
 	return {
-		subject: `Change what ${who}`,
+		subject: `Change what ${nameEntries(ids)} ${ids.length === 1 ? "governs" : "govern"}`,
 		body: ids
 			.map((id) => `${id} governs ${byId(reg, id)?.governs.join(", ")}.`)
 			.join("\n"),

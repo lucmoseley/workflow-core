@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { dir, run } from "./lib/record-ruling-testkit.ts";
+import { dir, KEYED, run } from "./lib/record-ruling-testkit.ts";
 import { addDebt, filingDebt, paidAt, readOwed } from "./lib/rulings-owed.mts";
 
 describe("paying with --none", () => {
@@ -56,6 +56,7 @@ describe("paying with --none", () => {
 			"founder-words",
 			"--source",
 			"acme/widgets#12",
+			...KEYED,
 		]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain(
