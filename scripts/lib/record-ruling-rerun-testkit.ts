@@ -84,7 +84,7 @@ export const expectWhole = (id = "R12-1") => {
 		["R2", undefined],
 		[id, ["R1-1"]],
 	]);
-	expect(readKeys()).toEqual({ video: ["clip"] });
+	expect(readKeys()).toEqual({ form: ["clip"], video: ["clip"] });
 	const paid = readRows(".claude/rulings/paid.jsonl");
 	expect(paid.map((p) => p.why)).toEqual([id]);
 	expect(countCommits()).toBe(1);

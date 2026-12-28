@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	buildOld,
+	KEYED,
 	ROUND,
 	ROUND_LINK,
 	readCalls,
@@ -29,6 +30,7 @@ describe("superseding and reversing", () => {
 			"R1",
 			"--build-ticket",
 			"77",
+			...KEYED,
 		];
 
 		it("supersedes a binding entry where --source links a round he has answered", () => {

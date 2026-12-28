@@ -242,9 +242,12 @@ export const seed = (rows: Row[], k: object = {}) => {
 	execFileSync("git", ["commit", "-qm", "seed"], { cwd: dir });
 };
 
+export const KEYED = ["--keys", "form", "--new-key", "form=clip"];
+
 export const buildRuling = (statement: string) => [
 	"--statement",
 	statement,
+	...KEYED,
 	"--words",
 	"accepted-option",
 	"--pick",

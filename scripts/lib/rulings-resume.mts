@@ -1,9 +1,9 @@
 import { gitOutcome } from "./git.js";
 import { readBlobText } from "./git-blob-text.mts";
 import { parseJsonl } from "./jsonl.js";
-import { type Entry, isDraftEntry, type Register } from "./rulings.mts";
+import { byId, type Entry, isDraftEntry, type Register } from "./rulings.mts";
 import { parseMintedId, REGISTER_REL } from "./rulings-paths.mts";
-import type { Draft } from "./rulings-write.mts";
+import { type Draft, isSameList } from "./rulings-write.mts";
 
 type Row = Record<string, unknown>;
 
@@ -30,6 +30,19 @@ export const hasUncommitted = (
 
 export const readCommittedEntries = (root: string): Entry[] =>
 	entriesIn(readBlobText("HEAD", REGISTER_REL, root));
+
+export function isListUncommitted(
+	root: string,
+	reg: Register,
+	ids: readonly string[],
+	field: "governs" | "keys",
+): boolean {
+	const committed = new Map(readCommittedEntries(root).map((e) => [e.id, e]));
+	return ids.some(
+		(id) =>
+			!isSameList(committed.get(id)?.[field], byId(reg, id)?.[field] ?? []),
+	);
+}
 
 function readDeletedEntry(root: string, id: string): Entry | undefined {
 	const deletedBy = gitOrThrow(

@@ -12,9 +12,10 @@ import {
 	type PathChange,
 	parseMove,
 	pathsTaken,
+	regovern,
 } from "./rulings-regovern.mts";
-import { readCommittedEntries } from "./rulings-resume.mts";
-import { isSameList, planRegovern, type Texts } from "./rulings-write.mts";
+import { isListUncommitted } from "./rulings-resume.mts";
+import { planChange, type Texts } from "./rulings-write.mts";
 
 export const PATH_FLAGS = ["--add-path", "--drop-path", "--move-path"];
 
@@ -75,23 +76,20 @@ const isAppliedAlready = (reg: Register, { ids, change }: Regovern) =>
 		return entry !== undefined && isRegoverned(entry, change);
 	});
 
-function isUncommitted(root: string, reg: Register, ids: readonly string[]) {
-	const committed = new Map(readCommittedEntries(root).map((e) => [e.id, e]));
-	return ids.some(
-		(id) =>
-			!isSameList(committed.get(id)?.governs, byId(reg, id)?.governs ?? []),
-	);
-}
-
 export function resolveRegovern(
 	root: string,
 	texts: Texts,
 	asked: Regovern,
 ): { texts: Texts } | Refused {
 	const reg = parseRegister(texts.register, texts.keys);
-	if (isAppliedAlready(reg, asked) && isUncommitted(root, reg, asked.ids))
+	if (
+		isAppliedAlready(reg, asked) &&
+		isListUncommitted(root, reg, asked.ids, "governs")
+	)
 		return { texts }; // ruling:R8582-1
-	return planRegovern(root, texts, asked.ids, asked.change);
+	return planChange(texts, (held) =>
+		regovern(root, held, asked.ids, asked.change),
+	);
 }
 
 export function buildRegovernMessage(

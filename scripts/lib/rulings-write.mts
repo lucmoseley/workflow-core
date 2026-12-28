@@ -2,7 +2,13 @@ import path from "node:path";
 import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import { parseJsonl } from "./jsonl.js";
-import { byId, type Entry, parseRegister, type Register } from "./rulings.mts";
+import {
+	byId,
+	type Entry,
+	isReachable,
+	parseRegister,
+	type Register,
+} from "./rulings.mts";
 import {
 	KEYS_REL,
 	mintedId,
@@ -10,11 +16,7 @@ import {
 	REGISTER_REL,
 	RETIRED_REL,
 } from "./rulings-paths.mts";
-import {
-	type PathChange,
-	readRepoText,
-	regovern,
-} from "./rulings-regovern.mts";
+import { readRepoText } from "./rulings-regovern.mts";
 import {
 	parseRetired,
 	type Retired,
@@ -154,6 +156,14 @@ export const isSameList = (
 	b: readonly string[],
 ) => JSON.stringify(a) === JSON.stringify(b);
 
+const newKeyFaults = (reg: Register, newKeys: Plan["newKeys"] = {}) =>
+	Object.entries(newKeys)
+		.filter(([k, words]) => k in reg.keys && !isSameList(reg.keys[k], words)) // ruling:R8582-1
+		.map(([k]) => `key ${k} is in ${KEYS_REL} already`);
+
+const unreachableFault = ({ statement }: Draft) =>
+	`"${statement}" has no key and governs no path, so no later filing, commit or close on its subject would be shown it: give it a key from ${KEYS_REL}, a new key or a governed path`;
+
 function planFaults(reg: Register, plan: Plan): string[] {
 	const { retire } = plan;
 	return [
@@ -161,9 +171,8 @@ function planFaults(reg: Register, plan: Plan): string[] {
 		...(retire && (plan.drafts ?? []).length === 0
 			? ["a supersession or reversal writes its successor"]
 			: []),
-		...Object.entries(plan.newKeys ?? {})
-			.filter(([k, words]) => k in reg.keys && !isSameList(reg.keys[k], words)) // ruling:R8582-1
-			.map(([k]) => `key ${k} is in ${KEYS_REL} already`),
+		...(plan.drafts ?? []).filter((d) => !isReachable(d)).map(unreachableFault),
+		...newKeyFaults(reg, plan.newKeys),
 	];
 }
 
@@ -255,18 +264,20 @@ export function planAddition(
 	});
 }
 
-export function planRegovern(
-	root: string,
+export function planChange(
 	texts: Texts,
-	ids: readonly string[],
-	change: PathChange,
+	change: (reg: Register) => { changed: Entry[] } | Refused,
+	newKeys: Plan["newKeys"] = {},
 ): Written | Refused {
 	const reg = parseRegister(texts.register, texts.keys);
-	if (reg.faults.length > 0) return { faults: malformed(reg) };
-	const planned = regovern(root, reg, ids, change);
+	const faults =
+		reg.faults.length > 0 ? malformed(reg) : newKeyFaults(reg, newKeys);
+	if (faults.length > 0) return { faults };
+	const planned = change(reg);
 	if ("faults" in planned) return planned;
 	const rw: Rewrite = { changed: planned.changed, retired: [] };
-	return settle(texts, reg.keys, render(texts.register, rw, []), {
+	const register = render(texts.register, rw, []);
+	return settle(texts, { ...reg.keys, ...newKeys }, register, {
 		ids: [],
 		retired: [],
 	});

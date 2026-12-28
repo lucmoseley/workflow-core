@@ -33,9 +33,11 @@ const buildDraft = (statement: string): Draft => ({
 	wordsKind: "founder-words",
 	source: "acme/widgets#10 Q1 (A)",
 	date: "2026-12-11",
-	governs: [],
+	governs: ["a.md"],
 	keys: [],
 });
+
+const LISTED = { git: ["branch"], landing: ["push"] };
 
 function settleStages(
 	file: string,
@@ -45,7 +47,7 @@ function settleStages(
 ): string | null {
 	const root = mkScratchDir("rulings-stages-");
 	try {
-		fs.mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+		writeRegister(root, [], LISTED);
 		const stages: Record<string, string> = { 1: base, 2: trunk, 3: branch };
 		const git = (args: string[]) => {
 			if (args[0] === "ls-files")
@@ -201,6 +203,25 @@ describe("settleRegister", () => {
 			["drops that together leave none", ["a", "b"], ["a"], ["b"]],
 		])("leaves %s for a hand merge", (_, base, trunk, branch) => {
 			expect(settle(base, trunk, branch)).toBeNull();
+		});
+	});
+
+	describe("one entry's keys, changed on both sides (#8635)", () => {
+		const settle = (base: string[], trunk: string[], branch: string[]) =>
+			settleRegister(
+				...([base, trunk, branch].map((keys) =>
+					jsonl([buildEntry("R4", { keys })]),
+				) as [string, string, string]),
+			);
+
+		it("keeps the key each side added to an entry that had none", () => {
+			expect(settle([], ["git"], ["landing"])).toBe(
+				jsonl([buildEntry("R4", { keys: ["git", "landing"] })]),
+			);
+		});
+
+		it("leaves drops that together leave none for a hand merge", () => {
+			expect(settle(["git", "landing"], ["git"], ["landing"])).toBeNull();
 		});
 	});
 
