@@ -9,13 +9,21 @@ import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import { CHROME_TIMEOUT_MS_A_PAGE } from "./child-spawn.js";
 import { PAIR_WAIT_MS } from "./chrome-profile.mts";
 import { COMMAND_START_MS, OPEN_WAIT_MS } from "./chrome-windows.mts";
+import {
+	buildRunEnv,
+	childDirFixture,
+	readSeen,
+	writeTurns,
+} from "./claude-child-testkit.ts";
 import { writeClaudeStub } from "./claude-stub.ts";
 import {
+	CONSOLE_SCHEMA,
 	isConsoleReadDue,
 	parseConsoleRead,
 	readConsoleLog,
 } from "./console-credit.js";
 import { writeCostTable } from "./cost-table-testkit.ts";
+import { buildResultRow } from "./headless-run-fake.ts";
 import { LOGIN_CHECK_TIMEOUT_MS, launchAuthRefusal } from "./launch-auth.js";
 import { seatBudget } from "./overflow-budget.js";
 import { runInProcess } from "./run-in-process.js";
@@ -172,6 +180,7 @@ describe("isConsoleReadDue", () => {
 	});
 
 	it.each([
+		["the last read failed", { readFailure: "no" }],
 		["a run is on the key", { running: 1 }],
 		["the key has spent since the reading", { settledUsd: 0.5 }],
 		["a credit refusal has marked it", { exhausted: true }],
@@ -448,6 +457,26 @@ describe("read-console-credit.js", () => {
 			}),
 		});
 		expect(readConsoleLog(buildSeat()).failure).toContain("weekly limit");
+	});
+
+	describe("on the real child", () => {
+		childDirFixture();
+
+		it("hands it the schema, and logs its report whatever prose the reply opens with", () => {
+			writeTurns([[buildResultRow(JSON.parse(report(PAGE)))]]);
+			const r = runInProcess(
+				path.join(__dirname, "..", "read-console-credit.js"),
+				["WFC_TEST_KEY"],
+				{ env: buildRunEnv({ CLAUDE_CONFIG_DIR: planDir }) },
+			);
+			expect(r.stderr).toBe("");
+			expect(r.status).toBe(0);
+			const { argv } = readSeen();
+			expect(JSON.parse(argv[argv.indexOf("--json-schema") + 1] ?? "")).toEqual(
+				CONSOLE_SCHEMA,
+			);
+			expect(readConsoleLog(buildSeat()).reading?.credits).toEqual([ROW]);
+		});
 	});
 
 	it("logs the real child's failure as a failed read", () => {

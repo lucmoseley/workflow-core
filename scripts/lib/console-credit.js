@@ -165,14 +165,17 @@ function readConsoleLog(seat) {
  * @param {number} now
  */
 function isConsoleReadDue(seat, budget, plan, now) {
-	const { lastAttemptAt, running, settledUsd } = budget;
+	const { lastAttemptAt, readFailure, running, settledUsd } = budget;
 	const planSeat = plan.find((s) => s.seat === seat.dir);
 	return (
 		planSeat !== undefined &&
 		!planSeat.weekFull &&
 		!planSeat.sessionFull &&
 		(lastAttemptAt === null || now - lastAttemptAt >= READ_EVERY_MS) &&
-		(running > 0 || settledUsd > 0 || isBudgetSpent(budget))
+		(readFailure !== null ||
+			running > 0 ||
+			settledUsd > 0 ||
+			isBudgetSpent(budget))
 	);
 }
 
