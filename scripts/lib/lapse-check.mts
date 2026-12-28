@@ -1,5 +1,19 @@
 import { parseCauseShas } from "./cause-line.js";
 import type { ClosedIssue, Window } from "./closed-issues.mts";
+import {
+	buildDrawText,
+	type CutFaults,
+	countLetThrough,
+	type Draw,
+	describeEstimate,
+	estimateCutFaults,
+	faultsRead,
+	parseCutFaults,
+	parseStrata,
+	perHundred,
+	round,
+	type Stratum,
+} from "./cut-sample.mts";
 import { SHA_SHAPE } from "./git.js";
 import { objectOrThrow, objectsOrThrow, oneOf } from "./json-shape.mts";
 import { malformedAnswerError } from "./outcome-error.js";
@@ -10,7 +24,7 @@ import { sum } from "./throughput-readout.js";
 export const WINDOW_DAYS = 28;
 // guess, #8626
 export const LONG_RUN_DAYS = 91;
-// measured, #8626: exact Poisson at base 1.3 and limit 4.3, 5% false alarm, 80% power
+// measured, #8626
 export const POOL_UNDER = 184;
 export const POOL = "pool";
 const BUG_LABEL = "bug";
@@ -88,15 +102,12 @@ export interface Row {
 	per100: number | null;
 	bugs: number | null;
 	longRun: LongRun | null;
-	baseline: number | null;
 	budget: number;
+	cutFaults: CutFaults | null;
+	strata: Stratum[];
 	escapeList: EscapedDefect[];
 	readings: Reading[];
 	verdicts: Record<string, Verdict>;
-}
-export interface Limits {
-	baseline: number;
-	budget: number;
 }
 
 function judgeIssue(issue: ClosedIssue): Candidate | null {
@@ -175,9 +186,6 @@ export function parseVerdicts(
 	);
 }
 
-export const shasOfLog = (rows: Record<string, unknown>[]): string[] =>
-	rows.flatMap((r) => (typeof r.sha === "string" ? [r.sha.toLowerCase()] : []));
-
 export function mergeVerdicts(
 	candidates: Candidate[],
 	carried: Record<string, Verdict>,
@@ -211,19 +219,20 @@ const traceCuts = (causedBy: string[], shadow: Map<string, string[]>) =>
 		)
 		.map(([id]) => id);
 
-export const round = (n: number) => Math.round(n * 100) / 100;
-const perHundred = (n: number, of: number) => (of === 0 ? 0 : (n / of) * 100);
-export const ceilingOf = (row: Limits) => round(row.baseline + row.budget);
-export const rateOf = ({ closed, escapes }: LongRun): number | null =>
+const rateOf = ({ closed, escapes }: LongRun): number | null =>
 	closed === 0 ? null : round(perHundred(escapes, closed));
 export const countBugs = (issues: ClosedIssue[]): number =>
 	issues.filter((i) => i.labels.includes(BUG_LABEL)).length;
 
-const isRateRow = (row: Row, repo: string) =>
-	row.repo === repo && row.closed > 0;
-
-export const firstReading = (rows: Row[], repo: string): LongRun | null =>
-	rows.find((r) => isRateRow(r, repo)) ?? null;
+export const strataSince = (
+	rows: Row[],
+	repo: string,
+	start: string,
+): Stratum[] =>
+	rows
+		.filter((r) => r.repo === repo)
+		.flatMap((r) => r.strata)
+		.filter((s) => s.end > start);
 
 export const carriedVerdicts = (
 	rows: Row[],
@@ -234,66 +243,73 @@ export const carriedVerdicts = (
 		...rows.filter((r) => r.repo === repo).map((r) => r.verdicts),
 	);
 
-function judgeCut(
+function judgeSevere(
 	cut: Cut,
 	escapes: EscapedDefect[],
-	closedAts: string[],
+	strata: Stratum[],
 ): Reading[] {
-	const traced = escapes.filter((e) => e.cuts.includes(cut.id));
-	const severe = traced.filter((e) => e.outsideVisible);
-	const since = Date.parse(cut.cutAt);
-	const closedSince = closedAts.filter((at) => Date.parse(at) >= since).length;
-	const rate = perHundred(traced.length, closedSince);
-	return [
-		...(severe.length === 0
-			? []
-			: [
-					{
-						kind: "severe" as const,
-						cut: cut.id,
-						act: `put back ${cut.id} (#${cut.ticket}) at once: hard-to-undo or outside-visible escape ${severe.map((e) => `#${e.issue}`).join(", ")} traces to it`,
-					},
-				]),
-		...(rate > RESCORE_FACTOR * cut.predictedPer100
-			? [
-					{
-						kind: "rescore" as const,
-						cut: cut.id,
-						act: `re-score ${cut.id} (#${cut.ticket}) at once by the verdict rule (#7947): ${traced.length} traced escapes in ${closedSince} closed since the cut, ${round(rate)} per 100 against ${RESCORE_FACTOR} × its predicted ${cut.predictedPer100}`,
-					},
-				]
-			: []),
+	const severe = [
+		...escapes
+			.filter((e) => e.outsideVisible && e.cuts.includes(cut.id))
+			.map((e) => `#${e.issue}`),
+		...faultsRead(strata, cut.id)
+			.filter((f) => f.outsideVisible)
+			.map((f) => f.sha),
 	];
+	return severe.length === 0
+		? []
+		: [
+				{
+					kind: "severe",
+					cut: cut.id,
+					act: `put back ${cut.id} (#${cut.ticket}) at once: hard-to-undo or outside-visible fault ${severe.join(", ")} traces to it`,
+				},
+			];
 }
 
-const newestActive = (cuts: Cut[]): Cut[] =>
+function judgeRescore(
+	cut: Cut,
+	strata: Stratum[],
+	{ window, closedAts }: Pick<RowInput, "window" | "closedAts">,
+): Reading[] {
+	const since = Date.parse(cut.cutAt);
+	const closedSince = closedAts.filter((at) => Date.parse(at) >= since).length;
+	const rate = perHundred(
+		countLetThrough(strata, cut.id, window.start),
+		closedSince,
+	);
+	return rate > RESCORE_FACTOR * cut.predictedPer100
+		? [
+				{
+					kind: "rescore",
+					cut: cut.id,
+					act: `re-score ${cut.id} (#${cut.ticket}) at once by the verdict rule (#7947): an estimated ${round(rate)} faults let through per 100 of the ${closedSince} closed since the cut, against ${RESCORE_FACTOR} × its predicted ${cut.predictedPer100}`,
+				},
+			]
+		: [];
+}
+
+export const newestActive = (cuts: Cut[]): Cut[] =>
 	cuts
 		.filter((c) => c.restoredAt === null)
 		.sort((a, b) => Date.parse(b.cutAt) - Date.parse(a.cutAt));
 
 function judgeOver(
 	repo: string,
-	count: LongRun,
-	{
-		cuts,
-		baseline,
-		budget,
-	}: { cuts: Cut[] } & Pick<Row, "baseline" | "budget">,
+	faults: CutFaults | null,
+	{ cuts, budget }: { cuts: Cut[]; budget: number },
 ): Reading[] {
-	if (baseline === null) return [];
-	const rate = perHundred(count.escapes, count.closed);
-	const ceiling = ceilingOf({ baseline, budget });
-	if (rate <= ceiling) return [];
+	if (faults === null || faults.per100 <= budget) return [];
 	const [latest] = newestActive(cuts);
-	const said = `${repo === CORE_REPO ? "" : `${repo}: `}${round(rate)} per 100 is over the ${ceiling} budget`;
+	const said = `${repo === CORE_REPO ? "" : `${repo}: `}the cuts let through ${describeEstimate(faults)}, over the ${budget} allowed`;
 	return [
 		{
 			kind: "over-budget",
 			cut: latest?.id ?? null,
 			act:
 				latest === undefined
-					? `${said} with no cut in force: file a ticket on the cause`
-					: `${said}: put back ${latest.id} (#${latest.ticket}) (R7947-1)`,
+					? `${said}, with no cut in force: file a ticket on the cause`
+					: `${said}: put back ${latest.id} (#${latest.ticket}) (R8636-1)`,
 		},
 	];
 }
@@ -311,31 +327,31 @@ interface RowInput {
 	cuts: Cut[];
 	shadow: Map<string, string[]>;
 	untraced: Map<string, string>;
-	limits: Pick<Row, "baseline" | "budget">;
+	budget: number;
+	strata: Stratum[];
+	pastStrata: Stratum[];
 }
 
 function judgeReadings(
+	input: RowInput,
 	escapes: EscapedDefect[],
-	{ repo, standing, closedAts, cuts, limits, untraced }: RowInput,
+	cutFaults: CutFaults | null,
 ): Reading[] {
-	const over =
-		standing === "pooled"
-			? []
-			: judgeOver(
-					repo,
-					{ closed: closedAts.length, escapes: escapes.length },
-					{ cuts, ...limits },
-				);
-	if (repo !== CORE_REPO) return over;
+	const { repo, standing, cuts, budget, untraced } = input;
+	const strata = [...input.pastStrata, ...input.strata];
+	const active = newestActive(cuts);
 	return [
-		...over,
-		...newestActive(cuts).flatMap((c) => {
+		...(standing === "pooled"
+			? []
+			: judgeOver(repo, cutFaults, { cuts, budget })),
+		...active.flatMap((c) => judgeSevere(c, escapes, strata)),
+		...(repo === CORE_REPO ? active : []).flatMap((c): Reading[] => {
 			const why = untraced.get(c.id);
 			return why === undefined
-				? judgeCut(c, escapes, closedAts)
+				? judgeRescore(c, strata, input)
 				: [
 						{
-							kind: "untraced" as const,
+							kind: "untraced",
 							cut: c.id,
 							act: `trace ${c.id} (#${c.ticket}) where its shadow log reads: ${why}`,
 						},
@@ -360,6 +376,10 @@ export function buildRow(input: RowInput): Row {
 			: [];
 	});
 	const closed = input.closedAts.length;
+	const cutFaults = estimateCutFaults([...input.pastStrata, ...input.strata], {
+		windowStart: input.window.start,
+		closed,
+	});
 	return {
 		repo: input.repo,
 		standing: input.standing,
@@ -372,10 +392,11 @@ export function buildRow(input: RowInput): Row {
 		per100: rateOf({ closed, escapes: escapes.length }),
 		bugs: input.bugs,
 		longRun: input.longRun,
-		baseline: input.limits.baseline,
-		budget: input.limits.budget,
+		budget: input.budget,
+		cutFaults,
+		strata: input.strata,
 		escapeList: escapes,
-		readings: judgeReadings(escapes, input),
+		readings: judgeReadings(input, escapes, cutFaults),
 		verdicts: input.verdicts,
 	};
 }
@@ -393,8 +414,13 @@ export function buildPoolRow(
 	const [first] = members;
 	if (first === undefined) return null;
 	const count = sumRuns(members);
-	const firsts = members.map((m) => firstReading([...past, m], m.repo)); // ruling:R8637-2
-	const baseline = rateOf(sumRuns(firsts));
+	const cutFaults = estimateCutFaults(
+		members.flatMap((m) => [
+			...strataSince(past, m.repo, m.window.start),
+			...m.strata,
+		]),
+		{ windowStart: first.window.start, closed: count.closed },
+	);
 	return {
 		repo: POOL,
 		standing: "pool",
@@ -407,17 +433,14 @@ export function buildPoolRow(
 		per100: rateOf(count),
 		bugs: sum(members.map((m) => m.bugs ?? 0)),
 		longRun: sumRuns(members.map((m) => m.longRun)),
-		baseline,
 		budget,
+		cutFaults,
+		strata: [],
 		escapeList: [],
 		readings: judgeOver(
 			`pool of ${members.map((m) => m.repo).join(", ")}`,
-			count,
-			{
-				cuts,
-				baseline,
-				budget,
-			},
+			cutFaults,
+			{ cuts, budget },
 		),
 		verdicts: {},
 	};
@@ -459,8 +482,9 @@ function parseRow(v: unknown, what: string): Row {
 			longRun === null
 				? null
 				: { closed: longRun.closed, escapes: longRun.escapes },
-		baseline: typeof o.baseline === "number" ? o.baseline : null,
 		budget: o.budget,
+		cutFaults: parseCutFaults(o.cutFaults, `${what}: cutFaults`),
+		strata: parseStrata(o.strata, `${what}: strata`),
 		escapeList: objectsOrThrow(o.escapeList, `${what}: escapeList`, {
 			issue: "number",
 		}).map((e) => ({
@@ -487,10 +511,12 @@ export const parseRows = (rows: unknown[] | undefined, what: string): Row[] =>
 
 export interface RepoCandidates {
 	repo: string;
+	root: string;
 	window: Window;
 	closed: number;
 	candidates: Candidate[];
 	carried: Record<string, Verdict>;
+	draws: Draw[];
 }
 
 export function buildCandidatesText(list: RepoCandidates): string {
@@ -505,18 +531,33 @@ export function buildCandidatesText(list: RepoCandidates): string {
 				`- #${c.number} [${c.signals.join(", ")}]${c.causedBy.length === 0 ? "" : ` caused by ${c.causedBy.join(", ")}`} — ${c.title}`,
 		),
 		"",
+		...(list.draws.some((d) => d.drawn.length > 0)
+			? [`Skipped commits to judge, in ${list.root}:`, ""]
+			: []),
+		...buildDrawText(list.draws),
 	].join("\n");
 }
 
-function describeLimit(row: Row): string {
-	if (row.standing === "pooled") return "judged in the pool";
-	if (row.baseline === null) return "no baseline: nothing closed yet";
-	return `baseline ${row.baseline}, budget ${ceilingOf({ baseline: row.baseline, budget: row.budget })}`;
+function describeCutFaults({ cutFaults, budget, standing }: Row): string {
+	if (cutFaults === null)
+		return "Let through by the cuts: n/a, nothing closed.";
+	if (cutFaults.byCut.length === 0)
+		return "Let through by the cuts: none, no commit skipped.";
+	const limit =
+		standing === "pooled"
+			? "judged in the pool"
+			: `against the ${budget} allowed`;
+	return `Let through by the cuts: an estimated ${describeEstimate(cutFaults)}, ${limit}.`;
 }
 
 export const buildRowText = (row: Row): string =>
 	[
-		`${row.repo} — Escapes: ${row.escapes} in ${row.closed} closed = ${row.per100 ?? "n/a"} per 100 (${describeLimit(row)}).`,
+		`${row.repo} — ${describeCutFaults(row)}`,
+		...(row.cutFaults?.byCut ?? []).map(
+			(c) =>
+				`- ${c.cut}: ${c.per100} per 100, from ${c.faults} faults in ${c.read} read of ${c.logged} skipped`,
+		),
+		`Escapes the keyword filter lists, no limit on them: ${row.escapes} in ${row.closed} closed = ${row.per100 ?? "n/a"} per 100.`,
 		`Founder-reaching: ${row.founderReaching}. Closed \`bug\` tickets, no limit on them: ${row.bugs ?? "not counted"}.`,
 		...(row.longRun === null
 			? []
@@ -528,7 +569,7 @@ export const buildRowText = (row: Row): string =>
 			(e) =>
 				`- #${e.issue} — ${e.cuts.length === 0 ? "no cut traced" : `traced to ${e.cuts.join(", ")}`}${e.outsideVisible ? " — hard to undo or outside-visible" : ""}${e.founderReaching ? " — reached the founder" : ""}`,
 		),
-		...(row.standing === "pooled"
+		...(row.standing === "pooled" && row.readings.length === 0
 			? []
 			: [
 					"",
@@ -547,14 +588,14 @@ export function buildMorningLine(rows: Row[], nowMs: number): string | null {
 	const core = newestOf(rows, CORE_REPO);
 	if (core === undefined) return null;
 	const age = Math.floor((nowMs - Date.parse(core.window.end)) / DAY_MS);
-	const limits =
-		core.baseline === null
-			? ""
-			: `, against the ${core.baseline} baseline and the ${ceilingOf({ baseline: core.baseline, budget: core.budget })} budget`;
+	const faults =
+		core.cutFaults === null
+			? "n/a"
+			: `an estimated ${describeEstimate(core.cutFaults)}`;
 	const over = [...new Set(rows.map((r) => r.repo))]
 		.filter((repo) => repo !== CORE_REPO)
 		.flatMap((repo) => newestOf(rows, repo)?.readings ?? [])
 		.filter((r) => r.kind === "over-budget")
 		.map((r) => ` Over its limit — ${r.act}.`);
-	return `${core.per100 ?? "n/a"} escapes per 100 closed tickets over the ${WINDOW_DAYS} days to ${core.window.end.slice(0, 10)} (${core.escapes} in ${core.closed})${limits}; ${core.founderReaching} reached you.${age > STALE_ROW_DAYS ? ` The weekly row is ${age} days old.` : ""}${over.join("")}`;
+	return `The cuts let through ${faults} over the ${WINDOW_DAYS} days to ${core.window.end.slice(0, 10)}, against the ${core.budget} allowed; ${core.founderReaching} known escapes reached you.${age > STALE_ROW_DAYS ? ` The weekly row is ${age} days old.` : ""}${over.join("")}`;
 }

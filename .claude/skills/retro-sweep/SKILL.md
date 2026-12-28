@@ -313,11 +313,15 @@ weeks those points cover wherever you cite one.
 
 ## 6c. Lapse check — weekly only
 
-Budget about 15 minutes; run both commands with a 10-minute timeout.
+Budget about 45 minutes; run both commands with a 10-minute timeout.
 
 ```
-node scripts/measure-lapse-check.mts > "$R/lapse.txt"
+NOW=$(date -u +%FT%TZ)
+node scripts/measure-lapse-check.mts --now "$NOW" > "$R/lapse.txt"
 ```
+
+Write down the `NOW` it used: the record command takes the same one, or it
+draws other commits.
 
 1. **Classify** each candidate it lists from its title, opening its body
    where the title leaves it open. An escape is a behaviour fault that reached `main`, a red `main` or
@@ -327,18 +331,27 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    `{"<repo>": {"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}}}`:
    `founderReaching` where the fault reached the founder, `outsideVisible`
    where it is hard to undo or seen outside.
-2. **Record:**
+2. **Judge** each sampled commit it lists, by repo and cut: did the skipped
+   check miss a behaviour fault that reached `main`? Read what the cut's
+   ticket says the check did, then the commit's diff at the paths listed. Call
+   a fault only where you can quote what is wrong and the check would have
+   shown it; a style-only fault is not one (#7947). One subagent per repo can
+   read them. Write `$R/lapse-sampled.json`,
+   `{"<repo>": {"<cut>": {"<sha>": {"fault": true|false, "outsideVisible": bool, "why": "<what you found>"}}}}`,
+   with every sha as printed.
+3. **Record:**
 
    ```
    node scripts/session-arbiter.js claim docs/data/lapse-check.jsonl
-   node scripts/measure-lapse-check.mts --classified "$R/lapse-verdicts.json" --write > "$R/lapse-row.txt"
+   node scripts/measure-lapse-check.mts --now <NOW> --classified "$R/lapse-verdicts.json" \
+     --sampled "$R/lapse-sampled.json" --write > "$R/lapse-row.txt"
    ```
 
-   An `untraced` reading names a cut whose escapes it could not trace,
-   and exit 1 means that log is present but will not read: say either in
-   the close. Exit 3 measured nothing and wrote no
+   An `untraced` reading names a cut whose log it could not read here, so
+   no commit was sampled for it, and exit 1 means a log is present but will
+   not read: say either in the close. Exit 3 measured nothing and wrote no
    row: name the unread input in the close.
-3. **Act on each reading** it prints, each a delegated decision recorded on
+4. **Act on each reading** it prints, each a delegated decision recorded on
    the run's issue with `scripts/record-delegated-decision.js`, then filed
    after the §2 snapshot search for an open one:
 
@@ -352,7 +365,7 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
 
    A re-score reading files `Re-score <cut> by the verdict rule (#7947): <reading>`
    the same way; its session runs the `machinery-rescore` skill's one-unit form.
-4. **Findings digest:**
+5. **Findings digest:**
 
    ```
    node scripts/findings-log.mts digest > "$R/findings-digest.txt"
@@ -476,9 +489,9 @@ first.
 **weekly** adds each pick's class tally, the filed issues and the low-value
 count; from §6a, on a run that ran it, the verdict table (finding, fix sha, observed against
 expected, verdict), late verdicts listed apart, the unwinds filed, the carried
-backlog, the miss count and the over-cap count; from §6c, each repo's and the pool's escapes per 100
-against its baseline and budget, each escape's trace and the tickets
-filed; from §6b, on a run that ran it, the tickets filed and the kinds on
+backlog, the miss count and the over-cap count; from §6c, the faults each repo's and the pool's cuts
+let through per 100 with their interval, against the budget, each sampled
+fault, each escape's trace and the tickets filed; from §6b, on a run that ran it, the tickets filed and the kinds on
 watch; and each new step's token cost against its budget.
 
 **Flip check:** where the line just appended is the **fourth** `weekly` line

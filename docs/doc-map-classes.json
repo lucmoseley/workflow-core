@@ -2315,7 +2315,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The gates cut for speed under the loss budget (R7947-1), one object each: `id`, `ticket`, `cutAt`, `shadowLog` (the JSONL whose rows' `sha` the cut gate would have acted on; `~/` or repo-relative), `predictedPer100`, `adopterRows` (what the shadow log misses) and `restoredAt` once put back (#8064, #8136). measure-lapse-check.mts joins escapes to it.",
+		"role": "The gates cut for speed under the loss budget (R8636-1), one object each: `id`, `ticket`, `cutAt`, `shadowLog` (the JSONL, by file name in each repo's state directory, whose rows' `sha` the cut gate would have acted on), `predictedPer100`, `unsampled` (the rows no sample can reach, and why) and `restoredAt` once put back (#8064, #8136). measure-lapse-check.mts samples each log weekly and joins escapes to it.",
 		"route": "A cut's own ticket adds its entry in the commit that cuts the gate; the put-back sets `restoredAt`",
 		"consumes": null
 	},
@@ -2363,8 +2363,8 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "One JSON line per repo per weekly lapse check, and one for the pool of repos too small to judge alone, oldest first (#8064, #8637): the 4-week window, closed tickets, filter candidates and their verdicts, escapes per 100, founder-reaching count, each escape's traced cuts and the put-back readings. The newest seed or quarter line of `docs/data/machinery-rescore.jsonl` sets workflow-core's baseline and every repo's budget. The morning review reads each repo's newest line; the next run carries that repo's verdicts forward.",
-		"route": "`node scripts/measure-lapse-check.mts --classified <file> --write`, run by retro-sweep §6c and committed with its run line",
+		"role": "One JSON line per repo per weekly lapse check, and one for the pool of repos too small to judge alone, oldest first (#8064, #8637): the 4-week window, closed tickets, filter candidates and their verdicts, escapes per 100, founder-reaching count, each escape's traced cuts, the sampled commits with their verdicts (`strata`), the faults the cuts let through per 100 with their 95% interval and each cut's share (`cutFaults`, #8647) and the put-back readings. The newest seed or quarter line of `docs/data/machinery-rescore.jsonl` sets every repo's budget. The morning review reads each repo's newest line; the next run carries that repo's verdicts forward.",
+		"route": "`node scripts/measure-lapse-check.mts --classified <file> --sampled <file> --write`, run by retro-sweep §6c and committed with its run line",
 		"consumes": null
 	},
 	"docs/data/lost-deny-census-2026-09-05/rates.md": {
@@ -2386,7 +2386,7 @@
 		"section": "Evidence & data",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "One JSON line per machinery re-score, oldest first (#8065, ruled at #7948): a seed line, then a quarter line per quarterly run with the re-set lapse baseline and loss budget and each unit's verdict and route, and a unit line per one-unit re-score. measure-lapse-check.mts reads its newest seed or quarter line for the baseline and budget; the due reporter reads its seed line's date.",
+		"role": "One JSON line per machinery re-score, oldest first (#8065, ruled at #7948): a seed line, then a quarter line per quarterly run with the re-set loss budget and each unit's verdict and route, and a unit line per one-unit re-score. measure-lapse-check.mts reads its newest seed or quarter line for the budget; the due reporter reads its seed line's date.",
 		"route": "`node scripts/rescore-machinery.mts --write --issue <n>`, run by machinery-rescore §5 and committed in that session",
 		"consumes": null
 	},

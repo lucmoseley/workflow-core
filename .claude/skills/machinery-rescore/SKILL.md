@@ -44,8 +44,9 @@ Write `$R/measured.json`, one entry per unit that is not pending:
 - **Catches scoring:** `{ "seconds": <s per ticket>, "catches": <true catches>,
   "tickets": <closed tickets> }` over the quarter. Fires and their true share
   from `node scripts/count-guard-fires.js --since 91d --json` and
-  `node scripts/check-stop-guard-outcomes.js --days 91`; escapes traced to a
-  unit from the quarter's rows of `docs/data/lapse-check.jsonl`; tickets from
+  `node scripts/check-stop-guard-outcomes.js --days 91`; what a cut unit
+  let through from `cutFaults.byCut` in the quarter's rows of
+  `docs/data/lapse-check.jsonl`; tickets from
   `python3 scripts/claim_to_close.py --since <quarter start>`.
 - **Growth, time-saved or unmeasured scoring:** `{ "verdict": "keep" | …,
   "why": "<the figure judged>" }`, adding `"predictedPer100"` (the escapes
@@ -139,6 +140,6 @@ Then, yourself:
 ## 7. Close
 
 `node scripts/resolve-ticket.js <due issue> --comment-file <f>`: the verdict
-count by kind, each filed build and round, the new baseline and budget and
+count by kind, each filed build and round, the new budget and
 why, the scan's finds that got no ticket, and the measured figures carried
 rather than measured on the `**Bound:**` line.

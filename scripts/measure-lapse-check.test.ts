@@ -39,7 +39,7 @@ const seed = (dir: string) => {
 	fs.writeFileSync(path.join(dir, "docs/data/cuts.json"), "[]\n");
 	fs.writeFileSync(
 		path.join(dir, "docs/data/machinery-rescore.jsonl"),
-		`${JSON.stringify({ mode: "seed", date: "2026-12-01", baseline: 1.3, budget: 3 })}\n${JSON.stringify({ mode: "quarter", date: "2026-12-05", baseline: 0.5, budget: 2, verdicts: [] })}\n${JSON.stringify({ mode: "unit", date: "2026-12-06", verdicts: [] })}\n`,
+		`${JSON.stringify({ mode: "seed", date: "2026-12-01", budget: 3 })}\n${JSON.stringify({ mode: "quarter", date: "2026-12-05", budget: 2, verdicts: [] })}\n${JSON.stringify({ mode: "unit", date: "2026-12-06", verdicts: [] })}\n`,
 	);
 };
 
@@ -80,6 +80,7 @@ const run = (args: string[]) =>
 				...serveGh(root).env,
 				GH_STUB_DIR: root,
 				CLAUDE_PROJECT_DIR: root,
+				CLAUDE_CONFIG_DIR: path.join(root, "home/.claude"),
 				HOME: path.join(root, "home"),
 			},
 		},
@@ -88,6 +89,16 @@ const writeVerdicts = (v: object) => {
 	const file = path.join(root, "verdicts.json");
 	fs.writeFileSync(file, JSON.stringify({ "workflow-core": v }));
 	return file;
+};
+const stateDir = (repoRoot = root) =>
+	path.join(
+		root,
+		"home/.claude/projects",
+		fs.realpathSync(repoRoot).replace(/[^A-Za-z0-9]/g, "-"),
+	);
+const writeLog = (name: string, text: string, repoRoot = root) => {
+	fs.mkdirSync(stateDir(repoRoot), { recursive: true });
+	fs.writeFileSync(path.join(stateDir(repoRoot), name), text);
 };
 const dataset = () =>
 	fs.readFileSync(path.join(root, "docs/data/lapse-check.jsonl"), "utf8");
@@ -121,9 +132,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 			"--write",
 		]);
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain(
-			"Escapes: 1 in 2 closed = 50 per 100 (baseline 0.5, budget 2.5).",
-		);
+		expect(r.stdout).toContain("no limit on them: 1 in 2 closed = 50 per 100.");
 		expect(JSON.parse(dataset()).verdicts).toEqual({
 			"1": { escape: true, founderReaching: false, outsideVisible: false },
 		});
@@ -228,10 +237,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 	});
 
 	it("exits 1 naming a torn line in a cut's shadow log", () => {
-		fs.writeFileSync(
-			path.join(root, "torn.jsonl"),
-			'{"sha":"abc1234"}\n{"sha\n',
-		);
+		writeLog("torn.jsonl", '{"sha":"abc1234"}\n{"sha\n');
 		fs.writeFileSync(
 			path.join(root, "docs/data/cuts.json"),
 			JSON.stringify([
@@ -247,7 +253,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 		const r = run(["--classified", writeVerdicts({ "1": { escape: false } })]);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toMatch(
-			/shadow log unread: notify: .*torn\.jsonl lines 2 are not JSON/,
+			/shadow log unread: workflow-core: notify: .*torn\.jsonl: lines 2 are not JSON/,
 		);
 	});
 
@@ -265,7 +271,101 @@ describe("a weekly lapse-check run (#8064)", () => {
 			]),
 		);
 
+	const buildLog = (shas: string[], at: string) =>
+		shas
+			.map((sha) => `${JSON.stringify({ sha, path: "x.js", at })}\n`)
+			.join("");
+	const writeSampled = (v: object) => {
+		const file = path.join(root, "sampled.json");
+		fs.writeFileSync(file, JSON.stringify(v));
+		return file;
+	};
+
+	it("draws once across every repo's log and writes the estimate, interval and shares (#8647)", () => {
+		gitTrimmedIn(root, "init", "-q");
+		const adopter = path.join(root, "home/small");
+		fs.mkdirSync(path.join(adopter, ".claude"), { recursive: true });
+		gitTrimmedIn(adopter, "init", "-q");
+		fs.writeFileSync(
+			path.join(adopter, ".claude/workflow-core.json"),
+			JSON.stringify({ tracker: "acme/small" }),
+		);
+		writeCut("notify.jsonl");
+		writeLog("notify.jsonl", buildLog(["aa1"], "2026-12-12T00:00:00Z"));
+		writeLog(
+			"notify.jsonl",
+			buildLog(["bb1"], "2026-12-12T00:00:00Z"),
+			adopter,
+		);
+		const listed = run([]);
+		expect(listed.stdout).toContain("- aa1 — path: x.js");
+		expect(listed.stdout).toContain("- bb1 — path: x.js");
+
+		const classified = [
+			"--classified",
+			writeVerdicts({ "1": { escape: false } }),
+		];
+		const short = run(classified);
+		expect(short.status).toBe(2);
+		expect(short.stderr).toContain("workflow-core notify aa1 is not judged");
+		expect(short.stderr).toContain("small notify bb1 is not judged");
+
+		const r = run([
+			...classified,
+			"--sampled",
+			writeSampled({
+				"workflow-core": {
+					notify: { aa1: { fault: true, why: "the rule it left false" } },
+				},
+				small: { notify: { bb1: { fault: false } } },
+			}),
+			"--write",
+		]);
+		expect(r.status).toBe(0);
+		const [core] = dataset()
+			.trim()
+			.split("\n")
+			.map((l) => JSON.parse(l));
+		expect(core.cutFaults).toEqual({
+			per100: 50,
+			low: 1.27,
+			high: 278.58,
+			byCut: [{ cut: "notify", per100: 50, logged: 1, read: 1, faults: 1 }],
+		});
+		expect(core.readings).toContainEqual(
+			expect.objectContaining({ kind: "over-budget", cut: "notify" }),
+		);
+	});
+
+	it("draws next time only from what the log gained since the last draw (#8647)", () => {
+		writeCut("notify.jsonl");
+		const old = buildLog(["aa1"], "2026-12-12T00:00:00Z");
+		writeLog("notify.jsonl", old);
+		run([
+			"--classified",
+			writeVerdicts({ "1": { escape: false } }),
+			"--sampled",
+			writeSampled({ "workflow-core": { notify: { aa1: { fault: false } } } }),
+			"--write",
+		]);
+		writeLog(
+			"notify.jsonl",
+			`${old}${buildLog(["cc1"], "2026-12-15T10:00:00Z")}`,
+		);
+		const next = run(["--now", "2026-12-17T09:00:00Z"]);
+		expect(next.stdout).toContain("read 1 of the 1 commits it skipped");
+		expect(next.stdout).toContain("- cc1 — ");
+		expect(next.stdout).not.toContain("- aa1");
+	});
+
+	it("refuses --sampled without --classified", () => {
+		const r = run(["--sampled", writeSampled({})]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--sampled needs --classified");
+	});
+
 	it("counts a not-yet-written shadow log as no commits logged (#8144)", () => {
+		fs.mkdirSync(stateDir(), { recursive: true });
 		writeCut("missing.jsonl");
 		const r = run(["--classified", writeVerdicts({ "1": { escape: false } })]);
 		expect(r.status).toBe(0);
@@ -275,7 +375,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 	});
 
 	it("names a shadow log whose state directory is not on this machine (#8144)", () => {
-		writeCut("elsewhere/state/notify.jsonl");
+		writeCut("notify.jsonl");
 		const r = run([
 			"--classified",
 			writeVerdicts({ "1": { escape: true } }),
@@ -283,7 +383,7 @@ describe("a weekly lapse-check run (#8064)", () => {
 		]);
 		expect(r.status).toBe(0);
 		expect(r.stderr).toMatch(
-			/shadow log absent: notify: state directory .*elsewhere\/state is not on this machine/,
+			/shadow log absent: notify: state directory .* is not on this machine/,
 		);
 		expect(JSON.parse(r.stdout)[0].readings).toContainEqual(
 			expect.objectContaining({ kind: "untraced", cut: "notify" }),
@@ -291,11 +391,13 @@ describe("a weekly lapse-check run (#8064)", () => {
 	});
 
 	it("exits 1 where a present shadow log will not read (#8144)", () => {
-		fs.mkdirSync(path.join(root, "dir.jsonl"));
+		fs.mkdirSync(path.join(stateDir(), "dir.jsonl"), { recursive: true });
 		writeCut("dir.jsonl");
 		const r = run(["--classified", writeVerdicts({ "1": { escape: false } })]);
 		expect(r.status).toBe(1);
-		expect(r.stderr).toMatch(/shadow log unread: notify: .*dir\.jsonl: EISDIR/);
+		expect(r.stderr).toMatch(
+			/shadow log unread: workflow-core: notify: .*dir\.jsonl: EISDIR/,
+		);
 	});
 });
 

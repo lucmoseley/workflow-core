@@ -202,3 +202,6 @@
 {"id":"R8645-1","issue":8645,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8645#issuecomment-8157795113","governs":[".claude/skills/retro-sweep/SKILL.md#6d. Gain reading — weekly only, every 28 days"]}
 {"id":"R8649-1","issue":8649,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8649#issuecomment-8160211426","governs":[]}
 {"id":"R8648-1","issue":8648,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8648#issuecomment-8161977486","governs":[]}
+{"id":"R8647-1","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162904695","governs":["scripts/lib/cut-sample.mts"],"supersedes":["R8637-1","R8637-2"]}
+{"id":"R8647-2","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162905706","governs":["scripts/measure-lapse-check.mts"]}
+{"id":"R8647-3","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162906808","governs":["scripts/lib/machinery-rescore.mts"]}
