@@ -13,7 +13,7 @@ The release tree an adopter installs. Tests, fixtures and TypeScript are left ou
 - `.claude/output-styles` — the core-voice output style.
 - `.claude/workflow-core.glossary.md` `.claude/workflow-core.doc-map.md` — the core glossary and doc-map method, rendered from this repo's `GLOSSARY.md` and `docs/doc-map.md`.
 - `.claude/agents` — the review agents' type.
-- `.claude/skills` — every skill, bar `new-repo`.
+- `.claude/skills` — every skill, bar `machinery-rescore` and `new-repo`.
 - `scripts` — the guards, checkers and helpers, bar the core-only scripts below.
 - `scripts/measure-turn-band.js` `scripts/bench_suite_concurrency.py` `scripts/measure-bundle-cost.js` `scripts/measure-session-cost.js` `scripts/measure-outcome-review.js` `scripts/measure-ticket-mix.js` `scripts/measure-lapse-check.mts` `scripts/measure-repo-gain.mts` `scripts/sample_session_memory.py` — measuring tools a shipped file tells its reader to run, so they ship although their kind stays behind.
 - `scripts/browser-profile-guard.sh` — refuses a command that opens a page in Chrome directly or through the default browser, and names `scripts/open-in-chrome.mts` with the profile signed in to the session's account, derived live from `.claude.json` and Chrome's `Local State`.
@@ -72,6 +72,7 @@ The founder's personal copies on this laptop of what the plugin ships, kept so t
 - `scripts/snapshot-memory.sh` — this repo's one-off memory backup.
 - `scripts/trial-watch.mts` `scripts/install-trial-watch.sh` `scripts/remove-trial-watch.sh` `scripts/lib/trial-watch.mts` `scripts/lib/trial-watch-host.mts` — this laptop's `memoryPageSize` trial watch (#7839).
 - `scripts/typecheck-mods.js` — type-checks this repo's own mods.
+- `.claude/skills/machinery-rescore` `scripts/rescore-machinery.mts` — the quarterly re-score of this repo's own machinery, run from its checkout alone.
 - `.claude/skills/new-repo` — creates repos under the founder's account.
 - The `scripts/measure-*`, `bench_*`, `probe-*` and `sample_*` instruments not listed under "Ships in the plugin" — they re-derive figures only this repo's documents hold.
 - `.github` — this repo's CI: its whole suite, CodeQL and hourly alarms, run free because this repo is public. An adopter gets the workflows above instead.

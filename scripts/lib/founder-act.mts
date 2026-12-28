@@ -20,7 +20,7 @@ import { type HumanFound, humanFault } from "./takes-label.js";
 const FOUNDER_ACT_LOG = ".founder-act-calls.jsonl";
 
 const WHOSE = ["founder", "session"] as const;
-const SURFACES = ["website", "screen", "refused", "none"] as const;
+const SURFACES = ["seat", "website", "screen", "refused", "none"] as const;
 
 const FOUNDER_ACT_SCHEMA = {
 	type: "object",
@@ -56,7 +56,8 @@ const buildFounderActPrompt = ({ title, body }: Ticket) =>
 
 Three points on reading the list. A command that only opens an act of his, such as an OAuth Authorize or linking one of his accounts to an outside service, leaves that act his. Setting a limit or budget on what his accounts may spend is a payment act of his. Where the ticket holds several steps and any one of them is his, answer "founder".
 
-"surface" is where the step happens:
+"surface" is where the step happens. "seat" comes before every other answer, whoever the step belongs to:
+- "seat": the step the ticket exists for is signing one of his own Claude plan accounts, or the config folder of one on his machine (~/.claude, ~/.claude2, ~/.claude3), back in to Claude, its Authorize press included. Signing a folder in for the first time, authorizing any other app, connecting something else to his Claude account, or mending a signed-in seat's settings, trust or browser extension is not this.
 - "website": a job on a website, where no act on the list of his own acts covers it.
 - "screen": an act on a terminal screen or in a Windows desktop app, where no other act on the list, such as typing a password or signing in, is what makes it his.
 - "refused": an act a permission check refused that is no command, or answering a trust or permission prompt Claude Code itself shows, where no other act on the list makes it his.

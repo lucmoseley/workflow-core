@@ -4,9 +4,12 @@ import HUMAN_BODIES from "../fixtures/takes-human-bodies.json" with {
 import { readJudgeCalls } from "./gate-judge-fake.ts";
 import { HUMAN_FAULTS } from "./takes-label.js";
 
-export const ROUTE_BODIES = ["pass", "NO-OUTSIDE-ACT", "SESSION-STEP"].flatMap(
-	(verdict) => HUMAN_BODIES.find((b) => b.verdict === verdict) ?? [],
-);
+export const ROUTE_BODIES = [
+	"pass",
+	"NO-OUTSIDE-ACT",
+	"SESSION-STEP",
+	"SEAT-SIGN-IN",
+].flatMap((verdict) => HUMAN_BODIES.find((b) => b.verdict === verdict) ?? []);
 
 export const buildReadingPlan = (reading: object | null) => ({
 	reading: { waits: [], bases: [], ...reading },

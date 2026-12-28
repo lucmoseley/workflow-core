@@ -138,7 +138,7 @@ function parseOneWayDoor(comments) {
  *   concurrency: ConcurrencyReading,
  *   idle: IdleReading, wslCurrency: WslCurrencyReading | null,
  *   staleRun: StaleRunReading, lapse: LapseReading,
- *   slip: string | null}} Reading
+ *   slip: string | null, aims: string | null}} Reading
  * @typedef {{line: string} | {why: string}} LapseReading
  * @typedef {{lines: string[]} | {why: string}} WslCurrencyReading
  * @typedef {{date: string, repoLines: string[],
@@ -595,6 +595,14 @@ function renderClosedLines(readings, since, closedTo) {
 }
 
 /**
+ * @param {string} heading
+ * @param {string | null} line
+ * @returns {string[]}
+ */
+const renderToldLines = (heading, line) =>
+	line === null ? [] : [`## ${heading}`, "", line, ""];
+
+/**
  * @param {Reading} r
  * @returns {string}
  */
@@ -615,6 +623,7 @@ function renderReview({
 	staleRun,
 	lapse,
 	slip,
+	aims,
 }) {
 	const lo = Date.parse(since);
 	const hi = Date.parse(now);
@@ -732,7 +741,8 @@ function renderReview({
 		...renderHoldLines(holds),
 		...renderThroughputLines(throughput),
 		...renderLapseLines(lapse),
-		...(slip === null ? [] : ["## Balance", "", slip, ""]),
+		...renderToldLines("Balance", slip),
+		...renderToldLines("Aims", aims),
 		"## Landing stalls",
 		"",
 		...(stalls.length === 0 ? ["None open."] : stalls),

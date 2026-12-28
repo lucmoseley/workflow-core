@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const fs = require("node:fs");
+const { HOUR_MS } = require("./lib/age-text.js");
 const { now: clockNow, runCheck } = require("./lib/check");
 const { dataOrNull, readJson, readText } = require("./lib/file-read.js");
 const { asObject } = require("./lib/json-shape.mts");
@@ -18,17 +19,27 @@ const { pidLock } = require("./lib/pid-lock.js");
 const loop = require("./lib/refill-loop.js");
 const refillFiles = require("./lib/refill-files.js");
 const { restartWaitOf } = require("./lib/refill-boot.js");
-const { buildSeatName, buildSignInText } = require("./lib/refill-seats.js");
+const {
+	buildSeatName,
+	buildSignInText,
+	planSeatsOf,
+	readDeclaredSeats,
+} = require("./lib/refill-seats.js");
 const { readState } = require("./lib/refill-state.js");
-const { readBlankedText } = require("./lib/seat-credentials.mts");
+const {
+	readBlankedAt,
+	readBlankedText,
+} = require("./lib/seat-credentials.mts");
 const { stillLoggedOut } = require("./lib/seat-reading.js");
 const { expandPastePaths, scriptPath } = require("./lib/script-path.js");
+
+const LOGGED_OUT_REPEAT_MS = 4 * HOUR_MS; // ruling:R8640-2
 
 /**
  * @param {string} file
  * @returns {Record<string, number>}
  */
-function readSeenSeats(file) {
+function readSeatNamedTimes(file) {
 	/** @type {Record<string, number>} */
 	const seats = {};
 	for (const [seat, at] of Object.entries(
@@ -87,19 +98,41 @@ function reportOverflowStart(ctx, start, seenFile) {
 	return start.at;
 }
 
+/** @returns {import("./lib/seat-reading.js").LoggedOut} */
+function readBlankedSeats() {
+	/** @type {Record<string, number>} */
+	const blanked = {};
+	for (const { dir } of planSeatsOf(readDeclaredSeats().seats)) {
+		const at = readBlankedAt(dir);
+		if (at !== null) blanked[dir] = at;
+	}
+	return blanked;
+}
+
 /**
  * @param {import("./lib/check").Ctx} ctx
  * @param {import("./lib/seat-reading.js").LoggedOut} loggedOut
  * @param {string} seenFile
- * @returns {import("./lib/seat-reading.js").LoggedOut|null}
+ * @returns {Record<string, number>|null}
  */
 function reportLoggedOut(ctx, loggedOut, seenFile) {
-	const seen = readSeenSeats(seenFile);
-	const fresh = Object.entries(loggedOut).filter(
-		([seat, since]) => seen[seat] !== since,
-	);
-	if (fresh.length === 0) return null;
-	for (const [seat, since] of fresh) {
+	const seen = readSeatNamedTimes(seenFile);
+	const now = clockNow();
+	/** @type {Record<string, number>} */
+	const named = {};
+	let isAnyDue = false;
+	for (const [seat, since] of Object.entries(loggedOut)) {
+		const last = seen[seat];
+		if (
+			last !== undefined &&
+			last >= since &&
+			now - last < LOGGED_OUT_REPEAT_MS
+		) {
+			named[seat] = last;
+			continue;
+		}
+		named[seat] = now;
+		isAnyDue = true;
 		const name = buildSeatName(seat);
 		const at = new Date(since).toISOString();
 		const blanked = readBlankedText(seat);
@@ -116,7 +149,7 @@ function reportLoggedOut(ctx, loggedOut, seenFile) {
 					.join(""),
 		);
 	}
-	return loggedOut;
+	return isAnyDue ? named : null;
 }
 
 // guess: enough of an fsck's output to name its fault, #7758
@@ -224,8 +257,8 @@ runCheck({
 		);
 		const loggedOutReported = reportLoggedOut(
 			ctx,
-			stillLoggedOut(loggedOut),
-			files.loggedOutSeen,
+			{ ...readBlankedSeats(), ...stillLoggedOut(loggedOut) },
+			files.loggedOutNamed,
 		);
 		const away = awayFiles();
 		const fsck = reportFsckFailures(ctx, away, reportDamaged);
@@ -237,7 +270,7 @@ runCheck({
 					fs.writeFileSync(files.overflowSeen, `${overflowAt}\n`);
 				if (loggedOutReported !== null)
 					writeFileAtomic(
-						files.loggedOutSeen,
+						files.loggedOutNamed,
 						`${JSON.stringify(loggedOutReported)}\n`,
 					);
 				if (fsck.changed)

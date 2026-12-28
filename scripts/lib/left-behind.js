@@ -11,6 +11,7 @@ const LEFT_BEHIND = new Set([
 	"scripts/lib/surface-closure.js",
 	"scripts/release-contains.js",
 	"scripts/release-plugin.js",
+	"scripts/rescore-machinery.mts",
 	"scripts/idle-maxworkers-bench.sh",
 	"scripts/snapshot-memory.sh",
 	"scripts/trial-watch.mts",
@@ -19,6 +20,7 @@ const LEFT_BEHIND = new Set([
 	"scripts/lib/trial-watch.mts",
 	"scripts/lib/trial-watch-host.mts",
 	"scripts/typecheck-mods.js",
+	".claude/skills/machinery-rescore",
 	".claude/skills/new-repo",
 ]);
 const KEPT = new Set([

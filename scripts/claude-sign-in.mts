@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { spawnRaw } from "./lib/child-spawn.js";
@@ -32,7 +33,9 @@ const LINK = /https:\/\/\S*oauth\/authorize\S*(?=\s)/;
 const READER = path.join(import.meta.dirname, "copied-code.ps1");
 const USAGE = [
 	`Usage: node ${scriptPath("claude-sign-in.mts")} --config-dir <dir> --account <email>`,
+	`       node ${scriptPath("claude-sign-in.mts")} --config-dir <dir> --check`,
 	`Signs a Claude config folder in to an account: opens the sign-in page in the Chrome profile of that account, waits ${CLICK_WAIT_S / 60} minutes at most for the founder to press Authorize and Copy code, then closes the page. Run it in the background, and tell him the page is open.`,
+	"--check opens nothing: it prints `met:` where the folder is signed in and `unmet:` where it is not or could not be read, for a `**Gated on:**` line.",
 ].join("\n");
 
 const say = (line: string) => writeFd(1, `${line}\n`);
@@ -89,19 +92,30 @@ function startReader() {
 
 type Account = { why: string } | { email: string | null };
 
-function readAccount(env: NodeJS.ProcessEnv): Account {
-	const read = readAuthStatus({
+const readSeat = (env: NodeJS.ProcessEnv) =>
+	readAuthStatus({
 		bin: claudeBin(env),
 		env,
 		cwd: repoRoot(),
 		spawn: spawnRaw,
 	});
+
+function readAccount(env: NodeJS.ProcessEnv): Account {
+	const read = readSeat(env);
 	if ("why" in read) return read;
 	const { loggedIn, email } = read.status;
 	if (!loggedIn) return { email: null };
 	if (email === undefined)
 		return { why: "the folder is signed in, to an account it does not name" };
 	return { email };
+}
+
+function readVerdict(env: NodeJS.ProcessEnv, dir: string): string {
+	const read = readSeat(env);
+	if ("why" in read) return `unmet: ${dir} could not be read: ${read.why}`;
+	return read.status.loggedIn
+		? `met: ${dir} is signed in`
+		: `unmet: ${dir} is signed out`;
 }
 
 async function runLogin(
@@ -159,12 +173,20 @@ async function runLogin(
 async function main() {
 	const { flags } = parseOrExit(process.argv.slice(2), {
 		usage: USAGE,
-		flags: { "--config-dir": "value", "--account": "value" },
+		flags: {
+			"--config-dir": "value",
+			"--account": "value",
+			"--check": "boolean",
+		},
 	});
 	const { "--config-dir": dir, "--account": email } = flags;
-	if (typeof dir !== "string" || typeof email !== "string")
+	const isLogin = typeof email === "string";
+	if (typeof dir !== "string" || isLogin === (flags["--check"] === true))
 		return exitWith(
-			usageRefusal(USAGE, "--config-dir and --account are both required"),
+			usageRefusal(
+				USAGE,
+				"--config-dir is required, with one of --account and --check",
+			),
 		);
 	const fail = (reason: string) => {
 		writeFd(2, `claude-sign-in: ${reason}.\n`);
@@ -176,6 +198,12 @@ async function main() {
 		BROWSER: "C:\\Windows\\System32\\where.exe",
 		WSLENV: "BROWSER/w",
 	});
+	if (typeof email !== "string")
+		return say(
+			existsSync(folder)
+				? readVerdict(env, dir)
+				: `unmet: ${dir} does not exist`,
+		);
 	const isAccount = (read: Account) =>
 		"email" in read && read.email?.toLowerCase() === email.toLowerCase();
 	const already = readAccount(env);

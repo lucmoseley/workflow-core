@@ -111,6 +111,13 @@ describe("chrome", () => {
 		expect(hasLaunched()).toBe(false);
 	});
 
+	it("refuses a schema that is no JSON object, launching nothing", () => {
+		const r = chrome({}, ["--schema", "[1]"]);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("--schema is the answer's JSON schema");
+		expect(hasLaunched()).toBe(false);
+	});
+
 	it("refuses a missing prompt file, launching nothing", () => {
 		const r = run([
 			"chrome",

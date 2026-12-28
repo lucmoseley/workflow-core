@@ -9,13 +9,21 @@ import { buildAuthStatusBranch } from "./auth-status-fake.ts";
 import { CHROME_TIMEOUT_MS_A_PAGE } from "./child-spawn.js";
 import { PAIR_WAIT_MS } from "./chrome-profile.mts";
 import { COMMAND_START_MS, OPEN_WAIT_MS } from "./chrome-windows.mts";
+import {
+	buildRunEnv,
+	childDirFixture,
+	readSeen,
+	writeTurns,
+} from "./claude-child-testkit.ts";
 import { writeClaudeStub } from "./claude-stub.ts";
 import {
+	CONSOLE_SCHEMA,
 	isConsoleReadDue,
 	parseConsoleRead,
 	readConsoleLog,
 } from "./console-credit.js";
 import { writeCostTable } from "./cost-table-testkit.ts";
+import { buildResultRow } from "./headless-run-fake.ts";
 import { LOGIN_CHECK_TIMEOUT_MS, launchAuthRefusal } from "./launch-auth.js";
 import { seatBudget } from "./overflow-budget.js";
 import { runInProcess } from "./run-in-process.js";
@@ -32,27 +40,21 @@ const ROW = {
 	expiresOn: "2099-12-01",
 };
 const PAGE = { page: "billing", signedInAs: ACCOUNT, credits: [ROW] };
-const childSaid = (result: unknown, subtype = "success") =>
-	JSON.stringify({ subtype, result });
-const report = (page: object) => childSaid(JSON.stringify(page));
+const report = (page: unknown, subtype = "success") =>
+	JSON.stringify({
+		subtype,
+		result: "I've read the billing page, so here is the result:",
+		structured_output: page,
+	});
 
 describe("parseConsoleRead", () => {
 	it("takes the rows of a Billing page signed in to the seat's account", () => {
 		expect(parseConsoleRead(report(PAGE), ACCOUNT)).toEqual({ credits: [ROW] });
 	});
 
-	it("takes the report in a fence, and any case of the email", () => {
-		const fenced = childSaid(
-			`\`\`\`json\n${JSON.stringify({ ...PAGE, signedInAs: "SEAT@example.com" })}\n\`\`\``,
-		);
-		expect(parseConsoleRead(fenced, ACCOUNT)).toEqual({ credits: [ROW] });
-	});
-
-	it("refuses a report fenced on one line", () => {
-		const oneLine = childSaid(`\`\`\`json${JSON.stringify(PAGE)}\`\`\``);
-		expect(parseConsoleRead(oneLine, ACCOUNT)).toEqual({
-			why: "the Chrome child's report is no JSON object",
-		});
+	it("takes any case of the email", () => {
+		const page = { ...PAGE, signedInAs: "SEAT@example.com" };
+		expect(parseConsoleRead(report(page), ACCOUNT)).toEqual({ credits: [ROW] });
 	});
 
 	it("keeps only the row's four fields", () => {
@@ -70,10 +72,10 @@ describe("parseConsoleRead", () => {
 		["output that is no JSON", "not json", "no finished result"],
 		[
 			"a child stopped at its turn limit",
-			childSaid("x", "error_max_turns"),
+			report(PAGE, "error_max_turns"),
 			"no finished result",
 		],
-		["prose around the report", childSaid("Here: {}"), "no JSON object"],
+		["a result with no report", report(undefined), "holds no report"],
 		[
 			"a sign-in page",
 			report({ ...PAGE, page: "sign-in" }),
@@ -178,6 +180,7 @@ describe("isConsoleReadDue", () => {
 	});
 
 	it.each([
+		["the last read failed", { readFailure: "no" }],
 		["a run is on the key", { running: 1 }],
 		["the key has spent since the reading", { settledUsd: 0.5 }],
 		["a credit refusal has marked it", { exhausted: true }],
@@ -454,6 +457,26 @@ describe("read-console-credit.js", () => {
 			}),
 		});
 		expect(readConsoleLog(buildSeat()).failure).toContain("weekly limit");
+	});
+
+	describe("on the real child", () => {
+		childDirFixture();
+
+		it("hands it the schema, and logs its report whatever prose the reply opens with", () => {
+			writeTurns([[buildResultRow(JSON.parse(report(PAGE)))]]);
+			const r = runInProcess(
+				path.join(__dirname, "..", "read-console-credit.js"),
+				["WFC_TEST_KEY"],
+				{ env: buildRunEnv({ CLAUDE_CONFIG_DIR: planDir }) },
+			);
+			expect(r.stderr).toBe("");
+			expect(r.status).toBe(0);
+			const { argv } = readSeen();
+			expect(JSON.parse(argv[argv.indexOf("--json-schema") + 1] ?? "")).toEqual(
+				CONSOLE_SCHEMA,
+			);
+			expect(readConsoleLog(buildSeat()).reading?.credits).toEqual([ROW]);
+		});
 	});
 
 	it("logs the real child's failure as a failed read", () => {
