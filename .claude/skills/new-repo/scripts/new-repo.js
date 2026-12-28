@@ -1818,18 +1818,24 @@ const readLocks = (tree) =>
 		fs.existsSync(path.join(tree, f)),
 	);
 
+/** @param {string} file */
+function readOptional(file) {
+	const got = readText(file);
+	if (got.state === "unreadable")
+		throw new Stop(`could not read ${file} (${got.message})`, { code: 1 });
+	return got.state === "absent" ? null : got.data;
+}
+
 /**
  * @param {string} tree
  * @returns {string[]}
  */
 function readDeclared(tree) {
 	const file = path.join(tree, "package.json");
-	const got = readText(file);
-	if (got.state === "absent") return [];
-	if (got.state === "unreadable")
-		throw new Stop(`could not read ${file} (${got.message})`, { code: 1 });
+	const text = readOptional(file);
+	if (text === null) return [];
 	try {
-		const manifest = asObject(JSON.parse(got.data.replace(/^\uFEFF/, "")));
+		const manifest = asObject(JSON.parse(text.replace(/^\uFEFF/, "")));
 		return [manifest?.dependencies, manifest?.devDependencies].flatMap((deps) =>
 			Object.keys(asObject(deps) ?? {}),
 		);
@@ -1867,18 +1873,22 @@ function readHookPackages(tree) {
 }
 
 /** @param {string|null} lock */
-const isNpmLock = (lock) => lock === null || NPM_LOCKS.includes(lock);
+const usesNpm = (lock) => lock === null || NPM_LOCKS.includes(lock);
 
 /** @param {string} tree */
-const npmLockPaths = (tree) =>
-	isNpmLock(readLocks(tree)[0] ?? null) ? [LOCKFILE] : [];
+const npmLockPaths = (tree) => {
+	const lock = readLocks(tree)[0] ?? null;
+	return usesNpm(lock) ? [lock ?? LOCKFILE] : [];
+};
 
 /** @param {string} clone */
 function ignoreNodeModules(clone) {
 	if (readHiddenPaths(clone, ["node_modules"]).size > 0) return;
 	const file = path.join(clone, ".gitignore");
-	const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
-	writeFileAtomic(file, appendLines(text, ["/node_modules"]));
+	writeFileAtomic(
+		file,
+		appendLines(readOptional(file) ?? "", ["/node_modules"]),
+	);
 }
 
 /**
@@ -1892,6 +1902,7 @@ function npmInstall(clone, undeclared, env) {
 		[
 			npmBin(),
 			"install",
+			"--prefix=.",
 			"--ignore-scripts",
 			"--no-audit",
 			"--no-fund",
@@ -1903,11 +1914,15 @@ function npmInstall(clone, undeclared, env) {
 		env,
 		INSTALL_TIMEOUT_MS,
 	);
-	if (r.status !== 0)
-		throw new Stop(`npm install exited ${r.status}`, {
-			code: 1,
-			output: r.output,
-		});
+	if (r.status === 0) return;
+	const unresolvable = r.output.includes("npm error code ERESOLVE");
+	throw new Stop(`npm install exited ${r.status}`, {
+		code: unresolvable ? 2 : 1,
+		output: r.output,
+		...(unresolvable && {
+			manual: `fix the dependency clash in ${path.join(clone, "package.json")}`,
+		}),
+	});
 }
 
 /**
@@ -1922,7 +1937,7 @@ function hookPackages({ inp, clone, env, dry }, src) {
 		undeclared.length > 0
 			? `${undeclared.join(", ")} as dev dependencies`
 			: `the declared ${HOOK_PACKAGES.join(", ")}`;
-	const manager = isNpmLock(lock) ? "npm" : String(lock).split(/[-.]/)[0];
+	const manager = usesNpm(lock) ? "npm" : String(lock).split(/[-.]/)[0];
 	if (dry)
 		return report(
 			"hook packages",

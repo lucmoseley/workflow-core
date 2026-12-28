@@ -13,13 +13,13 @@ import {
 newRepoSuite();
 
 describe("new-repo.js filling CLAUDE.md's Project section", () => {
-	it(
-		"writes the repo's name once where the one-liner opens with it (#8650)",
-		() => {
+	it.each(["tides — A tide-table", "A tide-table"])(
+		"writes the repo's name once where the one-liner opens '%s' (#8650)",
+		(opening) => {
 			const s = sandbox({ hooks: false });
 			fs.writeFileSync(
 				path.join(s.sb, "inputs/one-liner"),
-				"tides — A tide-table app for surfers.\n",
+				`${opening} app for surfers.\n`,
 			);
 			const r = s.run();
 			expect(r.status, r.stdout).toBe(0);

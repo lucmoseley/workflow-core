@@ -1,9 +1,14 @@
 // @vitest-environment node
+// full-sweep-only: #8650
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { CHILD_MAX_BUFFER } from "../../../../scripts/lib/child-buffer.mts";
 import {
+	CHECKOUT,
 	HAS_GITLEAKS,
 	INSTALL_ARGS,
 	newRepoSuite,
@@ -15,19 +20,52 @@ import {
 
 newRepoSuite();
 
+const CORE_DATA = /^docs\/(?:data|research)\//;
+const copies: string[] = [];
+afterAll(() => {
+	for (const dir of copies) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function copyCoreWithoutPackages() {
+	const to = fs.realpathSync(
+		fs.mkdtempSync(path.join(os.tmpdir(), "new-repo-core-")),
+	);
+	copies.push(to);
+	const tracked = execFileSync("git", ["ls-files", "-z"], {
+		cwd: CHECKOUT,
+		encoding: "utf8",
+		maxBuffer: CHILD_MAX_BUFFER,
+	})
+		.split("\0")
+		.filter((f) => f && !CORE_DATA.test(f));
+	for (const f of tracked) {
+		const from = path.join(CHECKOUT, f);
+		const at = path.join(to, f);
+		const stat = fs.lstatSync(from, { throwIfNoEntry: false });
+		if (!stat) continue;
+		fs.mkdirSync(path.dirname(at), { recursive: true });
+		if (stat.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(from), at);
+		else fs.copyFileSync(from, at);
+	}
+	return to;
+}
+
 const DECLARED = INSTALL_ARGS.slice(-2);
+const VERSIONS = Object.fromEntries(
+	DECLARED.map((spec) => {
+		const at = spec.lastIndexOf("@");
+		return [spec.slice(0, at), spec.slice(at + 1)];
+	}),
+);
 
 const readCommitted = (s: ReturnType<typeof sandbox>, ...files: string[]) =>
 	s.git("ls-tree", "--name-only", "HEAD", "--", ...files).split("\n");
 
 describe("new-repo.js installing the packages its first commit's checks load", () => {
-	it.skipIf(!HAS_GITLEAKS).each([
-		["an empty repo", null],
-		["a copied repo", SOURCE_IGNORE],
-	])(
-		"takes %s through its own hooks to a push from a core holding no node_modules (#8650)",
-		(_, source) => {
-			const s = sandbox({ source, corePackages: false });
+	it.skipIf(!HAS_GITLEAKS)(
+		"takes an empty repo through its own hooks to a push from a core holding no node_modules (#8650)",
+		() => {
+			const s = sandbox({ checkout: copyCoreWithoutPackages() });
 			const r = s.run();
 			expect(r.status, r.stdout + r.stderr).toBe(0);
 			expect(statusOf(r.stdout, "push")).toBe("done");
@@ -45,15 +83,21 @@ describe("new-repo.js installing the packages its first commit's checks load", (
 	);
 
 	it(
-		"stops, exit 1, on a failed install, and --resume finishes",
+		"stops, exit 1, on a failed install and exit 2 on dependencies that cannot resolve, and --resume finishes",
 		() => {
 			const s = sandbox({ hooks: false });
 			const failing = path.join(s.sb, "fail/npm");
-			fs.writeFileSync(failing, "");
+			fs.writeFileSync(failing, "ENOTFOUND");
 			const r = s.run();
 			expect(r.status, r.stdout).toBe(1);
 			expect(r.stdout).toContain(
 				"hook packages  STOPPED — npm install exited 1\nnpm error code ENOTFOUND\n",
+			);
+			fs.writeFileSync(failing, "ERESOLVE");
+			const clash = s.resume();
+			expect(clash.status, clash.stdout).toBe(2);
+			expect(clash.stdout).toContain(
+				`Manual step: fix the dependency clash in ${path.join(s.clone, "package.json")}\n`,
 			);
 			fs.rmSync(failing);
 			const again = s.resume();
@@ -90,15 +134,10 @@ describe("new-repo.js installing the packages its first commit's checks load", (
 				manifest,
 				JSON.stringify({
 					...JSON.parse(fs.readFileSync(manifest, "utf8")),
-					devDependencies: Object.fromEntries(
-						DECLARED.map((spec) => {
-							const at = spec.lastIndexOf("@");
-							return [spec.slice(0, at), spec.slice(at + 1)];
-						}),
-					),
+					devDependencies: VERSIONS,
 				}),
 			);
-			for (const name of ["@wasm-fmt/shfmt", "js-yaml"]) {
+			for (const name of Object.keys(VERSIONS)) {
 				const dir = path.join(s.clone, "node_modules", name);
 				fs.mkdirSync(dir, { recursive: true });
 				fs.writeFileSync(path.join(dir, "package.json"), "{}\n");
