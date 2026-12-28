@@ -28,7 +28,7 @@ export const hasUncommitted = (
 		root,
 	) !== "";
 
-export const readCommittedEntries = (root: string): Entry[] =>
+const readCommittedEntries = (root: string): Entry[] =>
 	entriesIn(readBlobText("HEAD", REGISTER_REL, root));
 
 export interface AppliedChange {
