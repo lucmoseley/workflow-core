@@ -368,15 +368,16 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
 ## 6d. Gain reading — weekly only, every 28 days
 
 ```
-scripts/bg-run.sh run gain sh -c 'node scripts/measure-repo-gain.mts --if-due --write > "$1"' sh "$R/gain.txt"
+scripts/bg-run.sh run gain node scripts/measure-repo-gain.mts --if-due --write
 ```
 
 First bring `docs/data/repo-states.json` up to date where a repo has become
 active, stopped, or begun to block another: it decides whose waiting work
 counts as a slip (R8623-6). Claim `docs/data/repo-gain.jsonl` with
 `session-arbiter.js`, and run it in the background: a due reading takes over
-10 minutes, and one not due says so at once. Put the table of a due reading in the close comment whole, its
-notes included. Exit 3 wrote no row: name the unread input in the close.
+10 minutes, and one not due says so at once. `scripts/bg-run.sh check
+gain` names the `out=` file it printed to. Put the table of a due reading in
+the close comment whole, its notes included. Exit 3 wrote no row: name the unread input in the close.
 File nothing on a figure: none is a target (R7738-725).
 
 ## 7. Run record
