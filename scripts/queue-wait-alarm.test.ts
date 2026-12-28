@@ -14,7 +14,11 @@ const MIN = 60_000;
 const NOW = Date.parse("2026-11-05T12:00:00Z");
 const ago = (min: number) => new Date(NOW - min * MIN).toISOString();
 
-type Activity = [number, "push" | "branch_creation" | "branch_deletion"];
+type Activity = [
+	number,
+	"push" | "branch_creation" | "branch_deletion",
+	string?,
+];
 
 const created = (min: number): Activity[] => [
 	[1, "push"],
@@ -22,7 +26,7 @@ const created = (min: number): Activity[] => [
 ];
 
 const stub =
-	(queue: Activity[][] = []) =>
+	(queue: Activity[][] = [], onMain: Record<string, string> = {}) =>
 	async (p: string): Promise<unknown> => {
 		if (p === "/git/matching-refs/heads/queue/")
 			return queue.map((_, i) => ({
@@ -32,11 +36,13 @@ const stub =
 		const q =
 			/^\/activity\?ref=refs%2Fheads%2Fqueue%2Fq(\d+)&per_page=100$/.exec(p);
 		if (q)
-			return (queue[Number(q[1])] ?? []).map(([min, type]) => ({
+			return (queue[Number(q[1])] ?? []).map(([min, type, sha]) => ({
 				timestamp: ago(min),
 				activity_type: type,
-				after: type === "branch_deletion" ? "0" : `Q${q[1]}`,
+				after: type === "branch_deletion" ? "0" : (sha ?? `Q${q[1]}`),
 			}));
+		const c = /^\/compare\/main\.\.\.(\w+)\?per_page=1$/.exec(p);
+		if (c) return { status: onMain[c[1] ?? ""] ?? "diverged" };
 		throw new Error(`unstubbed ${p}`);
 	};
 
@@ -51,7 +57,7 @@ describe("lib/queue-wait-alarm.js", () => {
 		const r = await run(stub([created(5), created(119)]));
 		expect(r.code).toBe(0);
 		expect(r.out).toContain(
-			`queue/q1, the oldest of 2 queue refs, has waited since its first push at ${ago(119)}: 1 h 59 min, against 2 h 0 min.`,
+			`queue/q1, the oldest of 2 queue refs, has waited since its first push not on main, at ${ago(119)}: 1 h 59 min, against 2 h 0 min.`,
 		);
 	});
 
@@ -75,7 +81,7 @@ describe("lib/queue-wait-alarm.js", () => {
 		);
 		expect(r.code).toBe(1);
 		expect(r.out).toContain(
-			`::error title=Queue ref waiting::queue/q1, the oldest of 2 queue refs, has waited since its first push at ${ago(121)}`,
+			`::error title=Queue ref waiting::queue/q1, the oldest of 2 queue refs, has waited since its first push not on main, at ${ago(121)}`,
 		);
 		expect(r.out).toContain(`the open "${QUEUE_ALERT_TITLES.age}" ticket`);
 		expect(QUEUE_ALERT_TITLES.age).not.toBe(STALL_TITLE);
@@ -91,13 +97,65 @@ describe("lib/queue-wait-alarm.js", () => {
 		const r = await run(stub([[], [[300, "branch_deletion"]], created(5)]));
 		expect(r.code).toBe(0);
 		expect(r.out).toContain(
-			"queue/q0 is skipped: its activity feed lists no push.",
+			"queue/q0 is skipped: its activity feed lists no waiting push.",
 		);
 		expect(r.out).toContain(
-			"queue/q1 is skipped: its activity feed lists no push.",
+			"queue/q1 is skipped: its activity feed lists no waiting push.",
 		);
 		expect(r.out).toContain("queue/q2, the oldest of 1 queue refs");
 	});
+
+	it.each(["behind", "identical"])(
+		"leaves out a queue ref whose sha main holds, compared as %s",
+		async (status) => {
+			const r = await run(stub([created(125), created(5)], { Q0: status }));
+			expect(r.code).toBe(0);
+			expect(r.out).toContain(
+				"queue/q0 is skipped: main already holds its commit.",
+			);
+			expect(r.out).toContain("queue/q1, the oldest of 1 queue refs");
+		},
+	);
+
+	it.each(["ahead", "diverged"])(
+		"fails on a ref past 2 h whose sha main lacks, compared as %s",
+		async (status) => {
+			const r = await run(stub([created(121)], { Q0: status }));
+			expect(r.code).toBe(1);
+		},
+	);
+
+	it("counts a ref pushed again after it landed from its first push since", async () => {
+		const pushedAgain = (min: number): Activity[] => [
+			[1, "push"],
+			[min, "push", "SECOND"],
+			[200, "push", "LANDED"],
+			[300, "branch_creation", "DROPPED"],
+		];
+		const landed = { LANDED: "behind" };
+		const fresh = await run(stub([pushedAgain(30)], landed));
+		expect(fresh.code).toBe(0);
+		expect(fresh.out).toContain(`first push not on main, at ${ago(30)}`);
+		const stale = await run(stub([pushedAgain(121)], landed));
+		expect(stale.code).toBe(1);
+		expect(stale.out).toContain(`first push not on main, at ${ago(121)}`);
+	});
+
+	it.each([
+		["fails", () => Promise.reject(new Error("/compare: HTTP 502"))],
+		["holds no status", async () => ({})],
+		["holds an unknown status", async () => ({ status: "unknown" })],
+	])(
+		"fails as a broken check where the comparison with main %s",
+		async (_, compare) => {
+			const real = stub([created(5)]);
+			const r = await run((p) =>
+				p.startsWith("/compare/") ? compare() : real(p),
+			);
+			expect(r.code).toBe(2);
+			expect(r.out).toContain("::error title=Check broken, not a stall::");
+		},
+	);
 
 	it("fails as a broken check on a feed entry with no timestamp", async () => {
 		const real = stub([created(5)]);

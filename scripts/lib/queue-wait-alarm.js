@@ -10,6 +10,13 @@ const { QUEUE_ALERT_TITLES, STALL_MS } = require("./queue-tickets.js");
 // https://docs.github.com/en/rest/activity/events
 const PUSH_PAGE = 100;
 const QUEUE_BACKSTOP_MS = STALL_MS;
+// "behind" is a sha main holds: https://docs.github.com/en/rest/commits/commits#compare-two-commits
+const ON_MAIN = new Map([
+	["behind", true],
+	["identical", true],
+	["ahead", false],
+	["diverged", false],
+]);
 
 /**
  * @typedef {{timestamp: string, after: string}} Push
@@ -30,10 +37,25 @@ const isPush = (p) =>
 
 /**
  * @param {Get} get
+ * @param {string} sha
+ * @returns {Promise<boolean>}
+ */
+async function isOnMain(get, sha) {
+	const compared = /** @type {{status?: unknown}|null} */ (
+		await get(`/compare/main...${sha}?per_page=1`)
+	);
+	const onMain = ON_MAIN.get(String(compared?.status));
+	if (onMain === undefined)
+		throw new Error(`no comparison of ${sha} with main`);
+	return onMain;
+}
+
+/**
+ * @param {Get} get
  * @param {string} ref
  * @returns {Promise<number|null>}
  */
-async function readFirstPush(get, ref) {
+async function readWaitStart(get, ref) {
 	const feed = await get(
 		`/activity?ref=${encodeURIComponent(ref)}&per_page=${PUSH_PAGE}`,
 	);
@@ -45,8 +67,12 @@ async function readFirstPush(get, ref) {
 			/** @type {{activity_type?: unknown}} */ (a).activity_type ===
 			"branch_deletion",
 	);
-	const first = (deleted === -1 ? feed : feed.slice(0, deleted)).at(-1);
-	return first === undefined ? null : Date.parse(first.timestamp);
+	let since = null;
+	for (const push of deleted === -1 ? feed : feed.slice(0, deleted)) {
+		if (await isOnMain(get, push.after)) break;
+		since = Date.parse(push.timestamp);
+	}
+	return since;
 }
 
 /**
@@ -68,11 +94,18 @@ async function judgeQueue(get, now) {
 		if (typeof ref !== "string" || typeof sha !== "string")
 			throw new Error("a queue ref with no name or sha");
 		const name = queueNameOf(ref);
-		const since = await readFirstPush(get, ref);
+		if (await isOnMain(get, sha)) {
+			skipped.push({
+				stalled: false,
+				line: `${queueBranch(name)} is skipped: main already holds its commit.`,
+			});
+			continue;
+		}
+		const since = await readWaitStart(get, ref);
 		if (since === null)
 			skipped.push({
 				stalled: false,
-				line: `${queueBranch(name)} is skipped: its activity feed lists no push.`,
+				line: `${queueBranch(name)} is skipped: its activity feed lists no waiting push.`,
 			});
 		else waiting.push({ name, sha, since });
 	}
@@ -84,7 +117,7 @@ async function judgeQueue(get, now) {
 		...skipped,
 		{
 			stalled: waited > QUEUE_BACKSTOP_MS,
-			line: `${queueBranch(oldest.name)}, the oldest of ${waiting.length} queue refs, has waited since its first push at ${new Date(oldest.since).toISOString()}: ${formatHoursMin(waited)}, against ${formatHoursMin(QUEUE_BACKSTOP_MS)}.`,
+			line: `${queueBranch(oldest.name)}, the oldest of ${waiting.length} queue refs, has waited since its first push not on main, at ${new Date(oldest.since).toISOString()}: ${formatHoursMin(waited)}, against ${formatHoursMin(QUEUE_BACKSTOP_MS)}.`,
 			title: "Queue ref waiting",
 			ticket: QUEUE_ALERT_TITLES.age,
 		},
