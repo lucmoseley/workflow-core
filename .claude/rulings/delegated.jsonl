@@ -208,3 +208,5 @@
 {"id":"R8653-1","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165154660","governs":[]}
 {"id":"R8653-2","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165155762","governs":[]}
 {"id":"R8653-3","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165157058","governs":[]}
+{"id":"R8653-4","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165601910","governs":[".claude/skills/machinery-rescore/SKILL.md"],"supersedes":["R8653-1"]}
+{"id":"R8653-5","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165609710","governs":[".claude/skills/machinery-rescore/SKILL.md"],"supersedes":["R8653-3"]}
