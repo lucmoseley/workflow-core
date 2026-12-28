@@ -110,7 +110,7 @@ export function readSessionUse(
 			const spend = fileSpend(file, {
 				window: { fromMs: span.fromMs, toMs: span.toMs - 1 },
 			});
-			add("usd", spend.usd);
+			add("usd", spend.usd); // ruling:R8637-3
 			unpriced += spend.unpriced;
 		}
 		if (!live.includes(main)) continue;

@@ -62,7 +62,7 @@ export function parseIdleWork(
 		const idle = objectsOrThrow(t.idle, `${what}: ${t.repo}`, {
 			idleMs: "number",
 			skip: "stringOrNull",
-		}).filter((i) => i.skip === null);
+		}).filter((i) => i.skip === null); // ruling:R8637-4
 		const oldestMs = Math.max(0, ...idle.map((i) => i.idleMs));
 		return [
 			{

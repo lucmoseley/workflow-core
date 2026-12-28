@@ -190,3 +190,8 @@
 {"id":"R8623-4","issue":8623,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8623#issuecomment-8143805987","governs":[]}
 {"id":"R8623-5","issue":8623,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8623#issuecomment-8143986062","governs":[]}
 {"id":"R8623-6","issue":8623,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8623#issuecomment-8143987086","governs":[]}
+{"id":"R8637-1","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153700327","governs":["scripts/measure-lapse-check.mts"]}
+{"id":"R8637-2","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153701488","governs":["scripts/lib/lapse-check.mts"]}
+{"id":"R8637-3","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153704856","governs":["scripts/lib/repo-gain-reads.mts"]}
+{"id":"R8637-4","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153706041","governs":["scripts/lib/repo-balance.mts","scripts/lib/repo-gain.mts"]}
+{"id":"R8637-5","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153707182","governs":["scripts/lib/felt-in.mts","scripts/lib/file-issue-core.js"]}

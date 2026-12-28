@@ -234,7 +234,7 @@ function buildRepoRow(
 		shadow: run.shadow.shas,
 		untraced: run.shadow.untraced,
 		limits: {
-			baseline: read.repo === CORE_REPO ? limits.baseline : rateOf(first),
+			baseline: read.repo === CORE_REPO ? limits.baseline : rateOf(first), // ruling:R8637-1
 			budget: limits.budget,
 		},
 	});
