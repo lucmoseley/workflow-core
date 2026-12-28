@@ -3,7 +3,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readJsonl } from "./jsonl.js";
-import { buildAimsLine, DATASET, parsePurposeRows } from "./purpose-check.mts";
+import { buildAimsLine, parsePurposeRows } from "./purpose-check.mts";
 
 const buildRow = (states: Record<string, string> = {}) => ({
 	date: "2027-03-29",
@@ -54,7 +54,7 @@ describe("the quarterly check of the four aims (#8654)", () => {
 	});
 
 	it("reads the committed record", () => {
-		const file = path.resolve(__dirname, "../..", DATASET);
+		const file = path.resolve(__dirname, "../../docs/data/purpose-check.jsonl");
 		expect(
 			parsePurposeRows(readJsonl(file)?.rows, file).length,
 		).toBeGreaterThan(0);

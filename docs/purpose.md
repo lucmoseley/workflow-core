@@ -1,7 +1,6 @@
 # What workflow-core is for
 
-Agreed with Luc on 27 December 2026 (#8619). The quarterly check of the four
-aims reads it (`machinery-rescore` §7).
+Agreed with Luc on #8619.
 
 **Purpose:** the repos that use workflow-core, weighted by how much each matters
 to Luc now, get further towards their own goals. `docs/data/repo-states.json`

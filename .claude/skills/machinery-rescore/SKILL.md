@@ -142,8 +142,8 @@ Then, yourself:
 On the quarterly run, dispatch four `general-purpose` agents in one message, one <!-- ruling:R8653-4 -->
 for each aim in `docs/purpose.md`: `fast`, `right`, `cheap`, `light`. Each
 brief is this section from here to "Then, yourself", pasted whole, with the
-agent's aim, the quarter's dates, and `$R` and this checkout written out as
-absolute paths.
+agent's aim, the dates of the quarter §2 measured, and `$R` and this checkout
+written out as absolute paths.
 
 Work on your aim only. Read `docs/purpose.md`, `docs/data/repo-states.json` and
 the last row of `docs/data/purpose-check.jsonl`. Write your findings to
@@ -162,8 +162,8 @@ generic, naming nothing of this project.
   `machinery-units.json` in `docs/data/`, and the issues of each repo's tracker
   (`corpus` in its `.claude/workflow-core.json`). Search and sample; do not
   read whole files.
-- **Gaps.** A cause is a gap only where all four hold. A figure alone is never
-  one, and finding none is a good answer.
+- **Gaps.** A cause is a gap only where all four hold; finding none is a good
+  answer.
   1. Our own records of the quarter show it, cited by issue or by file and line.
   2. No open issue covers it, and no closed issue or entry in
      `.claude/rulings/register.jsonl` decided against it: search both.

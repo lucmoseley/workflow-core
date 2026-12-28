@@ -62,10 +62,10 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 					aims: ["fast", "right", "cheap", "light"].map((aim) => ({
 						aim,
 						state: aim === "cheap" ? "slipping" : "on track",
-						figure: "40% of the week unused",
+						figure: "40% of the week unused, by <home>/use.csv",
 					})),
 				},
-				"## Aims\n\nSlipping in the quarter to 2026-10-10 (#9000): cheap: 40% of the week unused.",
+				"## Aims\n\nSlipping in the quarter to 2026-10-10 (#9000): cheap: 40% of the week unused, by ~/use.csv.",
 			],
 			[
 				"balance (#8637)",
@@ -79,15 +79,21 @@ describe("morning-review-filing.js (#2011, #5148)", () => {
 				},
 				"## Balance\n\nBalance slipped: workflow-core took 50.0%",
 			],
-		])("%s", async (_, name, newest, told) => {
-			seed([]);
-			writeDataset(name, `${JSON.stringify(newest)}\n`);
-			await reviewAt("2026-10-10T07:00:00.000Z");
-			await reviewAt("2026-10-11T07:00:00.000Z");
-			const [first, second] = readCreated();
-			expect(first.body).toContain(told);
-			expect(second.body).not.toContain(told);
-		});
+		])(
+			"tells of a slipping %s in one review and not the next",
+			async (_, name, newest, told) => {
+				seed([]);
+				writeDataset(
+					name,
+					JSON.stringify(newest).replaceAll("<home>", path.dirname(wfc())),
+				);
+				await reviewAt("2026-10-10T07:00:00.000Z");
+				await reviewAt("2026-10-11T07:00:00.000Z");
+				const [first, second] = readCreated();
+				expect(first.body).toContain(told);
+				expect(second.body).not.toContain(told);
+			},
+		);
 	});
 
 	describe("the let-through faults line from the lapse check's newest row (#8064)", () => {

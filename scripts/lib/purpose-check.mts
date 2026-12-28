@@ -10,7 +10,7 @@ interface AimReading {
 	state: (typeof STATES)[number];
 	figure: string;
 }
-export interface PurposeRow {
+interface PurposeRow {
 	date: string;
 	issue: number;
 	aims: AimReading[];

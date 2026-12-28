@@ -621,18 +621,18 @@ function readLapse(nowMs) {
 
 /**
  * @template Row
- * @param {{DATASET: string, parse: (rows: unknown[] | undefined, what: string) => Row[],
+ * @param {{dataset: string, parse: (rows: unknown[] | undefined, what: string) => Row[],
  *   build: (rows: Row[]) => string | null}} source
  * @param {ReviewIssue[]} reviews
  * @returns {string | null}
  */
-function readUntold({ DATASET, parse, build }, reviews) {
+function readUntold({ dataset, parse, build }, reviews) {
 	try {
-		const file = path.join(coreRoot(), DATASET);
-		const line = build(parse(readJsonl(file)?.rows, file));
-		return line !== null && reviews.some(({ body }) => body.includes(line))
-			? null
-			: line;
+		const file = path.join(coreRoot(), dataset);
+		const built = build(parse(readJsonl(file)?.rows, file));
+		if (built === null) return null;
+		const line = foldPostedText(built);
+		return reviews.some(({ body }) => body.includes(line)) ? null : line;
 	} catch (e) {
 		return `Not read: ${parseErrLine(e)}`;
 	}
@@ -878,7 +878,7 @@ async function renderWindow({
 		lapse: readLapse(now.getTime()),
 		slip: readUntold(
 			{
-				DATASET: gain.DATASET,
+				dataset: gain.DATASET,
 				parse: gain.parseGainRows,
 				build: gain.buildSlipLine,
 			},
@@ -886,7 +886,7 @@ async function renderWindow({
 		),
 		aims: readUntold(
 			{
-				DATASET: purpose.DATASET,
+				dataset: purpose.DATASET,
 				parse: purpose.parsePurposeRows,
 				build: purpose.buildAimsLine,
 			},

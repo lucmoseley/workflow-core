@@ -7775,6 +7775,9 @@
 			"scripts/lib/findings-log-store.contract.test.ts",
 			"scripts/lib/suite-ceiling.test.ts"
 		],
+		"docs/data/purpose-check.jsonl": [
+			"scripts/lib/purpose-check.test.ts"
+		],
 		"docs/data/retro-runs.jsonl": [
 			"scripts/check-cleared-trackers-documents.test.ts",
 			"scripts/report-retro-due.test.ts"
@@ -8488,6 +8491,19 @@
 			"scripts/practice-guard-stop-refusals.test.ts",
 			"scripts/practice-guard-stop-tail.test.ts",
 			"scripts/practice-guard.test.ts"
+		],
+		"docs/purpose.md": [
+			"scripts/answer-review-reversals-lock.test.ts",
+			"scripts/answer-review-reversals-rerun.test.ts",
+			"scripts/answer-review-reversals.test.ts",
+			"scripts/file-morning-review-answers.test.ts",
+			"scripts/file-morning-review-two-filings.test.ts",
+			"scripts/file-morning-review.test.ts",
+			"scripts/lib/checker-run.contract.test.ts",
+			"scripts/lib/file-issue.contract.test.ts",
+			"scripts/lib/morning-review-filing-unread-repo.test.ts",
+			"scripts/lib/morning-review-filing-window.test.ts",
+			"scripts/lib/morning-review-filing.test.ts"
 		],
 		"docs/research/always-loaded-shed-candidates.md": [
 			"scripts/check-context-budget-gate-admissibility-silent.test.ts",

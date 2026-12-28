@@ -25,7 +25,7 @@ export const READING_DAYS = 28;
 const READINGS_SHOWN = 3;
 const DAY_MS = 86_400_000;
 
-export interface ClaimWindow {
+interface ClaimWindow {
 	tracker: string | null;
 	issue: number;
 	labels: string[] | null;
@@ -47,7 +47,7 @@ interface Quality {
 	per100: number | null;
 	standing: string;
 }
-export interface GainRow {
+interface GainRow {
 	kind: "repo";
 	repo: string;
 	date: string;
@@ -64,7 +64,7 @@ export interface GainRow {
 	feltHere: number;
 	quality: Quality | null;
 }
-export interface SeatUse {
+interface SeatUse {
 	dir: string;
 	sevenDay: number | null;
 	stale: boolean;
