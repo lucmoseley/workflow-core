@@ -39,6 +39,8 @@ const buildLapseRow = (
 	traced: number,
 	readings: unknown[] = [],
 ) => ({
+	repo: "workflow-core",
+	standing: "own",
 	date: "2027-01-01",
 	window: { start: "2026-12-25", end: "2027-01-01" },
 	closed: 1000,

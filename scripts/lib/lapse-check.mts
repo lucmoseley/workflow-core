@@ -1,10 +1,19 @@
 import { parseCauseShas } from "./cause-line.js";
+import type { ClosedIssue, Window } from "./closed-issues.mts";
 import { SHA_SHAPE } from "./git.js";
-import { isObject, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
+import { objectOrThrow, objectsOrThrow, oneOf } from "./json-shape.mts";
 import { malformedAnswerError } from "./outcome-error.js";
+import { CORE_REPO } from "./plugin-repos.mts";
+import { sum } from "./throughput-readout.js";
 
 // ruled, #7947 Q1
 export const WINDOW_DAYS = 28;
+// guess, #8626
+export const LONG_RUN_DAYS = 91;
+// measured, #8626: exact Poisson at base 1.3 and limit 4.3, 5% false alarm, 80% power
+export const POOL_UNDER = 184;
+export const POOL = "pool";
+const BUG_LABEL = "bug";
 // guess, #7952
 const RESCORE_FACTOR = 2;
 // guess, #8064
@@ -29,13 +38,6 @@ const NO_ESCAPE = [
 	/^Fix the #\d+ review findings/i,
 ];
 
-export interface ClosedIssue {
-	number: number;
-	title: string;
-	body: string;
-	closedAt: string;
-	comments: string[];
-}
 interface Candidate {
 	number: number;
 	title: string;
@@ -69,7 +71,14 @@ interface Reading {
 	cut: string | null;
 	act: string;
 }
+const STANDINGS = ["own", "pooled", "pool"] as const;
+interface LongRun {
+	closed: number;
+	escapes: number;
+}
 export interface Row {
+	repo: string;
+	standing: (typeof STANDINGS)[number];
 	date: string;
 	window: { start: string; end: string };
 	closed: number;
@@ -77,45 +86,17 @@ export interface Row {
 	escapes: number;
 	founderReaching: number;
 	per100: number | null;
-	baseline: number;
+	bugs: number | null;
+	longRun: LongRun | null;
+	baseline: number | null;
 	budget: number;
 	escapeList: EscapedDefect[];
 	readings: Reading[];
 	verdicts: Record<string, Verdict>;
 }
-export type Limits = Pick<Row, "baseline" | "budget">;
-export interface Window {
-	start: string;
-	end: string;
-	days: string[];
-}
-
-export function windowOf(nowMs: number): Window {
-	const endMs = Math.floor(nowMs / DAY_MS) * DAY_MS;
-	return {
-		start: new Date(endMs - WINDOW_DAYS * DAY_MS).toISOString(),
-		end: new Date(endMs).toISOString(),
-		days: Array.from({ length: WINDOW_DAYS }, (_, i) =>
-			new Date(endMs - (WINDOW_DAYS - i) * DAY_MS).toISOString().slice(0, 10),
-		),
-	};
-}
-
-const bodyOf = (v: unknown): string =>
-	isObject(v) && typeof v.body === "string" ? v.body : "";
-
-export function parseClosed(v: unknown, what: string): ClosedIssue[] {
-	return objectsOrThrow(v, what, {
-		number: "number",
-		title: "string",
-		closedAt: "string",
-	}).map((i) => ({
-		number: i.number,
-		title: i.title,
-		closedAt: i.closedAt,
-		body: typeof i.body === "string" ? i.body : "",
-		comments: Array.isArray(i.comments) ? i.comments.map(bodyOf) : [],
-	}));
+export interface Limits {
+	baseline: number;
+	budget: number;
 }
 
 function judgeIssue(issue: ClosedIssue): Candidate | null {
@@ -233,6 +214,25 @@ const traceCuts = (causedBy: string[], shadow: Map<string, string[]>) =>
 export const round = (n: number) => Math.round(n * 100) / 100;
 const perHundred = (n: number, of: number) => (of === 0 ? 0 : (n / of) * 100);
 export const ceilingOf = (row: Limits) => round(row.baseline + row.budget);
+export const rateOf = ({ closed, escapes }: LongRun): number | null =>
+	closed === 0 ? null : round(perHundred(escapes, closed));
+export const countBugs = (issues: ClosedIssue[]): number =>
+	issues.filter((i) => i.labels.includes(BUG_LABEL)).length;
+
+const isRateRow = (row: Row, repo: string) =>
+	row.repo === repo && row.closed > 0;
+
+export const firstReading = (rows: Row[], repo: string): LongRun | null =>
+	rows.find((r) => isRateRow(r, repo)) ?? null;
+
+export const carriedVerdicts = (
+	rows: Row[],
+	repo: string,
+): Record<string, Verdict> =>
+	Object.assign(
+		{},
+		...rows.filter((r) => r.repo === repo).map((r) => r.verdicts),
+	);
 
 function judgeCut(
 	cut: Cut,
@@ -266,7 +266,43 @@ function judgeCut(
 	];
 }
 
+const newestActive = (cuts: Cut[]): Cut[] =>
+	cuts
+		.filter((c) => c.restoredAt === null)
+		.sort((a, b) => Date.parse(b.cutAt) - Date.parse(a.cutAt));
+
+function judgeOver(
+	repo: string,
+	count: LongRun,
+	{
+		cuts,
+		baseline,
+		budget,
+	}: { cuts: Cut[] } & Pick<Row, "baseline" | "budget">,
+): Reading[] {
+	if (baseline === null) return [];
+	const rate = perHundred(count.escapes, count.closed);
+	const ceiling = ceilingOf({ baseline, budget });
+	if (rate <= ceiling) return [];
+	const [latest] = newestActive(cuts);
+	const said = `${repo === CORE_REPO ? "" : `${repo}: `}${round(rate)} per 100 is over the ${ceiling} budget`;
+	return [
+		{
+			kind: "over-budget",
+			cut: latest?.id ?? null,
+			act:
+				latest === undefined
+					? `${said} with no cut in force: file a ticket on the cause`
+					: `${said}: put back ${latest.id} (#${latest.ticket}) (R7947-1)`,
+		},
+	];
+}
+
 interface RowInput {
+	repo: string;
+	standing: "own" | "pooled";
+	bugs: number;
+	longRun: LongRun | null;
 	nowMs: number;
 	window: Window;
 	closedAts: string[];
@@ -275,35 +311,25 @@ interface RowInput {
 	cuts: Cut[];
 	shadow: Map<string, string[]>;
 	untraced: Map<string, string>;
-	limits: Limits;
+	limits: Pick<Row, "baseline" | "budget">;
 }
 
 function judgeReadings(
 	escapes: EscapedDefect[],
-	{ closedAts, cuts, limits, untraced }: RowInput,
+	{ repo, standing, closedAts, cuts, limits, untraced }: RowInput,
 ): Reading[] {
-	const active = cuts
-		.filter((c) => c.restoredAt === null)
-		.sort((a, b) => Date.parse(b.cutAt) - Date.parse(a.cutAt));
-	const rate = perHundred(escapes.length, closedAts.length);
-	const ceiling = ceilingOf(limits);
-	const [latest] = active;
-	const over: Reading[] =
-		rate <= ceiling
+	const over =
+		standing === "pooled"
 			? []
-			: [
-					{
-						kind: "over-budget",
-						cut: latest?.id ?? null,
-						act:
-							latest === undefined
-								? `${round(rate)} per 100 is over the ${ceiling} budget with no cut in force: file a ticket on the cause`
-								: `${round(rate)} per 100 is over the ${ceiling} budget: put back ${latest.id} (#${latest.ticket}) (R7947-1)`,
-					},
-				];
+			: judgeOver(
+					repo,
+					{ closed: closedAts.length, escapes: escapes.length },
+					{ cuts, ...limits },
+				);
+	if (repo !== CORE_REPO) return over;
 	return [
 		...over,
-		...active.flatMap((c) => {
+		...newestActive(cuts).flatMap((c) => {
 			const why = untraced.get(c.id);
 			return why === undefined
 				? judgeCut(c, escapes, closedAts)
@@ -335,13 +361,17 @@ export function buildRow(input: RowInput): Row {
 	});
 	const closed = input.closedAts.length;
 	return {
+		repo: input.repo,
+		standing: input.standing,
 		date: new Date(input.nowMs).toISOString().slice(0, 10),
 		window: { start: input.window.start, end: input.window.end },
 		closed,
 		candidates: input.candidates.length,
 		escapes: escapes.length,
 		founderReaching: escapes.filter((e) => e.founderReaching).length,
-		per100: closed === 0 ? null : round(perHundred(escapes.length, closed)),
+		per100: rateOf({ closed, escapes: escapes.length }),
+		bugs: input.bugs,
+		longRun: input.longRun,
 		baseline: input.limits.baseline,
 		budget: input.limits.budget,
 		escapeList: escapes,
@@ -350,28 +380,74 @@ export function buildRow(input: RowInput): Row {
 	};
 }
 
-function readingKindOf(kind: string, what: string): Reading["kind"] {
-	const known = READING_KINDS.find((k) => k === kind);
-	if (known === undefined)
-		throw malformedAnswerError(`${what}: reading kind ${kind} is unknown`);
-	return known;
+const sumRuns = (runs: (LongRun | null)[]): LongRun => ({
+	closed: sum(runs.map((r) => r?.closed ?? 0)),
+	escapes: sum(runs.map((r) => r?.escapes ?? 0)),
+});
+
+export function buildPoolRow(
+	members: Row[],
+	past: Row[],
+	{ cuts, budget }: { cuts: Cut[]; budget: number },
+): Row | null {
+	const [first] = members;
+	if (first === undefined) return null;
+	const count = sumRuns(members);
+	const baseline = rateOf(
+		sumRuns(members.map((m) => firstReading([...past, m], m.repo))),
+	);
+	return {
+		repo: POOL,
+		standing: "pool",
+		date: first.date,
+		window: first.window,
+		closed: count.closed,
+		candidates: sum(members.map((m) => m.candidates)),
+		escapes: count.escapes,
+		founderReaching: sum(members.map((m) => m.founderReaching)),
+		per100: rateOf(count),
+		bugs: sum(members.map((m) => m.bugs ?? 0)),
+		longRun: sumRuns(members.map((m) => m.longRun)),
+		baseline,
+		budget,
+		escapeList: [],
+		readings: judgeOver(
+			`pool of ${members.map((m) => m.repo).join(", ")}`,
+			count,
+			{
+				cuts,
+				baseline,
+				budget,
+			},
+		),
+		verdicts: {},
+	};
 }
 
-export function parseRow(v: unknown, what: string): Row {
+function parseRow(v: unknown, what: string): Row {
 	const o = objectOrThrow(v, what, {
 		date: "string",
 		closed: "number",
 		candidates: "number",
 		escapes: "number",
 		founderReaching: "number",
-		baseline: "number",
 		budget: "number",
+		repo: "string",
 	});
 	const window = objectOrThrow(o.window, `${what}: window`, {
 		start: "string",
 		end: "string",
 	});
+	const longRun =
+		o.longRun === null || o.longRun === undefined
+			? null
+			: objectOrThrow(o.longRun, `${what}: longRun`, {
+					closed: "number",
+					escapes: "number",
+				});
 	return {
+		repo: o.repo,
+		standing: oneOf(STANDINGS, o.standing, `${what}: standing`),
 		date: o.date,
 		window: { start: window.start, end: window.end },
 		closed: o.closed,
@@ -379,7 +455,12 @@ export function parseRow(v: unknown, what: string): Row {
 		escapes: o.escapes,
 		founderReaching: o.founderReaching,
 		per100: typeof o.per100 === "number" ? o.per100 : null,
-		baseline: o.baseline,
+		bugs: typeof o.bugs === "number" ? o.bugs : null,
+		longRun:
+			longRun === null
+				? null
+				: { closed: longRun.closed, escapes: longRun.escapes },
+		baseline: typeof o.baseline === "number" ? o.baseline : null,
 		budget: o.budget,
 		escapeList: objectsOrThrow(o.escapeList, `${what}: escapeList`, {
 			issue: "number",
@@ -394,7 +475,7 @@ export function parseRow(v: unknown, what: string): Row {
 			kind: "string",
 			act: "string",
 		}).map((r) => ({
-			kind: readingKindOf(r.kind, what),
+			kind: oneOf(READING_KINDS, r.kind, `${what}: reading kind`),
 			cut: typeof r.cut === "string" ? r.cut : null,
 			act: r.act,
 		})),
@@ -402,17 +483,23 @@ export function parseRow(v: unknown, what: string): Row {
 	};
 }
 
-export function buildCandidatesText(list: {
+export const parseRows = (rows: unknown[] | undefined, what: string): Row[] =>
+	(rows ?? []).map((r, i) => parseRow(r, `${what}: row ${i}`));
+
+export interface RepoCandidates {
+	repo: string;
 	window: Window;
 	closed: number;
 	candidates: Candidate[];
 	carried: Record<string, Verdict>;
-}): string {
+}
+
+export function buildCandidatesText(list: RepoCandidates): string {
 	const fresh = list.candidates.filter(
 		(c) => !(String(c.number) in list.carried),
 	);
 	return [
-		`Lapse check, ${list.window.start.slice(0, 10)} → ${list.window.end.slice(0, 10)}: ${list.closed} closed tickets, ${list.candidates.length} candidates, ${fresh.length} not classified by the last weekly row:`,
+		`${list.repo}, ${list.window.start.slice(0, 10)} → ${list.window.end.slice(0, 10)}: ${list.closed} closed tickets, ${list.candidates.length} candidates, ${fresh.length} not classified by an earlier row${fresh.length === 0 ? "." : ":"}`,
 		"",
 		...fresh.map(
 			(c) =>
@@ -422,32 +509,53 @@ export function buildCandidatesText(list: {
 	].join("\n");
 }
 
+function describeLimit(row: Row): string {
+	if (row.standing === "pooled") return "judged in the pool";
+	if (row.baseline === null) return "no baseline: nothing closed yet";
+	return `baseline ${row.baseline}, budget ${ceilingOf({ baseline: row.baseline, budget: row.budget })}`;
+}
+
 export const buildRowText = (row: Row): string =>
 	[
-		`Escapes: ${row.escapes} in ${row.closed} closed = ${row.per100 ?? "n/a"} per 100 (baseline ${row.baseline}, budget ${ceilingOf(row)}).`,
-		`Founder-reaching: ${row.founderReaching}.`,
+		`${row.repo} — Escapes: ${row.escapes} in ${row.closed} closed = ${row.per100 ?? "n/a"} per 100 (${describeLimit(row)}).`,
+		`Founder-reaching: ${row.founderReaching}. Closed \`bug\` tickets, no limit on them: ${row.bugs ?? "not counted"}.`,
+		...(row.longRun === null
+			? []
+			: [
+					`Over ${LONG_RUN_DAYS} days, for information: ${row.longRun.escapes} in ${row.longRun.closed} = ${rateOf(row.longRun) ?? "n/a"} per 100.`,
+				]),
 		"",
 		...row.escapeList.map(
 			(e) =>
 				`- #${e.issue} — ${e.cuts.length === 0 ? "no cut traced" : `traced to ${e.cuts.join(", ")}`}${e.outsideVisible ? " — hard to undo or outside-visible" : ""}${e.founderReaching ? " — reached the founder" : ""}`,
 		),
-		"",
-		"Readings:",
-		...(row.readings.length === 0
-			? ["- none: every cut stays"]
-			: row.readings.map((r) => `- ${r.kind}: ${r.act}`)),
+		...(row.standing === "pooled"
+			? []
+			: [
+					"",
+					"Readings:",
+					...(row.readings.length === 0
+						? ["- none: every cut stays"]
+						: row.readings.map((r) => `- ${r.kind}: ${r.act}`)),
+				]),
 		"",
 	].join("\n");
 
-export function buildMorningLine(row: Row, nowMs: number): string {
-	const age = Math.floor((nowMs - Date.parse(row.window.end)) / DAY_MS);
-	return `${row.per100 ?? "n/a"} escapes per 100 closed tickets over the ${WINDOW_DAYS} days to ${row.window.end.slice(0, 10)} (${row.escapes} in ${row.closed}), against the ${row.baseline} baseline and the ${ceilingOf(row)} budget; ${row.founderReaching} reached you.${age > STALE_ROW_DAYS ? ` The weekly row is ${age} days old.` : ""}`;
-}
+const newestOf = (rows: Row[], repo: string): Row | undefined =>
+	rows.findLast((r) => r.repo === repo);
 
-export function newestRow(
-	rows: unknown[] | undefined,
-	what: string,
-): Row | null {
-	const last = rows?.at(-1);
-	return last === undefined ? null : parseRow(last, what);
+export function buildMorningLine(rows: Row[], nowMs: number): string | null {
+	const core = newestOf(rows, CORE_REPO);
+	if (core === undefined) return null;
+	const age = Math.floor((nowMs - Date.parse(core.window.end)) / DAY_MS);
+	const limits =
+		core.baseline === null
+			? ""
+			: `, against the ${core.baseline} baseline and the ${ceilingOf({ baseline: core.baseline, budget: core.budget })} budget`;
+	const over = [...new Set(rows.map((r) => r.repo))]
+		.filter((repo) => repo !== CORE_REPO)
+		.flatMap((repo) => newestOf(rows, repo)?.readings ?? [])
+		.filter((r) => r.kind === "over-budget")
+		.map((r) => ` Over its limit — ${r.act}.`);
+	return `${core.per100 ?? "n/a"} escapes per 100 closed tickets over the ${WINDOW_DAYS} days to ${core.window.end.slice(0, 10)} (${core.escapes} in ${core.closed})${limits}; ${core.founderReaching} reached you.${age > STALE_ROW_DAYS ? ` The weekly row is ${age} days old.` : ""}${over.join("")}`;
 }

@@ -116,6 +116,22 @@ export const isOptionalStringOrNull = (
 export const stringOrEmpty = (v: unknown): string =>
 	typeof v === "string" ? v : "";
 
+export const oneOf = <T extends string>(
+	kinds: readonly T[],
+	v: unknown,
+	what: string,
+): T => {
+	const known = kinds.find((k) => k === v);
+	if (known === undefined)
+		throw malformedAnswerError(`${what} is not one of ${kinds.join(", ")}`);
+	return known;
+};
+
+export const numberOrNull = (v: unknown, what: string): number | null => {
+	if (v === null || typeof v === "number") return v;
+	throw malformedAnswerError(`${what} is not a number or null`);
+};
+
 export const labelNames = (v: unknown): string[] =>
 	Array.isArray(v)
 		? v.flatMap((l) => {

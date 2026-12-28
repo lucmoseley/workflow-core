@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { type ClosedIssue, windowOf } from "./closed-issues.mts";
 import {
 	buildMorningLine,
+	buildPoolRow,
 	buildRow,
-	type ClosedIssue,
 	type Cut,
 	filterCandidates,
 	mergeVerdicts,
-	newestRow,
 	parseCuts,
+	parseRows,
+	type Row,
 	type Verdict,
-	windowOf,
+	WINDOW_DAYS,
 } from "./lapse-check.mts";
 
 const NOW = Date.parse("2026-12-15T09:00:00Z");
@@ -24,6 +26,7 @@ const buildIssue = (
 	title,
 	body,
 	closedAt: "2026-12-10T00:00:00Z",
+	labels: [],
 	comments,
 });
 const buildCut = (over: Partial<Cut> = {}): Cut => ({
@@ -54,7 +57,7 @@ const buildCand = (number: number, causedBy: string[] = []): Candidate => ({
 });
 const closedOn = (n: number, at = "2026-12-10T00:00:00Z") =>
 	Array.from({ length: n }, () => at);
-const WINDOW = windowOf(NOW);
+const WINDOW = windowOf(NOW, WINDOW_DAYS);
 const SHADOW = new Map([["notify", ["abc1234ffff"]]]);
 
 describe("the window a reading covers", () => {
@@ -130,10 +133,20 @@ describe("a week's verdicts over last week's", () => {
 });
 
 const LIMITS = { baseline: 1.3, budget: 3 };
+type RowInput = Parameters<typeof buildRow>[0];
+const CORE = {
+	repo: "workflow-core",
+	standing: "own",
+	bugs: 0,
+	longRun: null,
+} as const;
+const buildCoreRow = (
+	input: Omit<RowInput, keyof typeof CORE> & Partial<RowInput>,
+) => buildRow({ ...CORE, ...input });
 
 describe("the weekly row and its put-back readings", () => {
 	it("counts escapes per 100 and traces one to its cut by sha prefix", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: closedOn(200),
@@ -156,7 +169,7 @@ describe("the weekly row and its put-back readings", () => {
 
 	it("puts the most recent active cut back over budget", () => {
 		const candidates = [1, 2, 3, 4, 5].map((n) => buildCand(n));
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: closedOn(100),
@@ -183,7 +196,7 @@ describe("the weekly row and its put-back readings", () => {
 	});
 
 	it("puts a cut back at once for an outside-visible escape, and re-scores past twice its rate", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: closedOn(100),
@@ -201,7 +214,7 @@ describe("the weekly row and its put-back readings", () => {
 	});
 
 	it("reads a cut whose shadow log is untraced as untraced, never as clean (#8144)", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: closedOn(100),
@@ -222,7 +235,7 @@ describe("the weekly row and its put-back readings", () => {
 	});
 
 	it("rates a cut made inside the window over the tickets closed since it", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: [
@@ -242,13 +255,13 @@ describe("the weekly row and its put-back readings", () => {
 
 describe("a row read back from the dataset", () => {
 	it("refuses a row of the wrong shape, naming the field", () => {
-		expect(() => newestRow([{ date: 1 }], "rows")).toThrow(
+		expect(() => parseRows([{ date: 1 }], "rows")).toThrow(
 			"field date is not a string",
 		);
 	});
 
 	it("refuses a reading of no known kind", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: [],
@@ -260,8 +273,8 @@ describe("a row read back from the dataset", () => {
 			limits: LIMITS,
 		});
 		expect(() =>
-			newestRow([{ ...row, readings: [{ kind: "later", act: "" }] }], "rows"),
-		).toThrow("reading kind later is unknown");
+			parseRows([{ ...row, readings: [{ kind: "later", act: "" }] }], "rows"),
+		).toThrow("reading kind is not one of");
 	});
 });
 
@@ -274,7 +287,7 @@ describe("the cuts registry", () => {
 });
 
 describe("the morning review's escapes line", () => {
-	const row = buildRow({
+	const row = buildCoreRow({
 		nowMs: NOW,
 		window: WINDOW,
 		closedAts: closedOn(300),
@@ -287,17 +300,96 @@ describe("the morning review's escapes line", () => {
 	});
 
 	it("gives the rate against baseline and budget, the founder-reaching count, and a stale row's age", () => {
-		expect(newestRow([JSON.parse(JSON.stringify(row))], "row")).toEqual(row);
-		expect(buildMorningLine(row, NOW + 9 * DAY)).toBe(
+		expect(parseRows([JSON.parse(JSON.stringify(row))], "row")).toEqual([row]);
+		expect(buildMorningLine([row], NOW + 9 * DAY)).toBe(
 			"0.33 escapes per 100 closed tickets over the 28 days to 2026-12-15 (1 in 300), against the 1.3 baseline and the 4.3 budget; 1 reached you. The weekly row is 9 days old.",
 		);
 	});
 
 	it("leaves the readings to retro-sweep's delegated decisions (R7738-615)", () => {
 		const line = buildMorningLine(
-			{ ...row, readings: [{ kind: "severe", cut: "notify", act: "x" }] },
+			[{ ...row, readings: [{ kind: "severe", cut: "notify", act: "x" }] }],
 			NOW,
 		);
 		expect(line).toMatch(/1 reached you\.$/);
+	});
+
+	it("names each other repo whose newest row is over its limit", () => {
+		const buildOver = (repo: string, isOver: boolean): Row => ({
+			...row,
+			repo,
+			readings: isOver
+				? [{ kind: "over-budget", cut: "notify", act: `${repo}: put back` }]
+				: [],
+		});
+		expect(
+			buildMorningLine(
+				[
+					buildOver("a", true),
+					buildOver("b", true),
+					row,
+					buildOver("a", false),
+				],
+				NOW,
+			),
+		).toMatch(/1 reached you\. Over its limit — b: put back\.$/);
+	});
+});
+
+describe("a repo judged against its own rate, or in the pool (#8637)", () => {
+	const buildEscapes = (n: number) =>
+		Array.from({ length: n }, (_, i) => buildCand(i + 1));
+	const buildRepoRow = (
+		n: number,
+		closed: number,
+		over: Partial<RowInput> = {},
+	) =>
+		buildCoreRow({
+			nowMs: NOW,
+			window: WINDOW,
+			closedAts: closedOn(closed),
+			candidates: buildEscapes(n),
+			verdicts: Object.fromEntries(
+				buildEscapes(n).map((c) => [String(c.number), buildVerdict(true)]),
+			),
+			cuts: [buildCut({ predictedPer100: 0.01 })],
+			shadow: SHADOW,
+			untraced: new Map([["notify", "not here"]]),
+			limits: { baseline: 1, budget: 3 },
+			...over,
+		});
+
+	it("reads only the limit elsewhere, naming the newest cut in force there", () => {
+		const row = buildRepoRow(5, 100, { repo: "a" });
+		expect(row.readings).toEqual([
+			{
+				kind: "over-budget",
+				cut: "notify",
+				act: "a: 5 per 100 is over the 4 budget: put back notify (#8053) (R7947-1)",
+			},
+		]);
+	});
+
+	it("holds the pool to 3 above its members' first rates, and gives them no reading of their own", () => {
+		const buildMember = (repo: string, n: number, closed: number) =>
+			buildRepoRow(n, closed, {
+				repo,
+				standing: "pooled",
+				longRun: { closed: closed * 3, escapes: n },
+			});
+		const past = [buildMember("a", 1, 100), buildMember("b", 0, 100)];
+		const now = [buildMember("a", 4, 60), buildMember("b", 1, 40)];
+		expect(now.flatMap((r) => r.readings)).toEqual([]);
+		const pool = buildPoolRow(now, past, { cuts: [], budget: 3 });
+		expect(pool).toMatchObject({
+			repo: "pool",
+			closed: 100,
+			escapes: 5,
+			baseline: 0.5,
+			longRun: { closed: 300, escapes: 5 },
+		});
+		expect(pool?.readings).toEqual([
+			expect.objectContaining({ kind: "over-budget", cut: null }),
+		]);
 	});
 });

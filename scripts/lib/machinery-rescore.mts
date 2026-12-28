@@ -1,13 +1,20 @@
-import { isStrings, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
+import {
+	isStrings,
+	numberOrNull,
+	objectOrThrow,
+	objectsOrThrow,
+	oneOf,
+} from "./json-shape.mts";
 import {
 	ceilingOf,
 	type Limits,
-	parseRow,
+	parseRows,
 	type Row,
 	round,
 } from "./lapse-check.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 import { type DueIssue, judgePeriodic } from "./periodic-due.mts";
+import { CORE_REPO } from "./plugin-repos.mts";
 
 export const UNITS = "docs/data/machinery-units.json";
 export const RECORD = "docs/data/machinery-rescore.jsonl";
@@ -78,22 +85,6 @@ interface Judged {
 	predictedPer100: number;
 	measured: boolean;
 }
-
-const oneOf = <T extends string>(
-	kinds: readonly T[],
-	v: unknown,
-	what: string,
-): T => {
-	const known = kinds.find((k) => k === v);
-	if (known === undefined)
-		throw malformedAnswerError(`${what} is not one of ${kinds.join(", ")}`);
-	return known;
-};
-
-const numberOrNull = (v: unknown, what: string): number | null => {
-	if (v === null || typeof v === "number") return v;
-	throw malformedAnswerError(`${what} is not a number or null`);
-};
 
 function parseReview(v: unknown, what: string): Unit["review"] {
 	if (v === null) return null;
@@ -390,7 +381,7 @@ function applyBudget(
 }
 
 export const parseLapseRows = (rows: unknown[], what: string): Row[] =>
-	rows.map((r, i) => parseRow(r, `${what}: row ${i}`));
+	parseRows(rows, what).filter((r) => r.repo === CORE_REPO);
 
 function resetLimits(
 	limits: Limits,

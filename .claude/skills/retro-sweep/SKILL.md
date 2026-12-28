@@ -313,19 +313,21 @@ weeks those points cover wherever you cite one.
 
 ## 6c. Lapse check — weekly only
 
-Budget about 10 minutes.
+Budget about 15 minutes. It reads workflow-core and every repo that runs it
+on this machine, §2's repos among them; run both commands with a 10-minute
+timeout.
 
 ```
 node scripts/measure-lapse-check.mts > "$R/lapse.txt"
 ```
 
-1. **Classify** each candidate it lists — those the last weekly row did not
-   classify — from its title, opening its body where the title leaves it
+1. **Classify** each candidate it lists, in every repo — those no earlier row
+   of that repo classified — from its title, opening its body where the title leaves it
    open. An escape is a behaviour fault that reached `main`, a red `main` or
    red scheduled sweep included; a style-only fault or a planned change is
    not (#7947).
    Write `$R/lapse-verdicts.json`,
-   `{"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}}`:
+   `{"<repo>": {"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}}}`:
    `founderReaching` where the fault reached the founder, `outsideVisible`
    where it is hard to undo or seen outside.
 2. **Record:**
@@ -348,6 +350,11 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
      --standalone "retro-sweep lapse check (#8064)" --origin retro --no-fault --body-file "$R/lapse-<k>.md"
    ```
 
+   A repo over its limit, or the pool of repos too small to judge alone,
+   names the newest cut in force there; its ticket is filed the same way, in
+   workflow-core, with `--felt-in <repo>`, left off for the pool. With no cut
+   in force, file a ticket on the cause.
+
    A re-score reading files `Re-score <cut> by the verdict rule (#7947): <reading>`
    the same way; its session runs the `machinery-rescore` skill's one-unit form.
 4. **Findings digest:**
@@ -357,6 +364,21 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
    ```
 
    Put its output in the close comment under `**Findings digest:**`.
+
+## 6d. Gain reading — weekly only, every 28 days
+
+```
+scripts/bg-run.sh run gain node scripts/measure-repo-gain.mts --if-due --write
+```
+
+First bring `docs/data/repo-states.json` up to date where a repo has become
+active, stopped, or begun to block another: it decides whose waiting work
+counts as a slip (R8623-6). Claim `docs/data/repo-gain.jsonl` with
+`session-arbiter.js`, and run it in the background: a due reading takes over
+10 minutes, and one not due says so at once. `scripts/bg-run.sh check
+gain` names the `out=` file it printed to. Put the table of a due reading in
+the close comment whole, its notes included. Exit 3 wrote no row: name the unread input in the close.
+File nothing on a figure: none is a target (R7738-725).
 
 ## 7. Run record
 
@@ -405,7 +427,7 @@ Then append, commit and push:
 ```
 node scripts/session-arbiter.js claim docs/data/retro-runs.jsonl
 jq -c . "$R/record.json" >> docs/data/retro-runs.jsonl
-node scripts/commit-paths.js -F <file: what changed, a blank line, why, then the tally> -- docs/data/retro-runs.jsonl docs/data/outcome-signatures.jsonl docs/data/ticket-kinds.json docs/data/lapse-check.jsonl
+node scripts/commit-paths.js -F <file: what changed, a blank line, why, then the tally> -- docs/data/retro-runs.jsonl docs/data/outcome-signatures.jsonl docs/data/ticket-kinds.json docs/data/lapse-check.jsonl docs/data/repo-gain.jsonl docs/data/repo-states.json
 ```
 
 Exit 3, warning that a live session also holds the file, means your merge at
@@ -435,9 +457,9 @@ first.
 **weekly** adds each pick's class tally, the filed issues and the low-value
 count; from §6a, on a run that ran it, the verdict table (finding, fix sha, observed against
 expected, verdict), late verdicts listed apart, the unwinds filed, the carried
-backlog, the miss count and the over-cap count; from §6c, the escapes per 100
+backlog, the miss count and the over-cap count; from §6c, each repo's and the pool's escapes per 100
 against its baseline and budget, each escape's trace and the tickets
-filed; from §6b, on a run that ran it, the tickets filed and the kinds on
+filed; from §6d, a due reading's table; from §6b, on a run that ran it, the tickets filed and the kinds on
 watch; and each new step's token cost against its budget.
 
 **Flip check:** where the line just appended is the **fourth** `weekly` line

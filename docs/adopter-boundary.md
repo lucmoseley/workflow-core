@@ -15,7 +15,7 @@ The release tree an adopter installs. Tests, fixtures and TypeScript are left ou
 - `.claude/agents` — the review agents' type.
 - `.claude/skills` — every skill, bar `new-repo`.
 - `scripts` — the guards, checkers and helpers, bar the core-only scripts below.
-- `scripts/measure-turn-band.js` `scripts/bench_suite_concurrency.py` `scripts/measure-bundle-cost.js` `scripts/measure-session-cost.js` `scripts/measure-outcome-review.js` `scripts/measure-ticket-mix.js` `scripts/measure-lapse-check.mts` `scripts/sample_session_memory.py` — measuring tools a shipped file tells its reader to run, so they ship although their kind stays behind.
+- `scripts/measure-turn-band.js` `scripts/bench_suite_concurrency.py` `scripts/measure-bundle-cost.js` `scripts/measure-session-cost.js` `scripts/measure-outcome-review.js` `scripts/measure-ticket-mix.js` `scripts/measure-lapse-check.mts` `scripts/measure-repo-gain.mts` `scripts/sample_session_memory.py` — measuring tools a shipped file tells its reader to run, so they ship although their kind stays behind.
 - `scripts/browser-profile-guard.sh` — refuses a command that opens a page in Chrome directly or through the default browser, and names `scripts/open-in-chrome.mts` with the profile signed in to the session's account, derived live from `.claude.json` and Chrome's `Local State`.
 - `scripts/machine-figures.sh` — prints the machine's architecture, cores, `MemTotal` and `SwapTotal` at each session start, read live, and, on a Windows (WSL) machine, the line naming the desktop helper as the session's computer use.
 - `scripts/desktop-helper.mts` `scripts/desktop-helper.ps1` — the desktop helper the line names, which drives Windows apps through UI Automation, run through `claude-child.js desktop`; silent on any other machine, and shipped with no module flag.
@@ -66,7 +66,7 @@ The founder's personal copies on this laptop of what the plugin ships, kept so t
 
 ## Stays core-only
 
-- `scripts/check-surface-contract.js` `scripts/generate-plugin-tree.js` `scripts/lib/plugin-tree.js` `scripts/lib/release-tags.js` `scripts/lib/surface-closure.js` `scripts/release-contains.js` `scripts/release-plugin.js` — the release build, which no adopter runs.
+- `scripts/check-surface-contract.js` `scripts/generate-plugin-tree.js` `scripts/lib/plugin-tree.js` `scripts/lib/surface-closure.js` `scripts/release-contains.js` `scripts/release-plugin.js` — the release build, which no adopter runs.
 - `scripts/idle-maxworkers-bench.sh` — times this repo's own suite.
 - The suite-size drift check — ships with `scripts`, but the repo-checks registry runs it here alone: it re-measures a memory-ladder constant taken on this repo's suite.
 - `scripts/snapshot-memory.sh` — this repo's one-off memory backup.
