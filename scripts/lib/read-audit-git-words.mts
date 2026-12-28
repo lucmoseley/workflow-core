@@ -1,13 +1,13 @@
 import { GIT_VALUED } from "./git-options.js";
 
 export function stepGitOptions(
-	words: readonly unknown[],
+	words: readonly string[],
 	onOption: (option: string, at: number) => void,
 ): number {
 	let at = 0;
 	while (at < words.length) {
-		const word = String(words[at]);
-		if (!word.startsWith("-")) break;
+		const word = words[at];
+		if (!word?.startsWith("-")) break;
 		onOption(word, at);
 		at += GIT_VALUED.has(word) ? 2 : 1;
 	}
