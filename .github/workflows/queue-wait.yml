@@ -3,7 +3,6 @@ name: Queue ref waiting 2h
 # The off-machine stall check (#4443, #4458): scripts/queue-wait-alarm.js
 # fails where the oldest queue ref has waited past QUEUE_BACKSTOP_MS, in
 # scripts/lib/queue-wait-alarm.js.
-# Read-only: it reads refs, the activity feed and comparisons with main.
 # Its red reaches the founder as one bot mention per stall, from the
 # tracker's alarm-notice.yml running scripts/alarm-notice.js (#4939).
 #
@@ -39,8 +38,7 @@ jobs:
     name: No queue ref waited over 2 hours - if red, read the queue ticket
     if: ${{ github.repository == 'lucmoseley/workflow-core' }}
     runs-on: ubuntu-latest
-    # A guess: a checkout, one API read with retries, and two per queue ref
-    # plus one per push to it.
+    # guess, #8632
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4

@@ -1,3 +1,4 @@
+const { objectOrThrow } = require("./json-shape.mts");
 const {
 	QUEUE_HEADS,
 	QUEUE_PREFIX,
@@ -41,21 +42,24 @@ const isPush = (p) =>
  * @returns {Promise<boolean>}
  */
 async function isOnMain(get, sha) {
-	const compared = /** @type {{status?: unknown}|null} */ (
-		await get(`/compare/main...${sha}?per_page=1`)
+	const { status } = objectOrThrow(
+		await get(`/compare/main...${sha}?per_page=1`),
+		`the comparison of ${sha} with main`,
+		{ status: "string" },
 	);
-	const onMain = ON_MAIN.get(String(compared?.status));
+	const onMain = ON_MAIN.get(status);
 	if (onMain === undefined)
-		throw new Error(`no comparison of ${sha} with main`);
+		throw new Error(`${sha} compares with main as ${status}`);
 	return onMain;
 }
 
 /**
  * @param {Get} get
  * @param {string} ref
+ * @param {string} waitingSha
  * @returns {Promise<number|null>}
  */
-async function readWaitStart(get, ref) {
+async function readWaitStart(get, ref, waitingSha) {
 	const feed = await get(
 		`/activity?ref=${encodeURIComponent(ref)}&per_page=${PUSH_PAGE}`,
 	);
@@ -69,7 +73,7 @@ async function readWaitStart(get, ref) {
 	);
 	let since = null;
 	for (const push of deleted === -1 ? feed : feed.slice(0, deleted)) {
-		if (await isOnMain(get, push.after)) break;
+		if (push.after !== waitingSha && (await isOnMain(get, push.after))) break;
 		since = Date.parse(push.timestamp);
 	}
 	return since;
@@ -101,7 +105,7 @@ async function judgeQueue(get, now) {
 			});
 			continue;
 		}
-		const since = await readWaitStart(get, ref);
+		const since = await readWaitStart(get, ref, sha);
 		if (since === null)
 			skipped.push({
 				stalled: false,

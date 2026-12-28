@@ -106,7 +106,7 @@ describe("lib/queue-wait-alarm.js", () => {
 	});
 
 	it.each(["behind", "identical"])(
-		"leaves out a queue ref whose sha main holds, compared as %s",
+		"leaves out a queue ref whose sha main holds, compared as %s (#8632)",
 		async (status) => {
 			const r = await run(stub([created(125), created(5)], { Q0: status }));
 			expect(r.code).toBe(0);
@@ -125,7 +125,7 @@ describe("lib/queue-wait-alarm.js", () => {
 		},
 	);
 
-	it("counts a ref pushed again after it landed from its first push since", async () => {
+	it("counts a ref pushed again after it landed from its first push since (#8632)", async () => {
 		const pushedAgain = (min: number): Activity[] => [
 			[1, "push"],
 			[min, "push", "SECOND"],
@@ -139,6 +139,14 @@ describe("lib/queue-wait-alarm.js", () => {
 		const stale = await run(stub([pushedAgain(121)], landed));
 		expect(stale.code).toBe(1);
 		expect(stale.out).toContain(`first push not on main, at ${ago(121)}`);
+	});
+
+	it("skips a ref whose newest push the feed does not list yet after a landed one", async () => {
+		const r = await run(
+			stub([[[200, "branch_creation", "LANDED"]]], { LANDED: "behind" }),
+		);
+		expect(r.code).toBe(0);
+		expect(r.out).toContain("its activity feed lists no waiting push.");
 	});
 
 	it.each([
