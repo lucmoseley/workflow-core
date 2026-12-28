@@ -129,3 +129,4 @@
 {"source":"ask e677023a394f","why":"R8619-12","session":"84c4c72c-2356-489a-8f71-147fee536103","issue":8619,"check":"round","at":"2026-12-27T18:39:27.458Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8628","why":"The words quoted on this ticket are already in the register as R8585-1; the ticket sets no new rule.","session":"ab827f25-6c1d-4a64-ac88-107805cd98ea","issue":8628,"at":"2026-12-27T21:07:14.182Z"}
 {"source":"ask cb931bb34058","why":"The same answer was already recorded on 26 December as R8454-4, and the trial it covers has finished","session":"0ad0c003-947b-4188-932d-4a03f448b7bd","issue":8454,"check":"round","at":"2026-12-27T21:44:01.388Z"}
+{"source":"ask 1a6727b3a9a6","why":"He did not choose: he said he was not sure we were ready to decide and asked about undone tests. Round 1 is withdrawn; Q2 replaces it.","session":"c5ef6d9e-b5b9-4d87-ba01-cc3a164a824e","issue":8621,"check":"round","at":"2026-12-28T10:53:50.577Z"}
