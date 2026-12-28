@@ -10,6 +10,7 @@ const { PAIR_WAIT_MS } = require("./lib/chrome-profile.mts");
 const { COMMAND_START_MS, OPEN_WAIT_MS } = require("./lib/chrome-windows.mts");
 const {
 	appendConsoleRow,
+	CONSOLE_SCHEMA,
 	NOT_CONNECTED,
 	parseConsoleRead,
 	readChildWords,
@@ -60,6 +61,8 @@ function runChromeChild(planDir, timeoutMs) {
 			"1",
 			"--prompt-file",
 			PROMPT_FILE,
+			"--schema",
+			JSON.stringify(CONSOLE_SCHEMA),
 		],
 		{
 			cwd: "/",

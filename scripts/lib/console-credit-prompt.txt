@@ -2,7 +2,7 @@ Read one page in the browser: https://platform.claude.com/settings/billing
 
 Open it in a new tab and read its Promotional credits section.
 
-Your whole reply is one JSON object and nothing else, with these fields:
+Report these fields:
 
 - "page": "billing" where the Billing page's Promotional credits section is on screen, "sign-in" where a sign-in page came instead, "no-browser" where the browser tools say the extension is not connected, "other" for anything else, a section you did not finish reading included.
 - "signedInAs": the email address the page's account menu shows, or null where none is shown.

@@ -128,7 +128,7 @@ describe("judge", () => {
 		"--timeout-ms is a whole number of milliseconds, 1 or more.";
 	const modelRefusal =
 		"--model names the judge's model, such as sonnet or opus.";
-	const schemaRefusal = "--schema is the judge's answer schema, a JSON object.";
+	const schemaRefusal = "--schema is the answer's JSON schema, a JSON object.";
 	const bounded = ["--timeout-ms", "60000"];
 	const modelled = ["--model", "sonnet"];
 	it.each([
