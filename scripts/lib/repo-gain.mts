@@ -258,14 +258,9 @@ export function parseGainRows(
 	});
 }
 
-export function buildSlipLine(
-	rows: ReadingRow[],
-	since: string,
-): string | null {
+export function buildSlipLine(rows: ReadingRow[]): string | null {
 	const newest = rows.findLast((r) => r.kind === "balance");
-	return newest !== undefined &&
-		newest.slips.length > 0 &&
-		newest.date >= since.slice(0, 10)
+	return newest !== undefined && newest.slips.length > 0
 		? buildBalanceText(newest)
 		: null;
 }

@@ -201,10 +201,7 @@ describe("a balance slip (R8623-6)", () => {
 			{ repo: "a", tickets: 2, oldestDays: 9 },
 			{ repo: "b", tickets: 1, oldestDays: 4 },
 		]);
-		expect(buildSlipLine([row], "2026-12-27T07:00:00Z")).toContain(
-			"took 50.0% of session hours",
-		);
-		expect(buildSlipLine([row], "2026-12-29T07:00:00Z")).toBeNull();
+		expect(buildSlipLine([row])).toContain("took 50.0% of session hours");
 	});
 
 	it("names none where they had no ready work, or the core took a third or less", () => {

@@ -20,6 +20,7 @@ const { foldHome, homeDir } = require("./home-path.js");
 const { coreRoot, foldPostedText } = require("./script-path.js");
 const lapse = require("./lapse-check.mts");
 const gain = require("./repo-gain.mts");
+const purpose = require("./purpose-check.mts");
 const { readJsonl } = require("./jsonl.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const { objectsOrThrow, stringOrEmpty } = require("./json-shape.mts");
@@ -619,16 +620,19 @@ function readLapse(nowMs) {
 }
 
 /**
- * @param {string} since
- * @returns {string|null}
+ * @template Row
+ * @param {{DATASET: string, parse: (rows: unknown[] | undefined, what: string) => Row[],
+ *   build: (rows: Row[]) => string | null}} source
+ * @param {ReviewIssue[]} reviews
+ * @returns {string | null}
  */
-function readSlip(since) {
+function readUntold({ DATASET, parse, build }, reviews) {
 	try {
-		const file = path.join(coreRoot(), gain.DATASET);
-		return gain.buildSlipLine(
-			gain.parseGainRows(readJsonl(file)?.rows, file),
-			since,
-		);
+		const file = path.join(coreRoot(), DATASET);
+		const line = build(parse(readJsonl(file)?.rows, file));
+		return line !== null && reviews.some(({ body }) => body.includes(line))
+			? null
+			: line;
 	} catch (e) {
 		return `Not read: ${parseErrLine(e)}`;
 	}
@@ -872,7 +876,22 @@ async function renderWindow({
 		wslCurrency: await readWslCurrency(wslCurrency),
 		staleRun: readStaleRun(),
 		lapse: readLapse(now.getTime()),
-		slip: readSlip(since),
+		slip: readUntold(
+			{
+				DATASET: gain.DATASET,
+				parse: gain.parseGainRows,
+				build: gain.buildSlipLine,
+			},
+			reviews,
+		),
+		aims: readUntold(
+			{
+				DATASET: purpose.DATASET,
+				parse: purpose.parsePurposeRows,
+				build: purpose.buildAimsLine,
+			},
+			reviews,
+		),
 	});
 }
 

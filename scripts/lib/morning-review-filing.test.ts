@@ -37,22 +37,63 @@ const primitivesSection = (stdout: string) =>
 	);
 
 describe("morning-review-filing.js (#2011, #5148)", () => {
-	describe("the let-through faults line from the lapse check's newest row (#8064)", () => {
-		const seedCore = () => {
-			const core = fs.mkdtempSync(path.join(os.tmpdir(), "lapse-core-"));
-			vi.stubEnv("WFC_SCRIPT_ROOT", core);
-			onTestFinished(() => fs.rmSync(core, { recursive: true, force: true }));
-			return core;
-		};
-		const writeDataset = (text: string) => {
-			const at = path.join(seedCore(), "docs/data/lapse-check.jsonl");
-			fs.mkdirSync(path.dirname(at), { recursive: true });
-			fs.writeFileSync(at, text);
-		};
+	const seedCore = () => {
+		const core = fs.mkdtempSync(path.join(os.tmpdir(), "review-core-"));
+		vi.stubEnv("WFC_SCRIPT_ROOT", core);
+		onTestFinished(() => fs.rmSync(core, { recursive: true, force: true }));
+		return core;
+	};
+	const writeDataset = (name: string, text: string) => {
+		const at = path.join(seedCore(), "docs/data", name);
+		fs.mkdirSync(path.dirname(at), { recursive: true });
+		fs.writeFileSync(at, text);
+	};
 
+	describe("a slip told in one review only", () => {
+		afterEach(() => vi.useRealTimers());
+
+		it.each([
+			[
+				"aim (#8654)",
+				"purpose-check.jsonl",
+				{
+					date: "2026-10-10",
+					issue: 9000,
+					aims: ["fast", "right", "cheap", "light"].map((aim) => ({
+						aim,
+						state: aim === "cheap" ? "slipping" : "on track",
+						figure: "40% of the week unused",
+					})),
+				},
+				"## Aims\n\nSlipping in the quarter to 2026-10-10 (#9000): cheap: 40% of the week unused.",
+			],
+			[
+				"balance (#8637)",
+				"repo-gain.jsonl",
+				{
+					kind: "balance",
+					date: "2026-10-10",
+					coreShare: 0.5,
+					slips: [{ repo: "a", tickets: 1, oldestDays: 9 }],
+					unread: [],
+				},
+				"## Balance\n\nBalance slipped: workflow-core took 50.0%",
+			],
+		])("%s", async (_, name, newest, told) => {
+			seed([]);
+			writeDataset(name, `${JSON.stringify(newest)}\n`);
+			await reviewAt("2026-10-10T07:00:00.000Z");
+			await reviewAt("2026-10-11T07:00:00.000Z");
+			const [first, second] = readCreated();
+			expect(first.body).toContain(told);
+			expect(second.body).not.toContain(told);
+		});
+	});
+
+	describe("the let-through faults line from the lapse check's newest row (#8064)", () => {
 		it("names the row it could not read, and files the rest", async () => {
 			seed([]);
-			writeDataset('{"date":1}\n');
+			writeDataset("lapse-check.jsonl", '{"date":1}\n');
 			expect((await file()).status).toBe(0);
 			expect(readCreated()[0].body).toMatch(
 				/## Faults let through\n\nNot read: `.*field date is not a string`/,
