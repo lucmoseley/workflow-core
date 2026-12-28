@@ -69,15 +69,16 @@ esac`,
 	);
 }
 
-function start(copied: string, account = ACCOUNT) {
+const buildLoginArgs = (account: string) => ["--account", account];
+
+function start(copied: string, args = buildLoginArgs(ACCOUNT)) {
 	const child = keptSpawn("signal").spawn(
 		process.execPath,
 		[
 			path.join(__dirname, "claude-sign-in.mts"),
 			"--config-dir",
 			path.join(dir, "seat"),
-			"--account",
-			account,
+			...args,
 		],
 		{
 			detached: true,
@@ -178,8 +179,48 @@ describe("#8524: a config folder is signed in through one page, closed after", (
 		expect(fs.readFileSync(accountFile(), "utf8")).toBe(holder);
 	});
 
+	it.each([
+		["signed in", ACCOUNT, "met: "],
+		["signed out", null, "unmet: "],
+	])(
+		"--check says a folder is %s, opening nothing",
+		async (state, holder, verdict) => {
+			fs.mkdirSync(path.join(dir, "seat"));
+			if (holder) fs.writeFileSync(accountFile(), holder);
+			const { status, out } = await start("true", ["--check"]).ended;
+			expect(out).toBe(`${verdict}${path.join(dir, "seat")} is ${state}\n`);
+			expect(status).toBe(0);
+			expect(desktop.read()).toEqual([FOUNDERS]);
+		},
+	);
+
+	it.each([
+		["neither", []],
+		["both", ["--check", ...buildLoginArgs(ACCOUNT)]],
+	])("refuses a call with %s of --account and --check", async (_, args) => {
+		const { status, out } = await start("true", args).ended;
+		expect(out).toContain("with one of --account and --check");
+		expect(status).toBe(2);
+	});
+
+	it("--check prints unmet where the folder's login cannot be read", async () => {
+		fs.mkdirSync(path.join(dir, "seat"));
+		fs.writeFileSync(accountFile(), '"');
+		const { status, out } = await start("true", ["--check"]).ended;
+		expect(out).toMatch(/^unmet: .* could not be read: .*printed no JSON/);
+		expect(status).toBe(0);
+	});
+
+	it("--check names a folder that does not exist", async () => {
+		const { out } = await start("true", ["--check"]).ended;
+		expect(out).toBe(`unmet: ${path.join(dir, "seat")} does not exist\n`);
+	});
+
 	it("opens nothing for an account no Chrome profile is signed in to", async () => {
-		const { status, out } = await start("true", "nobody@example.test").ended;
+		const { status, out } = await start(
+			"true",
+			buildLoginArgs("nobody@example.test"),
+		).ended;
 		expect(out).toContain("0 Chrome profiles are signed in to");
 		expect(status).toBe(1);
 		expect(desktop.read()).toEqual([FOUNDERS]);

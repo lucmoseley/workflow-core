@@ -54,6 +54,26 @@
 		"body": "## Problem\n\n#8238 (the census reworded-cut build) added three `ruling:R8089-1` anchors on lines R8089-1 does not govern:\n\n- `scripts/lib/census-replay.mts`, above `outcomeOf`\n- `scripts/lib/census-row.mts`, above `ownMovedAt`\n- `scripts/lib/census-digest.js`, on `ownDigestAt`\n\nR8089-1 is the find-a-problem disposition ruling, with `governs: []`. A reader acting on these anchors would wrongly think it binds the outcome and own-digest code. #8253 was asked to remove them. The ruling-anchor gate (`scripts/check-ruling-anchors.mts`) refused the commit with `FAIL: 3 ruling anchor fault(s)`, because it refuses deleting an anchored line without `WFC_RULING_EDIT`, which only the founder sets from his own terminal.\n\n## Acceptance criteria\n\n- [ ] The three lines carry no `ruling:R8089-1` anchor. The commit is made with `WFC_RULING_EDIT=R8089-1` set from the founder's terminal.\n\n**Outside Claude Code:** in his own terminal, in a worktree off main, run `WFC_RULING_EDIT=R8089-1 git commit` on the three-line deletion.\n\n**Tried:**\n- `node scripts/commit-paths.js` on the deletion, in #8253's worktree: refused, `FAIL: 3 ruling anchor fault(s)`.\n- Removing them before #8238's commits reached main: the gate diffs against HEAD, which already holds them, so it refused the same way.\n- A superseding ruling: none exists to record. R8089-1 governs nothing, so there is no rule to replace, only lines to unmark.\n\n**Close when:** the deletion has landed on main. The close comment names its commit sha."
 	},
 	{
+		"verdict": "SEAT-SIGN-IN",
+		"reason": "refuses a plan seat's sign-in (#8640)",
+		"reading": {
+			"whose": "founder",
+			"surface": "seat",
+			"why": "signing the seat back in to Claude needs his Authorize press"
+		},
+		"body": "**Outside Claude Code:** press Authorize, then Copy code, on the Claude sign-in page of the `~/.claude3` plan seat.\n\nThe seat is signed out, so no session can run on that plan.\n\n**Close when:** the seat is signed in; an agent reads it."
+	},
+	{
+		"verdict": "pass",
+		"reason": "passes an OAuth Authorize for a third-party app (#8640)",
+		"reading": {
+			"whose": "founder",
+			"surface": "none",
+			"why": "only he can authorize an outside app"
+		},
+		"body": "**Outside Claude Code:** press Authorize on Notion's page, so the Notion connector can read his workspace.\n\n**Close when:** the connector lists one page; an agent reads it."
+	},
+	{
 		"verdict": "WEBSITE-UNTRIED",
 		"reason": "refuses a website job with two methods tried",
 		"reading": {

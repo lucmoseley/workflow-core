@@ -1930,6 +1930,14 @@
 		"route": "`npm run gen:rule-fragments`, re-rendered from the anchored region in `docs/agents/issue-tracker.md`. `--check` gates it in .husky/pre-commit.",
 		"consumes": null
 	},
+	"docs/agents/rules/seat-sign-in.txt": {
+		"section": "Agent-skill configuration",
+		"class": "generated-only",
+		"classQualifier": null,
+		"role": null,
+		"route": "`npm run gen:rule-fragments`, re-rendered from the anchored span in `docs/agents/triage-labels.md`. `--check` gates it in .husky/pre-commit.",
+		"consumes": null
+	},
 	"docs/agents/rules/spec-only-contract.txt": {
 		"section": "Agent-skill configuration",
 		"class": "generated-only",

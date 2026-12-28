@@ -98,6 +98,8 @@ const TRIGGERS = {
 		"applying, removing or reading `takes:children` or `takes:human`",
 
 	"founder-acts": TAKES_HUMAN,
+	"seat-sign-in":
+		"a `gh issue create`, `gh issue edit` or `scripts/file-issue.js` applying `takes:human` to a Claude plan seat's sign-in",
 	"no-command-opens-shape": TAKES_HUMAN,
 	"repo-file-act": TAKES_HUMAN,
 	"gate-basis-line":

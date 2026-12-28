@@ -77,6 +77,12 @@ const readRepoFileAct = () =>
 		"An act that ends in a repo file is never an outside act",
 		"takes-label",
 	);
+const readSeatSignIn = () =>
+	require("./rule-text.js").readRuleTextOr(
+		"seat-sign-in",
+		"Give the founder the sign-in in the reply, and gate the ticket whose work needs the seat on it",
+		"takes-label",
+	);
 const readFounderActs = () =>
 	require("./rule-text.js").readRuleTextOr(
 		"founder-acts",
@@ -160,7 +166,7 @@ const CLOSE_WHEN_LINE = /Close when:[ \t*]*[^\s*]/;
  * @typedef {{min: number, fault: HumanFault, tries: string, says: string}} SurfaceTries
  */
 
-/** @satisfies {Record<import("./founder-act.mts").Surface, SurfaceTries|null>} */
+/** @satisfies {Record<Exclude<import("./founder-act.mts").Surface, "seat">, SurfaceTries|null>} */
 const SURFACE_TRIES = {
 	website: {
 		min: TRIED_MIN, // ruling:R7738-352
@@ -203,7 +209,7 @@ const buildTriedList = ({ min }, each) =>
 /**
  * @typedef {"NO-OUTSIDE-ACT"|"BARRED-NOT-IMPOSSIBLE"|"REPO-FILE-ACT"|"NO-CLOSE-WHEN"
  *   |"SESSION-STEP"|"WEBSITE-UNTRIED"|"SURFACE-UNTRIED"|"REFUSED-UNTRIED"
- *   |"DESKTOP-UNTRIED"} HumanFault
+ *   |"DESKTOP-UNTRIED"|"SEAT-SIGN-IN"} HumanFault
  * @typedef {{fault: HumanFault, line: string, why: string|null}} HumanFound
  */
 
@@ -253,6 +259,10 @@ const HUMAN_FAULTS = {
 		fix: () =>
 			`Run \`node ${scriptPath("claude-child.js")} desktop --browser-profile <profile>\` (the browser-ladder skill, §The desktop child); hand back only where it fails, adding it to the list with its \`stopReason\` (#8345). ${OVERRIDE_WAY}`,
 	},
+	"SEAT-SIGN-IN": {
+		says: "step is a Claude plan seat's sign-in, which gets no ticket of its own",
+		fix: () => `${readSeatSignIn()} ${OVERRIDE_WAY}`,
+	},
 };
 
 /**
@@ -274,6 +284,7 @@ function scriptFault(body, line) {
  * @returns {HumanFault|null}
  */
 function readingFault(body, line, { whose, surface }) {
+	if (surface === "seat") return "SEAT-SIGN-IN";
 	const owed = SURFACE_TRIES[surface];
 	if (!owed) return WHOSE_FAULT[whose];
 	const items = triedItems(body);
