@@ -645,6 +645,12 @@
 					"text": "HIGH — Multiple patterns — strong injection signal"
 				},
 				{
+					"id": "scope-kill",
+					"core": "tell-scope-kills",
+					"kind": "notice",
+					"text": "in this session's scope since you were last told"
+				},
+				{
 					"id": "image-budget-warn",
 					"core": "guard-image-budget",
 					"kind": "notice",
@@ -1387,6 +1393,11 @@
 					"id": "skill-refused",
 					"kind": "inject",
 					"text": "A SKILL WHOSE FRONTMATTER CARRIES"
+				},
+				{
+					"id": "failed-call-scope-kill",
+					"kind": "notice",
+					"text": "in this session's scope since you were last told"
 				}
 			]
 		},

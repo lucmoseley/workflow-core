@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 const { run } = require("./lib/guard-entry.js");
+const { buildHostPorts } = require("./lib/scope-kill-notice-host.js");
 const { decide } = require("./lib/failed-call-rules.js");
 
 run({
@@ -9,5 +10,5 @@ run({
 	noun: "failed call",
 	event: "PostToolUseFailure",
 	decide,
-	ports: ({ payload }) => ({ payload }),
+	ports: ({ payload, log }) => ({ payload, ...buildHostPorts({ log }) }),
 });

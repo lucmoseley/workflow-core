@@ -18,6 +18,7 @@ const run = (
 		fakeKitContext({
 			payload,
 			ruleText,
+			scopeKills: () => null,
 			log: (what: string) => logged.push(what),
 		}),
 	);

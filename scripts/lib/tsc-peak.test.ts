@@ -4,12 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { keptSpawn } from "./kept-spawn.js";
-import {
-	buildMeasuredArgv,
-	hasScratchOperand,
-	oomKillsOf,
-	peakMbOf,
-} from "./tsc-peak.js";
+import { oomKillsOf } from "./oom-kills.js";
+import { buildMeasuredArgv, hasScratchOperand, peakMbOf } from "./tsc-peak.js";
 import { managerAnswersOnce } from "./user-scope.js";
 import { waitUntil } from "./wait-for.ts";
 
