@@ -207,6 +207,7 @@ const LOAD_POLL_MS = 15_000;
 const LOAD_HOLD_MS = 5 * 60 * 1000;
 
 const LOAD_NO_HOLD_ENV = "WFC_LOAD_NO_HOLD";
+const DIRECT_WAIT_ENV = "WFC_DIRECT_WAIT_MS";
 
 /**
  * @param {{ pollMs?: number, timeoutMs?: number, read?: () => LoadReading, sleepFn?: (ms: number) => Promise<void>, out?: { write: (s: string) => unknown }, env?: NodeJS.ProcessEnv }} [options]
@@ -271,5 +272,7 @@ module.exports = {
 	loadCeiling,
 	sessionCeiling,
 	holdForLoad,
+	DIRECT_WAIT_ENV,
+	LOAD_HOLD_MS,
 	LOAD_NO_HOLD_ENV,
 };
