@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -102,8 +103,9 @@ describe("a linked worktree's dirt", () => {
 		const wt = worktreeOf("dead-owner-17", 30);
 		dirtyIn(wt, "a.txt", 30, "seed\nrow-b\nrow-c\n");
 
-		await run();
+		const r = await run();
 
+		expect(r.status).toBe(0);
 		const [body] = bodyOf();
 		expect(body).toContain("| yes, every line it appends |");
 		expect(body).toContain("holds nothing unlanded");
@@ -119,8 +121,24 @@ describe("a linked worktree's dirt", () => {
 		const wt = worktreeOf("dead-owner-18", 30);
 		dirtyIn(wt, "a.txt", 30, content);
 
-		await run();
+		const r = await run();
 
+		expect(r.status).toBe(0);
+		const [body] = bodyOf();
+		expect(body).toContain("| no |");
+		expect(body).not.toContain("holds nothing unlanded");
+	});
+
+	it("does not read held rows as landed over a staged row main lacks (#8655)", async () => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\n" });
+		const wt = worktreeOf("dead-owner-19", 30);
+		fs.writeFileSync(path.join(wt, "a.txt"), "seed\nrow-x\n");
+		spawnSync("git", ["add", "a.txt"], { cwd: wt });
+		dirtyIn(wt, "a.txt", 30, "seed\nrow-b\n");
+
+		const r = await run();
+
+		expect(r.status).toBe(0);
 		const [body] = bodyOf();
 		expect(body).toContain("| no |");
 		expect(body).not.toContain("holds nothing unlanded");

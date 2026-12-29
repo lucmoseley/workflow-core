@@ -278,6 +278,20 @@ describe("remove-orphaned-worktree", () => {
 		expect(fs.existsSync(wt)).toBe(true);
 	});
 
+	it("refuses a staged new file whose lines origin/main holds only out of order (#8655)", async () => {
+		landOnOrigin({
+			"n.js": "if (a) {\n  go();\n}\nif (b) {\n  stop();\n}\n",
+		});
+		const wt = worktree();
+		fs.writeFileSync(path.join(wt, "n.js"), "if (a) {\n  stop();\n}\n");
+		git(wt, "add", "n.js");
+
+		const r = await remove(wt);
+
+		expectRefused(r, "changed and not on origin/main's history: n.js");
+		expect(fs.existsSync(wt)).toBe(true);
+	});
+
 	it("removes a worktree whose change matches origin/main only by lines, its own git child gone from the live-process check (#6281)", async () => {
 		landOnOrigin({ "a.txt": "worktree edit\nlater\n" });
 		const wt = worktree();
