@@ -893,6 +893,12 @@
 					"text": "Synthetic load runs inside a cap of at most "
 				},
 				{
+					"id": "uncapped-unit",
+					"core": "guard-cpu-load",
+					"kind": "deny",
+					"text": " sets no memory cap within "
+				},
+				{
 					"id": "inert-bash",
 					"core": "guard-agent-poll",
 					"kind": "deny",

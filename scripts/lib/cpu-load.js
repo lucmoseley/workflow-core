@@ -14,6 +14,7 @@ const {
 	walkStart,
 } = require("./shell-parse.js");
 const { fallbackDeny } = require("./guard-verdict.js");
+const { MEMORY_BOUND, MEMORY_MAX_BYTES } = require("./session-scope.js");
 const {
 	afterSlash,
 	isAssignment,
@@ -28,6 +29,13 @@ const ZERO = BigInt(0);
 const ONE = BigInt(1);
 const TWO = BigInt(2);
 const HUNDRED = BigInt(100);
+
+const SIZE_UNITS = ["B", "K", "M", "G", "T"];
+const MEMORY_CAP = MEMORY_BOUND.map(([name, , value]) => {
+	const shown =
+		name === "MemoryMax" ? `${MEMORY_MAX_BYTES / 1024 ** 2}M` : value;
+	return `-p ${name}=${shown}`;
+}).join(" ");
 
 // guess, #5529
 const MAX_DEPTH = 3;
@@ -71,7 +79,7 @@ const CAP_WRAPPERS = ["systemd-run", "taskset"];
 
 const SINKS = ["cat", "tee", "dd", "pv"];
 
-const QUOTA_VALUE_FLAGS = [
+const UNIT_VALUE_FLAGS = [
 	"-u",
 	"--unit",
 	"-E",
@@ -88,6 +96,13 @@ const QUOTA_VALUE_FLAGS = [
 	"--working-directory",
 	"--on-calendar",
 	"--on-active",
+	"--on-boot",
+	"--on-startup",
+	"--on-unit-active",
+	"--on-unit-inactive",
+	"--expand-environment",
+	"--background",
+	"--json",
 	"--timer-property",
 	"--path-property",
 	"--socket-property",
@@ -108,7 +123,7 @@ const SHELL_VALUE_FLAGS = ["-o", "+o", "-O", "+O", "--rcfile", "--init-file"];
  * @property {CpuLoadContext} ctx
  * @typedef {{ capped: boolean, runFrom: number }} Cap
  * @typedef {object} Verdict
- * @property {"generator" | "capped" | "multi"} kind
+ * @property {"generator" | "capped" | "multi" | "unbounded"} kind
  * @property {string} where
  * @property {FallbackRead} [fell]
  * @typedef {{ segment: string, spans: string[],
@@ -142,17 +157,17 @@ const ifsWords = (s) => s.split(/[ \t\n]+/).filter((w) => w !== "");
  * @param {string[]} words
  * @param {number} i
  * @param {string[]} spans
- * @returns {{ step: number, v: string } | { runFrom: number }}
+ * @returns {{ step: number, v: string, flag?: string } | { runFrom: number }}
  */
-function quotaWord(words, i, spans) {
+function unitWord(words, i, spans) {
 	const w = lit(words[i] ?? "", spans).text;
 	if (w === "--") return { runFrom: i + 1 };
 	if (w === "-p" || w === "--property")
 		return { step: 2, v: lit(words[i + 1] ?? "", spans).text };
 	if (w.startsWith("-p") || w.startsWith("--property="))
 		return { step: 1, v: w.replace(/^--property=/, "").replace(/^-p/, "") };
-	if (QUOTA_VALUE_FLAGS.includes(w)) return { step: 2, v: "" };
-	if (w.startsWith("-")) return { step: 1, v: "" };
+	if (UNIT_VALUE_FLAGS.includes(w)) return { step: 2, v: "" };
+	if (w.startsWith("-")) return { step: 1, v: "", flag: w };
 	return { runFrom: i };
 }
 
@@ -168,30 +183,40 @@ function quotaOf(v) {
 	return BigInt.asIntN(64, quota + ONE);
 }
 
+/** @param {string} v */
+function isWithinSessionBound(v) {
+	const m = /^([0-9]+(?:\.[0-9]+)?)([BKMGT]?)$/.exec(v);
+	if (!m) return false;
+	const scale = 1024 ** Math.max(SIZE_UNITS.indexOf(m[2] ?? ""), 0);
+	return Number(m[1]) * scale <= MEMORY_MAX_BYTES;
+}
+
 /**
  * @param {string[]} words
  * @param {string[]} spans
- * @param {Scan} scan
- * @returns {Cap}
  */
-function cappedQuota(words, spans, scan) {
+function parseUnit(words, spans) {
 	/** @type {bigint | null | undefined} */
 	let quota;
+	let memory = false;
+	let user = false;
+	let asks = false;
 	let runFrom = words.length;
 	for (let i = 1; i < words.length; ) {
-		const r = quotaWord(words, i, spans);
+		const r = unitWord(words, i, spans);
 		if ("runFrom" in r) {
 			runFrom = r.runFrom;
 			break;
 		}
 		const q = quotaOf(r.v);
 		if (q !== undefined) quota = q;
+		if (r.v.startsWith("MemoryMax="))
+			memory = isWithinSessionBound(r.v.slice("MemoryMax=".length));
+		user ||= r.flag === "--user";
+		asks ||= r.flag === "--help" || r.flag === "-h" || r.flag === "--version";
 		i += r.step;
 	}
-	return {
-		capped: typeof quota === "bigint" && quota <= scan.maxQuota,
-		runFrom,
-	};
+	return { quota, unbounded: user && !asks && !memory, runFrom };
 }
 
 /**
@@ -365,14 +390,20 @@ const buildGenerator = (where) => ({ kind: "generator", where });
  */
 function underCap({ capped, runFrom }, judgeRest) {
 	const inner = judgeRest(runFrom);
-	return capped && inner ? { ...inner, kind: "capped" } : inner;
+	if (!capped || !inner || inner.kind === "unbounded") return inner;
+	return { ...inner, kind: "capped" };
 }
 
 /** @type {Judge} */
-const judgeQuota = (at, words, spans, scan) =>
-	underCap(cappedQuota(words, spans, scan), (from) =>
+const judgeUnit = (at, words, spans, scan) => {
+	const { quota, unbounded, runFrom } = parseUnit(words, spans);
+	const capped = typeof quota === "bigint" && quota <= scan.maxQuota;
+	const inner = underCap({ capped, runFrom }, (from) =>
 		judge(at, words.slice(from), spans, scan),
 	);
+	if (!unbounded || (inner !== null && inner.kind !== "capped")) return inner;
+	return { kind: "unbounded", where: at.where };
+};
 
 /** @type {Judge} */
 const judgeTaskset = (at, words, spans, scan) =>
@@ -471,7 +502,7 @@ function judgeScriptWrapper(at, words, spans, scan) {
 const JUDGES = new Map([
 	["flock", judgeScriptWrapper],
 	["watch", judgeScriptWrapper],
-	["systemd-run", judgeQuota],
+	["systemd-run", judgeUnit],
 	["taskset", judgeTaskset],
 	["yes", judgeYes],
 	["stress", judgeStress],
@@ -668,13 +699,28 @@ function commandAt(st, { sep, words, segIdx }, idx) {
  * @param {number} idx
  * @returns {Verdict | null}
  */
+function judgeCondition(st, command, idx) {
+	const [head, ...rest] = command.words;
+	if (head !== "while" && head !== "until") return null;
+	const run = runWords(rest[0] === "!" ? rest.slice(1) : rest);
+	if (!isRelevant(run)) return null;
+	const verdict = judge(commandAt(st, command, idx), run, st.spans, st.scan);
+	return verdict?.kind === "unbounded" ? verdict : null;
+}
+
+/**
+ * @param {ScanState} st
+ * @param {Command} command
+ * @param {number} idx
+ * @returns {Verdict | null}
+ */
 function scanCommand(st, command, idx) {
 	const { sep, words } = command;
 	if (isCaseSyntax(command)) return null;
 	const first = words[0] ?? "";
 	if (first.startsWith("#")) return null;
 	const loop = loopWord(st, command);
-	if (loop !== undefined) return loop;
+	if (loop !== undefined) return loop ?? judgeCondition(st, command, idx);
 	if (words.length === 0) return null;
 	const top = st.frames.at(-1);
 	const runWord = unredirectedWords(words)[0];
@@ -742,6 +788,16 @@ const WHY = {
 		"is a capped CPU load generator beside another, or started in a loop — two caps add up to more than one",
 };
 
+/** @param {string} where */
+const buildUnboundedReason = (where) =>
+	`Refused: \`${where}\` sets no memory cap within the session's ${MEMORY_MAX_BYTES / 1024 ** 3} GiB bound. \`systemd-run --user\` starts the job outside the session's scope, so without one it can take the whole machine (#8668).
+
+Give it a \`MemoryMax\` no larger than that bound:
+
+  systemd-run --user ${MEMORY_CAP} -- <the command>
+
+A job that needs more runs fewer things at once.`;
+
 /**
  * @param {string} command
  * @param {CpuLoadContext} ctx
@@ -765,11 +821,13 @@ function decide(command, ctx) {
 	});
 	if (verdict?.fell) return fallbackDeny(ctx, verdict.fell);
 	if (verdict === null || verdict.kind === "capped") return null;
+	if (verdict.kind === "unbounded")
+		return { deny: buildUnboundedReason(verdict.where) };
 	const reason = `Refused: \`${verdict.where}\` ${WHY[verdict.kind]}. Every session shares this machine's ${cores} cores; on 23 Oct 2026 eight uncapped \`yes\` loops starved the kernel's RCU thread and WSL had to be restarted (#2710).
 
 Synthetic load runs inside a cap of at most ${maxCpus} cores, the whole load under one cap:
 
-  systemd-run --user --scope -p CPUQuota=${maxQuota}% -- bash -c '<the load>; wait'
+  systemd-run --user --scope -p CPUQuota=${maxQuota}% ${MEMORY_CAP} -- bash -c '<the load>; wait'
   taskset -c 0-${BigInt.asIntN(64, maxCpus - ONE)} bash -c '<the load>; wait'
 
 \`yes | <command>\`, feeding a command, passes.`;

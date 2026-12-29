@@ -288,7 +288,8 @@
 				"Bash(*stress*)",
 				"Bash(*done*)",
 				"Bash(*.sh*)",
-				"Bash(*sh -*)"
+				"Bash(*sh -*)",
+				"Bash(*systemd-run*)"
 			]
 		},
 		{
