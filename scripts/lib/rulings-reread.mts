@@ -632,23 +632,19 @@ function bindingFor(
 	repo: ReadRepo,
 ): { binding: Binding[] } | { fault: string } {
 	const onIssue = commentRef(row.source)?.repo;
-	const own = new Set(repo.binding.map((e) => e.id));
-	const named = repo.elsewhere.filter(
-		(o) =>
-			(o.tracker !== null &&
-				(onIssue === o.tracker || hasWholeName(row.why, o.tracker))) ||
-			("binding" in o &&
-				o.binding.some((e) => !own.has(e.id) && hasWholeName(row.why, e.id))),
-	);
-	const unread = named.find((o) => "fault" in o);
-	if (unread && "fault" in unread)
-		return {
-			fault: `the payment names ${unread.name}, whose register could not be read: ${unread.fault}`,
-		};
+	for (const o of repo.elsewhere)
+		if (
+			"fault" in o &&
+			o.tracker !== null &&
+			(onIssue === o.tracker || hasWholeName(row.why, o.tracker))
+		)
+			return {
+				fault: `the payment names ${o.name}, whose register could not be read: ${o.fault}`,
+			};
 	return {
 		binding: [
 			...repo.binding,
-			...named.flatMap((o) =>
+			...repo.elsewhere.flatMap((o) =>
 				"binding" in o
 					? o.binding.map((e) => ({ ...e, id: `${o.name}:${e.id}` }))
 					: [],
