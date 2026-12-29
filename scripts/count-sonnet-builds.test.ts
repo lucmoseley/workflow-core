@@ -38,7 +38,11 @@ const run = (at = dir) =>
 		[SCRIPT, "--dir", at, "--since", SINCE],
 		{
 			encoding: "utf8",
-			env: { ...process.env, WFC_NOW: "2027-01-01T00:00:00Z" },
+			env: {
+				...process.env,
+				CLAUDE_PROJECT_DIR: dir,
+				WFC_NOW: "2027-01-01T00:00:00Z",
+			},
 		},
 	);
 
