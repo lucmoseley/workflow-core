@@ -499,8 +499,7 @@ interface Stand {
 }
 
 const isStatedChange = (change: string): boolean =>
-	/\p{L}/u.test(change) &&
-	change.replace(/[`.!\s]/g, "") !== "<whatchanged>";
+	/\p{L}/u.test(change) && change.replace(/[`.!\s]/g, "") !== "<whatchanged>";
 
 export function parseStands(text: string): {
 	claims: Stand[];
