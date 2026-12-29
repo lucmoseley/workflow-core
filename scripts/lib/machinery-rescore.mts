@@ -6,10 +6,9 @@ import {
 	objectsOrThrow,
 	oneOf,
 } from "./json-shape.mts";
-import type { Cut, Row } from "./lapse-check.mts";
+import { type Cut, type Row, readQuarter, readSpend } from "./lapse-check.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 import { type DueIssue, judgePeriodic } from "./periodic-due.mts";
-import { sum } from "./throughput-readout.js";
 
 export const UNITS = "docs/data/machinery-units.json";
 export const RECORD = "docs/data/machinery-rescore.jsonl";
@@ -350,37 +349,9 @@ function judgeUnit(
 	);
 }
 
-const isJudgedRow = (r: Row) => r.standing !== "pooled" && r.cutFaults !== null;
-
-function spentOf(lapse: Row[], cuts: Cut[]) {
-	const newestRun = lapse
-		.map((r) => r.date)
-		.sort()
-		.at(-1);
-	const judged = lapse.filter((r) => r.date === newestRun && isJudgedRow(r));
-	const putBack = new Set(
-		cuts.filter((c) => c.restoredAt !== null).map((c) => c.id),
-	);
-	const rateLeft = ({ cutFaults }: Row) =>
-		(cutFaults?.per100 ?? 0) -
-		sum(
-			(cutFaults?.byCut ?? [])
-				.filter((c) => putBack.has(c.cut))
-				.map((c) => c.per100),
-		);
-	const rate = round(Math.max(0, ...judged.map(rateLeft))); // ruling:R8647-3
-	const read = new Set(
-		judged.flatMap((r) =>
-			(r.cutFaults?.byCut ?? []).filter((c) => c.read > 0).map((c) => c.cut),
-		),
-	);
-	const unread = cuts.filter((c) => c.restoredAt === null && !read.has(c.id));
-	return { rate, unread: round(sum(unread.map((c) => c.predictedPer100))) };
-}
-
 function applyBudget(
 	judged: Judged[],
-	{ rate, unread }: ReturnType<typeof spentOf>,
+	{ rate, unread }: ReturnType<typeof readSpend>,
 	{ budget }: Limits,
 ): { judged: Judged[]; headroom: number } {
 	const over = rate > budget;
@@ -409,20 +380,18 @@ function resetLimits(
 	limits: Limits,
 	quarterRows: Row[],
 ): Limits & { why: string } {
-	const counted = quarterRows.filter(isJudgedRow);
-	if (counted.length === 0)
+	const { weeks, isQuiet } = readQuarter(quarterRows);
+	if (weeks === 0)
 		return {
 			budget: limits.budget,
 			why: "no weekly lapse row this quarter: the budget carries",
 		};
-	const weeks = new Set(counted.map((r) => r.date)).size;
-	const quiet = quarterRows.every((r) => r.readings.length === 0);
-	const budget = quiet
+	const budget = isQuiet
 		? Math.max(BUDGET_FLOOR, round(limits.budget - TIGHTEN_STEP))
 		: limits.budget;
 	return {
 		budget,
-		why: quiet
+		why: isQuiet
 			? `no reading in ${weeks} weekly ${weeks === 1 ? "run" : "runs"}, so it tightens from ${limits.budget} to ${budget}`
 			: `a weekly run gave a reading, so it stays ${limits.budget}`,
 	};
@@ -496,7 +465,7 @@ export function judgeRun(
 				budget: input.limits.budget,
 				why: "a one-unit re-score: the budget carries",
 			};
-	const spent = spentOf(input.lapse, input.cuts);
+	const spent = readSpend(input.lapse, input.cuts);
 	const { judged, headroom } = applyBudget(
 		scope.map((u) => judgeUnit(u, input.measured.get(u.id), nowMs)),
 		spent,

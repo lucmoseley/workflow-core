@@ -28,7 +28,11 @@ import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { readBlobText } from "./lib/git-blob-text.mts";
 import { worktreeRoot } from "./lib/host-root.js";
 import { readWholeJsonlRows } from "./lib/jsonl.js";
-import { DATASET as LAPSE, parseRows } from "./lib/lapse-check.mts";
+import {
+	DATASET as LAPSE,
+	latestStanding,
+	parseRows,
+} from "./lib/lapse-check.mts";
 import { mainCheckout } from "./lib/main-checkout.js";
 import {
 	CORE_REPO,
@@ -234,9 +238,8 @@ function readGain(
 		if (!repos.some((r) => r.repo === name))
 			writeFd(2, `felt in ${name}: no repo here has that name\n`);
 	for (const dir of use.unread) writeFd(2, `transcripts unread: ${dir}\n`);
-	const rows = repos.map((r) => {
-		const newest = lapse.findLast((l) => l.repo === r.repo);
-		return buildGainRow({
+	const rows = repos.map((r) =>
+		buildGainRow({
 			repo: r.repo,
 			tracker: r.tracker,
 			date,
@@ -248,16 +251,9 @@ function readGain(
 			total: use.total,
 			prompts: prompts.byRepo.get(r.repo) ?? 0,
 			feltHere: felt.get(r.repo) ?? 0,
-			quality:
-				newest === undefined
-					? null
-					: {
-							date: newest.date,
-							per100: newest.per100,
-							standing: newest.standing,
-						},
-		});
-	});
+			quality: latestStanding(lapse, r.repo),
+		}),
+	);
 	const coreShare = rows.find((r) => r.repo === CORE_REPO)?.hoursShare ?? null;
 	return [
 		...rows,
