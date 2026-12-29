@@ -1,7 +1,7 @@
 const {
 	POLL_MS,
 	buildFrame,
-	findHoverCell,
+	findHoverRow,
 	createPanel,
 } = require("./refill-panel.js");
 const { ESC, createInputReader } = require("./refill-panel-input.js");
@@ -66,8 +66,8 @@ function openPanel({
 	/** @type {Set<string>} */
 	const capabilities = new Set();
 	let imagesFit = false;
-	/** @type {import("./refill-panel-input.js").Cell|null} */
-	let hover = null;
+	/** @type {number|null} */
+	let hoverRow = null;
 	/** @param {string[]} answered */
 	const takeCapabilities = (answered) => {
 		for (const capability of answered) capabilities.add(capability);
@@ -77,19 +77,19 @@ function openPanel({
 		stdout.write(HOVER_ON);
 		draw();
 	};
-	/** @param {import("./refill-panel-input.js").Cell|null} cell */
-	const moveHover = (cell) => {
+	/** @param {number|null} terminalRow */
+	const moveHover = (terminalRow) => {
 		const next =
-			imagesFit && cell !== null
-				? findHoverCell(
+			imagesFit && terminalRow !== null
+				? findHoverRow(
 						panel.buildViewRows(),
-						cell,
+						terminalRow,
 						height(),
 						panel.view.scroll,
 					)
 				: null;
-		if (next?.row === hover?.row && next?.column === hover?.column) return;
-		hover = next;
+		if (next === hoverRow) return;
+		hoverRow = next;
 		draw();
 	};
 	const draw = () => {
@@ -97,7 +97,7 @@ function openPanel({
 			stdout.write(
 				buildFrame(panel.buildViewRows(), columns(), height(), {
 					images: imagesFit,
-					hover,
+					hoverRow,
 					scroll: panel.view.scroll,
 				}),
 			);
@@ -119,9 +119,9 @@ function openPanel({
 	const pressKeys = (keys) => {
 		for (const key of keys) panel.pressKey(key).catch(crash);
 	};
-	/** @param {{clicks: import("./refill-panel-input.js").Cell[], missed: boolean, wheel: number}} read */
+	/** @param {{clicks: number[], missed: boolean, wheel: number}} read */
 	const takeButtons = ({ clicks, missed, wheel }) => {
-		for (const cell of clicks) panel.click(cell).catch(crash);
+		for (const row of clicks) panel.click(row).catch(crash);
 		if (missed) panel.missClick().catch(crash);
 		if (wheel !== 0) panel.scrollBy(wheel);
 	};
