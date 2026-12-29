@@ -184,7 +184,7 @@ function namedRunPeakMb(
 		: null;
 }
 
-// replayed over design-vault's and health-and-fitness's records: from 5 runs no first run of a file drew over 300 MB above the repo's highest; from 1, one did, #8695
+// measured on 1,181 runs: from 5 on record none drew over 300 MB above the highest, from 1 one did, #8695
 const FALLBACK_MIN_RUNS = 5;
 
 function repoPeakMb(
