@@ -48,7 +48,7 @@ const BODY_CAP = 200;
 const EXEMPT = exemptMarker("jsonl-read");
 const READER = "scripts/lib/jsonl.js";
 
-const FIX = `read it through readJsonl (a file), parseJsonl (text) or parseJsonlRow (one streamed line) in ${READER}, as scripts/lib/dispatch-ledger.js's readCountedRows does; or mark it ${exemptHint("jsonl-read")}, an issue saying the text is no JSONL (#3452).`;
+const FIX = `read it through readJsonl (a file), parseJsonl (text), parseJsonlRow (one streamed line) or readWholeJsonlRows (a file every line of which must read) in ${READER}, as scripts/lib/dispatch-ledger.js's readCountedRows does; or mark it ${exemptHint("jsonl-read")}, an issue saying the text is no JSONL (#3452).`;
 
 /** @typedef {{ lines: string[], bindings: Map<string, { at: string, name: string | null }> }} Unit */
 /** @typedef {{ file: string, body: string, params: string[] }} Definition */

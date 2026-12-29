@@ -806,6 +806,14 @@
 		"route": null,
 		"consumes": null
 	},
+	".claude/skills/new-repo/scripts/new-repo-hook-packages-push.test.ts": {
+		"section": "Skills & settings",
+		"class": "source-of-truth",
+		"classQualifier": null,
+		"role": null,
+		"route": "Direct",
+		"consumes": null
+	},
 	".claude/skills/new-repo/scripts/new-repo-hook-packages.test.ts": {
 		"section": "Skills & settings",
 		"class": "source-of-truth",

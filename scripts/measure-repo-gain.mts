@@ -27,7 +27,7 @@ import { parseFeltIn } from "./lib/felt-in.mts";
 import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { readBlobText } from "./lib/git-blob-text.mts";
 import { worktreeRoot } from "./lib/host-root.js";
-import { readJsonl } from "./lib/jsonl.js";
+import { readWholeJsonlRows } from "./lib/jsonl.js";
 import { DATASET as LAPSE, parseRows } from "./lib/lapse-check.mts";
 import { mainCheckout } from "./lib/main-checkout.js";
 import {
@@ -97,11 +97,9 @@ function extractClaims(window: Window, out: string): void {
 }
 
 function readClaims(file: string) {
-	const read = readJsonl(file);
-	if (read === null) throw new Error(`${file}: no such file`);
-	if (read.bad.length > 0)
-		throw new Error(`${file}: lines ${read.bad.join(", ")} are not JSON`);
-	return parseClaims(read.rows, file);
+	const rows = readWholeJsonlRows(file);
+	if (rows === undefined) throw new Error(`${file}: no such file`);
+	return parseClaims(rows, file);
 }
 
 function readFreshClaims(window: Window) {
@@ -219,7 +217,7 @@ function readGain(
 		toMs: Date.parse(window.end),
 	};
 	const lapseFile = path.join(root, LAPSE);
-	const lapse = parseRows(readJsonl(lapseFile)?.rows, lapseFile);
+	const lapse = parseRows(readWholeJsonlRows(lapseFile), lapseFile);
 	const repos = readRepos(root, window);
 	const felt = countFelt(repos.find((r) => r.repo === CORE_REPO)?.closed ?? []);
 	const claims =
@@ -317,7 +315,7 @@ function main(): number {
 	if (ask.kind === "fault") return exitWith(usageRefusal(USAGE, ask.message));
 	const dataset = path.join(root, DATASET);
 	try {
-		const past = parseGainRows(readJsonl(dataset)?.rows, dataset);
+		const past = parseGainRows(readWholeJsonlRows(dataset), dataset);
 		if (ask.kind === "draw") {
 			const age = daysSinceNewest(past, nowMs);
 			const isDue = age === null || age >= READING_DAYS;

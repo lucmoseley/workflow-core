@@ -2,107 +2,18 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-
-const HOOK = path.resolve(__dirname, "browser-profile-guard.sh");
-const OPENER = "node scripts/open-in-chrome.mts --profile";
-
-const CHROME = '"/mnt/c/Program Files/Google/Chrome/Application/chrome.exe"';
-const OPENER_OFF =
-	"BROWSER='C:\\Windows\\System32\\where.exe' WSLENV=BROWSER/w";
-
-const ACCOUNT = "travel@example.test";
-const INFO_CACHE = {
-	Default: { name: "Person 1", user_name: "other@example.test" },
-	"Profile 1": { name: "Travel", user_name: ACCOUNT },
-	"Profile 2": { name: "Work", user_name: "work@example.test" },
-};
-const LOCAL_STATE = "AppData/Local/Google/Chrome/User Data/Local State";
-
-let dir: string;
-let fixtures = 0;
-
-beforeEach(() => {
-	dir = fs.mkdtempSync(path.join(os.tmpdir(), "browser-profile-guard-"));
-});
-
-afterEach(() => {
-	fs.rmSync(dir, { recursive: true, force: true });
-});
-
-const tree = (files: Record<string, unknown>): string => {
-	const root = path.join(dir, `f${fixtures++}`);
-	fs.mkdirSync(root, { recursive: true });
-	for (const [rel, body] of Object.entries(files)) {
-		const file = path.join(root, rel);
-		fs.mkdirSync(path.dirname(file), { recursive: true });
-		fs.writeFileSync(
-			file,
-			typeof body === "string" ? body : JSON.stringify(body),
-		);
-	}
-	return root;
-};
-
-const buildStore = (infoCache: unknown) => ({
-	profile: { info_cache: infoCache },
-});
-const buildAccount = (email: string) => ({
-	oauthAccount: { emailAddress: email, displayName: "x" },
-});
-
-interface World {
-	claudeJson?: unknown;
-	stores?: unknown[];
-}
-
-const run = (
-	command: string,
-	{
-		claudeJson = buildAccount(ACCOUNT),
-		stores = [buildStore(INFO_CACHE)],
-	}: World,
-	bashArgs: string[] = [],
-) => {
-	const configDir = tree(
-		claudeJson === null ? {} : { ".claude.json": claudeJson },
-	);
-	const users = tree(
-		Object.fromEntries(stores.map((s, i) => [`u${i}/${LOCAL_STATE}`, s])),
-	);
-	return spawnSync("bash", [...bashArgs, HOOK], {
-		input: JSON.stringify({ tool_input: { command } }),
-		env: {
-			...process.env,
-			CLAUDE_CONFIG_DIR: configDir,
-			BROWSER_GUARD_WINDOWS_USERS: users,
-		},
-		encoding: "utf8",
-		timeout: 10_000,
-	});
-};
-
-const readReasonFor = (command: string, world: World = {}): string => {
-	const r = run(command, world);
-	expect(r.status).toBe(0);
-	expect(r.stderr).toBe("");
-	if (!r.stdout.trim()) return "";
-	return JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason;
-};
-
-const verdict = (command: string) => {
-	const reason = readReasonFor(command);
-	if (!reason) return "allow";
-	if (reason.startsWith("A page chrome.exe opens directly is on no record"))
-		return "chrome";
-	if (reason.startsWith("This opens the URL in the Windows default browser"))
-		return "default-browser";
-	if (reason.startsWith("This tool opens the Windows default browser itself"))
-		return "login-tool";
-	return reason;
-};
+import { describe, expect, it } from "vitest";
+import {
+	ACCOUNT,
+	CHROME,
+	HOOK,
+	OPENER,
+	OPENER_OFF,
+	readReasonFor,
+	tree,
+	verdict,
+} from "./browser-profile-guard-testkit.ts";
 
 describe("words that do not run are allowed (#1547)", () => {
 	it.each([
@@ -375,76 +286,6 @@ describe("each refusal names its fix", () => {
 	});
 });
 
-describe("an underivable profile still refuses, naming none (#5339)", () => {
-	it.each<[string, World]>([
-		["no .claude.json", { claudeJson: null }],
-		["no email in .claude.json", { claudeJson: { oauthAccount: {} } }],
-		["an unreadable .claude.json", { claudeJson: "{not json" }],
-		["no Local State", { stores: [] }],
-		[
-			"two Local State files",
-			{ stores: [buildStore(INFO_CACHE), buildStore(INFO_CACHE)] },
-		],
-		[
-			"no profile signed in to the account",
-			{ claudeJson: buildAccount("nobody@example.test") },
-		],
-		[
-			"two profiles signed in to the account",
-			{
-				stores: [
-					buildStore({ ...INFO_CACHE, "Profile 3": { user_name: ACCOUNT } }),
-				],
-			},
-		],
-		["a Local State with no profile store", { stores: [{ browser: {} }] }],
-	])("%s", (_, world) => {
-		for (const command of [
-			"chrome.exe https://x",
-			"xdg-open https://x",
-			"npm login",
-		]) {
-			const reason = readReasonFor(command, world);
-			expect(reason).not.toBe("");
-			expect(reason).not.toMatch(/--profile 'Profile/);
-			expect(reason).not.toMatch(/@/);
-			expect(reason).toContain("No single Chrome profile could be matched");
-		}
-	});
-});
-
-describe("the default seat's account (#7387)", () => {
-	it("is read from ~/.claude.json, never a stale ~/.claude/.claude.json", () => {
-		const home = tree({
-			".claude.json": buildAccount(ACCOUNT),
-			".claude/.claude.json": buildAccount("stale@example.test"),
-		});
-		const users = tree({ [`u0/${LOCAL_STATE}`]: buildStore(INFO_CACHE) });
-		const { CLAUDE_CONFIG_DIR: _seat, ...env } = process.env;
-		const r = spawnSync("bash", [HOOK], {
-			input: JSON.stringify({
-				tool_input: { command: "chrome.exe https://x" },
-			}),
-			env: { ...env, HOME: home, BROWSER_GUARD_WINDOWS_USERS: users },
-			encoding: "utf8",
-			timeout: 10_000,
-		});
-		expect(r.stderr).toBe("");
-		expect(
-			JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason,
-		).toContain("--profile 'Profile 1'");
-	});
-});
-
-describe("a command naming no trigger reads neither store", () => {
-	it("allows it without touching .claude.json or Local State", () => {
-		const r = run("git status", {}, ["-x"]);
-		expect(r.stdout).toBe("");
-		expect(r.stderr).not.toContain(".claude.json");
-		expect(r.stderr).not.toContain("Local State");
-	});
-});
-
 describe("the sanctioned forms pass", () => {
 	it("the opener, and the Claude sign-in", () => {
 		expect(verdict(`${OPENER} "Profile 1" "https://x"`)).toBe("allow");
@@ -460,62 +301,6 @@ describe("the sanctioned forms pass", () => {
 			verdict(`${OPENER_OFF} claude.exe auth login --claudeai --email a@b.c`),
 		).toBe("allow");
 	});
-});
-
-describe("a payload with nothing to judge passes", () => {
-	const raw = (input: string) =>
-		spawnSync("bash", [HOOK], { input, encoding: "utf8", timeout: 10_000 });
-
-	it.each(["not json", "[1,2]", '"npm login"'])(
-		"names %s on stderr as unjudged",
-		(input) => {
-			const r = raw(input);
-			expect(r.status).toBe(0);
-			expect(r.stdout).toBe("");
-			expect(r.stderr).toBe(
-				"browser-profile-guard: the hook payload is not a JSON object, so nothing is judged\n",
-			);
-		},
-	);
-
-	it("names a missing lib/config-dir.sh on stderr as unjudged", () => {
-		const lone = path.join(tree({}), "browser-profile-guard.sh");
-		fs.copyFileSync(HOOK, lone);
-		const r = spawnSync("bash", [lone], {
-			input: JSON.stringify({ tool_input: { command: "npm login" } }),
-			encoding: "utf8",
-			timeout: 10_000,
-		});
-		expect([r.status, r.stdout, r.stderr]).toEqual([
-			0,
-			"",
-			"browser-profile-guard: no lib/config-dir.sh beside it, so nothing is judged\n",
-		]);
-	});
-
-	it("names a missing jq on stderr as unjudged", () => {
-		const bin = tree({});
-		fs.symlinkSync("/bin/bash", path.join(bin, "bash"));
-		const r = spawnSync(path.join(bin, "bash"), [HOOK], {
-			input: JSON.stringify({ tool_input: { command: "npm login" } }),
-			env: { PATH: bin },
-			encoding: "utf8",
-			timeout: 10_000,
-		});
-		expect([r.status, r.stdout, r.stderr]).toEqual([
-			0,
-			"",
-			"browser-profile-guard: jq is not installed, so nothing is judged\n",
-		]);
-	});
-
-	it.each([{ tool_input: {} }, { tool_input: "abc" }])(
-		"passes %j, which carries no command, silently",
-		(payload) => {
-			const r = raw(JSON.stringify(payload));
-			expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
-		},
-	);
 });
 
 describe("malformed input ends", () => {
