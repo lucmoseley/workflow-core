@@ -331,12 +331,7 @@ function record(
 		strata: [...m.pastStrata, ...m.strata],
 		inForce: m.read.inForce,
 	}));
-	const pool = recorded.has(POOL)
-		? null
-		: buildPoolRow(
-				own.filter((m) => m.row.standing === "pooled"),
-				limits.budget,
-			);
+	const pool = recorded.has(POOL) ? null : buildPoolRow(own, limits.budget);
 	const rows = [...own.map((m) => m.row), ...(pool === null ? [] : [pool])];
 	if (run.write)
 		fs.appendFileSync(
