@@ -227,3 +227,4 @@
 {"id":"R8671-1","issue":8671,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8671#issuecomment-8174011776","governs":["docs/environment.md#3. earlyoom — the OOM safety net"]}
 {"id":"R8656-1","issue":8656,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8656#issuecomment-8173956114","governs":["scripts/lib/rulings-reread.mts"]}
 {"id":"R8656-2","issue":8656,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8656#issuecomment-8174363322","governs":["scripts/lib/rulings-reread.mts"],"supersedes":["R8656-1"]}
+{"id":"R8660-2","issue":8660,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8660#issuecomment-8175501366","governs":["scripts/lib/slow-test-ticket.mts"]}

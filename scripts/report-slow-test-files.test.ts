@@ -374,6 +374,16 @@ describe("parseReasons", () => {
 		]);
 	});
 
+	it("reads a stated time written with a decimal or no space (#8660)", () => {
+		const reasons = parseReasons([
+			"**Needs its time:** `a.test.ts` at 12s — one\n**Needs its time:** `b.test.ts` at 12.4 s — two",
+		]);
+		expect([...reasons]).toEqual([
+			["a.test.ts", { seconds: 12, reason: "one" }],
+			["b.test.ts", { seconds: 12.4, reason: "two" }],
+		]);
+	});
+
 	it.each([
 		"**Needs its time:** `a.test.ts` — withdrawn: it can be split",
 		"**Needs its time:** `a.test.ts` at 12 s — Withdrawn: it can be split",

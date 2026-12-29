@@ -246,6 +246,19 @@ describe("gateOnOf — the data-condition marker", () => {
 		});
 	});
 
+	it("keeps words after a late date out of the check command, and takes its full stop (#8660)", () => {
+		const gate = "**Gated on:** x is there — check: cmd — abandon if: y goes";
+		expect(gateOnOf(`${gate} — runs by: 2027-01-08 (a week out)`)).toEqual({
+			condition: "x is there",
+			command: "cmd",
+			abandonIf: "y goes (a week out)",
+			runsBy: "2027-01-08",
+		});
+		expect(gateOnOf(`${gate} — runs by: 2027-01-08.`)).toMatchObject({
+			runsBy: "2027-01-08",
+		});
+	});
+
 	it.each([
 		["x — abandon if: y — check:", "empty `— check:`"],
 		["x — abandon if: y — check: — runs by: 2027-01-08", "empty `— check:`"],

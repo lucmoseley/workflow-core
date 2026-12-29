@@ -148,11 +148,11 @@ function splitRunsBy(head) {
 	const [r, second] = allMatches(RUNS_BY_SEG, head);
 	if (second) return { reason: "more than one `— runs by:`" };
 	if (!r) return { head, runsBy: null };
-	const runsBy = requiredGroup(r, 1, RUNS_BY_SEG);
+	const runsBy = requiredGroup(r, 1, RUNS_BY_SEG).replace(/\.$/, "");
 	if (parseIsoDay(runsBy) === null)
 		return { reason: "a `runs by:` that is not a YYYY-MM-DD date" };
 	return {
-		head: head.slice(0, r.index) + head.slice(r.index + r[0].length),
+		head: `${head.slice(0, r.index).trimEnd()} ${head.slice(r.index + r[0].length)}`,
 		runsBy,
 	};
 }
@@ -199,21 +199,19 @@ function gateOnOf(body) {
 	/** @param {string} reason @returns {{malformed: true, raw: string, reason: string}} */
 	const malformed = (reason) => ({ malformed: true, raw: tail, reason });
 
-	const [a, secondAbandon] = allMatches(ABANDON_SEG, tail);
+	const dated = splitRunsBy(tail);
+	if ("reason" in dated) return malformed(dated.reason);
+	const { head: undated, runsBy } = dated;
+
+	const [a, secondAbandon] = allMatches(ABANDON_SEG, undated);
 	if (!a) return malformed("no `— abandon if:`");
 	if (secondAbandon) return malformed("more than one `— abandon if:`");
-	const lateCheck = lateCheckAt(tail);
-	const lateDate = allMatches(RUNS_BY_SEG, tail).find((d) => d.index > a.index);
-	const lateAt = Math.min(
-		lateCheck ?? tail.length,
-		lateDate?.index ?? tail.length,
-	);
-	const abandonIf = tail.slice(a.index + a[0].length, lateAt).trim();
+	const lateCheck = lateCheckAt(undated);
+	const lateAt = lateCheck ?? undated.length;
+	const abandonIf = undated.slice(a.index + a[0].length, lateAt).trim();
 	if (!abandonIf) return malformed("empty `abandon if:` clause");
 
-	const dated = splitRunsBy(tail.slice(0, a.index) + tail.slice(lateAt));
-	if ("reason" in dated) return malformed(dated.reason);
-	const { head, runsBy } = dated;
+	const head = undated.slice(0, a.index) + undated.slice(lateAt);
 	const checked = splitCheck(head, lateCheck !== null);
 	if ("reason" in checked) return malformed(checked.reason);
 	const { condition, command } = checked;

@@ -16,7 +16,7 @@ const secs = (s: number) => `${Math.round(s)} s`;
 const REASON_MARKER = "Needs its time";
 const REASON_LINE = buildLineRe(
 	REASON_MARKER,
-	"`([^`\\n]+)`(?: at (\\d+) s)? — (\\S.*)$",
+	"`([^`\\n]+)`(?: at (\\d+(?:\\.\\d+)?) ?s)? — (\\S.*)$",
 	"gm",
 	"(?:[-*+][ \\t]+)?",
 );
@@ -24,7 +24,7 @@ const REASON_FORMAT = `**${REASON_MARKER}:** \`<path from the repo root>\` at <i
 const WITHDRAWAL = "withdrawn:";
 const WITHDRAWAL_FORMAT = `**${REASON_MARKER}:** \`<path from the repo root>\` — ${WITHDRAWAL} <why>`;
 // guess, #8660
-const REASON_GROWTH = 1.5;
+const REASON_GROWTH = 1.5; // ruling:R8660-2
 
 interface StatedReason {
 	seconds: number;

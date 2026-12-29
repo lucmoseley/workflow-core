@@ -102,8 +102,10 @@ export function openRunRow(run: QueuedRun): QueuedRunRow {
 		},
 		close: (status, { ceiling = false } = {}) => {
 			const noted = note.take();
-			if (!fs.existsSync(path.join(root, ".git")))
-				return run.say(`${root} is no checkout, so this run is not logged`);
+			if (!fs.existsSync(path.join(root, ".git"))) {
+				run.say(`${root} is no checkout, so this run is not logged`);
+				return;
+			}
 			const ledger = ledgerFile(root);
 			if (noted?.includes(ledger)) return noteRow(ledger);
 			const started = start;
@@ -119,7 +121,7 @@ export function openRunRow(run: QueuedRun): QueuedRunRow {
 						at,
 						durationMs,
 						kind: kindOf(suite, run.shape, lander),
-						verdict: verdictOf(status, ceiling || signalled),
+						verdict: verdictOf(status, ceiling || (signalled && status !== 0)),
 						suite,
 						session: run.session,
 						lander,

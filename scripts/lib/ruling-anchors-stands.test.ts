@@ -116,6 +116,8 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 		"Stands: R1 — -",
 		"Stands: R1 — .",
 		"Stands: R1 — <what changed>",
+		"Stands: R1 — <what changed>.",
+		"Stands: R1 — `<what changed>`",
 	])("refuses the malformed %j, saying how one reads (#8660)", (line) => {
 		expect(verdict(line, buildEdit("R1")).refusals).toEqual([
 			expect.stringContaining("does not read as the guide's Stands: line"),

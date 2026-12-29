@@ -102,6 +102,18 @@ describe("queue-run.js", () => {
 			]);
 		});
 
+		it("reads a run that exits 0 after a signal as green (#8660)", async () => {
+			const w = buildWorld({ inSuite: () => false, ticket: 1 });
+			const done = main(["--", "node", "--test", "a.test.js"], w.options);
+			await tick();
+			const { child } = w.f.spawned[0];
+			child.emit("spawn");
+			w.f.signals.emit("SIGTERM");
+			child.emit("exit", 0, null);
+			await done;
+			expect(w.rows()).toEqual([expect.objectContaining({ verdict: "green" })]);
+		});
+
 		it("writes no ledger under a directory that is no checkout (#8660)", async () => {
 			const w = buildWorld({ inSuite: () => false, ticket: 1 });
 			const bare = path.join(w.f.dir, "no-repo");
