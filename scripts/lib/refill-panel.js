@@ -358,7 +358,7 @@ function buildCountedText(
 		),
 		...(waiting ?? []).map(
 			(w) =>
-				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
+				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildPlanName(buildSeatName(w.seat))}`,
 		),
 	].join(" · ");
 	const readClock =
@@ -1018,6 +1018,20 @@ function buildRepoGrid(rows, width) {
 }
 
 /**
+ * @param {Row[]} rows
+ * @param {number} count
+ * @param {number} width
+ * @returns {Row[]}
+ */
+const buildClippedRows = (rows, count, width) =>
+	rows.length <= count
+		? rows
+		: rows.slice(0, count).map((row, i) => ({
+				...row,
+				text: i === count - 1 ? fitText(`${row.text}…`, width) : row.text,
+			}));
+
+/**
  * @param {PanelView} view
  * @param {number} now
  * @param {number} width
@@ -1043,8 +1057,12 @@ function buildReposRows({ status, presses }, now, width) {
 			detail: `${onCount} of ${repos.length} on`,
 			role: "name",
 		},
-		...buildRowBlock(
-			notes.length > 0 ? notes : buildCaptionRows(REPOS_NOTE),
+		...buildClippedRows(
+			buildRowBlock(
+				notes.length > 0 ? notes : buildCaptionRows(REPOS_NOTE),
+				REPOS_NOTE_ROWS,
+				width,
+			),
 			REPOS_NOTE_ROWS,
 			width,
 		),
@@ -1962,18 +1980,33 @@ const buildWrappedRows = (row, width) =>
 
 /**
  * @param {PanelView} view
+ * @returns {PanelView}
+ */
+const buildRestingView = (view) => ({
+	...view,
+	presses: buildPresses(),
+	goalEdit: null,
+	goalResolve: null,
+	focusNote: null,
+});
+
+/**
+ * @param {PanelView} view
  * @param {number} now
  * @param {{columns: number, height: number}} size
  * @returns {Row[]}
  */
 function buildRows(view, now, { columns, height }) {
 	const width = countRowCells(columns);
-	const rows = buildPointedRows(view, now, width).flatMap((row) =>
-		buildWrappedRows(row, width),
-	);
-	return rows.length > countDrawnRows(height)
-		? rows.filter((row) => !row.spare)
-		: rows;
+	/** @param {PanelView} shown */
+	const buildAllRows = (shown) =>
+		buildPointedRows(shown, now, width).flatMap((row) =>
+			buildWrappedRows(row, width),
+		);
+	const rows = buildAllRows(view);
+	const fits =
+		buildAllRows(buildRestingView(view)).length <= countDrawnRows(height);
+	return fits ? rows : rows.filter((row) => !row.spare);
 }
 
 /**
