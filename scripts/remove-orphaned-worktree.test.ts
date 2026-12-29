@@ -255,10 +255,47 @@ describe("remove-orphaned-worktree", () => {
 		expect(r.out).toContain("no issue was closed");
 	});
 
-	it("removes a worktree whose change matches origin/main only by lines, its own git child gone from the live-process check (#6281)", async () => {
-		landOnOrigin({ "a.txt": "seed\nworktree edit\nlater\n" });
+	it("removes a worktree whose appended rows origin/main holds among other sessions' rows (#8655)", async () => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\n" });
 		const wt = worktree();
-		fs.writeFileSync(path.join(wt, "a.txt"), "seed\nworktree edit\n");
+		fs.writeFileSync(path.join(wt, "a.txt"), "seed\nrow-b\n");
+
+		const r = await remove(wt);
+
+		expect(r.out).toContain(`${wt}: removed.`);
+		expect(r.status).toBe(0);
+		expect(fs.existsSync(wt)).toBe(false);
+	});
+
+	it("refuses a worktree with one appended row origin/main lacks (#8655)", async () => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\n" });
+		const wt = worktree();
+		fs.writeFileSync(path.join(wt, "a.txt"), "seed\nrow-b\nrow-x\n");
+
+		const r = await remove(wt);
+
+		expectRefused(r, "changed and not on origin/main's history: a.txt");
+		expect(fs.existsSync(wt)).toBe(true);
+	});
+
+	it("refuses a staged new file whose lines origin/main holds only out of order (#8655)", async () => {
+		landOnOrigin({
+			"n.js": "if (a) {\n  go();\n}\nif (b) {\n  stop();\n}\n",
+		});
+		const wt = worktree();
+		fs.writeFileSync(path.join(wt, "n.js"), "if (a) {\n  stop();\n}\n");
+		git(wt, "add", "n.js");
+
+		const r = await remove(wt);
+
+		expectRefused(r, "changed and not on origin/main's history: n.js");
+		expect(fs.existsSync(wt)).toBe(true);
+	});
+
+	it("removes a worktree whose change matches origin/main only by lines, its own git child gone from the live-process check (#6281)", async () => {
+		landOnOrigin({ "a.txt": "worktree edit\nlater\n" });
+		const wt = worktree();
+		fs.writeFileSync(path.join(wt, "a.txt"), "worktree edit\n");
 		// guess, #6281: long enough that a removal ahead of the exit finds the child in /proc
 		const lingerSeconds = 0.3;
 		const lingering = path.join(sb.dir, "bin", "lingering-git");

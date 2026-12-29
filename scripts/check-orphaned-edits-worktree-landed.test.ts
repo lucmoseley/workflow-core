@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -95,6 +96,52 @@ describe("a linked worktree's dirt", () => {
 		await run();
 
 		expect(bodyOf()[0]).toContain("| no |");
+	});
+
+	it("reads rows appended at the end as landed where main holds them among other sessions' rows (#8655)", async () => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\nrow-d\n" });
+		const wt = worktreeOf("dead-owner-17", 30);
+		dirtyIn(wt, "a.txt", 30, "seed\nrow-b\nrow-c\n");
+
+		const r = await run();
+
+		expect(r.status).toBe(0);
+		const [body] = bodyOf();
+		expect(body).toContain("| yes, every line it appends |");
+		expect(body).toContain("holds nothing unlanded");
+		expect(body).toContain(`scripts/remove-orphaned-worktree.js ${wt}`);
+	});
+
+	it.each([
+		["one appended row main lacks", "seed\nrow-b\nrow-x\n"],
+		["a row appended twice that main holds once", "seed\nrow-b\nrow-b\n"],
+		["held rows appended under a changed line", "changed\nrow-b\n"],
+	])("does not read %s as landed (#8655)", async (_, content) => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\n" });
+		const wt = worktreeOf("dead-owner-18", 30);
+		dirtyIn(wt, "a.txt", 30, content);
+
+		const r = await run();
+
+		expect(r.status).toBe(0);
+		const [body] = bodyOf();
+		expect(body).toContain("| no |");
+		expect(body).not.toContain("holds nothing unlanded");
+	});
+
+	it("does not read held rows as landed over a staged row main lacks (#8655)", async () => {
+		landOnOrigin({ "a.txt": "seed\nrow-a\nrow-b\nrow-c\n" });
+		const wt = worktreeOf("dead-owner-19", 30);
+		fs.writeFileSync(path.join(wt, "a.txt"), "seed\nrow-x\n");
+		spawnSync("git", ["add", "a.txt"], { cwd: wt });
+		dirtyIn(wt, "a.txt", 30, "seed\nrow-b\n");
+
+		const r = await run();
+
+		expect(r.status).toBe(0);
+		const [body] = bodyOf();
+		expect(body).toContain("| no |");
+		expect(body).not.toContain("holds nothing unlanded");
 	});
 
 	it("does not read lines added out of place as landed where main holds them elsewhere (#4903)", async () => {
