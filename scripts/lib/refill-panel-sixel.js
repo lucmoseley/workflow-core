@@ -13,7 +13,9 @@ const BOX_WIDTH = 20;
 const TRACK_RADIUS = IMAGE_HEIGHT / 2;
 const KNOB_DIAMETER = 12;
 const KNOB_HOVER_DIAMETER = 14;
-const OUTLINE_WIDTH = 1;
+const DRAWN_SCALE = 0.8;
+const DRAWN_TOP = (IMAGE_HEIGHT * (1 - DRAWN_SCALE)) / 2;
+const OUTLINE_WIDTH = 1 / DRAWN_SCALE;
 const BOX_RADIUS = 4;
 // guess, #2525
 const SUPERSAMPLE = 4;
@@ -124,8 +126,8 @@ function buildPixel(x, y, paint) {
 	for (let sy = 0; sy < SUPERSAMPLE; sy++)
 		for (let sx = 0; sx < SUPERSAMPLE; sx++) {
 			const colour = paint(
-				x + (sx + 0.5) / SUPERSAMPLE,
-				y + (sy + 0.5) / SUPERSAMPLE,
+				(x + (sx + 0.5) / SUPERSAMPLE) / DRAWN_SCALE,
+				(y + (sy + 0.5) / SUPERSAMPLE - DRAWN_TOP) / DRAWN_SCALE,
 			);
 			sum[0] += colour[0];
 			sum[1] += colour[1];
@@ -286,7 +288,7 @@ function buildBoxImage(state, hovered) {
 const images = new Map();
 
 /**
- * @param {{id: "repo", state: BoxState} | {id: "loop"|"away"|"burn"|"goal", state: SwitchState}} control
+ * @param {{id: "repo", state: BoxState} | {id: "loop"|"away"|"burn"|"goal"|"plan", state: SwitchState}} control
  * @param {boolean} hovered
  */
 function buildControlImage(control, hovered) {
