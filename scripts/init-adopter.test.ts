@@ -169,6 +169,22 @@ describe("init in a fresh repository", () => {
 		);
 	});
 
+	it.each([
+		["a bare run", [], undefined],
+		["--refill-panel", ["--refill-panel"], true],
+	])(
+		"sets refillPanel in the config only on request: %s",
+		(_, extra, value) => {
+			const { dir } = repo();
+			const r = init(dir, "--founder", "A", "--no-tracker", ...extra);
+			expect(r.status).toBe(0);
+			const config = JSON.parse(
+				fs.readFileSync(path.join(dir, ".claude/workflow-core.json"), "utf8"),
+			);
+			expect(config.refillPanel).toBe(value);
+		},
+	);
+
 	it("anchors the hooks in the ADOPTER's tree, not the session's own", () => {
 		// #5
 		const { dir } = repo();

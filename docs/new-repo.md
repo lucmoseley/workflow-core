@@ -4,7 +4,7 @@
 
 ## What it does
 
-For an empty repo, you end with a private GitHub repo under your account, cloned into your home folder; the workflow core adopted in it, pinned to the core's newest release so it can upgrade itself; its first wayfinder map, holding your idea word for word with the destination left for the first session; the packages its own commit checks load, installed by npm; the Project section of its CLAUDE.md filled from the one-liner you approved; three launch aliases in ~/.bashrc, one per plan; and all of it committed and pushed. No module is on.
+For an empty repo, you end with a private GitHub repo under your account, cloned into your home folder; the workflow core adopted in it, pinned to the core's newest release so it can upgrade itself; its first wayfinder map, holding your idea word for word with the destination left for the first session; the packages its own commit checks load, installed by npm; the Project section of its CLAUDE.md filled from the one-liner you approved; three launch aliases in ~/.bashrc, one per plan, each opening the agents view with the refill-loop panel beside it; and all of it committed and pushed. No module is on.
 
 For a copied repo, the same, starting from a copy of a source repo — someone else's repo you build on. Only its default branch, renamed main, and its tags come across, never a fork, so your copy is private even when the source repo is public. The source repo stays reachable for pulling, never for pushing. Its own agent instructions are set aside where no session loads them, with a ticket on the map to decide what comes back; its own pre-commit checks keep running after the core's; its documents are registered as the source repo's. Where its tests are found, their gate starts on. The packages the core's commit checks load are added to its own; a source repo that locks with pnpm, yarn or bun stops the run for you to add them with that tool. Its licence and any workflows that will run in your repo are reported.
 
@@ -23,7 +23,7 @@ It asks, one at a time: your idea, in your own words, asked once; the repo name;
 
 It then drafts two things for you to approve or change: the Project one-liner and the first map's title. Last, it asks the alias prefix as a question of its own, pre-filled with the repo name's initials, so design-vault gives dv1, dv2 and dv3. A prefix clashing with anything you already type is refused, and it asks again.
 
-Then comes one confirmation: a dry run that makes every check first and shows what will happen — the private repo, the push, the exact block for ~/.bashrc, and the modules. Nothing is written until you say yes. After the yes no permission prompt follows; it runs to the end. ~/.bashrc is backed up before the block goes in, checked after, and restored from the backup if the check fails.
+Then comes one confirmation: a dry run that makes every check first and shows what will happen — the private repo, the push, the exact lines for ~/.bashrc, and the modules. Nothing is written until you say yes. After the yes no permission prompt follows; it runs to the end. ~/.bashrc is backed up before the block goes in, checked after, and restored from the backup if the check fails.
 
 ## What you get
 

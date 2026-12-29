@@ -8,7 +8,7 @@ import {
 	RUN_TIMEOUT_MS,
 	sandbox,
 	statusOf,
-	TIDES_BLOCK,
+	TIDES_APPENDED,
 } from "./new-repo-testkit.ts";
 
 newRepoSuite();
@@ -36,7 +36,9 @@ describe("new-repo.js on an empty project", () => {
 					expect(statusOf(again.stdout, step), step).toBe("skipped");
 			}
 			expect(s.readState().issues).toHaveLength(1);
-			expect(fs.readFileSync(s.rc, "utf8")).toBe(`${BASHRC}\n${TIDES_BLOCK}\n`);
+			expect(fs.readFileSync(s.rc, "utf8")).toBe(
+				`${BASHRC}\n${TIDES_APPENDED}\n`,
+			);
 			expect(s.readBackups()).toHaveLength(1);
 		},
 		3 * RUN_TIMEOUT_MS,

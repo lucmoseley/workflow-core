@@ -50,13 +50,18 @@ const EXISTING_BLOCKS = [
 ].join("\n\n");
 export const BASHRC = `# ~/.bashrc\nexport EDITOR=vi\n\n${EXISTING_BLOCKS}\n`;
 
+export const AGENTS_FUNCTION =
+	'_wfc_agents() { node "$HOME/workflow-core/scripts/refill-panel-open.js" --if-enabled "$BASHPID"; exec claude agents; }';
+
 export const TIDES_BLOCK = [
 	"# --- tides, one alias per plan ---",
-	"alias td1='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude claude agents)'",
-	"alias td2='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude2 claude agents)'",
-	"alias td3='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude3 claude agents)'",
+	"alias td1='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude _wfc_agents)'",
+	"alias td2='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude2 _wfc_agents)'",
+	"alias td3='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude3 _wfc_agents)'",
 	"# --- end tides block ---",
 ].join("\n");
+
+export const TIDES_APPENDED = `${AGENTS_FUNCTION}\n\n${TIDES_BLOCK}`;
 
 const made: string[] = [];
 
@@ -640,7 +645,7 @@ const steps = (copy: boolean): Step[] => [
 		},
 	],
 	...(copy ? [["source repo", copyByHand] as Step] : []),
-	["bashrc", (s) => fs.appendFileSync(s.rc, `\n${TIDES_BLOCK}\n`)],
+	["bashrc", (s) => fs.appendFileSync(s.rc, `\n${TIDES_APPENDED}\n`)],
 	...(copy ? [["set aside", asideByHand] as Step] : []),
 	[
 		"hook packages",
