@@ -74,7 +74,9 @@ Synthetic load runs inside a cap of at most 4 cores, the whole load under one ca
 
 	it("passes the capped form of a real script, and a pipe, in silence", () => {
 		expect(
-			emission("systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=400% bash loaded.sh"),
+			emission(
+				"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=400% bash loaded.sh",
+			),
 		).toBeNull();
 		expect(emission("bash capped.sh")).toBeNull();
 		expect(emission("yes | head")).toBeNull();

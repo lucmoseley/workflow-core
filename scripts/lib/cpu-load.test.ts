@@ -183,7 +183,9 @@ describe("an uncapped generator is refused (#2710)", () => {
 		const one = refusal("yes >/dev/null &", { cores: "1" });
 		expect(one).toContain("this machine's 1 cores;");
 		expect(one).toContain("a cap of at most 1 cores,");
-		expect(one).toContain("-p CPUQuota=100% -p MemoryMax=3584M -p MemorySwapMax=0 -p OOMPolicy=continue -- bash -c");
+		expect(one).toContain(
+			"-p CPUQuota=100% -p MemoryMax=3584M -p MemorySwapMax=0 -p OOMPolicy=continue -- bash -c",
+		);
 		expect(one).toContain("taskset -c 0-0 bash -c");
 		expect(
 			refusal("systemd-run -p CPUQuota=100% yes &", { cores: "1" }),
@@ -750,7 +752,9 @@ describe("the edges each rule turns on", () => {
 		expect(refusal("systemd-run --property CPUQuota=900% yes &")).toContain(G);
 		expect(refusal("systemd-run --property CPUQuota=100% yes &")).toBeNull();
 		expect(refusal("systemd-run -u name yes &")).toContain(G);
-		expect(refusal("systemd-run -p CPUQuota=100% -p MemoryMax=1G --user yes &")).toBeNull();
+		expect(
+			refusal("systemd-run -p CPUQuota=100% -p MemoryMax=1G --user yes &"),
+		).toBeNull();
 		expect(refusal('systemd-run --user "yes" >/dev/null &')).toContain(G);
 	});
 
