@@ -9,6 +9,7 @@ import { writeFd } from "./lib/write-fd.js";
 
 const say = (line: Record<string, unknown>) =>
 	writeFd(3, `${JSON.stringify(line)}\n`);
+const hand = (handover: object) => writeFd(4, JSON.stringify(handover));
 
 if (import.meta.main) {
 	// #7977
@@ -29,6 +30,6 @@ if (import.meta.main) {
 				session: typeof session === "string" ? session : null,
 				parent,
 			},
-			{ say },
+			{ say, hand },
 		).catch((error) => say({ state: "failed", why: caught(error).message }));
 }
