@@ -17,7 +17,7 @@ import { pytestWorkersOf } from "./suite-queue.js";
 const NAMED_RUN_LOG = ".named-run-peaks.jsonl";
 // measured on 408 runs: 10 charges a mean 23 MB more for no less shortfall, and 1 lets 3 runs over 300 MB short against 1, #8673
 const LAST_RUNS = 5;
-// measured on 408 runs: a lone passed run charges 162 over 1,000 MB too much against 213, no more of them short; a lone red one added a 646 MB shortfall, #8673
+// measured on 408 runs: a lone passed run leaves 162 charged over 1,000 MB high against 193, none more short; a lone red one added a 646 MB shortfall, #8673
 const RUNS_UNLESS_PASSED = 2;
 
 const SELECTS_TESTS =
