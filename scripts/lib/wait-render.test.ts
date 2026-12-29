@@ -40,6 +40,7 @@ describe("the in-wait render child (#7977)", () => {
 			const { lock, calls } = fakeLock(2);
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock,
 				...roomy,
 				sleep: noSleep,
@@ -52,13 +53,8 @@ describe("the in-wait render child (#7977)", () => {
 			expect(said).toEqual([
 				{ state: "locked-out" },
 				{ state: "rendering" },
-				{
-					state: "rendered",
-					err: "err /snap\n",
-					rewrite: { given: null, text: "t" },
-					edges: EDGES,
-					renders: [],
-				},
+				{ rewrite: { given: null, text: "t" }, edges: EDGES },
+				{ state: "rendered", err: "err /snap\n", renders: [] },
 			]);
 			expect(calls.released).toBe(1);
 		});
@@ -71,6 +67,7 @@ describe("the in-wait render child (#7977)", () => {
 			];
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock: fakeLock(0).lock,
 				...roomy,
 				render: () => ({ edges: EDGES, rewrite: null }),
@@ -79,8 +76,6 @@ describe("the in-wait render child (#7977)", () => {
 			expect(said.at(-1)).toEqual({
 				state: "rendered",
 				err: "",
-				rewrite: null,
-				edges: EDGES,
 				renders: [{ ms: 1500, parsed: 2, files: 10 }],
 			});
 		});
@@ -89,6 +84,7 @@ describe("the in-wait render child (#7977)", () => {
 			const said: unknown[] = [];
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock: fakeLock(0).lock,
 				availableMb: () => ({ ok: true, mb: 2300 }),
 				climbMb: () => 500,
@@ -101,6 +97,7 @@ describe("the in-wait render child (#7977)", () => {
 			const said: unknown[] = [];
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock: fakeLock(0).lock,
 				availableMb: () => ({ ok: false, error: "no proc" }),
 				render: buildUnchanged,
@@ -116,6 +113,7 @@ describe("the in-wait render child (#7977)", () => {
 			let rendered = false;
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock,
 				availableMb: () => ({ ok: true, mb: 2300 }),
 				climbMb: () => 501,
@@ -138,6 +136,7 @@ describe("the in-wait render child (#7977)", () => {
 			const said: unknown[] = [];
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock: fakeLock(0).lock,
 				...roomy,
 				render: (_request, err) => {
@@ -156,6 +155,7 @@ describe("the in-wait render child (#7977)", () => {
 			const { lock, calls } = fakeLock(Number.POSITIVE_INFINITY);
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock,
 				...roomy,
 				sleep: noSleep,
@@ -172,6 +172,7 @@ describe("the in-wait render child (#7977)", () => {
 			const said: unknown[] = [];
 			await renderWhenFree(REQUEST, {
 				say: (line) => said.push(line),
+				hand: (handover) => said.push(handover),
 				lock: fakeLock(0).lock,
 				...roomy,
 				render: () => {
@@ -196,10 +197,12 @@ describe("the in-wait render child (#7977)", () => {
 			fs.writeFileSync(
 				script,
 				`const fs = require("node:fs");
-const say = (line) => {
-	const bytes = Buffer.from(JSON.stringify(line) + "\\n");
-	for (let at = 0; at < bytes.length; ) at += fs.writeSync(3, bytes, at);
+const send = (fd, text) => {
+	const bytes = Buffer.from(text);
+	for (let at = 0; at < bytes.length; ) at += fs.writeSync(fd, bytes, at);
 };
+const say = (line) => send(3, JSON.stringify(line) + "\\n");
+const hand = (handover) => send(4, JSON.stringify(handover));
 const request = JSON.parse(fs.readFileSync(0, "utf8"));
 ${body}
 `,
@@ -209,7 +212,10 @@ ${body}
 
 		it("waits at slot open for a child that is rendering, and takes its render", async () => {
 			const script = buildChildScript(`say({ state: "rendering" });
-setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: null, text: "t" }, edges: { "a.js": ["a.test.ts"] } }));`);
+setImmediate(() => {
+	hand({ rewrite: { given: null, text: "t" }, edges: { "a.js": ["a.test.ts"] } });
+	say({ state: "rendered", err: request.dir });
+});`);
 			const render = startWaitRender(SNAP_REQUEST, script);
 			expect(await render.settle()).toEqual({
 				state: "rendered",
@@ -225,7 +231,8 @@ setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: 
 				startWaitRender(
 					SNAP_REQUEST,
 					buildChildScript(
-						`say({ state: "rendered", err: "", rewrite: null, edges: { "a.js": ["a.test.ts"] }, renders: ${renders} });`,
+						`hand({ rewrite: null, edges: { "a.js": ["a.test.ts"] } });
+say({ state: "rendered", err: "", renders: ${renders} });`,
 					),
 				).settle();
 			expect(
@@ -252,7 +259,8 @@ setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: 
 			const answer = await startWaitRender(
 				SNAP_REQUEST,
 				buildChildScript(
-					`say({ state: "rendered", err: ${err}, rewrite: null, edges: {} });`,
+					`hand({ rewrite: null, edges: {} });
+say({ state: "rendered", err: ${err} });`,
 				),
 			).settle();
 			if (answer.state !== "rendered") throw new Error(answer.state);
@@ -287,6 +295,15 @@ setImmediate(() => say({ state: "rendered", err: request.dir, rewrite: { given: 
 			const characters = 200_000;
 			const text = await readBack(`"€".repeat(${characters})`);
 			expect(text === "€".repeat(characters)).toBe(true);
+		});
+
+		it("answers failed on a render whose file is cut short", async () => {
+			const script = buildChildScript(`send(4, '{"edges":{"a.js"');
+say({ state: "rendered", err: "" });`);
+			expect(await startWaitRender(SNAP_REQUEST, script).settle()).toEqual({
+				state: "failed",
+				why: "the render child's file would not read",
+			});
 		});
 
 		it("withdraws at slot open a child still held behind another render", async () => {

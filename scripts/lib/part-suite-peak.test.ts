@@ -1,9 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readPartSuitePeak } from "./part-suite-ledger.js";
-import { bucketOf, partKindOfRoute, partSuitePeak } from "./part-suite-peak.js";
+import {
+	bucketOf,
+	partKindOfRoute,
+	partSuitePeak as peakOfSamples,
+	sampleOf,
+} from "./part-suite-peak.js";
 
 const MIN_SAMPLES = 30;
 
@@ -28,6 +33,15 @@ const line = (
 
 const lines = (n: number, over: Partial<Line> & { wrapper?: number } = {}) =>
 	Array.from({ length: n }, (_, i) => line({ sum: i + 1, ...over }));
+
+const partSuitePeak = (
+	rows: Line[],
+	run: Parameters<typeof peakOfSamples>[1],
+) =>
+	peakOfSamples(
+		rows.flatMap((row) => sampleOf(row) ?? []),
+		run,
+	);
 
 describe("bucketOf", () => {
 	it.each([
@@ -266,6 +280,66 @@ describe("readPartSuitePeak", () => {
 			{ file: dir, now: NOW },
 		);
 		expect(got).toHaveProperty("why");
+	});
+
+	describe("polled again", () => {
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		const text = (rows: Line[]) =>
+			rows.map((l) => `${JSON.stringify(l)}\n`).join("");
+		const poll = (file: string) =>
+			readPartSuitePeak({ kind: "named", files: 1 }, { file, now: NOW });
+		const bytesReadBy = (act: () => void) => {
+			const whole = vi.spyOn(fs, "readFileSync");
+			const part = vi.spyOn(fs, "readSync");
+			act();
+			expect(whole).not.toHaveBeenCalled();
+			return part.mock.results.reduce((sum, r) => sum + Number(r.value), 0);
+		};
+
+		it("reads none of an unchanged log (#8666)", () => {
+			const file = write(text(lines(30)));
+			const first = poll(file);
+			expect(bytesReadBy(() => expect(poll(file)).toEqual(first))).toBe(0);
+		});
+
+		it("reads only the rows appended since", () => {
+			const file = write(text(lines(30)));
+			poll(file);
+			const added = text([line({ sum: 900 })]);
+			fs.appendFileSync(file, added);
+			expect(
+				bytesReadBy(() =>
+					expect(poll(file)).toMatchObject({
+						peak: { samples: 31, p99Mb: 900 },
+					}),
+				),
+			).toBe(added.length);
+		});
+
+		it("counts a log pruned into a new file afresh", () => {
+			const file = write(text(lines(30)));
+			poll(file);
+			fs.writeFileSync(`${file}.new`, text(lines(40)));
+			fs.renameSync(`${file}.new`, file);
+			expect(poll(file)).toMatchObject({ peak: { samples: 40 } });
+		});
+
+		it("counts a last row with no newline once, before and after it is ended", () => {
+			const file = write(text(lines(30)).trimEnd());
+			expect(poll(file)).toMatchObject({ peak: { samples: 30 } });
+			fs.appendFileSync(file, `\n${text(lines(1))}`);
+			expect(poll(file)).toMatchObject({ peak: { samples: 31 } });
+		});
+
+		it("drops its rows once the log is gone", () => {
+			const file = write(text(lines(30)));
+			poll(file);
+			fs.rmSync(file);
+			expect(poll(file)).toEqual({ peak: null });
+		});
 	});
 });
 

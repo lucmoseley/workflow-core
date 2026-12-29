@@ -60,6 +60,7 @@ function nearestRank(values, p) {
  *   memory?: { peaksMiB?: { sum?: unknown, wrapper?: unknown } } | null }} LedgerLine
  * @typedef {{ kind: PartKind, sizedBy: PartKind, p99Mb: number, samples: number, bucket: string, perFileMb: number, wrapperGapMb?: number }} PartPeak
  * @typedef {{ files: number, sum: number }} Sample
+ * @typedef {{ kind: PartKind, at: number, files: number, sum: number | null, wrapper: number | null }} RunSample
  */
 
 /** @typedef {import("./peak-tripwire.js").Fallback["cause"] | "thin" | "unread" | "unsized" | "untold"} LadderCause */
@@ -107,40 +108,54 @@ const peakChargeOfAdmission = ({ mode, rungMb, climbMb, ...charge }) => charge;
 const siblingOf = (kind) => (kind === "named" ? "touched" : "named");
 
 /**
+ * @param {LedgerLine} line
+ * @returns {RunSample | null}
+ */
+function sampleOf(line) {
+	const kind = partKindOf(line.kind);
+	if (kind === null || line.wholeSlot !== false) return null;
+	const at = Date.parse(String(line.startedAt ?? line.at));
+	if (Number.isNaN(at)) return null;
+	const { sum, wrapper } = line.memory?.peaksMiB ?? {};
+	return {
+		kind,
+		at,
+		files: Number(line.resolvedFiles),
+		sum: isMb(sum) ? sum : null,
+		wrapper: isMb(wrapper) ? wrapper : null,
+	};
+}
+
+/**
  * @typedef {Record<PartKind, number[]>} ByKind
- * @param {readonly LedgerLine[]} lines
+ * @param {readonly RunSample[]} runs
  * @param {{ bucket: string, now: number }} at
  * @returns {{ bucketPeaks: Record<PartKind, Sample[]>, allWrappers: ByKind }}
  */
-function samplesOf(lines, { bucket, now }) {
+function samplesOf(runs, { bucket, now }) {
 	const since = now - WINDOW_MS;
 	/** @type {Record<PartKind, Sample[]>} */
 	const bucketPeaks = { named: [], touched: [] };
 	/** @type {ByKind} */
 	const allWrappers = { named: [], touched: [] };
-	for (const line of lines) {
-		const lineKind = partKindOf(line.kind);
-		if (lineKind === null || line.wholeSlot !== false) continue;
-		const started = Date.parse(String(line.startedAt ?? line.at));
-		if (!(started >= since && started <= now)) continue;
-		const { sum, wrapper } = line.memory?.peaksMiB ?? {};
-		if (isMb(wrapper)) allWrappers[lineKind].push(wrapper);
-		const files = Number(line.resolvedFiles);
-		if (isMb(sum) && bucketOf(files) === bucket)
-			bucketPeaks[lineKind].push({ files, sum });
+	for (const { kind, at, files, sum, wrapper } of runs) {
+		if (at < since || at > now) continue;
+		if (wrapper !== null) allWrappers[kind].push(wrapper);
+		if (sum !== null && bucketOf(files) === bucket)
+			bucketPeaks[kind].push({ files, sum });
 	}
 	return { bucketPeaks, allWrappers };
 }
 
 /**
- * @param {readonly LedgerLine[]} lines
+ * @param {readonly RunSample[]} runs
  * @param {{ kind: PartKind, files: number, now: number }} run
  * @returns {PartPeak | null}
  */
-function partSuitePeak(lines, { kind, files, now }) {
+function partSuitePeak(runs, { kind, files, now }) {
 	const bucket = bucketOf(files);
 	if (bucket === null) return null;
-	const { bucketPeaks, allWrappers } = samplesOf(lines, { bucket, now });
+	const { bucketPeaks, allWrappers } = samplesOf(runs, { bucket, now });
 	const own = bucketPeaks[kind];
 	const charged = { bucket, files };
 	if (own.length >= MIN_SAMPLES) return buildPartPeak(kind, kind, own, charged);
@@ -227,4 +242,5 @@ module.exports = {
 	peakChargeOfAdmission,
 	peakClause,
 	p99Of,
+	sampleOf,
 };
