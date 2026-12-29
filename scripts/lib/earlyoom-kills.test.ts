@@ -14,9 +14,9 @@ import { writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { basisFaults } from "./issue-gate.js";
 import {
 	buildEarlyoomBannerLine,
+	buildEarlyoomKillLimitLine,
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
-	buildJournalLine,
 	ONE_BOOT,
 	ONE_BOOT_DASHED,
 	writeFailingJournalctl,
@@ -84,11 +84,7 @@ describe("readIncidents (#3094)", () => {
 			"WFC_JOURNALCTL",
 			writeJournalctl(dir, [
 				buildEarlyoomReadingLine(T0, 690),
-				buildJournalLine(
-					T0,
-					"earlyoom[180]",
-					"low memory! at or below SIGKILL limits: mem  7.00%, swap 100.00%",
-				),
+				buildEarlyoomKillLimitLine(T0),
 				buildEarlyoomSignalLine(T0, 2_832_865, "tsc", {
 					rss: 2099,
 					sig: "SIGKILL",

@@ -131,7 +131,7 @@ earlyoom 1.7 matches it against comm and takes 300 off a match's `oom_score`. A 
 
 > **Trap — `-M` is not a swap flag.** It sets *minimum memory in KiB*. Passing `-M` alongside `-m` silently overwrites the percentage threshold to ~0.00%: earlyoom stays `active` and never fires. Swap flags are `-s`/`-S`. Conditions are **ANDed**, so `-s` must be `100,100` for the memory thresholds to govern alone: a lone `100` leaves SIGKILL waiting for swap to be half used.
 >
-> Verify: `journalctl -b -u earlyoom | grep 'when mem'` must show `SIGTERM when mem <=  8.00% and swap <= 100.00%` and `SIGKILL when mem <=  7.00% and swap <= 100.00%`.
+> Verify: `journalctl -b -u earlyoom | grep 'when mem' | tail -2` must show `SIGTERM when mem <=  8.00% and swap <= 100.00%` and `SIGKILL when mem <=  7.00% and swap <= 100.00%`.
 
 ---
 
