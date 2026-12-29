@@ -136,9 +136,8 @@ the full history of what a walk once owed survives.
 
 **An `[act]` step that mends what a release breaks names the failure**, as
 `` `<repo folder>:<failing check>` `` in one code span, such as
-`` `design-vault:test/bundle.test.js` ``. A release cut tries the candidate
-on every adopter before it tags, and refuses each failure no step names,
-printing the span to add; the check is a test file, `helper_check`, `commit`
+`` `design-vault:test/bundle.test.js` ``. A release cut refuses each adopter
+failure no step names, printing the span to add; the check is a test file, `helper_check`, `commit`
 or `commands.test`. <!-- ruling:R8625-1 ruling:R8625-5 -->
 
 **The discharge route**, `scripts/steps-owed.js` — the only writer of this
