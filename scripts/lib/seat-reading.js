@@ -11,6 +11,7 @@ const {
 	FULL,
 	fitsLaunch,
 	hasRoom,
+	isFitted,
 	orderPlanSeats,
 } = require("./refill-decide.js");
 const {
@@ -79,12 +80,16 @@ function seatReadingOf(seat, { session, weekly_all: week }, now) {
 	};
 }
 
+/** @param {SeatReading & {fits?: number|null}} reading */
+const mayLaunch = ({ fits, ...reading }) =>
+	hasRoom(reading) && (fits === undefined || isFitted({ fits }));
+
 /**
  * @param {(SeatReading & {fits?: number|null})[]} readings
  * @param {{sizeAll: boolean, typedSeat: string|null,
- *   isRetryDue: (seat: string) => boolean}} how
+ *   barred: Set<string>, isRetryDue: (seat: string) => boolean}} how
  */
-function seatsToRefresh(readings, { sizeAll, typedSeat, isRetryDue }) {
+function seatsToRefresh(readings, { sizeAll, typedSeat, barred, isRetryDue }) {
 	/** @type {string[]} */
 	const stale = [];
 	let settled = false;
@@ -93,7 +98,7 @@ function seatsToRefresh(readings, { sizeAll, typedSeat, isRetryDue }) {
 		if (r.week === null || r.session === null) {
 			if ((!settled || r.seat === typedSeat) && isRetryDue(r.seat))
 				stale.push(r.seat);
-		} else if (!sizeAll && hasRoom(r) && r.fits !== 0) settled = true;
+		} else if (!sizeAll && !barred.has(r.seat) && mayLaunch(r)) settled = true;
 	}
 	return stale;
 }
@@ -102,16 +107,16 @@ function seatsToRefresh(readings, { sizeAll, typedSeat, isRetryDue }) {
  * @param {SeatReading[]} readings
  * @param {number} slots
  * @param {(seat: string, members: number) => number|null} sizeOf
- * @param {boolean} sizeAll
+ * @param {{sizeAll: boolean, barred: Set<string>}} how
  * @returns {SizedSeat[]}
  */
-function sizedSeats(readings, slots, sizeOf, sizeAll) {
+function sizedSeats(readings, slots, sizeOf, { sizeAll, barred }) {
 	let sized = false;
 	return readings.map((r) => {
 		if (r.loggedOut) return { ...r, fits: 0 };
 		if (sized || !hasRoom(r)) return { ...r, fits: null };
 		const fits = slots > 0 ? sizeOf(r.seat, slots) : 0;
-		sized = !sizeAll && fitsLaunch({ ...r, fits });
+		sized = !sizeAll && !barred.has(r.seat) && fitsLaunch({ ...r, fits });
 		return { ...r, fits };
 	});
 }
@@ -164,7 +169,8 @@ const sizeParkerSeats = (seats, parkers, sizeOf, typedSeat) =>
  *   probe: (seats: string[]) => {usage: Map<string, string>, probes: Probe[]},
  *   sizeOf: (seat: string, members: number, usageText: string) => number|null,
  *   launchSeat: string|null,
- *   typedSeat?: string|null,
+ *   typedSeat: string|null,
+ *   barred: Set<string>,
  *   sizeAll?: boolean,
  *   tries: {triedAt: Record<string, number>, now: number},
  *   loggedOut: LoggedOut,
@@ -178,7 +184,8 @@ function readSizedSeats(
 		probe,
 		sizeOf,
 		launchSeat,
-		typedSeat = null,
+		typedSeat,
+		barred,
 		sizeAll = false,
 		tries,
 		loggedOut,
@@ -206,7 +213,7 @@ function readSizedSeats(
 	};
 	const isRetryDue = (/** @type {string} */ seat) =>
 		tries.now - (tries.triedAt[seat] ?? Number.NEGATIVE_INFINITY) >= STALE_MS;
-	const how = { sizeAll, typedSeat, isRetryDue };
+	const how = { sizeAll, typedSeat, barred, isRetryDue };
 	let readings = readOrdered();
 	let stale = slots > 0 ? seatsToRefresh(readings, how) : [];
 	while (true) {
@@ -216,7 +223,7 @@ function readSizedSeats(
 			probes.push(...printed.probes);
 			readings = readOrdered();
 		}
-		const sized = sizedSeats(readings, slots, sizeOnce, sizeAll);
+		const sized = sizedSeats(readings, slots, sizeOnce, how);
 		stale =
 			slots > 0
 				? seatsToRefresh(sized, how).filter((seat) => !usage.has(seat))

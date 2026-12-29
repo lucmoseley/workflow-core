@@ -328,7 +328,7 @@ function buildUnreadText({ room, listingReadAt }, now) {
 			? "Session list unread"
 			: `Session list unread since ${buildClock(listingReadAt, now)}`,
 		...buildRoomSegment(room, now),
-	].join(" · ");
+	].join(PHRASE_BREAK);
 }
 
 /**
@@ -353,10 +353,12 @@ function buildCountedText(
 			(w) =>
 				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildPlanName(buildSeatName(w.seat))}`,
 		),
-	].join(" · ");
+	].join(PHRASE_BREAK);
 	const readClock =
 		listingReadAt === null ? "" : buildReadClock(listingReadAt, now);
-	return [`${counts}${readClock}`, ...buildRoomSegment(room, now)].join(" · ");
+	return [`${counts}${readClock}`, ...buildRoomSegment(room, now)].join(
+		PHRASE_BREAK,
+	);
 }
 
 /**
@@ -536,16 +538,24 @@ function buildPlanFigure({ week, weekRead }, now) {
 /** @param {string} seat */
 const buildPlanName = (seat) => seat.replace(/^~\/\.?/, "");
 
+/** @param {PanelStatus["seats"]["readings"]} readings */
+function readPlanOrder(readings) {
+	const [first] = readings;
+	if (!first || readings.length < 2) return null;
+	const names = readings.map((r) => r.seat).toSorted();
+	return { first, names, at: names.indexOf(first.seat) };
+}
+
 /**
  * @param {PanelStatus["seats"]} seats
  * @param {Pending|null} pending
  * @returns {Row[]}
  */
 function buildLaunchPlanRows({ readings }, pending) {
-	const [first] = readings;
-	if (!first || readings.length < 2) return [];
-	const isLeft = readings.every((r) => first.seat <= r.seat);
-	const side = isLeft ? "off" : "on";
+	const plans = readPlanOrder(readings);
+	if (!plans) return [];
+	const { first, at } = plans;
+	const side = at === 0 ? "off" : "on";
 	const state = pending ? "pending" : side;
 	const words = pending ? "switching…" : buildPlanName(first.seat); // ruling:R8686-2
 	return [buildSwitchRow("Launch on", { id: "plan", state }, words), GAP];
@@ -1012,17 +1022,23 @@ const buildClippedRows = (rows, count, width) =>
  * @returns {Row[]}
  */
 function buildRepoRefusalRows({ status, presses }, now, width) {
-	const refusals = (status?.repos ?? []).flatMap(({ name }) => {
-		const note = presses.repos[name]?.note ?? null;
-		if (!isNoteShowing(note, now)) return [];
-		const text = buildNoticeText(note);
-		const lead = text.startsWith(`${name}: `) ? "" : `${name}: `;
-		return [{ text: lead + text, role: /** @type {Role} */ ("value") }];
-	});
-	return buildClippedRows(
-		refusals.flatMap((row) => buildWrappedRows(row, width)),
-		REPO_REFUSAL_ROWS,
-		width,
+	const [latest] = (status?.repos ?? [])
+		.flatMap((repo) => {
+			const said = presses.repos[repo.name]?.note ?? null;
+			return isNoteShowing(said, now) ? [{ name: repo.name, note: said }] : [];
+		})
+		.toSorted((a, b) => b.note.at - a.note.at);
+	if (!latest) return [];
+	const { name, note } = latest;
+	const { reason, remedy } = note;
+	const lead = reason.startsWith(`${name}: `) ? "" : `${name}: `;
+	/** @param {string} text */
+	const wrap = (text) => buildWrappedRows({ text, role: "value" }, width);
+	const whole = wrap(lead + buildNoticeText(note));
+	if (!remedy || whole.length <= REPO_REFUSAL_ROWS)
+		return buildClippedRows(whole, REPO_REFUSAL_ROWS, width);
+	return [lead + reason, remedy].flatMap((text) =>
+		buildClippedRows(wrap(text), 1, width),
 	);
 }
 
@@ -1151,10 +1167,8 @@ function buildLoopPress({ status, presses }) {
 /** @param {PanelView} view */
 function buildPlanPress({ status, presses }) {
 	if (presses.plan.pending || !status) return null;
-	const seats = status.seats.readings.map((r) => r.seat);
-	const names = seats.toSorted();
-	const at = names.indexOf(seats[0] ?? "");
-	const plan = names[(at + 1) % names.length];
+	const plans = readPlanOrder(status.seats.readings);
+	const plan = plans?.names[(plans.at + 1) % plans.names.length];
 	return plan ? { argv: ["set", "--launch-on", plan], on: true } : null;
 }
 
@@ -1904,13 +1918,13 @@ function buildWrappedLines(text, width) {
 			.slice(0, room + 1)
 			.join("")
 			.lastIndexOf(PHRASE_BREAK);
-		const after = [...rest.join("").slice(phrase + PHRASE_BREAK.length)];
-		if (phrase > 0 && after.length <= room)
-			return [
-				...lines,
-				margin + rest.join("").slice(0, phrase),
-				margin + after.join(""),
-			];
+		const after = rest.join("").slice(phrase + PHRASE_BREAK.length);
+		const [next = ""] = after.split(PHRASE_BREAK);
+		if (phrase > 0 && [...next].length <= room) {
+			lines.push(margin + rest.join("").slice(0, phrase));
+			rest = [...after];
+			continue;
+		}
 		const space = rest.lastIndexOf(" ", room);
 		const cut = space > 0 ? space : room;
 		lines.push(margin + rest.slice(0, cut).join("").trimEnd());

@@ -295,6 +295,8 @@ function sizedRead(
 		},
 		sizeOf,
 		launchSeat: null,
+		typedSeat: null,
+		barred: new Set<string>(),
 		tries: NO_TRIES,
 		loggedOut: {},
 	});
@@ -575,6 +577,8 @@ describe("a tick's seat read past a seat sized 0 (#2432)", () => {
 				return s === "a" ? 0 : 2;
 			},
 			launchSeat: null,
+			typedSeat: null,
+			barred: new Set<string>(),
 			tries: NO_TRIES,
 			loggedOut: {},
 		};
@@ -622,6 +626,7 @@ describe("the walk's read of the plan last typed on (#8686)", () => {
 			sizeOf: () => 1,
 			launchSeat: "a",
 			typedSeat,
+			barred: new Set<string>(),
 			tries: {
 				triedAt: triedMs === undefined ? {} : { b: NOW - triedMs },
 				now: NOW,
@@ -652,6 +657,8 @@ describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 			},
 			sizeOf: () => 1,
 			launchSeat: null,
+			typedSeat: null,
+			barred: new Set<string>(),
 			tries: {
 				triedAt: triedMs === undefined ? {} : { a: NOW - triedMs },
 				now: NOW,
@@ -735,6 +742,8 @@ describe("a logged-out plan seat (#5940)", () => {
 				return 1;
 			},
 			launchSeat: null,
+			typedSeat: null,
+			barred: new Set<string>(),
 			tries: NO_TRIES,
 			loggedOut: { b: NOW - MIN },
 		});
@@ -781,6 +790,8 @@ describe("a move's seat reading (#3734)", () => {
 				return 1;
 			},
 			launchSeat: "own",
+			typedSeat: null,
+			barred: new Set<string>(),
 			tries: NO_TRIES,
 			loggedOut: {},
 			sizeAll: true,
@@ -809,6 +820,8 @@ describe("a tick's seat read in launch order (#3740)", () => {
 				return 2;
 			},
 			launchSeat: "b",
+			typedSeat: null,
+			barred: new Set<string>(),
 			tries: NO_TRIES,
 			loggedOut: {},
 		});
@@ -952,6 +965,8 @@ describe("the cap's launch count (#2278)", () => {
 					return sizeOf(s, members);
 				},
 				launchSeat: null,
+				typedSeat: null,
+				barred: new Set<string>(),
 				tries: NO_TRIES,
 				loggedOut: {},
 			});
@@ -1295,5 +1310,55 @@ describe("sizeParkerSeats (#3669, #4147)", () => {
 				[buildParker("a"), buildParker("b")],
 			),
 		).toEqual({ read: [], fits: [3, null] });
+	});
+});
+
+describe("the launch walk past a plan it cannot launch on (#8686)", () => {
+	const walk = (
+		b: ReturnType<typeof buildSeat>,
+		{ barred = [], fits = 2 }: { barred?: string[]; fits?: number | null },
+	) => {
+		const probed: string[] = [];
+		const { seats } = readSizedSeats(1, {
+			read: (usage: Map<string, string>) => [
+				buildSeat("a", 10, 10),
+				usage.has("b") ? buildSeat("b", 20, 20) : b,
+			],
+			probe: (stale: string[]) => {
+				probed.push(...stale);
+				return { usage: new Map(stale.map((s) => [s, ""])), probes: [] };
+			},
+			sizeOf: (seat: string) => (seat === "a" ? fits : 3),
+			launchSeat: "a",
+			typedSeat: null,
+			barred: new Set(barred),
+			tries: NO_TRIES,
+			loggedOut: {},
+		});
+		return {
+			probed,
+			fits: seats.map((s: { fits: number | null }) => s.fits),
+		};
+	};
+	const Read = buildSeat("b", 20, 20);
+	const Stale = buildSeat("b", null, null);
+
+	it("sizes the plan behind a barred one, probing it where stale", () => {
+		expect(walk(Read, { barred: ["a"] })).toEqual({ probed: [], fits: [2, 3] });
+		expect(walk(Stale, { barred: ["a"] })).toEqual({
+			probed: ["b"],
+			fits: [2, 3],
+		});
+	});
+
+	it("goes on to a stale plan behind one it cannot size", () => {
+		expect(walk(Stale, { fits: null })).toEqual({
+			probed: ["b"],
+			fits: [null, 3],
+		});
+	});
+
+	it("stops at the first plan where it can launch", () => {
+		expect(walk(Stale, {})).toEqual({ probed: [], fits: [2, null] });
 	});
 });
