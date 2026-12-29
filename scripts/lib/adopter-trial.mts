@@ -7,11 +7,11 @@ import { readRunReach } from "./code-edges.js";
 import { isScript } from "./file-reach.js";
 import { dataOrNull, dataOrThrow, readJson, readText } from "./file-read.js";
 import { execGit } from "./git.js";
-import { endGroup } from "./grouped-child.js";
 import { asObject } from "./json-shape.mts";
 import { parseSteps } from "./migration-note.js";
 import { isCoreHost, readPin } from "./plugin-state.js";
 import type { Adopters } from "./refill-repos.js";
+import { isRunnerFailure, RUN_BUDGETED } from "./run-budgeted.js";
 import { shellQuote } from "./sh-quote.mts";
 import { COLLECTED_TEST, PY_COLLECTED_TEST } from "./test-kind.mts";
 import {
@@ -194,13 +194,21 @@ const runShell = (
 	env: NodeJS.ProcessEnv,
 	timeout = STEP_TIMEOUT_MS,
 ): CheckRun => {
-	const opts = { cwd, env, timeout, detached: true };
-	const r = spawnRaw("/bin/sh", ["-c", command], opts);
-	if (r.error && r.pid) endGroup(r.pid, KILL_GRACE_MS);
-	return {
-		status: r.status,
-		out: `${r.stdout}${r.stderr}${r.error ? `\n${r.error.message}` : ""}`,
-	};
+	const r = spawnRaw(
+		process.execPath,
+		[
+			RUN_BUDGETED,
+			String(timeout),
+			String(KILL_GRACE_MS),
+			"/bin/sh",
+			"-c",
+			command,
+		],
+		{ cwd, env, timeout: NO_TIMEOUT },
+	);
+	if (r.error) throw r.error;
+	if (isRunnerFailure(r)) throw new Error(r.stderr.trim());
+	return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
 
 const describeTests = (count: number, command: string): string =>
@@ -214,8 +222,8 @@ const buildFileStep = (
 	const check = {
 		id: "commands.test",
 		command,
+		names: "verdict lines" as const,
 		testFiles,
-		printsVerdictLines: true,
 	};
 	return {
 		check,
@@ -259,8 +267,8 @@ function buildTestSteps(root: string): Step[] {
 				{
 					id: "commands.test",
 					command,
+					names: "own words",
 					testFiles: tests,
-					printsVerdictLines: false,
 				},
 				`${describeTests(files.length, command)} in a run of the whole suite`,
 			),
@@ -283,8 +291,7 @@ function buildCommitStep(root: string): Step {
 	const check = {
 		id: "commit",
 		command: "git commit",
-		testFiles: null,
-		printsVerdictLines: false,
+		names: "nothing" as const,
 	};
 	const tree = path.join(root, ".claude/worktrees/release-trial");
 	return {
@@ -322,8 +329,7 @@ function buildSteps(root: string): Step[] {
 					buildCommandStep(root, {
 						id: "helper_check",
 						command: helper,
-						testFiles: null,
-						printsVerdictLines: false,
+						names: "nothing",
 					}),
 				]
 			: []),
@@ -418,7 +424,7 @@ function tryAdopter(
 		lines: [
 			...walked,
 			`ran ${steps.map((s) => s.ran).join(", ")}`,
-			...(steps.some((s) => s.check.testFiles !== null)
+			...(steps.some((s) => s.check.names !== "nothing")
 				? []
 				: ["no test ran: none reaches the core"]),
 			...(steps.some((s) => s.check.id === "helper_check")
