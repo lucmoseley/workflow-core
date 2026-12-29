@@ -61,6 +61,7 @@ function findPanelSizes({
  */
 async function buildScreensText(sizes, { run, runBurn, now }) {
 	let columns = 0;
+	let shownRows = Number.POSITIVE_INFINITY;
 	const panel = createPanel({
 		run,
 		runBurn,
@@ -69,13 +70,14 @@ async function buildScreensText(sizes, { run, runBurn, now }) {
 			throw new Error("a print resolves no topic");
 		},
 		returnFocus: async () => ({ code: 0, stdout: "", stderr: "" }),
-		height: () => 0,
+		height: () => shownRows,
 		columns: () => columns,
 		onChange: noop,
 	});
 	await panel.refreshStatus();
 	const screens = sizes.map((size) => {
 		columns = size.columns;
+		shownRows = size.rows ?? Number.POSITIVE_INFINITY;
 		const rows = panel.buildViewRows();
 		const height = size.rows ?? countUnscrolledHeight(rows.length);
 		const lines = buildScreenLines(buildFrame(rows, columns, height), height);

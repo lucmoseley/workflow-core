@@ -106,47 +106,47 @@ describe("the switch's images", () => {
 		},
 	);
 
-	it("draws off as a 1 px outline, a knob on the left, and an O, at four fifths of the row", () => {
+	it("draws off as a 1 px outline, a 12 px knob inset 4 px on the left, and an O", () => {
 		const { painted } = decode(switchImage("off").sixel);
 		const middle = painted[MIDDLE];
 		expect(middle[0]).toBe(OUTLINE);
 		expect(middle[1]).toBeUndefined();
-		expect(middle[31]).toBe(OUTLINE);
-		expect(middle[30]).toBeUndefined();
-		expect(runs(middle, KNOB_OFF)).toEqual([[4, 12]]);
-		const ring = middle.slice(18, 27);
+		expect(middle[39]).toBe(OUTLINE);
+		expect(middle[38]).toBeUndefined();
+		expect(runs(middle, KNOB_OFF)).toEqual([[4, 16]]);
+		const ring = middle.slice(23, 33);
 		expect(ring.filter(Boolean).length).toBeGreaterThan(0);
-		expect(middle[22]).toBeUndefined();
+		expect(middle[28]).toBeUndefined();
 	});
 
-	it("grows off's knob about the same centre on hover", () => {
+	it("grows off's knob to 14 px about the same centre on hover", () => {
 		const { painted } = decode(switchImage("off", true).sixel);
-		expect(runs(painted[MIDDLE], KNOB_OFF)).toEqual([[3, 13]]);
+		expect(runs(painted[MIDDLE], KNOB_OFF)).toEqual([[3, 17]]);
 	});
 
-	it("draws on as a filled track, a knob on the right, and an I", () => {
+	it("draws on as a filled track, a 12 px knob inset 4 px on the right, and an I", () => {
 		const { painted } = decode(switchImage("on").sixel);
 		const middle = painted[MIDDLE];
-		expect(middle.slice(20, 28).every((p) => p === undefined)).toBe(true);
-		expect(middle[18]).toBe(WHITE);
-		expect(middle[29]).toBe(WHITE);
-		expect(middle[31]).toBe(WHITE);
-		expect(runs(middle.slice(5, 16), WHITE).length).toBe(2);
+		expect(middle.slice(24, 36).every((p) => p === undefined)).toBe(true);
+		expect(middle[23]).toBe(WHITE);
+		expect(middle[36]).toBe(WHITE);
+		expect(middle[39]).toBe(WHITE);
+		expect(runs(middle.slice(10, 20), WHITE).length).toBe(2);
 	});
 
-	it("grows on's knob on hover", () => {
+	it("grows on's knob to 14 px on hover", () => {
 		const { painted } = decode(switchImage("on", true).sixel);
-		expect(painted[MIDDLE].slice(19, 29).every((p) => p === undefined)).toBe(
+		expect(painted[MIDDLE].slice(23, 37).every((p) => p === undefined)).toBe(
 			true,
 		);
-		expect(painted[MIDDLE][17]).toBe(WHITE);
-		expect(painted[MIDDLE][30]).toBe(WHITE);
+		expect(painted[MIDDLE][22]).toBe(WHITE);
+		expect(painted[MIDDLE][37]).toBe(WHITE);
 	});
 
 	it("draws pending as a dim track and a centred knob, hover or not", () => {
 		const { painted } = decode(switchImage("pending").sixel);
 		expect(painted[MIDDLE][0]).toBe(DIM_LINE);
-		expect(runs(painted[MIDDLE], DIM_FILL)).toEqual([[12, 20]]);
+		expect(runs(painted[MIDDLE], DIM_FILL)).toEqual([[14, 26]]);
 		expect(switchImage("pending", true).sixel).toBe(
 			switchImage("pending").sixel,
 		);
@@ -155,7 +155,7 @@ describe("the switch's images", () => {
 	it("draws unknown as a dim track with nothing in it", () => {
 		const { painted } = decode(switchImage("unknown").sixel);
 		expect(painted[MIDDLE][0]).toBe(DIM_LINE);
-		expect(painted[MIDDLE].slice(1, 31).every((p) => p === undefined)).toBe(
+		expect(painted[MIDDLE].slice(1, 39).every((p) => p === undefined)).toBe(
 			true,
 		);
 	});
@@ -165,10 +165,9 @@ describe("the switch's images", () => {
 		expect(painted[MIDDLE][0]).toBe(WHITE);
 		expect(runs(painted[MIDDLE], WHITE)).toEqual([
 			[0, 1],
-			[31, 32],
+			[19, 21],
+			[39, 40],
 		]);
-		expect(painted[MIDDLE][15]).toBeDefined();
-		expect(painted[MIDDLE][16]).toBeDefined();
 	});
 
 	it("uses neither blue nor yellow: every colour is a grey", () => {
@@ -197,30 +196,24 @@ describe("the tick box's images", () => {
 		expect([picture.width, picture.height]).toEqual([20, 20]);
 	});
 
-	it.each(BOX_STATES)("leaves %s clear of the row above and below", (state) => {
-		const { painted } = decode(boxImage(state).sixel);
-		for (const y of [0, 1, 18, 19])
-			expect(painted[y].every((p) => p === undefined)).toBe(true);
-	});
-
 	it("draws unticked as a 1 px outline, brighter under the pointer", () => {
 		const middle = decode(boxImage("unticked").sixel).painted[MIDDLE];
 		expect(runs(middle, OUTLINE)).toEqual([
 			[0, 1],
-			[15, 16],
+			[19, 20],
 		]);
 		const hovered = decode(boxImage("unticked", true).sixel).painted[MIDDLE];
 		expect(runs(hovered, WHITE)).toEqual([
 			[0, 1],
-			[15, 16],
+			[19, 20],
 		]);
 	});
 
 	it("draws ticked as a filled box with a tick cut from it, the fill stepping on hover", () => {
 		const { painted } = decode(boxImage("ticked").sixel);
 		expect(painted[MIDDLE][0]).toBe(WHITE);
-		expect(painted[MIDDLE][4]).toBeUndefined();
-		expect(painted[MIDDLE][8]).toBeUndefined();
+		expect(painted[13][8]).toBeUndefined();
+		expect(painted[9][12]).toBeUndefined();
 		const hovered = decode(boxImage("ticked", true).sixel).painted;
 		expect(hovered[MIDDLE][0]).not.toBe(WHITE);
 		expect(hovered[MIDDLE][0]).toBeDefined();
@@ -228,13 +221,15 @@ describe("the tick box's images", () => {
 
 	it("draws pending as a dim fill with no tick", () => {
 		const { painted } = decode(boxImage("pending").sixel);
-		expect(runs(painted[MIDDLE], DIM_FILL)).toEqual([[0, 16]]);
+		expect(runs(painted[MIDDLE], DIM_FILL)).toEqual([[0, 20]]);
 	});
 
 	it("draws disabled as a dim outline and a dash, unchanged by hover", () => {
 		const { painted } = decode(boxImage("disabled").sixel);
 		expect(painted[MIDDLE][0]).toBe(DIM_LINE);
-		expect(painted[MIDDLE].slice(5, 11).every(Boolean)).toBe(true);
+		expect(painted[MIDDLE].slice(6, 14).every((p) => p === DIM_LINE)).toBe(
+			true,
+		);
 		expect(boxImage("disabled", true).sixel).toBe(boxImage("disabled").sixel);
 	});
 });

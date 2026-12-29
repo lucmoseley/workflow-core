@@ -77,13 +77,23 @@ const DETAILED_WAITING_WORDS = new Map([
 	[CHECKOUTS_HELD, "Tickets held"],
 ]);
 
-const REPOS_NOTE = [
-	"An unticked repo still supplies its release bumps and the blockers of served issues",
-];
+const REPOS_NOTE = ["Unticked repos still supply bumps and blockers"];
 
-const GROUP_GAP = { text: "", role: /** @type {Role} */ ("secondary") };
+// ruled, #2525 Q1
+const LOOP_BLOCK_ROWS = 3;
+// guess, #8686
+const REPOS_NOTE_ROWS = 2;
+const SWITCH_COLUMN = "Refill loop  ".length;
+// guess, #8686
+const GUTTER = 2;
+const PHRASE_BREAK = " · ";
+
+const GAP = { text: "", role: /** @type {Role} */ ("secondary") };
+const SPARE_GAP = { ...GAP, spare: true };
 
 /** @typedef {"name"|"value"|"secondary"|"needsYou"} Role */
+
+/** @typedef {import("./refill-panel-input.js").Cell} Cell */
 
 /** @type {Record<Role, {rgb: [number, number, number], bold?: boolean}>} */
 const ROLE_STYLES = {
@@ -179,7 +189,8 @@ function buildPressList({ repos, ...controls }) {
 
 /**
  * @typedef {{text: string, role: Role, detail?: string, presses?: "loop",
- *   caret?: number, pointed?: boolean,
+ *   caret?: number, pointed?: boolean, spare?: boolean,
+ *   at?: number, beside?: Row & {at: number},
  *   control?: {id: "loop"|"away"|"burn"|"goal"|"plan", state: SwitchState}
  *     | {id: "goalField"|"goalSave"|"goalCancel"}
  *     | {id: "repo", name: string, state: BoxState}}} Row
@@ -347,7 +358,7 @@ function buildCountedText(
 		),
 		...(waiting ?? []).map(
 			(w) =>
-				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
+				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildPlanName(buildSeatName(w.seat))}`,
 		),
 	].join(" · ");
 	const readClock =
@@ -530,7 +541,7 @@ function buildPlanFigure({ week, weekRead }, now) {
 }
 
 /** @param {string} seat */
-const buildPlanName = (seat) => seat.replace("~/", "");
+const buildPlanName = (seat) => seat.replace(/^~\/\.?/, "");
 
 /**
  * @param {PanelStatus["seats"]} seats
@@ -544,13 +555,7 @@ function buildLaunchPlanRows({ readings }, pending) {
 	const side = isLeft ? "off" : "on";
 	const state = pending ? "pending" : side;
 	const words = pending ? "switching…" : buildPlanName(first.seat); // ruling:R8686-2
-	return [
-		{
-			text: `Launch on  ${SWITCH_TEXT[state]}  ${words}`,
-			role: "name",
-			control: { id: "plan", state },
-		},
-	];
+	return [buildSwitchRow("Launch on", { id: "plan", state }, words)];
 }
 
 /**
@@ -629,25 +634,29 @@ function buildCreditRows(status, now) {
  * @param {number} now
  * @returns {Row[]}
  */
-function buildLoopBlock({ status, readError, presses }, now) {
+function buildUsageRows({ status, presses }, now) {
+	if (!status) return [];
+	const blocks = [
+		buildPlanRows(status, presses.plan.pending, now),
+		buildCreditRows(status, now),
+	];
+	return blocks.flatMap((rows) => (rows.length > 0 ? [...rows, GAP] : []));
+}
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @returns {[Row, Row]}
+ */
+function buildLoopLines({ status, readError, presses }, now) {
 	const { pending, note } = presses.loop;
-	const usage = status
-		? [
-				...buildPlanRows(status, presses.plan.pending, now),
-				...buildCreditRows(status, now),
-			]
-		: [];
 	if (pending)
 		return [
-			{
-				text: buildTurningWord(pending.on),
-				role: "value",
-			},
+			{ text: buildTurningWord(pending.on), role: "value" },
 			{
 				text: pending.on ? "" : "Turning off when this check ends",
 				role: "secondary",
 			},
-			...usage,
 		];
 	if (!status)
 		return [
@@ -659,11 +668,24 @@ function buildLoopBlock({ status, readError, presses }, now) {
 		];
 	const [first, observed] = buildObservedLines(status, now);
 	const shown = [note, presses.plan.note].find((n) => isNoteShowing(n, now));
-	/** @type {Row} */
-	const second = shown
-		? { text: buildNoticeText(shown), role: "value" }
-		: observed;
-	return [first, second, ...usage];
+	return [
+		first,
+		shown ? { text: buildNoticeText(shown), role: "value" } : observed,
+	];
+}
+
+/**
+ * @param {Row[]} rows
+ * @param {number} count
+ * @param {number} width
+ * @returns {Row[]}
+ */
+function buildRowBlock(rows, count, width) {
+	const said = rows
+		.filter((row) => row.text !== "")
+		.flatMap((row) => buildWrappedRows(row, width));
+	const missing = Math.max(count - said.length, 0);
+	return [...said, ...Array.from({ length: missing }, () => GAP)];
 }
 
 /** @param {PanelStatus} status */
@@ -701,6 +723,19 @@ const SWITCH_TEXT = {
 	failed: "[!]",
 };
 
+/**
+ * @param {string} name
+ * @param {Extract<NonNullable<Row["control"]>, {state: SwitchState}>} control
+ * @param {string} detail
+ * @returns {Row}
+ */
+const buildSwitchRow = (name, control, detail) => ({
+	text: name.padEnd(SWITCH_COLUMN) + SWITCH_TEXT[control.state],
+	role: "name",
+	control,
+	...(detail && { detail }),
+});
+
 /** @type {Record<BoxState, string>} */
 const BOX_TEXT = {
 	ticked: "[✓]",
@@ -731,11 +766,7 @@ function buildAwayState({ status, presses: { away } }) {
  */
 function buildAwayRow(view) {
 	const { state, words } = buildAwayState(view);
-	return {
-		text: `Away  ${SWITCH_TEXT[state]}${words && `  ${words}`}`,
-		role: "name",
-		control: { id: "away", state },
-	};
+	return buildSwitchRow("Away", { id: "away", state }, words);
 }
 
 /**
@@ -749,7 +780,7 @@ function buildAwayNoteRow({ status, presses }, now) {
 		return { text: `Away: ${buildNoticeText(note)}`, role: "value" };
 	return status && !status.mode
 		? { text: `Away: ${NO_CONTROL_TEXT}`, role: "secondary" }
-		: GROUP_GAP;
+		: GAP;
 }
 
 /**
@@ -793,7 +824,7 @@ function buildBurnRows(view) {
 	const state = buildBurnState(view);
 	const { status } = view;
 	const { pending, note: report } = view.presses.burn;
-	const word = pending ? `  ${buildTurningWord(pending.on)}` : "";
+	const word = pending ? buildTurningWord(pending.on) : "";
 	const press = buildBurnPress(view);
 	/** @type {Row[]} */
 	const below = [
@@ -808,14 +839,7 @@ function buildBurnRows(view) {
 				]
 			: []),
 	];
-	return [
-		{
-			text: `Burn mode  ${SWITCH_TEXT[state]}${word}`,
-			role: "name",
-			control: { id: "burn", state },
-		},
-		...below,
-	];
+	return [buildSwitchRow("Burn mode", { id: "burn", state }, word), ...below];
 }
 
 /**
@@ -948,15 +972,9 @@ function buildUnderGoalRows({ goalResolve, presses }, now) {
 function buildGoalRows(view, now) {
 	const state = buildGoalState(view);
 	const { pending } = view.presses.goal;
-	const word = pending
-		? `  ${pending.on ? "setting…" : buildTurningWord(false)}`
-		: "";
+	const settling = pending?.on ? "setting…" : buildTurningWord(false);
 	return [
-		{
-			text: `Goal  ${SWITCH_TEXT[state]}${word}`,
-			role: "name",
-			control: { id: "goal", state },
-		},
+		buildSwitchRow("Goal", { id: "goal", state }, pending ? settling : ""),
 		buildGoalField(view, now),
 		...buildUnderGoalRows(view, now),
 	];
@@ -965,42 +983,61 @@ function buildGoalRows(view, now) {
 /**
  * @param {PanelStatus["repos"][number]} repo
  * @param {Pending|null|undefined} pending
+ * @returns {Row}
+ */
+function buildRepoRow({ name, ticked, disabled }, pending) {
+	const settled = ticked ? "ticked" : "unticked";
+	const pressed = pending ? "pending" : settled;
+	const state = disabled ? "disabled" : pressed;
+	return {
+		text: `${BOX_TEXT[state]} ${name}`,
+		role: disabled || (!ticked && !pending) ? "secondary" : "value",
+		control: { id: "repo", name, state },
+	};
+}
+
+/**
+ * @param {Row[]} rows
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildRepoRows({ name, ticked, disabled }, pending) {
-	if (disabled)
-		return [
-			{
-				text: `${BOX_TEXT.disabled} ${name}`,
-				role: "secondary",
-				control: { id: "repo", name, state: "disabled" },
-			},
-			{ text: disabled, role: "secondary" },
-		];
-	if (pending)
-		return [
-			{
-				text: `${BOX_TEXT.pending} ${name}  ${buildTurningWord(pending.on)}`,
-				role: "value",
-				control: { id: "repo", name, state: "pending" },
-			},
-		];
-	const state = ticked ? "ticked" : "unticked";
-	return [
-		{
-			text: `${BOX_TEXT[state]} ${name}`,
-			role: ticked ? "value" : "secondary",
-			control: { id: "repo", name, state },
-		},
-	];
+function buildRepoGrid(rows, width) {
+	const half = Math.ceil(rows.length / 2);
+	const [left, right] = [rows.slice(0, half), rows.slice(half)];
+	/** @param {Row[]} side */
+	const countCells = (side) =>
+		Math.max(0, ...side.map((row) => [...row.text].length));
+	const at = countCells(left) + GUTTER;
+	const lines =
+		at + countCells(right) > width
+			? rows
+			: left.map((row, i) =>
+					right[i] ? { ...row, beside: { ...right[i], at } } : row,
+				);
+	return lines.flatMap((row, i) => (i === 0 ? [row] : [GAP, row]));
 }
+
+/**
+ * @param {Row[]} rows
+ * @param {number} count
+ * @param {number} width
+ * @returns {Row[]}
+ */
+const buildClippedRows = (rows, count, width) =>
+	rows.length <= count
+		? rows
+		: rows.slice(0, count).map((row, i) => ({
+				...row,
+				text: i === count - 1 ? fitText(`${row.text}…`, width) : row.text,
+			}));
 
 /**
  * @param {PanelView} view
  * @param {number} now
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildReposRows({ status, presses }, now) {
+function buildReposRows({ status, presses }, now, width) {
 	if (!status) return [];
 	const { repos } = status;
 	const onCount = repos.filter((r) => r.ticked && !r.disabled).length;
@@ -1011,13 +1048,31 @@ function buildReposRows({ status, presses }, now) {
 		const lead = text.startsWith(`${name}: `) ? "" : `${name}: `;
 		return [{ text: lead + text, role: /** @type {Role} */ ("value") }];
 	});
+	const reasons = repos.flatMap(({ name, disabled }) =>
+		disabled ? [`${name}: ${disabled}`] : [],
+	);
 	return [
-		{ text: "Repos", detail: `${onCount} of ${repos.length} on`, role: "name" },
-		...repos.flatMap((repo) =>
-			buildRepoRows(repo, presses.repos[repo.name]?.pending),
+		{
+			text: "Repos".padEnd(SWITCH_COLUMN - GUTTER),
+			detail: `${onCount} of ${repos.length} on`,
+			role: "name",
+		},
+		...buildClippedRows(
+			buildRowBlock(
+				notes.length > 0 ? notes : buildCaptionRows(REPOS_NOTE),
+				REPOS_NOTE_ROWS,
+				width,
+			),
+			REPOS_NOTE_ROWS,
+			width,
 		),
-		GROUP_GAP,
-		...(notes.length > 0 ? notes : buildCaptionRows(REPOS_NOTE)),
+		...buildRepoGrid(
+			repos.map((repo) =>
+				buildRepoRow(repo, presses.repos[repo.name]?.pending),
+			),
+			width,
+		),
+		...(reasons.length > 0 ? [GAP, ...buildCaptionRows(reasons)] : []),
 	];
 }
 
@@ -1036,51 +1091,74 @@ function buildPointerKey({ control }) {
 }
 
 /** @param {Row[]} rows */
-const buildPointerKeys = (rows) => [
-	...new Set(rows.map(buildPointerKey).filter((key) => key !== null)),
-];
+const buildPointerKeys = (rows) => {
+	const inReadingOrder = [...rows, ...rows.flatMap((row) => row.beside ?? [])];
+	return [
+		...new Set(
+			inReadingOrder.map(buildPointerKey).filter((key) => key !== null),
+		),
+	];
+};
+
+/**
+ * @template {Row} T
+ * @param {T} row
+ * @param {string} pointer
+ * @returns {T}
+ */
+const pointRow = (row, pointer) => ({
+	...row,
+	...(buildPointerKey(row) === pointer && { pointed: true }),
+	...(row.beside && { beside: pointRow(row.beside, pointer) }),
+});
+
+/** @param {Row} row */
+const buildHalves = (row) => (row.beside ? [row, row.beside] : [row]);
+
+/** @param {Row} row */
+const findPointedHalf = (row) => buildHalves(row).find((half) => half.pointed);
 
 /**
  * @param {PanelView} view
  * @param {number} now
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildUnwrappedRows(view, now) {
-	const rows = buildUnpointedRows(view, now);
-	return view.pointer === null || isFieldOpen(view)
+function buildPointedRows(view, now, width) {
+	const rows = buildUnpointedRows(view, now, width);
+	const { pointer } = view;
+	return pointer === null || isFieldOpen(view)
 		? rows
-		: rows.map((row) =>
-				buildPointerKey(row) === view.pointer ? { ...row, pointed: true } : row,
-			);
+		: rows.map((row) => pointRow(row, pointer));
 }
 
 /**
  * @param {PanelView} view
  * @param {number} now
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildUnpointedRows(view, now) {
+function buildUnpointedRows(view, now, width) {
 	const state = buildLoopState(view);
 	return [
-		{
-			text: `Refill loop  ${SWITCH_TEXT[state]}`,
-			role: "name",
-			control: { id: "loop", state },
-		},
-		...buildLoopBlock(view, now),
-		GROUP_GAP,
+		buildSwitchRow("Refill loop", { id: "loop", state }, ""),
+		...buildRowBlock(buildLoopLines(view, now), LOOP_BLOCK_ROWS, width),
+		...buildUsageRows(view, now),
+		SPARE_GAP,
 		buildAwayRow(view),
-		...buildBurnRows(view),
 		buildAwayNoteRow(view, now),
+		...buildBurnRows(view),
+		GAP,
 		...buildGoalRows(view, now),
-		GROUP_GAP,
+		SPARE_GAP,
+		GAP,
 		...(view.goalResolve?.found
 			? buildTopicSetRows(view.goalResolve.found)
-			: buildReposRows(view, now)),
+			: buildReposRows(view, now, width)),
 		...(isFieldOpen(view)
 			? []
 			: [
-					GROUP_GAP,
+					GAP,
 					...(view.focusNote
 						? [
 								{
@@ -1284,7 +1362,8 @@ function createPanel({
 		focusNote: null,
 		scroll: 0,
 	};
-	const buildViewRows = () => buildRows(view, now(), columns());
+	const buildViewRows = () =>
+		buildRows(view, now(), { columns: columns(), height: height() });
 	let focusGone = false;
 	let returning = false;
 	let reading = false;
@@ -1670,15 +1749,17 @@ function createPanel({
 			rows,
 			view.pointer === buildPointerKeys(rows).at(-1)
 				? rows.length - 1
-				: rows.findIndex((row) => row.pointed),
+				: rows.findIndex((row) => findPointedHalf(row)),
 		);
 		onChange();
 	}
 
 	async function pressPointedRow() {
-		if (bringIntoView((row) => row.pointed === true)) return;
+		if (bringIntoView((row) => findPointedHalf(row) !== undefined)) return;
 		await pressRow(
-			buildViewRows().find((row) => row.pointed),
+			buildViewRows()
+				.flatMap(buildHalves)
+				.find((half) => half.pointed),
 			false,
 		);
 	}
@@ -1702,8 +1783,9 @@ function createPanel({
 		else await pressPointerKey(key);
 	}
 
-	/** @param {number} terminalRow */
-	async function click(terminalRow) {
+	/** @param {Cell} cell */
+	async function click(cell) {
+		const terminalRow = cell.row;
 		const rows = buildViewRows();
 		const scrollWindow = buildWindow(rows.length, height(), view.scroll);
 		const markStep = findMarkStep(scrollWindow, terminalRow, height());
@@ -1712,7 +1794,7 @@ function createPanel({
 			await leaveUnlessTyping();
 			return;
 		}
-		const row = findDrawnRow(rows, terminalRow, height(), view.scroll);
+		const row = findDrawnHalf(rows, cell, height(), view.scroll);
 		const closedEdit =
 			view.goalEdit !== null && row?.control?.id !== "goalField";
 		if (closedEdit) {
@@ -1815,17 +1897,25 @@ function findMarkStep({ markAbove, markBelow }, terminalRow, height) {
 const isSaveRow = (row) => row.control?.id === "goalSave";
 
 /**
+ * @param {Row} row
+ * @param {number} column
+ */
+const pickHalf = (row, column) =>
+	row.beside && column >= LEFT_COLUMN + row.beside.at ? row.beside : row;
+
+/**
  * @param {Row[]} rows
- * @param {number} terminalRow
+ * @param {Cell} cell
  * @param {number} height
  * @param {number} scroll
  * @returns {Row|undefined}
  */
-function findDrawnRow(rows, terminalRow, height, scroll) {
+function findDrawnHalf(rows, { row, column }, height, scroll) {
 	const { first, count } = buildWindow(rows.length, height, scroll);
-	const at = terminalRow - TOP_ROW;
+	const at = row - TOP_ROW;
 	if (at < 0 || at >= count) return;
-	return rows[at + first];
+	const drawn = rows[at + first];
+	return drawn && pickHalf(drawn, column);
 }
 
 /** @param {string} text */
@@ -1855,6 +1945,17 @@ function buildWrappedLines(text, width) {
 	const lines = [];
 	let rest = chars.slice(indent);
 	while (rest.length > room) {
+		const phrase = rest
+			.slice(0, room + 1)
+			.join("")
+			.lastIndexOf(PHRASE_BREAK);
+		const after = [...rest.join("").slice(phrase + PHRASE_BREAK.length)];
+		if (phrase > 0 && after.length <= room)
+			return [
+				...lines,
+				margin + rest.join("").slice(0, phrase),
+				margin + after.join(""),
+			];
 		const space = rest.lastIndexOf(" ", room);
 		const cut = space > 0 ? space : room;
 		lines.push(margin + rest.slice(0, cut).join("").trimEnd());
@@ -1864,22 +1965,48 @@ function buildWrappedLines(text, width) {
 }
 
 /**
- * @param {PanelView} view
- * @param {number} now
- * @param {number} columns
+ * @param {Row} row
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildRows(view, now, columns) {
+const buildWrappedRows = (row, width) =>
+	isImaged(row.control) || row.caret !== undefined || row.detail
+		? [row]
+		: buildWrappedLines(row.text, width).map((text, i) => ({
+				...row,
+				text,
+				pointed: row.pointed && i === 0,
+			}));
+
+/**
+ * @param {PanelView} view
+ * @returns {PanelView}
+ */
+const buildRestingView = (view) => ({
+	...view,
+	presses: buildPresses(),
+	goalEdit: null,
+	goalResolve: null,
+	focusNote: null,
+});
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @param {{columns: number, height: number}} size
+ * @returns {Row[]}
+ */
+function buildRows(view, now, { columns, height }) {
 	const width = countRowCells(columns);
-	return buildUnwrappedRows(view, now).flatMap((row) =>
-		isImaged(row.control) || row.caret !== undefined || row.detail
-			? [row]
-			: buildWrappedLines(row.text, width).map((text, i) => ({
-					...row,
-					text,
-					pointed: row.pointed && i === 0,
-				})),
-	);
+	/** @param {PanelView} shown */
+	const buildAllRows = (shown) =>
+		buildPointedRows(shown, now, width).flatMap((row) =>
+			buildWrappedRows(row, width),
+		);
+	const rows = buildAllRows(view);
+	const fits =
+		buildAllRows(buildRestingView(view)).length <= countDrawnRows(height);
+	return fits ? rows : rows.filter((row) => !row.spare);
 }
 
 /**
@@ -1912,26 +2039,29 @@ function buildImagedRow({ text, control }, width, hovered) {
 
 /**
  * @param {Row[]} rows
- * @param {number} terminalRow
+ * @param {Cell} cell
  * @param {number} height
  * @param {number} scroll
+ * @returns {Cell|null}
  */
-const findHoverRow = (rows, terminalRow, height, scroll) => {
-	const control = findDrawnRow(rows, terminalRow, height, scroll)?.control;
-	return isImaged(control) ? terminalRow : null;
+const findHoverCell = (rows, cell, height, scroll) => {
+	const half = findDrawnHalf(rows, cell, height, scroll);
+	return isImaged(half?.control)
+		? { row: cell.row, column: LEFT_COLUMN + (half?.at ?? 0) }
+		: null;
 };
 
 /**
  * @param {Row[]} rows
  * @param {number} columns
  * @param {number} height
- * @param {{images?: boolean, hoverRow?: number|null, scroll?: number}} [options]
+ * @param {{images?: boolean, hover?: Cell|null, scroll?: number}} [options]
  */
 function buildFrame(
 	rows,
 	columns,
 	height,
-	{ images = false, hoverRow = null, scroll = 0 } = {},
+	{ images = false, hover = null, scroll = 0 } = {},
 ) {
 	const width = countRowCells(columns);
 	let cursor = "";
@@ -1948,18 +2078,22 @@ function buildFrame(
 	const below = markBelow ? buildMarkLine(MORE_BELOW_MARK, height) : "";
 	const drawn = rows
 		.slice(first, first + count)
-		.map((row, i) => {
+		.flatMap((row, i) => buildHalves(row).map((half) => ({ half, row, i })))
+		.map(({ half, row, i }) => {
 			const terminalRow = TOP_ROW + i;
+			const start = half.at ?? 0;
+			const isHovered =
+				hover?.row === terminalRow && pickHalf(row, hover.column) === half;
 			const imaged =
 				images && terminalRow < height
-					? buildImagedRow(row, width, terminalRow === hoverRow)
+					? buildImagedRow(half, width - start, isHovered)
 					: null;
 			if (imaged)
-				placed += `${ESC}[${terminalRow};${LEFT_COLUMN + imaged.at}H${imaged.sixel}`;
+				placed += `${ESC}[${terminalRow};${LEFT_COLUMN + start + imaged.at}H${imaged.sixel}`;
 			const line = buildFrameLine(
-				{ ...row, text: imaged?.text ?? row.text },
+				{ ...half, text: imaged?.text ?? half.text },
 				terminalRow,
-				width,
+				width - start,
 			);
 			cursor = line.cursor || cursor;
 			return line.text;
@@ -1975,7 +2109,7 @@ function buildFrame(
  * @param {number} width
  */
 function buildFrameLine(
-	{ text, detail, role, caret, pointed },
+	{ text, detail, role, caret, pointed, at = 0 },
 	terminalRow,
 	width,
 ) {
@@ -1992,8 +2126,8 @@ function buildFrameLine(
 				? ""
 				: `${ESC}[${terminalRow};${LEFT_COLUMN + caret - start}H${ESC}[?25h`,
 		text: [
-			`${ESC}[${terminalRow};1H${pointed ? POINTER_MARK : " "}`,
-			`${ESC}[${terminalRow};${LEFT_COLUMN}H`,
+			`${ESC}[${terminalRow};${at + 1}H${pointed ? POINTER_MARK : " "}`,
+			`${ESC}[${terminalRow};${LEFT_COLUMN + at}H`,
 			bold ? `${ESC}[1m` : "",
 			`${ESC}[38;2;${rgb.join(";")}m`,
 			chars.slice(0, textChars).join(""),
@@ -2008,7 +2142,7 @@ module.exports = {
 	ESC,
 	POLL_MS,
 	buildFrame,
-	findHoverRow,
+	findHoverCell,
 	countUnscrolledHeight,
 	createPanel,
 };

@@ -85,6 +85,8 @@ function parseCapabilities(csi) {
 	return csi.slice(1, -1).split(";").includes(SIXEL_ATTRIBUTE) ? ["sixel"] : [];
 }
 
+/** @typedef {{row: number, column: number}} Cell */
+
 function createInputReader() {
 	let rest = "";
 	let droppingTail = false;
@@ -95,7 +97,7 @@ function createInputReader() {
 
 	/**
 	 * @param {Record<string, string|undefined>} report
-	 * @returns {number[]}
+	 * @returns {Cell[]}
 	 */
 	const takeReport = ({ button, column, row, kind }) => {
 		if (isMotion(button)) return [];
@@ -108,7 +110,7 @@ function createInputReader() {
 		const clicked = left && pressedCell === cell;
 		pressedCell = null;
 		missed ||= !clicked;
-		return clicked ? [Number(row)] : [];
+		return clicked ? [{ row: Number(row), column: Number(column) }] : [];
 	};
 
 	/**
@@ -148,7 +150,9 @@ function createInputReader() {
 					0,
 				),
 				moves: tokens.flatMap((t) =>
-					t.kind && isMotion(t.button) ? [Number(t.row)] : [],
+					t.kind && isMotion(t.button)
+						? [{ row: Number(t.row), column: Number(t.column) }]
+						: [],
 				),
 				keys: tokens.flatMap((t) => (t.kind ? [] : takeKey(t))),
 				capabilities: tokens.flatMap(({ csi }) => parseCapabilities(csi)),
