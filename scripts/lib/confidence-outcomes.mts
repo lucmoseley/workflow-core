@@ -9,7 +9,6 @@ import {
 	parseOptionBody,
 	splitQuestions,
 } from "./round-marker.js";
-import { sourceRef } from "./rulings-cut-judge.mts";
 
 // guess, #8423
 const HIGH = 76;
@@ -108,6 +107,39 @@ interface Repriced {
 }
 
 type Row = Record<string, unknown>;
+
+interface SourceRef {
+	repo: string;
+	issue: number;
+	commentId: string | null;
+	question: number | null;
+}
+
+const URL_REF =
+	/github\.com\/([^/\s]+)\/([^/\s]+)\/issues\/(\d+)(?:#issuecomment-(\d+))?/;
+const SHORT_REF = /(?<![\w./-])([\w.-]+)#(\d+)/;
+const QUESTION = /\bQ([1-9]\d*)\b/;
+
+function sourceRef(source: string, owner: string): SourceRef | null {
+	const q = QUESTION.exec(source);
+	const question = q ? Number(q[1]) : null;
+	const url = URL_REF.exec(source);
+	if (url)
+		return {
+			repo: `${url[1]}/${url[2]}`,
+			issue: Number(url[3]),
+			commentId: url[4] ?? null,
+			question,
+		};
+	const short = SHORT_REF.exec(source);
+	if (!short) return null;
+	return {
+		repo: `${owner}/${short[1]}`,
+		issue: Number(short[2]),
+		commentId: null,
+		question,
+	};
+}
 
 const ANSWER = /Q(\d+)\s*\(([A-Z])(?:\)|, [a-z])/;
 const COMMENT_ID = /#issuecomment-(\d+)/;

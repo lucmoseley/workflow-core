@@ -229,3 +229,4 @@
 {"id":"R8656-2","issue":8656,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8656#issuecomment-8174363322","governs":["scripts/lib/rulings-reread.mts"],"supersedes":["R8656-1"]}
 {"id":"R8660-2","issue":8660,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8660#issuecomment-8175501366","governs":["scripts/lib/slow-test-ticket.mts"]}
 {"id":"R8672-1","issue":8672,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8672#issuecomment-8176014819","governs":["scripts/cut-rulings-register.mts"],"supersedes":["R8176-2","R8207-1","R8218-1","R8275-1","R8352-1","R8352-2","R8353-1"]}
+{"id":"R8674-1","issue":8674,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8674#issuecomment-8176361267","governs":["scripts/cut-rulings-register.mts"],"supersedes":["R8348-1"]}

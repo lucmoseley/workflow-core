@@ -1008,13 +1008,6 @@ describe("upgrade", () => {
 			expect(fs.readFileSync(path.join(root, "docs/notes.md"), "utf8")).toBe(
 				"Back links follow R4-1.\n",
 			);
-			const owed = readJson(root, ".claude/workflow-core.json").stepsOwed;
-			expect(
-				owed.some(
-					(s: { type: string; text: string }) =>
-						s.type === "act" && s.text.includes("judge stage"),
-				),
-			).toBe(true);
 		});
 
 		it("changes nothing and passes Verify where the adopter holds no register", () => {

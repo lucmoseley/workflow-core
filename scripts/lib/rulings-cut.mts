@@ -14,7 +14,6 @@ const HIS_OWN = new Set(["founder-words", "founder-prose"]);
 interface ScriptCut {
 	rows: Row[];
 	removed: Map<string, string | null>;
-	judge: string[];
 }
 
 export const idOf = (row: Row) => (typeof row.id === "string" ? row.id : "");
@@ -110,12 +109,7 @@ export function scriptStage(registerText: string): ScriptCut {
 			if (named) out.supersedes = union(r.supersedes, named);
 			return out;
 		});
-	const merged = mergeTwins(kept, removed);
-	return {
-		rows: merged,
-		removed,
-		judge: merged.filter((r) => r.wordsKind === "accepted-option").map(idOf),
-	};
+	return { rows: mergeTwins(kept, removed), removed };
 }
 
 export const renderRows = (rows: readonly Row[]) =>

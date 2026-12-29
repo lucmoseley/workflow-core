@@ -9,7 +9,6 @@ import { escapeRe, requiredGroup } from "./regex-group.mts";
 import { isUserPrompt } from "./rescue-probe.js";
 import { hasRoundMarker, splitQuestions } from "./round-marker.js";
 import type { Entry } from "./rulings.mts";
-import { quoteForm } from "./rulings-cut-judge.mts";
 import { askOf, type PaidRow, replyAfter } from "./rulings-owed.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { parseContentText } from "./transcript.js";
@@ -440,6 +439,17 @@ export function buildSearchQueries(
 	}
 	return queries;
 }
+
+const quoteForm = (s: string) =>
+	s
+		.replace(/\]\([^()\s]*\)/g, "")
+		.replace(/[[\]]/g, "")
+		.replace(/[*`_]/g, "")
+		.replace(/[\u2018\u2019]/g, "'")
+		.replace(/[\u201c\u201d]/g, '"')
+		.replace(/\s+/g, " ")
+		.trim()
+		.toLowerCase();
 
 const QUOTE_BLOCK = /(?:^>.*(?:\r?\n|$))+/gm;
 
