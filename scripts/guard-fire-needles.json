@@ -995,6 +995,16 @@
 					"text": ["This creates an issue with no", "takes:", "label"]
 				},
 				{
+					"id": "many-takes",
+					"core": "guard-issue-create-label",
+					"kind": "deny",
+					"text": [
+						"This creates an issue with more than one",
+						"takes:",
+						"label"
+					]
+				},
+				{
 					"id": "unknown-takes",
 					"core": "guard-issue-create-label",
 					"kind": "deny",

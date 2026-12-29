@@ -357,18 +357,21 @@ const runRestoreJudge = (flags: Record<string, string | true>) =>
 		check: quoteChecked,
 	});
 
+function readRows(file: string) {
+	const read = readJsonl(file);
+	if (!read) throw new Error(`${file}: no such file`);
+	return read.rows;
+}
+
 function restoreSet(flags: Record<string, string | true>) {
 	const at = worktreeRoot();
 	const removed = removedAt(at, required(flags, "--cut"));
-	const judged = restoreVerdicts(
-		readJsonl(required(flags, "--verdicts"))?.rows ?? [],
-	);
-	const grades = readJsonl(required(flags, "--grades"));
-	if (!grades) throw new Error(`${required(flags, "--grades")}: no such file`);
-	const refusal = gradeRefusal(grades.rows);
+	const judged = restoreVerdicts(readRows(required(flags, "--verdicts")));
+	const grades = readRows(required(flags, "--grades"));
+	const refusal = gradeRefusal(grades);
 	if (refusal) throw new Error(refusal);
 	const graded = new Map<string, number>();
-	for (const g of grades.rows)
+	for (const g of grades)
 		graded.set(String(g.id), (graded.get(String(g.id)) ?? 0) + 1);
 	const ungraded = [...restoreIds(judged.verdicts)].filter(
 		(id) => (graded.get(id) ?? 0) < 2,
@@ -377,7 +380,7 @@ function restoreSet(flags: Record<string, string | true>) {
 		throw new Error(
 			`${ungraded.length} judge keep(s) have fewer than two reader grades (${ungraded.slice(0, 5).join(", ")}): grade them first`,
 		);
-	const verdicts = bothReadersClear(judged.verdicts, grades.rows);
+	const verdicts = bothReadersClear(judged.verdicts, grades);
 	const { foreign } = judged;
 	const { rows, notes } = candidatesAt(at, removed, verdicts);
 	const kept = restoreIds(judged.verdicts);
@@ -444,9 +447,7 @@ function runRestoreRead(flags: Record<string, string | true>) {
 	const at = worktreeRoot();
 	const out = required(flags, "--out");
 	const per = wholeFlag(flags, "--per", { least: 1, absent: PER_FILE });
-	const judged = restoreVerdicts(
-		readJsonl(required(flags, "--verdicts"))?.rows ?? [],
-	);
+	const judged = restoreVerdicts(readRows(required(flags, "--verdicts")));
 	const gate = flags["--gate"];
 	const isGate = typeof gate === "string";
 	const kind = isGate ? GATE_READ : MAIN_READ;

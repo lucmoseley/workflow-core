@@ -25,6 +25,7 @@ const {
 	headingWords,
 } = require("./lib/doc-map");
 const { requiredGroup } = require("./lib/regex-group.mts");
+const { CODE_EXTENSION } = require("./lib/code-file-ext.mts");
 const { caught } = require("./lib/caught.js");
 const { readJson } = require("./lib/file-read.js");
 const { asObject } = require("./lib/json-shape.mts");
@@ -48,7 +49,10 @@ const { reportGroupedHits } = require("./lib/grouped-hits");
 
 const BARE_COUNT = /(?<![\w.,$#])\d{3,4}(?![\d.,%])/g;
 const YEAR = /^(?:19|20)\d\d$/;
-const PATH_TOKEN = /\.(?:md|html?|json|js|jsx|ts|tsx|py|csv|txt|sh|yml|yaml)$/i;
+const PATH_TOKEN = new RegExp(
+	String.raw`${CODE_EXTENSION.source}|\.(?:md|html?|json|csv|txt|yml|yaml)$`,
+	"i",
+);
 const INLINE_CODE = /`([^`]+)`/g;
 
 /**

@@ -1,5 +1,6 @@
 const path = require("node:path");
 const { dataOrThrow } = require("./file-read.js");
+const { EXTENSION_SOURCE } = require("./code-file-ext.mts");
 const { relativeUnder } = require("./is-under.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { isRepoPathList } = require("./repo-path.js");
@@ -54,13 +55,11 @@ const isHookRegistration = (rel) => REGISTRATIONS.has(rel);
 const ROOT_VARS =
 	/\$\{(?:CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|WFC_PLUGIN_ROOT)(?::-[^}]*)?\}|\$(?:CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|WFC_PLUGIN_ROOT)\b/g;
 const TOKEN = /[\w.@+/-]+/g;
-const CODE_EXTENSION = String.raw`\.(?:c?js|mjs|ts|sh|py)`;
-const CODE_FILE = new RegExp(`${CODE_EXTENSION}$`);
 const PROGRAM_SPELLING = new RegExp(
-	`(?:^|/)(?:[^./]+|[^/]+${CODE_EXTENSION})$`,
+	`(?:^|/)(?:[^./]+|[^/]+${EXTENSION_SOURCE})$`,
 );
 const STRING_LITERAL = new RegExp(
-	`(["'\`])([^"'\`\\s]+${CODE_EXTENSION})\\1`,
+	`(["'\`])([^"'\`\\s]+${EXTENSION_SOURCE})\\1`,
 	"g",
 );
 
@@ -219,7 +218,6 @@ function hotPathSet(root, port) {
 }
 
 module.exports = {
-	CODE_FILE,
 	PROGRAM_SPELLING,
 	hotPathSet,
 	isHookRegistration,

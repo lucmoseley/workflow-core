@@ -169,6 +169,12 @@ describe("desktop", () => {
 		expect(lines).toContain("stopReason is near_limit");
 	});
 
+	it("tells the child to put what is undone in a field of its one object (#8660)", () => {
+		expect(
+			desktopStandingLines("helper.mts", false, limitsFor(1), ACT_TIERS),
+		).toContain("in a field of that object, never in a sentence beside it");
+	});
+
 	it("tells the child one helper call per Bash call, on one line, and that a permission denial is no helper refusal (#7892)", () => {
 		expect(
 			desktopStandingLines("helper.mts", false, limitsFor(1), ACT_TIERS),

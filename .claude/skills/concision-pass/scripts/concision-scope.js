@@ -192,7 +192,15 @@ function logUnsentCode(base, files) {
 			const model = readModel(session);
 			return files.flatMap(({ target, net }) => {
 				const shas = execGit(
-					["log", "--format=%H", `${base}..HEAD`, "--", target],
+					[
+						"log",
+						"--first-parent",
+						"--no-merges",
+						"--format=%H",
+						`${base}..HEAD`,
+						"--",
+						target,
+					],
 					{ encoding: "utf8" },
 				)
 					.split("\n")

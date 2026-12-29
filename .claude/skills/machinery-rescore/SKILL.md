@@ -126,7 +126,7 @@ Then, yourself:
 1. Post `$R/outside.md` on the due issue.
 2. Open the issues each important find cites, and regrade it where they do not
    bear it out. File at most two tickets, important finds only, standalone on <!-- ruling:R8518-2 -->
-   the due issue, `--origin audit`: `takes:implement` where the build is clear,
+   the due issue, `--origin audit --no-fault`: `takes:implement` where the build is clear,
    `takes:wayfinder` with the open question where it is not. No other find is
    ticketed or logged.
 3. Update the list: the head read as each read repo's `pin`; the two new repos
@@ -180,7 +180,7 @@ Then, yourself:
 1. Post the four drift lines on the due issue, then the four files.
 2. Open the issues each gap cites, and drop a gap they do not bear out. File at <!-- ruling:R8653-5 -->
    most two tickets in all, best payback first, standalone on the due issue,
-   `--origin audit`: `takes:implement`, or `takes:wayfinder` with the open
+   `--origin audit --no-fault`: `takes:implement`, or `takes:wayfinder` with the open
    question where the gap is Luc's to decide. Log each smaller defect
    (`docs/agents/issue-tracker.md` §Findings log). No other find is ticketed or
    logged.

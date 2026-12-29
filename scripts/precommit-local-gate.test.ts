@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { LANG_OF_EXTENSION } from "./lib/code-file-ext.mts";
 import {
 	registerTempCleanup,
 	stagedRepo,
@@ -110,6 +111,15 @@ describe("the pre-commit.local load point", () => {
 		expect(r.out.match(/^ {2}\.claude\/hooks\/gone\.sh$/gm)).toHaveLength(1);
 		expect(r.out).toContain("  scripts/gone.py");
 		expect(r.out).toContain(WAY_OUT);
+	});
+
+	it("names a missing script of every code extension (#8660)", () => {
+		const gone = [...LANG_OF_EXTENSION.keys()].map((e) => `scripts/gone.${e}`);
+		const r = run(
+			fixture({ local: gone.map((p) => `sh ${p} || :`).join("\n") }),
+		);
+		expect(r.status).toBe(1);
+		for (const p of gone) expect(r.out).toContain(`  ${p}\n`);
 	});
 
 	it("reads no scripts/ inside another directory as the repo's own", () => {

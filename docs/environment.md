@@ -58,7 +58,7 @@ instanceIdleTimeout=-1
 
 **Why not 12 GB.** Past ~10 GB the failure mode changes rather than recedes: Linux stops reaching `earlyoom`'s threshold — which kills the largest process and costs one session — and Windows exhausts first, paging to disk with nothing to arrest it. A whole-machine freeze replaces a survivable kill.
 
-**At 10 GB the VM can still run Windows itself out of memory (6 Nov 2026, §7), so suites and `tsc` also hold while Windows is short of memory or paging hard** (§6 *The Windows-memory hold*). The cap stays 10 GB pending the freezes' cause (#4557, #4264).
+**At 10 GB the VM can still run Windows itself out of memory (6 Nov 2026, §7), so suites, `tsc`, browser checks and Chrome children also hold while Windows is short of memory or paging hard** (§6 *The Windows-memory hold*). The cap stays 10 GB pending the freezes' cause (#4557, #4264).
 
 **`processors` is 8**, the host's full count (Snapdragon X Plus, 8 Oryon cores, no SMT, homogeneous). 8 is WSL2's own default. **It can freeze the VM — 4 Oct 2026 proved it (§7)**: with every host core given to the guest, a saturated guest starved its own system services and the interop channel. The founder kept 8 cores and chose a load ceiling on new work instead (#830, §6 *The load ceiling*); cutting to 6 is the rejected alternative. **Any cap on `memory` or `processors` is a last resort**: the founder needs as much of both for WSL as possible, and a cap needs a very high bar of proof that it addresses the true cause of a failure (#4264).
 

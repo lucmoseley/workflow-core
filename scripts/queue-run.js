@@ -1695,6 +1695,7 @@ function spawnGate({
 	return Object.assign(running, {
 		/** @param {NodeJS.Signals} signal */
 		passSignal: (signal) => {
+			row?.stopped();
 			const { pid } = running;
 			if (!pid || isClosed) running.kill(signal);
 			else if (ending) killGroup(pid, signal);
@@ -1807,6 +1808,14 @@ function spawnCommand(
 		else capture?.close();
 		end(exitStatus(code, signal));
 	});
+	if (row)
+		return Object.assign(running, {
+			/** @param {NodeJS.Signals} signal */
+			passSignal: (signal) => {
+				row.stopped();
+				running.kill(signal);
+			},
+		});
 	return running;
 }
 

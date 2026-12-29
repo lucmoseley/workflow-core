@@ -232,12 +232,41 @@ describe("gateOnOf — the data-condition marker", () => {
 			expect(gateOnOf(`**Gated on:** x is there ${tail}`)).toEqual(want);
 	});
 
+	it("reads a date between the abort clause and a late check, or closing the line (#8660)", () => {
+		const gate = "**Gated on:** x is there";
+		const read = { condition: "x is there", abandonIf: "y goes" };
+		const dated = "— runs by: 2027-01-08";
+		expect(
+			gateOnOf(`${gate} — abandon if: y goes ${dated} — check: cmd`),
+		).toEqual({ ...read, command: "cmd", runsBy: "2027-01-08" });
+		expect(gateOnOf(`${gate} — abandon if: y goes ${dated}`)).toEqual({
+			...read,
+			command: null,
+			runsBy: "2027-01-08",
+		});
+	});
+
+	it("keeps words after a late date out of the check command, and takes its full stop (#8660)", () => {
+		const gate = "**Gated on:** x is there — check: cmd — abandon if: y goes";
+		expect(gateOnOf(`${gate} — runs by: 2027-01-08 (a week out)`)).toEqual({
+			condition: "x is there",
+			command: "cmd",
+			abandonIf: "y goes (a week out)",
+			runsBy: "2027-01-08",
+		});
+		expect(gateOnOf(`${gate} — runs by: 2027-01-08.`)).toMatchObject({
+			runsBy: "2027-01-08",
+		});
+	});
+
 	it.each([
+		["x — abandon if: y — check:", "empty `— check:`"],
+		["x — abandon if: y — check: — runs by: 2027-01-08", "empty `— check:`"],
 		["x — check: a — abandon if: y — check: b", "more than one `— check:`"],
 		["x — abandon if: y — check: a — check: b", "more than one `— check:`"],
 		["x — abandon if: — check: a", "empty `abandon if:` clause"],
 	])(
-		"is malformed on `%s`, never dropping its late check (#8586)",
+		"is malformed on `%s`, never dropping its late check (#8586, #8660)",
 		(raw, reason) => {
 			expect(gateOnOf(`**Gated on:** ${raw}`)).toEqual({
 				malformed: true,

@@ -159,6 +159,23 @@ afterEach(() => {
 });
 
 describe("the creates it denies", () => {
+	it("has a fire needle for the two-label refusal (#8660)", () => {
+		const { guards } = JSON.parse(
+			fs.readFileSync(
+				path.join(__dirname, "..", "guard-fire-needles.json"),
+				"utf8",
+			),
+		);
+		const needle = guards["guard-dispatch.js"].needles.find(
+			(n: { id: string }) => n.id === "many-takes",
+		);
+		const reason = readDenyReason(
+			"gh issue create --title T --body b --label takes:implement,takes:triage",
+		);
+		expect(needle).toBeDefined();
+		for (const text of needle.text) expect(reason).toContain(text);
+	});
+
 	it("denies a create carrying no labels at all", () => {
 		const call = 'gh issue create --title "A thing" --body "some prose"';
 		expect(verdict(call)).toBe("deny");

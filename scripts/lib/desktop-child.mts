@@ -50,7 +50,7 @@ const BROWSER_LINES = [
 const NEAR_LIMIT_LINE =
 	"Where a limit is why you stop, the stopReason is near_limit.";
 
-const REPORT_LINE = `End with one JSON object and nothing else: the fields the brief names, typed where it can (yes/no, one of a closed set, a number), plus stopReason (${STOP_REASONS.join(", ")}) and stepsDone (the number of the last brief step you completed). Give no description of the screen and no window titles.`;
+const REPORT_LINE = `End with one JSON object and nothing else: the fields the brief names, typed where it can (yes/no, one of a closed set, a number), plus stopReason (${STOP_REASONS.join(", ")}) and stepsDone (the number of the last brief step you completed). Put anything left undone in a field of that object, never in a sentence beside it. Give no description of the screen and no window titles.`;
 
 const TIER_HEADING = /^## What needs the founder's yes$/;
 const TIER_TABLES = ["| Tier |", "| Desktop act |"];
