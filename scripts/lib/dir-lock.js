@@ -57,6 +57,6 @@ function sweepFiles(dir, ageMs) {
 }
 
 // guess, two idle days outlasts the use of a mark, #8664
-const SWEEP_AGE_MS = 2 * 24 * 60 * 60 * 1000;
+const SWEEP_AGE_MS = 2 * 24 * 60 * 60 * 1000; // ruling:R8664-1
 
 module.exports = { SWEEP_AGE_MS, sweepFiles, withDirLock };
