@@ -136,7 +136,7 @@ describe("queueGaugeOf", () => {
 	});
 
 	it.each(["settle", "close"] as const)(
-		"leaves out a landed ref whose `%s` row follows its land",
+		"leaves out a landed ref whose `%s` row follows its land (#8660)",
 		(event) => {
 			expect(waitingOf([...landed, buildRow(2, event, "x")])).toEqual([]);
 		},

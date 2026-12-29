@@ -158,7 +158,7 @@ describe("report-slow-test-files.mts", () => {
 		);
 	});
 
-	it("closes the ticket once every file over the budget has a reason, one stated on an earlier ticket included", async () => {
+	it("closes the ticket once every file over the budget has a reason, one stated on an earlier ticket included (#8660)", async () => {
 		for (const id of RUN_IDS) writeRun(id, { [SLOW]: 12, [FAST]: 11 });
 		writeTickets(41, 40);
 		writeComments(41, {
@@ -377,7 +377,7 @@ describe("parseReasons", () => {
 	it.each([
 		"**Needs its time:** `a.test.ts` — withdrawn: it can be split",
 		"**Needs its time:** `a.test.ts` at 12 s — Withdrawn: it can be split",
-	])("drops an earlier reason on `%s`", (withdrawal) => {
+	])("drops an earlier reason on `%s` (#8660)", (withdrawal) => {
 		const reasons = parseReasons([
 			"**Needs its time:** `a.test.ts` at 12 s — one real wait",
 			withdrawal,
@@ -403,7 +403,7 @@ describe("splitByReason", () => {
 		]);
 	});
 
-	it("drops a reason once the file runs more than 1.5 times the time it states", () => {
+	it("drops a reason once the file runs more than 1.5 times the time it states (#8660)", () => {
 		const { toCut, excused } = splitByReason(
 			[buildTime("grown.test.ts", 55), buildTime("near.test.ts", 18)],
 			new Map([

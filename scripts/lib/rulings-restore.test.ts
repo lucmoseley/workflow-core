@@ -1,9 +1,10 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import { loadRegister } from "./rulings.mts";
 import {
 	JUDGE_PROMPT,
@@ -460,14 +461,14 @@ describe("the restore's input set and write", () => {
 		expect(out[0]).not.toHaveProperty("kind");
 	});
 
-	it("refuses restore-read over a verdicts file that is not there, writing nothing", () => {
+	it("refuses restore-read over a verdicts file that is not there, writing nothing (#8660)", () => {
 		write(".claude/rulings/register.jsonl", line(buildOption("R1-1")));
 		commit("before");
 		write(".claude/rulings/register.jsonl", "");
 		const cut = commit("cut");
 		const env: NodeJS.ProcessEnv = { ...process.env };
 		delete env.CLAUDE_PROJECT_DIR;
-		const r = spawnSync(
+		const r = keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[
 				path.join(__dirname, "..", "cut-rulings-register.mts"),

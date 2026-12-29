@@ -232,7 +232,7 @@ describe("gateOnOf — the data-condition marker", () => {
 			expect(gateOnOf(`**Gated on:** x is there ${tail}`)).toEqual(want);
 	});
 
-	it("reads a date between the abort clause and a late check, or closing the line", () => {
+	it("reads a date between the abort clause and a late check, or closing the line (#8660)", () => {
 		const gate = "**Gated on:** x is there";
 		const read = { condition: "x is there", abandonIf: "y goes" };
 		const dated = "— runs by: 2027-01-08";
@@ -253,7 +253,7 @@ describe("gateOnOf — the data-condition marker", () => {
 		["x — abandon if: y — check: a — check: b", "more than one `— check:`"],
 		["x — abandon if: — check: a", "empty `abandon if:` clause"],
 	])(
-		"is malformed on `%s`, never dropping its late check (#8586)",
+		"is malformed on `%s`, never dropping its late check (#8586, #8660)",
 		(raw, reason) => {
 			expect(gateOnOf(`**Gated on:** ${raw}`)).toEqual({
 				malformed: true,

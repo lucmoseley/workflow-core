@@ -341,7 +341,7 @@ describe("the founder's words no line covers (#8523)", () => {
 		expect(refuse(close(`${fix}- "${said}" — no condition\n`), body)).toBe("");
 	});
 
-	it("counts a whole sentence of two words, shown and quoted", () => {
+	it("counts a whole sentence of two words, shown and quoted (#8660)", () => {
 		const body = "## Luc's words\n\n> Fix the gym videos. Add captions.\n";
 		const fix = '- "Fix the gym videos" — `ok`\n';
 		expect(refuse(close(fix), body)).toContain(
@@ -350,7 +350,7 @@ describe("the founder's words no line covers (#8523)", () => {
 		expect(refuse(close(`${fix}- "Add captions." — \`ok\`\n`), body)).toBe("");
 	});
 
-	it("ends no sentence at an abbreviation", () => {
+	it("ends no sentence at an abbreviation (#8660)", () => {
 		for (const said of ["e.g. Add captions.", "vs. Add captions."]) {
 			const body = `## Luc's words\n\n> Try the short cut ${said}\n`;
 			const lines = '- "Try the short cut" — `ok`\n- "Add captions." — `ok`\n';

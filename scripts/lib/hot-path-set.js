@@ -1,6 +1,6 @@
 const path = require("node:path");
 const { dataOrThrow } = require("./file-read.js");
-const { CODE_EXTENSION } = require("./code-file-ext.mts");
+const { EXTENSION_SOURCE } = require("./code-file-ext.mts");
 const { relativeUnder } = require("./is-under.mts");
 const { requiredGroup } = require("./regex-group.mts");
 const { isRepoPathList } = require("./repo-path.js");
@@ -55,9 +55,13 @@ const isHookRegistration = (rel) => REGISTRATIONS.has(rel);
 const ROOT_VARS =
 	/\$\{(?:CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|WFC_PLUGIN_ROOT)(?::-[^}]*)?\}|\$(?:CLAUDE_PROJECT_DIR|CLAUDE_PLUGIN_ROOT|WFC_PLUGIN_ROOT)\b/g;
 const TOKEN = /[\w.@+/-]+/g;
-const EXTENSION = CODE_EXTENSION.source.slice(0, -1);
-const PROGRAM_SPELLING = new RegExp(`(?:^|/)(?:[^./]+|[^/]+${EXTENSION})$`);
-const STRING_LITERAL = new RegExp(`(["'\`])([^"'\`\\s]+${EXTENSION})\\1`, "g");
+const PROGRAM_SPELLING = new RegExp(
+	`(?:^|/)(?:[^./]+|[^/]+${EXTENSION_SOURCE})$`,
+);
+const STRING_LITERAL = new RegExp(
+	`(["'\`])([^"'\`\\s]+${EXTENSION_SOURCE})\\1`,
+	"g",
+);
 
 /**
  * @param {string} root

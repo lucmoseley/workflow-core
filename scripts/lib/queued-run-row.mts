@@ -101,9 +101,11 @@ export function openRunRow(run: QueuedRun): QueuedRunRow {
 			signalled = true;
 		},
 		close: (status, { ceiling = false } = {}) => {
-			if (!fs.existsSync(path.join(root, ".git"))) return;
+			const noted = note.take();
+			if (!fs.existsSync(path.join(root, ".git")))
+				return run.say(`${root} is no checkout, so this run is not logged`);
 			const ledger = ledgerFile(root);
-			if (note.take()?.includes(ledger)) return noteRow(ledger);
+			if (noted?.includes(ledger)) return noteRow(ledger);
 			const started = start;
 			if (started === null || status === SUITE_NOT_RUN_EXIT) return;
 			const durationMs = run.mono() - started.mono;

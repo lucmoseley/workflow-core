@@ -88,7 +88,7 @@ describe("queue-run.js", () => {
 			]);
 		});
 
-		it("reads a run stopped by a signal as killed, though it exits 1", async () => {
+		it("reads a run stopped by a signal as killed, though it exits 1 (#8660)", async () => {
 			const w = buildWorld({ inSuite: () => false, ticket: 1 });
 			const done = main(["--", "node", "--test", "a.test.js"], w.options);
 			await tick();
@@ -102,7 +102,7 @@ describe("queue-run.js", () => {
 			]);
 		});
 
-		it("writes no ledger under a directory that is no checkout", async () => {
+		it("writes no ledger under a directory that is no checkout (#8660)", async () => {
 			const w = buildWorld({ inSuite: () => false, ticket: 1 });
 			const bare = path.join(w.f.dir, "no-repo");
 			fs.mkdirSync(bare);

@@ -357,7 +357,7 @@ const runRestoreJudge = (flags: Record<string, string | true>) =>
 		check: quoteChecked,
 	});
 
-function rowsAt(file: string) {
+function readRows(file: string) {
 	const read = readJsonl(file);
 	if (!read) throw new Error(`${file}: no such file`);
 	return read.rows;
@@ -366,8 +366,8 @@ function rowsAt(file: string) {
 function restoreSet(flags: Record<string, string | true>) {
 	const at = worktreeRoot();
 	const removed = removedAt(at, required(flags, "--cut"));
-	const judged = restoreVerdicts(rowsAt(required(flags, "--verdicts")));
-	const grades = rowsAt(required(flags, "--grades"));
+	const judged = restoreVerdicts(readRows(required(flags, "--verdicts")));
+	const grades = readRows(required(flags, "--grades"));
 	const refusal = gradeRefusal(grades);
 	if (refusal) throw new Error(refusal);
 	const graded = new Map<string, number>();
@@ -447,7 +447,7 @@ function runRestoreRead(flags: Record<string, string | true>) {
 	const at = worktreeRoot();
 	const out = required(flags, "--out");
 	const per = wholeFlag(flags, "--per", { least: 1, absent: PER_FILE });
-	const judged = restoreVerdicts(rowsAt(required(flags, "--verdicts")));
+	const judged = restoreVerdicts(readRows(required(flags, "--verdicts")));
 	const gate = flags["--gate"];
 	const isGate = typeof gate === "string";
 	const kind = isGate ? GATE_READ : MAIN_READ;

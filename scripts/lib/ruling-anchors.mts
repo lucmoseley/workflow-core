@@ -65,12 +65,12 @@ type Tie = "line" | "row";
 
 interface Carrier {
 	ids: ReadonlySet<string>;
-	stoodFor: Map<string, { of: string; as: Set<Tie> }>;
+	stoodFor: Map<string, { removedText: string; ties: Set<Tie> }>;
 }
 
 interface Broken {
 	where: string;
-	of: string;
+	removedText: string;
 	ids: string[];
 	kind: "line" | "split" | "own-line" | "row";
 	carriers: readonly Carrier[];
@@ -231,7 +231,7 @@ interface OwnLine {
 
 interface RemovedLine {
 	where: string;
-	of: string;
+	removedText: string;
 	key: string;
 	splitText: string;
 	added: AddedLine[];
@@ -293,18 +293,23 @@ function splitRun(lines: readonly AddedLine[], want: string): AddedLine[] {
 	return [];
 }
 
-function holdFor(c: Carrier, id: string, of: string, tie: Tie): boolean {
-	const held = c.stoodFor.get(id) ?? { of, as: new Set<Tie>() };
-	if (held.of !== of || held.as.has(tie)) return false;
-	c.stoodFor.set(id, { of, as: held.as.add(tie) });
+function claimFor(
+	c: Carrier,
+	id: string,
+	removedText: string,
+	tie: Tie,
+): boolean {
+	const held = c.stoodFor.get(id) ?? { removedText, ties: new Set<Tie>() };
+	if (held.removedText !== removedText || held.ties.has(tie)) return false;
+	c.stoodFor.set(id, { removedText, ties: held.ties.add(tie) });
 	return true;
 }
 
-function claim(line: AddedLine, { ids, of }: RemovedLine): void {
+function claim(line: AddedLine, { ids, removedText }: RemovedLine): void {
 	line.claimed = true;
 	for (const id of ids) {
 		line.unaccounted.delete(id);
-		holdFor(line, id, of, "line");
+		claimFor(line, id, removedText, "line");
 	}
 }
 
@@ -420,7 +425,7 @@ function brokenLines(
 		return f.removed
 			.map(({ text, at }) => ({
 				where: `${f.file}: \`${normalise(text)}\``,
-				of: normalise(text),
+				removedText: normalise(text),
 				key: unanchored(text),
 				splitText: splitText(text),
 				added: lines,
@@ -436,21 +441,23 @@ function brokenLines(
 	for (const r of removed) r.match ??= splitMatch(r);
 	for (const r of removed) if (r.ownLine) r.match = ownLineMatch(r, r.ownLine);
 	return {
-		broken: removed.flatMap(({ where, of, ids, match, added: lines }) => {
-			const gone = match?.lost ?? ids;
-			if (gone.length === 0) return [];
-			return [
-				{
-					where,
-					of,
-					ids: gone,
-					kind: match?.kind ?? "line",
-					carriers: lines.filter((a) => !a.claimed && !a.unchanged),
-					noCarrierWhy:
-						"no added line of its file, beyond unchanged lines and those another anchored line already accounts for, carries its anchor",
-				},
-			];
-		}),
+		broken: removed.flatMap(
+			({ where, removedText, ids, match, added: lines }) => {
+				const gone = match?.lost ?? ids;
+				if (gone.length === 0) return [];
+				return [
+					{
+						where,
+						removedText,
+						ids: gone,
+						kind: match?.kind ?? "line",
+						carriers: lines.filter((a) => !a.claimed && !a.unchanged),
+						noCarrierWhy:
+							"no added line of its file, beyond unchanged lines and those another anchored line already accounts for, carries its anchor",
+					},
+				];
+			},
+		),
 		splits: removed.flatMap(({ ids, match }) => {
 			if (match?.kind !== "split") return [];
 			const kept = ids.filter((id) => !match.lost.includes(id));
@@ -627,7 +634,7 @@ function brokenRows(
 		if (!retied)
 			out.broken.push({
 				where: `${rowLabel(h)} (${ANCHORS_REL})`,
-				of: "pointer" in h ? "" : h.text,
+				removedText: "pointer" in h ? rowLabel(h) : h.text,
 				ids,
 				kind: "row",
 				...buildStandIns(h, reworded),
@@ -687,7 +694,9 @@ function canStand(ctx: Context, id: string): boolean {
 
 function claimCarrier(b: Broken, id: string): boolean {
 	const tie = b.kind === "row" ? "row" : "line";
-	return b.carriers.some((c) => c.ids.has(id) && holdFor(c, id, b.of, tie)); // ruling:R8463-1
+	return b.carriers.some(
+		(c) => c.ids.has(id) && claimFor(c, id, b.removedText, tie),
+	); // ruling:R8463-1
 }
 
 function standing(ctx: Context, id: string, b: Broken): Resolved | null {

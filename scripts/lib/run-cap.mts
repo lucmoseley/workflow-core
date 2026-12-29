@@ -109,8 +109,7 @@ const isSizedByFiles = (run: NamedRun) => {
 	return suite !== null && suite !== "unittest" && filesNamed(run).length > 0;
 };
 
-// a python test file takes test names as bare words
-function mayLeaveTestsOut(command: string): boolean {
+function isMaybeNarrowed(command: string): boolean {
 	if (SELECTS_TESTS.test(command)) return true;
 	if (/pytest|py\.test/.test(command)) return false;
 	const words = command.split(" ");
@@ -143,7 +142,7 @@ function namedRunPeakMb(
 				ranItsTests(r) &&
 				(commands.includes(r.command) ||
 					(sizedByFiles &&
-						!mayLeaveTestsOut(r.command) &&
+						!isMaybeNarrowed(r.command) &&
 						workersOf(r) >= workers)),
 		)
 		.map((r) => ({ peakMb: r.peakMb, files: filesNamed(r) }));

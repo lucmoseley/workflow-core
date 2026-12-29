@@ -116,7 +116,7 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 		"Stands: R1 — -",
 		"Stands: R1 — .",
 		"Stands: R1 — <what changed>",
-	])("refuses the malformed %j, saying how one reads", (line) => {
+	])("refuses the malformed %j, saying how one reads (#8660)", (line) => {
 		expect(verdict(line, buildEdit("R1")).refusals).toEqual([
 			expect.stringContaining("does not read as the guide's Stands: line"),
 		]);
@@ -247,7 +247,7 @@ describe("a Stands: line on a sidecar row (#8464)", () => {
 		]);
 	});
 
-	it("needs an added line for an anchored line and another line's row", () => {
+	it("needs an added line for an anchored line and another line's row (#8660)", () => {
 		const inline = (text: string) => `${text} // ${anchor("R1")}`;
 		const tied = "Take it early.";
 		const head = buildTied([inline(before), tied], [tied]);
@@ -262,7 +262,7 @@ describe("a Stands: line on a sidecar row (#8464)", () => {
 		]);
 	});
 
-	it("takes one added line for one line anchored both ways", () => {
+	it("takes one added line for one line anchored both ways (#8660)", () => {
 		const inline = (text: string) => `${text} // ${anchor("R1")}`;
 		const head = buildTied([inline(before)], [inline(before)]);
 		const index = buildTied([inline(after)], [inline(after)]);

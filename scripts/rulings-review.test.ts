@@ -109,7 +109,7 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		expect(r.match(/still stands/g)).toHaveLength(1);
 	});
 
-	it("reads each commit message alone, so one's unclosed fence hides no other's lines", () => {
+	it("reads each commit message alone, so one's unclosed fence hides no other's lines (#8660)", () => {
 		const base = seed([buildEntry("R1", { governs: ["guide.html"] })]);
 		for (const message of [
 			"Edit\n\nRulings: R1\nStands: R5-1 — a rename",
