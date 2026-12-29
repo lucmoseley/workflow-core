@@ -16,6 +16,7 @@ import {
 	run,
 	tree,
 	verdict,
+	type World,
 } from "./browser-profile-guard-testkit.ts";
 
 describe("an underivable profile still refuses, naming none (#5339)", () => {
