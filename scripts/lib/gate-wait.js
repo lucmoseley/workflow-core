@@ -641,6 +641,7 @@ module.exports = {
 	WINDOWS_MAX_HOLD_MS,
 	buildHoldListeners,
 	climbClause,
+	describeLimb,
 	isClimbKept,
 	waitForGate,
 	windowsSpell,

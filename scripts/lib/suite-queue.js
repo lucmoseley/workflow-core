@@ -911,6 +911,28 @@ function directMark({
 	};
 }
 
+/**
+ * @param {{ queueDir?: string, queueFs?: typeof fs, pid?: number, alive?: (pid: number) => boolean, parentOf?: (pid: number) => number }} [options]
+ * @returns {boolean}
+ */
+function isUnderAdmittedRun({
+	queueDir = defaultQueueDir(),
+	queueFs = fs,
+	pid = process.pid,
+	alive = pidAlive,
+	parentOf = readParentOf,
+} = {}) {
+	const ancestors = new Set(readAncestorsOf(pid, { parentOf }));
+	return [queueDir, directDirOf(queueDir)].some((dir) =>
+		readMarkers(dir, queueFs).markers.some(
+			({ record }) =>
+				record.spawned === true &&
+				ancestors.has(record.pid) &&
+				!isMarkerStale(record, { alive }),
+		),
+	);
+}
+
 /** @param {import("./suite-handoff.js").CarriedWeight} weight */
 function weightPeakMb(weight) {
 	const { part } = weighCarried(weight);
@@ -1689,5 +1711,6 @@ module.exports = {
 	peerClimbTurn,
 	queueSeat,
 	directMark,
+	isUnderAdmittedRun,
 	armSeatSignals,
 };

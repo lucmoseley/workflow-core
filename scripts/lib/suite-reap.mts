@@ -78,6 +78,6 @@ export function reapBeforeSuite({
 	}
 	log(
 		`suite reap: still ${after.mb} MB available, under ${rung} — nothing further is reapable. ` +
-			"The suite runs anyway and earlyoom may kill it; wait for a working session to finish, or stop one by name.",
+			"A part-suite under its own line joins the queue (#8667); a whole suite launched without `--queue` runs anyway and earlyoom may kill it. Wait for a working session to finish, or stop one by name.",
 	);
 }
