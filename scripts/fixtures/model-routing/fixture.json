@@ -40,6 +40,10 @@
 				"haiku": "low",
 				"opus": "high"
 			},
+			"build": {
+				"to": "fable",
+				"effort": "low"
+			},
 			"classes": {
 				"concision-reader": {
 					"to": "haiku",
@@ -70,6 +74,7 @@
 				"haiku": "low",
 				"opus": "max"
 			},
+			"build": null,
 			"classes": {
 				"concision-reader": {
 					"to": "sonnet",
