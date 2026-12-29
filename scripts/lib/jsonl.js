@@ -86,6 +86,18 @@ function isJson(line) {
 
 /**
  * @param {string} file
+ * @returns {Record<string, unknown>[] | undefined}
+ */
+function readWholeJsonlRows(file) {
+	const read = readJsonl(file);
+	if (read === null) return;
+	if (read.bad.length > 0)
+		throw new Error(`${file}: lines ${read.bad.join(", ")} are not JSON`);
+	return read.rows;
+}
+
+/**
+ * @param {string} file
  * @param {Keep} [keep]
  * @returns {Jsonl | null}
  */
@@ -145,4 +157,5 @@ module.exports = {
 	parseJsonlRow,
 	readJsonl,
 	readLastJsonlRow,
+	readWholeJsonlRows,
 };

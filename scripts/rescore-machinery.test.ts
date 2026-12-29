@@ -137,6 +137,16 @@ describe("a quarterly re-score run", () => {
 		expect(unread.status).toBe(3);
 		expect(unread.stderr).toContain("rescore-machinery: ");
 	});
+
+	it.each(["machinery-rescore.jsonl", "lapse-check.jsonl"])(
+		"exits 3 on a malformed line in %s",
+		(file) => {
+			fs.appendFileSync(data(file), '{"mode":"quarter","budget":2},\n');
+			const r = run([]);
+			expect(r.status).toBe(3);
+			expect(r.stderr).toContain(`${file}: lines 2 are not JSON`);
+		},
+	);
 });
 
 const seededRepo = defineTemplate((dir) => {

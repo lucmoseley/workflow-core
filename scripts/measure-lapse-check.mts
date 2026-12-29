@@ -29,7 +29,7 @@ import {
 import { dataOrThrow, readJson, readText } from "./lib/file-read.js";
 import { hostRoot, worktreeRoot } from "./lib/host-root.js";
 import { objectOrThrow } from "./lib/json-shape.mts";
-import { parseJsonl, readJsonl } from "./lib/jsonl.js";
+import { parseJsonl, readWholeJsonlRows } from "./lib/jsonl.js";
 import {
 	buildCandidatesText,
 	buildPoolRow,
@@ -208,10 +208,10 @@ function readInputs(
 ) {
 	const cuts = readCuts(root);
 	const limits = newestLimits(
-		parseRecord(readJsonl(path.join(root, RECORD))?.rows),
+		parseRecord(readWholeJsonlRows(path.join(root, RECORD))),
 	);
 	const dataset = path.join(root, DATASET);
-	const past = parseRows(readJsonl(dataset)?.rows, dataset);
+	const past = parseRows(readWholeJsonlRows(dataset), dataset);
 	const date = new Date(nowMs).toISOString().slice(0, 10);
 	const recorded = new Set(
 		past.filter((r) => r.date === date).map((r) => r.repo),
