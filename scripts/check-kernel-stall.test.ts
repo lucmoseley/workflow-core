@@ -152,7 +152,7 @@ describe("a plain run, which scripts/dispatch-sessions.js refuses on", () => {
 		const r = run([], { WFC_KERNEL_LOG: logFile(CLEAN) });
 		expect(r.status).toBe(0);
 		expect(r.stderr).toContain(
-			"OK: no RCU stall in 2 kernel log line(s) on boot 0; the scheduler clock is running",
+			"OK: no RCU stall in 2 kernel log line(s) on boot 0, of the journal's its oldest and its error lines; the scheduler clock is running",
 		);
 	});
 });
@@ -396,6 +396,7 @@ describe("the readers", () => {
 			WFC_DMESG: path.join(dir, "no-dmesg"),
 			WFC_KERNEL_CONFIG: writeKernelConfig(path.join(dir, "config.gz"), 250),
 		});
+		expect(r.status).toBe(1);
 		const out = JSON.parse(r.stdout);
 		expect(out.lines).toBe(3);
 		expect(out.stallFigures).toMatchObject([{ tS: 60, vmAgeS: 60 }]);
@@ -406,21 +407,47 @@ describe("the readers", () => {
 			WFC_JOURNALCTL: writeJournalctl(dir, [STALL_LINE, ...CLEAN]),
 			WFC_DMESG: path.join(dir, "no-dmesg"),
 		});
+		expect(r.status).toBe(1);
 		expect(JSON.parse(r.stdout)).toMatchObject({ lines: 1, stalls: 1 });
 	});
 
 	it("skips where the error lines cannot be read, though the oldest line can", () => {
-		const bin = path.join(dir, "journalctl");
-		fs.writeFileSync(
-			bin,
-			`#!/bin/sh\ncase "$*" in *"-p err"*) exit 1 ;; esac\necho '${CLEAN[0]}'\n`,
-			{ mode: 0o755 },
-		);
 		const r = run([], {
-			WFC_JOURNALCTL: bin,
+			WFC_JOURNALCTL: writeJournalctl(dir, CLEAN, undefined, {
+				refuses: "-p err",
+			}),
 			WFC_DMESG: path.join(dir, "no-dmesg"),
 		});
+		expect(r.status).toBe(0);
 		expect(r.stderr).toContain("SKIP:");
+		expect(r.stderr).toContain("unknown — not no");
+	});
+
+	it("reads a clean boot whose oldest line alone cannot be read as clean", () => {
+		const r = run(["--boot", "-1"], {
+			WFC_JOURNALCTL: writeJournalctl(dir, CLEAN, undefined, {
+				refuses: "-n +1",
+			}),
+		});
+		expect(r.status).toBe(0);
+		expect(r.stdout).toContain("OK: no RCU stall in 0 kernel log line(s)");
+	});
+
+	it("says why a large t names no leap where the oldest line cannot be read", () => {
+		const boot = Date.parse("2026-10-07T14:40:00Z");
+		const r = run(["--boot", "-1"], {
+			WFC_JOURNALCTL: writeJournalctl(
+				dir,
+				stallBootLines(boot, boot + 60_000, 9_435_698),
+				undefined,
+				{ refuses: "-n +1" },
+			),
+			WFC_KERNEL_CONFIG: writeKernelConfig(path.join(dir, "config.gz"), 250),
+			WFC_WEVTUTIL: path.join(dir, "no-wevtutil"),
+		});
+		expect(r.status).toBe(1);
+		expect(r.stderr).toContain("LARGE-T");
+		expect(r.stderr).toContain("oldest kernel line could not be read (denied)");
 	});
 
 	it("runs nothing but the two readers, and only to read", () => {

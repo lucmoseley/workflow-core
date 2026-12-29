@@ -50,6 +50,7 @@ export function writeJournalctl(
 	dir: string,
 	lines: string[],
 	boots: FakeBoot[] | null = [ONE_BOOT],
+	{ refuses = null }: { refuses?: string | null } = {},
 ): string {
 	fs.mkdirSync(dir, { recursive: true });
 	const journal = path.join(dir, "journal");
@@ -85,6 +86,7 @@ export function writeJournalctl(
 		bin,
 		`#!/bin/sh
 if [ $# -eq 0 ]; then printf '%s\\n' journalctl; else printf '%s\\n' "journalctl $*"; fi >> ${shellQuote(path.join(dir, "calls"))}
+${refuses === null ? "" : `case "$*" in *${shellQuote(refuses)}*) echo denied >&2; exit 1 ;; esac`}
 since=
 boots=
 cat=

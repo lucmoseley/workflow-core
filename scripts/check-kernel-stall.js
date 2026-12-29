@@ -52,18 +52,20 @@ const BOOT_BANNER = /\b(?:Booting Linux|Linux version)\b/;
 
 // the kernel prints a stall and its `t` at error level:
 // https://github.com/torvalds/linux/blob/v6.18/kernel/rcu/tree_stall.h
-/** @param {string} boot */
+/**
+ * @param {string} boot
+ * @returns {{ text: string, oldestWhy: string | null }}
+ */
 function readKernelJournal(boot) {
 	const kernel = ["-k", "-b", boot, "--no-pager", "-o", "short-iso"];
 	const errors = runJournalctl([...kernel, "-p", "err"]);
-	if (errors.why !== null) return "";
-	const [oldest = ""] = runJournalctl([...kernel, "-n", "+1"]).stdout.split(
-		"\n",
-		1,
-	);
-	return errors.stdout.startsWith(`${oldest}\n`)
+	if (errors.why !== null) return { text: "", oldestWhy: null };
+	const head = runJournalctl([...kernel, "-n", "+1"]);
+	const [oldest = ""] = head.stdout.split("\n", 1);
+	const text = errors.stdout.startsWith(`${oldest}\n`)
 		? errors.stdout
 		: `${oldest}\n${errors.stdout}`;
+	return { text, oldestWhy: head.why };
 }
 
 /** @param {string} boot */
@@ -75,16 +77,20 @@ const readers = (boot) => ({
 	},
 	dmesg: {
 		name: "dmesg",
-		read: () => runBoundedRead(dmesgBin(), ["-T"]).stdout,
+		read: () => ({
+			text: runBoundedRead(dmesgBin(), ["-T"]).stdout,
+			oldestWhy: null,
+		}),
 		time: (/** @type {string} */ line) =>
 			(line.match(/^\[([^\]]+)\]/)?.[1] ?? "").replace(/\s+/g, " "),
 	},
 });
 /** @typedef {ReturnType<typeof readers>["journal"]} Reader */
+/** @typedef {{ reader: Reader, lines: string[], oldestWhy: string | null }} KernelLog */
 
 /**
  * @param {string} boot
- * @returns {{ reader: Reader, lines: string[] }[]}
+ * @returns {KernelLog[]}
  */
 function readKernelLog(boot) {
 	const { journal, dmesg } = readers(boot);
@@ -97,12 +103,16 @@ function readKernelLog(boot) {
 			return [];
 		}
 		const lines = parseRealLines(text);
-		return lines.length > 0 ? [{ reader: journal, lines }] : [];
+		return lines.length > 0
+			? [{ reader: journal, lines, oldestWhy: null }]
+			: [];
 	}
 	const logs = [];
 	for (const reader of boot === "0" ? [journal, dmesg] : [journal]) {
-		const lines = parseRealLines(reader.read());
-		if (lines.length > 0) logs.push({ reader, lines });
+		const { text, oldestWhy } = reader.read();
+		const lines = parseRealLines(text);
+		if (lines.length > 0 || oldestWhy !== null)
+			logs.push({ reader, lines, oldestWhy });
 	}
 	return logs;
 }
@@ -224,16 +234,17 @@ function parseStallEvents(lines) {
 }
 
 /**
- * @param {{ reader: Reader, lines: string[] }[]} logs
+ * @param {KernelLog[]} logs
  */
 function findStalls(logs) {
-	for (const { reader, lines } of logs) {
+	for (const { reader, lines, oldestWhy } of logs) {
 		const events = parseStallEvents(lines);
 		const [firstEvent] = events;
 		if (firstEvent !== undefined)
 			return {
 				reader,
 				lines,
+				oldestWhy,
 				events,
 				count: events.length,
 				first: reader.time(firstEvent.line) || UNKNOWN_TIME,
@@ -365,7 +376,7 @@ const recovery = (stalled) => [
 
 /**
  * @param {string} boot
- * @param {{ reader: Reader, lines: string[] }[]} logs
+ * @param {KernelLog[]} logs
  * @param {{ count: number, figures: StallFigure[] } | null} stall
  * @param {Clock | null} clock
  */
@@ -377,7 +388,7 @@ function buildResult(boot, logs, stall, clock) {
 		: "the scheduler clock could not be read";
 	return {
 		okLine:
-			`no RCU stall in ${read} kernel log line(s) on boot ${boot}` +
+			`no RCU stall in ${read} kernel log line(s) on boot ${boot}, of the journal's its oldest and its error lines` +
 			(boot === "0" ? `; ${clockLine}.` : "."),
 		noun: stall
 			? `RCU stall(s)${frozen ? " and a frozen scheduler clock" : ""}`
@@ -413,6 +424,13 @@ function reportStall(ctx, boot, stall) {
 		ctx.fail(report.tag, message, f);
 		warning.push(`${report.tag} — ${message}.`);
 	}
+	if (
+		stall.oldestWhy !== null &&
+		stall.figures.some((f) => f.kind === "large-t")
+	)
+		warning.push(
+			`  The boot's oldest kernel line could not be read (${stall.oldestWhy}), so a clock leap cannot be told from a large \`t\`.`,
+		);
 	if (stall.figures.some((f) => f.kind === "unconverted"))
 		warning.push(
 			"  A stall's `t` could not be converted to seconds, so a clock leap cannot be told from it: the log lost the figure or CONFIG_HZ is unreadable.",

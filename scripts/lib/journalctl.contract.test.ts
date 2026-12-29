@@ -360,8 +360,9 @@ const CASES: Case[] = [
 	},
 	{
 		name: "-n +1 prints the boot's oldest kernel line alone",
-		check({ head: { one, three } }: Side, skip: Skip) {
-			if (three.length === 0) skip("this journal holds no kernel line");
+		check(side: Side, skip: Skip) {
+			const { one, three } = side.head;
+			holds(side, three.length, "kernel line", skip);
 			expect(one.filter((l) => KERNEL.test(l))).toHaveLength(1);
 			expect(three.length).toBeGreaterThan(one.length);
 			expect(three.slice(0, one.length)).toEqual(one);
