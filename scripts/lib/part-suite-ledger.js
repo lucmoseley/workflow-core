@@ -1,7 +1,7 @@
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { parseJsonlRow } = require("./jsonl.js");
-const { JsonlTail } = require("./jsonl-tail.js");
+const { JsonlTail } = require("./jsonl-tail.mts");
 const { partSuitePeak, sampleOf } = require("./part-suite-peak.js");
 
 /**
@@ -34,7 +34,7 @@ function followLedger(file) {
 		file,
 		read: () => {
 			tail.advance();
-			const last = sampleOfLine(tail.unended());
+			const last = sampleOfLine(tail.unendedLine());
 			return last ? [...runs, last] : runs;
 		},
 	};

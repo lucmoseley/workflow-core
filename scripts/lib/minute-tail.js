@@ -1,6 +1,5 @@
-const { caught } = require("./caught.js");
 const { parseJsonlRow } = require("./jsonl.js");
-const { JsonlTail } = require("./jsonl-tail.js");
+const { JsonlTail } = require("./jsonl-tail.mts");
 const { writeFd } = require("./write-fd.js");
 
 class MinuteTail {
@@ -28,8 +27,9 @@ class MinuteTail {
 		try {
 			this.tail.advance();
 		} catch (err) {
-			if (caught(err).code !== "ENOENT")
-				writeFd(2, `${this.file}: ${String(err)}\n`);
+			const { code, syscall } = /** @type {NodeJS.ErrnoException} */ (err);
+			if (syscall !== "open") throw err;
+			if (code !== "ENOENT") writeFd(2, `${this.file}: ${String(err)}\n`);
 		}
 		return this.fresh;
 	}

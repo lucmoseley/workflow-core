@@ -1,21 +1,24 @@
-const fs = require("node:fs");
+import fs from "node:fs";
 
 // guess, #5472
 const READ_BYTES = 1 << 20;
 const NEWLINE = 10;
 
-class JsonlTail {
-	/**
-	 * @param {string} file
-	 * @param {{ take: (line: string) => void, reset: () => void }} into
-	 */
-	constructor(file, { take, reset }) {
+interface Into {
+	take: (line: string) => void;
+	reset: () => void;
+}
+
+export class JsonlTail {
+	readonly file: string;
+	private readonly into: Into;
+	private ino = -1;
+	private offset = 0;
+	private rest = Buffer.alloc(0);
+
+	constructor(file: string, into: Into) {
 		this.file = file;
-		this.take = take;
-		this.reset = reset;
-		this.ino = -1;
-		this.offset = 0;
-		this.rest = Buffer.alloc(0);
+		this.into = into;
 	}
 
 	advance() {
@@ -29,19 +32,18 @@ class JsonlTail {
 		}
 	}
 
-	/** @param {number} ino */
-	restart(ino) {
+	unendedLine() {
+		return this.rest.toString("utf8");
+	}
+
+	private restart(ino: number) {
 		this.ino = ino;
 		this.offset = 0;
 		this.rest = Buffer.alloc(0);
-		this.reset();
+		this.into.reset();
 	}
 
-	/**
-	 * @param {number} fd
-	 * @param {number} size
-	 */
-	readTo(fd, size) {
+	private readTo(fd: number, size: number) {
 		if (this.offset >= size) return;
 		const buf = Buffer.alloc(Math.min(READ_BYTES, size - this.offset));
 		while (this.offset < size) {
@@ -53,13 +55,7 @@ class JsonlTail {
 			this.rest = Buffer.from(bytes.subarray(cut));
 			const lines = bytes.toString("utf8", 0, cut).split("\n");
 			lines.pop();
-			for (const line of lines) this.take(line);
+			for (const line of lines) this.into.take(line);
 		}
 	}
-
-	unended() {
-		return this.rest.toString("utf8");
-	}
 }
-
-module.exports = { JsonlTail };
