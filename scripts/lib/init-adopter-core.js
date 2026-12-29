@@ -9,6 +9,7 @@ const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");
 const { gitleaksBin } = require("./gitleaks-bin.mts");
 const { pythonBin } = require("./python-bin.js");
+const { formatConfigJson } = require("./config-json.js");
 const {
 	run,
 	installFailure: reason,
@@ -559,6 +560,8 @@ function init(at) {
 		}),
 		{ once: true },
 	);
+	if (at.refillPanel && kept && kept.refillPanel === undefined)
+		w.write(CONFIG_PATH, formatConfigJson({ ...kept, refillPanel: true }), {});
 
 	w.write("CLAUDE.md", renderClaudeMd({ founder, project, commands }), {
 		once: true,

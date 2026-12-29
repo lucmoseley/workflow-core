@@ -8,6 +8,7 @@ import {
 	BASHRC,
 	buildLiveBlock,
 	newRepoSuite,
+	RUN_TIMEOUT_MS,
 	sandbox,
 	TIDES_BLOCK,
 } from "./new-repo-testkit.ts";
@@ -40,17 +41,27 @@ describe("new-repo.js and the ~/.bashrc launch block", () => {
 		expect(r.stdout).not.toContain("warning:");
 	});
 
-	it("adds the _wfc_agents function beside a block kept as found, where ~/.bashrc defines none", () => {
-		const bashrc = `${BASHRC}\n${buildLiveBlock("tides", "td")}\n`;
-		const s = sandbox({ bashrc });
-		fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
-		const r = s.run();
-		expect(r.status, r.stdout).toBe(1);
-		expect(fs.readFileSync(s.rc, "utf8")).toBe(
-			`${bashrc}\n${AGENTS_FUNCTION}\n`,
-		);
-		expect(s.readBackups()).toHaveLength(1);
-	}, 170_000);
+	it(
+		"adds the _wfc_agents function beside a block kept as found, where ~/.bashrc defines none (#8677)",
+		() => {
+			const bashrc = `${BASHRC}\n${buildLiveBlock("tides", "td")}\n`;
+			const s = sandbox({ bashrc });
+			fs.writeFileSync(path.join(s.sb, "fail/issue-create"), "");
+			const r = s.run();
+			expect(r.status, r.stdout).toBe(1);
+			expect(fs.readFileSync(s.rc, "utf8")).toBe(
+				`${bashrc}\n${AGENTS_FUNCTION}\n`,
+			);
+			const [backup = ""] = s.readBackups();
+			expect(s.readBackups()).toHaveLength(1);
+			const line = `${bashrc}\n`.split("\n").length;
+			expect(r.stdout).toContain("bashrc         skipped — kept as found — ");
+			expect(r.stdout).toContain(
+				`bashrc         done — ${s.rc} lines ${line}-${line}, backed up to ${path.join(s.home, backup)}\n  ${AGENTS_FUNCTION}\n`,
+			);
+		},
+		RUN_TIMEOUT_MS,
+	);
 
 	it("never names a launch alias that a block kept as found does not define", () => {
 		const old = [

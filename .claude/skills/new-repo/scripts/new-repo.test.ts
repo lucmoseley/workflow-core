@@ -9,7 +9,7 @@ import {
 	renderHookShim,
 } from "../../../../scripts/lib/adopter-skeleton.js";
 import { isCutOver } from "../../../../scripts/lib/cutover.js";
-import { parseSeatAliases } from "../../../../scripts/lib/seat-aliases.js";
+import { readSeatAliases } from "../../../../scripts/lib/seat-aliases.js";
 import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 import {
 	BASHRC,
@@ -31,7 +31,7 @@ newRepoSuite();
 
 describe("new-repo.js on an empty project", () => {
 	it.skipIf(!HAS_GITLEAKS)(
-		"takes it from nothing to a pushed, adopted private repo holding one unassigned map (#2460)",
+		"takes it from nothing to a pushed, adopted private repo holding one unassigned map (#2460, #8677)",
 		() => {
 			const s = sandbox({ seedLabels: false });
 			const r = s.run();
@@ -81,11 +81,11 @@ describe("new-repo.js on an empty project", () => {
 			expect(fs.readFileSync(s.rc, "utf8")).toBe(
 				`${BASHRC}\n${TIDES_APPENDED}\n`,
 			);
-			expect(
-				parseSeatAliases(fs.readFileSync(s.rc, "utf8"), s.home).map(
-					(a) => a.alias,
-				),
-			).toEqual(["td1", "td2", "td3"]);
+			expect(readSeatAliases(s.home).map((a) => a.alias)).toEqual([
+				"td1",
+				"td2",
+				"td3",
+			]);
 			expect(
 				JSON.parse(
 					fs.readFileSync(

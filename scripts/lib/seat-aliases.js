@@ -84,4 +84,4 @@ const withWaitingAliases = (concurrency, aliases) => ({
 		})) ?? null,
 });
 
-module.exports = { parseSeatAliases, readSeatAliases, withWaitingAliases };
+module.exports = { readSeatAliases, withWaitingAliases };

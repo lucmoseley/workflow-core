@@ -671,6 +671,7 @@ const steps = (copy: boolean): Step[] => [
 					"Test Founder",
 					"--project",
 					"tides",
+					"--refill-panel",
 					"--modules",
 					"",
 					"--marketplace-ref",
