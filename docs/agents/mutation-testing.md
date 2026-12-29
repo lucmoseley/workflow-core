@@ -17,8 +17,8 @@ and have it run each mutant as `node scripts/run-vitest.js <file> --queue`.
 Inside the seat, each `--queue` run skips the queue and waits on the memory
 rung alone; the rung charges each mutant's vitest while it runs, and the seat
 nothing between mutants. A loop that launches `--queue` runs per mutant with no seat is the
-slow form (#2911). A per-mutant run without `--queue` is no shortcut: a launch
-from inside a script skips the memory gate, which only sees the outer command
+slow form (#2911). A per-mutant run without `--queue` is no shortcut:
+outside a seat it reads the memory gate itself and joins the queue where short
 (docs/environment.md §6). `--seat` refuses a driver that is itself a suite,
 such as `pytest`.
 

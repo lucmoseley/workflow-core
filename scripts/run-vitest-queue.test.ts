@@ -31,6 +31,7 @@ import {
 import { LANDER_RUN } from "./lib/session-id.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
 import { directMark, queueSeat, readPeerClimbMb } from "./lib/suite-queue.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -743,6 +744,27 @@ describe("a direct run's own read of the memory gate (#8667)", () => {
 		expect(r.exits).toEqual([]);
 	});
 
+	it("joins the queue where a bare run's selection is short though named files would have room", async () => {
+		const directGate: DirectGate = (_words, weight) => (weight ? Short : null);
+		const r = await launch([SHARED_FLAG], {
+			directGate,
+			prober: {
+				probe: () => ({
+					source: null,
+					argv: [],
+					allCached: false,
+					weight: { resolvedFiles: 10, wholeSlot: false },
+				}),
+				emptied: () => null,
+			},
+			gate: () => Short,
+			sleepFn: () => Promise.resolve(),
+			timeoutMs: -1,
+		});
+		expect(r.calls).toHaveLength(0);
+		expect(r.said).toContain("joining the queue");
+	});
+
 	it("never reads the gate for a whole suite", async () => {
 		const directGate = vi.fn(() => Short);
 		const r = await launch(WHOLE, { root: wholeRepo(), directGate });
@@ -786,12 +808,12 @@ describe("a direct run's own read of the memory gate (#8667)", () => {
 		const [a, b] = [optionsOf(9_000_001), optionsOf(9_000_002)];
 		const first = launch(Part, a);
 		const second = launch(Part, b);
-		await vi.waitFor(() => expect(spawned).toHaveLength(1));
+		await waitUntil("one run to start", () => spawned.length === 1);
 		const seen = polls;
-		await vi.waitFor(() => expect(polls).toBeGreaterThan(seen + 2));
+		await waitUntil("the held run to poll again", () => polls > seen + 2);
 		expect(spawned).toHaveLength(1);
 		children[0]?.kill();
-		await vi.waitFor(() => expect(spawned).toHaveLength(2));
+		await waitUntil("the held run to start", () => spawned.length === 2);
 		children[1]?.kill();
 		await Promise.all([first, second]);
 		expect(new Set(spawned).size).toBe(2);
@@ -809,8 +831,12 @@ describe("a direct run's own read of the memory gate (#8667)", () => {
 		expect(directGateFor({}, under)).toBeNull();
 	});
 
-	it("refuses at once, never waiting, under WFC_LOAD_NO_HOLD=1", () => {
-		expect(joinTimeout({ WFC_LOAD_NO_HOLD: "1" })).toEqual({ timeoutMs: 0 });
+	it("bounds its wait by WFC_DIRECT_WAIT_MS, and by nothing at all under WFC_LOAD_NO_HOLD=1", () => {
+		const capped = { WFC_DIRECT_WAIT_MS: "5000" };
 		expect(joinTimeout({})).toEqual({});
+		expect(joinTimeout(capped)).toEqual({ timeoutMs: 5000 });
+		expect(joinTimeout({ ...capped, WFC_LOAD_NO_HOLD: "1" })).toEqual({
+			timeoutMs: 0,
+		});
 	});
 });

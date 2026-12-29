@@ -1,4 +1,4 @@
-import { LOAD_NO_HOLD_ENV } from "./cpu-sample.js";
+import { DIRECT_WAIT_ENV, LOAD_NO_HOLD_ENV } from "./cpu-sample.js";
 import type { GateDenial } from "./gate-wait.js";
 import { describeLimb } from "./gate-wait.js";
 import { QUEUE_FLAG } from "./launch-route.js";
@@ -92,12 +92,22 @@ export function directGateFor(
 	options: Parameters<typeof isUnderAdmittedRun>[0] = {},
 ): DirectGate | null {
 	if (isLanderRun(env) || env.GITHUB_ACTIONS === "true") return null;
-	return isUnderAdmittedRun(options) ? null : readDirectGate;
+	return isUnderAdmittedRun(options) ? null : readDirectGate; // ruling:R8667-2
 }
 
 export const buildJoinLine = (denial: GateDenial) =>
 	`run-vitest: held on ${describeLimb(denial)} — joining the queue, as a \`${QUEUE_FLAG}\` run would (#8667).\n`;
 
 // #6038
-export const joinTimeout = (env: NodeJS.ProcessEnv = process.env) =>
+const noHoldTimeout = (env: NodeJS.ProcessEnv) =>
 	env[LOAD_NO_HOLD_ENV] === "1" ? { timeoutMs: 0 } : {}; // ruling:R8667-1
+
+export function joinTimeout(
+	env: NodeJS.ProcessEnv = process.env,
+): { timeoutMs?: number } {
+	const waitMs = Number(env[DIRECT_WAIT_ENV]);
+	return {
+		...(waitMs > 0 ? { timeoutMs: waitMs } : {}),
+		...noHoldTimeout(env),
+	};
+}
