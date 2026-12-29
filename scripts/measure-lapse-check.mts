@@ -12,7 +12,6 @@ import {
 	usageRefusal,
 } from "./lib/cli-args.js";
 import {
-	type ClosedIssue,
 	readOwnClosed,
 	windowOf,
 	withCauseComments,
@@ -39,7 +38,6 @@ import {
 	type Cut,
 	type CutsThere,
 	carriedVerdicts,
-	countBugs,
 	DATASET,
 	drawWeek,
 	filterCandidates,
@@ -51,6 +49,7 @@ import {
 	parseRows,
 	parseVerdicts,
 	type Row,
+	readingSpan,
 	splitCuts,
 	strataSince,
 	type Verdict,
@@ -156,12 +155,9 @@ function readRepo(
 ) {
 	const { repo, tracker } = source;
 	const shadow = readShadowLogs(cuts, source.root);
-	const longWindow = windowOf(nowMs, LONG_RUN_DAYS);
 	const window = windowOf(nowMs, WINDOW_DAYS);
-	const isInWindow = (i: ClosedIssue) => i.closedAt >= window.start;
 	const recent = readOwnClosed(tracker, window);
-	const isPooled = repo !== CORE_REPO && recent.length < POOL_UNDER;
-	const span = isPooled ? longWindow : window;
+	const { isPooled, span } = readingSpan(repo, recent.length, nowMs);
 	const issues = withCauseComments(
 		tracker,
 		span,
@@ -179,7 +175,6 @@ function readRepo(
 		candidates: filterCandidates(issues),
 		carried: carriedVerdicts(past, repo),
 		issues,
-		isInWindow,
 	};
 }
 type RepoRead = ReturnType<typeof readRepo>;
@@ -260,24 +255,12 @@ function buildRepoRow(
 	{ limits }: Inputs,
 	nowMs: number,
 ): Row {
-	const isEscape = (n: number) => verdicts[String(n)]?.escape === true;
-	const issues = read.issues.filter(read.isInWindow);
-	const numbers = new Set(issues.map((i) => i.number));
-	const candidates = read.candidates.filter((c) => numbers.has(c.number));
-	const countEscapes = (found: { number: number }[]) =>
-		found.filter((c) => isEscape(c.number)).length;
-	const window = windowOf(nowMs, WINDOW_DAYS);
 	return buildRow({
 		repo: read.repo,
-		standing: read.isPooled ? "pooled" : "own",
-		bugs: countBugs(issues),
-		longRun: read.isPooled
-			? { closed: read.closed, escapes: countEscapes(read.candidates) }
-			: null,
+		isPooled: read.isPooled,
 		nowMs,
-		window,
-		closedAts: issues.map((i) => i.closedAt),
-		candidates,
+		issues: read.issues,
+		candidates: read.candidates,
 		verdicts,
 		cuts: read.inForce,
 		shadow: new Map(
