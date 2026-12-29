@@ -1,36 +1,36 @@
 #!/usr/bin/env node
 
-const fs = require("node:fs");
-const path = require("node:path");
-const { readBuildStart } = require("./lib/build-launch.js");
-const { caught } = require("./lib/caught.js");
-const {
+import fs from "node:fs";
+import path from "node:path";
+import { readBuildStart } from "./lib/build-launch.mts";
+import { caught } from "./lib/caught.js";
+import {
 	exitWith,
 	flagValue,
 	parseOrExit,
 	usageRefusal,
-} = require("./lib/cli-args.js");
-const { now } = require("./lib/clock.js");
-const { asObject } = require("./lib/json-shape.mts");
-const { listTranscripts, projectDirs } = require("./lib/project-dirs.js");
-const { scriptPath } = require("./lib/script-path.js");
-const { subagentDirOf } = require("./lib/transcript.js");
-const { isInWindow, parseWindow } = require("./lib/window-arg.mts");
-const { writeFd } = require("./lib/write-fd.js");
+} from "./lib/cli-args.js";
+import { now } from "./lib/clock.js";
+import { isReviewer } from "./lib/dispatch-rules.js";
+import { asObject } from "./lib/json-shape.mts";
+import { listTranscripts, projectDirs } from "./lib/project-dirs.js";
+import { scriptPath } from "./lib/script-path.js";
+import { subagentDirOf } from "./lib/transcript.js";
+import { isInWindow, parseWindow, type Window } from "./lib/window-arg.mts";
+import { writeFd } from "./lib/write-fd.js";
 
 // ruled, #8624 Q1
 const TARGET = 120;
 const MODEL = "claude-sonnet-5-6";
 const EFFORT = "medium";
+// measured, #8662: no launched Sonnet build before it
 const DEFAULT_SINCE = "2026-12-29T01:00:00Z";
-const REVIEWER = /^(?:[\w-]+:)?code-reviewer$/;
 
-const USAGE = `usage: node ${scriptPath("count-sonnet-builds.js")} [--since <time|date|Nd>] [--dir <path>]`;
+const USAGE = `usage: node ${scriptPath("count-sonnet-builds.mts")} [--since <time|date|Nd>] [--dir <path>]`;
 
-/** @param {string} file */
-function isReviewed(file) {
+function isReviewed(file: string): boolean {
 	const dir = subagentDirOf(file);
-	let names;
+	let names: string[];
 	try {
 		names = fs.readdirSync(dir);
 	} catch (e) {
@@ -43,25 +43,22 @@ function isReviewed(file) {
 			const meta = asObject(
 				JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")),
 			);
-			return REVIEWER.test(String(meta?.agentType));
+			return isReviewer({ subagent_type: meta?.agentType });
 		});
 }
 
-/**
- * @param {string[]} files
- * @param {import("./lib/window-arg.mts").Window} window
- * @returns {{reviewed: number, unread: string[]}}
- */
-function countReviewed(files, window) {
-	/** @type {Set<string>} */
-	const reviewed = new Set();
-	/** @type {string[]} */
-	const unread = [];
+function countReviewed(
+	files: string[],
+	window: Window,
+): { reviewed: number; unread: string[] } {
+	const reviewed = new Set<string>();
+	const unread: string[] = [];
 	for (const file of files)
 		try {
 			const start = readBuildStart(file);
 			if (
 				start?.model === MODEL &&
+				!start.compacted &&
 				start.effort === EFFORT &&
 				isInWindow(window, start.startedAt) &&
 				isReviewed(file)
@@ -73,8 +70,7 @@ function countReviewed(files, window) {
 	return { reviewed: reviewed.size, unread };
 }
 
-/** @param {string[]} argv */
-function main(argv) {
+function main(argv: string[]): number {
 	const { flags } = parseOrExit(argv, {
 		usage: USAGE,
 		flags: { "--dir": "value", "--since": "value" },
@@ -100,4 +96,4 @@ function main(argv) {
 	return 0;
 }
 
-process.exitCode = main(process.argv.slice(2));
+if (import.meta.main) process.exitCode = main(process.argv.slice(2));

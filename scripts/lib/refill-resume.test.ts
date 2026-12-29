@@ -112,14 +112,14 @@ describe("resumeStopped", () => {
 	it("wakes a build session no saved flags are read for on the model and effort it started on", () => {
 		const { steps, callsTo } = fakeIo({
 			readJobRecord: "working",
-			buildArgs: "started",
+			readBuildArgs: "started",
 		});
 		steps.resumeStopped(LAUNCH, PROMPT, IDS);
 		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
 			"--bg",
 			"--resume",
 			SESSION,
-			...ANSWERS.buildArgs.started,
+			...ANSWERS.readBuildArgs.started,
 			PROMPT,
 		]);
 	});
@@ -344,14 +344,14 @@ describe("resumeOwnId (#4098)", () => {
 			readJobRecord: "working",
 			runClaude: "ownId",
 			sessionName: "named",
-			buildArgs: "started",
+			readBuildArgs: "started",
 		});
 		steps.resumeOwnId(LAUNCH, PROMPT, IDS);
 		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
 			"--bg",
 			"--resume",
 			SESSION,
-			...ANSWERS.buildArgs.started,
+			...ANSWERS.readBuildArgs.started,
 			"--name",
 			ANSWERS.sessionName.named.name,
 			PROMPT,
@@ -359,7 +359,7 @@ describe("resumeOwnId (#4098)", () => {
 	});
 
 	it("keeps the saved model and effort of a build session's launch", () => {
-		const flags = [...ANSWERS.buildArgs.started, "--name", "n"];
+		const flags = [...ANSWERS.readBuildArgs.started, "--name", "n"];
 		const { steps, callsTo } = fakeIo({
 			readJobRecord: "working",
 			runClaude: "ownId",
@@ -518,12 +518,12 @@ describe("moveSession (#3734, #3736)", () => {
 	it("resumes a build session moved to another plan on the model and effort it started on, read from the copied transcript", () => {
 		const { steps, callsTo } = fakeIo({
 			readJobRecord: "unread",
-			buildArgs: "started",
+			readBuildArgs: "started",
 		});
 		steps.moveSession(job, { seat: TARGET }, PROMPT, IDS);
 		const [argv] = callsTo("runClaude").at(-1) as [string[]];
-		expect(argv.slice(3, 7)).toEqual(ANSWERS.buildArgs.started);
-		expect(callsTo("buildArgs")).toEqual([
+		expect(argv.slice(3, 7)).toEqual(ANSWERS.readBuildArgs.started);
+		expect(callsTo("readBuildArgs")).toEqual([
 			[transcriptPath(TARGET, ROOT, SESSION)],
 		]);
 	});

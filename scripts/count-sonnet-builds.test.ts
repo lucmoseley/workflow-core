@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { keptSpawn } from "./lib/kept-spawn.js";
 import { writeBuildTranscript } from "./lib/resume-io-fake.ts";
-import { runInProcess } from "./lib/run-in-process.js";
 
-const SCRIPT = path.join(__dirname, "count-sonnet-builds.js");
+const SCRIPT = path.join(__dirname, "count-sonnet-builds.mts");
 const SONNET = { model: "claude-sonnet-5-6", effort: "medium" };
 const SINCE = "2026-12-20T00:00:00Z";
 const AT = "2026-12-21T00:00:00Z";
@@ -33,14 +33,20 @@ function session(name: string, opts = {}, agentType = "code-reviewer") {
 }
 
 const run = (at = dir) =>
-	runInProcess(SCRIPT, ["--dir", at, "--since", SINCE], {
-		env: { ...process.env, WFC_NOW: "2027-01-01T00:00:00Z" },
-	});
+	keptSpawn("boundary").spawnSync(
+		process.execPath,
+		[SCRIPT, "--dir", at, "--since", SINCE],
+		{
+			encoding: "utf8",
+			env: { ...process.env, WFC_NOW: "2027-01-01T00:00:00Z" },
+		},
+	);
 
 it("counts the reviewed build sessions started on Sonnet 5.6 medium, a resumed copy once", () => {
 	session("a");
 	session("b", {}, "workflow-core:code-reviewer");
 	session("b-copy", { messageId: "b" });
+	session("compacted-copy", { compacted: true });
 	session("unreviewed", {}, "Explore");
 	session("opus", { model: "claude-opus-5-6" });
 	session("high", { effort: "high" });

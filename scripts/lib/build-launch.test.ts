@@ -7,7 +7,7 @@ import {
 	readBuildArgs,
 	readBuildStart,
 	routedBuildArgs,
-} from "./build-launch.js";
+} from "./build-launch.mts";
 import { writeBuildTranscript } from "./resume-io-fake.ts";
 
 let dir: string;
@@ -56,15 +56,20 @@ describe("readBuildArgs", () => {
 	it.each([
 		["another command's session", { command: "/triage" }],
 		["a build started on the session default", { model: "test-haiku-1" }],
-		["a model it does not know", { model: "gpt-4", effort: "" }],
-	])("gives none for %s", (name, opts) => {
-		const at = writeBuildTranscript(file, opts);
-		if (name.startsWith("a model"))
-			fs.writeFileSync(
-				at,
-				fs.readFileSync(at, "utf8").replace("test-opus-2", "gpt-5"),
-			);
-		expect(readBuildArgs(at)).toEqual([]);
+	])("gives none for %s", (_name, opts) => {
+		expect(readBuildArgs(writeBuildTranscript(file, opts))).toEqual([]);
+	});
+
+	it("reads a copy headed by a compaction summary, its command gone, at the model it carries on", () => {
+		writeBuildTranscript(file, { compacted: true });
+		expect(readBuildArgs(file)).toEqual(BUILD_ARGS);
+	});
+
+	it("gives none where no turn ran on a model it knows", () => {
+		writeBuildTranscript(file, { model: "gpt-4" });
+		const text = fs.readFileSync(file, "utf8");
+		fs.writeFileSync(file, text.replace("test-opus-2", "gpt-5"));
+		expect(readBuildArgs(file)).toEqual([]);
 	});
 
 	it("moves a build started on a routed-away model to its standard row's", () => {

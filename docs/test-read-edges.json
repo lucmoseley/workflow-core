@@ -25746,7 +25746,7 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/count-sonnet-builds.js": [
+		"scripts/count-sonnet-builds.mts": [
 			"scripts/checker-registrations.test.ts",
 			"scripts/count-sonnet-builds.test.ts",
 			"scripts/lib/check.declared-flags.test.ts",
@@ -53305,7 +53305,7 @@
 			"scripts/record-divergence.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
-		"scripts/lib/build-launch.js": [
+		"scripts/lib/build-launch.mts": [
 			"scripts/admission-allowance.test.ts",
 			"scripts/check-guard-errors.test.ts",
 			"scripts/check-guard-registry-carry-clean-merge-unread.test.ts",

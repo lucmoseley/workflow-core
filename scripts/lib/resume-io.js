@@ -22,7 +22,7 @@ const { findResumed } = require("./resumed-copy.js");
 const { runClaude } = require("./seat-claude.js");
 const { copyTranscript } = require("./seat-move.js");
 const { settingsLockout } = require("./settings-lockout.js");
-const { readBuildArgs } = require("./build-launch.js");
+const { readBuildArgs } = require("./build-launch.mts");
 const { readSessionName } = require("./session-name.js");
 const { fileSpend, sessionSpendUsd } = require("./session-spend.js");
 
@@ -83,7 +83,7 @@ const buildResumeIo = (log) => ({
 	copySpendUsd: (file) => fileSpend(file).usd,
 	sessionSpendUsd,
 	sessionName: readSessionName,
-	buildArgs: (file) =>
+	readBuildArgs: (file) =>
 		readLogged(log, `start of ${file}`, () => readBuildArgs(file)) ?? [],
 	moveIssueClaim: (root, n, from, to) =>
 		runChild(

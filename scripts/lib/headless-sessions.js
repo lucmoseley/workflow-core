@@ -10,7 +10,7 @@ const {
 	overflowEffort,
 	overflowModel,
 } = require("./model-table.js");
-const { readBuildArgs, routedBuildArgs } = require("./build-launch.js");
+const { readBuildArgs, routedBuildArgs } = require("./build-launch.mts");
 const { isBurnOn } = require("./burn-mode.js");
 const { caught } = require("./caught.js");
 const {

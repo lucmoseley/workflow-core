@@ -690,7 +690,7 @@ describe("a routing file that will not load", () => {
 	});
 });
 
-describe("the real routing file — its shape, never its values", () => {
+describe("a code review from a launched build session", () => {
 	it("leaves a code review dispatched from a launched build session on its pinned model and effort", () => {
 		vi.stubEnv("WFC_MODEL_ROUTING", REAL);
 		const { modes, models } = loadRouting();
@@ -707,7 +707,9 @@ describe("the real routing file — its shape, never its values", () => {
 			effort: "high",
 		});
 	});
+});
 
+describe("the real routing file — its shape, never its values", () => {
 	it("loads, routes every alias in both modes to a known alias at a valid level", () => {
 		const routing = loadRouting({ WFC_MODEL_ROUTING: REAL });
 		const aliases = Object.keys(routing.models);

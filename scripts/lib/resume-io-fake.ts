@@ -29,6 +29,7 @@ export function writeBuildTranscript(
 		command = "/implement",
 		messageId = "msg_1",
 		at = "2026-12-30T00:00:00Z",
+		compacted = false,
 	} = {},
 ): string {
 	const rows = [
@@ -37,8 +38,11 @@ export function writeBuildTranscript(
 		{
 			type: "user",
 			timestamp: at,
+			isCompactSummary: compacted,
 			message: {
-				content: `<command-message>x</command-message>\n<command-name>${command}</command-name>\n<command-args>7</command-args>`,
+				content: compacted
+					? "a summary"
+					: `<command-message>x</command-message>\n<command-name>${command}</command-name>\n<command-args>7</command-args>`,
 			},
 		},
 		{ type: "assistant", message: { id: "e", model: "<synthetic>" } },
@@ -259,7 +263,8 @@ export const ANSWERS = {
 			why: "reading /a: EISDIR: illegal operation on a directory, read",
 		},
 	},
-	buildArgs: {
+	readBuildArgs: {
+		unreadable: [],
 		none: [],
 		started: ["--model", "test-fable-1[1m]", "--effort", "low"],
 	},
@@ -349,7 +354,7 @@ export function fakeResumeIo(picks: Picks, env?: NodeJS.ProcessEnv) {
 		copySpendUsd: served("copySpendUsd"),
 		sessionSpendUsd: served("sessionSpendUsd"),
 		sessionName: served("sessionName"),
-		buildArgs: served("buildArgs"),
+		readBuildArgs: served("readBuildArgs"),
 		moveIssueClaim: served("moveIssueClaim"),
 		movePassMarkers: served("movePassMarkers"),
 		moveParkedBy: served("moveParkedBy"),

@@ -61,7 +61,7 @@ const { parseFlag } = require("./argv-flag.mts");
  *   copySpendUsd: (file: string) => number,
  *   sessionSpendUsd: (file: string) => number,
  *   sessionName: typeof import("./session-name.js").readSessionName,
- *   buildArgs: typeof import("./build-launch.js").readBuildArgs,
+ *   readBuildArgs: typeof import("./build-launch.mts").readBuildArgs,
  *   moveIssueClaim: (root: string, n: number, from: string, to: string)
  *     => ChildRun,
  *   movePassMarkers: typeof import("./move-pass-markers.js").movePassMarkers,
@@ -512,7 +512,7 @@ function resumeSteps(io) {
 	function wakeModelArgs(seat, cwd, sessionId) {
 		const rec = io.readJobRecord(seat, shortJobId(sessionId));
 		const saved = rec?.sessionId === sessionId ? savedFlagsOf(rec) : null;
-		if (!saved) return io.buildArgs(transcriptPath(seat, cwd, sessionId));
+		if (!saved) return io.readBuildArgs(transcriptPath(seat, cwd, sessionId));
 		const moved = relaunchFlags(saved);
 		if (moved === saved) return [];
 		const found = parseModelFlag(moved);
@@ -580,7 +580,7 @@ function resumeSteps(io) {
 		if (saved) return saved;
 		const read = readTranscriptName(l.seat, cwd, sessionId);
 		const name = "name" in read ? read.name : null;
-		const build = io.buildArgs(transcriptPath(l.seat, cwd, sessionId));
+		const build = io.readBuildArgs(transcriptPath(l.seat, cwd, sessionId));
 		const model = build.length > 0 ? build : ["--model", loadRouting().session];
 		log(
 			`no saved launch flags read for ${sessionId}: resumed with ${build.length > 0 ? "the model and effort it started on" : "the default session model"}${name ? " and its transcript's name" : ""}`,

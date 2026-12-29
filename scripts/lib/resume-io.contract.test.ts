@@ -304,7 +304,7 @@ const SHAPES: Record<string, (v: unknown) => unknown> = {
 		const r = v as ReturnType<ResumeIo["sessionName"]>;
 		return "why" in r ? { why: typeof r.why } : r;
 	},
-	buildArgs: (v) => v,
+	readBuildArgs: (v) => v,
 	designPass: (v) => {
 		const r = v as ReturnType<ResumeIo["designPass"]>;
 		return {
@@ -552,14 +552,18 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 			return io().sessionName(transcriptPath(seat, root, SESSION));
 		},
 	},
-	buildArgs: {
-		none: () => io().buildArgs(writeTranscript(seat, root)),
+	readBuildArgs: {
+		unreadable: () => {
+			fs.mkdirSync(transcriptPath(seat, root, SESSION), { recursive: true });
+			return io().readBuildArgs(transcriptPath(seat, root, SESSION));
+		},
+		none: () => io().readBuildArgs(writeTranscript(seat, root)),
 		started: () => {
 			vi.stubEnv(
 				"WFC_MODEL_ROUTING",
 				path.resolve(__dirname, "../fixtures/model-routing/fixture.json"),
 			);
-			return io().buildArgs(
+			return io().readBuildArgs(
 				writeBuildTranscript(transcriptPath(seat, root, SESSION)),
 			);
 		},
