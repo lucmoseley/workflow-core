@@ -227,7 +227,7 @@ const isTestFileWord = (word) => {
 function hasNamedTestFiles(words, runners) {
 	const operands = declaredRunnerArgs(words, runners);
 	if (operands !== null)
-		return operands.length > 0 && operands.every(isTestFileWord); // ruling:R8574-1
+		return operands.length > 0 && operands.every(isTestFileWord); // ruling:R8673-1
 	const [command, ...rest] = unwrapCoverageRun(words);
 	if (command === undefined) return false;
 	const name = afterSlash(command);

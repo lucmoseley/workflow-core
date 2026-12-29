@@ -142,7 +142,7 @@ describe("queue-run.js", () => {
 			expect(weights).toEqual([{ resolvedFiles: null, wholeSlot: false }]);
 		});
 
-		it("charges a script-launched run of files it has run twice their own sampled peak, below the whole run's (#8530)", async () => {
+		it("charges a script-launched run of files it has run before their own sampled peak, below the whole run's (#8530)", async () => {
 			const { f, gateLog, caps, read } = capReader();
 			declareTestScript(f.dir);
 			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
@@ -171,7 +171,7 @@ describe("queue-run.js", () => {
 				child.emit("exit", 0, null);
 				expect(await done).toBe(0);
 			}
-			expect(caps).toEqual([2340, 2340, 206]);
+			expect(caps).toEqual([2340, 180, 206]);
 		});
 
 		it("records nothing for a run that ended on its spawn sample (#8530)", async () => {
