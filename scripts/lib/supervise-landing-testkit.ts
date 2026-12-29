@@ -6,14 +6,8 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./arbiter-proc.js";
 import { installGhStubServer } from "./gh-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
-import {
-	hasEveryLanderExited,
-	landerPidIn,
-	OWN_CORE,
-	seedAdopterTree,
-} from "./lander-testkit.ts";
+import { OWN_CORE, seedAdopterTree, trackLanders } from "./lander-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
-import { waitUntil } from "./wait-for.ts";
 
 const SUPERVISE = path.resolve(__dirname, "../supervise-landing.js");
 export const MIN = 60 * 1000;
@@ -24,7 +18,7 @@ export let remote: string;
 export let store: string;
 export let runs: string;
 let ghEnv: NodeJS.ProcessEnv;
-let landers: number[];
+let landers: ReturnType<typeof trackLanders>;
 
 export const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
 	execFileSync("git", args, {
@@ -86,8 +80,7 @@ export const supervise = (args: string[] = []) => {
 			CLAUDE_CODE_SESSION_ID: "",
 		},
 	});
-	const pid = landerPidIn(r.stdout);
-	if (pid !== undefined) landers.push(pid);
+	landers.record(r.stdout);
 	return r;
 };
 
@@ -165,16 +158,11 @@ export const installLandingSandbox = () => {
 		runs = path.join(tmp, "runs.json");
 		fs.writeFileSync(runs, "[]");
 		ghEnv = serveGh(tmp).env;
-		const level = path.join(tmp, "level-stub.js");
-		fs.writeFileSync(level, "");
-		vi.stubEnv("WFC_LEVEL_MAIN_SCRIPT", level);
-		landers = [];
+		landers = trackLanders(tmp);
 	});
 
 	afterEach(async () => {
-		await waitUntil(`landers ${landers} to exit`, () =>
-			hasEveryLanderExited(landers, path.join(markers(), ".lander.pid")),
-		);
+		await landers.waitForExit();
 		fs.rmSync(tmp, { recursive: true, force: true });
 	});
 };

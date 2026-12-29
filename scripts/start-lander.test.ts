@@ -6,10 +6,10 @@ import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { defineTemplate } from "./lib/git-fixture.ts";
 import {
-	hasEveryLanderExited,
-	landerPidIn,
 	OWN_CORE,
+	parseLanderPid,
 	seedAdopterTree,
+	trackLanders,
 } from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -20,7 +20,7 @@ const START = path.resolve(__dirname, "../scripts/start-lander.js");
 let tmp: string;
 let work: string;
 let remote: string;
-let landers: number[];
+let landers: ReturnType<typeof trackLanders>;
 
 const git = (cwd: string, ...args: string[]) =>
 	execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
@@ -77,13 +77,9 @@ const start = (args: string[]) => {
 			CLAUDE_CODE_SESSION_ID: "",
 		},
 	});
-	const pid = landerPidIn(r.stdout);
-	if (pid !== undefined) landers.push(pid);
+	landers.record(r.stdout);
 	return r;
 };
-
-const haveStartedLandersExited = () =>
-	hasEveryLanderExited(landers, landerPidFile());
 
 beforeEach(() => {
 	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "start-lander-"));
@@ -91,15 +87,12 @@ beforeEach(() => {
 	work = path.join(tmp, "work");
 	template.instantiate(tmp);
 	vi.stubEnv("WORKFLOW_CORE_DIR", OWN_CORE);
-	const level = path.join(tmp, "level-stub.js");
-	fs.writeFileSync(level, "");
-	vi.stubEnv("WFC_LEVEL_MAIN_SCRIPT", level);
-	landers = [];
+	landers = trackLanders(tmp);
 });
 
 afterEach(async () => {
 	fs.writeFileSync(path.join(tmp, "release"), "");
-	await waitUntil(`landers ${landers} to exit`, haveStartedLandersExited);
+	await landers.waitForExit();
 	fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -128,7 +121,7 @@ it("starts one detached queue lander that lands the queue ref, and none beside i
 	await waitUntil("main to reach the landed sha", () =>
 		expect(git(remote, "rev-parse", "main")).toBe(sha),
 	);
-	await waitUntil("every lander to exit", haveStartedLandersExited);
+	await landers.waitForExit();
 	expect(fs.statSync(path.join(markers(), ".lander.log")).size).toBeGreaterThan(
 		0,
 	);
@@ -147,7 +140,7 @@ it("starts the lander unwrapped where the user scope is refused after the probe 
 
 	const r = start(["--tester", tester]);
 	expect(r.status, r.stderr).toBe(0);
-	const pid = landerPidIn(r.stdout);
+	const pid = parseLanderPid(r.stdout);
 	await waitUntil("the lander's pid file", () =>
 		fs.existsSync(landerPidFile()),
 	);
@@ -192,7 +185,7 @@ it("starts a lander with no queue ref waiting where a drop is owed a decision, w
 	await waitUntil("the dropped branch to go", () =>
 		expect(git(remote, "branch", "--list", "dropped/gone")).toBe(""),
 	);
-	await waitUntil("every lander to exit", haveStartedLandersExited);
+	await landers.waitForExit();
 });
 
 it("starts none where no queue ref waits and every drop is settled or ticketed", () => {
@@ -224,5 +217,5 @@ it("starts the lander though its log cannot be rotated, saying why on stderr (#6
 	expect(r.stderr).toMatch(
 		/^start-lander: \S+\.lander\.log is 13 bytes and could not be rotated \(\w+\), so nothing is bounding its growth$/m,
 	);
-	await waitUntil("every lander to exit", haveStartedLandersExited);
+	await landers.waitForExit();
 });

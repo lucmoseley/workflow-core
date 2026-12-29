@@ -10,6 +10,7 @@ import { spawnGitSync } from "./git.js";
 import { logEnqueue, queueLogFile } from "./queue-log.js";
 import { runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
+import { waitUntil } from "./wait-for.ts";
 
 const LANDER = path.resolve(__dirname, "../queue-lander.js");
 export const OWN_CORE = path.resolve(__dirname, "../..");
@@ -131,13 +132,29 @@ export const levelStub = () => {
 	return stub;
 };
 
-export const landerPidIn = (stdout: string) => {
+export const parseLanderPid = (stdout: string) => {
 	const pid = /; pid (\d+);/.exec(stdout)?.[1];
 	return pid === undefined ? undefined : Number(pid);
 };
 
-export const hasEveryLanderExited = (pids: number[], pidFile: string) =>
-	pids.every((pid) => !pidAlive(pid)) && !fs.existsSync(pidFile);
+export const trackLanders = (sandbox: string) => {
+	const level = path.join(sandbox, "level-stub.js");
+	fs.writeFileSync(level, "");
+	vi.stubEnv("WFC_LEVEL_MAIN_SCRIPT", level);
+	const pidFile = path.join(sandbox, "work/.claude/tmp/markers/.lander.pid");
+	const pids: number[] = [];
+	return {
+		record: (stdout: string) => {
+			const pid = parseLanderPid(stdout);
+			if (pid !== undefined) pids.push(pid);
+		},
+		waitForExit: () =>
+			waitUntil(
+				`landers ${pids} to exit`,
+				() => pids.every((pid) => !pidAlive(pid)) && !fs.existsSync(pidFile),
+			),
+	};
+};
 
 export const seedAdopterTree = (dir: string) => {
 	fs.writeFileSync(
