@@ -430,7 +430,7 @@ describe("the readers", () => {
 			}),
 		});
 		expect(r.status).toBe(0);
-		expect(r.stdout).toContain("OK: no RCU stall in 0 kernel log line(s)");
+		expect(r.stderr).toContain("OK: no RCU stall in 0 kernel log line(s)");
 	});
 
 	it("says why a large t names no leap where the oldest line cannot be read", () => {
