@@ -50,20 +50,27 @@ const T_FIGURE = /\bt=(\d+) jiffies\b/;
 
 const BOOT_BANNER = /\b(?:Booting Linux|Linux version)\b/;
 
+// the kernel prints a stall and its `t` at error level:
+// https://github.com/torvalds/linux/blob/v6.18/kernel/rcu/tree_stall.h
+/** @param {string} boot */
+function readKernelJournal(boot) {
+	const kernel = ["-k", "-b", boot, "--no-pager", "-o", "short-iso"];
+	const errors = runJournalctl([...kernel, "-p", "err"]);
+	if (errors.why !== null) return "";
+	const [oldest = ""] = runJournalctl([...kernel, "-n", "+1"]).stdout.split(
+		"\n",
+		1,
+	);
+	return errors.stdout.startsWith(`${oldest}\n`)
+		? errors.stdout
+		: `${oldest}\n${errors.stdout}`;
+}
+
 /** @param {string} boot */
 const readers = (boot) => ({
 	journal: {
 		name: "journalctl",
-		read: () =>
-			runJournalctl([
-				"--system",
-				"-k",
-				"-b",
-				boot,
-				"--no-pager",
-				"-o",
-				"short-iso",
-			]).stdout,
+		read: () => readKernelJournal(boot),
 		time: (/** @type {string} */ line) => line.split(/\s+/)[0],
 	},
 	dmesg: {

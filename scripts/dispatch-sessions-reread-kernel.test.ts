@@ -54,7 +54,7 @@ describe("the kernel-stall check (#867)", () => {
 			journal,
 			[
 				"#!/bin/bash",
-				`printf 'x' >> ${shellQuote(calls)}`,
+				`case "$*" in *"-p err"*) printf 'x' >> ${shellQuote(calls)} ;; esac`,
 				`n=$(wc -c < ${shellQuote(calls)})`,
 				'if [ "$n" -le 2 ]; then echo "2026-10-07T22:40:00+08:00 host kernel: ok"; exit 0; fi',
 				'echo "2026-10-07T22:43:24+08:00 host kernel: rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:"',

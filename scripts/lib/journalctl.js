@@ -2,8 +2,8 @@ const { spawnRaw } = require("./child-spawn.js");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 
-// measured 0.05 s for a 15-hour boot's 542 kernel lines, #5304
-const READ_TIMEOUT_MS = 5000;
+// measured 4.5 s slowest, doubled: an uncached boot listing at a load of 47's CPU share, #8643
+const READ_TIMEOUT_MS = 10_000;
 
 /**
  * @param {string} cmd
@@ -27,7 +27,10 @@ function runBoundedRead(cmd, args) {
  * @param {string[]} args
  */
 const runJournalctl = (args) =>
-	runBoundedRead(process.env.WFC_JOURNALCTL || "journalctl", args);
+	runBoundedRead(process.env.WFC_JOURNALCTL || "journalctl", [
+		"--system",
+		...args,
+	]);
 
 /** @param {number} ms */
 const toSecond = (ms) => Math.floor(ms / 1000) * 1000;

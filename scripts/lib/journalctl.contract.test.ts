@@ -14,6 +14,7 @@ import {
 	type FakeBoot,
 	writeJournalctl,
 } from "./journalctl-fake.ts";
+import { stallBootLines } from "./kernel-stall-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 import { writeSchedClock } from "./sched-clock-fake.ts";
 
@@ -40,7 +41,10 @@ const FAKE_JOURNAL = [
 	buildEarlyoomReadingLine(T0 + MIN, 790, 12),
 	buildEarlyoomSignalLine(T0 + MIN, 369_866, "2.1.310", { rss: 450 }),
 ];
-const FAKE_KERNEL = [buildKernelLine(T0, "Booting Linux on physical CPU 0x0")];
+const FAKE_KERNEL = [
+	...stallBootLines(T0, T0 + MIN, 15_000),
+	buildKernelLine(T0 + MIN, "hv_balloon: Max. dynamic memory size: 10240 MB"),
+];
 
 const SIGNAL = /^sending SIG\w+ to process (\d+) /;
 const READING = /^mem avail:\s*(\d+)\D.*swap free:\s*(\d+)/;
@@ -88,6 +92,8 @@ interface Side {
 	kernel: { outcome: string; lines: string[] };
 	boots: { boots: FakeBoot[]; why: string | null };
 	tail: { short: string[]; cat: string[] };
+	head: { one: string[]; three: string[] };
+	errors: string[];
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "journalctl-contract-"));
@@ -119,7 +125,12 @@ process.exitCode = r.status ?? 1;
 		const n = fs.readdirSync(reads).length;
 		return n ? fs.readFileSync(path.join(reads, String(n - 1)), "utf8") : "";
 	};
-	return { at, last };
+	const all = () =>
+		fs
+			.readdirSync(reads)
+			.map((f) => fs.readFileSync(path.join(reads, f), "utf8"))
+			.join("");
+	return { at, last, all };
 }
 
 const lineList = (text: string) => text.split("\n").filter(Boolean);
@@ -139,7 +150,7 @@ function readKernel(bin: string, name: string): Side["kernel"] {
 	const r = runInProcess(KERNEL_STALL, ["--json"], { env });
 	return {
 		outcome: JSON.parse(r.stdout).outcome,
-		lines: lineList(t.last()).filter((l) => !l.startsWith("-- ")),
+		lines: lineList(t.all()).filter((l) => !l.startsWith("-- ")),
 	};
 }
 
@@ -163,6 +174,20 @@ function readTail(bin: string): Side["tail"] {
 		? first
 		: buildPair();
 }
+
+const readBoot = (bin: string, ...args: string[]) =>
+	lineList(
+		runBoundedRead(bin, [
+			"--system",
+			"-k",
+			"-b",
+			"0",
+			"--no-pager",
+			"-o",
+			"short-iso",
+			...args,
+		]).stdout,
+	);
 
 function readSide(
 	name: string,
@@ -188,6 +213,11 @@ function readSide(
 			kernel: readKernel(kernelBin, name),
 			boots: readBoots(),
 			tail: readTail(kernelBin),
+			head: {
+				one: readBoot(kernelBin, "-n", "+1"),
+				three: readBoot(kernelBin, "-n", "+3"),
+			},
+			errors: readBoot(kernelBin, "-p", "err"),
 		},
 	};
 }
@@ -326,6 +356,23 @@ const CASES: Case[] = [
 				expect(l).toMatch(KERNEL);
 				expect(Number.isNaN(Date.parse(l.split(" ")[0] ?? ""))).toBe(false);
 			}
+		},
+	},
+	{
+		name: "-n +1 prints the boot's oldest kernel line alone",
+		check({ head: { one, three } }: Side, skip: Skip) {
+			if (three.length === 0) skip("this journal holds no kernel line");
+			expect(one.filter((l) => KERNEL.test(l))).toHaveLength(1);
+			expect(three.length).toBeGreaterThan(one.length);
+			expect(three.slice(0, one.length)).toEqual(one);
+		},
+	},
+	{
+		name: "-p err prints kernel lines, the boot banner's lower level not among them",
+		check(side: Side, skip: Skip) {
+			const errors = side.errors.filter((l) => KERNEL.test(l));
+			holds(side, errors.length, "kernel error line", skip);
+			expect(errors.filter((l) => l.includes(" kernel: Booting "))).toEqual([]);
 		},
 	},
 	{

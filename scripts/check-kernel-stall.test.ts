@@ -388,6 +388,41 @@ describe("the readers", () => {
 		expect(r.stderr).toContain("Wed Oct 7 22:43:24 2026");
 	});
 
+	it("reads the journal's oldest line and its error lines, not the whole boot (#8643)", () => {
+		const boot = Date.parse("2026-10-07T14:40:00Z");
+		const lines = stallBootLines(boot, boot + 60_000, 15_000);
+		const r = run(["--json"], {
+			WFC_JOURNALCTL: writeJournalctl(dir, [...lines, ...CLEAN]),
+			WFC_DMESG: path.join(dir, "no-dmesg"),
+			WFC_KERNEL_CONFIG: writeKernelConfig(path.join(dir, "config.gz"), 250),
+		});
+		const out = JSON.parse(r.stdout);
+		expect(out.lines).toBe(3);
+		expect(out.stallFigures).toMatchObject([{ tS: 60, vmAgeS: 60 }]);
+	});
+
+	it("counts a stall once where it is the oldest line kept", () => {
+		const r = run(["--json"], {
+			WFC_JOURNALCTL: writeJournalctl(dir, [STALL_LINE, ...CLEAN]),
+			WFC_DMESG: path.join(dir, "no-dmesg"),
+		});
+		expect(JSON.parse(r.stdout)).toMatchObject({ lines: 1, stalls: 1 });
+	});
+
+	it("skips where the error lines cannot be read, though the oldest line can", () => {
+		const bin = path.join(dir, "journalctl");
+		fs.writeFileSync(
+			bin,
+			`#!/bin/sh\ncase "$*" in *"-p err"*) exit 1 ;; esac\necho '${CLEAN[0]}'\n`,
+			{ mode: 0o755 },
+		);
+		const r = run([], {
+			WFC_JOURNALCTL: bin,
+			WFC_DMESG: path.join(dir, "no-dmesg"),
+		});
+		expect(r.stderr).toContain("SKIP:");
+	});
+
 	it("runs nothing but the two readers, and only to read", () => {
 		const calls = path.join(dir, "calls");
 		const r = run(["--notify"], {
@@ -396,7 +431,8 @@ describe("the readers", () => {
 		});
 		expect(r.stdout).toContain("Nothing was shut down");
 		expect(fs.readFileSync(calls, "utf8").trim().split("\n")).toEqual([
-			"journalctl --system -k -b 0 --no-pager -o short-iso",
+			"journalctl --system -k -b 0 --no-pager -o short-iso -p err",
+			"journalctl --system -k -b 0 --no-pager -o short-iso -n +1",
 			"dmesg -T",
 		]);
 	});
@@ -409,7 +445,8 @@ describe("--boot <n>, for the boot that already died", () => {
 			WFC_DMESG: writeDmesg(dir, [DMESG_STALL]),
 		});
 		expect(fs.readFileSync(path.join(dir, "calls"), "utf8")).toBe(
-			"journalctl --system -k -b -1 --no-pager -o short-iso\n",
+			"journalctl --system -k -b -1 --no-pager -o short-iso -p err\n" +
+				"journalctl --system -k -b -1 --no-pager -o short-iso -n +1\n",
 		);
 		expect(r.status).toBe(1);
 		expect(r.stderr).toContain("boot -1 reported 1 RCU stall(s)");
