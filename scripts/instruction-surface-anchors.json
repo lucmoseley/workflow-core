@@ -2426,11 +2426,11 @@
 			"ownDigest": "51d79e1c64127d71"
 		},
 		"scripts/guard-failed-call-rules.js": {
-			"digest": "af83adf4eb437dfa",
-			"anchoredAt": "8f624bc66a929fbd85a6c0c22f3b49e968c495c3",
+			"digest": "6694fee4bdca2843",
+			"anchoredAt": "1bf5057ca6bd4f3b9eb006977b7d83fdf2bce87d",
 			"verdict": "at need — after a failed, uninterrupted Bash call where the session scope's memory cap has killed since the reader was last told (the scope-kill notice, which then replaces the silent-kill rule), after a Bash call dies at exit 137 or 143 (not an interrupt), or when a batch's Skill call is refused for disable-model-invocation, before the session debugs it or copies the skill; speaks on every hit (unlatched). Other exits and batches pass silent. Byte counts are the whole hook stdout. Re-fed at bba80f019 under #5359 through the hooks.json PostToolUseFailure and PostToolBatch lines, one session, a private TMPDIR, byte-identical to 6843ec6a9: exit 137 634 B and its repeat in the same session 634 B, exit 143 634 B; exit 1 and an interrupted 137 0 B; a refused Skill's batch 418 B, a launched one 0 B.",
 			"selfSufficient": "yes — the kill's likely cause, run `memcheck` first and the other causes are inline (634 B); or the slash-only rule and do-the-work-directly (418 B). With the rule unreadable it says nothing (0 B, re-fed at bba80f019 under #5359 with WFC_RULES_DIR at an empty store, both limbs) and logs it, by design, so there is no fallback",
-			"source": "#3143, #5359",
+			"source": "#3143, #5359; replay @1bf5057ca",
 			"payloads": [
 				{
 					"name": "killed-137",
@@ -2450,7 +2450,7 @@
 					}
 				}
 			],
-			"ownDigest": "bf19b1e57522aa39"
+			"ownDigest": "e2c67c491d5eede2"
 		},
 		"scripts/self-plugin-canary.sh": {
 			"digest": "5170518d09581467",
@@ -2562,11 +2562,11 @@
 			]
 		},
 		"scripts/lib/image-budget.js": {
-			"digest": "6014d342ce220945",
-			"anchoredAt": "19f2ec622a4b471c0d394acdd34532f11b29ca1f",
+			"digest": "4cd82e562944d309",
+			"anchoredAt": "1bf5057ca6bd4f3b9eb006977b7d83fdf2bce87d",
 			"verdict": "at need — once, on the Read that takes this agent's image total past 13 M base64 characters, before the 17.5 M request cap; then on each Read that pushes older images past the cap, as it does so, naming each file once. Silent on a text Read; an image from any route but Read is uncounted. Run as a core of scripts/guard-dispatch.js (#2787: its warning and notice text the bash guard's, kept by every message case moved into lib/image-budget.test.ts). Re-fed at bba80f019 under #5359, one session's PostToolUse Read payloads of 5,000,000 base64 characters each at the default thresholds, a private TMPDIR, byte counts whole hook stdout, through `guard-dispatch.js --only guard-image-budget` and the hooks.json PostToolUse line's pinned runner alike, byte-identical between the two and to 38fd619bf: Reads at 5 M and 10 M and a text Read 0 B; the Read reaching 15 M the warning, 561 B; at 20 M the notice naming image 1 gone, 783 B with a 116-character path; at 25 M and 30 M each notice names only the image newly gone, 783 B. Re-fed at 2aadb97c1e under #7593, both thresholds read through envNumber as positive integers (c0cbf1ef83, #7386; plain decimals only, 4a80f29ea7 and e9c0e34312 under #7567; no upper bound on either), one 15-character image Read through `--only guard-image-budget`: a warn of 10 and budget of 20 the warning, 559 B, as at c2a162bad2; a warn of `1e1`, `10.0` or `010`, each read as 10 at c2a162bad2 (559 B), now falls back to the 13 M default, 0 B; ` 10 ` still reads as 10, 559 B; a budget of `2e1` falls back to 17.5 M, the warning naming it, 560 B (559 B at c2a162bad2).",
 			"selfSufficient": "yes — the count, the cap, the `[media removed: request limit]` swap the Read result does not show, the files gone by name, and the act: do not judge them from memory, stop and report",
-			"source": "#2787, #5359, #7593, #7567",
+			"source": "#2787, #5359, #7593, #7567; replay @1bf5057ca",
 			"payloads": [
 				{
 					"name": "past-warn",
