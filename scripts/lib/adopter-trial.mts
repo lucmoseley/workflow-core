@@ -3,9 +3,11 @@ import path from "node:path";
 import { caught } from "./caught.js";
 import { NO_TIMEOUT, spawnOrThrow, spawnRaw } from "./child-spawn.js";
 import { monotonicMs } from "./clock.js";
-import { readVisit } from "./code-edges.js";
+import { readRunReach } from "./code-edges.js";
 import { isScript } from "./file-reach.js";
+import { dataOrNull, dataOrThrow, readJson, readText } from "./file-read.js";
 import { execGit } from "./git.js";
+import { endGroup } from "./grouped-child.js";
 import { asObject } from "./json-shape.mts";
 import { parseSteps } from "./migration-note.js";
 import { isCoreHost, readPin } from "./plugin-state.js";
@@ -22,14 +24,17 @@ import {
 } from "./trial-verdict.mts";
 import { readConfig } from "./workflow-core-config.js";
 
-// measured: the slowest adopter's core-touching tests took 256 s, #8625
+// measured: the slowest adopter's test command took 256 s, #8625
 const STEP_TIMEOUT_MS = 10 * 60 * 1000; // ruling:R8625-4
 // measured: 454 s, 222 s of it queued for the whole-suite slot, #8625
 const COMMIT_TIMEOUT_MS = 30 * 60 * 1000; // ruling:R8625-4
+// guess: time for a suite runner to end its own children, #8625
+const KILL_GRACE_MS = 10 * 1000;
 const TRIAL_FILE = "workflow-core-release-trial.md";
 const NAMES_RESOLVER =
 	/resolve[-_]core\b|resolveCore\b|WORKFLOW_CORE_(?:DIR|CHECKOUT)\b/;
-const CALLER_VARS = /^(?:CLAUDE|WFC_|WORKFLOW_CORE_|GIT_|GH_|GITHUB_)/;
+const CALLER_VARS =
+	/^(?:CLAUDE|WFC_(?!(?:GH|CLAUDE_BIN)$)|WORKFLOW_CORE_|GIT_|GH_|GITHUB_)/;
 
 interface Core {
 	readonly dir: string;
@@ -44,7 +49,7 @@ interface Copy {
 	readonly config: string;
 }
 
-export interface TrialRequest {
+interface TrialRequest {
 	readonly pluginName: string;
 	readonly adopters: Adopters;
 	readonly coreRepo: string;
@@ -53,15 +58,15 @@ export interface TrialRequest {
 	readonly tmp: string;
 }
 
-export interface TrialReport {
+interface TrialReport {
 	readonly text: string;
 	readonly refusals: readonly string[];
 }
 
-const git = (cwd: string, args: string[], env?: NodeJS.ProcessEnv): string =>
+const git = (cwd: string, args: string[]): string =>
 	execGit(args, {
 		cwd,
-		env: env ?? withoutCallerVars(process.env),
+		env: withoutCallerVars(process.env),
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "pipe"],
 		timeout: STEP_TIMEOUT_MS,
@@ -149,34 +154,34 @@ function openPin(coreRepo: string, pin: string, tmp: string): Core {
 	return { dir, version: pin.replace(/^v/, "") };
 }
 
-function selectCoreTests(root: string, command: string): string[] {
-	const runner = new Set(command.split(/\s+/).map((w) => path.normalize(w)));
-	const isNaming = (rel: string): boolean => {
-		const at = path.join(root, rel);
-		return (
-			fs.existsSync(at) &&
-			fs.statSync(at).isFile() &&
-			NAMES_RESOLVER.test(fs.readFileSync(at, "utf8"))
-		);
-	};
-	return git(root, ["ls-files", "-z"])
+const readTests = (root: string): string[] =>
+	git(root, ["ls-files", "-z"])
 		.split("\0")
-		.filter((rel) => COLLECTED_TEST.test(rel))
-		.filter(
+		.filter((rel) => COLLECTED_TEST.test(rel));
+
+function selectCoreTests(
+	root: string,
+	tests: readonly string[],
+	command: string,
+): string[] {
+	const runner = new Set(command.split(/\s+/).map((w) => path.normalize(w)));
+	const reach = readRunReach(
+		root,
+		(rel) => runner.has(rel) || COLLECTED_TEST.test(rel),
+	);
+	const isNaming = (rel: string): boolean =>
+		NAMES_RESOLVER.test(dataOrNull(readText(path.join(root, rel))) ?? "");
+	return tests.filter((test) =>
+		reach(test).files.some(
 			(rel) =>
-				isNaming(rel) ||
-				readVisit(root, rel, null).edges.some(
-					(e) =>
-						!COLLECTED_TEST.test(e) &&
-						!runner.has(e) &&
-						isScript(path.join(root, e)) &&
-						isNaming(e),
-				),
-		);
+				(rel === test || isScript(path.join(root, rel))) && isNaming(rel),
+		),
+	);
 }
 
 interface Step {
 	readonly check: Check;
+	readonly ran: string;
 	readonly run: (
 		env: NodeJS.ProcessEnv,
 		only: readonly string[] | null,
@@ -189,21 +194,32 @@ const runShell = (
 	env: NodeJS.ProcessEnv,
 	timeout = STEP_TIMEOUT_MS,
 ): CheckRun => {
-	const r = spawnRaw("/bin/sh", ["-c", command], { cwd, env, timeout });
+	const opts = { cwd, env, timeout, detached: true };
+	const r = spawnRaw("/bin/sh", ["-c", command], opts);
+	if (r.error && r.pid) endGroup(r.pid, KILL_GRACE_MS);
 	return {
 		status: r.status,
 		out: `${r.stdout}${r.stderr}${r.error ? `\n${r.error.message}` : ""}`,
 	};
 };
 
+const describeTests = (count: number, command: string): string =>
+	`${count} core-touching test file(s) (\`${command}\`)`;
+
 const buildFileStep = (
 	root: string,
 	command: string,
 	testFiles: readonly string[],
 ): Step => {
-	const check = { id: "commands.test", command, testFiles };
+	const check = {
+		id: "commands.test",
+		command,
+		testFiles,
+		printsVerdictLines: true,
+	};
 	return {
 		check,
+		ran: describeTests(testFiles.length, command),
 		run: (env, only) => {
 			const files = only?.filter((id) => testFiles.includes(id)) ?? [];
 			const words = (files.length > 0 ? files : testFiles).map(shellQuote);
@@ -215,15 +231,21 @@ const buildFileStep = (
 	};
 };
 
-const buildCommandStep = (root: string, check: Check): Step => ({
+const buildCommandStep = (
+	root: string,
+	check: Check,
+	ran = check.id,
+): Step => ({
 	check,
+	ran,
 	run: (env) => readReds(check, runShell(check.command, root, env)),
 });
 
 function buildTestSteps(root: string): Step[] {
 	const { commands, testCanary } = readConfig({ root, quiet: true });
 	const command = commands.test;
-	const files = selectCoreTests(root, command ?? "");
+	const tests = readTests(root);
+	const files = selectCoreTests(root, tests, command ?? "");
 	if (files.length === 0) return [];
 	if (!command)
 		throw new Error(
@@ -232,33 +254,42 @@ function buildTestSteps(root: string): Step[] {
 	const takesFileNames = testCanary !== null;
 	if (!takesFileNames)
 		return [
-			buildCommandStep(root, {
-				id: "commands.test",
-				command,
-				testFiles: files,
-			}),
+			buildCommandStep(
+				root,
+				{
+					id: "commands.test",
+					command,
+					testFiles: tests,
+					printsVerdictLines: false,
+				},
+				`${describeTests(files.length, command)} in a run of the whole suite`,
+			),
 		];
-	const manifest = path.join(root, "package.json");
-	const scripts = fs.existsSync(manifest)
-		? asObject(asObject(JSON.parse(fs.readFileSync(manifest, "utf8")))?.scripts)
-		: null;
-	const isApart = (rel: string): boolean =>
+	const manifest = dataOrThrow(readJson(path.join(root, "package.json")));
+	const scripts = asObject(asObject(manifest)?.scripts);
+	const isPytestRun = (rel: string): boolean =>
 		scripts?.["test:py"] !== undefined && PY_COLLECTED_TEST.test(rel);
-	const apart = files.filter(isApart);
-	const rest = files.filter((rel) => !isApart(rel));
+	const pytestFiles = files.filter(isPytestRun);
+	const rest = files.filter((rel) => !isPytestRun(rel));
 	return [
 		...(rest.length > 0 ? [buildFileStep(root, command, rest)] : []),
-		...(apart.length > 0
-			? [buildFileStep(root, "npm run test:py --", apart)]
+		...(pytestFiles.length > 0
+			? [buildFileStep(root, "npm run test:py --", pytestFiles)]
 			: []),
 	];
 }
 
 function buildCommitStep(root: string): Step {
-	const check = { id: "commit", command: "git commit", testFiles: null };
+	const check = {
+		id: "commit",
+		command: "git commit",
+		testFiles: null,
+		printsVerdictLines: false,
+	};
 	const tree = path.join(root, ".claude/worktrees/release-trial");
 	return {
 		check,
+		ran: check.id,
 		run: (env) => {
 			git(root, ["worktree", "add", "--quiet", "--detach", tree, "HEAD"]);
 			try {
@@ -292,6 +323,7 @@ function buildSteps(root: string): Step[] {
 						id: "helper_check",
 						command: helper,
 						testFiles: null,
+						printsVerdictLines: false,
 					}),
 				]
 			: []),
@@ -331,11 +363,6 @@ function upgradeCopy(
 	]);
 	return walk.stdout.split("\n").filter((l) => l !== "");
 }
-
-const describeStep = ({ check }: Step): string => {
-	if (check.testFiles === null) return check.id;
-	return `${check.testFiles.length} core-touching test file(s) (\`${check.command}\`)`;
-};
 
 interface Tried {
 	readonly lines: readonly string[];
@@ -390,16 +417,22 @@ function tryAdopter(
 	return {
 		lines: [
 			...walked,
-			`ran ${steps.map(describeStep).join(", ")}`,
+			`ran ${steps.map((s) => s.ran).join(", ")}`,
 			...(steps.some((s) => s.check.testFiles !== null)
 				? []
 				: ["no test ran: none reaches the core"]),
+			...(steps.some((s) => s.check.id === "helper_check")
+				? []
+				: ["no helper_check ran: the adopter declares none"]),
 			...verdicts
 				.flatMap((v) => v.cleared)
 				.map((id) => `${id} failed once, then passed`),
 			...verdicts
 				.flatMap((v) => v.standing)
-				.map((id) => `${id} is already red on ${copy.pin}`),
+				.map(
+					({ id, isComparedByTest }) =>
+						`${id} is already red on ${copy.pin}${isComparedByTest ? "" : ", and its output names no single test, so a second failure in it would not show"}`,
+				),
 			...broken
 				.filter(isCovered)
 				.map((r) => `${r.id} fails, and an [act] step covers it`),

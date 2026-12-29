@@ -11,6 +11,7 @@ const suite: Check = {
 	id: "commands.test",
 	command: "npm run test",
 	testFiles: ["a.test.js", "lib/b.test.js"],
+	printsVerdictLines: true,
 };
 const buildRed = (
 	id: string,
@@ -44,13 +45,33 @@ describe("reading one check's run", () => {
 		).toEqual(["lib/b.test.js"]);
 	});
 
+	it("reads the files a runner of its own format names, taking no word after FAIL for one", () => {
+		const out =
+			"a.test.js: red-suite\n    FAIL  the-count drifted\nlib/b.test.js: red-suite\n    FAIL  a.test.js\n";
+		expect(
+			ids(
+				readReds({ ...suite, printsVerdictLines: false }, { status: 1, out }),
+			),
+		).toEqual(["a.test.js", "lib/b.test.js"]);
+	});
+
+	it("passes over a verdict line that names no test file", () => {
+		const out = "FAIL the-count drifted\nFAIL a.test.js\n";
+		expect(ids(readReds(suite, { status: 1, out }))).toEqual(["a.test.js"]);
+	});
+
 	it("reds the check itself where the output names no test file", () => {
 		expect(readReds(suite, { status: 2, out: "bad flag" })).toMatchObject([
 			{ id: "commands.test", namesNoTestFile: true },
 		]);
 		expect(
 			readReds(
-				{ id: "commit", command: "git commit", testFiles: null },
+				{
+					id: "commit",
+					command: "git commit",
+					testFiles: null,
+					printsVerdictLines: false,
+				},
 				{ status: 1, out: "refused" },
 			),
 		).toMatchObject([{ id: "commit", namesNoTestFile: false }]);
@@ -78,7 +99,17 @@ describe("comparing the candidate's reds with the current pin's", () => {
 			[buildRed("a", ["t1"])],
 			[buildRed("a", ["t1", "t2"])],
 		);
-		expect(verdict).toMatchObject({ broken: [], standing: ["a"] });
+		expect(verdict).toMatchObject({
+			broken: [],
+			standing: [{ id: "a", isComparedByTest: true }],
+		});
+	});
+
+	it("marks a standing file whose runner named no test in it", () => {
+		const both = [buildRed("a")];
+		expect(compareReds(both, both, both).standing).toEqual([
+			{ id: "a", isComparedByTest: false },
+		]);
 	});
 
 	it("breaks on a new failing test in a file already red on the pin", () => {

@@ -100,7 +100,7 @@ describe("a release's trial run from the render (#6300)", () => {
 		r = repo.release({
 			CLAUDE_CONFIG_DIR: callerConfig,
 			WFC_CLAUDE_BIN: claude,
-			PATH: `${path.dirname(stub.gh)}:${process.env.PATH}`,
+			...stub.env,
 		});
 		cwds = fs.readFileSync(log(tmp), "utf8").trim().split("\n");
 		ghCalls = fs.existsSync(ghRecord) ? fs.readFileSync(ghRecord, "utf8") : "";

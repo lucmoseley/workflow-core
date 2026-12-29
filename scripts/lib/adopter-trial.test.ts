@@ -1,4 +1,5 @@
 // @vitest-environment node
+// #8625
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -6,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { trialAdopters } from "./adopter-trial.mts";
-import { initGitRepo } from "./git-fixture.ts";
+import { defineTemplate, identityRepoTemplate } from "./git-fixture.ts";
 import { readAdopterCheckouts } from "./refill-repos.js";
 import {
 	buildAdopter,
@@ -41,7 +42,7 @@ for (const f of red) console.log("FAIL " + f);
 process.exit(red.length ? 1 : 0);
 `;
 
-const readsCore = (wants: string) =>
+const buildCoreReader = (wants: string) =>
 	`const path = require("node:path");
 if (require(path.join(process.env.WORKFLOW_CORE_DIR, "answer.js")) !== ${JSON.stringify(wants)}) process.exit(1);
 `;
@@ -79,15 +80,17 @@ const trial = (note: string | null = null) =>
 const buildSteps = (...bullets: string[]) =>
 	["## Manual steps", "", ...bullets, ""].join("\n");
 
-beforeEach(() => {
-	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-trial-"));
-	fs.mkdirSync(path.join(tmp, "no-hooks"));
-	const core = path.join(tmp, "core");
-	initGitRepo(core, path.join(tmp, "no-hooks"));
+const coreRepo = defineTemplate((core) => {
+	identityRepoTemplate(core);
 	write(core, buildCoreWithNoopUpgrade("old"));
 	git(core, "add", "--all");
 	git(core, "commit", "-qm", "v1.0.0");
 	git(core, "tag", "v1.0.0");
+});
+
+beforeEach(() => {
+	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "adopter-trial-"));
+	coreRepo.instantiate(path.join(tmp, "core"));
 	write(path.join(tmp, "candidate"), buildCoreWithNoopUpgrade("new"));
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -95,19 +98,25 @@ afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 describe("a trial of the release candidate on an adopter", () => {
 	it("runs the tests that reach the core, by name or through what they load, and no other", () => {
 		publish({
-			"named.test.js": readsCore("new"),
-			"kit.js": readsCore("new"),
+			"named.test.js": buildCoreReader("new"),
+			"kit.js": buildCoreReader("new"),
 			"loads.test.js": 'require("./kit.js");',
+			"mid.js": 'require("./kit.js");',
+			"deep.test.js": 'require("./mid.js");',
 			"apart.test.js": "process.exit(1);",
 		});
 		const { text, refusals } = trial();
 		expect(refusals).toEqual([]);
 		expect(text).toMatch(/^adopter trial: shop, \d+ s\n/);
-		expect(text).toContain("ran 2 core-touching test file(s) (`node run.js`)");
+		expect(text).toContain("ran 3 core-touching test file(s) (`node run.js`)");
+		expect(text).toContain("no helper_check ran: the adopter declares none");
 	});
 
 	it("refuses a test the current pin passes and the candidate fails, naming the repo, the file and the token that covers it", () => {
-		publish({ "a.test.js": readsCore("old"), "b.test.js": readsCore("new") });
+		publish({
+			"a.test.js": buildCoreReader("old"),
+			"b.test.js": buildCoreReader("new"),
+		});
 		const { refusals } = trial();
 		expect(refusals).toHaveLength(1);
 		expect(refusals[0]).toMatch(/^shop: a\.test\.js passed on v1\.0\.0 /);
@@ -116,7 +125,7 @@ describe("a trial of the release candidate on an adopter", () => {
 	});
 
 	it("lets a failure through where an [act] step carries its token, and reports it", () => {
-		publish({ "a.test.js": readsCore("old") });
+		publish({ "a.test.js": buildCoreReader("old") });
 		const { text, refusals } = trial(
 			buildSteps("- [act] Expect the new answer in", "  `shop:a.test.js`."),
 		);
@@ -125,7 +134,7 @@ describe("a trial of the release candidate on an adopter", () => {
 	});
 
 	it("still refuses where a [notice] or another repo's [act] step names the file", () => {
-		publish({ "a.test.js": readsCore("old") });
+		publish({ "a.test.js": buildCoreReader("old") });
 		expect(
 			trial(
 				buildSteps(
@@ -137,10 +146,12 @@ describe("a trial of the release candidate on an adopter", () => {
 	});
 
 	it("lets a test already red on the current pin through, and reports it", () => {
-		publish({ "a.test.js": readsCore("neither") });
+		publish({ "a.test.js": buildCoreReader("neither") });
 		const { text, refusals } = trial();
 		expect(refusals).toEqual([]);
-		expect(text).toContain("a.test.js is already red on v1.0.0");
+		expect(text).toContain(
+			"a.test.js is already red on v1.0.0, and its output names no single test",
+		);
 	});
 
 	it("reruns a red once, and reports one that then passes", () => {
@@ -156,18 +167,23 @@ process.exit(1);`,
 		expect(text).toContain("a.test.js failed once, then passed");
 	});
 
-	it("runs a command with no declared canary whole, naming no file to it", () => {
+	it("runs a command with no declared canary whole, naming no file to it, and tells a new red from one outside the core already red on the pin", () => {
 		publish(
 			{
-				"a.test.js": readsCore("old"),
+				"a.test.js": buildCoreReader("old"),
+				"apart.test.js": "process.exit(1);",
 				"whole.js": `if (process.argv.length > 2) process.exit(2);
-const r = require("node:child_process").spawnSync(process.execPath, ["a.test.js"]);
-if (r.status) console.log("a.test.js: red-suite");
-process.exit(r.status);`,
+const red = ["a.test.js", "apart.test.js"].filter((f) =>
+	require("node:child_process").spawnSync(process.execPath, [f]).status);
+for (const f of red) console.log(f + ": red-suite\\n    FAIL  the-count drifted");
+process.exit(red.length ? 1 : 0);`,
 			},
 			{ config: { contract: 1, commands: { test: "node whole.js" } } },
 		);
-		expect(trial().refusals[0]).toMatch(/^shop: a\.test\.js passed on v1/);
+		const { text, refusals } = trial();
+		expect(refusals).toHaveLength(1);
+		expect(refusals[0]).toMatch(/^shop: a\.test\.js passed on v1/);
+		expect(text).toContain("apart.test.js is already red on v1.0.0");
 	});
 
 	it("tries the upgrade and a commit where no test reaches the core, and says no test ran", () => {
@@ -190,7 +206,7 @@ grep -q old "$WORKFLOW_CORE_DIR/answer.js" || { echo "hook says no"; exit 1; }
 
 	it("refuses a declared helper check that fails on the candidate alone, carrying its output (#464)", () => {
 		publish(
-			{ "check.js": `console.log("check says no");${readsCore("old")}` },
+			{ "check.js": `console.log("check says no");${buildCoreReader("old")}` },
 			{ config: { contract: 1, commands: { helper_check: "node check.js" } } },
 		);
 		const { refusals } = trial();
@@ -199,9 +215,9 @@ grep -q old "$WORKFLOW_CORE_DIR/answer.js" || { echo "hook says no"; exit 1; }
 	});
 
 	it("tries every adopter past a failed one, and names each that failed", () => {
-		publish({ "a.test.js": readsCore("old") }, { name: "one" });
-		publish({ "b.test.js": readsCore("old") }, { name: "two" });
-		publish({ "c.test.js": readsCore("new") }, { name: "well" });
+		publish({ "a.test.js": buildCoreReader("old") }, { name: "one" });
+		publish({ "b.test.js": buildCoreReader("old") }, { name: "two" });
+		publish({ "c.test.js": buildCoreReader("new") }, { name: "well" });
 		const { text, refusals } = trial();
 		expect(refusals.map((r) => r.split(" ")[0])).toEqual(["one:", "two:"]);
 		expect(text).toContain("adopter trial: well, ");
@@ -243,12 +259,15 @@ describe("a trial that could not run refuses, never passing for one that did", (
 	});
 
 	it("where a red has no current pin to compare with", () => {
-		publish({ "a.test.js": readsCore("old") }, { ref: "v0.9.0" });
+		publish({ "a.test.js": buildCoreReader("old") }, { ref: "v0.9.0" });
 		expect(trial().refusals[0]).toMatch(/could not run: [\s\S]*v0\.9\.0/);
 	});
 
 	it("where tests reach the core and no command runs them", () => {
-		publish({ "a.test.js": readsCore("new") }, { config: { contract: 1 } });
+		publish(
+			{ "a.test.js": buildCoreReader("new") },
+			{ config: { contract: 1 } },
+		);
 		expect(trial().refusals[0]).toContain("declares no commands.test");
 	});
 
