@@ -7,8 +7,10 @@ const LEFT_BEHIND_CLASS = /^scripts\/(measure[-_]|bench_|probe-|sample_)/;
 const LEFT_BEHIND = new Set([
 	"scripts/check-surface-contract.js",
 	"scripts/generate-plugin-tree.js",
+	"scripts/lib/adopter-trial.mts",
 	"scripts/lib/plugin-tree.js",
 	"scripts/lib/surface-closure.js",
+	"scripts/lib/trial-verdict.mts",
 	"scripts/release-contains.js",
 	"scripts/release-plugin.js",
 	"scripts/rescore-machinery.mts",

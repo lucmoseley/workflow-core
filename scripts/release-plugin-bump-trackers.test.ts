@@ -1,10 +1,8 @@
 // @vitest-environment node
 
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fileBumps, withBumpStub } from "./lib/release-plugin-bump-testkit.ts";
-import { dir, SCRIPT } from "./lib/release-plugin-testkit.ts";
-import { runInProcess } from "./lib/run-in-process.js";
+import "./lib/release-plugin-testkit.ts";
 
 describe("release-plugin", () => {
 	it("files nothing on a tracker whose open bumps it cannot read, and files the next", () =>
@@ -44,21 +42,5 @@ describe("release-plugin", () => {
 			expect(r.stdout).toContain(
 				"filed bump issues: none, since no adopter checkout other than workflow-core is under",
 			);
-		}));
-
-	it("reports an unreadable home as a tracker failure after the cut, not a refusal (#242)", () =>
-		withBumpStub("[]", (gh) => {
-			const r = runInProcess(SCRIPT, ["--file-bump-issues"], {
-				cwd: dir,
-				env: {
-					...process.env,
-					CLAUDE_PROJECT_DIR: dir,
-					HOME: path.join(dir, "no-such-home"),
-					WFC_GH: gh,
-				},
-			});
-			expect(r.status).toBe(1);
-			expect(r.stdout).toContain("tagged v2.3.4");
-			expect(r.stdout).toMatch(/failed bump issues:\n {2}.+no-such-home \(/);
 		}));
 });

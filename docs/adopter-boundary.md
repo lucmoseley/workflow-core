@@ -66,7 +66,7 @@ The founder's personal copies on this laptop of what the plugin ships, kept so t
 
 ## Stays core-only
 
-- `scripts/check-surface-contract.js` `scripts/generate-plugin-tree.js` `scripts/lib/plugin-tree.js` `scripts/lib/surface-closure.js` `scripts/release-contains.js` `scripts/release-plugin.js` — the release build, which no adopter runs.
+- `scripts/check-surface-contract.js` `scripts/generate-plugin-tree.js` `scripts/lib/adopter-trial.mts` `scripts/lib/plugin-tree.js` `scripts/lib/surface-closure.js` `scripts/lib/trial-verdict.mts` `scripts/release-contains.js` `scripts/release-plugin.js` — the release build, which no adopter runs.
 - `scripts/idle-maxworkers-bench.sh` — times this repo's own suite.
 - The suite-size drift check — ships with `scripts`, but the repo-checks registry runs it here alone: it re-measures a memory-ladder constant taken on this repo's suite.
 - `scripts/snapshot-memory.sh` — this repo's one-off memory backup.

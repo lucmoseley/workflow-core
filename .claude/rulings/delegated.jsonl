@@ -212,3 +212,6 @@
 {"id":"R8653-5","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165609710","governs":[".claude/skills/machinery-rescore/SKILL.md"],"supersedes":["R8653-3"]}
 {"id":"R8616-1","issue":8616,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8616#issuecomment-8166705769","governs":[]}
 {"id":"R8640-2","issue":8640,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8640#issuecomment-8167025088","governs":["scripts/check-refill-loop-stop.js"]}
+{"id":"R8625-3","issue":8625,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8625#issuecomment-8170243268","governs":["scripts/lib/adopter-trial.mts"]}
+{"id":"R8625-4","issue":8625,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8625#issuecomment-8170244041","governs":["scripts/lib/adopter-trial.mts"]}
+{"id":"R8625-5","issue":8625,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8625#issuecomment-8170244856","governs":["scripts/lib/trial-verdict.mts","docs/agents/adopter-upgrade.md"]}

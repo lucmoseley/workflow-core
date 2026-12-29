@@ -9,10 +9,8 @@ import {
 	PLUGIN_ROOT,
 	priorRelease,
 	run,
-	SCRIPT,
 	write,
 } from "./lib/release-plugin-testkit.ts";
-import { runInProcess } from "./lib/run-in-process.js";
 
 describe("release-plugin", () => {
 	it("tags the version on a commit holding the tree rendered from HEAD", () => {
@@ -55,10 +53,7 @@ describe("release-plugin", () => {
 		const wt = path.join(path.dirname(dir), "wt");
 		git("worktree", "add", "-q", "--detach", wt);
 		write("stray.txt", "a neighbour's scratch\n");
-		const r = runInProcess(SCRIPT, [], {
-			cwd: wt,
-			env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
-		});
+		const r = run({}, { cwd: wt });
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
 		expect(git("tag", "--list")).toBe("v2.3.4");

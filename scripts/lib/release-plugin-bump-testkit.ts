@@ -3,7 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { LINKS_GRAPHQL_FAKE } from "./gh-fake.ts";
 import { installGhServer, stubGhScript } from "./gh-stub.ts";
-import { dir, landed, SCRIPT } from "./release-plugin-testkit.ts";
+import { dir, git, landed, SCRIPT, write } from "./release-plugin-testkit.ts";
+import {
+	buildAdopter,
+	buildHome,
+	publishAdopter,
+} from "./release-walk-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 
@@ -33,49 +38,45 @@ const bumpStub = (stubDir: string, record: string, listed = "[]") => {
 	);
 };
 
-const adopterHome = (repos: (string | null)[]) => {
-	const home = fs.mkdtempSync(path.join(os.tmpdir(), "bump-home-"));
+const buildAdopters = (tmp: string, repos: (string | null)[]) =>
 	repos.forEach((tracker, i) => {
-		const root = path.join(home, `a${i}`);
-		fs.mkdirSync(path.join(root, ".git"), { recursive: true });
-		if (tracker === "worktree:") {
-			fs.rmdirSync(path.join(root, ".git"));
-			fs.writeFileSync(path.join(root, ".git"), "gitdir: elsewhere\n");
-		}
-		fs.mkdirSync(path.join(root, ".claude"));
-		const core = tracker?.startsWith("core:") === true;
-		if (core) {
-			fs.mkdirSync(path.join(root, ".claude-plugin"));
-			fs.writeFileSync(
-				path.join(root, ".claude-plugin", "plugin.json"),
-				JSON.stringify({ name: "workflow-core" }),
-			);
-		}
+		const root = buildAdopter(tmp, "v1.0.0", `a${i}`);
 		fs.writeFileSync(
 			path.join(root, ".claude", "workflow-core.json"),
 			JSON.stringify(
 				tracker === null ? {} : { tracker: tracker.replace(/^core:/, "") },
 			),
 		);
+		if (tracker === "worktree:") {
+			fs.writeFileSync(path.join(root, ".git"), "gitdir: elsewhere\n");
+			return;
+		}
+		if (tracker?.startsWith("core:")) {
+			fs.mkdirSync(path.join(root, ".claude-plugin"));
+			fs.writeFileSync(
+				path.join(root, ".claude-plugin", "plugin.json"),
+				JSON.stringify({ name: "workflow-core" }),
+			);
+		}
+		publishAdopter(tmp, root);
 	});
-	return home;
-};
 
 export const fileBumps = (gh: string, repos: (string | null)[]) => {
-	const home = adopterHome(repos);
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bump-home-"));
 	try {
+		buildAdopters(tmp, repos);
 		return runInProcess(SCRIPT, ["--file-bump-issues"], {
 			cwd: dir,
 			env: {
 				...process.env,
 				CLAUDE_PROJECT_DIR: dir,
-				HOME: home,
+				HOME: buildHome(tmp),
 				WFC_GH: gh,
 				WFC_LINK_SLEEP: "0",
 			},
 		});
 	} finally {
-		fs.rmSync(home, { recursive: true, force: true });
+		fs.rmSync(tmp, { recursive: true, force: true });
 	}
 };
 
@@ -86,6 +87,9 @@ export const withBumpStub = (
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "gh-stub-"));
 	const record = path.join(tmp, "calls.jsonl");
 	try {
+		write("scripts/lib/resolve-core.js", "process.exit(0);\n");
+		git("add", "--all");
+		git("commit", "-qm", "ship an upgrade that changes nothing");
 		landed();
 		fn(bumpStub(tmp, record, listed).gh, () => fs.readFileSync(record, "utf8"));
 	} finally {
