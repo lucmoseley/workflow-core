@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { trialAdopters } from "./adopter-trial.mts";
 import { initGitRepo } from "./git-fixture.ts";
 import { readAdopterCheckouts } from "./refill-repos.js";
@@ -305,17 +305,10 @@ describe("what a trial leaves alone", () => {
 			},
 			{ config: { contract: 1, commands: { helper_check: "node check.js" } } },
 		);
-		const saved = { ...process.env };
-		Object.assign(process.env, {
-			GH_TOKEN: "t",
-			CLAUDE_CODE_SESSION_ID: "s",
-			WFC_PLUGIN_ROOT: "/elsewhere",
-		});
-		try {
-			expect(trial().refusals).toEqual([]);
-		} finally {
-			process.env = saved;
-		}
+		vi.stubEnv("GH_TOKEN", "t");
+		vi.stubEnv("CLAUDE_CODE_SESSION_ID", "s");
+		vi.stubEnv("WFC_PLUGIN_ROOT", "/elsewhere");
+		expect(trial().refusals).toEqual([]);
 		const env = JSON.parse(fs.readFileSync(seen, "utf8"));
 		expect(env).not.toHaveProperty("GH_TOKEN");
 		expect(env).not.toHaveProperty("CLAUDE_CODE_SESSION_ID");
