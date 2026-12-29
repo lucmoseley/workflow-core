@@ -221,8 +221,7 @@ export function readRunCapMb(
 		named === null
 			? []
 			: readNamedRows(logs.namedRunLog, at).filter(
-					(r) =>
-						Date.parse(r.at) >= at.now - WINDOW_MS && ranItsTests(r),
+					(r) => Date.parse(r.at) >= at.now - WINDOW_MS && ranItsTests(r),
 				);
 	const own = named === null ? null : namedRunPeakMb(rows, named);
 	const whole = readWholeCap(logs, at);
