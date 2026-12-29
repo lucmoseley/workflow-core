@@ -102,9 +102,9 @@ export const buildJoinLine = (denial: GateDenial) =>
 const noHoldTimeout = (env: NodeJS.ProcessEnv) =>
 	env[LOAD_NO_HOLD_ENV] === "1" ? { timeoutMs: 0 } : {}; // ruling:R8667-1
 
-export function joinTimeout(
-	env: NodeJS.ProcessEnv = process.env,
-): { timeoutMs?: number } {
+export function joinTimeout(env: NodeJS.ProcessEnv = process.env): {
+	timeoutMs?: number;
+} {
 	const waitMs = Number(env[DIRECT_WAIT_ENV]);
 	return {
 		...(waitMs > 0 ? { timeoutMs: waitMs } : {}),
