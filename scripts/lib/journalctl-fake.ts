@@ -19,6 +19,9 @@ export const buildEarlyoomSignalLine = (
 export const buildEarlyoomBannerLine = (ms: number) =>
 	`${stamp(ms)} Luctop earlyoom[180]: sending SIGTERM when mem <=  8.00% and swap <= 100.00%,`;
 
+export const buildEarlyoomKillLimitLine = (ms: number) =>
+	`${stamp(ms)} Luctop earlyoom[180]: low memory! at or below SIGKILL limits: mem  7.00%, swap 100.00%`;
+
 export const buildJournalLine = (ms: number, ident: string, msg: string) =>
 	`${stamp(ms)} Luctop ${ident}: ${msg}`;
 
