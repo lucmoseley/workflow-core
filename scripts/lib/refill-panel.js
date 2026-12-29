@@ -53,7 +53,7 @@ const SYNC_ON = `${ESC}[?2026h`;
 const SYNC_OFF = `${ESC}[?2026l`;
 
 const GOAL_CAPTION = ["Click to change it", "Enter to save · Esc to cancel"];
-const KEY_HINT = ["↑↓ move · space change", "Esc leave"];
+const KEY_HINT = ["↑↓ move · space change · Esc leave"];
 const POINTER_MARK = "❯";
 
 /** @type {Map<string, string>} */
@@ -78,13 +78,10 @@ const DETAILED_WAITING_WORDS = new Map([
 ]);
 
 const REPOS_NOTE = [
-	"An unticked repo still supplies",
-	"its release bumps and the",
-	"blockers of served issues",
+	"An unticked repo still supplies its release bumps and the blockers of served issues",
 ];
 
-const SIBLING_GAP = { text: "", role: /** @type {Role} */ ("secondary") };
-const SECTION_GAP = [SIBLING_GAP, SIBLING_GAP];
+const GROUP_GAP = { text: "", role: /** @type {Role} */ ("secondary") };
 
 /** @typedef {"name"|"value"|"secondary"|"needsYou"} Role */
 
@@ -183,8 +180,8 @@ function buildPressList({ repos, ...controls }) {
 /**
  * @typedef {{text: string, role: Role, detail?: string, presses?: "loop",
  *   caret?: number, pointed?: boolean,
- *   control?: {id: "loop"|"away"|"burn"|"goal", state: SwitchState}
- *     | {id: "plan"|"goalField"|"goalSave"|"goalCancel"}
+ *   control?: {id: "loop"|"away"|"burn"|"goal"|"plan", state: SwitchState}
+ *     | {id: "goalField"|"goalSave"|"goalCancel"}
  *     | {id: "repo", name: string, state: BoxState}}} Row
  */
 
@@ -537,41 +534,35 @@ const buildPlanName = (seat) => seat.replace("~/", "");
 
 /**
  * @param {PanelStatus["seats"]} seats
- * @param {Presses["plan"]} press
- * @param {number} now
+ * @param {Pending|null} pending
  * @returns {Row[]}
  */
-function buildLaunchPlanRows({ readings }, { pending, note }, now) {
+function buildLaunchPlanRows({ readings }, pending) {
 	const [first] = readings;
-	if (!first || readings.length < 2) return [SIBLING_GAP];
+	if (!first || readings.length < 2) return [];
+	const isLeft = readings.every((r) => first.seat <= r.seat);
+	const side = isLeft ? "off" : "on";
+	const state = pending ? "pending" : side;
+	const words = pending ? "switching…" : buildPlanName(first.seat); // ruling:R8686-2
 	return [
-		SIBLING_GAP,
 		{
-			text: `Launch on  [${pending ? "…" : buildPlanName(first.seat)}]`, // ruling:R8686-2
-			role: "value",
-			control: { id: "plan" },
+			text: `Launch on  ${SWITCH_TEXT[state]}  ${words}`,
+			role: "name",
+			control: { id: "plan", state },
 		},
-		...(isNoteShowing(note, now)
-			? [
-					{
-						text: buildNoticeText(note),
-						role: /** @type {Role} */ ("value"),
-					},
-				]
-			: [SIBLING_GAP]),
 	];
 }
 
 /**
  * @param {PanelStatus} status
- * @param {Presses["plan"]} press
+ * @param {Pending|null} pending
  * @param {number} now
  * @returns {Row[]}
  */
-function buildPlanRows({ seats }, press, now) {
+function buildPlanRows({ seats }, pending, now) {
 	if (seats.readings.length === 0) return [];
 	return [
-		...buildLaunchPlanRows(seats, press, now),
+		...buildLaunchPlanRows(seats, pending),
 		{ text: "Weekly plan usage", role: "secondary" }, // ruling:R7738-756
 		...seats.readings.flatMap((reading) => {
 			/** @type {Role} */
@@ -606,7 +597,6 @@ function buildCreditRows(status, now) {
 	/** @type {Role} */
 	const role = spending ? "value" : "secondary";
 	return [
-		SIBLING_GAP,
 		{ text: "API credits left", role },
 		...buildKeysInPlanOrder(status).flatMap((key) => {
 			const name = buildPlanName(buildSeatLabel({ seat: key.seat }));
@@ -628,7 +618,6 @@ function buildCreditRows(status, now) {
 				},
 			];
 		}),
-		SIBLING_GAP,
 		!spending && isAllUsedUp(status)
 			? { text: "Plans and API credits all used up", role: "value" }
 			: { text: `  ${text}`, role },
@@ -644,7 +633,7 @@ function buildLoopBlock({ status, readError, presses }, now) {
 	const { pending, note } = presses.loop;
 	const usage = status
 		? [
-				...buildPlanRows(status, presses.plan, now),
+				...buildPlanRows(status, presses.plan.pending, now),
 				...buildCreditRows(status, now),
 			]
 		: [];
@@ -668,14 +657,13 @@ function buildLoopBlock({ status, readError, presses }, now) {
 			},
 			{ text: readError ?? "", role: "secondary" },
 		];
-	const [first, second] = buildObservedLines(status, now);
-	return [
-		first,
-		isNoteShowing(note, now)
-			? { text: buildNoticeText(note), role: "value" }
-			: second,
-		...usage,
-	];
+	const [first, observed] = buildObservedLines(status, now);
+	const shown = [note, presses.plan.note].find((n) => isNoteShowing(n, now));
+	/** @type {Row} */
+	const second = shown
+		? { text: buildNoticeText(shown), role: "value" }
+		: observed;
+	return [first, second, ...usage];
 }
 
 /** @param {PanelStatus} status */
@@ -739,26 +727,29 @@ function buildAwayState({ status, presses: { away } }) {
 
 /**
  * @param {PanelView} view
- * @param {number} now
- * @returns {[Row, Row]}
+ * @returns {Row}
  */
-function buildAwayRows(view, now) {
+function buildAwayRow(view) {
 	const { state, words } = buildAwayState(view);
-	const { status } = view;
-	const { note } = view.presses.away;
-	return [
-		{
-			text: `Away  ${SWITCH_TEXT[state]}${words && `  ${words}`}`,
-			role: "name",
-			control: { id: "away", state },
-		},
-		isNoteShowing(note, now)
-			? { text: buildNoticeText(note), role: "value" }
-			: {
-					text: status && !status.mode ? NO_CONTROL_TEXT : "",
-					role: "secondary",
-				},
-	];
+	return {
+		text: `Away  ${SWITCH_TEXT[state]}${words && `  ${words}`}`,
+		role: "name",
+		control: { id: "away", state },
+	};
+}
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @returns {Row}
+ */
+function buildAwayNoteRow({ status, presses }, now) {
+	const { note } = presses.away;
+	if (isNoteShowing(note, now))
+		return { text: `Away: ${buildNoticeText(note)}`, role: "value" };
+	return status && !status.mode
+		? { text: `Away: ${NO_CONTROL_TEXT}`, role: "secondary" }
+		: GROUP_GAP;
 }
 
 /**
@@ -823,7 +814,7 @@ function buildBurnRows(view) {
 			role: "name",
 			control: { id: "burn", state },
 		},
-		...(below.length > 0 ? [SIBLING_GAP, ...below] : []),
+		...below,
 	];
 }
 
@@ -894,7 +885,7 @@ const GOAL_CANCEL_ROW = {
  * @returns {Row[]}
  */
 function buildTopicPressRows(found) {
-	if (!found) return [SIBLING_GAP, GOAL_CANCEL_ROW];
+	if (!found) return [GOAL_CANCEL_ROW];
 	const { length } = found.issues;
 	return [
 		{
@@ -966,7 +957,6 @@ function buildGoalRows(view, now) {
 			role: "name",
 			control: { id: "goal", state },
 		},
-		SIBLING_GAP,
 		buildGoalField(view, now),
 		...buildUnderGoalRows(view, now),
 	];
@@ -1014,26 +1004,20 @@ function buildReposRows({ status, presses }, now) {
 	if (!status) return [];
 	const { repos } = status;
 	const onCount = repos.filter((r) => r.ticked && !r.disabled).length;
+	const notes = repos.flatMap(({ name }) => {
+		const note = presses.repos[name]?.note ?? null;
+		if (!isNoteShowing(note, now)) return [];
+		const text = buildNoticeText(note);
+		const lead = text.startsWith(`${name}: `) ? "" : `${name}: `;
+		return [{ text: lead + text, role: /** @type {Role} */ ("value") }];
+	});
 	return [
 		{ text: "Repos", detail: `${onCount} of ${repos.length} on`, role: "name" },
-		SIBLING_GAP,
-		...repos.flatMap((repo) => {
-			const press = presses.repos[repo.name];
-			const note = press?.note ?? null;
-			return [
-				...buildRepoRows(repo, press?.pending),
-				isNoteShowing(note, now)
-					? {
-							text: buildNoticeText(note),
-							role: /** @type {Role} */ ("value"),
-						}
-					: SIBLING_GAP,
-			];
-		}),
-		...REPOS_NOTE.map((text) => ({
-			text,
-			role: /** @type {Role} */ ("secondary"),
-		})),
+		...repos.flatMap((repo) =>
+			buildRepoRows(repo, presses.repos[repo.name]?.pending),
+		),
+		GROUP_GAP,
+		...(notes.length > 0 ? notes : buildCaptionRows(REPOS_NOTE)),
 	];
 }
 
@@ -1083,21 +1067,20 @@ function buildUnpointedRows(view, now) {
 			role: "name",
 			control: { id: "loop", state },
 		},
-		SIBLING_GAP,
 		...buildLoopBlock(view, now),
-		...SECTION_GAP,
-		...buildAwayRows(view, now),
+		GROUP_GAP,
+		buildAwayRow(view),
 		...buildBurnRows(view),
-		...SECTION_GAP,
+		buildAwayNoteRow(view, now),
 		...buildGoalRows(view, now),
-		...SECTION_GAP,
+		GROUP_GAP,
 		...(view.goalResolve?.found
 			? buildTopicSetRows(view.goalResolve.found)
 			: buildReposRows(view, now)),
 		...(isFieldOpen(view)
 			? []
 			: [
-					SIBLING_GAP,
+					GROUP_GAP,
 					...(view.focusNote
 						? [
 								{
