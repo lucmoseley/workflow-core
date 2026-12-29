@@ -235,3 +235,4 @@
 {"id":"R8680-1","issue":8680,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8680#issuecomment-8189268558","governs":[]}
 {"id":"R8683-1","issue":8683,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8683#issuecomment-8195235360","governs":["docs/practice-crafts.md"]}
 {"id":"R8685-1","issue":8685,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8685#issuecomment-8197564424","governs":[]}
+{"id":"R8685-2","issue":8685,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8685#issuecomment-8197826724","governs":["scripts/lib/lapse-check.mts"],"supersedes":["R8647-3"]}

@@ -374,6 +374,12 @@ describe("the cuts registry", () => {
 			"notify: cutAt is not a date",
 		);
 	});
+
+	it("refuses a restoredAt that is not a date", () => {
+		expect(() => parseCuts([buildCut({ restoredAt: "soon" })])).toThrow(
+			"restoredAt is not a date",
+		);
+	});
 });
 
 describe("the morning review's let-through faults line", () => {
@@ -487,12 +493,12 @@ describe("a repo judged alone, or in the pool (#8637)", () => {
 });
 
 describe("which span a repo is read over (#8637)", () => {
-	const Long = windowOf(NOW, LONG_RUN_DAYS);
+	const longSpan = windowOf(NOW, LONG_RUN_DAYS);
 
 	it("pools a repo that closed under the floor, over the long span", () => {
 		expect(readingSpan("a", POOL_UNDER - 1, NOW)).toEqual({
 			isPooled: true,
-			span: Long,
+			span: longSpan,
 		});
 		expect(readingSpan("a", POOL_UNDER, NOW)).toEqual({
 			isPooled: false,

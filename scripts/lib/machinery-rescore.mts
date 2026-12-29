@@ -6,7 +6,7 @@ import {
 	objectsOrThrow,
 	oneOf,
 } from "./json-shape.mts";
-import { type Cut, type Row, readQuarter, readSpend } from "./lapse-check.mts";
+import { type Cut, quarterOf, type Row, spendOf } from "./lapse-check.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 import { type DueIssue, judgePeriodic } from "./periodic-due.mts";
 
@@ -351,7 +351,7 @@ function judgeUnit(
 
 function applyBudget(
 	judged: Judged[],
-	{ rate, unread }: ReturnType<typeof readSpend>,
+	{ rate, unread }: ReturnType<typeof spendOf>,
 	{ budget }: Limits,
 ): { judged: Judged[]; headroom: number } {
 	const over = rate > budget;
@@ -378,9 +378,10 @@ function applyBudget(
 
 function resetLimits(
 	limits: Limits,
-	quarterRows: Row[],
+	lapse: Row[],
+	since: string,
 ): Limits & { why: string } {
-	const { weeks, isQuiet } = readQuarter(quarterRows);
+	const { weeks, isQuiet } = quarterOf(lapse, since);
 	if (weeks === 0)
 		return {
 			budget: limits.budget,
@@ -457,15 +458,12 @@ export function judgeRun(
 	if (scope.length === 0) return null;
 	const quarter = only === undefined;
 	const next = quarter
-		? resetLimits(
-				input.limits,
-				input.lapse.filter((r) => r.date > input.limits.date),
-			)
+		? resetLimits(input.limits, input.lapse, input.limits.date)
 		: {
 				budget: input.limits.budget,
 				why: "a one-unit re-score: the budget carries",
 			};
-	const spent = readSpend(input.lapse, input.cuts);
+	const spent = spendOf(input.lapse, input.cuts);
 	const { judged, headroom } = applyBudget(
 		scope.map((u) => judgeUnit(u, input.measured.get(u.id), nowMs)),
 		spent,

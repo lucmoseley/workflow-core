@@ -156,6 +156,11 @@ export function parseCuts(v: unknown): Cut[] {
 	}).map((c) => {
 		if (Number.isNaN(Date.parse(c.cutAt)))
 			throw malformedAnswerError(`${CUTS}: ${c.id}: cutAt is not a date`);
+		if (
+			typeof c.restoredAt === "string" &&
+			Number.isNaN(Date.parse(c.restoredAt))
+		)
+			throw malformedAnswerError(`${CUTS}: ${c.id}: restoredAt is not a date`);
 		return {
 			id: c.id,
 			ticket: c.ticket,
@@ -274,7 +279,7 @@ function judgeSevere(
 function judgeRescore(
 	cut: Cut,
 	strata: Stratum[],
-	{ window, closedAts }: { window: Window; closedAts: string[] },
+	{ window, closedAts }: ClosedSpan,
 ): Reading[] {
 	const since = Date.parse(cut.cutAt);
 	const closedSince = closedAts.filter((at) => Date.parse(at) >= since).length;
@@ -348,6 +353,11 @@ export function readingSpan(
 	};
 }
 
+interface ClosedSpan {
+	window: Window;
+	closedAts: string[];
+}
+
 interface RowInput {
 	repo: string;
 	isPooled: boolean;
@@ -364,7 +374,7 @@ interface RowInput {
 }
 
 function judgeReadings(
-	input: RowInput & { window: Window; closedAts: string[] },
+	input: RowInput & ClosedSpan,
 	{
 		escapes,
 		cutFaults,
@@ -444,13 +454,12 @@ export function drawWeek(
 
 export function buildRow(input: RowInput): Row {
 	const window = windowOf(input.nowMs, WINDOW_DAYS);
-	const isInWindow = (x: { closedAt: string }) => x.closedAt >= window.start;
-	const issues = input.issues.filter(isInWindow);
-	const candidates = input.candidates.filter(isInWindow);
-	const isEscape = (c: Candidate) =>
-		input.verdicts[String(c.number)]?.escape === true;
+	const isSinceStart = (x: { closedAt: string }) => x.closedAt >= window.start;
+	const issues = input.issues.filter(isSinceStart);
+	const candidates = input.candidates.filter(isSinceStart);
+	const verdictOf = (c: Candidate) => input.verdicts[String(c.number)];
 	const escapes = candidates.flatMap((c): EscapedDefect[] => {
-		const v = input.verdicts[String(c.number)];
+		const v = verdictOf(c);
 		return v?.escape
 			? [
 					{
@@ -483,7 +492,7 @@ export function buildRow(input: RowInput): Row {
 		longRun: input.isPooled
 			? {
 					closed: input.issues.length,
-					escapes: input.candidates.filter(isEscape).length,
+					escapes: input.candidates.filter((c) => verdictOf(c)?.escape).length,
 				}
 			: null,
 		budget: input.budget,
@@ -509,7 +518,8 @@ interface PoolMember {
 	inForce: Cut[];
 }
 
-export function buildPoolRow(pooled: PoolMember[], budget: number): Row | null {
+export function buildPoolRow(all: PoolMember[], budget: number): Row | null {
+	const pooled = all.filter((m) => m.row.standing === "pooled");
 	const members = pooled.map((m) => m.row);
 	const cutsById = new Map(
 		pooled.flatMap((m) => m.inForce.map((c) => [c.id, c])),
@@ -612,7 +622,7 @@ function parseRow(v: unknown, what: string): Row {
 export const parseRows = (rows: unknown[] | undefined, what: string): Row[] =>
 	(rows ?? []).map((r, i) => parseRow(r, `${what}: row ${i}`));
 
-export interface RepoCandidates {
+interface RepoCandidates {
 	repo: string;
 	root: string;
 	window: Window;
@@ -699,7 +709,7 @@ export function latestStanding(
 
 const isJudgedRow = (r: Row) => r.standing !== "pooled" && r.cutFaults !== null;
 
-export function readSpend(
+export function spendOf(
 	rows: Row[],
 	cuts: Cut[],
 ): { rate: number; unread: number } {
@@ -716,7 +726,7 @@ export function readSpend(
 				.filter((c) => putBack.has(c.cut))
 				.map((c) => c.per100),
 		);
-	const rate = round(Math.max(0, ...judged.map(rateLeft))); // ruling:R8647-3
+	const rate = round(Math.max(0, ...judged.map(rateLeft))); // ruling:R8685-2
 	const read = new Set(
 		judged.flatMap((r) =>
 			(r.cutFaults?.byCut ?? []).filter((c) => c.read > 0).map((c) => c.cut),
@@ -726,7 +736,11 @@ export function readSpend(
 	return { rate, unread: round(sum(unread.map((c) => c.predictedPer100))) };
 }
 
-export function readQuarter(rows: Row[]): { weeks: number; isQuiet: boolean } {
+export function quarterOf(
+	all: Row[],
+	since: string,
+): { weeks: number; isQuiet: boolean } {
+	const rows = all.filter((r) => r.date > since);
 	return {
 		weeks: new Set(rows.filter(isJudgedRow).map((r) => r.date)).size,
 		isQuiet: rows.every((r) => r.readings.length === 0),
