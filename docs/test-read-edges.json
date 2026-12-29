@@ -9152,6 +9152,9 @@
 		"migrations/v4.16.0.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
+		"migrations/v4.17.0.md": [
+			"scripts/lib/migration-note.test.ts"
+		],
 		"migrations/v4.2.0.md": [
 			"scripts/lib/migration-note.test.ts",
 			"scripts/upgrade.test.ts"
@@ -25790,6 +25793,7 @@
 			"scripts/lib/generated-rule-copies.test.ts",
 			"scripts/lib/git.test.ts",
 			"scripts/lib/project-slug-scan.test.ts",
+			"scripts/lib/rulings-cut.test.ts",
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts"
