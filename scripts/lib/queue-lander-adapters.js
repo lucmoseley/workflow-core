@@ -8,7 +8,10 @@ const { spawnOrThrow, spawnRaw } = require("./child-spawn.js");
 const { gitCommonDirOrThrow } = require("./git.js");
 const { asObject, isStrings } = require("./json-shape.mts");
 const { readJsonl } = require("./jsonl.js");
-const { settleRulingsConflicts } = require("./rulings-merge.mts");
+const {
+	collapseDoubledDecisions,
+	settleRulingsConflicts,
+} = require("./rulings-merge.mts");
 const { noop } = require("./noop.js");
 const { readPreCommitHook } = require("./range-hook.mts");
 const { writeFd } = require("./write-fd.js");
@@ -844,6 +847,7 @@ function queueGit(
 			if (!settleConflicts({ dir, inTree })) throw err;
 		}
 		if (!isMerging(inTree)) return;
+		collapseDoubledDecisions({ root: dir, git: inTree });
 		gates("merge");
 		inTree(
 			["-c", "core.hooksPath=/dev/null", "commit", "--no-edit"],
