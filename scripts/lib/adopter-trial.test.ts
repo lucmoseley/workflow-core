@@ -1,5 +1,4 @@
 // @vitest-environment node
-// #8625
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -95,7 +94,7 @@ beforeEach(() => {
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-describe("a trial of the release candidate on an adopter", () => {
+describe("a trial of the release candidate on an adopter (#8625)", () => {
 	it("runs the tests that reach the core, by name or through what they load, and no other", () => {
 		publish({
 			"named.test.js": buildCoreReader("new"),

@@ -11,7 +11,7 @@ const suite: Check = {
 	id: "commands.test",
 	command: "npm run test",
 	testFiles: ["a.test.js", "lib/b.test.js"],
-	printsVerdictLines: true,
+	names: "verdict lines",
 };
 const buildRed = (
 	id: string,
@@ -46,13 +46,22 @@ describe("reading one check's run", () => {
 	});
 
 	it("reads the files a runner of its own format names, taking no word after FAIL for one", () => {
-		const out =
-			"a.test.js: red-suite\n    FAIL  the-count drifted\nlib/b.test.js: red-suite\n    FAIL  a.test.js\n";
+		const out = "a.test.js: red-suite\n    FAIL  the-count drifted\n";
 		expect(
-			ids(
-				readReds({ ...suite, printsVerdictLines: false }, { status: 1, out }),
-			),
-		).toEqual(["a.test.js", "lib/b.test.js"]);
+			ids(readReds({ ...suite, names: "own words" }, { status: 1, out })),
+		).toEqual(["a.test.js"]);
+	});
+
+	it.each([
+		[
+			"a red's quoted reason",
+			"a.test.js: red-suite\n    FAIL lib/b.test.js: no row",
+		],
+		["a pass", "✓ lib/b.test.js\nFAIL a.test.js"],
+	])("does not red a file named only in %s", (_where, out) => {
+		expect(
+			ids(readReds({ ...suite, names: "own words" }, { status: 1, out })),
+		).toEqual(["a.test.js"]);
 	});
 
 	it("passes over a verdict line that names no test file", () => {
@@ -69,8 +78,7 @@ describe("reading one check's run", () => {
 				{
 					id: "commit",
 					command: "git commit",
-					testFiles: null,
-					printsVerdictLines: false,
+					names: "nothing",
 				},
 				{ status: 1, out: "refused" },
 			),
@@ -79,6 +87,7 @@ describe("reading one check's run", () => {
 
 	it.each([
 		[null, "killed or timed out"],
+		[124, "ran past its time limit"],
 		[75, "refused before the suite ran"],
 		[137, "signal"],
 	])("throws on status %s, which judged nothing", (status, why) => {

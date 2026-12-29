@@ -1,3 +1,4 @@
+import { TIMEOUT_EXIT } from "./budget-exit.mts";
 import {
 	noVerdictWhy,
 	parseFailingRun,
@@ -9,12 +10,17 @@ export interface CheckRun {
 	readonly out: string;
 }
 
-export interface Check {
+type Naming =
+	| { readonly names: "nothing" }
+	| {
+			readonly names: "verdict lines" | "own words";
+			readonly testFiles: readonly string[];
+	  };
+
+export type Check = Naming & {
 	readonly id: string;
 	readonly command: string;
-	readonly testFiles: readonly string[] | null;
-	readonly printsVerdictLines: boolean;
-}
+};
 
 export interface Red {
 	readonly id: string;
@@ -34,24 +40,31 @@ interface Verdict {
 	readonly cleared: readonly string[];
 }
 
-const isNamedIn = (out: string, file: string): boolean =>
-	out.split(/[\s"'`(),:]+/).includes(file);
+const readLineHeads = (out: string): Set<string> =>
+	new Set(
+		out
+			.split("\n")
+			.map((line) => /^(?:FAIL\s+)?([^\s"'`(),:]+)/.exec(line)?.[1] ?? ""),
+	);
+
+const whyNoVerdict = (status: number | null): string | null =>
+	status === TIMEOUT_EXIT ? "ran past its time limit" : noVerdictWhy(status);
 
 export function readReds(check: Check, run: CheckRun): Red[] {
 	if (run.status === 0) return [];
-	const why = noVerdictWhy(run.status);
+	const why = whyNoVerdict(run.status);
 	if (why !== null)
 		throw new Error(`\`${check.command}\` ${why}:\n${run.out.trim()}`);
-	const { testFiles } = check;
 	const whole = { id: check.id, tests: [], out: run.out };
-	if (testFiles === null) return [{ ...whole, namesNoTestFile: false }];
-	const listed = check.printsVerdictLines
-		? parseFailingRun(run.out).files.filter((f) => testFiles.includes(f))
-		: [];
+	if (check.names === "nothing") return [{ ...whole, namesNoTestFile: false }];
+	const { names, testFiles } = check;
+	const listed =
+		names === "verdict lines"
+			? parseFailingRun(run.out).files.filter((f) => testFiles.includes(f))
+			: [];
+	const heads = readLineHeads(run.out);
 	const named =
-		listed.length > 0
-			? listed
-			: testFiles.filter((file) => isNamedIn(run.out, file));
+		listed.length > 0 ? listed : testFiles.filter((file) => heads.has(file));
 	if (named.length === 0) return [{ ...whole, namesNoTestFile: true }];
 	const tests = parseFailingTests(run.out);
 	return named.map((id) => ({
