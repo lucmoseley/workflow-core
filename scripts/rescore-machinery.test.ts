@@ -139,7 +139,7 @@ describe("a quarterly re-score run", () => {
 	});
 
 	it.each(["machinery-rescore.jsonl", "lapse-check.jsonl"])(
-		"exits 3 on a malformed line in %s",
+		"exits 3 on a malformed line in %s (#8684)",
 		(file) => {
 			fs.appendFileSync(data(file), '{"mode":"quarter","budget":2},\n');
 			const r = run([]);

@@ -269,4 +269,11 @@ describe("readWholeJsonlRows", () => {
 			`${file}: lines 2, 3 are not JSON`,
 		);
 	});
+
+	it("refuses a line a crash zeroed (#8684)", () => {
+		const file = write('{"a":1}\n\0\0{"a":2},\n{"a":3}\n');
+		expect(() => readWholeJsonlRows(file)).toThrow(
+			`${file}: lines 2 are not JSON`,
+		);
+	});
 });

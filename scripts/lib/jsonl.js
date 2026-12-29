@@ -91,8 +91,11 @@ function isJson(line) {
 function readWholeJsonlRows(file) {
 	const read = readJsonl(file);
 	if (read === null) return;
-	if (read.bad.length > 0)
-		throw new Error(`${file}: lines ${read.bad.join(", ")} are not JSON`);
+	const lost = [...new Set([...read.bad, ...read.zeroed])].sort(
+		(a, b) => a - b,
+	);
+	if (lost.length > 0)
+		throw new Error(`${file}: lines ${lost.join(", ")} are not JSON`);
 	return read.rows;
 }
 
