@@ -4,6 +4,7 @@ const { writeFileAtomic } = require("./atomic-write.js");
 const { spawnRaw } = require("./child-spawn.js");
 const { noop } = require("./noop.js");
 const { caught, orFallback } = require("./caught.js");
+const { DIRECT_WAIT_ENV, LOAD_HOLD_MS } = require("./cpu-sample.js");
 const { asObject } = require("./json-shape.mts");
 const { now } = require("./clock.js");
 const { readRunReach } = require("./code-edges.js");
@@ -30,6 +31,8 @@ const RECORD = "verdict-proof.json";
 const CONTRACT_AT = `the \`commands.test\` row of §0's gate table in ${docPath("code-standards-base.md")}`;
 // #5294 guess
 const PROBE_TIMEOUT_MS = 600_000;
+// guess, #8667
+const PROBE_RUN_MS = 60_000; // ruling:R8667-3
 // #5294 guess
 const PROBE_MAX_BUFFER = 64 * 1024 * 1024;
 // #5327 guess
@@ -265,7 +268,10 @@ function proofState({ root, command, canary, markers = markersDir() }) {
 function shellRun(line, { cwd, env }) {
 	const r = spawnRaw("sh", ["-c", line], {
 		cwd,
-		env,
+		env: {
+			...env,
+			[DIRECT_WAIT_ENV]: String(PROBE_TIMEOUT_MS - LOAD_HOLD_MS - PROBE_RUN_MS),
+		},
 		timeout: PROBE_TIMEOUT_MS,
 		maxBuffer: PROBE_MAX_BUFFER,
 	});

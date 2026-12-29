@@ -2212,7 +2212,8 @@ function main(typed = process.argv.slice(2), options = {}) {
 	if (ranged) (options.out ?? process.stdout).write(ranged);
 	const run = (extra = {}) => runByRoute(route, { ...runOptions, ...extra });
 	const launched = { route, launch, runOptions, options, run };
-	if (argv.includes(QUEUE_FLAG)) return runQueued(launched);
+	if (argv.includes(QUEUE_FLAG))
+		return runPlanned(launched, (planned) => runQueued(launched, planned));
 	return runDirect(argv, launched);
 }
 
@@ -2222,35 +2223,43 @@ function main(typed = process.argv.slice(2), options = {}) {
 
 /**
  * @param {Launched} launched
- * @param {(planned: QueuePlan) => Promise<number>|null} [startDirect]
+ * @param {(planned: QueuePlan) => Promise<number>} act
  * @returns {Promise<number>}
  */
-function runQueued(
-	{ route, launch, runOptions, options, run },
-	startDirect = () => null,
-) {
-	const { rest } = route;
-	const fullFlag = route.kind === "full";
+function runPlanned({ route, runOptions, options }, act) {
 	const prober = options.prober ?? IN_PROCESS_PROBER;
-	const recheck = fullFlag
-		? () => null
-		: buildQueueRecheck(route, runOptions, prober.emptied);
 	/** @type {QueuePlan} */
 	let planned;
 	try {
-		planned = fullFlag
-			? queuePlanOf(
-					{ source: null, plan: null, probed: true },
-					route,
-					runOptions,
-				)
-			: (prober.probe(route, runOptions) ??
-				queuePlanOf(UNPROBED, route, runOptions));
+		planned =
+			route.kind === "full"
+				? queuePlanOf(
+						{ source: null, plan: null, probed: true },
+						route,
+						runOptions,
+					)
+				: (prober.probe(route, runOptions) ??
+					queuePlanOf(UNPROBED, route, runOptions));
 	} catch (error) {
 		return refuseNarrowing(options, error);
 	}
-	const direct = startDirect(planned);
-	if (direct) return direct;
+	return act(planned);
+}
+
+const WHOLE_WEIGHT = { resolvedFiles: null, wholeSlot: true };
+
+/**
+ * @param {Launched} launched
+ * @param {QueuePlan} planned
+ * @returns {Promise<number>}
+ */
+function runQueued({ route, launch, runOptions, options, run }, planned) {
+	const { rest } = route;
+	const prober = options.prober ?? IN_PROCESS_PROBER;
+	const recheck =
+		route.kind === "full"
+			? () => null
+			: buildQueueRecheck(route, runOptions, prober.emptied);
 	const emptySource = planned.source;
 	let weight = planned.weight;
 	const reweigh = (/** @type {typeof weight} */ next) => {
@@ -2270,7 +2279,7 @@ function runQueued(
 		err: options.err ?? process.stderr,
 	});
 	const requeueWhole = () => {
-		reweigh({ resolvedFiles: null, wholeSlot: true });
+		reweigh(WHOLE_WEIGHT);
 		return queued();
 	};
 	/** @returns {Promise<number>} */
@@ -2404,18 +2413,20 @@ function runDirect(argv, launched) {
 			...(judged ? { admission: judged } : {}),
 		});
 	const isJudged = directGate && route.kind !== "full";
-	if (!isJudged || !readDenial(null)) return start().finally(mark.leave);
-	return runQueued(
-		{ ...launched, options: { ...options, ...joinTimeout() } },
-		({ source, weight }) => {
-			if (source !== null || weight.wholeSlot) return start();
-			const denial = readDenial(weight);
-			if (!denial) return start();
-			mark.leave();
-			(options.err ?? process.stderr).write(buildJoinLine(denial));
-			return null;
-		},
-	).finally(mark.leave);
+	const heaviest = route.kind === "named" ? null : WHOLE_WEIGHT;
+	if (!isJudged || !readDenial(heaviest)) return start().finally(mark.leave);
+	return runPlanned(launched, (planned) => {
+		const { source, weight } = planned;
+		if (source !== null || weight.wholeSlot) return start();
+		const denial = readDenial(weight);
+		if (!denial) return start();
+		mark.leave();
+		(options.err ?? process.stderr).write(buildJoinLine(denial));
+		return runQueued(
+			{ ...launched, options: { ...options, ...joinTimeout() } },
+			planned,
+		);
+	}).finally(mark.leave);
 }
 
 /**
