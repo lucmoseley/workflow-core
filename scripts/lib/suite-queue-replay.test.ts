@@ -1078,7 +1078,6 @@ describe("reading the logs", () => {
 		expect(out).toContain(
 			"memwatch wrote a block in 1 of the window's 60 minutes",
 		);
-		expect(out).toContain("lander's own queue wait is not in the exits log");
 		expect(out).toContain("1 log line(s) would not parse");
 		expect(out).toMatch(/Not found, so read as empty: .*absent\.log/);
 	});

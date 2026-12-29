@@ -113,7 +113,12 @@ describe("a Stands: line on a changed anchored line (#8464)", () => {
 		"Stands: R1 —",
 		`Stands: R1: ${WHY}`,
 		`Stands: R1, ${DELEGATED} — ${WHY}`,
-	])("refuses the malformed %j, saying how one reads", (line) => {
+		"Stands: R1 — -",
+		"Stands: R1 — .",
+		"Stands: R1 — <what changed>",
+		"Stands: R1 — <what changed>.",
+		"Stands: R1 — `<what changed>`",
+	])("refuses the malformed %j, saying how one reads (#8660)", (line) => {
 		expect(verdict(line, buildEdit("R1")).refusals).toEqual([
 			expect.stringContaining("does not read as the guide's Stands: line"),
 		]);
@@ -242,6 +247,32 @@ describe("a Stands: line on a sidecar row (#8464)", () => {
 			{ ids: ["R1"], outcome: "stands" },
 			{ ids: ["R1"], outcome: "refused" },
 		]);
+	});
+
+	it("needs an added line for an anchored line and another line's row (#8660)", () => {
+		const inline = (text: string) => `${text} // ${anchor("R1")}`;
+		const tied = "Take it early.";
+		const head = buildTied([inline(before), tied], [tied]);
+		const index = buildTied([inline(after)], [inline(after)]);
+		const diff = buildDiff([inline(before), tied], [inline(after)]).replaceAll(
+			"dose.js",
+			"rules.md",
+		);
+		expect(verdict(stands, diff, head, index).nonPasses).toEqual([
+			{ ids: ["R1"], outcome: "stands" },
+			{ ids: ["R1"], outcome: "refused" },
+		]);
+	});
+
+	it("takes one added line for one line anchored both ways (#8660)", () => {
+		const inline = (text: string) => `${text} // ${anchor("R1")}`;
+		const head = buildTied([inline(before)], [inline(before)]);
+		const index = buildTied([inline(after)], [inline(after)]);
+		const diff = buildDiff([inline(before)], [inline(after)]).replaceAll(
+			"dose.js",
+			"rules.md",
+		);
+		expect(verdict(stands, diff, head, index).refusals).toEqual([]);
 	});
 
 	it("refuses a pointer row: its value is what the ruling set", () => {

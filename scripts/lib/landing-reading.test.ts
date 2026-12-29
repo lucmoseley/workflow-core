@@ -128,3 +128,14 @@ it("says the queue half would not read, keeping the commits it did read (#8471)"
 	expect(r.states.get(sha)).toBe("landed");
 	expect(said.join("\n")).toContain("could not read the landing queue");
 });
+
+it("says no commit was made here only where no commit's state follows (#8660)", () => {
+	const sha = commitIn(tree, "waited on, made by another session");
+	pushToQueue();
+	ledger();
+
+	expect(readWaiting(sha).lines.join("\n")).not.toContain(
+		"made no commit here",
+	);
+	expect(readWaiting().lines.join("\n")).toContain("made no commit here");
+});

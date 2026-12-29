@@ -72,6 +72,18 @@ describe("--dry-run, which files are hot", () => {
 		]);
 	});
 
+	it("takes .mts and .cts files as code, and their declaration files as generated (#8660)", () => {
+		const r = repo({});
+		commit(r, { "a.mts": 2, "b.cts": 1, "c.d.mts": 1, "d.d.cts": 1 });
+		const { code, stdout } = run(r, ["--dry-run"]);
+		expect(code).toBe(0);
+		expect(
+			parseHotRows(stdout)
+				.map((row) => row.split(" ").at(-1))
+				.sort(),
+		).toEqual(["a.mts", "b.cts"]);
+	});
+
 	it("counts a renamed file by its line change, under its new name", () => {
 		const r = repo({
 			record: [{ date: "x", mode: "seed", since: "2026-09-21T00:00Z" }],

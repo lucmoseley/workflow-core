@@ -4,7 +4,7 @@ wfc_local_hook_refuse_missing() {
     tr -s ' \t;|&<>' '\n' |
     grep -v 'WFC_PLUGIN_ROOT' |
     sed -nE 's#^([^/]*[^/A-Za-z0-9_.-]|[^/]*(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?"?|[)"]+|\.)/)?((\.claude|scripts)/[A-Za-z0-9_./-]*).*$#\3#p' |
-    grep -E '\.(c?js|mjs|sh|py)$' |
+    grep -E '\.([cm]?[jt]s|[jt]sx|sh|bash|py)$' |
     sort -u |
     while IFS= read -r lh_path; do
       [ -e "$lh_path" ] || printf '%s\n' "$lh_path"

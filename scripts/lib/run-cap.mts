@@ -20,6 +20,12 @@ const LAST_RUNS = 5;
 
 const SELECTS_TESTS =
 	/(?:^| )(?:-[bfhlqsvVx]*(?:k|m(?! (?:pytest|unittest|coverage)(?: |$)))|--(?:lf|last-failed|co|collect-?only|deselect|ignore|ignore-glob|setup-only|setup-plan|test-name-pattern|test-skip-pattern|test-only|test-shard)(?=[ =]|$))|::/;
+const PYTHON_WORD = /(?:^|\/)(?:python[\d.]*|coverage)$/;
+const WHOLE_FILE_PYTHON_WORDS = new Set(
+	"-m unittest coverage run -v --verbose -q --quiet -b --buffer -u -B".split(
+		" ",
+	),
+);
 const STOPS_AT_A_FAILURE =
 	/(?:^| )(?:-[bhlqsvV]*[xf]|--(?:exitfirst|failfast|maxfail|sw|stepwise)(?=[ =]|$))/;
 
@@ -101,6 +107,16 @@ const isSizedByFiles = (run: NamedRun) => {
 	return suite !== null && suite !== "unittest" && filesNamed(run).length > 0;
 };
 
+function isMaybeNarrowed(command: string): boolean {
+	if (SELECTS_TESTS.test(command)) return true;
+	if (/pytest|py\.test/.test(command)) return false;
+	const words = command.split(" ");
+	const at = words.findIndex((w) => PYTHON_WORD.test(w));
+	return (
+		at >= 0 && words.slice(at + 1).some((w) => !WHOLE_FILE_PYTHON_WORDS.has(w))
+	);
+}
+
 const ranItsTests = ({ command, code }: PeakRow) =>
 	code === 0 || (code === 1 && !STOPS_AT_A_FAILURE.test(command));
 
@@ -134,7 +150,7 @@ function namedRunPeakMb(
 				ranItsTests(r) &&
 				(commands.includes(r.command) ||
 					(sizedByFiles &&
-						!SELECTS_TESTS.test(r.command) &&
+						!isMaybeNarrowed(r.command) &&
 						workersOf(r) >= workers)),
 		)
 		.map((r) => ({

@@ -15,9 +15,8 @@ export const LANG_OF_EXTENSION: ReadonlyMap<string, Lang> = new Map([
 ]);
 
 export const EXTENSIONLESS_FILE = /(?:^|\/)[^/.]+$/;
-export const CODE_EXTENSION = new RegExp(
-	String.raw`\.(?:${[...LANG_OF_EXTENSION.keys()].join("|")})$`,
-);
+export const EXTENSION_SOURCE = String.raw`\.(?:${[...LANG_OF_EXTENSION.keys()].join("|")})`;
+export const CODE_EXTENSION = new RegExp(`${EXTENSION_SOURCE}$`);
 export const CODE_FILE = new RegExp(
 	`${CODE_EXTENSION.source}|${EXTENSIONLESS_FILE.source}`,
 );

@@ -4,7 +4,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { main as queueRun } from "../queue-run.js";
 import {
 	committedRepoTemplate,
 	defineTemplate,
@@ -13,9 +14,12 @@ import {
 import { keptSpawn } from "./kept-spawn.js";
 import { buildMeminfo } from "./meminfo-fake.ts";
 import { isShipped } from "./plugin-tree.js";
+import { writePsStub } from "./ps-stub.ts";
+import { buildFixture } from "./queue-run-testkit.ts";
 import { runInProcess, runInProcessAsync } from "./run-in-process.js";
 import { shellQuote } from "./sh-quote.mts";
 import { TEST_TIMEOUT_MS } from "./test-ceiling.js";
+import { waitUntil } from "./wait-for.ts";
 
 const ROOT = path.join(__dirname, "..", "..");
 const RUN_VITEST = path.join(ROOT, "scripts", "run-vitest.js");
@@ -173,6 +177,7 @@ describe("the helper-surface commands", () => {
 		const seen = new Set<string>();
 		return {
 			add: (status: number | null) => seen.add(String(status)),
+			seen: () => [...seen],
 			expectListed: (cmd: Command) =>
 				expect([...seen].sort()).toEqual(Object.keys(cmd.exit).sort()),
 		};
@@ -196,6 +201,7 @@ describe("the helper-surface commands", () => {
 				"scripts/list-touched-tests.mts",
 				"scripts/mutation-hold-gate.js",
 				"scripts/pytest-cost.mts",
+				"scripts/queue-run.js",
 				"scripts/register-doc.js",
 				"scripts/run-pytest.js",
 				"scripts/run-vitest.js",
@@ -356,6 +362,56 @@ describe("the helper-surface commands", () => {
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
+	});
+
+	it("scripts/queue-run.js keeps its flags and exit codes (#8660)", async () => {
+		const cmd = manifest.commands["scripts/queue-run.js"];
+		expect(cmd.positionals.map((p) => p.name)).toEqual(["command"]);
+		expect(cmd.flags.map((f) => f.name)).toEqual([
+			"--seat",
+			"--tsc",
+			"--browser",
+			"--gate",
+			"--tree",
+		]);
+		const fx = buildFixture();
+		vi.stubEnv("WFC_PS", writePsStub(fx.dir, ["bash -l"], { name: "ps-hs" }));
+		const meminfo = path.join(fx.dir, "meminfo");
+		vi.stubEnv("WFC_MEMINFO", meminfo);
+		const available = (availableMb: number) =>
+			fs.writeFileSync(
+				meminfo,
+				buildMeminfo({ availableMb, swapTotalMb: 0, swapFreeMb: 0 }),
+			);
+		const options = fx.options({
+			gate: undefined,
+			turn: undefined,
+			sessionId: null,
+			inSuite: () => false,
+			env: {},
+			browserChargeMb: 1000,
+			browserPeakLog: path.join(fx.dir, "browser-peaks.jsonl"),
+		});
+		const codes = exitCodes();
+		const ended = async (event: string, ...args: unknown[]) => {
+			const done = queueRun(["--browser", "--", "true"], options);
+			await waitUntil("the command's start", () => fx.spawned.length > 0);
+			fx.spawned.pop()?.child.emit(event, ...args);
+			return done;
+		};
+		available(100_000);
+		codes.add(await queueRun(["--browser", "--", "node", "--test"], options));
+		codes.add(await ended("error", new Error("no such command")));
+		expect(await ended("exit", 5, null)).toBe(5);
+		expect(await ended("exit", null, "SIGTERM")).toBe(143);
+		available(100);
+		codes.add(
+			await queueRun(["--tsc", "--", "tsc", "--noEmit"], {
+				...options,
+				timeoutMs: -1,
+			}),
+		);
+		expect(Object.keys(cmd.exit).sort()).toEqual([...codes.seen(), "*"].sort());
 	});
 
 	it("scripts/biome-staged.js hands its argv to biome check, and keeps its exit codes", async () => {

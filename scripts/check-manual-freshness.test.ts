@@ -287,6 +287,13 @@ describe("check-manual-freshness — cited paths", () => {
 		expect(r.status).toBe(0);
 	});
 
+	it("reads a cited .mts path as a path, reporting it missing (#8660)", () => {
+		writeBody("See `scripts/gone.mts`.");
+		expect(check().out).toMatch(
+			/cited paths:\s+1 miss\(es\): scripts\/gone\.mts/,
+		);
+	});
+
 	it("passes a cited path that exists", () => {
 		writeBody("The roadmap lives at `docs/reference-roadmap.html`.");
 		const r = checkAllowlisted();

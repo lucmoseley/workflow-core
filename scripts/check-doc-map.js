@@ -4,6 +4,7 @@ const { buildArbiterCommand } = require("./lib/build-arbiter-command.js");
 const fs = require("node:fs");
 const path = require("node:path");
 const { runCheck } = require("./lib/check");
+const { LANG_OF_EXTENSION } = require("./lib/code-file-ext.mts");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const {
 	DATA_FILES,
@@ -743,8 +744,10 @@ function locatorFields(entry) {
  */
 function checkLineLocators(r, { restatementData, figures }) {
 	const { ctx } = r;
-	const citedExt =
-		"md|py|sh|ts|tsx|js|mjs|cjs|json|jsonl|html|yml|yaml|css|csv|txt";
+	const citedExt = [
+		...LANG_OF_EXTENSION.keys(),
+		"md|json|jsonl|html|yml|yaml|css|csv|txt",
+	].join("|");
 	const lineToken = new RegExp(
 		"(?<![A-Za-z\\d])L\\d+(?![\\w-])" +
 			`|(?<![\\w/.-])(?:[\\w.-]*/)*[\\w.-]*\\.(?:${citedExt}):\\d+(?:-\\d+)?(?![\\w-])` +

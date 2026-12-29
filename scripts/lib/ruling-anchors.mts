@@ -61,13 +61,16 @@ interface FileDiff {
 	headLine: number;
 }
 
+type Tie = "line" | "row";
+
 interface Carrier {
 	ids: ReadonlySet<string>;
-	stoodFor: Set<string>;
+	stoodFor: Map<string, { removedText: string; ties: Set<Tie> }>;
 }
 
 interface Broken {
 	where: string;
+	removedText: string;
 	ids: string[];
 	kind: "line" | "split" | "own-line" | "row";
 	carriers: readonly Carrier[];
@@ -208,6 +211,7 @@ interface Landing {
 
 interface AddedLine extends Carrier, Landing {
 	where: string;
+	tieKey: string;
 	ownLine: boolean;
 	splitText: string;
 	hunk: number;
@@ -227,6 +231,7 @@ interface OwnLine {
 
 interface RemovedLine {
 	where: string;
+	removedText: string;
 	key: string;
 	splitText: string;
 	added: AddedLine[];
@@ -288,9 +293,24 @@ function splitRun(lines: readonly AddedLine[], want: string): AddedLine[] {
 	return [];
 }
 
-function claim(line: AddedLine, ids: readonly string[]): void {
+function claimFor(
+	c: Carrier,
+	id: string,
+	removedText: string,
+	tie: Tie,
+): boolean {
+	const held = c.stoodFor.get(id) ?? { removedText, ties: new Set<Tie>() };
+	if (held.removedText !== removedText || held.ties.has(tie)) return false;
+	c.stoodFor.set(id, { removedText, ties: held.ties.add(tie) });
+	return true;
+}
+
+function claim(line: AddedLine, { ids, removedText }: RemovedLine): void {
 	line.claimed = true;
-	for (const id of ids) line.unaccounted.delete(id);
+	for (const id of ids) {
+		line.unaccounted.delete(id);
+		claimFor(line, id, removedText, "line");
+	}
 }
 
 function matchTwins(
@@ -304,7 +324,7 @@ function matchTwins(
 			const at = bestTwin(pool, r, score);
 			const [twin] = at < 0 ? [] : pool.splice(at, 1);
 			if (!twin) continue;
-			claim(twin, r.ids);
+			claim(twin, r);
 			r.match = { kind: "line", lost: r.ids.filter((id) => !twin.ids.has(id)) };
 		}
 }
@@ -312,7 +332,7 @@ function matchTwins(
 function splitMatch(r: RemovedLine): Match | null {
 	const run = splitRun(r.added, r.splitText);
 	if (run.length === 0) return null;
-	for (const a of run) claim(a, r.ids);
+	for (const a of run) claim(a, r);
 	const lost = r.ids.filter((id) => !run.some((a) => a.ids.has(id))); // ruling:R8374-1
 	return { kind: "split", lost };
 }
@@ -371,6 +391,7 @@ function brokenLines(
 	broken: Broken[];
 	splits: string[][];
 	newOwnLines: { where: string; ids: string[] }[];
+	added: AddedLine[];
 } {
 	const unclaimed = new Map<string, AddedLine[]>();
 	const added = files.map((f) => {
@@ -381,6 +402,7 @@ function brokenLines(
 			const k = unanchored(a);
 			const line = {
 				where: `${f.file}: \`${normalise(a)}\``,
+				tieKey: `${f.file}\n${normalise(a)}`,
 				ownLine: isOwnLineAnchor(a),
 				ids: lineIds(a),
 				unaccounted: lineIds(a),
@@ -388,7 +410,7 @@ function brokenLines(
 				hunk: f.addedHunk[i] ?? 0,
 				unchanged: removedTexts.has(statedText(a)),
 				claimed: false,
-				stoodFor: new Set<string>(),
+				stoodFor: new Map(),
 			};
 			unclaimed.set(k, [...(unclaimed.get(k) ?? []), line]);
 			return line;
@@ -403,6 +425,7 @@ function brokenLines(
 		return f.removed
 			.map(({ text, at }) => ({
 				where: `${f.file}: \`${normalise(text)}\``,
+				removedText: normalise(text),
 				key: unanchored(text),
 				splitText: splitText(text),
 				added: lines,
@@ -418,20 +441,23 @@ function brokenLines(
 	for (const r of removed) r.match ??= splitMatch(r);
 	for (const r of removed) if (r.ownLine) r.match = ownLineMatch(r, r.ownLine);
 	return {
-		broken: removed.flatMap(({ where, ids, match, added: lines }) => {
-			const gone = match?.lost ?? ids;
-			if (gone.length === 0) return [];
-			return [
-				{
-					where,
-					ids: gone,
-					kind: match?.kind ?? "line",
-					carriers: lines.filter((a) => !a.claimed && !a.unchanged),
-					noCarrierWhy:
-						"no added line of its file, beyond unchanged lines and those another anchored line already accounts for, carries its anchor",
-				},
-			];
-		}),
+		broken: removed.flatMap(
+			({ where, removedText, ids, match, added: lines }) => {
+				const gone = match?.lost ?? ids;
+				if (gone.length === 0) return [];
+				return [
+					{
+						where,
+						removedText,
+						ids: gone,
+						kind: match?.kind ?? "line",
+						carriers: lines.filter((a) => !a.claimed && !a.unchanged),
+						noCarrierWhy:
+							"no added line of its file, beyond unchanged lines and those another anchored line already accounts for, carries its anchor",
+					},
+				];
+			},
+		),
 		splits: removed.flatMap(({ ids, match }) => {
 			if (match?.kind !== "split") return [];
 			const kept = ids.filter((id) => !match.lost.includes(id));
@@ -441,6 +467,7 @@ function brokenLines(
 			.flat()
 			.filter((a) => a.ownLine && a.unaccounted.size > 0)
 			.map((a) => ({ where: a.where, ids: [...a.unaccounted] })),
+		added: added.flat(),
 	};
 }
 
@@ -570,7 +597,7 @@ function buildStandIns(
 		};
 	return {
 		carriers: reworded.filter((c) => c.path === h.path),
-		noCarrierWhy: `no staged ${ANCHORS_REL} row at its path, beyond those another row already accounts for, ties its id to a line this commit adds`,
+		noCarrierWhy: `no staged ${ANCHORS_REL} row at its path, beyond those another row or anchored line already accounts for, ties its id to a line this commit adds`,
 	};
 }
 
@@ -581,16 +608,22 @@ function brokenRows(
 	read: Read,
 	head: readonly TieRow[],
 	staged: readonly TieRow[],
+	added: readonly AddedLine[],
 ): RowFaults {
 	const out: RowFaults = { broken: [], stale: [], left: [], staleBefore: [] };
 	const { lost, matched, gained } = matchTies(read, head, staged);
-	const reworded = gained
-		.filter((r) => !("pointer" in r) && !matched.has(r))
-		.map((r) => ({
-			path: r.path,
-			ids: new Set(r.ids),
-			stoodFor: new Set<string>(),
-		}));
+	const lines = Map.groupBy(added, (a) => a.tieKey);
+	const reworded = gained.flatMap((r) => {
+		if ("pointer" in r || matched.has(r)) return [];
+		const line = lines.get(`${r.path}\n${r.text}`)?.shift();
+		return [
+			{
+				path: r.path,
+				ids: new Set(r.ids),
+				stoodFor: line?.stoodFor ?? new Map(),
+			},
+		];
+	});
 	const headRowsAbsent = absentRows(read, "head", head);
 	for (const [h, ids] of lost) {
 		const retied =
@@ -601,6 +634,7 @@ function brokenRows(
 		if (!retied)
 			out.broken.push({
 				where: `${rowLabel(h)} (${ANCHORS_REL})`,
+				removedText: "pointer" in h ? rowLabel(h) : h.text,
 				ids,
 				kind: "row",
 				...buildStandIns(h, reworded),
@@ -659,9 +693,10 @@ function canStand(ctx: Context, id: string): boolean {
 }
 
 function claimCarrier(b: Broken, id: string): boolean {
-	const free = b.carriers.find((c) => c.ids.has(id) && !c.stoodFor.has(id)); // ruling:R8463-1
-	free?.stoodFor.add(id);
-	return free !== undefined;
+	const tie = b.kind === "row" ? "row" : "line";
+	return b.carriers.some(
+		(c) => c.ids.has(id) && claimFor(c, id, b.removedText, tie),
+	); // ruling:R8463-1
 }
 
 function standing(ctx: Context, id: string, b: Broken): Resolved | null {
@@ -766,7 +801,8 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	const bad = malformed(files);
 	const head = parseTies(read("head", ANCHORS_REL)).rows;
 	const staged = parseTies(read("index", ANCHORS_REL));
-	const rows = brokenRows(read, head, staged.rows); // ruling:R8211-1
+	const lines = brokenLines(files, read, { head, index: staged.rows });
+	const rows = brokenRows(read, head, staged.rows, lines.added); // ruling:R8211-1
 	const ledger = {
 		head: parseDelegated(read("head", DELEGATED_REL)).rows,
 		staged: parseDelegated(read("index", DELEGATED_REL)),
@@ -815,7 +851,6 @@ export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 				`${rowLabel(r)} (${ANCHORS_REL}; no longer at its path) — governed by ${r.ids.join(", ")}: this commit took its line away, so in this commit set the row's text to the line's new text (or its path to the file the line moved to), or drop the row`,
 		),
 	);
-	const lines = brokenLines(files, read, { head, index: staged.rows });
 	const newOwnLines = lines.newOwnLines.filter(({ ids }) =>
 		ids.some((id) => !inputs.override.has(id)),
 	);

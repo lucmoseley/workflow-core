@@ -3,6 +3,7 @@ const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
 const {
 	afterSlash,
 	carriesVar,
+	decodedWords,
 	literal,
 	runText,
 } = require("./shell-words.js");
@@ -41,6 +42,18 @@ const UNSERVABLE = new Set([
 const isUnservable = (args) =>
 	args.some((w) => w === "--watch" || w.startsWith("--watch=")) ||
 	args.slice(0, 1).some((w) => UNSERVABLE.has(w));
+
+/**
+ * @param {string[]} words
+ * @param {string[]} spans
+ * @returns {string[] | null}
+ */
+function refusableArgs(words, spans) {
+	const typed = bareVitestArgs(decodedWords(words, spans));
+	return typed === null || isUnservable(typed)
+		? null
+		: words.slice(words.length - typed.length);
+}
 
 /**
  * @typedef {object} Hit
@@ -113,8 +126,8 @@ function decide(command, ctx) {
 		parseCommand(command, ctx.vars),
 		(cmd) => {
 			for (const run of cmd.runs()) {
-				const args = bareVitestArgs(run.words);
-				if (args !== null && !isUnservable(args))
+				const args = refusableArgs(run.words, cmd.spans);
+				if (args !== null)
 					hits.push({
 						refused:
 							!carriesVar(BARE_ESCAPE_VAR, cmd.leading, run, cmd.spans) &&
@@ -135,10 +148,7 @@ function decide(command, ctx) {
 		{
 			...ctx,
 			judged: (cmd) =>
-				cmd.runs().some((run) => {
-					const args = bareVitestArgs(run.words);
-					return args !== null && !isUnservable(args);
-				}),
+				cmd.runs().some((run) => refusableArgs(run.words, cmd.spans) !== null),
 		},
 	);
 	if (fell !== null) return fallbackDeny(ctx, fell);

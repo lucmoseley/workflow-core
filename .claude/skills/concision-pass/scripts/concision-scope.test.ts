@@ -180,6 +180,22 @@ describe("a code file stays with the session, whatever its size (#8546)", () => 
 		expect(out).toContain("1 for a fresh reader");
 	});
 
+	it("logs no commit a merge brought in from another branch (#8660)", () => {
+		const base = git("rev-parse", "HEAD").trim();
+		git("checkout", "-b", "other");
+		write("a.ts", `${filler(150)}\n`);
+		commit("a.ts", "another session's work");
+		git("checkout", "main");
+		git("merge", "--no-ff", "-m", "merge", "other");
+		write("a.ts", `${filler(300)}\n`);
+		commit("a.ts", "this cut");
+		const own = git("rev-parse", "HEAD").trim();
+
+		runInSession(base, "a.ts");
+
+		expect(readRows().map((row) => row.sha)).toEqual([own]);
+	});
+
 	it("logs each code file over the floor once per commit, with the session's model", () => {
 		const transcripts = path.join(projects(), "p");
 		fs.mkdirSync(transcripts, { recursive: true });

@@ -194,6 +194,17 @@ describe("where snapshot says a session died", () => {
 		expect(res.stdout).toContain("═══ aaaa1111");
 	});
 
+	it("keeps every line of a closing message, a question on its last one included (#8660)", async () => {
+		const { entry, res } = await snapshotOf([
+			said("Both routes work.\n\nWhich one do you want?"),
+			said(SESSION_LIMIT_LINE),
+		]);
+		expect(entry.deathPoint).toBe(
+			"A: Both routes work.\n\nWhich one do you want?",
+		);
+		expect(res.stdout).toContain("Which one do you want?");
+	});
+
 	it("ignores tool-call signatures", async () => {
 		const { entry } = await snapshotOf([
 			said("Committing."),
@@ -218,7 +229,7 @@ it("lists a job's name whole and marks a detail over its limit (#8500)", async (
 	});
 	expect(listed).toContain(`      ${name}\n`);
 	expect(listed).toContain(
-		`detail: ${"d".repeat(90)}… [90 of 91 characters shown]\n`,
+		`detail: ${"d".repeat(90)}… [90 of 91 characters shown] in full in `,
 	);
 });
 
@@ -226,6 +237,16 @@ const modelListed = async (respawnFlags: string[]) =>
 	/model (\S+)/.exec(
 		await listOf({ aaaaaaaa: { state: "blocked", respawnFlags } }),
 	)?.[1];
+
+it("cuts a detail before an emoji it would split, naming the file that holds it whole (#8660)", async () => {
+	const detail = `${"d".repeat(89)}\u{1F600} tail`;
+	const listed = await listOf({ aaaaaaaa: { state: "blocked", detail } });
+	expect(listed).toMatch(
+		new RegExp(
+			`detail: ${"d".repeat(89)}… \\[89 of ${detail.length} characters shown\\] in full in \\S+state\\.json\n`,
+		),
+	);
+});
 
 describe("the model list reads off respawnFlags", () => {
 	it("reads the model by flag name, not by position", async () => {

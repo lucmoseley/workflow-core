@@ -9,6 +9,7 @@ const path = require("node:path");
 const { failureReason } = require("./lib/check");
 const { flagValue, parseOrExit } = require("./lib/cli-args");
 const { hostRoot } = require("./lib/host-root");
+const { CODE_EXTENSION } = require("./lib/code-file-ext.mts");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { isTestKindOrCollectedTest } = require("./lib/test-kind.mts");
 const {
@@ -40,8 +41,7 @@ const TITLE = "Architecture scan due";
 const BUILD_PREFIX = "Architecture scan build:";
 const LABEL = takesLabel("implement");
 
-const CODE_EXT = /\.(?:js|mjs|cjs|ts|tsx|sh|py)$/;
-const GENERATED = /\.(?:d\.ts|min\.js)$/;
+const GENERATED = /\.(?:d\.[cm]?ts|min\.js)$/;
 
 const USAGE = `usage: node ${scriptPath("report-arch-scan-due.js")} [--dry-run | --hot-files <file> | --partners <file>]`;
 const HOT_ROW_RE = /^ +(\d+) commits +([+-]\d+) {2}(.+)$/gm;
@@ -50,7 +50,7 @@ const WINDOW_RE =
 
 /** @param {string} p */
 const isCode = (p) =>
-	(CODE_EXT.test(p) || p.startsWith(".husky/")) &&
+	(CODE_EXTENSION.test(p) || p.startsWith(".husky/")) &&
 	!isTestKindOrCollectedTest(p) &&
 	!GENERATED.test(p) &&
 	!p.startsWith(".agents/");

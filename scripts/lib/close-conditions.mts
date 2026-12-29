@@ -38,9 +38,16 @@ const BARE_PATH = /^[^\s`:,]+\.[\w-]+$/;
 const ELLIPSIS = /…|\.{3}/;
 const RULING_ID = new RegExp(CITED_ID_SOURCE, "g");
 const SPOKEN = /[\p{L}\p{N}]/u;
+const SENTENCE_END = /[.!?…]["')\]]*$/;
+const ABBREVIATION =
+	/(?:(?:^|[.(])\p{L}|(?:^|\()(?:etc|vs|mr|mrs|ms|dr|approx|cf))\.$/u;
+const SENTENCE_START = /^["'“‘([*_]*\p{Lu}/u;
+const BARE_WORDS = /[\p{L}\p{N}]+/gu;
 const HUNK = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm;
 // measured: 606 stretches in 219 of 255 past closes at 3, #8523
 const MIN_QUOTE_WORDS = 3;
+// guess, #8660: the floor for a quote or stretch that is a whole sentence
+const MIN_SENTENCE_WORDS = 2;
 
 type TouchRead = { ok: true; touched: boolean } | { ok: false; why: string };
 type ReadTouch = (sha: string, file: string, line: number) => TouchRead;
@@ -203,9 +210,53 @@ function findPieces(pieces: string[], hay: string, from: number): Span[] {
 	return spans;
 }
 
-function quotedSpans(item: Item, hay: string): Span[] {
+const splitWords = (paragraph: string): string[] =>
+	paragraph.split(/\s+/).filter((w) => normalise(w) !== "");
+
+const countSpoken = (words: string[]): number =>
+	words.filter((w) => SPOKEN.test(w)).length;
+
+function findSentences(words: string[]): Span[] {
+	const sentences: Span[] = [];
+	let from = 0;
+	for (const [i, word] of words.entries()) {
+		const end = normalise(word);
+		const next = words[i + 1];
+		if (
+			next !== undefined &&
+			(!SENTENCE_END.test(end) ||
+				ABBREVIATION.test(end) ||
+				!SENTENCE_START.test(next))
+		)
+			continue;
+		sentences.push([from, i + 1]);
+		from = i + 1;
+	}
+	return sentences.filter(
+		([a, b]) => countSpoken(words.slice(a, b)) >= MIN_SENTENCE_WORDS,
+	);
+}
+
+const bareWords = (text: string): string =>
+	normalise(text).match(BARE_WORDS)?.join(" ") ?? "";
+
+function isWholeSentence(pieces: string[], paragraph: string): boolean {
+	const [only, ...more] = pieces;
+	if (only === undefined || more.length > 0) return false;
+	const words = splitWords(paragraph);
+	return findSentences(words).some(
+		([a, b]) => bareWords(words.slice(a, b).join(" ")) === bareWords(only),
+	);
+}
+
+function quotedSpans(item: Item, paragraph: string): Span[] {
+	const hay = normalise(paragraph);
 	const words = item.pieces.reduce((sum, p) => sum + countWords(p), 0);
-	if (words === 0 || words < Math.min(MIN_QUOTE_WORDS, countWords(hay)))
+	if (
+		words === 0 ||
+		(words < Math.min(MIN_QUOTE_WORDS, countWords(hay)) &&
+			!isWholeSentence(item.pieces, paragraph))
+	)
 		return [];
 	const spans: Span[] = [];
 	let found = findPieces(item.pieces, hay, 0);
@@ -217,28 +268,33 @@ function quotedSpans(item: Item, hay: string): Span[] {
 }
 
 const isQuotedIn = (item: Item, paragraph: string): boolean =>
-	quotedSpans(item, normalise(paragraph)).length > 0;
-
-const countSpoken = (words: string[]): number =>
-	words.filter((w) => SPOKEN.test(w)).length;
+	quotedSpans(item, paragraph).length > 0;
 
 function findUncovered(paragraph: string, items: Item[]): string[] {
-	const words = paragraph.split(/\s+/).filter((w) => normalise(w) !== "");
-	const spans = items.flatMap((i) => quotedSpans(i, normalise(paragraph)));
-	const runs: string[][] = [];
-	let open: string[] = [];
+	const words = splitWords(paragraph);
+	const spans = items.flatMap((i) => quotedSpans(i, paragraph));
+	const runs: Span[] = [];
+	let open: Span | null = null;
 	let start = 0;
-	for (const word of words) {
+	for (const [i, word] of words.entries()) {
 		const end = start + normalise(word).length;
 		const at = start;
-		if (spans.some(([from, to]) => from < end && to > at)) open = [];
-		else if (open.push(word) === 1) runs.push(open);
+		if (spans.some(([from, to]) => from < end && to > at)) open = null;
+		else if (open) open[1] = i + 1;
+		else {
+			open = [i, i + 1];
+			runs.push(open);
+		}
 		start = end + 1;
 	}
 	const least = Math.max(1, Math.min(MIN_QUOTE_WORDS, countSpoken(words)));
-	return runs
-		.filter((run) => countSpoken(run) >= least)
-		.map((run) => run.join(" "));
+	const sentences = findSentences(words);
+	const join = ([from, to]: Span) => words.slice(from, to).join(" ");
+	return runs.flatMap(([from, to]) =>
+		countSpoken(words.slice(from, to)) >= least
+			? [join([from, to])]
+			: sentences.filter(([a, b]) => a >= from && b <= to).map(join),
+	);
 }
 
 const outsideSpans = (text: string): string => text.replace(CODE_SPAN, " ");
@@ -337,7 +393,7 @@ function isCarried(
 	return cited.length > 0 && readRulingIds().some((id) => cited.includes(id));
 }
 
-const FORMS = `Write it under the comment as:\n**Conditions:**\n- "<the founder's words this line answers>" — <sha> <path>:<line>\n- "<words>" — \`<a check's printed output>\`\n- "<words>" — unmet — <why, naming the open #N on the **Outstanding:** line that carries it, or the R<ticket>-<k> of the founder's ruling that dropped it>\n- "<words>" — no condition\nOne line per condition, quoting at least ${MIN_QUOTE_WORDS} of his words; quote a part of a paragraph, "…" marking a gap, where one paragraph holds several. Every run of ${MIN_QUOTE_WORDS} or more of his words needs a line, a gap's included. "no condition" is for a reason, a complaint or an aside that asks for nothing; an ask put off, or left to an open ticket, is unmet; one a closed ticket met takes that ticket's commit or a check's output.`;
+const FORMS = `Write it under the comment as:\n**Conditions:**\n- "<the founder's words this line answers>" — <sha> <path>:<line>\n- "<words>" — \`<a check's printed output>\`\n- "<words>" — unmet — <why, naming the open #N on the **Outstanding:** line that carries it, or the R<ticket>-<k> of the founder's ruling that dropped it>\n- "<words>" — no condition\nOne line per condition, quoting at least ${MIN_QUOTE_WORDS} of his words or a whole sentence; quote a part of a paragraph, "…" marking a gap, where one paragraph holds several. Every run of ${MIN_QUOTE_WORDS} or more of his words, and every whole sentence of ${MIN_SENTENCE_WORDS}, needs a line, a gap's included. "no condition" is for a reason, a complaint or an aside that asks for nothing; an ask put off, or left to an open ticket, is unmet; one a closed ticket met takes that ticket's commit or a check's output.`;
 
 function itemFault(item: Item, close: Close): string {
 	const { n, quote } = close;

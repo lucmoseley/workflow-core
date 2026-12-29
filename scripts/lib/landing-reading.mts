@@ -41,9 +41,9 @@ export function readLanding(
 	}
 	const lines: string[] = [];
 	const commitKinds = new Map<string, CommitState["kind"]>();
-	if (commits.length === 0)
-		lines.push(`Session ${sessionId} made no commit here.`);
 	const shas = [...new Set([...commits, ...waited])];
+	if (shas.length === 0)
+		lines.push(`Session ${sessionId} made no commit here.`);
 	if (shas.length > 0)
 		try {
 			const tree = readTopLevel(cwd) ?? root;

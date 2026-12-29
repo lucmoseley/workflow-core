@@ -127,8 +127,7 @@ refuses a hand-written child launch (#2040).
 - **One child at a time on this machine**, across every session, seat and repo <!-- ruling:R8541-1 -->
   (#8541). Never split Chrome work across parallel subagents: one session runs
   the children in turn. A launch waits up to 5 minutes for the running child <!-- ruling:R8541-2 -->
-  to end and for Windows to have memory, so give the call its longest timeout
-  or run it in the background. Past that it launches nothing and answers
+  to end and for Windows to have memory, so run the call in the background. Past that it launches nothing and answers
   `launcher_failed`, the reason in `notes`: do other work, then run it again.
 - Read the JSON result: `subtype` is `success`, also where the child stopped
   short of a limit and its report names what is left; `error_max_turns` where

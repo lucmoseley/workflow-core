@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { TIMEOUT_EXIT } from "./budget-exit.mts";
 import { orFallback } from "./caught.js";
 import { readText } from "./file-read.js";
@@ -40,6 +42,7 @@ interface QueuedRun {
 export interface QueuedRunRow {
 	env: Record<string, string>;
 	spawned: () => void;
+	stopped: () => void;
 	close: (status: number, ending?: { ceiling?: boolean }) => void;
 }
 
@@ -68,9 +71,9 @@ function kindOf(suite: string, shape: RunShape, lander: boolean): RowKind {
 
 function verdictOf(
 	status: number,
-	ceiling: boolean,
+	stopped: boolean,
 ): "killed" | "green" | "red" {
-	if (ceiling || status === TIMEOUT_EXIT || statusSignal(status) !== null)
+	if (stopped || status === TIMEOUT_EXIT || statusSignal(status) !== null)
 		return "killed";
 	return status === 0 ? "green" : "red";
 }
@@ -88,14 +91,23 @@ export function openRunRow(run: QueuedRun): QueuedRunRow {
 		say: run.say,
 	});
 	let start: { wall: number; mono: number } | null = null;
+	let signalled = false;
 	return {
 		env: note.env,
 		spawned: () => {
 			start = { wall: run.wall(), mono: run.mono() };
 		},
+		stopped: () => {
+			signalled = true;
+		},
 		close: (status, { ceiling = false } = {}) => {
+			const noted = note.take();
+			if (!fs.existsSync(path.join(root, ".git"))) {
+				run.say(`${root} is no checkout, so this run is not logged`);
+				return;
+			}
 			const ledger = ledgerFile(root);
-			if (note.take()?.includes(ledger)) return noteRow(ledger);
+			if (noted?.includes(ledger)) return noteRow(ledger);
 			const started = start;
 			if (started === null || status === SUITE_NOT_RUN_EXIT) return;
 			const durationMs = run.mono() - started.mono;
@@ -109,7 +121,7 @@ export function openRunRow(run: QueuedRun): QueuedRunRow {
 						at,
 						durationMs,
 						kind: kindOf(suite, run.shape, lander),
-						verdict: verdictOf(status, ceiling),
+						verdict: verdictOf(status, ceiling || (signalled && status !== 0)),
 						suite,
 						session: run.session,
 						lander,
