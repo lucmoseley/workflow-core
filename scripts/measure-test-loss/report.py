@@ -35,13 +35,13 @@ def day_of_hour(h):
 FLOOR_SESSIONS = 50
 # ruled, #8399 Q1
 BAR = 0.055
-SCRIPT_LAUNCHED = "sdk-cli"
+HEADLESS_ENTRYPOINT = "sdk-cli"
 
 
 def script_launched(paths):
     for _line, r in corpus.session_records(paths, Counter(), '"entrypoint"'):
         if isinstance(r.get("entrypoint"), str):
-            return r["entrypoint"] == SCRIPT_LAUNCHED
+            return r["entrypoint"] == HEADLESS_ENTRYPOINT
     return False
 
 
