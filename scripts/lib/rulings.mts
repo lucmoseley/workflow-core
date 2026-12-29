@@ -172,7 +172,7 @@ type Rule = [(row: Row) => boolean, string | ((row: Row) => string)];
 
 const removedIn = (r: Row) => REMOVED_FIELDS.filter((f) => f in r);
 
-const UNCUT = `which the register no longer holds: every entry is an in-force binding ruling and an overturned one is deleted (#8173); cut it with node ${scriptPath("cut-rulings-register.mts")}`;
+const UNCUT = `which the register no longer holds: every entry is an in-force binding ruling and an overturned one is deleted (#8173); cut it with node ${scriptPath("cut-rulings-register.mts")} script`;
 
 const DRAFT_RULES: Rule[] = [
 	[
