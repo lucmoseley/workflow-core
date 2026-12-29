@@ -38,7 +38,9 @@ const guard = (payload: Record<string, unknown>) =>
 const PIN = {
 	deny: {
 		"lib/arbiter-core.js": "#2899",
+		"lib/atomic-write.js": "#8664",
 		"lib/deny-capable.js": "#3272",
+		"lib/dir-lock.js": "#8664",
 		"lib/gh-binary.js": "#5564",
 		"lib/git-file.js": "#5933",
 		"lib/git-objects.js": "#3139",
@@ -52,6 +54,7 @@ const PIN = {
 		"lib/refuse-on-throw.js": "#3137",
 		"lib/rule-text.js": "#3137",
 		"lib/script-path.js": "#2799",
+		"lib/session-scope.js": "#8664",
 		"lib/shell-parse.js": "#3137",
 		"lib/trim-run.mts": "#6148",
 		"lib/write-fd.js": "#4127",

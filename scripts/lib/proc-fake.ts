@@ -23,6 +23,15 @@ export function writeEnviron(
 	return pid;
 }
 
+export function writeSelfCgroup(proc: string, cgroup: string): void {
+	fs.mkdirSync(path.join(proc, "self"), { recursive: true });
+	fs.writeFileSync(path.join(proc, "self", "cgroup"), `0::${cgroup}\n`);
+}
+
+// https://docs.kernel.org/admin-guide/cgroup-v2.html#memory-interface-files
+export const buildMemoryEvents = (kills: number) =>
+	`low 0\nhigh 0\nmax 9\noom ${kills}\noom_kill ${kills}\n`;
+
 export function writeCwd(proc: string, pid: string, cwd: string): string {
 	fs.mkdirSync(path.join(proc, pid), { recursive: true });
 	fs.rmSync(path.join(proc, pid, "cwd"), { force: true });

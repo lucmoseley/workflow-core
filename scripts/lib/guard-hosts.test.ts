@@ -77,6 +77,9 @@ const HOSTS = {
 		m.buildHostPorts,
 	"round-holds-host.js": (m: typeof import("./round-holds-host.js")) =>
 		m.buildHostPorts,
+	"scope-kill-notice-host.mts": (
+		m: typeof import("./scope-kill-notice-host.mts"),
+	) => m.buildHostPorts,
 	"scratch-git-host.js": (m: typeof import("./scratch-git-host.js")) =>
 		m.buildHostPorts,
 	"scratch-overwrite-host.js": (

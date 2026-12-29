@@ -140,5 +140,6 @@ Where a rule below says a content gate in `.husky/pre-commit` refuses a commit s
 
 - **A call killed by a signal, exit 137 or 143, is probably earlyoom: run `memcheck` before debugging it as your own bug.** **Advisory** (#2026): `scripts/guard-failed-call-rules.js` prints `rule:silent-kill` on a foreground Bash call's `PostToolUseFailure`. A backgrounded job's kill and a session's own death are no tool failure, so it never sees them.
 - **A skill carrying `disable-model-invocation: true` is refused to the Skill tool, and so is replicating it: do the ticket's work directly.** **Advisory** (#2026): `scripts/guard-failed-call-rules.js` prints `rule:skill-refused` on `PostToolBatch`, the harness refusing the call before any per-call hook runs. A reworded refusal goes unseen.
+- **A scope-kill notice means a job of yours may be dead or its output incomplete: list the victims with the command it gives before trusting a result.** **Advisory** (#8664): `scripts/guard-dispatch.js` (its `tell-scope-kills` core) says it after a tool call, and `scripts/guard-failed-call-rules.js` on a failed Bash call.
 
 <!-- guard-registry:end -->

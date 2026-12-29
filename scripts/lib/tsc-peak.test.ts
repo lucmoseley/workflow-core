@@ -1,15 +1,12 @@
 // @vitest-environment node
+
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { oomKillsOf } from "./cgroup-files.mts";
 import { keptSpawn } from "./kept-spawn.js";
-import {
-	buildMeasuredArgv,
-	hasScratchOperand,
-	oomKillsOf,
-	peakMbOf,
-} from "./tsc-peak.js";
+import { buildMeasuredArgv, hasScratchOperand, peakMbOf } from "./tsc-peak.js";
 import { managerAnswersOnce } from "./user-scope.js";
 import { waitUntil } from "./wait-for.ts";
 
@@ -247,15 +244,6 @@ describe("buildMeasuredArgv's cap (#6090)", () => {
 		expect(scopeProps(buildMeasuredArgv(["tsc"], null)).join(" ")).not.toMatch(
 			/MemoryMax/,
 		);
-	});
-});
-
-describe("oomKillsOf", () => {
-	it("reads memory.events' oom_kill count from after the peak, 0 where absent", () => {
-		expect(oomKillsOf("62914560\noom_kill 1\n")).toBe(1);
-		expect(oomKillsOf("62914560\noom_kill 0\n")).toBe(0);
-		expect(oomKillsOf("62914560\n")).toBe(0);
-		expect(peakMbOf("62914560\noom_kill 1\n")).toBe(60);
 	});
 });
 
