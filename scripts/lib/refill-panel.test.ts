@@ -2600,7 +2600,7 @@ describe("the Repos section", () => {
 		expect(presses()).toEqual([]);
 	});
 
-	it("clips a refusal longer than its rows, so no box moves", () => {
+	it("clips a long refusal but keeps its remedy, so no box moves", () => {
 		const note = buildNote(
 			"the control file is busy: held by pid 12345 for 11 s, longer than the 10 s wait",
 			"re-run once it finishes",
@@ -2612,7 +2612,8 @@ describe("the Repos section", () => {
 			at({}).findIndex((r) => boxOf([r], "bb")),
 		);
 		expect(said.at(-2)?.text).toMatch(/^bb: the control file is busy/);
-		expect(said.at(-1)?.text).toMatch(/…$/);
+		expect(said.at(-2)?.text).toMatch(/…$/);
+		expect(said.at(-1)?.text).toBe("re-run once it finishes");
 	});
 
 	it("shows a refusal at the foot, under the boxes, moving none, and clears the mark", async () => {
@@ -2822,12 +2823,12 @@ describe("the Goal section", () => {
 			],
 		];
 
-		it.each(states)("keeps what is below it in place: %s", (_, over) => {
+		it.each(states)("keeps what is below it in place: %s", (state, over) => {
 			const rows = rowsOf({ status: WithGoal, ...over });
 			const at = rows.findIndex((r) => r.text.startsWith("Goal"));
 			expect(rows[at + 5].text).toBe("");
-			expect([-1, at + 7]).toContain(
-				rows.findIndex((r) => r.text.startsWith("Repos")),
+			expect(rows.findIndex((r) => r.text.startsWith("Repos"))).toBe(
+				state === "unread" ? -1 : at + 7,
 			);
 		});
 
@@ -3557,6 +3558,26 @@ describe("the pane it is built for", () => {
 		expect(
 			rowsAt(buildView(spending), LATER, Columns, Height).map(textOf),
 		).toContain("  Spending: 12 running (59m ago)");
+	});
+
+	it("breaks the count row between phrases, never inside one", () => {
+		const concurrency = {
+			...status.concurrency,
+			working: 6,
+			live: 9,
+			printRuns: null,
+			waiting: [{ seat: "/x/.claude2", count: 2, cwd: null, alias: "claude2" }],
+		};
+		const counted = rowsAt(
+			buildView({ status: { ...status, concurrency } }),
+			LATER,
+			Columns,
+			Height,
+		).map(textOf);
+		expect(counted.slice(2, 4)).toEqual([
+			"6 working · 3 idle",
+			expect.stringMatching(/^2 need input on claude2/),
+		]);
 	});
 });
 

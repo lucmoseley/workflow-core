@@ -420,16 +420,23 @@ function pickMoveSeat({
 }
 
 /**
+ * @param {BillingStop[]} stops
+ * @param {number} now
+ */
+const billingBarredSeats = (stops, now) =>
+	new Set(
+		stops.filter((b) => now - b.since < BILLING_SKIP_MS).map((b) => b.seat),
+	);
+
+/**
  * @param {SizedSeat[]} seats
  * @param {BillingStop[]} stops
  * @param {number} now
  * @returns {SizedSeat[]}
  */
 function barBillingSeats(seats, stops, now) {
-	const live = new Set(
-		stops.filter((b) => now - b.since < BILLING_SKIP_MS).map((b) => b.seat),
-	);
-	return seats.map((s) => (live.has(s.seat) ? { ...s, fits: 0 } : s));
+	const barred = billingBarredSeats(stops, now);
+	return seats.map((s) => (barred.has(s.seat) ? { ...s, fits: 0 } : s));
 }
 
 /** @param {OverflowReading[]} overflow */
@@ -1273,6 +1280,8 @@ module.exports = {
 	UNTRUSTED_HELD,
 	fitsLaunch,
 	hasRoom,
+	isFitted,
+	billingBarredSeats,
 	isParked,
 	orderPlanSeats,
 	pickMoveSeat,

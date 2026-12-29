@@ -26,6 +26,7 @@ import { actOnOutside } from "./refill-outside.js";
 import { loopStateOf } from "./refill-state-testkit.ts";
 import { admissionRoot, buildFinishLine, runTick } from "./refill-tick-core.js";
 import { writeCredentials } from "./seat-credentials-testkit.ts";
+import { readSizedSeats } from "./seat-reading.js";
 import {
 	buildDoneJob,
 	buildFounderRow,
@@ -2439,8 +2440,13 @@ describe("a billing stop through the tick (#5479)", () => {
 			},
 			...over,
 		});
-	const launchedOn = async (launches: Launch[]) => {
+	const decideOn = async (
+		launches: Launch[],
+		ioOver: Partial<TickIo> = {},
+		control: Partial<Control> = {},
+	) => {
 		const { io } = fakeIo(stateOf({ launches }), {
+			...ioOver,
 			readListing: () => ({
 				agents: [
 					{
@@ -2466,9 +2472,11 @@ describe("a billing stop through the tick (#5479)", () => {
 				};
 			},
 		});
-		const { decision } = await tickOf(io, buildControl(), true);
-		return "launches" in decision ? decision.launches.length : 0;
+		const { decision } = await tickOf(io, buildControl(control), true);
+		return "launches" in decision ? decision.launches : [];
 	};
+	const launchedOn = async (launches: Launch[]) =>
+		(await decideOn(launches)).length;
 
 	it.each([
 		["a running plan-seat launch's billing stop", billing()],
@@ -2486,6 +2494,24 @@ describe("a billing stop through the tick (#5479)", () => {
 		],
 	])("bars the seat on %s", async (_name, launch) => {
 		expect(await launchedOn([launch])).toBe(0);
+	});
+
+	it("launches on the other plan while the chosen one is barred (#8686)", async () => {
+		const other = "/seats/other";
+		const launched = await decideOn(
+			[billing()],
+			{
+				readSeats: (seats, slots, _root, how) =>
+					readSizedSeats(slots, {
+						read: () => seats.map((seat) => ({ ...sized, seat })),
+						probe: () => ({ usage: new Map(), probes: [] }),
+						sizeOf: () => 2,
+						...how,
+					}),
+			},
+			{ seats: [SEAT, other], launchSeat: SEAT },
+		);
+		expect(launched).toMatchObject([{ seat: other, reason: "soonest reset" }]);
 	});
 
 	it.each([

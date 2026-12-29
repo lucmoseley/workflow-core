@@ -20,6 +20,7 @@ const {
 } = require("./refill-boot.js");
 const {
 	actsRead,
+	billingBarredSeats,
 	decideTick,
 	isFrontierDependent,
 	isLaunchBarred,
@@ -198,7 +199,8 @@ function stopNeverStarted(registry, jobs, stop) {
  *   readFreeSlots: (root: string|undefined) => {slots: number,
  *     admission: import("./admission.js").AdmissionJson|null},
  *   readSeats: (seats: string[], slots: number, root: string|undefined,
- *     how: {launchSeat: string|null, typedSeat?: string|null, sizeAll?: boolean,
+ *     how: {launchSeat: string|null, typedSeat: string|null, barred: Set<string>,
+ *       sizeAll?: boolean,
  *       tries: {triedAt: Record<string, number>, now: number},
  *       loggedOut: import("./seat-reading.js").LoggedOut}) => SeatsRead,
  *   seatBudget: typeof import("./overflow-budget.js").seatBudget,
@@ -584,6 +586,8 @@ function settleRoom(
 		readMoveSeats: () => {
 			const read = io.readSeats(control.seats, 1, served[0], {
 				launchSeat,
+				typedSeat: null,
+				barred: new Set(),
 				sizeAll: true,
 				tries: { triedAt: seatTriedAt, now: io.now() },
 				loggedOut,
@@ -604,6 +608,7 @@ function settleRoom(
 		{
 			launchSeat,
 			typedSeat,
+			barred: billingBarredSeats(billingStopsOf(launches), io.now()),
 			tries: {
 				triedAt: seatTriedAfter(seatTriedAt, moveProbes, io.now()),
 				now: io.now(),
