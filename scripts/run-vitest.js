@@ -70,6 +70,9 @@ const {
 const idSeam = require("./lib/session-id.js");
 const {
 	admissionOf,
+	buildJoinLine,
+	directGateFor,
+	joinTimeout,
 	openBeforeHold,
 	openDirect,
 } = require("./lib/direct-run.mts");
@@ -2154,10 +2157,14 @@ async function runSeated({
 	return requeueWhole();
 }
 
+/** @typedef {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.mts").DirectRun, directGate?: import("./lib/direct-run.mts").DirectGate|null, readAdmission?: ((words: string[]) => PartAdmission|null)|null, prober?: Prober, failingOnly?: import("./lib/failing-only.mts").Narrowed|null }} MainOptions */
+/** @typedef {{ escalationRequeues?: boolean, emptyOnly?: boolean, onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, admission?: PartAdmission }} RunExtra */
+
 /**
  * The entry point. `--queue` waits for the suite gate's count cap and memory
  * rung to open and then runs, the gate judging the run by its own words
- * (#2558); without it the suite starts now. A part-suite inside a
+ * (#2558); without it a part-suite `directGate` denies joins that queue and
+ * any other run starts now (#8667). A part-suite inside a
  * `queue-run.js --seat` skips the queue and waits on the memory rung alone
  * (#2918).
  *
@@ -2170,7 +2177,7 @@ async function runSeated({
  * @param {string[]} [typed]
  * `queueLog` overrides where queue exits are logged (#1215); null logs none.
  *
- * @param {RouteOptions & { ledger?: Ledger } & import("./lib/suite-queue.js").QueuedLaunchOptions & { loadHold?: () => Promise<boolean>, queueLog?: string|null, sessionId?: string, direct?: import("./lib/direct-run.mts").DirectRun, prober?: Prober, failingOnly?: import("./lib/failing-only.mts").Narrowed|null }} [options]
+ * @param {MainOptions} [options]
  * @returns {Promise<number>}
  */
 function main(typed = process.argv.slice(2), options = {}) {
@@ -2204,7 +2211,26 @@ function main(typed = process.argv.slice(2), options = {}) {
 	const ranged = buildNeighbourRangeNote(route, runOptions);
 	if (ranged) (options.out ?? process.stdout).write(ranged);
 	const run = (extra = {}) => runByRoute(route, { ...runOptions, ...extra });
-	if (!argv.includes(QUEUE_FLAG)) return runDirect(argv, run, options);
+	const launched = { route, launch, runOptions, options, run };
+	if (argv.includes(QUEUE_FLAG)) return runQueued(launched);
+	return runDirect(argv, launched);
+}
+
+/**
+ * @typedef {{ route: LaunchRoute, launch: LauncherLaunch, runOptions: ProbeOptions & { pin: LaunchPin|null, prepared: PreparedSnapshot|null }, options: MainOptions, run: (extra?: RunExtra) => Promise<number> }} Launched
+ */
+
+/**
+ * @param {Launched} launched
+ * @param {(planned: QueuePlan) => Promise<number>|null} [startDirect]
+ * @returns {Promise<number>}
+ */
+function runQueued(
+	{ route, launch, runOptions, options, run },
+	startDirect = () => null,
+) {
+	const { rest } = route;
+	const fullFlag = route.kind === "full";
 	const prober = options.prober ?? IN_PROCESS_PROBER;
 	const recheck = fullFlag
 		? () => null
@@ -2223,6 +2249,8 @@ function main(typed = process.argv.slice(2), options = {}) {
 	} catch (error) {
 		return refuseNarrowing(options, error);
 	}
+	const direct = startDirect(planned);
+	if (direct) return direct;
 	const emptySource = planned.source;
 	let weight = planned.weight;
 	const reweigh = (/** @type {typeof weight} */ next) => {
@@ -2357,16 +2385,37 @@ const selectedArgv = (typed, narrowed) => (narrowed ? narrowed.argv : typed);
 
 /**
  * @param {string[]} argv
- * @param {(extra?: { onSpawn?: (charge?: import("./lib/suite-queue.js").SpawnCharge) => void, admission?: PartAdmission }) => Promise<number>} run
- * @param {import("./lib/suite-queue.js").QueuedLaunchOptions & { readAdmission?: ((words: string[]) => PartAdmission|null)|null, direct?: import("./lib/direct-run.mts").DirectRun }} options
+ * @param {Launched} launched
  * @returns {Promise<number>}
  */
-function runDirect(argv, run, options) {
+function runDirect(argv, launched) {
+	const { route, options, run } = launched;
 	const { mark, admission } = options.direct ?? openDirect(argv, options);
-	return run({
-		onSpawn: mark.spawned,
-		...(admission ? { admission } : {}),
-	}).finally(mark.leave);
+	const { directGate } = options;
+	let judged = admission;
+	/** @param {import("./lib/suite-handoff.js").CarriedWeight|null} weight */
+	const readDenial = (weight) =>
+		directGate?.(route.rest, weight, (a) => {
+			if (admission) judged = a;
+		}) ?? null;
+	const start = () =>
+		run({
+			onSpawn: mark.spawned,
+			...(judged ? { admission: judged } : {}),
+		});
+	const isJudged = directGate && route.kind !== "full";
+	if (!isJudged || !readDenial(null)) return start().finally(mark.leave);
+	return runQueued(
+		{ ...launched, options: { ...options, ...joinTimeout() } },
+		({ source, weight }) => {
+			if (source !== null || weight.wholeSlot) return start();
+			const denial = readDenial(weight);
+			if (!denial) return start();
+			mark.leave();
+			(options.err ?? process.stderr).write(buildJoinLine(denial));
+			return null;
+		},
+	).finally(mark.leave);
 }
 
 /**
@@ -2414,6 +2463,7 @@ if (require.main === module) {
 						failingOnly,
 						loadHold: () => holdForLoad(),
 						readAdmission: readDirectAdmission,
+						directGate: directGateFor(),
 						prober: childProber(),
 						waitRender: startWaitRender,
 						...(direct ? { direct } : {}),
