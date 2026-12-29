@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { IssueComment } from "./issue-comments.mts";
 import { askOf, type PaidRow } from "./rulings-owed.mts";
 import {
+	buildSearchQueries,
 	type History,
 	type LogRow,
 	type Ports,
@@ -80,6 +81,7 @@ const NO_HISTORY: History = { settled: new Set(), answers: new Map() };
 const HELD = {
 	id: "R614-1",
 	statement: "Every filing owes a record or a none.",
+	source: "tracker#3 Q1 (A)",
 };
 const REPO = {
 	name: "widgets",
@@ -90,7 +92,14 @@ const REPO = {
 const ELSEWHERE = {
 	name: "workflow-core",
 	tracker: "acme/core-tracker",
-	binding: [{ id: "R8315-1", statement: "Every filing owes a record." }],
+	binding: [
+		{
+			id: "R8315-1",
+			statement: "Every filing owes a record.",
+			source:
+				"acme/core-tracker#8, https://github.com/acme/core-tracker/issues/8",
+		},
+	],
 };
 const NOT_HELD = { entry: "", reason: "no entry states it" };
 const HELD_BY = { entry: HELD.id, reason: "R614-1 states the same rule" };
@@ -112,6 +121,7 @@ const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
 	],
 	transcript: () => null,
 	posted: () => new Set(),
+	search: () => [],
 	judge: (prompt, schema) => {
 		seen.prompts.push(prompt);
 		return judgeHolder(NOT_HELD)(prompt, schema);
@@ -331,6 +341,102 @@ describe("rereadPaid", () => {
 		});
 	});
 
+	const message =
+		"Stop this. I already told you yes. Don't ask me again, any of you.";
+	const heldSame = { entry: "workflow-core:R8315-1", reason: "same matter" };
+	const judgeSame =
+		(seen: string[], same: object): Ports["judge"] =>
+		(prompt) => {
+			seen.push(prompt);
+			if (prompt.includes("<question>")) return parseJudgeReply(reply(MISSED));
+			return parseJudgeReply(
+				reply(prompt.includes("<message>") ? same : NOT_HELD),
+			);
+		};
+	const runSaid = (
+		answer: string,
+		{ body = `> ${answer}`, comment = "", issue = 8, same = heldSame } = {},
+		search?: Ports["search"],
+	) => {
+		const prompts: string[] = [];
+		const searched: (readonly string[])[] = [];
+		const { read, seen } = run(
+			[buildPaid({ source: URL })],
+			{
+				comments: (repo) =>
+					repo === "acme/core-tracker"
+						? [buildComment(3, comment)]
+						: [buildComment(1, ROUND), buildComment(2, answer)],
+				search:
+					search ??
+					((_phrase, trackers) => {
+						searched.push(trackers);
+						return [{ repo: "acme/core-tracker", issue, body }];
+					}),
+				judge: judgeSame(prompts, same),
+			},
+			NO_HISTORY,
+			{ ...REPO, elsewhere: [ELSEWHERE] },
+		);
+		return { read: read[0], filed: seen.filed, prompts, searched };
+	};
+
+	it("logs held an answer quoted in a ticket whose entry the judge finds on the same matter (#8656)", () => {
+		const { read, filed, prompts, searched } = runSaid(message, {
+			body: `## Luc's words\r\n\r\n> ${message.replace("'", "\u2019")}\r\n\r\nmore`,
+		});
+		expect(read).toMatchObject({
+			outcome: "held",
+			entry: "workflow-core:R8315-1",
+			usage: { costUsd: 0.02 },
+		});
+		expect(searched).toEqual([["acme/tracker", "acme/core-tracker"]]);
+		expect(prompts).toHaveLength(2);
+		expect(prompts[1]).not.toContain(HELD.statement);
+		expect(filed).toEqual([]);
+	});
+
+	it("finds the quote in a comment of the cited ticket (#8656)", () => {
+		const { read } = runSaid(message, { body: "", comment: `> ${message}` });
+		expect(read).toMatchObject({ outcome: "held" });
+	});
+
+	it("goes on to the holder check where the quoting ticket's entry is about another matter (#8656)", () => {
+		const { read, prompts } = runSaid(message, { same: NOT_HELD });
+		expect(read).toMatchObject({
+			outcome: "missed",
+			usage: { costUsd: 0.03 },
+		});
+		expect(prompts).toHaveLength(3);
+	});
+
+	it.each([
+		["a ticket no entry cites quotes it", message, { issue: 80 }],
+		[
+			"the quote holds more than his answer",
+			message,
+			{ body: `> ${message} So.` },
+		],
+		["the ticket names it outside a quote", message, { body: message }],
+		["it is too short to identify", "Yes, go ahead.", {}],
+	])("asks only the holder check where %s (#8656)", (_case, said, ticket) => {
+		const { read, prompts } = runSaid(said, ticket);
+		expect(read).toMatchObject({ outcome: "missed" });
+		expect(prompts).toHaveLength(2);
+	});
+
+	it("fails the payment, keeping what it spent, where the search fails (#8656)", () => {
+		const { read, filed } = runSaid(message, {}, () => {
+			throw new Error("HTTP 403");
+		});
+		expect(read).toMatchObject({
+			outcome: "failed",
+			detail: "the tracker search failed: HTTP 403",
+			usage: { costUsd: 0.01 },
+		});
+		expect(filed).toEqual([]);
+	});
+
 	it("logs held a ruling another adopter's register holds, though the payment names nothing of it (#8656)", () => {
 		const { read, seen } = run(
 			[buildPaid({ source: URL, why: "already recorded as R614-1" })],
@@ -455,6 +561,20 @@ describe("rereadPaid", () => {
 		});
 		expect(read[0]).toMatchObject({ outcome: "failed", detail: "gh is down" });
 		expect(read).toHaveLength(2);
+	});
+});
+
+describe("buildSearchQueries", () => {
+	it("joins at most six trackers a query and drops the phrase's own quote marks", () => {
+		const trackers = ["a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "a/7"];
+		const [first, second] = buildSearchQueries('say "no" twice', trackers);
+		expect(first?.match(/ OR /g)).toHaveLength(5);
+		expect(second).toBe('"say  no  twice" is:issue (repo:a/7)');
+	});
+
+	it("cuts a long phrase at a word", () => {
+		const [query] = buildSearchQueries("word ".repeat(80).trim(), ["a/1"]);
+		expect(query).toBe(`"${"word ".repeat(40).trim()}" is:issue (repo:a/1)`);
 	});
 });
 

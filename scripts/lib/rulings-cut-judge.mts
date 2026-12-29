@@ -337,7 +337,7 @@ export const RESTORE_SCHEMA = {
 // guess, #8352
 const MIN_STAKE_WORDS = 3;
 
-const quoteForm = (s: string) =>
+export const quoteForm = (s: string) =>
 	s
 		.replace(/\]\([^()\s]*\)/g, "")
 		.replace(/[[\]]/g, "")
