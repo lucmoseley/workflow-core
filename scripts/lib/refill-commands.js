@@ -40,6 +40,7 @@ const {
 	controlWithoutOptedOut,
 	scopeRoots,
 	handedOffSince,
+	launchSeatOf,
 	launchesSince,
 	recordedStop,
 } = require("./refill-loop.js");
@@ -85,7 +86,7 @@ const NOT_RUNNING = buildNotice(
  *   refs: import("./refill-goal.js").AskedRef[]}} GoalAsk
  * @typedef {{pause?: boolean, mode?: Scope["mode"], repos?: string[],
  *   tick?: string[], untick?: string[], goal?: GoalAsk|null,
- *   holdMinutes?: number|null,
+ *   holdMinutes?: number|null, launchOn?: string,
  *   holder?: string|null}} SetAsk
  * @typedef {{running: boolean, now: number,
  *   readExclusionWhy: (root: string) => string|null,
@@ -183,7 +184,7 @@ function buildSetPlanJson({ lines, warning }, started) {
  * @returns {FieldsChange|{refused: Notice}}
  */
 function changeFields(control, ask, context) {
-	const { pause, mode, goal, holdMinutes, holder = null } = ask;
+	const { pause, mode, goal, holdMinutes, holder = null, launchOn } = ask;
 	/** @type {boolean|null} */
 	let pauseSet = null;
 	/** @type {((c: Control) => SetChange|{refused: Notice})[]} */
@@ -201,6 +202,9 @@ function changeFields(control, ask, context) {
 		...(mode === undefined
 			? []
 			: [(/** @type {Control} */ c) => buildModeChange(c, mode, context)]),
+		...(launchOn === undefined
+			? []
+			: [(/** @type {Control} */ c) => buildLaunchSeatChange(c, launchOn)]),
 		...(asksRepos(ask)
 			? [(/** @type {Control} */ c) => buildReposChange(c, ask)]
 			: []),
@@ -455,6 +459,31 @@ function buildLaunchHoldChange(control, { minutes, holder }, now) {
 
 /**
  * @param {Control} control
+ * @param {string} launchOn
+ * @returns {SetChange|{refused: Notice}}
+ */
+function buildLaunchSeatChange(control, launchOn) {
+	const seat = control.seats.find(
+		(s) => s === launchOn || buildSeatName(s) === launchOn,
+	);
+	if (seat === undefined)
+		return {
+			refused: buildNotice(
+				`${launchOn} is not a plan the loop launches on`,
+				`it takes ${control.seats.map((s) => buildSeatName(s)).join(" or ")}`,
+			),
+		};
+	const name = buildSeatName(seat);
+	return control.launchSeat === seat
+		? { write: null, lines: [`unchanged: launch on ${name}`] }
+		: {
+				write: { ...control, launchSeat: seat },
+				lines: [`launch on: ${name}`],
+			};
+}
+
+/**
+ * @param {Control} control
  * @param {Scope["mode"]} mode
  * @param {SetContext} context
  * @returns {SetChange}
@@ -641,13 +670,13 @@ const HOLD_TEXT = {
 /**
  * @param {{seats: ForeseenSeat[],
  *   overflow: import("./refill-decide.js").OverflowReading[],
- *   typedSeat: string|null, ceilings: Ceilings,
+ *   launchSeat: string|null, ceilings: Ceilings,
  *   callerSeat?: string}} input
  * @returns {SeatsView}
  */
-function buildSeatsView({ seats, overflow, typedSeat, ceilings, callerSeat }) {
-	const pick = pickSeat({ seats, overflow, typedSeat });
-	const walk = orderPlanSeats(seats, typedSeat);
+function buildSeatsView({ seats, overflow, launchSeat, ceilings, callerSeat }) {
+	const pick = pickSeat({ seats, overflow, launchSeat });
+	const walk = orderPlanSeats(seats, launchSeat);
 	const overflowPick = pick.seat !== null && pick.reason === "overflow";
 	const planPick = overflowPick ? null : pick.seat;
 	const taken = walk.findIndex((s) => s.seat === planPick);
@@ -755,9 +784,11 @@ function buildScopeLines(
 ) {
 	const { scope } = control;
 	const launchHold = liveLaunchHold(control.launchHold, now);
+	const launchSeat = launchSeatOf(control);
 	return [
 		...(control.paused ? [buildPausedWaitText(control.paused)] : []),
 		...(launchHold ? [buildLaunchHoldText(launchHold)] : []),
+		...(launchSeat ? [`launch on: ${buildSeatName(launchSeat)}`] : []),
 		`mode:      ${scope.mode}`,
 		`repos:     ${buildRepoNames(served)}`,
 		buildGoalLine(scope.goal, goalProgress),

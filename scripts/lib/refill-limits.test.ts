@@ -113,7 +113,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			now,
 			io,
 			swapHold: NO_HOLD,
-			typedSeat: null,
+			launchSeat: null,
 			readMoveSeats: () => ({ seats, overflow }),
 			seatListRead,
 			slots,
@@ -972,7 +972,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
-			typedSeat: null,
+			launchSeat: null,
 			readMoveSeats: () => {
 				throw new Error("read");
 			},
@@ -1378,7 +1378,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 
 		it("takes a failed move's resume back to the old seat a tick on", () => {
 			const moved = limits(
-				[blocked({ reason: "last typed on" })],
+				[blocked({ reason: "chosen plan" })],
 				[buildAgent("job42", "blocked")],
 				{ seats: [fiveHourFull, other()] },
 			).launches;
@@ -1388,7 +1388,7 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			});
 			expect(launches[0]).toMatchObject({
 				seat: Seat,
-				reason: "last typed on",
+				reason: "chosen plan",
 			});
 			expect(launches[0].limitHeld).not.toHaveProperty("movedFrom");
 			expect(comments(calls)[0]).toContain("could not move");

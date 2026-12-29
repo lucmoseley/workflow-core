@@ -138,6 +138,7 @@ const buildPressState = () => ({ pending: null, note: null });
 /**
  * @returns {{loop: PressState<PressNote>, away: PressState<PressNote>,
  *   burn: PressState<BurnReport>, goal: PressState<PressNote>,
+ *   plan: PressState<PressNote>,
  *   repos: Record<string, PressState<PressNote>>}}
  */
 const buildPresses = () => ({
@@ -145,6 +146,7 @@ const buildPresses = () => ({
 	away: buildPressState(),
 	burn: buildPressState(),
 	goal: buildPressState(),
+	plan: buildPressState(),
 	repos: {},
 });
 
@@ -182,7 +184,7 @@ function buildPressList({ repos, ...controls }) {
  * @typedef {{text: string, role: Role, detail?: string, presses?: "loop",
  *   caret?: number, pointed?: boolean,
  *   control?: {id: "loop"|"away"|"burn"|"goal", state: SwitchState}
- *     | {id: "goalField"|"goalSave"|"goalCancel"}
+ *     | {id: "plan"|"goalField"|"goalSave"|"goalCancel"}
  *     | {id: "repo", name: string, state: BoxState}}} Row
  */
 
@@ -530,15 +532,46 @@ function buildPlanFigure({ week, weekRead }, now) {
 	return `${weekRead.percent}% used (${age ? `${age} ago` : "age ?"})`; // ruling:R7738-760
 }
 
+/** @param {string} seat */
+const buildPlanName = (seat) => seat.replace("~/", "");
+
 /**
- * @param {PanelStatus} status
+ * @param {PanelStatus["seats"]} seats
+ * @param {Presses["plan"]} press
  * @param {number} now
  * @returns {Row[]}
  */
-function buildPlanRows({ seats }, now) {
-	if (seats.readings.length === 0) return [];
+function buildLaunchPlanRows({ readings }, { pending, note }, now) {
+	const [first] = readings;
+	if (!first || readings.length < 2) return [SIBLING_GAP];
 	return [
 		SIBLING_GAP,
+		{
+			text: `Launch on  [${pending ? "…" : buildPlanName(first.seat)}]`, // ruling:R8686-2
+			role: "value",
+			control: { id: "plan" },
+		},
+		...(isNoteShowing(note, now)
+			? [
+					{
+						text: buildNoticeText(note),
+						role: /** @type {Role} */ ("value"),
+					},
+				]
+			: [SIBLING_GAP]),
+	];
+}
+
+/**
+ * @param {PanelStatus} status
+ * @param {Presses["plan"]} press
+ * @param {number} now
+ * @returns {Row[]}
+ */
+function buildPlanRows({ seats }, press, now) {
+	if (seats.readings.length === 0) return [];
+	return [
+		...buildLaunchPlanRows(seats, press, now),
 		{ text: "Weekly plan usage", role: "secondary" }, // ruling:R7738-756
 		...seats.readings.flatMap((reading) => {
 			/** @type {Role} */
@@ -550,7 +583,7 @@ function buildPlanRows({ seats }, now) {
 				: "time unread";
 			return [
 				{
-					text: `  ${reading.seat.replace("~/", "")}  ${figure ?? noFigureText}`,
+					text: `  ${buildPlanName(reading.seat)}  ${figure ?? noFigureText}`,
 					role,
 				},
 				...(reading.loggedOut && figure !== null
@@ -576,7 +609,7 @@ function buildCreditRows(status, now) {
 		SIBLING_GAP,
 		{ text: "API credits left", role },
 		...buildKeysInPlanOrder(status).flatMap((key) => {
-			const name = buildSeatLabel({ seat: key.seat }).replace("~/", "");
+			const name = buildPlanName(buildSeatLabel({ seat: key.seat }));
 			/** @type {Role} */
 			const secondary = "secondary";
 			if ("why" in key)
@@ -610,7 +643,10 @@ function buildCreditRows(status, now) {
 function buildLoopBlock({ status, readError, presses }, now) {
 	const { pending, note } = presses.loop;
 	const usage = status
-		? [...buildPlanRows(status, now), ...buildCreditRows(status, now)]
+		? [
+				...buildPlanRows(status, presses.plan, now),
+				...buildCreditRows(status, now),
+			]
 		: [];
 	if (pending)
 		return [
@@ -1083,6 +1119,16 @@ function buildLoopPress({ status, presses }) {
 	if (!status.running && (status.crashed || status.stop))
 		return { argv: ["set", "--resume"], on: true };
 	return null;
+}
+
+/** @param {PanelView} view */
+function buildPlanPress({ status, presses }) {
+	if (presses.plan.pending || !status) return null;
+	const seats = status.seats.readings.map((r) => r.seat);
+	const names = seats.toSorted();
+	const at = names.indexOf(seats[0] ?? "");
+	const plan = names[(at + 1) % names.length];
+	return plan ? { argv: ["set", "--launch-on", plan], on: true } : null;
 }
 
 /** @param {PanelView} view */
@@ -1722,6 +1768,9 @@ function createPanel({
 				break;
 			case "away":
 				await runLoopPress(buildAwayPress(view), view.presses.away);
+				break;
+			case "plan":
+				await runLoopPress(buildPlanPress(view), view.presses.plan);
 				break;
 			case "burn":
 				await pressBurn();

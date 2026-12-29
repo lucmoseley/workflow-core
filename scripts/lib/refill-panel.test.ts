@@ -73,14 +73,17 @@ const buildPlanSeats = (week: number | null, weekFull = false) => ({
 		buildSeatRead("~/.claude3", 47),
 		buildSeatRead("~/.claude2", week, weekFull),
 	],
-	next: { seat: "~/.claude3", reason: "last typed on" },
+	next: { seat: "~/.claude3", reason: "chosen plan" },
 });
 const WEEK_RESETS = new Date(2026, 10, 2, 20, 0).toISOString();
 const FULL_READINGS = [
 	{ ...buildSeatRead("~/.claude3", 100, true), weekResets: WEEK_RESETS },
 	{ ...buildSeatRead("~/.claude2", 100, true), weekResets: WEEK_RESETS },
 ];
-const FULL_SEATS = { readings: FULL_READINGS, next: null };
+const FULL_SEATS = {
+	readings: FULL_READINGS,
+	next: null,
+};
 const ON_KEY_SEATS = {
 	readings: FULL_READINGS,
 	next: { seat: "~/.claude2", reason: "overflow" },
@@ -161,11 +164,11 @@ const buildKey = (over: object = {}) => ({
 const STOPPING = { ...RUNNING, stopRequested: true };
 
 const SWITCH_ROW = 2;
-const AWAY_ROW = 12;
+const AWAY_ROW = 14;
 const AWAY_INDEX = AWAY_ROW - SWITCH_ROW;
-const BURN_ROW = 14;
+const BURN_ROW = 16;
 const BURN_INDEX = BURN_ROW - SWITCH_ROW;
-const PLAN_ROWS = 4;
+const PLAN_ROWS = 6;
 const CREDIT_ROWS = 5;
 const RESET_ROWS = FULL_READINGS.length;
 const noop = (): void => undefined;
@@ -434,11 +437,13 @@ describe("the panel's rows", () => {
 
 	it("shows a running loop", () => {
 		const rows = rowsOf({ status: RUNNING });
-		expect(summary(rows).slice(0, 8)).toEqual([
+		expect(summary(rows).slice(0, 10)).toEqual([
 			["Refill loop  [on]", "name"],
 			["", "secondary"],
 			[LOOP_COUNT, "value"],
 			[WAITING_ROW, "secondary"],
+			["", "secondary"],
+			["Launch on  [.claude3]", "value"],
 			["", "secondary"],
 			["Weekly plan usage", "secondary"],
 			["  .claude3  47% used (61m ago)", "secondary"],
@@ -542,11 +547,13 @@ describe("the panel's rows", () => {
 
 	it("never shows a lifted pause's words beside a switch reading on", () => {
 		const rows = rowsOf({ status: { ...RUNNING, lastTick: PAUSED_TICK } });
-		expect(summary(rows).slice(0, 8)).toEqual([
+		expect(summary(rows).slice(0, 10)).toEqual([
 			["Refill loop  [on]", "name"],
 			["", "secondary"],
 			[LOOP_COUNT, "value"],
 			["", "secondary"],
+			["", "secondary"],
+			["Launch on  [.claude3]", "value"],
 			["", "secondary"],
 			["Weekly plan usage", "secondary"],
 			["  .claude3  47% used (61m ago)", "secondary"],
@@ -1224,7 +1231,7 @@ describe("the plan and credit rows", () => {
 						}),
 					],
 					overflow: [],
-					typedSeat: null,
+					launchSeat: null,
 					ceilings: { week: 100, session: 100 },
 				}).readings[0];
 			const rowsFor = (reading: object) =>
@@ -1270,7 +1277,8 @@ describe("the plan and credit rows", () => {
 			status: RUNNING,
 			...buildPressing("loop", { on: false, landed: false }),
 		});
-		expect(rows[5].text).toBe("Weekly plan usage");
+		expect(rows[5].text).toMatch(/^Launch on/);
+		expect(rows[7].text).toBe("Weekly plan usage");
 	});
 
 	it("agrees with the picker's reading of the same status", () => {
@@ -1310,7 +1318,7 @@ describe("the plan and credit rows", () => {
 			seats: buildSeatsView({
 				seats: [seat],
 				overflow: overflowReadings(declared, [seat], () => b),
-				typedSeat: null,
+				launchSeat: null,
 				ceilings: { week: 100, session: 100 },
 			}),
 			overflow: [buildOverflowStatus(buildOverflowSeat(dir), b)],
@@ -1609,6 +1617,7 @@ describe("a click on the switch", () => {
 				"set --pause --json": () => ({}),
 				"set --resume --json": () => ({}),
 				"set --away --json": () => ({}),
+				"set --launch-on ~/.claude2 --json": () => ({}),
 				on: () => ({}),
 				off: () => ({}),
 			});
@@ -2058,6 +2067,76 @@ describe("the Burn mode switch", () => {
 		const rows = burnRows(panel);
 		expect(stateOf(rows[0])).toBe("failed");
 		expect(rows[2].text).toBe("spawn burn-mode.sh ENOENT");
+	});
+});
+
+describe("the plan the loop launches on", () => {
+	const buildOn = (first: string) => {
+		const { readings, next } = buildPlanSeats(40);
+		return {
+			...RUNNING,
+			seats: {
+				next,
+				readings: readings.toSorted((r) => (r.seat === first ? -1 : 1)),
+			},
+		};
+	};
+	const planRowOf = (rows: Row[]) =>
+		rows.find((r) => r.text.startsWith("Launch on"));
+
+	it("names the plan the loop tries first", () => {
+		for (const first of ["~/.claude2", "~/.claude3"])
+			expect(planRowOf(rowsOf({ status: buildOn(first) }))?.text).toBe(
+				`Launch on  [${first.replace("~/", "")}]`,
+			);
+	});
+
+	it("shows no row with one plan to launch on", () => {
+		const seats = buildPlanSeats(40);
+		const status = {
+			...RUNNING,
+			seats: { ...seats, readings: seats.readings.slice(0, 1) },
+		};
+		expect(planRowOf(rowsOf({ status }))).toBeUndefined();
+	});
+
+	it.each([
+		["~/.claude3", "~/.claude2"],
+		["~/.claude2", "~/.claude3"],
+	])("moves from %s to %s on a click", async (from, to) => {
+		let shown = buildOn(from);
+		const { calls, run } = runnerOf({
+			[`set --launch-on ${to} --json`]: () => {
+				shown = buildOn(to);
+				return {};
+			},
+			"status --json": () => ({ stdout: JSON.stringify(shown) }),
+		});
+		const panel = panelOver(run);
+		await panel.refreshStatus();
+		const at = rowsAt(panel.view, LATER, WIDE).findIndex(
+			(r: Row) => r.control?.id === "plan",
+		);
+		await panel.click(at + SWITCH_ROW);
+		expect(calls).toContainEqual(["set", "--launch-on", to, "--json"]);
+		expect(planRowOf(rowsAt(panel.view, LATER, WIDE))?.text).toBe(
+			`Launch on  [${to.replace("~/", "")}]`,
+		);
+	});
+
+	it("shows a press in flight, and a refusal without moving the rows below", () => {
+		const status = buildOn("~/.claude3");
+		const pending = rowsOf({
+			status,
+			...buildPressing("plan", { on: true, landed: false }),
+		});
+		expect(planRowOf(pending)?.text).toBe("Launch on  […]");
+		const refused = rowsOf({
+			status,
+			...buildNoted("plan", buildNote("refused")),
+		});
+		expect(refused.some((r) => r.text.includes("refused"))).toBe(true);
+		expect(refused[BURN_INDEX].text).toMatch(/^Burn mode/);
 	});
 });
 
@@ -3472,6 +3551,7 @@ describe("keys and focus", () => {
 	};
 	const Walk = [
 		"Refill",
+		"Launch on",
 		"Away",
 		"Burn",
 		"Goal  ",
@@ -3834,6 +3914,7 @@ describe("keys and focus", () => {
 	describe("space", () => {
 		it.each([
 			["Refill", ["set", "--pause", "--json"]],
+			["Launch on", ["set", "--launch-on", "~/.claude2", "--json"]],
 			["Away", ["set", "--away", "--json"]],
 			["[ ] b", ["set", "--tick", "b", "--json"]],
 			["Burn", ["on"]],
