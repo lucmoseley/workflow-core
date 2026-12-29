@@ -30,6 +30,7 @@ const { isObject, stringMembers } = require("./json-shape.mts");
  * @property {{at: number, until: number}} [lastPause]
  * @property {import("./refill-decide.js").LaunchHold} [launchHold]
  * @property {import("./refill-decide.js").AwaySwitch} [away]
+ * @property {string} [launchSeat]
  * @property {string[]} seats
  * @property {Scope} scope
  */
@@ -149,6 +150,9 @@ function parseControl(raw) {
 		...parseLastPause(raw.lastPause),
 		...parseLaunchHold(raw.launchHold),
 		...parseAway(raw.away),
+		...(typeof raw.launchSeat === "string"
+			? { launchSeat: raw.launchSeat }
+			: {}),
 		seats: stringMembers(raw.seats),
 		scope: parseScope(raw.scope),
 	};
@@ -167,6 +171,15 @@ function controlInMode({ away: _switch, ...control }, mode, now) {
 		scope: { ...control.scope, mode },
 	};
 }
+
+/**
+ * @param {Pick<Control, "launchSeat"|"seats">|null} control
+ * @returns {string|null}
+ */
+const launchSeatOf = (control) =>
+	control?.launchSeat && control.seats.includes(control.launchSeat)
+		? control.launchSeat
+		: null;
 
 /**
  * @param {Pick<LoopState, "handedOff">} state
@@ -558,6 +571,7 @@ module.exports = {
 	scopeRoots,
 	controlWithoutOptedOut,
 	landingRoots,
+	launchSeatOf,
 	launchesSince,
 	summaryOf,
 };

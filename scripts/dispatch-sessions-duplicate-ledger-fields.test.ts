@@ -32,16 +32,16 @@ describe("the duplicate gate (mantahostels#1337)", () => {
 		stubClaude({});
 		await runCore(["/implement 341"]);
 		await runCore(["/implement 342"], {
-			WFC_SEAT_REASON: "last typed on",
+			WFC_SEAT_REASON: "chosen plan",
 		});
-		expect(reasons()).toEqual(["own seat", "last typed on"]);
+		expect(reasons()).toEqual(["own seat", "chosen plan"]);
 	});
 
 	it("leaves the loop's seat reason out of a launched session's environment (#3740)", async () => {
 		const envLog = path.join(fx.dir, "launch-env");
 		stubClaude({ envLog });
 		await runCore(["/implement 342"], {
-			WFC_SEAT_REASON: "last typed on",
+			WFC_SEAT_REASON: "chosen plan",
 		});
 		const env = fs.readFileSync(envLog, "utf8");
 		expect(env).toContain("WFC_CLAUDE_BIN=");

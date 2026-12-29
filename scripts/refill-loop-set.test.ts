@@ -70,6 +70,21 @@ describe("set (#3856)", () => {
 		expect(fs.existsSync(lockFile())).toBe(false);
 	});
 
+	it("stores the plan to launch on, and refuses one it does not read (#8686)", async () => {
+		writeControl({ seats: ["/seat", "/other"] });
+		const r = await runAt(AT, "set", "--launch-on", "/other");
+		expect(r.status).toBe(0);
+		expect(readControl()).toEqual({
+			...plainControl,
+			seats: ["/seat", "/other"],
+			launchSeat: "/other",
+		});
+		const refused = await runAt(AT, "set", "--launch-on", "/none");
+		expect(refused.status).not.toBe(0);
+		expect(refused.stderr).toContain("it takes /seat or /other");
+		expect(readControl().launchSeat).toBe("/other");
+	});
+
 	it("resumes, trading the pause for the time it ended", async () => {
 		writeControl({ paused });
 		holdPidfile();

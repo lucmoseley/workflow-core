@@ -87,7 +87,7 @@ describe("the LIMIT row (#3735)", () => {
 		movePick: moveSeatOf(
 			pickMoveSeat({
 				seats,
-				typedSeat: null,
+				launchSeat: null,
 				ownSeat: "own",
 				since: NOW - 10 * MIN,
 			}),

@@ -48,7 +48,7 @@ const LIMIT_LOSS_TEXT =
  *   {seat: string, jobId: string}} MovedFrom
  * @typedef {{tries: number, triedAt: number, nextAt: number, failed?: string,
  *   takenAt?: number, dryResumes?: number}} LimitResumes
- * @typedef {Tick & {typedSeat: string|null, slots: number,
+ * @typedef {Tick & {launchSeat: string|null, slots: number,
  *   roomOf: (root: string) => number, readMoveSeats: () => MoveSeats,
  *   seatListRead: boolean}} LimitTick
  * @typedef {{seats: import("./refill-decide.js").SizedSeat[],
@@ -669,7 +669,7 @@ function pickMoveTarget(l, seen, { seats, overflow }) {
 	const pick = pickMoveSeat({
 		seats,
 		overflow,
-		typedSeat: seen.typedSeat,
+		launchSeat: seen.launchSeat,
 		ownSeat: l.seat,
 		since: l.block.since,
 		left: l.limitLeft,
