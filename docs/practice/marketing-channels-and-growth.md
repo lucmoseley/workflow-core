@@ -2,7 +2,7 @@
 
 Researched: 2026-12-29
 
-Research: lucmoseley/safetywing-growth#17 (choosing and testing channels), #20 and #11 (what a message says), their research comments.
+Research: lucmoseley/safetywing-growth#17 (choosing and testing channels), lucmoseley/safetywing-growth#20 and lucmoseley/safetywing-growth#11 (what a message says), their research comments.
 
 ## Choosing and testing promotion channels
 
@@ -16,9 +16,14 @@ Research: lucmoseley/safetywing-growth#17 (choosing and testing channels), #20 a
 
 ## Writing promotional messages
 
-- Answer the reader's question in the first sentence, then tell the story in time order. Nielsen Norman Group, eye tracking, 2018 [named expert]
-- Make at most three positive points; a fourth raises doubt when readers know you want to persuade. Shu and Carlson, 2014, search extract only [experiment]
-- Cut the weakest good point. "Presenter's paradox", 2012, search extract only [experiment]
-- Keep requests by email short: 49 words beat 127. Rogers and Lasky-Fink [experiment]
-- Give forum answers substance: length goes with success on Reddit's ChangeMyView (arxiv.org/abs/1602.01103) and in travel reviews [correlation only]
-- Control word choice and tone rather than length to avoid sounding like AI: studies conflict on length. Jakesch and others, PNAS 2023 [experiment]
+- Answer the reader's question in the first sentence, for attention. Nielsen Norman Group, eye tracking, 2018 [named expert]
+- After the answer, tell the story in time order: answer-first is mixed for understanding. Two experiments, search extracts only [unverified]
+- Make at most three positive points; a fourth raises doubt when readers know you want to persuade. Shu and Carlson, 2014, search extract only [named expert]
+- Cut the weakest good point. "Presenter's paradox", 2012, search extract only [named expert]
+- Keep survey requests by email short: 49 words beat 127 in an experiment. Rogers and Lasky-Fink [named expert]. It sets nothing for cold email, where one vendor's data has US messages doing best at 101-150 words (lemlist) [unverified]
+- Give forum answers substance: length goes with success on Reddit's ChangeMyView (arxiv.org/abs/1602.01103) and in travel reviews, but is near nil across all Reddit comments (arxiv.org/abs/1604.06899) and on Stack Overflow (arxiv.org/abs/2101.02830): correlations that conflict [unverified]
+- To avoid sounding like AI in a short text, watch word choice (contractions, first person, plain words) more than length: in profiles of about 30-90 words, longer ones were called AI less often, length not controlled. Jakesch and others, PNAS 2023 [named expert]
+
+## Not yet researched
+
+Affiliate and community marketing, and host-site promotion rules.
