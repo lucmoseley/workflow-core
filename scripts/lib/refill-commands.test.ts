@@ -30,7 +30,6 @@ type Block = import("./block-act.js").Block;
 
 const NO_SEATS = {
 	readings: [],
-	chosen: null,
 	next: null,
 	wait: "every seat is spent",
 	passedOver: [],
@@ -488,14 +487,14 @@ describe("a launch row's seat and reason (#3732)", () => {
 		loggedOut: {},
 	});
 	const seat = `${process.env.HOME}/.claude2`;
-	const typed = buildRecord({ seat, reason: "chosen plan" });
+	const chosen = buildRecord({ seat, reason: "chosen plan" });
 
 	it("names the seat as a tilde path and why it was picked, in status", () => {
 		const out = buildStatusLines({
 			seats: NO_SEATS,
 			now: NOW,
 			control,
-			state: buildStateOf([typed]),
+			state: buildStateOf([chosen]),
 			pid: 1,
 			served: [DV],
 		}).join("\n");
@@ -522,7 +521,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 		const json = buildStatusJson({
 			seats: NO_SEATS,
 			control,
-			state: buildStateOf([typed, buildRecord({ seat })]),
+			state: buildStateOf([chosen, buildRecord({ seat })]),
 			pid: 1,
 			codeSha: null,
 			candidates: [],
@@ -709,17 +708,17 @@ describe("the seats: line (#3733)", () => {
 		);
 
 	it("gives readings, the chosen plan and both limits failing on a seat passed over", () => {
-		const typed = buildSeat(".claude3", 40, 20);
+		const chosen = buildSeat(".claude3", 40, 20);
 		const spent = buildSeat(".claude2", 98, 95, { fits: 0 });
-		expect(lineOf([spent, typed], typed.seat)).toBe(
+		expect(lineOf([spent, chosen], chosen.seat)).toBe(
 			"seats:     ~/.claude3 week 40% 5h 20%, ~/.claude2 week 98% 5h 95%; next ~/.claude3 (chosen plan); passed over ~/.claude2 week 98% ≥ 97%, 5h 95% ≥ 90%",
 		);
 	});
 
 	it("names only the limit that fails, and the soonest-reset reason", () => {
-		const typed = buildSeat(".claude3", 98, 20, { fits: 0 });
+		const chosen = buildSeat(".claude3", 98, 20, { fits: 0 });
 		const other = buildSeat(".claude2", 40, 20);
-		expect(lineOf([typed, other], typed.seat)).toBe(
+		expect(lineOf([chosen, other], chosen.seat)).toBe(
 			"seats:     ~/.claude3 week 98% 5h 20%, ~/.claude2 week 40% 5h 20%; next ~/.claude2 (soonest reset); passed over ~/.claude3 week 98% ≥ 97%",
 		);
 	});

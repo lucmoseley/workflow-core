@@ -81,17 +81,19 @@ function seatReadingOf(seat, { session, weekly_all: week }, now) {
 
 /**
  * @param {(SeatReading & {fits?: number|null})[]} readings
- * @param {boolean} sizeAll
- * @param {(seat: string) => boolean} isRetryDue
+ * @param {{sizeAll: boolean, typedSeat: string|null,
+ *   isRetryDue: (seat: string) => boolean}} how
  */
-function seatsToRefresh(readings, sizeAll, isRetryDue) {
+function seatsToRefresh(readings, { sizeAll, typedSeat, isRetryDue }) {
 	/** @type {string[]} */
 	const stale = [];
+	let settled = false;
 	for (const r of readings) {
 		if (r.weekFull || r.sessionFull) continue;
 		if (r.week === null || r.session === null) {
-			if (isRetryDue(r.seat)) stale.push(r.seat);
-		} else if (!sizeAll && hasRoom(r) && r.fits !== 0) break;
+			if ((!settled || r.seat === typedSeat) && isRetryDue(r.seat))
+				stale.push(r.seat);
+		} else if (!sizeAll && hasRoom(r) && r.fits !== 0) settled = true;
 	}
 	return stale;
 }
@@ -124,14 +126,14 @@ function sizedSeats(readings, slots, sizeOf, sizeAll) {
  */
 function sizeResumeSeats(seats, resumable, slots, { sizeOf, typedSeat }) {
 	if (slots === 0 || resumable.length === 0) return seats;
-	const parkedSeat = resumable.some((r) => r.parked) ? typedSeat : null;
+	const parkedMoveSeat = resumable.some((r) => r.parked) ? typedSeat : null;
 	let spare = false;
 	return seats.map((s) => {
 		const due = resumable.filter((r) => isSameSeat(r, s)).length;
 		const sized =
 			s.fits === null &&
 			hasRoom(s) &&
-			(due > 0 || !spare || s.seat === parkedSeat)
+			(due > 0 || !spare || s.seat === parkedMoveSeat)
 				? { ...s, fits: sizeOf(s.seat, slots) }
 				: s;
 		spare ||= hasRoom(sized) && (sized.fits ?? 0) > due;
@@ -162,6 +164,7 @@ const sizeParkerSeats = (seats, parkers, sizeOf, typedSeat) =>
  *   probe: (seats: string[]) => {usage: Map<string, string>, probes: Probe[]},
  *   sizeOf: (seat: string, members: number, usageText: string) => number|null,
  *   launchSeat: string|null,
+ *   typedSeat?: string|null,
  *   sizeAll?: boolean,
  *   tries: {triedAt: Record<string, number>, now: number},
  *   loggedOut: LoggedOut,
@@ -170,7 +173,16 @@ const sizeParkerSeats = (seats, parkers, sizeOf, typedSeat) =>
  */
 function readSizedSeats(
 	slots,
-	{ read, probe, sizeOf, launchSeat, sizeAll = false, tries, loggedOut },
+	{
+		read,
+		probe,
+		sizeOf,
+		launchSeat,
+		typedSeat = null,
+		sizeAll = false,
+		tries,
+		loggedOut,
+	},
 ) {
 	/** @type {Map<string, string>} */
 	const usage = new Map();
@@ -194,8 +206,9 @@ function readSizedSeats(
 	};
 	const isRetryDue = (/** @type {string} */ seat) =>
 		tries.now - (tries.triedAt[seat] ?? Number.NEGATIVE_INFINITY) >= STALE_MS;
+	const how = { sizeAll, typedSeat, isRetryDue };
 	let readings = readOrdered();
-	let stale = slots > 0 ? seatsToRefresh(readings, sizeAll, isRetryDue) : [];
+	let stale = slots > 0 ? seatsToRefresh(readings, how) : [];
 	while (true) {
 		if (stale.length > 0) {
 			const printed = probe(stale);
@@ -206,9 +219,7 @@ function readSizedSeats(
 		const sized = sizedSeats(readings, slots, sizeOnce, sizeAll);
 		stale =
 			slots > 0
-				? seatsToRefresh(sized, sizeAll, isRetryDue).filter(
-						(seat) => !usage.has(seat),
-					)
+				? seatsToRefresh(sized, how).filter((seat) => !usage.has(seat))
 				: [];
 		if (stale.length === 0) return { seats: sized, probes };
 	}

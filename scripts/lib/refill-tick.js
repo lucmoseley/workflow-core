@@ -283,7 +283,7 @@ function readPrintedUsage(seats) {
  * @param {string[]} seats
  * @param {number} slots
  * @param {string|undefined} root
- * @param {{launchSeat: string|null, sizeAll?: boolean,
+ * @param {{launchSeat: string|null, typedSeat?: string|null, sizeAll?: boolean,
  *   tries: {triedAt: Record<string, number>, now: number},
  *   loggedOut: import("./seat-reading.js").LoggedOut}} how
  */
@@ -291,13 +291,14 @@ function readSeats(
 	seats,
 	slots,
 	root,
-	{ launchSeat, sizeAll = false, tries, loggedOut },
+	{ launchSeat, typedSeat, sizeAll = false, tries, loggedOut },
 ) {
 	return seatReading.readSizedSeats(slots, {
 		read: (usage) => seatReading.readSeatReadings(seats, usage),
 		probe: readPrintedUsage,
 		sizeOf: seatReading.capSizer(root, log),
 		launchSeat,
+		typedSeat,
 		sizeAll,
 		tries,
 		loggedOut,

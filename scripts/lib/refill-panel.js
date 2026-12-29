@@ -541,13 +541,13 @@ const buildPlanName = (seat) => seat.replace("~/", "");
  * @param {number} now
  * @returns {Row[]}
  */
-function buildLaunchPlanRows({ chosen, readings }, { pending, note }, now) {
-	if (readings.length < 2) return [SIBLING_GAP];
-	const named = chosen === null ? "soonest reset" : buildPlanName(chosen);
+function buildLaunchPlanRows({ readings }, { pending, note }, now) {
+	const [first] = readings;
+	if (!first || readings.length < 2) return [SIBLING_GAP];
 	return [
 		SIBLING_GAP,
 		{
-			text: `Launch on  [${pending ? "…" : named}]`, // ruling:R8686-2
+			text: `Launch on  [${pending ? "…" : buildPlanName(first.seat)}]`, // ruling:R8686-2
 			role: "value",
 			control: { id: "plan" },
 		},
@@ -1124,9 +1124,9 @@ function buildLoopPress({ status, presses }) {
 /** @param {PanelView} view */
 function buildPlanPress({ status, presses }) {
 	if (presses.plan.pending || !status) return null;
-	const { chosen, next, readings } = status.seats;
-	const names = readings.map((r) => r.seat).sort();
-	const at = names.indexOf(chosen ?? next?.seat ?? "");
+	const seats = status.seats.readings.map((r) => r.seat);
+	const names = seats.toSorted();
+	const at = names.indexOf(seats[0] ?? "");
 	const plan = names[(at + 1) % names.length];
 	return plan ? { argv: ["set", "--launch-on", plan], on: true } : null;
 }

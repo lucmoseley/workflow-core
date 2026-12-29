@@ -606,6 +606,41 @@ describe("a tick's seat read past a seat sized 0 (#2432)", () => {
 	});
 });
 
+describe("the walk's read of the plan last typed on (#8686)", () => {
+	const walk = (typedSeat: string | null, triedMs?: number) => {
+		const probed: string[] = [];
+		readSizedSeats(1, {
+			read: () => [
+				buildSeat("a", 10, 10),
+				buildSeat("b", null, null),
+				buildSeat("c", null, null),
+			],
+			probe: (stale: string[]) => {
+				probed.push(...stale);
+				return { usage: new Map(stale.map((s) => [s, ""])), probes: [] };
+			},
+			sizeOf: () => 1,
+			launchSeat: "a",
+			typedSeat,
+			tries: {
+				triedAt: triedMs === undefined ? {} : { b: NOW - triedMs },
+				now: NOW,
+			},
+			loggedOut: {},
+		});
+		return probed;
+	};
+
+	it("reads it where a plan before it has room, and no other unread plan", () => {
+		expect(walk("b")).toEqual(["b"]);
+		expect(walk(null)).toEqual([]);
+	});
+
+	it("waits out a recent failed try", () => {
+		expect(walk("b", 1000)).toEqual([]);
+	});
+});
+
 describe("the launch walk's retry of a seat whose probe failed (#4074)", () => {
 	function walk(triedMs?: number) {
 		const probed: string[][] = [];
@@ -757,7 +792,7 @@ describe("a move's seat reading (#3734)", () => {
 });
 
 describe("a tick's seat read in launch order (#3740)", () => {
-	it("probes and sizes the typed seat first, though it is last in the seat file and stale", () => {
+	it("probes and sizes the chosen plan first, though it is last in the seat file and stale", () => {
 		const probed: string[][] = [];
 		const asked: string[] = [];
 		const out = readSizedSeats(2, {

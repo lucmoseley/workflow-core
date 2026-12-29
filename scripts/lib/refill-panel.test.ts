@@ -73,7 +73,6 @@ const buildPlanSeats = (week: number | null, weekFull = false) => ({
 		buildSeatRead("~/.claude3", 47),
 		buildSeatRead("~/.claude2", week, weekFull),
 	],
-	chosen: "~/.claude3",
 	next: { seat: "~/.claude3", reason: "chosen plan" },
 });
 const WEEK_RESETS = new Date(2026, 10, 2, 20, 0).toISOString();
@@ -83,12 +82,10 @@ const FULL_READINGS = [
 ];
 const FULL_SEATS = {
 	readings: FULL_READINGS,
-	chosen: "~/.claude3",
 	next: null,
 };
 const ON_KEY_SEATS = {
 	readings: FULL_READINGS,
-	chosen: "~/.claude3",
 	next: { seat: "~/.claude2", reason: "overflow" },
 };
 const RUNNING = {
@@ -2074,20 +2071,24 @@ describe("the Burn mode switch", () => {
 });
 
 describe("the plan the loop launches on", () => {
-	const buildOn = (chosen: string | null) => ({
-		...RUNNING,
-		seats: { ...buildPlanSeats(40), chosen },
-	});
+	const buildOn = (first: string) => {
+		const { readings, next } = buildPlanSeats(40);
+		return {
+			...RUNNING,
+			seats: {
+				next,
+				readings: readings.toSorted((r) => (r.seat === first ? -1 : 1)),
+			},
+		};
+	};
 	const planRowOf = (rows: Row[]) =>
 		rows.find((r) => r.text.startsWith("Launch on"));
 
-	it("names the chosen plan, or the order used where none is", () => {
-		expect(planRowOf(rowsOf({ status: buildOn("~/.claude2") }))?.text).toBe(
-			"Launch on  [.claude2]",
-		);
-		expect(planRowOf(rowsOf({ status: buildOn(null) }))?.text).toBe(
-			"Launch on  [soonest reset]",
-		);
+	it("names the plan the loop tries first", () => {
+		for (const first of ["~/.claude2", "~/.claude3"])
+			expect(planRowOf(rowsOf({ status: buildOn(first) }))?.text).toBe(
+				`Launch on  [${first.replace("~/", "")}]`,
+			);
 	});
 
 	it("shows no row with one plan to launch on", () => {
@@ -2102,7 +2103,6 @@ describe("the plan the loop launches on", () => {
 	it.each([
 		["~/.claude3", "~/.claude2"],
 		["~/.claude2", "~/.claude3"],
-		[null, "~/.claude2"],
 	])("moves from %s to %s on a click", async (from, to) => {
 		let shown = buildOn(from);
 		const { calls, run } = runnerOf({

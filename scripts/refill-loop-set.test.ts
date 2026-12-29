@@ -70,6 +70,14 @@ describe("set (#3856)", () => {
 		expect(fs.existsSync(lockFile())).toBe(false);
 	});
 
+	it("takes a plan by the path a shell expands ~ to (#8686)", async () => {
+		const seat = path.join(dir, ".claude2");
+		writeControl({ seats: ["/seat", seat] });
+		const r = await runAt(AT, "set", "--launch-on", seat);
+		expect(r.status).toBe(0);
+		expect(readControl().launchSeat).toBe(seat);
+	});
+
 	it("stores the plan to launch on, and refuses one it does not read (#8686)", async () => {
 		writeControl({ seats: ["/seat", "/other"] });
 		const r = await runAt(AT, "set", "--launch-on", "/other");
@@ -80,7 +88,10 @@ describe("set (#3856)", () => {
 			launchSeat: "/other",
 		});
 		const refused = await runAt(AT, "set", "--launch-on", "/none");
-		expect(refused.status).not.toBe(0);
+		expect(refused.status).toBe(1);
+		expect(refused.stderr).toContain(
+			"/none is not a plan the loop launches on",
+		);
 		expect(refused.stderr).toContain("it takes /seat or /other");
 		expect(readControl().launchSeat).toBe("/other");
 	});
