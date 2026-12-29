@@ -306,3 +306,25 @@ it("charges an unmeasured file the repo's highest named run where no whole-run p
 	};
 	expect(cap(["python3", "test_b.py"], logs)).toBe(970);
 });
+
+it("counts no narrowed run towards the repo's highest, and none past an unreadable record (#8695)", () => {
+	const narrowed = [1, 2, 3, 4, 5].map(() =>
+		buildRow("python3 Reads test_a.py", 90),
+	);
+	expect(peakOf(narrowed, "python3 test_a.py")).toBeNull();
+	const whole = [1, 2, 3, 4, 5].map(() => buildRow("python3 test_a.py", 90));
+	const { dir, write, cap } = buildLogs();
+	const namedRunLog = write("named.jsonl", whole);
+	const words = ["python3", "test_b.py"];
+	expect(cap(words, { namedRunLog })).toBe(90);
+	expect(cap(words, { namedRunLog, gateLog: dir })).toBeNull();
+	expect(cap(words, { namedRunLog, landerLog: dir })).toBeNull();
+});
+
+it("charges a class-named run its own runs before its file's whole runs (#8695)", () => {
+	const rows = [
+		buildRow("python3 Grammar test_a.py", 90),
+		buildRow("python3 test_a.py", 500),
+	];
+	expect(peakOf(rows, "python3 test_a.py Grammar")).toBe(90);
+});

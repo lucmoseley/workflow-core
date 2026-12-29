@@ -3226,7 +3226,7 @@ describe("charges a part-suite no more than its repo's measured whole-run peak (
 			climbMb: 300,
 		});
 		expect(text).toContain(
-			`no more than its measured peak of ${DesignVaultPeak} MB (#5802, #8530)`,
+			`no more than a measured peak of ${DesignVaultPeak} MB (#5802, #8530)`,
 		);
 	});
 
