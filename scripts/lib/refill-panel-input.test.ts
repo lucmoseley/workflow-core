@@ -8,14 +8,14 @@ describe("the mouse reader", () => {
 	it("takes a release in the pressed cell as a click, the first press included", () => {
 		const { read } = createInputReader();
 		expect(read(report(0, 5, 2, "M") + report(0, 5, 2, "m")).clicks).toEqual([
-			2,
+			{ row: 2, column: 5 },
 		]);
 	});
 
 	it("acts on the release, not the press", () => {
 		const { read } = createInputReader();
 		expect(read(report(0, 5, 2, "M")).clicks).toEqual([]);
-		expect(read(report(0, 5, 2, "m")).clicks).toEqual([2]);
+		expect(read(report(0, 5, 2, "m")).clicks).toEqual([{ row: 2, column: 5 }]);
 	});
 
 	it("ignores a release in another cell", () => {
@@ -67,7 +67,7 @@ describe("the mouse reader", () => {
 		const { read } = createInputReader();
 		const whole = report(0, 5, 2, "M") + report(0, 5, 2, "m");
 		expect(read(whole.slice(0, 13)).clicks).toEqual([]);
-		expect(read(whole.slice(13)).clicks).toEqual([2]);
+		expect(read(whole.slice(13)).clicks).toEqual([{ row: 2, column: 5 }]);
 	});
 
 	it("reports an interrupt on Ctrl+C, and neither that nor a click on typed keys", () => {
@@ -82,7 +82,7 @@ describe("the key reader", () => {
 		const { read } = createInputReader();
 		const { keys, clicks } = read(`ab${ESC}[<0;5;2M${ESC}[<0;5;2mc`);
 		expect(keys).toEqual([{ text: "ab" }, { text: "c" }]);
-		expect(clicks).toEqual([2]);
+		expect(clicks).toEqual([{ row: 2, column: 5 }]);
 	});
 
 	it.each([
@@ -236,15 +236,15 @@ describe("what the terminal answers", () => {
 describe("the pointer", () => {
 	it("reports motion's row, with no button or the left held", () => {
 		const { read } = createInputReader();
-		expect(read(`${ESC}[<35;5;7M`).moves).toEqual([7]);
-		expect(read(`${ESC}[<32;5;8M`).moves).toEqual([8]);
+		expect(read(`${ESC}[<35;5;7M`).moves).toEqual([{ row: 7, column: 5 }]);
+		expect(read(`${ESC}[<32;5;8M`).moves).toEqual([{ row: 8, column: 5 }]);
 	});
 
 	it("keeps a press through motion, so it still clicks on release", () => {
 		const { read } = createInputReader();
 		read(`${ESC}[<0;5;7M`);
 		read(`${ESC}[<32;5;7M`);
-		expect(read(`${ESC}[<0;5;7m`).clicks).toEqual([7]);
+		expect(read(`${ESC}[<0;5;7m`).clicks).toEqual([{ row: 7, column: 5 }]);
 	});
 
 	it("takes neither a press nor a release as motion", () => {

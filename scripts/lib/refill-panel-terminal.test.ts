@@ -356,7 +356,9 @@ describe("the wheel", () => {
 		disabled: null,
 	}));
 	const WheelDown = `${ESC}[<65;5;5M`;
-	const clickAt = (row: number) => `${ESC}[<0;5;${row}M${ESC}[<0;5;${row}m`;
+	const clickAt = (row: number, column = 5) =>
+		`${ESC}[<0;${column};${row}M${ESC}[<0;${column};${row}m`;
+	const RightBox = 14;
 	let presses: string[][] = [];
 	const shortTerminal = async (
 		over: Partial<Parameters<typeof openPanel>[0]> = {},
@@ -387,7 +389,7 @@ describe("the wheel", () => {
 		const t = await shortTerminal();
 		expect(t.text()).not.toContain("[ ] l");
 		t.stdin.emit("data", WheelDown.repeat(20));
-		t.stdin.emit("data", clickAt(drawnRowOf(t, "[ ] l")));
+		t.stdin.emit("data", clickAt(drawnRowOf(t, "[ ] l"), RightBox));
 		await vi.advanceTimersByTimeAsync(0);
 		expect(ticks()).toEqual([["set", "--tick", "l", "--json"]]);
 	});
