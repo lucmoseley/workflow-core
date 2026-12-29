@@ -25,11 +25,9 @@ import {
 	target,
 	tmp,
 } from "./headless-sessions-testkit.ts";
-import {
-	buildPlanSettings,
-	overflowEffort,
-	overflowModel,
-} from "./model-table.js";
+import { buildPlanSettings } from "./model-table.js";
+import { transcriptPath } from "./project-slug.js";
+import { writeBuildTranscript } from "./resume-io-fake.ts";
 import {
 	breakCanaryPath,
 	buildLockoutRepo,
@@ -78,9 +76,66 @@ describe("refusing a command line", () => {
 	);
 });
 
+const ROUTING = path.resolve(
+	__dirname,
+	"../fixtures/model-routing/fixture.json",
+);
+const RESUMED = "0f0e0d0c-0000-4000-8000-000000000000";
+
+const startedOn = async (
+	args: string[],
+	extra: Record<string, string> = {},
+) => {
+	const r = await cli(
+		["launch", "--key", KEY_VAR, "--cwd", target, "--budget", "3", ...args],
+		{ WFC_MODEL_ROUTING: ROUTING, ...extra },
+	);
+	expect(r.status).toBe(0);
+	await waitUntil("the fake claude's call", readSeenOrNull);
+	const argv = readSeenOrNull()?.argv ?? [];
+	return [flag(argv, "--model"), flag(argv, "--effort")];
+};
+
+describe("the model a run starts on", () => {
+	const Overflow = ["test-opus-2[1m]", "high"];
+
+	it("is the overflow row's for a session that is no build", async () => {
+		expect(await startedOn(["/triage 7"])).toEqual(Overflow);
+	});
+
+	it("is the overflow row's for a build session under burn mode", async () => {
+		const marker = path.join(tmp, "burn-mode");
+		fs.writeFileSync(marker, "");
+		expect(
+			await startedOn(["/implement 7"], { WFC_BURN_MARKER: marker }),
+		).toEqual(Overflow);
+	});
+
+	it("is the one a resumed build session started on", async () => {
+		writeBuildTranscript(transcriptPath(seat, target, RESUMED));
+		expect(await startedOn(["--resume", RESUMED, "the answer"])).toEqual([
+			"test-fable-1[1m]",
+			"low",
+		]);
+	});
+
+	it("is the overflow row's for a resumed session that is no build", async () => {
+		writeBuildTranscript(transcriptPath(seat, target, RESUMED), {
+			command: "/triage",
+		});
+		expect(await startedOn(["--resume", RESUMED, "the answer"])).toEqual(
+			Overflow,
+		);
+	});
+});
+
 describe("launch", () => {
 	it("prints a job id the dispatcher's parse reads, and spawns claude -p with the run's flags", async () => {
-		const r = await launch({ WFC_SECRETS_FILE: "", XDG_CONFIG_HOME: config });
+		const r = await launch({
+			WFC_SECRETS_FILE: "",
+			XDG_CONFIG_HOME: config,
+			WFC_MODEL_ROUTING: ROUTING,
+		});
 		expect(r.status).toBe(0);
 		const jobId = dispatcherJobId(r.stdout);
 		expect(jobId).toMatch(/^[0-9a-f]{8}$/);
@@ -93,11 +148,13 @@ describe("launch", () => {
 		expect(flag(seen.argv, "--output-format")).toBe("stream-json");
 		expect(seen.argv).toContain("--verbose");
 		expect(flag(seen.argv, "--max-budget-usd")).toBe("12.5");
-		expect(flag(seen.argv, "--model")).toBe(overflowModel());
-		expect(flag(seen.argv, "--effort")).toBe(overflowEffort());
+		expect(flag(seen.argv, "--model")).toBe("test-fable-1[1m]");
+		expect(flag(seen.argv, "--effort")).toBe("low");
+		vi.stubEnv("WFC_MODEL_ROUTING", ROUTING);
 		expect(JSON.parse(flag(seen.argv, "--settings")).modelSettings).toEqual(
 			buildPlanSettings(false).modelSettings,
 		);
+		vi.unstubAllEnvs();
 		expect(flag(seen.argv, "--append-system-prompt")).toContain("needs input:");
 		const sessionId = flag(seen.argv, "--session-id");
 		expect(r.stdout.split("\n")[1]).toBe(`session ${sessionId}`);

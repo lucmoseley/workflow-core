@@ -6,6 +6,7 @@ const { worktreeRoot } = require("./lib/host-root.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { flagValue, parseOrExit } = require("./lib/cli-args.js");
 const {
+	buildSessionRow,
 	loadRouting,
 	launchSpelling,
 	RAISE,
@@ -42,6 +43,12 @@ const buildCell = (alias, effort) => `${code(modelId(alias))}, ${effort}`;
 function buildSessionCell(burn) {
 	const { session } = loadRouting();
 	return buildCell(session, code(settingsEffort(burn, session)));
+}
+
+/** @param {boolean} burn */
+function buildLaunchedCell(burn) {
+	const row = buildSessionRow(burn);
+	return row ? buildCell(row.to, code(row.effort)) : buildSessionCell(burn);
 }
 
 /**
@@ -83,7 +90,8 @@ const ALIAS_WORK = {
 function buildJobs() {
 	const { models, modes } = loadRouting();
 	return [
-		{ label: "every session", cell: buildSessionCell },
+		{ label: "a launched `/implement` session", cell: buildLaunchedCell },
+		{ label: "every other session", cell: buildSessionCell },
 		{
 			label: "code review",
 			cell: (burn) => buildTypeCell(burn, "code-reviewer"),

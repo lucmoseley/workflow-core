@@ -10,6 +10,8 @@ const {
 	overflowEffort,
 	overflowModel,
 } = require("./model-table.js");
+const { readBuildArgs, routedBuildArgs } = require("./build-launch.mts");
+const { isBurnOn } = require("./burn-mode.js");
 const { caught } = require("./caught.js");
 const {
 	flagValue,
@@ -30,6 +32,7 @@ const { forgetRoots } = require("./inherited-roots.js");
 const { launchAuthRefusal } = require("./launch-auth.js");
 const { withDesignPlugin } = require("./design-pass.mts");
 const { buildOverflowLaunch, OVERFLOW_KEY_VAR } = require("./overflow-key.js");
+const { transcriptPath } = require("./project-slug.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
 const { scriptPath } = require("./script-path.js");
 const { settingsLockout } = require("./settings-lockout.js");
@@ -42,6 +45,20 @@ const buildOverflowName = (name) =>
 	name.startsWith(OVERFLOW_PREFIX) ? name : `${OVERFLOW_PREFIX}${name}`;
 
 /** @typedef {import("./headless-runs.js").RunRecord} RunRecord */
+
+/**
+ * @param {{seat: string, cwd: string, prompt: string, resume?: string}} run
+ * @returns {string[]}
+ */
+function readModelArgs({ seat, cwd, prompt, resume }) {
+	const build =
+		resume === undefined
+			? routedBuildArgs(prompt, isBurnOn())
+			: readBuildArgs(transcriptPath(seat, cwd, resume));
+	return build.length > 0
+		? build
+		: ["--model", overflowModel(), "--effort", overflowEffort()];
+}
 
 /**
  * @param {{keyVar: string, cwd: string, budgetUsd?: number, prompt: string,
@@ -78,6 +95,14 @@ function launch({
 	const refusal = launchAuthRefusal({ bin, env, cwd, settings, bg: false });
 	if (refusal) return { why: refusal };
 
+	/** @type {string[]} */
+	let modelArgs;
+	try {
+		modelArgs = readModelArgs({ seat: seat.dir, cwd, prompt, resume });
+	} catch (e) {
+		return { why: caught(e).message };
+	}
+
 	const { jobId, dir } = freshRunDir();
 	const jobDir = path.join(dir, "job");
 	fs.mkdirSync(path.join(jobDir, "tmp"), { recursive: true });
@@ -101,10 +126,7 @@ function launch({
 			"--output-format",
 			"stream-json",
 			"--verbose",
-			"--model",
-			overflowModel(),
-			"--effort",
-			overflowEffort(),
+			...modelArgs,
 			...(budgetUsd === undefined
 				? []
 				: ["--max-budget-usd", String(budgetUsd)]),

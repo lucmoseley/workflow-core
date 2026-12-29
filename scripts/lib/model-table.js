@@ -22,7 +22,7 @@ const BARE_TYPE = /^[\w-]+$/;
  * @typedef {{to: string, effort: string | null}} Row
  * @typedef {{to: string, effort: string}} ClassRow
  * @typedef {{modelSettings: Record<string, string>,
- *   classes: Record<string, ClassRow>, route: Record<string, Row>}} Mode
+ *   build: ClassRow | null, classes: Record<string, ClassRow>, route: Record<string, Row>}} Mode
  * @typedef {{models: string[], issue: number}} HarnessAudit
  * @typedef {{models: Record<string, {id: string, also: string[]}>,
  *   session: string,
@@ -94,6 +94,17 @@ function settingsFault(at, modelSettings, aliases) {
 
 /**
  * @param {string} at
+ * @param {unknown} row
+ * @param {string[]} aliases
+ */
+function fixedRowFault(at, row, aliases) {
+	if (!isObject(row)) return `${at} is not a row`;
+	if (!isAlias(row.to, aliases)) return `${at}.to is not a known alias`;
+	return isLevel(row.effort) ? "" : `${at}.effort is not an effort level`;
+}
+
+/**
+ * @param {string} at
  * @param {unknown} classes
  * @param {string[]} aliases
  */
@@ -102,11 +113,8 @@ function classesFault(at, classes, aliases) {
 	for (const [type, row] of Object.entries(classes)) {
 		if (!BARE_TYPE.test(type) || type === "fork")
 			return `${at}.classes.${type} is not a bare agent-type name`;
-		if (!isObject(row)) return `${at}.classes.${type} is not a row`;
-		if (!isAlias(row.to, aliases))
-			return `${at}.classes.${type}.to is not a known alias`;
-		if (!isLevel(row.effort))
-			return `${at}.classes.${type}.effort is not an effort level`;
+		const fault = fixedRowFault(`${at}.classes.${type}`, row, aliases);
+		if (fault) return fault;
 	}
 	return "";
 }
@@ -142,6 +150,10 @@ function modeFault(name, mode, aliases) {
 	if (!isObject(mode)) return `${at} is missing`;
 	return firstOf([
 		() => settingsFault(at, mode.modelSettings, aliases),
+		() =>
+			mode.build === null
+				? ""
+				: fixedRowFault(`${at}.build`, mode.build, aliases),
 		() => classesFault(at, mode.classes, aliases),
 		() => routeFault(at, mode.route, aliases),
 	]);
@@ -262,11 +274,18 @@ function rowOf(burn, alias) {
 	return row;
 }
 
+/** @param {boolean} burn */
+const buildSessionRow = (burn) => modeOf(burn).build;
+
 /** @returns {string[]} */
 function routedModels() {
 	const rows = [false, true].flatMap((burn) => {
-		const { classes, route } = modeOf(burn);
-		return [...Object.values(classes), ...Object.values(route)];
+		const { build, classes, route } = modeOf(burn);
+		return [
+			...(build ? [build] : []),
+			...Object.values(classes),
+			...Object.values(route),
+		];
 	});
 	const aliases = [loadRouting().session, ...rows.map(({ to }) => to)];
 	return [...new Set(aliases.map(modelId))].sort();
@@ -633,6 +652,8 @@ function routeNamed(call, from, burn) {
 module.exports = {
 	LEVELS,
 	RAISE,
+	aliasOf,
+	buildSessionRow,
 	isOnClassModel,
 	isOverflowSession,
 	isRoutedAway,
