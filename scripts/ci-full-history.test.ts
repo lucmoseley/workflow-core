@@ -90,17 +90,12 @@ it("fails where every attempt stalls, naming each (#8680)", () => {
 
 it("is refused by real git while a shallow.lock stands, as the stand-in is", () => {
 	const git = (cwd: string, ...args: string[]) =>
-		execFileSync(
-			"git",
-			["-c", "user.name=t", "-c", "user.email=t@t", ...args],
-			{
-				cwd,
-				stdio: "pipe",
-			},
-		);
+		execFileSync("git", args, { cwd, stdio: "pipe" });
 	const origin = path.join(tmp, "origin");
 	const clone = path.join(tmp, "clone");
 	git(tmp, "init", "-q", origin);
+	git(origin, "config", "user.name", "t");
+	git(origin, "config", "user.email", "t@t");
 	git(origin, "commit", "-q", "--allow-empty", "-m", "one");
 	git(origin, "commit", "-q", "--allow-empty", "-m", "two");
 	git(tmp, "clone", "-q", "--depth=1", `file://${origin}`, clone);
