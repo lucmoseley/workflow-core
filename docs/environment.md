@@ -117,10 +117,10 @@ Two limits:
 
 ```sh
 # /etc/default/earlyoom
-EARLYOOM_ARGS="-r 3600 -m 8 -s 100 --avoid '(^|/)(init|systemd|sshd|bash|sleep|dbus-daemon|gpg-agent|at-spi-bus-laun|at-spi2-registr|git-remote-http|[(]sd-pam[)]|memwatch[.]sh|[0-9]+[.][0-9]+[.][0-9]+)$'"
+EARLYOOM_ARGS="-r 3600 -m 8,7 -s 100,100 --avoid '(^|/)(init|systemd|sshd|bash|sleep|dbus-daemon|gpg-agent|at-spi-bus-laun|at-spi2-registr|git-remote-http|[(]sd-pam[)]|memwatch[.]sh|[0-9]+[.][0-9]+[.][0-9]+)$'"
 ```
 
-Sole OOM safety net while swap stays at 2 GB.
+Sole OOM safety net while swap stays at 2 GB. SIGTERM at 8% available, SIGKILL at 7%: a working `tsc` catches SIGTERM and keeps growing (#8671).
 
 **`--avoid` spares what a kill frees nothing by (#3082, #3094).** <!-- ruling:R8569-1 -->
 earlyoom 1.7 matches it against comm and takes 300 off a match's `oom_score`. A process's comm is the basename of the path that exec'd it, cut to 15 characters: `at-spi-bus-launcher` reads `at-spi-bus-laun`. Hosts, pty hosts and spares run the versioned binary and read `2.1.310`, so they match. `claude -p`, `claude agents` and `claude daemon run` run the launcher and read `claude`, and stay unmatched (#4122): matched, a daemon would rank under every plumbing process, though it holds the memory a kill frees and its replacement adopts the sessions. No `--prefer`: every node process's comm is `MainThread`, so no name can single out a test worker. **Spell a literal with brackets, never a backslash**: the value passes through systemd's `EnvironmentFile` quoting first.
@@ -129,9 +129,9 @@ earlyoom 1.7 matches it against comm and takes 300 off a match's `oom_score`. A 
 
 **The refill loop runs at `oom_score_adj` 0 and is not shielded (#4130).** The boot unit declares it, since the manager's default of 200 adds 133 points and would make the loop the first kill. Its children inherit the value, so a negative one would shield the lander and every session. Earlyoom can still kill it, so §4's watch timer brings it back.
 
-> **Trap — `-M` is not a swap flag.** It sets *minimum memory in KiB*. Passing `-M` alongside `-m` silently overwrites the percentage threshold to ~0.00%: earlyoom stays `active` and never fires. Swap flags are `-s`/`-S`. Conditions are **ANDed**, so `-s` must be `100` for the memory threshold to govern alone.
+> **Trap — `-M` is not a swap flag.** It sets *minimum memory in KiB*. Passing `-M` alongside `-m` silently overwrites the percentage threshold to ~0.00%: earlyoom stays `active` and never fires. Swap flags are `-s`/`-S`. Conditions are **ANDed**, so `-s` must be `100,100` for the memory thresholds to govern alone: a lone `100` leaves SIGKILL waiting for swap to be half used.
 >
-> Verify: `systemctl status earlyoom --no-pager` must report `mem <= 8.00%`.
+> Verify: `journalctl -b -u earlyoom | grep 'when mem'` must show `SIGTERM when mem <=  8.00% and swap <= 100.00%` and `SIGKILL when mem <=  7.00% and swap <= 100.00%`.
 
 ---
 

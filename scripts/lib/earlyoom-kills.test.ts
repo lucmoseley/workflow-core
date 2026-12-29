@@ -16,6 +16,7 @@ import {
 	buildEarlyoomBannerLine,
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
+	buildJournalLine,
 	ONE_BOOT,
 	ONE_BOOT_DASHED,
 	writeFailingJournalctl,
@@ -76,6 +77,33 @@ describe("readIncidents (#3094)", () => {
 		expect(second.kills).toHaveLength(1);
 		expect(isOver(second, T0 + 95 * MIN)).toBe(false);
 		expect(isOver(second, T0 + 96 * MIN)).toBe(true);
+	});
+
+	it("reads a kill whose first signal is SIGKILL (#8671)", () => {
+		vi.stubEnv(
+			"WFC_JOURNALCTL",
+			writeJournalctl(dir, [
+				buildEarlyoomReadingLine(T0, 690),
+				buildJournalLine(
+					T0,
+					"earlyoom[180]",
+					"low memory! at or below SIGKILL limits: mem  7.00%, swap 100.00%",
+				),
+				buildEarlyoomSignalLine(T0, 2_832_865, "tsc", {
+					rss: 2099,
+					sig: "SIGKILL",
+				}),
+			]),
+		);
+		expect(readAll().flatMap((i: { kills: object[] }) => i.kills)).toEqual([
+			expect.objectContaining({
+				pid: 2_832_865,
+				kind: "test or build",
+				availMiB: 690,
+				rssMiB: 2099,
+				signals: 1,
+			}),
+		]);
 	});
 
 	it("reads an incident whole that began before the window, reading further back", () => {
