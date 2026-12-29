@@ -9,11 +9,13 @@ import { parseJsonl } from "./lib/jsonl.js";
 import { DELEGATED_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 
 function readStagedLedger(rel: string) {
-	const { rows, bad } = parseJsonl(readBlobText(INDEX_REV, rel));
+	const text = readBlobText(INDEX_REV, rel);
+	const lines = text.split("\n");
+	const { entries, bad } = parseJsonl(text);
 	return {
-		held: rows.flatMap((row) =>
+		held: entries.flatMap(({ row, line }) =>
 			typeof row.id === "string"
-				? [{ id: row.id, text: JSON.stringify(row) }]
+				? [{ id: row.id, text: lines[line - 1] ?? "" }]
 				: [],
 		),
 		unparsed: bad.map((n) => `${rel} line ${n}`),
@@ -55,7 +57,7 @@ export const SPEC: CheckSpec = {
 		}
 		return {
 			noun: "ruling ledger fault(s)",
-			count: unparsed.length + twice.length,
+			count: unparsed.length + copied.length + minted.length,
 		};
 	},
 };

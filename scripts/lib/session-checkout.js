@@ -230,11 +230,11 @@ function isMerging(dir) {
 function mergeMain(dir, review, run) {
 	const rev = review === null ? VERIFIED_REF : readMainCommit(dir, review.at);
 	const named = review === null ? VERIFIED_REF : short(rev);
-	if (
+	const isMerged =
 		gitShown(["merge", "--no-commit", "--no-ff", rev], dir).ok ||
-		settledRulings(dir)
-	) {
-		collapseDoubledDecisions(mergingTree(dir));
+		settledRulings(dir);
+	if (isMerging(dir)) collapseDoubledDecisions(buildMergingTree(dir));
+	if (isMerged) {
 		if (review !== null) reanchorMerge(dir, review.guards);
 		if (
 			gitShown(["commit", "--no-edit"], dir, {
@@ -268,12 +268,12 @@ function settledRulings(dir) {
 		.filter(Boolean);
 	if (files.length === 0) return false;
 	return (
-		settleRulingsConflicts(mergingTree(dir), files, "theirs").length === 0
+		settleRulingsConflicts(buildMergingTree(dir), files, "theirs").length === 0
 	);
 }
 
 /** @param {string} dir */
-const mergingTree = (dir) => ({
+const buildMergingTree = (dir) => ({
 	root: dir,
 	git: (/** @type {string[]} */ args) => git(args, dir),
 });

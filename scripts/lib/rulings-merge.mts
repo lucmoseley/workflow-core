@@ -323,6 +323,7 @@ export function collapseDoubledDecisions(tree: MergingTree): void {
 	const text = readWorking(tree, DELEGATED_REL);
 	const once = dropRepeatedLines(text);
 	if (once === text) return;
+	if (tree.git(["ls-files", "-u", "--", DELEGATED_REL]).trim()) return;
 	writeFileAtomic(path.join(tree.root, DELEGATED_REL), once);
 	tree.git(["add", "--", DELEGATED_REL]);
 }

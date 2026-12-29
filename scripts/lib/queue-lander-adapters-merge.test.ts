@@ -64,7 +64,6 @@ describe("merging a batch", () => {
 
 	it("keeps one copy of a ledger row that a union merge doubled, and both of two rows under one id (#8663)", () => {
 		const ledger = ".claude/rulings/delegated.jsonl";
-		const row = (id: string) => buildDelegatedRow(id);
 		const reminted = buildDelegatedRow("R4-1", ["R1-1"]);
 		const record = (rows: readonly string[]) => () => {
 			fs.writeFileSync(
@@ -76,17 +75,27 @@ describe("merging a batch", () => {
 		const seed = commitAt(
 			"ledger",
 			git(work, "rev-parse", "HEAD"),
-			record([row("R1-1")]),
+			record([buildDelegatedRow("R1-1")]),
 		);
 		const base = commitAt(
 			"main-ahead",
 			seed,
-			record([row("R1-1"), row("R2-1"), row("R3-1"), row("R4-1")]),
+			record([
+				buildDelegatedRow("R1-1"),
+				buildDelegatedRow("R2-1"),
+				buildDelegatedRow("R3-1"),
+				buildDelegatedRow("R4-1"),
+			]),
 		);
 		const sha = commitAt(
 			"a",
 			seed,
-			record([row("R1-1"), row("R3-1"), row("R5-1"), reminted]),
+			record([
+				buildDelegatedRow("R1-1"),
+				buildDelegatedRow("R3-1"),
+				buildDelegatedRow("R5-1"),
+				reminted,
+			]),
 		);
 		const merged = mergedSha(
 			stubGatedGit().mergeMembers(base, [{ name: "a", sha, pushedAt: 1 }])
@@ -96,12 +105,12 @@ describe("merging a batch", () => {
 			git(work, "show", `${merged}:${ledger}`).trim().split("\n").sort(),
 		).toEqual(
 			[
-				row("R1-1"),
-				row("R2-1"),
-				row("R3-1"),
-				row("R4-1"),
+				buildDelegatedRow("R1-1"),
+				buildDelegatedRow("R2-1"),
+				buildDelegatedRow("R3-1"),
+				buildDelegatedRow("R4-1"),
 				reminted,
-				row("R5-1"),
+				buildDelegatedRow("R5-1"),
 			].sort(),
 		);
 	});

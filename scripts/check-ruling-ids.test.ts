@@ -76,7 +76,11 @@ describe("check-ruling-ids (#8371)", () => {
 			buildDelegatedRow("R7-2"),
 			buildDelegatedRow("R7-2", ["R7-1"]),
 		]);
-		expect(commit("Track a decision").out).toContain("R7-2 is minted twice");
+		const within = commit("Track a decision");
+		expect(within.status).toBe(1);
+		expect(within.out).toContain("R7-2 is minted twice");
+		expect(within.out).toContain("re-record the later one");
+		expect(within.out).toContain("1 ruling ledger fault(s)");
 		ledger("R7-2");
 		expect(commit("Track a decision").status).toBe(0);
 	});
@@ -86,8 +90,11 @@ describe("check-ruling-ids (#8371)", () => {
 		ledger("R7-2", "R7-3", "R7-2");
 		const doubled = commit("Merge a decision by hand");
 		expect(doubled.status).toBe(1);
-		expect(doubled.out).toContain("R7-2's row is held twice");
+		expect(doubled.out).toContain(
+			"R7-2's row is held twice, both copies the same: delete one, and keep the id",
+		);
 		expect(doubled.out).not.toContain("re-record");
+		expect(doubled.out).toContain("1 ruling ledger fault(s)");
 		ledger("R7-2", "R7-3");
 		expect(commit("Merge a decision by hand").status).toBe(0);
 	});
