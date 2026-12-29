@@ -225,3 +225,4 @@
 {"id":"R8667-3","issue":8667,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8667#issuecomment-8172560146","governs":[]}
 {"id":"R8670-1","issue":8670,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8670#issuecomment-8172949298","governs":[]}
 {"id":"R8656-1","issue":8656,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8656#issuecomment-8173956114","governs":["scripts/lib/rulings-reread.mts"]}
+{"id":"R8656-2","issue":8656,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8656#issuecomment-8174363322","governs":["scripts/lib/rulings-reread.mts"],"supersedes":["R8656-1"]}

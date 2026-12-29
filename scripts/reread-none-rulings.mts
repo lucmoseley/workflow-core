@@ -23,6 +23,7 @@ import { foldedFaults, parseRegister } from "./lib/rulings.mts";
 import { parsePaidRows } from "./lib/rulings-owed.mts";
 import { KEYS_REL, PAID_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 import {
+	buildSearchQueries,
 	type History,
 	type LogRow,
 	OUTCOMES,
@@ -107,36 +108,32 @@ function judge(prompt: string, schema: object) {
 	return parseJudgeReply(r.stdout);
 }
 
-// 256 at most: https://docs.github.com/en/rest/search/search#limitations-on-query-length
-const PHRASE_CHARS = 200;
-
-function searchTrackers(
+const searchTrackers = (
 	phrase: string,
 	trackers: readonly string[],
-): TrackerHit[] {
-	const words = phrase.replaceAll('"', " ").slice(0, PHRASE_CHARS + 1);
-	const cut =
-		words.length > PHRASE_CHARS
-			? words.slice(0, words.lastIndexOf(" "))
-			: words;
-	const q = `"${cut}" is:issue (${trackers.map((t) => `repo:${t}`).join(" OR ")})`;
-	return objectsOrThrow(
-		ghApiSlurp([
-			...["-X", "GET", "search/issues", "-f", `q=${q}`],
-			...["-f", "advanced_search=true"],
-		]),
-		"the tracker search",
-	)
-		.flatMap((page) => objectsOrThrow(page.items, "the tracker search"))
+): TrackerHit[] =>
+	buildSearchQueries(phrase, trackers)
+		.flatMap((q) =>
+			objectsOrThrow(
+				ghApiSlurp([
+					...["-X", "GET", "search/issues", "-f", `q=${q}`],
+					...["-f", "advanced_search=true"],
+				]),
+				"the tracker search",
+			),
+		)
+		.flatMap((page) =>
+			objectsOrThrow(page.items, "the tracker search", {
+				repository_url: "string",
+				number: "number",
+				body: "stringOrNull",
+			}),
+		)
 		.map((i) => ({
-			repo: String(i.repository_url ?? "")
-				.split("/")
-				.slice(-2)
-				.join("/"),
-			issue: Number(i.number),
-			body: String(i.body ?? ""),
+			repo: i.repository_url.split("/").slice(-2).join("/"),
+			issue: i.number,
+			body: i.body ?? "",
 		}));
-}
 
 const buildFiler =
 	(tracker: string | null, labelled: Set<string>): Ports["file"] =>
