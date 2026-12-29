@@ -594,7 +594,10 @@ def launched(tmp_path, name, entrypoint):
     return tree(tmp_path, records, name=name)
 
 
-def test_script_launched_sessions_do_not_lift_a_day_over_the_floor(tmp_path):
+# #8687
+def test_script_launched_sessions_do_not_lift_a_day_over_the_floor_unlike_test_a_repo_with_fifty_session_days_is_read_by_their_median_alone(
+    tmp_path,
+):
     for i in range(49):
         launched(tmp_path, f"typed{i}.jsonl", "cli")
     launched(tmp_path, "unmarked.jsonl", None)
