@@ -10,6 +10,7 @@ import {
 	parseJsonlRow,
 	readJsonl,
 	readLastJsonlRow,
+	readWholeJsonlRows,
 } from "./jsonl.js";
 import { present } from "./present-testkit.ts";
 
@@ -250,5 +251,29 @@ describe("readLastJsonlRow", () => {
 
 	it("throws on a read error other than a missing file", () => {
 		expect(() => readLastJsonlRow(dir)).toThrow();
+	});
+});
+
+describe("readWholeJsonlRows", () => {
+	it("gives every row, and undefined for a missing file", () => {
+		expect(readWholeJsonlRows(write('{"a":1}\n\n{"a":2}\n'))).toEqual([
+			{ a: 1 },
+			{ a: 2 },
+		]);
+		expect(readWholeJsonlRows(path.join(dir, "absent.jsonl"))).toBeUndefined();
+	});
+
+	it("refuses a file with a bad line, naming the file and lines", () => {
+		const file = write('{"a":1}\n{"a":2},\n[1]\n');
+		expect(() => readWholeJsonlRows(file)).toThrow(
+			`${file}: lines 2, 3 are not JSON`,
+		);
+	});
+
+	it("refuses a line a crash zeroed (#8684)", () => {
+		const file = write('{"a":1}\n\0\0{"a":2},\n{"a":3}\n');
+		expect(() => readWholeJsonlRows(file)).toThrow(
+			`${file}: lines 2 are not JSON`,
+		);
 	});
 });

@@ -21,7 +21,7 @@ const { coreRoot, foldPostedText } = require("./script-path.js");
 const lapse = require("./lapse-check.mts");
 const gain = require("./repo-gain.mts");
 const purpose = require("./purpose-check.mts");
-const { readJsonl } = require("./jsonl.js");
+const { readWholeJsonlRows } = require("./jsonl.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const { objectsOrThrow, stringOrEmpty } = require("./json-shape.mts");
 const { PARKED_LABEL } = require("./parked.js");
@@ -608,7 +608,7 @@ function readLapse(nowMs) {
 	try {
 		const file = path.join(root, lapse.DATASET);
 		const line = lapse.buildMorningLine(
-			lapse.parseRows(readJsonl(file)?.rows, file),
+			lapse.parseRows(readWholeJsonlRows(file), file),
 			nowMs,
 		);
 		return line === null
@@ -629,7 +629,7 @@ function readLapse(nowMs) {
 function readUntold({ dataset, parse, build }, reviews) {
 	try {
 		const file = path.join(coreRoot(), dataset);
-		const built = build(parse(readJsonl(file)?.rows, file));
+		const built = build(parse(readWholeJsonlRows(file), file));
 		if (built === null) return null;
 		const line = foldPostedText(built);
 		return reviews.some(({ body }) => body.includes(line)) ? null : line;
