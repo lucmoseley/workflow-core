@@ -12,7 +12,13 @@ import {
 } from "./lander-testkit.ts";
 import { queueGit } from "./queue-lander-adapters.js";
 import { mergedSha, stubGatedGit } from "./queue-lander-adapters-testkit.ts";
-import { buildEntry, type Row, writeRegister } from "./rulings-testkit.ts";
+import {
+	buildDelegatedRow,
+	buildEntry,
+	type Row,
+	writeDelegated,
+	writeRegister,
+} from "./rulings-testkit.ts";
 import { restoreStderr, spyStderr } from "./write-fd-testkit.ts";
 
 landerSandbox({ coreHost: true });
@@ -54,6 +60,50 @@ describe("merging a batch", () => {
 				.split("\n")
 				.map((l) => JSON.parse(l).id),
 		).toEqual(["R1", "R10-1", "R11-1"]);
+	});
+
+	it("keeps one copy of a ledger row that a union merge doubled, and both of two rows under one id (#8663)", () => {
+		const ledger = ".claude/rulings/delegated.jsonl";
+		const row = (id: string) => buildDelegatedRow(id);
+		const reminted = buildDelegatedRow("R4-1", ["R1-1"]);
+		const record = (rows: readonly string[]) => () => {
+			fs.writeFileSync(
+				path.join(work, ".gitattributes"),
+				`${ledger} merge=union\n`,
+			);
+			writeDelegated(work, rows);
+		};
+		const seed = commitAt(
+			"ledger",
+			git(work, "rev-parse", "HEAD"),
+			record([row("R1-1")]),
+		);
+		const base = commitAt(
+			"main-ahead",
+			seed,
+			record([row("R1-1"), row("R2-1"), row("R3-1"), row("R4-1")]),
+		);
+		const sha = commitAt(
+			"a",
+			seed,
+			record([row("R1-1"), row("R3-1"), row("R5-1"), reminted]),
+		);
+		const merged = mergedSha(
+			stubGatedGit().mergeMembers(base, [{ name: "a", sha, pushedAt: 1 }])
+				.result,
+		);
+		expect(
+			git(work, "show", `${merged}:${ledger}`).trim().split("\n").sort(),
+		).toEqual(
+			[
+				row("R1-1"),
+				row("R2-1"),
+				row("R3-1"),
+				row("R4-1"),
+				reminted,
+				row("R5-1"),
+			].sort(),
+		);
 	});
 
 	it("merges past a pre-commit hook it cannot execute, as git commits past one, saying no gate ran (#4545)", () => {

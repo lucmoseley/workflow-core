@@ -19,6 +19,7 @@ import {
 	tmp,
 	worktree,
 } from "./lib/session-checkout-testkit.ts";
+import { buildDelegatedRow } from "./lib/rulings-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
 
 // code-edges loads: keep-hook-shims.js
@@ -69,6 +70,29 @@ it("settles a registry-anchor conflict through the per-row merge driver, with no
 	expect(r.status, r.stderr).toBe(0);
 	expect(git(origin, "show", `queue/one:${anchors}`)).toBe(
 		write({ a: "a1", b: "b2" }).trim(),
+	);
+});
+
+it("lands one copy of a ledger row that a union merge of main doubled (#8663)", () => {
+	const ledger = ".claude/rulings/delegated.jsonl";
+	const rows = (...ids: string[]) =>
+		ids.map((id) => `${buildDelegatedRow(id)}\n`).join("");
+	landOnOrigin({ ".gitattributes": `${ledger} merge=union\n` });
+	fs.mkdirSync(path.join(tmp, "other", ".claude", "rulings"), {
+		recursive: true,
+	});
+	landOnOrigin({ [ledger]: rows("R1-1") });
+	expect(run(main, "cut", "one").status).toBe(0);
+	const dir = worktree("one");
+	commitIn(dir, { [ledger]: rows("R1-1", "R3-1", "R4-1") }, "mine");
+	landOnOrigin({ [ledger]: rows("R1-1", "R2-1", "R3-1") });
+
+	const r = run(dir, "land");
+
+	expect(r.status, r.stderr).toBe(0);
+	const landed = git(origin, "show", `queue/one:${ledger}`);
+	expect(landed.trim().split("\n").sort()).toEqual(
+		rows("R1-1", "R2-1", "R3-1", "R4-1").trim().split("\n"),
 	);
 });
 

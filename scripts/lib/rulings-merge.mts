@@ -305,6 +305,28 @@ function readWorking(tree: MergingTree, rel: string): string {
 	return dataOrThrow(readText(path.join(tree.root, rel))) ?? "";
 }
 
+function dropRepeatedLines(text: string): string {
+	const seen = new Set<string>();
+	return text
+		.split("\n")
+		.filter((line) => {
+			if (!line.trim()) return true;
+			const isFirst = !seen.has(line);
+			seen.add(line);
+			return isFirst;
+		})
+		.join("\n");
+}
+
+// #8663
+export function collapseDoubledDecisions(tree: MergingTree): void {
+	const text = readWorking(tree, DELEGATED_REL);
+	const once = dropRepeatedLines(text);
+	if (once === text) return;
+	writeFileAtomic(path.join(tree.root, DELEGATED_REL), once);
+	tree.git(["add", "--", DELEGATED_REL]);
+}
+
 export function settleRulingsConflicts(
 	tree: MergingTree,
 	conflicted: readonly string[],

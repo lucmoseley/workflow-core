@@ -65,17 +65,31 @@ const commit = (message: string) => {
 };
 
 describe("check-ruling-ids (#8371)", () => {
-	it("refuses an id held twice across the register and the delegated ledger, or twice in either", () => {
+	it("refuses an id held twice across the register and the delegated ledger, or by two different rows of either", () => {
 		writeRegister(dir, [buildEntry("R7-1")], {});
 		expect(commit("Seed").status).toBe(0);
 		ledger("R7-1");
 		const across = commit("Track a decision");
 		expect(across.status).toBe(1);
 		expect(across.out).toContain("R7-1 is minted twice");
-		ledger("R7-2", "R7-2");
+		writeDelegated(dir, [
+			buildDelegatedRow("R7-2"),
+			buildDelegatedRow("R7-2", ["R7-1"]),
+		]);
 		expect(commit("Track a decision").out).toContain("R7-2 is minted twice");
 		ledger("R7-2");
 		expect(commit("Track a decision").status).toBe(0);
+	});
+
+	it("asks for one copy of a row held twice to be deleted, never for a second id (#8663)", () => {
+		writeRegister(dir, [buildEntry("R7-1")], {});
+		ledger("R7-2", "R7-3", "R7-2");
+		const doubled = commit("Merge a decision by hand");
+		expect(doubled.status).toBe(1);
+		expect(doubled.out).toContain("R7-2's row is held twice");
+		expect(doubled.out).not.toContain("re-record");
+		ledger("R7-2", "R7-3");
+		expect(commit("Merge a decision by hand").status).toBe(0);
 	});
 
 	it("refuses the merged tree of two branches that each minted one id, where each passed alone", async () => {

@@ -40,7 +40,10 @@ const { readPreCommitHook, runRangeHook } = require("./range-hook.mts");
 const { ANCHORS } = require("./registry-anchors-file.js");
 const { MOVED, MOVED_LINE } = require("./land-refusal.js");
 const { short } = require("./lander-git.js");
-const { settleRulingsConflicts } = require("./rulings-merge.mts");
+const {
+	collapseDoubledDecisions,
+	settleRulingsConflicts,
+} = require("./rulings-merge.mts");
 const { shellQuote } = require("./sh-quote.mts");
 const { runStartLander } = require("./lander-start.js");
 const {
@@ -231,6 +234,7 @@ function mergeMain(dir, review, run) {
 		gitShown(["merge", "--no-commit", "--no-ff", rev], dir).ok ||
 		settledRulings(dir)
 	) {
+		collapseDoubledDecisions(mergingTree(dir));
 		if (review !== null) reanchorMerge(dir, review.guards);
 		if (
 			gitShown(["commit", "--no-edit"], dir, {
@@ -263,12 +267,16 @@ function settledRulings(dir) {
 		.split("\n")
 		.filter(Boolean);
 	if (files.length === 0) return false;
-	const tree = {
-		root: dir,
-		git: (/** @type {string[]} */ args) => git(args, dir),
-	};
-	return settleRulingsConflicts(tree, files, "theirs").length === 0;
+	return (
+		settleRulingsConflicts(mergingTree(dir), files, "theirs").length === 0
+	);
 }
+
+/** @param {string} dir */
+const mergingTree = (dir) => ({
+	root: dir,
+	git: (/** @type {string[]} */ args) => git(args, dir),
+});
 
 /**
  * @param {string} dir

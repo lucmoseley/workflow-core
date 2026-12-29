@@ -3,7 +3,7 @@
 import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
-import { duplicateIds } from "./lib/delegated-ledger.mts";
+import { repeatedIds } from "./lib/delegated-ledger.mts";
 import { INDEX_REV, readBlobText } from "./lib/git-blob-text.mts";
 import { parseJsonl } from "./lib/jsonl.js";
 import { DELEGATED_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
@@ -11,7 +11,11 @@ import { DELEGATED_REL, REGISTER_REL } from "./lib/rulings-paths.mts";
 function readStagedLedger(rel: string) {
 	const { rows, bad } = parseJsonl(readBlobText(INDEX_REV, rel));
 	return {
-		ids: rows.flatMap(({ id }) => (typeof id === "string" ? [id] : [])),
+		held: rows.flatMap((row) =>
+			typeof row.id === "string"
+				? [{ id: row.id, text: JSON.stringify(row) }]
+				: [],
+		),
 		unparsed: bad.map((n) => `${rel} line ${n}`),
 	};
 }
@@ -26,9 +30,9 @@ export const SPEC: CheckSpec = {
 		} catch (e) {
 			return ctx.broken(caught(e).message);
 		}
-		const twice = duplicateIds(ledgers.flatMap((l) => l.ids));
+		const { minted, copied } = repeatedIds(ledgers.flatMap((l) => l.held));
 		const unparsed = ledgers.flatMap((l) => l.unparsed);
-		if (twice.length === 0 && unparsed.length === 0)
+		if (minted.length === 0 && copied.length === 0 && unparsed.length === 0)
 			return {
 				okLine: `no id is held twice across the staged ${REGISTER_REL} and ${DELEGATED_REL}.`,
 			};
@@ -39,7 +43,12 @@ export const SPEC: CheckSpec = {
 			});
 			ctx.say(line);
 		}
-		for (const id of twice) {
+		for (const id of copied) {
+			const line = `${id}'s row is held twice, both copies the same: delete one, and keep the id`;
+			ctx.fail("RULING-ROW-TWICE", line, { key: `RULING-ROW-TWICE ${id}` });
+			ctx.say(line);
+		}
+		for (const id of minted) {
 			const line = `${id} is minted twice across ${REGISTER_REL} and ${DELEGATED_REL}: re-record the later one, which mints the next free id, and re-anchor its lines`;
 			ctx.fail("RULING-ID-TWICE", line, { key: `RULING-ID-TWICE ${id}` });
 			ctx.say(line);
