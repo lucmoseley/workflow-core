@@ -348,53 +348,63 @@ describe("rereadPaid", () => {
 	});
 
 	it("hands the holder check its own entries and every readable register's, those qualified, past one that could not be read (#8656)", () => {
-		const { seen } = run([buildPaid({ source: URL })], {}, NO_HISTORY, {
-			...REPO,
-			elsewhere: [
-				ELSEWHERE,
-				{ name: "gadgets", tracker: "acme/gadgets", fault: "fetch failed" },
-			],
-		});
+		const { read, seen } = run(
+			[buildPaid({ source: URL, why: "gadgets's scripts settle it" })],
+			{},
+			NO_HISTORY,
+			{
+				...REPO,
+				elsewhere: [
+					ELSEWHERE,
+					{ name: "gadgets", tracker: "acme/gadgets", fault: "fetch failed" },
+				],
+			},
+		);
+		expect(read[0]).toMatchObject({ outcome: "missed" });
+		expect(seen.filed).toHaveLength(1);
 		expect(seen.prompts[1]).toContain(`${HELD.id} — ${HELD.statement}`);
 		expect(seen.prompts[1]).toContain(
 			"workflow-core:R8315-1 — Every filing owes a record.",
 		);
 	});
 
-	it("logs failed, filing nothing, a payment naming a register that could not be read, by its tracker or its round's (#8342)", () => {
-		const repo = {
-			...REPO,
-			elsewhere: [
-				{
-					name: "workflow-core",
-					tracker: "acme/core-tracker",
-					fault: "fetch failed",
-				},
-			],
-		};
-		const onItsTracker =
-			"https://github.com/acme/core-tracker/issues/7#issuecomment-1";
-		for (const { row, over } of [
-			{
-				row: buildPaid({ source: URL, why: "see acme/core-tracker#8315" }),
-				over: {},
+	const onCoreTracker =
+		"https://github.com/acme/core-tracker/issues/7#issuecomment-1";
+
+	it.each([
+		{
+			by: "its tracker",
+			row: buildPaid({ source: URL, why: "see acme/core-tracker#8315" }),
+			over: {},
+		},
+		{
+			by: "its round's tracker",
+			row: buildPaid({ source: onCoreTracker }),
+			over: {
+				comments: () => [
+					{ ...buildComment(1, ROUND), html_url: onCoreTracker },
+					buildComment(2, "Do (A), and always C."),
+				],
 			},
-			{
-				row: buildPaid({ source: onItsTracker }),
-				over: {
-					comments: () => [
-						{ ...buildComment(1, ROUND), html_url: onItsTracker },
-						buildComment(2, "Do (A), and always C."),
-					],
-				},
-			},
-		]) {
-			const { read, seen } = run([row], over, NO_HISTORY, repo);
+		},
+	])(
+		"logs failed, filing nothing, a payment naming by $by a register that could not be read (#8342)",
+		({ row, over }) => {
+			const { read, seen } = run([row], over, NO_HISTORY, {
+				...REPO,
+				elsewhere: [
+					{
+						name: "workflow-core",
+						tracker: "acme/core-tracker",
+						fault: "fetch failed",
+					},
+				],
+			});
 			expect(read[0]).toMatchObject({ outcome: "failed" });
 			expect(read[0]?.detail).toContain("workflow-core");
 			expect(seen.filed).toEqual([]);
-		}
-	});
+		},
+	);
 
 	it("asks no holder check where the repo holds no binding entry", () => {
 		const { read, seen } = run([buildPaid({ source: URL })], {}, NO_HISTORY, {
