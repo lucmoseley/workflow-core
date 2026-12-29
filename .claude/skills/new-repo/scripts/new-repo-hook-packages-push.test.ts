@@ -53,7 +53,7 @@ function copyCoreWithoutPackages() {
 const readCommitted = (s: ReturnType<typeof sandbox>, ...files: string[]) =>
 	s.git("ls-tree", "--name-only", "HEAD", "--", ...files).split("\n");
 
-describe("new-repo.js installing the packages its first commit's checks load", () => {
+describe("new-repo.js committing and pushing with the hook packages it installed", () => {
 	it.skipIf(!HAS_GITLEAKS)(
 		"takes an empty repo through its own hooks to a push from a core holding no node_modules (#8650)",
 		() => {

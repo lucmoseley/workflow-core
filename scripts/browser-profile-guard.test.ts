@@ -7,7 +7,9 @@ import { describe, expect, it } from "vitest";
 import {
 	ACCOUNT,
 	CHROME,
+	CONFIG_DIR_LIB,
 	HOOK,
+	HOOK_TIMEOUT_MS,
 	OPENER,
 	OPENER_OFF,
 	readReasonFor,
@@ -242,14 +244,11 @@ describe("each refusal names its fix", () => {
 		const copy = path.join(hooks, "browser-profile-guard.sh");
 		fs.copyFileSync(HOOK, copy);
 		fs.mkdirSync(path.join(hooks, "lib"));
-		fs.copyFileSync(
-			path.join(__dirname, "lib/config-dir.sh"),
-			path.join(hooks, "lib/config-dir.sh"),
-		);
+		fs.copyFileSync(CONFIG_DIR_LIB, path.join(hooks, "lib/config-dir.sh"));
 		const r = spawnSync("bash", [copy], {
 			input: JSON.stringify({ tool_input: { command: "npm login" } }),
 			encoding: "utf8",
-			timeout: 10_000,
+			timeout: HOOK_TIMEOUT_MS,
 		});
 		expect(r.stdout).toContain(
 			"node <the workflow-core checkout>/scripts/open-in-chrome.mts",
@@ -300,17 +299,5 @@ describe("the sanctioned forms pass", () => {
 		expect(
 			verdict(`${OPENER_OFF} claude.exe auth login --claudeai --email a@b.c`),
 		).toBe("allow");
-	});
-});
-
-describe("malformed input ends", () => {
-	it.each([
-		'echo "unterminated npm login',
-		"echo 'unterminated npm login",
-		"cat <<EOF\nnever closed npm login",
-		"echo $(unclosed npm login",
-		"echo `unclosed npm login",
-	])("returns a verdict for %s", (command) => {
-		expect(["allow", "login-tool"]).toContain(verdict(command));
 	});
 });

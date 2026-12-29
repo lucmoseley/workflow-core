@@ -9,12 +9,13 @@ import {
 	buildAccount,
 	buildStore,
 	HOOK,
+	HOOK_TIMEOUT_MS,
 	INFO_CACHE,
 	LOCAL_STATE,
 	readReasonFor,
 	run,
 	tree,
-	type World,
+	verdict,
 } from "./browser-profile-guard-testkit.ts";
 
 describe("an underivable profile still refuses, naming none (#5339)", () => {
@@ -69,8 +70,9 @@ describe("the default seat's account (#7387)", () => {
 			}),
 			env: { ...env, HOME: home, BROWSER_GUARD_WINDOWS_USERS: users },
 			encoding: "utf8",
-			timeout: 10_000,
+			timeout: HOOK_TIMEOUT_MS,
 		});
+		expect(r.status).toBe(0);
 		expect(r.stderr).toBe("");
 		expect(
 			JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason,
@@ -81,6 +83,7 @@ describe("the default seat's account (#7387)", () => {
 describe("a command naming no trigger reads neither store", () => {
 	it("allows it without touching .claude.json or Local State", () => {
 		const r = run("git status", {}, ["-x"]);
+		expect(r.status).toBe(0);
 		expect(r.stdout).toBe("");
 		expect(r.stderr).not.toContain(".claude.json");
 		expect(r.stderr).not.toContain("Local State");
@@ -89,7 +92,11 @@ describe("a command naming no trigger reads neither store", () => {
 
 describe("a payload with nothing to judge passes", () => {
 	const raw = (input: string) =>
-		spawnSync("bash", [HOOK], { input, encoding: "utf8", timeout: 10_000 });
+		spawnSync("bash", [HOOK], {
+			input,
+			encoding: "utf8",
+			timeout: HOOK_TIMEOUT_MS,
+		});
 
 	it.each(["not json", "[1,2]", '"npm login"'])(
 		"names %s on stderr as unjudged",
@@ -109,7 +116,7 @@ describe("a payload with nothing to judge passes", () => {
 		const r = spawnSync("bash", [lone], {
 			input: JSON.stringify({ tool_input: { command: "npm login" } }),
 			encoding: "utf8",
-			timeout: 10_000,
+			timeout: HOOK_TIMEOUT_MS,
 		});
 		expect([r.status, r.stdout, r.stderr]).toEqual([
 			0,
@@ -125,7 +132,7 @@ describe("a payload with nothing to judge passes", () => {
 			input: JSON.stringify({ tool_input: { command: "npm login" } }),
 			env: { PATH: bin },
 			encoding: "utf8",
-			timeout: 10_000,
+			timeout: HOOK_TIMEOUT_MS,
 		});
 		expect([r.status, r.stdout, r.stderr]).toEqual([
 			0,
@@ -141,4 +148,16 @@ describe("a payload with nothing to judge passes", () => {
 			expect([r.status, r.stdout, r.stderr]).toEqual([0, "", ""]);
 		},
 	);
+});
+
+describe("malformed input ends", () => {
+	it.each([
+		'echo "unterminated npm login',
+		"echo 'unterminated npm login",
+		"cat <<EOF\nnever closed npm login",
+		"echo $(unclosed npm login",
+		"echo `unclosed npm login",
+	])("returns a verdict for %s", (command) => {
+		expect(["allow", "login-tool"]).toContain(verdict(command));
+	});
 });

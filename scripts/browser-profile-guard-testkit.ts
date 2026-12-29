@@ -4,6 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect } from "vitest";
 
+// guess, #8681
+export const HOOK_TIMEOUT_MS = 10_000;
+export const CONFIG_DIR_LIB = path.join(__dirname, "lib/config-dir.sh");
 export const HOOK = path.resolve(__dirname, "browser-profile-guard.sh");
 export const OPENER = "node scripts/open-in-chrome.mts --profile";
 
@@ -79,7 +82,7 @@ export const run = (
 			BROWSER_GUARD_WINDOWS_USERS: users,
 		},
 		encoding: "utf8",
-		timeout: 10_000,
+		timeout: HOOK_TIMEOUT_MS,
 	});
 };
 
