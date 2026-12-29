@@ -54,10 +54,10 @@ const {
 	PEAK_FD,
 	buildMeasuredArgv,
 	hasScratchOperand,
-	oomKillsOf,
 	peakMbOf,
 	recordTscPeak,
 } = require("./lib/tsc-peak.js");
+const { oomKillsOf } = require("./lib/cgroup-files.mts");
 const { tscPeakLogPath } = require("./lib/tsc-charge.mts");
 const { browserPeakLogPath } = require("./lib/browser-charge.mts");
 const {

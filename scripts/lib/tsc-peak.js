@@ -110,17 +110,6 @@ function peakMbOf(text) {
 		: null;
 }
 
-const OOM_KILL_LINE = /^oom_kill (\d+)$/m;
-
-/**
- * @param {string} text
- * @returns {number}
- */
-function oomKillsOf(text) {
-	const m = OOM_KILL_LINE.exec(text);
-	return m === null ? 0 : Number(m[1]);
-}
-
 /**
  * @param {string|null} file
  * @param {TscPeak} row
@@ -133,7 +122,6 @@ module.exports = {
 	PEAK_FD,
 	buildMeasuredArgv,
 	hasScratchOperand,
-	oomKillsOf,
 	peakMbOf,
 	recordTscPeak,
 };

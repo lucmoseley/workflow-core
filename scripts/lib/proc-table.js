@@ -3,6 +3,7 @@ const path = require("node:path");
 const { FIELD, readAncestorsOf, readStatFields } = require("./proc-stat.js");
 const { readText } = require("./file-read.js");
 const { trimEndRun } = require("./trim-run.mts");
+const { cgroupOf } = require("./cgroup-files.mts");
 
 // https://man7.org/linux/man-pages/man5/proc.5.html
 const USER_HZ = 100;
@@ -89,9 +90,7 @@ function readArgv(pid, root = "/proc") {
  */
 function readCgroup(pid, root = "/proc") {
 	const read = readText(path.join(root, String(pid), "cgroup"));
-	if (read.state !== "read") return null;
-	const line = read.data.split("\n").find((l) => l.startsWith("0::"));
-	return line === undefined ? null : line.slice(3);
+	return read.state === "read" ? cgroupOf(read.data) : null;
 }
 
 /** @param {string} root */

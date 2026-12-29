@@ -1,11 +1,12 @@
 const { caught } = require("./caught.js");
+const { killNotice } = require("./scope-kill-notice.mts");
 
 const REFUSAL = "due to disable-model-invocation";
 const KILLED = /(^|\n)Exit code (137|143)(\n|$)/;
 
 /**
- * @typedef {object} FailedCallPorts
- * @property {Record<string, unknown>} payload
+ * @typedef {{ payload: Record<string, unknown> } &
+ *   import("./scope-kill-notice.mts").ScopeKillPorts} FailedCallPorts
  * @typedef {import("./kit-context.js").KitContext & FailedCallPorts} FailedCallContext
  */
 
@@ -45,11 +46,10 @@ const LIMBS = {
 /**
  * @param {string} event
  * @param {FailedCallContext} ctx
- * @returns {{ context: string } | null}
  */
-function decide(event, ctx) {
+function ruleFor(event, ctx) {
 	const limb = Object.hasOwn(LIMBS, event) ? LIMBS[event] : undefined;
-	if (!limb?.hit(ctx.payload)) return null;
+	if (!limb?.hit(ctx.payload)) return "";
 	let text = "";
 	let why = "empty";
 	try {
@@ -57,11 +57,23 @@ function decide(event, ctx) {
 	} catch (e) {
 		why = caught(e).message;
 	}
-	if (!text) {
+	if (!text)
 		ctx.log(`rule fragment unreadable — a ${event} rule went unsaid`, why);
-		return null;
-	}
-	return { context: text };
+	return text;
+}
+
+/**
+ * @param {string} event
+ * @param {FailedCallContext} ctx
+ * @returns {{ context: string } | null}
+ */
+function decide(event, ctx) {
+	const killed =
+		event === "PostToolUseFailure" && !ctx.payload.is_interrupt
+			? killNotice(ctx.key, ctx)
+			: null;
+	const said = killed ?? ruleFor(event, ctx);
+	return said ? { context: said } : null;
 }
 
 module.exports = { decide };

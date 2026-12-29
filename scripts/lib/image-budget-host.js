@@ -1,10 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
-const { sweepFiles, withDirLock } = require("./dir-lock.js");
-
-// guess, two days outlasts any working session seen, #1784
-const SWEEP_AGE_MS = 2 * 24 * 60 * 60 * 1000;
+const { SWEEP_AGE_MS, sweepFiles, withDirLock } = require("./dir-lock.js");
 
 /** @param {string} text */
 function readTold(text) {
