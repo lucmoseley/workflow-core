@@ -49,6 +49,12 @@ it("charges a file from its own runs, not a heavier run beside it (#8673)", () =
 		buildRow("sh t.sh test_a.py test_b.py", 2000),
 	);
 	expect(peakOf([light, ...beside], "sh t.sh test_a.py")).toBe(60);
+});
+
+it("passes over a lone red run of a file for the runs that covered it (#8673)", () => {
+	const beside = [1, 2].map(() =>
+		buildRow("sh t.sh test_a.py test_b.py", 2000),
+	);
 	const red = buildRow("sh t.sh test_a.py", 60, { code: 1 });
 	expect(peakOf([red, ...beside], "sh t.sh test_a.py")).toBe(2000);
 });
@@ -145,7 +151,7 @@ it.each([
 	expect(peakOf(rows, `${narrowed} test_a.py`)).toBe(50);
 });
 
-it("counts a red run as it does a passing one (#8574)", () => {
+it("charges two runs that include red ones, never a lone red run (#8574)", () => {
 	const red = buildRow("sh t.sh test_a.py", 900, { code: 1 });
 	expect(peakOf([red], "sh t.sh test_a.py")).toBeNull();
 	expect(peakOf([red, red], "sh t.sh test_a.py")).toBe(900);
@@ -246,8 +252,9 @@ it("charges a recorded run the lower of its files' peak and the whole run's", ()
 			peakMb,
 			code: 0,
 		});
-	record(206);
 	expect(cap(words, { gateLog, namedRunLog })).toBe(970);
+	record(206);
+	expect(cap(words, { gateLog, namedRunLog })).toBe(206);
 	record(180);
 	expect(cap(words, { gateLog, namedRunLog })).toBe(206);
 	record(4000);

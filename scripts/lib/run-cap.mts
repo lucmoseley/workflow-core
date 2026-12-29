@@ -15,8 +15,10 @@ import { isTestFileWord, otherSuiteOf } from "./suite-launch.js";
 import { pytestWorkersOf } from "./suite-queue.js";
 
 const NAMED_RUN_LOG = ".named-run-peaks.jsonl";
-// measured: none of 96 recorded runs fell over 300 MB short, the rung's margin; 10 runs charge 99 MB more for no more reach, #8574
+// measured on 408 runs: 10 charges a mean 23 MB more for no less shortfall, and 1 lets 3 runs over 300 MB short against 1, #8673
 const LAST_RUNS = 5;
+// measured on 408 runs: a lone passed run charges 162 over 1,000 MB too much against 213, no more of them short; a lone red one added a 646 MB shortfall, #8673
+const RUNS_UNLESS_PASSED = 2;
 
 const SELECTS_TESTS =
 	/(?:^| )(?:-[bfhlqsvVx]*(?:k|m(?! (?:pytest|unittest|coverage)(?: |$)))|--(?:lf|last-failed|co|collect-?only|deselect|ignore|ignore-glob|setup-only|setup-plan|test-name-pattern|test-skip-pattern|test-only|test-shard)(?=[ =]|$))|::/;
@@ -123,12 +125,11 @@ const ranItsTests = ({ command, code }: PeakRow) =>
 const withoutFilter = (words: readonly string[]) =>
 	words.filter((w, i) => w !== "-k" && words[i - 1] !== "-k");
 
-// measured on 408 pytest and script runs: 162 charged over 1,000 MB too much, against 213 from 2 covering runs, and the same 1 over 300 MB short; a lone red run added one 646 MB short, #8673
 function highestOfLast(
 	runs: readonly { peakMb: number; passed: boolean }[],
 ): number | null {
 	const last = runs.slice(-LAST_RUNS);
-	return last.length > 1 || last[0]?.passed
+	return last.length >= RUNS_UNLESS_PASSED || last[0]?.passed // ruling:R8673-1
 		? Math.max(...last.map((r) => r.peakMb))
 		: null;
 }
@@ -164,7 +165,7 @@ function namedRunPeakMb(
 			highestOfLast(covering.filter((r) => r.files.size === wanted.length)) ??
 			highestOfLast(covering)
 		);
-	}; // ruling:R8673-1
+	};
 	const together = peakOver(files);
 	if (together !== null) return together;
 	const each = files.flatMap((f) => peakOver([f]) ?? []);
