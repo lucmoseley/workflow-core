@@ -514,11 +514,11 @@
 	"PostToolUse": [
 		{
 			"name": "tell-scope-kills",
-			"core": "scope-kill-notice.js",
+			"core": "scope-kill-notice.mts",
 			"tools": "Bash|Read|Write|Edit|NotebookEdit|WebFetch|WebSearch",
 			"failure": "open",
 			"tree": "host",
-			"host": "scope-kill-notice-host.js"
+			"host": "scope-kill-notice-host.mts"
 		},
 		{
 			"name": "record-tool-echo",

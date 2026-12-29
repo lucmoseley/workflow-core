@@ -5,7 +5,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decide as failedCall } from "./failed-call-rules.js";
 import { runCore } from "./guard-core-testkit.ts";
-import { buildHostPorts } from "./scope-kill-notice-host.js";
+import { fakeKitContext } from "./kit-context-fake.ts";
+import { buildMemoryEvents, writeSelfCgroup } from "./proc-fake.ts";
+import { killNotice } from "./scope-kill-notice.mts";
+import { buildHostPorts } from "./scope-kill-notice-host.mts";
 
 const UNIT = "wfc-session-123-456.scope";
 let tmp: string;
@@ -29,12 +32,12 @@ function put(file: string, text: string) {
 }
 
 const inCgroup = (unit: string) =>
-	put(path.join(tmp, "proc", "self", "cgroup"), `0::/user.slice/${unit}\n`);
+	writeSelfCgroup(path.join(tmp, "proc"), `/user.slice/${unit}`);
 
 const kills = (n: number, unit = UNIT) =>
 	put(
 		path.join(tmp, "cg", "user.slice", unit, "memory.events"),
-		`low 0\nmax 9\noom ${n}\noom_kill ${n}\n`,
+		buildMemoryEvents(n),
 	);
 
 const call = (top: Record<string, unknown> = {}) => {
@@ -96,14 +99,56 @@ describe("tell-scope-kills (#8664)", () => {
 	it("reports a kill on the failed Bash call that took it", () => {
 		kills(1);
 		const failed = (top: Record<string, unknown>) =>
-			failedCall("PostToolUseFailure", {
-				payload: { tool_name: "Bash", error: "Exit code 1", ...top },
-				key: { agent: "main", sid: "s1" },
-				log: vi.fn(),
-				...buildHostPorts({ log: vi.fn() }),
-			} as never);
+			failedCall(
+				"PostToolUseFailure",
+				fakeKitContext({
+					payload: { tool_name: "Bash", error: "Exit code 1", ...top },
+					key: { agent: "main", sid: "s1" },
+					...buildHostPorts({ log: vi.fn() }),
+				}),
+			);
 		expect(failed({ is_interrupt: true })).toBeNull();
-		expect(failed({})?.context).toContain("killed 1 process(es)");
+		const said = failed({ error: "Exit code 137\nKilled" })?.context;
+		expect(said).toContain("killed 1 process(es)");
+		expect(said).not.toContain("earlyoom");
 		expect(call()).toBeNull();
+	});
+
+	it("keeps a mark that is still read from the sweep", () => {
+		kills(3);
+		call();
+		const mark = path.join(tmp, "t", "wfc-scope-kills", "s1-main");
+		const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+		fs.utimesSync(mark, old, old);
+		expect(call()).toBeNull();
+		expect(call()).toBeNull();
+	});
+
+	it("logs an unreadable count, and stays silent", () => {
+		fs.mkdirSync(path.join(tmp, "cg", "user.slice", UNIT, "memory.events"), {
+			recursive: true,
+		});
+		const log = vi.fn();
+		expect(buildHostPorts({ log }).scopeKills()).toBeNull();
+		expect(log).toHaveBeenCalledWith(expect.stringContaining("could not read"));
+	});
+
+	it("still says it, and logs, where the mark cannot be kept", () => {
+		kills(1);
+		put(path.join(tmp, "not-a-dir"), "");
+		vi.stubEnv("TMPDIR", path.join(tmp, "not-a-dir"));
+		const log = vi.fn();
+		const ports = buildHostPorts({ log });
+		expect(
+			killNotice({ agent: "main", sid: "s1" }, { ...ports, log }),
+		).toContain("killed 1 process(es)");
+		expect(log).toHaveBeenCalledWith(expect.stringContaining("may repeat"));
+	});
+
+	it("logs a kill it cannot attribute to a session", () => {
+		kills(1);
+		const log = vi.fn();
+		expect(killNotice(null, { ...buildHostPorts({ log }), log })).toBeNull();
+		expect(log).toHaveBeenCalledWith(expect.stringContaining("no session_id"));
 	});
 });

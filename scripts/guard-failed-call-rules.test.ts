@@ -10,6 +10,7 @@ import {
 	guardOutput,
 	readHookLines,
 } from "./lib/pretool-guard-testkit.ts";
+import { buildMemoryEvents, writeSelfCgroup } from "./lib/proc-fake.ts";
 import { readRuleText } from "./lib/rule-text.js";
 
 const SCRIPT = "scripts/guard-failed-call-rules.js";
@@ -102,6 +103,28 @@ describe("each exit", () => {
 		});
 		expect(out.hookEventName).toBe("PostToolBatch");
 		expect(out.additionalContext).toBe(readRuleText("skill-refused"));
+	});
+
+	it("tells a failed call of the kill its session scope took", () => {
+		const unit = "wfc-session-123-456.scope";
+		const proc = path.join(dir, "proc");
+		const cg = path.join(dir, "cg");
+		writeSelfCgroup(proc, `/${unit}`);
+		fs.mkdirSync(path.join(cg, unit), { recursive: true });
+		fs.writeFileSync(
+			path.join(cg, unit, "memory.events"),
+			buildMemoryEvents(1),
+		);
+		const out = fire(
+			LINES[0] ?? "",
+			{
+				hook_event_name: "PostToolUseFailure",
+				tool_name: "Bash",
+				error: "Exit code 1",
+			},
+			{ env: { WFC_PROC: proc, WFC_CGROUP_ROOT: cg, TMPDIR: dir } },
+		);
+		expect(out.additionalContext).toContain("killed 1 process(es)");
 	});
 
 	it("is silent on an ordinary failure", () => {

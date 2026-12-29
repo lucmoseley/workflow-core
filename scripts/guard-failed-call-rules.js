@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 const { run } = require("./lib/guard-entry.js");
-const { buildHostPorts } = require("./lib/scope-kill-notice-host.js");
+const { buildHostPorts } = require("./lib/scope-kill-notice-host.mts");
 const { decide } = require("./lib/failed-call-rules.js");
 
 run({

@@ -1,12 +1,12 @@
 const { caught } = require("./caught.js");
-const { killNotice } = require("./scope-kill-notice.js");
+const { killNotice } = require("./scope-kill-notice.mts");
 
 const REFUSAL = "due to disable-model-invocation";
 const KILLED = /(^|\n)Exit code (137|143)(\n|$)/;
 
 /**
  * @typedef {{ payload: Record<string, unknown> } &
- *   import("./scope-kill-notice.js").ScopeKillPorts} FailedCallPorts
+ *   import("./scope-kill-notice.mts").ScopeKillPorts} FailedCallPorts
  * @typedef {import("./kit-context.js").KitContext & FailedCallPorts} FailedCallContext
  */
 
@@ -72,7 +72,7 @@ function decide(event, ctx) {
 		event === "PostToolUseFailure" && !ctx.payload.is_interrupt
 			? killNotice(ctx.key, ctx)
 			: null;
-	const said = [killed, ruleFor(event, ctx)].filter(Boolean).join("\n\n");
+	const said = killed ?? ruleFor(event, ctx);
 	return said ? { context: said } : null;
 }
 
