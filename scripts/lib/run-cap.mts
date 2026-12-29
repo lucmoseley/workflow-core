@@ -17,8 +17,6 @@ import { pytestWorkersOf } from "./suite-queue.js";
 const NAMED_RUN_LOG = ".named-run-peaks.jsonl";
 // measured: none of 96 recorded runs fell over 300 MB short, the rung's margin; 10 runs charge 99 MB more for no more reach, #8574
 const LAST_RUNS = 5;
-// measured on 18,171 vitest runs: 3 fell over 300 MB short, the worst 368; 1 run let 16 through, the worst 916, #8574
-const MIN_RUNS = 2;
 
 const SELECTS_TESTS =
 	/(?:^| )(?:-[bfhlqsvVx]*(?:k|m(?! (?:pytest|unittest|coverage)(?: |$)))|--(?:lf|last-failed|co|collect-?only|deselect|ignore|ignore-glob|setup-only|setup-plan|test-name-pattern|test-skip-pattern|test-only|test-shard)(?=[ =]|$))|::/;
@@ -109,6 +107,16 @@ const ranItsTests = ({ command, code }: PeakRow) =>
 const withoutFilter = (words: readonly string[]) =>
 	words.filter((w, i) => w !== "-k" && words[i - 1] !== "-k");
 
+// measured on 408 pytest and script runs: 162 charged over 1,000 MB too much, against 213 from 2 covering runs, and the same 1 over 300 MB short; a lone red run added one 646 MB short, #8673
+function highestOfLast(
+	runs: readonly { peakMb: number; passed: boolean }[],
+): number | null {
+	const last = runs.slice(-LAST_RUNS);
+	return last.length > 1 || last[0]?.passed
+		? Math.max(...last.map((r) => r.peakMb))
+		: null;
+}
+
 function namedRunPeakMb(
 	rows: readonly PeakRow[],
 	words: readonly string[],
@@ -129,15 +137,18 @@ function namedRunPeakMb(
 						!SELECTS_TESTS.test(r.command) &&
 						workersOf(r) >= workers)),
 		)
-		.map((r) => ({ peakMb: r.peakMb, files: filesNamed(r) }));
+		.map((r) => ({
+			peakMb: r.peakMb,
+			passed: r.code === 0,
+			files: new Set(filesNamed(r)),
+		}));
 	const peakOver = (wanted: readonly string[]) => {
-		const covering = sizing
-			.filter((r) => wanted.every((f) => r.files.includes(f)))
-			.slice(-LAST_RUNS);
-		return covering.length < MIN_RUNS
-			? null
-			: Math.max(...covering.map((r) => r.peakMb));
-	};
+		const covering = sizing.filter((r) => wanted.every((f) => r.files.has(f)));
+		return (
+			highestOfLast(covering.filter((r) => r.files.size === wanted.length)) ??
+			highestOfLast(covering)
+		);
+	}; // ruling:R8673-1
 	const together = peakOver(files);
 	if (together !== null) return together;
 	const each = files.flatMap((f) => peakOver([f]) ?? []);
@@ -155,7 +166,7 @@ export function readRunCapMb(
 		named === null ? null : readNamedPeak(named, logs.namedRunLog, at),
 		readWholeCap(logs, at),
 	].flatMap((mb) => mb ?? []);
-	return caps.length > 0 ? Math.min(...caps) : null; // ruling:R8574-1
+	return caps.length > 0 ? Math.min(...caps) : null; // ruling:R8673-1
 }
 
 function readNamedPeak(
