@@ -1,0 +1,5 @@
+A SUPERSEDED FIGURE LEFT LIVE IN A TRACKED FILE IS REPORTED BY
+`scripts/check-superseded-values.js` daily: a value a `docs/doc-map.md` §B
+entry superseded, still stated as current. A `Supersedes` bullet naming no
+key in `docs/doc-map-superseded.json` is refused at this commit
+(mantahostels#1474).

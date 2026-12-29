@@ -1,0 +1,257 @@
+diff --git a/scripts/check-instruction-surface.js b/scripts/check-instruction-surface.js
+index 792861e952..24480125b2 100644
+--- a/scripts/check-instruction-surface.js
++++ b/scripts/check-instruction-surface.js
+@@ -21,6 +21,8 @@ const {
+ } = require("./lib/census-digest");
+ const { brokenError, runCheck, errMessage } = require("./lib/check");
+ const { readCommitOrBroken } = require("./lib/commit-sha.js");
++const { readObjectBatch, listTree } = require("./lib/git-objects");
++const { GIT_MODE } = require("./lib/git-mode.js");
+ const { claimDataFile } = require("./lib/doc-map-generator");
+ const {
+ 	readOwnHookSources,
+@@ -71,7 +73,7 @@ const DEFAULT_THRESHOLD_PCT = 10;
+ /** @type {Record<string, (tree: Tree, rev: string | undefined) => object>} */
+ const COUNTERS = {
+ 	hooks: (tree, rev) => hookCountsPlain(tree, rev),
+-	skills: (tree) => skillCounts(tree),
++	skills: (tree, rev) => skillCounts(tree, rev),
+ };
+ 
+ const REQUIRED_SECTIONS = [
+@@ -253,6 +255,51 @@ function buildHookKey(event, hook, line) {
+ 	return `${event} ${m[0]}${cond}`;
+ }
+ 
++/**
++ * @param {Tree} tree
++ * @param {string} [rev]
++ * @returns {SkillCounts}
++ */
++function skillCounts({ root, isRepo }, rev = "HEAD") {
++	if (!isRepo()) return diskSkillCounts(root);
++	const listing = listTree(rev, [".claude/skills/"], {
++		cwd: root,
++		recursive: false,
++	});
++	const listed = listing
++		.filter((e) => e.mode === GIT_MODE.tree || e.mode === GIT_MODE.symlink)
++		.map((e) => ({ link: e.mode === GIT_MODE.symlink, rel: e.path }));
++	const texts = followedTexts(
++		root,
++		rev,
++		listed.map(({ rel }) => `${rel}/SKILL.md`),
++	);
++	return tallySkills(
++		listed.map(({ link }, i) => ({ link, text: texts[i] ?? null })),
++	);
++}
++
++/**
++ * @param {string} root
++ * @param {string} rev
++ * @param {string[]} rels
++ * @returns {(string | null)[]}
++ */
++function followedTexts(root, rev, rels) {
++	const objects = readObjectBatch(
++		rels.map((rel) => `${rev}:./${rel}`),
++		`${rev}'s SKILL.md files`,
++		{ cwd: root, followSymlinks: true },
++	);
++	return rels.map((rel, i) => {
++		const object = objects[i];
++		if (object?.type === "blob") return object.body.toString("utf8");
++		if (object?.type === "symlink")
++			return dataOrNull(readText(path.join(root, rel)));
++		return null;
++	});
++}
++
+ /** @param {string} root */
+ function isGitRepo(root) {
+ 	const r = gitOutcome(["-C", root, "rev-parse", "--git-dir"], [128]);
+@@ -261,10 +308,10 @@ function isGitRepo(root) {
+ }
+ 
+ /**
+- * @param {Tree} tree
++ * @param {string} root
+  * @returns {SkillCounts}
+  */
+-function skillCounts({ root }) {
++function diskSkillCounts(root) {
+ 	const dir = path.join(root, ".claude", "skills");
+ 	let names;
+ 	try {
+diff --git a/scripts/check-instruction-surface-git.test.ts b/scripts/check-instruction-surface-git.test.ts
+index 2da17e347c3bb75b86e35b1fdec5e86aad8e5b27..eac6570e5645be2de5002e49d8170caccc9d9fca 100644
+--- a/scripts/check-instruction-surface-git.test.ts
++++ b/scripts/check-instruction-surface-git.test.ts
+@@ -1,5 +1,8 @@
+ // @vitest-environment node
+ 
++import fs from "node:fs";
++import os from "node:os";
++import path from "node:path";
+ import { describe, expect, it } from "vitest";
+ import {
+ 	BASELINE,
+@@ -10,8 +13,10 @@ import {
+ 	run,
+ 	SCRIPT,
+ 	settings,
++	skill,
+ 	startFrom,
+ 	write,
++	writeBaseline,
+ } from "./lib/check-instruction-surface-testkit.ts";
+ import { runInProcess } from "./lib/run-in-process.js";
+ 
+@@ -115,4 +120,145 @@ describe("reading git rather than the working tree", () => {
+ 		expect(r.status).toBe(2);
+ 		expect(r.out).toMatch(/no \.claude\/settings\.json at HEAD/);
+ 	});
++
++	it("ignores an uncommitted skill directory, in the check and a re-anchor (#1977)", () => {
++		startFrom(baselinedRepo);
++		skill("gamma");
++		expect(run().out).not.toMatch(/SKILL-COUNT/);
++		run("--rebaseline", "--no-claim", "--only", "skills");
++		git("add", "-A");
++		git("commit", "-q", "-m", "skill");
++		expect(run().out).toMatch(/SKILL-COUNT/);
++	});
++
++	it("--at counts the skill directories at the tree named, not the working tree (#1977)", () => {
++		startFrom(baselinedRepo);
++		const measuredAt = git("rev-parse", "HEAD").trim();
++		skill("gamma");
++		git("add", "-A");
++		git("commit", "-q", "-m", "skill");
++		const r = run(
++			"--rebaseline",
++			"--no-claim",
++			"--only",
++			"skills",
++			"--at",
++			measuredAt,
++		);
++		expect(r.status).toBe(0);
++		expect(run().out).toMatch(/SKILL-COUNT/);
++	});
++
++	it("counts no committed directory that holds no SKILL.md (#1977)", () => {
++		startFrom(baselinedRepo);
++		write(".claude/skills/gamma/notes.md", "not a skill\n");
++		git("add", "-A");
++		git("commit", "-q", "-m", "stray dir");
++		expect(run().out).not.toMatch(/SKILL-COUNT/);
++	});
++
++	it("counts at a root below the repository's top (#1977)", () => {
++		startFrom(baselinedRepo);
++		const sub = path.join(dir, "sub");
++		fs.mkdirSync(sub);
++		for (const name of fs.readdirSync(dir))
++			if (name !== "sub" && name !== ".git")
++				fs.renameSync(path.join(dir, name), path.join(sub, name));
++		git("add", "-A");
++		git("commit", "-q", "-m", "move under sub");
++		const r = runInProcess(SCRIPT, ["--root", sub, "--json"], {
++			env: { ...process.env, GITHUB_ACTIONS: "" },
++		});
++		expect(JSON.parse(r.stdout).skills.live).toMatchObject({
++			own: 2,
++			disabled: 1,
++		});
++	});
++
++	const betaVendored = { distinct: 2, own: 1, vendored: 1, disabled: 1 };
++
++	it("follows a committed vendored link to its committed SKILL.md (#1977)", () => {
++		fs.mkdirSync(path.join(dir, ".agents/skills"), { recursive: true });
++		fs.renameSync(
++			path.join(dir, ".claude/skills/beta"),
++			path.join(dir, ".agents/skills/beta"),
++		);
++		fs.symlinkSync(
++			"../../.agents/skills/beta",
++			path.join(dir, ".claude/skills/beta"),
++		);
++		git("add", "-A");
++		git("commit", "-q", "-m", "vendor beta");
++		writeBaseline();
++		write(".agents/skills/beta/SKILL.md", "---\nname: beta\n---\n");
++		expect(run("--json").json().skills.live).toEqual(betaVendored);
++	});
++
++	it("reads a committed SKILL.md link from its committed target, as the disk route does (#2369)", () => {
++		fs.mkdirSync(path.join(dir, "shared"));
++		fs.renameSync(
++			path.join(dir, ".claude/skills/beta/SKILL.md"),
++			path.join(dir, "shared/beta.md"),
++		);
++		fs.symlinkSync(
++			"../../../shared/beta.md",
++			path.join(dir, ".claude/skills/beta/SKILL.md"),
++		);
++		git("add", "-A");
++		git("commit", "-q", "-m", "link beta's SKILL.md");
++		writeBaseline();
++		const counts = { distinct: 2, own: 2, vendored: 0, disabled: 1 };
++		expect(run("--json").json().skills.live).toEqual(counts);
++		fs.rmSync(path.join(dir, ".git"), { recursive: true });
++		expect(run("--json").json().skills.live).toEqual(counts);
++	});
++
++	it.each([
++		[
++			"a relative",
++			(outside: string) =>
++				path.relative(
++					path.join(dir, ".claude/skills"),
++					path.join(outside, "beta"),
++				),
++		],
++		["an absolute", (outside: string) => path.join(outside, "beta")],
++	])(
++		"reads %s vendored link leaving the repo from disk, as the disk route does (#2369)",
++		(_, target) => {
++			const outside = fs.mkdtempSync(path.join(os.tmpdir(), "instr-outside-"));
++			try {
++				fs.renameSync(
++					path.join(dir, ".claude/skills/beta"),
++					path.join(outside, "beta"),
++				);
++				fs.symlinkSync(target(outside), path.join(dir, ".claude/skills/beta"));
++				git("add", "-A");
++				git("commit", "-q", "-m", "vendor beta from outside");
++				writeBaseline();
++				expect(run("--json").json().skills.live).toEqual(betaVendored);
++				fs.rmSync(path.join(dir, ".git"), { recursive: true });
++				expect(run("--json").json().skills.live).toEqual(betaVendored);
++			} finally {
++				fs.rmSync(outside, { recursive: true, force: true });
++			}
++		},
++	);
++
++	it("follows a vendored link whose target is itself a link (#2369)", () => {
++		fs.mkdirSync(path.join(dir, ".agents/skills"), { recursive: true });
++		fs.renameSync(
++			path.join(dir, ".claude/skills/beta"),
++			path.join(dir, ".agents/skills/beta-v1"),
++		);
++		fs.symlinkSync("beta-v1", path.join(dir, ".agents/skills/beta"));
++		fs.symlinkSync(
++			"../../.agents/skills/beta",
++			path.join(dir, ".claude/skills/beta"),
++		);
++		git("add", "-A");
++		git("commit", "-q", "-m", "vendor beta through a second link");
++		writeBaseline();
++		expect(run("--json").json().skills.live).toEqual(betaVendored);
++	});
+ });

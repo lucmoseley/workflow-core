@@ -1,0 +1,27 @@
+[Unit]
+Description=Away-only reset-precondition load, for the page-combining test (#5472)
+# recover's git fsck after a reset runs before the loop relaunches the sessions
+# the reset killed.
+Before=refill-loop-boot.service
+
+[Service]
+Type=simple
+ExecStartPre=@SHELL@ -lic "exec node @SCRIPT@ recover"
+ExecStart=@SHELL@ -lic "exec node @SCRIPT@ run"
+ExecStopPost=@SHELL@ -lic "exec node @SCRIPT@ sweep"
+WorkingDirectory=%h
+# recover's fsck of every repo under ~, each bounded at 30 minutes: 11 repos
+# on 21 Nov, so 5.5 h at worst. A start cut off re-runs it whole.
+TimeoutStartSec=6h
+# run exits 0 on SIGTERM, so only always restarts it after an earlyoom kill
+# (#5929); systemd never restarts a unit it was told to stop.
+Restart=always
+# Untraced: past memwatch's minute, so a restart reads a fresh reading.
+RestartSec=60
+# Against the manager's default of 200, which ranks it first in earlyoom's order
+# (#5929). Its holders and busy loops inherit it; the memory they hold is
+# Windows', not the guest's.
+OOMScoreAdjust=0
+
+[Install]
+WantedBy=default.target

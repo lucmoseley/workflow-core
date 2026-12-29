@@ -1,0 +1,10 @@
+[Unit]
+Description=Fire the weekly second reading of "none" ruling payments (#8142)
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+RandomizedDelaySec=1h
+
+[Install]
+WantedBy=timers.target

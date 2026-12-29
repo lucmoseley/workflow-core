@@ -1,0 +1,4 @@
+THE BIOME GATE RUNS AT `session-checkout.js land` ON THE PATHS YOUR TICKET CHANGED
+(#8106, mantahostels#179), from a linked worktree too. After a Biome version
+bump, run `biome migrate --write` before a repo-wide Biome check: drift that
+arrives without a commit reaches no gate.
