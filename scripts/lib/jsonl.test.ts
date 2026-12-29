@@ -260,9 +260,7 @@ describe("readWholeJsonlRows", () => {
 			{ a: 1 },
 			{ a: 2 },
 		]);
-		expect(
-			readWholeJsonlRows(path.join(dir, "absent.jsonl")),
-		).toBeUndefined();
+		expect(readWholeJsonlRows(path.join(dir, "absent.jsonl"))).toBeUndefined();
 	});
 
 	it("refuses a file with a bad line, naming the file and lines", () => {
