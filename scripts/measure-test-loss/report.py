@@ -35,15 +35,27 @@ def day_of_hour(h):
 FLOOR_SESSIONS = 50
 # ruled, #8399 Q1
 BAR = 0.055
+SCRIPT_LAUNCHED = "sdk-cli"
 
 
-def daily_by_repo(roots, start, end, repos, *, checkouts, tally):
+def script_launched(paths):
+    for _line, r in corpus.session_records(paths, Counter(), '"entrypoint"'):
+        if isinstance(r.get("entrypoint"), str):
+            return r["entrypoint"] == SCRIPT_LAUNCHED
+    return False
+
+
+def daily_by_repo(roots, start, end, repos, *, checkouts, tally, left_out):
     cells = {r: defaultdict(lambda: defaultdict(lambda: [0.0, 0.0])) for r in repos}
     fg_rows = []
     for r, key, paths in corpus.sessions(
         roots, epoch(start), tally, subagents=False, repos=checkouts
     ):
         if r not in repos:
+            continue
+        if script_launched(paths):
+            if active.scan_session(paths, r, start, end, tally=tally):
+                left_out[r] += 1
             continue
         fg_rows += [
             {**row, "file": key}
@@ -236,6 +248,7 @@ def main():
     os.nice(19)
 
     tally = Counter()
+    left_out = Counter()
     by_repo = daily_by_repo(
         a.roots or corpus.default_roots(),
         a.start,
@@ -243,6 +256,7 @@ def main():
         set(checkouts),
         checkouts=checkouts,
         tally=tally,
+        left_out=left_out,
     )
     days = pooled({r: by_repo[r] for r in repos})
     rows = day_rows(days)
@@ -294,6 +308,10 @@ def main():
             print(
                 f"  {r:22}  {b:9.2f}  {act:8.2f}  {pct_or_dash(b / act if act else None)}  {pct_or_dash(med)}  {q:>9}"
             )
+    print(
+        "script-launched sessions left out:",
+        ", ".join(f"{r} {left_out[r]}" for r in sorted(checkouts)),
+    )
     verdicts = [verdict(r, by_repo[r], window) for r in sorted(checkouts)]
     print(f"verdict by adopter, {BAR:.1%} bar:")
     for v in verdicts:
