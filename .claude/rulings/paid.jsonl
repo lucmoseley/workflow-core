@@ -143,3 +143,4 @@
 {"source":"ask d870e01143ea","why":"a one-off yes to a single second desktop session on 28 Dec 2026; it sets no standing rule","session":"7e15bea7-c6e7-4af3-b97e-7d64bdc0c01a","issue":8639,"check":"round","at":"2026-12-28T23:52:59.947Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8660","why":"R8660-1","session":"c03593ff-b965-424e-a1cd-54564cdecfd4","issue":8660,"at":"2026-12-29T00:51:48.020Z"}
 {"source":"ask a535b4de41bb","why":"R8624-1","session":"c03593ff-b965-424e-a1cd-54564cdecfd4","issue":8624,"check":"round","at":"2026-12-29T01:04:12.642Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8661","why":"his quoted words ask the question; the rule his accept set is recorded on #8624","session":"c03593ff-b965-424e-a1cd-54564cdecfd4","issue":8661,"at":"2026-12-29T01:04:23.460Z"}
