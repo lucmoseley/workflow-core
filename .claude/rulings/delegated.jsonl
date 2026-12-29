@@ -224,3 +224,4 @@
 {"id":"R8667-2","issue":8667,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8667#issuecomment-8172559235","governs":[]}
 {"id":"R8667-3","issue":8667,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8667#issuecomment-8172560146","governs":[]}
 {"id":"R8670-1","issue":8670,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8670#issuecomment-8172949298","governs":[]}
+{"id":"R8671-1","issue":8671,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8671#issuecomment-8174011776","governs":["docs/environment.md#3. earlyoom — the OOM safety net"]}
