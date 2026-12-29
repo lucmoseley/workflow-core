@@ -3566,7 +3566,7 @@ describe("the pane it is built for", () => {
 			working: 6,
 			live: 9,
 			printRuns: null,
-			waiting: [{ seat: "/x/.claude2", count: 2, cwd: null, alias: null }],
+			waiting: [{ seat: "/x/.claude2", count: 2, cwd: null, alias: "claude2" }],
 		};
 		const counted = rowsAt(
 			buildView({ status: { ...status, concurrency } }),
