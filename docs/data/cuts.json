@@ -3,24 +3,22 @@
 		"id": "stale-prose-library-only",
 		"ticket": 8053,
 		"cutAt": "2026-12-15T15:24:37Z",
-		"shadowLog": "~/.claude/projects/-home-lucmo-workflow-core/stale-prose-library-shadow.jsonl",
-		"predictedPer100": 0.2,
-		"adopterRows": "unread: each adopter writes its rows to its own state directory, and this entry names workflow-core's alone"
+		"shadowLog": "stale-prose-library-shadow.jsonl",
+		"predictedPer100": 0.2
 	},
 	{
 		"id": "census-reworded-library-only",
 		"ticket": 8179,
 		"cutAt": "2026-12-16T23:01:51Z",
-		"shadowLog": "~/.claude/projects/-home-lucmo-workflow-core/census-reworded-shadow.jsonl",
-		"predictedPer100": 0.1,
-		"adopterRows": "unread: each adopter writes its rows to its own state directory, and this entry names workflow-core's alone"
+		"shadowLog": "census-reworded-shadow.jsonl",
+		"predictedPer100": 0.1
 	},
 	{
 		"id": "concision-code-reader",
 		"ticket": 8546,
 		"cutAt": "2026-12-24T23:08:52Z",
-		"shadowLog": "~/.claude/projects/-home-lucmo-workflow-core/concision-code-reader-shadow.jsonl",
+		"shadowLog": "concision-code-reader-shadow.jsonl",
 		"predictedPer100": 0.3,
-		"adopterRows": "unread: each adopter writes its rows to its own state directory, and this entry names workflow-core's alone; a file scoped before its commit is logged with a null sha, so no escape traces to it"
+		"unsampled": "a file scoped before its commit is logged with a null sha, so no draw reaches it and no escape traces to it"
 	}
 ]

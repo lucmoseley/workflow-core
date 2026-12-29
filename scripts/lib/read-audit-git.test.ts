@@ -20,8 +20,8 @@ import {
 	gitCallsOf,
 	keyOf,
 	parseGitRecords,
-	stepGitOptions,
 } from "./read-audit-git.js";
+import { stepGitOptions } from "./read-audit-git-words.mts";
 import { shellQuote } from "./sh-quote.mts";
 
 const answerOf = (status: number, stdout: string | Buffer) =>

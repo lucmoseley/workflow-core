@@ -43,12 +43,12 @@ const seed = (dir: string) => {
 	);
 	fs.writeFileSync(
 		at("machinery-rescore.jsonl"),
-		`${JSON.stringify({ mode: "seed", date: "2026-12-15", baseline: 1.3, budget: 3 })}\n`,
+		`${JSON.stringify({ mode: "seed", date: "2026-12-15", budget: 3 })}\n`,
 	);
 	fs.writeFileSync(at("cuts.json"), "[]\n");
 	fs.writeFileSync(
 		at("lapse-check.jsonl"),
-		`${JSON.stringify({ date: "2027-01-05", window: { start: "2026-12-29", end: "2027-01-05" }, closed: 1000, candidates: 10, escapes: 10, founderReaching: 0, per100: 1, baseline: 1.3, budget: 3, escapeList: Array.from({ length: 10 }, (_, i) => ({ issue: i + 1, cuts: [] })), readings: [] })}\n`,
+		`${JSON.stringify({ repo: "workflow-core", standing: "own", date: "2027-01-05", window: { start: "2026-12-29", end: "2027-01-05" }, closed: 1000, candidates: 10, escapes: 10, founderReaching: 0, per100: 1, budget: 3, cutFaults: { per100: 0.5, low: 0, high: 2, byCut: [] }, strata: [], escapeList: [], readings: [] })}\n`,
 	);
 };
 
@@ -109,11 +109,10 @@ describe("a quarterly re-score run", () => {
 		]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("- slow: cut — a delegated decision");
-		expect(r.stdout).toContain("Baseline 1 per 100, budget 2 per 100");
+		expect(r.stdout).toContain("Loss budget 2 per 100");
 		expect(record().at(-1)).toMatchObject({
 			mode: "quarter",
 			issue: 7,
-			baseline: 1,
 			budget: 2,
 			verdicts: [
 				{ unit: "slow", verdict: "cut", route: "delegated" },
@@ -126,7 +125,7 @@ describe("a quarterly re-score run", () => {
 		const r = run(["--unit", "slow"]);
 		expect(r.status).toBe(0);
 		expect(r.stdout).toContain("(slow, on a lapse-check flag)");
-		expect(r.stdout).toContain("baseline and budget carry");
+		expect(r.stdout).toContain("the budget carries");
 	});
 
 	it("refuses an unknown unit, and exits 3 on an unread registry", () => {

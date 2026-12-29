@@ -89,7 +89,7 @@ const BLOB_TAG_HEX = 10;
  * @property {string} writer
  * @property {string} blob
  * @property {string} filed
- * @property {"blob"|"lines"|"appended"|null} [landed]
+ * @property {import("./lib/landed-edit.js").Landed} [landed]
  */
 
 /**
@@ -280,7 +280,7 @@ const LANDED_AS = {
 	appended: `yes, ${HELD_AS.appended}`,
 };
 
-/** @param {"blob"|"lines"|"appended"|null|undefined} landed */
+/** @param {import("./lib/landed-edit.js").Landed|undefined} landed */
 const describeLanded = (landed) => {
 	if (landed === undefined)
 		return "unread — read only for an edit about to be filed";
@@ -639,8 +639,7 @@ async function judgeLanded(f, root) {
 	const [first] = f.orphans;
 	const clear =
 		inMain && first ? readLevelClear(f.tree, first.path, LANDED_REF) : null;
-	if (first && first.landed !== "blob" && clear?.held === "appended")
-		first.landed = "appended";
+	if (first && clear) first.landed = clear.held;
 	f.levelClears = clear !== null && isCutOver(f.tree);
 	f.unlanded = ref ? countUnlandedCommits(f.tree, ref) : null;
 }

@@ -8,6 +8,8 @@ This holds in background and interactive sessions alike. Chat, a `needs input:` 
 
 FILE IT THE MOMENT the session produces the deliverable or names the act, not at session end. A paste the founder runs while this session waits — a `!` line, or a line in his own terminal whose output he sends back — or a secret he enters, is finished in the session and needs no issue: the `waits on you:` line cites the ticket in hand.
 
+A CLAUDE PLAN SEAT'S SIGN-IN GETS NO `takes:human` TICKET: {rule:seat-sign-in}
+
 A CHECK BY EYE OR EAR IS YOURS FIRST (#4114): before filing or handing one over, run `scripts/lib/rule-text.sh observe-first` and try what it names; close on your own evidence, whatever the close clause says.
 
 THE LABEL:

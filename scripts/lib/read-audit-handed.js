@@ -2,6 +2,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { caught } = require("./caught.js");
 const { relativeUnder } = require("./is-under.mts");
+const { entryAt } = require("./list-entry.mts");
 const { PATH_MAX, toPosix } = require("./read-audit-paths.js");
 
 /**
@@ -11,9 +12,46 @@ const { PATH_MAX, toPosix } = require("./read-audit-paths.js");
  *   | {by: "repo", p: string[]}} Hand
  */
 
-/** @typedef {Map<string, string|null>} Settled */
+/**
+ * @typedef {{tried: string, abs: string|null}} Tried
+ * @typedef {{by: "tried"} & Tried | {by: "glued", piece: string}} Step
+ * @typedef {{spelt: string[], steps: Step[]}} Parsed
+ */
 
-/** @typedef {{cache: Settled, words: Set<string>}} Settling */
+/** @extends {Map<string, string|null>} */
+class Settled extends Map {
+	version = 0;
+
+	/**
+	 * @override
+	 * @param {string} abs
+	 * @param {string|null} real
+	 */
+	set(abs, real) {
+		this.version++;
+		return super.set(abs, real);
+	}
+
+	/**
+	 * @override
+	 * @param {string} abs
+	 */
+	delete(abs) {
+		this.version++;
+		return super.delete(abs);
+	}
+
+	/** @override */
+	clear() {
+		this.version++;
+		super.clear();
+	}
+}
+
+/**
+ * @typedef {{cache: Settled, value: string, parsed: Parsed,
+ *   words: Set<string>, rels: Map<string, string|null>}} Settling
+ */
 
 const STOPS = /[\s"';:]/;
 
@@ -59,39 +97,93 @@ function buildHanded(root) {
 		}
 		return [...out];
 	};
+	/** @param {string} word @returns {Parsed} */
+	const parse = (word) => ({ spelt: spelt(word), steps: parseSteps(word) });
+	/**
+	 * @param {Settled} cache
+	 * @param {string} value
+	 * @returns {Settling}
+	 */
+	const settle = (cache, value) => {
+		const parsed = parse(value);
+		const words = parsed.steps.flatMap((step) =>
+			step.by === "tried" && step.abs !== null ? [step.tried] : [],
+		);
+		return { cache, value, parsed, words: new Set(words), rels: new Map() };
+	};
+	/**
+	 * @param {string} abs
+	 * @param {Settling} settling
+	 */
+	const relOfSettled = (abs, { cache, rels }) => {
+		let real = cache.get(abs);
+		if (real === undefined) {
+			real = realOf(abs, false);
+			cache.set(abs, real);
+		}
+		if (real === null) return null;
+		let r = rels.get(real);
+		if (r === undefined) {
+			r = relOf(real);
+			rels.set(real, r);
+		}
+		return r;
+	};
 	/**
 	 * @param {string} cwd
 	 * @param {{text?: boolean}} [kind]
 	 */
 	const from = (cwd, { text = false } = {}) => {
-		/** @type {Map<string, boolean>} */
+		/** @type {Map<string, Lookup>} */
 		const known = new Map();
-		const isHeld = (/** @type {string} */ name) => {
-			let held = known.get(name);
-			if (held === undefined) {
-				held = holds(cwd, name);
-				known.set(name, held);
+		const lookKept = (/** @type {string} */ name) => {
+			let found = known.get(name);
+			if (found === undefined) {
+				found = lookFor(cwd, name);
+				known.set(name, found);
 			}
-			return held;
+			return found;
 		};
-		const gluedBy = text ? null : isHeld;
-		const isBareHeld = text
-			? (/** @type {string} */ name) => holds(cwd, name)
-			: isHeld;
+		const look = text
+			? (/** @type {string} */ name) => lookFor(cwd, name)
+			: lookKept;
+		/** @type {string|null|undefined} */
+		let realCwd;
 		/**
-		 * @param {string} tried
+		 * @param {string} abs
+		 * @returns {string|null}
+		 */
+		const realBelow = (abs) => {
+			const base = path.resolve(cwd);
+			const rest = relativeUnder(base, abs);
+			if (text || !rest) return realOf(abs, false);
+			const first = entryAt(rest.split(path.sep, 1), 0, "path part");
+			if (look(first) !== "absent") return realOf(abs, false);
+			realCwd ??= realOf(base, false);
+			return realCwd === null ? null : path.join(realCwd, rest);
+		};
+		/**
+		 * @param {Tried} tried
 		 * @param {Settling} [settling]
 		 */
-		const realOfTried = (tried, settling) => {
-			const abs = path.resolve(cwd, tried);
-			if (settling?.words.has(tried)) {
-				const { cache } = settling;
-				if (!cache.has(abs)) cache.set(abs, realOf(abs, false));
-				return cache.get(abs) ?? null;
-			}
-			const isBare = !tried.includes("/") && tried !== "." && tried !== "..";
-			if (isBare && !isBareHeld(tried)) return null;
-			return realOf(abs, isBare);
+		const relOfTried = ({ tried, abs }, settling) => {
+			if (abs !== null && settling?.words.has(tried))
+				return relOfSettled(abs, settling);
+			const isBare = isBareName(tried);
+			if (isBare && look(tried) !== "held") return null;
+			const at = abs ?? path.resolve(cwd, tried);
+			const real = isBare ? realOf(at, true) : realBelow(at);
+			return real === null ? null : relOf(real);
+		};
+		const isHeld = (/** @type {string} */ name) => look(name) === "held";
+		/**
+		 * @param {Step} step
+		 * @returns {Tried[]}
+		 */
+		const triedIn = (step) => {
+			if (step.by === "tried") return [step];
+			if (text) return [];
+			return glued(step.piece, isHeld).map((tried) => ({ tried, abs: null }));
 		};
 		/**
 		 * @param {string} word
@@ -99,27 +191,36 @@ function buildHanded(root) {
 		 * @returns {string[]}
 		 */
 		return (word, settling) => {
-			const out = new Set(spelt(word));
-			for (const tried of candidates(word, gluedBy)) {
-				const real = realOfTried(tried, settling);
-				const r = real === null ? null : relOf(real);
-				if (r !== null) out.add(r);
+			const parsed = settling?.value === word ? settling.parsed : parse(word);
+			const out = new Set(parsed.spelt);
+			for (const step of parsed.steps) {
+				for (const tried of triedIn(step)) {
+					const r = relOfTried(tried, settling);
+					if (r !== null) out.add(r);
+				}
 			}
 			return [...out];
 		};
 	};
-	return { spelt, from };
+	return { spelt, from, settle };
 }
+
+/** @param {string} tried */
+const isBareName = (tried) =>
+	!tried.includes("/") && tried !== "." && tried !== "..";
+
+/** @typedef {"held"|"absent"|"unreadable"} Lookup */
 
 /**
  * @param {string} cwd
  * @param {string} name
+ * @returns {Lookup}
  */
-function holds(cwd, name) {
+function lookFor(cwd, name) {
 	try {
-		return lstat(path.join(cwd, name), NO_THROW) !== undefined;
+		return lstat(path.join(cwd, name), NO_THROW) ? "held" : "absent";
 	} catch {
-		return false;
+		return "unreadable";
 	}
 }
 
@@ -159,29 +260,34 @@ function realOfDeepest(abs) {
 		: null;
 }
 
-/** @param {string} value */
-function absoluteWords(value) {
-	return new Set([...candidates(value, null)].filter(path.isAbsolute));
-}
-
 /**
  * @param {string} word
- * @param {((name: string) => boolean)|null} isHeld
- * @returns {Set<string>}
+ * @returns {Step[]}
  */
-function candidates(word, isHeld) {
+function parseSteps(word) {
 	/** @type {Set<string>} */
-	const out = new Set();
+	const seen = new Set();
+	/** @type {Step[]} */
+	const steps = [];
 	for (const piece of [word, ...word.split(PARTS)]) {
 		for (const from of [0, piece.indexOf("/"), piece.search(/\.\.?\//)]) {
 			const tried = from < 0 ? "" : piece.slice(from);
-			if (tried && tried.length <= PATH_MAX) out.add(tried);
+			if (!tried || tried.length > PATH_MAX || seen.has(tried)) continue;
+			seen.add(tried);
+			const abs = path.isAbsolute(tried) ? path.resolve(tried) : null;
+			steps.push({ by: "tried", tried, abs });
 		}
-		if (isHeld === null || piece.length > PATH_MAX) continue;
-		for (const tried of glued(piece, isHeld)) out.add(tried);
+		if (isGluable(piece)) steps.push({ by: "glued", piece });
 	}
-	return out;
+	return steps;
 }
+
+/** @param {string} piece */
+const isShort = (piece) => piece[0] === "-" && piece[1] !== "-";
+
+/** @param {string} piece */
+const isGluable = (piece) =>
+	piece.length <= PATH_MAX && (isShort(piece) || piece[0] === "@");
 
 /**
  * @param {string} piece
@@ -189,8 +295,7 @@ function candidates(word, isHeld) {
  * @returns {string[]}
  */
 function glued(piece, isHeld) {
-	const isShort = piece[0] === "-" && piece[1] !== "-";
-	if (!isShort && piece[0] !== "@") return [];
+	const isShortPiece = isShort(piece);
 	const slash = piece.indexOf("/");
 	const end = slash < 0 ? piece.length : slash;
 	/** @type {string[]} */
@@ -198,10 +303,10 @@ function glued(piece, isHeld) {
 	for (let at = Math.max(1, end - NAME_MAX); at < end; at++) {
 		const name = piece.slice(at, end);
 		const isDots = name === "." || name === "..";
-		const isCluster = isShort && at >= 2;
+		const isCluster = isShortPiece && at >= 2;
 		if (isDots ? isCluster : isHeld(name)) out.push(piece.slice(at));
 	}
 	return out;
 }
 
-module.exports = { absoluteWords, buildHanded };
+module.exports = { buildHanded, Settled };

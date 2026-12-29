@@ -202,6 +202,7 @@ def test_one_row_per_closed_window_with_its_fields(ticket):
         42,
         "implement",
     )
+    assert row["labels"] == ["takes:implement"]
     assert (row["claim"], row["close"], row["close_kind"]) == (
         stamp(0),
         stamp(600),

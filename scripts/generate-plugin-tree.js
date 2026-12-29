@@ -2,7 +2,7 @@
 
 const { writeFd } = require("./lib/write-fd.js");
 const path = require("node:path");
-const { hostRoot } = require("./lib/host-root.js");
+const { worktreeRoot } = require("./lib/host-root.js");
 const { buildTree } = require("./lib/plugin-tree.js");
 const { caught } = require("./lib/caught.js");
 const { parseOrCode } = require("./lib/cli-args.js");
@@ -18,7 +18,7 @@ function main() {
 		return 1;
 	}
 	try {
-		buildTree(hostRoot(), path.resolve(out));
+		buildTree(worktreeRoot(), path.resolve(out));
 	} catch (err) {
 		writeFd(2, `generate-plugin-tree: ${caught(err).message}\n`);
 		return 1;

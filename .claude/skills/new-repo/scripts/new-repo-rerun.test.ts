@@ -26,6 +26,7 @@ describe("new-repo.js on an empty project", () => {
 					"github repo",
 					"clone",
 					"bashrc",
+					"hook packages",
 					"first map",
 					"project",
 					"plugin reads",

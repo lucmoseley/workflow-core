@@ -177,5 +177,5 @@ const SPEC = {
 	run,
 };
 
-module.exports = { SPEC };
+module.exports = { NPM_LOCKS, OTHER_LOCKS, SPEC };
 if (require.main === module) runCheck(SPEC);

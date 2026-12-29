@@ -8,10 +8,10 @@ const LEFT_BEHIND = new Set([
 	"scripts/check-surface-contract.js",
 	"scripts/generate-plugin-tree.js",
 	"scripts/lib/plugin-tree.js",
-	"scripts/lib/release-tags.js",
 	"scripts/lib/surface-closure.js",
 	"scripts/release-contains.js",
 	"scripts/release-plugin.js",
+	"scripts/rescore-machinery.mts",
 	"scripts/idle-maxworkers-bench.sh",
 	"scripts/snapshot-memory.sh",
 	"scripts/trial-watch.mts",
@@ -20,6 +20,7 @@ const LEFT_BEHIND = new Set([
 	"scripts/lib/trial-watch.mts",
 	"scripts/lib/trial-watch-host.mts",
 	"scripts/typecheck-mods.js",
+	".claude/skills/machinery-rescore",
 	".claude/skills/new-repo",
 ]);
 const KEPT = new Set([
@@ -30,6 +31,7 @@ const KEPT = new Set([
 	"scripts/measure-outcome-review.js",
 	"scripts/measure-ticket-mix.js",
 	"scripts/measure-lapse-check.mts",
+	"scripts/measure-repo-gain.mts",
 	"scripts/sample_session_memory.py",
 ]);
 /**

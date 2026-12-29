@@ -156,6 +156,19 @@ describe("chrome", () => {
 		expect(readRecords()).toEqual([]);
 	});
 
+	it("gives the child the schema it was handed, and prints the report that fits it", () => {
+		const schema = { type: "object", properties: { ok: { type: "boolean" } } };
+		const structuredOutput = { ok: true };
+		writeTurns([[buildResultRow({ structured_output: structuredOutput })]]);
+		const r = chrome({}, ["--schema", JSON.stringify(schema)]);
+		expect(r.status).toBe(0);
+		expect(oneLine(r)).toMatchObject({ structured_output: structuredOutput });
+		const { argv } = readSeen();
+		expect(JSON.parse(argv[argv.indexOf("--json-schema") + 1] ?? "")).toEqual(
+			schema,
+		);
+	});
+
 	const openAtLaunch = () => {
 		writeTurns([[...OPEN_8, buildResultRow()]]);
 		fs.writeFileSync(

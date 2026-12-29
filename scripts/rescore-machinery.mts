@@ -13,11 +13,10 @@ import {
 import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { readJsonl } from "./lib/jsonl.js";
-import { CUTS, DATASET, parseCuts } from "./lib/lapse-check.mts";
+import { CUTS, DATASET, parseCuts, parseRows } from "./lib/lapse-check.mts";
 import {
 	judgeRun,
 	newestLimits,
-	parseLapseRows,
 	parseMeasured,
 	parseRecord,
 	parseUnits,
@@ -30,7 +29,7 @@ import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = `usage: node ${scriptPath("rescore-machinery.mts")} [--measured <file>] [--unit <id>] [--now <iso>] [--write --issue <n>] [--root <dir>]
   --measured  {"<unit>": {"seconds": s, "catches": n, "tickets": n} | {"verdict": "keep|rebuild|demote|cut|remove", "why": "…", "predictedPer100": n}}: this quarter's figures; a unit left out keeps its ruled verdict, and --write refuses while one is
-  --unit      re-score this one unit, on a lapse-check flag: the baseline and budget are not re-set
+  --unit      re-score this one unit, on a lapse-check flag: the budget is not re-set
   --now       the reading instant (default: WFC_NOW, else the clock)
   --write     append the run's row to ${RECORD}; needs --issue, the due or flag ticket the run works
   --root      the repo whose ${UNITS}, ${RECORD}, ${CUTS} and ${DATASET} are read, and the row written (default: the checkout it runs in)
@@ -40,18 +39,16 @@ function readInputs(root: string, measuredFile: string | undefined) {
 	const units = parseUnits(dataOrThrow(readJson(path.join(root, UNITS))));
 	const record = parseRecord(readJsonl(path.join(root, RECORD))?.rows);
 	const limits = newestLimits(record);
-	const lapse = parseLapseRows(
+	const lapse = parseRows(
 		readJsonl(path.join(root, DATASET))?.rows ?? [],
 		DATASET,
 	);
-	const spent = parseCuts(dataOrThrow(readJson(path.join(root, CUTS))))
-		.filter((c) => c.restoredAt === null)
-		.reduce((a, c) => a + c.predictedPer100, 0);
+	const cuts = parseCuts(dataOrThrow(readJson(path.join(root, CUTS))));
 	const measured =
 		measuredFile === undefined
 			? new Map()
 			: parseMeasured(dataOrThrow(readJson(measuredFile)), measuredFile, units);
-	return { units, limits, lapse, spent, measured };
+	return { units, limits, lapse, cuts, measured };
 }
 
 function main(): number {

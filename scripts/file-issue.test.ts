@@ -299,6 +299,19 @@ describe("the similar-title list", () => {
 	});
 });
 
+describe("--felt-in (#8637)", () => {
+	it("writes the repo a problem was felt in to the ticket", () => {
+		setUp();
+		const r = run([
+			...filing(["takes:implement"]),
+			"--felt-in",
+			"mantahostels",
+		]);
+		expect(r.status).toBe(0);
+		expect(readBodySeen()).toContain("**Felt in:** mantahostels");
+	});
+});
+
 describe("--caused-by against the real repo (#5781)", () => {
 	const commitIn = (repo: string) =>
 		execFileSync(

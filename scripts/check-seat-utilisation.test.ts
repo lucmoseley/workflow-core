@@ -363,6 +363,13 @@ describe("end to end", () => {
 		expect(r.stderr).toMatch(/read Settings -> Usage/);
 	});
 
+	it("prints a seat last read over 24 hours ago as unread", () => {
+		seat(".claude", { sevenDay: 56, resetsAt: FAR });
+		const r = run({ WFC_NOW: new Date(NOW + 24 * HOUR).toISOString() });
+		expect(r.stderr).toContain("unread — last read 25h ago");
+		expect(r.stderr).not.toContain("56%");
+	});
+
 	it("prints the seat table and warns when every seat is exhausted", () => {
 		seat(".claude", { sevenDay: 100, resetsAt: FAR });
 		seat(".claude2", { sevenDay: 100, resetsAt: FAR });

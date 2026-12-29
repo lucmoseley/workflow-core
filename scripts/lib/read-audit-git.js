@@ -1,28 +1,12 @@
 const path = require("node:path");
 const { withoutGitRedirects } = require("./git-local-env.js");
-const { GIT_VALUED } = require("./git-options.js");
 const { isUnder } = require("./is-under.mts");
 const { asObject, stringMembers } = require("./json-shape.mts");
+const {
+	GIT_READ_NAMES,
+	stepGitOptions,
+} = require("./read-audit-git-words.mts");
 const { GIT_EVENTS, SHOWN_MAX, toPosix } = require("./read-audit-paths.js");
-
-/**
- * @param {readonly unknown[]} words
- * @param {(option: string, at: number) => void} onOption
- * @returns {number}
- */
-function stepGitOptions(words, onOption) {
-	let at = 0;
-	while (at < words.length) {
-		const word = String(words[at]);
-		if (!word.startsWith("-")) break;
-		onOption?.(word, at);
-		at += GIT_VALUED.has(word) ? 2 : 1;
-	}
-	return Math.min(at, words.length);
-}
-
-const GIT_READ_NAMES = "GIT_.*|HOME|XDG_CONFIG_HOME";
-const GIT_READS = new RegExp(`^(${GIT_READ_NAMES})$`);
 
 const GIT_ANSWER_VARS = new RegExp(
 	`^(${GIT_READ_NAMES}|TZ|LANG|LANGUAGE|LC_.*)$`,
@@ -269,9 +253,7 @@ function buildGitRunner(root, spawnGit) {
 
 module.exports = {
 	buildGitRunner,
-	GIT_READS,
 	keyOf,
 	parseGitRecords,
 	gitCallsOf,
-	stepGitOptions,
 };

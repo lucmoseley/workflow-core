@@ -4,8 +4,6 @@ const { readJsonl } = require("./jsonl.js");
 const { isBudgetSpent } = require("./overflow-budget-core.js");
 const { refillPath } = require("./refill-dir.js");
 const { asObject } = require("./json-shape.mts");
-const { fenceRun, isFenceClose } = require("./markdown-fence.mts");
-const { entryAt, lastEntry } = require("./list-entry.mts");
 
 /**
  * @typedef {import("./refill-seats.js").OverflowSeat} OverflowSeat
@@ -20,6 +18,30 @@ const READ_EVERY_MS = 24 * 3600 * 1000;
 
 const NOT_CONNECTED =
 	"the Chrome extension did not connect to the seat's Chrome profile";
+
+const CONSOLE_SCHEMA = {
+	type: "object",
+	properties: {
+		page: { enum: ["billing", "sign-in", "no-browser", "other"] },
+		signedInAs: { type: ["string", "null"] },
+		credits: {
+			type: "array",
+			items: {
+				type: "object",
+				properties: {
+					remainingUsd: { type: "number" },
+					grantUsd: { type: "number" },
+					grantedOn: { type: "string" },
+					expiresOn: { type: "string" },
+				},
+				required: ["remainingUsd", "grantUsd", "grantedOn", "expiresOn"],
+				additionalProperties: false,
+			},
+		},
+	},
+	required: ["page", "signedInAs", "credits"],
+	additionalProperties: false,
+};
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -56,11 +78,10 @@ function isCredit(v) {
  */
 function parseConsoleRead(stdout, account) {
 	const outer = parseObject(stdout);
-	if (outer?.subtype !== "success" || typeof outer.result !== "string")
+	if (outer?.subtype !== "success")
 		return { why: "the Chrome child gave no finished result" };
-	const text = outer.result.trim();
-	const page = parseObject(fenceBody(text) ?? text);
-	if (!page) return { why: "the Chrome child's report is no JSON object" };
+	const page = asObject(outer.structured_output);
+	if (!page) return { why: "the Chrome child's result holds no report" };
 	if (page.page === "sign-in")
 		return { why: "the Console asked for a sign-in" };
 	if (page.page === "no-browser") return { why: NOT_CONNECTED };
@@ -104,17 +125,6 @@ function parseObject(text) {
 	}
 }
 
-/** @param {string} text */
-function fenceBody(text) {
-	const lines = text.split("\n");
-	const open = fenceRun(entryAt(lines, 0, "the report's first line"));
-	return open &&
-		lines.length > 1 &&
-		isFenceClose(open, lastEntry(lines, "the report's last line"))
-		? lines.slice(1, -1).join("\n")
-		: null;
-}
-
 /** @param {OverflowSeat} seat */
 const consoleLogFile = (seat) =>
 	refillPath(path.join(".overflow-ledger", `${seat.keyVar}.console.jsonl`));
@@ -155,19 +165,23 @@ function readConsoleLog(seat) {
  * @param {number} now
  */
 function isConsoleReadDue(seat, budget, plan, now) {
-	const { lastAttemptAt, running, settledUsd } = budget;
+	const { lastAttemptAt, readFailure, running, settledUsd } = budget;
 	const planSeat = plan.find((s) => s.seat === seat.dir);
 	return (
 		planSeat !== undefined &&
 		!planSeat.weekFull &&
 		!planSeat.sessionFull &&
 		(lastAttemptAt === null || now - lastAttemptAt >= READ_EVERY_MS) &&
-		(running > 0 || settledUsd > 0 || isBudgetSpent(budget))
+		(readFailure !== null ||
+			running > 0 ||
+			settledUsd > 0 ||
+			isBudgetSpent(budget))
 	);
 }
 
 module.exports = {
 	appendConsoleRow,
+	CONSOLE_SCHEMA,
 	consoleLogFile,
 	isConsoleReadDue,
 	NOT_CONNECTED,

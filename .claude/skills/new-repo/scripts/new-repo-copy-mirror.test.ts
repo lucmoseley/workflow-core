@@ -76,7 +76,7 @@ describe("new-repo.js copying a source repo", () => {
 			);
 
 			expect(fs.readFileSync(path.join(s.clone, ".gitignore"), "utf8")).toBe(
-				`${SOURCE_IGNORE}${IGNORE_BLOCK}${KEEP_BLOCK}`,
+				`${SOURCE_IGNORE}/node_modules\n${IGNORE_BLOCK}${KEEP_BLOCK}`,
 			);
 			expect(readIgnoredScratch(s)).toBe(
 				"private/x\n.claude/tmp/x\n.claude/worktrees/x\n",

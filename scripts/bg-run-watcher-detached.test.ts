@@ -27,6 +27,7 @@ import {
 } from "./lib/bg-run-testkit.ts";
 import { ignoreFailure } from "./lib/caught.js";
 import { closeCodeOf, exitCodeOf } from "./lib/process-fixture.ts";
+import { shellQuote } from "./lib/sh-quote.mts";
 import { waitUntil } from "./lib/wait-for.ts";
 
 bgRunRoot();
@@ -54,6 +55,13 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 		await waitUntil(`${name}'s watcher to start`, () => watcherAlive(token));
 		return token;
 	}
+
+	// #8633
+	const exitsOnTerm = (code: number) => [
+		"sh",
+		"-c",
+		`trap ${shellQuote(`exit ${code}`)} TERM; (echo trapped; exec sleep ${KILLED_LIFETIME_S})`,
+	];
 
 	it("appends the kill record on its own — no `check` call anywhere in this test", async () => {
 		const child = spawn(
@@ -271,13 +279,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 
 	it("reports DONE with no kill record when a whole-tree TERM is caught by the wrapped command, which exits by choice (mantahostels#2749)", async () => {
 		const { child, pid } = spawnDetached(
-			[
-				"run",
-				"caughtterm",
-				"sh",
-				"-c",
-				`trap 'exit 0' TERM; echo trapped; sleep ${KILLED_LIFETIME_S}`,
-			],
+			["run", "caughtterm", ...exitsOnTerm(0)],
 			buildEnv(),
 		);
 		await untilPrinted("caughtterm", "trapped");
@@ -297,13 +299,7 @@ describe("the detached watcher (mantahostels#2691) — a kill recorded with no `
 
 	it("reads a whole-tree TERM as KILLED when the trapping command follows the 128+signum convention (mantahostels#2749)", async () => {
 		const { pid } = spawnDetached(
-			[
-				"run",
-				"conventional",
-				"sh",
-				"-c",
-				`trap 'exit 143' TERM; echo trapped; sleep ${KILLED_LIFETIME_S}`,
-			],
+			["run", "conventional", ...exitsOnTerm(143)],
 			buildEnv(QUICK_BEAT),
 		);
 		await untilWatched("conventional");

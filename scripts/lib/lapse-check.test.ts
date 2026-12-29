@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
+import { type ClosedIssue, windowOf } from "./closed-issues.mts";
+import type { Stratum } from "./cut-sample.mts";
 import {
 	buildMorningLine,
+	buildPoolRow,
 	buildRow,
-	type ClosedIssue,
 	type Cut,
+	drawWeek,
 	filterCandidates,
 	mergeVerdicts,
-	newestRow,
 	parseCuts,
+	parseRows,
+	type Row,
+	splitCuts,
 	type Verdict,
-	windowOf,
+	WINDOW_DAYS,
 } from "./lapse-check.mts";
 
 const NOW = Date.parse("2026-12-15T09:00:00Z");
@@ -24,6 +29,7 @@ const buildIssue = (
 	title,
 	body,
 	closedAt: "2026-12-10T00:00:00Z",
+	labels: [],
 	comments,
 });
 const buildCut = (over: Partial<Cut> = {}): Cut => ({
@@ -54,7 +60,7 @@ const buildCand = (number: number, causedBy: string[] = []): Candidate => ({
 });
 const closedOn = (n: number, at = "2026-12-10T00:00:00Z") =>
 	Array.from({ length: n }, () => at);
-const WINDOW = windowOf(NOW);
+const WINDOW = windowOf(NOW, WINDOW_DAYS);
 const SHADOW = new Map([["notify", ["abc1234ffff"]]]);
 
 describe("the window a reading covers", () => {
@@ -129,11 +135,48 @@ describe("a week's verdicts over last week's", () => {
 	});
 });
 
-const LIMITS = { baseline: 1.3, budget: 3 };
+type RowInput = Parameters<typeof buildRow>[0];
+const CORE: Pick<
+	RowInput,
+	"repo" | "standing" | "bugs" | "longRun" | "budget" | "strata" | "pastStrata"
+> = {
+	repo: "workflow-core",
+	standing: "own",
+	bugs: 0,
+	longRun: null,
+	budget: 3,
+	strata: [],
+	pastStrata: [],
+};
+const buildStratum = (
+	logged: number,
+	{ read, faults }: { read: number; faults: number },
+	over: Partial<Stratum> = {},
+): Stratum => ({
+	cut: "notify",
+	start: WINDOW.start,
+	end: WINDOW.end,
+	logged,
+	reads: Object.fromEntries(
+		Array.from({ length: read }, (_, i) => [
+			`sha${i}`,
+			{
+				fault: i < faults,
+				outsideVisible: false,
+				why: "w",
+				at: WINDOW.start,
+			},
+		]),
+	),
+	...over,
+});
+const buildCoreRow = (
+	input: Omit<RowInput, keyof typeof CORE> & Partial<RowInput>,
+) => buildRow({ ...CORE, ...input });
 
 describe("the weekly row and its put-back readings", () => {
 	it("counts escapes per 100 and traces one to its cut by sha prefix", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: closedOn(200),
@@ -146,7 +189,6 @@ describe("the weekly row and its put-back readings", () => {
 			cuts: [buildCut({ predictedPer100: 1 })],
 			shadow: SHADOW,
 			untraced: new Map(),
-			limits: LIMITS,
 		});
 		expect(row.per100).toBe(1);
 		expect(row.founderReaching).toBe(1);
@@ -154,36 +196,72 @@ describe("the weekly row and its put-back readings", () => {
 		expect(row.readings).toEqual([]);
 	});
 
-	it("puts the most recent active cut back over budget", () => {
-		const candidates = [1, 2, 3, 4, 5].map((n) => buildCand(n));
-		const row = buildRow({
+	const buildOverRow = (faults: number, over: Partial<RowInput> = {}) =>
+		buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
-			closedAts: closedOn(100),
-			candidates,
-			verdicts: Object.fromEntries(
-				candidates.map((c) => [String(c.number), buildVerdict(true)]),
-			),
+			closedAts: closedOn(1000),
+			candidates: [],
+			verdicts: {},
 			cuts: [
-				buildCut({ id: "old", cutAt: "2026-11-01T00:00:00Z" }),
-				buildCut({ id: "new", cutAt: "2026-12-05T00:00:00Z" }),
+				buildCut({ predictedPer100: 5 }),
 				buildCut({
-					id: "gone",
-					cutAt: "2026-12-10T00:00:00Z",
-					restoredAt: "2026-12-12T00:00:00Z",
+					id: "new",
+					cutAt: "2026-12-05T00:00:00Z",
+					predictedPer100: 5,
 				}),
 			],
 			shadow: new Map(),
 			untraced: new Map(),
-			limits: LIMITS,
+			strata: [buildStratum(100, { read: 20, faults })],
+			...over,
 		});
-		expect(row.readings).toEqual([
-			expect.objectContaining({ kind: "over-budget", cut: "new" }),
-		]);
+
+	it("asks for a pin move where the cut is already put back in a later release", () => {
+		const cuts = [buildCut({ restoredAt: "2026-12-12T00:00:00Z" })];
+		expect(buildOverRow(7, { cuts }).readings[0]?.act).toContain(
+			"move the workflow-core pin past 2026-12-12T00:00:00Z",
+		);
 	});
 
-	it("puts a cut back at once for an outside-visible escape, and re-scores past twice its rate", () => {
-		const row = buildRow({
+	it("puts the most recent active cut back where a cut lets through over 3 per 100, and none under it (R8636-1)", () => {
+		expect(buildOverRow(7).cutFaults?.per100).toBe(3.5);
+		expect(buildOverRow(7).readings).toEqual([
+			expect.objectContaining({ kind: "over-budget", cut: "new" }),
+		]);
+		expect(buildOverRow(6).cutFaults?.per100).toBe(3);
+		expect(buildOverRow(6).readings).toEqual([]);
+	});
+
+	it("puts no limit on what the keyword filter counts", () => {
+		const candidates = Array.from({ length: 50 }, (_, i) => buildCand(i + 1));
+		const row = buildOverRow(0, {
+			candidates,
+			verdicts: Object.fromEntries(
+				candidates.map((c) => [String(c.number), buildVerdict(true)]),
+			),
+			closedAts: closedOn(100),
+		});
+		expect(row.per100).toBe(50);
+		expect(row.readings).toEqual([]);
+	});
+
+	it("adds the draws of earlier weeks still in the window", () => {
+		const week = {
+			start: "2026-12-01T00:00:00.000Z",
+			end: "2026-12-08T00:00:00.000Z",
+		};
+		const row = buildOverRow(0, {
+			pastStrata: [buildStratum(100, { read: 20, faults: 7 }, week)],
+		});
+		expect(row.cutFaults).toMatchObject({
+			per100: 3.5,
+			byCut: [{ cut: "notify", logged: 200, read: 40, faults: 7 }],
+		});
+	});
+
+	it("puts a cut back at once for an outside-visible escape traced to it, whatever its rate", () => {
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: closedOn(100),
@@ -192,16 +270,40 @@ describe("the weekly row and its put-back readings", () => {
 			cuts: [buildCut({ predictedPer100: 0.4 })],
 			shadow: SHADOW,
 			untraced: new Map(),
-			limits: LIMITS,
 		});
 		expect(row.readings.map((r) => [r.kind, r.cut])).toEqual([
 			["severe", "notify"],
-			["rescore", "notify"],
+		]);
+	});
+
+	it("puts a cut back at once for an outside-visible fault read in its sample, in any repo", () => {
+		const row = buildOverRow(0, {
+			repo: "a",
+			standing: "pooled",
+			strata: [
+				buildStratum(
+					1,
+					{ read: 0, faults: 0 },
+					{
+						reads: {
+							abc: {
+								fault: true,
+								outsideVisible: true,
+								why: "w",
+								at: WINDOW.start,
+							},
+						},
+					},
+				),
+			],
+		});
+		expect(row.readings).toEqual([
+			expect.objectContaining({ kind: "severe", cut: "notify" }),
 		]);
 	});
 
 	it("reads a cut whose shadow log is untraced as untraced, never as clean (#8144)", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: closedOn(100),
@@ -210,7 +312,6 @@ describe("the weekly row and its put-back readings", () => {
 			cuts: [buildCut({ predictedPer100: 0.4 })],
 			shadow: new Map(),
 			untraced: new Map([["notify", "state directory /x is not here"]]),
-			limits: LIMITS,
 		});
 		expect(row.readings).toEqual([
 			{
@@ -222,33 +323,34 @@ describe("the weekly row and its put-back readings", () => {
 	});
 
 	it("rates a cut made inside the window over the tickets closed since it", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: [
 				...closedOn(2300, "2026-12-01T00:00:00Z"),
 				...closedOn(300, "2026-12-13T00:00:00Z"),
 			],
-			candidates: [buildCand(1, ["abc1234"])],
-			verdicts: { "1": buildVerdict(true) },
+			candidates: [],
+			verdicts: {},
 			cuts: [buildCut({ cutAt: "2026-12-12T00:00:00Z" })],
+			strata: [buildStratum(10, { read: 10, faults: 1 })],
 			shadow: SHADOW,
 			untraced: new Map(),
-			limits: LIMITS,
 		});
+		expect(row.cutFaults?.per100).toBe(0.04);
 		expect(row.readings.map((r) => r.kind)).toEqual(["rescore"]);
 	});
 });
 
 describe("a row read back from the dataset", () => {
 	it("refuses a row of the wrong shape, naming the field", () => {
-		expect(() => newestRow([{ date: 1 }], "rows")).toThrow(
+		expect(() => parseRows([{ date: 1 }], "rows")).toThrow(
 			"field date is not a string",
 		);
 	});
 
 	it("refuses a reading of no known kind", () => {
-		const row = buildRow({
+		const row = buildCoreRow({
 			nowMs: NOW,
 			window: WINDOW,
 			closedAts: [],
@@ -257,11 +359,10 @@ describe("a row read back from the dataset", () => {
 			cuts: [],
 			shadow: new Map(),
 			untraced: new Map(),
-			limits: LIMITS,
 		});
 		expect(() =>
-			newestRow([{ ...row, readings: [{ kind: "later", act: "" }] }], "rows"),
-		).toThrow("reading kind later is unknown");
+			parseRows([{ ...row, readings: [{ kind: "later", act: "" }] }], "rows"),
+		).toThrow("reading kind is not one of");
 	});
 });
 
@@ -273,8 +374,8 @@ describe("the cuts registry", () => {
 	});
 });
 
-describe("the morning review's escapes line", () => {
-	const row = buildRow({
+describe("the morning review's let-through faults line", () => {
+	const row = buildCoreRow({
 		nowMs: NOW,
 		window: WINDOW,
 		closedAts: closedOn(300),
@@ -283,21 +384,197 @@ describe("the morning review's escapes line", () => {
 		cuts: [],
 		shadow: new Map(),
 		untraced: new Map(),
-		limits: LIMITS,
+		strata: [buildStratum(30, { read: 10, faults: 1 })],
 	});
 
-	it("gives the rate against baseline and budget, the founder-reaching count, and a stale row's age", () => {
-		expect(newestRow([JSON.parse(JSON.stringify(row))], "row")).toEqual(row);
-		expect(buildMorningLine(row, NOW + 9 * DAY)).toBe(
-			"0.33 escapes per 100 closed tickets over the 28 days to 2026-12-15 (1 in 300), against the 1.3 baseline and the 4.3 budget; 1 reached you. The weekly row is 9 days old.",
+	it("gives the cuts' estimate against the allowance, the founder-reaching count, and a stale row's age", () => {
+		expect(parseRows([JSON.parse(JSON.stringify(row))], "row")).toEqual([row]);
+		expect(buildMorningLine([row], NOW + 9 * DAY)).toBe(
+			"The cuts let through an estimated 1 faults per 100 closed tickets (95% interval 0.03 to 5.57) over the 28 days to 2026-12-15, against the 3 allowed; 1 known escapes reached you. The weekly row is 9 days old.",
 		);
 	});
 
 	it("leaves the readings to retro-sweep's delegated decisions (R7738-615)", () => {
 		const line = buildMorningLine(
-			{ ...row, readings: [{ kind: "severe", cut: "notify", act: "x" }] },
+			[{ ...row, readings: [{ kind: "severe", cut: "notify", act: "x" }] }],
 			NOW,
 		);
-		expect(line).toMatch(/1 reached you\.$/);
+		expect(line).toMatch(/1 known escapes reached you\.$/);
+	});
+
+	it("names each other repo whose newest row is over its limit", () => {
+		const buildOver = (repo: string, isOver: boolean): Row => ({
+			...row,
+			repo,
+			readings: isOver
+				? [{ kind: "over-budget", cut: "notify", act: `${repo}: put back` }]
+				: [],
+		});
+		expect(
+			buildMorningLine(
+				[
+					buildOver("a", true),
+					buildOver("b", true),
+					row,
+					buildOver("a", false),
+				],
+				NOW,
+			),
+		).toMatch(/1 known escapes reached you\. Over its limit — b: put back\.$/);
+	});
+});
+
+describe("a repo judged alone, or in the pool (#8637)", () => {
+	const buildRepoRow = (
+		stratum: Stratum,
+		closed: number,
+		over: Partial<RowInput> = {},
+	) =>
+		buildCoreRow({
+			nowMs: NOW,
+			window: WINDOW,
+			closedAts: closedOn(closed),
+			candidates: [],
+			verdicts: {},
+			cuts: [buildCut({ predictedPer100: 0.01 })],
+			shadow: SHADOW,
+			untraced: new Map([["notify", "not here"]]),
+			strata: [stratum],
+			...over,
+		});
+
+	it("reads only the limit elsewhere, naming the newest cut in force there", () => {
+		const row = buildRepoRow(buildStratum(10, { read: 10, faults: 5 }), 100, {
+			repo: "a",
+		});
+		expect(row.readings).toEqual([
+			{
+				kind: "over-budget",
+				cut: "notify",
+				act: "a: the cuts let through 5 faults per 100 closed tickets (95% interval 1.62 to 11.67), over the 3 allowed: put back notify (#8053) (R8636-1)",
+			},
+		]);
+	});
+
+	it("holds the pool to the same 3 over its members' draws, and gives them no limit of their own", () => {
+		const buildMember = (repo: string, faults: number, closed: number) =>
+			buildRepoRow(buildStratum(10, { read: 10, faults }), closed, {
+				repo,
+				standing: "pooled",
+				longRun: { closed: closed * 3, escapes: 1 },
+			});
+		const now = [buildMember("a", 3, 60), buildMember("b", 1, 40)];
+		expect(now.flatMap((r) => r.readings)).toEqual([]);
+		const pool = buildPoolRow(
+			now.map((row) => ({ row, strata: row.strata, inForce: [] })),
+			3,
+		);
+		expect(pool).toMatchObject({
+			repo: "pool",
+			closed: 100,
+			cutFaults: { per100: 4 },
+			longRun: { closed: 300, escapes: 2 },
+		});
+		expect(pool?.readings).toEqual([
+			expect.objectContaining({ kind: "over-budget", cut: null }),
+		]);
+	});
+});
+
+describe("where a weekly draw starts and what it is weighed over (#8647)", () => {
+	const buildLogged = (sha: string, day: string) => ({
+		sha,
+		atMs: Date.parse(`${day}T12:00:00Z`),
+		skipped: {},
+	});
+	const buildLogs = (repo: string, isPooled: boolean, closed: number) => ({
+		repo,
+		putBack: new Set<string>(),
+		isPooled,
+		closedInWindow: closed,
+		logged: new Map([
+			[
+				"notify",
+				[buildLogged("aa", "2026-12-02"), buildLogged("bb", "2026-12-12")],
+			],
+		]),
+	});
+	const [startDay, endDay] = [WINDOW.start, WINDOW.end];
+
+	it("starts at the cut's last recorded draw, else at the window, and stops at its end", () => {
+		const past = buildCoreRow({
+			...CORE,
+			nowMs: NOW,
+			window: WINDOW,
+			closedAts: closedOn(10),
+			candidates: [],
+			verdicts: {},
+			cuts: [],
+			shadow: new Map(),
+			untraced: new Map(),
+			strata: [
+				buildStratum(
+					1,
+					{ read: 1, faults: 0 },
+					{ end: "2026-12-08T00:00:00.000Z" },
+				),
+			],
+		});
+		const draws = drawWeek(
+			[buildLogs("workflow-core", false, 10), buildLogs("a", false, 10)],
+			[past],
+			WINDOW,
+		);
+		expect(draws.get("workflow-core")).toMatchObject([
+			{
+				start: "2026-12-08T00:00:00.000Z",
+				end: endDay,
+				drawn: [{ sha: "bb" }],
+			},
+		]);
+		expect(draws.get("a")?.[0]).toMatchObject({ start: startDay });
+		expect(draws.get("a")?.[0]?.drawn).toHaveLength(2);
+	});
+
+	it("weighs a pooled repo over the pool's closes", () => {
+		const draws = drawWeek(
+			[
+				buildLogs("a", true, 10),
+				buildLogs("b", true, 30),
+				buildLogs("c", false, 200),
+			],
+			[],
+			WINDOW,
+		);
+		expect([...draws.values()].map(([d]) => d?.judgedOver)).toEqual([
+			40, 40, 200,
+		]);
+	});
+
+	it("draws nothing for a cut put back there", () => {
+		const logs = { ...buildLogs("a", false, 10), putBack: new Set(["notify"]) };
+		expect(drawWeek([logs], [], WINDOW).get("a")).toEqual([]);
+	});
+});
+
+describe("the cuts in force at a pinned release (#8647)", () => {
+	it("puts a cut back only from a release later than its restoration", () => {
+		const cuts = parseCuts([
+			{
+				id: "a",
+				ticket: 1,
+				cutAt: "2026-12-02T00:00:00Z",
+				restoredAt: "2026-12-10T00:00:00Z",
+				shadowLog: "a.jsonl",
+				predictedPer100: 0.1,
+			},
+		]);
+		const splitAt = (pin: string) => {
+			const { inForce, putBack } = splitCuts(cuts, Date.parse(pin));
+			return [inForce.map((c) => c.id), [...putBack]];
+		};
+		expect(splitAt("2026-12-01T00:00:00Z")).toEqual([[], []]);
+		expect(splitAt("2026-12-05T00:00:00Z")).toEqual([["a"], []]);
+		expect(splitAt("2026-12-11T00:00:00Z")).toEqual([[], ["a"]]);
 	});
 });

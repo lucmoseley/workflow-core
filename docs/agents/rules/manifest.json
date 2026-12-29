@@ -117,6 +117,10 @@
 			"source": "docs/agents/issue-tracker.md",
 			"trigger": "gating or closing an issue tied to a roadmap card's timing"
 		},
+		"seat-sign-in": {
+			"source": "docs/agents/triage-labels.md",
+			"trigger": "a `gh issue create`, `gh issue edit` or `scripts/file-issue.js` applying `takes:human` to a Claude plan seat's sign-in"
+		},
 		"size-line": {
 			"source": "docs/agents/issue-tracker.md",
 			"trigger": "filing a spec's tickets: how many build units, which chunks may run in parallel, and how the quiz step presents them"

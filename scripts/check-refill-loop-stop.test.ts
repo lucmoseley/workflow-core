@@ -14,6 +14,7 @@ import { runInProcess } from "./lib/run-in-process.js";
 import { writeCredentials } from "./lib/seat-credentials-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "check-refill-loop-stop.js");
+const HOME = "/home/seat-owner";
 const STOP_AT = Date.parse("2026-10-18T03:00:00Z");
 
 let dir: string;
@@ -45,6 +46,7 @@ const run = (
 		env: {
 			...process.env,
 			GITHUB_ACTIONS: "",
+			HOME,
 			WFC_REFILL_DIR: dir,
 			WFC_AWAY_LOAD_LOG: path.join(dir, "away-load.jsonl"),
 			WFC_AWAY_LOAD_STATE_DIR: path.join(dir, "away-load"),
@@ -56,7 +58,7 @@ const run = (
 
 describe("the first overflow launch (#3767)", () => {
 	const At = Date.parse("2026-11-01T09:00:00Z");
-	const home = process.env.HOME || os.homedir();
+	const home = HOME;
 	const writeStart = (at = At) =>
 		fs.writeFileSync(
 			path.join(dir, ".refill-loop-state.json"),
@@ -150,15 +152,20 @@ describe("the first overflow launch (#3767)", () => {
 
 describe("a logged-out plan seat (#5940)", () => {
 	const home = () => path.join(dir, "home");
-	const notify = () => run(["--notify"], "startup", "", { HOME: home() });
 	const since = Date.parse("2026-11-29T08:00:00Z");
+	const NamedAt = since + 60_000;
+	const notify = (at = NamedAt) =>
+		run(["--notify"], "startup", "", {
+			HOME: home(),
+			WFC_NOW: new Date(at).toISOString(),
+		});
 	const writeLoggedOut = (loggedOut: Record<string, number>) =>
 		fs.writeFileSync(
 			path.join(dir, ".refill-loop-state.json"),
 			JSON.stringify({ launches: [], loggedOut }),
 		);
 
-	it("names the seat and how to sign it in, once across ticks", () => {
+	it("names the seat and how to sign it in, and again 4 hours on while it is out (#8640)", () => {
 		writeLoggedOut({ [path.join(home(), ".claude2")]: since });
 		const r = notify();
 		expect(r.status).toBe(0);
@@ -169,6 +176,24 @@ describe("a logged-out plan seat (#5940)", () => {
 			"claude-sign-in.mts --config-dir ~/.claude2 --account",
 		);
 		expect(notify().stdout).not.toContain("REFILL-LOOP-LOGGED-OUT");
+		const Hour = 3_600_000;
+		expect(notify(NamedAt + 4 * Hour - 1).stdout).not.toContain(
+			"REFILL-LOOP-LOGGED-OUT",
+		);
+		expect(notify(NamedAt + 4 * Hour).stdout).toContain(
+			"REFILL-LOOP-LOGGED-OUT",
+		);
+		expect(notify(NamedAt + 4 * Hour + 1).stdout).not.toContain(
+			"REFILL-LOOP-LOGGED-OUT",
+		);
+	});
+
+	it("names a seat signed out again inside the 4 hours (#8640)", () => {
+		const seat = path.join(home(), ".claude2");
+		writeLoggedOut({ [seat]: since });
+		notify();
+		writeLoggedOut({ [seat]: NamedAt + 60_000 });
+		expect(notify(NamedAt + 120_000).stdout).toContain("plan seat ~/.claude2");
 	});
 
 	it("names no seat whose credentials took a login after the logout (#8551)", () => {
@@ -176,6 +201,24 @@ describe("a logged-out plan seat (#5940)", () => {
 		writeCredentials(seat, "signed-in", since + 60_000);
 		writeLoggedOut({ [seat]: since });
 		expect(notify().stdout).not.toContain("REFILL-LOOP-LOGGED-OUT");
+	});
+
+	it("names a declared seat with blanked tokens the loop has not recorded (#8640)", () => {
+		const seat = path.join(home(), ".claude3");
+		writeCredentials(seat, "blanked", since);
+		fs.mkdirSync(path.join(home(), ".claude"), { recursive: true });
+		fs.writeFileSync(
+			path.join(home(), ".claude", "refill-seats"),
+			"~/.claude3\n",
+		);
+		writeLoggedOut({});
+		expect(notify().stdout).toContain(
+			"plan seat ~/.claude3 has been logged out since 2026-11-29T08:00:00.000Z",
+		);
+		writeCredentials(seat, "signed-in", since + 60_000);
+		expect(notify(NamedAt + 86_400_000).stdout).not.toContain(
+			"REFILL-LOOP-LOGGED-OUT",
+		);
 	});
 
 	it("names a second seat that logs out later", () => {

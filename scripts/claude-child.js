@@ -96,7 +96,7 @@ const { isObject } = require("./lib/json-shape.mts");
 
 const USAGE = [
 	`usage: node ${scriptPath("claude-child.js")} usage --config-dir <dir>`,
-	`       node ${scriptPath("claude-child.js")} chrome --config-dir <dir> --pages <1-6> --prompt-file <f> [--hand-over]`,
+	`       node ${scriptPath("claude-child.js")} chrome --config-dir <dir> --pages <1-6> --prompt-file <f> [--schema <json>] [--hand-over]`,
 	`       node ${scriptPath("claude-child.js")} chrome-close (--session <uuid> [--trap] | --own | --sweep | --held)`,
 	`       node ${scriptPath("claude-child.js")} desktop --config-dir <dir> --screens <1-6> --prompt-file <f> [--browser-profile <dir>]`,
 	`       node ${scriptPath("claude-child.js")} judge --config-dir <dir> --timeout-ms <n> --model <m> [--effort <level>] --schema <json> < prompt`,
@@ -238,7 +238,7 @@ function schemaOrFail(given) {
 			? orFallback(() => JSON.parse(given), null)
 			: null;
 	if (!isObject(schema))
-		refuseUsage("--schema is the judge's answer schema, a JSON object.");
+		refuseUsage("--schema is the answer's JSON schema, a JSON object.");
 	return /** @type {object} */ (schema);
 }
 
@@ -763,6 +763,8 @@ async function launchChrome(seat, flags) {
 	);
 	const handOver = flags["--hand-over"] === true;
 	const prompt = promptOrFail(flags["--prompt-file"]);
+	const schema =
+		flags["--schema"] === undefined ? null : schemaOrFail(flags["--schema"]);
 	const launch = seatLaunch(seat, process.cwd(), CHROME_NEEDS_LOGIN);
 	if (typeof launch === "string") return fail(launch, 1);
 	const { bin, env } = launch;
@@ -799,6 +801,7 @@ async function launchChrome(seat, flags) {
 				"--max-turns",
 				String(limits.maxTurns),
 				...STREAM_ARGS,
+				...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
 				"--append-system-prompt",
 				chromeStandingLines(handOver, limits),
 			],
@@ -1039,6 +1042,7 @@ async function main() {
 				flags: {
 					"--pages": "value",
 					"--prompt-file": "value",
+					"--schema": "value",
 					"--hand-over": "boolean",
 				},
 			},

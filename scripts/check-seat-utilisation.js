@@ -7,6 +7,7 @@ const {
 	BLOCKED_UTILISATION,
 	HISTORY_FILE,
 	MIN_HOURS_TO_RESET,
+	isStale,
 	readHistory,
 	readSeats,
 	recordReading,
@@ -34,6 +35,8 @@ const utc = (iso) => (iso ?? "?").slice(0, 16).replace("T", " ");
 function seatTable(seats) {
 	const rows = seats.map((s) => {
 		if (s.unread) return `  ${s.dir.padEnd(10)}  never run — no usage cache`;
+		if (isStale(s))
+			return `  ${s.dir.padEnd(10)}  unread — last read ${hours(s.staleHours)} ago`;
 		const roll = s.rolled ? " (window has since reset — read as 0)" : "";
 		const scopedLines = (s.scopedBars ?? [])
 			.map(
@@ -350,7 +353,15 @@ function okLineFor({ suppressed, v, tv, decl, seats }) {
 		return `every readable seat is at ${BLOCKED_UTILISATION}%, but the earliest reset is ${hours(v.hoursToEarliestReset)} away — inside the ${MIN_HOURS_TO_RESET}h this policy waits out.`;
 	if (v.read.length === 0)
 		return `${seats.length} seat(s) found, none with a usage cache — read Settings -> Usage.`;
-	return `${v.read.length} seat(s) read, highest 7-day utilisation ${Math.max(...v.read.map((s) => s.effective ?? 0))}%.`;
+	const stale = v.read.filter(isStale);
+	const fresh = v.read.filter((s) => !isStale(s));
+	const unread =
+		stale.length === 0
+			? ""
+			: ` Unread, last read over a day ago: ${stale.map((s) => s.dir).join(", ")}.`;
+	return fresh.length === 0
+		? `no seat read in the last day.${unread}`
+		: `${fresh.length} seat(s) read, highest 7-day utilisation ${Math.max(...fresh.map((s) => s.effective ?? 0))}%.${unread}`;
 }
 
 /**
@@ -385,6 +396,7 @@ const seatRows = (seats) =>
 	seats.map((s) => ({
 		dir: s.dir,
 		unread: s.unread,
+		stale: isStale(s),
 		sevenDay: s.sevenDay,
 		effective: s.effective,
 		fiveHour: s.fiveHour,

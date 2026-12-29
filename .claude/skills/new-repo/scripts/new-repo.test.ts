@@ -45,6 +45,7 @@ describe("new-repo.js on an empty project", () => {
 				"github repo",
 				"clone",
 				"bashrc",
+				"hook packages",
 				"init-adopter",
 				"first map",
 				"project",
@@ -127,7 +128,9 @@ describe("new-repo.js on an empty project", () => {
 			expect(readIgnoredScratch(s)).toBe(
 				"private/x\n.claude/tmp/x\n.claude/worktrees/x\n",
 			);
-			expect(s.git("show", "HEAD:.gitignore")).toBe(IGNORE_BLOCK.trimEnd());
+			expect(s.git("show", "HEAD:.gitignore")).toBe(
+				`/node_modules\n${IGNORE_BLOCK}`.trimEnd(),
+			);
 
 			const config = JSON.parse(
 				fs.readFileSync(

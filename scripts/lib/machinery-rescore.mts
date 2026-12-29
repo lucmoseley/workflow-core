@@ -1,13 +1,15 @@
-import { isStrings, objectOrThrow, objectsOrThrow } from "./json-shape.mts";
+import { round } from "./cut-sample.mts";
 import {
-	ceilingOf,
-	type Limits,
-	parseRow,
-	type Row,
-	round,
-} from "./lapse-check.mts";
+	isStrings,
+	numberOrNull,
+	objectOrThrow,
+	objectsOrThrow,
+	oneOf,
+} from "./json-shape.mts";
+import type { Cut, Row } from "./lapse-check.mts";
 import { malformedAnswerError } from "./outcome-error.js";
 import { type DueIssue, judgePeriodic } from "./periodic-due.mts";
+import { sum } from "./throughput-readout.js";
 
 export const UNITS = "docs/data/machinery-units.json";
 export const RECORD = "docs/data/machinery-rescore.jsonl";
@@ -67,6 +69,10 @@ type Measured =
 			predictedPer100: number;
 	  };
 
+interface Limits {
+	budget: number;
+}
+
 type Route = "none" | "delegated" | "round";
 
 interface Judged {
@@ -78,22 +84,6 @@ interface Judged {
 	predictedPer100: number;
 	measured: boolean;
 }
-
-const oneOf = <T extends string>(
-	kinds: readonly T[],
-	v: unknown,
-	what: string,
-): T => {
-	const known = kinds.find((k) => k === v);
-	if (known === undefined)
-		throw malformedAnswerError(`${what} is not one of ${kinds.join(", ")}`);
-	return known;
-};
-
-const numberOrNull = (v: unknown, what: string): number | null => {
-	if (v === null || typeof v === "number") return v;
-	throw malformedAnswerError(`${what} is not a number or null`);
-};
 
 function parseReview(v: unknown, what: string): Unit["review"] {
 	if (v === null) return null;
@@ -360,15 +350,41 @@ function judgeUnit(
 	);
 }
 
+const isJudgedRow = (r: Row) => r.standing !== "pooled" && r.cutFaults !== null;
+
+function spentOf(lapse: Row[], cuts: Cut[]) {
+	const newestRun = lapse
+		.map((r) => r.date)
+		.sort()
+		.at(-1);
+	const judged = lapse.filter((r) => r.date === newestRun && isJudgedRow(r));
+	const putBack = new Set(
+		cuts.filter((c) => c.restoredAt !== null).map((c) => c.id),
+	);
+	const rateLeft = ({ cutFaults }: Row) =>
+		(cutFaults?.per100 ?? 0) -
+		sum(
+			(cutFaults?.byCut ?? [])
+				.filter((c) => putBack.has(c.cut))
+				.map((c) => c.per100),
+		);
+	const rate = round(Math.max(0, ...judged.map(rateLeft))); // ruling:R8647-3
+	const read = new Set(
+		judged.flatMap((r) =>
+			(r.cutFaults?.byCut ?? []).filter((c) => c.read > 0).map((c) => c.cut),
+		),
+	);
+	const unread = cuts.filter((c) => c.restoredAt === null && !read.has(c.id));
+	return { rate, unread: round(sum(unread.map((c) => c.predictedPer100))) };
+}
+
 function applyBudget(
 	judged: Judged[],
-	spent: number,
-	limits: Limits,
-	newestRate: number | null,
+	{ rate, unread }: ReturnType<typeof spentOf>,
+	{ budget }: Limits,
 ): { judged: Judged[]; headroom: number } {
-	const ceiling = ceilingOf(limits);
-	const over = newestRate !== null && newestRate > ceiling;
-	let headroom = round(limits.budget - spent);
+	const over = rate > budget;
+	let headroom = round(budget - rate - unread);
 	const order = judged
 		.map((j, i) => ({ j, i }))
 		.filter(({ j }) => j.route === "delegated" && LOSING.has(j.verdict))
@@ -383,40 +399,32 @@ function applyBudget(
 			...j,
 			verdict: "held",
 			route: "none",
-			basis: `${j.basis}; held: its ${j.predictedPer100} per 100 ${over ? `would add to a rate already over the ${ceiling} ceiling` : `exceeds the ${headroom} per 100 the loss budget has left`} (R7947-1)`,
+			basis: `${j.basis}; held: its ${j.predictedPer100} per 100 ${over ? `would add to the ${rate} the cuts already let through, over the ${budget} allowed` : `exceeds the ${headroom} per 100 the loss budget has left`} (R8636-1)`,
 		};
 	}
 	return { judged: out, headroom };
 }
 
-export const parseLapseRows = (rows: unknown[], what: string): Row[] =>
-	rows.map((r, i) => parseRow(r, `${what}: row ${i}`));
-
 function resetLimits(
 	limits: Limits,
 	quarterRows: Row[],
 ): Limits & { why: string } {
-	const counted = quarterRows.filter((r) => r.closed > 0);
+	const counted = quarterRows.filter(isJudgedRow);
 	if (counted.length === 0)
 		return {
-			...limits,
-			why: "no weekly lapse row this quarter: baseline and budget carry",
+			budget: limits.budget,
+			why: "no weekly lapse row this quarter: the budget carries",
 		};
-	const untraced = counted.map(
-		(r) =>
-			((r.escapes - r.escapeList.filter((e) => e.cuts.length > 0).length) /
-				r.closed) *
-			100,
-	);
-	const baseline = round(untraced.reduce((a, b) => a + b, 0) / untraced.length);
-	const quiet = counted.every((r) => r.readings.length === 0);
+	const weeks = new Set(counted.map((r) => r.date)).size;
+	const quiet = quarterRows.every((r) => r.readings.length === 0);
 	const budget = quiet
 		? Math.max(BUDGET_FLOOR, round(limits.budget - TIGHTEN_STEP))
 		: limits.budget;
 	return {
-		baseline,
 		budget,
-		why: `baseline is the mean untraced rate of ${counted.length} weekly rows; ${quiet ? `no row gave a reading, so the budget tightens from ${limits.budget} to ${budget}` : `a row gave a reading, so the budget stays ${limits.budget}`}`,
+		why: quiet
+			? `no reading in ${weeks} weekly ${weeks === 1 ? "run" : "runs"}, so it tightens from ${limits.budget} to ${budget}`
+			: `a weekly run gave a reading, so it stays ${limits.budget}`,
 	};
 }
 
@@ -434,10 +442,9 @@ export function parseRecord(rows: unknown[] | undefined): RecordRow[] {
 			);
 			if (mode === "unit") return { mode, date: o.date };
 			const l = objectOrThrow(o, `${RECORD}: ${o.date}: a ${mode} row`, {
-				baseline: "number",
 				budget: "number",
 			});
-			return { mode, date: o.date, baseline: l.baseline, budget: l.budget };
+			return { mode, date: o.date, budget: l.budget };
 		},
 	);
 }
@@ -471,7 +478,7 @@ export function judgeRun(
 		units: Unit[];
 		limits: Limits & { date: string };
 		lapse: Row[];
-		spent: number;
+		cuts: Cut[];
 		measured: Map<string, Measured>;
 	},
 	{ only, nowMs }: { only: string | undefined; nowMs: number },
@@ -486,15 +493,14 @@ export function judgeRun(
 				input.lapse.filter((r) => r.date > input.limits.date),
 			)
 		: {
-				...input.limits,
-				why: "a one-unit re-score: baseline and budget carry",
+				budget: input.limits.budget,
+				why: "a one-unit re-score: the budget carries",
 			};
-	const newest = input.lapse.at(-1);
+	const spent = spentOf(input.lapse, input.cuts);
 	const { judged, headroom } = applyBudget(
 		scope.map((u) => judgeUnit(u, input.measured.get(u.id), nowMs)),
-		input.spent,
+		spent,
 		next,
-		newest?.per100 ?? null,
 	);
 	const date = new Date(nowMs).toISOString().slice(0, 10);
 	const text = [
@@ -502,8 +508,8 @@ export function judgeRun(
 		"",
 		...judged.map(buildJudgedLine),
 		"",
-		`Baseline ${next.baseline} per 100, budget ${next.budget} per 100: ${next.why}.`,
-		`Loss budget left after this run's delegated cuts: ${headroom} per 100 (active cuts already spend ${input.spent}).`,
+		`Loss budget ${next.budget} per 100: ${next.why}.`,
+		`Loss budget left after this run's delegated cuts: ${headroom} per 100 (the cuts let through an estimated ${spent.rate}, and those no commit was read for are predicted to let through ${spent.unread}).`,
 	].join("\n");
 	const verdicts = judged.map(
 		({ unit, verdict, route, basis, predictedPer100 }) => ({
@@ -520,7 +526,6 @@ export function judgeRun(
 			? {
 					mode: "quarter",
 					date,
-					baseline: next.baseline,
 					budget: next.budget,
 					why: next.why,
 					verdicts,

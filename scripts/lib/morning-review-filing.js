@@ -19,6 +19,8 @@ const { readAbsence, discoverRepos } = require("./refill-repos.js");
 const { foldHome, homeDir } = require("./home-path.js");
 const { coreRoot, foldPostedText } = require("./script-path.js");
 const lapse = require("./lapse-check.mts");
+const gain = require("./repo-gain.mts");
+const purpose = require("./purpose-check.mts");
 const { readJsonl } = require("./jsonl.js");
 const { labelAge, parseTimelineEvents } = require("./label-age.js");
 const { objectsOrThrow, stringOrEmpty } = require("./json-shape.mts");
@@ -605,12 +607,34 @@ function readLapse(nowMs) {
 	const root = coreRoot();
 	try {
 		const file = path.join(root, lapse.DATASET);
-		const row = lapse.newestRow(readJsonl(file)?.rows, file);
-		return row === null
-			? { why: `no weekly row in ${foldHome(path.join(root, lapse.DATASET))}` }
-			: { line: lapse.buildMorningLine(row, nowMs) };
+		const line = lapse.buildMorningLine(
+			lapse.parseRows(readJsonl(file)?.rows, file),
+			nowMs,
+		);
+		return line === null
+			? { why: `no weekly row in ${foldHome(file)}` }
+			: { line };
 	} catch (e) {
 		return { why: parseErrLine(e) };
+	}
+}
+
+/**
+ * @template Row
+ * @param {{dataset: string, parse: (rows: unknown[] | undefined, what: string) => Row[],
+ *   build: (rows: Row[]) => string | null}} source
+ * @param {ReviewIssue[]} reviews
+ * @returns {string | null}
+ */
+function readUntold({ dataset, parse, build }, reviews) {
+	try {
+		const file = path.join(coreRoot(), dataset);
+		const built = build(parse(readJsonl(file)?.rows, file));
+		if (built === null) return null;
+		const line = foldPostedText(built);
+		return reviews.some(({ body }) => body.includes(line)) ? null : line;
+	} catch (e) {
+		return `Not read: ${parseErrLine(e)}`;
 	}
 }
 
@@ -852,6 +876,22 @@ async function renderWindow({
 		wslCurrency: await readWslCurrency(wslCurrency),
 		staleRun: readStaleRun(),
 		lapse: readLapse(now.getTime()),
+		slip: readUntold(
+			{
+				dataset: gain.DATASET,
+				parse: gain.parseGainRows,
+				build: gain.buildSlipLine,
+			},
+			reviews,
+		),
+		aims: readUntold(
+			{
+				dataset: purpose.DATASET,
+				parse: purpose.parsePurposeRows,
+				build: purpose.buildAimsLine,
+			},
+			reviews,
+		),
 	});
 }
 

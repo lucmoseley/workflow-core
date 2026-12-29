@@ -4,27 +4,39 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+	committedRepoTemplate,
+	cutWorktree,
+	defineTemplate,
+} from "./lib/git-fixture.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "generate-plugin-tree.js");
 const USAGE = "usage: node scripts/generate-plugin-tree.js <out-dir>";
 
+const committed = defineTemplate(committedRepoTemplate);
+
 let dir: string;
-const write = (rel: string, body: string) => {
-	fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
-	fs.writeFileSync(path.join(dir, rel), body);
+const writeIn = (root: string, rel: string, body: string) => {
+	fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+	fs.writeFileSync(path.join(root, rel), body);
 };
-const run = (...args: string[]) =>
+const write = (rel: string, body: string) => writeIn(dir, rel, body);
+const writeSource = (root: string) => {
+	writeIn(root, "self-plugin/hooks/hooks.json", JSON.stringify({ hooks: {} }));
+	writeIn(root, ".claude-plugin/plugin.json", "{}");
+	writeIn(root, "scripts/a.js", 'require("node:fs");\n');
+};
+const runIn = (cwd: string, ...args: string[]) =>
 	runInProcess(SCRIPT, args, {
-		cwd: dir,
-		env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+		cwd,
+		env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
 	});
+const run = (...args: string[]) => runIn(dir, ...args);
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-tree-cli-"));
-	write("self-plugin/hooks/hooks.json", JSON.stringify({ hooks: {} }));
-	write(".claude-plugin/plugin.json", "{}");
-	write("scripts/a.js", 'require("node:fs");\n');
+	writeSource(dir);
 });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
@@ -35,6 +47,16 @@ describe("generate-plugin-tree", () => {
 		expect(r.status).toBe(0);
 		expect(fs.existsSync(path.join(dir, "out/scripts/a.js"))).toBe(true);
 		expect(fs.existsSync(path.join(dir, "out/hooks/hooks.json"))).toBe(true);
+	});
+
+	it("builds the worktree it runs in, not the main checkout (#8657)", () => {
+		const main = committed.instantiate(path.join(dir, "main"));
+		const wt = cutWorktree(main);
+		writeSource(wt);
+		const r = runIn(wt, "out");
+		expect(r.stderr).toBe("");
+		expect(r.status).toBe(0);
+		expect(fs.existsSync(path.join(wt, "out/scripts/a.js"))).toBe(true);
 	});
 
 	it("ships the core prose and hooks a guard reads at run time", () => {

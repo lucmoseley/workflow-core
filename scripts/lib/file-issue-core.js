@@ -76,6 +76,7 @@ const { SIGNATURE_LABEL } = require("./signature-label.js");
 const { hostRoot } = require("./host-root.js");
 const { docPath, scriptPath } = require("./script-path.js");
 const { buildCauseLine } = require("./cause-line.js");
+const { buildFeltInLine } = require("./felt-in.mts");
 const { SHA_RE } = require("./git.js");
 const { citedLimitRefusal } = require("./cited-limits.mts");
 const { scratchStepRefusal } = require("./scratch-step.mts");
@@ -84,7 +85,7 @@ const { STATEMENT_HINT } = require("./rulings-paths.mts");
 
 const HUMAN_LABEL = takesLabel("human");
 
-const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--severe reached|fails-open|red-main | --fingerprint-file <path> --fingerprint-check <name> --fingerprint-kind <kind>] [--caused-by SHA[,SHA…]] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
+const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--severe reached|fails-open|red-main | --fingerprint-file <path> --fingerprint-check <name> --fingerprint-kind <kind>] [--caused-by SHA[,SHA…]] [--felt-in REPO] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
 
 /** @type {import("./cli-args.js").CliSpec} */
 const SPEC = {
@@ -102,6 +103,7 @@ const SPEC = {
 		"--fault-signature": "value",
 		"--no-fault": "boolean",
 		"--caused-by": "list",
+		"--felt-in": "value",
 		"--check": "list",
 		"--severe": "value",
 		"--fingerprint-file": "value",
@@ -178,7 +180,7 @@ function buildStreams() {
  *   standalone?: string, bodyFile?: string, assignSelf: boolean,
  *   distinct: Set<number>, sizeChecked: Set<number>, origin?: string,
  *   signatureFile?: string, noFault: boolean,
- *   severe?: string}} Opts
+ *   severe?: string, feltIn?: string}} Opts
  */
 
 class FileIssueCrash extends Error {
@@ -271,6 +273,7 @@ function readOpts(io, { flags, lists }) {
 		bodyFile: flagValue(flags, "--body-file"),
 		assignSelf: flags["--assign-self"] === true,
 		severe: flagValue(flags, "--severe"),
+		feltIn: flagValue(flags, "--felt-in"),
 		distinct,
 		sizeChecked,
 	};
@@ -680,7 +683,9 @@ function readFilingBody(io, ports, opts) {
 			"the body is empty — nothing to act on. Write the body into the file, or pipe it in with --body-file -.",
 			2,
 		);
-	return body;
+	return opts.feltIn === undefined
+		? body
+		: `${body.trimEnd()}\n\n${buildFeltInLine(opts.feltIn)}\n`;
 }
 
 /**

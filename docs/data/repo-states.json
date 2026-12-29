@@ -1,0 +1,38 @@
+[
+	{
+		"repo": "health-and-fitness",
+		"state": "active",
+		"important": true,
+		"blocks": []
+	},
+	{
+		"repo": "design-vault",
+		"state": "active",
+		"important": true,
+		"blocks": ["mantahostels", "mmm-infra"]
+	},
+	{
+		"repo": "mantahostels",
+		"state": "restarts in January",
+		"important": true,
+		"blocks": []
+	},
+	{
+		"repo": "mmm-infra",
+		"state": "blocked outside",
+		"important": true,
+		"blocks": []
+	},
+	{
+		"repo": "watch-digest",
+		"state": "medium",
+		"important": false,
+		"blocks": []
+	},
+	{
+		"repo": "fantasy-books",
+		"state": "resting",
+		"important": false,
+		"blocks": []
+	}
+]

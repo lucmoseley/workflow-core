@@ -14,7 +14,6 @@ const TITLE = "Machinery re-score due";
 const SEED = JSON.stringify({
 	mode: "seed",
 	date: "2026-12-15",
-	baseline: 1.3,
 	budget: 3,
 });
 

@@ -1,17 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { type Cut, parseRows } from "./lapse-check.mts";
 import {
 	judgeDue,
 	judgeRun,
-	parseLapseRows,
 	parseMeasured,
 	parseUnits,
 } from "./machinery-rescore.mts";
 
 const NOW = Date.parse("2027-03-20T00:00:00Z");
 const DAY = 86_400_000;
-const LIMITS = { baseline: 1.3, budget: 3, date: "2026-12-15" };
+const LIMITS = { budget: 3, date: "2026-12-15" };
 
 const buildUnit = (over: Record<string, unknown> = {}) => ({
 	id: "u",
@@ -35,38 +35,59 @@ const buildFigures = (seconds: number, catches: number, tickets: number) => ({
 });
 
 const buildLapseRow = (
-	escapes: number,
-	traced: number,
-	readings: unknown[] = [],
+	per100: number,
+	{
+		readings = [],
+		...over
+	}: {
+		readings?: unknown[];
+		repo?: string;
+		standing?: string;
+		date?: string;
+	} = {},
 ) => ({
+	repo: "workflow-core",
+	standing: "own",
 	date: "2027-01-01",
 	window: { start: "2026-12-25", end: "2027-01-01" },
 	closed: 1000,
-	candidates: escapes,
-	escapes,
+	candidates: 0,
+	escapes: 0,
 	founderReaching: 0,
-	per100: escapes / 10,
-	baseline: 1.3,
+	per100: 0,
 	budget: 3,
-	escapeList: Array.from({ length: escapes }, (_, i) => ({
-		issue: i + 1,
-		cuts: i < traced ? ["c"] : [],
-	})),
+	cutFaults: {
+		per100,
+		low: 0,
+		high: 9,
+		byCut: [{ cut: "read", per100, logged: 9, read: 3, faults: 1 }],
+	},
+	strata: [],
+	escapeList: [],
 	readings,
+	...over,
+});
+const buildCut = (id: string, predictedPer100: number): Cut => ({
+	id,
+	ticket: 1,
+	cutAt: "2026-12-20T00:00:00Z",
+	shadowLog: "x.jsonl",
+	predictedPer100,
+	restoredAt: null,
 });
 
 function runOn(
 	rawUnits: Record<string, unknown>[],
 	rawMeasured: Record<string, unknown>,
-	over: { spent?: number; lapse?: unknown[] } = {},
+	over: { cuts?: Cut[]; lapse?: unknown[] } = {},
 ) {
 	const units = parseUnits(rawUnits);
 	const run = judgeRun(
 		{
 			units,
 			limits: LIMITS,
-			lapse: parseLapseRows(over.lapse ?? [], "d"),
-			spent: over.spent ?? 0,
+			lapse: parseRows(over.lapse ?? [], "d"),
+			cuts: over.cuts ?? [],
 			measured: parseMeasured(rawMeasured, "m", units),
 		},
 		{ only: undefined, nowMs: NOW },
@@ -246,39 +267,80 @@ describe("the loss budget", () => {
 	};
 
 	it("enacts the largest saving first and holds what the budget cannot carry", () => {
-		const run = runOn(twoCuts, measured, { spent: 1 });
+		const run = runOn(twoCuts, measured, {
+			cuts: [buildCut("new", 1)],
+		});
 		expect(run.row.verdicts.map((v) => v.verdict)).toEqual(["held", "cut"]);
 		expect(run.text).toContain(
 			"Loss budget left after this run's delegated cuts: 0.5 per 100",
 		);
 	});
 
-	it("holds every cut while the rate is over the ceiling", () => {
-		const run = runOn(twoCuts, measured, { lapse: [buildLapseRow(50, 50)] });
+	it("takes the allowance left from what the cuts are read to let through, and the prediction only of a cut not read yet", () => {
+		const run = runOn(twoCuts, measured, {
+			cuts: [buildCut("read", 2.9), buildCut("new", 0.2)],
+			lapse: [
+				buildLapseRow(2, {
+					repo: "pool",
+					standing: "pool",
+					date: "2026-12-25",
+				}),
+				buildLapseRow(0.5),
+			],
+		});
+		expect(run.text).toContain(
+			"delegated cuts: 0.3 per 100 (the cuts let through an estimated 0.5, and those no commit was read for are predicted to let through 0.2)",
+		);
+	});
+
+	it("charges nothing for a cut put back since the newest row", () => {
+		const run = runOn(twoCuts, measured, {
+			cuts: [{ ...buildCut("read", 1), restoredAt: "2027-01-02T00:00:00Z" }],
+			lapse: [buildLapseRow(4.3)],
+		});
+		expect(run.text).toContain("the cuts let through an estimated 0,");
+	});
+
+	it("holds every cut while any repo is over the allowance", () => {
+		const run = runOn(twoCuts, measured, {
+			lapse: [
+				buildLapseRow(0),
+				buildLapseRow(3.5, {
+					repo: "pool",
+					standing: "pool",
+					readings: [{ kind: "over-budget", cut: null, act: "x" }],
+				}),
+				buildLapseRow(9, { repo: "a", standing: "pooled" }),
+			],
+		});
 		expect(run.row.verdicts.map((v) => v.verdict)).toEqual(["held", "held"]);
+		expect(run.row.verdicts[0]?.basis).toContain(
+			"would add to the 3.5 the cuts already let through, over the 3 allowed",
+		);
 	});
 });
 
-describe("the quarter's baseline and budget", () => {
+describe("the quarter's budget", () => {
 	const unit = [buildUnit({ seconds: 5 })];
 	const quick = { u: buildFigures(5, 0, 100) };
 
-	it("re-sets the baseline to the mean untraced rate and tightens a quiet budget", () => {
+	it("tightens where no weekly row gave a reading", () => {
 		const run = runOn(unit, quick, {
-			lapse: [buildLapseRow(12, 2), buildLapseRow(10, 0)],
+			lapse: [buildLapseRow(1), buildLapseRow(0)],
 		});
-		expect(run.row).toMatchObject({ baseline: 1, budget: 2 });
+		expect(run.row).toMatchObject({ budget: 2 });
 	});
 
-	it("keeps the budget after a reading", () => {
+	it("keeps after a reading in any repo", () => {
+		const readings = [{ kind: "over-budget", cut: "c", act: "x" }];
 		const run = runOn(unit, quick, {
-			lapse: [buildLapseRow(10, 0, [{ kind: "rescore", cut: "c", act: "x" }])],
+			lapse: [buildLapseRow(1), buildLapseRow(4, { repo: "a", readings })],
 		});
 		expect(run.row).toMatchObject({ budget: 3 });
 	});
 
-	it("carries both where the quarter has no row", () => {
-		expect(runOn(unit, quick).row).toMatchObject({ baseline: 1.3, budget: 3 });
+	it("carries where the quarter has no row", () => {
+		expect(runOn(unit, quick).row).toMatchObject({ budget: 3 });
 	});
 });
 

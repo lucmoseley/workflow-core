@@ -39,6 +39,14 @@ const BLOCKED_UTILISATION = 100;
 // guess, lucmoseley/mantahostels#1740
 const MIN_HOURS_TO_RESET = 24;
 
+// guess, #8637
+const STALE_READING_HOURS = 24;
+
+/** @param {Pick<Seat, "unread" | "staleHours">} seat */
+const isStale = (seat) =>
+	!seat.unread &&
+	(seat.staleHours === null || seat.staleHours > STALE_READING_HOURS);
+
 /** @type {() => string} */
 const HISTORY_FILE = () =>
 	process.env.WFC_SEAT_HISTORY ||
@@ -568,6 +576,7 @@ module.exports = {
 	LADDER,
 	MIN_HOURS_TO_RESET,
 	commitsSince,
+	isStale,
 	readHistory,
 	readSeats,
 	recordReading,

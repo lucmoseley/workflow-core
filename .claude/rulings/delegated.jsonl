@@ -190,3 +190,25 @@
 {"id":"R8623-4","issue":8623,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8623#issuecomment-8143805987","governs":[]}
 {"id":"R8623-5","issue":8623,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8623#issuecomment-8143986062","governs":[]}
 {"id":"R8623-6","issue":8623,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8623#issuecomment-8143987086","governs":[]}
+{"id":"R8637-1","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153700327","governs":["scripts/measure-lapse-check.mts"]}
+{"id":"R8637-2","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153701488","governs":["scripts/lib/lapse-check.mts"]}
+{"id":"R8637-3","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153704856","governs":["scripts/lib/repo-gain-reads.mts"]}
+{"id":"R8637-4","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153706041","governs":["scripts/lib/repo-balance.mts","scripts/lib/repo-gain.mts"]}
+{"id":"R8637-5","issue":8637,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8637#issuecomment-8153707182","governs":["scripts/lib/felt-in.mts","scripts/lib/file-issue-core.js"]}
+{"id":"R8628-1","issue":8628,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8628#issuecomment-8153185893","governs":[]}
+{"id":"R8628-2","issue":8628,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8628#issuecomment-8153187160","governs":[]}
+{"id":"R8628-3","issue":8628,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8628#issuecomment-8153188329","governs":[]}
+{"id":"R8627-1","issue":8627,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8627#issuecomment-8155226614","governs":[]}
+{"id":"R8645-1","issue":8645,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8645#issuecomment-8157795113","governs":[".claude/skills/retro-sweep/SKILL.md#6d. Gain reading — weekly only, every 28 days"]}
+{"id":"R8649-1","issue":8649,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8649#issuecomment-8160211426","governs":[]}
+{"id":"R8648-1","issue":8648,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8648#issuecomment-8161977486","governs":[]}
+{"id":"R8647-1","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162904695","governs":["scripts/lib/cut-sample.mts"],"supersedes":["R8637-1","R8637-2"]}
+{"id":"R8647-2","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162905706","governs":["scripts/measure-lapse-check.mts"]}
+{"id":"R8647-3","issue":8647,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8647#issuecomment-8162906808","governs":["scripts/lib/machinery-rescore.mts"]}
+{"id":"R8653-1","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165154660","governs":[]}
+{"id":"R8653-2","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165155762","governs":[]}
+{"id":"R8653-3","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165157058","governs":[]}
+{"id":"R8653-4","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165601910","governs":[".claude/skills/machinery-rescore/SKILL.md"],"supersedes":["R8653-1"]}
+{"id":"R8653-5","issue":8653,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8653#issuecomment-8165609710","governs":[".claude/skills/machinery-rescore/SKILL.md"],"supersedes":["R8653-3"]}
+{"id":"R8616-1","issue":8616,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8616#issuecomment-8166705769","governs":[]}
+{"id":"R8640-2","issue":8640,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8640#issuecomment-8167025088","governs":["scripts/check-refill-loop-stop.js"]}

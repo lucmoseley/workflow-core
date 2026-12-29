@@ -217,4 +217,5 @@ module.exports = {
 	projectDirs,
 	readSeatProjectDirs,
 	readSeatTranscripts,
+	repoSlugMatcher,
 };

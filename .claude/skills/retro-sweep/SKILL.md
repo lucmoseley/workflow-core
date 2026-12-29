@@ -313,33 +313,43 @@ weeks those points cover wherever you cite one.
 
 ## 6c. Lapse check — weekly only
 
-Budget about 10 minutes.
+Budget about 45 minutes; run both commands with a 10-minute timeout.
 
 ```
-node scripts/measure-lapse-check.mts > "$R/lapse.txt"
+NOW=$(date -u +%FT%TZ)
+node scripts/measure-lapse-check.mts --now "$NOW" > "$R/lapse.txt"
 ```
 
-1. **Classify** each candidate it lists — those the last weekly row did not
-   classify — from its title, opening its body where the title leaves it
-   open. An escape is a behaviour fault that reached `main`, a red `main` or
+Write down the `NOW` it used: the record command takes the same one.
+
+1. **Classify** each candidate it lists from its title, opening its body
+   where the title leaves it open. An escape is a behaviour fault that reached `main`, a red `main` or
    red scheduled sweep included; a style-only fault or a planned change is
    not (#7947).
    Write `$R/lapse-verdicts.json`,
-   `{"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}}`:
+   `{"<repo>": {"<n>": {"escape": true|false, "founderReaching": bool, "outsideVisible": bool}}}`:
    `founderReaching` where the fault reached the founder, `outsideVisible`
    where it is hard to undo or seen outside.
-2. **Record:**
+2. **Judge** each sampled commit it lists, by repo and cut: did the skipped
+   check miss a behaviour fault that reached `main`? Read what the cut's
+   ticket says the check did, then the commit's diff at the paths listed. Call
+   a fault only where you can quote what is wrong and the check would have
+   shown it; a style-only fault is not one (#7947). Write `$R/lapse-sampled.json`,
+   `{"<repo>": {"<cut>": {"<sha>": {"fault": true|false, "outsideVisible": bool, "why": "<what you found>"}}}}`,
+   with every sha as printed.
+3. **Record:**
 
    ```
    node scripts/session-arbiter.js claim docs/data/lapse-check.jsonl
-   node scripts/measure-lapse-check.mts --classified "$R/lapse-verdicts.json" --write > "$R/lapse-row.txt"
+   node scripts/measure-lapse-check.mts --now <NOW> --classified "$R/lapse-verdicts.json" \
+     --sampled "$R/lapse-sampled.json" --write > "$R/lapse-row.txt"
    ```
 
-   An `untraced` reading names a cut whose escapes it could not trace,
-   and exit 1 means that log is present but will not read: say either in
-   the close. Exit 3 measured nothing and wrote no
+   An `untraced` reading names a cut whose log it could not read here, so
+   no commit was sampled for it, and exit 1 means a log is present but will
+   not read: say either in the close. Exit 3 measured nothing and wrote no
    row: name the unread input in the close.
-3. **Act on each reading** it prints, each a delegated decision recorded on
+4. **Act on each reading** it prints, each a delegated decision recorded on
    the run's issue with `scripts/record-delegated-decision.js`, then filed
    after the §2 snapshot search for an open one:
 
@@ -348,15 +358,58 @@ node scripts/measure-lapse-check.mts > "$R/lapse.txt"
      --standalone "retro-sweep lapse check (#8064)" --origin retro --no-fault --body-file "$R/lapse-<k>.md"
    ```
 
+   Another repo's reading, or the pool's, is filed the same way, in
+   workflow-core, with `--felt-in <repo>`, left off for the pool. One that asks for a
+   pin move is titled `Move the pin past <cut>: <reading>`.
+
    A re-score reading files `Re-score <cut> by the verdict rule (#7947): <reading>`
    the same way; its session runs the `machinery-rescore` skill's one-unit form.
-4. **Findings digest:**
+5. **Findings digest:**
 
    ```
    node scripts/findings-log.mts digest > "$R/findings-digest.txt"
    ```
 
    Put its output in the close comment under `**Findings digest:**`.
+
+## 6d. Gain reading — weekly only, every 28 days
+
+1. **Draw** a sample of each repo's closed tickets:
+
+   ```
+   node scripts/measure-repo-gain.mts --draw --if-due > "$R/goal-sample.json"
+   ```
+
+   A repo it names as not drawn has no purpose line: file a ticket to give
+   its `CLAUDE.md` one, and go on. Where the file says `Not due`, skip to §7.
+   Exit 3 drew nothing: name the unread input in the close and skip to §7.
+2. **Mark** them: dispatch one agent, `subagent_type: "general-purpose"`, <!-- ruling:R8645-1 -->
+   `model: "sonnet"`, with this brief, both paths absolute:
+
+   > Read `$R/goal-sample.json`. It holds, for each repo, its purpose and some
+   > closed tickets, each with its title and opening text. Mark every ticket
+   > against its own repo's purpose, from that text alone:
+   > `step` — the result itself is a step towards the purpose: what its user
+   > gets, or a decision or finding that shapes that.
+   > `support` — tests, tooling, checks, speed, tidying, documents agents read.
+   > `neither` — anything else.
+   > Where the purpose is itself to provide tools or checks, a change to what
+   > its users get from them is a `step`.
+   > Write `$R/goal-marks.json`:
+   > `{"<repo>": {"<number>": "step"|"support"|"neither"}}`.
+3. **Read.** First bring `docs/data/repo-states.json` up to date where a repo
+   has become active, stopped, or begun to block another (R8623-6). Claim
+   `docs/data/repo-gain.jsonl` with `session-arbiter.js`, and run in the
+   background:
+
+   ```
+   scripts/bg-run.sh run gain node scripts/measure-repo-gain.mts --sample "$R/goal-sample.json" --marks "$R/goal-marks.json" --write
+   ```
+
+   `scripts/bg-run.sh check gain` names the `out=` file it printed to. Put its
+   table in the close comment whole, its notes included. Exit 3 wrote no row:
+   mend a missing mark, or pass the `--now` it names, and run it again; else
+   name the unread input in the close. File nothing on a figure (R7738-725).
 
 ## 7. Run record
 
@@ -405,7 +458,7 @@ Then append, commit and push:
 ```
 node scripts/session-arbiter.js claim docs/data/retro-runs.jsonl
 jq -c . "$R/record.json" >> docs/data/retro-runs.jsonl
-node scripts/commit-paths.js -F <file: what changed, a blank line, why, then the tally> -- docs/data/retro-runs.jsonl docs/data/outcome-signatures.jsonl docs/data/ticket-kinds.json docs/data/lapse-check.jsonl
+node scripts/commit-paths.js -F <file: what changed, a blank line, why, then the tally> -- docs/data/retro-runs.jsonl docs/data/outcome-signatures.jsonl docs/data/ticket-kinds.json docs/data/lapse-check.jsonl docs/data/repo-gain.jsonl docs/data/repo-states.json
 ```
 
 Exit 3, warning that a live session also holds the file, means your merge at
@@ -435,9 +488,9 @@ first.
 **weekly** adds each pick's class tally, the filed issues and the low-value
 count; from §6a, on a run that ran it, the verdict table (finding, fix sha, observed against
 expected, verdict), late verdicts listed apart, the unwinds filed, the carried
-backlog, the miss count and the over-cap count; from §6c, the escapes per 100
-against its baseline and budget, each escape's trace and the tickets
-filed; from §6b, on a run that ran it, the tickets filed and the kinds on
+backlog, the miss count and the over-cap count; from §6c, the faults each repo's and the pool's cuts
+let through per 100 with their interval, against the budget, each sampled
+fault, each escape's trace and the tickets filed; from §6b, on a run that ran it, the tickets filed and the kinds on
 watch; and each new step's token cost against its budget.
 
 **Flip check:** where the line just appended is the **fourth** `weekly` line

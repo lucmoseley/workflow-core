@@ -98,8 +98,11 @@ Write the child's prompt to a file, then run, as one bare command:
 
 ```
 node scripts/claude-child.js chrome --config-dir <the config dir the machine note names> \
-  --pages <n> --prompt-file <prompt file> [--hand-over]
+  --pages <n> --prompt-file <prompt file> [--schema <json>] [--hand-over]
 ```
+
+Where a script parses the answer, pass `--schema` and read the line's
+`structured_output`; `result` is free prose.
 
 **Read its stdout alone; never merge stderr into it** (`2>&1`, `&>`, `|&`;
 #5381). Stdout is exactly one JSON line on every end path.
