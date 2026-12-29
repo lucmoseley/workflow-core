@@ -3512,6 +3512,7 @@
 			"scripts/check-ci-status.test.ts",
 			"scripts/check-shfmt.test.ts",
 			"scripts/checker-registrations.test.ts",
+			"scripts/ci-full-history.test.ts",
 			"scripts/compile-cache-workflows.test.ts",
 			"scripts/coverage-declined.test.ts",
 			"scripts/lib/actions-tester.test.ts",
@@ -24845,6 +24846,15 @@
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/rule-fallback-template.test.ts",
 			"scripts/windows-script-tooling-declined.test.ts"
+		],
+		"scripts/ci-full-history.test.ts": [
+			"scripts/checker-registrations.test.ts",
+			"scripts/lib/check.declared-flags.test.ts",
+			"scripts/lib/generated-rule-copies.test.ts",
+			"scripts/lib/helper-surface.test.ts",
+			"scripts/lib/script-path-scan.test.ts",
+			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/claim-issue.js": [
 			"scripts/checker-registrations.test.ts",

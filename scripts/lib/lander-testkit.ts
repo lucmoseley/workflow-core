@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
+import { pidAlive } from "./arbiter-proc.js";
 import { RECORDED_SHAPES } from "./gh-fake.ts";
 import { installGhStubServer } from "./gh-stub.ts";
 import { spawnGitSync } from "./git.js";
@@ -129,6 +130,14 @@ export const levelStub = () => {
 		);
 	return stub;
 };
+
+export const landerPidIn = (stdout: string) => {
+	const pid = /; pid (\d+);/.exec(stdout)?.[1];
+	return pid === undefined ? undefined : Number(pid);
+};
+
+export const hasEveryLanderExited = (pids: number[], pidFile: string) =>
+	pids.every((pid) => !pidAlive(pid)) && !fs.existsSync(pidFile);
 
 export const seedAdopterTree = (dir: string) => {
 	fs.writeFileSync(

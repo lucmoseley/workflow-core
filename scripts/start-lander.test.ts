@@ -4,9 +4,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { pidAlive } from "./lib/arbiter-proc.js";
 import { defineTemplate } from "./lib/git-fixture.ts";
-import { OWN_CORE, seedAdopterTree } from "./lib/lander-testkit.ts";
+import {
+	hasEveryLanderExited,
+	landerPidIn,
+	OWN_CORE,
+	seedAdopterTree,
+} from "./lib/lander-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 import { shellQuote } from "./lib/sh-quote.mts";
 import { waitUntil } from "./lib/wait-for.ts";
@@ -73,13 +77,13 @@ const start = (args: string[]) => {
 			CLAUDE_CODE_SESSION_ID: "",
 		},
 	});
-	const pid = /; pid (\d+);/.exec(r.stdout)?.[1];
-	if (pid !== undefined) landers.push(Number(pid));
+	const pid = landerPidIn(r.stdout);
+	if (pid !== undefined) landers.push(pid);
 	return r;
 };
 
-const hasEveryLanderExited = () =>
-	landers.every((pid) => !pidAlive(pid)) && !fs.existsSync(landerPidFile());
+const haveStartedLandersExited = () =>
+	hasEveryLanderExited(landers, landerPidFile());
 
 beforeEach(() => {
 	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "start-lander-"));
@@ -95,7 +99,7 @@ beforeEach(() => {
 
 afterEach(async () => {
 	fs.writeFileSync(path.join(tmp, "release"), "");
-	await waitUntil(`landers ${landers} to exit`, hasEveryLanderExited);
+	await waitUntil(`landers ${landers} to exit`, haveStartedLandersExited);
 	fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -124,7 +128,7 @@ it("starts one detached queue lander that lands the queue ref, and none beside i
 	await waitUntil("main to reach the landed sha", () =>
 		expect(git(remote, "rev-parse", "main")).toBe(sha),
 	);
-	await waitUntil("every lander to exit", hasEveryLanderExited);
+	await waitUntil("every lander to exit", haveStartedLandersExited);
 	expect(fs.statSync(path.join(markers(), ".lander.log")).size).toBeGreaterThan(
 		0,
 	);
@@ -143,7 +147,7 @@ it("starts the lander unwrapped where the user scope is refused after the probe 
 
 	const r = start(["--tester", tester]);
 	expect(r.status, r.stderr).toBe(0);
-	const pid = Number(/; pid (\d+);/.exec(r.stdout)?.[1]);
+	const pid = landerPidIn(r.stdout);
 	await waitUntil("the lander's pid file", () =>
 		fs.existsSync(landerPidFile()),
 	);
@@ -188,7 +192,7 @@ it("starts a lander with no queue ref waiting where a drop is owed a decision, w
 	await waitUntil("the dropped branch to go", () =>
 		expect(git(remote, "branch", "--list", "dropped/gone")).toBe(""),
 	);
-	await waitUntil("every lander to exit", hasEveryLanderExited);
+	await waitUntil("every lander to exit", haveStartedLandersExited);
 });
 
 it("starts none where no queue ref waits and every drop is settled or ticketed", () => {
@@ -220,5 +224,5 @@ it("starts the lander though its log cannot be rotated, saying why on stderr (#6
 	expect(r.stderr).toMatch(
 		/^start-lander: \S+\.lander\.log is 13 bytes and could not be rotated \(\w+\), so nothing is bounding its growth$/m,
 	);
-	await waitUntil("every lander to exit", hasEveryLanderExited);
+	await waitUntil("every lander to exit", haveStartedLandersExited);
 });

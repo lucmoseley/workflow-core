@@ -6,8 +6,14 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./arbiter-proc.js";
 import { installGhStubServer } from "./gh-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
-import { OWN_CORE, seedAdopterTree } from "./lander-testkit.ts";
+import {
+	hasEveryLanderExited,
+	landerPidIn,
+	OWN_CORE,
+	seedAdopterTree,
+} from "./lander-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
+import { waitUntil } from "./wait-for.ts";
 
 const SUPERVISE = path.resolve(__dirname, "../supervise-landing.js");
 export const MIN = 60 * 1000;
@@ -18,6 +24,7 @@ export let remote: string;
 export let store: string;
 export let runs: string;
 let ghEnv: NodeJS.ProcessEnv;
+let landers: number[];
 
 export const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
 	execFileSync("git", args, {
@@ -66,8 +73,8 @@ export const beat = (extra: Record<string, unknown> = {}) => {
 	);
 };
 
-export const supervise = (args: string[] = []) =>
-	runInProcess(SUPERVISE, args, {
+export const supervise = (args: string[] = []) => {
+	const r = runInProcess(SUPERVISE, args, {
 		cwd: work,
 		env: {
 			...process.env,
@@ -79,6 +86,10 @@ export const supervise = (args: string[] = []) =>
 			CLAUDE_CODE_SESSION_ID: "",
 		},
 	});
+	const pid = landerPidIn(r.stdout);
+	if (pid !== undefined) landers.push(pid);
+	return r;
+};
 
 export const readIssues = () => JSON.parse(fs.readFileSync(store, "utf8"));
 
@@ -154,7 +165,16 @@ export const installLandingSandbox = () => {
 		runs = path.join(tmp, "runs.json");
 		fs.writeFileSync(runs, "[]");
 		ghEnv = serveGh(tmp).env;
+		const level = path.join(tmp, "level-stub.js");
+		fs.writeFileSync(level, "");
+		vi.stubEnv("WFC_LEVEL_MAIN_SCRIPT", level);
+		landers = [];
 	});
 
-	afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+	afterEach(async () => {
+		await waitUntil(`landers ${landers} to exit`, () =>
+			hasEveryLanderExited(landers, path.join(markers(), ".lander.pid")),
+		);
+		fs.rmSync(tmp, { recursive: true, force: true });
+	});
 };
