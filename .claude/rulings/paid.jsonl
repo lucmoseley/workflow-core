@@ -145,3 +145,4 @@
 {"source":"ask a535b4de41bb","why":"R8624-1","session":"c03593ff-b965-424e-a1cd-54564cdecfd4","issue":8624,"check":"round","at":"2026-12-29T01:04:12.642Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8661","why":"his quoted words ask the question; the rule his accept set is recorded on #8624","session":"c03593ff-b965-424e-a1cd-54564cdecfd4","issue":8661,"at":"2026-12-29T01:04:23.460Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8662","why":"his quoted words ask the question; the rule his accept set is recorded on #8624","session":"c03593ff-b965-424e-a1cd-54564cdecfd4","issue":8662,"at":"2026-12-29T01:04:27.714Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8677","why":"His quoted words report a fault and ask a question; they set no new rule. The rule the fault breaks is already in force as R7738-744.","session":"96be1920-5f0a-49e3-9194-8c5d28501f0c","issue":8677,"at":"2026-12-29T11:41:43.096Z"}
