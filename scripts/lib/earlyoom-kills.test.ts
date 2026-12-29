@@ -85,13 +85,13 @@ describe("readIncidents (#3094)", () => {
 		expect(incidents[0].first).toBe(new Date(T0).toISOString());
 		expect(incidents[0].kills).toHaveLength(3);
 		const read = (ms: number) =>
-			`journalctl _SYSTEMD_UNIT=earlyoom.service --no-pager -o short-iso --since @${ms / 1000}`;
+			`journalctl --system _SYSTEMD_UNIT=earlyoom.service --no-pager -o short-iso --since @${ms / 1000}`;
 		expect(
 			fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n"),
 		).toEqual([
 			read(T0 - 8 * MIN),
 			read(T0 - 30 * MIN),
-			"journalctl --list-boots --no-pager -o json",
+			"journalctl --system --list-boots --no-pager -o json",
 		]);
 	});
 
