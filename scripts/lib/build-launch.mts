@@ -24,7 +24,7 @@ interface Row {
 	message?: { id?: unknown; model?: unknown; content?: unknown };
 }
 
-export interface BuildStart {
+interface BuildStart {
 	alias: string;
 	model: string;
 	effort: string;
