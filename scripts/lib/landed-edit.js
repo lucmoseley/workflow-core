@@ -87,6 +87,16 @@ function readIndexEntry(tree, rel) {
 /**
  * @param {string} tree
  * @param {string} rel
+ * @param {string} rev
+ * @returns {string | null}
+ */
+const readBlobAt = (tree, rel, rev) =>
+	gitRead(["rev-parse", "--verify", "-q", `${rev}:${rel}`], tree)?.trim() ||
+	null;
+
+/**
+ * @param {string} tree
+ * @param {string} rel
  * @param {string} ref
  * @returns {(LandedCopy & { inHead: boolean }) | null}
  */
@@ -95,11 +105,8 @@ function readLevelClear(tree, rel, ref) {
 	if (!st?.isFile()) return null;
 	if (gitRead(["merge-base", "--is-ancestor", "HEAD", ref], tree) === null)
 		return null;
-	const blobAt = (/** @type {string} */ rev) =>
-		gitRead(["rev-parse", "--verify", "-q", `${rev}:${rel}`], tree)?.trim() ||
-		null;
-	const head = blobAt("HEAD");
-	if (head === blobAt(ref)) return null;
+	const head = readBlobAt(tree, rel, "HEAD");
+	if (head === readBlobAt(tree, rel, ref)) return null;
 	const blob = gitRead(["hash-object", "--", rel], tree)?.trim();
 	if (!blob) return null;
 	const index = readIndexEntry(tree, rel);
@@ -110,7 +117,7 @@ function readLevelClear(tree, rel, ref) {
 	const commit = findLandedCommit(tree, rel, blob, ref);
 	if (commit !== null) return { path: rel, blob, commit, held: "blob", inHead };
 	const tip = gitRead(["rev-parse", "--verify", "-q", ref], tree)?.trim();
-	return tip && isAppendHeld(tree, rel, tip, inHead)
+	return tip && isAppendHeld(tree, rel, tip)
 		? { path: rel, blob, commit: tip, held: "appended", inHead }
 		: null;
 }
@@ -139,12 +146,12 @@ function countLines(lines) {
 /**
  * @param {string} tree
  * @param {string} rel
- * @param {string} tip
- * @param {boolean} inHead
+ * @param {string} ref
  * @returns {boolean}
  */
-function isAppendHeld(tree, rel, tip, inHead) {
-	const there = gitRead(["show", `${tip}:${rel}`], tree);
+function isAppendHeld(tree, rel, ref) {
+	const there = gitRead(["show", `${ref}:${rel}`], tree);
+	const inHead = readBlobAt(tree, rel, "HEAD") !== null;
 	const before = inHead ? gitRead(["show", `HEAD:${rel}`], tree) : "";
 	if (there === null || before === null) return false;
 	if (before !== "" && !before.endsWith("\n")) return false;
@@ -244,10 +251,10 @@ function readChange(tree, rel) {
  * @param {string} tree
  * @param {{rel: string, blob: string}[]} files
  * @param {string} ref
- * @returns {Promise<("blob"|"lines"|null)[]>}
+ * @returns {Promise<("blob"|"lines"|"appended"|null)[]>}
  */
 async function readLanded(tree, files, ref) {
-	/** @type {("blob"|"lines"|null)[]} */
+	/** @type {("blob"|"lines"|"appended"|null)[]} */
 	const out = files.map(() => null);
 	/** @type {{blobs: string[], test: (body: Buffer) => boolean}[]} */
 	const groups = [];
@@ -257,6 +264,10 @@ async function readLanded(tree, files, ref) {
 		const blobs = readLandedVersions(tree, rel, ref).map((v) => v.blob);
 		if (blobs.includes(blob)) {
 			out[i] = "blob";
+			return;
+		}
+		if (isAppendHeld(tree, rel, ref)) {
+			out[i] = "appended";
 			return;
 		}
 		const change = readChange(tree, rel);

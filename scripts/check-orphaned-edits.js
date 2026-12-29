@@ -639,8 +639,6 @@ async function judgeLanded(f, root) {
 	const [first] = f.orphans;
 	const clear =
 		inMain && first ? readLevelClear(f.tree, first.path, LANDED_REF) : null;
-	if (first && first.landed !== "blob" && clear?.held === "appended")
-		first.landed = "appended";
 	f.levelClears = clear !== null && isCutOver(f.tree);
 	f.unlanded = ref ? countUnlandedCommits(f.tree, ref) : null;
 }
