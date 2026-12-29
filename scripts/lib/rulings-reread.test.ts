@@ -80,6 +80,7 @@ const NO_HISTORY: History = { settled: new Set(), answers: new Map() };
 const HELD = {
 	id: "R614-1",
 	statement: "Every filing owes a record or a none.",
+	source: "tracker#3 Q1 (A)",
 };
 const REPO = {
 	name: "widgets",
@@ -90,7 +91,14 @@ const REPO = {
 const ELSEWHERE = {
 	name: "workflow-core",
 	tracker: "acme/core-tracker",
-	binding: [{ id: "R8315-1", statement: "Every filing owes a record." }],
+	binding: [
+		{
+			id: "R8315-1",
+			statement: "Every filing owes a record.",
+			source:
+				"acme/core-tracker#8, https://github.com/acme/core-tracker/issues/8",
+		},
+	],
 };
 const NOT_HELD = { entry: "", reason: "no entry states it" };
 const HELD_BY = { entry: HELD.id, reason: "R614-1 states the same rule" };
@@ -112,6 +120,7 @@ const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
 	],
 	transcript: () => null,
 	posted: () => new Set(),
+	search: () => [],
 	judge: (prompt, schema) => {
 		seen.prompts.push(prompt);
 		return judgeHolder(NOT_HELD)(prompt, schema);
@@ -329,6 +338,49 @@ describe("rereadPaid", () => {
 			outcome: "missed",
 			usage: { costUsd: 0.02 },
 		});
+	});
+
+	const Said =
+		"Stop this. I already told you yes. Don't ask me again, any of you.";
+	const runSaid = (answer: string, body: string, issue = 8) => {
+		const searched: (readonly string[])[] = [];
+		const { read, seen } = run(
+			[buildPaid({ source: URL })],
+			{
+				comments: () => [buildComment(1, ROUND), buildComment(2, answer)],
+				search: (_phrase, trackers) => {
+					searched.push(trackers);
+					return [{ repo: "acme/core-tracker", issue, body }];
+				},
+			},
+			NO_HISTORY,
+			{ ...REPO, elsewhere: [ELSEWHERE] },
+		);
+		return { read: read[0], seen, searched };
+	};
+
+	it("logs held, without the holder judge, an answer quoted in a ticket an in-force entry cites (#8656)", () => {
+		const { read, seen, searched } = runSaid(
+			Said,
+			`## Luc's words\r\n\r\n> ${Said.replace("'", "’")}\r\n\r\nmore`,
+		);
+		expect(read).toMatchObject({
+			outcome: "held",
+			entry: "workflow-core:R8315-1",
+			detail: "his message is quoted in acme/core-tracker#8, which it cites",
+		});
+		expect(searched).toEqual([["acme/tracker", "acme/core-tracker"]]);
+		expect(seen.prompts).toHaveLength(0);
+		expect(seen.filed).toEqual([]);
+	});
+
+	it.each([
+		["a ticket no entry cites quotes it", Said, `> ${Said}`, 80],
+		["the quote holds more than his answer", Said, `> ${Said} And more.`, 8],
+		["the ticket names it outside a quote", Said, Said, 8],
+		["it is too short to identify", "Yes, go ahead.", "> Yes, go ahead.", 8],
+	])("goes on to the holder check where %s (#8656)", (_case, said, body, n) => {
+		expect(runSaid(said, body, n).read).toMatchObject({ outcome: "missed" });
 	});
 
 	it("logs held a ruling another adopter's register holds, though the payment names nothing of it (#8656)", () => {

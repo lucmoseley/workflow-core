@@ -7,10 +7,12 @@ import { readJobRow } from "./lib/burn-mode.js";
 import { parseOrExit } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { spawnJudge } from "./lib/gate-judge-mode.js";
+import { ghApiSlurp } from "./lib/gh.js";
 import { gitOutcome } from "./lib/git.js";
 import { homeDir } from "./lib/home-path.js";
 import { readIssueComments } from "./lib/issue-comments.mts";
 import { originLabel } from "./lib/issue-origin.js";
+import { objectsOrThrow } from "./lib/json-shape.mts";
 import { readJsonl } from "./lib/jsonl.js";
 import { machineMarkerPath } from "./lib/machine-marker.js";
 import { stampRun } from "./lib/none-reread-stamp.mts";
@@ -30,6 +32,7 @@ import {
 	type RepoRegister,
 	rereadPaid,
 	sumUsage,
+	type TrackerHit,
 	type UnreadRegister,
 } from "./lib/rulings-reread.mts";
 import { scriptPath } from "./lib/script-path.js";
@@ -104,6 +107,37 @@ function judge(prompt: string, schema: object) {
 	return parseJudgeReply(r.stdout);
 }
 
+// 256 at most: https://docs.github.com/en/rest/search/search#limitations-on-query-length
+const PHRASE_CHARS = 200;
+
+function searchTrackers(
+	phrase: string,
+	trackers: readonly string[],
+): TrackerHit[] {
+	const words = phrase.replaceAll('"', " ").slice(0, PHRASE_CHARS + 1);
+	const cut =
+		words.length > PHRASE_CHARS
+			? words.slice(0, words.lastIndexOf(" "))
+			: words;
+	const q = `"${cut}" is:issue (${trackers.map((t) => `repo:${t}`).join(" OR ")})`;
+	return objectsOrThrow(
+		ghApiSlurp([
+			...["-X", "GET", "search/issues", "-f", `q=${q}`],
+			...["-f", "advanced_search=true"],
+		]),
+		"the tracker search",
+	)
+		.flatMap((page) => objectsOrThrow(page.items, "the tracker search"))
+		.map((i) => ({
+			repo: String(i.repository_url ?? "")
+				.split("/")
+				.slice(-2)
+				.join("/"),
+			issue: Number(i.number),
+			body: String(i.body ?? ""),
+		}));
+}
+
 const buildFiler =
 	(tracker: string | null, labelled: Set<string>): Ports["file"] =>
 	(_row, title, body) => {
@@ -129,6 +163,7 @@ const buildPorts = (tracker: string | null, labelled: Set<string>): Ports => ({
 		return found ? fs.readFileSync(found.file, "utf8") : null;
 	},
 	posted: readPostedComments,
+	search: searchTrackers,
 	judge,
 	file: buildFiler(tracker, labelled),
 	now: () => new Date(now()).toISOString(),

@@ -272,10 +272,17 @@ type JudgeReply =
 	| { output: unknown; usage: Usage }
 	| { why: string; usage?: Usage };
 
+export interface TrackerHit {
+	repo: string;
+	issue: number;
+	body: string;
+}
+
 export interface Ports {
 	comments: (repo: string, issue: number) => IssueComment[];
 	transcript: (session: string) => string | null;
 	posted: () => ReadonlySet<number>;
+	search: (phrase: string, trackers: readonly string[]) => TrackerHit[];
 	judge: (prompt: string, schema: object) => JudgeReply;
 	file: (row: PaidRow, title: string, body: string) => string;
 	now: () => string;
@@ -398,7 +405,51 @@ const isVerdict = (v: unknown): v is Verdict =>
 	typeof v.ruling === "string" &&
 	typeof v.reason === "string";
 
-type Binding = Pick<Entry, "id" | "statement">;
+type Binding = Pick<Entry, "id" | "statement" | "source">;
+
+// guess, #8656
+const QUOTE_WORDS = 8; // ruling:R8656-1
+
+const normaliseQuote = (text: string) =>
+	text
+		.normalize("NFKC")
+		.replace(/[\u2018\u2019]/g, "'")
+		.replace(/[\u201c\u201d]/g, '"')
+		.replace(/\s+/g, " ")
+		.trim();
+
+const QUOTE_BLOCK = /(?:^>.*(?:\r?\n|$))+/gm;
+
+const quoteBlocks = (body: string) =>
+	(body.match(QUOTE_BLOCK) ?? []).map((block) =>
+		normaliseQuote(block.replace(/^> ?/gm, "")),
+	);
+
+const isCiting = (source: string, { repo, issue }: TrackerHit) =>
+	new RegExp(
+		`(?<![\\w.-])${escapeRe(repo.slice(repo.indexOf("/") + 1))}(?:#|/issues/)${issue}(?!\\d)`,
+	).test(source);
+
+function quotedHolder(
+	answer: string,
+	binding: readonly Binding[],
+	trackers: readonly string[],
+	ports: Ports,
+): Holder | null {
+	const said = normaliseQuote(answer);
+	if (trackers.length === 0 || said.split(" ").length < QUOTE_WORDS)
+		return null;
+	for (const hit of ports.search(said, trackers)) {
+		if (!quoteBlocks(hit.body).includes(said)) continue;
+		const cited = binding.find((e) => isCiting(e.source, hit));
+		if (cited)
+			return {
+				entry: cited.id,
+				reason: `his message is quoted in ${hit.repo}#${hit.issue}, which it cites`,
+			};
+	}
+	return null;
+}
 
 const HOLDER_SCHEMA = {
 	type: "object",
@@ -553,7 +604,13 @@ function judgeRound(
 		row,
 		round,
 		binding,
-	}: { row: PaidRow; round: Round; binding: readonly Binding[] },
+		trackers,
+	}: {
+		row: PaidRow;
+		round: Round;
+		binding: readonly Binding[];
+		trackers: readonly string[];
+	},
 	ports: Ports,
 ): LogRow {
 	const read = { where: round.where, answer: round.answer };
@@ -576,7 +633,10 @@ function judgeRound(
 			read,
 			usage: judged.usage,
 		};
-	const checked = checkHolder(binding, verdict.ruling, ports);
+	const quoted = quotedHolder(round.answer, binding, trackers, ports);
+	const checked = quoted
+		? { holder: quoted, usage: undefined }
+		: checkHolder(binding, verdict.ruling, ports);
 	const spent = [
 		judged.usage,
 		...("usage" in checked && checked.usage ? [checked.usage] : []),
@@ -686,9 +746,10 @@ function rereadOne(row: PaidRow, { repo, rows, answers, ports }: Pass): LogRow {
 		const held = bindingFor(row, repo);
 		if ("fault" in held)
 			return { ...base, outcome: "failed", detail: held.fault };
+		const trackers = [repo, ...repo.elsewhere].flatMap((r) => r.tracker ?? []);
 		return judgeRound(
 			base,
-			{ row, round: resolved.round, binding: held.binding },
+			{ row, round: resolved.round, binding: held.binding, trackers },
 			ports,
 		);
 	} catch (e) {
