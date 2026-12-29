@@ -118,16 +118,20 @@ function sizedSeats(readings, slots, sizeOf, sizeAll) {
  * @param {SizedSeat[]} seats
  * @param {import("./refill-decide.js").HeldResume[]} resumable
  * @param {number} slots
- * @param {(seat: string, members: number) => number|null} sizeOf
+ * @param {{sizeOf: (seat: string, members: number) => number|null,
+ *   typedSeat: string|null}} how
  * @returns {SizedSeat[]}
  */
-function sizeResumeSeats(seats, resumable, slots, sizeOf) {
+function sizeResumeSeats(seats, resumable, slots, { sizeOf, typedSeat }) {
 	if (slots === 0 || resumable.length === 0) return seats;
+	const parkedSeat = resumable.some((r) => r.parked) ? typedSeat : null;
 	let spare = false;
 	return seats.map((s) => {
 		const due = resumable.filter((r) => isSameSeat(r, s)).length;
 		const sized =
-			s.fits === null && hasRoom(s) && (due > 0 || !spare)
+			s.fits === null &&
+			hasRoom(s) &&
+			(due > 0 || !spare || s.seat === parkedSeat)
 				? { ...s, fits: sizeOf(s.seat, slots) }
 				: s;
 		spare ||= hasRoom(sized) && (sized.fits ?? 0) > due;
@@ -139,13 +143,14 @@ function sizeResumeSeats(seats, resumable, slots, sizeOf) {
  * @param {SizedSeat[]} seats
  * @param {import("./refill-decide.js").ParkerReading[]} parkers
  * @param {(seat: string, members: number) => number|null} sizeOf
+ * @param {string|null} typedSeat
  * @returns {SizedSeat[]}
  */
-const sizeParkerSeats = (seats, parkers, sizeOf) =>
+const sizeParkerSeats = (seats, parkers, sizeOf, typedSeat) =>
 	seats.map((s) =>
 		s.fits === null &&
 		hasRoom(s) &&
-		parkers.some((p) => p.job && isSameSeat(p.job, s))
+		parkers.some((p) => p.job && (s.seat === typedSeat || isSameSeat(p.job, s)))
 			? { ...s, fits: sizeOf(s.seat, 1) }
 			: s,
 	);
@@ -156,7 +161,7 @@ const sizeParkerSeats = (seats, parkers, sizeOf) =>
  *   read: (usage: Map<string, string>) => SeatReading[],
  *   probe: (seats: string[]) => {usage: Map<string, string>, probes: Probe[]},
  *   sizeOf: (seat: string, members: number, usageText: string) => number|null,
- *   typedSeat: string|null,
+ *   launchSeat: string|null,
  *   sizeAll?: boolean,
  *   tries: {triedAt: Record<string, number>, now: number},
  *   loggedOut: LoggedOut,
@@ -165,7 +170,7 @@ const sizeParkerSeats = (seats, parkers, sizeOf) =>
  */
 function readSizedSeats(
 	slots,
-	{ read, probe, sizeOf, typedSeat, sizeAll = false, tries, loggedOut },
+	{ read, probe, sizeOf, launchSeat, sizeAll = false, tries, loggedOut },
 ) {
 	/** @type {Map<string, string>} */
 	const usage = new Map();
@@ -184,7 +189,7 @@ function readSizedSeats(
 		const out = loggedOutAfter(loggedOut, probes, tries.now);
 		return orderPlanSeats(
 			read(usage).map((r) => markLoggedOut(r, out)),
-			typedSeat,
+			launchSeat,
 		);
 	};
 	const isRetryDue = (/** @type {string} */ seat) =>

@@ -19,6 +19,7 @@ import {
 	judgedLaunches,
 	landingRoots,
 	lastActOf,
+	launchSeatOf,
 	limitHoldsOf,
 	parseControl,
 	readActsSoFar,
@@ -1478,6 +1479,7 @@ describe("the launches a tick keeps (#3621)", () => {
 			buildStatusLines({
 				seats: {
 					readings: [],
+					chosen: null,
 					next: null,
 					wait: "every seat is spent",
 					passedOver: [],
@@ -1658,6 +1660,16 @@ describe("the seats' probe stamps on the state file (#4060)", () => {
 			a: 5,
 		});
 		expect(loopStateOf(null).seatTriedAt).toEqual({});
+	});
+});
+
+describe("the plan the control file names to launch on (#8686)", () => {
+	it("reads back the stored plan, and none where the loop no longer reads it", () => {
+		const raw = { seats: ["/a", "/b"], launchSeat: "/b" };
+		expect(launchSeatOf(parseControl(raw))).toBe("/b");
+		expect(launchSeatOf(parseControl({ ...raw, seats: ["/a"] }))).toBeNull();
+		expect(launchSeatOf(parseControl({ seats: ["/a"] }))).toBeNull();
+		expect(launchSeatOf(null)).toBeNull();
 	});
 });
 

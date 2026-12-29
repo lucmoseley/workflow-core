@@ -28,7 +28,7 @@ const { ignoreFailure } = require("./lib/caught.js");
 const USAGE = `usage: node ${scriptPath("refill-panel.js")} <agents-view-pid> [windows-terminal|tmux]
        node ${scriptPath("refill-panel.js")} --print [--columns <n> [--rows <n>]]
 
-Shows the refill loop, away mode, burn mode, the goal and the repos it can serve, and changes each on a click, a goal by typing it, until that pid exits.
+Shows the refill loop, the plan it launches on, away mode, burn mode, the goal and the repos it can serve, and changes each on a click, a goal by typing it, until that pid exits.
 
   --print           print the screen a pane shows, from one status read: at --columns, or at each running panel's size
   --columns <n>     the pane's width

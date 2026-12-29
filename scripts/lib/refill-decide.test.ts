@@ -515,12 +515,12 @@ describe("pickMoveSeat (#3735)", () => {
 	});
 	const pick = (
 		seats: SizedSeat[],
-		typedSeat: string | null = null,
+		launchSeat: string | null = null,
 		overflow: Partial<Parameters<typeof pickMoveSeat>[0]> = {},
 	) =>
 		pickMoveSeat({
 			seats,
-			typedSeat,
+			launchSeat,
 			ownSeat: "own",
 			since: Blocked,
 			...overflow,
@@ -534,7 +534,7 @@ describe("pickMoveSeat (#3735)", () => {
 		expect(pick([buildOwn(null, null, { fits: null })]).seat).toBeNull();
 	});
 
-	it("follows the launch order: last typed, then soonest weekly reset (#3734)", () => {
+	it("follows the launch order: the chosen plan, then soonest weekly reset (#3734)", () => {
 		const blocked = buildOwn(FULL, 10, { fits: null });
 		const later = {
 			...buildSeat("later", 10, 10),
@@ -553,7 +553,7 @@ describe("pickMoveSeat (#3735)", () => {
 		});
 		expect(pick(seats, "later")).toMatchObject({
 			seat: "later",
-			reason: "last typed on",
+			reason: "chosen plan",
 		});
 	});
 
@@ -717,17 +717,17 @@ describe("decideTick past a seat's billing stop (#5479)", () => {
 	];
 
 	it("passes the seat over for a new launch while the stop is under 30 min old", () => {
-		expect(seatsOf(tick({ seats, typedSeat: "~/.claude2" }))).toEqual([
+		expect(seatsOf(tick({ seats, launchSeat: "~/.claude2" }))).toEqual([
 			"~/.claude2",
 		]);
 		expect(
 			seatsOf(
-				tick({ seats, typedSeat: "~/.claude2", billingStops: stopped(10) }),
+				tick({ seats, launchSeat: "~/.claude2", billingStops: stopped(10) }),
 			),
 		).toEqual(["~/.claude3"]);
 		expect(
 			seatsOf(
-				tick({ seats, typedSeat: "~/.claude2", billingStops: stopped(31) }),
+				tick({ seats, launchSeat: "~/.claude2", billingStops: stopped(31) }),
 			),
 		).toEqual(["~/.claude2"]);
 	});
@@ -760,37 +760,38 @@ describe("decideTick's seat order and reason (#3732)", () => {
 		...new Set((d.launches ?? []).map((l) => `${l.seat} ${l.reason}`)),
 	];
 
-	it("launches on the seat the founder last typed on first", () => {
+	it("launches first on the chosen plan, wherever the founder types", () => {
 		const d = tick({
 			seats: [buildSeatResettingIn("a", 3), buildSeatResettingIn("b", 1)],
-			typedSeat: "a",
+			launchSeat: "a",
+			typedSeat: "b",
 		});
-		expect(picked(d)).toEqual(["a last typed on"]);
+		expect(picked(d)).toEqual(["a chosen plan"]);
 	});
 
-	it("takes the soonest weekly reset next, once the typed seat is past the cut", () => {
+	it("takes the soonest weekly reset next, once the chosen plan is past the cut", () => {
 		const d = tick({
 			seats: [
 				buildSeatResettingIn("a", 1, { fits: 0 }),
 				buildSeatResettingIn("b", 3),
 				buildSeatResettingIn("c", 2),
 			],
-			typedSeat: "a",
+			launchSeat: "a",
 		});
 		expect(picked(d)).toEqual(["c soonest reset"]);
 	});
 
-	it("falls back to the soonest reset with no typed seat recorded, or one not listed", () => {
+	it("falls back to the soonest reset with no plan chosen, or one not listed", () => {
 		const seats = [
 			buildSeatResettingIn("a", 3),
 			buildSeatResettingIn("b", 2),
 			buildSeatResettingIn("c", 5),
 		];
 		expect(picked(tick({ seats }))).toEqual(["b soonest reset"]);
-		expect(picked(tick({ seats, typedSeat: null }))).toEqual([
+		expect(picked(tick({ seats, launchSeat: null }))).toEqual([
 			"b soonest reset",
 		]);
-		expect(picked(tick({ seats, typedSeat: "z" }))).toEqual([
+		expect(picked(tick({ seats, launchSeat: "z" }))).toEqual([
 			"b soonest reset",
 		]);
 	});
@@ -827,12 +828,12 @@ describe("decideTick's seat order and reason (#3732)", () => {
 		});
 		expect(
 			picked(
-				tick({ seats: [five, buildSeatResettingIn("b", 3)], typedSeat: "a" }),
+				tick({ seats: [five, buildSeatResettingIn("b", 3)], launchSeat: "a" }),
 			),
 		).toEqual(["b soonest reset"]);
 		const d = tick({
 			seats: [five, buildSeatResettingIn("b", 3, { fits: 0 })],
-			typedSeat: "a",
+			launchSeat: "a",
 		});
 		expect(d).toMatchObject({ launches: [] });
 		expect(d.idle && buildIdleText(d.idle)).toContain(
@@ -848,7 +849,7 @@ describe("decideTick's seat order and reason (#3732)", () => {
 			picked(
 				tick({
 					seats: [weekFull("a"), weekFull("b")],
-					typedSeat: "a",
+					launchSeat: "a",
 					overflow,
 				}),
 			),
@@ -859,7 +860,7 @@ describe("decideTick's seat order and reason (#3732)", () => {
 			fits: null,
 		});
 		expect(
-			picked(tick({ seats: [five, weekFull("b")], typedSeat: "a", overflow })),
+			picked(tick({ seats: [five, weekFull("b")], launchSeat: "a", overflow })),
 		).toEqual([]);
 	});
 });
