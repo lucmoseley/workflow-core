@@ -18,8 +18,8 @@ import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = `usage: node ${scriptPath("rulings-review.mts")} <start point> [<tree>] [--message <file>]`;
 
-const buildStandsLines = (messages: string): string[] => {
-	const { claims } = parseStands(messages);
+const buildStandsLines = (messages: readonly string[]): string[] => {
+	const claims = messages.flatMap((m) => parseStands(m).claims);
 	if (claims.length === 0) return [];
 	return [
 		"Each Stands: line these commits carry claims its edit changes nothing the ruling states; check it against the diff:",
@@ -40,15 +40,15 @@ function main(): number {
 	const root = worktreeRoot();
 	const reg = loadRegister(root);
 	const committed = String(
-		execGit(["log", "--format=%B", `${base}..HEAD`], {
+		execGit(["log", "--format=%B%x00", `${base}..HEAD`], {
 			cwd: root,
 			encoding: "utf8",
 		}),
-	);
+	).split("\0");
 	const draft = parsed.flags["--message"];
 	const messages =
 		typeof draft === "string"
-			? `${committed}\n${fs.readFileSync(draft, "utf8")}`
+			? [...committed, fs.readFileSync(draft, "utf8")]
 			: committed;
 	const print = (lines: string[]) =>
 		writeFd(1, `${[...lines, ...buildStandsLines(messages)].join("\n")}\n`);

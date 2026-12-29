@@ -16,11 +16,20 @@ const secs = (s: number) => `${Math.round(s)} s`;
 const REASON_MARKER = "Needs its time";
 const REASON_LINE = buildLineRe(
 	REASON_MARKER,
-	"`([^`\\n]+)` — (\\S.*)$",
+	"`([^`\\n]+)`(?: at (\\d+) s)? — (\\S.*)$",
 	"gm",
 	"(?:[-*+][ \\t]+)?",
 );
-const REASON_FORMAT = `**${REASON_MARKER}:** \`<path from the repo root>\` — <reason>`;
+const REASON_FORMAT = `**${REASON_MARKER}:** \`<path from the repo root>\` at <its time in the list> s — <reason>`;
+const WITHDRAWAL = "withdrawn:";
+const WITHDRAWAL_FORMAT = `**${REASON_MARKER}:** \`<path from the repo root>\` — ${WITHDRAWAL} <why>`;
+// guess, #8660
+const REASON_GROWTH = 1.5;
+
+interface StatedReason {
+	seconds: number;
+	reason: string;
+}
 
 interface ExcusedFile extends SlowFile {
 	reason: string;
@@ -31,31 +40,37 @@ const LISTED_LINE = /^- (?:\d+ s(?: \*\*over \d+ s\*\*)? — )?`([^`\n]+)`/gm;
 export const parseListed = (body: string): string[] =>
 	[...body.matchAll(LISTED_LINE)].map((m) => requiredGroup(m, 1, LISTED_LINE));
 
-export const parseReasons = (
+export function parseReasons(
 	oldestFirst: readonly string[],
-): Map<string, string> =>
-	new Map(
-		oldestFirst.flatMap((body) =>
-			[...body.matchAll(REASON_LINE)].map(
-				(m) =>
-					[
-						requiredGroup(m, 1, REASON_LINE),
-						requiredGroup(m, 2, REASON_LINE).trim(),
-					] as const,
-			),
-		),
-	);
+): Map<string, StatedReason> {
+	const reasons = new Map<string, StatedReason>();
+	for (const body of oldestFirst)
+		for (const m of body.matchAll(REASON_LINE)) {
+			const file = requiredGroup(m, 1, REASON_LINE);
+			const reason = requiredGroup(m, 3, REASON_LINE).trim();
+			const seconds = m[2];
+			if (seconds && !reason.toLowerCase().startsWith(WITHDRAWAL))
+				reasons.set(file, { seconds: Number(seconds), reason });
+			else reasons.delete(file);
+		}
+	return reasons;
+}
 
 export function splitByReason(
 	over: readonly SlowFile[],
-	reasons: ReadonlyMap<string, string>,
+	reasons: ReadonlyMap<string, StatedReason>,
 ): { toCut: SlowFile[]; excused: ExcusedFile[] } {
 	const toCut: SlowFile[] = [];
 	const excused: ExcusedFile[] = [];
 	for (const f of over) {
-		const reason = reasons.get(f.file);
-		if (reason === undefined || f.overLimit) toCut.push(f);
-		else excused.push({ ...f, reason });
+		const stated = reasons.get(f.file);
+		if (
+			stated === undefined ||
+			f.overLimit ||
+			Math.round(f.medianSeconds) > stated.seconds * REASON_GROWTH
+		)
+			toCut.push(f);
+		else excused.push({ ...f, reason: stated.reason });
 	}
 	return { toCut, excused };
 }
@@ -122,7 +137,7 @@ export function buildBody({
 		REASON_FORMAT,
 		"```",
 		"",
-		`A file's newest line counts. A file over ${LIMIT} is listed for cutting whatever its reason. Re-read the list with \`${scriptCommand("report-slow-test-files.mts")} --dry-run\`. The next reading closes this issue once every file so listed has a reason and none it lists is waiting for readings.`,
+		`A file's newest line counts. A reason lapses once the file's median passes ${REASON_GROWTH} times the time it states; withdraw one with \`${WITHDRAWAL_FORMAT}\`. A file over ${LIMIT} is listed for cutting whatever its reason. Re-read the list with \`${scriptCommand("report-slow-test-files.mts")} --dry-run\`. The next reading closes this issue once every file so listed has a reason and none it lists is waiting for readings.`,
 		"",
 		buildStandaloneLine("the per-file test-speed budgets (#1797, #4283)."),
 	].join("\n");

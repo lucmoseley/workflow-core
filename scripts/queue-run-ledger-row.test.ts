@@ -88,6 +88,33 @@ describe("queue-run.js", () => {
 			]);
 		});
 
+		it("reads a run stopped by a signal as killed, though it exits 1", async () => {
+			const w = buildWorld({ inSuite: () => false, ticket: 1 });
+			const done = main(["--", "node", "--test", "a.test.js"], w.options);
+			await tick();
+			const { child } = w.f.spawned[0];
+			child.emit("spawn");
+			w.f.signals.emit("SIGTERM");
+			child.emit("exit", 1, null);
+			await done;
+			expect(w.rows()).toEqual([
+				expect.objectContaining({ verdict: "killed" }),
+			]);
+		});
+
+		it("writes no ledger under a directory that is no checkout", async () => {
+			const w = buildWorld({ inSuite: () => false, ticket: 1 });
+			const bare = path.join(w.f.dir, "no-repo");
+			fs.mkdirSync(bare);
+			const done = main(["--", "pytest"], { ...w.options, ledgerRoot: bare });
+			await tick();
+			const { child } = w.f.spawned[0];
+			child.emit("spawn");
+			child.emit("exit", 0, null);
+			await done;
+			expect(fs.existsSync(path.join(bare, ".claude"))).toBe(false);
+		});
+
 		it.each([
 			{ ends: "exit 0", ending: [0, null], verdict: "green" },
 			{ ends: "exit 1", ending: [1, null], verdict: "red" },

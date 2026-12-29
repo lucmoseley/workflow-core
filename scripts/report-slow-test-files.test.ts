@@ -147,7 +147,7 @@ describe("report-slow-test-files.mts", () => {
 		writeTickets(41);
 		writeComments(41, {
 			created_at: "2026-12-22T10:00:00Z",
-			body: `**Needs its time:** \`${SLOW}\` — one long case\n**Needs its time:** \`${OVER_LIMIT}\` — one long case`,
+			body: `**Needs its time:** \`${SLOW}\` at 12 s — one long case\n**Needs its time:** \`${OVER_LIMIT}\` at 70 s — one long case`,
 		});
 		const { exit, out } = await run("--dry-run");
 		expect(exit).toBe(0);
@@ -163,17 +163,20 @@ describe("report-slow-test-files.mts", () => {
 		writeTickets(41, 40);
 		writeComments(41, {
 			created_at: "2026-12-22T10:00:00Z",
-			body: `**Needs its time:** \`${SLOW}\` — newer`,
+			body: `**Needs its time:** \`${SLOW}\` at 12 s — newer`,
 		});
 		writeComments(40, {
 			created_at: "2026-12-01T10:00:00Z",
-			body: `**Needs its time:** \`${SLOW}\` — older\n**Needs its time:** \`${FAST}\` — one real wait`,
+			body: `**Needs its time:** \`${SLOW}\` at 12 s — older\n**Needs its time:** \`${FAST}\` at 11 s — one real wait`,
 		});
 		const { exit, out } = await run();
 		expect(exit).toBe(0);
 		expect(out).toContain(`${SLOW}, not to be cut: newer`);
 		expect(out).toContain(
-			"each of the 2 test file(s) over 10 s has a stated reason: closed #41.",
+			`each of the 2 test file(s) over 10 s has a stated reason (\`${SLOW}\`, \`${FAST}\`): closed #41.`,
+		);
+		expect(ghCalls().find((a) => a[1] === "close")).toContain(
+			`**Cleared:** each of the 2 test file(s) over 10 s has a stated reason (\`${SLOW}\`, \`${FAST}\`).`,
 		);
 		expect(
 			ghCalls()
@@ -362,29 +365,54 @@ const buildTime = (
 describe("parseReasons", () => {
 	it("reads whole lines in the documented form, bulleted or with a web comment's line ends, and no others", () => {
 		const reasons = parseReasons([
-			"Reasons:\r\n- **Needs its time:** `a.test.ts` — one case\r\n  **Needs its time:** `b.test.ts` — a real wait",
-			"- `c.test.ts`: one case\nSay **Needs its time:** `d.test.ts` — why\n**Needs its time:** `e.test.ts` — ",
+			"Reasons:\r\n- **Needs its time:** `a.test.ts` at 12 s — one case\r\n  **Needs its time:** `b.test.ts` at 30 s — a real wait",
+			"- `c.test.ts`: one case\nSay **Needs its time:** `d.test.ts` at 12 s — why\n**Needs its time:** `e.test.ts` at 12 s — \n**Needs its time:** `f.test.ts` — no time stated",
 		]);
 		expect([...reasons]).toEqual([
-			["a.test.ts", "one case"],
-			["b.test.ts", "a real wait"],
+			["a.test.ts", { seconds: 12, reason: "one case" }],
+			["b.test.ts", { seconds: 30, reason: "a real wait" }],
 		]);
+	});
+
+	it.each([
+		"**Needs its time:** `a.test.ts` — withdrawn: it can be split",
+		"**Needs its time:** `a.test.ts` at 12 s — Withdrawn: it can be split",
+	])("drops an earlier reason on `%s`", (withdrawal) => {
+		const reasons = parseReasons([
+			"**Needs its time:** `a.test.ts` at 12 s — one real wait",
+			withdrawal,
+		]);
+		expect([...reasons]).toEqual([]);
 	});
 });
 
 describe("splitByReason", () => {
+	const stated = { seconds: 12, reason: "one real wait" };
+
 	it("ignores a reason naming a file not over the budget", () => {
 		const { toCut, excused } = splitByReason(
 			[buildTime("slow.test.ts", 12), buildTime("kept.test.ts", 11)],
 			new Map([
-				["kept.test.ts", "one case"],
-				["fast.test.ts", "one case"],
+				["kept.test.ts", stated],
+				["fast.test.ts", stated],
 			]),
 		);
 		expect(toCut.map((f) => f.file)).toEqual(["slow.test.ts"]);
 		expect(excused).toEqual([
-			{ ...buildTime("kept.test.ts", 11), reason: "one case" },
+			{ ...buildTime("kept.test.ts", 11), reason: "one real wait" },
 		]);
+	});
+
+	it("drops a reason once the file runs more than 1.5 times the time it states", () => {
+		const { toCut, excused } = splitByReason(
+			[buildTime("grown.test.ts", 55), buildTime("near.test.ts", 18)],
+			new Map([
+				["grown.test.ts", stated],
+				["near.test.ts", stated],
+			]),
+		);
+		expect(toCut.map((f) => f.file)).toEqual(["grown.test.ts"]);
+		expect(excused.map((f) => f.file)).toEqual(["near.test.ts"]);
 	});
 });
 
@@ -408,7 +436,9 @@ describe("buildBody", () => {
 		expect(body).toContain(
 			`## Files with a stated reason\n\nNot to be cut:\n\n- 12 s — \`${FAST}\`: one long case`,
 		);
-		expect(parseReasons([body]).size).toBe(1);
+		expect(
+			parseReasons([body.replace("<its time in the list>", "12")]).size,
+		).toBe(1);
 		expect(parseListed(body)).toEqual([
 			OVER_LIMIT,
 			SLOW,

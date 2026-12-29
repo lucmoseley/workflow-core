@@ -155,6 +155,43 @@
 				"1": "nothing was seeded: no mutable declared file, a missing tool, a red initial run, a Stryker that did not finish, or a fault; stderr says which"
 			}
 		},
+		"scripts/queue-run.js": {
+			"positionals": [
+				{
+					"name": "command",
+					"meaning": "after `--`, the command to run and its arguments: with no flag a suite the cap counts, with `--seat` a driver of queued suites, with `--tsc` or `--browser` a command that is no suite"
+				}
+			],
+			"flags": [
+				{
+					"name": "--seat",
+					"meaning": "wait once as a part-suite, then run a driver such as a mutation loop"
+				},
+				{
+					"name": "--tsc",
+					"meaning": "wait for the machine-wide type-check slot, then run the type-check"
+				},
+				{
+					"name": "--browser",
+					"meaning": "wait, however long it takes, until memory has room, then run a check that opens a browser"
+				},
+				{
+					"name": "--gate",
+					"meaning": "wait for the whole-suite slot as a commit gate, never refused at the wait bound; needs `--tree`"
+				},
+				{
+					"name": "--tree",
+					"value": "a git tree's sha",
+					"meaning": "the tree a `--gate` run tests and is recorded against"
+				}
+			],
+			"exit": {
+				"2": "a usage error, or a command the slot does not take; nothing ran",
+				"75": "the wait for a slot or for memory was refused at its bound; nothing ran",
+				"127": "the command would not start",
+				"*": "otherwise the command's own exit code, 128 plus the signal's number where a signal ended it"
+			}
+		},
 		"scripts/register-doc.js": {
 			"positionals": [
 				{

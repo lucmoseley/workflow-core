@@ -145,15 +145,21 @@ def test_a_gzipped_csv_is_read_where_the_plain_one_is_absent(tmp_path):
     assert [r["own_pss_kb"] for r in rows] == ["100"]
 
 
-def test_sessions_are_listed_by_the_binary_wfc_claude_bin_names(stub_bin, monkeypatch):
+def test_sessions_are_listed_by_the_binary_wfc_claude_bin_names(
+    stub_bin, monkeypatch, tmp_path
+):
     path, calls = stub_bin("claude", '[{"pid": 7}, {"pid": "x"}]')
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("WFC_CLAUDE_BIN", path)
     assert m.list_sessions() == [{"pid": 7}]
     assert calls() == ["agents --json"]
 
 
-def test_an_unparsable_session_list_is_none_and_named(stub_bin, monkeypatch, capsys):
+def test_an_unparsable_session_list_is_none_and_named(
+    stub_bin, monkeypatch, capsys, tmp_path
+):
     path, _ = stub_bin("claude", "not json")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path))
     monkeypatch.setenv("WFC_CLAUDE_BIN", path)
     assert m.list_sessions() is None
     assert (

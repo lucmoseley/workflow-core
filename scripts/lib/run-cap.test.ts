@@ -68,6 +68,17 @@ it("sizes no run from one on fewer workers, a script's own count being unread", 
 	expect(peakOf(node, "node --test --test-concurrency=2 a.test.js")).toBeNull();
 });
 
+it("sizes no other command on a python run that names classes", () => {
+	const classes = ["python3 OneClass test_a.py", "python3 -v A.b test_a.py"];
+	const rows = classes.flatMap((line) => [buildRow(line, 90)]);
+	const whole = [1, 2].map(() => buildRow("python3 test_a.py", 2000));
+	expect(
+		peakOf([...whole, ...rows, ...rows, ...rows], "python3 test_a.py"),
+	).toBe(2000);
+	expect(peakOf([...rows, ...rows], "python3 test_a.py")).toBeNull();
+	expect(peakOf([...rows, ...rows], classes[0] ?? "")).toBe(90);
+});
+
 it("sums the files' own peaks where no 2 runs covered them together", () => {
 	const apart = [
 		buildRow("sh t.sh test_a.py", 300),

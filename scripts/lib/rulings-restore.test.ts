@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -458,6 +458,27 @@ describe("the restore's input set and write", () => {
 		expect(out.map((r) => r.id)).toEqual(["R1-1", "R5-1"]);
 		expect(out[0]).not.toHaveProperty("class");
 		expect(out[0]).not.toHaveProperty("kind");
+	});
+
+	it("refuses restore-read over a verdicts file that is not there, writing nothing", () => {
+		write(".claude/rulings/register.jsonl", line(buildOption("R1-1")));
+		commit("before");
+		write(".claude/rulings/register.jsonl", "");
+		const cut = commit("cut");
+		const env: NodeJS.ProcessEnv = { ...process.env };
+		delete env.CLAUDE_PROJECT_DIR;
+		const r = spawnSync(
+			process.execPath,
+			[
+				path.join(__dirname, "..", "cut-rulings-register.mts"),
+				...["restore-read", "--cut", cut, "--verdicts", "gone.jsonl"],
+				...["--out", "readers"],
+			],
+			{ cwd: dir, env, encoding: "utf8" },
+		);
+		expect(r.stderr).toContain("gone.jsonl: no such file");
+		expect(r.status).not.toBe(0);
+		expect(fs.existsSync(path.join(dir, "readers"))).toBe(false);
 	});
 
 	it("takes no removed entry a current entry names in supersedes", () => {

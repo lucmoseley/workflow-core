@@ -34,7 +34,7 @@ const OVER_BUDGET = `over ${BUDGET} in ${SLOW_FILE_RULE.over} of its last ${SLOW
 
 const TICKET = { title: TITLE, label: ORIGIN };
 
-function readStatedReasons(): Map<string, string> {
+function readStatedReasons(): ReturnType<typeof parseReasons> {
 	const comments = findTrackingIssuesByPrefix(
 		{ titlePrefix: TITLE, label: ORIGIN },
 		"all",
@@ -81,7 +81,7 @@ export const SPEC: CheckSpec = {
 			);
 		if (toCut.length === 0 && waiting.length === 0)
 			return close(
-				`each of the ${excused.length} test file(s) over ${BUDGET} has a stated reason`,
+				`each of the ${excused.length} test file(s) over ${BUDGET} has a stated reason (${excused.map((f) => `\`${f.file}\``).join(", ")})`,
 			);
 		const found = `${toCut.length} test file(s) to cut to ${BUDGET}, ${excused.length} more with a stated reason, ${waiting.length} the ticket lists waiting for readings`;
 		if (ctx.has("--dry-run")) {

@@ -341,6 +341,23 @@ describe("the founder's words no line covers (#8523)", () => {
 		expect(refuse(close(`${fix}- "${said}" — no condition\n`), body)).toBe("");
 	});
 
+	it("counts a whole sentence of two words, shown and quoted", () => {
+		const body = "## Luc's words\n\n> Fix the gym videos. Add captions.\n";
+		const fix = '- "Fix the gym videos" — `ok`\n';
+		expect(refuse(close(fix), body)).toContain(
+			'- "Add captions."\n    has no line',
+		);
+		expect(refuse(close(`${fix}- "Add captions." — \`ok\`\n`), body)).toBe("");
+	});
+
+	it("ends no sentence at an abbreviation", () => {
+		for (const said of ["e.g. Add captions.", "vs. Add captions."]) {
+			const body = `## Luc's words\n\n> Try the short cut ${said}\n`;
+			const lines = '- "Try the short cut" — `ok`\n- "Add captions." — `ok`\n';
+			expect(refuse(close(lines), body)).toContain("quotes too few");
+		}
+	});
+
 	it("still owes a line to a paragraph under three words", () => {
 		const body = "## Luc's words\n\n> Fix the page now.\n\n> Then deploy\n";
 		const fix = '- "Fix the page now." — `ok`\n';

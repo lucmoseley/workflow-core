@@ -62,6 +62,19 @@ const PROGRAMS = [
 ];
 
 describe("the hot-path set of a planted tree", () => {
+	it.each(["mts", "cts"])(
+		"holds a per-call program ending .%s (#8660)",
+		(ext) => {
+			plant({
+				[`scripts/guard.${ext}`]: "x\n",
+				".claude/settings.json": json({
+					hooks: { PreToolUse: [buildEntry(`node scripts/guard.${ext}`)] },
+				}),
+			});
+			expect([...derived()]).toContain(`scripts/guard.${ext}`);
+		},
+	);
+
 	it("holds each per-call, per-commit, registry and polled program, and nothing else", () => {
 		plant(Object.fromEntries(PROGRAMS.map((p) => [p, "x\n"])));
 		plant({

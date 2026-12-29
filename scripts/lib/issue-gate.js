@@ -158,6 +158,21 @@ function splitRunsBy(head) {
 }
 
 /**
+ * @param {string} head
+ * @param {boolean} late
+ * @returns {{reason: string} | {condition: string, command: string|null}}
+ */
+function splitCheck(head, late) {
+	const [c, second] = allMatches(CHECK_SEG, head);
+	if (second) return { reason: "more than one `— check:`" };
+	const condition = (c ? head.slice(0, c.index) : head).trim();
+	if (!condition) return { reason: "empty condition" };
+	const command = c ? head.slice(c.index + c[0].length).trim() || null : null;
+	if (late && command === null) return { reason: "empty `— check:`" };
+	return { condition, command };
+}
+
+/**
  * #8586
  * @param {string} tail
  * @returns {number|null}
@@ -187,19 +202,21 @@ function gateOnOf(body) {
 	const [a, secondAbandon] = allMatches(ABANDON_SEG, tail);
 	if (!a) return malformed("no `— abandon if:`");
 	if (secondAbandon) return malformed("more than one `— abandon if:`");
-	const lateAt = lateCheckAt(tail) ?? tail.length;
+	const lateCheck = lateCheckAt(tail);
+	const lateDate = allMatches(RUNS_BY_SEG, tail).find((d) => d.index > a.index);
+	const lateAt = Math.min(
+		lateCheck ?? tail.length,
+		lateDate?.index ?? tail.length,
+	);
 	const abandonIf = tail.slice(a.index + a[0].length, lateAt).trim();
 	if (!abandonIf) return malformed("empty `abandon if:` clause");
 
 	const dated = splitRunsBy(tail.slice(0, a.index) + tail.slice(lateAt));
 	if ("reason" in dated) return malformed(dated.reason);
 	const { head, runsBy } = dated;
-	const checkMatches = allMatches(CHECK_SEG, head);
-	if (checkMatches.length > 1) return malformed("more than one `— check:`");
-	const [c] = checkMatches;
-	const condition = (c ? head.slice(0, c.index) : head).trim();
-	if (!condition) return malformed("empty condition");
-	const command = c ? head.slice(c.index + c[0].length).trim() || null : null;
+	const checked = splitCheck(head, lateCheck !== null);
+	if ("reason" in checked) return malformed(checked.reason);
+	const { condition, command } = checked;
 
 	return { condition, command, abandonIf, ...(runsBy ? { runsBy } : {}) };
 }

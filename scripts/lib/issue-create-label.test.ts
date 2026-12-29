@@ -303,6 +303,23 @@ describe("the creates it denies", () => {
 });
 
 describe("the creates it allows", () => {
+	it("has a fire needle for the two-label refusal", () => {
+		const { guards } = JSON.parse(
+			fs.readFileSync(
+				path.join(__dirname, "..", "guard-fire-needles.json"),
+				"utf8",
+			),
+		);
+		const needle = guards["guard-dispatch.js"].needles.find(
+			(n: { id: string }) => n.id === "many-takes",
+		);
+		const reason = readDenyReason(
+			"gh issue create --title T --body b --label takes:implement,takes:triage",
+		);
+		expect(needle).toBeDefined();
+		for (const text of needle.text) expect(reason).toContain(text);
+	});
+
 	it("allows one takes: label, given once or repeated (#8442)", () => {
 		for (const labels of [
 			"--label takes:implement",
