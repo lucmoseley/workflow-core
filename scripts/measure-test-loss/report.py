@@ -35,7 +35,6 @@ def day_of_hour(h):
 FLOOR_SESSIONS = 50
 # ruled, #8399 Q1
 BAR = 0.055
-# a `claude -p` child's transcript entrypoint; scripts/lib/background-start.js names it
 SCRIPT_LAUNCHED = "sdk-cli"
 
 
