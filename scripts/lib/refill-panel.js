@@ -77,12 +77,10 @@ const DETAILED_WAITING_WORDS = new Map([
 	[CHECKOUTS_HELD, "Tickets held"],
 ]);
 
-const REPOS_NOTE = ["Unticked: bumps and blockers only"];
-
 // ruled, #2525 Q1
 const LOOP_BLOCK_ROWS = 3;
 // guess, #8686
-const REPOS_NOTE_ROWS = 2;
+const REPO_REFUSAL_ROWS = 2;
 const SWITCH_COLUMN = "Refill loop  ".length;
 const PHRASE_BREAK = " · ";
 
@@ -506,11 +504,11 @@ function buildSpendState(status, now) {
 	if (running > 0)
 		return {
 			spending: true,
-			text: `Spending now: ${running} on credits${age}`,
+			text: `Spending: ${running} running${age}`,
 		};
 	const picksKey = seats.next?.reason === "overflow";
 	if (isLaunching(status) && picksKey && status.lastTick?.idle === null)
-		return { spending: true, text: "Spending now: plans are full" };
+		return { spending: true, text: "Spending: plans are full" };
 	if (overflow.some((key) => "why" in key))
 		return { spending: false, text: "Spending unknown" };
 	return {
@@ -989,7 +987,7 @@ function buildRepoRow({ name, ticked, disabled }, pending) {
 		text: `${BOX_TEXT[state]} ${name}`,
 		role: disabled || (!ticked && !pending) ? "secondary" : "value",
 		control: { id: "repo", name, state },
-		...(pending && !disabled && { detail: buildTurningWord(pending.on) }),
+		...(pending && !disabled && { detail: pending.on ? "on…" : "off…" }),
 	};
 }
 
@@ -1013,37 +1011,66 @@ const buildClippedRows = (rows, count, width) =>
  * @param {number} width
  * @returns {Row[]}
  */
-function buildReposRows({ status, presses }, now, width) {
-	if (!status) return [];
-	const { repos } = status;
-	const onCount = repos.filter((r) => r.ticked && !r.disabled).length;
-	const notes = repos.flatMap(({ name }) => {
+function buildRepoRefusalRows({ status, presses }, now, width) {
+	const refusals = (status?.repos ?? []).flatMap(({ name }) => {
 		const note = presses.repos[name]?.note ?? null;
 		if (!isNoteShowing(note, now)) return [];
 		const text = buildNoticeText(note);
 		const lead = text.startsWith(`${name}: `) ? "" : `${name}: `;
 		return [{ text: lead + text, role: /** @type {Role} */ ("value") }];
 	});
+	return buildClippedRows(
+		refusals.flatMap((row) => buildWrappedRows(row, width)),
+		REPO_REFUSAL_ROWS,
+		width,
+	);
+}
+
+/**
+ * @param {PanelView} view
+ * @returns {Row[]}
+ */
+function buildReposRows({ status, presses }) {
+	if (!status) return [];
+	const { repos } = status;
+	const onCount = repos.filter((r) => r.ticked && !r.disabled).length;
 	return [
 		{
 			text: "Repos",
 			detail: `${onCount} of ${repos.length} on`,
 			role: "name",
 		},
-		...buildClippedRows(
-			buildRowBlock(
-				notes.length > 0 ? notes : buildCaptionRows(REPOS_NOTE),
-				REPOS_NOTE_ROWS,
-				width,
-			),
-			REPOS_NOTE_ROWS,
-			width,
-		),
-		...repos.flatMap((repo, i) => [
-			...(i === 0 ? [] : [GAP]),
+		...repos.flatMap((repo) => [
+			GAP,
 			buildRepoRow(repo, presses.repos[repo.name]?.pending),
 			...buildCaptionRows(repo.disabled ? [`   ${repo.disabled}`] : []),
 		]),
+	];
+}
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @param {number} width
+ * @returns {Row[]}
+ */
+function buildFootRows(view, now, width) {
+	if (isFieldOpen(view)) return [];
+	const refusal = buildRepoRefusalRows(view, now, width);
+	if (refusal.length > 0) return [GAP, ...refusal];
+	const { focusNote } = view;
+	return [
+		SPARE_GAP,
+		GAP,
+		...(focusNote
+			? [
+					{
+						text: `Focus stayed here: ${focusNote}`,
+						role: /** @type {Role} */ ("value"),
+					},
+				]
+			: []),
+		...buildCaptionRows(KEY_HINT),
 	];
 }
 
@@ -1106,21 +1133,8 @@ function buildUnpointedRows(view, now, width) {
 		GAP,
 		...(view.goalResolve?.found
 			? buildTopicSetRows(view.goalResolve.found)
-			: buildReposRows(view, now, width)),
-		...(isFieldOpen(view)
-			? []
-			: [
-					GAP,
-					...(view.focusNote
-						? [
-								{
-									text: `Focus stayed here: ${view.focusNote}`,
-									role: /** @type {Role} */ ("value"),
-								},
-							]
-						: []),
-					...buildCaptionRows(KEY_HINT),
-				]),
+			: buildReposRows(view)),
+		...buildFootRows(view, now, width),
 	];
 }
 
@@ -1951,7 +1965,7 @@ function buildRows(view, now, { columns, height }) {
 	const kept = Math.max(spare - excess, 0);
 	return rows.filter(
 		(row, i) =>
-			!row.spare || rows.slice(i + 1).filter((r) => r.spare).length < kept,
+			!row.spare || rows.slice(0, i).filter((r) => r.spare).length < kept,
 	);
 }
 

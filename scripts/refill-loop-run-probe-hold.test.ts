@@ -60,7 +60,7 @@ describe("a probe hold on the real tick (#3860)", () => {
 			onChange: noop,
 		});
 		await panel.refreshStatus();
-		return panel.buildViewRows()[2]?.text;
+		return panel.buildViewRows()[3]?.text;
 	};
 
 	it("names the probe hold on the panel's waiting row, never no ticket ready (#4736)", async () => {

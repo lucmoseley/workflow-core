@@ -811,7 +811,7 @@ describe("the plan and credit rows", () => {
 			["API credits left", "value"],
 			["  claude3  ~$100 of $200", "value"],
 			["  claude2  ~$258 of $400", "value"],
-			["  Spending now: plans are full", "value"],
+			["  Spending: plans are full", "value"],
 		]);
 	});
 
@@ -1018,7 +1018,7 @@ describe("the plan and credit rows", () => {
 			["API credits left", "value"],
 			["  claude3  unread: no table", "secondary"],
 			["  claude2  ~$258 of $400", "value"],
-			["  Spending now: plans are full", "value"],
+			["  Spending: plans are full", "value"],
 		]);
 	});
 
@@ -1102,7 +1102,7 @@ describe("the plan and credit rows", () => {
 		).toEqual([
 			["API credits left", "value"],
 			["  claude2  ~$258 of $400", "value"],
-			["  Spending now: 2 on credits", "value"],
+			["  Spending: 2 running", "value"],
 		]);
 	});
 
@@ -1112,8 +1112,8 @@ describe("the plan and credit rows", () => {
 				...RUNNING,
 				overflow: [buildKey({ running: 2, runningReadAt: LATER - ageMs })],
 			}).at(-1)?.[0];
-		expect(spend(45_000)).toBe("  Spending now: 2 on credits (45s ago)");
-		expect(spend(2000)).toBe("  Spending now: 2 on credits");
+		expect(spend(45_000)).toBe("  Spending: 2 running (45s ago)");
+		expect(spend(2000)).toBe("  Spending: 2 running");
 	});
 
 	it("ages a not-spending verdict off an old listing (#4175)", () => {
@@ -1321,7 +1321,7 @@ describe("the plan and credit rows", () => {
 		const full = buildPickerReading({ week: 100, weekFull: true });
 		const onKey = buildStatusFor(full, buildBudget(150, 10));
 		expect(onKey.seats.next?.seat).toBe(onKey.overflow[0].seat);
-		expect(lastRow(onKey)).toBe("  Spending now: plans are full");
+		expect(lastRow(onKey)).toBe("  Spending: plans are full");
 		const onPlan = buildStatusFor(
 			buildPickerReading({ week: 40, weekFull: false }),
 			buildBudget(150, 10),
@@ -2485,24 +2485,19 @@ describe("the Repos section", () => {
 		expect(stateOf(boxOf(rows, "found-later"))).toBe("unticked");
 	});
 
-	it("says under the title that an unticked repo still supplies bumps and blockers", () => {
-		expect(textOf(reposOf({ status: WithRepos })[1])).toBe(
-			"Unticked: bumps and blockers only",
-		);
-	});
-
 	const Three = {
 		...RUNNING,
 		repos: [buildRepo("a", true), buildRepo("bb", false), buildRepo("c", true)],
 	};
 
 	it("sets each box on its own row, a blank row between", () => {
-		expect(reposOf({ status: Three }).slice(3).map(textOf)).toEqual([
+		expect(reposOf({ status: Three }).slice(2).map(textOf)).toEqual([
 			"[✓] a",
 			"",
 			"[ ] bb",
 			"",
 			"[✓] c",
+			"",
 			"",
 			"↑↓ move · space change · Esc leave",
 		]);
@@ -2616,12 +2611,11 @@ describe("the Repos section", () => {
 		expect(said.findIndex((r) => boxOf([r], "bb"))).toBe(
 			at({}).findIndex((r) => boxOf([r], "bb")),
 		);
-		const title = said.findIndex((r) => r.text.startsWith("Repos"));
-		expect(said[title + 1].text).toMatch(/^bb: the control file is busy/);
-		expect(said[title + 2].text).toMatch(/…$/);
+		expect(said.at(-2)?.text).toMatch(/^bb: the control file is busy/);
+		expect(said.at(-1)?.text).toMatch(/…$/);
 	});
 
-	it("shows a refusal in place of the caption, moving no box, and clears the mark", async () => {
+	it("shows a refusal at the foot, under the boxes, moving none, and clears the mark", async () => {
 		const { panel } = repoPanel(WithRepos, {
 			code: 2,
 			stdout: buildRefusedStdout(
@@ -2635,15 +2629,13 @@ describe("the Repos section", () => {
 		const row = rowOfBox(panel, "design-vault");
 		await panel.click(row);
 		const rows = rowsAt(panel.view, AT, WIDE);
-		expect(rows).toHaveLength(rowsBefore.length);
+		expect(rows.length).toBeLessThanOrEqual(rowsBefore.length);
 		expect(stateOf(boxOf(rows, "design-vault"))).toBe("unticked");
 		const said = {
 			text: "design-vault: no workflow-core config",
 			role: "value",
 		};
-		expect(
-			rows[rows.findIndex((r: Row) => r.text.startsWith("Repos")) + 1],
-		).toEqual(said);
+		expect(rows.at(-1)).toEqual(said);
 		expect(rowOfBox(panel, "design-vault")).toBe(row);
 		const expired = rowsAt(panel.view, AT + 10_000, WIDE);
 		expect(expired).not.toContainEqual(said);
@@ -3359,7 +3351,7 @@ describe("the Goal section", () => {
 			});
 		});
 
-		it("shows in the Repos caption too, naming the box at fault, the boxes staying put", async () => {
+		it("shows under the boxes too, naming the box at fault, the boxes staying put", async () => {
 			const Repo = { root: "/h/wc", ticked: false, disabled: null };
 			const status = { ...WithGoal, repos: [{ ...Repo, name: "wc" }] };
 			const { panel } = await goalPanel(status, {
@@ -3370,13 +3362,11 @@ describe("the Goal section", () => {
 			const boxBefore = before.findIndex((r) => nameOf(r) === "wc");
 			await typeGoal(panel, "wc#5");
 			const rows: Row[] = rowsAt(panel.view, AT, WIDE);
-			expect(rows).toHaveLength(before.length);
+			expect(rows.length).toBeLessThanOrEqual(before.length);
 			const box = rows.findIndex((r) => nameOf(r) === "wc");
 			const said = "wc: wc#5 is in wc, which is not ticked; tick wc first";
 			expect(box).toBe(boxBefore);
-			expect(
-				rows[rows.findIndex((r) => r.text.startsWith("Repos")) + 1].text,
-			).toBe(said);
+			expect(rows.at(-1)?.text).toBe(said);
 			await panel.click(fieldRow(panel));
 			const edited: Row[] = rowsAt(panel.view, AT, WIDE);
 			expect(edited.map(textOf)).not.toContain(said);
@@ -3488,9 +3478,8 @@ describe("the spacing scale", () => {
 		["the caption under the field", "Click to change", 0],
 		["the caption's second line", "Enter to save", 0],
 		["Repos, a new section", "Repos", 2],
-		["the note, under its title", "Unticked:", 0],
 		["the first box", "[✓] wc", 1],
-		["the key hint", "↑↓ move", 1],
+		["the key hint, apart from the sections", "↑↓ move", 2],
 	])("sets the rows above %s", (_, text, blanks) => {
 		expect(blankRunBefore(rows, text)).toBe(blanks);
 	});
@@ -3538,7 +3527,7 @@ describe("the pane it is built for", () => {
 
 	it("fits every row, each section's gap included", () => {
 		expect(drawn.length).toBeLessThanOrEqual(Height - SWITCH_ROW + 1);
-		expect(drawn.filter((r) => r.spare)).toHaveLength(3);
+		expect(drawn.filter((r) => r.spare)).toHaveLength(4);
 	});
 
 	it("breaks no line but the loop's, and that between phrases", () => {
@@ -3550,6 +3539,24 @@ describe("the pane it is built for", () => {
 			"4 working · 0 idle at 14:05",
 			"no room at 14:05 (memory)",
 		]);
+	});
+
+	it("shows the longest repo names' presses whole", () => {
+		const pressing = { pending: { on: false, landed: false }, note: null };
+		const presses = { repos: { "health-and-fitness": pressing } };
+		const rows = rowsAt(buildView({ status, presses }), LATER, Columns, Height);
+		const frame = buildFrame(rows, Columns, Height);
+		expect(frame).toMatch(/health-and-fitness\S* {2}off…/);
+	});
+
+	it("shows spending and its age on one line", () => {
+		const overflow = [
+			buildKey({ running: 12, runningReadAt: LATER - 59 * 60_000 }),
+		];
+		const spending = { status: { ...status, overflow } };
+		expect(
+			rowsAt(buildView(spending), LATER, Columns, Height).map(textOf),
+		).toContain("  Spending: 12 running (59m ago)");
 	});
 });
 
@@ -3567,10 +3574,10 @@ describe("the spare rows", () => {
 		expect(drawAt(1)).toHaveLength(full.length - spare);
 	});
 
-	it("go from the top first, so the lowest section keeps its gap longest", () => {
+	it("go from the foot up, so the first section keeps its gap longest", () => {
 		const oneShort = drawAt(SWITCH_ROW + full.length - 2);
-		expect(blankRunBefore(oneShort, "Launch on")).toBe(1);
-		expect(blankRunBefore(oneShort, "Away")).toBe(2);
+		expect(blankRunBefore(oneShort, "Launch on")).toBe(2);
+		expect(blankRunBefore(oneShort, "↑↓ move")).toBe(1);
 	});
 
 	const Goal = {
