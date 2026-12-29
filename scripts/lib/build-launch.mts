@@ -84,7 +84,7 @@ export function readBuildStart(file: string): BuildStart | null {
 		}
 		const prompt = promptOf(row);
 		if (prompt === "") continue;
-		const compacted = row.isCompactSummary === true;
+		const compacted = row.isCompactSummary === true; // ruling:R8662-1
 		if (!compacted && !isBuild(prompt)) return null;
 		head = { startedAt: Date.parse(String(row.timestamp)), compacted };
 	}
