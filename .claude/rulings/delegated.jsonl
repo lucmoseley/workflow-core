@@ -217,3 +217,4 @@
 {"id":"R8625-5","issue":8625,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8625#issuecomment-8170244856","governs":["scripts/lib/trial-verdict.mts","docs/agents/adopter-upgrade.md"]}
 {"id":"R8644-1","issue":8644,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8644#issuecomment-8171458649","governs":[]}
 {"id":"R8662-1","issue":8662,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8662#issuecomment-8170898984","governs":["scripts/lib/build-launch.mts"]}
+{"id":"R8661-1","issue":8661,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8661#issuecomment-8172347749","governs":[]}
