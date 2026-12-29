@@ -2643,6 +2643,22 @@ describe("the Repos section", () => {
 		expect(presses()).toEqual([]);
 	});
 
+	it("clips a refusal longer than its rows, so no box moves", () => {
+		const note = buildNote(
+			"the control file is busy: held by pid 12345 for 11 s, longer than the 10 s wait",
+			"re-run once it finishes",
+		);
+		const at = (presses: object): Row[] =>
+			rowsAt(buildView({ status: Three, presses }), LATER, 48);
+		const said: Row[] = at({ repos: { bb: { pending: null, note } } });
+		expect(said.findIndex((r) => boxOf([r], "bb"))).toBe(
+			at({}).findIndex((r) => boxOf([r], "bb")),
+		);
+		const title = said.findIndex((r) => r.text.startsWith("Repos"));
+		expect(said[title + 1].text).toMatch(/^bb: the control file is busy/);
+		expect(said[title + 2].text).toMatch(/…$/);
+	});
+
 	it("shows a refusal in place of the caption, moving no box, and clears the mark", async () => {
 		const { panel } = repoPanel(WithRepos, {
 			code: 2,
@@ -3529,6 +3545,45 @@ describe("the spare rows", () => {
 		expect(drawAt(fits)).toHaveLength(full.length);
 		expect(drawAt(fits - 1)).toHaveLength(full.length - spare);
 	});
+
+	const Goal = {
+		form: "topic",
+		text: "drain the queue",
+		refs: [],
+		setAt: AT,
+		open: 1,
+		takeable: 0,
+		running: 0,
+		doneAt: null,
+	};
+	const Narrow = 48;
+	const drawGoal = (over: object, height = TALL): Row[] =>
+		rowsAt(
+			buildView({ status: { ...RUNNING, goal: Goal }, ...over }),
+			LATER,
+			Narrow,
+			height,
+		);
+	const atRest = SWITCH_ROW + drawGoal({}).length - 1;
+	const longNote = buildNote(
+		"the control file is busy",
+		"re-run once it finishes",
+	);
+
+	it.each([
+		["a press's message", atRest, buildNoted("away", longNote)],
+		["a failed focus return", atRest, { focusNote: "no pane to go to" }],
+		["an open goal field", atRest - 1, { goalEdit: { text: "x", caret: 1 } }],
+	])(
+		"stay as they are at rest through %s, so no control moves",
+		(_, height, over) => {
+			const spareIn = (rows: Row[]) => rows.filter((r) => r.spare).length;
+			expect(drawGoal(over).length).not.toBe(drawGoal({}).length);
+			expect(spareIn(drawGoal(over, height))).toBe(
+				spareIn(drawGoal({}, height)),
+			);
+		},
+	);
 });
 
 describe("the frame's controls", () => {
