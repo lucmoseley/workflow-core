@@ -13,6 +13,7 @@ export interface Check {
 	readonly id: string;
 	readonly command: string;
 	readonly testFiles: readonly string[] | null;
+	readonly printsVerdictLines: boolean;
 }
 
 export interface Red {
@@ -22,13 +23,18 @@ export interface Red {
 	readonly namesNoTestFile: boolean;
 }
 
-export interface Verdict {
+interface Standing {
+	readonly id: string;
+	readonly isComparedByTest: boolean;
+}
+
+interface Verdict {
 	readonly broken: readonly Red[];
-	readonly standing: readonly string[];
+	readonly standing: readonly Standing[];
 	readonly cleared: readonly string[];
 }
 
-const fileNamed = (out: string, file: string): boolean =>
+const isNamedIn = (out: string, file: string): boolean =>
 	out.split(/[\s"'`(),:]+/).includes(file);
 
 export function readReds(check: Check, run: CheckRun): Red[] {
@@ -39,11 +45,13 @@ export function readReds(check: Check, run: CheckRun): Red[] {
 	const { testFiles } = check;
 	const whole = { id: check.id, tests: [], out: run.out };
 	if (testFiles === null) return [{ ...whole, namesNoTestFile: false }];
-	const listed = parseFailingRun(run.out).files;
+	const listed = check.printsVerdictLines
+		? parseFailingRun(run.out).files.filter((f) => testFiles.includes(f))
+		: [];
 	const named =
 		listed.length > 0
 			? listed
-			: testFiles.filter((file) => fileNamed(run.out, file));
+			: testFiles.filter((file) => isNamedIn(run.out, file));
 	if (named.length === 0) return [{ ...whole, namesNoTestFile: true }];
 	const tests = parseFailingTests(run.out);
 	return named.map((id) => ({
@@ -54,10 +62,11 @@ export function readReds(check: Check, run: CheckRun): Red[] {
 	}));
 }
 
+const isComparable = (red: Red, pin: Red): boolean =>
+	red.tests.length > 0 && pin.tests.length > 0;
+
 const isStanding = (red: Red, pin: Red): boolean =>
-	red.tests.length === 0 ||
-	pin.tests.length === 0 ||
-	red.tests.every((t) => pin.tests.includes(t));
+	!isComparable(red, pin) || red.tests.every((t) => pin.tests.includes(t));
 
 export function compareReds(
 	first: readonly Red[],
@@ -70,13 +79,17 @@ export function compareReds(
 			`${blind.id} fails on the current pin too, naming no test file:\n${blind.out.trim()}`,
 		);
 	const onPin = new Map(pin.map((r) => [r.id, r]));
-	const stands = (red: Red): boolean => {
+	const broken: Red[] = [];
+	const standing: Standing[] = [];
+	for (const red of again) {
 		const old = onPin.get(red.id);
-		return old !== undefined && isStanding(red, old);
-	};
+		if (old === undefined || !isStanding(red, old)) broken.push(red);
+		else
+			standing.push({ id: red.id, isComparedByTest: isComparable(red, old) });
+	}
 	return {
-		broken: again.filter((r) => !stands(r)),
-		standing: again.filter(stands).map((r) => r.id),
+		broken,
+		standing,
 		cleared: first
 			.filter((r) => !again.some((a) => a.id === r.id))
 			.map((r) => r.id),

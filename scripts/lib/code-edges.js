@@ -20,10 +20,11 @@ const { fileReach, isFile, isScript, languageOf } = require("./file-reach.js");
 
 /**
  * @param {string} root
+ * @param {(rel: string) => boolean} [isSkipped]
  * @returns {(start: string, fault?: (file: string, msg: string) => void) =>
  *   RunReach}
  */
-function readRunReach(root) {
+function readRunReach(root, isSkipped = () => false) {
 	/** @type {Map<string, Visit>} */
 	const memo = new Map();
 	/** @type {VisitOf} */
@@ -31,7 +32,11 @@ function readRunReach(root) {
 		const key = JSON.stringify([rel, pySearch]);
 		const known = memo.get(key);
 		if (known) return known;
-		const found = readVisit(root, rel, pySearch);
+		const whole = readVisit(root, rel, pySearch);
+		const found = {
+			...whole,
+			edges: whole.edges.filter((edge) => !isSkipped(edge)),
+		};
 		memo.set(key, found);
 		return found;
 	};
