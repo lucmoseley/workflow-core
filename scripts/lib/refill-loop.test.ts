@@ -1479,7 +1479,6 @@ describe("the launches a tick keeps (#3621)", () => {
 			buildStatusLines({
 				seats: {
 					readings: [],
-					chosen: null,
 					next: null,
 					wait: "every seat is spent",
 					passedOver: [],

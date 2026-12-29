@@ -463,20 +463,22 @@ function buildLaunchHoldChange(control, { minutes, holder }, now) {
  * @returns {SetChange|{refused: Notice}}
  */
 function buildLaunchSeatChange(control, launchOn) {
-	const names = control.seats.map((s) => buildSeatName(s));
-	const seat = control.seats[names.indexOf(launchOn)];
+	const seat = control.seats.find(
+		(s) => s === launchOn || buildSeatName(s) === launchOn,
+	);
 	if (seat === undefined)
 		return {
 			refused: buildNotice(
 				`${launchOn} is not a plan the loop launches on`,
-				`it takes ${names.join(" or ")}`,
+				`it takes ${control.seats.map((s) => buildSeatName(s)).join(" or ")}`,
 			),
 		};
+	const name = buildSeatName(seat);
 	return control.launchSeat === seat
-		? { write: null, lines: [`unchanged: launch on ${launchOn}`] }
+		? { write: null, lines: [`unchanged: launch on ${name}`] }
 		: {
 				write: { ...control, launchSeat: seat },
-				lines: [`launch on: ${launchOn}`],
+				lines: [`launch on: ${name}`],
 			};
 }
 
@@ -590,7 +592,6 @@ function buildGoalChange(control, asked, { now, readExclusionWhy }) {
  * @typedef {{week: number, session: number}} Ceilings
  * @typedef {{bar: "week"|"5h", percent: number, ceiling: number}} FailingLimit
  * @typedef {object} SeatsView
- * @property {string|null} chosen
  * @property {{seat: string, loggedOut: boolean, week: number|null,
  *   weekFull: boolean,
  *   weekResets: string|null,
@@ -695,7 +696,6 @@ function buildSeatsView({ seats, overflow, launchSeat, ceilings, callerSeat }) {
 				)
 			: null;
 	return {
-		chosen: launchSeat === null ? null : buildSeatName(launchSeat),
 		readings: walk.map((s) => ({
 			seat: buildSeatName(s.seat),
 			loggedOut: s.loggedOut === true,

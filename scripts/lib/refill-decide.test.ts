@@ -580,7 +580,7 @@ describe("pickMoveSeat (#3735)", () => {
 		expect(pick([buildOwn(50, 50)]).seat).toBe("own");
 	});
 
-	it("walks a launch's order: the typed seat, then the soonest reset", () => {
+	it("walks a launch's order: the chosen plan, then the soonest reset", () => {
 		const other = buildSeat("other", 10, 10);
 		expect(pick([buildOwn(50, 50), other], "other").seat).toBe("other");
 		expect(pick([buildOwn(50, 50), other], "own").seat).toBe("own");
@@ -820,7 +820,7 @@ describe("decideTick's seat order and reason (#3732)", () => {
 		).toEqual(["a soonest reset"]);
 	});
 
-	it("waits through a 5-hour-full typed seat only where no other seat has room", () => {
+	it("waits through a 5-hour-full chosen plan only where no other seat has room", () => {
 		const five = buildSeatResettingIn("a", 1, {
 			session: FULL,
 			sessionFull: true,
