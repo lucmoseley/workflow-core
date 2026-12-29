@@ -221,3 +221,4 @@
 {"id":"R8667-1","issue":8667,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8667#issuecomment-8172270601","governs":[]}
 {"id":"R8661-1","issue":8661,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8661#issuecomment-8172347749","governs":[]}
 {"id":"R8668-1","issue":8668,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8668#issuecomment-8172612461","governs":["scripts/lib/cpu-load.js"]}
+{"id":"R8670-1","issue":8670,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8670#issuecomment-8172949298","governs":[]}
