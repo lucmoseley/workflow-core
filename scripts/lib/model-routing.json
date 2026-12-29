@@ -28,6 +28,10 @@
 				"sonnet": "medium",
 				"opus": "medium"
 			},
+			"build": {
+				"to": "sonnet",
+				"effort": "medium"
+			},
 			"classes": {
 				"concision-reader": {
 					"to": "sonnet",
@@ -58,6 +62,7 @@
 				"sonnet": "medium",
 				"opus": "high"
 			},
+			"build": null,
 			"classes": {
 				"concision-reader": {
 					"to": "opus",

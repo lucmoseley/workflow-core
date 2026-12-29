@@ -97,7 +97,8 @@ describe("generate-effort-guide-routing", () => {
 		expect(text.split("\n").filter((l) => l.startsWith("|"))).toEqual([
 			"| Job | Burn off | Burn on |",
 			"|---|---|---|",
-			"| Every session | `test-haiku-1`, `low` | `test-haiku-1`, `low` |",
+			"| A launched `/implement` session | `test-fable-1`, `low` | `test-haiku-1`, `low` |",
+			"| Every other session | `test-haiku-1`, `low` | `test-haiku-1`, `low` |",
 			"| Code review | `test-opus-2`, `high` | `test-sonnet-1`, `high` |",
 			"| A subagent naming no model | its parent's | `test-fable-1`, `high` |",
 			"| The `concision-reader` agent type | `test-haiku-1`, `high` | `test-sonnet-1`, `low` |",
@@ -114,8 +115,8 @@ describe("generate-effort-guide-routing", () => {
 			.readFileSync(guide, "utf8")
 			.split("\n")
 			.filter((l) => l.startsWith("| ") && !l.startsWith("| Job"));
-		expect(rows).toHaveLength(5);
-		expect(rows[3]).toMatch(
+		expect(rows).toHaveLength(6);
+		expect(rows[4]).toMatch(
 			/concision-reader.*every `haiku` dispatch.*every `sonnet` dispatch/,
 		);
 	});

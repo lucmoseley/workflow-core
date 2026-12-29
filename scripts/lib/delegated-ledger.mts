@@ -88,12 +88,23 @@ export function appendDelegated(root: string, row: DelegatedRow): boolean {
 	return true;
 }
 
-export function duplicateIds(ids: readonly string[]): string[] {
-	const seen = new Set<string>();
-	const twice = new Set<string>();
-	for (const id of ids) {
-		if (seen.has(id)) twice.add(id);
-		seen.add(id);
+interface LedgerRow {
+	id: string;
+	text: string;
+}
+
+export function repeatedIds(rows: readonly LedgerRow[]): {
+	minted: string[];
+	copied: string[];
+} {
+	const textsById = new Map<string, string[]>();
+	for (const { id, text } of rows)
+		textsById.set(id, [...(textsById.get(id) ?? []), text]);
+	const minted: string[] = [];
+	const copied: string[] = [];
+	for (const [id, texts] of textsById) {
+		if (texts.length === 1) continue;
+		(new Set(texts).size === 1 ? copied : minted).push(id);
 	}
-	return [...twice];
+	return { minted, copied };
 }
