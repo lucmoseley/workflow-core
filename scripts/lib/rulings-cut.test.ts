@@ -1,9 +1,10 @@
 // @vitest-environment node
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { initGitRepo, mkScratchDir } from "./git-fixture.ts";
+import { keptSpawn } from "./kept-spawn.js";
 import { loadRegister } from "./rulings.mts";
 import { runScriptStage } from "./rulings-cut-run.mts";
 
@@ -270,7 +271,7 @@ describe("the cut-rulings-register command", () => {
 		.join("");
 
 	const run = (command: string, cwd: string) =>
-		spawnSync(
+		keptSpawn("boundary").spawnSync(
 			process.execPath,
 			[path.join(__dirname, "..", "cut-rulings-register.mts"), command],
 			{
