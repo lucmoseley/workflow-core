@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -257,5 +257,53 @@ describe("the cut's citation rewrite", () => {
 		expect(said).toContain(
 			"scripts/limit.test.ts:1: R1-1 is removed and cited in a test: delete or re-point it by hand",
 		);
+	});
+});
+
+describe("the cut-rulings-register command", () => {
+	const Register = ".claude/rulings/register.jsonl";
+	const Held = [
+		{ id: "R1-1", ...LIVE, status: "superseded", supersededBy: "R2-1" },
+		{ id: "R2-1", ...LIVE, statement: "Cap the retries at five." },
+	]
+		.map((r) => `${JSON.stringify(r)}\n`)
+		.join("");
+
+	const run = (command: string, cwd: string) =>
+		spawnSync(
+			process.execPath,
+			[path.join(__dirname, "..", "cut-rulings-register.mts"), command],
+			{
+				cwd,
+				encoding: "utf8",
+				env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+			},
+		);
+
+	it("removes a superseded entry from a linked work tree's register, not the main checkout's", () => {
+		write(Register, Held);
+		commitAll("seed");
+		const linked = path.join(hooks, "linked");
+		git("worktree", "add", "-q", "--detach", linked);
+
+		expect(run("script", linked).status).toBe(0);
+
+		const written = fs.readFileSync(path.join(linked, Register), "utf8");
+		expect(written).not.toContain('"id":"R1-1"');
+		expect(written).toContain('"id":"R2-1"');
+		expect(read(Register)).toBe(Held);
+	});
+
+	it("refuses a command it does not offer", () => {
+		const r = run("apply", dir);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("unknown command: apply");
+	});
+
+	it("exits 2 naming the fault where the register cannot be read", () => {
+		fs.mkdirSync(path.join(dir, Register), { recursive: true });
+		const r = run("script", dir);
+		expect(r.status).toBe(2);
+		expect(r.stderr).toContain("cut-rulings-register: EISDIR");
 	});
 });

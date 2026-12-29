@@ -120,7 +120,7 @@ const URL_REF =
 const SHORT_REF = /(?<![\w./-])([\w.-]+)#(\d+)/;
 const QUESTION = /\bQ([1-9]\d*)\b/;
 
-function sourceRef(source: string, owner: string): SourceRef | null {
+function parseSourceRef(source: string, owner: string): SourceRef | null {
 	const q = QUESTION.exec(source);
 	const question = q ? Number(q[1]) : null;
 	const url = URL_REF.exec(source);
@@ -154,7 +154,7 @@ function parseRuling({ id, date, source }: Row, owner: string): Ruling | null {
 		typeof source !== "string"
 	)
 		return null;
-	const ref = sourceRef(source, owner);
+	const ref = parseSourceRef(source, owner);
 	const [, asked, took = null] = source.match(ANSWER) ?? [];
 	const question = asked ?? ref?.question;
 	if (!ref || !question) return null;

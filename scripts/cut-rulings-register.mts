@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { caught } from "./lib/caught.js";
 import { parseOrExit } from "./lib/cli-args.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { runScriptStage } from "./lib/rulings-cut-run.mts";
@@ -21,6 +22,6 @@ parseOrExit(process.argv.slice(2), {
 try {
 	for (const line of runScriptStage(worktreeRoot())) say(1, line);
 } catch (e) {
-	say(2, `cut-rulings-register: ${(e as Error).message}`);
+	say(2, `cut-rulings-register: ${caught(e).message}`);
 	process.exitCode = 2;
 }
