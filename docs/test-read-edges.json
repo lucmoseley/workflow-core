@@ -9305,6 +9305,9 @@
 		"migrations/v4.17.0.md": [
 			"scripts/lib/migration-note.test.ts"
 		],
+		"migrations/v4.18.0.md": [
+			"scripts/lib/migration-note.test.ts"
+		],
 		"migrations/v4.2.0.md": [
 			"scripts/lib/migration-note.test.ts",
 			"scripts/upgrade.test.ts"
