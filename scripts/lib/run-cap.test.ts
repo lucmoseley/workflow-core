@@ -275,3 +275,34 @@ it("says a record would not read, and caps on what does", () => {
 		"gate-run",
 	]);
 });
+
+it("charges a run naming a class or method on its file's whole runs (#8695)", () => {
+	const whole = [buildRow("python3 test_a.py", 500)];
+	for (const run of [
+		"python3 test_a.py Grammar",
+		"python3 test_a.py Grammar.test_x Reads",
+		"/usr/bin/python3 -m coverage run test_a.py Grammar",
+		"python3 test_a.py -k x Grammar",
+	])
+		expect(peakOf(whole, run)).toBe(500);
+	const narrowed = [buildRow("python3 Grammar test_a.py", 90)];
+	expect(peakOf(narrowed, "python3 test_a.py")).toBeNull();
+	expect(peakOf(narrowed, "python3 test_a.py Reads")).toBeNull();
+});
+
+it("charges an unmeasured file the repo's highest named run where no whole-run peak exists (#8695)", () => {
+	const others = [100, 900, 200, 300, 400].map((mb) =>
+		buildRow("python3 test_a.py", mb),
+	);
+	expect(peakOf(others, "python3 test_b.py")).toBe(900);
+	expect(peakOf(others, "python3 test_b.py Grammar")).toBe(900);
+	expect(peakOf(others.slice(1), "python3 test_b.py")).toBeNull();
+	expect(peakOf(others, "python3 -m unittest test_one")).toBeNull();
+	expect(peakOf(others, "pytest -n 8 test_b.py")).toBeNull();
+	const { write, gate, cap } = buildLogs();
+	const logs = {
+		namedRunLog: write("named.jsonl", others),
+		gateLog: gate(FIVE, daysAgo(1)),
+	};
+	expect(cap(["python3", "test_b.py"], logs)).toBe(970);
+});

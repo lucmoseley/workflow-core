@@ -236,3 +236,4 @@
 {"id":"R8683-1","issue":8683,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8683#issuecomment-8195235360","governs":["docs/practice-crafts.md"]}
 {"id":"R8685-1","issue":8685,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8685#issuecomment-8197564424","governs":[]}
 {"id":"R8685-2","issue":8685,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8685#issuecomment-8197826724","governs":["scripts/lib/lapse-check.mts"],"supersedes":["R8647-3"]}
+{"id":"R8695-1","issue":8695,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8695#issuecomment-8200712946","governs":["scripts/lib/run-cap.mts","docs/environment.md"]}

@@ -28,6 +28,7 @@ const WHOLE_FILE_PYTHON_WORDS = new Set(
 		" ",
 	),
 );
+const UNITTEST_NAME = /^[A-Z]\w*(?:\.\w+)*$/;
 const STOPS_AT_A_FAILURE =
 	/(?:^| )(?:-[bhlqsvV]*[xf]|--(?:exitfirst|failfast|maxfail|sw|stepwise)(?=[ =]|$))/;
 
@@ -122,8 +123,17 @@ function isMaybeNarrowed(command: string): boolean {
 const ranItsTests = ({ command, code }: PeakRow) =>
 	code === 0 || (code === 1 && !STOPS_AT_A_FAILURE.test(command));
 
-const withoutFilter = (words: readonly string[]) =>
-	words.filter((w, i) => w !== "-k" && words[i - 1] !== "-k");
+function withoutFilter(words: readonly string[]): string[] {
+	const kept = words.filter((w, i) => w !== "-k" && words[i - 1] !== "-k");
+	const file = kept.findIndex(isWholeFile);
+	const isScript =
+		file >= 0 &&
+		kept.some((w) => PYTHON_WORD.test(w)) &&
+		!kept.some((w) => /pytest|py\.test/.test(w));
+	return isScript
+		? kept.filter((w, i) => i < file || !UNITTEST_NAME.test(w))
+		: kept;
+}
 
 function highestOfLast(
 	runs: readonly { peakMb: number; passed: boolean }[],
@@ -139,11 +149,11 @@ function namedRunPeakMb(
 	words: readonly string[],
 	now: number,
 ): number | null {
-	const asked = namedRunOf(words);
-	const commands = [asked.command, namedRunOf(withoutFilter(words)).command];
-	const files = [...new Set(filesNamed(asked))];
-	const workers = workersOf(asked);
-	const sizedByFiles = isSizedByFiles(asked);
+	const plain = namedRunOf(withoutFilter(words));
+	const commands = [namedRunOf(words).command, plain.command];
+	const files = [...new Set(filesNamed(plain))];
+	const workers = workersOf(plain);
+	const sizedByFiles = isSizedByFiles(plain);
 	const sizing = rows
 		.filter(
 			(r) =>
@@ -174,32 +184,50 @@ function namedRunPeakMb(
 		: null;
 }
 
+// replayed over design-vault's and health-and-fitness's records: from 5 runs no first run of a file drew over 300 MB above the repo's highest; from 1, one did, #8695
+const FALLBACK_MIN_RUNS = 5;
+
+function repoPeakMb(
+	rows: readonly PeakRow[],
+	words: readonly string[],
+	now: number,
+): number | null {
+	const plain = namedRunOf(withoutFilter(words));
+	if (filesNamed(plain).length === 0) return null;
+	const workers = workersOf(plain);
+	const peaks = rows
+		.filter(
+			(r) =>
+				Date.parse(r.at) >= now - WINDOW_MS &&
+				ranItsTests(r) &&
+				workersOf(r) >= workers,
+		)
+		.map((r) => r.peakMb);
+	return peaks.length >= FALLBACK_MIN_RUNS ? Math.max(...peaks) : null;
+}
+
 export function readRunCapMb(
 	named: readonly string[] | null,
 	logs: CapLogs,
 	at: ReadAt,
 ): number | null {
-	const caps = [
-		named === null ? null : readNamedPeak(named, logs.namedRunLog, at),
-		readWholeCap(logs, at),
-	].flatMap((mb) => mb ?? []);
-	return caps.length > 0 ? Math.min(...caps) : null; // ruling:R8673-1
+	const rows = named === null ? [] : readNamedRows(logs.namedRunLog, at);
+	const own = named === null ? null : namedRunPeakMb(rows, named, at.now);
+	const whole = readWholeCap(logs, at);
+	const caps = [own, whole].flatMap((mb) => mb ?? []);
+	if (caps.length > 0) return Math.min(...caps); // ruling:R8673-1
+	return named === null ? null : repoPeakMb(rows, named, at.now); // ruling:R8695-1
 }
 
-function readNamedPeak(
-	words: readonly string[],
-	file: string | null,
-	{ now, log }: ReadAt,
-): number | null {
-	if (file === null) return null;
+function readNamedRows(file: string | null, { log }: ReadAt): PeakRow[] {
+	if (file === null) return [];
 	try {
-		const rows = (readJsonl(file)?.rows ?? []).filter(isPeakRow);
-		return namedRunPeakMb(rows, words, now);
+		return (readJsonl(file)?.rows ?? []).filter(isPeakRow);
 	} catch (e) {
 		log(
 			`the named-run record ${file} would not read — the run not charged its files' own peak (#8530): ${caught(e).message}`,
 		);
-		return null;
+		return [];
 	}
 }
 
