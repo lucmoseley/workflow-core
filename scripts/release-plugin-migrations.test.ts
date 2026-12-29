@@ -6,7 +6,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	dir,
-	dryRunAdopter,
 	git,
 	manifests,
 	priorRelease,
@@ -151,19 +150,5 @@ describe("release-plugin", () => {
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
 		expect(git("tag", "--list", "v2.0.0")).toBe("v2.0.0");
-	});
-
-	it("skips the dry-run adopter check by default", () => {
-		const ok = run();
-		expect(ok.status).toBe(0);
-		expect(ok.stdout).toContain("adopter walk: SKIPPED");
-	});
-
-	it("refuses a --dry-run-adopter path that is not a directory, naming the path (#296)", () => {
-		const r = dryRunAdopter("/no/such/adopter");
-		expect(r.status).toBe(1);
-		expect(r.stderr).toMatch(
-			/--dry-run-adopter \/no\/such\/adopter is not a directory/,
-		);
 	});
 });

@@ -58,7 +58,7 @@ A program-routed `.py` that keeps working past an error it caught hands that err
 
 ## Proving a release against your checks
 
-Declare `commands.helper_check` in `.claude/workflow-core.json`: a command that imports surface helpers through `resolveCore()` and exits non-zero on a failure. A release cut with `--dry-run-adopter <your checkout>` runs it against the rendered release tree, `WORKFLOW_CORE_DIR` pointed there, before the tag exists (#464); undeclared, that step skips. It runs in a copy of your tree without `node_modules`, so it must need no npm package: plain `node`, never a test runner.
+Declare `commands.helper_check` in `.claude/workflow-core.json`: a command that imports surface helpers through `resolveCore()` and exits non-zero on a failure. Every release cut runs it in a throwaway copy of your `origin/main`, your lockfile's packages installed, against the rendered release tree, `WORKFLOW_CORE_DIR` pointed there, before the tag exists (#464); undeclared, that step skips. One that fails there and passes on your current pin stops the release. The cut runs your tests that reach the core the same way, each file named to `commands.test`.
 
 ## Running the suite through the core
 

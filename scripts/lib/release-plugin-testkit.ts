@@ -23,20 +23,19 @@ export const priorRelease = (tag: string) =>
 	git("tag", "-a", tag, "-m", "prior release", "HEAD");
 export const run = (
 	env: NodeJS.ProcessEnv = {},
-	{ onMain = true, args = [] as string[] } = {},
+	{ onMain = true, args = [] as string[], cwd = dir } = {},
 ) => {
 	if (onMain) landed();
 	return runInProcess(SCRIPT, args, {
-		cwd: dir,
+		cwd,
 		env: {
 			...process.env,
 			CLAUDE_PROJECT_DIR: dir,
+			HOME: path.join(path.dirname(dir), "home"),
 			...env,
 		},
 	});
 };
-export const dryRunAdopter = (adopter: string, env: NodeJS.ProcessEnv = {}) =>
-	run(env, { args: ["--dry-run-adopter", adopter] });
 export const manifests = (version: string, ref: string) => {
 	write(".claude-plugin/plugin.json", JSON.stringify({ name: "p", version }));
 	write(
@@ -54,6 +53,7 @@ beforeEach(() => {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-release-"));
 	dir = path.join(tmp, "repo");
 	fs.mkdirSync(path.join(tmp, "no-hooks"));
+	fs.mkdirSync(path.join(tmp, "home"));
 	initGitRepo(dir, path.join(tmp, "no-hooks"));
 	manifests("2.3.4", "v2.3.4");
 	write("package.json", "{}");
