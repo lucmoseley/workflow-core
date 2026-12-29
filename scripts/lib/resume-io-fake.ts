@@ -21,6 +21,38 @@ export function writeTranscript(seat: string, cwd: string): string {
 	fs.writeFileSync(file, "");
 	return file;
 }
+export function writeBuildTranscript(
+	file: string,
+	{
+		model = "test-fable-1",
+		effort = "low",
+		command = "/implement",
+		messageId = "msg_1",
+		at = "2026-12-30T00:00:00Z",
+	} = {},
+): string {
+	const rows = [
+		{ type: "custom-title", customTitle: "Implement 7" },
+		{ type: "user", isMeta: true, message: { content: "a caveat" } },
+		{
+			type: "user",
+			timestamp: at,
+			message: {
+				content: `<command-message>x</command-message>\n<command-name>${command}</command-name>\n<command-args>7</command-args>`,
+			},
+		},
+		{ type: "assistant", message: { id: "e", model: "<synthetic>" } },
+		{ type: "assistant", effort, message: { id: messageId, model } },
+		{
+			type: "assistant",
+			effort: "max",
+			message: { id: "msg_2", model: "test-opus-2" },
+		},
+	];
+	fs.mkdirSync(path.dirname(file), { recursive: true });
+	fs.writeFileSync(file, `${rows.map((r) => JSON.stringify(r)).join("\n")}\n`);
+	return file;
+}
 export const COPY_SESSION = "s-copy";
 export const KEY_VAR = "K2";
 export const HEADLESS_JOB = "0e0e0e0e";
@@ -227,6 +259,10 @@ export const ANSWERS = {
 			why: "reading /a: EISDIR: illegal operation on a directory, read",
 		},
 	},
+	buildArgs: {
+		none: [],
+		started: ["--model", "test-fable-1[1m]", "--effort", "low"],
+	},
 	moveIssueClaim: {
 		moved: buildChildRun(`Moved the claim on #7 to session ${COPY_SESSION}.`),
 	},
@@ -313,6 +349,7 @@ export function fakeResumeIo(picks: Picks, env?: NodeJS.ProcessEnv) {
 		copySpendUsd: served("copySpendUsd"),
 		sessionSpendUsd: served("sessionSpendUsd"),
 		sessionName: served("sessionName"),
+		buildArgs: served("buildArgs"),
 		moveIssueClaim: served("moveIssueClaim"),
 		movePassMarkers: served("movePassMarkers"),
 		moveParkedBy: served("moveParkedBy"),

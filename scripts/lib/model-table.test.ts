@@ -18,6 +18,7 @@ import {
 	isOverflowSession,
 	isRoutedAway,
 	loadRouting,
+	readDispatch,
 	relaunchFlags,
 	remapModel,
 	standardRoute,
@@ -637,6 +638,24 @@ describe("a routing file that will not load", () => {
 			"modes.standard.classes.concision-reader.to is not a known alias",
 		],
 		[
+			"no build row",
+			() => {
+				const f = readFixture();
+				delete f.modes.burn.build;
+				return f;
+			},
+			"modes.burn.build is not a row",
+		],
+		[
+			"a build row on an unknown model",
+			() => {
+				const f = readFixture();
+				f.modes.standard.build.to = "gpt";
+				return f;
+			},
+			"modes.standard.build.to is not a known alias",
+		],
+		[
 			"a name two aliases claim",
 			() => {
 				const f = readFixture();
@@ -672,6 +691,23 @@ describe("a routing file that will not load", () => {
 });
 
 describe("the real routing file — its shape, never its values", () => {
+	it("leaves a code review dispatched from a launched build session on its pinned model and effort", () => {
+		vi.stubEnv("WFC_MODEL_ROUTING", REAL);
+		const { modes, models } = loadRouting();
+		const build = modes.standard.build;
+		const inherited = build ? (models[build.to]?.id ?? "") : "";
+		expect(inherited).not.toBe("");
+		for (const call of [
+			{ subagent_type: "code-reviewer" },
+			{ subagent_type: "code-reviewer", model: "opus", effort: "high" },
+		])
+			expect(remapModel(call, false, inherited)).toBeNull();
+		expect(readDispatch({ subagent_type: "code-reviewer" }, false)).toEqual({
+			model: "opus",
+			effort: "high",
+		});
+	});
+
 	it("loads, routes every alias in both modes to a known alias at a valid level", () => {
 		const routing = loadRouting({ WFC_MODEL_ROUTING: REAL });
 		const aliases = Object.keys(routing.models);
@@ -683,6 +719,7 @@ describe("the real routing file — its shape, never its values", () => {
 				expect(levels).toContain(level);
 			}
 			expect(levels).toContain(mode.modelSettings.opus);
+			if (mode.build) expect(aliases).toContain(mode.build.to);
 			expect(levels).toContain(mode.route.sonnet?.effort);
 			expect(Object.keys(mode.route).sort()).toEqual([...aliases].sort());
 			for (const row of Object.values(mode.route)) {

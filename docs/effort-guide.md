@@ -1,14 +1,14 @@
 # Claude Model & Effort Guide
 
-v2.36 · 23 December 2026 · **Sole authority on model and effort** (mantahostels#831) — every other surface carries a pointer, never a second statement of the rule. Read it before choosing a model or an effort level for non-trivial work.
+v2.37 · 29 December 2026 · **Sole authority on model and effort** (mantahostels#831) — every other surface carries a pointer, never a second statement of the rule. Read it before choosing a model or an effort level for non-trivial work.
 
 ---
 
 ## The standing default
 
-**The routing file's session model and per-model efforts**, and they need no per-session action: `scripts/burn-mode.sh`, `on` or `off`, writes the mode's into every plan's `~/.claude/settings.json`, and §Routing renders them. The effort is set per model because these models ignore a top-level `effortLevel` (§Effort). The session model is written as the full id, not an alias, so that the next alias move is an edit to the routing file rather than a silent change (#353). An unclassified session must get the safe model, not the cheap one (mantahostels#1088). Departures are named — a card code, a subagent pin — and everything unnamed runs the default.
+**The routing file's session model and per-model efforts**, and they need no per-session action: `scripts/burn-mode.sh`, `on` or `off`, writes the mode's into every plan's `~/.claude/settings.json`, and §Routing renders them. The effort is set per model because these models ignore a top-level `effortLevel` (§Effort). The session model is written as the full id, not an alias, so that the next alias move is an edit to the routing file rather than a silent change (#353). An unclassified session must get the safe model, not the cheap one (mantahostels#1088). Departures are named — a launched build session (§Session starts), a card code, a subagent pin — and everything unnamed runs the default.
 
-**With burn mode off, sessions run at medium because high showed no clear gap from it on Opus 5.6** (#8507). Over 116 build tickets, 22–23 December 2026, at like diff size and repo, high against medium was 1.03 times the session's own cost (95% range 0.77–1.40), 0.98 times the guard refusals (0.76–1.29) and 0.81 times the refused commits (0.52–1.24). **Neither these figures nor those in §Code review's model separate session effort from review effort**: every high reviewer worked under a medium session and every xhigh one under a high session.
+**With burn mode off, Opus sessions run at medium because high showed no clear gap from it on Opus 5.6** (#8507). Over 116 build tickets, 22–23 December 2026, at like diff size and repo, high against medium was 1.03 times the session's own cost (95% range 0.77–1.40), 0.98 times the guard refusals (0.76–1.29) and 0.81 times the refused commits (0.52–1.24). **Neither these figures nor those in §Code review's model separate session effort from review effort**: every high reviewer worked under a medium session and every xhigh one under a high session.
 
 There are four axes, and they answer different questions. **Model** and **effort** are fixed when a session launches, before it has read a word of the ticket. **Surface** (Code / Chat's Research toggle / Cowork / Design) is chosen per piece of work. **Ultrareview** is a spending decision the founder makes when a session asks.
 
@@ -24,11 +24,11 @@ There are four axes, and they answer different questions. **Model** and **effort
 
 `off` restores the standard rows; `status` reports the mode and any plan departing from its settings. The `burn-mode` skill wraps the script.
 
-**One routing file, two sets of rows** (`scripts/lib/model-routing.json`, read by `scripts/lib/model-table.js`; burn mode's marker, `scripts/lib/burn-mode.js`). The file holds one session model, and for each mode its per-model settings efforts, a complete `Agent`-dispatch row per alias and any row for one agent type. A row names the model it runs on and the effort: a level, none to keep the one asked for, or `+1` for one level above it. §Routing renders them. The standard rows apply while the marker is absent, the burn rows while it exists.
+**One routing file, two sets of rows** (`scripts/lib/model-routing.json`, read by `scripts/lib/model-table.js`; burn mode's marker, `scripts/lib/burn-mode.js`). The file holds one session model, and for each mode its per-model settings efforts, the model and effort a launched build session starts on (`build`, `null` for the session default), a complete `Agent`-dispatch row per alias and any row for one agent type. A row names the model it runs on and the effort: a level, none to keep the one asked for, or `+1` for one level above it. §Routing renders them. The standard rows apply while the marker is absent, the burn rows while it exists.
 
 - **Every `Agent` dispatch, at once.** `scripts/lib/dispatch-gate.js` refuses a call whose `model` or `effort` its row routes elsewhere, naming the fields to re-send with, and passes that re-send unchanged, even where the rows would route it again (#7536). A call's `effort` replaces its agent definition's `effort:` (§Effort), so the code reviewer's pinned `high` is refused for the burn row's effort under burn; `+1` counts from the definition's `effort:`, else the call's, else the model's standard `modelSettings` effort, so name every dispatch as with burn off; a call naming no model for an agent definition the plugin ships is read at the definition's `model:`. Under burn a call that would inherit a known model is refused too, so it takes that model's burn row. A fork takes no `model` or `effort`, so it runs as its parent does.
   **An overflow seat never runs burn mode** (#4919). <!-- ruling:R7738-801 -->
-- **Launches and resumes.** A launch names no model (§Session starts), so it takes the settings the current mode wrote. A loop resume takes the standard rows in either mode, moving a saved `--model` whose row routes it away. An overflow seat launches on the Opus id with the standard mode's effort passed at launch, over the plans' settings, so its subagents take it too (#4919).
+- **Launches and resumes.** A launch takes the settings the current mode wrote, except a build session's while burn mode is off (§Session starts). A loop resume takes the standard rows in either mode, moving a saved `--model` whose row routes it away; a build session keeps the model and effort it started on, read from its transcript where no launch flags were saved. An overflow seat launches a build session as a plan does while burn mode is off, and everything else on the Opus id with the standard mode's effort, each passed at launch over the plans' settings, so its subagents take the effort too (#4919).
 - **The settings.** The script writes the routing file's `model` and the mode's `modelSettings` into every plan's `settings.json` — `~/.claude`, `~/.claude2` and `~/.claude3` are one machine — under every name a model is read as, and drops the effort of any model the file does not list. A launch's effort is each model's `modelSettings` (§Effort). A plan whose `settings.json` is a symlink to another's is one file, written once (#187). It then checks every plan and **exits 1 naming any still departing** (#126). A flip changes the efforts, which a session reads as it starts, so one already running keeps its own. `scripts/check-user-settings-drift.js` compares `model` and `modelSettings` against the routing file's current mode, not the settings snapshot.
 
 **A Fable or Haiku session** — reached only by a hand `/model` or `--model`, since the standard rows route both away — has its dispatches held off that model in either mode: one that would inherit it is pinned to the mode's row, and a fork, whose model no field moves, is refused (`rule:dispatch-fable-fork`, #4992).
@@ -45,7 +45,8 @@ What each job runs on, rendered from `scripts/lib/model-routing.json`. To change
 
 | Job | Burn off | Burn on |
 |---|---|---|
-| Every session | `claude-opus-5-6`, `medium` | `claude-opus-5-6`, `high` |
+| A launched `/implement` session | `claude-sonnet-5-6`, `medium` | `claude-opus-5-6`, `high` |
+| Every other session | `claude-opus-5-6`, `medium` | `claude-opus-5-6`, `high` |
 | Code review | `claude-opus-5-6`, `high` | `claude-opus-5-6`, `xhigh` |
 | A subagent naming no model | its parent's | `claude-opus-5-6`, `high` |
 | The `concision-reader` agent type, every `haiku` dispatch, the hook gate judge and every other direct call, every `sonnet` dispatch | `claude-sonnet-5-6`, `medium` | `claude-opus-5-6`, `medium` |
@@ -57,10 +58,10 @@ What each job runs on, rendered from `scripts/lib/model-routing.json`. To change
 
 | Alias | Full id | Price /Mtok in–out | Use |
 |---|---|---|---|
-| `opus` | `claude-opus-5-6` | $4 / $20; cache read $0.20 | The default. The alias resolves to Opus 5.6 on CLI 2.1.354 (sessions launched as `opus`, 22 Dec 2026 transcripts); prices from platform.claude.com pricing, 22 Dec 2026. |
+| `opus` | `claude-opus-5-6` | $4 / $20; cache read $0.20 | The default for every session but a launched build session (§Session starts). The alias resolves to Opus 5.6 on CLI 2.1.354 (sessions launched as `opus`, 22 Dec 2026 transcripts); prices from platform.claude.com pricing, 22 Dec 2026. |
 | `haiku` | `claude-haiku-5-5` | $0.10 / $0.50; cache read $0.01 — above 100k prompt tokens $0.50 / $2.50, cache read $0.05 | Nothing by default; a hand `--model` reaches it. |
 | `fable` | `claude-fable-5-2` | $8 / $40; cache read $0.20 | Nothing by default; a hand `/model` or `--model` reaches it. |
-| `sonnet` | `claude-sonnet-5-6` | $2 / $10; cache read $0.10 | Every named dispatch outside the carve-outs, at §Routing's effort (#8427); §Which model each subagent dispatch runs on has its measured cost against Opus 5.6. Price and native 1M window from platform.claude.com, 22 Dec 2026. |
+| `sonnet` | `claude-sonnet-5-6` | $2 / $10; cache read $0.10 | A launched build session while burn mode is off (§Session starts), and every named dispatch outside the carve-outs, at §Routing's effort (#8427); §Which model each subagent dispatch runs on has its measured cost against Opus 5.6. Price and native 1M window from platform.claude.com, 22 Dec 2026. |
 
 A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5.6 and Fable 5.2 carry a native 1M window. The `haiku` and `fable` rows, their prices and windows are the CLI 2.1.322 model catalogue's, and a server-side catalogue entry outranks the binary, so re-check after a catalogue change (mantahostels#1112). `sonnet` resolves to Sonnet 5.6 — probed 22 Dec 2026 on CLI 2.1.355.
 
@@ -80,7 +81,18 @@ At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache wri
 
 ## Session starts
 
-**Every session starts on the settings default, naming no model or effort** (#8430): `scripts/dispatch-sessions.js`'s launches for `/pick-next` and the refill loop, and one typed into the agents view. The exception is an overflow seat's launch (§Burn mode).
+**A `/implement` session a script launches starts on Sonnet 5.6 at medium while burn mode is off** (#8624), the refill loop's and an overflow seat's included: the launch passes the routing file's `build` row as `--model` and `--effort`. <!-- ruling:R8624-1 --> **Every other session starts on the settings default, naming no model or effort** (#8430): the other launches of `scripts/dispatch-sessions.js`, a build session's while burn mode is on, and any session typed by hand or into the agents view, `/implement` included. An overflow seat's launch always names both (§Burn mode).
+
+**Sonnet 5.6 at medium builds because it cost 0.44 of what Opus 5.6 at medium did, with no clear gap in material faults** (#8624: 35 landed tickets rebuilt on 28 December 2026, one run a setting, hooks off, judged blind):
+
+| | Sonnet 5.6 medium | Sonnet 5.6 high | Opus 5.6 medium |
+|---|---|---|---|
+| Cost against Opus medium | 0.44 | 0.69 | 1 |
+| Material faults | 19 | 15 | 18 |
+| Extra material faults a ticket (95% range) | +0.03 (−0.20 to +0.29) | −0.09 (−0.31 to +0.14) | |
+| Minor faults | 144 | 105 | 82 |
+
+On 15 of the tickets Opus 5.6 at low cost 0.99 of medium (0.91–1.06) and left 10 material faults to 7. A whole build session, its reviews still on Opus at high (§Code review's model), is projected, not measured, at about 0.66 of an Opus one's cost. `node scripts/count-sonnet-builds.js` counts the reviewed Sonnet build sessions towards the 120 the check on live work (#8661) needs.
 
 ⚠ **The no-flag path has no defence against `/model` rewriting the default.** An interactive `/model` in any session writes `~/.claude/settings.json`'s `model` key machine-wide — *"saved as your default for new sessions"* — so one session deliberately moved off-default re-points every later session. Launching *with* `--model` persists nothing and is not the vector (mantahostels#678).
 
@@ -88,7 +100,7 @@ At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache wri
 
 ## Which model each subagent dispatch runs on
 
-**A dispatch that names a model names `sonnet` unless it is one of the two carve-outs below** (#8427, #4919; mantahostels#1417, #513; mantahostels#1410 and [its note](https://github.com/lucmoseley/mantahostels/blob/b5e3123728d96b2aa46039f8de9d398675c82e84/docs/research/subagent-model-split.md) hold Sonnet 5's share-of-spend measurement). The routing file sets every `sonnet` call's effort, whatever it names, unless a per-class row names the dispatch's agent type and so its model and effort (§Routing). A dispatch naming none inherits the parent's model — Opus in an Opus session — which forgoes the routing saving but is not a fault.
+**A dispatch that names a model names `sonnet` unless it is one of the two carve-outs below** (#8427, #4919; mantahostels#1417, #513; mantahostels#1410 and [its note](https://github.com/lucmoseley/mantahostels/blob/b5e3123728d96b2aa46039f8de9d398675c82e84/docs/research/subagent-model-split.md) hold Sonnet 5's share-of-spend measurement). The routing file sets every `sonnet` call's effort, whatever it names, unless a per-class row names the dispatch's agent type and so its model and effort (§Routing). A dispatch naming none inherits the parent's model — Sonnet in a launched build session, Opus in an Opus session, where it forgoes the routing saving — which is not a fault.
 
 **Sonnet 5.6 at medium takes this work because it cost 0.41 of what Opus 5.6 at medium did, with no clear gap in facts** (#8508: ten recorded searching, checking, measuring and propagation jobs, each run once per setting on 23 December 2026, as main sessions with hooks off; 120 checkable facts a setting; 95% ranges in brackets):
 
@@ -141,6 +153,8 @@ Sonnet medium against Opus medium: p = 0.5 on facts missed, 0.47 on other false 
 **Code review runs on Opus 5.6 at high, through the `code-reviewer` agent type** (#350). The axes spawn from a single message carrying the `Agent` calls `docs/agents/rules/review-dispatch-shape.txt` sets, `subagent_type: "code-reviewer"`, `model: "opus"` on every one. `.claude/agents/code-reviewer.md` sets `model: opus` and `effort: high`. An adopter has only the plugin's copy, which a plugin offers namespaced as `workflow-core:code-reviewer`; `scripts/lib/review-agent-type.sh` hands each dispatch route whichever spelling the host has (#741). Verified in a fresh session (#363). <!-- ruling:R7738-122 -->
 
 **High stays because xhigh cost more for no clear gain on Opus 5.6** (#8507). Over the same 116 build tickets, 22–23 December 2026, xhigh against high was 1.37 times the cost a reviewer (95% range 1.24–1.52) and 1.84 times the thinking (1.65–2.10), for 1.12 times the accepted findings a ticket (0.91–1.34); §The standing default says what these figures cannot show. Medium against high for review has only #349's Opus 5.5 result: high found 72.0% of known defects, medium 62.8%.
+
+**Review stays on Opus because Sonnet 5.6 at high raised more false findings** (#8624). Over 30 diffs each found 25 of 30 serious faults, Sonnet at 0.58 of the cost with 15 false findings to Opus's 8.
 
 **Under burn mode the reviewer runs on Opus 5.6 at `xhigh`**, the burn `opus` row (§Routing), the call's `effort` replacing the definition's (§Burn mode).
 

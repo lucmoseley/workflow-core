@@ -109,6 +109,21 @@ describe("resumeStopped", () => {
 		]);
 	});
 
+	it("wakes a build session no saved flags are read for on the model and effort it started on", () => {
+		const { steps, callsTo } = fakeIo({
+			readJobRecord: "working",
+			buildArgs: "started",
+		});
+		steps.resumeStopped(LAUNCH, PROMPT, IDS);
+		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
+			"--bg",
+			"--resume",
+			SESSION,
+			...ANSWERS.buildArgs.started,
+			PROMPT,
+		]);
+	});
+
 	it("refuses the resume where its worktree's own settings would lock the session out, launching nothing (#4752)", () => {
 		const { steps, callsTo } = fakeIo({ settingsLockout: "lockedOut" });
 		expect(steps.resumeStopped(LAUNCH, PROMPT, IDS)).toEqual({
@@ -324,6 +339,41 @@ describe("resumeOwnId (#4098)", () => {
 		);
 	});
 
+	it("resumes a build session whose record saved no flags on the model and effort it started on", () => {
+		const { steps, callsTo } = fakeIo({
+			readJobRecord: "working",
+			runClaude: "ownId",
+			sessionName: "named",
+			buildArgs: "started",
+		});
+		steps.resumeOwnId(LAUNCH, PROMPT, IDS);
+		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
+			"--bg",
+			"--resume",
+			SESSION,
+			...ANSWERS.buildArgs.started,
+			"--name",
+			ANSWERS.sessionName.named.name,
+			PROMPT,
+		]);
+	});
+
+	it("keeps the saved model and effort of a build session's launch", () => {
+		const flags = [...ANSWERS.buildArgs.started, "--name", "n"];
+		const { steps, callsTo } = fakeIo({
+			readJobRecord: "working",
+			runClaude: "ownId",
+		});
+		steps.resumeOwnId(LAUNCH, PROMPT, { ...IDS, flags });
+		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
+			"--bg",
+			"--resume",
+			SESSION,
+			...flags,
+			PROMPT,
+		]);
+	});
+
 	it("names the copy the harness still starts, its original's row gone already", () => {
 		const { steps, callsTo } = fakeIo({
 			readJobRecord: ["saved", "saved", "copyWorking"],
@@ -463,6 +513,19 @@ describe("moveSession (#3734, #3736)", () => {
 		expect(r.failed).toContain(FAULTS.overflowLookup.unreadable);
 		expect(callsTo("stop")).toContainEqual([SEAT, HEADLESS_JOB]);
 		expect(callsTo("moveIssueClaim")).toEqual([]);
+	});
+
+	it("resumes a build session moved to another plan on the model and effort it started on, read from the copied transcript", () => {
+		const { steps, callsTo } = fakeIo({
+			readJobRecord: "unread",
+			buildArgs: "started",
+		});
+		steps.moveSession(job, { seat: TARGET }, PROMPT, IDS);
+		const [argv] = callsTo("runClaude").at(-1) as [string[]];
+		expect(argv.slice(3, 7)).toEqual(ANSWERS.buildArgs.started);
+		expect(callsTo("buildArgs")).toEqual([
+			[transcriptPath(TARGET, ROOT, SESSION)],
+		]);
 	});
 
 	const movedName = (
