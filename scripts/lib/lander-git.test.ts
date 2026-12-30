@@ -1,6 +1,10 @@
 // @vitest-environment node
-import { expect, it } from "vitest";
-import { parseGateRefusal } from "./lander-git.js";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { expect, it, vi } from "vitest";
+import { parseGateRefusal, withThrowawayTree } from "./lander-git.js";
 
 const rules = (n: number) =>
 	Array.from({ length: n }, (_, i) => `  rule:  docs/x.md:${i}  **Rule ${i}**`);
@@ -87,4 +91,27 @@ it("cuts the tail's lines too where the whole passes 50,000 characters, and the 
 	expect(many.length).toBeLessThan(50_010);
 	expect(many.startsWith("not carried scripts/0.js — ")).toBe(true);
 	expect(many.endsWith("\n[…]")).toBe(true);
+});
+
+it("leaves no folder in the temp directory when `worktree add` fails (#8646)", () => {
+	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lander-add-"));
+	const root = path.join(tmp, "repo");
+	const temp = path.join(tmp, "temp");
+	fs.mkdirSync(temp);
+	execFileSync("git", ["init", "-q", root]);
+	vi.stubEnv("TMPDIR", temp);
+	try {
+		expect(() =>
+			withThrowawayTree(
+				root,
+				"no-such-commit",
+				{ program: "queue-lander", use: "merge" },
+				() => null,
+			),
+		).toThrow("no-such-commit");
+		expect(fs.readdirSync(temp)).toEqual([]);
+	} finally {
+		vi.unstubAllEnvs();
+		fs.rmSync(tmp, { recursive: true, force: true });
+	}
 });

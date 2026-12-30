@@ -80,6 +80,7 @@ function renderReaped(r, cleared) {
 		[r.pruned, "pruned stale registration"],
 		[r.strays, "removed unregistered directory"],
 		[r.stores, "removed unlinked dependency store"],
+		[r.landerRemoved, "removed dead lander's worktree"],
 		[r.closed, "closed orphaned-edit filing"],
 	];
 	return [
@@ -124,6 +125,10 @@ function renderReaped(r, cleared) {
 				}`,
 		),
 		...cleared.map((dir) => `no longer stranded: ${name(dir)}`),
+		...r.landerKept.map(
+			(t) =>
+				`kept lander worktree: ${t.dir} — ${t.why}; look through it, then \`${buildWaysOut(t.dir).remove}\``,
+		),
 		...r.unregistered.map(
 			(dir) =>
 				`unregistered checkout: ${name(dir)} has a .git file but no registration, so git cannot read its uncommitted work — look through it, then remove it by hand`,
@@ -145,7 +150,7 @@ function renderReaped(r, cleared) {
 function reportChanges(cwd, r) {
 	const file = reportedRecordOf(cwd);
 	const { reported, unreadable } = readReported(file);
-	const changed = selectChanged(r.unfinished, reported);
+	const changed = selectChanged(r, reported);
 	const archived = new Set(r.archived.map((a) => a.path));
 	return {
 		lines: [
@@ -155,7 +160,11 @@ function reportChanges(cwd, r) {
 						`${file} will not parse (${unreadable}), so every stranded worktree prints again`,
 					]),
 			...renderReaped(
-				{ ...r, unfinished: changed.unfinished },
+				{
+					...r,
+					unfinished: changed.unfinished,
+					landerKept: changed.landerKept,
+				},
 				changed.cleared.filter((dir) => !archived.has(dir)),
 			),
 		],

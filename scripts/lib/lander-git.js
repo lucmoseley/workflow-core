@@ -17,6 +17,7 @@ const { REMOTE } = require("./landing-refs.js");
 const { execGit, SHA_RE, SHORT_SHA, writeMergeTree } = require("./git.js");
 const { writeFd } = require("./write-fd.js");
 const { linkArtefacts, unlinkArtefacts } = require("./isolated-worktree.js");
+const { buildLanderTreePrefix } = require("./lander-tree.mts");
 const { GATED_COMMIT_TIMEOUT_MS } = require("./run-budgeted.js");
 
 // guess, #2402
@@ -382,8 +383,19 @@ function readRemoteHeads(
  * @returns {T}
  */
 function withThrowawayTree(root, tip, { program, use: purpose }, use) {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${program}-${purpose}-`));
-	readGit(root, ["worktree", "add", "--quiet", "--detach", dir, tip]);
+	const dir = fs.mkdtempSync(
+		path.join(os.tmpdir(), buildLanderTreePrefix(program, purpose)),
+	);
+	try {
+		readGit(root, ["worktree", "add", "--quiet", "--detach", dir, tip]);
+	} catch (err) {
+		// Twice forced: a part-made tree is still locked "initializing".
+		stderrIfThrown(() =>
+			readGit(root, ["worktree", "remove", "--force", "--force", dir]),
+		);
+		fs.rmSync(dir, { recursive: true, force: true });
+		throw err;
+	}
 	/** @param {string[]} args @param {number} [timeout] */
 	const inTree = (args, timeout = LANDER_GIT_TIMEOUT_MS) =>
 		execGit(args, {

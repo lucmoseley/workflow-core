@@ -18,6 +18,7 @@ const { shellQuote } = require("./lib/sh-quote.mts");
 const { gitCommonDir, GIT_TIMEOUT_MS } = require("./lib/git.js");
 const { adoptHostRoot } = require("./lib/host-root.js");
 const { isIsolated } = require("./lib/isolated-worktree.js");
+const { isLanderOnly } = require("./lib/lander-tree.mts");
 const { worktreeLabel, worktreeOwners } = require("./lib/session-worktrees.js");
 const { readLinkedWorktrees } = require("./lib/worktree-paths.js");
 const { readFilerOutcome } = require("./lib/file-through.js");
@@ -834,7 +835,9 @@ const STATUS_CONCURRENCY = 4;
  */
 async function readLinkedDirt(root, { hours, now }) {
 	const linked =
-		readLinkedWorktrees(root)?.filter((wt) => !isIsolated(wt)) ?? null;
+		readLinkedWorktrees(root)?.filter(
+			(wt) => !isIsolated(wt) && !isLanderOnly(wt),
+		) ?? null;
 	const dirt = await mapLimit(linked ?? [], STATUS_CONCURRENCY, (wt) =>
 		readDirtyTrackedAsync(wt),
 	);
