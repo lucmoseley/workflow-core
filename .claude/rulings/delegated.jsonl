@@ -239,3 +239,4 @@
 {"id":"R8695-1","issue":8695,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8695#issuecomment-8200712946","governs":["scripts/lib/run-cap.mts","docs/environment.md"]}
 {"id":"R8695-2","issue":8695,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8695#issuecomment-8200896611","governs":["scripts/lib/run-cap.mts","docs/environment.md"],"supersedes":["R8695-1"]}
 {"id":"R8702-1","issue":8702,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8702#issuecomment-8210424201","governs":["scripts/lib/browser-peak.mts"]}
+{"id":"R8646-1","issue":8646,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8646#issuecomment-8211584466","governs":[]}
