@@ -1,6 +1,3 @@
-// The queue lander's throwaway worktrees: how one is named after the process
-// that made it, and whether it may be removed (#8646).
-
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -9,16 +6,18 @@ import {
 	readOwnIdentity,
 } from "./arbiter-proc.js";
 import { caught } from "./caught.js";
-import { execGit } from "./git.js";
+import { porcelainEntries } from "./dirty-tree.js";
+import { execGit, GIT_TIMEOUT_MS } from "./git.js";
 import { readLinkedPaths } from "./isolated-worktree.js";
 
+// guess, #8646
 const BOOT_CHARS = 8;
-const GIT_TIMEOUT_MS = 120 * 1000;
+const USES = ["merge", "registry"] as const;
+export type LanderTreeUse = (typeof USES)[number];
 
-// The maker is in the folder's name, so a lander killed during `worktree add`
-// still leaves a tree that says who made it. The last six are mkdtemp's.
-const NAME =
-	/^queue-lander-(?:merge|registry)-(?:(\d+)-(\d+)-([0-9a-f]{8})-)?[A-Za-z0-9]{6}$/;
+const NAME = new RegExp(
+	`^queue-lander-(?:${USES.join("|")})-(?:(\\d+)-(\\d+)-([0-9a-f]{${BOOT_CHARS}})-)?[A-Za-z0-9]{6}$`,
+);
 
 interface Maker {
 	pid: number;
@@ -26,17 +25,18 @@ interface Maker {
 	boot: string;
 }
 
-export function buildLanderTreePrefix(program: string, use: string): string {
+export function buildLanderTreePrefix(use: LanderTreeUse): string {
 	const { pid, procStart, bootId } = readOwnIdentity();
 	const maker =
 		procStart && bootId
 			? `${pid}-${procStart}-${bootId.slice(0, BOOT_CHARS)}-`
 			: "";
-	return `${program}-${use}-${maker}`;
+	return `queue-lander-${use}-${maker}`;
 }
 
-/** null: not a lander tree. A null maker: the name records none. */
-export function readLanderTree(dir: string): { maker: Maker | null } | null {
+export function parseLanderTreeName(
+	dir: string,
+): { maker: Maker | null } | null {
 	const named = NAME.exec(path.basename(dir));
 	if (named === null) return null;
 	const [, pid, procStart, boot] = named;
@@ -54,11 +54,8 @@ export function isMakerAlive({ pid, procStart, boot }: Maker): boolean {
 }
 
 const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
-// Each is a tree git or the lander staged itself: a merge in progress, a clean
-// tree, and the soft reset a batch's gates run in.
 const MACHINE_TREES = ["AUTO_MERGE", "HEAD", "ORIG_HEAD"];
 
-/** What the tree holds that no merge made; null where it holds nothing such. */
 export function findHandEdit(dir: string): string | null {
 	const git = (...args: string[]): string =>
 		execGit(["--no-optional-locks", ...args], {
@@ -68,21 +65,26 @@ export function findHandEdit(dir: string): string | null {
 			timeout: GIT_TIMEOUT_MS,
 		});
 	try {
+		const lock = path.join(
+			git("rev-parse", "--absolute-git-dir").trim(),
+			"locked",
+		);
+		if (
+			fs.existsSync(lock) &&
+			fs.readFileSync(lock, "utf8").trim() === "initializing"
+		)
+			return null;
 		const links = new Set(readLinkedPaths(dir));
-		const entries = git(
+		const status = git(
 			"status",
 			"--porcelain=v1",
 			"-z",
 			"--no-renames",
 			"--untracked-files=all",
-		)
-			.split("\0")
-			.filter(Boolean);
-		for (const entry of entries) {
-			const state = entry.slice(0, 2);
-			const file = entry.slice(3);
-			if (UNMERGED.has(state)) return `an unmerged file, ${file}`;
-			if (state === "??") {
+		);
+		for (const { xy, path: file } of porcelainEntries(status)) {
+			if (UNMERGED.has(xy)) return `an unmerged file, ${file}`;
+			if (xy === "??") {
 				if (
 					links.has(file) &&
 					fs.lstatSync(path.join(dir, file)).isSymbolicLink()
@@ -90,14 +92,12 @@ export function findHandEdit(dir: string): string | null {
 					continue;
 				return `an untracked file, ${file}`;
 			}
-			if (state[1] !== " ") return `an unstaged edit, ${file}`;
+			if (xy[1] !== " ") return `an unstaged edit, ${file}`;
 		}
-		const staged = git("write-tree").trim();
 		const isStaged = (ref: string): boolean => {
 			try {
-				return (
-					git("rev-parse", "--verify", "-q", `${ref}^{tree}`).trim() === staged
-				);
+				git("diff-index", "--cached", "--quiet", ref, "--");
+				return true;
 			} catch {
 				return false;
 			}
@@ -110,9 +110,8 @@ export function findHandEdit(dir: string): string | null {
 	}
 }
 
-/** A tree the orphaned-edit check files nothing for. */
-export function isLanderOnly(dir: string): boolean {
-	const tree = readLanderTree(dir);
+export function isExemptLanderTree(dir: string): boolean {
+	const tree = parseLanderTreeName(dir);
 	if (tree === null) return false;
 	return (
 		(tree.maker !== null && isMakerAlive(tree.maker)) ||

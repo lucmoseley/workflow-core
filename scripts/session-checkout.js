@@ -125,6 +125,9 @@ function renderReaped(r, cleared) {
 				}`,
 		),
 		...cleared.map((dir) => `no longer stranded: ${name(dir)}`),
+		...r.landerRefs.map(
+			(ref) => `a dead lander's HEAD was on no ref, so it is kept at ${ref}`,
+		),
 		...r.landerKept.map(
 			(t) =>
 				`kept lander worktree: ${t.dir} — ${t.why}; look through it, then \`${buildWaysOut(t.dir).remove}\``,

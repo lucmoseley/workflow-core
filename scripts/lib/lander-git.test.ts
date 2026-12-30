@@ -3,7 +3,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { defineTemplate } from "./git-fixture.ts";
 import { parseGateRefusal, withThrowawayTree } from "./lander-git.js";
 
 const rules = (n: number) =>
@@ -93,25 +94,50 @@ it("cuts the tail's lines too where the whole passes 50,000 characters, and the 
 	expect(many.endsWith("\n[…]")).toBe(true);
 });
 
-it("leaves no folder in the temp directory when `worktree add` fails (#8646)", () => {
-	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lander-add-"));
-	const root = path.join(tmp, "repo");
-	const temp = path.join(tmp, "temp");
-	fs.mkdirSync(temp);
-	execFileSync("git", ["init", "-q", root]);
-	vi.stubEnv("TMPDIR", temp);
-	try {
-		expect(() =>
-			withThrowawayTree(
-				root,
-				"no-such-commit",
-				{ program: "queue-lander", use: "merge" },
-				() => null,
-			),
-		).toThrow("no-such-commit");
-		expect(fs.readdirSync(temp)).toEqual([]);
-	} finally {
+const repo = defineTemplate((dir) => {
+	const git = (...args: string[]) =>
+		execFileSync(
+			"git",
+			["-c", "user.email=t@t", "-c", "user.name=t", ...args],
+			{
+				cwd: dir,
+			},
+		);
+	git("init", "-q");
+	git("commit", "-q", "--allow-empty", "-m", "first");
+});
+
+describe("a throwaway tree's `worktree add` (#8646)", () => {
+	let tmp: string;
+	let temp: string;
+	const at = (tip: string) =>
+		withThrowawayTree(
+			path.join(tmp, "repo"),
+			tip,
+			{ program: "queue-lander", use: "merge" },
+			(dir) => fs.existsSync(path.join(dir, ".git")),
+		);
+
+	beforeEach(() => {
+		tmp = fs.mkdtempSync(path.join(os.tmpdir(), "lander-add-"));
+		temp = path.join(tmp, "temp");
+		fs.mkdirSync(temp);
+		repo.instantiate(path.join(tmp, "repo"));
+		vi.stubEnv("TMPDIR", temp);
+	});
+
+	afterEach(() => {
 		vi.unstubAllEnvs();
 		fs.rmSync(tmp, { recursive: true, force: true });
-	}
+	});
+
+	it("hands `use` a standing tree, and leaves no folder behind", () => {
+		expect(at("HEAD")).toBe(true);
+		expect(fs.readdirSync(temp)).toEqual([]);
+	});
+
+	it("leaves no folder behind when the add fails", () => {
+		expect(() => at("no-such-commit")).toThrow("no-such-commit");
+		expect(fs.readdirSync(temp)).toEqual([]);
+	});
 });

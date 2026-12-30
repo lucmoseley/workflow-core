@@ -378,21 +378,25 @@ function readRemoteHeads(
  * @template T
  * @param {string} root
  * @param {string} tip
- * @param {{program: string, use: string}} names
+ * @param {{program: string, use: import("./lander-tree.mts").LanderTreeUse}} names
  * @param {(dir: string, inTree: (args: string[], timeout?: number) => string) => T} use
  * @returns {T}
  */
 function withThrowawayTree(root, tip, { program, use: purpose }, use) {
 	const dir = fs.mkdtempSync(
-		path.join(os.tmpdir(), buildLanderTreePrefix(program, purpose)),
+		path.join(os.tmpdir(), buildLanderTreePrefix(purpose)),
 	);
 	try {
 		readGit(root, ["worktree", "add", "--quiet", "--detach", dir, tip]);
 	} catch (err) {
-		// Twice forced: a part-made tree is still locked "initializing".
-		stderrIfThrown(() =>
+		const unremoved = stderrIfThrown(() =>
 			readGit(root, ["worktree", "remove", "--force", "--force", dir]),
 		);
+		if (unremoved !== null && !/is not a working tree/.test(unremoved))
+			writeFd(
+				2,
+				`${program}: could not remove the ${purpose}'s worktree ${dir}: ${parseRefusal(unremoved)}\n`,
+			);
 		fs.rmSync(dir, { recursive: true, force: true });
 		throw err;
 	}

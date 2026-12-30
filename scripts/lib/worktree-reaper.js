@@ -54,7 +54,7 @@ const { readJsonl } = require("./jsonl.js");
 const {
 	findHandEdit,
 	isMakerAlive,
-	readLanderTree,
+	parseLanderTreeName,
 } = require("./lander-tree.mts");
 const { ownerTicketOf } = require("./owner-ticket.mts");
 const { pushedRef, VERIFIED_REF } = require("./landing-refs.js");
@@ -103,6 +103,7 @@ const UNREAD_EDITS = "\0unread";
  * @typedef {{ removed: string[], archived: ArchivedTree[], unfinished: UnfinishedTree[], unregistered: string[],
  *   pruned: string[], strays: string[], stores: string[], closed: string[], failed: string[],
  *   landerRemoved: string[], landerKept: { dir: string, why: string }[],
+ *   landerRefs: string[],
  *   fetchFailed: string | null, pressure: string | null }} Reaped
  * @typedef {{ now: number, cwds: string[], record: string, common: string }}
  *   Pass
@@ -712,26 +713,34 @@ function sweepSnapshots(root, standing, out) {
 
 /**
  * @param {string} dir
- * @param {boolean} unmade
+ * @param {boolean} unnamed
  * @returns {string | null}
  */
-function whyKept(dir, unmade) {
-	if (unmade)
+function whyKept(dir, unnamed) {
+	if (unnamed)
 		return "its name records no lander, so whether one still runs in it cannot be told";
 	const edit = findHandEdit(dir);
 	return edit === null ? null : `it holds ${edit}`;
 }
 
+/** @param {string} root @param {string} dir @param {Reaped} out */
+function keepUnreachedHead(root, dir, out) {
+	const head = git(["rev-parse", "HEAD"], dir);
+	if (git(["for-each-ref", "--count=1", "--contains", head], root) !== "")
+		return;
+	const ref = `refs/stranded/${path.basename(dir)}`;
+	git(["update-ref", ref, head], root);
+	out.landerRefs.push(ref);
+}
+
 /**
- * Removes each dead lander's throwaway worktree that holds only what git merged.
- *
  * @param {string} root
  * @param {string[]} cwds
  * @param {Reaped} out
  */
 function sweepLanderTrees(root, cwds, out) {
 	for (const dir of readWorktreesOrThrow(root)) {
-		const tree = readLanderTree(dir);
+		const tree = parseLanderTreeName(dir);
 		if (
 			tree === null ||
 			!fs.existsSync(dir) ||
@@ -745,6 +754,7 @@ function sweepLanderTrees(root, cwds, out) {
 			continue;
 		}
 		try {
+			keepUnreachedHead(root, dir, out);
 			unlinkArtefacts(dir);
 			execGit(["worktree", "remove", "--force", "--force", dir], {
 				cwd: root,
@@ -759,16 +769,13 @@ function sweepLanderTrees(root, cwds, out) {
 }
 
 /**
- * What a filing is told once its tree is gone; null where the tree is neither
- * a snapshot nor a lander's, so its filing stays open.
- *
  * @param {string} dir
  * @param {string} label
  */
 function buildGoneComment(dir, label) {
 	if (isIsolated(dir))
 		return `\`${label}\` is gone. It was a test run's launch snapshot, so the edits filed here were copies of those in the checkout it stood under, which the orphaned-edit check reads itself.`;
-	if (readLanderTree(dir) !== null)
+	if (parseLanderTreeName(dir) !== null)
 		return `\`${label}\` is gone. It was a queue lander's throwaway worktree, so there is no tree left for this filing to act on.`;
 	return null;
 }
@@ -842,6 +849,7 @@ function reap(cwd) {
 			stores: [],
 			landerRemoved: [],
 			landerKept: [],
+			landerRefs: [],
 			closed: [],
 			failed: [],
 			fetchFailed: null,

@@ -1,13 +1,11 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
+import { keptSpawn } from "./kept-spawn.js";
+import { commitIn, git } from "./session-checkout-reap-testkit.ts";
 
 const LANDER_GIT = path.resolve(__dirname, "lander-git.js");
 
-/**
- * A lander that makes its throwaway tree, merges `branch` into it uncommitted
- * and is killed there, so no `finally` runs. Returns the tree it left.
- */
-export function killedLander(
+export function buildKilledLander(
 	root: string,
 	use: "merge" | "registry",
 	{ branch, tmp }: { branch: string | null; tmp: string },
@@ -23,7 +21,7 @@ export function killedLander(
 			process.kill(process.pid, "SIGKILL");
 		});
 	`;
-	const r = spawnSync(process.execPath, ["-e", program], {
+	const r = keptSpawn("signal").spawnSync(process.execPath, ["-e", program], {
 		encoding: "utf8",
 		env: { ...process.env, TMPDIR: tmp },
 	});
@@ -32,24 +30,15 @@ export function killedLander(
 	return r.stdout;
 }
 
-export function branchWith(root: string, name: string, file: string): void {
-	const git = (...args: string[]) =>
-		execFileSync(
-			"git",
-			["-c", "user.email=t@t", "-c", "user.name=t", ...args],
-			{
-				cwd: root,
-			},
-		);
-	const home = execFileSync("git", ["rev-parse", "HEAD"], {
-		cwd: root,
-		encoding: "utf8",
-	}).trim();
-	git("checkout", "-q", "--detach");
-	execFileSync("sh", ["-c", 'echo landed > "$1"', "sh", file], { cwd: root });
-	git("add", file);
-	git("commit", "-qm", name);
-	git("branch", "-f", name, "HEAD");
-	git("reset", "-q", "--hard", home);
-	git("checkout", "-q", "-");
+export function buildBranchWith(
+	root: string,
+	name: string,
+	file: string,
+): void {
+	const home = git(root, "branch", "--show-current");
+	git(root, "checkout", "-q", "--detach");
+	fs.writeFileSync(path.join(root, file), "landed\n");
+	commitIn(root, file, name);
+	git(root, "branch", "-f", name, "HEAD");
+	git(root, "checkout", "-q", home);
 }
