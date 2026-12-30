@@ -28,8 +28,10 @@ const ADOPTER_WORKFLOWS = {
 	named: "workflow-core-named-rerun.yml",
 	suiteStep: GROUP_STEP,
 };
+const ADOPTER_NAMED_NAME = "workflow-core named rerun";
 
 module.exports = {
+	ADOPTER_NAMED_NAME,
 	ADOPTER_WORKFLOWS,
 	CHECKOUT_STEP,
 	GROUP_STEP,

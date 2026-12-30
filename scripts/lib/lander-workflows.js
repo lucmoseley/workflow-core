@@ -1,6 +1,7 @@
 const { renderJobEnv, renderSetupSteps } = require("./adopter-ci.js");
 const { CORE_MARKER } = require("./ci-workflow.js");
 const {
+	ADOPTER_NAMED_NAME,
 	ADOPTER_WORKFLOWS,
 	GROUP_STEP,
 	NAMED_JOB,
@@ -109,7 +110,7 @@ ${renderJobHead(config)}    steps:
  * @returns {string}
  */
 function renderNamedWorkflow(config) {
-	return `${header('Its runner and ceiling\n# follow the "ci" key, its setup "ciSetup".')}name: workflow-core named rerun
+	return `${header('Its runner and ceiling\n# follow the "ci" key, its setup "ciSetup".')}name: ${ADOPTER_NAMED_NAME}
 
 run-name: named-rerun \${{ inputs.sha }} \${{ inputs.nonce }}
 
