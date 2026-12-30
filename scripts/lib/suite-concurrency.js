@@ -230,7 +230,8 @@ function queuedLaunch(segment, spans, queueRun) {
  * @property {boolean} queued
  * @property {boolean} countOnly
  * @property {number} workers
- * @property {boolean} charged
+ * @property {boolean} peakOrCap
+ * @property {boolean} passesWatchers
  * @property {import("./part-suite-peak.js").PartKind | null} partKind
  * @property {number | null} files
  * @typedef {object} Judged
@@ -382,7 +383,8 @@ const buildBlankSubject = () => ({
 	queued: false,
 	countOnly: false,
 	workers: WHOLE_SUITE_WORKERS,
-	charged: false,
+	peakOrCap: false,
+	passesWatchers: false,
 	partKind: null,
 	files: null,
 });
@@ -417,7 +419,7 @@ function buildTestSubject(st, launch, words, plain) {
 	if (weight.part) {
 		s.workers = weight.workers;
 		s.part = true;
-		s.charged = true;
+		s.peakOrCap = true;
 		s.partKind = partKindOfRoute(route);
 		s.files = st.ctx.launchWeight ? st.ctx.launchWeight.resolvedFiles : files;
 	}
@@ -442,7 +444,8 @@ function buildWeighedSubject(weight) {
 		...buildBlankSubject(),
 		launchKind: "other",
 		other: true,
-		charged: true,
+		peakOrCap: true,
+		passesWatchers: true,
 		workers,
 		part,
 		partKind: part ? "named" : null,
@@ -750,7 +753,7 @@ function rungOf(st, s, busy, { unsized, peakRead }) {
  */
 function chargeOf(st, s, { busy, queued }) {
 	const test = s.kind === "test";
-	const charge = s.charged ? peakChargeOf(st, s) : null;
+	const charge = s.peakOrCap ? peakChargeOf(st, s) : null;
 	const peakRead = charge && "p99Mb" in charge ? charge : null;
 	const { rung, capMb } = rungOf(st, s, busy, {
 		unsized: charge !== null && "cause" in charge && charge.cause === "unsized",
@@ -885,7 +888,8 @@ function denyToQueue(st, j, d) {
 function countVerdict(st, j) {
 	if (!j.running) return;
 	const { s } = j;
-	if (j.nth > WHOLE_SUITE_MAX && j.refusable && !s.part)
+	const passed = s.passesWatchers ? j.running.wholeWatchers : 0;
+	if (j.nth - passed > WHOLE_SUITE_MAX && j.refusable && !s.part)
 		return denyToQueue(st, j, {
 			gate: { limb: "count" },
 			watchLever: j.waitLever,

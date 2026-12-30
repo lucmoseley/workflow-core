@@ -56,13 +56,20 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 				]),
 				undefined,
 			),
-		).toEqual({ total: 1, watchers: 0, whole: 1, workers: 5 });
+		).toEqual({
+			total: 1,
+			watchers: 0,
+			wholeWatchers: 0,
+			whole: 1,
+			workers: 5,
+		});
 	});
 
 	it("reads an empty listing as nothing running", () => {
 		expect(runningSuites([], undefined)).toEqual({
 			total: 0,
 			watchers: 0,
+			wholeWatchers: 0,
 			whole: 0,
 			workers: 0,
 		});
@@ -74,7 +81,13 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 				ps(["node /r/node_modules/.bin/vitest run a.test.ts"]),
 				undefined,
 			),
-		).toEqual({ total: 1, watchers: 0, whole: 0, workers: 1 });
+		).toEqual({
+			total: 1,
+			watchers: 0,
+			wholeWatchers: 0,
+			whole: 0,
+			workers: 1,
+		});
 	});
 
 	it("counts a watcher as whole, and as a watcher", () => {
@@ -83,6 +96,7 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 		).toEqual({
 			total: 1,
 			watchers: 1,
+			wholeWatchers: 1,
 			whole: 1,
 			workers: 5,
 		});
@@ -98,7 +112,13 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 				]),
 				undefined,
 			),
-		).toEqual({ total: 0, watchers: 0, whole: 0, workers: 0 });
+		).toEqual({
+			total: 0,
+			watchers: 0,
+			wholeWatchers: 0,
+			whole: 0,
+			workers: 0,
+		});
 		expect(
 			isNextRunnerLine("build", "/usr/bin/zsh /r/node_modules/.bin/next build"),
 		).toBe(false);
@@ -111,6 +131,7 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 		expect(runningSuites(ps(["pytest -x", "ls"]), () => [])).toEqual({
 			total: 1,
 			watchers: 0,
+			wholeWatchers: 0,
 			whole: 1,
 			workers: 5,
 		});
@@ -145,6 +166,7 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 			expect(count(rows(runner))).toEqual({
 				total: 1,
 				watchers: 0,
+				wholeWatchers: 0,
 				whole,
 				workers: 5,
 			});
@@ -156,7 +178,13 @@ describe("runningSuites, the runs `ps` shows (mantahostels#1906, #2560)", () => 
 					...rows("sh scripts/test.sh"),
 					{ pid: 20, args: "python3 -m pytest -q tests" },
 				]),
-			).toEqual({ total: 2, watchers: 0, whole: 2, workers: 10 });
+			).toEqual({
+				total: 2,
+				watchers: 0,
+				wholeWatchers: 0,
+				whole: 2,
+				workers: 10,
+			});
 		});
 	});
 });
@@ -177,7 +205,13 @@ describe("a running run's carried weight (#2931)", () => {
 				undefined,
 				{ carriedOf: carried },
 			),
-		).toEqual({ total: 2, watchers: 0, whole: 1, workers: 5 + 5 });
+		).toEqual({
+			total: 2,
+			watchers: 0,
+			wholeWatchers: 0,
+			whole: 1,
+			workers: 5 + 5,
+		});
 	});
 
 	describe("off WFC_PS and WFC_PROC", () => {
@@ -227,6 +261,7 @@ describe("a running run's carried weight (#2931)", () => {
 			).toEqual({
 				total: 3,
 				watchers: 0,
+				wholeWatchers: 0,
 				whole: 1,
 				workers: 5 + 5 + 1,
 			});

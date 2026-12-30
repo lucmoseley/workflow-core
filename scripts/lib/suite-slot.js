@@ -1,5 +1,5 @@
 const { monotonicMs } = require("./clock.js");
-const { climbClause, windowsSpell } = require("./gate-wait.js");
+const { climbClause, describeLimb, windowsSpell } = require("./gate-wait.js");
 const { readAvailableMb, readTotalMb } = require("./meminfo.js");
 const { queueExitLogger } = require("./queue-exit-log.js");
 const { NAMED_FILES_WEIGHT } = require("./suite-bounded.js");
@@ -62,12 +62,15 @@ async function suiteSlot({
 	let mem = memory();
 	let climbMb = 0;
 	let memoryShut = false;
+	/** @type {import("./gate-wait.js").GateDenial | null} */
+	let denial = null;
 	const outcome = await seat.wait({
 		pollMs,
 		timeoutMs,
 		gate: (offRungMb) => {
 			climbMb = named ? readQueuesClimbMb("all") : offRungMb;
 			mem = memory();
+			denial = null;
 			memoryShut = !mem.ok || mem.mb - climbMb < reach.rungMb;
 			if (memoryShut)
 				return {
@@ -76,7 +79,8 @@ async function suiteSlot({
 					...reach,
 					...(climbMb > 0 ? { climbMb } : {}),
 				};
-			return gate(offRungMb);
+			denial = gate(offRungMb);
+			return denial;
 		},
 		label: LANDER_ROLE,
 		monoClock,
@@ -89,7 +93,7 @@ async function suiteSlot({
 		: `memory unread: ${mem.error}`;
 	return {
 		ok: false,
-		reason: `no suite slot by the ceiling (${memoryRead})`,
+		reason: `no suite slot by the ceiling (${denial ? describeLimb(denial) : memoryRead})`,
 		memoryShut,
 		place,
 	};

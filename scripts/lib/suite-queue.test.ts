@@ -17,7 +17,7 @@ import { mkScratchDir } from "./git-fixture.ts";
 import { writeJournalctl } from "./journalctl-fake.ts";
 import { chargeMb as launchChargeMb } from "./launch-charge.js";
 import { readLiveLanders } from "./local-tester.js";
-import { buildWindowsMinute } from "./meminfo-fake.ts";
+import { buildMeminfo, buildWindowsMinute } from "./meminfo-fake.ts";
 import { noop } from "./noop.js";
 import { writePsStub } from "./ps-stub.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -2962,6 +2962,53 @@ describe("gateDenies, the command it asks the gate about (#2558)", () => {
 	});
 });
 
+const askRealGate = ({
+	dir = qdir(),
+	words = [],
+	weight = null,
+	mb,
+	ps = [],
+	climbMb = 0,
+	capMb,
+}: {
+	dir?: string;
+	words?: string[] | null;
+	weight?: { resolvedFiles: number | null; wholeSlot: boolean } | null;
+	mb: number;
+	ps?: string[];
+	climbMb?: number;
+	capMb?: number;
+}) => {
+	const meminfo = path.join(dir, "meminfo");
+	fs.writeFileSync(
+		meminfo,
+		buildMeminfo({ availableMb: mb, swapTotalMb: 0, swapFreeMb: 0 }),
+	);
+	vi.stubEnv("WFC_MEMINFO", meminfo);
+	vi.stubEnv("WFC_PS", writePsStub(dir, ps));
+	vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
+	vi.stubEnv("WFC_REFILL_DIR", dir);
+	vi.stubEnv("WFC_JOURNALCTL", writeJournalctl(path.join(dir, "journal"), []));
+	const admissions: unknown[] = [];
+	const denial = gateDenies(
+		words,
+		(command, carried, climb, reads) =>
+			readGate(command, dir, {
+				weight: carried,
+				climbMb: climb,
+				allClimbMb: () => climb,
+				gateSeats: buildNoSeats,
+				...reads,
+			}),
+		weight,
+		{ climbMb, capMb, onAdmission: (a) => admissions.push(a) },
+	);
+	return { denial, admissions };
+};
+
+const VITEST_WATCH = "node /r/node_modules/.bin/vitest";
+const VITEST_MAIN = `${VITEST_WATCH} run`;
+
 describe("gateDenies, against the real gate (#2421)", () => {
 	const ask = (
 		mb: number,
@@ -2982,32 +3029,14 @@ describe("gateDenies, against the real gate (#2421)", () => {
 			fs.mkdirSync(path.join(dir, ".claude"));
 			fs.writeFileSync(path.join(dir, ".claude", "workflow-core.json"), config);
 		}
-		const meminfo = path.join(dir, "meminfo");
-		fs.writeFileSync(meminfo, `MemAvailable: ${mb * 1024} kB\n`);
-		vi.stubEnv("WFC_MEMINFO", meminfo);
-		vi.stubEnv(
-			"WFC_PS",
-			writePsStub(
-				dir,
-				Array.from(
-					{ length: suites },
-					() => "node /r/node_modules/.bin/vitest run",
-				),
-			),
-		);
-		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
-		return gateDenies(
+		return askRealGate({
+			dir,
 			words,
-			(command: string | null, carried: typeof weight, climb: number) =>
-				readGate(command, dir, {
-					weight: carried,
-					climbMb: climb,
-					allClimbMb: () => climb,
-					gateSeats: buildNoSeats,
-				}),
 			weight,
-			{ climbMb },
-		);
+			mb,
+			ps: Array.from({ length: suites }, () => VITEST_MAIN),
+			climbMb,
+		}).denial;
 	};
 
 	it("names the memory limb, with the reading and the rung", () => {
@@ -3081,22 +3110,9 @@ describe("gateDenies, against the real gate of an adopter's own `test` script (#
 	const PeakMb = 589; // measured, safetywing-growth's largest whole suite, #8710
 	const Capped = rungMb(PeakMb);
 	const Named = { resolvedFiles: null, wholeSlot: false };
-	const Vitest = "node /r/node_modules/.bin/vitest run";
 	const ask = (
 		testScript: string | null,
-		{
-			weight = null,
-			capMb,
-			mb = Capped,
-			ps = [],
-			words = null,
-		}: {
-			weight?: { resolvedFiles: number | null; wholeSlot: boolean } | null;
-			capMb?: number;
-			mb?: number;
-			ps?: string[];
-			words?: string[] | null;
-		},
+		run: Partial<Parameters<typeof askRealGate>[0]>,
 	) => {
 		const dir = qdir();
 		if (testScript !== null)
@@ -3104,31 +3120,7 @@ describe("gateDenies, against the real gate of an adopter's own `test` script (#
 				path.join(dir, "package.json"),
 				JSON.stringify({ scripts: { test: testScript } }),
 			);
-		const meminfo = path.join(dir, "meminfo");
-		fs.writeFileSync(meminfo, `MemAvailable: ${mb * 1024} kB\n`);
-		vi.stubEnv("WFC_MEMINFO", meminfo);
-		vi.stubEnv("WFC_PS", writePsStub(dir, ps));
-		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
-		vi.stubEnv("WFC_REFILL_DIR", dir);
-		vi.stubEnv(
-			"WFC_JOURNALCTL",
-			writeJournalctl(path.join(dir, "journal"), []),
-		);
-		const admissions: unknown[] = [];
-		const denial = gateDenies(
-			words,
-			(command, carried, climb, reads) =>
-				readGate(command, dir, {
-					weight: carried,
-					climbMb: climb,
-					allClimbMb: () => climb,
-					gateSeats: buildNoSeats,
-					...reads,
-				}),
-			weight,
-			{ capMb, onAdmission: (a) => admissions.push(a) },
-		);
-		return { denial, admissions };
+		return askRealGate({ dir, words: null, mb: Capped, ...run });
 	};
 
 	const scripts: [string | null][] = [
@@ -3159,15 +3151,29 @@ describe("gateDenies, against the real gate of an adopter's own `test` script (#
 		});
 
 		it("holds a capped whole run while another whole suite runs, and lets a capped named one through", () => {
-			const beside = { capMb: PeakMb, ps: [Vitest] };
+			const beside = { capMb: PeakMb, ps: [VITEST_MAIN] };
 			expect(ask(script, beside).denial).toEqual({ limb: "count" });
 			expect(ask(script, { ...beside, weight: Named }).denial).toBeNull();
 		});
 
+		it("lets a whole run past an open watcher, which never finishes", () => {
+			const watcher = { capMb: PeakMb, ps: [VITEST_WATCH] };
+			expect(ask(script, watcher).denial).toBeNull();
+			expect(
+				ask(script, { ...watcher, ps: [VITEST_WATCH, VITEST_MAIN] }).denial,
+			).toEqual({ limb: "count" });
+			expect(
+				ask(script, {
+					...watcher,
+					ps: [`${VITEST_WATCH} a.test.ts`, VITEST_MAIN],
+				}).denial,
+			).toEqual({ limb: "count" });
+		});
+
 		it("still judges a vitest launch on its own words", () => {
 			expect(
-				ask(script, { words: ["a.test.ts"], mb: 1649 }).denial,
-			).toMatchObject({ limb: "memory", rungMb: 1650 });
+				ask(script, { words: ["a.test.ts"], mb: suiteRungMb(1) - 1 }).denial,
+			).toMatchObject({ limb: "memory", rungMb: suiteRungMb(1) });
 		});
 	});
 });

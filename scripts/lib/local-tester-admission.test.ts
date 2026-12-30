@@ -634,7 +634,11 @@ describe("a named re-run beside running suites, against the real gate (#8558)", 
 		const roomy = suiteRungMb(2 * WHOLE_SUITE_WORKERS);
 		expect(
 			await verdictAt(roomy, { files: [], ps: [RunningSuite] }),
-		).toMatchObject({ kind: "unknown", limb: "count" });
+		).toMatchObject({
+			kind: "unknown",
+			limb: "count",
+			reason: "no suite slot by the ceiling (the count cap)",
+		});
 	});
 
 	it("leaves a whole suite on the ladder's rung for the workers running and its own", async () => {
