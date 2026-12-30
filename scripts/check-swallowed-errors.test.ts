@@ -10,6 +10,7 @@ import {
 	type TempRepo,
 } from "./lib/precommit-gate-harness.js";
 import { ROOT } from "./lib/precommit-gate-testkit.ts";
+import { buildRouteTable } from "./lib/route-table-testkit.ts";
 import { writeHostConfig } from "./lib/ruff-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -19,6 +20,7 @@ const WAY_OUT =
 	/raises, exits, or hands its error to `fail_open` from scripts\/lib\/fail_open\.py/;
 
 const PY = "tools/fetch.py";
+const DOC = "docs/code-standards.md";
 const ROUTES = { "tools/test_*.py": "test", "tools/**/*.py": "program" };
 const swallow = (fn = "fetch") =>
 	`def ${fn}():\n    try:\n        return 1\n    except OSError:\n        return None\n`;
@@ -28,10 +30,17 @@ const REPORTED =
 function repo(
 	committed: Record<string, string>,
 	staged: Record<string, string>,
-	pythonRoutes: object | undefined = ROUTES,
+	routes: Record<string, string> | null = ROUTES,
 ): TempRepo {
-	const r = stagedRepo("swallowed-errors-", temps, committed, staged);
-	writeHostConfig(r.root, { tracker: "acme/widgets", pythonRoutes });
+	const table: Record<string, string> =
+		routes === null ? {} : { [DOC]: buildRouteTable(routes) };
+	const r = stagedRepo(
+		"swallowed-errors-",
+		temps,
+		{ ...table, ...committed },
+		staged,
+	);
+	writeHostConfig(r.root, { tracker: "acme/widgets" });
 	return r;
 }
 
@@ -89,7 +98,7 @@ describe("check-swallowed-errors in an adopter", () => {
 		const r = repo(
 			{},
 			{ "a.py": swallow(), "bin/b.py": shebang, "test/c.py": shebang },
-			undefined,
+			null,
 		);
 		const { code, output } = check(r);
 		expect(output).toMatch(/bin\/b\.py: `except OSError`/);
@@ -106,11 +115,73 @@ describe("check-swallowed-errors in an adopter", () => {
 	});
 });
 
+describe("check-swallowed-errors by the route table (#8700)", () => {
+	const script = swallow();
+	const overlapping = {
+		"tools/fetch.py": "library",
+		"tools/**/*.py": "program",
+	};
+
+	it("refuses a script whose program row arrives in the same commit", () => {
+		const r = repo({}, { [PY]: script, [DOC]: buildRouteTable(ROUTES) }, null);
+		const { code, output } = check(r);
+		expect(output).toMatch(/tools\/fetch\.py: `except OSError` in fetch/);
+		expect(code).toBe(1);
+	});
+
+	it("takes the first matching row, so swapping two rows changes the verdict", () => {
+		const first = check(repo({}, { [PY]: script }, overlapping));
+		expect(first.output).toMatch(/no program-routed Python path to judge/);
+		const swapped = Object.fromEntries(Object.entries(overlapping).reverse());
+		expect(check(repo({}, { [PY]: script }, swapped)).code).toBe(1);
+	});
+
+	it("counts a kind Python does not carry as none, over a shebang", () => {
+		const r = repo(
+			{},
+			{ [PY]: `#!/usr/bin/env python3\n${script}` },
+			{
+				"tools/*": "shell",
+			},
+		);
+		expect(check(r).output).toMatch(/no program-routed Python path to judge/);
+	});
+
+	it("reads the staged table on a commit and the working tree's under --all", () => {
+		const r = repo({}, { [PY]: script });
+		fs.writeFileSync(
+			path.join(r.root, DOC),
+			buildRouteTable({ "tools/**/*.py": "library" }),
+		);
+		expect(check(r).code).toBe(1);
+		expect(check(r, ["--all"]).output).toMatch(
+			/no program-routed Python path to judge/,
+		);
+	});
+
+	it.each([
+		["no backticked glob", "| tools/fetch.py | library |"],
+		["no kind cell", "| `tools/fetch.py` |"],
+		["an empty kind cell", "| `tools/fetch.py` | |"],
+	])("refuses a row with %s, naming its line", (_, row) => {
+		const r = repo(
+			{},
+			{ [PY]: REPORTED, [DOC]: `${buildRouteTable(ROUTES)}${row}\n` },
+			null,
+		);
+		const { code, output } = check(r);
+		expect(output).toContain(`${DOC}:7: a route row`);
+		expect(code).toBe(2);
+	});
+});
+
 describe("check-swallowed-errors in a linked worktree (#5821)", () => {
 	function linked() {
 		const main = repo({}, {}, { "tools/**/*.py": "test" });
 		const wt = linkedWorktree(main, temps);
-		writeHostConfig(wt, { tracker: "acme/widgets", pythonRoutes: ROUTES });
+		writeHostConfig(wt, { tracker: "acme/widgets" });
+		fs.writeFileSync(path.join(wt, DOC), buildRouteTable(ROUTES));
+		main.git("-C", wt, "add", "--", DOC);
 		fs.mkdirSync(path.join(wt, "tools"));
 		fs.writeFileSync(path.join(wt, PY), swallow());
 		main.git("-C", wt, "add", "--", PY);
@@ -121,7 +192,7 @@ describe("check-swallowed-errors in a linked worktree (#5821)", () => {
 		["the worktree", (_main: string, wt: string) => wt],
 		["the main checkout", (main: string) => main],
 	])(
-		"reads pythonRoutes from the worktree it checks, CLAUDE_PROJECT_DIR on %s",
+		"reads the route table from the worktree it checks, CLAUDE_PROJECT_DIR on %s",
 		(_, project) => {
 			const { main, wt } = linked();
 			const run = runInProcess(CHECKER, [], {

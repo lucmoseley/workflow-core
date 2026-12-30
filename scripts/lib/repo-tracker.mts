@@ -9,7 +9,9 @@ export function readTracker(root: string): {
 	fault: string | null;
 } {
 	try {
-		const fault = readConfig({ root, quiet: true }).faults[0];
+		const fault = readConfig({ root, quiet: true }).faults.find(
+			(f) => f.kind !== "unknown-key",
+		);
 		if (fault) return { tracker: null, fault: fault.text };
 		const tracker = resolveKey("tracker", { root });
 		return typeof tracker === "string" && tracker

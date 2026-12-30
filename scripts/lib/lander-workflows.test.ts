@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CI_WORKFLOW } from "./ci-workflow.js";
 import { readText } from "./file-read.js";
+import { execGit } from "./git.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import {
@@ -21,6 +22,7 @@ import {
 	LANDER_SUITE_WORKFLOW,
 	renderLanderWorkflows,
 } from "./lander-workflows.js";
+import { buildRouteTable } from "./route-table-testkit.ts";
 import {
 	CLEARED,
 	parseFailingFiles,
@@ -526,11 +528,17 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 				"scripts/run-pytest.js",
 				fakeRunner.replace('(shard ?? "whole")', '"pytest"'),
 			);
+			write(
+				root,
+				"docs/code-standards.md",
+				buildRouteTable({ "**/test_*.py": "test" }),
+			);
 			config({
 				commands: { test: "node run.js" },
-				pythonRoutes: { "**/test_*.py": "test" },
 			});
 			write(root, "test_a.py", "");
+			execGit(["init", "-q"], { cwd: root });
+			execGit(["add", "-A"], { cwd: root });
 			fs.writeFileSync(listFile(), "a.check.js\ntest_a.py\n");
 			const r = landerWith({ WFC_SCRIPT_ROOT: core }, "retry", listFile());
 			expect(r.status).toBe(0);

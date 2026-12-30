@@ -14,6 +14,7 @@ import {
 	work,
 	write,
 } from "./local-tester-testkit.ts";
+import { buildRouteTable } from "./route-table-testkit.ts";
 import { admitted } from "./suite-slot-fake.ts";
 import { LANDER_WORKTREE } from "./worktree-dirs.js";
 
@@ -112,10 +113,14 @@ it("runs the Python suite after the last shard alone, where Python is routed (#2
 		pytest,
 		`require("node:fs").appendFileSync("../shards.log", "python\\n");`,
 	);
+	write("test_a.py", "");
+	write(
+		"docs/code-standards.md",
+		buildRouteTable({ "**/test_*.py": "test", "**/*.py": "program" }),
+	);
 	config({
 		commands: { test: "node shard.js" },
 		fullTestShards: 2,
-		pythonRoutes: { "**/test_*.py": "test", "**/*.py": "program" },
 	});
 	const routed = commit("sharded python");
 

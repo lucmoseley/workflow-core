@@ -83,12 +83,6 @@ const COMMANDS = /** @type {const} */ ([
 	"full_test",
 ]);
 const TEST_CANARY = "testCanary";
-const PYTHON_KINDS = /** @type {const} */ ([
-	"program",
-	"test",
-	"library",
-	"none",
-]);
 const KNOWN_KEYS = [
 	"contract",
 	"founder",
@@ -113,7 +107,6 @@ const KNOWN_KEYS = [
 	"alwaysLoaded",
 	"roadmapMajorPin",
 	"ruffExclude",
-	"pythonRoutes",
 	"commentMarkers",
 	"sessionMeanMb",
 	"sessionSigmaMb",
@@ -152,7 +145,6 @@ const unsetCommands = () =>
 /** @typedef {typeof CI_RUNNERS[number]} CiRunner */
 /** @typedef {typeof CI_TOOLS[number]} CiTool */
 /** @typedef {{runner: CiRunner, timeoutMinutes?: number}} Ci */
-/** @typedef {typeof PYTHON_KINDS[number]} PythonKind */
 
 /** @type {readonly string[]} */
 const MODULE_NAMES = MODULES;
@@ -200,7 +192,6 @@ const isCommand = (name) => COMMAND_NAMES.includes(name);
  * @property {{command: string, outputs: string[]}} [manualRender]
  * @property {number} [roadmapMajorPin]
  * @property {string[]} [ruffExclude]
- * @property {Record<string, PythonKind>} [pythonRoutes]
  * @property {string[]} [commentMarkers]
  * @property {number} [sessionMeanMb]
  * @property {number} [sessionSigmaMb]
@@ -351,13 +342,6 @@ function isCi(v) {
 					Number(v.timeoutMinutes) <= SLIM_MAX_MINUTES)))
 	);
 }
-
-/** @param {unknown} v @returns {v is Record<string, PythonKind>} */
-const isPythonRoutes = (v) =>
-	isObject(v) &&
-	Object.entries(/** @type {object} */ (v)).every(
-		([g, k]) => g !== "" && PYTHON_KINDS.includes(k),
-	);
 
 /**
  * @param {Record<string, unknown>} raw
@@ -1026,12 +1010,6 @@ function readConfig({
 	const name = str("name");
 	const disabled = stringArray("disabled") ?? [];
 	const ruffExclude = stringArray("ruffExclude");
-	const pythonRoutes = readKey(
-		cfg,
-		"pythonRoutes",
-		isPythonRoutes,
-		`an object of globs to one of ${PYTHON_KINDS.join(", ")}`,
-	);
 	const commentMarkers = readKey(
 		cfg,
 		"commentMarkers",
@@ -1078,7 +1056,6 @@ function readConfig({
 		manualRender,
 		roadmapMajorPin,
 		ruffExclude,
-		pythonRoutes,
 		commentMarkers,
 		sessionMeanMb,
 		sessionSigmaMb,
@@ -1618,7 +1595,6 @@ module.exports = {
 	exitUnlessModule,
 	CONFIG_PATH,
 	hasConfig,
-	PYTHON_KINDS,
 	CI_TOOLS,
 	retroFault,
 	faultsOn,
