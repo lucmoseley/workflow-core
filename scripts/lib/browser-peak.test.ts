@@ -19,6 +19,30 @@ describe("checkNameOf", () => {
 		["pa11y-ci", ["npx", "pa11y-ci", "--config", "scripts/pa11y.js"]],
 		["lhci", ["npx", "--package", "@lhci/cli", "lhci", "autorun"]],
 		["lighthouse", ["/usr/bin/lighthouse", "http://127.0.0.1/a"]],
+		[
+			"check-text.py",
+			[
+				"python",
+				"scripts/vault_widths.py",
+				"345-1536",
+				"/p/check-text.py",
+				"http://127.0.0.1/a.html",
+			],
+		],
+		[
+			"check-text.py",
+			[
+				"timeout",
+				"-k",
+				"30",
+				"14400",
+				"sh",
+				"-c",
+				"cat /proc/uptime >/tmp/s && exec python3 /p/vault_widths.py 1536 /p/check-text.py http://127.0.0.1/a.html",
+			],
+		],
+		["check.py", ["python3", "check.py", "--config", "rules.py"]],
+		["check.py", ["python3", "check.py", "a.html", "rules.py"]],
 	])("names %s", (name, words) => {
 		expect(checkNameOf(words)).toBe(name);
 	});

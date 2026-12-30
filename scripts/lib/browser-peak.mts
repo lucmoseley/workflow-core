@@ -17,6 +17,20 @@ const BROWSER_PEAK_RETAIN_MS = 30 * DAY_MS;
 
 const SCRIPT_WORD = /\.(?:[cm]?[jt]s|py|sh)$/;
 
+const PAGE_WORD = /:\/\/|\.html?$/;
+
+const handedScript = (words: readonly string[], script: string): string => {
+	if (!script.endsWith(".py")) return script;
+	const own = words.findIndex((w) => path.basename(w) === script);
+	if (own < 0) return script;
+	let handed = script;
+	for (const word of words.slice(own + 1)) {
+		if (word.startsWith("-") || PAGE_WORD.test(word)) break;
+		if (word.endsWith(".py")) handed = path.basename(word);
+	}
+	return handed;
+};
+
 const scriptNameOf = (typed: string[]): string | undefined => {
 	const words = unwrapCoverageRun(typed);
 	const [program, ...rest] = words;
@@ -39,7 +53,7 @@ export function checkNameOf(words: readonly string[]): string {
 	const runs = unwrapArgv([...words]).map((r) => r.words);
 	for (const run of runs) {
 		const name = scriptNameOf(run);
-		if (name !== undefined) return name;
+		if (name !== undefined) return handedScript(run, name);
 	}
 	return path.basename(
 		runs.flat()[0] ?? entryAt(words, 0, "the check's command"),
