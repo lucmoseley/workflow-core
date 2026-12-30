@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, vi } from "vitest";
-import { defineTemplate } from "./git-fixture.ts";
+import { defineTemplate, setIdentity } from "./git-fixture.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const SCRIPT = path.resolve(__dirname, "..", "session-checkout.js");
@@ -119,6 +119,7 @@ const template = defineTemplate((dir) => {
 	const clone = path.join(dir, "main");
 	git(dir, "init", "-q", "--bare", "-b", "main", bare);
 	git(dir, "clone", "-q", bare, clone);
+	setIdentity(clone);
 	fs.writeFileSync(
 		path.join(clone, ".gitignore"),
 		"/node_modules\n.claude/worktrees/\n",
