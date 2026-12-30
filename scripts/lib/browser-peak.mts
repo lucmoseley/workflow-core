@@ -20,7 +20,7 @@ const SCRIPT_WORD = /\.(?:[cm]?[jt]s|py|sh)$/;
 const PAGE_WORD = /:\/\/|\.html?$/;
 
 const handedScript = (words: readonly string[], script: string): string => {
-	if (!script.endsWith(".py")) return script;
+	if (!script.endsWith(".py")) return script; // ruling:R8702-1
 	const scriptAt = words.findIndex((w) => path.basename(w) === script);
 	if (scriptAt < 0) return script;
 	for (const word of words.slice(scriptAt + 1)) {
