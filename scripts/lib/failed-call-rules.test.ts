@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { decide } from "./failed-call-rules.js";
 import { fakeKitContext } from "./kit-context-fake.ts";
+import { noop } from "./noop.js";
 import { readRuleText } from "./rule-text.js";
 
 const SILENT_KILL = readRuleText("silent-kill");
@@ -18,6 +19,8 @@ const run = (
 		fakeKitContext({
 			payload,
 			ruleText,
+			scopeKills: () => null,
+			tellMark: noop,
 			log: (what: string) => logged.push(what),
 		}),
 	);

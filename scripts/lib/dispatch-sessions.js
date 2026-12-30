@@ -3,7 +3,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { bgLaunchId } = require("./bg-launch-id.js");
-const { readJobRow } = require("./burn-mode.js");
+const { isBurnOn, readJobRow } = require("./burn-mode.js");
+const { routedBuildArgs } = require("./build-launch.mts");
 const { caught } = require("./caught.js");
 const { claudeBin } = require("./claude-bin.js");
 const { configDirFrom } = require("./config-dir.js");
@@ -874,12 +875,21 @@ class Dispatch {
 					prompt,
 				],
 			};
-		const flags = ["--bg"];
+		const flags = ["--bg", ...this.routedArgsOrRefuse(prompt)];
 		if (design) flags.push("--settings", design);
 		return {
 			launcher: "claude",
 			cmd: [...this.launchEnv, this.claudeBin, ...flags, "--", prompt],
 		};
+	}
+
+	/** @param {string} prompt */
+	routedArgsOrRefuse(prompt) {
+		try {
+			return routedBuildArgs(prompt, isBurnOn(this.env));
+		} catch (e) {
+			return this.exitWith(1, `REFUSED: ${caught(e).message}\n`);
+		}
 	}
 
 	/** @param {string} prompt */

@@ -8,10 +8,13 @@ import {
 	type Cut,
 	drawWeek,
 	filterCandidates,
+	LONG_RUN_DAYS,
 	mergeVerdicts,
+	POOL_UNDER,
 	parseCuts,
 	parseRows,
 	type Row,
+	readingSpan,
 	splitCuts,
 	type Verdict,
 	WINDOW_DAYS,
@@ -58,8 +61,15 @@ const buildCand = (number: number, causedBy: string[] = []): Candidate => ({
 	signals: ["caused-by"],
 	causedBy,
 });
-const closedOn = (n: number, at = "2026-12-10T00:00:00Z") =>
-	Array.from({ length: n }, () => at);
+const closedOn = (
+	n: number,
+	at = "2026-12-10T00:00:00Z",
+	first = 1000,
+): ClosedIssue[] =>
+	Array.from({ length: n }, (_, i) => ({
+		...buildIssue(first + i, "t"),
+		closedAt: at,
+	}));
 const WINDOW = windowOf(NOW, WINDOW_DAYS);
 const SHADOW = new Map([["notify", ["abc1234ffff"]]]);
 
@@ -138,12 +148,10 @@ describe("a week's verdicts over last week's", () => {
 type RowInput = Parameters<typeof buildRow>[0];
 const CORE: Pick<
 	RowInput,
-	"repo" | "standing" | "bugs" | "longRun" | "budget" | "strata" | "pastStrata"
+	"repo" | "isPooled" | "budget" | "strata" | "pastStrata"
 > = {
 	repo: "workflow-core",
-	standing: "own",
-	bugs: 0,
-	longRun: null,
+	isPooled: false,
 	budget: 3,
 	strata: [],
 	pastStrata: [],
@@ -178,8 +186,7 @@ describe("the weekly row and its put-back readings", () => {
 	it("counts escapes per 100 and traces one to its cut by sha prefix", () => {
 		const row = buildCoreRow({
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: closedOn(200),
+			issues: closedOn(200),
 			candidates: [buildCand(1, ["abc1234"]), buildCand(2), buildCand(3)],
 			verdicts: {
 				"1": buildVerdict(true, { founderReaching: true }),
@@ -199,8 +206,7 @@ describe("the weekly row and its put-back readings", () => {
 	const buildOverRow = (faults: number, over: Partial<RowInput> = {}) =>
 		buildCoreRow({
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: closedOn(1000),
+			issues: closedOn(1000),
 			candidates: [],
 			verdicts: {},
 			cuts: [
@@ -240,7 +246,7 @@ describe("the weekly row and its put-back readings", () => {
 			verdicts: Object.fromEntries(
 				candidates.map((c) => [String(c.number), buildVerdict(true)]),
 			),
-			closedAts: closedOn(100),
+			issues: closedOn(100),
 		});
 		expect(row.per100).toBe(50);
 		expect(row.readings).toEqual([]);
@@ -263,8 +269,7 @@ describe("the weekly row and its put-back readings", () => {
 	it("puts a cut back at once for an outside-visible escape traced to it, whatever its rate", () => {
 		const row = buildCoreRow({
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: closedOn(100),
+			issues: closedOn(100),
 			candidates: [buildCand(1, ["abc1234"])],
 			verdicts: { "1": buildVerdict(true, { outsideVisible: true }) },
 			cuts: [buildCut({ predictedPer100: 0.4 })],
@@ -279,7 +284,7 @@ describe("the weekly row and its put-back readings", () => {
 	it("puts a cut back at once for an outside-visible fault read in its sample, in any repo", () => {
 		const row = buildOverRow(0, {
 			repo: "a",
-			standing: "pooled",
+			isPooled: true,
 			strata: [
 				buildStratum(
 					1,
@@ -305,8 +310,7 @@ describe("the weekly row and its put-back readings", () => {
 	it("reads a cut whose shadow log is untraced as untraced, never as clean (#8144)", () => {
 		const row = buildCoreRow({
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: closedOn(100),
+			issues: closedOn(100),
 			candidates: [buildCand(1, ["abc1234"])],
 			verdicts: { "1": buildVerdict(true, { outsideVisible: true }) },
 			cuts: [buildCut({ predictedPer100: 0.4 })],
@@ -325,10 +329,9 @@ describe("the weekly row and its put-back readings", () => {
 	it("rates a cut made inside the window over the tickets closed since it", () => {
 		const row = buildCoreRow({
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: [
+			issues: [
 				...closedOn(2300, "2026-12-01T00:00:00Z"),
-				...closedOn(300, "2026-12-13T00:00:00Z"),
+				...closedOn(300, "2026-12-13T00:00:00Z", 5000),
 			],
 			candidates: [],
 			verdicts: {},
@@ -352,8 +355,7 @@ describe("a row read back from the dataset", () => {
 	it("refuses a reading of no known kind", () => {
 		const row = buildCoreRow({
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: [],
+			issues: [],
 			candidates: [],
 			verdicts: {},
 			cuts: [],
@@ -372,13 +374,18 @@ describe("the cuts registry", () => {
 			"notify: cutAt is not a date",
 		);
 	});
+
+	it("refuses a restoredAt that is not a date", () => {
+		expect(() => parseCuts([buildCut({ restoredAt: "soon" })])).toThrow(
+			"restoredAt is not a date",
+		);
+	});
 });
 
 describe("the morning review's let-through faults line", () => {
 	const row = buildCoreRow({
 		nowMs: NOW,
-		window: WINDOW,
-		closedAts: closedOn(300),
+		issues: closedOn(300),
 		candidates: [buildCand(1)],
 		verdicts: { "1": buildVerdict(true, { founderReaching: true }) },
 		cuts: [],
@@ -432,8 +439,7 @@ describe("a repo judged alone, or in the pool (#8637)", () => {
 	) =>
 		buildCoreRow({
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: closedOn(closed),
+			issues: closedOn(closed),
 			candidates: [],
 			verdicts: {},
 			cuts: [buildCut({ predictedPer100: 0.01 })],
@@ -460,8 +466,13 @@ describe("a repo judged alone, or in the pool (#8637)", () => {
 		const buildMember = (repo: string, faults: number, closed: number) =>
 			buildRepoRow(buildStratum(10, { read: 10, faults }), closed, {
 				repo,
-				standing: "pooled",
-				longRun: { closed: closed * 3, escapes: 1 },
+				isPooled: true,
+				issues: [
+					...closedOn(closed),
+					...closedOn(closed * 2, "2026-10-01T00:00:00Z", 5000),
+				],
+				candidates: [{ ...buildCand(5000), closedAt: "2026-10-01T00:00:00Z" }],
+				verdicts: { "5000": buildVerdict(true) },
 			});
 		const now = [buildMember("a", 3, 60), buildMember("b", 1, 40)];
 		expect(now.flatMap((r) => r.readings)).toEqual([]);
@@ -478,6 +489,56 @@ describe("a repo judged alone, or in the pool (#8637)", () => {
 		expect(pool?.readings).toEqual([
 			expect.objectContaining({ kind: "over-budget", cut: null }),
 		]);
+	});
+});
+
+describe("which span a repo is read over (#8637)", () => {
+	const longSpan = windowOf(NOW, LONG_RUN_DAYS);
+
+	it("pools a repo that closed under the floor, over the long span", () => {
+		expect(readingSpan("a", POOL_UNDER - 1, NOW)).toEqual({
+			isPooled: true,
+			span: longSpan,
+		});
+		expect(readingSpan("a", POOL_UNDER, NOW)).toEqual({
+			isPooled: false,
+			span: WINDOW,
+		});
+	});
+
+	it("never pools workflow-core", () => {
+		expect(readingSpan("workflow-core", 0, NOW).isPooled).toBe(false);
+	});
+
+	it("counts a pooled repo's row over the window, and its long run over the span", () => {
+		const old = "2026-10-01T00:00:00Z";
+		const row = buildCoreRow({
+			repo: "a",
+			isPooled: true,
+			nowMs: NOW,
+			issues: [
+				...closedOn(2),
+				...closedOn(3, old, 5000),
+				{ ...buildIssue(9000, "t"), closedAt: old, labels: ["bug"] },
+			],
+			candidates: [buildCand(1000), { ...buildCand(5000), closedAt: old }],
+			verdicts: {
+				"1000": buildVerdict(true),
+				"5000": buildVerdict(true),
+			},
+			cuts: [],
+			shadow: new Map(),
+			untraced: new Map(),
+		});
+		expect(row).toMatchObject({
+			standing: "pooled",
+			window: { start: WINDOW.start, end: WINDOW.end },
+			closed: 2,
+			candidates: 1,
+			escapes: 1,
+			bugs: 0,
+			longRun: { closed: 6, escapes: 2 },
+		});
 	});
 });
 
@@ -505,8 +566,7 @@ describe("where a weekly draw starts and what it is weighed over (#8647)", () =>
 		const past = buildCoreRow({
 			...CORE,
 			nowMs: NOW,
-			window: WINDOW,
-			closedAts: closedOn(10),
+			issues: closedOn(10),
 			candidates: [],
 			verdicts: {},
 			cuts: [],

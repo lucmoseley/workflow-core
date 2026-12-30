@@ -4,6 +4,7 @@ const fs = require("node:fs");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
 const { runCheck } = require("./lib/check");
+const { CODE_EXTENSION } = require("./lib/code-file-ext.mts");
 const { readCommitOrBroken } = require("./lib/commit-sha.js");
 const { requiredGroup } = require("./lib/regex-group.mts");
 const { caught } = require("./lib/caught.js");
@@ -63,8 +64,7 @@ const ENTRY = new RegExp(
 const LOG_WINDOW = 6;
 
 const ALLOWLIST_FILE = "scripts/manual-path-allowlist.json";
-const EXT =
-	/\.(md|js|mjs|cjs|ts|tsx|jsx|json|html|css|sh|py|yml|yaml|txt|sql|toml|lock)$/;
+const DOC_EXT = /\.(md|json|html|css|yml|yaml|txt|sql|toml|lock)$/;
 const TOKEN = /^[A-Za-z0-9_@.][A-Za-z0-9_@.+-]*(\/[A-Za-z0-9_@.+-]+)*\/?$/;
 const INLINE_CODE = /`([^`\n]+)`/g;
 
@@ -91,7 +91,8 @@ function citedTokens(text) {
 }
 
 /** @param {string} t */
-const pathLike = (t) => EXT.test(t) || t.endsWith("/");
+const pathLike = (t) =>
+	CODE_EXTENSION.test(t) || DOC_EXT.test(t) || t.endsWith("/");
 
 /**
  * @typedef {{

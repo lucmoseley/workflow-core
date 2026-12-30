@@ -23,13 +23,13 @@ const { buildBaseEnv } = fx;
 describe("a plan seat on an overflow seat's dir (#3693)", () => {
 	it("launches as a plan member where no key is named: no helper, no prefix", async () => {
 		stub();
-		const r = await fx.runCoreUnder(["/implement 341"], {
+		const r = await fx.runCoreUnder(["/triage 341"], {
 			cwd: fx.dir,
 			env: buildBaseEnv({ ...overflowEnv(200), WFC_SEAT_KEY: "" }),
 		});
 		expect(r.code).toBe(0);
 		expect(r.stdout).toContain("Allowance OK");
-		expect(readBgLaunches()).toEqual(["--bg -- /implement 341"]);
+		expect(readBgLaunches()).toEqual(["--bg -- /triage 341"]);
 	});
 
 	it("launches a prompt opening with a dash as the prompt, never an option (#4820)", async () => {

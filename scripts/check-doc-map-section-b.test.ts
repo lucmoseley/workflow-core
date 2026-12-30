@@ -150,6 +150,11 @@ describe("check-doc-map", () => {
 					"B1 — scripts/collect.py:77-85 in note",
 				],
 				[
+					"a note, on a bare .mts file (#8660)",
+					{ paths: [{ path: "notes.md" }], note: "see collect.mts:77 first" },
+					"B1 — collect.mts:77 in note",
+				],
+				[
 					"a gloss, on an extensionless path",
 					{
 						paths: [

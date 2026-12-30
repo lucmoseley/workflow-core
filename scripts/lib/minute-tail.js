@@ -1,9 +1,6 @@
-const fs = require("node:fs");
 const { parseJsonlRow } = require("./jsonl.js");
+const { JsonlTail } = require("./jsonl-tail.mts");
 const { writeFd } = require("./write-fd.js");
-
-// guess, #5472
-const READ_BYTES = 1 << 20;
 
 class MinuteTail {
 	/**
@@ -13,59 +10,37 @@ class MinuteTail {
 	constructor(file, counts) {
 		this.file = file;
 		this.counts = counts;
-		this.offset = 0;
-		this.rest = "";
 		this.count = 0;
+		this.fresh = false;
 		/** @type {Record<string, unknown>|null} */
 		this.last = null;
+		this.tail = new JsonlTail(file, {
+			take: (line) => this.take(line),
+			reset: () => {
+				this.count = 0;
+			},
+		});
 	}
 
 	advance() {
-		let fd;
+		this.fresh = false;
 		try {
-			fd = fs.openSync(this.file, "r");
+			this.tail.advance();
 		} catch (err) {
-			const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+			const { code, syscall } = /** @type {NodeJS.ErrnoException} */ (err);
+			if (syscall !== "open") throw err;
 			if (code !== "ENOENT") writeFd(2, `${this.file}: ${String(err)}\n`);
-			return false;
 		}
-		try {
-			return this.readFrom(fd, fs.fstatSync(fd).size);
-		} finally {
-			fs.closeSync(fd);
-		}
-	}
-
-	/**
-	 * @param {number} fd
-	 * @param {number} size
-	 */
-	readFrom(fd, size) {
-		if (size < this.offset) {
-			this.offset = 0;
-			this.rest = "";
-			this.count = 0;
-		}
-		const buf = Buffer.alloc(READ_BYTES);
-		let fresh = false;
-		while (this.offset < size) {
-			const n = fs.readSync(fd, buf, 0, buf.length, this.offset);
-			if (n <= 0) break;
-			this.offset += n;
-			const lines = (this.rest + buf.toString("utf8", 0, n)).split("\n");
-			this.rest = lines.pop() ?? "";
-			for (const line of lines) fresh = this.take(line) || fresh;
-		}
-		return fresh;
+		return this.fresh;
 	}
 
 	/** @param {string} line */
 	take(line) {
 		const row = parseJsonlRow(line);
-		if (!row) return false;
+		if (!row) return;
+		this.fresh = true;
 		this.last = row;
 		if (this.counts(row)) this.count += 1;
-		return true;
 	}
 }
 

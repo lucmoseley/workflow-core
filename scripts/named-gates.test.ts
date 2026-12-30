@@ -122,8 +122,20 @@ describe("named-gates.mts on a tracker", () => {
 					closing: 516,
 					closedAt: "2026-12-03T09:00:00Z",
 					gated: [
-						{ number: 385, title: "issue 385", gateLine: HOLDING },
-						{ number: 388, title: "issue 388", gateLine: GATED_ON },
+						{
+							number: 385,
+							title: "issue 385",
+							gateLine: HOLDING,
+							parent: 514,
+							dateByParentOnly: true,
+						},
+						{
+							number: 388,
+							title: "issue 388",
+							gateLine: GATED_ON,
+							parent: 514,
+							dateByParentOnly: false,
+						},
 					],
 				},
 			],
@@ -153,9 +165,38 @@ describe("named-gates.mts on a tracker", () => {
 			{
 				closing: 516,
 				closedAt: "2026-12-03T09:00:00Z",
-				gated: [{ number: 388, title: "issue 388", gateLine: GATED_ON }],
+				gated: [
+					{
+						number: 388,
+						title: "issue 388",
+						gateLine: GATED_ON,
+						parent: 514,
+						dateByParentOnly: false,
+					},
+				],
 			},
 		]);
+	});
+
+	it("marks a date gate the closing issue cites itself as not named by the parent's body alone (#8696)", () => {
+		const r = run(
+			["--since", SINCE],
+			routes({
+				[`${API}/516/comments*`]: buildPage("commentsPage", [
+					{
+						id: 1,
+						body: "Leaves #385 to do.",
+						user: { login: "x" },
+						created_at: "2026-12-03T08:00:00Z",
+					},
+				]),
+			}),
+		);
+		expect(r.status).toBe(0);
+		expect(r.json.closes[0].gated[0]).toMatchObject({
+			number: 385,
+			dateByParentOnly: false,
+		});
 	});
 
 	it("reports a close it cannot read and exits 0", () => {

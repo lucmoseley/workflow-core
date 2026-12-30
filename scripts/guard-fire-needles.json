@@ -645,6 +645,12 @@
 					"text": "HIGH — Multiple patterns — strong injection signal"
 				},
 				{
+					"id": "scope-kill",
+					"core": "tell-scope-kills",
+					"kind": "notice",
+					"text": "in this session's scope since you were last told"
+				},
+				{
 					"id": "image-budget-warn",
 					"core": "guard-image-budget",
 					"kind": "notice",
@@ -893,6 +899,12 @@
 					"text": "Synthetic load runs inside a cap of at most "
 				},
 				{
+					"id": "uncapped-unit",
+					"core": "guard-cpu-load",
+					"kind": "deny",
+					"text": " sets no memory cap within "
+				},
+				{
 					"id": "inert-bash",
 					"core": "guard-agent-poll",
 					"kind": "deny",
@@ -981,6 +993,16 @@
 					"core": "guard-issue-create-label",
 					"kind": "deny",
 					"text": ["This creates an issue with no", "takes:", "label"]
+				},
+				{
+					"id": "many-takes",
+					"core": "guard-issue-create-label",
+					"kind": "deny",
+					"text": [
+						"This creates an issue with more than one",
+						"takes:",
+						"label"
+					]
 				},
 				{
 					"id": "unknown-takes",
@@ -1381,6 +1403,11 @@
 					"id": "skill-refused",
 					"kind": "inject",
 					"text": "A SKILL WHOSE FRONTMATTER CARRIES"
+				},
+				{
+					"id": "failed-call-scope-kill",
+					"kind": "notice",
+					"text": "in this session's scope since you were last told"
 				}
 			]
 		},

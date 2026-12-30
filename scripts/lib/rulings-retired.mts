@@ -23,7 +23,7 @@ export function parseRetired(text: string): Retired {
 	return value as Retired;
 }
 
-export const renderRetired = (marks: Retired): string =>
+const renderRetired = (marks: Retired): string =>
 	`${JSON.stringify(
 		Object.fromEntries(
 			Object.entries(marks).sort(([a], [b]) => Number(a) - Number(b)),
@@ -35,7 +35,7 @@ export const renderRetired = (marks: Retired): string =>
 export const readRetired = (root: string): Retired =>
 	parseRetired(dataOrThrow(readText(path.join(root, RETIRED_REL))) ?? "");
 
-export function parseNamedIds(registerText: string): Set<string> {
+function parseNamedIds(registerText: string): Set<string> {
 	const ids = new Set<string>();
 	for (const row of parseJsonl(registerText).rows) {
 		if (typeof row.id === "string") ids.add(row.id);

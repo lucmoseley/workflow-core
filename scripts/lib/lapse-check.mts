@@ -1,5 +1,5 @@
 import { parseCauseShas } from "./cause-line.js";
-import type { ClosedIssue, Window } from "./closed-issues.mts";
+import { type ClosedIssue, type Window, windowOf } from "./closed-issues.mts";
 import {
 	buildDrawText,
 	type CutFaults,
@@ -156,6 +156,11 @@ export function parseCuts(v: unknown): Cut[] {
 	}).map((c) => {
 		if (Number.isNaN(Date.parse(c.cutAt)))
 			throw malformedAnswerError(`${CUTS}: ${c.id}: cutAt is not a date`);
+		if (
+			typeof c.restoredAt === "string" &&
+			Number.isNaN(Date.parse(c.restoredAt))
+		)
+			throw malformedAnswerError(`${CUTS}: ${c.id}: restoredAt is not a date`);
 		return {
 			id: c.id,
 			ticket: c.ticket,
@@ -225,7 +230,7 @@ const traceCuts = (causedBy: string[], shadow: Map<string, string[]>) =>
 
 const rateOf = ({ closed, escapes }: LongRun): number | null =>
 	closed === 0 ? null : round(perHundred(escapes, closed));
-export const countBugs = (issues: ClosedIssue[]): number =>
+const countBugs = (issues: ClosedIssue[]): number =>
 	issues.filter((i) => i.labels.includes(BUG_LABEL)).length;
 
 export const strataSince = (
@@ -274,7 +279,7 @@ function judgeSevere(
 function judgeRescore(
 	cut: Cut,
 	strata: Stratum[],
-	{ window, closedAts }: Pick<RowInput, "window" | "closedAts">,
+	{ window, closedAts }: ClosedSpan,
 ): Reading[] {
 	const since = Date.parse(cut.cutAt);
 	const closedSince = closedAts.filter((at) => Date.parse(at) >= since).length;
@@ -336,14 +341,28 @@ function judgeOver(
 	];
 }
 
-interface RowInput {
-	repo: string;
-	standing: "own" | "pooled";
-	bugs: number;
-	longRun: LongRun | null;
-	nowMs: number;
+export function readingSpan(
+	repo: string,
+	closedInWindow: number,
+	nowMs: number,
+): { isPooled: boolean; span: Window } {
+	const isPooled = repo !== CORE_REPO && closedInWindow < POOL_UNDER;
+	return {
+		isPooled,
+		span: windowOf(nowMs, isPooled ? LONG_RUN_DAYS : WINDOW_DAYS),
+	};
+}
+
+interface ClosedSpan {
 	window: Window;
 	closedAts: string[];
+}
+
+interface RowInput {
+	repo: string;
+	isPooled: boolean;
+	nowMs: number;
+	issues: ClosedIssue[];
 	candidates: Candidate[];
 	verdicts: Record<string, Verdict>;
 	cuts: Cut[];
@@ -355,7 +374,7 @@ interface RowInput {
 }
 
 function judgeReadings(
-	input: RowInput,
+	input: RowInput & ClosedSpan,
 	{
 		escapes,
 		cutFaults,
@@ -366,13 +385,11 @@ function judgeReadings(
 		strata: Stratum[];
 	},
 ): Reading[] {
-	const { repo, standing, cuts, budget, untraced } = input;
+	const { repo, isPooled, cuts, budget, untraced } = input;
 	const active = newestFirst(cuts);
 	const faults = faultsRead(strata, input.window.start);
 	return [
-		...(standing === "pooled"
-			? []
-			: judgeOver(repo, cutFaults, { cuts, budget })),
+		...(isPooled ? [] : judgeOver(repo, cutFaults, { cuts, budget })),
 		...active.flatMap((c) => judgeSevere(c, escapes, faults)),
 		...(repo === CORE_REPO ? active : []).flatMap((c): Reading[] => {
 			const why = untraced.get(c.id);
@@ -436,8 +453,13 @@ export function drawWeek(
 }
 
 export function buildRow(input: RowInput): Row {
-	const escapes = input.candidates.flatMap((c): EscapedDefect[] => {
-		const v = input.verdicts[String(c.number)];
+	const window = windowOf(input.nowMs, WINDOW_DAYS);
+	const isSinceStart = (x: { closedAt: string }) => x.closedAt >= window.start;
+	const issues = input.issues.filter(isSinceStart);
+	const candidates = input.candidates.filter(isSinceStart);
+	const verdictOf = (c: Candidate) => input.verdicts[String(c.number)];
+	const escapes = candidates.flatMap((c): EscapedDefect[] => {
+		const v = verdictOf(c);
 		return v?.escape
 			? [
 					{
@@ -450,29 +472,37 @@ export function buildRow(input: RowInput): Row {
 				]
 			: [];
 	});
-	const closed = input.closedAts.length;
+	const closed = issues.length;
 	const strata = [...input.pastStrata, ...input.strata];
 	const cutFaults = estimateCutFaults(strata, {
-		windowStart: input.window.start,
+		windowStart: window.start,
 		closed,
 	});
 	return {
 		repo: input.repo,
-		standing: input.standing,
+		standing: input.isPooled ? "pooled" : "own",
 		date: new Date(input.nowMs).toISOString().slice(0, 10),
-		window: { start: input.window.start, end: input.window.end },
+		window: { start: window.start, end: window.end },
 		closed,
-		candidates: input.candidates.length,
+		candidates: candidates.length,
 		escapes: escapes.length,
 		founderReaching: escapes.filter((e) => e.founderReaching).length,
 		per100: rateOf({ closed, escapes: escapes.length }),
-		bugs: input.bugs,
-		longRun: input.longRun,
+		bugs: countBugs(issues),
+		longRun: input.isPooled
+			? {
+					closed: input.issues.length,
+					escapes: input.candidates.filter((c) => verdictOf(c)?.escape).length,
+				}
+			: null,
 		budget: input.budget,
 		cutFaults,
 		strata: input.strata,
 		escapeList: escapes,
-		readings: judgeReadings(input, { escapes, cutFaults, strata }),
+		readings: judgeReadings(
+			{ ...input, window, closedAts: issues.map((i) => i.closedAt) },
+			{ escapes, cutFaults, strata },
+		),
 		verdicts: input.verdicts,
 	};
 }
@@ -488,7 +518,8 @@ interface PoolMember {
 	inForce: Cut[];
 }
 
-export function buildPoolRow(pooled: PoolMember[], budget: number): Row | null {
+export function buildPoolRow(all: PoolMember[], budget: number): Row | null {
+	const pooled = all.filter((m) => m.row.standing === "pooled");
 	const members = pooled.map((m) => m.row);
 	const cutsById = new Map(
 		pooled.flatMap((m) => m.inForce.map((c) => [c.id, c])),
@@ -591,7 +622,7 @@ function parseRow(v: unknown, what: string): Row {
 export const parseRows = (rows: unknown[] | undefined, what: string): Row[] =>
 	(rows ?? []).map((r, i) => parseRow(r, `${what}: row ${i}`));
 
-export interface RepoCandidates {
+interface RepoCandidates {
 	repo: string;
 	root: string;
 	window: Window;
@@ -665,6 +696,56 @@ export const buildRowText = (row: Row): string =>
 
 const newestOf = (rows: Row[], repo: string): Row | undefined =>
 	rows.findLast((r) => r.repo === repo);
+
+export function latestStanding(
+	rows: Row[],
+	repo: string,
+): Pick<Row, "date" | "per100" | "standing"> | null {
+	const row = newestOf(rows, repo);
+	return row === undefined
+		? null
+		: { date: row.date, per100: row.per100, standing: row.standing };
+}
+
+const isJudgedRow = (r: Row) => r.standing !== "pooled" && r.cutFaults !== null;
+
+export function spendOf(
+	rows: Row[],
+	cuts: Cut[],
+): { rate: number; unread: number } {
+	const newestRun = rows
+		.map((r) => r.date)
+		.sort()
+		.at(-1);
+	const judged = rows.filter((r) => r.date === newestRun && isJudgedRow(r));
+	const { inForce, putBack } = splitCuts(cuts, Number.POSITIVE_INFINITY);
+	const rateLeft = ({ cutFaults }: Row) =>
+		(cutFaults?.per100 ?? 0) -
+		sum(
+			(cutFaults?.byCut ?? [])
+				.filter((c) => putBack.has(c.cut))
+				.map((c) => c.per100),
+		);
+	const rate = round(Math.max(0, ...judged.map(rateLeft))); // ruling:R8685-2
+	const read = new Set(
+		judged.flatMap((r) =>
+			(r.cutFaults?.byCut ?? []).filter((c) => c.read > 0).map((c) => c.cut),
+		),
+	);
+	const unread = inForce.filter((c) => !read.has(c.id));
+	return { rate, unread: round(sum(unread.map((c) => c.predictedPer100))) };
+}
+
+export function quarterOf(
+	all: Row[],
+	since: string,
+): { weeks: number; isQuiet: boolean } {
+	const rows = all.filter((r) => r.date > since);
+	return {
+		weeks: new Set(rows.filter(isJudgedRow).map((r) => r.date)).size,
+		isQuiet: rows.every((r) => r.readings.length === 0),
+	};
+}
 
 export function buildMorningLine(rows: Row[], nowMs: number): string | null {
 	const core = newestOf(rows, CORE_REPO);

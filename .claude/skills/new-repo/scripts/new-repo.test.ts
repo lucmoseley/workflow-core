@@ -9,6 +9,7 @@ import {
 	renderHookShim,
 } from "../../../../scripts/lib/adopter-skeleton.js";
 import { isCutOver } from "../../../../scripts/lib/cutover.js";
+import { readSeatAliases } from "../../../../scripts/lib/seat-aliases.js";
 import { shellQuote } from "../../../../scripts/lib/sh-quote.mts";
 import {
 	BASHRC,
@@ -23,14 +24,14 @@ import {
 	readIgnoredScratch,
 	sandbox,
 	statusOf,
-	TIDES_BLOCK,
+	TIDES_APPENDED,
 } from "./new-repo-testkit.ts";
 
 newRepoSuite();
 
 describe("new-repo.js on an empty project", () => {
 	it.skipIf(!HAS_GITLEAKS)(
-		"takes it from nothing to a pushed, adopted private repo holding one unassigned map (#2460)",
+		"takes it from nothing to a pushed, adopted private repo holding one unassigned map (#2460, #8677)",
 		() => {
 			const s = sandbox({ seedLabels: false });
 			const r = s.run();
@@ -77,13 +78,28 @@ describe("new-repo.js on an empty project", () => {
 					fs.readFileSync(path.join(s.clone, ".husky", hook), "utf8"),
 				).toBe(renderHookShim(hook));
 
-			expect(fs.readFileSync(s.rc, "utf8")).toBe(`${BASHRC}\n${TIDES_BLOCK}\n`);
+			expect(fs.readFileSync(s.rc, "utf8")).toBe(
+				`${BASHRC}\n${TIDES_APPENDED}\n`,
+			);
+			expect(readSeatAliases(s.home).map((a) => a.alias)).toEqual([
+				"td1",
+				"td2",
+				"td3",
+			]);
+			expect(
+				JSON.parse(
+					fs.readFileSync(
+						path.join(s.clone, ".claude/workflow-core.json"),
+						"utf8",
+					),
+				).refillPanel,
+			).toBe(true);
 			const start = `${BASHRC}\n`.split("\n").length;
 			const [backup] = s.readBackups();
 			expect(s.readBackups()).toHaveLength(1);
 			expect(fs.readFileSync(path.join(s.home, backup), "utf8")).toBe(BASHRC);
 			expect(r.stdout).toContain(
-				`bashrc         done — ${s.rc} lines ${start}-${start + 4}, backed up to ${path.join(s.home, backup)}\n${TIDES_BLOCK.replace(/^/gm, "  ")}\n`,
+				`bashrc         done — ${s.rc} lines ${start}-${start + 6}, backed up to ${path.join(s.home, backup)}\n${TIDES_APPENDED.replace(/^/gm, "  ")}\n`,
 			);
 			expect(r.stdout).not.toContain("warning:");
 

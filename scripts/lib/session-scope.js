@@ -346,6 +346,7 @@ function parseWatcherArgv(argv) {
 }
 
 module.exports = {
+	MEMORY_MAX_BYTES,
 	MEMORY_BOUND,
 	watcherArgv,
 	parseWatcherArgv,

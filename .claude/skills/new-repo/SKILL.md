@@ -76,8 +76,8 @@ nothing.
 
 Built from the script's report, in this order:
 
-- The `~/.bashrc` path, line range and full block, from the report's `bashrc`
-  line and the block beneath it — or, where the run stopped before that step,
+- The `~/.bashrc` path, line range and full block, from each of the report's
+  `bashrc` lines and the block beneath it — or, where the run stopped before that step,
   that `~/.bashrc` is untouched.
 - **On exit 1 or 2**: the step that `STOPPED`, and every line after it word
   for word — the `Manual step:` where there is one, then the re-run command or

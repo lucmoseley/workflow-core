@@ -1233,6 +1233,7 @@ describe("the manifest", () => {
 				"Bash(*done*)",
 				"Bash(*.sh*)",
 				"Bash(*sh -*)",
+				"Bash(*systemd-run*)",
 			],
 			"guard-check-sh": ["Bash(*shellcheck *)", "Bash(*npm *)"],
 			"guard-issue-body": ["Bash(*gh *)"],

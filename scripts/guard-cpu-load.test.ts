@@ -49,7 +49,7 @@ beforeEach(() => {
 	);
 	fs.writeFileSync(
 		path.join(project, "capped.sh"),
-		"systemd-run --user --scope -p CPUQuota=200% bash -c 'yes >/dev/null & wait'\n",
+		"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=200% bash -c 'yes >/dev/null & wait'\n",
 	);
 });
 
@@ -65,7 +65,7 @@ describe("the guard, end to end", () => {
 
 Synthetic load runs inside a cap of at most 4 cores, the whole load under one cap:
 
-  systemd-run --user --scope -p CPUQuota=400% -- bash -c '<the load>; wait'
+  systemd-run --user --scope -p CPUQuota=400% -p MemoryMax=3584M -p MemorySwapMax=0 -p OOMPolicy=continue -- bash -c '<the load>; wait'
   taskset -c 0-3 bash -c '<the load>; wait'
 
 \`yes | <command>\`, feeding a command, passes.`);
@@ -74,7 +74,9 @@ Synthetic load runs inside a cap of at most 4 cores, the whole load under one ca
 
 	it("passes the capped form of a real script, and a pipe, in silence", () => {
 		expect(
-			emission("systemd-run --user --scope -p CPUQuota=400% bash loaded.sh"),
+			emission(
+				"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=400% bash loaded.sh",
+			),
 		).toBeNull();
 		expect(emission("bash capped.sh")).toBeNull();
 		expect(emission("yes | head")).toBeNull();
@@ -116,7 +118,7 @@ Synthetic load runs inside a cap of at most 4 cores, the whole load under one ca
 
 describe("the core count", () => {
 	it("is WFC_CPU_COUNT from the hook's environment, sizing the cap", () => {
-		const command = `systemd-run --user --scope -p CPUQuota=200% bash -c '${LOOP}'`;
+		const command = `systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=200% bash -c '${LOOP}'`;
 		expect(emission(command, { cores: "2" })?.permissionDecision).toBe("deny");
 		expect(emission(command, { cores: "4" })).toBeNull();
 	});

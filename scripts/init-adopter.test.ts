@@ -169,6 +169,41 @@ describe("init in a fresh repository", () => {
 		);
 	});
 
+	it.each([
+		["a bare run", [], undefined],
+		["--refill-panel", ["--refill-panel"], true],
+	])(
+		"sets refillPanel in the config only on request (#8677): %s",
+		(_, extra, value) => {
+			const { dir } = repo();
+			const r = init(dir, "--founder", "A", "--no-tracker", ...extra);
+			expect(r.status).toBe(0);
+			const config = JSON.parse(
+				fs.readFileSync(path.join(dir, ".claude/workflow-core.json"), "utf8"),
+			);
+			expect(config.refillPanel).toBe(value);
+		},
+	);
+
+	it.each([
+		["adds the key it lacks", {}, true],
+		["keeps the value it states", { refillPanel: false }, false],
+	])(
+		"over a config already written, --refill-panel %s (#8677)",
+		(_, held, value) => {
+			const { dir } = repo();
+			const file = path.join(dir, ".claude/workflow-core.json");
+			fs.mkdirSync(path.dirname(file));
+			fs.writeFileSync(
+				file,
+				JSON.stringify({ contract: 1, founder: "A", ...held }),
+			);
+			const r = init(dir, "--founder", "A", "--no-tracker", "--refill-panel");
+			expect(r.status).toBe(0);
+			expect(JSON.parse(fs.readFileSync(file, "utf8")).refillPanel).toBe(value);
+		},
+	);
+
 	it("anchors the hooks in the ADOPTER's tree, not the session's own", () => {
 		// #5
 		const { dir } = repo();

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { stubGhScript } from "./lib/gh-stub.ts";
 import {
 	buildAdopter,
+	publishAdopter,
 	releaseRepoFixture,
 	withHelperCheck,
 } from "./lib/release-walk-testkit.ts";
@@ -30,10 +31,10 @@ const readSnapshot = (root: string) =>
 			];
 		});
 
-describe("a release's dry-run walk run from the render (#6300)", () => {
+describe("a release's trial run from the render (#6300)", () => {
 	let tmp: string;
 	let adopter: string;
-	let r: ReturnType<typeof repo.dryRunAdopter>;
+	let r: ReturnType<typeof repo.release>;
 	let before: string[][];
 	let cwds: string[];
 	let ghCalls: string;
@@ -67,7 +68,7 @@ describe("a release's dry-run walk run from the render (#6300)", () => {
 			"#!/bin/sh\nWFC_PLUGIN_ROOT=/some/old/checkout\nexit 0\n",
 			{ mode: 0o755 },
 		);
-		fs.mkdirSync(path.join(adopter, ".husky"));
+		fs.rmSync(path.join(adopter, ".husky/pre-commit"));
 		fs.symlinkSync(
 			"../hooks/pre-commit",
 			path.join(adopter, ".husky/pre-commit"),
@@ -93,11 +94,13 @@ describe("a release's dry-run walk run from the render (#6300)", () => {
 			`#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(ghRecord)}\nexit 0\n`,
 		);
 
+		publishAdopter(tmp, adopter);
+		fs.writeFileSync(path.join(adopter, "check.js"), "process.exit(1);");
 		before = readSnapshot(adopter);
-		r = repo.dryRunAdopter(adopter, {
+		r = repo.release({
 			CLAUDE_CONFIG_DIR: callerConfig,
 			WFC_CLAUDE_BIN: claude,
-			WFC_GH: stub.gh,
+			...stub.env,
 		});
 		cwds = fs.readFileSync(log(tmp), "utf8").trim().split("\n");
 		ghCalls = fs.existsSync(ghRecord) ? fs.readFileSync(ghRecord, "utf8") : "";
@@ -107,19 +110,19 @@ describe("a release's dry-run walk run from the render (#6300)", () => {
 	it("passes, reporting the walk's own output under its line", () => {
 		expect(r.stderr).toBe("");
 		expect(r.status).toBe(0);
-		const walk = r.stdout.slice(r.stdout.indexOf("adopter walk: passed"));
-		expect(walk).toContain(`adopter walk: passed against ${adopter}`);
+		const walk = r.stdout.slice(r.stdout.indexOf("adopter trial: "));
+		expect(walk).toMatch(/^adopter trial: adopter, \d+ s\n/);
 		expect(walk).toContain("  verified v2.0.0");
 		expect(repo.git("tag", "--list", "v2.0.0")).toBe("v2.0.0");
 	});
 
-	it("runs the note's Verify in the core, then in a git copy of the adopter (#296, #780)", () => {
+	it("runs the note's Verify in the core, then in a copy of the adopter (#296, #780)", () => {
 		expect(cwds).toHaveLength(2);
 		expect(cwds[0]).toBe(fs.realpathSync(repo.at.dir));
-		expect(cwds[1]).toMatch(/plugin-release-[^/]+\/adopter$/);
+		expect(cwds[1]).toMatch(/plugin-release-[^/]+\/trial\/adopter$/);
 	});
 
-	it("leaves the adopter's own tree, its symlinks included, byte-identical (#291, #296)", () => {
+	it("leaves the adopter's own tree and git history, its symlinks included, byte-identical (#291, #296)", () => {
 		expect(r.stdout).toMatch(/rewrote\s+\.husky\/pre-commit/);
 		expect(readSnapshot(adopter)).toEqual(before);
 	});
@@ -136,7 +139,7 @@ describe("a release's dry-run walk run from the render (#6300)", () => {
 			).toBe(JSON.stringify({ untouched: true }));
 	});
 
-	it("passes a declared helper check that imports through the resolver against the render (#464)", () => {
-		expect(r.stdout).toContain("helper check: passed (`node check.js`)");
+	it("tries what origin/main holds, not the checkout's uncommitted edit: a helper check importing through the resolver passes (#464)", () => {
+		expect(r.stdout).toContain("ran helper_check, commit");
 	});
 });

@@ -109,6 +109,18 @@ describe("the entries handed to the Spec-axis reviewer (#7736)", () => {
 		expect(r.match(/still stands/g)).toHaveLength(1);
 	});
 
+	it("reads each commit message alone, so one's unclosed fence hides no other's lines (#8660)", () => {
+		const base = seed([buildEntry("R1", { governs: ["guide.html"] })]);
+		for (const message of [
+			"Edit\n\nRulings: R1\nStands: R5-1 — a rename",
+			"Quote\n\n```\nan unclosed fence",
+		])
+			git("commit", "-q", "--allow-empty", "-m", message);
+		const r = review([base]);
+		expect(r.stdout).toContain("R5-1 still stands: a rename");
+		expect(r.stdout).toContain("R1 (binding");
+	});
+
 	it("says there is nothing to check where nothing governs the diff", () => {
 		const base = seed([buildEntry("R1", { governs: ["guide.html"] })]);
 		fs.writeFileSync(path.join(dir, "other.md"), "y\n");

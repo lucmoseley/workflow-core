@@ -40,12 +40,22 @@ const { readText } = require("./file-read.js");
 const { gh } = require("./gh.js");
 const {
 	GIT_TIMEOUT_MS,
+	execGit,
 	gitCommonDirOrThrow,
 	spawnGitSync,
 	WIDE_SHA,
 } = require("./git.js");
-const { isIsolated, sweepIsolated } = require("./isolated-worktree.js");
+const {
+	isIsolated,
+	sweepIsolated,
+	unlinkArtefacts,
+} = require("./isolated-worktree.js");
 const { readJsonl } = require("./jsonl.js");
+const {
+	findHandEdit,
+	isMakerAlive,
+	parseLanderTreeName,
+} = require("./lander-tree.mts");
 const { ownerTicketOf } = require("./owner-ticket.mts");
 const { pushedRef, VERIFIED_REF } = require("./landing-refs.js");
 const {
@@ -92,6 +102,8 @@ const UNREAD_EDITS = "\0unread";
  *   idleMs: number, at: string }} ArchivedTree
  * @typedef {{ removed: string[], archived: ArchivedTree[], unfinished: UnfinishedTree[], unregistered: string[],
  *   pruned: string[], strays: string[], stores: string[], closed: string[], failed: string[],
+ *   landerRemoved: string[], landerKept: { dir: string, why: string }[],
+ *   landerRefs: string[],
  *   fetchFailed: string | null, pressure: string | null }} Reaped
  * @typedef {{ now: number, cwds: string[], record: string, common: string }}
  *   Pass
@@ -699,21 +711,83 @@ function sweepSnapshots(root, standing, out) {
 			sweepIsolated(dir, { err });
 }
 
-/** @param {string} label */
-const buildSnapshotGone = (label) =>
-	`\`${label}\` is gone. It was a test run's launch snapshot, so the edits filed here were copies of those in the checkout it stood under, which the orphaned-edit check reads itself.`;
+/**
+ * @param {string} dir
+ * @param {boolean} unnamed
+ * @returns {string | null}
+ */
+function whyKept(dir, unnamed) {
+	if (unnamed)
+		return "its name records no lander, so whether one still runs in it cannot be told";
+	const edit = findHandEdit(dir);
+	return edit === null ? null : `it holds ${edit}`;
+}
+
+/** @param {string} root @param {string} dir @param {Reaped} out */
+function keepUnreachedHead(root, dir, out) {
+	const head = git(["rev-parse", "HEAD"], dir);
+	if (git(["for-each-ref", "--count=1", "--contains", head], root) !== "")
+		return;
+	const ref = `refs/stranded/${path.basename(dir)}`;
+	git(["update-ref", ref, head], root);
+	out.landerRefs.push(ref);
+}
+
+/**
+ * @param {string} root
+ * @param {string[]} cwds
+ * @param {Reaped} out
+ */
+function sweepLanderTrees(root, cwds, out) {
+	for (const dir of readWorktreesOrThrow(root)) {
+		const tree = parseLanderTreeName(dir);
+		if (
+			tree === null ||
+			!fs.existsSync(dir) ||
+			(tree.maker !== null && isMakerAlive(tree.maker)) ||
+			cwds.some((cwd) => worktreeHolding(cwd, [dir]))
+		)
+			continue;
+		const why = whyKept(dir, tree.maker === null);
+		if (why !== null) {
+			out.landerKept.push({ dir, why });
+			continue;
+		}
+		try {
+			keepUnreachedHead(root, dir, out);
+			unlinkArtefacts(dir);
+			execGit(["worktree", "remove", "--force", "--force", dir], {
+				cwd: root,
+				stdio: ["ignore", "pipe", "pipe"],
+				timeout: GIT_TIMEOUT_MS,
+			});
+			out.landerRemoved.push(dir);
+		} catch (err) {
+			out.failed.push(`${dir}: ${caught(err).message.trim()}`);
+		}
+	}
+}
+
+/**
+ * @param {string} dir
+ * @param {string} label
+ */
+function buildGoneComment(dir, label) {
+	if (isIsolated(dir))
+		return `\`${label}\` is gone. It was a test run's launch snapshot, so the edits filed here were copies of those in the checkout it stood under, which the orphaned-edit check reads itself.`;
+	if (parseLanderTreeName(dir) !== null)
+		return `\`${label}\` is gone. It was a queue lander's throwaway worktree, so there is no tree left for this filing to act on.`;
+	return null;
+}
 
 /**
  * @param {string} ref
- * @param {{ label: string, root: string }} snapshot
+ * @param {{ label: string, root: string, comment: string }} gone
  * @param {Reaped} out
  * @returns {boolean}
  */
-function closeSnapshotFiling(ref, { label, root }, out) {
-	const closed = closeFiledIssue(ref, {
-		comment: buildSnapshotGone(label),
-		root,
-	});
+function closeGoneFiling(ref, { label, root, comment }, out) {
+	const closed = closeFiledIssue(ref, { comment, root });
 	if (closed.ok) {
 		if (!closed.already) out.closed.push(`#${closed.number}`);
 		return true;
@@ -725,12 +799,13 @@ function closeSnapshotFiling(ref, { label, root }, out) {
 }
 
 /** @param {string} root @param {string} common @param {Reaped} out */
-function closeSnapshotFilings(root, common, out) {
+function closeGoneFilings(root, common, out) {
 	for (const label of readFiledWorktrees(common)) {
 		const dir = path.resolve(root, label);
-		if (!isIsolated(dir) || fs.existsSync(dir)) continue;
+		const comment = buildGoneComment(dir, label);
+		if (comment === null || fs.existsSync(dir)) continue;
 		for (const ref of readWorktreeRefs(common, label))
-			if (closeSnapshotFiling(ref, { label, root }, out))
+			if (closeGoneFiling(ref, { label, root, comment }, out))
 				dropWorktreeFiling(common, label, ref);
 	}
 }
@@ -772,6 +847,9 @@ function reap(cwd) {
 			pruned: [],
 			strays: [],
 			stores: [],
+			landerRemoved: [],
+			landerKept: [],
+			landerRefs: [],
 			closed: [],
 			failed: [],
 			fetchFailed: null,
@@ -784,17 +862,17 @@ function reap(cwd) {
 			out.fetchFailed = caught(err).message.trim();
 		}
 		out.pruned = prune(root);
+		const cwds = readProcesses().map((p) => deref(p.cwd));
+		sweepLanderTrees(root, cwds, out);
 		const base = path.join(root, WORKTREES);
-		if (!fs.existsSync(base)) return out;
-		const pass = {
-			now,
-			cwds: readProcesses().map((p) => deref(p.cwd)),
-			record,
-			common,
-		};
+		if (!fs.existsSync(base)) {
+			closeGoneFilings(root, common, out);
+			return out;
+		}
+		const pass = { now, cwds, record, common };
 		const standing = reapWorktrees(root, pass, out);
 		sweepSnapshots(root, standing, out);
-		closeSnapshotFilings(root, common, out);
+		closeGoneFilings(root, common, out);
 		reapStrays(base, standing, pass, out);
 		reapStores(root, standing, now, out);
 		return out;
@@ -809,15 +887,17 @@ const reportOf = (t) =>
 
 // #7438
 /**
- * @param {UnfinishedTree[]} unfinished
+ * @param {Pick<Reaped, "unfinished" | "landerKept">} trees
  * @param {Record<string, string>} reported
  */
-function selectChanged(unfinished, reported) {
+function selectChanged({ unfinished, landerKept }, reported) {
 	/** @type {Record<string, string>} */
 	const next = {};
 	for (const t of unfinished) next[t.dir] = reportOf(t);
+	for (const t of landerKept) next[t.dir] = t.why;
 	return {
 		unfinished: unfinished.filter((t) => reported[t.dir] !== next[t.dir]),
+		landerKept: landerKept.filter((t) => reported[t.dir] !== next[t.dir]),
 		cleared: Object.keys(reported).filter((dir) => !(dir in next)),
 		reported: next,
 	};

@@ -2186,6 +2186,11 @@ const PLANS = ["", "2", "3"];
 
 const bashrcPath = () => path.join(os.homedir(), ".bashrc");
 
+const AGENTS_FUNCTION =
+	'_wfc_agents() { node "$HOME/workflow-core/scripts/refill-panel-open.js" --if-enabled "$BASHPID"; exec claude agents; }';
+const AGENTS_DEFINED =
+	/^[ \t]*(?:function[ \t]+_wfc_agents\b|_wfc_agents[ \t]*\()/m;
+
 /** @param {string} name */
 const markers = (name) => ({
 	open: `# --- ${name}, one alias per plan ---`,
@@ -2196,7 +2201,7 @@ const markers = (name) => ({
 function buildLaunchBlock(inp) {
 	const aliases = PLANS.map(
 		(d, i) =>
-			`alias ${inp.prefix}${i + 1}='(cd ~/${inp.name} && CLAUDE_CONFIG_DIR=$HOME/.claude${d} claude agents)'`,
+			`alias ${inp.prefix}${i + 1}='(cd ~/${inp.name} && CLAUDE_CONFIG_DIR=$HOME/.claude${d} _wfc_agents)'`,
 	);
 	const { open, close } = markers(inp.name);
 	return [open, ...aliases, close].join("\n");
@@ -2313,29 +2318,45 @@ function blockLead(text) {
  * @returns {string}
  */
 function launchAliases(inp, dryRun) {
-	const file = bashrcPath();
 	const text = readBashrc();
 	const block = buildLaunchBlock(inp);
 	const found = findBlock(text, inp.name);
-	if (found) return keepFoundBlock({ inp, file, found, block });
+	const kept = found
+		? keepFoundBlock({ inp, file: bashrcPath(), found, block })
+		: null;
+	const missing = [
+		...(AGENTS_DEFINED.test(text) ? [] : [AGENTS_FUNCTION]),
+		...(found ? [] : [block]),
+	];
+	if (missing.length > 0) appendBashrc(text, missing.join("\n\n"), dryRun);
+	return kept ?? block;
+}
+
+/**
+ * @param {string} text
+ * @param {string} added
+ * @param {boolean} dryRun
+ */
+function appendBashrc(text, added, dryRun) {
+	const file = bashrcPath();
 	const lead = blockLead(text);
 	const start = `${text}${lead}`.split("\n").length;
-	const range = `${file} lines ${start}-${start + block.split("\n").length - 1}`;
+	const range = `${file} lines ${start}-${start + added.split("\n").length - 1}`;
 	if (dryRun) {
 		report("bashrc", "would", `append to ${range}, backing it up first`);
-		showBlock(block);
-		return block;
+		showBlock(added);
+		return;
 	}
 	const existed = fs.existsSync(file);
 	const backup = `${file}.bak-new-repo-${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}`;
 	if (existed) fs.copyFileSync(file, backup);
-	fs.appendFileSync(file, `${lead}${block}\n`);
+	fs.appendFileSync(file, `${lead}${added}\n`);
 	const broken = bashrcSyntax();
 	if (broken) {
 		if (existed) fs.copyFileSync(backup, file);
 		else fs.rmSync(file);
 		throw new Stop(
-			`the block broke ${file}'s syntax, so ${existed ? `${file} is restored from ${backup}` : "the new file is removed"}`,
+			`the addition broke ${file}'s syntax, so ${existed ? `${file} is restored from ${backup}` : "the new file is removed"}`,
 			{
 				code: 2,
 				output: broken,
@@ -2348,8 +2369,7 @@ function launchAliases(inp, dryRun) {
 		"done",
 		`${range}, ${existed ? `backed up to ${backup}` : "a new file"}`,
 	);
-	showBlock(block);
-	return block;
+	showBlock(added);
 }
 
 function planDigit() {
@@ -2384,6 +2404,7 @@ const initArgs = (inp, pre, clone, noInstall) => [
 	pre.founder,
 	"--project",
 	inp.name,
+	"--refill-panel",
 	"--modules",
 	pre.modules.join(","),
 	...(inp.corpus.length > 0 ? ["--corpus", inp.corpus.join(",")] : []),

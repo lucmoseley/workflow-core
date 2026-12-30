@@ -5,13 +5,20 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { openBeforeHold } from "./lib/direct-run.mts";
+import type { DirectGate } from "./lib/direct-run.mts";
+import {
+	directGateFor,
+	joinTimeout,
+	openBeforeHold,
+	openDirect,
+} from "./lib/direct-run.mts";
 import { exitCodeOf } from "./lib/process-fixture.ts";
 import {
 	dirs,
 	fakeFs,
 	firstCall,
 	isolateEach,
+	parkedChild,
 	qdir,
 	REAL_CHILD_TIMEOUT_MS,
 	readJsonl,
@@ -21,8 +28,10 @@ import {
 	WHOLE,
 	wholeRepo,
 } from "./lib/run-vitest-testkit.ts";
+import { LANDER_RUN } from "./lib/session-id.js";
 import { SUITE_NOT_RUN_EXIT } from "./lib/suite-output.js";
-import { directMark, queueSeat } from "./lib/suite-queue.js";
+import { directMark, queueSeat, readPeerClimbMb } from "./lib/suite-queue.js";
+import { waitUntil } from "./lib/wait-for.ts";
 import { main } from "./run-vitest.js";
 
 isolateEach();
@@ -642,5 +651,192 @@ describe("an unqueued run's direct marker, from its start to its exit (#7323)", 
 			{ queueDir },
 		);
 		expect(heldWith).toEqual([true, false]);
+	});
+});
+
+describe("a direct run's own read of the memory gate (#8667)", () => {
+	const Short = { limb: "memory" as const, mb: 2141, rungMb: 2350 };
+	const Part = [SHARED_FLAG, "scripts/a.test.ts"];
+
+	const launch = async (argv: string[], extra: Record<string, unknown>) => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const queueLog = path.join(path.dirname(queueDir), "exits.jsonl");
+		const said: string[] = [];
+		const { spawnFn, calls } = spawnReturning({ code: 0 });
+		const stdout = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+		try {
+			const code = await main(argv, {
+				spawnFn,
+				root: repo(),
+				fs: fakeFs(),
+				out: { write: () => true },
+				err: { write: (s: string) => said.push(s) },
+				queueDir,
+				queueLog,
+				...extra,
+			});
+			return {
+				code,
+				calls,
+				said: said.join(""),
+				exits: fs.existsSync(queueLog) ? readJsonl(queueLog) : [],
+				marks: ["wfc-suite-queue", "wfc-suite-direct"].flatMap((name) => {
+					const dir = path.join(path.dirname(queueDir), name);
+					return fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+				}),
+			};
+		} finally {
+			stdout.mockRestore();
+		}
+	};
+
+	it("joins the queue and starts no vitest where memory is under its line", async () => {
+		const r = await launch(Part, {
+			directGate: () => Short,
+			gate: () => Short,
+			sleepFn: () => Promise.resolve(),
+			timeoutMs: -1,
+		});
+		expect(r.calls).toHaveLength(0);
+		expect(r.code).toBe(SUITE_NOT_RUN_EXIT);
+		expect(r.said).toMatch(/MemAvailable 2141 MB.*joining the queue/);
+		expect(r.exits).toMatchObject([{ reason: "refused", limb: "memory" }]);
+		expect(r.marks).toEqual([]);
+	});
+
+	it("drops its direct mark before it waits, and runs once the queue's gate opens", async () => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const held: string[][] = [];
+		let short = true;
+		const r = await launch(Part, {
+			queueDir,
+			directGate: () => Short,
+			gate: () => (short ? Short : null),
+			sleepFn: () => {
+				held.push(
+					["wfc-suite-queue", "wfc-suite-direct"].filter(
+						(name) =>
+							fs.readdirSync(path.join(path.dirname(queueDir), name)).length >
+							0,
+					),
+				);
+				short = false;
+				return Promise.resolve();
+			},
+		});
+		expect(held).toEqual([["wfc-suite-queue"]]);
+		expect(r.calls).toHaveLength(1);
+	});
+
+	it("starts at once and says nothing where memory is over its line", async () => {
+		const queueGate = vi.fn(() => Short);
+		const r = await launch(Part, { directGate: () => null, gate: queueGate });
+		expect(r.calls).toHaveLength(1);
+		expect(queueGate).not.toHaveBeenCalled();
+		expect(r.said).not.toMatch(/queue/);
+		expect(r.exits).toEqual([]);
+	});
+
+	it("starts where the gate denies the unweighed run and opens to its weighed selection", async () => {
+		const directGate: DirectGate = (_words, weight) => (weight ? null : Short);
+		const r = await launch(Part, { directGate, gate: () => Short });
+		expect(r.calls).toHaveLength(1);
+		expect(r.exits).toEqual([]);
+	});
+
+	it("joins the queue where a bare run's selection is short though named files would have room", async () => {
+		const directGate: DirectGate = (_words, weight) => (weight ? Short : null);
+		const r = await launch([SHARED_FLAG], {
+			directGate,
+			prober: {
+				probe: () => ({
+					source: null,
+					argv: [],
+					allCached: false,
+					weight: { resolvedFiles: 10, wholeSlot: false },
+				}),
+				emptied: () => null,
+			},
+			gate: () => Short,
+			sleepFn: () => Promise.resolve(),
+			timeoutMs: -1,
+		});
+		expect(r.calls).toHaveLength(0);
+		expect(r.said).toContain("joining the queue");
+	});
+
+	it("never reads the gate for a whole suite", async () => {
+		const directGate = vi.fn(() => Short);
+		const r = await launch(WHOLE, { root: wholeRepo(), directGate });
+		expect(directGate).not.toHaveBeenCalled();
+		expect(r.calls).toHaveLength(1);
+	});
+
+	it("starts one of two runs released together where there is room for one", async () => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const spawned: number[] = [];
+		const children: ReturnType<typeof parkedChild>[] = [];
+		const reads = {
+			queueDir,
+			alive: () => true,
+			ps: () => ({ ok: true as const, rows: [] }),
+			treePssKb: () => 0,
+			parentOf: () => 1,
+		};
+		const denied = (climbMb: number) =>
+			climbMb > 0 ? { ...Short, climbMb } : null;
+		let polls = 0;
+		const optionsOf = (pid: number) => {
+			const own = { ...reads, pid, self: pid };
+			return {
+				...own,
+				direct: openDirect(Part, own),
+				directGate: () => denied(readPeerClimbMb(queueDir, own)),
+				gate: denied,
+				sleepFn: () => {
+					polls++;
+					return new Promise((resolve) => setTimeout(resolve, 5));
+				},
+				spawnFn: () => {
+					spawned.push(pid);
+					const child = parkedChild();
+					children.push(child);
+					return child;
+				},
+			};
+		};
+		const [a, b] = [optionsOf(9_000_001), optionsOf(9_000_002)];
+		const first = launch(Part, a);
+		const second = launch(Part, b);
+		await waitUntil("one run to start", () => spawned.length === 1);
+		const seen = polls;
+		await waitUntil("the held run to poll again", () => polls > seen + 2);
+		expect(spawned).toHaveLength(1);
+		children[0]?.kill();
+		await waitUntil("the held run to start", () => spawned.length === 2);
+		children[1]?.kill();
+		await Promise.all([first, second]);
+		expect(new Set(spawned).size).toBe(2);
+	});
+
+	it("reads no gate for a lander's run, an Actions run or one under an admitted run", () => {
+		const queueDir = path.join(qdir(), "wfc-suite-queue");
+		const under = { queueDir, alive: () => true, parentOf: () => 20 };
+		expect(directGateFor({}, under)).not.toBeNull();
+		expect(directGateFor({ [LANDER_RUN]: "1" }, under)).toBeNull();
+		expect(directGateFor({ GITHUB_ACTIONS: "true" }, under)).toBeNull();
+		const seat = queueSeat({ queue: { queueDir, pid: 20 } });
+		expect(directGateFor({}, under)).not.toBeNull();
+		seat.spawned();
+		expect(directGateFor({}, under)).toBeNull();
+	});
+
+	it("bounds its wait by WFC_DIRECT_WAIT_MS, and by nothing at all under WFC_LOAD_NO_HOLD=1", () => {
+		const capped = { WFC_DIRECT_WAIT_MS: "5000" };
+		expect(joinTimeout({})).toEqual({});
+		expect(joinTimeout(capped)).toEqual({ timeoutMs: 5000 });
+		expect(joinTimeout({ ...capped, WFC_LOAD_NO_HOLD: "1" })).toEqual({
+			timeoutMs: 0,
+		});
 	});
 });

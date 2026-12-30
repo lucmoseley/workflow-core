@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { IssueComment } from "./issue-comments.mts";
 import { askOf, type PaidRow } from "./rulings-owed.mts";
 import {
+	buildSearchQueries,
 	type History,
 	type LogRow,
 	type Ports,
@@ -80,6 +81,7 @@ const NO_HISTORY: History = { settled: new Set(), answers: new Map() };
 const HELD = {
 	id: "R614-1",
 	statement: "Every filing owes a record or a none.",
+	source: "tracker#3 Q1 (A)",
 };
 const REPO = {
 	name: "widgets",
@@ -90,7 +92,14 @@ const REPO = {
 const ELSEWHERE = {
 	name: "workflow-core",
 	tracker: "acme/core-tracker",
-	binding: [{ id: "R8315-1", statement: "Every filing owes a record." }],
+	binding: [
+		{
+			id: "R8315-1",
+			statement: "Every filing owes a record.",
+			source:
+				"acme/core-tracker#8, https://github.com/acme/core-tracker/issues/8",
+		},
+	],
 };
 const NOT_HELD = { entry: "", reason: "no entry states it" };
 const HELD_BY = { entry: HELD.id, reason: "R614-1 states the same rule" };
@@ -112,6 +121,7 @@ const buildPorts = (seen: Seen, over: Partial<Ports> = {}): Ports => ({
 	],
 	transcript: () => null,
 	posted: () => new Set(),
+	search: () => [],
 	judge: (prompt, schema) => {
 		seen.prompts.push(prompt);
 		return judgeHolder(NOT_HELD)(prompt, schema);
@@ -331,14 +341,105 @@ describe("rereadPaid", () => {
 		});
 	});
 
-	it("logs held a ruling another adopter's register holds, where the payment names one of its ids (#8342)", () => {
+	const message =
+		"Stop this. I already told you yes. Don't ask me again, any of you.";
+	const heldSame = { entry: "workflow-core:R8315-1", reason: "same matter" };
+	const judgeSame =
+		(seen: string[], same: object): Ports["judge"] =>
+		(prompt) => {
+			seen.push(prompt);
+			if (prompt.includes("<question>")) return parseJudgeReply(reply(MISSED));
+			return parseJudgeReply(
+				reply(prompt.includes("<message>") ? same : NOT_HELD),
+			);
+		};
+	const runSaid = (
+		answer: string,
+		{ body = `> ${answer}`, comment = "", issue = 8, same = heldSame } = {},
+		search?: Ports["search"],
+	) => {
+		const prompts: string[] = [];
+		const searched: (readonly string[])[] = [];
 		const { read, seen } = run(
-			[
-				buildPaid({
-					source: URL,
-					why: "recorded in workflow-core's register as R8315-1",
-				}),
-			],
+			[buildPaid({ source: URL })],
+			{
+				comments: (repo) =>
+					repo === "acme/core-tracker"
+						? [buildComment(3, comment)]
+						: [buildComment(1, ROUND), buildComment(2, answer)],
+				search:
+					search ??
+					((_phrase, trackers) => {
+						searched.push(trackers);
+						return [{ repo: "acme/core-tracker", issue, body }];
+					}),
+				judge: judgeSame(prompts, same),
+			},
+			NO_HISTORY,
+			{ ...REPO, elsewhere: [ELSEWHERE] },
+		);
+		return { read: read[0], filed: seen.filed, prompts, searched };
+	};
+
+	it("logs held an answer quoted in a ticket whose entry the judge finds on the same matter (#8656)", () => {
+		const { read, filed, prompts, searched } = runSaid(message, {
+			body: `## Luc's words\r\n\r\n> ${message.replace("'", "\u2019")}\r\n\r\nmore`,
+		});
+		expect(read).toMatchObject({
+			outcome: "held",
+			entry: "workflow-core:R8315-1",
+			usage: { costUsd: 0.02 },
+		});
+		expect(searched).toEqual([["acme/tracker", "acme/core-tracker"]]);
+		expect(prompts).toHaveLength(2);
+		expect(prompts[1]).not.toContain(HELD.statement);
+		expect(filed).toEqual([]);
+	});
+
+	it("finds the quote in a comment of the cited ticket (#8656)", () => {
+		const { read } = runSaid(message, { body: "", comment: `> ${message}` });
+		expect(read).toMatchObject({ outcome: "held" });
+	});
+
+	it("goes on to the holder check where the quoting ticket's entry is about another matter (#8656)", () => {
+		const { read, prompts } = runSaid(message, { same: NOT_HELD });
+		expect(read).toMatchObject({
+			outcome: "missed",
+			usage: { costUsd: 0.03 },
+		});
+		expect(prompts).toHaveLength(3);
+	});
+
+	it.each([
+		["a ticket no entry cites quotes it", message, { issue: 80 }],
+		[
+			"the quote holds more than his answer",
+			message,
+			{ body: `> ${message} So.` },
+		],
+		["the ticket names it outside a quote", message, { body: message }],
+		["it is too short to identify", "Yes, go ahead.", {}],
+	])("asks only the holder check where %s (#8656)", (_case, said, ticket) => {
+		const { read, prompts } = runSaid(said, ticket);
+		expect(read).toMatchObject({ outcome: "missed" });
+		expect(prompts).toHaveLength(2);
+	});
+
+	it("fails the payment, keeping what it spent, where the search fails (#8656)", () => {
+		const { read, filed } = runSaid(message, {}, () => {
+			throw new Error("HTTP 403");
+		});
+		expect(read).toMatchObject({
+			outcome: "failed",
+			detail: "the tracker search failed: HTTP 403",
+			usage: { costUsd: 0.01 },
+		});
+		expect(filed).toEqual([]);
+	});
+
+	it("logs held a ruling another adopter's register holds, though the payment names nothing of it (#8656)", () => {
+		const { read, seen } = run(
+			[buildPaid({ source: URL, why: "already recorded as R614-1" })],
 			{
 				judge: judgeHolder({ entry: "workflow-core:R8315-1", reason: "same" }),
 			},
@@ -352,70 +453,50 @@ describe("rereadPaid", () => {
 		expect(seen.filed).toEqual([]);
 	});
 
-	it("hands the holder check another register's entries, qualified, only where the payment names its tracker or one of its ids, or its round sits on that tracker (#8342)", () => {
-		const repo = { ...REPO, elsewhere: [ELSEWHERE] };
-		const named = run(
-			[buildPaid({ source: URL, why: "see acme/core-tracker#8315 Q1" })],
+	it("hands the holder check its own entries and every readable register's, those qualified, past one that could not be read (#8656)", () => {
+		const { read, seen } = run(
+			[buildPaid({ source: URL, why: "gadgets's scripts settle it" })],
 			{},
 			NO_HISTORY,
-			repo,
+			{
+				...REPO,
+				elsewhere: [
+					ELSEWHERE,
+					{ name: "gadgets", tracker: "acme/gadgets", fault: "fetch failed" },
+				],
+			},
 		);
-		expect(named.seen.prompts[1]).toContain(
+		expect(read[0]).toMatchObject({ outcome: "missed" });
+		expect(seen.filed).toHaveLength(1);
+		expect(seen.prompts[1]).toContain(`${HELD.id} — ${HELD.statement}`);
+		expect(seen.prompts[1]).toContain(
 			"workflow-core:R8315-1 — Every filing owes a record.",
 		);
-		expect(named.seen.prompts[1]).toContain(`${HELD.id} — ${HELD.statement}`);
-		const byId = run(
-			[buildPaid({ source: URL, why: "held as R8315-1" })],
-			{},
-			NO_HISTORY,
-			repo,
-		);
-		expect(byId.seen.prompts[1]).toContain("workflow-core:R8315-1");
-		const onItsTracker = run(
-			[
-				buildPaid({
-					source:
-						"https://github.com/acme/core-tracker/issues/7#issuecomment-1",
-				}),
-			],
-			{
+	});
+
+	const onCoreTracker =
+		"https://github.com/acme/core-tracker/issues/7#issuecomment-1";
+
+	it.each([
+		{
+			by: "its tracker",
+			row: buildPaid({ source: URL, why: "see acme/core-tracker#8315" }),
+			over: {},
+		},
+		{
+			by: "its round's tracker",
+			row: buildPaid({ source: onCoreTracker }),
+			over: {
 				comments: () => [
-					{
-						...buildComment(1, ROUND),
-						html_url:
-							"https://github.com/acme/core-tracker/issues/7#issuecomment-1",
-					},
+					{ ...buildComment(1, ROUND), html_url: onCoreTracker },
 					buildComment(2, "Do (A), and always C."),
 				],
 			},
-			NO_HISTORY,
-			repo,
-		);
-		expect(onItsTracker.seen.prompts[1]).toContain("workflow-core:R8315-1");
-		const sharedId = run(
-			[buildPaid({ source: URL, why: "held as R8315-1" })],
-			{},
-			NO_HISTORY,
-			{ ...repo, binding: [{ ...HELD, id: "R8315-1" }] },
-		);
-		expect(sharedId.seen.prompts[1]).not.toContain("workflow-core:");
-		const nameOnly = run(
-			[buildPaid({ source: URL, why: "workflow-core's scripts settle it" })],
-			{},
-			NO_HISTORY,
-			repo,
-		);
-		expect(nameOnly.seen.prompts[1]).not.toContain("workflow-core:");
-		const unnamed = run([buildPaid({ source: URL })], {}, NO_HISTORY, repo);
-		expect(unnamed.seen.prompts[1]).not.toContain("R8315-1");
-	});
-
-	it("logs failed, filing nothing, a payment naming a register that could not be read (#8342)", () => {
-		const { read, seen } = run(
-			[buildPaid({ source: URL, why: "see acme/core-tracker#8315" })],
-			{},
-			NO_HISTORY,
-			{
+		},
+	])(
+		"logs failed, filing nothing, a payment naming by $by a register that could not be read (#8342)",
+		({ row, over }) => {
+			const { read, seen } = run([row], over, NO_HISTORY, {
 				...REPO,
 				elsewhere: [
 					{
@@ -424,12 +505,12 @@ describe("rereadPaid", () => {
 						fault: "fetch failed",
 					},
 				],
-			},
-		);
-		expect(read[0]).toMatchObject({ outcome: "failed" });
-		expect(read[0]?.detail).toContain("workflow-core");
-		expect(seen.filed).toEqual([]);
-	});
+			});
+			expect(read[0]).toMatchObject({ outcome: "failed" });
+			expect(read[0]?.detail).toContain("workflow-core");
+			expect(seen.filed).toEqual([]);
+		},
+	);
 
 	it("asks no holder check where the repo holds no binding entry", () => {
 		const { read, seen } = run([buildPaid({ source: URL })], {}, NO_HISTORY, {
@@ -480,6 +561,20 @@ describe("rereadPaid", () => {
 		});
 		expect(read[0]).toMatchObject({ outcome: "failed", detail: "gh is down" });
 		expect(read).toHaveLength(2);
+	});
+});
+
+describe("buildSearchQueries", () => {
+	it("joins at most six trackers a query and drops the phrase's own quote marks", () => {
+		const trackers = ["a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "a/7"];
+		const [first, second] = buildSearchQueries('say "no" twice', trackers);
+		expect(first?.match(/ OR /g)).toHaveLength(5);
+		expect(second).toBe('"say  no  twice" is:issue (repo:a/7)');
+	});
+
+	it("cuts a long phrase at a word", () => {
+		const [query] = buildSearchQueries("word ".repeat(80).trim(), ["a/1"]);
+		expect(query).toBe(`"${"word ".repeat(40).trim()}" is:issue (repo:a/1)`);
 	});
 });
 

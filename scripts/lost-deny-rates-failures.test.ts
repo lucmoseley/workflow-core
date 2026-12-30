@@ -361,15 +361,14 @@ describe("main — --event and --failures (mantahostels#3356)", () => {
 			"--json",
 			"--failures",
 		).json();
-		const lost = out.rows.reduce(
-			(n: number, r: { lost: number }) => n + r.lost,
-			0,
-		);
+		const losses = out.rows
+			.map((r: { lost: number }) => r.lost)
+			.filter((n: number) => n > 0);
 		const named = out.failures.rows.find(
 			(r: { bucket: string }) => r.bucket === "PostToolUse, guard named",
 		);
 		expect(named.records).toBe(2);
-		expect(lost).toBe(named.records);
+		expect(new Set(losses)).toEqual(new Set([named.records]));
 		expect(out.failures.covered).toBe(3);
 	});
 

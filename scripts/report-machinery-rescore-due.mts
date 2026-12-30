@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import { hostRoot } from "./lib/host-root.js";
-import { readJsonl } from "./lib/jsonl.js";
+import { readWholeJsonlRows } from "./lib/jsonl.js";
 import {
 	DUE_TITLE,
 	judgeDue,
@@ -19,7 +19,7 @@ import { writeFd } from "./lib/write-fd.js";
 
 function readSeedDate(): string {
 	const file = path.join(hostRoot(), RECORD);
-	const seed = parseRecord(readJsonl(file)?.rows).find(
+	const seed = parseRecord(readWholeJsonlRows(file)).find(
 		(r) => r.mode === "seed",
 	);
 	if (seed === undefined)

@@ -1381,7 +1381,6 @@ function render(r, w) {
 		"- The tsc-count limb is a lower bound too: it reads a `tsc` off memwatch's process lines, which list the top few by RSS and by CPU and cut each command short: a 7.0 `tsc` listed by CPU alone, cut at its `node_modules/`, reads as no `tsc`.",
 		"- tsc-count reads a `tsc` as lib/tsc-slot.js does since 27 Oct 2026 15:26 UTC (#3276); before then the gate also counted a queued `--tsc` waiter, so a wait it held then reads here as open or tsc-fifo.",
 		"- A `tsc` admission is matched to no run, so it holds no `admitted` limb, neither a younger `tsc` waiter's nor a suite waiter's (#3203).",
-		"- The lander's own queue wait is not in the exits log; its runs count here only as slot holders and busy workers.",
 		"- A lander run is taken to start its suite seconds before its logged end. Those seconds leave out any wait between its shards, so its hours, and the waits inside them, are lower bounds.",
 		...(r.unread.absent.length > 0
 			? [

@@ -295,7 +295,7 @@ describe("the Rulings: grammar", () => {
 	] as [string, string, { named?: string[]; departed?: string[] }][])(
 		"accepts %s",
 		(_name, text, want) => {
-			const read = reviewEntries(r, [], text);
+			const read = reviewEntries(r, [], [text]);
 			expect(ids(read.entries)).toEqual(want.named ?? []);
 			expect(read.departed.map((d) => `${d.id}:${d.effect}`)).toEqual(
 				want.departed ?? [],

@@ -46,9 +46,21 @@ export const buildMigrationNote = (verify: string, residue = "{}") =>
 		"",
 	].join("\n");
 
-export const buildAdopter = (tmp: string, ref: string) => {
-	const adopter = path.join(tmp, "adopter");
+export const buildHome = (tmp: string) => path.join(tmp, "home");
+
+export const buildAdopter = (tmp: string, ref: string, name = "adopter") => {
+	const adopter = path.join(buildHome(tmp), name);
 	fs.mkdirSync(path.join(adopter, ".claude"), { recursive: true });
+	fs.mkdirSync(path.join(adopter, ".husky"));
+	fs.writeFileSync(
+		path.join(adopter, ".husky/pre-commit"),
+		"#!/bin/sh\nexit 0\n",
+		{ mode: 0o755 },
+	);
+	fs.writeFileSync(
+		path.join(adopter, ".claude/workflow-core.json"),
+		JSON.stringify({ contract: 1 }),
+	);
 	fs.writeFileSync(
 		path.join(adopter, ".claude/settings.json"),
 		JSON.stringify({
@@ -61,6 +73,20 @@ export const buildAdopter = (tmp: string, ref: string) => {
 		}),
 	);
 	return adopter;
+};
+
+export const publishAdopter = (tmp: string, adopter: string) => {
+	const hooks = path.join(tmp, "no-hooks");
+	fs.mkdirSync(hooks, { recursive: true });
+	initGitRepo(adopter, hooks);
+	const git = (...args: string[]) =>
+		execFileSync("git", args, { cwd: adopter, encoding: "utf8" }).trim();
+	git("add", "--all");
+	git("commit", "-qm", "adopter");
+	git("branch", "-M", "main");
+	const origin = `${adopter}-origin.git`;
+	git("clone", "-q", "--bare", adopter, path.join(tmp, path.basename(origin)));
+	git("remote", "add", "origin", path.join(tmp, path.basename(origin)));
 };
 
 export const withHelperCheck = (adopter: string, body: string) => {
@@ -118,6 +144,8 @@ export function releaseRepoFixture() {
 		);
 		write("package.json", JSON.stringify(engines ? { engines } : {}));
 		write("self-plugin/hooks/hooks.json", JSON.stringify({ hooks: {} }));
+		for (const hook of fs.readdirSync(path.join(CORE, ".husky")))
+			write(`.husky/${hook}`, "exit 0\n");
 		fs.symlinkSync(path.join(scripts, "scripts"), path.join(at.dir, "scripts"));
 		git("add", "--all");
 		git("commit", "-qm", "v1.0.0");
@@ -141,11 +169,16 @@ export function releaseRepoFixture() {
 	};
 	const tearDown = () => fs.rmSync(at.tmp, { recursive: true, force: true });
 
-	const dryRunAdopter = (adopter: string, env: NodeJS.ProcessEnv = {}) =>
-		runInProcess(SCRIPT, ["--dry-run-adopter", adopter], {
+	const release = (env: NodeJS.ProcessEnv = {}) =>
+		runInProcess(SCRIPT, [], {
 			cwd: at.dir,
-			env: { ...process.env, CLAUDE_PROJECT_DIR: at.dir, ...env },
+			env: {
+				...process.env,
+				CLAUDE_PROJECT_DIR: at.dir,
+				HOME: buildHome(at.tmp),
+				...env,
+			},
 		});
 
-	return { at, git, setUp, tearDown, dryRunAdopter };
+	return { at, git, setUp, tearDown, release };
 }

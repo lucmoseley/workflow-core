@@ -40,6 +40,15 @@
 		],
 		"allowlist": [
 			{
+				"path": ".claude/declines/register.jsonl",
+				"anchors": [
+					{
+						"anchor": "The real child renders only above 1,800 MB free",
+						"needle": "1,800 MB"
+					}
+				]
+			},
+			{
 				"path": "docs/environment.md",
 				"anchors": [
 					{
@@ -992,34 +1001,6 @@
 				"anchors": [
 					"it covers, to 55,943 B"
 				]
-			}
-		]
-	},
-	"agent-bill-objective": {
-		"needles": [
-			{
-				"needle": "$400",
-				"scanned": true
-			}
-		],
-		"allowlist": [
-			{
-				"path": "docs/capacity-procurement-ladder.md",
-				"anchors": [
-					"not a bill below $400",
-					"Revives only if the founder lowers the ceiling below $400",
-					"took the bill from $400 to $600"
-				]
-			},
-			{
-				"path": "scripts/check-roadmap-valid.test.ts",
-				"anchors": [
-					"validate-p0 · bill $400 · no change."
-				]
-			},
-			{
-				"path": "scripts/lib/refill-panel.test.ts",
-				"lines": []
 			}
 		]
 	},

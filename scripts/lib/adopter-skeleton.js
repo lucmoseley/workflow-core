@@ -160,7 +160,7 @@ function substitute(text, values) {
 }
 
 /**
- * @param {{founder: string, corpus?: string[], modules: Module[], categories: Record<string, string>, commands: Record<string, string|null>, roadmapVersion?: string, walkedTo?: string}} at
+ * @param {{founder: string, corpus?: string[], modules: Module[], categories: Record<string, string>, commands: Record<string, string|null>, roadmapVersion?: string, walkedTo?: string, refillPanel?: boolean}} at
  * @returns {string}
  */
 function renderConfig({
@@ -171,6 +171,7 @@ function renderConfig({
 	commands,
 	roadmapVersion,
 	walkedTo,
+	refillPanel,
 }) {
 	/** @type {Record<string, unknown>} */
 	const config = { contract: CONTRACT, founder };
@@ -187,6 +188,7 @@ function renderConfig({
 		if (Number.isInteger(major)) config.roadmapMajorPin = major;
 	}
 	config.admissionGate = false;
+	if (refillPanel) config.refillPanel = true;
 	config.alwaysLoaded = ["CLAUDE.md", "AGENTS.md", ".claude/workflow-core.md"];
 	return formatConfigJson(config);
 }

@@ -134,6 +134,12 @@ the full history of what a walk once owed survives.
   them — so the reporter below re-reads it (#7428).
 - **`notice`** — print it once, then clear it.
 
+**An `[act]` step that mends what a release breaks names the failure**, as
+`` `<repo folder>:<failing check>` `` in one code span, such as
+`` `design-vault:test/bundle.test.js` ``. A release cut refuses each adopter
+failure no step names, printing the span to add; the check is a test file, `helper_check`, `commit`
+or `commands.test`. <!-- ruling:R8625-1 ruling:R8625-5 -->
+
 **The discharge route**, `scripts/steps-owed.js` — the only writer of this
 field outside the walker:
 

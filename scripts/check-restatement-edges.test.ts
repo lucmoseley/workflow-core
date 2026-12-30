@@ -189,6 +189,30 @@ describe("check-restatement-edges", () => {
 		expect(after.outcome).toBe("OK");
 	});
 
+	it("reads a .mts file a sidecar gloss names as named (#8660)", () => {
+		track("scripts/glossed.mts", "// the retail leg totals $45\n");
+		writeMap(
+			[
+				row("scripts/glossed.mts", "free-edit"),
+				row("docs/owner.md", "s"),
+				row(MAP, "s"),
+			],
+			[entry("B1", "Blended average order value ≈ $45")],
+		);
+		edges({
+			B1: {
+				paths: [
+					{
+						path: "docs/owner.md",
+						gloss: "derived alongside `scripts/glossed.mts`",
+					},
+				],
+			},
+		});
+
+		expect(json().hits).toEqual([]);
+	});
+
 	it("still reports a file the sidecar's note or locator names, which as often denies the edge as cites it", () => {
 		track("docs/noted.md", "the retail leg totals $45\n");
 		writeMap(

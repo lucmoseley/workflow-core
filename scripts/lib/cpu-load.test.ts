@@ -19,7 +19,7 @@ const SCRIPTS: Record<string, string> = {
 	"outer.sh": "#!/usr/bin/env bash\nbash loaded.sh\n",
 	"outer2.sh": "#!/usr/bin/env bash\nbash outer.sh\n",
 	"capped.sh":
-		"systemd-run --user --scope -p CPUQuota=200% bash -c 'yes >/dev/null & wait'\n",
+		"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=200% bash -c 'yes >/dev/null & wait'\n",
 	"quiet.sh":
 		"#!/usr/bin/env bash\nyes | head -3\nwhile :; do sleep 1; done &\n",
 	"busy.sh": "while true; do :; done &\n\n\n",
@@ -73,7 +73,7 @@ const refused8 = (shown: string, why = G) =>
 
 Synthetic load runs inside a cap of at most 4 cores, the whole load under one cap:
 
-  systemd-run --user --scope -p CPUQuota=400% -- bash -c '<the load>; wait'
+  systemd-run --user --scope -p CPUQuota=400% -p MemoryMax=3584M -p MemorySwapMax=0 -p OOMPolicy=continue -- bash -c '<the load>; wait'
   taskset -c 0-3 bash -c '<the load>; wait'
 
 \`yes | <command>\`, feeding a command, passes.`;
@@ -87,7 +87,7 @@ describe("an uncapped generator is refused (#2710)", () => {
 		"./loaded.sh",
 		"bash outer.sh",
 		`bash -c '${LOOP}'`,
-		`systemd-run --user --scope -p CPUQuota=800% bash -c '${LOOP}'`,
+		`systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=800% bash -c '${LOOP}'`,
 		"systemd-run --user --scope bash loaded.sh",
 		"taskset -c 0-7 bash loaded.sh",
 		"taskset 0xff yes >/dev/null &",
@@ -113,7 +113,7 @@ describe("an uncapped generator is refused (#2710)", () => {
 		"yes | cat >/dev/null &",
 		"yes >/dev/null | true &",
 		"bash --rcfile x.sh -c 'yes >/dev/null &'",
-		"systemd-run --user --scope -p CPUQuota=400.5% yes >/dev/null &",
+		"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=400.5% yes >/dev/null &",
 		'flock /l -c "yes > /dev/null &"',
 		'flock /l -c "true\nyes > /dev/null &"',
 		'flock /l -c "true; yes > /dev/null &"',
@@ -131,7 +131,7 @@ describe("an uncapped generator is refused (#2710)", () => {
 	});
 
 	it.each([
-		"for c in 0 1 2 3 4 5 6 7; do systemd-run --user --scope -p CPUQuota=100% yes >/dev/null & done",
+		"for c in 0 1 2 3 4 5 6 7; do systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=100% yes >/dev/null & done",
 		"taskset -c 4-7 yes >/dev/null & taskset -c 0-3 yes >/dev/null &",
 		"for i in 1 2; do bash capped.sh & done",
 	])("adds up two caps: %s", (command) => {
@@ -173,7 +173,7 @@ describe("an uncapped generator is refused (#2710)", () => {
 	});
 
 	it("sizes the cap to half the cores, and to one core on a one-core machine", () => {
-		const command = `systemd-run --user --scope -p CPUQuota=200% bash -c '${LOOP}'`;
+		const command = `systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=200% bash -c '${LOOP}'`;
 		expect(refusal(command, { cores: "2" })).toContain(G);
 		expect(refusal(command, { cores: "4" })).toBeNull();
 		expect(refusal("taskset -c 0 yes >/dev/null &", { cores: "3" })).toBeNull();
@@ -183,7 +183,9 @@ describe("an uncapped generator is refused (#2710)", () => {
 		const one = refusal("yes >/dev/null &", { cores: "1" });
 		expect(one).toContain("this machine's 1 cores;");
 		expect(one).toContain("a cap of at most 1 cores,");
-		expect(one).toContain("-p CPUQuota=100% -- bash -c");
+		expect(one).toContain(
+			"-p CPUQuota=100% -p MemoryMax=3584M -p MemorySwapMax=0 -p OOMPolicy=continue -- bash -c",
+		);
 		expect(one).toContain("taskset -c 0-0 bash -c");
 		expect(
 			refusal("systemd-run -p CPUQuota=100% yes &", { cores: "1" }),
@@ -193,10 +195,10 @@ describe("an uncapped generator is refused (#2710)", () => {
 
 describe("a capped generator, and every other command, passes (#2710)", () => {
 	it.each([
-		`systemd-run --user --scope -p CPUQuota=200% bash -c '${LOOP}; wait'`,
-		`systemd-run --user --scope -p CPUQuota=200% -- bash -c '${LOOP}; wait'`,
-		"systemd-run --user --scope --property=CPUQuota=400% bash loaded.sh",
-		"systemd-run --user --scope -p CPUQuota=200% bash scripts/bg-run.sh run load bash loaded.sh",
+		`systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=200% bash -c '${LOOP}; wait'`,
+		`systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=200% -- bash -c '${LOOP}; wait'`,
+		"systemd-run --user --scope -p MemoryMax=1G --property=CPUQuota=400% bash loaded.sh",
+		"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=200% bash scripts/bg-run.sh run load bash loaded.sh",
 		"taskset -c 0-1 bash loaded.sh",
 		"taskset -c 0,2,4,6 stress-ng --cpu 4",
 		"taskset 0x3 yes > /dev/null &",
@@ -218,8 +220,8 @@ describe("a capped generator, and every other command, passes (#2710)", () => {
 		"while ((i < 10)); do :; done &",
 		"while true; do nc -l 8080; done &",
 		"case $x in stress | stress-ng) echo hi ;; esac",
-		"systemd-run --user --scope -p CPUQuota=400.0% yes >/dev/null &",
-		"systemd-run --user --scope -p CPUQuota=400% bash -c 'systemd-run --user --scope -p CPUQuota=100% yes >/dev/null & systemd-run --user --scope -p CPUQuota=100% yes >/dev/null & wait'",
+		"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=400.0% yes >/dev/null &",
+		"systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=400% bash -c 'systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=100% yes >/dev/null & systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=100% yes >/dev/null & wait'",
 		"taskset -c 0-7:2 yes >/dev/null &",
 		'taskset -c "$HALF" yes >/dev/null &',
 		"bash -n scripts/guard-cpu-load.sh",
@@ -639,7 +641,7 @@ describe("where it looks", () => {
 
 	it.each([
 		"flock /l taskset -c 0 bash -c 'yes >/dev/null &'",
-		"flock /l systemd-run --user --scope -p CPUQuota=100% bash -c 'yes >/dev/null &'",
+		"flock /l systemd-run --user --scope -p MemoryMax=1G -p CPUQuota=100% bash -c 'yes >/dev/null &'",
 		"nice flock /l taskset -c 0-1 bash -c 'yes & yes &'",
 	])(
 		"reads the cap a script wrapper runs before its script: %s (#7754)",
@@ -750,7 +752,9 @@ describe("the edges each rule turns on", () => {
 		expect(refusal("systemd-run --property CPUQuota=900% yes &")).toContain(G);
 		expect(refusal("systemd-run --property CPUQuota=100% yes &")).toBeNull();
 		expect(refusal("systemd-run -u name yes &")).toContain(G);
-		expect(refusal("systemd-run -p CPUQuota=100% --user yes &")).toBeNull();
+		expect(
+			refusal("systemd-run -p CPUQuota=100% -p MemoryMax=1G --user yes &"),
+		).toBeNull();
 		expect(refusal('systemd-run --user "yes" >/dev/null &')).toContain(G);
 	});
 
@@ -952,4 +956,73 @@ describe("a command's head is read past shell-parse's reserved words (#6309)", (
 			expect(refusal(command)).toBeNull();
 		},
 	);
+});
+
+const CAPS = "-p MemoryMax=3584M -p MemorySwapMax=0 -p OOMPolicy=continue";
+const JUDGE = `systemd-run --user --unit=t8624-judge --working-directory=$PWD -E PATH="$PATH" sh -c 'python3 judge.py build 4 >> judge.log 2>&1'`;
+const REV2 = `systemd-run --user --unit=t8624-rev2 --working-directory=$PWD -E PATH="$PATH" sh -c 'python3 run.py review2 "" 3 >> run2.log 2>&1'`;
+const buildCapped = (c: string) => c.replace("--user", `--user ${CAPS}`);
+
+describe("a systemd-run --user launch with no memory cap is refused (#8668)", () => {
+	it.each([
+		JUDGE,
+		REV2,
+		`cd kit\n${JUDGE}\n${buildCapped(REV2)}`,
+		"systemd-run --user --scope -- true",
+		"systemd-run --user --unit=x true",
+		"systemd-run --user -p MemoryMax=3585M true",
+		"systemd-run --user -p MemoryMax=4G true",
+		"systemd-run --user -p MemoryMax=infinity true",
+		"systemd-run --user -p MemoryMax=20% true",
+		'systemd-run --user -p MemoryMax="$CAP" true',
+		"systemd-run --user -p MemoryMax= true",
+		"systemd-run --user -p MemoryMax=1G -p MemoryMax=infinity true",
+		"systemd-run --user -p MemoryHigh=1G true",
+		"systemd-run --user true -p MemoryMax=1G",
+		"timeout 60 systemd-run --user true",
+		"taskset -c 0-3 systemd-run --user true",
+		"systemd-run --user -p MemoryMax=1G -p CPUQuota=100% bash -c 'systemd-run --user true'",
+		"until systemd-run --user --wait true; do sleep 5; done",
+		"while ! systemd-run --user --scope true; do sleep 5; done",
+		"bash -c 'systemd-run --user true'",
+		"systemd-run --user --scope -p CPUQuota=200% bash -c 'yes >/dev/null & wait'",
+	])("refuses %s", (command) => {
+		expect(refusal(command)).toContain("sets no memory cap within");
+	});
+
+	it.each([
+		buildCapped(JUDGE),
+		buildCapped(REV2),
+		"systemd-run --user --scope -p MemoryMax=3584M true",
+		"systemd-run --user -p MemoryMax=3758096384 true",
+		"systemd-run --user -pMemoryMax=3.5G true",
+		"systemd-run --user --property MemoryMax=512M true",
+		"systemd-run --user --property=MemoryMax=1G true",
+		"systemd-run --user --help",
+		"systemd-run --user --on-boot 30 -p MemoryMax=1G true",
+		"until systemd-run --user -p MemoryMax=1G true; do sleep 5; done",
+		"systemd-run --version",
+		"which systemd-run",
+		"grep -rn 'systemd-run --user' scripts",
+		'echo "systemd-run --user true"',
+		"cat > x.md <<'E'\nsystemd-run --user true\nE",
+	])("passes %s", (command) => {
+		expect(refusal(command)).toBeNull();
+	});
+
+	it("says why and gives a spelling that passes", () => {
+		const said = refusal("systemd-run --user --unit=x true") ?? "";
+		expect(said).toContain(CAPS);
+		expect(said).toContain("fewer things at once");
+		expect(refusal(`systemd-run --user ${CAPS} -- true`)).toBeNull();
+	});
+
+	it("the synthetic-load refusal's command passes both checks", () => {
+		const said = refusal("yes >/dev/null &") ?? "";
+		const line = said.split("\n").find((l) => l.includes("systemd-run")) ?? "";
+		expect(line).toContain(CAPS);
+		expect(
+			refusal(line.trim().replace("<the load>", "yes >/dev/null &")),
+		).toBeNull();
+	});
 });

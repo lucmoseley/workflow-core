@@ -3,7 +3,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { BASHRC, newRepoSuite, sandbox, statusOf } from "./new-repo-testkit.ts";
+import {
+	AGENTS_FUNCTION,
+	BASHRC,
+	newRepoSuite,
+	sandbox,
+	statusOf,
+	TIDES_BLOCK,
+} from "./new-repo-testkit.ts";
 
 newRepoSuite();
 
@@ -42,6 +49,14 @@ describe("new-repo.js and the ~/.bashrc launch block", () => {
 		const r = s.run("--dry-run");
 		expect(r.status, r.stdout).toBe(0);
 		expect(statusOf(r.stdout, "bashrc")).toBe("would");
+	});
+
+	it("appends the block alone where ~/.bashrc already defines _wfc_agents", () => {
+		const s = sandbox({ bashrc: `${BASHRC}${AGENTS_FUNCTION}\n` });
+		const r = s.run("--dry-run");
+		expect(r.status, r.stdout).toBe(0);
+		expect(r.stdout).toContain(TIDES_BLOCK.replace(/^/gm, "  "));
+		expect(r.stdout).not.toContain("_wfc_agents() {");
 	});
 
 	it("refuses, exit 2, where ~/.bashrc already fails bash -n, and creates nothing", () => {

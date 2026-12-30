@@ -22,14 +22,13 @@ const { readLatestTag } = require("./lib/release-tags.js");
 const { runVerify } = require("./lib/verify-run.js");
 const { VERIFIED_REF } = require("./lib/landing-refs.js");
 const {
-	buildCommandUndeclaredLine,
 	readConfig,
 	MIGRATIONS_DIR,
 	UPSTREAM_CODE_REPO,
 } = require("./lib/workflow-core-config.js");
 const { validateNote, parseNote } = require("./lib/migration-note.js");
 const { gh, ghApiSlurp, ghJson, parseErrLine } = require("./lib/gh.js");
-const { flagValue, parseOrCode } = require("./lib/cli-args.js");
+const { parseOrCode } = require("./lib/cli-args.js");
 const { runLinkSync } = require("./lib/link-writer.js");
 const { scriptPath } = require("./lib/script-path.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
@@ -42,6 +41,7 @@ const {
 } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
 const { isCoreHost } = require("./lib/plugin-state.js");
+const { trialAdopters } = require("./lib/adopter-trial.mts");
 const { caught } = require("./lib/caught.js");
 const { isMalformedAnswer } = require("./lib/outcome-error.js");
 const { isSameRepo } = require("./lib/issue-ref.mts");
@@ -51,11 +51,9 @@ const MIGRATION_LABEL = takesLabel("implement");
 const HOLD_REL = `${MIGRATIONS_DIR}/hold.txt`;
 
 const CLI = {
-	usage:
-		"usage: node scripts/release-plugin.js [--push] [--dry-run-adopter <path>] [--file-bump-issues]",
+	usage: "usage: node scripts/release-plugin.js [--push] [--file-bump-issues]",
 	flags: {
 		"--push": /** @type {const} */ ("boolean"),
-		"--dry-run-adopter": /** @type {const} */ ("value"),
 		"--file-bump-issues": /** @type {const} */ ("boolean"),
 	},
 };
@@ -130,25 +128,6 @@ function surfaceContractOrThrow(root) {
 	throw new Error(
 		`the helper surface breaks its contract — ${faults.length > 0 ? faults.join("; ") : String(report?.summary)}`,
 	);
-}
-
-/**
- * @param {string} adopterRoot
- * @param {string} pluginRoot
- * @param {NodeJS.ProcessEnv} env
- * @returns {string}
- */
-function helperCheck(adopterRoot, pluginRoot, env) {
-	const command = readConfig({ root: adopterRoot, quiet: true }).commands
-		.helper_check;
-	if (!command)
-		return `helper check: SKIPPED (${buildCommandUndeclaredLine("helper_check")})\n`;
-	verifyOrThrow(adopterRoot, command, "the dry-run adopter's helper check", {
-		...env,
-		CLAUDE_PROJECT_DIR: adopterRoot,
-		WORKFLOW_CORE_DIR: pluginRoot,
-	});
-	return `helper check: passed (\`${command}\`)\n`;
 }
 
 /**
@@ -253,59 +232,6 @@ function readNoteOrThrow(root, tag) {
 }
 
 /**
- * @param {string} dryRunAdopter
- * @param {string} tmp
- * @param {string} outDir
- * @param {NodeJS.ProcessEnv} verifyEnv
- * @returns {string}
- */
-function walkAdopter(dryRunAdopter, tmp, outDir, verifyEnv) {
-	// #291 #296
-	const adopterCopy = path.join(tmp, "adopter");
-	const unwanted = new Set(["node_modules", ".git"]);
-	fs.cpSync(dryRunAdopter, adopterCopy, {
-		recursive: true,
-		dereference: true,
-		filter: (from) => !unwanted.has(path.basename(from)),
-	});
-	git(adopterCopy, ["init", "-q"]);
-	// #6300
-	const { WFC_SCRIPT_ROOT: _, WFC_PLUGIN_ROOT: __, ...env } = verifyEnv;
-	const walk = spawnRaw(
-		process.execPath,
-		[
-			path.join(outDir, "scripts/lib/resolve-core.js"),
-			"scripts/upgrade.js",
-			"--root",
-			adopterCopy,
-			"--offline",
-		],
-		{
-			cwd: adopterCopy,
-			env: {
-				...env,
-				CLAUDE_PROJECT_DIR: adopterCopy,
-				WORKFLOW_CORE_DIR: outDir,
-			},
-			timeout: VERIFY_TIMEOUT_MS,
-		},
-	);
-	if (walk.status !== 0) {
-		const ended = walk.error?.message ?? `exit ${walk.status ?? walk.signal}`;
-		const said = walk.stderr.trim();
-		throw refusal(
-			`dry-run adopter walk failed (${ended})${said ? `: ${said}` : ""}`,
-		);
-	}
-	const adopterOut = walk.stdout.split("\n").filter((l) => l !== "");
-	return (
-		`adopter walk: passed against ${dryRunAdopter}\n` +
-		adopterOut.map((l) => `  ${l}\n`).join("") +
-		helperCheck(adopterCopy, outDir, env)
-	);
-}
-
-/**
  * @param {string} root
  */
 function refuseIfHeld(root) {
@@ -332,10 +258,10 @@ function verifiedOrThrow(root) {
 
 /**
  * @param {string} root
- * @param {{dryRunAdopter?: string}} [opts]
- * @returns {{tag: string, commit: string, adopterLine: string}}
+ * @param {import("./lib/refill-repos.js").Adopters} adopters
+ * @returns {{tag: string, commit: string, trialText: string}}
  */
-function release(root, { dryRunAdopter } = {}) {
+function release(root, adopters) {
 	if (git(root, ["status", "--porcelain"]) !== "") {
 		throw new Error(
 			"the working tree is dirty — commit or stash before releasing",
@@ -349,13 +275,6 @@ function release(root, { dryRunAdopter } = {}) {
 	noteAheadOrThrow(root, tag);
 	const note = readNoteOrThrow(root, tag);
 	surfaceContractOrThrow(root);
-	if (
-		dryRunAdopter &&
-		!fs.statSync(dryRunAdopter, { throwIfNoEntry: false })?.isDirectory()
-	) {
-		throw new Error(`--dry-run-adopter ${dryRunAdopter} is not a directory`);
-	}
-
 	const config = readConfig({ root, quiet: true });
 
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-release-"));
@@ -390,9 +309,19 @@ function release(root, { dryRunAdopter } = {}) {
 		});
 		buildTree(src, outDir);
 
-		const adopterLine = dryRunAdopter // ruling:R7738-58
-			? walkAdopter(dryRunAdopter, tmp, outDir, verifyEnv)
-			: "adopter walk: SKIPPED (no --dry-run-adopter given)\n";
+		const trial = trialAdopters({
+			adopters,
+			coreRepo: root,
+			pluginName: plugin.name,
+			candidate: { dir: outDir, version: plugin.version },
+			note,
+			tmp: path.join(tmp, "trial"),
+		});
+		const isRefused = trial.refusals.length > 0; // ruling:R8625-1 ruling:R8625-2
+		if (isRefused)
+			throw refusal(
+				`${tag} is not tagged, since ${trial.refusals.length} adopter trial(s) failed:\n${trial.refusals.join("\n\n")}\n\n${trial.text}`,
+			);
 
 		const source = git(root, ["rev-parse", "HEAD"]);
 		const gitDir = git(root, ["rev-parse", "--absolute-git-dir"]);
@@ -407,7 +336,7 @@ function release(root, { dryRunAdopter } = {}) {
 			buildReleaseMessage(plugin.name, tag, source),
 		]);
 		git(root, ["tag", "-a", tag, commit, "-m", `${plugin.name} ${tag}`]);
-		return { tag, commit, adopterLine };
+		return { tag, commit, trialText: trial.text };
 	} finally {
 		fs.rmSync(tmp, { recursive: true, force: true });
 	}
@@ -569,16 +498,15 @@ function fileBumpIssues(repos, tag) {
 }
 
 /**
- * @param {string} home
- * @returns {{repos: string[], unresolved: BumpFailure[], excluded: import("./lib/refill-repos").LeftOut[]}}
+ * @param {string[]} checkouts
+ * @returns {{repos: string[], unresolved: BumpFailure[]}}
  */
-function readBumpTrackers(home) {
+function readBumpTrackers(checkouts) {
 	/** @type {string[]} */
 	const repos = [];
 	/** @type {BumpFailure[]} */
 	const unresolved = [];
-	const adopters = readAdopterCheckouts(home);
-	for (const root of adopters.included) {
+	for (const root of checkouts) {
 		if (isCoreHost(root)) continue;
 		/** @type {string|null} */
 		let tracker;
@@ -600,34 +528,21 @@ function readBumpTrackers(home) {
 		const seen = tracker;
 		if (!repos.some((r) => isSameRepo(r, seen))) repos.push(seen);
 	}
-	return {
-		repos,
-		unresolved,
-		excluded: adopters.excluded,
-	};
+	return { repos, unresolved };
 }
 
 /**
  * @param {string} tag
  * @param {string} home
+ * @param {import("./lib/refill-repos.js").Adopters} adopters
  * @returns {{report: string, trackerFailure: boolean}}
  */
-function buildBumpIssueReport(tag, home) {
+function buildBumpIssueReport(tag, home, adopters) {
 	let report = "";
-	// #242
-	let trackers;
-	try {
-		trackers = readBumpTrackers(home);
-	} catch (err) {
-		return {
-			report: `failed bump issues:\n  ${home} (${caught(err).message})\n    retry: open each adopter's bump issue by hand\n`,
-			trackerFailure: true,
-		};
-	}
-	const { repos, unresolved, excluded } = trackers;
+	const { repos, unresolved } = readBumpTrackers(adopters.included);
 	const { filed, failed } = fileBumpIssues(repos, tag);
 	failed.unshift(...unresolved);
-	for (const e of excluded)
+	for (const e of adopters.excluded)
 		report += `bump issue skipped: ${e.root} (${e.why})\n`;
 	if (filed.length > 0) report += `filed bump issues: ${filed.join(", ")}\n`;
 	if (filed.length === 0 && failed.length === 0)
@@ -647,16 +562,15 @@ function main(argv) {
 	if (typeof parsed === "number") return parsed;
 	const { flags } = parsed;
 	const args = {
-		dryRunAdopter: flagValue(flags, "--dry-run-adopter"),
 		push: flags["--push"] === true,
 		fileBumpIssues: flags["--file-bump-issues"] === true,
 	};
 	try {
 		const root = worktreeRoot();
-		const { tag, commit, adopterLine } = release(root, {
-			dryRunAdopter: args.dryRunAdopter,
-		});
-		let report = `tagged ${tag} at ${commit}\n${adopterLine}`;
+		const home = homeDir();
+		const adopters = readAdopterCheckouts(home);
+		const { tag, commit, trialText } = release(root, adopters);
+		let report = `tagged ${tag} at ${commit}\n${trialText}`;
 		if (args.push) {
 			git(root, ["push", "origin", tag]);
 			report += `pushed ${tag}\n`;
@@ -664,7 +578,7 @@ function main(argv) {
 			report += `publish: git push origin ${tag}\n`;
 		}
 		const bump = args.fileBumpIssues
-			? buildBumpIssueReport(tag, homeDir())
+			? buildBumpIssueReport(tag, home, adopters)
 			: { report: "", trackerFailure: false };
 		report += bump.report;
 		const trackerFailure = bump.trackerFailure;

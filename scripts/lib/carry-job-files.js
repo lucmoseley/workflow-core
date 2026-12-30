@@ -5,7 +5,7 @@ const { escapeRe } = require("./regex-group.mts");
 const { relativeUnder } = require("./is-under.mts");
 const { trimEndRun } = require("./trim-run.mts");
 const { parseJsonlRow } = require("./jsonl.js");
-const { readWholeLines } = require("./session-transcript.js");
+const { readTranscriptLines } = require("./session-transcript.js");
 const { realPathOrNull } = require("./real-path.js");
 
 /**
@@ -89,23 +89,11 @@ const buildCarriedNote = (carried) =>
  * @param {string} jobId
  */
 function readUserTurnsNaming(file, jobId) {
-	let fd;
-	try {
-		fd = fs.openSync(file, "r");
-	} catch (err) {
-		if (/** @type {NodeJS.ErrnoException} */ (err).code === "ENOENT") return "";
-		throw err;
-	}
 	const needle = `${path.sep}jobs${path.sep}${jobId}${path.sep}`;
 	/** @type {string[]} */
 	const said = [];
-	try {
-		for (const chunk of readWholeLines(fd))
-			for (const line of chunk.toString("utf8").split("\n"))
-				if (line.includes(needle)) said.push(...userWords(line));
-	} finally {
-		fs.closeSync(fd);
-	}
+	for (const line of readTranscriptLines(file))
+		if (line.includes(needle)) said.push(...userWords(line));
 	return said.join("\n");
 }
 

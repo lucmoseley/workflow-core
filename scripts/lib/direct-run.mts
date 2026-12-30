@@ -1,9 +1,19 @@
+import { DIRECT_WAIT_ENV, LOAD_NO_HOLD_ENV } from "./cpu-sample.js";
+import type { GateDenial } from "./gate-wait.js";
+import { describeLimb } from "./gate-wait.js";
 import { QUEUE_FLAG } from "./launch-route.js";
 import type { PartAdmission } from "./part-suite-peak.js";
 import { isLanderRun } from "./session-id.js";
 import { runnerTestFileCount, weighFiles } from "./suite-bounded.js";
+import type { CarriedWeight } from "./suite-handoff.js";
 import type { QueuedLaunchOptions } from "./suite-queue.js";
-import { directMark } from "./suite-queue.js";
+import {
+	defaultQueueDir,
+	directMark,
+	gateDenies,
+	isUnderAdmittedRun,
+	readPeerClimbMb,
+} from "./suite-queue.js";
 
 type ReadAdmission = (words: string[]) => PartAdmission | null;
 
@@ -63,4 +73,41 @@ export function openBeforeHold(
 	const direct = argv.includes(QUEUE_FLAG) ? null : openDirect(argv, options);
 	if (direct) onExit(direct.mark.leave);
 	return held(direct);
+}
+
+export type DirectGate = (
+	words: string[],
+	weight: CarriedWeight | null,
+	onAdmission: (admission: PartAdmission) => void,
+) => GateDenial | null;
+
+const readDirectGate: DirectGate = (words, weight, onAdmission) =>
+	gateDenies(words, undefined, weight, {
+		climbMb: readPeerClimbMb(defaultQueueDir()),
+		onAdmission,
+	});
+
+export function directGateFor(
+	env: NodeJS.ProcessEnv = process.env,
+	options: Parameters<typeof isUnderAdmittedRun>[0] = {},
+): DirectGate | null {
+	if (isLanderRun(env) || env.GITHUB_ACTIONS === "true") return null;
+	return isUnderAdmittedRun(options) ? null : readDirectGate; // ruling:R8667-2
+}
+
+export const buildJoinLine = (denial: GateDenial) =>
+	`run-vitest: held on ${describeLimb(denial)} — joining the queue, as a \`${QUEUE_FLAG}\` run would (#8667).\n`;
+
+// #6038
+const noHoldTimeout = (env: NodeJS.ProcessEnv) =>
+	env[LOAD_NO_HOLD_ENV] === "1" ? { timeoutMs: 0 } : {}; // ruling:R8667-1
+
+export function joinTimeout(env: NodeJS.ProcessEnv = process.env): {
+	timeoutMs?: number;
+} {
+	const waitMs = Number(env[DIRECT_WAIT_ENV]);
+	return {
+		...(waitMs > 0 ? { timeoutMs: waitMs } : {}),
+		...noHoldTimeout(env),
+	};
 }

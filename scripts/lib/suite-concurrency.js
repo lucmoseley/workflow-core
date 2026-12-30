@@ -894,7 +894,7 @@ function countVerdict(st, j) {
 function rungClause(j) {
 	if (j.peak) return ` for ${peakClause(j.peak)}`;
 	if (j.capMb !== null)
-		return ` for a run charged no more than its measured peak of ${j.capMb} MB (#5802, #8530)`;
+		return ` for a run charged no more than a measured peak of ${j.capMb} MB (#5802, #8530)`;
 	if (j.s.part)
 		return ` for the ${j.s.workers} vitest worker(s) its named files can occupy, beside ${j.busy} running`;
 	if (j.busy > j.whole * WHOLE_SUITE_WORKERS)

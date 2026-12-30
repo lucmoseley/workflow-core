@@ -4,7 +4,6 @@ import { writeFileAtomic } from "./atomic-write.js";
 import { caught } from "./caught.js";
 import { gitOutcome } from "./git.js";
 import { relativeUnder } from "./is-under.mts";
-import { parseJsonl } from "./jsonl.js";
 import { headingsAt } from "./rulings.mts";
 import {
 	citedIds,
@@ -16,19 +15,9 @@ import {
 	repairGoverns,
 	rewriteCitations,
 	scriptStage,
-	union,
 } from "./rulings-cut.mts";
-import type { Resolved, Verdict } from "./rulings-cut-judge.mts";
 import { REGISTER_REL, RETIRED_REL } from "./rulings-paths.mts";
-import {
-	parseNamedIds,
-	parseRetired,
-	raiseMarks,
-	renderRetired,
-	retireVanished,
-} from "./rulings-retired.mts";
-
-export type CutRow = Record<string, unknown>;
+import { retireVanished } from "./rulings-retired.mts";
 
 const SYMLINK_MODE = "120000";
 
@@ -85,7 +74,7 @@ function linkTarget(at: string, rel: string): string | null {
 	}
 }
 
-export function pathPorts(at: string): PathPorts {
+function pathPorts(at: string): PathPorts {
 	let renames: Map<string, string> | null = null;
 	const exists = presentIn(trackedFiles(at));
 	return {
@@ -151,34 +140,6 @@ function writeRegister(at: string, before: string, after: string): void {
 		writeFileAtomic(retiredFile(at), retired, { mkdir: true });
 }
 
-function readHistoryIds(at: string): string[] {
-	const r = gitOutcome(
-		["log", "-p", "--format=", "--no-renames", "--", REGISTER_REL],
-		[],
-		at,
-	);
-	if (!r.ok) throw new Error(`reading the register's history failed: ${r.why}`);
-	const added = r.out
-		.split("\n")
-		.filter((l) => l.startsWith("+") && !l.startsWith("+++"))
-		.map((l) => l.slice(1))
-		.join("\n");
-	return [...parseNamedIds(added)];
-}
-
-export function seedRetired(at: string): string[] {
-	const was = readOr(retiredFile(at)) ?? "";
-	const kept = parseNamedIds(readOr(registerFile(at)) ?? "");
-	const gone = readHistoryIds(at).filter((id) => !kept.has(id));
-	const marks = raiseMarks(parseRetired(was), gone);
-	const text = renderRetired(marks);
-	if (text === was) return [`${RETIRED_REL} already covers every retired id.`];
-	writeFileAtomic(retiredFile(at), text, { mkdir: true });
-	return [
-		`${RETIRED_REL}: ${Object.keys(marks).length} ticket(s) marked from ${gone.length} id(s) the register's history named and it no longer does.`,
-	];
-}
-
 export function runScriptStage(at: string): string[] {
 	const text = readOr(registerFile(at));
 	if (text === null) return ["No rulings register here: nothing to cut."];
@@ -187,7 +148,7 @@ export function runScriptStage(at: string): string[] {
 	writeRegister(at, text, renderRows(rows));
 	const kept = rows.filter((r) => typeof r.id === "string").length;
 	return [
-		`Kept ${kept} entr(ies); removed ${cut.removed.size}; ${cut.judge.length} accepted-option entr(ies) await the judge stage.`,
+		`Kept ${kept} entr(ies); removed ${cut.removed.size}.`,
 		...repairs.flatMap((r) => [
 			...(r.from.join("\n") === r.to.join("\n")
 				? []
@@ -199,47 +160,5 @@ export function runScriptStage(at: string): string[] {
 			),
 		]),
 		...rewriteTree(at, trackedFiles(at), cut.removed),
-	];
-}
-
-export function withPick(
-	row: CutRow,
-	verdicts: ReadonlyMap<string, Verdict>,
-): CutRow {
-	const v = verdicts.get(String(row.id));
-	return row.wordsKind === "accepted-option" && row.pick === undefined && v
-		? { ...row, pick: v.pick }
-		: { ...row };
-}
-
-export function applyCut(
-	at: string,
-	verdicts: ReadonlyMap<string, Verdict>,
-	resolved: Resolved,
-): string[] {
-	const text = readOr(registerFile(at)) ?? "";
-	const rows: CutRow[] = parseJsonl(text).rows;
-	const removed = new Map<string, string | null>();
-	for (const [id, v] of verdicts) if (!v.keep) removed.set(id, null);
-	for (const o of resolved.overturned) removed.set(o.earlier, o.later);
-	const supersedes = new Map<string, string[]>();
-	for (const o of resolved.overturned)
-		supersedes.set(o.later, [...(supersedes.get(o.later) ?? []), o.earlier]);
-	const kept = rows
-		.filter((r) => typeof r.id !== "string" || !removed.has(r.id))
-		.map((r) => {
-			const id = String(r.id);
-			const out = withPick(r, verdicts);
-			const point = verdicts.get(id)?.point.trim();
-			if (point) out.statement = point; // ruling:R8209-1
-			const named = supersedes.get(id);
-			if (named) out.supersedes = union(r.supersedes, named);
-			return out;
-		});
-	writeRegister(at, text, renderRows(kept));
-	const entries = kept.filter((r) => typeof r.id === "string").length;
-	return [
-		`Kept ${entries} entr(ies); the judge removed ${[...verdicts.values()].filter((v) => !v.keep).length}; ${resolved.overturned.length} overturned by a later entry.`,
-		...rewriteTree(at, trackedFiles(at), removed),
 	];
 }

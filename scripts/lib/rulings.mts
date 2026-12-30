@@ -172,7 +172,7 @@ type Rule = [(row: Row) => boolean, string | ((row: Row) => string)];
 
 const removedIn = (r: Row) => REMOVED_FIELDS.filter((f) => f in r);
 
-const UNCUT = `which the register no longer holds: every entry is an in-force binding ruling and an overturned one is deleted (#8173); cut it with node ${scriptPath("cut-rulings-register.mts")}`;
+const UNCUT = `which the register no longer holds: every entry is an in-force binding ruling and an overturned one is deleted (#8173); cut it with node ${scriptPath("cut-rulings-register.mts")} script`;
 
 const DRAFT_RULES: Rule[] = [
 	[
@@ -498,6 +498,9 @@ interface Stand {
 	change: string;
 }
 
+const isStatedChange = (change: string): boolean =>
+	/\p{L}/u.test(change) && change.replace(/[`.!\s]/g, "") !== "<whatchanged>";
+
 export function parseStands(text: string): {
 	claims: Stand[];
 	malformed: string[];
@@ -506,7 +509,7 @@ export function parseStands(text: string): {
 	const malformed: string[] = [];
 	for (const value of parseLabelled(text, STANDS_LABEL)) {
 		const m = STANDS.exec(value);
-		if (m)
+		if (m && isStatedChange(requiredGroup(m, 2, STANDS)))
 			claims.push({
 				id: requiredGroup(m, 1, STANDS),
 				change: requiredGroup(m, 2, STANDS),
@@ -780,10 +783,10 @@ const entriesNamed = (reg: Register, ids: readonly string[]): Entry[] =>
 export function reviewEntries(
 	reg: Register,
 	touched: readonly Touch[],
-	messages: string,
+	messages: readonly string[],
 ): { entries: Entry[]; departed: Departure[] } {
-	const line = parseRulings(messages);
-	const cited = citedIn(line);
+	const lines = messages.map(parseRulings);
+	const cited = lines.flatMap(citedIn);
 	const m = matchEntries(reg, {
 		cited,
 		touches: [...touched],
@@ -793,6 +796,6 @@ export function reviewEntries(
 	});
 	return {
 		entries: [...new Set([...m.required, ...entriesNamed(reg, cited)])],
-		departed: line?.departed ?? [],
+		departed: lines.flatMap((l) => l?.departed ?? []),
 	};
 }

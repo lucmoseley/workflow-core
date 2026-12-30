@@ -1,4 +1,5 @@
 import cp from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -41,22 +42,28 @@ interface RenderRequest {
 	session: string | null;
 }
 
-type RenderResult =
-	| {
-			state: "rendered";
-			err: string;
-			rewrite: Rewrite | null;
-			edges: Edges;
-			renders: RenderSpend[];
-	  }
+interface Rendered {
+	state: "rendered";
+	err: string;
+	renders: RenderSpend[];
+}
+
+interface Handover {
+	rewrite: Rewrite | null;
+	edges: Edges;
+}
+
+type Unrendered =
 	| { state: "skipped"; why: string }
-	| { state: "failed"; why: string }
-	| { state: "withdrawn" };
+	| { state: "failed"; why: string };
+
+type RenderResult = (Rendered & Handover) | Unrendered | { state: "withdrawn" };
 
 type Phase = "locked-out" | "rendering";
 
 interface ChildSeams {
 	say: (line: Record<string, unknown>) => void;
+	hand: (handover: Handover) => void;
 	lock?: { acquire: () => boolean; release: () => void };
 	availableMb?: () => MbResult;
 	climbMb?: () => number;
@@ -84,6 +91,7 @@ export async function renderWhenFree(
 	request: RenderRequest & { parent: number },
 	{
 		say,
+		hand,
 		lock = pidLock(lockFile(), path.basename(CHILD)),
 		availableMb = readAvailableMb,
 		climbMb = () => readPeerClimbMb(defaultQueueDir()),
@@ -112,17 +120,10 @@ export async function renderWhenFree(
 			takeOwnRenders();
 			const done = render(request, { write: (s) => err.push(s) });
 			const renders = takeOwnRenders();
-			say(
-				done.edges
-					? {
-							state: "rendered",
-							err: err.join(""),
-							rewrite: done.rewrite,
-							edges: done.edges,
-							renders,
-						}
-					: { state: "skipped", why: err.join("").trim() },
-			);
+			if (done.edges) {
+				hand({ rewrite: done.rewrite, edges: done.edges });
+				say({ state: "rendered", err: err.join(""), renders });
+			} else say({ state: "skipped", why: err.join("").trim() });
 		} catch (error) {
 			say({ state: "failed", why: caught(error).message });
 		}
@@ -148,22 +149,37 @@ function parseEdges(value: unknown): Edges | null {
 		: null;
 }
 
-function parseLine(value: unknown): RenderResult | Phase | null {
+function parseLine(value: unknown): Rendered | Unrendered | Phase | null {
 	const line = asObject(value);
 	const state = line?.state;
 	if (state === "locked-out" || state === "rendering") return state;
-	const edges = parseEdges(line?.edges);
-	if (state === "rendered" && edges)
+	if (state === "rendered")
 		return {
 			state,
 			err: String(line?.err ?? ""),
-			rewrite: parseRewrite(line?.rewrite),
-			edges,
 			renders: validRenders(line?.renders),
 		};
 	if (state === "skipped" || state === "failed")
 		return { state, why: String(line?.why ?? "") };
 	return null;
+}
+
+function parseHandover(text: string): Handover | null {
+	const handover = parseJsonlRow(text);
+	const edges = parseEdges(handover?.edges);
+	return edges && { rewrite: parseRewrite(handover?.rewrite), edges };
+}
+
+// #8666
+function openHandover() {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wfc-wait-render-"));
+	try {
+		const file = path.join(dir, "handover.json");
+		const writeEnd = fs.openSync(file, "w");
+		return { writeEnd, readEnd: fs.openSync(file, "r") };
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
 }
 
 export interface WaitRender {
@@ -175,11 +191,36 @@ export function startWaitRender(
 	request: RenderRequest,
 	script = CHILD,
 ): WaitRender {
+	let ends: ReturnType<typeof openHandover>;
+	try {
+		ends = openHandover();
+	} catch (error) {
+		const why = `no file to render into would open: ${caught(error).message}`;
+		return {
+			settle: () => Promise.resolve({ state: "failed", why }),
+			discard: () => [],
+		};
+	}
 	const child = cp.spawn(process.execPath, [script], {
-		stdio: ["pipe", "ignore", "inherit", "pipe"],
+		stdio: ["pipe", "ignore", "inherit", "pipe", ends.writeEnd],
 	});
+	fs.closeSync(ends.writeEnd);
+	let readEnd: number | null = ends.readEnd;
+	const closeReadEnd = () => {
+		if (readEnd !== null) fs.closeSync(readEnd);
+		readEnd = null;
+	};
+	const takeHandover = () => {
+		try {
+			return readEnd === null
+				? null
+				: parseHandover(fs.readFileSync(readEnd, "utf8"));
+		} finally {
+			closeReadEnd();
+		}
+	};
 	let phase: "starting" | Phase = "starting";
-	let result: RenderResult | null = null;
+	let result: Rendered | Unrendered | null = null;
 	let settling = false;
 	const ended = new Promise<void>((resolve) => {
 		child.once("close", () => resolve());
@@ -216,6 +257,13 @@ export function startWaitRender(
 			settling = true;
 			withdrawIfHeld();
 			await ended;
+			if (result?.state === "rendered") {
+				const handover = takeHandover();
+				return handover
+					? { ...result, ...handover }
+					: { state: "failed", why: "the render child's file would not read" };
+			}
+			closeReadEnd();
 			if (result) return result;
 			if (phase === "locked-out") return { state: "withdrawn" };
 			return {
@@ -226,6 +274,7 @@ export function startWaitRender(
 		discard() {
 			if (child.exitCode === null && child.signalCode === null)
 				child.kill("SIGKILL");
+			closeReadEnd();
 			return result?.state === "rendered" ? result.renders : [];
 		},
 	};

@@ -1,5 +1,5 @@
 const fs = require("node:fs");
-const { orFallback } = require("./caught.js");
+const { caught, orFallback } = require("./caught.js");
 
 const store = require("./arbiter-store");
 const { findNewestTranscript } = require("./transcript");
@@ -65,6 +65,26 @@ function* readWholeLines(fd) {
 		pending = bytes.subarray(cut);
 		yield bytes.subarray(0, cut);
 		if (got < CHUNK_BYTES) return;
+	}
+}
+
+/**
+ * @param {string} file
+ * @returns {Generator<string>}
+ */
+function* readTranscriptLines(file) {
+	let fd;
+	try {
+		fd = fs.openSync(file, "r");
+	} catch (e) {
+		if (caught(e).code === "ENOENT") return;
+		throw e;
+	}
+	try {
+		for (const chunk of readWholeLines(fd))
+			yield* chunk.toString("utf8").split("\n");
+	} finally {
+		fs.closeSync(fd);
 	}
 }
 
@@ -148,5 +168,6 @@ module.exports = {
 	resolve,
 	read,
 	readStartedAt,
+	readTranscriptLines,
 	readWholeLines,
 };

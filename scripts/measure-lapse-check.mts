@@ -12,7 +12,6 @@ import {
 	usageRefusal,
 } from "./lib/cli-args.js";
 import {
-	type ClosedIssue,
 	readOwnClosed,
 	windowOf,
 	withCauseComments,
@@ -29,7 +28,7 @@ import {
 import { dataOrThrow, readJson, readText } from "./lib/file-read.js";
 import { hostRoot, worktreeRoot } from "./lib/host-root.js";
 import { objectOrThrow } from "./lib/json-shape.mts";
-import { parseJsonl, readJsonl } from "./lib/jsonl.js";
+import { parseJsonl, readWholeJsonlRows } from "./lib/jsonl.js";
 import {
 	buildCandidatesText,
 	buildPoolRow,
@@ -39,7 +38,6 @@ import {
 	type Cut,
 	type CutsThere,
 	carriedVerdicts,
-	countBugs,
 	DATASET,
 	drawWeek,
 	filterCandidates,
@@ -51,6 +49,7 @@ import {
 	parseRows,
 	parseVerdicts,
 	type Row,
+	readingSpan,
 	splitCuts,
 	strataSince,
 	type Verdict,
@@ -156,12 +155,9 @@ function readRepo(
 ) {
 	const { repo, tracker } = source;
 	const shadow = readShadowLogs(cuts, source.root);
-	const longWindow = windowOf(nowMs, LONG_RUN_DAYS);
 	const window = windowOf(nowMs, WINDOW_DAYS);
-	const isInWindow = (i: ClosedIssue) => i.closedAt >= window.start;
 	const recent = readOwnClosed(tracker, window);
-	const isPooled = repo !== CORE_REPO && recent.length < POOL_UNDER;
-	const span = isPooled ? longWindow : window;
+	const { isPooled, span } = readingSpan(repo, recent.length, nowMs);
 	const issues = withCauseComments(
 		tracker,
 		span,
@@ -179,7 +175,6 @@ function readRepo(
 		candidates: filterCandidates(issues),
 		carried: carriedVerdicts(past, repo),
 		issues,
-		isInWindow,
 	};
 }
 type RepoRead = ReturnType<typeof readRepo>;
@@ -208,10 +203,10 @@ function readInputs(
 ) {
 	const cuts = readCuts(root);
 	const limits = newestLimits(
-		parseRecord(readJsonl(path.join(root, RECORD))?.rows),
+		parseRecord(readWholeJsonlRows(path.join(root, RECORD))),
 	);
 	const dataset = path.join(root, DATASET);
-	const past = parseRows(readJsonl(dataset)?.rows, dataset);
+	const past = parseRows(readWholeJsonlRows(dataset), dataset);
 	const date = new Date(nowMs).toISOString().slice(0, 10);
 	const recorded = new Set(
 		past.filter((r) => r.date === date).map((r) => r.repo),
@@ -260,24 +255,12 @@ function buildRepoRow(
 	{ limits }: Inputs,
 	nowMs: number,
 ): Row {
-	const isEscape = (n: number) => verdicts[String(n)]?.escape === true;
-	const issues = read.issues.filter(read.isInWindow);
-	const numbers = new Set(issues.map((i) => i.number));
-	const candidates = read.candidates.filter((c) => numbers.has(c.number));
-	const countEscapes = (found: { number: number }[]) =>
-		found.filter((c) => isEscape(c.number)).length;
-	const window = windowOf(nowMs, WINDOW_DAYS);
 	return buildRow({
 		repo: read.repo,
-		standing: read.isPooled ? "pooled" : "own",
-		bugs: countBugs(issues),
-		longRun: read.isPooled
-			? { closed: read.closed, escapes: countEscapes(read.candidates) }
-			: null,
+		isPooled: read.isPooled,
 		nowMs,
-		window,
-		closedAts: issues.map((i) => i.closedAt),
-		candidates,
+		issues: read.issues,
+		candidates: read.candidates,
 		verdicts,
 		cuts: read.inForce,
 		shadow: new Map(
@@ -348,12 +331,7 @@ function record(
 		strata: [...m.pastStrata, ...m.strata],
 		inForce: m.read.inForce,
 	}));
-	const pool = recorded.has(POOL)
-		? null
-		: buildPoolRow(
-				own.filter((m) => m.row.standing === "pooled"),
-				limits.budget,
-			);
+	const pool = recorded.has(POOL) ? null : buildPoolRow(own, limits.budget);
 	const rows = [...own.map((m) => m.row), ...(pool === null ? [] : [pool])];
 	if (run.write)
 		fs.appendFileSync(

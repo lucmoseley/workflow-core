@@ -13,7 +13,7 @@ const MIN = 60_000;
 const NOW = Date.parse("2026-11-06T12:00:00Z");
 const A = "a".repeat(40);
 
-type Event = "enqueue" | "take" | "land" | "drop";
+type Event = "enqueue" | "take" | "land" | "drop" | "settle" | "close";
 const buildRow = (min: number, event: Event, name: string) => ({
 	at: NOW - min * MIN,
 	event,
@@ -134,6 +134,13 @@ describe("queueGaugeOf", () => {
 			{ name: "y", sha: A, since: NOW - 5 * MIN },
 		]);
 	});
+
+	it.each(["settle", "close"] as const)(
+		"leaves out a landed ref whose `%s` row follows its land (#8660)",
+		(event) => {
+			expect(waitingOf([...landed, buildRow(2, event, "x")])).toEqual([]);
+		},
+	);
 
 	it("counts a landed sha pushed again from its new enqueue", () => {
 		expect(waitingOf([...landed, buildRow(1, "enqueue", "x")])).toEqual([

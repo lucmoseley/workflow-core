@@ -683,7 +683,7 @@ function reportNamedGates(repo, issue, parent) {
 		);
 	} catch (e) {
 		io.warn(
-			`#${issue.number} is closed, but the open gated issues it names were not read (${parseErrLine(e)}); the refill loop's gate sweep queues their re-judging on its next pass.`,
+			`#${issue.number} is closed, but the open gated issues it names were not read (${parseErrLine(e)}); the refill loop's gate sweep queues their re-judging on its next pass, bar a date gate only the parent's body names that it has already queued.`,
 		);
 	}
 }

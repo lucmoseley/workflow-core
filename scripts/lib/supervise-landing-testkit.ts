@@ -6,7 +6,7 @@ import { afterEach, beforeEach, vi } from "vitest";
 import { readCurrentBootId, readProcStartOf } from "./arbiter-proc.js";
 import { installGhStubServer } from "./gh-stub.ts";
 import { defineTemplate } from "./git-fixture.ts";
-import { OWN_CORE, seedAdopterTree } from "./lander-testkit.ts";
+import { OWN_CORE, seedAdopterTree, trackLanders } from "./lander-testkit.ts";
 import { runInProcess } from "./run-in-process.js";
 
 const SUPERVISE = path.resolve(__dirname, "../supervise-landing.js");
@@ -18,6 +18,7 @@ export let remote: string;
 export let store: string;
 export let runs: string;
 let ghEnv: NodeJS.ProcessEnv;
+let landers: ReturnType<typeof trackLanders>;
 
 export const git = (cwd: string, args: string[], env: NodeJS.ProcessEnv = {}) =>
 	execFileSync("git", args, {
@@ -66,8 +67,8 @@ export const beat = (extra: Record<string, unknown> = {}) => {
 	);
 };
 
-export const supervise = (args: string[] = []) =>
-	runInProcess(SUPERVISE, args, {
+export const supervise = (args: string[] = []) => {
+	const r = runInProcess(SUPERVISE, args, {
 		cwd: work,
 		env: {
 			...process.env,
@@ -79,6 +80,9 @@ export const supervise = (args: string[] = []) =>
 			CLAUDE_CODE_SESSION_ID: "",
 		},
 	});
+	landers.record(r.stdout);
+	return r;
+};
 
 export const readIssues = () => JSON.parse(fs.readFileSync(store, "utf8"));
 
@@ -154,7 +158,11 @@ export const installLandingSandbox = () => {
 		runs = path.join(tmp, "runs.json");
 		fs.writeFileSync(runs, "[]");
 		ghEnv = serveGh(tmp).env;
+		landers = trackLanders(tmp);
 	});
 
-	afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+	afterEach(async () => {
+		await landers.waitForExit();
+		fs.rmSync(tmp, { recursive: true, force: true });
+	});
 };

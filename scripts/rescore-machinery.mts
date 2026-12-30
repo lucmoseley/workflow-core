@@ -12,7 +12,7 @@ import {
 } from "./lib/cli-args.js";
 import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { worktreeRoot } from "./lib/host-root.js";
-import { readJsonl } from "./lib/jsonl.js";
+import { readWholeJsonlRows } from "./lib/jsonl.js";
 import { CUTS, DATASET, parseCuts, parseRows } from "./lib/lapse-check.mts";
 import {
 	judgeRun,
@@ -37,10 +37,10 @@ Exit: 0 judged; 2 refused; 3 an input unread or malformed, nothing judged`;
 
 function readInputs(root: string, measuredFile: string | undefined) {
 	const units = parseUnits(dataOrThrow(readJson(path.join(root, UNITS))));
-	const record = parseRecord(readJsonl(path.join(root, RECORD))?.rows);
+	const record = parseRecord(readWholeJsonlRows(path.join(root, RECORD)));
 	const limits = newestLimits(record);
 	const lapse = parseRows(
-		readJsonl(path.join(root, DATASET))?.rows ?? [],
+		readWholeJsonlRows(path.join(root, DATASET)) ?? [],
 		DATASET,
 	);
 	const cuts = parseCuts(dataOrThrow(readJson(path.join(root, CUTS))));

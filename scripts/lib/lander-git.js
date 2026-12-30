@@ -17,6 +17,7 @@ const { REMOTE } = require("./landing-refs.js");
 const { execGit, SHA_RE, SHORT_SHA, writeMergeTree } = require("./git.js");
 const { writeFd } = require("./write-fd.js");
 const { linkArtefacts, unlinkArtefacts } = require("./isolated-worktree.js");
+const { buildLanderTreePrefix } = require("./lander-tree.mts");
 const { GATED_COMMIT_TIMEOUT_MS } = require("./run-budgeted.js");
 
 // guess, #2402
@@ -377,13 +378,28 @@ function readRemoteHeads(
  * @template T
  * @param {string} root
  * @param {string} tip
- * @param {{program: string, use: string}} names
+ * @param {{program: string, use: import("./lander-tree.mts").LanderTreeUse}} names
  * @param {(dir: string, inTree: (args: string[], timeout?: number) => string) => T} use
  * @returns {T}
  */
 function withThrowawayTree(root, tip, { program, use: purpose }, use) {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), `${program}-${purpose}-`));
-	readGit(root, ["worktree", "add", "--quiet", "--detach", dir, tip]);
+	const dir = fs.mkdtempSync(
+		path.join(os.tmpdir(), buildLanderTreePrefix(purpose)),
+	);
+	try {
+		readGit(root, ["worktree", "add", "--quiet", "--detach", dir, tip]);
+	} catch (err) {
+		const unremoved = stderrIfThrown(() =>
+			readGit(root, ["worktree", "remove", "--force", "--force", dir]),
+		);
+		if (unremoved !== null && !/is not a working tree/.test(unremoved))
+			writeFd(
+				2,
+				`${program}: could not remove the ${purpose}'s worktree ${dir}: ${parseRefusal(unremoved)}\n`,
+			);
+		fs.rmSync(dir, { recursive: true, force: true });
+		throw err;
+	}
 	/** @param {string[]} args @param {number} [timeout] */
 	const inTree = (args, timeout = LANDER_GIT_TIMEOUT_MS) =>
 		execGit(args, {

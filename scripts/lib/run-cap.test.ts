@@ -36,7 +36,27 @@ it("charges the highest peak of the runs that covered every file asked for", () 
 	expect(peakOf(TWICE, "sh t.sh test_a.py test_b.py")).toBe(300);
 	expect(peakOf(TWICE, "sh t.sh test_b.py")).toBe(300);
 	expect(peakOf(TWICE, "sh t.sh test_a.py test_c.py")).toBeNull();
-	expect(peakOf([TWICE[0]], "sh t.sh test_a.py")).toBeNull();
+});
+
+it("charges a file set from one passed run of it (#8673)", () => {
+	expect(peakOf([TWICE[0]], "sh t.sh test_a.py test_b.py")).toBe(300);
+	expect(peakOf([TWICE[0]], "sh t.sh test_a.py")).toBe(300);
+});
+
+it("charges a file from its own runs, not a heavier run beside it (#8673)", () => {
+	const light = buildRow("sh t.sh test_a.py", 60);
+	const beside = [1, 2, 3, 4, 5].map(() =>
+		buildRow("sh t.sh test_a.py test_b.py", 2000),
+	);
+	expect(peakOf([light, ...beside], "sh t.sh test_a.py")).toBe(60);
+});
+
+it("passes over a lone red run of a file for the runs that covered it (#8673)", () => {
+	const beside = [1, 2].map(() =>
+		buildRow("sh t.sh test_a.py test_b.py", 2000),
+	);
+	const red = buildRow("sh t.sh test_a.py", 60, { code: 1 });
+	expect(peakOf([red, ...beside], "sh t.sh test_a.py")).toBe(2000);
 });
 
 it("charges a changed command from another command's runs of the same files (#8574)", () => {
@@ -68,15 +88,26 @@ it("sizes no run from one on fewer workers, a script's own count being unread", 
 	expect(peakOf(node, "node --test --test-concurrency=2 a.test.js")).toBeNull();
 });
 
-it("sums the files' own peaks where no 2 runs covered them together", () => {
+it("sizes no other command on a python run that names classes (#8660)", () => {
+	const classes = ["python3 OneClass test_a.py", "python3 -v A.b test_a.py"];
+	const rows = classes.flatMap((line) => [buildRow(line, 90)]);
+	const whole = [1, 2].map(() => buildRow("python3 test_a.py", 2000));
+	expect(
+		peakOf([...whole, ...rows, ...rows, ...rows], "python3 test_a.py"),
+	).toBe(2000);
+	expect(peakOf([...rows, ...rows], "python3 test_a.py")).toBeNull();
+	expect(peakOf([...rows, ...rows], classes[0] ?? "")).toBe(90);
+});
+
+it("sums the files' own peaks where no run covered them together", () => {
 	const apart = [
 		buildRow("sh t.sh test_a.py", 300),
 		buildRow("sh t.sh test_a.py test_c.py", 350),
 		buildRow("sh t.sh test_b.py", 100),
 		buildRow("sh t.sh test_b.py", 120),
 	];
-	expect(peakOf(apart, "sh t.sh test_a.py test_b.py")).toBe(470);
-	expect(peakOf(apart, "sh t.sh test_a.py test_b.py test_c.py")).toBeNull();
+	expect(peakOf(apart, "sh t.sh test_a.py test_b.py")).toBe(420);
+	expect(peakOf(apart, "sh t.sh test_a.py test_b.py test_d.py")).toBeNull();
 	const together = [...apart, ...TWICE];
 	expect(peakOf(together, "sh t.sh test_a.py test_b.py")).toBe(300);
 });
@@ -120,7 +151,7 @@ it.each([
 	expect(peakOf(rows, `${narrowed} test_a.py`)).toBe(50);
 });
 
-it("counts a red run as it does a passing one (#8574)", () => {
+it("charges two runs that include red ones, never a lone red run (#8574)", () => {
 	const red = buildRow("sh t.sh test_a.py", 900, { code: 1 });
 	expect(peakOf([red], "sh t.sh test_a.py")).toBeNull();
 	expect(peakOf([red, red], "sh t.sh test_a.py")).toBe(900);
@@ -221,8 +252,9 @@ it("charges a recorded run the lower of its files' peak and the whole run's", ()
 			peakMb,
 			code: 0,
 		});
-	record(206);
 	expect(cap(words, { gateLog, namedRunLog })).toBe(970);
+	record(206);
+	expect(cap(words, { gateLog, namedRunLog })).toBe(206);
 	record(180);
 	expect(cap(words, { gateLog, namedRunLog })).toBe(206);
 	record(4000);
@@ -242,4 +274,57 @@ it("says a record would not read, and caps on what does", () => {
 		"run",
 		"gate-run",
 	]);
+});
+
+it("charges a run naming a class or method on its file's whole runs (#8695)", () => {
+	const whole = [buildRow("python3 test_a.py", 500)];
+	for (const run of [
+		"python3 test_a.py Grammar",
+		"python3 test_a.py Grammar.test_x Reads",
+		"/usr/bin/python3 -m coverage run test_a.py Grammar",
+		"python3 test_a.py -k x Grammar",
+	])
+		expect(peakOf(whole, run)).toBe(500);
+	const narrowed = [buildRow("python3 Grammar test_a.py", 90)];
+	expect(peakOf(narrowed, "python3 test_a.py")).toBeNull();
+	expect(peakOf(narrowed, "python3 test_a.py Reads")).toBeNull();
+});
+
+it("charges an unmeasured file the repo's highest named run where no whole-run peak exists (#8695)", () => {
+	const others = [100, 900, 200, 300, 400].map((mb) =>
+		buildRow("python3 test_a.py", mb),
+	);
+	expect(peakOf(others, "python3 test_b.py")).toBe(900);
+	expect(peakOf(others, "python3 test_b.py Grammar")).toBe(900);
+	expect(peakOf(others.slice(1), "python3 test_b.py")).toBeNull();
+	expect(peakOf(others, "python3 -m unittest test_one")).toBeNull();
+	expect(peakOf(others, "pytest -n 8 test_b.py")).toBeNull();
+	const { write, gate, cap } = buildLogs();
+	const logs = {
+		namedRunLog: write("named.jsonl", others),
+		gateLog: gate(FIVE, daysAgo(1)),
+	};
+	expect(cap(["python3", "test_b.py"], logs)).toBe(970);
+});
+
+it("counts no narrowed run towards the repo's highest, and none past an unreadable record (#8695)", () => {
+	const narrowed = [1, 2, 3, 4, 5].map(() =>
+		buildRow("python3 Reads test_a.py", 90),
+	);
+	expect(peakOf(narrowed, "python3 test_a.py")).toBeNull();
+	const whole = [1, 2, 3, 4, 5].map(() => buildRow("python3 test_a.py", 90));
+	const { dir, write, cap } = buildLogs();
+	const namedRunLog = write("named.jsonl", whole);
+	const words = ["python3", "test_b.py"];
+	expect(cap(words, { namedRunLog })).toBe(90);
+	expect(cap(words, { namedRunLog, gateLog: dir })).toBeNull();
+	expect(cap(words, { namedRunLog, landerLog: dir })).toBeNull();
+});
+
+it("charges a class-named run its own runs before its file's whole runs (#8695)", () => {
+	const rows = [
+		buildRow("python3 Grammar test_a.py", 90),
+		buildRow("python3 test_a.py", 500),
+	];
+	expect(peakOf(rows, "python3 test_a.py Grammar")).toBe(90);
 });

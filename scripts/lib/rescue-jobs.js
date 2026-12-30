@@ -176,8 +176,9 @@ function readJobs(dir) {
  */
 function clip(text, max) {
 	if (text.length <= max) return { text, cut: false };
+	const head = text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
 	return {
-		text: `${text.slice(0, max)}… [${max} of ${text.length} characters shown]`,
+		text: `${head}… [${head.length} of ${text.length} characters shown]`,
 		cut: true,
 	};
 }
@@ -221,6 +222,16 @@ function bashCommands(records) {
 	);
 }
 
+/** @param {TranscriptRecord} j */
+function proseOf(j) {
+	if (j.type !== "assistant" || !Array.isArray(j.message?.content)) return "";
+	return j.message.content
+		.filter((/** @type {ContentBlock} */ c) => c.type === "text")
+		.map((/** @type {ContentBlock} */ c) => c.text || "")
+		.join("\n")
+		.trim();
+}
+
 /**
  * @param {TranscriptRecord} j
  * @returns {Clipped[]}
@@ -240,11 +251,7 @@ function buildNarrationLines(j) {
 	}
 	if (j.type !== "assistant" || !j.message || !Array.isArray(j.message.content))
 		return out;
-	const text = j.message.content
-		.filter((/** @type {ContentBlock} */ c) => c.type === "text")
-		.map((/** @type {ContentBlock} */ c) => c.text || "")
-		.join("\n")
-		.trim();
+	const text = proseOf(j);
 	if (text) out.push({ text: `A: ${text}`, cut: false });
 	for (const c of j.message.content)
 		if (c.type === "tool_use") out.push(toolSignature(c));
@@ -430,14 +437,15 @@ function readCommitsLanded(cwd, updatedAt, subjects) {
 
 const LIMIT_MESSAGE = /^You've (hit|reached) your [\w .]+ limit/;
 
-/** @param {string} narration */
-function deathPoint(narration) {
+/** @param {TranscriptRecord[]} records */
+function deathPoint(records) {
 	return (
-		narration
-			.split("\n")
-			.filter((l) => l.startsWith("A: ") && !LIMIT_MESSAGE.test(l.slice(3)))
+		records
+			.map(proseOf)
+			.filter((text) => text && !LIMIT_MESSAGE.test(text))
 			// guess, lucmoseley/mantahostels#2605
 			.slice(-3)
+			.map((text) => `A: ${text}`)
 			.join("\n")
 	);
 }
@@ -480,6 +488,16 @@ function readIds(args, io, usage) {
 }
 
 /**
+ * @param {string} dir
+ * @param {Job} j
+ */
+function buildDetailLine(dir, j) {
+	const { text, cut } = clip(j.detail, JOB_DETAIL_CHARS);
+	const whole = cut ? ` in full in ${jobStatePath(dir, j.short)}` : "";
+	return `      detail: ${text}${whole}\n`;
+}
+
+/**
  * @param {BufferedIo} io
  * @param {ParsedArgs} args
  * @param {RescuePorts} ports
@@ -502,8 +520,7 @@ function listJobs(io, args, ports) {
 			`  ${j.short}  ${j.state.padEnd(8)}  ${j.intent || "(no intent)"}\n`,
 		);
 		io.out(`      ${j.name}\n`);
-		if (j.detail)
-			io.out(`      detail: ${clip(j.detail, JOB_DETAIL_CHARS).text}\n`);
+		if (j.detail) io.out(buildDetailLine(dir, j));
 		/** @type {string} */
 		let liveness;
 		if (live === null) liveness = "liveness unreadable";
@@ -547,7 +564,7 @@ function snapshotJob(io, dir, out, j) {
 	return {
 		job: {
 			...j,
-			deathPoint: deathPoint(narration),
+			deathPoint: deathPoint(records),
 			artefactsSurvived: survivedArtefacts(narration, j.cwd),
 			commitsAttempted: attempted.map((a) => a.call),
 			commitsLanded: readCommitsLanded(

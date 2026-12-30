@@ -9,6 +9,7 @@ const { readPluginRecord } = require("./plugin-record.js");
 const { claudeBin: resolveClaudeBin } = require("./claude-bin.js");
 const { gitleaksBin } = require("./gitleaks-bin.mts");
 const { pythonBin } = require("./python-bin.js");
+const { formatConfigJson } = require("./config-json.js");
 const {
 	run,
 	installFailure: reason,
@@ -192,7 +193,8 @@ const USAGE = `usage: node ${scriptPath("init-adopter.js")} --founder "<name>" [
   [--project <name>] [--modules roadmap,governance] [--category tech="Tech & Stack"]
   [--command test="npm test"] [--corpus <owner/name>[,…]] [--plugin-root <dir>]
   [--marketplace <name>] [--marketplace-ref <tag>] [--no-tracker]
-  [--no-plugin-install] [--dry-run] [--config-dir <dir>] [--help]`;
+  [--no-plugin-install] [--refill-panel] [--dry-run] [--config-dir <dir>]
+  [--help]`;
 
 const VALUE_FLAGS = new Set([
 	"founder",
@@ -205,7 +207,12 @@ const VALUE_FLAGS = new Set([
 	"marketplace-ref",
 	"config-dir",
 ]);
-const BARE_FLAGS = new Set(["no-tracker", "no-plugin-install", "dry-run"]);
+const BARE_FLAGS = new Set([
+	"no-tracker",
+	"no-plugin-install",
+	"dry-run",
+	"refill-panel",
+]);
 
 /** @param {string[]} argv */
 function parse(argv) {
@@ -503,6 +510,7 @@ function installSource({ pluginRoot, marketplaceRef, marketplacePath }) {
  *   kept: Record<string, unknown>|null,
  *   marketplace: string,
  *   marketplaceRef: string|null, marketplacePath: string|null, tracker: boolean, pluginInstall: boolean,
+ *   refillPanel: boolean,
  *   dryRun: boolean, configDir?: string, out: (line: string) => void,
  *   ports: Ports}} at
  */
@@ -543,6 +551,7 @@ function init(at) {
 			modules,
 			categories,
 			commands,
+			refillPanel: at.refillPanel,
 			roadmapVersion: version,
 			walkedTo:
 				source.source === "directory" && bootstrapVersion
@@ -551,6 +560,8 @@ function init(at) {
 		}),
 		{ once: true },
 	);
+	if (at.refillPanel && kept && kept.refillPanel === undefined)
+		w.write(CONFIG_PATH, formatConfigJson({ ...kept, refillPanel: true }), {});
 
 	w.write("CLAUDE.md", renderClaudeMd({ founder, project, commands }), {
 		once: true,
@@ -1393,6 +1404,7 @@ function initArgs(at) {
 		marketplacePath: values["plugin-root"] ? null : declaredSource.path,
 		tracker: !flags.has("no-tracker"),
 		pluginInstall: !flags.has("no-plugin-install"),
+		refillPanel: flags.has("refill-panel"),
 		dryRun: flags.has("dry-run"),
 		configDir: values["config-dir"]
 			? path.resolve(values["config-dir"])

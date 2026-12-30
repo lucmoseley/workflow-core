@@ -14,6 +14,7 @@ import { writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { basisFaults } from "./issue-gate.js";
 import {
 	buildEarlyoomBannerLine,
+	buildEarlyoomKillLimitLine,
 	buildEarlyoomReadingLine,
 	buildEarlyoomSignalLine,
 	ONE_BOOT,
@@ -78,6 +79,29 @@ describe("readIncidents (#3094)", () => {
 		expect(isOver(second, T0 + 96 * MIN)).toBe(true);
 	});
 
+	it("reads a kill whose first signal is SIGKILL (#8671)", () => {
+		vi.stubEnv(
+			"WFC_JOURNALCTL",
+			writeJournalctl(dir, [
+				buildEarlyoomReadingLine(T0, 690),
+				buildEarlyoomKillLimitLine(T0),
+				buildEarlyoomSignalLine(T0, 2_832_865, "tsc", {
+					rss: 2099,
+					sig: "SIGKILL",
+				}),
+			]),
+		);
+		expect(readAll().flatMap((i: { kills: object[] }) => i.kills)).toEqual([
+			expect.objectContaining({
+				pid: 2_832_865,
+				kind: "test or build",
+				availMiB: 690,
+				rssMiB: 2099,
+				signals: 1,
+			}),
+		]);
+	});
+
 	it("reads an incident whole that began before the window, reading further back", () => {
 		const { incidents, why } = readIncidents(T0 + 22 * MIN);
 		expect(why).toBeNull();
@@ -85,13 +109,13 @@ describe("readIncidents (#3094)", () => {
 		expect(incidents[0].first).toBe(new Date(T0).toISOString());
 		expect(incidents[0].kills).toHaveLength(3);
 		const read = (ms: number) =>
-			`journalctl _SYSTEMD_UNIT=earlyoom.service --no-pager -o short-iso --since @${ms / 1000}`;
+			`journalctl --system _SYSTEMD_UNIT=earlyoom.service --no-pager -o short-iso --since @${ms / 1000}`;
 		expect(
 			fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n"),
 		).toEqual([
 			read(T0 - 8 * MIN),
 			read(T0 - 30 * MIN),
-			"journalctl --list-boots --no-pager -o json",
+			"journalctl --system --list-boots --no-pager -o json",
 		]);
 	});
 

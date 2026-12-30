@@ -64,9 +64,9 @@ describe("new-repo.js on an empty project", () => {
 		expect(r.stdout).toContain(
 			[
 				"  # --- tides, one alias per plan ---",
-				"  alias td1='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude claude agents)'",
-				"  alias td2='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude2 claude agents)'",
-				"  alias td3='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude3 claude agents)'",
+				"  alias td1='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude _wfc_agents)'",
+				"  alias td2='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude2 _wfc_agents)'",
+				"  alias td3='(cd ~/tides && CLAUDE_CONFIG_DIR=$HOME/.claude3 _wfc_agents)'",
 				"  # --- end tides block ---",
 			].join("\n"),
 		);

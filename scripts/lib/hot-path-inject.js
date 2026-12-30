@@ -1,10 +1,10 @@
 const path = require("node:path");
 const {
-	CODE_FILE,
 	PROGRAM_SPELLING,
 	hotPathSet,
 	isHookRegistration,
 } = require("./hot-path-set.js");
+const { CODE_EXTENSION } = require("./code-file-ext.mts");
 const { isTestKind } = require("./test-kind.mts");
 const { dataOrThrow } = require("./file-read.js");
 const { treeOrHost } = require("./tree-or.js");
@@ -17,7 +17,7 @@ const INJECT = { injectRules: ["hot-path-cost"] };
  */
 function isSpeltAsProgram(rel, text) {
 	if (isTestKind(rel) || !PROGRAM_SPELLING.test(rel)) return false;
-	return CODE_FILE.test(rel) || (text() ?? "").startsWith("#!");
+	return CODE_EXTENSION.test(rel) || (text() ?? "").startsWith("#!");
 }
 
 /**

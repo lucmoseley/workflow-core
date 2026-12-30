@@ -83,6 +83,8 @@ describe("an unwrapped one-shot", () => {
 		["node_modules/.bin/vitest run scripts/foo.test.ts", "the `.bin/` path"],
 		["./node_modules/.bin/vitest run x.test.ts", "a leading-`./` path"],
 		["npx vitest run x.test.ts", "`npx vitest`"],
+		["npx 'vitest' run x.test.ts", "a quoted name (#8660)"],
+		["npx 'vitest@^3' run x.test.ts", "a quoted name with a range (#8660)"],
 		["/usr/local/bin/npx vitest run x.test.ts", "npx by path"],
 		["npx --no-install vitest run x.test.ts", "past npx's own switch"],
 		["npx -y vitest run x.test.ts", "past a short switch"],

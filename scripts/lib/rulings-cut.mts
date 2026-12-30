@@ -5,7 +5,7 @@ import { REMOVED_FIELDS } from "./rulings.mts";
 import { ID_SOURCE } from "./rulings-paths.mts";
 import { isJsTestFile } from "./test-kind.mts";
 
-export type Row = Record<string, unknown>;
+type Row = Record<string, unknown>;
 
 const DROPPED_FIELDS = [...REMOVED_FIELDS, "confirmed"];
 const RETIRED = new Set(["superseded", "reversed"]);
@@ -14,15 +14,14 @@ const HIS_OWN = new Set(["founder-words", "founder-prose"]);
 interface ScriptCut {
 	rows: Row[];
 	removed: Map<string, string | null>;
-	judge: string[];
 }
 
-export const idOf = (row: Row) => (typeof row.id === "string" ? row.id : "");
+const idOf = (row: Row) => (typeof row.id === "string" ? row.id : "");
 const isDelegated = (row: Row) => row.kind === "delegated";
 const isRetired = (row: Row) => RETIRED.has(String(row.status));
-export const isCut = (row: Row) => isDelegated(row) || isRetired(row);
+const isCut = (row: Row) => isDelegated(row) || isRetired(row);
 
-export function migrateRow(row: Row): Row {
+function migrateRow(row: Row): Row {
 	if ("watermark" in row) {
 		const w = row.watermark;
 		const issues =
@@ -110,12 +109,7 @@ export function scriptStage(registerText: string): ScriptCut {
 			if (named) out.supersedes = union(r.supersedes, named);
 			return out;
 		});
-	const merged = mergeTwins(kept, removed);
-	return {
-		rows: merged,
-		removed,
-		judge: merged.filter((r) => r.wordsKind === "accepted-option").map(idOf),
-	};
+	return { rows: mergeTwins(kept, removed), removed };
 }
 
 export const renderRows = (rows: readonly Row[]) =>

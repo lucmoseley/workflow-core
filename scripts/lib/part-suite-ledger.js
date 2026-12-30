@@ -1,31 +1,62 @@
 const path = require("node:path");
 const { caught } = require("./caught.js");
-const { readJsonl } = require("./jsonl.js");
-const { partSuitePeak } = require("./part-suite-peak.js");
-const { QUEUE_POLL_MS } = require("./queue-poll.js");
+const { parseJsonlRow } = require("./jsonl.js");
+const { JsonlTail } = require("./jsonl-tail.mts");
+const { partSuitePeak, sampleOf } = require("./part-suite-peak.js");
 
 /**
- * @typedef {import("./part-suite-peak.js").LedgerLine} LedgerLine
  * @typedef {import("./part-suite-peak.js").PartKind} PartKind
- * @typedef {{ lines: LedgerLine[], why: null } | { lines: null, why: string }} LedgerRead
+ * @typedef {import("./part-suite-peak.js").RunSample} RunSample
  */
 
-/** @type {{ file: string, at: number, read: LedgerRead } | null} */
-let cache = null;
+/** @param {string} line */
+function sampleOfLine(line) {
+	if (!line.includes('"memory":{') || !line.includes('"wholeSlot":false'))
+		return null;
+	const row = parseJsonlRow(line);
+	return row ? sampleOf(row) : null;
+}
+
+/** @param {string} file */
+function followLedger(file) {
+	/** @type {RunSample[]} */
+	const runs = [];
+	const tail = new JsonlTail(file, {
+		take: (line) => {
+			const run = sampleOfLine(line);
+			if (run) runs.push(run);
+		},
+		reset: () => {
+			runs.length = 0;
+		},
+	});
+	return {
+		file,
+		read: () => {
+			tail.advance();
+			const last = sampleOfLine(tail.unendedLine());
+			return last ? [...runs, last] : runs;
+		},
+	};
+}
+
+/** @type {ReturnType<typeof followLedger> | null} */
+let ledger = null;
 
 /**
  * @param {string} file
- * @returns {LedgerRead}
+ * @returns {{ runs: RunSample[] } | { why: string }}
  */
-function readLedgerLines(file) {
+function readRuns(file) {
+	if (ledger?.file !== file) ledger = followLedger(file);
 	try {
-		const read = readJsonl(
-			file,
-			(raw) => raw.includes('"memory":{') && raw.includes('"wholeSlot":false'),
-		);
-		return { lines: /** @type {LedgerLine[]} */ (read?.rows ?? []), why: null };
+		return { runs: ledger.read() };
 	} catch (error) {
-		return { lines: null, why: `the run ledger: ${caught(error).message}` };
+		ledger = null;
+		const { code, message } = caught(error);
+		return code === "ENOENT"
+			? { runs: [] }
+			: { why: `the run ledger: ${message}` };
 	}
 }
 
@@ -40,7 +71,7 @@ function ledgerPath(root) {
 
 /**
  * @param {{ kind: PartKind, files: number }} run
- * @param {{ root?: string, file?: string, now?: number, ttlMs?: number }} options
+ * @param {{ root?: string, file?: string, now?: number }} options
  * @returns {{ peak: import("./part-suite-peak.js").PartPeak | null } | { why: string }}
  */
 function readPartSuitePeak(run, options) {
@@ -51,12 +82,9 @@ function readPartSuitePeak(run, options) {
 	} catch (error) {
 		return { why: `the run ledger's path: ${caught(error).message}` };
 	}
-	const ttlMs = options.ttlMs ?? QUEUE_POLL_MS;
-	if (!cache || cache.file !== file || now - cache.at >= ttlMs)
-		cache = { file, at: now, read: readLedgerLines(file) };
-	const { read } = cache;
-	if (read.lines === null) return { why: read.why };
-	return { peak: partSuitePeak(read.lines, { ...run, now }) };
+	const read = readRuns(file);
+	if ("why" in read) return read;
+	return { peak: partSuitePeak(read.runs, { ...run, now }) };
 }
 
 module.exports = { readPartSuitePeak };

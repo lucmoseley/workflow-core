@@ -358,6 +358,9 @@ jobs:
       # half-written.
       - name: Start full history
         if: ${{ !cancelled() }}
+        env:
+          # guess, #8680
+          HISTORY_ATTEMPT_S: 130
         run: |
           start() {
             name=$1
@@ -368,7 +371,18 @@ jobs:
               mv "$RUNNER_TEMP/$name.rc.tmp" "$RUNNER_TEMP/$name.rc"
             ) > /dev/null 2>&1 &
           }
-          start history git fetch --quiet --no-tags --unshallow origin "$GITHUB_SHA"
+          fetch_history() {
+            for n in 1 2; do
+              [ "$(git rev-parse --is-shallow-repository)" != false ] || return 0
+              rm -f .git/shallow.lock
+              # guess, #8680
+              timeout -k 10 "$HISTORY_ATTEMPT_S" git fetch --quiet --no-tags --unshallow origin "$GITHUB_SHA" && rc=0 || rc=$?
+              echo "history fetch attempt $n of 2 ended $rc (124 or 137: killed at ${HISTORY_ATTEMPT_S} s)"
+              [ "$rc" -ne 0 ] || break
+            done
+            return "$rc"
+          }
+          start history fetch_history
 
       - name: Install test tools
         if: ${{ !cancelled() }}
@@ -378,13 +392,10 @@ jobs:
       # to a sandbox origin, refused without the parents (#2099). Unshallowed
       # rather than `fetch-depth: 0`, which would also fetch the tags Surface
       # contract keeps from every test.
-      #
-      # The 300 s wait is a first guess, about 3x the slowest fetch in #5138's
-      # breakdown (108 s, run 43334202951). A fetch still running past it goes
-      # on beside Vitest, and arm-tasks.test.ts fails.
       - name: Full history
         if: ${{ !cancelled() }}
         run: |
+          # guess, #5138
           for _ in $(seq 300); do [ -f "$RUNNER_TEMP/history.rc" ] && break; sleep 1; done
           [ -f "$RUNNER_TEMP/history.rc" ] || echo "the fetch had not finished after 300 s"
           cat "$RUNNER_TEMP/history.log"

@@ -151,10 +151,11 @@ function buildQueueLine({ now, waiting, baseline: b }) {
  */
 function queueGaugeOf(queue, rows, now) {
 	const pending = pendingSince(rows);
+	const moves = rows.filter((r) => r.event !== "settle" && r.event !== "close");
 	return {
 		now,
 		waiting: queue
-			.filter((r) => newestEventOf(rows, queueHead(r.name), r.sha) !== "land")
+			.filter((r) => newestEventOf(moves, queueHead(r.name), r.sha) !== "land")
 			.map(({ name, sha, pushedAt }) => ({
 				name,
 				sha,

@@ -2,17 +2,21 @@ const { spawnRaw } = require("./child-spawn.js");
 const { caught } = require("./caught.js");
 const { asObject } = require("./json-shape.mts");
 
-// measured 0.05 s for a 15-hour boot's 542 kernel lines, #5304
+// measured 3.2 s slowest, half as much again and rounded up: an uncached earlyoom read at a load of 47's CPU share, #8643
 const READ_TIMEOUT_MS = 5000;
+
+// measured 4.5 s slowest, doubled and rounded up, at a load of 47's CPU share, #8643
+const BOOT_LIST_TIMEOUT_MS = 10_000;
 
 /**
  * @param {string} cmd
  * @param {string[]} args
+ * @param {number} [timeout]
  * @returns {{stdout: string, why: string|null}}
  */
-function runBoundedRead(cmd, args) {
+function runBoundedRead(cmd, args, timeout = READ_TIMEOUT_MS) {
 	const r = spawnRaw(cmd, args, {
-		timeout: READ_TIMEOUT_MS,
+		timeout,
 		stdio: ["ignore", "pipe", "pipe"],
 	});
 	if (r.error || r.status !== 0)
@@ -25,9 +29,14 @@ function runBoundedRead(cmd, args) {
 
 /**
  * @param {string[]} args
+ * @param {number} [timeout]
  */
-const runJournalctl = (args) =>
-	runBoundedRead(process.env.WFC_JOURNALCTL || "journalctl", args);
+const runJournalctl = (args, timeout) =>
+	runBoundedRead(
+		process.env.WFC_JOURNALCTL || "journalctl",
+		["--system", ...args],
+		timeout,
+	);
 
 /** @param {number} ms */
 const toSecond = (ms) => Math.floor(ms / 1000) * 1000;
@@ -42,12 +51,10 @@ function readBoots() {
 		boots: [],
 		why: `journalctl --list-boots: ${reason}`,
 	});
-	const { stdout, why } = runJournalctl([
-		"--list-boots",
-		"--no-pager",
-		"-o",
-		"json",
-	]);
+	const { stdout, why } = runJournalctl(
+		["--list-boots", "--no-pager", "-o", "json"],
+		BOOT_LIST_TIMEOUT_MS,
+	);
 	if (why !== null) return fail(why);
 	/** @type {unknown} */
 	let listed;

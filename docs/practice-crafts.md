@@ -33,6 +33,7 @@
 - design-research-and-reference-curation: design precedent, reference libraries, design learning.
 - design-critique-and-presentation: critique method, presenting design to a client.
 - market-and-customer-research: customer discovery, market validation, marketplace mechanics.
+- marketing-channels-and-growth: choosing, testing, scaling and dropping promotion channels; affiliate and community marketing; host-site promotion rules; promotional copywriting (what a public post says, its order and its length). <!-- ruling:R8683-1 -->
 - research-sourcing-and-provenance: auditing sources, provenance tracing, history research.
 - learning-curation: curating learning material for a person (tech or other).
 - interview-question-design: designing interview or survey questions.

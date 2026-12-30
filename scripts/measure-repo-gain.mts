@@ -27,8 +27,12 @@ import { parseFeltIn } from "./lib/felt-in.mts";
 import { dataOrThrow, readJson } from "./lib/file-read.js";
 import { readBlobText } from "./lib/git-blob-text.mts";
 import { worktreeRoot } from "./lib/host-root.js";
-import { readJsonl } from "./lib/jsonl.js";
-import { DATASET as LAPSE, parseRows } from "./lib/lapse-check.mts";
+import { readWholeJsonlRows } from "./lib/jsonl.js";
+import {
+	DATASET as LAPSE,
+	latestStanding,
+	parseRows,
+} from "./lib/lapse-check.mts";
 import { mainCheckout } from "./lib/main-checkout.js";
 import {
 	CORE_REPO,
@@ -97,11 +101,9 @@ function extractClaims(window: Window, out: string): void {
 }
 
 function readClaims(file: string) {
-	const read = readJsonl(file);
-	if (read === null) throw new Error(`${file}: no such file`);
-	if (read.bad.length > 0)
-		throw new Error(`${file}: lines ${read.bad.join(", ")} are not JSON`);
-	return parseClaims(read.rows, file);
+	const rows = readWholeJsonlRows(file);
+	if (rows === undefined) throw new Error(`${file}: no such file`);
+	return parseClaims(rows, file);
 }
 
 function readFreshClaims(window: Window) {
@@ -219,7 +221,7 @@ function readGain(
 		toMs: Date.parse(window.end),
 	};
 	const lapseFile = path.join(root, LAPSE);
-	const lapse = parseRows(readJsonl(lapseFile)?.rows, lapseFile);
+	const lapse = parseRows(readWholeJsonlRows(lapseFile), lapseFile);
 	const repos = readRepos(root, window);
 	const felt = countFelt(repos.find((r) => r.repo === CORE_REPO)?.closed ?? []);
 	const claims =
@@ -236,9 +238,8 @@ function readGain(
 		if (!repos.some((r) => r.repo === name))
 			writeFd(2, `felt in ${name}: no repo here has that name\n`);
 	for (const dir of use.unread) writeFd(2, `transcripts unread: ${dir}\n`);
-	const rows = repos.map((r) => {
-		const newest = lapse.findLast((l) => l.repo === r.repo);
-		return buildGainRow({
+	const rows = repos.map((r) =>
+		buildGainRow({
 			repo: r.repo,
 			tracker: r.tracker,
 			date,
@@ -250,16 +251,9 @@ function readGain(
 			total: use.total,
 			prompts: prompts.byRepo.get(r.repo) ?? 0,
 			feltHere: felt.get(r.repo) ?? 0,
-			quality:
-				newest === undefined
-					? null
-					: {
-							date: newest.date,
-							per100: newest.per100,
-							standing: newest.standing,
-						},
-		});
-	});
+			quality: latestStanding(lapse, r.repo),
+		}),
+	);
 	const coreShare = rows.find((r) => r.repo === CORE_REPO)?.hoursShare ?? null;
 	return [
 		...rows,
@@ -317,7 +311,7 @@ function main(): number {
 	if (ask.kind === "fault") return exitWith(usageRefusal(USAGE, ask.message));
 	const dataset = path.join(root, DATASET);
 	try {
-		const past = parseGainRows(readJsonl(dataset)?.rows, dataset);
+		const past = parseGainRows(readWholeJsonlRows(dataset), dataset);
 		if (ask.kind === "draw") {
 			const age = daysSinceNewest(past, nowMs);
 			const isDue = age === null || age >= READING_DAYS;
