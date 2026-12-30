@@ -35,8 +35,8 @@ function sameTrackerRefs(texts: string[], repo: string): Set<number> {
 
 function holdingGate(body: string) {
 	const { gateHolds, gateOnHolds } = resolveGate(body);
-	const kind = gateHolds ? "until" : gateOnHolds ? "on" : null;
-	const line = kind && gateLineOf(body, kind);
+	if (!gateHolds && !gateOnHolds) return null;
+	const line = gateLineOf(body, gateHolds ? "until" : "on");
 	return line ? { line, isDate: gateHolds } : null;
 }
 

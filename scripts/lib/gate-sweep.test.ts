@@ -817,7 +817,7 @@ describe("a close that names a gated issue (#6539)", () => {
 		expect(reclosed.store.pending.map((j) => j.number)).toEqual([385]);
 	});
 
-	const underSpec = (
+	const buildCloseUnderSpec = (
 		closing: number,
 		dateByParentOnly: boolean,
 		gateLine = "**Gated until:** 2027-09-01",
@@ -838,22 +838,42 @@ describe("a close that names a gated issue (#6539)", () => {
 	it.each([
 		["only the parent's body names", true],
 		["a sibling itself cites", false],
-	])("queues no date gate that only a parent's body names once an earlier close under that parent had it re-read, the first being one %s (#8696)", async (_why, firstByParentOnly) => {
-		const first = await sweepCloses(underSpec(971, firstByParentOnly));
-		expect(first.store.pending.map((j) => j.closes)).toEqual([[971]]);
-		dropTried(file, [{ root: WFC, issues: [227] }], throwOnLog);
-		const next = await sweepCloses(underSpec(988, true), NOW + 8 * day);
-		expect(next.store.pending).toEqual([]);
+	])(
+		"queues no date gate that only a parent's body names once an earlier close under that parent had it re-read, the first being one %s (#8696)",
+		async (_why, firstByParentOnly) => {
+			const first = await sweepCloses(
+				buildCloseUnderSpec(971, firstByParentOnly),
+			);
+			expect(first.store.pending.map((j) => j.closes)).toEqual([[971]]);
+			dropTried(file, [{ root: WFC, issues: [227] }], throwOnLog);
+			const next = await sweepCloses(
+				buildCloseUnderSpec(988, true),
+				NOW + 8 * day,
+			);
+			expect(next.store.pending).toEqual([]);
+		},
+	);
+
+	it("adds a sibling's close to a re-read under that parent still waiting to launch (#8696)", async () => {
+		await sweepCloses(buildCloseUnderSpec(971, true));
+		const next = await sweepCloses(
+			buildCloseUnderSpec(988, true),
+			NOW + GATE_SWEEP_MS,
+		);
+		expect(next.store.pending.map((j) => j.closes)).toEqual([[971, 988]]);
 	});
 
 	it("queues it again where the closing issue cites it itself, or its gate line has changed (#8696)", async () => {
-		await sweepCloses(underSpec(971, true));
+		await sweepCloses(buildCloseUnderSpec(971, true));
 		dropTried(file, [{ root: WFC, issues: [227] }], throwOnLog);
-		const cited = await sweepCloses(underSpec(972, false), NOW + GATE_SWEEP_MS);
+		const cited = await sweepCloses(
+			buildCloseUnderSpec(972, false),
+			NOW + GATE_SWEEP_MS,
+		);
 		expect(cited.store.pending.map((j) => j.closes)).toEqual([[972]]);
 		dropTried(file, [{ root: WFC, issues: [227] }], throwOnLog);
 		const moved = await sweepCloses(
-			underSpec(988, true, "**Gated until:** 2027-10-01"),
+			buildCloseUnderSpec(988, true, "**Gated until:** 2027-10-01"),
 			NOW + 2 * GATE_SWEEP_MS,
 		);
 		expect(moved.store.pending.map((j) => j.closes)).toEqual([[988]]);
