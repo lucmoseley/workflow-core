@@ -2024,6 +2024,159 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		expect(climbOf(suiteDir, 400, () => false)).toBe(0);
 	});
 
+	describe("the launches a wait's charge belongs to, on its exit row (#8701)", () => {
+		interface Held {
+			climbMb?: number;
+			climbLaunches?: { pid: number; climbMb: number }[];
+		}
+		const Build = "node /r/node_modules/.bin/next build";
+		const sumOf = (row: Held) =>
+			row.climbLaunches?.reduce((mb, l) => mb + l.climbMb, 0);
+		const buildHeld = (climbMb: number): GateDenial => ({
+			limb: "memory",
+			mb: 9000,
+			rungMb: 9000,
+			climbMb,
+		});
+		const seatOn = (queueDir: string, seen: object = {}) => {
+			const rows: Held[] = [];
+			const reads = {
+				alive,
+				ps: buildNoRunners,
+				parentOf: () => 0,
+				treePssKb: (_pid: number) => 100 * 1024,
+				...seen,
+			};
+			const seat = queueSeat({
+				queue: { queueDir, pid: 99, ...reads },
+				join: false,
+				turn: () => true,
+				logExit: (_reason: string, _ms: number, extra: object) =>
+					rows.push(extra),
+			});
+			const wait = (
+				gate: (charged: number) => GateDenial | null,
+				over: object = {},
+			) =>
+				seat.wait({
+					gate,
+					sleepFn: () => Promise.resolve(),
+					out: { write: () => true },
+					...over,
+				});
+			return { rows, reads, seat, wait };
+		};
+		const once = (denies: (charged: number) => GateDenial | null) => {
+			let polls = 0;
+			return (charged: number) => (polls++ === 0 ? denies(charged) : null);
+		};
+
+		it("names each by pid, queue and session, or by its command where it is in no queue, less the ones fully drawn", async () => {
+			const { suiteDir, tscDir } = queues();
+			const browserDir = path.join(path.dirname(suiteDir), "wfc-browser-queue");
+			joined(tscDir, 22, 0, { chargeMb: 1000 }).spawned();
+			joined(tscDir, 23, 0, { chargeMb: 1000 }).spawned();
+			joined(browserDir, 33, 0, { chargeMb: 5031, session: "s-33" }).spawned();
+			directMark({
+				weight: PART,
+				queueDir: suiteDir,
+				pid: 44,
+				alive,
+			}).spawned({ chargeMb: 700 });
+			const { rows, wait } = seatOn(suiteDir, {
+				ps: () => ({ ok: true, rows: [{ pid: 55, args: Build }] }),
+				treePssKb: (pid: number) => (pid === 23 ? 1000 : 100) * 1024,
+			});
+			expect(await wait(once(buildHeld))).toBe("run");
+			const [row] = rows;
+			expect(row?.climbLaunches).toEqual([
+				{ pid: 22, queue: "wfc-tsc-queue", climbMb: 900 },
+				{
+					pid: 33,
+					queue: "wfc-browser-queue",
+					session: "s-33",
+					climbMb: 4931,
+				},
+				{ pid: 44, queue: "wfc-suite-direct", climbMb: 600 },
+				{
+					pid: 55,
+					queue: null,
+					command: Build,
+					climbMb: launchChargeMb({ kind: "next-build" }) - 100,
+				},
+			]);
+			expect(sumOf(row ?? {})).toBe(row?.climbMb);
+		});
+
+		it("names those of the poll whose charge the row carries, not a later one's", async () => {
+			const { suiteDir, tscDir } = queues();
+			const first = joined(tscDir, 22, 0, { chargeMb: 1900 });
+			first.spawned();
+			let polls = 0;
+			const { rows, wait } = seatOn(suiteDir);
+			await wait((charged) => (polls++ < 2 ? buildHeld(charged) : null), {
+				sleepFn: () => {
+					first.leave();
+					joined(tscDir, 23, 0, { chargeMb: 1400 }).spawned();
+					return Promise.resolve();
+				},
+			});
+			expect(rows).toEqual([
+				expect.objectContaining({
+					climbMb: 1800,
+					climbLaunches: [{ pid: 22, queue: "wfc-tsc-queue", climbMb: 1800 }],
+				}),
+			]);
+		});
+
+		it("names those of the gate's own read, where the gate charged another set than the wait handed it", async () => {
+			const { suiteDir } = queues();
+			vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+			joined(suiteDir, 11, 0, { chargeMb: 800 }).spawned();
+			const { rows, reads, wait } = seatOn(suiteDir);
+			const handed: number[] = [];
+			await wait(
+				once((charged) => {
+					handed.push(charged);
+					return buildHeld(readQueuesClimbMb("all", reads));
+				}),
+			);
+			expect(handed).toEqual([0]);
+			expect(rows).toEqual([
+				expect.objectContaining({
+					climbMb: 700,
+					climbLaunches: [{ pid: 11, queue: "wfc-suite-queue", climbMb: 700 }],
+				}),
+			]);
+		});
+
+		it("names them on a killed wait's row", async () => {
+			const { suiteDir, tscDir } = queues();
+			joined(tscDir, 22, 0, { chargeMb: 1000 }).spawned();
+			const { seat, wait } = seatOn(suiteDir);
+			await wait(once(buildHeld));
+			expect(seat.stamps.polledHold()).toMatchObject({
+				climbMb: 900,
+				climbLaunches: [{ pid: 22, queue: "wfc-tsc-queue", climbMb: 900 }],
+			});
+		});
+
+		it("names none on a row no charge held, nor for a charge no read of its own poll made", async () => {
+			const { suiteDir, tscDir } = queues();
+			const tsc = joined(tscDir, 22, 0, { chargeMb: 1000 });
+			tsc.spawned();
+			const { rows, wait } = seatOn(suiteDir);
+			await wait(once(buildHeld));
+			await wait(() => null);
+			tsc.leave();
+			await wait(once(() => buildHeld(900)));
+			expect(rows[0]).toHaveProperty("climbLaunches");
+			expect(rows[1]).not.toHaveProperty("climbLaunches");
+			expect(rows[2]?.climbMb).toBe(900);
+			expect(rows[2]).not.toHaveProperty("climbLaunches");
+		});
+	});
+
 	it("charges both queues' launches to a launch in neither (#3488)", () => {
 		const { suiteDir, tscDir } = queues();
 		spawnedIn(suiteDir, 11);
