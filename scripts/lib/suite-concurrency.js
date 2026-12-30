@@ -230,7 +230,7 @@ function queuedLaunch(segment, spans, queueRun) {
  * @property {boolean} queued
  * @property {boolean} countOnly
  * @property {number} workers
- * @property {boolean} vitestPart
+ * @property {boolean} charged
  * @property {import("./part-suite-peak.js").PartKind | null} partKind
  * @property {number | null} files
  * @typedef {object} Judged
@@ -382,7 +382,7 @@ const buildBlankSubject = () => ({
 	queued: false,
 	countOnly: false,
 	workers: WHOLE_SUITE_WORKERS,
-	vitestPart: false,
+	charged: false,
 	partKind: null,
 	files: null,
 });
@@ -417,7 +417,7 @@ function buildTestSubject(st, launch, words, plain) {
 	if (weight.part) {
 		s.workers = weight.workers;
 		s.part = true;
-		s.vitestPart = true;
+		s.charged = true;
 		s.partKind = partKindOfRoute(route);
 		s.files = st.ctx.launchWeight ? st.ctx.launchWeight.resolvedFiles : files;
 	}
@@ -430,6 +430,23 @@ function buildTestSubject(st, launch, words, plain) {
 	if (!watch && !st.fullLaunchWords && hasFullFlag(own))
 		st.fullLaunchWords = own.map(st.typed);
 	return s;
+}
+
+/**
+ * @param {import("./suite-handoff.js").CarriedWeight | null} weight
+ * @returns {Subject}
+ */
+function buildWeighedSubject(weight) {
+	const { workers, part } = weight ? weighCarried(weight) : weighFiles(null);
+	return {
+		...buildBlankSubject(),
+		launchKind: "other",
+		other: true,
+		charged: true,
+		workers,
+		part,
+		partKind: part ? "named" : null,
+	};
 }
 
 /**
@@ -672,9 +689,10 @@ function waitLeverOf(running) {
  * @returns {import("./part-suite-peak.js").PartPeak | { cause: import("./part-suite-peak.js").LadderCause, bucket?: string }}
  */
 function peakChargeOf(st, s) {
-	if (!s.partKind) return { cause: "untold" };
-	const bucket = s.files === null ? null : bucketOf(s.files);
-	if (s.files === null || bucket === null)
+	const { partKind: kind, files } = s;
+	if (!s.other && !kind) return { cause: "untold" };
+	const bucket = files === null ? null : bucketOf(files);
+	if (!kind || files === null || bucket === null)
 		return (
 			(st.ctx.runCapMb === undefined ? null : wireCause(st)) ?? {
 				cause: "unsized",
@@ -682,7 +700,7 @@ function peakChargeOf(st, s) {
 		);
 	const wire = wireCause(st);
 	if (wire) return { ...wire, bucket };
-	const read = st.ctx.partPeak({ kind: s.partKind, files: s.files });
+	const read = st.ctx.partPeak({ kind, files });
 	if ("why" in read) {
 		st.ctx.log(
 			"the run ledger unreadable — a part-suite judged on the ladder (#5366)",
@@ -732,7 +750,7 @@ function rungOf(st, s, busy, { unsized, peakRead }) {
  */
 function chargeOf(st, s, { busy, queued }) {
 	const test = s.kind === "test";
-	const charge = test && s.vitestPart ? peakChargeOf(st, s) : null;
+	const charge = s.charged ? peakChargeOf(st, s) : null;
 	const peakRead = charge && "p99Mb" in charge ? charge : null;
 	const { rung, capMb } = rungOf(st, s, busy, {
 		unsized: charge !== null && "cause" in charge && charge.cause === "unsized",
@@ -991,7 +1009,20 @@ function judgeRun(st, cmd, run) {
 	if (words.length === 0) return;
 	const got = subjectOf(st, run, cmd);
 	if (!("subject" in got)) return got.verdict;
-	const s = got.subject;
+	return judgeSubject(
+		st,
+		{ segment: cmd.segment, words, launched },
+		got.subject,
+	);
+}
+
+/**
+ * @param {St} st
+ * @param {Parameters<typeof judgedOf>[1]} at
+ * @param {Subject} s
+ * @returns {Verdict | null | undefined}
+ */
+function judgeSubject(st, at, s) {
 	const mb = st.ctx.availableMb();
 	if (mb === null) {
 		st.ctx.log(
@@ -1000,15 +1031,15 @@ function judgeRun(st, cmd, run) {
 		return null;
 	}
 	noteMemoryFigure(st, s, mb);
-	const j = judgedOf(st, { segment: cmd.segment, words, launched }, s, mb);
+	const j = judgedOf(st, at, s, mb);
 	const verdict =
 		countVerdict(st, j) ??
 		(s.countOnly ? undefined : (memoryVerdict(st, j) ?? windowsVerdict(st, j)));
 	if (verdict !== undefined) return verdict;
-	return st.watcherSegment === cmd.segment
+	return st.watcherSegment && st.watcherSegment === at.segment
 		? buildWarnVerdict(
 				st,
-				`${j.watchLimb} The command: ${unmask(cmd.segment, st.spans)}`,
+				`${j.watchLimb} The command: ${unmask(at.segment, st.spans)}`,
 			)
 		: undefined;
 }
@@ -1073,8 +1104,20 @@ function decide(command, ctx) {
 	return verdict === undefined ? injectionOf(st, whole) : verdict;
 }
 
+/**
+ * @param {Ctx} ctx
+ * @returns {Verdict | null}
+ */
+function decideWeighed(ctx) {
+	const st = buildState("", parseCommand("", ctx.vars), ctx);
+	const at = { segment: "", words: [], launched: null };
+	const s = buildWeighedSubject(ctx.launchWeight ?? null);
+	return judgeSubject(st, at, s) ?? null;
+}
+
 module.exports = {
 	field: "command",
 	noun: "command",
 	decide,
+	decideWeighed,
 };

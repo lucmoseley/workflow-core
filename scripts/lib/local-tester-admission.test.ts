@@ -630,8 +630,18 @@ describe("a named re-run beside running suites, against the real gate (#8558)", 
 		});
 	});
 
+	it("holds a whole suite while another runs, whatever memory is free (#8710)", async () => {
+		const roomy = suiteRungMb(2 * WHOLE_SUITE_WORKERS);
+		expect(
+			await verdictAt(roomy, { files: [], ps: [RunningSuite] }),
+		).toMatchObject({ kind: "unknown", limb: "count" });
+	});
+
 	it("leaves a whole suite on the ladder's rung for the workers running and its own", async () => {
-		const ps = [RunningSuite];
+		const ps = Array.from(
+			{ length: WHOLE_SUITE_WORKERS },
+			() => `${RunningSuite} a.test.ts`,
+		);
 		const ladder = suiteRungMb(2 * WHOLE_SUITE_WORKERS);
 		expect(ladder).toBeGreaterThan(rungMb(WHOLE.chargeMb));
 		expect(await verdictAt(ladder - 1, { files: [], ps })).toMatchObject(

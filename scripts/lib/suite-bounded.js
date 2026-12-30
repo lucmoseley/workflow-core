@@ -4,6 +4,8 @@ const { JS_TEST_FILE } = require("./test-kind.mts");
 const WHOLE_SUITE_WORKERS = 5;
 // guess: a quarter of the 485-file suite the ladder was measured on, #2931
 const WHOLE_SLOT_FILES = 121;
+/** @type {import("./suite-handoff.js").CarriedWeight} */
+const NAMED_FILES_WEIGHT = { resolvedFiles: null, wholeSlot: false };
 const WHOLE_RUN = { workers: WHOLE_SUITE_WORKERS, part: false };
 
 /**
@@ -162,6 +164,7 @@ function vitestLineSize(line, carried = null) {
 
 module.exports = {
 	bareWords,
+	NAMED_FILES_WEIGHT,
 	WHOLE_SLOT_FILES,
 	WHOLE_SUITE_WORKERS,
 	SUITE_VALUED_FLAGS,

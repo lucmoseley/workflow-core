@@ -2,6 +2,7 @@ const { monotonicMs } = require("./clock.js");
 const { climbClause, windowsSpell } = require("./gate-wait.js");
 const { readAvailableMb, readTotalMb } = require("./meminfo.js");
 const { queueExitLogger } = require("./queue-exit-log.js");
+const { NAMED_FILES_WEIGHT } = require("./suite-bounded.js");
 const { clampedClause, reachableRung, rungMb } = require("./suite-ladder.js");
 const {
 	gateDenies,
@@ -32,7 +33,10 @@ async function suiteSlot({
 	pollMs,
 	timeoutMs,
 	gate = (climbMb) =>
-		gateDenies([], undefined, null, { climbMb, memoryJudged: named }),
+		gateDenies(null, undefined, named ? NAMED_FILES_WEIGHT : null, {
+			climbMb,
+			memoryJudged: named,
+		}),
 	memory = readAvailableMb,
 	totalMb = readTotalMb,
 	queueDir,

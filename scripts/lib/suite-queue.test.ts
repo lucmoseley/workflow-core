@@ -14,6 +14,7 @@ import { pidAlive } from "./arbiter-proc.js";
 import { yieldToWhole } from "./cpu-yield.js";
 import { waitForGate } from "./gate-wait.js";
 import { mkScratchDir } from "./git-fixture.ts";
+import { writeJournalctl } from "./journalctl-fake.ts";
 import { chargeMb as launchChargeMb } from "./launch-charge.js";
 import { readLiveLanders } from "./local-tester.js";
 import { buildWindowsMinute } from "./meminfo-fake.ts";
@@ -1779,7 +1780,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			polled: () => poll,
 			treePssKb: () => at().tsc * 1024,
 			gateRead: (
-				_c: string,
+				_c: string | null,
 				_w: unknown,
 				climbMb: number,
 			): GateDenial | null => {
@@ -2844,7 +2845,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 		const gateRead = vi.fn(() => null);
 		await sleepsUnder(gateRead, ["a.test.ts"]);
 		expect(gateRead).toHaveBeenCalledWith(
-			"npm run test -- a.test.ts",
+			"node run-vitest.js a.test.ts",
 			null,
 			0,
 			{ onAdmission: expect.any(Function) },
@@ -2863,7 +2864,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 			out: { write: () => true },
 		});
 		expect(gateRead).toHaveBeenCalledWith(
-			"npm run test -- --changed",
+			"node run-vitest.js --changed",
 			gateWeight,
 			0,
 			{ onAdmission: expect.any(Function) },
@@ -2879,7 +2880,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 			sleepFn: () => Promise.resolve(),
 			out: { write: () => true },
 		});
-		expect(gateRead).toHaveBeenCalledWith("npm run test", null, 0, {
+		expect(gateRead).toHaveBeenCalledWith(null, null, 0, {
 			onAdmission: expect.any(Function),
 			capMb: 2340,
 		});
@@ -2933,11 +2934,12 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 
 describe("gateDenies, the command it asks the gate about (#2558)", () => {
 	it.each([
-		[[], "npm run test"],
-		[["a.test.ts"], "npm run test -- a.test.ts"],
+		[null, null],
+		[[], "node run-vitest.js"],
+		[["a.test.ts"], "node run-vitest.js a.test.ts"],
 		[
 			["a.test.ts", "-t", "two words"],
-			"npm run test -- a.test.ts -t 'two words'",
+			"node run-vitest.js a.test.ts -t 'two words'",
 		],
 	])("asks about %j as `%s`", (words, command) => {
 		const read = vi.fn(() => null);
@@ -2996,7 +2998,7 @@ describe("gateDenies, against the real gate (#2421)", () => {
 		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
 		return gateDenies(
 			words,
-			(command: string, carried: typeof weight, climb: number) =>
+			(command: string | null, carried: typeof weight, climb: number) =>
 				readGate(command, dir, {
 					weight: carried,
 					climbMb: climb,
@@ -3071,6 +3073,101 @@ describe("gateDenies, against the real gate (#2421)", () => {
 		expect(ask(1650, 0)).toMatchObject({
 			limb: "memory",
 			rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
+		});
+	});
+});
+
+describe("gateDenies, against the real gate of an adopter's own `test` script (#8710)", () => {
+	const PeakMb = 589; // measured, safetywing-growth's largest whole suite, #8710
+	const Capped = rungMb(PeakMb);
+	const Named = { resolvedFiles: null, wholeSlot: false };
+	const Vitest = "node /r/node_modules/.bin/vitest run";
+	const ask = (
+		testScript: string | null,
+		{
+			weight = null,
+			capMb,
+			mb = Capped,
+			ps = [],
+			words = null,
+		}: {
+			weight?: { resolvedFiles: number | null; wholeSlot: boolean } | null;
+			capMb?: number;
+			mb?: number;
+			ps?: string[];
+			words?: string[] | null;
+		},
+	) => {
+		const dir = qdir();
+		if (testScript !== null)
+			fs.writeFileSync(
+				path.join(dir, "package.json"),
+				JSON.stringify({ scripts: { test: testScript } }),
+			);
+		const meminfo = path.join(dir, "meminfo");
+		fs.writeFileSync(meminfo, `MemAvailable: ${mb * 1024} kB\n`);
+		vi.stubEnv("WFC_MEMINFO", meminfo);
+		vi.stubEnv("WFC_PS", writePsStub(dir, ps));
+		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
+		vi.stubEnv("WFC_REFILL_DIR", dir);
+		vi.stubEnv(
+			"WFC_JOURNALCTL",
+			writeJournalctl(path.join(dir, "journal"), []),
+		);
+		const admissions: unknown[] = [];
+		const denial = gateDenies(
+			words,
+			(command, carried, climb, reads) =>
+				readGate(command, dir, {
+					weight: carried,
+					climbMb: climb,
+					allClimbMb: () => climb,
+					gateSeats: buildNoSeats,
+					...reads,
+				}),
+			weight,
+			{ capMb, onAdmission: (a) => admissions.push(a) },
+		);
+		return { denial, admissions };
+	};
+
+	const scripts: [string | null][] = [
+		[null],
+		["node scripts/lib/resolve-core.js scripts/run-pytest.js"],
+		["python3 -m pytest"],
+		["node --test"],
+	];
+
+	describe.each(scripts)("with `%s` as the script", (script) => {
+		it.each([
+			["named", Named],
+			["whole", null],
+		])("charges a %s run its measured cap", (_kind, weight) => {
+			const { denial, admissions } = ask(script, { weight, capMb: PeakMb });
+			expect(denial).toBeNull();
+			expect(admissions).toEqual([
+				expect.objectContaining({
+					cause: "unsized",
+					capMb: PeakMb,
+					rungMb: Capped,
+				}),
+			]);
+			expect(ask(script, { weight }).denial).toMatchObject({
+				limb: "memory",
+				rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
+			});
+		});
+
+		it("holds a capped whole run while another whole suite runs, and lets a capped named one through", () => {
+			const beside = { capMb: PeakMb, ps: [Vitest] };
+			expect(ask(script, beside).denial).toEqual({ limb: "count" });
+			expect(ask(script, { ...beside, weight: Named }).denial).toBeNull();
+		});
+
+		it("still judges a vitest launch on its own words", () => {
+			expect(
+				ask(script, { words: ["a.test.ts"], mb: 1649 }).denial,
+			).toMatchObject({ limb: "memory", rungMb: 1650 });
 		});
 	});
 });

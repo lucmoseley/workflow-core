@@ -70,6 +70,7 @@ const {
 	defaultBrowserQueueDir,
 } = require("./lib/browser-slot.mts");
 const { chargeMb: launchChargeMb } = require("./lib/launch-charge.js");
+const { NAMED_FILES_WEIGHT } = require("./lib/suite-bounded.js");
 const { rungMb } = require("./lib/suite-ladder.js");
 const { readWindowsRecorded } = require("./lib/windows-memory.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -191,8 +192,6 @@ function readMemory(ports, log, what) {
 }
 
 const SEAT_WEIGHT = { resolvedFiles: 1, wholeSlot: false };
-
-const NAMED_FILES_WEIGHT = { resolvedFiles: null, wholeSlot: false };
 
 const PART_GATE = { gateWeight: NAMED_FILES_WEIGHT, part: true };
 
@@ -389,7 +388,7 @@ const handing = (handed) => (words, launch) =>
 const buildSeatWait = (options) => ({
 	queue: options,
 	join: { ...options, weight: SEAT_WEIGHT },
-	wait: waitOn({ gateWeight: SEAT_WEIGHT, part: true }),
+	wait: waitOn({ gateWords: [], gateWeight: SEAT_WEIGHT, part: true }),
 	refused: refusedRun,
 	sayPlace: sayNoPlace,
 	start: handing(SEAT_ENV),

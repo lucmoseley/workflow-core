@@ -28,6 +28,7 @@ const {
 	readParentOf,
 	readStatFields,
 } = require("./proc-stat.js");
+const { VITEST_WRAPPER } = require("./launch-spellings.mts");
 const { shellQuote } = require("./sh-quote.mts");
 const {
 	TEST_PY_WORKERS,
@@ -93,7 +94,7 @@ const MARKER_STAMPS = [
  * @typedef {{ pid: number, at: number, start?: number, role?: string, chargeMb?: number, memoryRungMb?: number, part?: boolean, kind?: PartKind, files?: number, spawned?: boolean, enteredAt?: number, session?: string | null } & { [K in MarkerStamp]?: boolean }} QueueRecord
  */
 /**
- * @typedef {Omit<Parameters<typeof waitForGate>[0], "admit" | "gate"> & { gate?: Parameters<typeof waitForGate>[0]["gate"], gateRead?: Parameters<typeof gateDenies>[1], gateWords?: string[], gateWeight?: import("./suite-handoff.js").CarriedWeight | null, gateCapMb?: number }} SeatWaitOptions
+ * @typedef {Omit<Parameters<typeof waitForGate>[0], "admit" | "gate"> & { gate?: Parameters<typeof waitForGate>[0]["gate"], gateRead?: Parameters<typeof gateDenies>[1], gateWords?: string[] | null, gateWeight?: import("./suite-handoff.js").CarriedWeight | null, gateCapMb?: number }} SeatWaitOptions
  * @typedef {Omit<SeatWaitOptions, "onExit"> & Parameters<typeof queueJoin>[0] & Parameters<typeof readTurn>[0]} QueuedLaunchOptions
  */
 
@@ -1469,8 +1470,8 @@ const QUEUE_SIGNALS = { SIGTERM: 143, SIGINT: 130, SIGHUP: 129 };
 /** @typedef {{ onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, capMb?: number, memoryJudged?: boolean }} GateReads */
 
 /**
- * @param {string[]} words
- * @param {(command: string, weight: import("./suite-handoff.js").CarriedWeight | null, climbMb: number, reads: GateReads) => GateDenial | null} [read]
+ * @param {string[] | null} words
+ * @param {(command: string | null, weight: import("./suite-handoff.js").CarriedWeight | null, climbMb: number, reads: GateReads) => GateDenial | null} [read]
  * @param {import("./suite-handoff.js").CarriedWeight | null} [weight]
  * @param {{ climbMb?: number } & GateReads} [charge]
  * @returns {GateDenial | null}
@@ -1488,9 +1489,10 @@ function gateDenies(
 	weight = null,
 	{ climbMb = 0, ...gateReads } = {},
 ) {
-	const command = ["npm run test", ...(words.length > 0 ? ["--"] : [])]
-		.concat(words.map(shellQuote))
-		.join(" ");
+	const command =
+		words === null
+			? null
+			: ["node", VITEST_WRAPPER, ...words.map(shellQuote)].join(" ");
 	try {
 		return read(command, weight, climbMb, gateReads);
 	} catch (err) {
@@ -1613,7 +1615,7 @@ function queueSeat({
 	 */
 	const wait = async ({
 		gate,
-		gateWords = [],
+		gateWords = null,
 		gateRead,
 		gateWeight = null,
 		gateCapMb,
