@@ -20,15 +20,14 @@ const SCRIPT_WORD = /\.(?:[cm]?[jt]s|py|sh)$/;
 const PAGE_WORD = /:\/\/|\.html?$/;
 
 const handedScript = (words: readonly string[], script: string): string => {
-	if (!script.endsWith(".py")) return script;
-	const own = words.findIndex((w) => path.basename(w) === script);
-	if (own < 0) return script;
-	let handed = script;
-	for (const word of words.slice(own + 1)) {
+	if (!script.endsWith(".py")) return script; // ruling:R8702-1
+	const scriptAt = words.findIndex((w) => path.basename(w) === script);
+	if (scriptAt < 0) return script;
+	for (const word of words.slice(scriptAt + 1)) {
 		if (word.startsWith("-") || PAGE_WORD.test(word)) break;
-		if (word.endsWith(".py")) handed = path.basename(word);
+		if (word.endsWith(".py")) return path.basename(word);
 	}
-	return handed;
+	return script;
 };
 
 const scriptNameOf = (typed: string[]): string | undefined => {

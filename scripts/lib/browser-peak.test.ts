@@ -19,17 +19,19 @@ describe("checkNameOf", () => {
 		["pa11y-ci", ["npx", "pa11y-ci", "--config", "scripts/pa11y.js"]],
 		["lhci", ["npx", "--package", "@lhci/cli", "lhci", "autorun"]],
 		["lighthouse", ["/usr/bin/lighthouse", "http://127.0.0.1/a"]],
+	])("names %s", (name, words) => {
+		expect(checkNameOf(words)).toBe(name);
+	});
+
+	const page = "http://127.0.0.1/a.html";
+	it.each([
 		[
+			"a wrapper by the script it is handed",
 			"check-text.py",
-			[
-				"python",
-				"scripts/vault_widths.py",
-				"345-1536",
-				"/p/check-text.py",
-				"http://127.0.0.1/a.html",
-			],
+			["python", "scripts/vault_widths.py", "345-1536", "/p/check-text.py"],
 		],
 		[
+			"a wrapper launched under timeout and sh -c by the script it is handed",
 			"check-text.py",
 			[
 				"timeout",
@@ -38,12 +40,30 @@ describe("checkNameOf", () => {
 				"14400",
 				"sh",
 				"-c",
-				"cat /proc/uptime >/tmp/s && exec python3 /p/vault_widths.py 1536 /p/check-text.py http://127.0.0.1/a.html",
+				`cat /proc/uptime >/tmp/s && exec python3 /p/vault_widths.py 1536 /p/check-text.py ${page}`,
 			],
 		],
-		["check.py", ["python3", "check.py", "--config", "rules.py"]],
-		["check.py", ["python3", "check.py", "a.html", "rules.py"]],
-	])("names %s", (name, words) => {
+		[
+			"a wrapper by the first script it is handed",
+			"check-text.py",
+			["python3", "vault_widths.py", "1536", "check-text.py", "extra.py"],
+		],
+		[
+			"a script whose option takes a script by its own name",
+			"check.py",
+			["python3", "check.py", "--config", "rules.py"],
+		],
+		[
+			"a script with a script after its page by its own name",
+			"check.py",
+			["python3", "check.py", "a.html", "rules.py"],
+		],
+		[
+			"a script whose first argument is a Python file by that file",
+			"rules.py",
+			["python3", "check.py", "rules.py"],
+		],
+	])("names %s (#8702)", (_, name, words) => {
 		expect(checkNameOf(words)).toBe(name);
 	});
 });
