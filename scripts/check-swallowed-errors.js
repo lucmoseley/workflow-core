@@ -14,6 +14,7 @@ const { spawnGitSync } = require("./lib/git.js");
 const { globMatches } = require("./lib/pathspec-glob.js");
 const {
 	ROUTE_DOC,
+	describeUnread,
 	parseRouteRows,
 	pythonRouteKind,
 } = require("./lib/python-routes.js");
@@ -58,7 +59,7 @@ const WALK = path.join(__dirname, "swallowed_errors.py");
 
 /**
  * @param {Ctx} ctx
- * @param {boolean} all the working tree's table, else the staged one
+ * @param {boolean} all
  * @returns {RouteRow[]}
  */
 function readRoutes(ctx, all) {
@@ -66,10 +67,7 @@ function readRoutes(ctx, all) {
 		? dataOrThrow(readText(path.join(gitTopLevel(process.cwd()), ROUTE_DOC)))
 		: readBlob(`:${ROUTE_DOC}`);
 	const { rows, unread } = parseRouteRows(text ?? "");
-	if (unread.length > 0)
-		ctx.broken(
-			`${unread.map((line) => `${ROUTE_DOC}:${line}`).join(", ")}: a route row with no backticked glob or no kind cell, so which Python it routes is unknown — give it both`,
-		);
+	if (unread.length > 0) ctx.broken(describeUnread(unread));
 	return rows;
 }
 

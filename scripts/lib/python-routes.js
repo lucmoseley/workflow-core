@@ -3,7 +3,7 @@ const { requiredGroup } = require("./regex-group.mts");
 const { beforeMatch } = require("./cut-at.js");
 const { tableRowCells } = require("./markdown-table.mts");
 
-/** @typedef {"program" | "test" | "library" | "none"} PythonKind */
+/** @typedef {typeof PYTHON_KINDS[number]} PythonKind */
 /** @typedef {{ glob: string, kind: string, line: number }} RouteRow */
 
 const ROUTE_DOC = "docs/code-standards.md";
@@ -74,22 +74,25 @@ function parseRouteRows(text) {
 /**
  * @param {RouteRow[]} rows
  * @param {string} rel
- * @returns {PythonKind | undefined} undefined where no row matches
+ * @returns {PythonKind | undefined}
  */
 function pythonRouteKind(rows, rel) {
 	const row = rows.find(({ glob }) => globMatches(glob, rel));
 	return row && (PYTHON_KINDS.find((k) => k === row.kind) ?? "none");
 }
 
-/** @param {string} text */
-const routesPythonTests = (text) =>
-	parseRouteRows(text).rows.some(
-		({ glob, kind }) => kind === "test" && isPythonReachable(glob),
-	);
+/** @param {number[]} unread */
+const describeUnread = (unread) =>
+	`${unread.map((line) => `${ROUTE_DOC}:${line}`).join(", ")}: a route row with no backticked glob or no kind cell, so which Python it routes is unknown — give it both`;
+
+/** @param {RouteRow[]} rows */
+const hasPythonTestRow = (rows) =>
+	rows.some(({ glob, kind }) => kind === "test" && isPythonReachable(glob));
 
 module.exports = {
 	ROUTE_DOC,
+	describeUnread,
+	hasPythonTestRow,
 	parseRouteRows,
 	pythonRouteKind,
-	routesPythonTests,
 };

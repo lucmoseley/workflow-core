@@ -1,4 +1,4 @@
-export const routeTable = (routes: Record<string, string>) =>
+export const buildRouteTable = (routes: Record<string, string>) =>
 	[
 		"## Route rows",
 		"",

@@ -14,7 +14,7 @@ import {
 	work,
 	write,
 } from "./local-tester-testkit.ts";
-import { routeTable } from "./route-table-testkit.ts";
+import { buildRouteTable } from "./route-table-testkit.ts";
 import { admitted } from "./suite-slot-fake.ts";
 
 localTesterSandbox();
@@ -246,7 +246,7 @@ it("reruns only the named files, sending a Python one to pytest only where Pytho
 	});
 	expect(fs.existsSync(ran)).toBe(false);
 
-	write("docs/code-standards.md", routeTable({ "**/test_*.py": "test" }));
+	write("docs/code-standards.md", buildRouteTable({ "**/test_*.py": "test" }));
 	const routed = commit("routed");
 	expect(
 		await tester.verdict(BATCH0, routed, ["a.check.js", "test_x.py"]),

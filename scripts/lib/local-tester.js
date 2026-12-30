@@ -10,7 +10,12 @@ const { caught } = require("./caught.js");
 const { spawnOrThrow } = require("./child-spawn.js");
 const { readLoad1 } = require("./cpu-sample.js");
 const { dataOrThrow, readBytes, readText } = require("./file-read.js");
-const { ROUTE_DOC, routesPythonTests } = require("./python-routes.js");
+const {
+	ROUTE_DOC,
+	describeUnread,
+	hasPythonTestRow,
+	parseRouteRows,
+} = require("./python-routes.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
 const { appendRetained } = require("./retained-jsonl.js");
 const {
@@ -280,15 +285,18 @@ function rerunsOf(files, test, python) {
  */
 function readRunsAt(dir, pytest, files, timings) {
 	let config;
+	let table;
 	try {
 		config = readConfig({ root: dir, quiet: true });
+		table = parseRouteRows(
+			dataOrThrow(readText(path.join(dir, ROUTE_DOC))) ?? "",
+		);
 	} catch (err) {
-		return `the config at the sha will not read: ${caught(err).message}`;
+		return `the config or route table at the sha will not read: ${caught(err).message}`;
 	}
+	if (table.unread.length > 0) return describeUnread(table.unread);
 	const { test, full_test } = config.commands;
-	const routesPython = routesPythonTests(
-		dataOrThrow(readText(path.join(dir, ROUTE_DOC))) ?? "",
-	);
+	const routesPython = hasPythonTestRow(table.rows);
 	/** @type {Run} */
 	const python = {
 		command: "node",

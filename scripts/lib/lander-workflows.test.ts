@@ -21,7 +21,7 @@ import {
 	LANDER_SUITE_WORKFLOW,
 	renderLanderWorkflows,
 } from "./lander-workflows.js";
-import { routeTable } from "./route-table-testkit.ts";
+import { buildRouteTable } from "./route-table-testkit.ts";
 import {
 	CLEARED,
 	parseFailingFiles,
@@ -530,7 +530,7 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 			write(
 				root,
 				"docs/code-standards.md",
-				routeTable({ "**/test_*.py": "test" }),
+				buildRouteTable({ "**/test_*.py": "test" }),
 			);
 			config({
 				commands: { test: "node run.js" },

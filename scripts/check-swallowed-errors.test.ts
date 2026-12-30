@@ -10,7 +10,7 @@ import {
 	type TempRepo,
 } from "./lib/precommit-gate-harness.js";
 import { ROOT } from "./lib/precommit-gate-testkit.ts";
-import { routeTable } from "./lib/route-table-testkit.ts";
+import { buildRouteTable } from "./lib/route-table-testkit.ts";
 import { writeHostConfig } from "./lib/ruff-testkit.ts";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -33,7 +33,7 @@ function repo(
 	routes: Record<string, string> | null = ROUTES,
 ): TempRepo {
 	const table: Record<string, string> =
-		routes === null ? {} : { [DOC]: routeTable(routes) };
+		routes === null ? {} : { [DOC]: buildRouteTable(routes) };
 	const r = stagedRepo(
 		"swallowed-errors-",
 		temps,
@@ -123,7 +123,7 @@ describe("check-swallowed-errors by the route table (#8700)", () => {
 	};
 
 	it("refuses a script whose program row arrives in the same commit", () => {
-		const r = repo({}, { [PY]: script, [DOC]: routeTable(ROUTES) }, null);
+		const r = repo({}, { [PY]: script, [DOC]: buildRouteTable(ROUTES) }, null);
 		const { code, output } = check(r);
 		expect(output).toMatch(/tools\/fetch\.py: `except OSError` in fetch/);
 		expect(code).toBe(1);
@@ -151,7 +151,7 @@ describe("check-swallowed-errors by the route table (#8700)", () => {
 		const r = repo({}, { [PY]: script });
 		fs.writeFileSync(
 			path.join(r.root, DOC),
-			routeTable({ "tools/**/*.py": "library" }),
+			buildRouteTable({ "tools/**/*.py": "library" }),
 		);
 		expect(check(r).code).toBe(1);
 		expect(check(r, ["--all"]).output).toMatch(
@@ -166,7 +166,7 @@ describe("check-swallowed-errors by the route table (#8700)", () => {
 	])("refuses a row with %s, naming its line", (_, row) => {
 		const r = repo(
 			{},
-			{ [PY]: REPORTED, [DOC]: `${routeTable(ROUTES)}${row}\n` },
+			{ [PY]: REPORTED, [DOC]: `${buildRouteTable(ROUTES)}${row}\n` },
 			null,
 		);
 		const { code, output } = check(r);
@@ -180,7 +180,7 @@ describe("check-swallowed-errors in a linked worktree (#5821)", () => {
 		const main = repo({}, {}, { "tools/**/*.py": "test" });
 		const wt = linkedWorktree(main, temps);
 		writeHostConfig(wt, { tracker: "acme/widgets" });
-		fs.writeFileSync(path.join(wt, DOC), routeTable(ROUTES));
+		fs.writeFileSync(path.join(wt, DOC), buildRouteTable(ROUTES));
 		main.git("-C", wt, "add", "--", DOC);
 		fs.mkdirSync(path.join(wt, "tools"));
 		fs.writeFileSync(path.join(wt, PY), swallow());

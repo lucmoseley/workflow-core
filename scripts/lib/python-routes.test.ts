@@ -5,15 +5,16 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT } from "./precommit-gate-testkit.ts";
 import {
+	hasPythonTestRow,
 	parseRouteRows,
 	pythonRouteKind,
 	ROUTE_DOC,
-	routesPythonTests,
 } from "./python-routes.js";
-import { routeTable } from "./route-table-testkit.ts";
+import { buildRouteTable } from "./route-table-testkit.ts";
+import { pytestSiblings } from "./test-kind.mts";
 
 const rowsOf = (routes: Record<string, string>) =>
-	parseRouteRows(routeTable(routes)).rows;
+	parseRouteRows(buildRouteTable(routes)).rows;
 
 describe("parseRouteRows", () => {
 	it("reads a row of several globs, its kind cell's first word the kind", () => {
@@ -26,6 +27,14 @@ describe("parseRouteRows", () => {
 			],
 			unread: [],
 		});
+	});
+
+	it("reads the table under a heading carrying more words", () => {
+		const text = buildRouteTable({ "a.py": "program" }).replace(
+			"## Route rows",
+			"## Route rows and risk paths",
+		);
+		expect(parseRouteRows(text).rows).toHaveLength(1);
 	});
 
 	it("reads no row from a document with no route table", () => {
@@ -55,23 +64,23 @@ describe("pythonRouteKind", () => {
 		expect(pythonRouteKind(rows, "tools/a.py")).toBe("none");
 	});
 
-	it("routes this repo's pytest files to test and its scripts to program", () => {
+	it("routes each of pytest's default test names under scripts/ as a test, ahead of the program row (#3810)", () => {
 		const { rows: own } = parseRouteRows(
 			fs.readFileSync(path.join(ROOT, ROUTE_DOC), "utf8"),
 		);
-		expect(pythonRouteKind(own, "scripts/conftest.py")).toBe("test");
+		for (const name of pytestSiblings("a"))
+			for (const rel of [`scripts/${name}`, `scripts/lib/${name}`])
+				expect(pythonRouteKind(own, rel)).toBe("test");
 		expect(pythonRouteKind(own, "scripts/swallowed_errors.py")).toBe("program");
 	});
 });
 
-describe("routesPythonTests", () => {
+describe("hasPythonTestRow", () => {
 	it("asks only test rows whose glob can reach a Python file", () => {
-		expect(routesPythonTests(routeTable({ "**/test_*.py": "test" }))).toBe(
-			true,
-		);
-		expect(routesPythonTests(routeTable({ "**/*.test.ts": "test" }))).toBe(
-			false,
-		);
-		expect(routesPythonTests(routeTable({ "**/*.py": "program" }))).toBe(false);
+		const has = (routes: Record<string, string>) =>
+			hasPythonTestRow(rowsOf(routes));
+		expect(has({ "**/test_*.py": "test" })).toBe(true);
+		expect(has({ "**/*.test.ts": "test" })).toBe(false);
+		expect(has({ "**/*.py": "program" })).toBe(false);
 	});
 });
