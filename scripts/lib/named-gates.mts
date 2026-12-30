@@ -21,6 +21,8 @@ interface NamedGate {
 	number: number;
 	title: string;
 	gateLine: string;
+	parent: number | null;
+	dateByParentOnly: boolean;
 }
 
 function sameTrackerRefs(texts: string[], repo: string): Set<number> {
@@ -31,10 +33,11 @@ function sameTrackerRefs(texts: string[], repo: string): Set<number> {
 	return out;
 }
 
-function holdingGateLine(body: string): string | null {
+function holdingGate(body: string) {
 	const { gateHolds, gateOnHolds } = resolveGate(body);
-	if (gateHolds) return gateLineOf(body, "until");
-	return gateOnHolds ? gateLineOf(body, "on") : null;
+	const kind = gateHolds ? "until" : gateOnHolds ? "on" : null;
+	const line = kind && gateLineOf(body, kind);
+	return line ? { line, isDate: gateHolds } : null;
 }
 
 const readOpenIssues = (repo: string): OpenIssue[] =>
@@ -60,13 +63,23 @@ export function readNamedGates(
 	const comments = readTicketComments(repo, issue.number).map((c) => c.body);
 	const parentBody =
 		parent && !parent.labels.includes(MAP_LABEL) ? parent.body : "";
-	const named = sameTrackerRefs([issue.body, ...comments, parentBody], repo);
+	const own = sameTrackerRefs([issue.body, ...comments], repo);
+	const named = new Set([...own, ...sameTrackerRefs([parentBody], repo)]);
 	named.delete(issue.number);
 	if (parent) named.delete(parent.number);
 	return open
 		.flatMap((i) => {
-			const gateLine = named.has(i.number) ? holdingGateLine(i.body) : null;
-			return gateLine ? [{ number: i.number, title: i.title, gateLine }] : [];
+			const gate = named.has(i.number) ? holdingGate(i.body) : null;
+			if (!gate) return [];
+			return [
+				{
+					number: i.number,
+					title: i.title,
+					gateLine: gate.line,
+					parent: parent?.number ?? null,
+					dateByParentOnly: gate.isDate && !own.has(i.number),
+				},
+			];
 		})
 		.sort((a, b) => a.number - b.number);
 }

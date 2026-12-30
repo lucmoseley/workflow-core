@@ -817,6 +817,48 @@ describe("a close that names a gated issue (#6539)", () => {
 		expect(reclosed.store.pending.map((j) => j.number)).toEqual([385]);
 	});
 
+	const underSpec = (
+		closing: number,
+		dateByParentOnly: boolean,
+		gateLine = "**Gated until:** 2027-09-01",
+	) =>
+		JSON.stringify({
+			unread: [],
+			closes: [
+				{
+					closing,
+					closedAt: "2026-10-21T16:50:00Z",
+					gated: [
+						{ number: 227, title: "", gateLine, parent: 258, dateByParentOnly },
+					],
+				},
+			],
+		});
+
+	it.each([
+		["only the parent's body names", true],
+		["a sibling itself cites", false],
+	])("queues no date gate that only a parent's body names once an earlier close under that parent had it re-read, the first being one %s (#8696)", async (_why, firstByParentOnly) => {
+		const first = await sweepCloses(underSpec(971, firstByParentOnly));
+		expect(first.store.pending.map((j) => j.closes)).toEqual([[971]]);
+		dropTried(file, [{ root: WFC, issues: [227] }], throwOnLog);
+		const next = await sweepCloses(underSpec(988, true), NOW + 8 * day);
+		expect(next.store.pending).toEqual([]);
+	});
+
+	it("queues it again where the closing issue cites it itself, or its gate line has changed (#8696)", async () => {
+		await sweepCloses(underSpec(971, true));
+		dropTried(file, [{ root: WFC, issues: [227] }], throwOnLog);
+		const cited = await sweepCloses(underSpec(972, false), NOW + GATE_SWEEP_MS);
+		expect(cited.store.pending.map((j) => j.closes)).toEqual([[972]]);
+		dropTried(file, [{ root: WFC, issues: [227] }], throwOnLog);
+		const moved = await sweepCloses(
+			underSpec(988, true, "**Gated until:** 2027-10-01"),
+			NOW + 2 * GATE_SWEEP_MS,
+		);
+		expect(moved.store.pending.map((j) => j.closes)).toEqual([[988]]);
+	});
+
 	it("logs a close it could not read and still moves its start on", async () => {
 		const { lines, store } = await sweepCloses(closes([], [9]));
 		expect(lines).toEqual([

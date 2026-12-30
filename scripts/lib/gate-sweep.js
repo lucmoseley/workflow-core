@@ -46,6 +46,7 @@ const RELEASE_DUE_TIMEOUT_MS = 2 * 60 * 1000;
  * @property {number|null} lastSweepAt
  * @property {Record<string, number>} closesSince
  * @property {Record<string, number>} closeQueuedAt
+ * @property {Record<string, string>} parentReread
  */
 
 /** @param {string} root @param {number} n */
@@ -163,6 +164,7 @@ function readGateStore(file, log) {
 		lastSweepAt: typeof raw.lastSweepAt === "number" ? raw.lastSweepAt : null,
 		closesSince: numberRecord(raw.closesSince),
 		closeQueuedAt: numberRecord(raw.closeQueuedAt),
+		parentReread: stringRecord(raw.parentReread),
 	};
 }
 
@@ -345,7 +347,8 @@ function withSweep(store, root, rows, now) {
 }
 
 /**
- * @typedef {{closing: number, closedAt: string, gated: {number: number}[]}} NamedClose
+ * @typedef {{number: number, gateLine: string, parent: number|null, dateByParentOnly: boolean}} NamedRow
+ * @typedef {{closing: number, closedAt: string, gated: NamedRow[]}} NamedClose
  */
 
 /**
@@ -373,9 +376,17 @@ function parseNamedCloses(stdout) {
 				closing,
 				closedAt,
 				gated: gated.flatMap((g) => {
-					const { number, gateLine } = recordOf(g);
-					if (typeof gateLine === "string" && namesDuetRef(gateLine)) return [];
-					return typeof number === "number" ? [{ number }] : [];
+					const { number, gateLine, parent, dateByParentOnly } = recordOf(g);
+					if (typeof gateLine !== "string" || namesDuetRef(gateLine)) return [];
+					if (typeof number !== "number") return [];
+					return [
+						{
+							number,
+							gateLine,
+							parent: typeof parent === "number" ? parent : null,
+							dateByParentOnly: dateByParentOnly === true,
+						},
+					];
 				}),
 			},
 		];
@@ -422,14 +433,21 @@ function withCloses(store, root, closes, now) {
 	const closeQueuedAt = {};
 	for (const [k, at] of Object.entries(store.closeQueuedAt))
 		if (now - at < CLOSE_MEMORY_MS) closeQueuedAt[k] = at;
+	const parentReread = { ...store.parentReread };
 	const pending = [...store.pending];
 	/** @type {number[]} */
 	const queued = [];
 	for (const { closing, closedAt, gated } of closes)
-		for (const { number } of gated) {
+		for (const { number, gateLine, parent, dateByParentOnly } of gated) {
 			const key = `${keyOf(root, closing)}@${closedAt}>${number}`;
 			if (closeQueuedAt[key] !== undefined) continue;
 			closeQueuedAt[key] = now;
+			if (parent !== null) {
+				const under = `${keyOf(root, number)}<${parent}`;
+				// #8696
+				if (dateByParentOnly && parentReread[under] === gateLine) continue;
+				parentReread[under] = gateLine;
+			}
 			queued.push(number);
 			setPending(pending, root, number, (j) => ({
 				gate: j?.gate ?? null,
@@ -441,6 +459,7 @@ function withCloses(store, root, closes, now) {
 			...store,
 			pending,
 			closeQueuedAt,
+			parentReread,
 			closesSince: { ...store.closesSince, [root]: now },
 		},
 		queued,
