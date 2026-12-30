@@ -12,15 +12,18 @@ const {
 } = require("./lib/staged");
 const { spawnGitSync } = require("./lib/git.js");
 const { globMatches } = require("./lib/pathspec-glob.js");
-const { pythonRouteKind } = require("./lib/python-routes.js");
-const { readConfig } = require("./lib/workflow-core-config.js");
+const {
+	ROUTE_DOC,
+	parseRouteRows,
+	pythonRouteKind,
+} = require("./lib/python-routes.js");
 const { gitTopLevel } = require("./lib/host-root.js");
 const { caught } = require("./lib/caught.js");
 const { asObject, isOptionalString } = require("./lib/json-shape.mts");
 const { scriptPath } = require("./lib/script-path.js");
 
 /** @typedef {import("./lib/check").Ctx} Ctx */
-/** @typedef {import("./lib/workflow-core-config.js").PythonKind} PythonKind */
+/** @typedef {import("./lib/python-routes.js").RouteRow} RouteRow */
 /** @typedef {{ line: number, function: string, caught: string }} Breach */
 /** @typedef {{ name: string, breaches?: Breach[], error?: string }} Result */
 
@@ -54,11 +57,28 @@ function isResult(v) {
 const WALK = path.join(__dirname, "swallowed_errors.py");
 
 /**
- * @param {Record<string, PythonKind> | undefined} declared
+ * @param {Ctx} ctx
+ * @param {boolean} all the working tree's table, else the staged one
+ * @returns {RouteRow[]}
+ */
+function readRoutes(ctx, all) {
+	const text = all
+		? dataOrThrow(readText(path.join(gitTopLevel(process.cwd()), ROUTE_DOC)))
+		: readBlob(`:${ROUTE_DOC}`);
+	const { rows, unread } = parseRouteRows(text ?? "");
+	if (unread.length > 0)
+		ctx.broken(
+			`${unread.map((line) => `${ROUTE_DOC}:${line}`).join(", ")}: a route row with no backticked glob or no kind cell, so which Python it routes is unknown — give it both`,
+		);
+	return rows;
+}
+
+/**
+ * @param {RouteRow[]} rows
  * @returns {(p: string, text: string) => boolean}
  */
-const buildIsProgram = (declared) => (p, text) => {
-	const kind = pythonRouteKind(declared, p);
+const buildIsProgram = (rows) => (p, text) => {
+	const kind = pythonRouteKind(rows, p);
 	if (kind) return kind === "program";
 	return !globMatches("**/test/**", p) && text.startsWith("#!");
 };
@@ -192,10 +212,8 @@ runCheck({
 	usage: `node ${scriptPath("check-swallowed-errors.js")} [--all]`,
 	flags: ["--all"],
 	run(/** @type {Ctx} */ ctx) {
-		const isProgram = buildIsProgram(
-			readConfig({ root: gitTopLevel(process.cwd()) }).pythonRoutes,
-		);
 		const all = ctx.has("--all");
+		const isProgram = buildIsProgram(readRoutes(ctx, all));
 		const listed = all
 			? readTrackedPython(ctx)
 			: readStagedDiff(ctx, ["--name-only", "--diff-filter=ACMR"]);

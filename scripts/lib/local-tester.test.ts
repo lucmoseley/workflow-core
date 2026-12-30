@@ -17,6 +17,7 @@ import {
 	write,
 } from "./local-tester-testkit.ts";
 import type { QueueTester } from "./queue-lander.js";
+import { routeTable } from "./route-table-testkit.ts";
 import { admitted } from "./suite-slot-fake.ts";
 import { LANDER_WORKTREE } from "./worktree-dirs.js";
 
@@ -191,7 +192,8 @@ it("runs the Python suite alone where it is routed and no test command is declar
 		pytest,
 		`require("node:fs").appendFileSync(${JSON.stringify(ran)}, process.argv.slice(2).join(" ") + "\\n");`,
 	);
-	config({ commands: {}, pythonRoutes: { "**/test_*.py": "test" } });
+	write("docs/code-standards.md", routeTable({ "**/test_*.py": "test" }));
+	config({ commands: {} });
 	const routed = localTester({
 		root: work,
 		admit: admitted().admit,
@@ -248,9 +250,12 @@ it("runs the declared full_test over test, and the Python suite only where the c
 	expect(await tester.verdict(BATCH0, passing)).toEqual({ kind: "green" });
 	expect(fs.existsSync(ran)).toBe(false);
 
+	write(
+		"docs/code-standards.md",
+		routeTable({ "**/test_*.py": "test", "**/*.py": "program" }),
+	);
 	config({
 		commands: { test: "exit 1", full_test: "node run.js" },
-		pythonRoutes: { "**/test_*.py": "test", "**/*.py": "program" },
 	});
 	const routed = commit("routes python");
 	expect(await tester.verdict(BATCH0, routed)).toEqual({ kind: "green" });
@@ -265,9 +270,9 @@ it("runs the Python suite from a plugin path with a space in it", async () => {
 		pytest,
 		`require("node:fs").appendFileSync(${JSON.stringify(ran)}, "ran\\n");`,
 	);
+	write("docs/code-standards.md", routeTable({ "**/test_*.py": "test" }));
 	config({
 		commands: { test: "true" },
-		pythonRoutes: { "**/test_*.py": "test" },
 	});
 	const routed = commit("routes python");
 	const tester = localTester({
@@ -287,9 +292,9 @@ it("asks the Python runner for the whole suite (#3508)", async () => {
 		pytest,
 		`require("node:fs").appendFileSync(${JSON.stringify(ran)}, process.argv.slice(2).join(" ") + "\\n");`,
 	);
+	write("docs/code-standards.md", routeTable({ "**/test_*.py": "test" }));
 	config({
 		commands: { test: "true" },
-		pythonRoutes: { "**/test_*.py": "test" },
 	});
 	const routed = commit("routes python");
 	const tester = localTester({

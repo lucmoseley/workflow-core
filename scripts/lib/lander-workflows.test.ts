@@ -21,6 +21,7 @@ import {
 	LANDER_SUITE_WORKFLOW,
 	renderLanderWorkflows,
 } from "./lander-workflows.js";
+import { routeTable } from "./route-table-testkit.ts";
 import {
 	CLEARED,
 	parseFailingFiles,
@@ -526,9 +527,13 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 				"scripts/run-pytest.js",
 				fakeRunner.replace('(shard ?? "whole")', '"pytest"'),
 			);
+			write(
+				root,
+				"docs/code-standards.md",
+				routeTable({ "**/test_*.py": "test" }),
+			);
 			config({
 				commands: { test: "node run.js" },
-				pythonRoutes: { "**/test_*.py": "test" },
 			});
 			write(root, "test_a.py", "");
 			fs.writeFileSync(listFile(), "a.check.js\ntest_a.py\n");

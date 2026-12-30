@@ -9,7 +9,8 @@ const { readPsRows, readTreePssKb, sampleTreePeak } = require("./admission.js");
 const { caught } = require("./caught.js");
 const { spawnOrThrow } = require("./child-spawn.js");
 const { readLoad1 } = require("./cpu-sample.js");
-const { readBytes, readText } = require("./file-read.js");
+const { dataOrThrow, readBytes, readText } = require("./file-read.js");
+const { ROUTE_DOC, routesPythonTests } = require("./python-routes.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
 const { appendRetained } = require("./retained-jsonl.js");
 const {
@@ -285,8 +286,8 @@ function readRunsAt(dir, pytest, files, timings) {
 		return `the config at the sha will not read: ${caught(err).message}`;
 	}
 	const { test, full_test } = config.commands;
-	const routesPython = Object.values(config.pythonRoutes ?? {}).includes(
-		"test",
+	const routesPython = routesPythonTests(
+		dataOrThrow(readText(path.join(dir, ROUTE_DOC))) ?? "",
 	);
 	/** @type {Run} */
 	const python = {
