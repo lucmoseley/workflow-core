@@ -192,6 +192,7 @@ it("runs the Python suite alone where it is routed and no test command is declar
 		pytest,
 		`require("node:fs").appendFileSync(${JSON.stringify(ran)}, process.argv.slice(2).join(" ") + "\\n");`,
 	);
+	write("test_a.py", "");
 	write("docs/code-standards.md", buildRouteTable({ "**/test_*.py": "test" }));
 	config({ commands: {} });
 	const routed = localTester({
@@ -250,6 +251,7 @@ it("runs the declared full_test over test, and the Python suite only where the c
 	expect(await tester.verdict(BATCH0, passing)).toEqual({ kind: "green" });
 	expect(fs.existsSync(ran)).toBe(false);
 
+	write("test_a.py", "");
 	write(
 		"docs/code-standards.md",
 		buildRouteTable({ "**/test_*.py": "test", "**/*.py": "program" }),
@@ -270,6 +272,7 @@ it("runs the Python suite from a plugin path with a space in it", async () => {
 		pytest,
 		`require("node:fs").appendFileSync(${JSON.stringify(ran)}, "ran\\n");`,
 	);
+	write("test_a.py", "");
 	write("docs/code-standards.md", buildRouteTable({ "**/test_*.py": "test" }));
 	config({
 		commands: { test: "true" },
@@ -292,6 +295,7 @@ it("asks the Python runner for the whole suite (#3508)", async () => {
 		pytest,
 		`require("node:fs").appendFileSync(${JSON.stringify(ran)}, process.argv.slice(2).join(" ") + "\\n");`,
 	);
+	write("test_a.py", "");
 	write("docs/code-standards.md", buildRouteTable({ "**/test_*.py": "test" }));
 	config({
 		commands: { test: "true" },
@@ -340,6 +344,6 @@ it("gives no verdict where the route table at the sha has a row it cannot read",
 	});
 	expect(await tester.verdict(BATCH0, unread)).toMatchObject({
 		kind: "unknown",
-		why: expect.stringContaining("docs/code-standards.md:5"),
+		reason: expect.stringContaining("docs/code-standards.md:5"),
 	});
 });

@@ -16,7 +16,7 @@ const PYTHON_KINDS = /** @type {const} */ ([
 
 const BASE_KINDS = ["hook module", "test", "shell", "program", "library"];
 const HEADING = /^## Route rows\b/;
-const SEPARATOR = /^\|[\s:|-]+\|$/;
+const SEPARATOR = /^\|[\s:|-]+$/;
 
 const GLOB = /`([^`]+)`/g;
 
@@ -27,12 +27,6 @@ const kindOf = (cell) => {
 		(k) => c.startsWith(k) && !/^\w/.test(c.slice(k.length)),
 	);
 	return base ?? beforeMatch(c, /[:,(]/).trim();
-};
-
-/** @param {string} glob */
-const isPythonReachable = (glob) => {
-	const last = glob.slice(glob.lastIndexOf("/") + 1);
-	return last === "" || last.endsWith(".py") || last.endsWith("*");
 };
 
 /**
@@ -61,12 +55,16 @@ function parseRouteRows(text) {
 	const head = lines.findIndex((l) => HEADING.test(l));
 	if (head === -1) return found;
 	const rest = lines.slice(head + 1);
-	const sep = rest.findIndex((l) => SEPARATOR.test(l) || /^#{1,2} /.test(l));
-	const [separator, ...body] = sep === -1 ? [] : rest.slice(sep);
-	if (separator === undefined || !SEPARATOR.test(separator)) return found;
-	for (const [n, line] of body.entries()) {
-		if (!line.startsWith("|")) break;
-		readRow(line, head + sep + n + 3, found);
+	const end = rest.findIndex((l) => /^#{1,2} /.test(l));
+	const section = end === -1 ? rest : rest.slice(0, end);
+	const sep = section.findIndex((l) => SEPARATOR.test(l));
+	let inTable = false;
+	for (const [n, line] of section.entries()) {
+		const at = head + n + 2;
+		if (n === sep) inTable = true;
+		else if (!line.startsWith("|")) inTable = false;
+		else if (inTable) readRow(line, at, found);
+		else if (sep === -1 || n !== sep - 1) found.unread.push(at);
 	}
 	return found;
 }
@@ -83,16 +81,19 @@ function pythonRouteKind(rows, rel) {
 
 /** @param {number[]} unread */
 const describeUnread = (unread) =>
-	`${unread.map((line) => `${ROUTE_DOC}:${line}`).join(", ")}: a route row with no backticked glob or no kind cell, so which Python it routes is unknown — give it both`;
+	`${unread.map((line) => `${ROUTE_DOC}:${line}`).join(", ")}: a route row outside the table, or with no backticked glob or no kind cell, so which Python it routes is unknown — keep it in the table, with both`;
 
-/** @param {RouteRow[]} rows */
-const hasPythonTestRow = (rows) =>
-	rows.some(({ glob, kind }) => kind === "test" && isPythonReachable(glob));
+/**
+ * @param {RouteRow[]} rows
+ * @param {string[]} paths
+ */
+const hasPythonTest = (rows, paths) =>
+	paths.some((p) => pythonRouteKind(rows, p) === "test");
 
 module.exports = {
 	ROUTE_DOC,
 	describeUnread,
-	hasPythonTestRow,
+	hasPythonTest,
 	parseRouteRows,
 	pythonRouteKind,
 };

@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CI_WORKFLOW } from "./ci-workflow.js";
 import { readText } from "./file-read.js";
+import { execGit } from "./git.js";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import { keptSpawn } from "./kept-spawn.js";
 import {
@@ -536,6 +537,8 @@ process.exit(Number(fs.readFileSync("group-exit.txt", "utf8")));
 				commands: { test: "node run.js" },
 			});
 			write(root, "test_a.py", "");
+			execGit(["init", "-q"], { cwd: root });
+			execGit(["add", "-A"], { cwd: root });
 			fs.writeFileSync(listFile(), "a.check.js\ntest_a.py\n");
 			const r = landerWith({ WFC_SCRIPT_ROOT: core }, "retry", listFile());
 			expect(r.status).toBe(0);

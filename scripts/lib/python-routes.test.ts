@@ -5,7 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT } from "./precommit-gate-testkit.ts";
 import {
-	hasPythonTestRow,
+	hasPythonTest,
 	parseRouteRows,
 	pythonRouteKind,
 	ROUTE_DOC,
@@ -33,6 +33,23 @@ describe("parseRouteRows", () => {
 		const text = buildRouteTable({ "a.py": "program" }).replace(
 			"## Route rows",
 			"## Route rows and risk paths",
+		);
+		expect(parseRouteRows(text).rows).toHaveLength(1);
+	});
+
+	it.each([
+		["below a blank line", "\n| `b.py` | program |\n", 7],
+		["in a table with no separator", "", 3],
+	])("reports a row %s as unread", (_, after, line) => {
+		const table = buildRouteTable({ "a.py": "program" });
+		const text = after ? `${table}${after}` : table.replace("|---|---|\n", "");
+		expect(parseRouteRows(text).unread).toContain(line);
+	});
+
+	it("reads a separator with no closing pipe", () => {
+		const text = buildRouteTable({ "a.py": "program" }).replace(
+			"|---|---|",
+			"|---|---",
 		);
 		expect(parseRouteRows(text).rows).toHaveLength(1);
 	});
@@ -75,12 +92,11 @@ describe("pythonRouteKind", () => {
 	});
 });
 
-describe("hasPythonTestRow", () => {
-	it("asks only test rows whose glob can reach a Python file", () => {
-		const has = (routes: Record<string, string>) =>
-			hasPythonTestRow(rowsOf(routes));
-		expect(has({ "**/test_*.py": "test" })).toBe(true);
-		expect(has({ "**/*.test.ts": "test" })).toBe(false);
-		expect(has({ "**/*.py": "program" })).toBe(false);
+describe("hasPythonTest", () => {
+	it("asks what the table routes each Python file to", () => {
+		const has = (glob: string, file: string) =>
+			hasPythonTest(rowsOf({ [glob]: "test" }), [file]);
+		expect(has("tests", "tests/test_a.py")).toBe(true);
+		expect(has("**/*.test.*", "scripts/a.py")).toBe(false);
 	});
 });
