@@ -9,11 +9,11 @@ Tier tags: [standard or field body], [named expert], [survey or curated list], [
 ### Selection from changed files
 
 - Leaders select tests from a dependency map. The map links each test to the files it uses. A change to a file causes all tests that use that file to run. Google TAP uses the build dependency graph: "The primary mechanism for determining which tests need to be run is an analysis of the downstream dependency graph for every change." https://abseil.io/resources/swe-book/html/ch23.html (Software Engineering at Google, ch. 23, "CI at Google" / TAP). [named expert]
-- Microsoft TIA records which files each test reads when it runs (a dynamic map). "we run all Testcasemethod(s) that had a.cs as their dynamic dependency." https://martinfowler.com/articles/rise-test-impact-analysis.html (Paul Hammant, "The Rise of Test Impact Analysis", Microsoft section). [named expert] A read-edge manifest differs: it is a static map.
+- Microsoft TIA records which files each test reads when it runs (a dynamic map). "we run all Testcasemethod(s) that had a.cs as their dynamic dependency." https://martinfowler.com/articles/rise-test-impact-analysis.html (Paul Hammant, "The Rise of Test Impact Analysis", Microsoft section). [named expert] A read-edge manifest differs: it is a static map (the workflow-core row below).
 - Vitest `--changed` uses the static module graph. The experimental `experimental.recordDependencies` option records the modules each test file loads, and uses that record "instead of the static module graph". A test file with no record always runs. https://vitest.dev/guide/cli (`--changed`, `experimental.recordDependencies`). [standard or field body]
 - Nx `affected` finds changed files with Git, then maps them to projects through the project graph: "Determine which projects depend on the projects you modified." https://nx.dev/docs/features/ci-features/affected. [standard or field body]
 - Agreement (4 sources): select by a file-to-test dependency map, measured or static.
-- workflow-core's read-edge manifest (`scripts/generate-test-read-edges.js`, `scripts/lib/test-read-edges.js`) is a static map: it reads source text and runs nothing, unlike Microsoft TIA and Vitest `recordDependencies`. The lander's full run catches what it misses.
+- workflow-core's read-edge manifest (`scripts/generate-test-read-edges.js`, `scripts/lib/test-read-edges.js`) is a static map: it reads source text and runs nothing, unlike Microsoft TIA and Vitest `recordDependencies`. The lander's full run (`scripts/queue-lander.js`) catches what it misses. The manifest's generator (what the tool does) [standard or field body]
 
 ### Safety rules that all leaders apply
 
