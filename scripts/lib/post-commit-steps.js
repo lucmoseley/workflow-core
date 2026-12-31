@@ -13,6 +13,8 @@ const { fromEnv } = require("./session-id.js");
  * }} RunIo
  */
 /** @typedef {import("./program-scope.js").ProgramResult} ProgramResult */
+// #8724
+/** @typedef {ProgramResult & { unbroken?: string }} StepResult */
 
 /**
  * @typedef {{
@@ -157,7 +159,7 @@ function unpushedReport(io) {
 /**
  * @param {RunIo} io
  * @param {Programs} programs
- * @returns {ProgramResult}
+ * @returns {StepResult}
  */
 function newSharedFaultsRow(io, programs) {
 	const committed = io.readCommitted();
@@ -170,13 +172,14 @@ function newSharedFaultsRow(io, programs) {
 		exit: 0,
 		stdout: (out ? `${out}\n` : "") + (r.exit === 2 ? r.stderr : ""),
 		stderr: "",
+		...(r.exit === 2 && { unbroken: out ? `${out}\n` : "" }),
 	};
 }
 
 /**
  * @param {string} script
  * @param {string[]} [extra]
- * @returns {(io: RunIo, programs: Programs) => Promise<ProgramResult>}
+ * @returns {(io: RunIo, programs: Programs) => Promise<StepResult>}
  */
 const touchedByRow =
 	(script, extra = []) =>
@@ -215,7 +218,13 @@ const touchedByRow =
 			r.exit === 0
 				? out !== "" && !out.startsWith("OK:")
 				: /passed its [\s\S]* ceiling/.test(out);
-		return said ? { exit: 0, stdout: `${out}\n`, stderr: "" } : SILENT;
+		if (!said) return SILENT;
+		return {
+			exit: 0,
+			stdout: `${out}\n`,
+			stderr: "",
+			...(r.exit === 2 && { unbroken: "" }),
+		};
 	};
 
 /**

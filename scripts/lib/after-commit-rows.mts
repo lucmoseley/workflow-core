@@ -10,6 +10,7 @@ import type {
 	ProgramResult,
 	Programs,
 	RunIo,
+	StepResult,
 } from "./post-commit-steps.js";
 import {
 	buildPrograms,
@@ -44,7 +45,7 @@ type AfterIo = RunIo & {
 	interrupted: () => Promise<number | null>;
 };
 
-type AfterResult = ProgramResult & { stopped?: true };
+type AfterResult = StepResult & { stopped?: true };
 
 type AfterRow = Row & {
 	script: string;
@@ -322,6 +323,14 @@ export function armedRows(io: HookIo, commit: string): AfterRow[] {
 export const rowsNamed = (ids: string[]): AfterRow[] =>
 	AFTER_ROWS.filter((row) => ids.includes(row.id));
 
+// #8724
+async function settled(result: AfterResult, io: AfterIo): Promise<AfterResult> {
+	const { unbroken } = result;
+	if (unbroken === undefined || (await io.interrupted()) === null)
+		return result;
+	return { exit: 0, stdout: unbroken, stderr: "", stopped: true };
+}
+
 export function runAfterCommit(
 	io: HookIo,
 	{
@@ -364,7 +373,7 @@ export function runAfterCommit(
 			computed: () => [],
 			exists: existsIn(io),
 			load: (row) => async () => {
-				const result = await row.run(run, programs);
+				const result = await settled(await row.run(run, programs), run);
 				if (result.stopped) stopped(row.id);
 				else ran(row.id);
 				return result;
