@@ -251,14 +251,15 @@ def test_an_unwritable_pdf_path_exits_2(capsys, tmp_path, flag):
     assert f"{flag} could not be written: {path}" in capsys.readouterr().err
 
 
-def _lookup_answering(monkeypatch, tmp_path, code, stdout, stderr):
+def _lookup_answering(monkeypatch, tmp_path, answer):
     monkeypatch.setattr(browse, "__file__", str(tmp_path / "browse.py"))
-    answer = subprocess.CompletedProcess([], code, stdout, stderr)
     monkeypatch.setattr(browse.subprocess, "run", lambda *a, **k: answer)
 
 
 def test_a_lookup_that_dies_silently_reports_its_return_code(monkeypatch, tmp_path):
-    _lookup_answering(monkeypatch, tmp_path, -9, "", "")
+    _lookup_answering(
+        monkeypatch, tmp_path, subprocess.CompletedProcess([], -9, "", "")
+    )
     with pytest.raises(browse.NoLauncherError, match="exited -9"):
         browse.find_launcher()
 
@@ -267,7 +268,8 @@ def test_the_resolvers_warning_reaches_stderr(capsys, monkeypatch, tmp_path):
     launcher = tmp_path / "scripts" / "queue-run.js"
     launcher.parent.mkdir()
     launcher.write_text(FAKE_LAUNCHER)
-    _lookup_answering(monkeypatch, tmp_path, 0, str(tmp_path), "off the pin\n")
+    answer = subprocess.CompletedProcess([], 0, str(tmp_path), "off the pin\n")
+    _lookup_answering(monkeypatch, tmp_path, answer)
     assert browse.find_launcher() == launcher
     assert capsys.readouterr().err == "off the pin\n"
 
