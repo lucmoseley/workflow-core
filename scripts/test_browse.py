@@ -226,6 +226,52 @@ def test_refuses_tiles_with_full_page():
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("out", [(), ("--out", "a.png")])
+@pytest.mark.parametrize("mode", ["text", "html", "pdf"])
+def test_refuses_tiles_outside_shot(capsys, mode, out):
+    with pytest.raises(SystemExit) as exit_:
+        browse.parse([mode, "https://x.test", "--tiles", *out])
+    assert exit_.value.code == 2
+    assert "--tiles is for shot only" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("mode", ["text", "html"])
+def test_an_unwritable_text_out_exits_2(capsys, tmp_path, mode):
+    out = str(tmp_path / "absent" / "page.txt")
+    argv = [mode, "https://x.test", "--out", out]
+    assert browse.main(argv, render=lambda at: "body") == 2
+    assert f"--out could not be written: {out}" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("flag", ["--out", "--save"])
+def test_an_unwritable_pdf_path_exits_2(capsys, tmp_path, flag):
+    url = _file_url(tmp_path, "a.pdf", _pdf(["hello"]))
+    path = str(tmp_path / "absent" / "kept")
+    assert browse.main(["pdf", url, flag, path]) == 2
+    assert f"{flag} could not be written: {path}" in capsys.readouterr().err
+
+
+def _lookup_answering(monkeypatch, tmp_path, code, stdout, stderr):
+    monkeypatch.setattr(browse, "__file__", str(tmp_path / "browse.py"))
+    answer = subprocess.CompletedProcess([], code, stdout, stderr)
+    monkeypatch.setattr(browse.subprocess, "run", lambda *a, **k: answer)
+
+
+def test_a_lookup_that_dies_silently_reports_its_return_code(monkeypatch, tmp_path):
+    _lookup_answering(monkeypatch, tmp_path, -9, "", "")
+    with pytest.raises(browse.NoLauncherError, match="exited -9"):
+        browse.find_launcher()
+
+
+def test_the_resolvers_warning_reaches_stderr(capsys, monkeypatch, tmp_path):
+    launcher = tmp_path / "scripts" / "queue-run.js"
+    launcher.parent.mkdir()
+    launcher.write_text(FAKE_LAUNCHER)
+    _lookup_answering(monkeypatch, tmp_path, 0, str(tmp_path), "off the pin\n")
+    assert browse.find_launcher() == launcher
+    assert capsys.readouterr().err == "off the pin\n"
+
+
 def _raise(exc):
     def raiser(at):
         raise exc
@@ -449,7 +495,8 @@ class sync_playwright:
     def __exit__(self, *exc): return False
 """
 
-FAKE_LAUNCHER = """const [flag, dashes, ...command] = process.argv.slice(2);
+FAKE_LAUNCHER = """// takes --browser
+const [flag, dashes, ...command] = process.argv.slice(2);
 require("node:fs").appendFileSync(
   process.env.LAUNCH_LOG, JSON.stringify([flag, dashes, ...command]) + "\\n");
 const ran = require("node:child_process").spawnSync(
@@ -545,6 +592,11 @@ def _core_without_launcher(install):
     install.env["WORKFLOW_CORE_DIR"] = str(install.core)
 
 
+def _core_with_an_older_launcher(install):
+    install.add_core()
+    (install.core / "scripts" / "queue-run.js").write_text("process.exit(2);\n")
+
+
 def _core_without_node(install):
     install.add_core()
     install.env["PATH"] = install.env["HOME"]
@@ -560,6 +612,7 @@ def _launcher_beside_without_node(install):
     [
         (_no_core, "no workflow-core directory for pin none"),
         (_core_without_launcher, "queue-run.js is missing"),
+        (_core_with_an_older_launcher, "queue-run.js does not take --browser"),
         (_core_without_node, "No such file or directory: 'node'"),
         (_launcher_beside_without_node, "No such file or directory"),
     ],

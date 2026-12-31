@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import contextlib
 import importlib
 import io
 import logging
@@ -45,7 +46,8 @@ REFUSED_HINT = (
 
 SHOT_TYPES = ("image/png", "image/jpeg")
 
-SHOWN_CHARS = 120  # guess, #8234
+# guess, #8234
+SHOWN_CHARS = 120
 
 PDF_LEAD = b"\xef\xbb\xbf \t\r\n\x00"
 
@@ -62,8 +64,8 @@ def parse(argv):
         prog="browse.py",
         description="Render one URL with a real browser and print or capture it, "
         "or fetch a PDF and print its text page by page.",
-        epilog="exits: 0 rendered, 2 bad arguments or an --out that cannot be "
-        "written, 3 Playwright, its browser or "
+        epilog="exits: 0 rendered, 2 bad arguments or an --out or --save that "
+        "cannot be written, 3 Playwright, its browser or "
         "pypdf missing, 4 the page did not render in time, 5 the browser refused "
         "the page, 6 --tiles rendered but the page does not show at real size, "
         "7 `pdf` fetched something that is not a PDF, 8 `pdf` left pages unread.",
@@ -103,16 +105,20 @@ def parse(argv):
     shape.add_argument(
         "--tiles",
         action="store_true",
-        help="One PNG per viewport height, <out>-1.png onward.",
+        help="`shot` only: one PNG or JPEG per viewport height, typed by --out's "
+        "extension, numbered <out>-1 onward.",
     )
     p.add_argument("--viewport", default="1280x800", metavar="WxH")
     at = p.parse_args(argv)
 
     if at.mode == "shot" and not at.out:
         p.error("shot needs --out PATH")
-    first_written = tile_paths(at.out, 1)[0] if at.tiles else at.out
-    if at.mode == "shot" and mimetypes.guess_type(first_written)[0] not in SHOT_TYPES:
-        p.error(f"shot needs --out to end .png, .jpg or .jpeg — got {at.out!r}")
+    if at.tiles and at.mode != "shot":
+        p.error("--tiles is for shot only")
+    if at.mode == "shot":
+        first_written = tile_paths(at.out, 1)[0] if at.tiles else at.out
+        if mimetypes.guess_type(first_written)[0] not in SHOT_TYPES:
+            p.error(f"shot needs --out to end .png, .jpg or .jpeg — got {at.out!r}")
     if at.save and at.mode != "pdf":
         p.error("--save is for pdf only")
     try:
@@ -187,11 +193,19 @@ class UnwritableOutError(Exception):
     pass
 
 
-def screenshot(page, path, **kwargs):
+@contextlib.contextmanager
+def writing(flag, path):
     try:
-        page.screenshot(path=path, **kwargs)
+        yield
     except OSError as exc:
-        raise UnwritableOutError(f"{path}: {exc.strerror or exc}") from exc
+        raise UnwritableOutError(
+            f"{flag} could not be written: {path}: {exc.strerror or exc}"
+        ) from exc
+
+
+def screenshot(page, path, **kwargs):
+    with writing("--out", path):
+        page.screenshot(path=path, **kwargs)
 
 
 def render(at):
@@ -245,7 +259,7 @@ ROOM_HELD = "WFC_BROWSE_ROOM_HELD"
 
 FIND_CORE = """try {
   const { resolveCore } = require(process.argv[1]);
-  process.stdout.write(resolveCore({ root: process.argv[2], warn: () => {} }));
+  process.stdout.write(resolveCore({ root: process.argv[2] }));
 } catch (e) {
   process.stderr.write(e.message);
   process.exitCode = 1;
@@ -256,11 +270,7 @@ class NoLauncherError(Exception):
     pass
 
 
-def find_launcher():
-    scripts = Path(__file__).resolve().parent
-    beside = scripts / "queue-run.js"
-    if beside.is_file():
-        return beside
+def find_core_launcher(scripts):
     resolver = scripts / "lib" / "resolve-core.js"
     found = subprocess.run(
         ["node", "-e", FIND_CORE, str(resolver), str(scripts.parent)],
@@ -269,10 +279,24 @@ def find_launcher():
         check=False,
     )
     if found.returncode != 0:
-        raise NoLauncherError(first_line(found.stderr))
+        silent = f"the core lookup exited {found.returncode} and wrote nothing"
+        raise NoLauncherError(
+            first_line(found.stderr) if found.stderr.strip() else silent
+        )
+    sys.stderr.write(found.stderr)
     launcher = Path(found.stdout) / "scripts" / "queue-run.js"
     if not launcher.is_file():
         raise NoLauncherError(f"{launcher} is missing")
+    return launcher
+
+
+def find_launcher():
+    scripts = Path(__file__).resolve().parent
+    launcher = scripts / "queue-run.js"
+    if not launcher.is_file():
+        launcher = find_core_launcher(scripts)
+    if "--browser" not in launcher.read_text(encoding="utf8"):
+        raise NoLauncherError(f"{launcher} does not take --browser")
     return launcher
 
 
@@ -412,7 +436,8 @@ def read_pdf(at, fetch, pypdf):
     if not is_pdf(body):
         raise NotPdfError(describe(body, content_type, status))
     if at.save:
-        Path(at.save).write_bytes(body)
+        with writing("--save", at.save):
+            Path(at.save).write_bytes(body)
         print(f"wrote {at.save}", file=sys.stderr)
     return extract(body, pypdf)
 
@@ -423,7 +448,8 @@ def page_text(pdf):
 
 def emit(text, out):
     if out:
-        Path(out).write_text(text, encoding="utf8")
+        with writing("--out", out):
+            Path(out).write_text(text, encoding="utf8")
         print(f"wrote {out}", file=sys.stderr)
     else:
         print(text)
@@ -441,6 +467,8 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
         return main_pdf(at, fetch, load_pypdf)
     try:
         body = render(at)
+        if not isinstance(body, Shot):
+            emit(body, at.out)
     except ImportError:
         print(f"Playwright is not importable here.\n{INSTALL_HINT}", file=sys.stderr)
         return 3
@@ -465,7 +493,7 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
         )
         return 4
     except UnwritableOutError as exc:
-        print(f"the page loaded but --out could not be written: {exc}", file=sys.stderr)
+        print(f"the page loaded but {exc}", file=sys.stderr)
         return 2
 
     if isinstance(body, Shot):
@@ -479,8 +507,6 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
                 file=sys.stderr,
             )
             return 6
-        return 0
-    emit(body, at.out)
     return 0
 
 
@@ -492,6 +518,10 @@ def main_pdf(at, fetch, load_pypdf):
         return 3
     try:
         pdf = read_pdf(at, fetch, pypdf)
+        emit(page_text(pdf), at.out)
+    except UnwritableOutError as exc:
+        print(f"the PDF was fetched but {exc}", file=sys.stderr)
+        return 2
     except NotPdfError as exc:
         print(
             f"{at.url} is not a PDF: {exc}\n"
@@ -518,7 +548,6 @@ def main_pdf(at, fetch, load_pypdf):
         )
         return 4
 
-    emit(page_text(pdf), at.out)
     if pdf.unread:
         print(
             "pages left unread:\n  "
