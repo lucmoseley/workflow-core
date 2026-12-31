@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 
+import { recordWrite } from "./lib/arbiter-ledger.js";
+import { caught } from "./lib/caught.js";
 import { exitWith, parseOrExit, usageRefusal } from "./lib/cli-args.js";
 import { now } from "./lib/clock.js";
 import { readCommit } from "./lib/commit-sha.js";
@@ -8,6 +10,7 @@ import {
 	type Closing,
 	closeDeclines,
 	closingFaults,
+	DECLINES_REL,
 	type DeclineRow,
 	normalisePath,
 	readDeclines,
@@ -18,6 +21,7 @@ import { gitReader, SHA_SHAPE } from "./lib/git.js";
 import { worktreeRoot } from "./lib/host-root.js";
 import { parseIssueNumber } from "./lib/issue-number.js";
 import { scriptPath } from "./lib/script-path.js";
+import { fromEnv } from "./lib/session-id.js";
 import { writeFd } from "./lib/write-fd.js";
 
 const flagUsage = TEXT_FIELDS.map(({ flag, hint, required }) =>
@@ -36,6 +40,20 @@ const refuse = (faults: string[]) =>
 			`refused, nothing written:\n${faults.map((f) => `  - ${f}`).join("\n")}`,
 		),
 	);
+
+// #8720
+function creditRegister() {
+	const session = fromEnv();
+	if (!session) return;
+	try {
+		recordWrite(DECLINES_REL, session);
+	} catch (e) {
+		writeFd(
+			2,
+			`${DECLINES_REL} was written but not recorded as this session's (${caught(e).message}), so the turn-end guard will not name it. Commit it before the turn ends.\n`,
+		);
+	}
+}
 
 function closeFixed(pairs: string[]) {
 	const root = worktreeRoot();
@@ -56,6 +74,7 @@ function closeFixed(pairs: string[]) {
 	faults.push(...closingFaults(readDeclines(root), [...closings.keys()]));
 	if (faults.length > 0) return refuse(faults);
 	closeDeclines(root, closings);
+	creditRegister();
 	writeFd(1, `${[...closings.keys()].join("\n")}\n`);
 }
 
@@ -105,6 +124,7 @@ function main() {
 	const faults = rowFaults(row);
 	if (faults.length > 0) return refuse(faults);
 	const written = appendDecline(worktreeRoot(), row as Omit<DeclineRow, "id">);
+	creditRegister();
 	writeFd(1, `${written.id}\n`);
 }
 
