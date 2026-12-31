@@ -441,6 +441,37 @@ function readRoute(io, flags) {
  * @param {Streams} io
  * @param {FileIssuePorts} ports
  * @param {import("./cli-args.js").Parsed} parsed
+ */
+function readDestination(io, ports, parsed) {
+	const flags = {
+		file: flagValue(parsed.flags, "--fingerprint-file"),
+		check: flagValue(parsed.flags, "--fingerprint-check"),
+		kind: flagValue(parsed.flags, "--fingerprint-kind"),
+	};
+	let route;
+	let print;
+	try {
+		route = flags.file?.trim()
+			? ports.coreRoute(flags.file, { tracked: ports.tracked })
+			: null;
+		if (route && "refusal" in route)
+			return io.fail(`${route.refusal} Nothing logged.`, 1);
+		const core = route;
+		print = readFingerprint(
+			core ? { ...flags, file: core.file } : flags,
+			core ? () => new Set([core.file]) : ports.tracked,
+		);
+	} catch (e) {
+		return io.fail(`${caught(e).message}. Nothing logged.`, 1);
+	}
+	if ("refusal" in print) return io.fail(`${print.refusal} Nothing logged.`, 2);
+	return { print, route };
+}
+
+/**
+ * @param {Streams} io
+ * @param {FileIssuePorts} ports
+ * @param {import("./cli-args.js").Parsed} parsed
  * @returns {Stop | null}
  */
 function logFinding(io, ports, parsed) {
@@ -460,28 +491,9 @@ function logFinding(io, ports, parsed) {
 	});
 	if (isStop(read)) return read;
 	const { opts, repo: own, declared, labels } = read;
-	const given = {
-		file: flagValue(parsed.flags, "--fingerprint-file"),
-		check: flagValue(parsed.flags, "--fingerprint-check"),
-		kind: flagValue(parsed.flags, "--fingerprint-kind"),
-	};
-	let route;
-	let print;
-	try {
-		route = given.file?.trim()
-			? ports.coreRoute(given.file, { tracked: ports.tracked })
-			: null;
-		if (route && "refusal" in route)
-			return io.fail(`${route.refusal} Nothing logged.`, 1);
-		const core = route;
-		print = readFingerprint(
-			core ? { ...given, file: core.file } : given,
-			core ? () => new Set([core.file]) : ports.tracked,
-		);
-	} catch (e) {
-		return io.fail(`${caught(e).message}. Nothing logged.`, 1);
-	}
-	if ("refusal" in print) return io.fail(`${print.refusal} Nothing logged.`, 2);
+	const printed = readDestination(io, ports, parsed);
+	if (isStop(printed)) return printed;
+	const { print, route } = printed;
 	const repo = route ? route.repo : own;
 	const body =
 		route && opts.feltIn === undefined
@@ -723,9 +735,7 @@ function readFilingBody(io, ports, opts) {
 			"the body is empty — nothing to act on. Write the body into the file, or pipe it in with --body-file -.",
 			2,
 		);
-	return opts.feltIn === undefined
-		? body
-		: withFeltIn(body, opts.feltIn);
+	return opts.feltIn === undefined ? body : withFeltIn(body, opts.feltIn);
 }
 
 /**

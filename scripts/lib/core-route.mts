@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { isCoreHost } from "./plugin-state.js";
 import { caught } from "./caught.js";
 import { CORE_DOCS } from "./core-docs.js";
 import { COPIES_IF_HELD, HELPERS } from "./core-helpers.mts";
@@ -9,6 +8,7 @@ import { findingsLogFile } from "./findings-log-store.mts";
 import { homeDir } from "./home-path.js";
 import { hostRoot } from "./host-root.js";
 import { relativeUnder } from "./is-under.mts";
+import { isCoreHost } from "./plugin-state.js";
 import { readAdopterCheckouts } from "./refill-repos.js";
 import { readTracker } from "./repo-tracker.mts";
 import { coreRoot } from "./script-path.js";
@@ -57,9 +57,8 @@ function coreCheckout(home: string) {
 			return tracker === null ? [] : [{ root: fs.realpathSync(r), tracker }];
 		});
 	return (
-		found.find((c) =>
-			fs.existsSync(findingsLogFile(c.tracker, c.root)),
-		) ?? found[0]
+		found.find((c) => fs.existsSync(findingsLogFile(c.tracker, c.root))) ??
+		found[0]
 	);
 }
 

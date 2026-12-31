@@ -7,11 +7,9 @@ import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readCoreRoute } from "./core-route.mts";
 import { fileIssueKit, LABELS } from "./file-issue-testkit.ts";
-import {
-	findingsLogFile,
-	hostFindingsStore,
-} from "./findings-log-store.mts";
+import { hostFindingsStore } from "./findings-log-store.mts";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
+import { loadRegister } from "./rulings.mts";
 
 const kit = fileIssueKit();
 const { sb, at, setUp, serve, readCreates } = kit;
@@ -64,7 +62,12 @@ beforeEach(() => {
 	fs.mkdirSync(path.join(checkout(), ".git"), { recursive: true });
 });
 
-const log = (file: string, { adopter = "design-vault" } = {}) => {
+type Ports = NonNullable<Parameters<typeof kit.core>[1]>["ports"];
+
+const log = (
+	file: string,
+	{ adopter = "design-vault", ports = {} as Ports } = {},
+) => {
 	const isCore = adopter === "workflow-core";
 	const tracker = isCore ? "acme/core" : "acme/widgets";
 	config(sb.repo, tracker, adopter);
@@ -105,6 +108,7 @@ const log = (file: string, { adopter = "design-vault" } = {}) => {
 						core: installed(),
 						home: home(),
 					}),
+				...ports,
 			},
 		},
 	);
@@ -138,9 +142,7 @@ describe("a finding on a core file, from an adopter (#8706)", () => {
 
 	it("takes the installed core's absolute path as the core file", () => {
 		log(path.join(installed(), VERDICT));
-		expect(inCore().map((s) => s.print)).toEqual([
-			`${VERDICT} rerun defect`,
-		]);
+		expect(inCore().map((s) => s.print)).toEqual([`${VERDICT} rerun defect`]);
 	});
 
 	it("counts two adopters and the core together, and promotes one ticket on the third", () => {
@@ -150,6 +152,16 @@ describe("a finding on a core file, from an adopter (#8706)", () => {
 		expect(r.stdout).toContain("on sighting 3.");
 		expect(readCreates()).toHaveLength(1);
 		expect(readCreates()[0]).toContain("--repo acme/core");
+	});
+
+	it("checks a routed promotion against the core's rulings register", () => {
+		const readRulings = vi.fn((root?: string) => loadRegister(root ?? sb.repo));
+		for (const adopter of ["design-vault", "mantahostels", "watch-digest"])
+			log(VERDICT, { adopter, ports: { readRulings } });
+		expect(readCreates()).toHaveLength(1);
+		expect(new Set(readRulings.mock.calls.map(([root]) => root))).toEqual(
+			new Set([checkout()]),
+		);
 	});
 
 	it("routes an upgrade-written copy to the core, and keeps the adopter's own colliding file", () => {
