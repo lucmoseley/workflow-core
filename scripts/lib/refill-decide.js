@@ -1310,6 +1310,5 @@ module.exports = {
 	orderPlanSeats,
 	pickMoveSeat,
 	pickLaunchSeat,
-	pickSeat,
 	isParkRoutingMode,
 };
