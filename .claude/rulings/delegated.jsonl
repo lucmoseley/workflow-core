@@ -244,3 +244,4 @@
 {"id":"R8708-1","issue":8708,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8708#issuecomment-8245973992","governs":[]}
 {"id":"R8721-1","issue":8721,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8721#issuecomment-8250954271","governs":[]}
 {"id":"R8718-1","issue":8718,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8718#issuecomment-8255588835","governs":[]}
+{"id":"R8723-2","issue":8723,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8723#issuecomment-8256246524","governs":["scripts/lib/build-launch.mts","docs/effort-guide.md#Session starts","docs/agents/triage-labels.md"]}
