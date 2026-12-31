@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { parseCommand, unwrap, walkCommands } from "./shell-parse.js";
 import { literal, QUOTED } from "./shell-words.js";
 import {
+	NO_HOST_PORTS,
+	asPytestRun,
 	buildRunLaunchPorts,
 	hasNamedTestFiles,
 	isOtherRunner,
@@ -622,5 +624,32 @@ describe("buildRunLaunchPorts' isWrapperScript (#4276, #6930)", () => {
 		};
 		expect(reader(files, [], "/plain").is("test", "")).toBe(false);
 		expect(reader(files, [], "/elsewhere").is("test", "")).toBe(true);
+	});
+});
+
+describe("asPytestRun on a script running the pytest wrapper (#8726)", () => {
+	const body = "node scripts/run-pytest.js";
+	const read = (command: string, scripts: Record<string, string>) =>
+		asPytestRun(command.split(" "), {
+			...NO_HOST_PORTS,
+			packageScripts: () => scripts,
+		}).join(" ");
+
+	it.each([
+		["npm test -- -q -n4 tests/test_a.py", "pytest -q -n4 tests/test_a.py"],
+		["npm test -- --tb=short -k name", "pytest --tb=short -k name"],
+		["npm test -- --full", "pytest"],
+	])("reads %s as %s", (command, run) => {
+		expect(read(command, { test: body })).toBe(run);
+	});
+
+	it.each([
+		["a pre script", { test: body, pretest: "true" }, "npm test"],
+		["a post script", { test: body, posttest: "true" }, "npm test"],
+		["a pytest variable", { test: `PYTEST_ADDOPTS=-n4 ${body}` }, "npm test"],
+		["another workspace", { test: body }, "npm test -w other"],
+		["another program", { test: "node scripts/run-vitest.js" }, "npm test"],
+	])("leaves the words as given for %s", (_, scripts, command) => {
+		expect(read(command, scripts)).toBe(command);
 	});
 });

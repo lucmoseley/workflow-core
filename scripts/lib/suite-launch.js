@@ -540,7 +540,7 @@ const isKnownPytestWord = (word, i, argv) =>
  * @param {string} script
  * @returns {string[] | null}
  */
-function wrapperArgsOf(scripts, script) {
+function parsePytestWrapperArgs(scripts, script) {
 	const body = scripts[script];
 	if (typeof body !== "string" || UNREAD_BODY.test(body)) return null;
 	if (`pre${script}` in scripts || `post${script}` in scripts) return null;
@@ -562,7 +562,7 @@ function asPytestRun(words, { packageScripts }) {
 	const run = packageScriptOf(words);
 	if (!run || run.elsewhereOptions.length > 0) return words;
 	const scripts = packageScripts?.();
-	const args = scripts ? wrapperArgsOf(scripts, run.script) : null;
+	const args = scripts ? parsePytestWrapperArgs(scripts, run.script) : null;
 	if (args === null) return words;
 	const typed = launchOwnWords(run, words);
 	const given = [...args, ...(typed[0] === "--" ? typed.slice(1) : typed)];
@@ -712,26 +712,22 @@ function parsePackageScripts(got, say) {
  * @returns {RunLaunchPorts}
  */
 function buildRunLaunchPorts(call, runners) {
-	const wrapperCheckFor = buildRunScriptCheck(
+	const scriptsAt = buildScriptsReader(
 		call,
+		"`--queue` offered without knowing whether its npm scripts run run-vitest.js, and a package script's run read as no pytest run",
+	);
+	const wrapperCheckFor = buildRunScriptCheck(
+		scriptsAt,
 		(scripts, script) => {
 			if (!scripts) return true;
 			const body = scripts[script];
 			return hasWrapperCall(typeof body === "string" ? body : null);
 		},
-		"`--queue` offered without knowing whether its npm scripts run run-vitest.js",
 	);
-	const { walkStart } = require("./shell-parse.js");
-	const callCwd = walkStart(call);
 	return (run) => ({
 		runners,
 		isWrapperScript: wrapperCheckFor(run),
-		packageScripts: () =>
-			readNpmPrefixScripts(
-				run.dirs()[0] || callCwd,
-				call,
-				"a package script's run read as no pytest run",
-			),
+		packageScripts: () => scriptsAt(run.dirs()[0] ?? ""),
 	});
 }
 
@@ -741,27 +737,25 @@ function buildRunLaunchPorts(call, runners) {
  */
 const buildCallsWrapperScript = (call) =>
 	buildRunScriptCheck(
-		call,
+		buildScriptsReader(call, "no npm script counted as running run-vitest.js"),
 		(scripts, script) => {
 			const body = scripts?.[script];
 			return typeof body === "string" && body !== "" && hasWrapperCall(body);
 		},
-		"no npm script counted as running run-vitest.js",
 	);
 
 /**
  * @param {CallReads} call
- * @param {ScriptJudge} judge
  * @param {string} consequence
- * @returns {(run: RunDirs) => (script: string) => boolean}
+ * @returns {(dir: string) => Record<string, unknown> | null}
  */
-function buildRunScriptCheck(call, judge, consequence) {
+function buildScriptsReader(call, consequence) {
 	const { walkStart } = require("./shell-parse.js");
 	const callCwd = walkStart(call);
 	/** @type {Map<string, Record<string, unknown> | null>} */
 	const byDir = new Map();
-	/** @param {string} dir */
-	const scriptsAt = (dir) => {
+	return (given) => {
+		const dir = given || callCwd;
 		let scripts = byDir.get(dir);
 		if (scripts === undefined) {
 			scripts = readNpmPrefixScripts(dir, call, consequence);
@@ -769,8 +763,16 @@ function buildRunScriptCheck(call, judge, consequence) {
 		}
 		return scripts;
 	};
+}
+
+/**
+ * @param {ReturnType<typeof buildScriptsReader>} scriptsAt
+ * @param {ScriptJudge} judge
+ * @returns {(run: RunDirs) => (script: string) => boolean}
+ */
+function buildRunScriptCheck(scriptsAt, judge) {
 	return (run) => (script) =>
-		run.dirs().some((dir) => judge(scriptsAt(dir || callCwd), script));
+		run.dirs().some((dir) => judge(scriptsAt(dir), script));
 }
 
 // https://docs.npmjs.com/cli/v11/configuring-npm/folders#more-information — the

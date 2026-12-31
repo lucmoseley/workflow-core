@@ -228,7 +228,7 @@ describe("queue-run.js", () => {
 		it.each([
 			["a flag it does not know", Wrapped, ["--", "--nope", "tests/test_a.py"]],
 			["a chaining script", `${Wrapped} && echo done`, []],
-		])("keeps today's charge for %s (#8726)", async (_, body, given) => {
+		])("queues a package script as a whole suite with no cap where it has %s (#8726)", async (_, body, given) => {
 			const { caps, wholeSlots } = await chargesOf(body, [
 				["npm", "run", "test", ...given],
 			]);

@@ -587,13 +587,14 @@ function lineInTurn(unwrapped, ports) {
 	const lines = new Set(unwrapped.map((u) => u.launched?.text));
 	const [script] = lines;
 	if (lines.size !== 1 || script === undefined) return null;
+	const asRun = (/** @type {string[]} */ w) => asPytestRun(w, ports);
 	const inTurn = require("./lib/shell-chain.mts").testsInTurn(script, {
-		isTest: (/** @type {string[]} */ w) => isQueueable(w, ports),
+		isTest: (/** @type {string[]} */ w) => isQueueable(asRun(w), ports),
 		isNamed: (/** @type {string[]} */ w) =>
-			hasNamedTestFiles(asPytestRun(w, ports), ports.runners),
+			hasNamedTestFiles(asRun(w), ports.runners),
 		isRoot: (/** @type {string} */ dir) => path.resolve(dir) === hostRoot(),
 	});
-	return inTurn && { inTurn: inTurn.map((w) => asPytestRun(w, ports)) };
+	return inTurn && { inTurn: inTurn.map(asRun) };
 }
 
 /**
