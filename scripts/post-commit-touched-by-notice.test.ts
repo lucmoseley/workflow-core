@@ -91,7 +91,7 @@ describe.each(CHECKERS)(
 					STEPS.buildRunIo({ cwd: root, env: buildHookEnv() }),
 					programs,
 				),
-			).toEqual(SILENT);
+			).toMatchObject(SILENT);
 		}, 60_000);
 
 		it("prints the checker's report, run on this commit alone", async () => {
@@ -166,6 +166,42 @@ describe.each(CHECKERS)(
 			expect(out).toBe(`${line}\n`);
 		});
 
+		it.each([
+			[
+				"is BROKEN",
+				(): Result => ({ exit: 2, stdout: "", stderr: "BROKEN\n" }),
+			],
+			[
+				"throws",
+				(): Result => {
+					throw new Error("boom");
+				},
+			],
+		])(
+			"lists the step as not run, saying nothing, where an interrupted run's checker %s (#8724)",
+			async (_how, answer) => {
+				const { root } = hookRepo("post-commit-touched-by-interrupted-");
+				quietPrograms();
+				let signal: number | null = null;
+				stubCheck(() => {
+					signal = 143;
+					return answer();
+				});
+				const stopped: string[] = [];
+				const r = await runAfterCommit(
+					{ cwd: root, env: buildHookEnv() },
+					[id],
+					{
+						interrupted: async () => signal,
+						stopped: (step) => stopped.push(step),
+					},
+				);
+				expect(r.stdout).toBe("");
+				expect(r.stderr).not.toContain("threw");
+				expect(stopped).toEqual([id]);
+			},
+		);
+
 		it("names a checker run that rejects in one line, and the other steps still run", async () => {
 			const { root } = hookRepo("post-commit-touched-by-reject-");
 			const quiet = quietPrograms();
@@ -209,4 +245,27 @@ it("passes --shadow-log only to a guard-registry checker whose SPEC declares it,
 	const [, argv] = check.mock.calls[0];
 	expect(argv).not.toContain(SHADOW_LOG_FLAG);
 	expect(argv).toContain("--touched-by");
+});
+
+describe("the after-commit run's type-check", () => {
+	it("says nothing of a config read an interrupted run could not make (#8724)", async () => {
+		const repo = buildTempRepo("post-commit-typecheck-interrupted-", temps);
+		fs.mkdirSync(path.join(repo.root, ".claude"));
+		fs.writeFileSync(path.join(repo.root, ".claude/workflow-core.json"), "{");
+		fs.writeFileSync(path.join(repo.root, "a.ts"), "x");
+		repo.git("add", "-A");
+		repo.git("commit", "-q", "-m", "one");
+		let asked = 0;
+		const stopped: string[] = [];
+		const r = await runAfterCommit(
+			{ cwd: repo.root, env: buildHookEnv() },
+			["typecheck"],
+			{
+				interrupted: async () => (asked++ ? 143 : null),
+				stopped: (step) => stopped.push(step),
+			},
+		);
+		expect(r.stderr).not.toContain("could not be read");
+		expect(stopped).toEqual(["typecheck"]);
+	});
 });

@@ -13,8 +13,7 @@ const { fromEnv } = require("./session-id.js");
  * }} RunIo
  */
 /** @typedef {import("./program-scope.js").ProgramResult} ProgramResult */
-// #8724
-/** @typedef {ProgramResult & { unbroken?: string }} StepResult */
+/** @typedef {ProgramResult & { stdoutIfInterrupted?: string }} StepResult */
 
 /**
  * @typedef {{
@@ -168,11 +167,12 @@ function newSharedFaultsRow(io, programs) {
 		committed,
 	]);
 	const out = trimEndRun(r.stdout, "\n");
+	const found = out ? `${out}\n` : "";
 	return {
 		exit: 0,
-		stdout: (out ? `${out}\n` : "") + (r.exit === 2 ? r.stderr : ""),
+		stdout: found + (r.exit === 2 ? r.stderr : ""),
 		stderr: "",
-		...(r.exit === 2 && { unbroken: out ? `${out}\n` : "" }),
+		...(r.exit === 2 && { stdoutIfInterrupted: found }),
 	};
 }
 
@@ -218,13 +218,9 @@ const touchedByRow =
 			r.exit === 0
 				? out !== "" && !out.startsWith("OK:")
 				: /passed its [\s\S]* ceiling/.test(out);
-		if (!said) return SILENT;
-		return {
-			exit: 0,
-			stdout: `${out}\n`,
-			stderr: "",
-			...(r.exit === 2 && { unbroken: "" }),
-		};
+		const stdout = said ? `${out}\n` : "";
+		const result = said ? { exit: 0, stdout, stderr: "" } : SILENT;
+		return r.exit === 2 ? { ...result, stdoutIfInterrupted: stdout } : result;
 	};
 
 /**

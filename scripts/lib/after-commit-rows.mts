@@ -179,9 +179,10 @@ async function typecheckRow(io: AfterIo): Promise<AfterResult> {
 			rev: io.readCommitted(),
 		});
 	} catch (err) {
-		return buildNotice(
+		const notice = buildNotice(
 			`the committed config could not be read, so nothing type-checked this commit: ${caught(err).message}\n`,
 		);
+		return { ...notice, stdoutIfInterrupted: "" };
 	}
 	if (!command) return SILENT;
 	const r = await seededRun(io, command);
@@ -324,11 +325,20 @@ export const rowsNamed = (ids: string[]): AfterRow[] =>
 	AFTER_ROWS.filter((row) => ids.includes(row.id));
 
 // #8724
-async function settled(result: AfterResult, io: AfterIo): Promise<AfterResult> {
-	const { unbroken } = result;
-	if (unbroken === undefined || (await io.interrupted()) === null)
-		return result;
-	return { exit: 0, stdout: unbroken, stderr: "", stopped: true };
+async function settled(
+	step: () => AfterResult | Promise<AfterResult>,
+	io: AfterIo,
+): Promise<AfterResult> {
+	let result: AfterResult;
+	try {
+		result = await step();
+	} catch (e) {
+		if ((await io.interrupted()) === null) throw e;
+		return { ...SILENT, stopped: true };
+	}
+	const stdout = result.stdoutIfInterrupted;
+	if (stdout === undefined || (await io.interrupted()) === null) return result;
+	return { exit: 0, stdout, stderr: "", stopped: true };
 }
 
 export function runAfterCommit(
@@ -373,7 +383,7 @@ export function runAfterCommit(
 			computed: () => [],
 			exists: existsIn(io),
 			load: (row) => async () => {
-				const result = await settled(await row.run(run, programs), run);
+				const result = await settled(() => row.run(run, programs), run);
 				if (result.stopped) stopped(row.id);
 				else ran(row.id);
 				return result;
