@@ -211,10 +211,10 @@ describe("queue-run.js", () => {
 			return { caps, wholeSlots };
 		};
 
-		const WRAPPED = "node scripts/lib/resolve-core.js scripts/run-pytest.js";
+		const Wrapped = "node scripts/lib/resolve-core.js scripts/run-pytest.js";
 
 		it("charges a package script running the pytest wrapper as the pytest run it starts (#8726)", async () => {
-			const { caps, wholeSlots } = await chargesOf(WRAPPED, [
+			const { caps, wholeSlots } = await chargesOf(Wrapped, [
 				["npm", "run", "test", "tests/test_a.py"],
 				["npm", "run", "test", "--", "tests/test_a.py"],
 				["npm", "test", "--", "tests/test_a.py"],
@@ -226,8 +226,8 @@ describe("queue-run.js", () => {
 		});
 
 		it.each([
-			["a flag it does not know", WRAPPED, ["--", "--nope", "tests/test_a.py"]],
-			["a chaining script", `${WRAPPED} && echo done`, []],
+			["a flag it does not know", Wrapped, ["--", "--nope", "tests/test_a.py"]],
+			["a chaining script", `${Wrapped} && echo done`, []],
 		])("keeps today's charge for %s (#8726)", async (_, body, given) => {
 			const { caps, wholeSlots } = await chargesOf(body, [
 				["npm", "run", "test", ...given],
@@ -238,7 +238,7 @@ describe("queue-run.js", () => {
 
 		it("records the peak of a package script's named pytest run under its files (#8726)", async () => {
 			const { f, gateLog, read } = capReader();
-			declarePytestScript(f.dir, WRAPPED);
+			declarePytestScript(f.dir, Wrapped);
 			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
 			let reads = 0;
 			const done = main(
