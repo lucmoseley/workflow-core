@@ -15,6 +15,7 @@ import { isTestFileWord, otherSuiteOf } from "./suite-launch.js";
 import { pytestWorkersOf } from "./suite-queue.js";
 
 const NAMED_RUN_LOG = ".named-run-peaks.jsonl";
+const SCRATCH_PATH = /(?:^|\/)\.claude\/tmp\/|^\/tmp\//;
 // measured on 408 runs: 10 charges a mean 23 MB more for no less shortfall, and 1 lets 3 runs over 300 MB short against 1, #8673
 const LAST_RUNS = 5;
 // measured on 408 runs: a lone passed run leaves 162 charged over 1,000 MB high against 193, none more short; a lone red one added a 646 MB shortfall, #8673
@@ -185,7 +186,7 @@ function filesPeakMb(
 		: null;
 }
 
-function namedRunPeakMb(
+function ownPeakMb(
 	rows: readonly PeakRow[],
 	words: readonly string[],
 ): number | null {
@@ -195,6 +196,29 @@ function namedRunPeakMb(
 		filesPeakMb(rows, words, withoutTestNames(kept))
 	);
 }
+
+// a scratch copy is read as the recorded file whose whole path it ends with, so a file's name alone joins no two folders (#8715)
+function copiedFrom(
+	words: readonly string[],
+	rows: readonly PeakRow[],
+): string[] {
+	const recorded = rows
+		.flatMap(filesNamed)
+		.filter((f) => !SCRATCH_PATH.test(f))
+		.sort((a, b) => b.length - a.length);
+	return words.map((word) => {
+		if (!isTestFileWord(word) || !SCRATCH_PATH.test(word)) return word;
+		const [file = word, ...test] = word.split("::");
+		const original = recorded.find((f) => file.endsWith(`/${f}`));
+		return original ? [original, ...test].join("::") : word;
+	});
+}
+
+const namedRunPeakMb = (
+	rows: readonly PeakRow[],
+	words: readonly string[],
+): number | null =>
+	ownPeakMb(rows, words) ?? ownPeakMb(rows, copiedFrom(words, rows));
 
 // measured on 127 design-vault and 81 health-and-fitness runs: from 5 on record none drew over 300 MB above the highest, from 1 one in each did, #8695
 const FALLBACK_MIN_RUNS = 5;
@@ -228,6 +252,19 @@ export function readRunCapMb(
 	const caps = [own, whole.peakMb].flatMap((mb) => mb ?? []);
 	if (caps.length > 0) return Math.min(...caps); // ruling:R8673-1
 	return named === null || whole.unread ? null : repoPeakMb(rows, named); // ruling:R8695-2
+}
+
+/** A line of test commands run in turn: its highest part's charge, where every part has one (#8715). */
+export function readChainCapMb(
+	parts: readonly (readonly string[])[],
+	logs: CapLogs,
+	at: ReadAt,
+): number | null {
+	const caps = parts.map((words) => readRunCapMb(words, logs, at));
+	const charged = caps.flatMap((mb) => mb ?? []);
+	return charged.length === caps.length && charged.length > 0
+		? Math.max(...charged)
+		: readRunCapMb(null, logs, at);
 }
 
 function readNamedRows(file: string | null, { log }: ReadAt): PeakRow[] {

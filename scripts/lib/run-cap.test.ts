@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
-import { readRunCapMb, recordNamedRun } from "./run-cap.mts";
+import { readChainCapMb, readRunCapMb, recordNamedRun } from "./run-cap.mts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-24T00:00:00Z");
@@ -327,4 +327,40 @@ it("charges a class-named run its own runs before its file's whole runs (#8695)"
 		buildRow("python3 test_a.py", 500),
 	];
 	expect(peakOf(rows, "python3 test_a.py Grammar")).toBe(90);
+});
+
+const inFolder = (file: string, peakMb: number) =>
+	buildRow("python3", peakMb, { files: [file] });
+
+it("charges a scratch copy on the file whose whole path it ends with (#8715)", () => {
+	const rows = [
+		inFolder("test/test_a.py", 500),
+		inFolder("other/test_a.py", 900),
+	];
+	for (const run of [
+		"python3 .claude/tmp/mut-1/test/test_a.py -k 932",
+		"python3 /tmp/copy/m1/test/test_a.py",
+		"python3 /r/.claude/worktrees/w/.claude/tmp/base/test/test_a.py",
+	])
+		expect(peakOf(rows, run)).toBe(500);
+	expect(peakOf(rows, "python3 .claude/tmp/mut-1/test_a.py")).toBeNull();
+	expect(peakOf(rows, "python3 elsewhere/test/test_a.py")).toBeNull();
+	const own = inFolder(".claude/tmp/mut-1/test/test_a.py", 700);
+	expect(peakOf([...rows, own], `python3 ${own.files[0]}`)).toBe(700);
+});
+
+it("charges a line of test commands the highest of its parts, each charged (#8715)", () => {
+	const { write } = buildLogs();
+	const namedRunLog = write("named.jsonl", [
+		buildRow("python3 test_a.py", 200),
+		buildRow("python3 test_b.py", 600),
+	]);
+	const chain = (...files: string[]) =>
+		readChainCapMb(
+			files.map((f) => ["python3", f]),
+			{ gateLog: null, landerLog: null, namedRunLog },
+			{ repo: "r", now: NOW, log: String },
+		);
+	expect(chain("test_a.py", "test_b.py")).toBe(600);
+	expect(chain("test_a.py", "test_c.py")).toBeNull();
 });
