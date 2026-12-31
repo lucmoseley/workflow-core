@@ -90,7 +90,11 @@ const ALIAS_WORK = {
 function buildJobs() {
 	const { models, modes } = loadRouting();
 	return [
-		{ label: "a launched `/implement` session", cell: buildLaunchedCell },
+		{
+			label:
+				"a launched `/implement` session, a `copy-draft` ticket's excepted",
+			cell: buildLaunchedCell,
+		},
 		{ label: "every other session", cell: buildSessionCell },
 		{
 			label: "code review",

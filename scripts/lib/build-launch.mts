@@ -40,8 +40,12 @@ const buildModelArgs = (alias: string, effort: string): string[] => [
 	effort,
 ];
 
-export function routedBuildArgs(prompt: string, burn: boolean): string[] {
-	if (!BUILD_PROMPT.test(prompt)) return [];
+export function routedBuildArgs(
+	prompt: string,
+	burn: boolean,
+	copyDraft: boolean,
+): string[] {
+	if (copyDraft || !BUILD_PROMPT.test(prompt)) return []; // ruling:R8723-1 ruling:R8723-2
 	const row = buildSessionRow(burn);
 	return row ? buildModelArgs(row.to, row.effort) : [];
 }

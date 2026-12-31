@@ -277,10 +277,11 @@ export const ANSWERS = {
 	},
 	moveParkedBy: { moved: undefined },
 	designPass: {
-		off: { design: false, unread: [] },
-		on: { design: true, unread: [] },
+		off: { design: false, copyDraft: false, unread: [] },
+		on: { design: true, copyDraft: false, unread: [] },
 		unread: {
 			design: false,
+			copyDraft: false,
 			unread: [
 				{
 					n: 7,

@@ -544,6 +544,13 @@ describe("the rules that were already here", () => {
 		expect(inject("/triage 893")).not.toContain("dependencies/blocked_by");
 	});
 
+	it("tells /implement alone to draft copy on Opus (ruling:R8723-1)", () => {
+		expect(inject("/implement 8723")).toContain(
+			'draft it through a subagent dispatched with `model: "opus"`',
+		);
+		expect(inject("/triage 8723")).not.toContain("Copy drafting");
+	});
+
 	it("tells /implement to create or resume its build state file and commit at each slice boundary (#4410)", () => {
 		const ctx = inject("/implement 4419");
 		expect(ctx).toContain("`node scripts/build-state.js <n> --spec <parent>`");

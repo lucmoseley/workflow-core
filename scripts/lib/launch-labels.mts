@@ -6,6 +6,7 @@ import { writeFd } from "./write-fd.js";
 
 const DESIGN_PLUGIN = "impeccable@impeccable";
 export const DESIGN_PASS_LABEL = "design-pass";
+export const COPY_DRAFT_LABEL = "copy-draft";
 
 export function withDesignPlugin(settings?: string): string {
 	const base =
@@ -32,40 +33,42 @@ interface UnreadLabels {
 	why: string;
 }
 
-export interface DesignPass {
+export interface LaunchLabels {
 	design: boolean;
+	copyDraft: boolean;
 	unread: UnreadLabels[];
 }
 
-export function readIssuesDesignPass(
-	issues: number[],
-	cwd: string,
-): DesignPass {
+export function readLaunchLabels(issues: number[], cwd: string): LaunchLabels {
+	const found = new Set<string>();
 	const unread: UnreadLabels[] = [];
 	for (const n of issues) {
 		try {
-			if (readLabels(n, cwd).includes(DESIGN_PASS_LABEL))
-				return { design: true, unread };
+			for (const label of readLabels(n, cwd)) found.add(label);
 		} catch (e) {
 			unread.push({ n, why: parseErrLine(e) || String(e) });
 		}
 	}
-	return { design: false, unread };
+	return {
+		design: found.has(DESIGN_PASS_LABEL),
+		copyDraft: found.has(COPY_DRAFT_LABEL),
+		unread,
+	};
 }
 
 export const buildUnreadNote = ({ n, why }: UnreadLabels) =>
 	`#${n}'s labels could not be read (${why}), so a ${DESIGN_PASS_LABEL} label on it would not start impeccable.`;
 
 const USAGE =
-	"usage: node design-pass.mts plugin | settings <prompt>\n" +
-	"  settings prints the --settings value that starts a design-pass ticket's session with impeccable on, or nothing\n";
+	"usage: node launch-labels.mts plugin | read <prompt>\n" +
+	"  read prints, as JSON, what the labels on the issues the prompt's command takes change about its launch\n";
 
 function main(argv: string[]): number {
 	const parsed = parseOrCode(argv, {
 		usage: USAGE,
 		commands: {
 			plugin: { usage: USAGE, max: 0 },
-			settings: { usage: USAGE, min: 1, max: 1 },
+			read: { usage: USAGE, min: 1, max: 1 },
 		},
 	});
 	if (typeof parsed === "number") return parsed;
@@ -73,12 +76,16 @@ function main(argv: string[]): number {
 		writeFd(1, `${DESIGN_PLUGIN}\n`);
 		return 0;
 	}
-	const { design, unread } = readIssuesDesignPass(
+	const { unread, ...labels } = readLaunchLabels(
 		commandIssues(parsed.positionals[0] ?? ""),
 		process.cwd(),
 	);
-	for (const u of unread) writeFd(2, `note: ${buildUnreadNote(u)}\n`);
-	if (design) writeFd(1, `${withDesignPlugin()}\n`);
+	for (const u of unread)
+		writeFd(
+			2,
+			`note: ${buildUnreadNote(u)} Nor would a ${COPY_DRAFT_LABEL} label on it start the session on Opus.\n`,
+		);
+	writeFd(1, `${JSON.stringify(labels)}\n`);
 	return 0;
 }
 

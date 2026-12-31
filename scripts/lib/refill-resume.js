@@ -16,7 +16,7 @@ const {
 	parseModelFlag,
 	relaunchFlags,
 } = require("./model-table.js");
-const { buildUnreadNote, withDesignPlugin } = require("./design-pass.mts");
+const { buildUnreadNote, withDesignPlugin } = require("./launch-labels.mts");
 const { parseFlag } = require("./argv-flag.mts");
 
 /** @typedef {import("./refill-blocks.js").Resumed} Resumed */
@@ -67,7 +67,7 @@ const { parseFlag } = require("./argv-flag.mts");
  *   movePassMarkers: typeof import("./move-pass-markers.js").movePassMarkers,
  *   moveParkedBy: typeof import("./parked.js").moveParkedBy,
  *   designPass: (root: string, issues: number[]) =>
- *     import("./design-pass.mts").DesignPass,
+ *     import("./launch-labels.mts").LaunchLabels,
  * }} ResumeIo
  */
 

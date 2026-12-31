@@ -29,7 +29,7 @@ describe("routedBuildArgs", () => {
 	it.each(["/implement 7", "/workflow-core:implement 7", "/implement"])(
 		"gives %s the build row's model and effort",
 		(prompt) => {
-			expect(routedBuildArgs(prompt, false)).toEqual(BUILD_ARGS);
+			expect(routedBuildArgs(prompt, false, false)).toEqual(BUILD_ARGS);
 		},
 	);
 
@@ -40,11 +40,15 @@ describe("routedBuildArgs", () => {
 		"/implementation 7",
 		"run /implement 7",
 	])("gives %s none", (prompt) => {
-		expect(routedBuildArgs(prompt, false)).toEqual([]);
+		expect(routedBuildArgs(prompt, false, false)).toEqual([]);
+	});
+
+	it("gives a copy-draft ticket's build none (ruling:R8723-2)", () => {
+		expect(routedBuildArgs("/implement 7", false, true)).toEqual([]);
 	});
 
 	it("gives none where the mode has no build row", () => {
-		expect(routedBuildArgs("/implement 7", true)).toEqual([]);
+		expect(routedBuildArgs("/implement 7", true, false)).toEqual([]);
 	});
 });
 

@@ -196,6 +196,8 @@ const trackerIndex = (matched) => {
 		: "";
 };
 
+const COPY_DRAFTING = `\n\n**Copy drafting (words a person outside will read) runs on Opus**: on any other model, draft it through a subagent dispatched with \`model: "opus"\` (\`docs/effort-guide.md\` §Which model each subagent dispatch runs on).`; // ruling:R8723-1
+
 /** @type {Record<string, string>} */
 const CLOSING_STEPS = {
 	implement:
@@ -259,6 +261,7 @@ const trackerContext = ({
 	(FILING_TEXT[matched] ?? "") +
 	trackerIndex(matched) +
 	(CLOSING_STEPS[matched] ?? "") +
+	(matched === "implement" ? COPY_DRAFTING : "") +
 	pricedOptions;
 
 /** @param {string} rules @param {string} tier @param {number} persistChars */

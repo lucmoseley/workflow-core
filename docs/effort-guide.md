@@ -45,7 +45,7 @@ What each job runs on, rendered from `scripts/lib/model-routing.json`. To change
 
 | Job | Burn off | Burn on |
 |---|---|---|
-| A launched `/implement` session | `claude-sonnet-5-6`, `medium` | `claude-opus-5-6`, `high` |
+| A launched `/implement` session, a `copy-draft` ticket's excepted | `claude-sonnet-5-6`, `medium` | `claude-opus-5-6`, `high` |
 | Every other session | `claude-opus-5-6`, `medium` | `claude-opus-5-6`, `high` |
 | Code review | `claude-opus-5-6`, `high` | `claude-opus-5-6`, `xhigh` |
 | A subagent naming no model | its parent's | `claude-opus-5-6`, `high` |
@@ -81,7 +81,7 @@ At list prices on the token mix #366 measured (46.6% cache read, 37.5% cache wri
 
 ## Session starts
 
-**A `/implement` session a script launches starts on Sonnet 5.6 at medium while burn mode is off** (#8624), the refill loop's and an overflow seat's included: the launch passes the routing file's `build` row as `--model` and `--effort`. <!-- ruling:R8624-1 --> **Every other session on a plan seat starts on the settings default, naming no model or effort** (#8430): the other launches of `scripts/dispatch-sessions.js`, a build session's while burn mode is on, and any session typed by hand or into the agents view, `/implement` included.
+**A `/implement` session a script launches starts on Sonnet 5.6 at medium while burn mode is off, a `copy-draft` ticket's excepted** (#8624), the refill loop's and an overflow seat's included: the launch passes the routing file's `build` row as `--model` and `--effort`. <!-- ruling:R8624-1 --> **A launch whose command takes a ticket labelled `copy-draft` passes no `build` row and starts on the settings default, Opus** (§Which model each subagent dispatch runs on, Copy drafting). <!-- ruling:R8723-2 --> **Enforced**: the launcher (`scripts/lib/build-launch.mts`); unreadable labels launch on the `build` row, with a note. **Every other session on a plan seat starts on the settings default, naming no model or effort** (#8430): the other launches of `scripts/dispatch-sessions.js`, a build session's while burn mode is on, and any session typed by hand or into the agents view, `/implement` included.
 
 **Sonnet 5.6 at medium builds because it cost 0.44 of what Opus 5.6 at medium did, with no clear gap in material faults** (#8624: 35 landed tickets rebuilt on 28 December 2026, one run a setting, hooks off, judged blind):
 
@@ -100,7 +100,7 @@ On 15 of the tickets Opus 5.6 at low cost 0.99 of medium (0.91–1.06) and left 
 
 ## Which model each subagent dispatch runs on
 
-**A dispatch that names a model names `sonnet` unless it is one of the two carve-outs below** (#8427, #4919; mantahostels#1417, #513; mantahostels#1410 and [its note](https://github.com/lucmoseley/mantahostels/blob/b5e3123728d96b2aa46039f8de9d398675c82e84/docs/research/subagent-model-split.md) hold Sonnet 5's share-of-spend measurement). The routing file sets every `sonnet` call's effort, whatever it names, unless a per-class row names the dispatch's agent type and so its model and effort (§Routing). A dispatch naming none inherits the parent's model — Sonnet in a launched build session, Opus in an Opus session, where it forgoes the routing saving — which is not a fault.
+**A dispatch that names a model names `sonnet` unless it is one of the three carve-outs below** (#8427, #4919; mantahostels#1417, #513; mantahostels#1410 and [its note](https://github.com/lucmoseley/mantahostels/blob/b5e3123728d96b2aa46039f8de9d398675c82e84/docs/research/subagent-model-split.md) hold Sonnet 5's share-of-spend measurement). The routing file sets every `sonnet` call's effort, whatever it names, unless a per-class row names the dispatch's agent type and so its model and effort (§Routing). A dispatch naming none inherits the parent's model — Sonnet in a launched build session, Opus in an Opus session, where it forgoes the routing saving — which is not a fault.
 
 **Sonnet 5.6 at medium takes this work because it cost 0.41 of what Opus 5.6 at medium did, with no clear gap in facts** (#8508: ten recorded searching, checking, measuring and propagation jobs, each run once per setting on 23 December 2026, as main sessions with hooks off; 120 checkable facts a setting; 95% ranges in brackets):
 
@@ -114,10 +114,11 @@ On 15 of the tickets Opus 5.6 at low cost 0.99 of medium (0.91–1.06) and left 
 
 Sonnet medium against Opus medium: p = 0.5 on facts missed, 0.47 on other false statements; ten jobs can show a large gap only. **Code review and legal research were not among the ten.**
 
-**Two carve-outs off Sonnet — both failures are invisible after the fact:**
+**Three carve-outs off Sonnet:**
 
 - **Code review — `subagent_type: "code-reviewer"` (`"workflow-core:code-reviewer"` in an adopter), `model: "opus"`, at high effort.** A *missed* finding is by definition uncaught, which keeps review off Sonnet; high rather than xhigh is #8507's result. §Code review's model has the figures and the lockstep edits any further change needs.
 - **Legal and regulatory research — `model: "opus"`** — OTA terms, UU PDP, the database right. Nothing validates a citation, and a fabricated one reads exactly like a real one.
+- **Copy drafting — `model: "opus"`, in every repo.** Copy is words a person outside will read: page text, emails, posts, replies, profiles, messages; code, internal docs, tickets and commit messages are not copy. A session on any model but Opus drafts it through a subagent dispatched so, whatever its ticket's labels. <!-- ruling:R8723-1 --> **Unenforceable**: no hook can tell that a session is drafting copy in its own reply or edit.
 
 **Everything else is Sonnet**: concision passes, verification and audit, doc-map and propagation mechanics, sweeps/greps/file reads, measurement and cost analysis — **and the unclassified remainder**, which the founder took the tier with in. That remainder has **no mechanical check** — it was bucketed by a keyword heuristic, so judgement-heavy work is certainly hiding in it. Measured for Sonnet 5, carving it out cut the saving from about 3.9pp to 2.6pp.
 

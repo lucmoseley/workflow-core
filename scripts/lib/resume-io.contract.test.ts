@@ -309,6 +309,7 @@ const SHAPES: Record<string, (v: unknown) => unknown> = {
 		const r = v as ReturnType<ResumeIo["designPass"]>;
 		return {
 			design: r.design,
+			copyDraft: r.copyDraft,
 			unread: r.unread.map((u) => ({ n: u.n, why: typeof u.why })),
 		};
 	},

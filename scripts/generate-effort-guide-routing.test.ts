@@ -97,7 +97,7 @@ describe("generate-effort-guide-routing", () => {
 		expect(text.split("\n").filter((l) => l.startsWith("|"))).toEqual([
 			"| Job | Burn off | Burn on |",
 			"|---|---|---|",
-			"| A launched `/implement` session | `test-fable-1`, `low` | `test-haiku-1`, `low` |",
+			"| A launched `/implement` session, a `copy-draft` ticket's excepted | `test-fable-1`, `low` | `test-haiku-1`, `low` |",
 			"| Every other session | `test-haiku-1`, `low` | `test-haiku-1`, `low` |",
 			"| Code review | `test-opus-2`, `high` | `test-sonnet-1`, `high` |",
 			"| A subagent naming no model | its parent's | `test-fable-1`, `high` |",

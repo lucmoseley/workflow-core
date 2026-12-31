@@ -5,6 +5,7 @@ const path = require("node:path");
 const { bgLaunchId } = require("./bg-launch-id.js");
 const { isBurnOn, readJobRow } = require("./burn-mode.js");
 const { routedBuildArgs } = require("./build-launch.mts");
+const { withDesignPlugin } = require("./launch-labels.mts");
 const { caught } = require("./caught.js");
 const { claudeBin } = require("./claude-bin.js");
 const { configDirFrom } = require("./config-dir.js");
@@ -854,7 +855,7 @@ class Dispatch {
 	 * @param {Budget | null} budget
 	 */
 	async launchCommand(prompt, budget) {
-		const design = await this.readDesignSettings(prompt);
+		const { design, copyDraft } = await this.readLabels(prompt);
 		if (budget)
 			return {
 				launcher: "the headless launcher",
@@ -871,35 +872,44 @@ class Dispatch {
 					budget.headroom,
 					`--name=${prompt}`,
 					...(design ? ["--design"] : []),
+					...(copyDraft ? ["--copy-draft"] : []),
 					"--",
 					prompt,
 				],
 			};
-		const flags = ["--bg", ...this.routedArgsOrRefuse(prompt)];
-		if (design) flags.push("--settings", design);
+		const flags = ["--bg", ...this.routedArgsOrRefuse(prompt, copyDraft)];
+		if (design) flags.push("--settings", withDesignPlugin());
 		return {
 			launcher: "claude",
 			cmd: [...this.launchEnv, this.claudeBin, ...flags, "--", prompt],
 		};
 	}
 
-	/** @param {string} prompt */
-	routedArgsOrRefuse(prompt) {
+	/**
+	 * @param {string} prompt
+	 * @param {boolean} copyDraft
+	 */
+	routedArgsOrRefuse(prompt, copyDraft) {
 		try {
-			return routedBuildArgs(prompt, isBurnOn(this.env));
+			return routedBuildArgs(prompt, isBurnOn(this.env), copyDraft);
 		} catch (e) {
 			return this.exitWith(1, `REFUSED: ${caught(e).message}\n`);
 		}
 	}
 
-	/** @param {string} prompt */
-	async readDesignSettings(prompt) {
-		const r = await this.captured("lib/design-pass.mts", [
-			"settings",
+	/**
+	 * @param {string} prompt
+	 * @returns {Promise<{design: boolean, copyDraft: boolean}>}
+	 */
+	async readLabels(prompt) {
+		const r = await this.captured("lib/launch-labels.mts", [
+			"read",
 			"--",
 			prompt,
 		]);
-		return r.status === 0 && r.text !== "" ? r.text : null;
+		return r.status === 0 && r.text !== ""
+			? JSON.parse(r.text)
+			: { design: false, copyDraft: false };
 	}
 
 	/** @param {string} prompt */

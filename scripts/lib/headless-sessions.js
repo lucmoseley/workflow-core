@@ -30,7 +30,7 @@ const {
 } = require("./headless-runs.js");
 const { forgetRoots } = require("./inherited-roots.js");
 const { launchAuthRefusal } = require("./launch-auth.js");
-const { withDesignPlugin } = require("./design-pass.mts");
+const { withDesignPlugin } = require("./launch-labels.mts");
 const { buildOverflowLaunch, OVERFLOW_KEY_VAR } = require("./overflow-key.js");
 const { transcriptPath } = require("./project-slug.js");
 const { findOverflowSeat, readDeclaredSeats } = require("./refill-seats.js");
@@ -47,13 +47,14 @@ const buildOverflowName = (name) =>
 /** @typedef {import("./headless-runs.js").RunRecord} RunRecord */
 
 /**
- * @param {{seat: string, cwd: string, prompt: string, resume?: string}} run
+ * @param {{seat: string, cwd: string, prompt: string, resume?: string,
+ *   copyDraft?: boolean}} run
  * @returns {string[]}
  */
-function readModelArgs({ seat, cwd, prompt, resume }) {
+function readModelArgs({ seat, cwd, prompt, resume, copyDraft = false }) {
 	const build =
 		resume === undefined
-			? routedBuildArgs(prompt, isBurnOn())
+			? routedBuildArgs(prompt, isBurnOn(), copyDraft)
 			: readBuildArgs(transcriptPath(seat, cwd, resume));
 	return build.length > 0
 		? build
@@ -62,7 +63,7 @@ function readModelArgs({ seat, cwd, prompt, resume }) {
 
 /**
  * @param {{keyVar: string, cwd: string, budgetUsd?: number, prompt: string,
- *   resume?: string, name?: string, founderReply?: boolean, design?: boolean}} opts
+ *   resume?: string, name?: string, founderReply?: boolean, design?: boolean, copyDraft?: boolean}} opts
  * @returns {{record: RunRecord}|{why: string}}
  */
 function launch({
@@ -74,6 +75,7 @@ function launch({
 	name,
 	founderReply,
 	design,
+	copyDraft,
 }) {
 	if (resume !== undefined) {
 		const lockout = settingsLockout(cwd);
@@ -98,7 +100,13 @@ function launch({
 	/** @type {string[]} */
 	let modelArgs;
 	try {
-		modelArgs = readModelArgs({ seat: seat.dir, cwd, prompt, resume });
+		modelArgs = readModelArgs({
+			seat: seat.dir,
+			cwd,
+			prompt,
+			resume,
+			copyDraft,
+		});
 	} catch (e) {
 		return { why: caught(e).message };
 	}
@@ -173,7 +181,7 @@ function launch({
 
 module.exports = { launch, main };
 
-const LAUNCH_USAGE = `usage: node ${scriptPath("lib/headless-sessions.js")} launch --key <key var> --cwd <dir> --budget <usd> [--name <name>] [--resume <session id>] [--design] [--] <prompt>`;
+const LAUNCH_USAGE = `usage: node ${scriptPath("lib/headless-sessions.js")} launch --key <key var> --cwd <dir> --budget <usd> [--name <name>] [--resume <session id>] [--design] [--copy-draft] [--] <prompt>`;
 const USAGE = `${LAUNCH_USAGE}\n       … list | stop <job id> | result <job id>`;
 
 /** @type {import("./cli-args.js").CliSpec} */
@@ -189,6 +197,7 @@ const CLI = {
 				"--name": "value",
 				"--resume": "value",
 				"--design": "boolean",
+				"--copy-draft": "boolean",
 			},
 			min: 1,
 		},
@@ -205,6 +214,7 @@ function launchCommand({ flags, positionals }) {
 	const name = flagValue(flags, "--name");
 	const resume = flagValue(flags, "--resume");
 	const design = flags["--design"] === true;
+	const copyDraft = flags["--copy-draft"] === true;
 	const [prompt] = positionals;
 	const budgetUsd = Number(flagValue(flags, "--budget"));
 	if (!key || !cwd || !(budgetUsd > 0) || !prompt)
@@ -222,6 +232,7 @@ function launchCommand({ flags, positionals }) {
 		...(name === undefined ? {} : { name }),
 		...(resume === undefined ? {} : { resume }),
 		...(design ? { design } : {}),
+		...(copyDraft ? { copyDraft } : {}),
 	});
 	if ("why" in launched) {
 		writeFd(2, `REFUSED: ${launched.why}\n`);

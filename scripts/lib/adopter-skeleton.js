@@ -8,7 +8,7 @@ const { SIGNATURE_LABEL } = require("./signature-label.js");
 const { CORE_STYLE, namespaced } = require("./output-styles.js");
 const { withoutSelfPlugin } = require("./core-hooks.js");
 const { shellQuote } = require("./sh-quote.mts");
-const { DESIGN_PASS_LABEL } = require("./design-pass.mts");
+const { COPY_DRAFT_LABEL, DESIGN_PASS_LABEL } = require("./launch-labels.mts");
 const { URGENT_LABEL } = require("./urgent-label.js");
 const { WATCH_CLOSED_LABEL } = require("./watch-label.js");
 const { RESOLVE_CORE_SCRIPT } = require("./tree-core.js");
@@ -486,6 +486,12 @@ const CORE_LABELS = [
 		color: "D4C5F9",
 		description:
 			"A design pass: dispatch starts its session with impeccable on, to run every critique pass itself.",
+	},
+	{
+		name: COPY_DRAFT_LABEL,
+		color: "D4C5F9",
+		description:
+			"Its main work is drafting copy: dispatch starts its session on the session default, not the build row.",
 	},
 	{
 		name: "measured:effort-low",

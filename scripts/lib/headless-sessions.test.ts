@@ -111,6 +111,10 @@ describe("the model a run starts on", () => {
 		).toEqual(Overflow);
 	});
 
+	it("is the overflow row's for a copy-draft ticket's build (#8723)", async () => {
+		expect(await startedOn(["--copy-draft", "/implement 7"])).toEqual(Overflow);
+	});
+
 	it("is the one a resumed build session started on", async () => {
 		writeBuildTranscript(transcriptPath(seat, target, RESUMED));
 		expect(await startedOn(["--resume", RESUMED, "the answer"])).toEqual([
