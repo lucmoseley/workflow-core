@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import { parseCommand, unwrap, walkCommands } from "./shell-parse.js";
 import { literal, QUOTED } from "./shell-words.js";
 import {
-	NO_HOST_PORTS,
 	asPytestRun,
 	buildRunLaunchPorts,
 	hasNamedTestFiles,
@@ -11,6 +10,7 @@ import {
 	isQueueable,
 	isSnapshotLaunch,
 	isWholePytestRun,
+	NO_HOST_PORTS,
 	otherSuiteOf,
 	suiteLaunchKind,
 } from "./suite-launch.js";
@@ -629,10 +629,10 @@ describe("buildRunLaunchPorts' isWrapperScript (#4276, #6930)", () => {
 
 describe("asPytestRun on a script running the pytest wrapper (#8726)", () => {
 	const body = "node scripts/run-pytest.js";
-	const read = (command: string, scripts: Record<string, string>) =>
+	const read = (command: string, given: Record<string, string>) =>
 		asPytestRun(command.split(" "), {
 			...NO_HOST_PORTS,
-			packageScripts: () => scripts,
+			packageScripts: () => given,
 		}).join(" ");
 
 	it.each([
@@ -649,7 +649,7 @@ describe("asPytestRun on a script running the pytest wrapper (#8726)", () => {
 		["a pytest variable", { test: `PYTEST_ADDOPTS=-n4 ${body}` }, "npm test"],
 		["another workspace", { test: body }, "npm test -w other"],
 		["another program", { test: "node scripts/run-vitest.js" }, "npm test"],
-	])("leaves the words as given for %s", (_, scripts, command) => {
-		expect(read(command, scripts)).toBe(command);
+	])("leaves the words as given for %s", (_, given, command) => {
+		expect(read(command, given)).toBe(command);
 	});
 });

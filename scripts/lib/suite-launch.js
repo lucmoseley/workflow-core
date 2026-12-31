@@ -716,14 +716,11 @@ function buildRunLaunchPorts(call, runners) {
 		call,
 		"`--queue` offered without knowing whether its npm scripts run run-vitest.js, and a package script's run read as no pytest run",
 	);
-	const wrapperCheckFor = buildRunScriptCheck(
-		scriptsAt,
-		(scripts, script) => {
-			if (!scripts) return true;
-			const body = scripts[script];
-			return hasWrapperCall(typeof body === "string" ? body : null);
-		},
-	);
+	const wrapperCheckFor = buildRunScriptCheck(scriptsAt, (scripts, script) => {
+		if (!scripts) return true;
+		const body = scripts[script];
+		return hasWrapperCall(typeof body === "string" ? body : null);
+	});
 	return (run) => ({
 		runners,
 		isWrapperScript: wrapperCheckFor(run),
