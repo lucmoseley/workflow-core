@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { caught } from "./caught.js";
@@ -51,6 +52,7 @@ export interface CapLogs {
 }
 interface ReadAt {
 	repo: string | null;
+	root: string | null;
 	now: number;
 	log: (what: string) => void;
 }
@@ -197,28 +199,36 @@ function ownPeakMb(
 	);
 }
 
-// a scratch copy is read as the recorded file whose whole path it ends with, so a file's name alone joins no two folders (#8715)
-function copiedFrom(
-	words: readonly string[],
-	rows: readonly PeakRow[],
-): string[] {
-	const recorded = rows
-		.flatMap(filesNamed)
-		.filter((f) => !SCRATCH_PATH.test(f))
-		.sort((a, b) => b.length - a.length);
-	return words.map((word) => {
-		if (!isTestFileWord(word) || !SCRATCH_PATH.test(word)) return word;
-		const [file = word, ...test] = word.split("::");
-		const original = recorded.find((f) => file.endsWith(`/${f}`));
-		return original ? [original, ...test].join("::") : word;
-	});
+// #8715
+function originalOf(word: string, root: string): string {
+	if (!isTestFileWord(word) || !SCRATCH_PATH.test(word)) return word;
+	const [file, ...test] = word.split("::") as [string, ...string[]];
+	const original = file
+		.split("/")
+		.map((_, i, parts) => parts.slice(i).join("/"))
+		.find(
+			(tail) =>
+				tail !== "" &&
+				!path.isAbsolute(tail) &&
+				!SCRATCH_PATH.test(tail) &&
+				fs.existsSync(path.join(root, tail)),
+		);
+	return original ? [original, ...test].join("::") : word;
 }
 
-const namedRunPeakMb = (
+function namedRunPeakMb(
 	rows: readonly PeakRow[],
 	words: readonly string[],
-): number | null =>
-	ownPeakMb(rows, words) ?? ownPeakMb(rows, copiedFrom(words, rows));
+	root: string | null,
+): number | null {
+	const own = ownPeakMb(rows, words);
+	if (own !== null || root === null) return own;
+	const originals = words.map((word) => originalOf(word, root));
+	const isOneToOne =
+		new Set(filesNamed(namedRunOf(originals))).size ===
+		new Set(filesNamed(namedRunOf(words))).size;
+	return isOneToOne ? ownPeakMb(rows, originals) : null;
+}
 
 // measured on 127 design-vault and 81 health-and-fitness runs: from 5 on record none drew over 300 MB above the highest, from 1 one in each did, #8695
 const FALLBACK_MIN_RUNS = 5;
@@ -247,14 +257,13 @@ export function readRunCapMb(
 			: readNamedRows(logs.namedRunLog, at).filter(
 					(r) => Date.parse(r.at) >= at.now - WINDOW_MS && ranItsTests(r),
 				);
-	const own = named === null ? null : namedRunPeakMb(rows, named);
+	const own = named === null ? null : namedRunPeakMb(rows, named, at.root);
 	const whole = readWholeCap(logs, at);
 	const caps = [own, whole.peakMb].flatMap((mb) => mb ?? []);
 	if (caps.length > 0) return Math.min(...caps); // ruling:R8673-1
 	return named === null || whole.unread ? null : repoPeakMb(rows, named); // ruling:R8695-2
 }
 
-/** A line of test commands run in turn: its highest part's charge, where every part has one (#8715). */
 export function readChainCapMb(
 	parts: readonly (readonly string[])[],
 	logs: CapLogs,

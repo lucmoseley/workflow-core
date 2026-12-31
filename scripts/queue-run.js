@@ -586,10 +586,12 @@ function lineInTurn(unwrapped, ports) {
 	const lines = new Set(unwrapped.map((u) => u.launched?.text));
 	const [script] = lines;
 	if (lines.size !== 1 || script === undefined) return null;
-	return require("./lib/shell-chain.mts").testsInTurn(script, {
+	const inTurn = require("./lib/shell-chain.mts").testsInTurn(script, {
 		isTest: (/** @type {string[]} */ w) => isQueueable(w, ports),
 		isNamed: (/** @type {string[]} */ w) => hasNamedTestFiles(w, ports.runners),
+		isRoot: (/** @type {string} */ dir) => path.resolve(dir) === hostRoot(),
 	});
+	return inTurn && { inTurn };
 }
 
 /**
@@ -607,7 +609,10 @@ function buildOtherWait(options, words) {
 	const read = otherRunShape(words);
 	const { shape } = read;
 	const part = shape === "part";
-	const named = read.shape === "part" ? read.named : null;
+	const named =
+		read.shape === "part" && read.run && "one" in read.run
+			? read.run.one
+			: null;
 	const capped = buildCappedReads(
 		shape === null ? null : readCapOf(options, read),
 	);
@@ -724,14 +729,15 @@ const capLogsOf = (options) => ({
 function readCapOf(options, read) {
 	const at = {
 		repo: gateRepoName(),
+		root: hostRoot(),
 		now: (options.clock ?? Date.now)(),
 		log: logger(LABEL),
 	};
 	const logs = capLogsOf(options);
-	if (read.shape !== "part") return runCap().readRunCapMb(null, logs, at);
-	return read.inTurn
-		? runCap().readChainCapMb(read.inTurn, logs, at)
-		: runCap().readRunCapMb(read.named, logs, at);
+	const part = read.shape === "part" ? read.run : null;
+	if (part && "inTurn" in part)
+		return runCap().readChainCapMb(part.inTurn, logs, at);
+	return runCap().readRunCapMb(part?.one ?? null, logs, at);
 }
 
 /**
@@ -885,7 +891,8 @@ function sayUnrecorded(err, file, { whose, unread, later }) {
 		);
 }
 
-/** @typedef {{ shape: "part", named: string[] | null, inTurn: string[][] | null } | { shape: "whole" | null }} OtherRunShape */
+/** @typedef {{ one: string[] } | { inTurn: string[][] } | null} PartRun */
+/** @typedef {{ shape: "part", run: PartRun } | { shape: "whole" | null }} OtherRunShape */
 
 /**
  * @param {string[]} words
@@ -902,8 +909,10 @@ function otherRunShape(words) {
 		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))
 			return {
 				shape: "part",
-				named: launches.length === 1 ? (launches[0] ?? null) : null,
-				inTurn: launches.length === 1 ? null : lineInTurn(unwrapped, ports),
+				run:
+					launches.length === 1
+						? { one: launches[0] ?? [] }
+						: lineInTurn(unwrapped, ports),
 			};
 		return { shape: runs.every(isNativeRun) ? "whole" : null };
 	} catch (e) {
