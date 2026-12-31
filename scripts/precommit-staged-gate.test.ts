@@ -1,101 +1,24 @@
 // @vitest-environment node
 
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { copyBiomeConfig } from "./lib/biome-config-testkit.ts";
-import { defineTemplate } from "./lib/git-fixture.ts";
+import { describe, expect, it } from "vitest";
 import { inferCommands } from "./lib/infer-commands.js";
-import { buildMeminfo } from "./lib/meminfo-fake.ts";
+import { coreCall } from "./lib/precommit-gate-testkit.ts";
+
 import {
-	coreCall,
-	writeCheckerDelegates,
-} from "./lib/precommit-gate-testkit.ts";
+	BADLY_FORMATTED,
+	CHECK_STAGED,
+	fixture,
+	ROOT,
+	removeTempsPerCase,
+	run,
+	stage,
+	WELL_FORMATTED,
+} from "./lib/staged-gate-testkit.ts";
 
-const ROOT = path.join(__dirname, "..");
-const CHECK_STAGED: string = JSON.parse(
-	fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
-).scripts["check:staged"];
-
-const temps: string[] = [];
-
-function writeMeminfo(availableMb: number): string {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "staged-gate-mem-"));
-	temps.push(dir);
-	const file = path.join(dir, "meminfo");
-	fs.writeFileSync(
-		file,
-		buildMeminfo({ availableMb, swapTotalMb: 0, swapFreeMb: 0 }),
-	);
-	return file;
-}
-
-afterEach(() => {
-	for (const t of temps.splice(0))
-		fs.rmSync(t, { recursive: true, force: true });
-});
-
-const configured = defineTemplate((root) => {
-	execFileSync("git", ["init", "-q", "."], { cwd: root });
-	execFileSync("git", ["config", "user.email", "t@t"], { cwd: root });
-	execFileSync("git", ["config", "user.name", "t"], { cwd: root });
-	writeCheckerDelegates(root, ["biome-staged.js"]);
-	fs.writeFileSync(path.join(root, ".gitignore"), "");
-	execFileSync("git", ["add", "--", ".gitignore", ...copyBiomeConfig(root)], {
-		cwd: root,
-	});
-	execFileSync("git", ["commit", "-qm", "config"], { cwd: root });
-});
-
-function fixture(files: Record<string, string>): string {
-	const root = configured.instantiate(
-		fs.mkdtempSync(path.join(os.tmpdir(), "staged-gate-")),
-	);
-	temps.push(root);
-	stage(root, files);
-	return root;
-}
-
-function stage(root: string, files: Record<string, string>): void {
-	for (const [rel, body] of Object.entries(files)) {
-		const abs = path.join(root, rel);
-		fs.mkdirSync(path.dirname(abs), { recursive: true });
-		fs.writeFileSync(abs, body);
-		execFileSync("git", ["add", "--", rel], { cwd: root });
-	}
-}
-
-function run(
-	cwd: string,
-	command: string,
-	env: Record<string, string> = {},
-): { code: number; output: string } {
-	try {
-		const stdout = execFileSync("sh", ["-c", command], {
-			cwd,
-			encoding: "utf8",
-			stdio: ["ignore", "pipe", "pipe"],
-			env: {
-				...process.env,
-				PATH: `${path.join(ROOT, "node_modules", ".bin")}:${process.env.PATH}`,
-				WFC_MEMINFO: writeMeminfo(1_000_000),
-				...env,
-			},
-		});
-		return { code: 0, output: stdout };
-	} catch (e) {
-		const err = e as { status?: number; stdout?: string; stderr?: string };
-		return {
-			code: err.status ?? 1,
-			output: `${err.stdout ?? ""}${err.stderr ?? ""}`,
-		};
-	}
-}
-
-const BADLY_FORMATTED = "export function f() {\n  return 'x';\n}\n";
-const WELL_FORMATTED = 'export function f() {\n\treturn "x";\n}\n';
+removeTempsPerCase();
 
 const IGNORED_PATHS: Record<string, string> = {
 	"docs/gen.js": BADLY_FORMATTED,
@@ -240,148 +163,6 @@ describe("the pre-commit Biome gate", () => {
 		expect(code).not.toBe(0);
 		expect(output).toContain("noImportCycles");
 	});
-
-	function outOfTreeStoreRepo(): string {
-		const store = fs.mkdtempSync(path.join(os.tmpdir(), "staged-gate-store-"));
-		temps.push(store);
-		const pkg = path.join(store, "node_modules", "fakepkg");
-		fs.mkdirSync(pkg, { recursive: true });
-		fs.writeFileSync(
-			path.join(pkg, "package.json"),
-			JSON.stringify({
-				name: "fakepkg",
-				version: "1.0.0",
-				license: "GPL-3.0-only",
-				types: "index.d.ts",
-				main: "index.js",
-			}),
-		);
-		fs.writeFileSync(
-			path.join(pkg, "index.d.ts"),
-			"export declare function later(): Promise<number>;\n/** @deprecated */\nexport declare function old(): number;\n",
-		);
-		fs.writeFileSync(path.join(pkg, "index.js"), "");
-		const repo = fixture({
-			"package.json": `${JSON.stringify(
-				{ name: "r", dependencies: { fakepkg: "1.0.0" } },
-				null,
-				"\t",
-			)}\n`,
-			"scripts/use.ts":
-				'import { later, old } from "fakepkg";\n\nexport function run(): number {\n\tlater();\n\tif (later()) return 0;\n\treturn old();\n}\n',
-		});
-		fs.symlinkSync(
-			path.join(store, "node_modules"),
-			path.join(repo, "node_modules"),
-		);
-		return repo;
-	}
-
-	const NodeModulesRules = [
-		"noUntrustedLicenses",
-		"noFloatingPromises",
-		"noMisusedPromises",
-		"noDeprecatedImports",
-	];
-
-	const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), "staged-gate-mount-"));
-	temps.push(probeDir);
-	const canMount =
-		spawnSync("unshare", ["-rm", "mount", "--bind", probeDir, probeDir])
-			.status === 0;
-
-	it.skipIf(!canMount)(
-		"reads a third-party import's licence and types through an out-of-tree node_modules (#4639)",
-		() => {
-			const { code, output } = run(outOfTreeStoreRepo(), CHECK_STAGED);
-			expect(code).toBe(1);
-			for (const rule of NodeModulesRules)
-				expect(output).toContain(`/${rule} `);
-		},
-	);
-
-	it("runs unmounted, saying so, where the host refuses the mount (#4639)", () => {
-		const repo = outOfTreeStoreRepo();
-		const bin = path.join(repo, ".refusing-bin");
-		fs.mkdirSync(bin);
-		fs.writeFileSync(
-			path.join(bin, "unshare"),
-			"#!/bin/sh\necho 'unshare failed: Operation not permitted' >&2\nexit 1\n",
-			{ mode: 0o755 },
-		);
-
-		const { code, output } = run(repo, `${CHECK_STAGED} 2>&1`, {
-			PATH: `${bin}:${path.join(ROOT, "node_modules", ".bin")}:${process.env.PATH}`,
-		});
-		expect(output).toContain("could not mount node_modules");
-		for (const rule of NodeModulesRules)
-			expect(output).not.toContain(`/${rule} `);
-		expect(code).toBe(0);
-	});
-
-	function stub(repo: string, name: string, body: string): string {
-		const file = path.join(repo, `.stub-${name}`);
-		fs.writeFileSync(file, `#!/bin/sh\n${body}`, { mode: 0o755 });
-		return file;
-	}
-
-	const selfKillingBiome = "kill -TERM $$\n";
-
-	function checkStagedWithBiome(repo: string, body: string) {
-		return run(repo, `${CHECK_STAGED} 2>&1`, {
-			WFC_BIOME: stub(repo, "biome", body),
-		});
-	}
-
-	function expectSignalRefusal({ code, output }: ReturnType<typeof run>) {
-		expect(code).toBe(2);
-		expect(output).toContain("killed by SIGTERM");
-		expect(output).toContain("earlyoom");
-	}
-
-	it("waits for memory before launching Biome, and names the wait's expiry (#7304)", () => {
-		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
-		const marker = path.join(repo, ".biome-ran");
-		const { code, output } = run(repo, `${CHECK_STAGED} 2>&1`, {
-			WFC_BIOME: stub(repo, "biome", `touch '${marker}'\n`),
-			WFC_MEMINFO: writeMeminfo(100),
-			WFC_BIOME_WAIT_MS: "0",
-		});
-		expect(code).toBe(2);
-		expect(output).toMatch(
-			/biome-staged: waited 0 s for memory and Biome never launched: 100 MB available.*commit again once memory recovers/,
-		);
-		expect(fs.existsSync(marker)).toBe(false);
-	});
-
-	it("names the signal, and the memory killer, when Biome is killed (#6946)", () => {
-		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
-		expectSignalRefusal(checkStagedWithBiome(repo, selfKillingBiome));
-	});
-
-	it("reads the npm wrapper's 128+N relay of a killed Biome as the signal (#6946)", () => {
-		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
-		expectSignalRefusal(checkStagedWithBiome(repo, "exit 143\n"));
-	});
-
-	it("adds no line to a Biome finding (#6946)", () => {
-		const repo = fixture({ "scripts/ok.ts": WELL_FORMATTED });
-		const { code, output } = checkStagedWithBiome(
-			repo,
-			"echo 'scripts/ok.ts lint/fake'\nexit 1\n",
-		);
-		expect(code).toBe(1);
-		expect(output).toBe("scripts/ok.ts lint/fake\n");
-	});
-
-	it.skipIf(!canMount)(
-		"names the signal when Biome is killed inside the real unshare mount (#6946)",
-		() => {
-			expectSignalRefusal(
-				checkStagedWithBiome(outOfTreeStoreRepo(), selfKillingBiome),
-			);
-		},
-	);
 
 	it("passes an intent-to-add path, which the commit does not carry", () => {
 		const repo = fixture({});
