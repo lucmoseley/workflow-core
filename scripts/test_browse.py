@@ -646,6 +646,7 @@ def test_the_resolvers_warning_reaches_stderr(install, tmp_path):
     )
     install.env["CLAUDE_CONFIG_DIR"] = str(tmp_path)
     ran = install.run("text", "https://x.test")
+    assert ran.returncode == 3
     assert "is 1.0.0, not the pinned v2.0.0" in ran.stderr
     assert install.launches() == [["--browser", "--", *install.command]]
 

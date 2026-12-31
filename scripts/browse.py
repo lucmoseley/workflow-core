@@ -469,6 +469,7 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
         body = render(at)
         if not isinstance(body, Shot):
             emit(body, at.out)
+            return 0
     except ImportError:
         print(f"Playwright is not importable here.\n{INSTALL_HINT}", file=sys.stderr)
         return 3
@@ -496,17 +497,16 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
         print(f"the page loaded but {exc}", file=sys.stderr)
         return 2
 
-    if isinstance(body, Shot):
-        for path in body.paths:
-            print(f"wrote {path}", file=sys.stderr)
-        if body.faults:
-            print(
-                "\n".join(body.faults) + "\nGive each image its natural width "
-                "(`max-width: none`), and put anything wider than the viewport "
-                "in its own `overflow-x: auto` box.",
-                file=sys.stderr,
-            )
-            return 6
+    for path in body.paths:
+        print(f"wrote {path}", file=sys.stderr)
+    if body.faults:
+        print(
+            "\n".join(body.faults) + "\nGive each image its natural width "
+            "(`max-width: none`), and put anything wider than the viewport "
+            "in its own `overflow-x: auto` box.",
+            file=sys.stderr,
+        )
+        return 6
     return 0
 
 
