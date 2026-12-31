@@ -541,7 +541,12 @@ function init(at) {
 
 	const source = installSource(at);
 
-	const bootstrapVersion = readManifestVersion(givenRoot);
+	const walkedFrom =
+		source.source === "directory"
+			? readManifestVersion(givenRoot)
+			: isTagRef(source.ref)
+				? source.ref
+				: null;
 
 	w.write(
 		CONFIG_PATH,
@@ -553,10 +558,7 @@ function init(at) {
 			commands,
 			refillPanel: at.refillPanel,
 			roadmapVersion: version,
-			walkedTo:
-				source.source === "directory" && bootstrapVersion
-					? `v${bootstrapVersion}`
-					: undefined,
+			walkedTo: walkedFrom ? `v${walkedFrom.replace(/^v/, "")}` : undefined,
 		}),
 		{ once: true },
 	);

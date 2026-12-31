@@ -606,7 +606,7 @@ describe("the config", () => {
 		expect("roadmapMajorPin" in config).toBe(false);
 	});
 
-	it("writes walkedTo at the version passed, for a directory-sourced bootstrap (#252)", () => {
+	it("writes walkedTo at the version passed, for the bootstrap (#252)", () => {
 		const config = JSON.parse(
 			renderConfig({
 				founder: "A Founder",
@@ -619,7 +619,7 @@ describe("the config", () => {
 		expect(config.walkedTo).toBe("v1.1.11");
 	});
 
-	it("omits walkedTo where none is passed, as a url-sourced bootstrap gives none (#252)", () => {
+	it("omits walkedTo where none is passed (#252)", () => {
 		const config = JSON.parse(
 			renderConfig({
 				founder: "A Founder",
