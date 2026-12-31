@@ -9,8 +9,8 @@ import {
 	ONE_RUN_MS,
 	SETTLE_MS,
 	STUB_STANDARDS,
-	tmp,
 	TWO_RUNS_MS,
+	tmp,
 	UNTIL_GATE,
 } from "./lib/after-commit-testkit.ts";
 import { readText } from "./lib/file-read.js";
