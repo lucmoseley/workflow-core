@@ -302,3 +302,18 @@ export const closeStoreFixture = () => {
 		fs.mkdirSync(otherSeat());
 	});
 };
+
+export const writeBlankWindow = () => {
+	const recorded = path.join(store(), "windows", "4.json");
+	fs.mkdirSync(path.dirname(recorded), { recursive: true });
+	fs.writeFileSync(
+		recorded,
+		JSON.stringify({
+			hwnd: 4,
+			profile: "Profile 1",
+			session: null,
+			startedChrome: false,
+		}),
+	);
+	return recorded;
+};
