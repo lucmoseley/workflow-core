@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { readLiveAgents } from "./headless-runs.js";
 import { headlessStore, writeHeadlessRun } from "./headless-runs-testkit.ts";
 import { batchesOf, buildWouldRunLine, dispatchCall } from "./refill-batch.js";
-import { FULL, pickSeat } from "./refill-decide.js";
+import { FULL, pickLaunchSeat } from "./refill-decide.js";
 import { actsOf, judgedLaunches } from "./refill-loop.js";
 import { buildSeat } from "./refill-loop-fixture.ts";
 
@@ -27,7 +27,8 @@ describe("an overflow seat on a plan seat's dir (#3693)", () => {
 	});
 
 	it("is picked with its key once the plan seat is weekly-full", () => {
-		const pick = pickSeat({
+		const pick = pickLaunchSeat({
+			now: NOW,
 			seats: [{ ...planSeat("/h/.claude2", true), fits: 0 } as never],
 			overflow: [
 				{
