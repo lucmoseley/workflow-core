@@ -148,3 +148,4 @@
 {"source":"filed lucmoseley/workflow-core-tracker#8677","why":"His quoted words report a fault and ask a question; they set no new rule. The rule the fault breaks is already in force as R7738-744.","session":"96be1920-5f0a-49e3-9194-8c5d28501f0c","issue":8677,"at":"2026-12-29T11:41:43.096Z"}
 {"source":"filed lucmoseley/workflow-core-tracker#8686","why":"R8686-1","session":"2563b797-dda5-44b8-aac2-d9d98beccf9c","issue":8686,"at":"2026-12-29T15:50:52.516Z"}
 {"source":"ask 4703bc13d06b","why":"R8686-2","session":"2563b797-dda5-44b8-aac2-d9d98beccf9c","issue":8686,"check":"round","at":"2026-12-29T15:56:48.682Z"}
+{"source":"filed lucmoseley/workflow-core-tracker#8723","why":"R8723-1","session":"4756cbb0-676f-4b7b-8b8c-d9bd8345f7e8","issue":8723,"at":"2026-12-31T13:02:48.169Z"}
