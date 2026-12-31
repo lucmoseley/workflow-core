@@ -30312,6 +30312,7 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/stop-guard.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
+			"scripts/record-decline.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/guard-uncommitted-work.test.ts": [
@@ -159089,6 +159090,7 @@
 			"scripts/queue-lander-registry-library-moved-one-digest.test.ts",
 			"scripts/queue-lander-registry-library-moved-reanchor-fails.test.ts",
 			"scripts/queue-lander-registry-library-moved.test.ts",
+			"scripts/record-decline.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/rule-fallback-template.test.ts"
