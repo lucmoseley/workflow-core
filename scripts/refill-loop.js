@@ -70,7 +70,11 @@ const {
 } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
 const loop = require("./lib/refill-loop.js");
-const { isUntrustedSkip } = require("./lib/refill-decide.js");
+const {
+	billingBarredSeats,
+	billingStopsOf,
+	isUntrustedSkip,
+} = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");
 const {
 	awaitLoopHold,
@@ -336,12 +340,13 @@ const sizingRoot = (served) => served[0] ?? hostRoot();
  * @param {string[]} planSeats
  * @param {{root: string, budgetOf: BudgetOf, at: number, callerSeat?: string,
  *   launchSeat: string|null,
+ *   launches: import("./lib/refill-loop.js").LoopLaunch[],
  *   loggedOut: import("./lib/seat-reading.js").LoggedOut,
  *   declared: DeclaredSeats}} view
  */
 function readSeatsView(
 	planSeats,
-	{ root, budgetOf, at, callerSeat, launchSeat, loggedOut, declared },
+	{ root, budgetOf, at, callerSeat, launchSeat, launches, loggedOut, declared },
 ) {
 	const ceilings = seatReading.ceilingsOf(process.env);
 	const sizeCap = seatReading.capSizer(
@@ -366,6 +371,7 @@ function readSeatsView(
 		launchSeat,
 		ceilings,
 		callerSeat,
+		barred: billingBarredSeats(billingStopsOf(launches), at),
 	});
 }
 
@@ -497,6 +503,7 @@ function start(parsed) {
 	if (plan.write) wakes.touchWake(files.wake);
 	const { control, action } = plan;
 	const served = servedRoots(control.scope).roots;
+	const { launches, loggedOut } = readState(log);
 	const scopeText = [
 		...commands
 			.buildScopeLines(control, {
@@ -510,7 +517,8 @@ function start(parsed) {
 						at,
 						callerSeat: seatDir(configDir(), homeDir()),
 						launchSeat: loop.launchSeatOf(control),
-						loggedOut: readState(log).loggedOut,
+						launches,
+						loggedOut,
 						declared: readDeclaredSeats(),
 					}),
 					at,
@@ -793,6 +801,7 @@ function status({ flags }) {
 		budgetOf,
 		at,
 		launchSeat: loop.launchSeatOf(control),
+		launches: state.launches,
 		loggedOut: state.loggedOut,
 		declared,
 	});

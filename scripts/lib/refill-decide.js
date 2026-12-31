@@ -429,15 +429,41 @@ const billingBarredSeats = (stops, now) =>
 	);
 
 /**
- * @param {SizedSeat[]} seats
- * @param {BillingStop[]} stops
- * @param {number} now
- * @returns {SizedSeat[]}
+ * @param {import("./refill-loop.js").LoopLaunch[]} launches
+ * @returns {import("./refill-decide.js").BillingStop[]}
  */
-function barBillingSeats(seats, stops, now) {
-	const barred = billingBarredSeats(stops, now);
-	return seats.map((s) => (barred.has(s.seat) ? { ...s, fits: 0 } : s));
-}
+const billingStopsOf = (launches) =>
+	launches.flatMap((l) =>
+		l.block?.billing && l.keyVar === undefined && l.finishedAt === null
+			? [
+					{
+						seat: l.seat,
+						since: Math.max(l.block.since, l.resumes?.triedAt ?? 0),
+					},
+				]
+			: [],
+	);
+
+/**
+ * @template {SizedSeat} S
+ * @param {S[]} seats
+ * @param {Set<string>} barred
+ */
+const barBillingSeats = (seats, barred) =>
+	seats.map((s) => (barred.has(s.seat) ? { ...s, fits: 0 } : s));
+
+/**
+ * @param {Pick<TickInput,
+ *   "seats"|"overflow"|"launchSeat"|"billingStops"|"now">} input
+ */
+const pickLaunchSeat = (input) =>
+	pickSeat({
+		...input,
+		seats: barBillingSeats(
+			input.seats,
+			billingBarredSeats(input.billingStops ?? [], input.now),
+		),
+	});
 
 /** @param {OverflowReading[]} overflow */
 const overflowHolds = (overflow) => overflow.map(overflowHold).join(", ");
@@ -1095,10 +1121,7 @@ function decideLaunches(
 	const launchSlots = free - resumes.length;
 	if (launchSlots === 0) return buildIdleDecision(spent, held, resumes);
 	const chargedInput = { ...input, seats: seatsLeft };
-	const launchPick = pickSeat({
-		...input,
-		seats: barBillingSeats(seatsLeft, input.billingStops ?? [], input.now),
-	});
+	const launchPick = pickLaunchSeat(chargedInput);
 	if (launchPick.seat === null)
 		return buildNoSeatIdle(
 			input,
@@ -1281,10 +1304,13 @@ module.exports = {
 	fitsLaunch,
 	hasRoom,
 	isFitted,
+	barBillingSeats,
 	billingBarredSeats,
+	billingStopsOf,
 	isParked,
 	orderPlanSeats,
 	pickMoveSeat,
+	pickLaunchSeat,
 	pickSeat,
 	isParkRoutingMode,
 };

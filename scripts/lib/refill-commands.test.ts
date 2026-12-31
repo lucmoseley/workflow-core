@@ -847,6 +847,22 @@ describe("the seats: line (#3733)", () => {
 		expect(view.passedOver).toEqual([]);
 	});
 
+	it("never names a billing-barred plan as next, and says why it was passed over (#8717)", () => {
+		const barred = buildSeat(".claude3", 40, 20);
+		const other = buildSeat(".claude2", 40, 20);
+		const view = buildSeatsView({
+			seats: [barred, other],
+			overflow: [],
+			launchSeat: barred.seat,
+			ceilings,
+			barred: new Set([barred.seat]),
+		});
+		expect(view.next).toEqual({ seat: "~/.claude2", reason: "soonest reset" });
+		expect(view.passedOver).toEqual([
+			{ seat: "~/.claude3", limits: [], hold: "billing stop" },
+		]);
+	});
+
 	it("gives a wait in tilde paths", () => {
 		const held = buildSeat(".claude3", 95, 100, {
 			fits: null,

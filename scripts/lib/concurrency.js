@@ -20,7 +20,7 @@ const {
 	buildLaunchHoldText,
 	isLaunchBarred,
 	buildPlanWaitText,
-	pickSeat,
+	pickLaunchSeat,
 } = require("./refill-decide.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { minuteLogPath } = require("./windows-memory.js");
@@ -117,7 +117,7 @@ function policyFailing(input, decision) {
 	const held = decision.idle && HOLD_LIMITS.get(decision.idle.reason);
 	if (decision.idle && held)
 		out.push({ limit: held, why: buildIdleText(decision.idle) });
-	const pick = input.freeSlots > 0 ? pickSeat(input) : null;
+	const pick = input.freeSlots > 0 ? pickLaunchSeat(input) : null;
 	if (pick && pick.seat === null)
 		out.push({
 			limit: "allowance",

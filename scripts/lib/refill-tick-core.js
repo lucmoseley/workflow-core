@@ -21,6 +21,7 @@ const {
 const {
 	actsRead,
 	billingBarredSeats,
+	billingStopsOf,
 	decideTick,
 	isFrontierDependent,
 	isLaunchBarred,
@@ -943,22 +944,6 @@ const buildStandInControl = (io, dryRun, now) => ({
 	seats: io.readConfiguredSeats(),
 	scope: { mode: "normal", repos: io.readIncluded(), goal: null },
 });
-
-/**
- * @param {import("./refill-loop.js").LoopLaunch[]} launches
- * @returns {import("./refill-decide.js").BillingStop[]}
- */
-const billingStopsOf = (launches) =>
-	launches.flatMap((l) =>
-		l.block?.billing && l.keyVar === undefined && l.finishedAt === null
-			? [
-					{
-						seat: l.seat,
-						since: Math.max(l.block.since, l.resumes?.triedAt ?? 0),
-					},
-				]
-			: [],
-	);
 
 /**
  * @param {TickIo} adapter

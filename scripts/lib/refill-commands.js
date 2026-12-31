@@ -27,6 +27,7 @@ const {
 	buildIdleText,
 	hasRoom,
 	orderPlanSeats,
+	barBillingSeats,
 	pickSeat,
 	seatHold,
 	isClashSkip,
@@ -671,11 +672,22 @@ const HOLD_TEXT = {
  * @param {{seats: ForeseenSeat[],
  *   overflow: import("./refill-decide.js").OverflowReading[],
  *   launchSeat: string|null, ceilings: Ceilings,
- *   callerSeat?: string}} input
+ *   callerSeat?: string, barred?: Set<string>}} input
  * @returns {SeatsView}
  */
-function buildSeatsView({ seats, overflow, launchSeat, ceilings, callerSeat }) {
-	const pick = pickSeat({ seats, overflow, launchSeat });
+function buildSeatsView({
+	seats,
+	overflow,
+	launchSeat,
+	ceilings,
+	callerSeat,
+	barred = new Set(),
+}) {
+	const pick = pickSeat({
+		seats: barBillingSeats(seats, barred),
+		overflow,
+		launchSeat,
+	});
 	const walk = orderPlanSeats(seats, launchSeat);
 	const overflowPick = pick.seat !== null && pick.reason === "overflow";
 	const planPick = overflowPick ? null : pick.seat;
@@ -727,7 +739,11 @@ function buildSeatsView({ seats, overflow, launchSeat, ceilings, callerSeat }) {
 				if (s.seat === planPick) return [];
 				const limits = failingLimits(s, ceilings);
 				const hold =
-					i < reached && limits.length === 0 ? HOLD_TEXT[seatHold(s)] : null;
+					i < reached && limits.length === 0
+						? barred.has(s.seat)
+							? "billing stop"
+							: HOLD_TEXT[seatHold(s)]
+						: null;
 				return limits.length > 0 || hold !== null
 					? [{ seat: buildSeatName(s.seat), limits, hold }]
 					: [];
