@@ -59,7 +59,7 @@ describe("init in a fresh repository", () => {
 			expect(config.walkedTo).toBe(`v${plugin.version}`);
 		});
 
-		const walkedToAtRef = (ref: string) => {
+		const readWalkedToAfterInit = (ref: string) => {
 			const { dir } = repo();
 			const configDir = fs.mkdtempSync(
 				path.join(os.tmpdir(), "adopter-config-"),
@@ -96,14 +96,14 @@ describe("init in a fresh repository", () => {
 		it.each(["v1.1.0", "1.1.0"])(
 			"records walkedTo at the tag a url-sourced install's ref %s names, not the running core's version (#8730)",
 			(ref) => {
-				expect(walkedToAtRef(ref)).toBe("v1.1.0");
+				expect(readWalkedToAfterInit(ref)).toBe("v1.1.0");
 			},
 		);
 
 		it.each(["main", "0123456789abcdef0123456789abcdef01234567"])(
 			"records no walkedTo for a url-sourced install at ref %s, which names no version (#8730)",
 			(ref) => {
-				expect(walkedToAtRef(ref)).toBeUndefined();
+				expect(readWalkedToAfterInit(ref)).toBeUndefined();
 			},
 		);
 
