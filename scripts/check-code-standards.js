@@ -877,6 +877,13 @@ function judge(doc, pins, tracked, shipped) {
 /** @typedef {(kind: string, detail: string) => number} Push */
 
 /**
+ * @param {LinePin} pin
+ * @param {number} length
+ */
+const overruns = ({ from, to }, length) =>
+	from > length || (Number.isFinite(to) && to > length);
+
+/**
  * @param {Judging} j
  * @param {LinePin} pin
  */
@@ -917,10 +924,7 @@ function judgePin(j, pin) {
 		push("MISSING-PATH", `${rel} is tracked but cannot be read`);
 		return;
 	}
-	if (
-		pin.from > lines.length ||
-		(Number.isFinite(pin.to) && pin.to > lines.length)
-	) {
+	if (overruns(pin, lines.length)) {
 		push(
 			"OUT-OF-RANGE",
 			`${rel} has ${lines.length} lines, so ${pin.raw} points past its end`,
