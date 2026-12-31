@@ -226,6 +226,7 @@ def test_refuses_tiles_with_full_page():
     assert exc.value.code == 2
 
 
+# #8725
 @pytest.mark.parametrize("out", [(), ("--out", "a.png")])
 @pytest.mark.parametrize("mode", ["text", "html", "pdf"])
 def test_refuses_tiles_outside_shot(capsys, mode, out):
@@ -235,6 +236,7 @@ def test_refuses_tiles_outside_shot(capsys, mode, out):
     assert "--tiles is for shot only" in capsys.readouterr().err
 
 
+# #8725
 @pytest.mark.parametrize("mode", ["text", "html"])
 def test_an_unwritable_text_out_exits_2(capsys, tmp_path, mode):
     out = str(tmp_path / "absent" / "page.txt")
@@ -243,35 +245,13 @@ def test_an_unwritable_text_out_exits_2(capsys, tmp_path, mode):
     assert f"--out could not be written: {out}" in capsys.readouterr().err
 
 
+# #8725
 @pytest.mark.parametrize("flag", ["--out", "--save"])
 def test_an_unwritable_pdf_path_exits_2(capsys, tmp_path, flag):
     url = _file_url(tmp_path, "a.pdf", _pdf(["hello"]))
     path = str(tmp_path / "absent" / "kept")
     assert browse.main(["pdf", url, flag, path]) == 2
     assert f"{flag} could not be written: {path}" in capsys.readouterr().err
-
-
-def _lookup_answering(monkeypatch, tmp_path, answer):
-    monkeypatch.setattr(browse, "__file__", str(tmp_path / "browse.py"))
-    monkeypatch.setattr(browse.subprocess, "run", lambda *a, **k: answer)
-
-
-def test_a_lookup_that_dies_silently_reports_its_return_code(monkeypatch, tmp_path):
-    _lookup_answering(
-        monkeypatch, tmp_path, subprocess.CompletedProcess([], -9, "", "")
-    )
-    with pytest.raises(browse.NoLauncherError, match="exited -9"):
-        browse.find_launcher()
-
-
-def test_the_resolvers_warning_reaches_stderr(capsys, monkeypatch, tmp_path):
-    launcher = tmp_path / "scripts" / "queue-run.js"
-    launcher.parent.mkdir()
-    launcher.write_text(FAKE_LAUNCHER)
-    answer = subprocess.CompletedProcess([], 0, str(tmp_path), "off the pin\n")
-    _lookup_answering(monkeypatch, tmp_path, answer)
-    assert browse.find_launcher() == launcher
-    assert capsys.readouterr().err == "off the pin\n"
 
 
 def _raise(exc):
@@ -497,8 +477,8 @@ class sync_playwright:
     def __exit__(self, *exc): return False
 """
 
-FAKE_LAUNCHER = """// takes --browser
-const [flag, dashes, ...command] = process.argv.slice(2);
+FAKE_LAUNCHER = """const [flag, dashes, ...command] = process.argv.slice(2);
+if (flag !== "--browser") process.exit(2);
 require("node:fs").appendFileSync(
   process.env.LAUNCH_LOG, JSON.stringify([flag, dashes, ...command]) + "\\n");
 const ran = require("node:child_process").spawnSync(
@@ -585,6 +565,11 @@ def test_a_copy_beside_the_launcher_uses_that_one(install):
     assert install.launches() == [["--browser", "--", *install.command]]
 
 
+def _write_json(at, value):
+    at.parent.mkdir(parents=True, exist_ok=True)
+    at.write_text(json.dumps(value))
+
+
 def _no_core(install):
     pass
 
@@ -614,6 +599,7 @@ def _launcher_beside_without_node(install):
     [
         (_no_core, "no workflow-core directory for pin none"),
         (_core_without_launcher, "queue-run.js is missing"),
+        # #8725
         (_core_with_an_older_launcher, "queue-run.js does not take --browser"),
         (_core_without_node, "No such file or directory: 'node'"),
         (_launcher_beside_without_node, "No such file or directory"),
@@ -628,6 +614,40 @@ def test_with_no_launcher_the_browser_opens_and_stderr_says_why(
     assert "the fake browser opened" in ran.stderr
     assert "no memory is held" in ran.stderr
     assert cause in ran.stderr
+
+
+# #8725
+def test_a_lookup_that_dies_silently_reports_its_return_code(install, tmp_path):
+    node = tmp_path / "bin" / "node"
+    node.parent.mkdir()
+    node.write_text("#!/bin/sh\nkill -9 $$\n")
+    node.chmod(0o755)
+    install.env["PATH"] = str(node.parent)
+    ran = install.run("text", "https://x.test")
+    assert ran.returncode == 3
+    assert "the core lookup exited -9 and wrote nothing" in ran.stderr
+
+
+# #8725
+def test_the_resolvers_warning_reaches_stderr(install, tmp_path):
+    install.add_launcher(install.core)
+    _write_json(
+        install.repo / ".claude" / "settings.json",
+        {
+            "enabledPlugins": {"workflow-core@market": True},
+            "extraKnownMarketplaces": {"market": {"source": {"ref": "v2.0.0"}}},
+        },
+    )
+    _write_json(install.core / ".claude-plugin" / "plugin.json", {"version": "1.0.0"})
+    row = {"projectPath": str(install.repo), "installPath": str(install.core)}
+    _write_json(
+        tmp_path / "plugins" / "installed_plugins.json",
+        {"plugins": {"workflow-core@market": [row]}},
+    )
+    install.env["CLAUDE_CONFIG_DIR"] = str(tmp_path)
+    ran = install.run("text", "https://x.test")
+    assert "is 1.0.0, not the pinned v2.0.0" in ran.stderr
+    assert install.launches() == [["--browser", "--", *install.command]]
 
 
 def test_a_cloud_session_opens_the_browser_at_once(install):

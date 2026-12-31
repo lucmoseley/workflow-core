@@ -189,7 +189,7 @@ class RefusedError(Exception):
     pass
 
 
-class UnwritableOutError(Exception):
+class UnwritablePathError(Exception):
     pass
 
 
@@ -198,7 +198,7 @@ def writing(flag, path):
     try:
         yield
     except OSError as exc:
-        raise UnwritableOutError(
+        raise UnwritablePathError(
             f"{flag} could not be written: {path}: {exc.strerror or exc}"
         ) from exc
 
@@ -492,7 +492,7 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
             file=sys.stderr,
         )
         return 4
-    except UnwritableOutError as exc:
+    except UnwritablePathError as exc:
         print(f"the page loaded but {exc}", file=sys.stderr)
         return 2
 
@@ -519,7 +519,7 @@ def main_pdf(at, fetch, load_pypdf):
     try:
         pdf = read_pdf(at, fetch, pypdf)
         emit(page_text(pdf), at.out)
-    except UnwritableOutError as exc:
+    except UnwritablePathError as exc:
         print(f"the PDF was fetched but {exc}", file=sys.stderr)
         return 2
     except NotPdfError as exc:
