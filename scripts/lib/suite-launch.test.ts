@@ -637,8 +637,8 @@ describe("asPytestRun on a script running the pytest wrapper (#8726)", () => {
 
 	it.each([
 		["npm test -- -q -n4 tests/test_a.py", "pytest -q -n4 tests/test_a.py"],
-		["npm test -- --tb=short -k name", "pytest --tb=short -k name"],
-		["npm test -- --full", "pytest"],
+		["npm test -- --tb=short -k name", "pytest -n 2 --tb=short -k name"],
+		["npm test -- --full", "pytest -n 2"],
 	])("reads %s as %s", (command, run) => {
 		expect(read(command, { test: body })).toBe(run);
 	});

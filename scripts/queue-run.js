@@ -582,12 +582,12 @@ function withJoining(plain, options, key) {
 /**
  * @param {ReturnType<typeof unwrapArgv>} unwrapped
  * @param {import("./lib/suite-launch.js").LaunchPorts} ports
+ * @param {(words: string[]) => string[]} asRun
  */
-function lineInTurn(unwrapped, ports) {
+function lineInTurn(unwrapped, ports, asRun) {
 	const lines = new Set(unwrapped.map((u) => u.launched?.text));
 	const [script] = lines;
 	if (lines.size !== 1 || script === undefined) return null;
-	const asRun = (/** @type {string[]} */ w) => asPytestRun(w, ports);
 	const inTurn = require("./lib/shell-chain.mts").testsInTurn(script, {
 		isTest: (/** @type {string[]} */ w) => isQueueable(asRun(w), ports),
 		isNamed: (/** @type {string[]} */ w) =>
@@ -599,17 +599,35 @@ function lineInTurn(unwrapped, ports) {
 
 /**
  * @param {Options} options
+ * @param {ReturnType<typeof unwrapArgv>} unwrapped
+ * @returns {(words: string[]) => string[]}
+ */
+function buildRunReader(options, unwrapped) {
+	const dir = path.resolve(options.worktree?.cwd ?? process.cwd());
+	const moved = unwrapped.some(
+		({ words: [command, to = ""] }) =>
+			(command === "cd" || command === "pushd") &&
+			path.resolve(dir, to) !== dir,
+	);
+	const ports = buildLaunchPorts({ root: dir, log: logger(LABEL) });
+	return (words) => (moved ? words : asPytestRun(words, ports));
+}
+
+/**
+ * @param {Options} options
  * @param {string[]} words
  * @returns {SlotWait}
  */
 function buildOtherWait(options, words) {
-	const charges = unwrapArgv(words).flatMap(({ words: inner }) => {
-		const mb = queuedRunnerPeakMb(inner);
+	const unwrapped = unwrapArgv(words);
+	const asRun = buildRunReader(options, unwrapped);
+	const charges = unwrapped.flatMap(({ words: inner }) => {
+		const mb = queuedRunnerPeakMb(asRun(inner));
 		return mb === undefined ? [] : [mb];
 	});
 	const chargeMb = charges.length > 0 ? Math.max(...charges) : undefined;
 	const charged = chargeMb === undefined ? options : { ...options, chargeMb };
-	const read = otherRunShape(words);
+	const read = otherRunShape(words, asRun);
 	const { shape } = read;
 	const part = shape === "part";
 	const named =
@@ -899,16 +917,15 @@ function sayUnrecorded(err, file, { whose, unread, later }) {
 
 /**
  * @param {string[]} words
+ * @param {(words: string[]) => string[]} asRun
  * @returns {OtherRunShape}
  */
-function otherRunShape(words) {
+function otherRunShape(words, asRun) {
 	const log = logger(LABEL);
 	try {
 		const ports = buildLaunchPorts({ root: hostRoot(), log });
 		const unwrapped = unwrapArgv(words).filter((u) => u.words.length > 0);
-		const launches = unwrapped.map(({ words: inner }) =>
-			asPytestRun(inner, ports),
-		);
+		const launches = unwrapped.map(({ words: inner }) => asRun(inner));
 		const runs = launches.filter((inner) => isQueueable(inner, ports));
 		if (runs.length === 0) return { shape: null };
 		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))
@@ -917,7 +934,7 @@ function otherRunShape(words) {
 				run:
 					launches.length === 1
 						? { one: launches[0] ?? [] }
-						: lineInTurn(unwrapped, ports),
+						: lineInTurn(unwrapped, ports, asRun),
 			};
 		return { shape: runs.every(isNativeRun) ? "whole" : null };
 	} catch (e) {

@@ -101,8 +101,14 @@ describe("queue-run.js", () => {
 			expect(caps).toEqual([2340]);
 		});
 
-		it("hands a whole native run, alone or chained after a named one, its repo's measured whole-run peak, and a package script it cannot read none (#5877)", async () => {
+		it("hands a whole native run, alone or chained after a named one, its repo's measured whole-run peak (#5877)", async () => {
 			const { f, gateLog, caps, read } = capReader();
+			fs.writeFileSync(
+				path.join(f.dir, "package.json"),
+				JSON.stringify({
+					scripts: { "test:py": "node scripts/run-pytest.js" },
+				}),
+			);
 			const commands = [
 				"pytest",
 				"python3 -m unittest discover tests",
@@ -119,7 +125,7 @@ describe("queue-run.js", () => {
 				);
 				await tick();
 			}
-			expect(caps).toEqual([2340, 2340, 2340, 2340, 2340, 2340, undefined]);
+			expect(caps).toEqual([2340, 2340, 2340, 2340, 2340, 2340, 2340]);
 		});
 
 		it("charges a declared runner naming its test files no more than its repo's measured whole-run peak, on a whole suite's workers (#8530)", async () => {
@@ -184,19 +190,25 @@ describe("queue-run.js", () => {
 			vi.stubEnv("CLAUDE_PROJECT_DIR", host);
 		};
 
+		const inScripted = (dir: string) => {
+			const cwd = path.join(dir, "scripted");
+			return { worktree: { toplevel: cwd, cwd } };
+		};
+
 		const chargesOf = async (body: string, commands: string[][]) => {
 			const { f, gateLog, caps, read } = capReader();
 			declarePytestScript(f.dir, body);
 			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
 			fs.writeFileSync(
 				namedRunLog,
-				`${JSON.stringify({ at: new Date().toISOString(), command: "python3 -m pytest -q", files: ["tests/test_a.py"], peakMb: 200, code: 0 })}\n`,
+				`${JSON.stringify({ at: new Date().toISOString(), command: "python3 -m pytest -q -n 2", files: ["tests/test_a.py"], peakMb: 200, code: 0 })}\n`,
 			);
 			const wholeSlots: unknown[] = [];
 			for (const command of commands) {
 				main(
 					["--", ...command],
 					f.options({
+						...inScripted(f.dir),
 						gate: undefined,
 						gateLog,
 						capLogs: { landerLog: null, namedRunLog },
@@ -239,6 +251,13 @@ describe("queue-run.js", () => {
 			},
 		);
 
+		it("keeps today's charge for a package script run from another directory (#8726)", async () => {
+			const { caps } = await chargesOf(Wrapped, [
+				["bash", "-c", "cd web && npm run test"],
+			]);
+			expect(caps).toEqual([undefined]);
+		});
+
 		it("records the peak of a package script's named pytest run under its files (#8726)", async () => {
 			const { f, gateLog, read } = capReader();
 			declarePytestScript(f.dir, Wrapped);
@@ -247,6 +266,7 @@ describe("queue-run.js", () => {
 			const done = main(
 				["--", "npm", "run", "test", "tests/test_a.py"],
 				f.options({
+					...inScripted(f.dir),
 					gate: undefined,
 					gateRead: read,
 					gateLog,
@@ -259,6 +279,9 @@ describe("queue-run.js", () => {
 				}),
 			);
 			await tick();
+			const [marker = ""] = f.readMarkers();
+			const queued = fs.readFileSync(path.join(f.dir, marker), "utf8");
+			expect(JSON.parse(queued).chargeMb).toBeLessThan(1000);
 			const { child } = f.spawned[0] as (typeof f.spawned)[number];
 			Object.assign(child, { pid: 1 }).emit("spawn");
 			await waitUntil("a second sample", () =>
@@ -267,7 +290,7 @@ describe("queue-run.js", () => {
 			child.emit("exit", 0, null);
 			expect(await done).toBe(0);
 			expect(JSON.parse(fs.readFileSync(namedRunLog, "utf8"))).toMatchObject({
-				command: "pytest",
+				command: "pytest -n 2",
 				files: ["tests/test_a.py"],
 				peakMb: 180,
 			});

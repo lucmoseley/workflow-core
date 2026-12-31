@@ -567,7 +567,9 @@ function asPytestRun(words, { packageScripts }) {
 	const typed = launchOwnWords(run, words);
 	const given = [...args, ...(typed[0] === "--" ? typed.slice(1) : typed)];
 	const own = given.length === 1 && given[0] === "--full" ? [] : given;
-	return own.every(isKnownPytestWord) ? ["pytest", ...own] : words;
+	if (!own.every(isKnownPytestWord)) return words;
+	const counted = own.some((w) => /^(-n|--numprocesses)/.test(w));
+	return ["pytest", ...(counted ? [] : ["-n", `${TEST_PY_WORKERS}`]), ...own];
 }
 
 /** @param {string[]} argv */
