@@ -27,8 +27,9 @@ const {
 	buildIdleText,
 	hasRoom,
 	orderPlanSeats,
-	barBillingSeats,
-	pickSeat,
+	billingBarredSeats,
+	fitsLaunch,
+	pickLaunchSeat,
 	seatHold,
 	isClashSkip,
 	isUntrustedSkip,
@@ -672,7 +673,9 @@ const HOLD_TEXT = {
  * @param {{seats: ForeseenSeat[],
  *   overflow: import("./refill-decide.js").OverflowReading[],
  *   launchSeat: string|null, ceilings: Ceilings,
- *   callerSeat?: string, barred?: Set<string>}} input
+ *   callerSeat?: string,
+ *   billingStops: import("./refill-decide.js").BillingStop[],
+ *   now: number}} input
  * @returns {SeatsView}
  */
 function buildSeatsView({
@@ -681,13 +684,22 @@ function buildSeatsView({
 	launchSeat,
 	ceilings,
 	callerSeat,
-	barred = new Set(),
+	billingStops,
+	now,
 }) {
-	const pick = pickSeat({
-		seats: barBillingSeats(seats, barred),
+	const pick = pickLaunchSeat({
+		seats,
 		overflow,
 		launchSeat,
+		billingStops,
+		now,
 	});
+	const barred = billingBarredSeats(billingStops, now);
+	/** @param {ForeseenSeat} s */
+	const holdOf = (s) =>
+		barred.has(s.seat) && fitsLaunch(s)
+			? "billing stop"
+			: HOLD_TEXT[seatHold(s)];
 	const walk = orderPlanSeats(seats, launchSeat);
 	const overflowPick = pick.seat !== null && pick.reason === "overflow";
 	const planPick = overflowPick ? null : pick.seat;
@@ -738,12 +750,7 @@ function buildSeatsView({
 			...walk.flatMap((s, i) => {
 				if (s.seat === planPick) return [];
 				const limits = failingLimits(s, ceilings);
-				const hold =
-					i < reached && limits.length === 0
-						? barred.has(s.seat)
-							? "billing stop"
-							: HOLD_TEXT[seatHold(s)]
-						: null;
+				const hold = i < reached && limits.length === 0 ? holdOf(s) : null;
 				return limits.length > 0 || hold !== null
 					? [{ seat: buildSeatName(s.seat), limits, hold }]
 					: [];

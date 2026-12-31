@@ -1216,6 +1216,8 @@ describe("the plan and credit rows", () => {
 		describe("a full plan's week reset (#7113)", () => {
 			const buildFull = (weekResets: number | null, weekFull = true) =>
 				buildSeatsView({
+					billingStops: [],
+					now: 0,
 					seats: [
 						buildPickerReading({
 							week: 100,
@@ -1310,6 +1312,8 @@ describe("the plan and credit rows", () => {
 		) => ({
 			...tick,
 			seats: buildSeatsView({
+				billingStops: [],
+				now: 0,
 				seats: [seat],
 				overflow: overflowReadings(declared, [seat], () => b),
 				launchSeat: null,

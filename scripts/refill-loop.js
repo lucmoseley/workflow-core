@@ -70,11 +70,7 @@ const {
 } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
 const loop = require("./lib/refill-loop.js");
-const {
-	billingBarredSeats,
-	billingStopsOf,
-	isUntrustedSkip,
-} = require("./lib/refill-decide.js");
+const { billingStopsOf, isUntrustedSkip } = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");
 const {
 	awaitLoopHold,
@@ -371,7 +367,8 @@ function readSeatsView(
 		launchSeat,
 		ceilings,
 		callerSeat,
-		barred: billingBarredSeats(billingStopsOf(launches), at),
+		billingStops: billingStopsOf(launches),
+		now: at,
 	});
 }
 

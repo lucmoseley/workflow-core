@@ -430,7 +430,7 @@ const billingBarredSeats = (stops, now) =>
 
 /**
  * @param {import("./refill-loop.js").LoopLaunch[]} launches
- * @returns {import("./refill-decide.js").BillingStop[]}
+ * @returns {BillingStop[]}
  */
 const billingStopsOf = (launches) =>
 	launches.flatMap((l) =>
@@ -445,12 +445,15 @@ const billingStopsOf = (launches) =>
 	);
 
 /**
- * @template {SizedSeat} S
- * @param {S[]} seats
- * @param {Set<string>} barred
+ * @param {SizedSeat[]} seats
+ * @param {BillingStop[]} stops
+ * @param {number} now
+ * @returns {SizedSeat[]}
  */
-const barBillingSeats = (seats, barred) =>
-	seats.map((s) => (barred.has(s.seat) ? { ...s, fits: 0 } : s));
+function barBillingSeats(seats, stops, now) {
+	const barred = billingBarredSeats(stops, now);
+	return seats.map((s) => (barred.has(s.seat) ? { ...s, fits: 0 } : s));
+}
 
 /**
  * @param {Pick<TickInput,
@@ -459,10 +462,7 @@ const barBillingSeats = (seats, barred) =>
 const pickLaunchSeat = (input) =>
 	pickSeat({
 		...input,
-		seats: barBillingSeats(
-			input.seats,
-			billingBarredSeats(input.billingStops ?? [], input.now),
-		),
+		seats: barBillingSeats(input.seats, input.billingStops ?? [], input.now),
 	});
 
 /** @param {OverflowReading[]} overflow */
@@ -1304,7 +1304,6 @@ module.exports = {
 	fitsLaunch,
 	hasRoom,
 	isFitted,
-	barBillingSeats,
 	billingBarredSeats,
 	billingStopsOf,
 	isParked,

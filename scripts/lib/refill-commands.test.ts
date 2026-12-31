@@ -698,6 +698,8 @@ describe("the seats: line (#3733)", () => {
 	) =>
 		buildSeatsLine(
 			buildSeatsView({
+				billingStops: [],
+				now: 0,
 				seats,
 				overflow: rest.overflow ?? [],
 				launchSeat,
@@ -794,7 +796,14 @@ describe("the seats: line (#3733)", () => {
 			buildRow("K4", 2, null),
 		];
 		const out = buildSeatsLine(
-			buildSeatsView({ seats: [full], overflow, launchSeat: null, ceilings }),
+			buildSeatsView({
+				billingStops: [],
+				now: 0,
+				seats: [full],
+				overflow,
+				launchSeat: null,
+				ceilings,
+			}),
 			NOW,
 		);
 		expect(out).toContain(
@@ -806,6 +815,8 @@ describe("the seats: line (#3733)", () => {
 	it("tells an overflow pick from the plan seat on its dir (#3693)", () => {
 		const full = buildSeat(".claude3", 100, 20);
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [full],
 			overflow: [
 				{
@@ -839,6 +850,8 @@ describe("the seats: line (#3733)", () => {
 			},
 		];
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [open],
 			overflow,
 			launchSeat: null,
@@ -848,6 +861,10 @@ describe("the seats: line (#3733)", () => {
 	});
 
 	it("never names a billing-barred plan as next, and says why it was passed over (#8717)", () => {
+		const unbarred = buildSeat(".claude3", 40, 20);
+		expect(lineOf([unbarred], unbarred.seat)).toContain(
+			"next ~/.claude3 (chosen plan)",
+		);
 		const barred = buildSeat(".claude3", 40, 20);
 		const other = buildSeat(".claude2", 40, 20);
 		const view = buildSeatsView({
@@ -855,11 +872,30 @@ describe("the seats: line (#3733)", () => {
 			overflow: [],
 			launchSeat: barred.seat,
 			ceilings,
-			barred: new Set([barred.seat]),
+			billingStops: [{ seat: barred.seat, since: NOW }],
+			now: NOW,
 		});
 		expect(view.next).toEqual({ seat: "~/.claude2", reason: "soonest reset" });
 		expect(view.passedOver).toEqual([
 			{ seat: "~/.claude3", limits: [], hold: "billing stop" },
+		]);
+	});
+
+	it("keeps a billing-barred plan's own hold where it has one (#8717)", () => {
+		const out = {
+			...buildSeat(".claude3", 40, 20, { fits: 0 }),
+			loggedOut: true,
+		};
+		const view = buildSeatsView({
+			seats: [out, buildSeat(".claude2", 40, 20)],
+			overflow: [],
+			launchSeat: out.seat,
+			ceilings,
+			billingStops: [{ seat: out.seat, since: NOW }],
+			now: NOW,
+		});
+		expect(view.passedOver).toEqual([
+			{ seat: "~/.claude3", limits: [], hold: "logged out" },
 		]);
 	});
 
@@ -869,6 +905,8 @@ describe("the seats: line (#3733)", () => {
 			sessionResets: "3pm",
 		});
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [held],
 			overflow: [],
 			launchSeat: null,
@@ -881,6 +919,8 @@ describe("the seats: line (#3733)", () => {
 
 	it("carries the week's last figure and read time on each reading", () => {
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [buildSeat(".claude3", null, null, { fits: null, fresh: false })],
 			overflow: [],
 			launchSeat: null,
@@ -894,6 +934,8 @@ describe("the seats: line (#3733)", () => {
 
 	it("says on each reading whether its seat is logged out (#8551)", () => {
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [
 				buildSeat(".claude3", 40, 20),
 				{ ...buildSeat(".claude2", null, null, { fits: 0 }), loggedOut: true },
@@ -914,6 +956,8 @@ describe("the seats: line (#3733)", () => {
 			weekRead: { percent: 100, atMs: null },
 		});
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [unstamped],
 			overflow: [],
 			launchSeat: null,
