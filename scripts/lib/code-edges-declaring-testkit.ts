@@ -97,6 +97,10 @@ export const DECLARING: Record<string, string> = {
 		ROOT,
 		"scripts/lib/precommit-row-pool.mts",
 	),
+	"scripts/lib/staged-gate-testkit.ts": path.join(
+		ROOT,
+		"scripts/lib/staged-gate-testkit.ts",
+	),
 	"scripts/lib/round-check-testkit.ts": path.join(
 		ROOT,
 		"scripts/lib/round-check-testkit.ts",

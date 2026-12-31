@@ -197,6 +197,8 @@ export const OPEN_8 = buildChromeAnswer(
 	buildTabContext([8, "https://example.com/", "Example"]),
 );
 export const CLOSE_ID = "5e551011-0000-4000-8000-0000000000aa";
+export const OTHER_ID = "00000000-0000-4000-8000-0000000000c2";
+export const ONE = ["--session", CLOSE_ID];
 export const recordAt = () => path.join(store(), `${CLOSE_ID}.json`);
 export const otherSeat = () => path.join(dir, ".claude2");
 export const HOUR_MS = 60 * 60 * 1000;

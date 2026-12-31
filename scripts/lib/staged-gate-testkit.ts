@@ -6,9 +6,9 @@ import { afterEach } from "vitest";
 import { copyBiomeConfig } from "./biome-config-testkit.ts";
 import { defineTemplate } from "./git-fixture.ts";
 import { buildMeminfo } from "./meminfo-fake.ts";
-import { writeCheckerDelegates } from "./precommit-gate-testkit.ts";
+import { ROOT, writeCheckerDelegates } from "./precommit-gate-testkit.ts";
 
-export const ROOT = path.join(__dirname, "..", "..");
+// code-edges loads: ../biome-staged.js
 export const CHECK_STAGED: string = JSON.parse(
 	fs.readFileSync(path.join(ROOT, "package.json"), "utf8"),
 ).scripts["check:staged"];

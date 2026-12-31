@@ -16,6 +16,8 @@ import {
 	HOUR_MS,
 	line,
 	NOW,
+	ONE,
+	OTHER_ID,
 	openDesktop,
 	otherSeat,
 	readEnd,
@@ -32,9 +34,6 @@ import {
 
 childDirFixture();
 
-const OTHER_ID = "00000000-0000-4000-8000-0000000000c2";
-const ONE = ["--session", CLOSE_ID];
-
 const findFile = (root: string, name: string): string => {
 	const hit = (fs.readdirSync(root, { recursive: true }) as string[]).find(
 		(f) => path.basename(f) === name,
@@ -49,7 +48,7 @@ const readGivenUp = () =>
 const stuckDesktop = () =>
 	openDesktop({ groups: [{ ...GROUP_8, isStuck: true }] });
 
-describe("chrome-close", () => {
+describe("chrome-close, failed attempts", () => {
 	closeStoreFixture();
 
 	it.each([

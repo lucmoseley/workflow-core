@@ -5,13 +5,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { inferCommands } from "./lib/infer-commands.js";
-import { coreCall } from "./lib/precommit-gate-testkit.ts";
-
+import { coreCall, ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	BADLY_FORMATTED,
 	CHECK_STAGED,
 	fixture,
-	ROOT,
 	removeTempsPerCase,
 	run,
 	stage,

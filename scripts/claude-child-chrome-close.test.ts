@@ -15,6 +15,8 @@ import {
 	hasLaunched,
 	line,
 	NOW,
+	ONE,
+	OTHER_ID,
 	openDesktop,
 	PAGE_8,
 	readClosedLog,
@@ -30,9 +32,6 @@ import {
 } from "./lib/claude-child-testkit.ts";
 
 childDirFixture();
-
-const OTHER_ID = "00000000-0000-4000-8000-0000000000c2";
-const ONE = ["--session", CLOSE_ID];
 
 describe("chrome-close", () => {
 	closeStoreFixture();

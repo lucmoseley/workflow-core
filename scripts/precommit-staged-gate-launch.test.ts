@@ -6,10 +6,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { ROOT } from "./lib/precommit-gate-testkit.ts";
 import {
 	CHECK_STAGED,
 	fixture,
-	ROOT,
 	removeTempsPerCase,
 	run,
 	temps,
