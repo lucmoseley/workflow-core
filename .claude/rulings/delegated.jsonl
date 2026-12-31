@@ -233,3 +233,12 @@
 {"id":"R8673-1","issue":8673,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8673#issuecomment-8176273456","governs":["scripts/lib/suite-launch.js","scripts/lib/run-cap.mts","docs/environment.md"],"supersedes":["R8574-1"]}
 {"id":"R8664-1","issue":8664,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8664#issuecomment-8176957725","governs":["scripts/lib/dir-lock.js"]}
 {"id":"R8680-1","issue":8680,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8680#issuecomment-8189268558","governs":[]}
+{"id":"R8683-1","issue":8683,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8683#issuecomment-8195235360","governs":["docs/practice-crafts.md"]}
+{"id":"R8685-1","issue":8685,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8685#issuecomment-8197564424","governs":[]}
+{"id":"R8685-2","issue":8685,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8685#issuecomment-8197826724","governs":["scripts/lib/lapse-check.mts"],"supersedes":["R8647-3"]}
+{"id":"R8695-1","issue":8695,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8695#issuecomment-8200712946","governs":["scripts/lib/run-cap.mts","docs/environment.md"]}
+{"id":"R8695-2","issue":8695,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8695#issuecomment-8200896611","governs":["scripts/lib/run-cap.mts","docs/environment.md"],"supersedes":["R8695-1"]}
+{"id":"R8702-1","issue":8702,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8702#issuecomment-8210424201","governs":["scripts/lib/browser-peak.mts"]}
+{"id":"R8646-1","issue":8646,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8646#issuecomment-8211584466","governs":[]}
+{"id":"R8710-1","issue":8710,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8710#issuecomment-8233076120","governs":["docs/environment.md"]}
+{"id":"R8708-1","issue":8708,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8708#issuecomment-8245973992","governs":[]}

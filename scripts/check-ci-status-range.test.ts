@@ -383,7 +383,12 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 		expect(r.status).toBe(0);
 	});
 
-	it.each(["Named rerun", "Landing quiet 14h", "Queue ref waiting 2h"])(
+	it.each([
+		"Named rerun",
+		"workflow-core named rerun",
+		"Landing quiet 14h",
+		"Queue ref waiting 2h",
+	])(
 		"reports green off CI over a newer red %s at main's sha (#4676)",
 		(workflowName) => {
 			setRuns([
@@ -416,28 +421,31 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 		},
 	);
 
-	it("lists only CI's failure when a red Named rerun shares its sha (#4676)", () => {
-		setRuns([
-			buildCiRun({
-				databaseId: 400,
-				headSha: back(0),
-				workflowName: "Named rerun",
-				conclusion: "failure",
-				createdAt: "2026-08-04T15:00:00Z",
-			}),
-			buildCiRun({
-				databaseId: 300,
-				headSha: back(0),
-				workflowName: "CI",
-				conclusion: "failure",
-				createdAt: "2026-08-04T13:00:00Z",
-			}),
-		]);
+	it.each(["Named rerun", "workflow-core named rerun"])(
+		"lists only CI's failure when a red %s shares its sha (#4676)",
+		(workflowName) => {
+			setRuns([
+				buildCiRun({
+					databaseId: 400,
+					headSha: back(0),
+					workflowName,
+					conclusion: "failure",
+					createdAt: "2026-08-04T15:00:00Z",
+				}),
+				buildCiRun({
+					databaseId: 300,
+					headSha: back(0),
+					workflowName: "CI",
+					conclusion: "failure",
+					createdAt: "2026-08-04T13:00:00Z",
+				}),
+			]);
 
-		const out = check(["--notify"]).stdout;
-		expect(out).toContain("CI: failure");
-		expect(out).not.toContain("Named rerun");
-	});
+			const out = check(["--notify"]).stdout;
+			expect(out).toContain("CI: failure");
+			expect(out).not.toContain(workflowName);
+		},
+	);
 
 	it("reports a workflow it has never heard of, rather than ignoring it", () => {
 		setRuns([

@@ -70,6 +70,7 @@ const {
 	defaultBrowserQueueDir,
 } = require("./lib/browser-slot.mts");
 const { chargeMb: launchChargeMb } = require("./lib/launch-charge.js");
+const { NAMED_FILES_WEIGHT } = require("./lib/suite-bounded.js");
 const { rungMb } = require("./lib/suite-ladder.js");
 const { readWindowsRecorded } = require("./lib/windows-memory.js");
 const { writeFd } = require("./lib/write-fd.js");
@@ -191,8 +192,6 @@ function readMemory(ports, log, what) {
 }
 
 const SEAT_WEIGHT = { resolvedFiles: 1, wholeSlot: false };
-
-const NAMED_FILES_WEIGHT = { resolvedFiles: null, wholeSlot: false };
 
 const PART_GATE = { gateWeight: NAMED_FILES_WEIGHT, part: true };
 
@@ -389,7 +388,7 @@ const handing = (handed) => (words, launch) =>
 const buildSeatWait = (options) => ({
 	queue: options,
 	join: { ...options, weight: SEAT_WEIGHT },
-	wait: waitOn({ gateWeight: SEAT_WEIGHT, part: true }),
+	wait: waitOn({ gateWords: [], gateWeight: SEAT_WEIGHT, part: true }),
 	refused: refusedRun,
 	sayPlace: sayNoPlace,
 	start: handing(SEAT_ENV),
@@ -580,6 +579,22 @@ function withJoining(plain, options, key) {
 }
 
 /**
+ * @param {ReturnType<typeof unwrapArgv>} unwrapped
+ * @param {import("./lib/suite-launch.js").LaunchPorts} ports
+ */
+function lineInTurn(unwrapped, ports) {
+	const lines = new Set(unwrapped.map((u) => u.launched?.text));
+	const [script] = lines;
+	if (lines.size !== 1 || script === undefined) return null;
+	const inTurn = require("./lib/shell-chain.mts").testsInTurn(script, {
+		isTest: (/** @type {string[]} */ w) => isQueueable(w, ports),
+		isNamed: (/** @type {string[]} */ w) => hasNamedTestFiles(w, ports.runners),
+		isRoot: (/** @type {string} */ dir) => path.resolve(dir) === hostRoot(),
+	});
+	return inTurn && { inTurn };
+}
+
+/**
  * @param {Options} options
  * @param {string[]} words
  * @returns {SlotWait}
@@ -594,9 +609,12 @@ function buildOtherWait(options, words) {
 	const read = otherRunShape(words);
 	const { shape } = read;
 	const part = shape === "part";
-	const named = read.shape === "part" ? read.named : null;
+	const named =
+		read.shape === "part" && read.run && "one" in read.run
+			? read.run.one
+			: null;
 	const capped = buildCappedReads(
-		shape === null ? null : readCapOf(options, named),
+		shape === null ? null : readCapOf(options, read),
 	);
 	/** @type {SlotWait["start"]} */
 	const start = (startWords, launch) => {
@@ -706,14 +724,21 @@ const capLogsOf = (options) => ({
 
 /**
  * @param {Options} options
- * @param {string[] | null} named
+ * @param {OtherRunShape} read
  */
-const readCapOf = (options, named) =>
-	runCap().readRunCapMb(named, capLogsOf(options), {
+function readCapOf(options, read) {
+	const at = {
 		repo: gateRepoName(),
+		root: hostRoot(),
 		now: (options.clock ?? Date.now)(),
 		log: logger(LABEL),
-	});
+	};
+	const logs = capLogsOf(options);
+	const part = read.shape === "part" ? read.run : null;
+	if (part && "inTurn" in part)
+		return runCap().readChainCapMb(part.inTurn, logs, at);
+	return runCap().readRunCapMb(part?.one ?? null, logs, at);
+}
 
 /**
  * @param {NonNullable<Options["treeSample"]>} readTree
@@ -866,23 +891,28 @@ function sayUnrecorded(err, file, { whose, unread, later }) {
 		);
 }
 
+/** @typedef {{ one: string[] } | { inTurn: string[][] } | null} PartRun */
+/** @typedef {{ shape: "part", run: PartRun } | { shape: "whole" | null }} OtherRunShape */
+
 /**
  * @param {string[]} words
- * @returns {{ shape: "part", named: string[] | null } | { shape: "whole" | null }}
+ * @returns {OtherRunShape}
  */
 function otherRunShape(words) {
 	const log = logger(LABEL);
 	try {
 		const ports = buildLaunchPorts({ root: hostRoot(), log });
-		const launches = unwrapArgv(words)
-			.map(({ words: inner }) => inner)
-			.filter((inner) => inner.length > 0);
+		const unwrapped = unwrapArgv(words).filter((u) => u.words.length > 0);
+		const launches = unwrapped.map(({ words: inner }) => inner);
 		const runs = launches.filter((inner) => isQueueable(inner, ports));
 		if (runs.length === 0) return { shape: null };
 		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))
 			return {
 				shape: "part",
-				named: launches.length === 1 ? (launches[0] ?? null) : null,
+				run:
+					launches.length === 1
+						? { one: launches[0] ?? [] }
+						: lineInTurn(unwrapped, ports),
 			};
 		return { shape: runs.every(isNativeRun) ? "whole" : null };
 	} catch (e) {

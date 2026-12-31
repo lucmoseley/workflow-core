@@ -116,7 +116,7 @@ const buildUntrustedWhy = ({ seat, root }) =>
  */
 
 /**
- * @typedef {"last typed on" | "soonest reset" | "overflow"
+ * @typedef {"chosen plan" | "soonest reset" | "overflow"
  *   | "parked session's seat" | `moved from ${string}`} SeatReason
  */
 
@@ -135,6 +135,7 @@ const buildUntrustedWhy = ({ seat, root }) =>
  * @property {MergedBundle[]} retroBundles
  * @property {{root: string, issues: number[]}[]} running
  * @property {number} freeSlots
+ * @property {string|null} [launchSeat]
  * @property {string|null} [typedSeat]
  * @property {SizedSeat[]} seats
  * @property {OverflowReading[]} [overflow]
@@ -321,19 +322,19 @@ const readsFull = (s) => s.weekFull || s.sessionFull || s.fits === 0;
 /**
  * @template {{seat: string, weekResets: number|null}} S
  * @param {S[]} seats
- * @param {string|null} typedSeat
+ * @param {string|null} firstSeat
  * @returns {S[]}
  */
-function orderPlanSeats(seats, typedSeat) {
+function orderPlanSeats(seats, firstSeat) {
 	/** @param {S} s */
 	const key = (s) => ({
-		typed: s.seat === typedSeat ? 0 : 1,
+		first: s.seat === firstSeat ? 0 : 1,
 		resets: s.weekResets ?? Number.POSITIVE_INFINITY,
 	});
 	return seats
 		.map((s, i) => ({ s, i, k: key(s) }))
 		.sort(
-			(a, b) => a.k.typed - b.k.typed || a.k.resets - b.k.resets || a.i - b.i,
+			(a, b) => a.k.first - b.k.first || a.k.resets - b.k.resets || a.i - b.i,
 		)
 		.map(({ s }) => s);
 }
@@ -351,16 +352,16 @@ const pickParkedSeat = (seats, typedSeat, own) =>
 	);
 
 /**
- * @param {Pick<TickInput, "seats"|"overflow"|"typedSeat">} input
+ * @param {Pick<TickInput, "seats"|"overflow"|"launchSeat">} input
  * @returns {{seat: string, keyVar?: string, fits: number, reason: SeatReason}
  *   | {seat: null, fits: 0, allCut: boolean, wait: Idle|null}}
  */
-function pickSeat({ seats, overflow = [], typedSeat = null }) {
-	const plan = pickPlanSeat(orderPlanSeats(seats, typedSeat));
+function pickSeat({ seats, overflow = [], launchSeat = null }) {
+	const plan = pickPlanSeat(orderPlanSeats(seats, launchSeat));
 	if (plan.seat !== null)
 		return {
 			...plan,
-			reason: plan.seat === typedSeat ? "last typed on" : "soonest reset", // ruling:R7738-647
+			reason: plan.seat === launchSeat ? "chosen plan" : "soonest reset", // ruling:R8686-2
 		};
 	if (overflow.length === 0) return plan;
 	if (!plan.allCut) {
@@ -392,13 +393,13 @@ function pickSeat({ seats, overflow = [], typedSeat = null }) {
 }
 
 /**
- * @param {Pick<TickInput, "seats"|"overflow"|"typedSeat"> &
+ * @param {Pick<TickInput, "seats"|"overflow"|"launchSeat"> &
  *   {ownSeat: string, since: number, left?: SeatLeft[]}} input
  */
 function pickMoveSeat({
 	seats,
 	overflow,
-	typedSeat,
+	launchSeat,
 	ownSeat,
 	since,
 	left = [],
@@ -414,9 +415,34 @@ function pickMoveSeat({
 				: s,
 		),
 		overflow,
-		typedSeat,
+		launchSeat,
 	});
 }
+
+/**
+ * @param {BillingStop[]} stops
+ * @param {number} now
+ */
+const billingBarredSeats = (stops, now) =>
+	new Set(
+		stops.filter((b) => now - b.since < BILLING_SKIP_MS).map((b) => b.seat),
+	);
+
+/**
+ * @param {import("./refill-loop.js").LoopLaunch[]} launches
+ * @returns {BillingStop[]}
+ */
+const billingStopsOf = (launches) =>
+	launches.flatMap((l) =>
+		l.block?.billing && l.keyVar === undefined && l.finishedAt === null
+			? [
+					{
+						seat: l.seat,
+						since: Math.max(l.block.since, l.resumes?.triedAt ?? 0),
+					},
+				]
+			: [],
+	);
 
 /**
  * @param {SizedSeat[]} seats
@@ -425,11 +451,19 @@ function pickMoveSeat({
  * @returns {SizedSeat[]}
  */
 function barBillingSeats(seats, stops, now) {
-	const live = new Set(
-		stops.filter((b) => now - b.since < BILLING_SKIP_MS).map((b) => b.seat),
-	);
-	return seats.map((s) => (live.has(s.seat) ? { ...s, fits: 0 } : s));
+	const barred = billingBarredSeats(stops, now);
+	return seats.map((s) => (barred.has(s.seat) ? { ...s, fits: 0 } : s));
 }
+
+/**
+ * @param {Pick<TickInput,
+ *   "seats"|"overflow"|"launchSeat"|"billingStops"|"now">} input
+ */
+const pickLaunchSeat = (input) =>
+	pickSeat({
+		...input,
+		seats: barBillingSeats(input.seats, input.billingStops ?? [], input.now),
+	});
 
 /** @param {OverflowReading[]} overflow */
 const overflowHolds = (overflow) => overflow.map(overflowHold).join(", ");
@@ -1087,10 +1121,7 @@ function decideLaunches(
 	const launchSlots = free - resumes.length;
 	if (launchSlots === 0) return buildIdleDecision(spent, held, resumes);
 	const chargedInput = { ...input, seats: seatsLeft };
-	const launchPick = pickSeat({
-		...input,
-		seats: barBillingSeats(seatsLeft, input.billingStops ?? [], input.now),
-	});
+	const launchPick = pickLaunchSeat(chargedInput);
 	if (launchPick.seat === null)
 		return buildNoSeatIdle(
 			input,
@@ -1272,9 +1303,12 @@ module.exports = {
 	UNTRUSTED_HELD,
 	fitsLaunch,
 	hasRoom,
+	isFitted,
+	billingBarredSeats,
+	billingStopsOf,
 	isParked,
 	orderPlanSeats,
 	pickMoveSeat,
-	pickSeat,
+	pickLaunchSeat,
 	isParkRoutingMode,
 };

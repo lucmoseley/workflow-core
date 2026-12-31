@@ -218,7 +218,7 @@ describe("queue-run.js", () => {
 				/position 2 for the whole-suite slot, held by design-vault, session s9 \(pid 20\), waited \d+s/,
 			);
 			expect(places[1]).toMatch(
-				/position 1 for the whole-suite slot, slot free/,
+				/position 1 for the whole-suite slot, no queued run holding it/,
 			);
 		});
 

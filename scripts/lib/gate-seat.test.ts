@@ -209,7 +209,7 @@ describe("a waiting gate's place", () => {
 		const line = gatePositionLine({ ...place, waitedS: 7 });
 		expect(line).toMatch(/place for the whole-suite slot unknown/);
 		expect(line).toMatch(/ENOTDIR/);
-		expect(line).not.toMatch(/position 1|slot free/);
+		expect(line).not.toMatch(/position 1|no queued run/);
 	});
 });
 
@@ -234,6 +234,7 @@ describe("runningSuites with a gate seat", () => {
 		).toEqual({
 			total: 1,
 			watchers: 0,
+			wholeWatchers: 0,
 			whole: 1,
 			workers: WHOLE_SUITE_WORKERS,
 		});
@@ -249,7 +250,13 @@ describe("runningSuites with a gate seat", () => {
 					unread: null,
 				},
 			}),
-		).toEqual({ total: 1, watchers: 0, whole: 0, workers: 0 });
+		).toEqual({
+			total: 1,
+			watchers: 0,
+			wholeWatchers: 0,
+			whole: 0,
+			workers: 0,
+		});
 	});
 
 	it("still counts a runner outside the seat", () => {

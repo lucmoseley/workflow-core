@@ -124,6 +124,7 @@ function isNextRunnerLine(sub, line) {
  * @typedef {object} Running
  * @property {number} total
  * @property {number} watchers
+ * @property {number} wholeWatchers
  * @property {number} whole
  * @property {number} workers
  */
@@ -161,6 +162,7 @@ function runningSuites(
 	const running = {
 		total: seats.count + seats.part,
 		watchers: 0,
+		wholeWatchers: 0,
 		whole: seats.count,
 		workers: seats.count * WHOLE_SUITE_WORKERS,
 	};
@@ -171,6 +173,7 @@ function runningSuites(
 		if (run.watcher) running.watchers++;
 		running.workers += run.workers;
 		if (!run.part) running.whole++;
+		if (run.watcher && !run.part) running.wholeWatchers++;
 	}
 	return running;
 }

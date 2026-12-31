@@ -22,7 +22,13 @@ CHECKOUTS = {
 def daily(roots, repos=("workflow-core",)):
     days = report.pooled(
         report.daily_by_repo(
-            roots, START, END, set(repos), checkouts=CHECKOUTS, tally=Counter()
+            roots,
+            START,
+            END,
+            set(repos),
+            checkouts=CHECKOUTS,
+            tally=Counter(),
+            left_out=Counter(),
         )
     )
     blocked = {d: sum(b for b, _ in s.values()) for d, s in days.items()}
@@ -233,6 +239,7 @@ def test_each_named_repo_keeps_its_own_days(tmp_path):
         {"workflow-core", "design-vault"},
         checkouts=CHECKOUTS,
         tally=Counter(),
+        left_out=Counter(),
     )
     assert set(cells["workflow-core"]) == set(cells["design-vault"]) == {"2026-10-10"}
     assert [b for b, _ in cells["workflow-core"]["2026-10-10"].values()] == [60.0]
@@ -258,7 +265,13 @@ def test_a_day_counts_each_session_file_with_blocked_or_active_time(tmp_path):
         )
     days = report.pooled(
         report.daily_by_repo(
-            roots, START, END, {"workflow-core"}, checkouts=CHECKOUTS, tally=Counter()
+            roots,
+            START,
+            END,
+            {"workflow-core"},
+            checkouts=CHECKOUTS,
+            tally=Counter(),
+            left_out=Counter(),
         )
     )
     days["2026-10-10"][("workflow-core", "idle")] = [0.0, 0.0]
@@ -424,6 +437,7 @@ def test_a_session_held_in_two_seats_counts_its_shared_history_once_unlike_test_
             {"workflow-core"},
             checkouts=CHECKOUTS,
             tally=Counter(),
+            left_out=Counter(),
         )
     )
     assert days == {
@@ -568,3 +582,49 @@ def test_the_overall_line_gives_no_verdict_when_no_repo_has_one():
     assert report.overall([report.Verdict("x", None, None, 0)]).startswith(
         "overall: no verdict"
     )
+
+
+def launched(tmp_path, name, entrypoint):
+    records = [
+        assistant("2026-10-10T10:00:00Z"),
+        assistant("2026-10-10T10:01:00Z"),
+    ]
+    if entrypoint:
+        records = [{**r, "entrypoint": entrypoint} for r in records]
+    return tree(tmp_path, records, name=name)
+
+
+# #8687
+def test_script_launched_sessions_do_not_lift_a_day_over_the_floor_unlike_test_a_repo_with_fifty_session_days_is_read_by_their_median_alone(
+    tmp_path,
+):
+    for i in range(49):
+        launched(tmp_path, f"typed{i}.jsonl", "cli")
+    launched(tmp_path, "unmarked.jsonl", None)
+    launched(tmp_path, "child0.jsonl", "sdk-cli")
+    roots = launched(tmp_path, "child1.jsonl", "sdk-cli")
+    left_out = Counter()
+
+    def read():
+        return report.daily_by_repo(
+            roots,
+            START,
+            END,
+            {"workflow-core"},
+            checkouts=CHECKOUTS,
+            tally=Counter(),
+            left_out=left_out,
+        )["workflow-core"]
+
+    (row,) = report.day_rows(read())
+    assert (row.sessions, row.active_h) == (50, 50 * 60 / 3600)
+    assert left_out == {"workflow-core": 2}
+
+    os.remove(tmp_path / "-home-x-workflow-core" / "unmarked.jsonl")
+    left_out.clear()
+    found = report.verdict(
+        "workflow-core",
+        read(),
+        window("2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z"),
+    )
+    assert (found.period, found.share) == (None, None)

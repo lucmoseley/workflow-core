@@ -1,3 +1,4 @@
+const { ADOPTER_NAMED_NAME } = require("./lander-job-names.js");
 const { ALARM_NAMES } = require("./queue-alarms.js");
 
 const NOT_A_TREE_VERDICT = new Set([
@@ -5,6 +6,7 @@ const NOT_A_TREE_VERDICT = new Set([
 	"Dependency Graph",
 	"issue-card-drift",
 	"Named rerun",
+	ADOPTER_NAMED_NAME,
 	"Warm caches",
 	...ALARM_NAMES,
 ]);

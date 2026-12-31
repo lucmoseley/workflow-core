@@ -2529,7 +2529,7 @@ describe("a block's resume across a kill before the state write (#4180)", () => 
 			now: NOW,
 			io,
 			swapHold: NO_HOLD,
-			typedSeat: null,
+			launchSeat: null,
 			readMoveSeats: () => ({
 				seats: seats.map((s) => buildSized(s, full.includes(s))),
 				overflow: [],
@@ -2889,7 +2889,7 @@ describe("every route resumes from the cwd resumeTargetOf read (#4414)", () => {
 		const r = cwdIo(cwd, over);
 		const out = actOnLimits([l], "normal", {
 			...buildTick(r.io, l.limitHeld ? [] : [buildAgent("job42", "blocked")]),
-			typedSeat: null,
+			launchSeat: null,
 			readMoveSeats: () => ({
 				seats: [OwnSeat, SpareSeat].map((s) => buildSized(s, full.includes(s))),
 				overflow: [],

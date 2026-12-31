@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { caught } from "./caught.js";
@@ -15,6 +16,7 @@ import { isTestFileWord, otherSuiteOf } from "./suite-launch.js";
 import { pytestWorkersOf } from "./suite-queue.js";
 
 const NAMED_RUN_LOG = ".named-run-peaks.jsonl";
+const SCRATCH_PATH = /(?:^|\/)\.claude\/tmp\/|^\/tmp\//;
 // measured on 408 runs: 10 charges a mean 23 MB more for no less shortfall, and 1 lets 3 runs over 300 MB short against 1, #8673
 const LAST_RUNS = 5;
 // measured on 408 runs: a lone passed run leaves 162 charged over 1,000 MB high against 193, none more short; a lone red one added a 646 MB shortfall, #8673
@@ -28,6 +30,8 @@ const WHOLE_FILE_PYTHON_WORDS = new Set(
 		" ",
 	),
 );
+const PYTEST_WORD = /pytest|py\.test/;
+const UNITTEST_NAME = /^[A-Z]\w*(?:\.\w+)*$/;
 const STOPS_AT_A_FAILURE =
 	/(?:^| )(?:-[bhlqsvV]*[xf]|--(?:exitfirst|failfast|maxfail|sw|stepwise)(?=[ =]|$))/;
 
@@ -48,6 +52,7 @@ export interface CapLogs {
 }
 interface ReadAt {
 	repo: string | null;
+	root: string | null;
 	now: number;
 	log: (what: string) => void;
 }
@@ -111,7 +116,7 @@ const isSizedByFiles = (run: NamedRun) => {
 
 function isMaybeNarrowed(command: string): boolean {
 	if (SELECTS_TESTS.test(command)) return true;
-	if (/pytest|py\.test/.test(command)) return false;
+	if (PYTEST_WORD.test(command)) return false;
 	const words = command.split(" ");
 	const at = words.findIndex((w) => PYTHON_WORD.test(w));
 	return (
@@ -122,8 +127,19 @@ function isMaybeNarrowed(command: string): boolean {
 const ranItsTests = ({ command, code }: PeakRow) =>
 	code === 0 || (code === 1 && !STOPS_AT_A_FAILURE.test(command));
 
-const withoutFilter = (words: readonly string[]) =>
+const withoutDashK = (words: readonly string[]) =>
 	words.filter((w, i) => w !== "-k" && words[i - 1] !== "-k");
+
+function withoutTestNames(words: readonly string[]): readonly string[] {
+	const file = words.findIndex(isWholeFile);
+	const isPlainPython =
+		file >= 0 &&
+		words.some((w) => PYTHON_WORD.test(w)) &&
+		!words.some((w) => PYTEST_WORD.test(w));
+	return isPlainPython
+		? words.filter((w, i) => i < file || !UNITTEST_NAME.test(w))
+		: words;
+}
 
 function highestOfLast(
 	runs: readonly { peakMb: number; passed: boolean }[],
@@ -134,25 +150,23 @@ function highestOfLast(
 		: null;
 }
 
-function namedRunPeakMb(
+function filesPeakMb(
 	rows: readonly PeakRow[],
 	words: readonly string[],
-	now: number,
+	kept: readonly string[],
 ): number | null {
-	const asked = namedRunOf(words);
-	const commands = [asked.command, namedRunOf(withoutFilter(words)).command];
-	const files = [...new Set(filesNamed(asked))];
-	const workers = workersOf(asked);
-	const sizedByFiles = isSizedByFiles(asked);
+	const plain = namedRunOf(kept);
+	const commands = [namedRunOf(words).command, plain.command];
+	const files = [...new Set(filesNamed(plain))];
+	const workers = workersOf(plain);
+	const sizedByFiles = isSizedByFiles(plain);
 	const sizing = rows
 		.filter(
 			(r) =>
-				Date.parse(r.at) >= now - WINDOW_MS &&
-				ranItsTests(r) &&
-				(commands.includes(r.command) ||
-					(sizedByFiles &&
-						!isMaybeNarrowed(r.command) &&
-						workersOf(r) >= workers)),
+				commands.includes(r.command) ||
+				(sizedByFiles &&
+					!isMaybeNarrowed(r.command) &&
+					workersOf(r) >= workers),
 		)
 		.map((r) => ({
 			peakMb: r.peakMb,
@@ -174,42 +188,114 @@ function namedRunPeakMb(
 		: null;
 }
 
+function ownPeakMb(
+	rows: readonly PeakRow[],
+	words: readonly string[],
+): number | null {
+	const kept = withoutDashK(words);
+	return (
+		filesPeakMb(rows, words, kept) ??
+		filesPeakMb(rows, words, withoutTestNames(kept))
+	);
+}
+
+// #8715
+function originalOf(word: string, root: string): string {
+	if (!isTestFileWord(word) || !SCRATCH_PATH.test(word)) return word;
+	const [file, ...test] = word.split("::") as [string, ...string[]];
+	const original = file
+		.split("/")
+		.map((_, i, parts) => parts.slice(i).join("/"))
+		.find(
+			(tail) =>
+				tail !== "" &&
+				!path.isAbsolute(tail) &&
+				!SCRATCH_PATH.test(tail) &&
+				fs.existsSync(path.join(root, tail)),
+		);
+	return original ? [original, ...test].join("::") : word;
+}
+
+function namedRunPeakMb(
+	rows: readonly PeakRow[],
+	words: readonly string[],
+	root: string | null,
+): number | null {
+	const own = ownPeakMb(rows, words);
+	if (own !== null || root === null) return own;
+	const originals = words.map((word) => originalOf(word, root));
+	const isOneToOne =
+		new Set(filesNamed(namedRunOf(originals))).size ===
+		new Set(filesNamed(namedRunOf(words))).size;
+	return isOneToOne ? ownPeakMb(rows, originals) : null;
+}
+
+// measured on 127 design-vault and 81 health-and-fitness runs: from 5 on record none drew over 300 MB above the highest, from 1 one in each did, #8695
+const FALLBACK_MIN_RUNS = 5;
+
+function repoPeakMb(
+	rows: readonly PeakRow[],
+	words: readonly string[],
+): number | null {
+	const plain = namedRunOf(withoutTestNames(withoutDashK(words)));
+	if (filesNamed(plain).length === 0) return null;
+	const workers = workersOf(plain);
+	const peaks = rows
+		.filter((r) => !isMaybeNarrowed(r.command) && workersOf(r) >= workers)
+		.map((r) => r.peakMb);
+	return peaks.length >= FALLBACK_MIN_RUNS ? Math.max(...peaks) : null;
+}
+
 export function readRunCapMb(
 	named: readonly string[] | null,
 	logs: CapLogs,
 	at: ReadAt,
 ): number | null {
-	const caps = [
-		named === null ? null : readNamedPeak(named, logs.namedRunLog, at),
-		readWholeCap(logs, at),
-	].flatMap((mb) => mb ?? []);
-	return caps.length > 0 ? Math.min(...caps) : null; // ruling:R8673-1
+	const rows =
+		named === null
+			? []
+			: readNamedRows(logs.namedRunLog, at).filter(
+					(r) => Date.parse(r.at) >= at.now - WINDOW_MS && ranItsTests(r),
+				);
+	const own = named === null ? null : namedRunPeakMb(rows, named, at.root);
+	const whole = readWholeCap(logs, at);
+	const caps = [own, whole.peakMb].flatMap((mb) => mb ?? []);
+	if (caps.length > 0) return Math.min(...caps); // ruling:R8673-1
+	return named === null || whole.unread ? null : repoPeakMb(rows, named); // ruling:R8695-2
 }
 
-function readNamedPeak(
-	words: readonly string[],
-	file: string | null,
-	{ now, log }: ReadAt,
+export function readChainCapMb(
+	parts: readonly (readonly string[])[],
+	logs: CapLogs,
+	at: ReadAt,
 ): number | null {
-	if (file === null) return null;
+	const caps = parts.map((words) => readRunCapMb(words, logs, at));
+	const charged = caps.flatMap((mb) => mb ?? []);
+	return charged.length === caps.length && charged.length > 0
+		? Math.max(...charged)
+		: readRunCapMb(null, logs, at);
+}
+
+function readNamedRows(file: string | null, { log }: ReadAt): PeakRow[] {
+	if (file === null) return [];
 	try {
-		const rows = (readJsonl(file)?.rows ?? []).filter(isPeakRow);
-		return namedRunPeakMb(rows, words, now);
+		return (readJsonl(file)?.rows ?? []).filter(isPeakRow);
 	} catch (e) {
 		log(
 			`the named-run record ${file} would not read — the run not charged its files' own peak (#8530): ${caught(e).message}`,
 		);
-		return null;
+		return [];
 	}
 }
 
 function readWholeCap(
 	{ gateLog, landerLog }: CapLogs,
 	{ repo, now, log }: ReadAt,
-): number | null {
+): { peakMb: number | null; unread: boolean } {
 	const since = now - WINDOW_MS;
 	const runs = readGateRunsAt(gateLog);
-	if (runs === null)
+	const gateUnread = gateLog !== null && runs === null;
+	if (gateUnread)
 		log(
 			`the gate-run record ${gateLog} would not read — its whole runs size no charge (#5802)`,
 		);
@@ -218,22 +304,24 @@ function readWholeCap(
 		repo,
 	);
 	const landed = readLanderPeak(landerLog, since, log);
-	return gate === null || landed === null
-		? (gate ?? landed)
-		: Math.max(gate, landed);
+	const peaks = [gate, landed.peakMb].flatMap((mb) => mb ?? []);
+	return {
+		peakMb: peaks.length > 0 ? Math.max(...peaks) : null,
+		unread: gateUnread || landed.unread,
+	};
 }
 
 function readLanderPeak(
 	file: string | null,
 	since: number,
 	log: ReadAt["log"],
-): number | null {
-	if (file === null) return null;
+): { peakMb: number | null; unread: boolean } {
+	if (file === null) return { peakMb: null, unread: false };
 	const read = readWholePeak(file, { since });
-	if ("peakMb" in read) return read.peakMb;
+	if ("peakMb" in read) return { peakMb: read.peakMb, unread: false };
 	if (read.unreadable)
 		log(`${read.why} — its whole runs size no charge (#8530)`);
-	return null;
+	return { peakMb: null, unread: Boolean(read.unreadable) };
 }
 
 export const recordNamedRun = (

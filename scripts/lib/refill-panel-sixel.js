@@ -286,7 +286,7 @@ function buildBoxImage(state, hovered) {
 const images = new Map();
 
 /**
- * @param {{id: "repo", state: BoxState} | {id: "loop"|"away"|"burn"|"goal", state: SwitchState}} control
+ * @param {{id: "repo", state: BoxState} | {id: "loop"|"away"|"burn"|"goal"|"plan", state: SwitchState}} control
  * @param {boolean} hovered
  */
 function buildControlImage(control, hovered) {

@@ -487,18 +487,18 @@ describe("a launch row's seat and reason (#3732)", () => {
 		loggedOut: {},
 	});
 	const seat = `${process.env.HOME}/.claude2`;
-	const typed = buildRecord({ seat, reason: "last typed on" });
+	const chosen = buildRecord({ seat, reason: "chosen plan" });
 
 	it("names the seat as a tilde path and why it was picked, in status", () => {
 		const out = buildStatusLines({
 			seats: NO_SEATS,
 			now: NOW,
 			control,
-			state: buildStateOf([typed]),
+			state: buildStateOf([chosen]),
 			pid: 1,
 			served: [DV],
 		}).join("\n");
-		expect(out).toContain("running  on ~/.claude2 (last typed on)");
+		expect(out).toContain("running  on ~/.claude2 (chosen plan)");
 	});
 
 	it("reads moved from <seat> on a moved session's row, on the seat it went to (#3734)", () => {
@@ -521,7 +521,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 		const json = buildStatusJson({
 			seats: NO_SEATS,
 			control,
-			state: buildStateOf([typed, buildRecord({ seat })]),
+			state: buildStateOf([chosen, buildRecord({ seat })]),
 			pid: 1,
 			codeSha: null,
 			candidates: [],
@@ -537,7 +537,7 @@ describe("a launch row's seat and reason (#3732)", () => {
 				l.reason,
 			]),
 		).toEqual([
-			["~/.claude2", "last typed on"],
+			["~/.claude2", "chosen plan"],
 			["~/.claude2", null],
 		]);
 	});
@@ -685,7 +685,7 @@ describe("the seats: line (#3733)", () => {
 	});
 	const lineOf = (
 		seats: Parameters<typeof buildSeatsView>[0]["seats"],
-		typedSeat: string | null = null,
+		launchSeat: string | null = null,
 		rest: {
 			overflow?: {
 				seat: string;
@@ -698,27 +698,29 @@ describe("the seats: line (#3733)", () => {
 	) =>
 		buildSeatsLine(
 			buildSeatsView({
+				billingStops: [],
+				now: 0,
 				seats,
 				overflow: rest.overflow ?? [],
-				typedSeat,
+				launchSeat,
 				ceilings,
 				...(rest.callerSeat ? { callerSeat: rest.callerSeat } : {}),
 			}),
 			NOW,
 		);
 
-	it("gives readings, the last-typed pick and both limits failing on a seat passed over", () => {
-		const typed = buildSeat(".claude3", 40, 20);
+	it("gives readings, the chosen plan and both limits failing on a seat passed over", () => {
+		const chosen = buildSeat(".claude3", 40, 20);
 		const spent = buildSeat(".claude2", 98, 95, { fits: 0 });
-		expect(lineOf([spent, typed], typed.seat)).toBe(
-			"seats:     ~/.claude3 week 40% 5h 20%, ~/.claude2 week 98% 5h 95%; next ~/.claude3 (last typed on); passed over ~/.claude2 week 98% ≥ 97%, 5h 95% ≥ 90%",
+		expect(lineOf([spent, chosen], chosen.seat)).toBe(
+			"seats:     ~/.claude3 week 40% 5h 20%, ~/.claude2 week 98% 5h 95%; next ~/.claude3 (chosen plan); passed over ~/.claude2 week 98% ≥ 97%, 5h 95% ≥ 90%",
 		);
 	});
 
 	it("names only the limit that fails, and the soonest-reset reason", () => {
-		const typed = buildSeat(".claude3", 98, 20, { fits: 0 });
+		const chosen = buildSeat(".claude3", 98, 20, { fits: 0 });
 		const other = buildSeat(".claude2", 40, 20);
-		expect(lineOf([typed, other], typed.seat)).toBe(
+		expect(lineOf([chosen, other], chosen.seat)).toBe(
 			"seats:     ~/.claude3 week 98% 5h 20%, ~/.claude2 week 40% 5h 20%; next ~/.claude2 (soonest reset); passed over ~/.claude3 week 98% ≥ 97%",
 		);
 	});
@@ -794,7 +796,14 @@ describe("the seats: line (#3733)", () => {
 			buildRow("K4", 2, null),
 		];
 		const out = buildSeatsLine(
-			buildSeatsView({ seats: [full], overflow, typedSeat: null, ceilings }),
+			buildSeatsView({
+				billingStops: [],
+				now: 0,
+				seats: [full],
+				overflow,
+				launchSeat: null,
+				ceilings,
+			}),
 			NOW,
 		);
 		expect(out).toContain(
@@ -806,6 +815,8 @@ describe("the seats: line (#3733)", () => {
 	it("tells an overflow pick from the plan seat on its dir (#3693)", () => {
 		const full = buildSeat(".claude3", 100, 20);
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [full],
 			overflow: [
 				{
@@ -816,7 +827,7 @@ describe("the seats: line (#3733)", () => {
 					why: null,
 				},
 			],
-			typedSeat: null,
+			launchSeat: null,
 			ceilings,
 		});
 		expect(view.next).toEqual({
@@ -839,12 +850,53 @@ describe("the seats: line (#3733)", () => {
 			},
 		];
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [open],
 			overflow,
-			typedSeat: null,
+			launchSeat: null,
 			ceilings,
 		});
 		expect(view.passedOver).toEqual([]);
+	});
+
+	it("never names a billing-barred plan as next, and says why it was passed over (#8717)", () => {
+		const unbarred = buildSeat(".claude3", 40, 20);
+		expect(lineOf([unbarred], unbarred.seat)).toContain(
+			"next ~/.claude3 (chosen plan)",
+		);
+		const barred = buildSeat(".claude3", 40, 20);
+		const other = buildSeat(".claude2", 40, 20);
+		const view = buildSeatsView({
+			seats: [barred, other],
+			overflow: [],
+			launchSeat: barred.seat,
+			ceilings,
+			billingStops: [{ seat: barred.seat, since: NOW }],
+			now: NOW,
+		});
+		expect(view.next).toEqual({ seat: "~/.claude2", reason: "soonest reset" });
+		expect(view.passedOver).toEqual([
+			{ seat: "~/.claude3", limits: [], hold: "billing stop" },
+		]);
+	});
+
+	it("keeps a billing-barred plan's own hold where it has one (#8717)", () => {
+		const out = {
+			...buildSeat(".claude3", 40, 20, { fits: 0 }),
+			loggedOut: true,
+		};
+		const view = buildSeatsView({
+			seats: [out, buildSeat(".claude2", 40, 20)],
+			overflow: [],
+			launchSeat: out.seat,
+			ceilings,
+			billingStops: [{ seat: out.seat, since: NOW }],
+			now: NOW,
+		});
+		expect(view.passedOver).toEqual([
+			{ seat: "~/.claude3", limits: [], hold: "logged out" },
+		]);
 	});
 
 	it("gives a wait in tilde paths", () => {
@@ -853,9 +905,11 @@ describe("the seats: line (#3733)", () => {
 			sessionResets: "3pm",
 		});
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [held],
 			overflow: [],
-			typedSeat: null,
+			launchSeat: null,
 			ceilings,
 		});
 		expect(view.wait).toBe(
@@ -865,9 +919,11 @@ describe("the seats: line (#3733)", () => {
 
 	it("carries the week's last figure and read time on each reading", () => {
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [buildSeat(".claude3", null, null, { fits: null, fresh: false })],
 			overflow: [],
-			typedSeat: null,
+			launchSeat: null,
 			ceilings,
 		});
 		expect(view.readings[0].weekRead).toEqual({
@@ -878,12 +934,14 @@ describe("the seats: line (#3733)", () => {
 
 	it("says on each reading whether its seat is logged out (#8551)", () => {
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [
 				buildSeat(".claude3", 40, 20),
 				{ ...buildSeat(".claude2", null, null, { fits: 0 }), loggedOut: true },
 			],
 			overflow: [],
-			typedSeat: null,
+			launchSeat: null,
 			ceilings,
 		});
 		expect(
@@ -898,9 +956,11 @@ describe("the seats: line (#3733)", () => {
 			weekRead: { percent: 100, atMs: null },
 		});
 		const view = buildSeatsView({
+			billingStops: [],
+			now: 0,
 			seats: [unstamped],
 			overflow: [],
-			typedSeat: null,
+			launchSeat: null,
 			ceilings,
 		});
 		expect(view.readings[0].weekRead.at).toBeNull();
@@ -961,7 +1021,7 @@ describe("the seats: line (#3733)", () => {
 			const { out } = foresee(98, 20, fresh);
 			expect(out.fits).toBe(1);
 			const line = lineOf([out], out.seat);
-			expect(line).toContain("next ~/.claude3 (last typed on)");
+			expect(line).toContain("next ~/.claude3 (chosen plan)");
 			expect(line).not.toContain("passed over");
 		});
 
@@ -1078,6 +1138,49 @@ describe("a set's switch to away (#3870)", () => {
 				away: { since: NOW },
 			},
 			lines: ["mode:      away"],
+		});
+	});
+});
+
+describe("a set's plan to launch on (#8686)", () => {
+	const seats = ["/h/.claude2", "/h/.claude3"];
+	const setPlan = (launchOn: string, launchSeat?: string) =>
+		planSet(
+			{
+				control: {
+					runFrom: 1,
+					stopRequested: false,
+					seats,
+					scope: { mode: "normal", repos: [], goal: null },
+					...(launchSeat ? { launchSeat } : {}),
+				},
+				damaged: null,
+			},
+			{ launchOn },
+			{
+				running: true,
+				now: 5,
+				readExclusionWhy: () => null,
+				isOptedOut: () => false,
+			},
+		);
+
+	it("stores the plan it names", () => {
+		expect(setPlan("/h/.claude3", "/h/.claude2")).toMatchObject({
+			write: { launchSeat: "/h/.claude3" },
+			lines: ["launch on: /h/.claude3"],
+		});
+	});
+
+	it("writes nothing for the plan already chosen", () => {
+		expect(setPlan("/h/.claude3", "/h/.claude3")).toMatchObject({
+			write: null,
+		});
+	});
+
+	it("refuses a plan the loop does not launch on, naming those it does", () => {
+		expect(setPlan("/h/.claude9")).toMatchObject({
+			refused: { remedy: "it takes /h/.claude2 or /h/.claude3" },
 		});
 	});
 });

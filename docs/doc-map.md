@@ -160,6 +160,7 @@ npm run gen:doc-map-section-a
 | `.claude/skills/new-repo/scripts/new-repo-copy-tag.test.ts` | New repo copy tag.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-copy.test.ts` | New repo copy.test — skill | `source-of-truth` | Direct; extend as above | — |
 | `.claude/skills/new-repo/scripts/new-repo-empty-project.test.ts` | New repo empty project.test — skill | `source-of-truth` | Direct | — |
+| `.claude/skills/new-repo/scripts/new-repo-hook-packages-push.test.ts` | New repo hook packages push.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-hook-packages.test.ts` | New repo hook packages.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-one-liner.test.ts` | New repo one liner.test — skill | `source-of-truth` | Direct | — |
 | `.claude/skills/new-repo/scripts/new-repo-page.test.ts` | New repo page.test — skill | `source-of-truth` | Direct; extend as above | — |

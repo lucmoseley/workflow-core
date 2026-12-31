@@ -70,7 +70,7 @@ const {
 } = require("./lib/refill-repos.js");
 const { homeDir } = require("./lib/home-path.js");
 const loop = require("./lib/refill-loop.js");
-const { isUntrustedSkip } = require("./lib/refill-decide.js");
+const { billingStopsOf, isUntrustedSkip } = require("./lib/refill-decide.js");
 const seatReading = require("./lib/seat-reading.js");
 const {
 	awaitLoopHold,
@@ -121,6 +121,7 @@ const USAGE = `usage: node ${scriptPath("refill-loop.js")} start | stop | set | 
   set --pause | --resume                       launch nothing, keeping housekeeping; or launch again, starting the loop from its stored settings where no process runs
   set --hold-launches <minutes> | --release-launches  launch nothing for this long, up to ${HOLD_MAX_MINUTES}, keeping housekeeping and leaving any pause as it is, while a manual /pick-next dispatches; or launch again now
   set --away | --normal                        hand a session at a question off to its issue, until set --normal or the panel's Away switch; or keep it open. The repos stay
+  set --launch-on <plan>                       launch first on this plan, named as status names it (~/.claude3), until set again; where it has no room, on the others by soonest weekly reset. A session already launched stays on its own
   set [--repos <dir>]…                         the whole ticked set
   set [--tick <dir>]… [--untick <dir>]…        add to or take from the ticked set; a checkout found later stays unticked
   set --goal <ref,…>                           rank these issues first in every ticked repo, replacing the goal
@@ -249,6 +250,8 @@ function parseSwitchAsk(flags) {
 	if (flags["--away"]) ask.mode = "away";
 	if (flags["--normal"]) ask.mode = "normal";
 	if (flags["--release-launches"]) ask.holdMinutes = null;
+	if (flags["--launch-on"] !== undefined)
+		ask.launchOn = String(flags["--launch-on"]);
 	return ask;
 }
 
@@ -332,12 +335,14 @@ const sizingRoot = (served) => served[0] ?? hostRoot();
 /**
  * @param {string[]} planSeats
  * @param {{root: string, budgetOf: BudgetOf, at: number, callerSeat?: string,
+ *   launchSeat: string|null,
+ *   launches: import("./lib/refill-loop.js").LoopLaunch[],
  *   loggedOut: import("./lib/seat-reading.js").LoggedOut,
  *   declared: DeclaredSeats}} view
  */
 function readSeatsView(
 	planSeats,
-	{ root, budgetOf, at, callerSeat, loggedOut, declared },
+	{ root, budgetOf, at, callerSeat, launchSeat, launches, loggedOut, declared },
 ) {
 	const ceilings = seatReading.ceilingsOf(process.env);
 	const sizeCap = seatReading.capSizer(
@@ -359,9 +364,11 @@ function readSeatsView(
 	return commands.buildSeatsView({
 		seats,
 		overflow: seatReading.overflowReadings(declared, seats, budgetOf),
-		typedSeat: readLastTypedSeat(declared),
+		launchSeat,
 		ceilings,
 		callerSeat,
+		billingStops: billingStopsOf(launches),
+		now: at,
 	});
 }
 
@@ -493,6 +500,7 @@ function start(parsed) {
 	if (plan.write) wakes.touchWake(files.wake);
 	const { control, action } = plan;
 	const served = servedRoots(control.scope).roots;
+	const { launches, loggedOut } = readState(log);
 	const scopeText = [
 		...commands
 			.buildScopeLines(control, {
@@ -505,7 +513,9 @@ function start(parsed) {
 						budgetOf: buildShownBudgets(sizingRoot(served)),
 						at,
 						callerSeat: seatDir(configDir(), homeDir()),
-						loggedOut: readState(log).loggedOut,
+						launchSeat: loop.launchSeatOf(control),
+						launches,
+						loggedOut,
 						declared: readDeclaredSeats(),
 					}),
 					at,
@@ -787,6 +797,8 @@ function status({ flags }) {
 		root,
 		budgetOf,
 		at,
+		launchSeat: loop.launchSeatOf(control),
+		launches: state.launches,
 		loggedOut: state.loggedOut,
 		declared,
 	});
@@ -999,6 +1011,7 @@ const CLI = {
 				"--resume": "boolean",
 				"--away": "boolean",
 				"--normal": "boolean",
+				"--launch-on": "value",
 				"--hold-launches": "value",
 				"--release-launches": "boolean",
 				"--repos": "list",

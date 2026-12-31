@@ -1,3 +1,4 @@
+const { AsyncLocalStorage } = require("node:async_hooks");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -27,6 +28,7 @@ const {
 	readParentOf,
 	readStatFields,
 } = require("./proc-stat.js");
+const { VITEST_WRAPPER } = require("./launch-spellings.mts");
 const { shellQuote } = require("./sh-quote.mts");
 const {
 	TEST_PY_WORKERS,
@@ -61,6 +63,11 @@ const {
 /** @typedef {{ queueFs?: typeof fs, alive?: (pid: number) => boolean, treePssKb?: (pid: number) => number, onUnread?: (dir: string, error: unknown) => void, ps?: typeof readPs, parentOf?: (pid: number) => number, carriedOf?: typeof readCarriedWeightOf, rungQueue?: string | null, uncharged?: (row: { pid: number, args: string }) => boolean, self?: number, directQueue?: string | null }} ClimbOptions */
 /** @typedef {"all" | "off-rung"} ClimbScope */
 /**
+ * @typedef {{ pid: number, queue: string | null, session?: string, command?: string }} LaunchName
+ * @typedef {LaunchName & { climbMb: number }} ClimbLaunch
+ * @typedef {(climbMb: number, launches: ClimbLaunch[]) => void} ClimbListener
+ */
+/**
  * @typedef {import("./gate-wait.js").GateDenial} GateDenial
  * @typedef {import("./gate-wait.js").TurnHold} TurnHold
  * @typedef {import("./gate-wait.js").SessionPlace} SessionPlace
@@ -87,7 +94,7 @@ const MARKER_STAMPS = [
  * @typedef {{ pid: number, at: number, start?: number, role?: string, chargeMb?: number, memoryRungMb?: number, part?: boolean, kind?: PartKind, files?: number, spawned?: boolean, enteredAt?: number, session?: string | null } & { [K in MarkerStamp]?: boolean }} QueueRecord
  */
 /**
- * @typedef {Omit<Parameters<typeof waitForGate>[0], "admit" | "gate"> & { gate?: Parameters<typeof waitForGate>[0]["gate"], gateRead?: Parameters<typeof gateDenies>[1], gateWords?: string[], gateWeight?: import("./suite-handoff.js").CarriedWeight | null, gateCapMb?: number }} SeatWaitOptions
+ * @typedef {Omit<Parameters<typeof waitForGate>[0], "admit" | "gate"> & { gate?: Parameters<typeof waitForGate>[0]["gate"], gateRead?: Parameters<typeof gateDenies>[1], gateWords?: string[] | null, gateWeight?: import("./suite-handoff.js").CarriedWeight | null, gateCapMb?: number }} SeatWaitOptions
  * @typedef {Omit<SeatWaitOptions, "onExit"> & Parameters<typeof queueJoin>[0] & Parameters<typeof readTurn>[0]} QueuedLaunchOptions
  */
 
@@ -242,6 +249,9 @@ function readPeerClimbHeld(queueDir, mine, options) {
 	).map(({ pid, queue }) => ({ pid, queue }));
 }
 
+/** @type {AsyncLocalStorage<ClimbListener>} */
+const climbReads = new AsyncLocalStorage();
+
 /**
  * @param {string[]} queueDirs
  * @param {ClimbOptions} [options]
@@ -293,7 +303,7 @@ function readClimbMb(
 			.filter(
 				(r) => r.spawned === true && r.yielding !== true && offRung(r.pid),
 			)
-			.map((r) => ({ peakMb: peakMbOf(name, r), pid: r.pid }));
+			.map((r) => ({ ...launchNameOf(r, dir), peakMb: peakMbOf(name, r) }));
 	});
 	const direct =
 		directQueue === null
@@ -320,20 +330,42 @@ function readClimbMb(
 			(runner.queue === null ||
 				(runner.queue !== rungQueue && names.includes(runner.queue)));
 		return charged
-			? [{ peakMb: runner.peakMbOf(row, carriedOf), pid: row.pid }]
+			? [
+					{
+						pid: row.pid,
+						queue: null,
+						command: row.args,
+						peakMb: runner.peakMbOf(row, carriedOf),
+					},
+				]
 			: [];
 	});
-	return [...charges, ...direct, ...bare].reduce(
-		(mb, { peakMb, pid }) =>
-			mb + Math.max(0, peakMb - Math.floor(treePssKb(pid) / 1024)),
-		0,
+	const launches = [...charges, ...direct, ...bare].flatMap(
+		({ peakMb, ...name }) => {
+			const climbMb = peakMb - Math.floor(treePssKb(name.pid) / 1024);
+			return climbMb > 0 ? [{ ...name, climbMb }] : [];
+		},
 	);
+	const sumMb = launches.reduce((mb, { climbMb }) => mb + climbMb, 0);
+	climbReads.getStore()?.(sumMb, launches);
+	return sumMb;
 }
+
+/**
+ * @param {QueueRecord} record
+ * @param {string} dir
+ * @returns {LaunchName}
+ */
+const launchNameOf = ({ pid, session }, dir) => ({
+	pid,
+	queue: path.basename(dir),
+	...(session ? { session } : {}),
+});
 
 /**
  * @param {string} suiteDir
  * @param {Required<Pick<ClimbOptions, "queueFs" | "alive" | "onUnread" | "parentOf" | "self">> & { onRung: Set<number>, held: Set<number> }} options
- * @returns {{ peakMb: number, pid: number }[]}
+ * @returns {(LaunchName & { peakMb: number })[]}
  */
 function readDirectCharges(
 	suiteDir,
@@ -352,7 +384,7 @@ function readDirectCharges(
 				!isMarkerStale(r, { alive }) &&
 				!readAncestorsOf(r.pid, { parentOf }).some((a) => held.has(a)),
 		)
-		.map((r) => ({ peakMb: peakMbOf(QUEUE_NAME, r), pid: r.pid }));
+		.map((r) => ({ ...launchNameOf(r, dir), peakMb: peakMbOf(QUEUE_NAME, r) }));
 }
 
 /**
@@ -940,19 +972,37 @@ function weightPeakMb(weight) {
 	return peakMbOf(QUEUE_NAME, part && files !== null ? { part, files } : {});
 }
 
+/** @typedef {{ climbLaunches?: ClimbLaunch[] }} HeldLaunches */
+
 /**
  * @param {string} file
  * @param {Parameters<typeof queueAdmit>[1] & Parameters<typeof readPeerClimbMb>[1] & { clock?: () => number, placed?: boolean }} [options]
- * @returns {{ admit: () => Admission, climbMb: () => number, sessionCap: () => SessionCapHold | null, onClimbHeld: (climbMb: number) => void, onHeldS: (heldS: NonNullable<WaitHold["heldS"]>) => void, onMemoryRung: (rungMb: number) => void, polledHold: () => WaitHold } & Required<HoldListeners>}
+ * @returns {{ admit: () => Admission, climbMb: () => number, sessionCap: () => SessionCapHold | null, onClimbHeld: (climbMb: number) => void, onHeldS: (heldS: NonNullable<WaitHold["heldS"]>) => void, onMemoryRung: (rungMb: number) => void, polledHold: () => WaitHold & HeldLaunches, hearClimb: <T>(read: () => T) => T, heldLaunches: () => HeldLaunches } & Required<HoldListeners>}
  */
 function queueStamps(file, options = {}) {
 	let climbHeldMb = 0;
+	/** @type {Map<number, ClimbLaunch[]>} */
+	const polledClimbs = new Map();
+	/** @type {ClimbLaunch[] | undefined} */
+	let climbLaunches;
 	/** @type {NonNullable<WaitHold["heldS"]>} */
 	let heldS = {};
 	let capped = false;
+	/**
+	 * @template T
+	 * @param {() => T} read
+	 * @returns {T}
+	 */
+	const hearClimb = (read) =>
+		climbReads.run((mb, launches) => polledClimbs.set(mb, launches), read);
+	/** @returns {HeldLaunches} */
+	const heldLaunches = () => (climbLaunches ? { climbLaunches } : {});
 	return {
+		hearClimb,
+		heldLaunches,
 		onClimbHeld: (climbMb) => {
 			climbHeldMb = climbMb;
+			climbLaunches = polledClimbs.get(climbMb);
 		},
 		onHeldS: (secs) => {
 			heldS = secs;
@@ -974,7 +1024,7 @@ function queueStamps(file, options = {}) {
 		onMemoryRung: (rungMb) =>
 			stampMarker(file, { memoryRungMb: rungMb }, options),
 		polledHold: () => ({
-			...(climbHeldMb > 0 ? { climbMb: climbHeldMb } : {}),
+			...(climbHeldMb > 0 ? { climbMb: climbHeldMb, ...heldLaunches() } : {}),
 			...(heldS.peer ? { peerS: heldS.peer } : {}),
 			...(heldS["session-cap"] ? { sessionCapS: heldS["session-cap"] } : {}),
 			...(Object.keys(heldS).length > 0 ? { heldS } : {}),
@@ -983,8 +1033,12 @@ function queueStamps(file, options = {}) {
 		...buildHoldListeners(
 			(stamp) => (held) => stampMarker(file, { [stamp]: held }, options),
 		),
-		climbMb: () =>
-			readPeerClimbMb(options.queueDir ?? defaultQueueDir(), options),
+		climbMb: () => {
+			polledClimbs.clear();
+			return hearClimb(() =>
+				readPeerClimbMb(options.queueDir ?? defaultQueueDir(), options),
+			);
+		},
 	};
 }
 
@@ -1416,8 +1470,8 @@ const QUEUE_SIGNALS = { SIGTERM: 143, SIGINT: 130, SIGHUP: 129 };
 /** @typedef {{ onAdmission?: (admission: import("./part-suite-peak.js").PartAdmission) => void, capMb?: number, memoryJudged?: boolean }} GateReads */
 
 /**
- * @param {string[]} words
- * @param {(command: string, weight: import("./suite-handoff.js").CarriedWeight | null, climbMb: number, reads: GateReads) => GateDenial | null} [read]
+ * @param {string[] | null} words
+ * @param {(command: string | null, weight: import("./suite-handoff.js").CarriedWeight | null, climbMb: number, reads: GateReads) => GateDenial | null} [read]
  * @param {import("./suite-handoff.js").CarriedWeight | null} [weight]
  * @param {{ climbMb?: number } & GateReads} [charge]
  * @returns {GateDenial | null}
@@ -1435,9 +1489,10 @@ function gateDenies(
 	weight = null,
 	{ climbMb = 0, ...gateReads } = {},
 ) {
-	const command = ["npm run test", ...(words.length > 0 ? ["--"] : [])]
-		.concat(words.map(shellQuote))
-		.join(" ");
+	const command =
+		words === null
+			? null
+			: ["node", VITEST_WRAPPER, ...words.map(shellQuote)].join(" ");
 	try {
 		return read(command, weight, climbMb, gateReads);
 	} catch (err) {
@@ -1560,23 +1615,26 @@ function queueSeat({
 	 */
 	const wait = async ({
 		gate,
-		gateWords = [],
+		gateWords = null,
 		gateRead,
 		gateWeight = null,
 		gateCapMb,
 		...options
 	}) => {
 		waiting = true;
+		/** @type {NonNullable<typeof gate>} */
+		const judge =
+			gate ??
+			((charged, onAdmission) =>
+				gateDenies(gateWords, gateRead, gateWeight, {
+					climbMb: charged,
+					onAdmission,
+					capMb: gateCapMb,
+				}));
 		try {
 			const outcome = await waitForGate({
-				gate:
-					gate ??
-					((charged, onAdmission) =>
-						gateDenies(gateWords, gateRead, gateWeight, {
-							climbMb: charged,
-							onAdmission,
-							capMb: gateCapMb,
-						})),
+				gate: (charged, onAdmission) =>
+					stamps.hearClimb(() => judge(charged, onAdmission)),
 				turn: passing ? passing.turn : turn,
 				...(passing ? { turnHold: passing.turnHold } : {}),
 				...options,
@@ -1585,7 +1643,10 @@ function queueSeat({
 				admit: options.admit ?? stamps.admit,
 				onExit: (reason, waitMs, heldBy) => {
 					waiting = false;
-					logExit?.(reason, waitMs, exitFields(reason, heldBy));
+					logExit?.(reason, waitMs, {
+						...exitFields(reason, heldBy),
+						...(heldBy?.climbMb ? stamps.heldLaunches() : {}),
+					});
 				},
 			});
 			if (outcome !== "run") leave();

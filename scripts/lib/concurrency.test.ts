@@ -832,6 +832,17 @@ describe("a tick's failing limits, in their fixed order (#3317)", () => {
 		expect(waiting(null, "/h/.claude3")).toBeNull();
 	});
 
+	it("records the allowance limit when only the billing bar leaves no seat (#8717)", () => {
+		const bindingUnder = (billingStops: { seat: string; since: number }[]) =>
+			record({
+				input: buildInput({ freeSlots: 1, billingStops, now: T0 + MIN }),
+				decision: buildIdle("no plan has room right now"),
+				admission: buildAdmission(),
+			}).binding?.limit;
+		expect(bindingUnder([])).toBeUndefined();
+		expect(bindingUnder([{ seat: "s", since: T0 }])).toBe("allowance");
+	});
+
 	it("counts the tick's own launches as live, leaving the ceiling where admission set it (#3770)", () => {
 		const r = buildTickRecord({
 			input: buildInput({ freeSlots: 2 }),

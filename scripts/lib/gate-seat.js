@@ -195,7 +195,7 @@ function gatePositionLine({ position, holder, waitedS, unread }) {
 		return `queue-run.js --gate: place for the whole-suite slot unknown, the suite queue unread (${unread ?? "no reason given"}), waited ${waitedS}s\n`;
 	const held = holder
 		? `held by ${holder.repo ?? "an unknown repo"}, session ${holder.session ?? "none"} (pid ${holder.pid})`
-		: "slot free";
+		: "no queued run holding it";
 	return `queue-run.js --gate: position ${position} for the whole-suite slot, ${held}, waited ${waitedS}s\n`;
 }
 

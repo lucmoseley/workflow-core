@@ -476,7 +476,7 @@ function baseLinePinFaults(root, text) {
 		const why = baseLinePinFault(root, p, (rel) => isShipped(root, rel));
 		return why
 			? [
-					`\`${p.rawPath}${p.raw.slice(p.raw.lastIndexOf(":"))}\` (line ${p.line}), as ${why}`,
+					`\`${p.rawPath}${/:[\d-]+$/.exec(p.raw)?.[0] ?? ""}\` (line ${p.line}), as ${why}`,
 				]
 			: [];
 	});

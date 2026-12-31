@@ -174,6 +174,36 @@ describe("queue-run.js", () => {
 			expect(caps).toEqual([2340, 180, 206]);
 		});
 
+		it("charges a shell line of test files run in turn on their own peaks, and one running them at once on the whole run's (#8715)", async () => {
+			const { f, gateLog, caps, read } = capReader();
+			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
+			fs.writeFileSync(
+				namedRunLog,
+				[200, 600]
+					.map(
+						(peakMb, i) =>
+							`${JSON.stringify({ at: new Date().toISOString(), command: "python3", files: [`test_${i}.py`], peakMb, code: 0 })}\n`,
+					)
+					.join(""),
+			);
+			for (const line of [
+				"python3 test_0.py; python3 test_1.py | tail -3",
+				"python3 test_0.py & python3 test_1.py; wait",
+			]) {
+				main(
+					["--", "bash", "-c", line],
+					f.options({
+						gate: undefined,
+						gateRead: read,
+						gateLog,
+						capLogs: { landerLog: null, namedRunLog },
+					}),
+				);
+				await tick();
+			}
+			expect(caps).toEqual([600, 2340]);
+		});
+
 		it("records nothing for a run that ended on its spawn sample (#8530)", async () => {
 			const f = buildFixture();
 			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");

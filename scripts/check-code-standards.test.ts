@@ -117,16 +117,28 @@ describe("quotation-paired pins", () => {
 });
 
 describe("pairing — what a quotation is answerable to", () => {
-	it("leaves a quotation alone when the span before it is a path with no line number", () => {
+	it("checks a quotation after a path with no line number against the whole file (#8708)", () => {
 		track("lib/a.ts", SUBJECT);
-		track("lib/b.ts", "/*\n * a different sentence entirely\n */\n");
-		doc(
-			'Rule — `lib/a.ts:2-4`, and `lib/b.ts` says *"a different sentence entirely"*\n',
-		);
-		run("--review");
+		doc('`lib/a.ts` says *"the quoted sentence lives here"*\n');
+		const held = run();
+		expect(held.status).toBe(0);
+		expect(held.out).toContain("1 quotation(s)");
+
+		track("lib/a.ts", "const gone = 1;\n");
+		const gone = run();
+		expect(gone.status).toBe(0);
+		expect(gone.out).toContain("ABSENT");
+		expect(gone.out).toContain("lib/a.ts");
+	});
+
+	it("accepts a whole-file quotation found in another file the line cites (#8708)", () => {
+		track("lib/a.ts", SUBJECT);
+		track("lib/b.ts", "const other = 1;\n");
+		doc('`lib/a.ts` and `lib/b.ts` share *"the quoted sentence lives here"*\n');
 		const r = run();
-		expect(r.out).toContain("OK:");
-		expect(r.out).toContain("0 quotation(s)");
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("1 quotation(s)");
+		expect(r.out).not.toContain("ABSENT");
 	});
 
 	it("does check a quotation whose nearest preceding span is a pin", () => {
@@ -496,87 +508,5 @@ describe("--touching — a diff-scoped report (mantahostels#2631)", () => {
 		const r = run("--review", "--touching", "HEAD");
 		expect(r.status).toBe(2);
 		expect(r.out).toContain("Not both at once");
-	});
-});
-
-describe("pythonRoutes against the local route table (#1863)", () => {
-	const Config = ".claude/workflow-core.json";
-	const Table = [
-		"## Route rows",
-		"",
-		"| Path | Code kind |",
-		"|---|---|",
-		"| `scripts/**/test_*.py`, `scripts/evidence_test_support.py` | test |",
-		"| `scripts/**/*.py` | program |",
-		"",
-	].join("\n");
-	const routes = (pythonRoutes: Record<string, string>) =>
-		track(Config, JSON.stringify({ pythonRoutes }));
-	const commit = (msg: string) => git("commit", "-m", msg);
-
-	it("names a local row pythonRoutes lacks, at its table line, and never gates", () => {
-		doc(Table);
-		routes({ "scripts/**/test_*.py": "test", "scripts/**/*.py": "program" });
-		const r = run();
-		expect(r.status).toBe(0);
-		expect(r.out).toContain(
-			`ROUTE-DRIFT  ${DOC}:5  scripts/evidence_test_support.py`,
-		);
-		expect(r.out).toContain("The table wins");
-		expect(r.out).not.toContain("Fix the\n  DOCUMENT");
-	});
-
-	it("names a pythonRoutes row no table row holds against the config", () => {
-		doc(Table);
-		routes({
-			"scripts/**/test_*.py": "test",
-			"scripts/evidence_test_support.py": "test",
-			"scripts/gone.py": "test",
-			"scripts/**/*.py": "program",
-		});
-		expect(run().out).toContain(`ROUTE-DRIFT  ${Config}  scripts/gone.py`);
-	});
-
-	it("says the copies agree, and carries no route finding in --json", () => {
-		doc(Table);
-		routes({
-			"scripts/**/test_*.py": "test",
-			"scripts/evidence_test_support.py": "test",
-			"scripts/**/*.py": "program",
-		});
-		expect(run().out).toContain(
-			"pythonRoutes agrees with the 3 route row(s) reaching Python",
-		);
-		const envelope = JSON.parse(run("--json").out);
-		expect(envelope.routes_drift).toEqual([]);
-	});
-
-	it("scopes a dropped table row into --touching by the document, though no changed line holds it", () => {
-		doc(Table);
-		routes({
-			"scripts/**/test_*.py": "test",
-			"scripts/evidence_test_support.py": "test",
-			"scripts/**/*.py": "program",
-		});
-		commit("copies agree");
-		const scopeRev = git("rev-parse", "HEAD").trim();
-
-		doc(Table.replace(", `scripts/evidence_test_support.py`", ""));
-		const r = run("--touching", scopeRev);
-		expect(r.out).toContain(
-			`ROUTE-DRIFT  ${Config}  scripts/evidence_test_support.py`,
-		);
-	});
-
-	it("leaves pre-existing drift out of a --touching diff that reaches neither copy", () => {
-		doc(Table);
-		routes({ "scripts/**/*.py": "program" });
-		commit("drift already there");
-		const scopeRev = git("rev-parse", "HEAD").trim();
-
-		track("lib/a.ts", SUBJECT);
-		const r = run("--touching", scopeRev);
-		expect(r.out).not.toContain("ROUTE-DRIFT");
-		expect(r.out).not.toContain("pythonRoutes agrees");
 	});
 });

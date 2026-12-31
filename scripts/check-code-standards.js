@@ -9,8 +9,6 @@ const { readText: readFile } = require("./lib/file-read.js");
 const { escapeRe, requiredGroup } = require("./lib/regex-group.mts");
 const { JS_COMMENT, LINE_START, headerOf } = require("./lib/script-header.js");
 const { isProgramKind, isTestKind } = require("./lib/test-kind.mts");
-const { pythonRouteDrift } = require("./lib/python-routes.js");
-const { CONFIG_PATH, readConfig } = require("./lib/workflow-core-config.js");
 const { parseNewSide } = require("./lib/hunk-header.js");
 const {
 	BASE_LINE_PIN_REMEDY,
@@ -879,6 +877,13 @@ function judge(doc, pins, tracked, shipped) {
 /** @typedef {(kind: string, detail: string) => number} Push */
 
 /**
+ * @param {LinePin} pin
+ * @param {number} length
+ */
+const overruns = ({ from, to }, length) =>
+	from > length || (Number.isFinite(to) && to > length);
+
+/**
  * @param {Judging} j
  * @param {LinePin} pin
  */
@@ -919,7 +924,7 @@ function judgePin(j, pin) {
 		push("MISSING-PATH", `${rel} is tracked but cannot be read`);
 		return;
 	}
-	if (pin.from > lines.length || pin.to > lines.length) {
+	if (overruns(pin, lines.length)) {
 		push(
 			"OUT-OF-RANGE",
 			`${rel} has ${lines.length} lines, so ${pin.raw} points past its end`,
@@ -1171,39 +1176,6 @@ function loadShipped(ctx) {
 
 /**
  * @param {import("./lib/check").Ctx} ctx
- * @param {string[]} docs
- * @param {{doc: string, text: string}[]} read
- * @returns {{rows: number, findings: Finding[]}}
- */
-function routeDrift(ctx, docs, read) {
-	if (!docs.includes(DOC)) return { rows: 0, findings: [] };
-	let declared;
-	try {
-		declared = readConfig({ root: root(), quiet: true }).pythonRoutes ?? {};
-	} catch (e) {
-		ctx.say(
-			`  ${CONFIG_PATH} could not be read, so pythonRoutes went unchecked against the route table: ${errMessage(e)}\n`,
-		);
-		return { rows: 0, findings: [] };
-	}
-	const text = read.find((r) => r.doc === DOC)?.text ?? "";
-	const { rows, drift } = pythonRouteDrift(text, declared);
-	return {
-		rows,
-		findings: drift.map(({ line, glob, detail }) => ({
-			kind: "ROUTE-DRIFT",
-			doc: DOC,
-			docLine: line,
-			pin: glob,
-			detail,
-			where: line === 0 ? CONFIG_PATH : undefined,
-			scopedBy: [DOC, CONFIG_PATH],
-		})),
-	};
-}
-
-/**
- * @param {import("./lib/check").Ctx} ctx
  * @param {{doc: string, pins: LinePin[]}[]} read
  * @param {{set: Set<string>, byBase: Map<string, string[]>}} tracked
  */
@@ -1259,7 +1231,7 @@ function scopeToTouching(ctx, { touching, findings, read }) {
 	return { findings: scoped, scopeNote };
 }
 
-const NOT_CITATIONS = ["DEAD-EXPORT", "STALE-CALLER", "ROUTE-DRIFT"];
+const NOT_CITATIONS = ["DEAD-EXPORT", "STALE-CALLER"];
 
 /**
  * @param {import("./lib/check").Ctx} ctx
@@ -1304,17 +1276,10 @@ function reportFindings(ctx, findings) {
 				"  fix or drop the row, and make the export file-local where no\n" +
 				"  caller wants it (§N7, #5486).\n",
 		);
-	if (findings.some((f) => f.kind === "ROUTE-DRIFT"))
-		ctx.say(
-			`  Every ROUTE-DRIFT is ${CONFIG_PATH}'s pythonRoutes, which the\n` +
-				`  swallowed-error gate routes Python by, out of step with ${DOC}'s\n` +
-				"  route table. The table wins: fix pythonRoutes, unless the table\n" +
-				"  is what is wrong (#1863).\n",
-		);
 }
 
 /**
- * @param {{citations: number, filesCited: Set<string>, read: {doc: string}[], quoted: number, bare: number, dead: {names: number, blocks: number, unparsed: number}, pythonRows: number, routeDrifts: number, touching: string | null, findings: Finding[]}} r
+ * @param {{citations: number, filesCited: Set<string>, read: {doc: string}[], quoted: number, bare: number, dead: {names: number, blocks: number, unparsed: number}, touching: string | null, findings: Finding[]}} r
  */
 function okLineOf({
 	citations,
@@ -1323,8 +1288,6 @@ function okLineOf({
 	quoted,
 	bare,
 	dead,
-	pythonRows,
-	routeDrifts,
 	touching,
 	findings,
 }) {
@@ -1338,9 +1301,6 @@ function okLineOf({
 		(dead.unparsed
 			? `, and ${dead.unparsed} entr(ies) were of no shape §N7 describes and went unread.`
 			: ".") +
-		(routeDrifts === 0
-			? ` pythonRoutes agrees with the ${pythonRows} route row(s) reaching Python.`
-			: "") +
 		(touching ? ` (--touching ${touching}: ${findings.length} in scope)` : "")
 	);
 }
@@ -1395,14 +1355,8 @@ const SPEC = {
 		const rows = readCallerRows((m) => ctx.broken(m));
 		const dead = deadExports(blocks, consumers, rows);
 		const staleRows = staleCallerRows(rows, blocks, consumers, tracked);
-		const routes = routeDrift(ctx, docs, read);
 
-		let findings = [
-			...stale,
-			...dead.findings,
-			...staleRows,
-			...routes.findings,
-		];
+		let findings = [...stale, ...dead.findings, ...staleRows];
 		let scopeNote = "";
 		if (touching)
 			({ findings, scopeNote } = scopeToTouching(ctx, {
@@ -1421,12 +1375,10 @@ const SPEC = {
 				quoted,
 				bare,
 				dead,
-				pythonRows: routes.rows,
-				routeDrifts: routes.findings.length,
 				touching,
 				findings,
 			}),
-			noun: "stale citation(s), export(s) nothing consumes, stale export-caller row(s) and Python route row(s) out of step",
+			noun: "stale citation(s), export(s) nothing consumes and stale export-caller row(s)",
 			data: {
 				citations,
 				documents: read.map((r) => r.doc),
@@ -1442,7 +1394,6 @@ const SPEC = {
 				),
 				exports_dead: findings.filter((f) => f.kind === "DEAD-EXPORT"),
 				callers_stale: findings.filter((f) => f.kind === "STALE-CALLER"),
-				routes_drift: findings.filter((f) => f.kind === "ROUTE-DRIFT"),
 			},
 		};
 	},

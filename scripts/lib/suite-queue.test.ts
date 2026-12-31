@@ -14,9 +14,10 @@ import { pidAlive } from "./arbiter-proc.js";
 import { yieldToWhole } from "./cpu-yield.js";
 import { waitForGate } from "./gate-wait.js";
 import { mkScratchDir } from "./git-fixture.ts";
+import { writeJournalctl } from "./journalctl-fake.ts";
 import { chargeMb as launchChargeMb } from "./launch-charge.js";
 import { readLiveLanders } from "./local-tester.js";
-import { buildWindowsMinute } from "./meminfo-fake.ts";
+import { buildMeminfo, buildWindowsMinute } from "./meminfo-fake.ts";
 import { noop } from "./noop.js";
 import { writePsStub } from "./ps-stub.ts";
 import { runInProcess } from "./run-in-process.js";
@@ -1779,7 +1780,7 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 			polled: () => poll,
 			treePssKb: () => at().tsc * 1024,
 			gateRead: (
-				_c: string,
+				_c: string | null,
 				_w: unknown,
 				climbMb: number,
 			): GateDenial | null => {
@@ -2022,6 +2023,159 @@ describe("a launch still climbing, on the other queue's rung (#3416)", () => {
 		spawnedIn(tscDir, 22);
 		expect(climbOf(tscDir, 400)).toBe(0);
 		expect(climbOf(suiteDir, 400, () => false)).toBe(0);
+	});
+
+	describe("the launches a wait's charge belongs to, on its exit row (#8701)", () => {
+		interface Held {
+			climbMb?: number;
+			climbLaunches?: { pid: number; climbMb: number }[];
+		}
+		const Build = "node /r/node_modules/.bin/next build";
+		const sumOf = (row: Held) =>
+			row.climbLaunches?.reduce((mb, l) => mb + l.climbMb, 0);
+		const buildHeld = (climbMb: number): GateDenial => ({
+			limb: "memory",
+			mb: 9000,
+			rungMb: 9000,
+			climbMb,
+		});
+		const seatOn = (queueDir: string, seen: object = {}) => {
+			const rows: Held[] = [];
+			const reads = {
+				alive,
+				ps: buildNoRunners,
+				parentOf: () => 0,
+				treePssKb: (_pid: number) => 100 * 1024,
+				...seen,
+			};
+			const seat = queueSeat({
+				queue: { queueDir, pid: 99, ...reads },
+				join: false,
+				turn: () => true,
+				logExit: (_reason: string, _ms: number, extra: object) =>
+					rows.push(extra),
+			});
+			const wait = (
+				gate: (charged: number) => GateDenial | null,
+				over: object = {},
+			) =>
+				seat.wait({
+					gate,
+					sleepFn: () => Promise.resolve(),
+					out: { write: () => true },
+					...over,
+				});
+			return { rows, reads, seat, wait };
+		};
+		const once = (denies: (charged: number) => GateDenial | null) => {
+			let polls = 0;
+			return (charged: number) => (polls++ === 0 ? denies(charged) : null);
+		};
+
+		it("names each by pid, queue and session, or by its command where it is in no queue, less the ones fully drawn", async () => {
+			const { suiteDir, tscDir } = queues();
+			const browserDir = path.join(path.dirname(suiteDir), "wfc-browser-queue");
+			joined(tscDir, 22, 0, { chargeMb: 1000 }).spawned();
+			joined(tscDir, 23, 0, { chargeMb: 1000 }).spawned();
+			joined(browserDir, 33, 0, { chargeMb: 5031, session: "s-33" }).spawned();
+			directMark({
+				weight: PART,
+				queueDir: suiteDir,
+				pid: 44,
+				alive,
+			}).spawned({ chargeMb: 700 });
+			const { rows, wait } = seatOn(suiteDir, {
+				ps: () => ({ ok: true, rows: [{ pid: 55, args: Build }] }),
+				treePssKb: (pid: number) => (pid === 23 ? 1000 : 100) * 1024,
+			});
+			expect(await wait(once(buildHeld))).toBe("run");
+			const [row] = rows;
+			expect(row?.climbLaunches).toEqual([
+				{ pid: 22, queue: "wfc-tsc-queue", climbMb: 900 },
+				{
+					pid: 33,
+					queue: "wfc-browser-queue",
+					session: "s-33",
+					climbMb: 4931,
+				},
+				{ pid: 44, queue: "wfc-suite-direct", climbMb: 600 },
+				{
+					pid: 55,
+					queue: null,
+					command: Build,
+					climbMb: launchChargeMb({ kind: "next-build" }) - 100,
+				},
+			]);
+			expect(sumOf(row ?? {})).toBe(row?.climbMb);
+		});
+
+		it("names those of the poll whose charge the row carries, not a later one's", async () => {
+			const { suiteDir, tscDir } = queues();
+			const first = joined(tscDir, 22, 0, { chargeMb: 1900 });
+			first.spawned();
+			let polls = 0;
+			const { rows, wait } = seatOn(suiteDir);
+			await wait((charged) => (polls++ < 2 ? buildHeld(charged) : null), {
+				sleepFn: () => {
+					first.leave();
+					joined(tscDir, 23, 0, { chargeMb: 1400 }).spawned();
+					return Promise.resolve();
+				},
+			});
+			expect(rows).toEqual([
+				expect.objectContaining({
+					climbMb: 1800,
+					climbLaunches: [{ pid: 22, queue: "wfc-tsc-queue", climbMb: 1800 }],
+				}),
+			]);
+		});
+
+		it("names those of the gate's own read, where the gate charged another set than the wait handed it", async () => {
+			const { suiteDir } = queues();
+			vi.stubEnv("TMPDIR", path.dirname(suiteDir));
+			joined(suiteDir, 11, 0, { chargeMb: 800 }).spawned();
+			const { rows, reads, wait } = seatOn(suiteDir);
+			const handed: number[] = [];
+			await wait(
+				once((charged) => {
+					handed.push(charged);
+					return buildHeld(readQueuesClimbMb("all", reads));
+				}),
+			);
+			expect(handed).toEqual([0]);
+			expect(rows).toEqual([
+				expect.objectContaining({
+					climbMb: 700,
+					climbLaunches: [{ pid: 11, queue: "wfc-suite-queue", climbMb: 700 }],
+				}),
+			]);
+		});
+
+		it("names them on a killed wait's row", async () => {
+			const { suiteDir, tscDir } = queues();
+			joined(tscDir, 22, 0, { chargeMb: 1000 }).spawned();
+			const { seat, wait } = seatOn(suiteDir);
+			await wait(once(buildHeld));
+			expect(seat.stamps.polledHold()).toMatchObject({
+				climbMb: 900,
+				climbLaunches: [{ pid: 22, queue: "wfc-tsc-queue", climbMb: 900 }],
+			});
+		});
+
+		it("names none on a row no charge held, nor for a charge no read of its own poll made", async () => {
+			const { suiteDir, tscDir } = queues();
+			const tsc = joined(tscDir, 22, 0, { chargeMb: 1000 });
+			tsc.spawned();
+			const { rows, wait } = seatOn(suiteDir);
+			await wait(once(buildHeld));
+			await wait(() => null);
+			tsc.leave();
+			await wait(once(() => buildHeld(900)));
+			expect(rows[0]).toHaveProperty("climbLaunches");
+			expect(rows[1]).not.toHaveProperty("climbLaunches");
+			expect(rows[2]?.climbMb).toBe(900);
+			expect(rows[2]).not.toHaveProperty("climbLaunches");
+		});
 	});
 
 	it("charges both queues' launches to a launch in neither (#3488)", () => {
@@ -2691,7 +2845,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 		const gateRead = vi.fn(() => null);
 		await sleepsUnder(gateRead, ["a.test.ts"]);
 		expect(gateRead).toHaveBeenCalledWith(
-			"npm run test -- a.test.ts",
+			"node run-vitest.js a.test.ts",
 			null,
 			0,
 			{ onAdmission: expect.any(Function) },
@@ -2710,7 +2864,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 			out: { write: () => true },
 		});
 		expect(gateRead).toHaveBeenCalledWith(
-			"npm run test -- --changed",
+			"node run-vitest.js --changed",
 			gateWeight,
 			0,
 			{ onAdmission: expect.any(Function) },
@@ -2726,7 +2880,7 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 			sleepFn: () => Promise.resolve(),
 			out: { write: () => true },
 		});
-		expect(gateRead).toHaveBeenCalledWith("npm run test", null, 0, {
+		expect(gateRead).toHaveBeenCalledWith(null, null, 0, {
 			onAdmission: expect.any(Function),
 			capMb: 2340,
 		});
@@ -2780,11 +2934,12 @@ describe("queueSeat's wait, composing the gate from the launch's words, read and
 
 describe("gateDenies, the command it asks the gate about (#2558)", () => {
 	it.each([
-		[[], "npm run test"],
-		[["a.test.ts"], "npm run test -- a.test.ts"],
+		[null, null],
+		[[], "node run-vitest.js"],
+		[["a.test.ts"], "node run-vitest.js a.test.ts"],
 		[
 			["a.test.ts", "-t", "two words"],
-			"npm run test -- a.test.ts -t 'two words'",
+			"node run-vitest.js a.test.ts -t 'two words'",
 		],
 	])("asks about %j as `%s`", (words, command) => {
 		const read = vi.fn(() => null);
@@ -2807,6 +2962,53 @@ describe("gateDenies, the command it asks the gate about (#2558)", () => {
 	});
 });
 
+const askRealGate = ({
+	dir = qdir(),
+	words = [],
+	weight = null,
+	mb,
+	ps = [],
+	climbMb = 0,
+	capMb,
+}: {
+	dir?: string;
+	words?: string[] | null;
+	weight?: { resolvedFiles: number | null; wholeSlot: boolean } | null;
+	mb: number;
+	ps?: string[];
+	climbMb?: number;
+	capMb?: number;
+}) => {
+	const meminfo = path.join(dir, "meminfo");
+	fs.writeFileSync(
+		meminfo,
+		buildMeminfo({ availableMb: mb, swapTotalMb: 0, swapFreeMb: 0 }),
+	);
+	vi.stubEnv("WFC_MEMINFO", meminfo);
+	vi.stubEnv("WFC_PS", writePsStub(dir, ps));
+	vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
+	vi.stubEnv("WFC_REFILL_DIR", dir);
+	vi.stubEnv("WFC_JOURNALCTL", writeJournalctl(path.join(dir, "journal"), []));
+	const admissions: unknown[] = [];
+	const denial = gateDenies(
+		words,
+		(command, carried, climb, reads) =>
+			readGate(command, dir, {
+				weight: carried,
+				climbMb: climb,
+				allClimbMb: () => climb,
+				gateSeats: buildNoSeats,
+				...reads,
+			}),
+		weight,
+		{ climbMb, capMb, onAdmission: (a) => admissions.push(a) },
+	);
+	return { denial, admissions };
+};
+
+const VITEST_WATCH = "node /r/node_modules/.bin/vitest";
+const VITEST_MAIN = `${VITEST_WATCH} run`;
+
 describe("gateDenies, against the real gate (#2421)", () => {
 	const ask = (
 		mb: number,
@@ -2827,32 +3029,14 @@ describe("gateDenies, against the real gate (#2421)", () => {
 			fs.mkdirSync(path.join(dir, ".claude"));
 			fs.writeFileSync(path.join(dir, ".claude", "workflow-core.json"), config);
 		}
-		const meminfo = path.join(dir, "meminfo");
-		fs.writeFileSync(meminfo, `MemAvailable: ${mb * 1024} kB\n`);
-		vi.stubEnv("WFC_MEMINFO", meminfo);
-		vi.stubEnv(
-			"WFC_PS",
-			writePsStub(
-				dir,
-				Array.from(
-					{ length: suites },
-					() => "node /r/node_modules/.bin/vitest run",
-				),
-			),
-		);
-		vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(dir, "config"));
-		return gateDenies(
+		return askRealGate({
+			dir,
 			words,
-			(command: string, carried: typeof weight, climb: number) =>
-				readGate(command, dir, {
-					weight: carried,
-					climbMb: climb,
-					allClimbMb: () => climb,
-					gateSeats: buildNoSeats,
-				}),
 			weight,
-			{ climbMb },
-		);
+			mb,
+			ps: Array.from({ length: suites }, () => VITEST_MAIN),
+			climbMb,
+		}).denial;
 	};
 
 	it("names the memory limb, with the reading and the rung", () => {
@@ -2918,6 +3102,78 @@ describe("gateDenies, against the real gate (#2421)", () => {
 		expect(ask(1650, 0)).toMatchObject({
 			limb: "memory",
 			rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
+		});
+	});
+});
+
+describe("gateDenies, against the real gate of an adopter's own `test` script (#8710)", () => {
+	const PeakMb = 589; // measured, safetywing-growth's largest whole suite, #8710
+	const Capped = rungMb(PeakMb);
+	const Named = { resolvedFiles: null, wholeSlot: false };
+	const ask = (
+		testScript: string | null,
+		run: Partial<Parameters<typeof askRealGate>[0]>,
+	) => {
+		const dir = qdir();
+		if (testScript !== null)
+			fs.writeFileSync(
+				path.join(dir, "package.json"),
+				JSON.stringify({ scripts: { test: testScript } }),
+			);
+		return askRealGate({ dir, words: null, mb: Capped, ...run });
+	};
+
+	const scripts: [string | null][] = [
+		[null],
+		["node scripts/lib/resolve-core.js scripts/run-pytest.js"],
+		["python3 -m pytest"],
+		["node --test"],
+	];
+
+	describe.each(scripts)("with `%s` as the script", (script) => {
+		it.each([
+			["named", Named],
+			["whole", null],
+		])("charges a %s run its measured cap", (_kind, weight) => {
+			const { denial, admissions } = ask(script, { weight, capMb: PeakMb });
+			expect(denial).toBeNull();
+			expect(admissions).toEqual([
+				expect.objectContaining({
+					cause: "unsized",
+					capMb: PeakMb,
+					rungMb: Capped,
+				}),
+			]);
+			expect(ask(script, { weight }).denial).toMatchObject({
+				limb: "memory",
+				rungMb: suiteRungMb(WHOLE_SUITE_WORKERS),
+			});
+		});
+
+		it("holds a capped whole run while another whole suite runs, and lets a capped named one through", () => {
+			const beside = { capMb: PeakMb, ps: [VITEST_MAIN] };
+			expect(ask(script, beside).denial).toEqual({ limb: "count" });
+			expect(ask(script, { ...beside, weight: Named }).denial).toBeNull();
+		});
+
+		it("lets a whole run past an open watcher, which never finishes", () => {
+			const watcher = { capMb: PeakMb, ps: [VITEST_WATCH] };
+			expect(ask(script, watcher).denial).toBeNull();
+			expect(
+				ask(script, { ...watcher, ps: [VITEST_WATCH, VITEST_MAIN] }).denial,
+			).toEqual({ limb: "count" });
+			expect(
+				ask(script, {
+					...watcher,
+					ps: [`${VITEST_WATCH} a.test.ts`, VITEST_MAIN],
+				}).denial,
+			).toEqual({ limb: "count" });
+		});
+
+		it("still judges a vitest launch on its own words", () => {
+			expect(
+				ask(script, { words: ["a.test.ts"], mb: suiteRungMb(1) - 1 }).denial,
+			).toMatchObject({ limb: "memory", rungMb: suiteRungMb(1) });
 		});
 	});
 });

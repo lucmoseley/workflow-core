@@ -78,20 +78,46 @@ function lineSpans(masked, lineNo) {
 }
 
 /**
+ * @param {PinSpan} span
+ * @param {number} line
+ * @returns {LinePin}
+ */
+function buildFilePin({ col, rawPath }, line) {
+	return {
+		line,
+		col,
+		raw: rawPath,
+		rawPath,
+		from: 1,
+		to: Number.POSITIVE_INFINITY,
+		quotes: [],
+		siblings: [],
+	};
+}
+
+/**
  * @param {{ col: number, text: string }[]} quotes
  * @param {PinSpan[]} spans
  * @param {LinePin[]} pins
+ * @param {number} lineNo
+ * @returns {LinePin[]}
  */
-function pairQuotes(quotes, spans, pins) {
+function pairQuotes(quotes, spans, pins, lineNo) {
+	const files = new Map(
+		spans
+			.filter((s) => s.kind === "path")
+			.map((s) => [s, buildFilePin(s, lineNo)]),
+	);
+	const cited = [...pins, ...files.values()];
+	for (const file of files.values()) file.siblings = cited;
 	for (const q of quotes) {
 		const before = spans.filter((s) => s.col < q.col).pop();
-		if (!before) {
-			const after = pins.find((p) => p.col > q.col);
-			if (after) after.quotes.push(q.text);
-		} else if (before.pin) {
-			before.pin.quotes.push(q.text);
-		}
+		const holder = before
+			? (before.pin ?? files.get(before))
+			: pins.find((p) => p.col > q.col);
+		holder?.quotes.push(q.text);
 	}
+	return [...files.values()].filter((file) => file.quotes.length > 0);
 }
 
 /** @param {string} line @param {number} lineNo @returns {LinePin[]} */
@@ -101,16 +127,13 @@ function linePins(line, lineNo) {
 		text: requiredGroup(m, 1, QUOTE_RE),
 	}));
 	const { spans, pins } = lineSpans(maskQuotes(line), lineNo);
-	if (pins.length === 0) return pins;
-
 	let lastPath = "";
 	for (const s of spans) {
 		if (s.rawPath) lastPath = s.rawPath;
 		else if (s.pin) s.pin.rawPath = lastPath;
 	}
 
-	pairQuotes(quotes, spans, pins);
-	return pins;
+	return [...pins, ...pairQuotes(quotes, spans, pins, lineNo)];
 }
 
 /** @param {string} text @returns {LinePin[]} */

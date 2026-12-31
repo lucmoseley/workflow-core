@@ -20,6 +20,8 @@ const {
 } = require("./refill-boot.js");
 const {
 	actsRead,
+	billingBarredSeats,
+	billingStopsOf,
 	decideTick,
 	isFrontierDependent,
 	isLaunchBarred,
@@ -33,6 +35,7 @@ const {
 	controlWithoutOptedOut,
 	judgedLaunches,
 	landingRoots,
+	launchSeatOf,
 	runningOf,
 } = require("./refill-loop.js");
 const { settleTick } = require("./refill-tick-settle.js");
@@ -197,11 +200,12 @@ function stopNeverStarted(registry, jobs, stop) {
  *   readFreeSlots: (root: string|undefined) => {slots: number,
  *     admission: import("./admission.js").AdmissionJson|null},
  *   readSeats: (seats: string[], slots: number, root: string|undefined,
- *     how: {typedSeat: string|null, sizeAll?: boolean,
+ *     how: {launchSeat: string|null, typedSeat: string|null, barred: Set<string>,
+ *       sizeAll?: boolean,
  *       tries: {triedAt: Record<string, number>, now: number},
  *       loggedOut: import("./seat-reading.js").LoggedOut}) => SeatsRead,
  *   seatBudget: typeof import("./overflow-budget.js").seatBudget,
- *   capSizer: (root: string|undefined) => Parameters<typeof sizeResumeSeats>[3],
+ *   capSizer: (root: string|undefined) => Parameters<typeof sizeResumeSeats>[3]["sizeOf"],
  *   readGateJudgements: () => import("./gate-sweep.js").Judgement[],
  *   readTickHolds: (served: string[], broken: string[]) =>
  *     {holds: import("./refill-decide.js").TickInput["holds"]},
@@ -520,7 +524,8 @@ const isSeatListRead = (parsed) => parsed !== null && parsed.seats.length > 0;
  * @param {TickIo} io
  * @param {{control: Control, seatListRead: boolean,
  *   before: LoopLaunch[], judged: LoopLaunch[], seen: Seen, served: string[],
- *   declared: DeclaredSeats, typedSeat: string|null,
+ *   declared: DeclaredSeats, launchSeat: string|null,
+ *   typedSeat: string|null,
  *   seatTriedAt: Record<string, number>,
  *   loggedOut: import("./seat-reading.js").LoggedOut,
  *   lastActAt: Record<string, number>,
@@ -537,6 +542,7 @@ function settleRoom(
 		seen,
 		served,
 		declared,
+		launchSeat,
 		typedSeat,
 		seatTriedAt,
 		loggedOut,
@@ -577,10 +583,12 @@ function settleRoom(
 		liveChange,
 	} = acts.actOnLimits(judged, control.scope.mode, {
 		...seen,
-		typedSeat,
+		launchSeat,
 		readMoveSeats: () => {
 			const read = io.readSeats(control.seats, 1, served[0], {
-				typedSeat,
+				launchSeat,
+				typedSeat: null,
+				barred: new Set(),
 				sizeAll: true,
 				tries: { triedAt: seatTriedAt, now: io.now() },
 				loggedOut,
@@ -599,7 +607,9 @@ function settleRoom(
 		slots,
 		served[0],
 		{
+			launchSeat,
 			typedSeat,
+			barred: billingBarredSeats(billingStopsOf(launches), io.now()),
 			tries: {
 				triedAt: seatTriedAfter(seatTriedAt, moveProbes, io.now()),
 				now: io.now(),
@@ -690,7 +700,12 @@ async function decide(io, input, scope) {
 	const parkers = readParkers(frontier, io.readParkMarkers);
 	const decision = decideTick({
 		...input,
-		seats: sizeParkerSeats(input.seats, parkers, io.capSizer(served.roots[0])),
+		seats: sizeParkerSeats(
+			input.seats,
+			parkers,
+			io.capSizer(served.roots[0]),
+			input.typedSeat ?? null,
+		),
 		frontier,
 		retroBundles: merged.retroBundles,
 		failedShortlists: merged.failed,
@@ -931,22 +946,6 @@ const buildStandInControl = (io, dryRun, now) => ({
 });
 
 /**
- * @param {import("./refill-loop.js").LoopLaunch[]} launches
- * @returns {import("./refill-decide.js").BillingStop[]}
- */
-const billingStopsOf = (launches) =>
-	launches.flatMap((l) =>
-		l.block?.billing && l.keyVar === undefined && l.finishedAt === null
-			? [
-					{
-						seat: l.seat,
-						since: Math.max(l.block.since, l.resumes?.triedAt ?? 0),
-					},
-				]
-			: [],
-	);
-
-/**
  * @param {TickIo} adapter
  * @param {{dryRun: boolean, now: number, opening: {control: ControlRead,
  *   declared: DeclaredSeats,
@@ -982,6 +981,7 @@ async function runTick(adapter, { dryRun, now, opening }) {
 		registry,
 		now,
 	});
+	const launchSeat = launchSeatOf(control);
 	const launchHold = control.paused
 		? undefined
 		: liveLaunchHold(control.launchHold, now);
@@ -1044,6 +1044,7 @@ async function runTick(adapter, { dryRun, now, opening }) {
 		seen,
 		served,
 		declared,
+		launchSeat,
 		typedSeat,
 		seatTriedAt: state.seatTriedAt,
 		loggedOut: state.loggedOut,
@@ -1068,8 +1069,12 @@ async function runTick(adapter, { dryRun, now, opening }) {
 		running: runningOf(launches),
 		freeSlots: slots,
 		limitHeldLines: launches.filter(isLimitHeld).map(limits.buildHeldStopText),
+		launchSeat,
 		typedSeat,
-		seats: sizeResumeSeats(seats, resumable, slots, io.capSizer(served[0])),
+		seats: sizeResumeSeats(seats, resumable, slots, {
+			sizeOf: io.capSizer(served[0]),
+			typedSeat,
+		}),
 		overflow,
 		history: launches,
 		lastActAt,

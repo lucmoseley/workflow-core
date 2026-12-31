@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
-import { readRunCapMb, recordNamedRun } from "./run-cap.mts";
+import { readChainCapMb, readRunCapMb, recordNamedRun } from "./run-cap.mts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.parse("2026-12-24T00:00:00Z");
@@ -218,7 +218,7 @@ const buildLogs = () => {
 		readRunCapMb(
 			words,
 			{ gateLog: null, landerLog: null, namedRunLog: null, ...logs },
-			{ repo: "r", now: NOW, log: (s) => said.push(s) },
+			{ repo: "r", root: null, now: NOW, log: (s) => said.push(s) },
 		);
 	return { dir, write, gate, lander, said, cap };
 };
@@ -274,4 +274,108 @@ it("says a record would not read, and caps on what does", () => {
 		"run",
 		"gate-run",
 	]);
+});
+
+it("charges a run naming a class or method on its file's whole runs (#8695)", () => {
+	const whole = [buildRow("python3 test_a.py", 500)];
+	for (const run of [
+		"python3 test_a.py Grammar",
+		"python3 test_a.py Grammar.test_x Reads",
+		"/usr/bin/python3 -m coverage run test_a.py Grammar",
+		"python3 test_a.py -k x Grammar",
+	])
+		expect(peakOf(whole, run)).toBe(500);
+	const narrowed = [buildRow("python3 Grammar test_a.py", 90)];
+	expect(peakOf(narrowed, "python3 test_a.py")).toBeNull();
+	expect(peakOf(narrowed, "python3 test_a.py Reads")).toBeNull();
+});
+
+it("charges an unmeasured file the repo's highest named run where no whole-run peak exists (#8695)", () => {
+	const others = [100, 900, 200, 300, 400].map((mb) =>
+		buildRow("python3 test_a.py", mb),
+	);
+	expect(peakOf(others, "python3 test_b.py")).toBe(900);
+	expect(peakOf(others, "python3 test_b.py Grammar")).toBe(900);
+	expect(peakOf(others.slice(1), "python3 test_b.py")).toBeNull();
+	expect(peakOf(others, "python3 -m unittest test_one")).toBeNull();
+	expect(peakOf(others, "pytest -n 8 test_b.py")).toBeNull();
+	const { write, gate, cap } = buildLogs();
+	const logs = {
+		namedRunLog: write("named.jsonl", others),
+		gateLog: gate(FIVE, daysAgo(1)),
+	};
+	expect(cap(["python3", "test_b.py"], logs)).toBe(970);
+});
+
+it("counts no narrowed run towards the repo's highest, and none past an unreadable record (#8695)", () => {
+	const narrowed = [1, 2, 3, 4, 5].map(() =>
+		buildRow("python3 Reads test_a.py", 90),
+	);
+	expect(peakOf(narrowed, "python3 test_a.py")).toBeNull();
+	const whole = [1, 2, 3, 4, 5].map(() => buildRow("python3 test_a.py", 90));
+	const { dir, write, cap } = buildLogs();
+	const namedRunLog = write("named.jsonl", whole);
+	const words = ["python3", "test_b.py"];
+	expect(cap(words, { namedRunLog })).toBe(90);
+	expect(cap(words, { namedRunLog, gateLog: dir })).toBeNull();
+	expect(cap(words, { namedRunLog, landerLog: dir })).toBeNull();
+});
+
+it("charges a class-named run its own runs before its file's whole runs (#8695)", () => {
+	const rows = [
+		buildRow("python3 Grammar test_a.py", 90),
+		buildRow("python3 test_a.py", 500),
+	];
+	expect(peakOf(rows, "python3 test_a.py Grammar")).toBe(90);
+});
+
+const buildFolderRow = (file: string, peakMb: number) =>
+	buildRow("python3", peakMb, { files: [file] });
+
+it("charges a scratch copy on the repo file it copies, never a same-named one (#8715)", () => {
+	const { dir, write } = buildLogs();
+	for (const file of ["test/test_a.py", "other/test_a.py"]) {
+		fs.mkdirSync(path.join(dir, path.dirname(file)), { recursive: true });
+		fs.writeFileSync(path.join(dir, file), "");
+	}
+	const own = buildFolderRow(".claude/tmp/mut-2/test/test_a.py", 700);
+	const namedRunLog = write("named.jsonl", [
+		buildFolderRow("test/test_a.py", 500),
+		own,
+	]);
+	const capOf = (line: string) =>
+		readRunCapMb(
+			line.split(" "),
+			{ gateLog: null, landerLog: null, namedRunLog },
+			{ repo: "r", root: dir, now: NOW, log: String },
+		);
+	for (const run of [
+		"python3 .claude/tmp/mut-1/test/test_a.py -k 932",
+		"python3 /tmp/copy/m1/test/test_a.py",
+		"python3 /r/.claude/worktrees/w/.claude/tmp/base/test/test_a.py",
+	])
+		expect(capOf(run)).toBe(500);
+	expect(capOf(`python3 ${own.files[0]}`)).toBe(700);
+	expect(capOf("python3 .claude/tmp/mut-1/test_a.py")).toBeNull();
+	expect(capOf("python3 .claude/tmp/mut-1/other/test_a.py")).toBeNull();
+	expect(capOf("python3 elsewhere/test/test_a.py")).toBeNull();
+	const twoCopies =
+		"node --test .claude/tmp/m1/test/test_a.py .claude/tmp/m2/test/test_a.py";
+	expect(capOf(twoCopies)).toBeNull();
+});
+
+it("charges a line of test commands the highest of its parts, each charged (#8715)", () => {
+	const { write } = buildLogs();
+	const namedRunLog = write("named.jsonl", [
+		buildRow("python3 test_a.py", 200),
+		buildRow("python3 test_b.py", 600),
+	]);
+	const chain = (...files: string[]) =>
+		readChainCapMb(
+			files.map((f) => ["python3", f]),
+			{ gateLog: null, landerLog: null, namedRunLog },
+			{ repo: "r", root: null, now: NOW, log: String },
+		);
+	expect(chain("test_a.py", "test_b.py")).toBe(600);
+	expect(chain("test_a.py", "test_c.py")).toBeNull();
 });

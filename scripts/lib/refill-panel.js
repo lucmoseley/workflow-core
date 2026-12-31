@@ -53,7 +53,7 @@ const SYNC_ON = `${ESC}[?2026h`;
 const SYNC_OFF = `${ESC}[?2026l`;
 
 const GOAL_CAPTION = ["Click to change it", "Enter to save · Esc to cancel"];
-const KEY_HINT = ["↑↓ move · space change", "Esc leave"];
+const KEY_HINT = ["↑↓ move · space change · Esc leave"];
 const POINTER_MARK = "❯";
 
 /** @type {Map<string, string>} */
@@ -77,14 +77,15 @@ const DETAILED_WAITING_WORDS = new Map([
 	[CHECKOUTS_HELD, "Tickets held"],
 ]);
 
-const REPOS_NOTE = [
-	"An unticked repo still supplies",
-	"its release bumps and the",
-	"blockers of served issues",
-];
+// ruled, #2525 Q1
+const LOOP_BLOCK_ROWS = 3;
+// guess, #8686
+const REPO_REFUSAL_ROWS = 2;
+const SWITCH_COLUMN = "Refill loop  ".length;
+const PHRASE_BREAK = " · ";
 
-const SIBLING_GAP = { text: "", role: /** @type {Role} */ ("secondary") };
-const SECTION_GAP = [SIBLING_GAP, SIBLING_GAP];
+const GAP = { text: "", role: /** @type {Role} */ ("secondary") };
+const SPARE_GAP = { ...GAP, spare: true };
 
 /** @typedef {"name"|"value"|"secondary"|"needsYou"} Role */
 
@@ -138,6 +139,7 @@ const buildPressState = () => ({ pending: null, note: null });
 /**
  * @returns {{loop: PressState<PressNote>, away: PressState<PressNote>,
  *   burn: PressState<BurnReport>, goal: PressState<PressNote>,
+ *   plan: PressState<PressNote>,
  *   repos: Record<string, PressState<PressNote>>}}
  */
 const buildPresses = () => ({
@@ -145,6 +147,7 @@ const buildPresses = () => ({
 	away: buildPressState(),
 	burn: buildPressState(),
 	goal: buildPressState(),
+	plan: buildPressState(),
 	repos: {},
 });
 
@@ -180,8 +183,8 @@ function buildPressList({ repos, ...controls }) {
 
 /**
  * @typedef {{text: string, role: Role, detail?: string, presses?: "loop",
- *   caret?: number, pointed?: boolean,
- *   control?: {id: "loop"|"away"|"burn"|"goal", state: SwitchState}
+ *   caret?: number, pointed?: boolean, spare?: boolean,
+ *   control?: {id: "loop"|"away"|"burn"|"goal"|"plan", state: SwitchState}
  *     | {id: "goalField"|"goalSave"|"goalCancel"}
  *     | {id: "repo", name: string, state: BoxState}}} Row
  */
@@ -308,7 +311,7 @@ const buildRoomSegment = (room, now) =>
 				room.ceiling,
 				room.admitted,
 				(gap) =>
-					`room for ${gap}${buildReadClock(room.at, now)}${gap === 0 && room.boundBy ? `, bound by ${room.boundBy}` : ""}`,
+					`${gap === 0 ? "no room" : `room for ${gap}`}${buildReadClock(room.at, now)}${gap === 0 && room.boundBy ? ` (${room.boundBy})` : ""}`,
 			);
 
 /** @param {number|null} printRuns */
@@ -325,7 +328,7 @@ function buildUnreadText({ room, listingReadAt }, now) {
 			? "Session list unread"
 			: `Session list unread since ${buildClock(listingReadAt, now)}`,
 		...buildRoomSegment(room, now),
-	].join(" · ");
+	].join(PHRASE_BREAK);
 }
 
 /**
@@ -348,12 +351,14 @@ function buildCountedText(
 		),
 		...(waiting ?? []).map(
 			(w) =>
-				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildSeatName(w.seat)}`,
+				`${w.count} ${w.count === 1 ? "needs" : "need"} input on ${w.alias ?? buildPlanName(buildSeatName(w.seat))}`,
 		),
-	].join(" · ");
+	].join(PHRASE_BREAK);
 	const readClock =
 		listingReadAt === null ? "" : buildReadClock(listingReadAt, now);
-	return [`${counts}${readClock}`, ...buildRoomSegment(room, now)].join(" · ");
+	return [`${counts}${readClock}`, ...buildRoomSegment(room, now)].join(
+		PHRASE_BREAK,
+	);
 }
 
 /**
@@ -460,10 +465,10 @@ function buildKeyFigure(
  */
 function buildNotSpendingReason(status, picksKey) {
 	const { seats } = status;
-	if (!isLaunching(status)) return "the loop is off";
-	if (picksKey) return "nothing launching";
-	if (seats.next) return "plans have room";
-	return isEveryPlanFull(seats) ? "no credits left" : "waiting on a plan";
+	if (!isLaunching(status)) return "loop off";
+	if (picksKey) return "idle";
+	if (seats.next) return "no need";
+	return isEveryPlanFull(seats) ? "all used" : "waiting";
 }
 
 /**
@@ -501,11 +506,11 @@ function buildSpendState(status, now) {
 	if (running > 0)
 		return {
 			spending: true,
-			text: `Spending now: ${running} on credits${age}`,
+			text: `Spending: ${running} running${age}`,
 		};
 	const picksKey = seats.next?.reason === "overflow";
 	if (isLaunching(status) && picksKey && status.lastTick?.idle === null)
-		return { spending: true, text: "Spending now: plans are full" };
+		return { spending: true, text: "Spending: plans are full" };
 	if (overflow.some((key) => "why" in key))
 		return { spending: false, text: "Spending unknown" };
 	return {
@@ -530,15 +535,42 @@ function buildPlanFigure({ week, weekRead }, now) {
 	return `${weekRead.percent}% used (${age ? `${age} ago` : "age ?"})`; // ruling:R7738-760
 }
 
+/** @param {string} seat */
+const buildPlanName = (seat) => seat.replace(/^~\/\.?/, "");
+
+/** @param {PanelStatus["seats"]["readings"]} readings */
+function readPlanOrder(readings) {
+	const [first] = readings;
+	if (!first || readings.length < 2) return null;
+	const names = readings.map((r) => r.seat).toSorted();
+	return { first, names, at: names.indexOf(first.seat) };
+}
+
+/**
+ * @param {PanelStatus["seats"]} seats
+ * @param {Pending|null} pending
+ * @returns {Row[]}
+ */
+function buildLaunchPlanRows({ readings }, pending) {
+	const plans = readPlanOrder(readings);
+	if (!plans) return [];
+	const { first, at } = plans;
+	const side = at === 0 ? "off" : "on";
+	const state = pending ? "pending" : side;
+	const words = pending ? "switching…" : buildPlanName(first.seat); // ruling:R8686-2
+	return [buildSwitchRow("Launch on", { id: "plan", state }, words), GAP];
+}
+
 /**
  * @param {PanelStatus} status
+ * @param {Pending|null} pending
  * @param {number} now
  * @returns {Row[]}
  */
-function buildPlanRows({ seats }, now) {
+function buildPlanRows({ seats }, pending, now) {
 	if (seats.readings.length === 0) return [];
 	return [
-		SIBLING_GAP,
+		...buildLaunchPlanRows(seats, pending),
 		{ text: "Weekly plan usage", role: "secondary" }, // ruling:R7738-756
 		...seats.readings.flatMap((reading) => {
 			/** @type {Role} */
@@ -550,7 +582,7 @@ function buildPlanRows({ seats }, now) {
 				: "time unread";
 			return [
 				{
-					text: `  ${reading.seat.replace("~/", "")}  ${figure ?? noFigureText}`,
+					text: `  ${buildPlanName(reading.seat)}  ${figure ?? noFigureText}`,
 					role,
 				},
 				...(reading.loggedOut && figure !== null
@@ -573,10 +605,9 @@ function buildCreditRows(status, now) {
 	/** @type {Role} */
 	const role = spending ? "value" : "secondary";
 	return [
-		SIBLING_GAP,
 		{ text: "API credits left", role },
 		...buildKeysInPlanOrder(status).flatMap((key) => {
-			const name = buildSeatLabel({ seat: key.seat }).replace("~/", "");
+			const name = buildPlanName(buildSeatLabel({ seat: key.seat }));
 			/** @type {Role} */
 			const secondary = "secondary";
 			if ("why" in key)
@@ -595,7 +626,6 @@ function buildCreditRows(status, now) {
 				},
 			];
 		}),
-		SIBLING_GAP,
 		!spending && isAllUsedUp(status)
 			? { text: "Plans and API credits all used up", role: "value" }
 			: { text: `  ${text}`, role },
@@ -607,22 +637,29 @@ function buildCreditRows(status, now) {
  * @param {number} now
  * @returns {Row[]}
  */
-function buildLoopBlock({ status, readError, presses }, now) {
+function buildUsageRows({ status, presses }, now) {
+	if (!status) return [];
+	const blocks = [
+		buildPlanRows(status, presses.plan.pending, now),
+		buildCreditRows(status, now),
+	];
+	return blocks.flatMap((rows) => (rows.length > 0 ? [...rows, GAP] : []));
+}
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @returns {[Row, Row]}
+ */
+function buildLoopLines({ status, readError, presses }, now) {
 	const { pending, note } = presses.loop;
-	const usage = status
-		? [...buildPlanRows(status, now), ...buildCreditRows(status, now)]
-		: [];
 	if (pending)
 		return [
-			{
-				text: buildTurningWord(pending.on),
-				role: "value",
-			},
+			{ text: buildTurningWord(pending.on), role: "value" },
 			{
 				text: pending.on ? "" : "Turning off when this check ends",
 				role: "secondary",
 			},
-			...usage,
 		];
 	if (!status)
 		return [
@@ -632,14 +669,26 @@ function buildLoopBlock({ status, readError, presses }, now) {
 			},
 			{ text: readError ?? "", role: "secondary" },
 		];
-	const [first, second] = buildObservedLines(status, now);
+	const [first, observed] = buildObservedLines(status, now);
+	const shown = [note, presses.plan.note].find((n) => isNoteShowing(n, now));
 	return [
 		first,
-		isNoteShowing(note, now)
-			? { text: buildNoticeText(note), role: "value" }
-			: second,
-		...usage,
+		shown ? { text: buildNoticeText(shown), role: "value" } : observed,
 	];
+}
+
+/**
+ * @param {Row[]} rows
+ * @param {number} count
+ * @param {number} width
+ * @returns {Row[]}
+ */
+function buildRowBlock(rows, count, width) {
+	const said = rows
+		.filter((row) => row.text !== "")
+		.flatMap((row) => buildWrappedRows(row, width));
+	const missing = Math.max(count - said.length, 0);
+	return [...said, ...Array.from({ length: missing }, () => GAP)];
 }
 
 /** @param {PanelStatus} status */
@@ -677,6 +726,19 @@ const SWITCH_TEXT = {
 	failed: "[!]",
 };
 
+/**
+ * @param {string} name
+ * @param {Extract<NonNullable<Row["control"]>, {state: SwitchState}>} control
+ * @param {string} detail
+ * @returns {Row}
+ */
+const buildSwitchRow = (name, control, detail) => ({
+	text: name.padEnd(SWITCH_COLUMN) + SWITCH_TEXT[control.state],
+	role: "name",
+	control,
+	...(detail && { detail }),
+});
+
 /** @type {Record<BoxState, string>} */
 const BOX_TEXT = {
 	ticked: "[✓]",
@@ -703,26 +765,25 @@ function buildAwayState({ status, presses: { away } }) {
 
 /**
  * @param {PanelView} view
- * @param {number} now
- * @returns {[Row, Row]}
+ * @returns {Row}
  */
-function buildAwayRows(view, now) {
+function buildAwayRow(view) {
 	const { state, words } = buildAwayState(view);
-	const { status } = view;
-	const { note } = view.presses.away;
-	return [
-		{
-			text: `Away  ${SWITCH_TEXT[state]}${words && `  ${words}`}`,
-			role: "name",
-			control: { id: "away", state },
-		},
-		isNoteShowing(note, now)
-			? { text: buildNoticeText(note), role: "value" }
-			: {
-					text: status && !status.mode ? NO_CONTROL_TEXT : "",
-					role: "secondary",
-				},
-	];
+	return buildSwitchRow("Away", { id: "away", state }, words);
+}
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @returns {Row}
+ */
+function buildAwayNoteRow({ status, presses }, now) {
+	const { note } = presses.away;
+	if (isNoteShowing(note, now))
+		return { text: `Away: ${buildNoticeText(note)}`, role: "value" };
+	return status && !status.mode
+		? { text: `Away: ${NO_CONTROL_TEXT}`, role: "secondary" }
+		: GAP;
 }
 
 /**
@@ -766,7 +827,7 @@ function buildBurnRows(view) {
 	const state = buildBurnState(view);
 	const { status } = view;
 	const { pending, note: report } = view.presses.burn;
-	const word = pending ? `  ${buildTurningWord(pending.on)}` : "";
+	const word = pending ? buildTurningWord(pending.on) : "";
 	const press = buildBurnPress(view);
 	/** @type {Row[]} */
 	const below = [
@@ -781,14 +842,7 @@ function buildBurnRows(view) {
 				]
 			: []),
 	];
-	return [
-		{
-			text: `Burn mode  ${SWITCH_TEXT[state]}${word}`,
-			role: "name",
-			control: { id: "burn", state },
-		},
-		...(below.length > 0 ? [SIBLING_GAP, ...below] : []),
-	];
+	return [buildSwitchRow("Burn mode", { id: "burn", state }, word), ...below];
 }
 
 /**
@@ -858,7 +912,7 @@ const GOAL_CANCEL_ROW = {
  * @returns {Row[]}
  */
 function buildTopicPressRows(found) {
-	if (!found) return [SIBLING_GAP, GOAL_CANCEL_ROW];
+	if (!found) return [GOAL_CANCEL_ROW];
 	const { length } = found.issues;
 	return [
 		{
@@ -921,16 +975,10 @@ function buildUnderGoalRows({ goalResolve, presses }, now) {
 function buildGoalRows(view, now) {
 	const state = buildGoalState(view);
 	const { pending } = view.presses.goal;
-	const word = pending
-		? `  ${pending.on ? "setting…" : buildTurningWord(false)}`
-		: "";
+	const settling = pending?.on ? "setting…" : buildTurningWord(false);
 	return [
-		{
-			text: `Goal  ${SWITCH_TEXT[state]}${word}`,
-			role: "name",
-			control: { id: "goal", state },
-		},
-		SIBLING_GAP,
+		buildSwitchRow("Goal", { id: "goal", state }, pending ? settling : ""),
+		GAP,
 		buildGoalField(view, now),
 		...buildUnderGoalRows(view, now),
 	];
@@ -939,65 +987,106 @@ function buildGoalRows(view, now) {
 /**
  * @param {PanelStatus["repos"][number]} repo
  * @param {Pending|null|undefined} pending
+ * @returns {Row}
+ */
+function buildRepoRow({ name, ticked, disabled }, pending) {
+	const settled = ticked ? "ticked" : "unticked";
+	const pressed = pending ? "pending" : settled;
+	const state = disabled ? "disabled" : pressed;
+	return {
+		text: `${BOX_TEXT[state]} ${name}`,
+		role: disabled || (!ticked && !pending) ? "secondary" : "value",
+		control: { id: "repo", name, state },
+		...(pending && !disabled && { detail: pending.on ? "on…" : "off…" }),
+	};
+}
+
+/**
+ * @param {Row[]} rows
+ * @param {number} count
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildRepoRows({ name, ticked, disabled }, pending) {
-	if (disabled)
-		return [
-			{
-				text: `${BOX_TEXT.disabled} ${name}`,
-				role: "secondary",
-				control: { id: "repo", name, state: "disabled" },
-			},
-			{ text: disabled, role: "secondary" },
-		];
-	if (pending)
-		return [
-			{
-				text: `${BOX_TEXT.pending} ${name}  ${buildTurningWord(pending.on)}`,
-				role: "value",
-				control: { id: "repo", name, state: "pending" },
-			},
-		];
-	const state = ticked ? "ticked" : "unticked";
+const buildClippedRows = (rows, count, width) =>
+	rows.length <= count
+		? rows
+		: rows.slice(0, count).map((row, i) => ({
+				...row,
+				text: i === count - 1 ? fitText(`${row.text}…`, width) : row.text,
+			}));
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @param {number} width
+ * @returns {Row[]}
+ */
+function buildRepoRefusalRows({ status, presses }, now, width) {
+	const [latest] = (status?.repos ?? [])
+		.flatMap((repo) => {
+			const said = presses.repos[repo.name]?.note ?? null;
+			return isNoteShowing(said, now) ? [{ name: repo.name, note: said }] : [];
+		})
+		.toSorted((a, b) => b.note.at - a.note.at);
+	if (!latest) return [];
+	const { name, note } = latest;
+	const { reason, remedy } = note;
+	const lead = reason.startsWith(`${name}: `) ? "" : `${name}: `;
+	/** @param {string} text */
+	const wrap = (text) => buildWrappedRows({ text, role: "value" }, width);
+	const whole = wrap(lead + buildNoticeText(note));
+	if (!remedy || whole.length <= REPO_REFUSAL_ROWS)
+		return buildClippedRows(whole, REPO_REFUSAL_ROWS, width);
+	return [lead + reason, remedy].flatMap((text) =>
+		buildClippedRows(wrap(text), 1, width),
+	);
+}
+
+/**
+ * @param {PanelView} view
+ * @returns {Row[]}
+ */
+function buildReposRows({ status, presses }) {
+	if (!status) return [];
+	const { repos } = status;
+	const onCount = repos.filter((r) => r.ticked && !r.disabled).length;
 	return [
 		{
-			text: `${BOX_TEXT[state]} ${name}`,
-			role: ticked ? "value" : "secondary",
-			control: { id: "repo", name, state },
+			text: "Repos",
+			detail: `${onCount} of ${repos.length} on`,
+			role: "name",
 		},
+		...repos.flatMap((repo) => [
+			GAP,
+			buildRepoRow(repo, presses.repos[repo.name]?.pending),
+			...buildCaptionRows(repo.disabled ? [`   ${repo.disabled}`] : []),
+		]),
 	];
 }
 
 /**
  * @param {PanelView} view
  * @param {number} now
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildReposRows({ status, presses }, now) {
-	if (!status) return [];
-	const { repos } = status;
-	const onCount = repos.filter((r) => r.ticked && !r.disabled).length;
+function buildFootRows(view, now, width) {
+	if (isFieldOpen(view)) return [];
+	const refusal = buildRepoRefusalRows(view, now, width);
+	if (refusal.length > 0) return [GAP, ...refusal];
+	const { focusNote } = view;
 	return [
-		{ text: "Repos", detail: `${onCount} of ${repos.length} on`, role: "name" },
-		SIBLING_GAP,
-		...repos.flatMap((repo) => {
-			const press = presses.repos[repo.name];
-			const note = press?.note ?? null;
-			return [
-				...buildRepoRows(repo, press?.pending),
-				isNoteShowing(note, now)
-					? {
-							text: buildNoticeText(note),
-							role: /** @type {Role} */ ("value"),
-						}
-					: SIBLING_GAP,
-			];
-		}),
-		...REPOS_NOTE.map((text) => ({
-			text,
-			role: /** @type {Role} */ ("secondary"),
-		})),
+		SPARE_GAP,
+		GAP,
+		...(focusNote
+			? [
+					{
+						text: `Focus stayed here: ${focusNote}`,
+						role: /** @type {Role} */ ("value"),
+					},
+				]
+			: []),
+		...buildCaptionRows(KEY_HINT),
 	];
 }
 
@@ -1023,55 +1112,45 @@ const buildPointerKeys = (rows) => [
 /**
  * @param {PanelView} view
  * @param {number} now
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildUnwrappedRows(view, now) {
-	const rows = buildUnpointedRows(view, now);
-	return view.pointer === null || isFieldOpen(view)
+function buildPointedRows(view, now, width) {
+	const rows = buildUnpointedRows(view, now, width);
+	const { pointer } = view;
+	return pointer === null || isFieldOpen(view)
 		? rows
 		: rows.map((row) =>
-				buildPointerKey(row) === view.pointer ? { ...row, pointed: true } : row,
+				buildPointerKey(row) === pointer ? { ...row, pointed: true } : row,
 			);
 }
 
 /**
  * @param {PanelView} view
  * @param {number} now
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildUnpointedRows(view, now) {
+function buildUnpointedRows(view, now, width) {
 	const state = buildLoopState(view);
 	return [
-		{
-			text: `Refill loop  ${SWITCH_TEXT[state]}`,
-			role: "name",
-			control: { id: "loop", state },
-		},
-		SIBLING_GAP,
-		...buildLoopBlock(view, now),
-		...SECTION_GAP,
-		...buildAwayRows(view, now),
+		buildSwitchRow("Refill loop", { id: "loop", state }, ""),
+		GAP,
+		...buildRowBlock(buildLoopLines(view, now), LOOP_BLOCK_ROWS, width),
+		SPARE_GAP,
+		...buildUsageRows(view, now),
+		SPARE_GAP,
+		buildAwayRow(view),
+		buildAwayNoteRow(view, now),
 		...buildBurnRows(view),
-		...SECTION_GAP,
+		GAP,
 		...buildGoalRows(view, now),
-		...SECTION_GAP,
+		SPARE_GAP,
+		GAP,
 		...(view.goalResolve?.found
 			? buildTopicSetRows(view.goalResolve.found)
-			: buildReposRows(view, now)),
-		...(isFieldOpen(view)
-			? []
-			: [
-					SIBLING_GAP,
-					...(view.focusNote
-						? [
-								{
-									text: `Focus stayed here: ${view.focusNote}`,
-									role: /** @type {Role} */ ("value"),
-								},
-							]
-						: []),
-					...buildCaptionRows(KEY_HINT),
-				]),
+			: buildReposRows(view)),
+		...buildFootRows(view, now, width),
 	];
 }
 
@@ -1083,6 +1162,14 @@ function buildLoopPress({ status, presses }) {
 	if (!status.running && (status.crashed || status.stop))
 		return { argv: ["set", "--resume"], on: true };
 	return null;
+}
+
+/** @param {PanelView} view */
+function buildPlanPress({ status, presses }) {
+	if (presses.plan.pending || !status) return null;
+	const plans = readPlanOrder(status.seats.readings);
+	const plan = plans?.names[(plans.at + 1) % plans.names.length];
+	return plan ? { argv: ["set", "--launch-on", plan], on: true } : null;
 }
 
 /** @param {PanelView} view */
@@ -1255,7 +1342,8 @@ function createPanel({
 		focusNote: null,
 		scroll: 0,
 	};
-	const buildViewRows = () => buildRows(view, now(), columns());
+	const buildViewRows = () =>
+		buildRows(view, now(), { columns: columns(), height: height() });
 	let focusGone = false;
 	let returning = false;
 	let reading = false;
@@ -1723,6 +1811,9 @@ function createPanel({
 			case "away":
 				await runLoopPress(buildAwayPress(view), view.presses.away);
 				break;
+			case "plan":
+				await runLoopPress(buildPlanPress(view), view.presses.plan);
+				break;
 			case "burn":
 				await pressBurn();
 				break;
@@ -1823,6 +1914,17 @@ function buildWrappedLines(text, width) {
 	const lines = [];
 	let rest = chars.slice(indent);
 	while (rest.length > room) {
+		const phrase = rest
+			.slice(0, room + 1)
+			.join("")
+			.lastIndexOf(PHRASE_BREAK);
+		const after = rest.join("").slice(phrase + PHRASE_BREAK.length);
+		const [next = ""] = after.split(PHRASE_BREAK);
+		if (phrase > 0 && [...next].length <= room) {
+			lines.push(margin + rest.join("").slice(0, phrase));
+			rest = [...after];
+			continue;
+		}
 		const space = rest.lastIndexOf(" ", room);
 		const cut = space > 0 ? space : room;
 		lines.push(margin + rest.slice(0, cut).join("").trimEnd());
@@ -1832,21 +1934,52 @@ function buildWrappedLines(text, width) {
 }
 
 /**
- * @param {PanelView} view
- * @param {number} now
- * @param {number} columns
+ * @param {Row} row
+ * @param {number} width
  * @returns {Row[]}
  */
-function buildRows(view, now, columns) {
+const buildWrappedRows = (row, width) =>
+	isImaged(row.control) || row.caret !== undefined || row.detail
+		? [row]
+		: buildWrappedLines(row.text, width).map((text, i) => ({
+				...row,
+				text,
+				pointed: row.pointed && i === 0,
+			}));
+
+/**
+ * @param {PanelView} view
+ * @returns {PanelView}
+ */
+const buildRestingView = (view) => ({
+	...view,
+	presses: buildPresses(),
+	goalEdit: null,
+	goalResolve: null,
+	focusNote: null,
+});
+
+/**
+ * @param {PanelView} view
+ * @param {number} now
+ * @param {{columns: number, height: number}} size
+ * @returns {Row[]}
+ */
+function buildRows(view, now, { columns, height }) {
 	const width = countRowCells(columns);
-	return buildUnwrappedRows(view, now).flatMap((row) =>
-		isImaged(row.control) || row.caret !== undefined || row.detail
-			? [row]
-			: buildWrappedLines(row.text, width).map((text, i) => ({
-					...row,
-					text,
-					pointed: row.pointed && i === 0,
-				})),
+	/** @param {PanelView} shown */
+	const buildAllRows = (shown) =>
+		buildPointedRows(shown, now, width).flatMap((row) =>
+			buildWrappedRows(row, width),
+		);
+	const rows = buildAllRows(view);
+	const atRest = buildAllRows(buildRestingView(view));
+	const excess = Math.max(atRest.length - countDrawnRows(height), 0);
+	const spare = atRest.filter((row) => row.spare).length;
+	const kept = Math.max(spare - excess, 0);
+	return rows.filter(
+		(row, i) =>
+			!row.spare || rows.slice(0, i).filter((r) => r.spare).length < kept,
 	);
 }
 

@@ -547,7 +547,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 				edges = {} as Record<string, string[]>,
 				gateRead = undefined as
 					| ((
-							command: string,
+							command: string | null,
 							weight: unknown,
 							climb: number,
 							reads: GateReads,
@@ -668,13 +668,13 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 		});
 
 		it("queues a run naming its own test files, the gate asked about those files", async () => {
-			const gateRead = vi.fn((_command: string) => null);
+			const gateRead = vi.fn((_command: string | null) => null);
 			const got = await launch(["--queue", "a.test.ts", "-t", "two words"], {
 				gateRead,
 			});
 			expect(got.joined).toHaveBeenCalledTimes(1);
 			expect(gateRead).toHaveBeenCalledWith(
-				"npm run test -- a.test.ts -t 'two words'",
+				"node run-vitest.js a.test.ts -t 'two words'",
 				{ resolvedFiles: 1, wholeSlot: false },
 				0,
 				{ onAdmission: expect.any(Function) },
@@ -705,7 +705,7 @@ describe("`--changed`, expanded against the read graph (mantahostels#2095)", () 
 			for (const admission of [peak, ladder]) {
 				const got = await launch(["--queue", "a.test.ts"], {
 					gateRead: (
-						_command: string,
+						_command: string | null,
 						_weight: unknown,
 						_climb: number,
 						reads: GateReads,

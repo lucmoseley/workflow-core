@@ -97,7 +97,7 @@ function buildHostPorts(root, log) {
 }
 
 /**
- * @param {string} command
+ * @param {string | null} command
  * @param {string | undefined} root
  * @param {{ weight?: import("./suite-handoff.js").CarriedWeight | null, climbMb?: number, allClimbMb: () => number, gateSeats: () => import("./suite-ladder.js").GateSeats } & import("./suite-queue.js").GateReads} reads
  * @returns {import("./gate-wait.js").GateDenial | null}
@@ -122,17 +122,18 @@ function readGate(
 	/** @param {string} what @param {string} [detail] */
 	const log = (what, detail) =>
 		ignoreFailure(() => logError("guard-suite-concurrency", what, detail));
-	const { decide } = require("./suite-concurrency.js");
+	const { decide, decideWeighed } = require("./suite-concurrency.js");
 	const { kitContext, sharedReaders } = require("./kit-context.js");
 	const env = { root: host, payload: { cwd: host }, log };
 	const ctx = kitContext(env, sharedReaders(host, log));
-	const verdict = decide(command, {
+	const ports = {
 		...ctx,
 		told: () => true,
 		readLatch: () => "",
 		...treePorts(host),
 		...buildHostPorts(host, log),
-		climbMb: (scope) => (scope === "all" ? allClimbMb() : climbMb),
+		climbMb: (/** @type {import("./suite-queue.js").ClimbScope} */ scope) =>
+			scope === "all" ? allClimbMb() : climbMb,
 		gateSeats,
 		launchWeight: weight,
 		runCapMb: capMb,
@@ -140,8 +141,10 @@ function readGate(
 		...(onAdmission ? { noteAdmission: onAdmission } : {}),
 		tree: () =>
 			treePorts(root ?? require("./host-root.js").sessionTree({}) ?? host),
-		fullLaunchPlain: () => ({ plain: false }),
-	});
+		fullLaunchPlain: () => /** @type {const} */ ({ plain: false }),
+	};
+	const verdict =
+		command === null ? decideWeighed(ports) : decide(command, ports);
 	if (!verdict || !("deny" in verdict)) return null;
 	return "gate" in verdict ? verdict.gate : { limb: "count" };
 }

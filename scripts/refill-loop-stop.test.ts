@@ -301,7 +301,7 @@ describe("stop and status", () => {
 		const Week = ceilingsOf({}).week;
 		const seats = () => [".claude2", ".claude3"].map((n) => path.join(dir, n));
 		const markerPath = () => path.join(dir, "typed-marker");
-		const expectedLine = `~/.claude3 week 40% 5h 20%, ~/.claude2 week ${Week}% 5h 95%; next ~/.claude3 (last typed on); passed over ~/.claude2 week ${Week}% ≥ ${Week}%, 5h 95% ≥ 90%`;
+		const expectedLine = `~/.claude3 week 40% 5h 20%, ~/.claude2 week ${Week}% 5h 95%; next ~/.claude3 (chosen plan); passed over ~/.claude2 week ${Week}% ≥ ${Week}%, 5h 95% ≥ 90%`;
 
 		beforeEach(() => {
 			fs.mkdirSync(path.join(dir, ".claude"));
@@ -323,13 +323,14 @@ describe("stop and status", () => {
 			});
 			fs.writeFileSync(
 				markerPath(),
-				`${new Date(now).toISOString()}\n${path.join(dir, ".claude3")}\n`,
+				`${new Date(now).toISOString()}\n${path.join(dir, ".claude2")}\n`,
 			);
 			fs.writeFileSync(
 				path.join(dir, ".refill-loop-control.json"),
 				JSON.stringify({
 					runFrom: now,
 					stopRequested: false,
+					launchSeat: path.join(dir, ".claude3"),
 					seats: seats(),
 					scope: { mode: "normal", repos: [], goal: null },
 				}),
@@ -343,6 +344,7 @@ describe("stop and status", () => {
 			const r = await runEnv({ WFC_PRESENCE_MARKER: markerPath() }, "status");
 			expect(r.status).toBe(0);
 			expect(seatsLines(r.stdout)).toEqual([`seats:     ${expectedLine}`]);
+			expect(r.stdout).toMatch(/^launch on: ~\/\.claude3$/m);
 		});
 
 		it("carries the same fields in status --json", async () => {
@@ -365,7 +367,7 @@ describe("stop and status", () => {
 			});
 			expect(view.next).toEqual({
 				seat: "~/.claude3",
-				reason: "last typed on",
+				reason: "chosen plan",
 			});
 			expect(view.passedOver).toEqual([
 				{

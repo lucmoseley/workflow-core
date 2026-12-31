@@ -349,7 +349,7 @@ describe("the panel's terminal", () => {
 });
 
 describe("the wheel", () => {
-	const Repos = ["a", "b", "c", "d", "e", "f"].map((name) => ({
+	const Repos = [..."abcdefghijkl"].map((name) => ({
 		name,
 		root: `/${name}`,
 		ticked: false,
@@ -385,11 +385,11 @@ describe("the wheel", () => {
 
 	it("redraws lower down the rows, and a click then presses the row showing", async () => {
 		const t = await shortTerminal();
-		expect(t.text()).not.toContain("[ ] f");
+		expect(t.text()).not.toContain("[ ] l");
 		t.stdin.emit("data", WheelDown.repeat(20));
-		t.stdin.emit("data", clickAt(drawnRowOf(t, "[ ] f")));
+		t.stdin.emit("data", clickAt(drawnRowOf(t, "[ ] l")));
 		await vi.advanceTimersByTimeAsync(0);
-		expect(ticks()).toEqual([["set", "--tick", "f", "--json"]]);
+		expect(ticks()).toEqual([["set", "--tick", "l", "--json"]]);
 	});
 
 	it("presses the row showing when a click shares a read with a wheel report", async () => {

@@ -9,7 +9,13 @@ const { readPsRows, readTreePssKb, sampleTreePeak } = require("./admission.js");
 const { caught } = require("./caught.js");
 const { spawnOrThrow } = require("./child-spawn.js");
 const { readLoad1 } = require("./cpu-sample.js");
-const { readBytes, readText } = require("./file-read.js");
+const { dataOrThrow, readBytes, readText } = require("./file-read.js");
+const {
+	ROUTE_DOC,
+	describeUnread,
+	hasPythonTest,
+	parseRouteRows,
+} = require("./python-routes.js");
 const { MARKERS_REL, markersDir } = require("./marker-root.js");
 const { appendRetained } = require("./retained-jsonl.js");
 const {
@@ -272,6 +278,26 @@ function rerunsOf(files, test, python) {
 
 /**
  * @param {string} dir
+ * @returns {{ routesPython: boolean } | string}
+ */
+function readPythonRouting(dir) {
+	const { rows, unread } = parseRouteRows(
+		dataOrThrow(readText(path.join(dir, ROUTE_DOC))) ?? "",
+	);
+	if (unread.length > 0) return describeUnread(unread);
+	if (!rows.some((r) => r.kind === "test")) return { routesPython: false };
+	const tracked = execGit(["ls-files", "-z", "--", "*.py"], {
+		cwd: dir,
+		encoding: "utf8",
+	})
+		.toString()
+		.split("\0")
+		.filter(Boolean);
+	return { routesPython: hasPythonTest(rows, tracked) };
+}
+
+/**
+ * @param {string} dir
  * @param {string} pytest
  * @param {string[]} files
  * @param {(dir: string) => string|null} timings
@@ -279,15 +305,16 @@ function rerunsOf(files, test, python) {
  */
 function readRunsAt(dir, pytest, files, timings) {
 	let config;
+	let routing;
 	try {
 		config = readConfig({ root: dir, quiet: true });
+		routing = readPythonRouting(dir);
 	} catch (err) {
-		return `the config at the sha will not read: ${caught(err).message}`;
+		return `the config or route table at the sha will not read: ${caught(err).message}`;
 	}
+	if (typeof routing === "string") return routing;
+	const { routesPython } = routing;
 	const { test, full_test } = config.commands;
-	const routesPython = Object.values(config.pythonRoutes ?? {}).includes(
-		"test",
-	);
 	/** @type {Run} */
 	const python = {
 		command: "node",
