@@ -13,7 +13,7 @@ Tier tags: [standard or field body], [named expert], [survey or curated list], [
 - Vitest `--changed` uses the static module graph. The experimental `experimental.recordDependencies` option records the modules each test file loads, and uses that record "instead of the static module graph". A test file with no record always runs. https://vitest.dev/guide/cli (`--changed`, `experimental.recordDependencies`). [standard or field body]
 - Nx `affected` finds changed files with Git, then maps them to projects through the project graph: "Determine which projects depend on the projects you modified." https://nx.dev/docs/features/ci-features/affected. [standard or field body]
 - Agreement (4 sources): select by a file-to-test dependency map, measured or static.
-- workflow-core's read-edge manifest (`scripts/generate-test-read-edges.js`, `scripts/lib/test-read-edges.js`) is a static map: it reads source text and runs nothing, unlike Microsoft TIA and Vitest `recordDependencies`. The lander's full run (`scripts/queue-lander.js`) catches what it misses. The manifest's generator (what the tool does) [standard or field body]
+- workflow-core's read-edge manifest (`scripts/generate-test-read-edges.js`, `scripts/lib/test-read-edges.js`) is a static map: it reads source text and runs nothing. The lander's full run (`scripts/queue-lander.js`) catches what it misses. The manifest's generator (what the tool does) [standard or field body]
 
 ### Safety rules that all leaders apply
 
