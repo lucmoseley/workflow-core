@@ -33,8 +33,7 @@ function buildRepoWithTar(body: string) {
 	return { repo, held };
 }
 
-const HELD_TAR = `if [ ! -e "$TAR_HELD" ]; then : >"$TAR_HELD"; exec sleep 60; fi
-PATH="\${PATH#*:}" exec tar "$@"`;
+const HELD_TAR = `: >"$TAR_HELD"; exec sleep ${SETTLE_MS / 1000}`;
 
 describe("the after-commit run and a later commit", () => {
 	it(
@@ -63,7 +62,7 @@ describe("the after-commit run and a later commit", () => {
 	);
 
 	it(
-		"reports no fault for a child its own replacement signalled",
+		"reports no fault for a child its own replacement signalled (#8724)",
 		async () => {
 			const { repo, held } = buildRepoWithTar(HELD_TAR);
 			const first = await repo.commitAndStart();
@@ -92,7 +91,7 @@ describe("the after-commit run and a later commit", () => {
 	);
 
 	it(
-		"still reports a tar that fails in a run nothing replaced",
+		"still reports a tar that fails in a run nothing replaced (#8724)",
 		async () => {
 			const { repo } = buildRepoWithTar("exit 1");
 			await repo.commitAndStart();
