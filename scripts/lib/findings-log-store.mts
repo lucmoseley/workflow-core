@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { stateDir } from "./arbiter-core.js";
+import { stateDirOf } from "./arbiter-core.js";
 import { withDirLock } from "./dir-lock.js";
 import { readText } from "./file-read.js";
 import {
@@ -93,8 +93,12 @@ export function findingsStoreAt(file: string): Store {
 	};
 }
 
-export const findingsLogFile = (repo: string) =>
-	path.join(stateDir(), "findings-log", `${repo.replace("/", "__")}.jsonl`);
+export const findingsLogFile = (repo: string, root?: string) =>
+	path.join(
+		stateDirOf(root),
+		"findings-log",
+		`${repo.replace("/", "__")}.jsonl`,
+	);
 
-export const hostFindingsStore = (repo: string) =>
-	findingsStoreAt(findingsLogFile(repo));
+export const hostFindingsStore = (repo: string, root?: string) =>
+	findingsStoreAt(findingsLogFile(repo, root));

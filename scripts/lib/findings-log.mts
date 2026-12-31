@@ -98,7 +98,7 @@ const normaliseCheck = (check: string) =>
 		? "-"
 		: normaliseCodeWord(check.trim().replace(/\s+/g, "-"));
 
-const normaliseFile = (file: string) =>
+export const normaliseFile = (file: string) =>
 	file.trim().replace(/^\.\//, "").replaceAll("\\", "/");
 
 export const FINGERPRINT_FLAGS = [

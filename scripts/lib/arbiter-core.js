@@ -968,6 +968,7 @@ module.exports = {
 	splitSubject,
 	stateDir,
 	stateDirFor,
+	stateDirOf,
 	subjectDirty,
 	subjectFor,
 	subjectPath,

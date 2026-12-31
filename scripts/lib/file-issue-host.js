@@ -15,6 +15,7 @@ const { addDebt, filingDebt } = require("./rulings-owed.mts");
 const { readHomeRefusal } = require("./commit-home.mts");
 const { fromEnv } = require("./session-id.js");
 const { hostFindingsStore } = require("./findings-log-store.mts");
+const { readCoreRoute } = require("./core-route.mts");
 const { readTrackedFiles } = require("./title-area.mts");
 const { readSubsystemMap } = require("./findings-log.mts");
 const { appendSignatureLine } = require("./fault-signature.js");
@@ -52,9 +53,10 @@ const buildHostPorts = () => ({
 	readCommit: (rev) => readCommit(gitReader(), rev),
 	now,
 	readSession: (session) => readSessionCalls(session),
-	readRulings: () => loadRegister(worktreeRoot()),
+	readRulings: (root) => loadRegister(root ?? worktreeRoot()),
 	readHomeRefusal: () => readHomeRefusal(worktreeRoot()),
 	findings: hostFindingsStore,
+	coreRoute: readCoreRoute,
 	tracked: () => readTrackedFiles(),
 	subsystems: readSubsystemMap,
 	sessionId: () => fromEnv(),

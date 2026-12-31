@@ -85,7 +85,7 @@ const { STATEMENT_HINT } = require("./rulings-paths.mts");
 
 const HUMAN_LABEL = takesLabel("human");
 
-const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--severe reached|fails-open|red-main | --fingerprint-file <path> --fingerprint-check <name> --fingerprint-kind <kind>] [--caused-by SHA[,SHA…]] [--felt-in REPO] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
+const USAGE = `usage: node ${scriptPath("file-issue.js")} --title T --label L [--label L…] (--parent P | --standalone "<why>") --body-file F|- --origin <class> (--fault-signature <file> | --no-fault) [--severe reached|fails-open|red-main | --fingerprint-file <path, the core file for a core fault> --fingerprint-check <name> --fingerprint-kind <kind>] [--caused-by SHA[,SHA…]] [--felt-in REPO] [--assign-self] [--distinct-from N[,N…]] [--size-line-checked N[,N…]]\n       node ${scriptPath("file-issue.js")} --check "<title>"`;
 
 /** @type {import("./cli-args.js").CliSpec} */
 const SPEC = {
@@ -125,13 +125,15 @@ const SPEC = {
  * @property {(rev: string) => ReturnType<typeof import("./commit-sha.js").readCommit>} readCommit
  * @property {() => number} now
  * @property {(session: string) => import("./finding-route.mts").SessionCalls | null} readSession
- * @property {(repo: string) => import("./findings-log.mts").Store} findings
+ * @property {(repo: string, root?: string) => import("./findings-log.mts").Store} findings
+ * @property {(file: string, at: {tracked: () => ReadonlySet<string>}) =>
+ *   ReturnType<typeof import("./core-route.mts").readCoreRoute>} coreRoute
  * @property {() => ReadonlySet<string>} tracked
  * @property {() => import("./findings-log.mts").SubsystemMap} subsystems
  * @property {() => string | null} sessionId
  * @property {(sessionId: string, repo: string, n: number) => void} oweFiling
  * @property {(line: Record<string, unknown>) => void} appendSignature
- * @property {import("./rulings-filing.mts").RulingsPorts["readRulings"]} readRulings
+ * @property {(root?: string) => import("./rulings.mts").Register} readRulings
  * @property {() => string | null} readHomeRefusal
  */
 
@@ -457,21 +459,35 @@ function logFinding(io, ports, parsed) {
 		);
 	});
 	if (isStop(read)) return read;
-	const { opts, body, repo, declared, labels } = read;
+	const { opts, repo: own, declared, labels } = read;
+	const given = {
+		file: flagValue(parsed.flags, "--fingerprint-file"),
+		check: flagValue(parsed.flags, "--fingerprint-check"),
+		kind: flagValue(parsed.flags, "--fingerprint-kind"),
+	};
+	let route;
 	let print;
 	try {
+		route = given.file?.trim()
+			? ports.coreRoute(given.file, { tracked: ports.tracked })
+			: null;
+		if (route && "refusal" in route)
+			return io.fail(`${route.refusal} Nothing logged.`, 1);
+		const core = route;
 		print = readFingerprint(
-			{
-				file: flagValue(parsed.flags, "--fingerprint-file"),
-				check: flagValue(parsed.flags, "--fingerprint-check"),
-				kind: flagValue(parsed.flags, "--fingerprint-kind"),
-			},
-			ports.tracked,
+			core ? { ...given, file: core.file } : given,
+			core ? () => new Set([core.file]) : ports.tracked,
 		);
 	} catch (e) {
 		return io.fail(`${caught(e).message}. Nothing logged.`, 1);
 	}
 	if ("refusal" in print) return io.fail(`${print.refusal} Nothing logged.`, 2);
+	const repo = route ? route.repo : own;
+	const body =
+		route && opts.feltIn === undefined
+			? withFeltIn(read.body, route.feltIn)
+			: read.body;
+	const at = route ? portsOfCore(ports, route.root) : ports;
 	/** @type {import("./findings-log.mts").Sighting} */
 	const sighting = {
 		type: "sighting",
@@ -482,11 +498,11 @@ function logFinding(io, ports, parsed) {
 		labels,
 		declared,
 		session: ports.sessionId(),
-		source: opts.parent ?? null,
+		source: route ? null : (opts.parent ?? null),
 		time: new Date(ports.now()).toISOString(),
 	};
-	const store = ports.findings(repo);
-	const checked = checkDueSighting(io, ports, { repo, store, sighting });
+	const store = ports.findings(repo, route?.root);
+	const checked = checkDueSighting(io, at, { repo, store, sighting });
 	if (isStop(checked)) return checked;
 	const { said } = recordSighting(
 		{
@@ -494,14 +510,38 @@ function logFinding(io, ports, parsed) {
 			gh: ports.gh,
 			repo,
 			now: ports.now,
-			appendSignature: ports.appendSignature,
-			vet: buildPromotionVet(ports, repo, checked),
+			appendSignature: at.appendSignature,
+			vet: buildPromotionVet(at, repo, checked),
 		},
 		sighting,
 	);
+	if (route)
+		io.out(
+			`${route.file} is workflow-core's: logged in ${route.repo}'s findings log, not ${own}'s.\n`,
+		);
 	io.out(said);
 	return null;
 }
+
+/**
+ * @param {FileIssuePorts} ports
+ * @param {string} root
+ * @returns {FileIssuePorts}
+ */
+const portsOfCore = (ports, root) => ({
+	...ports,
+	readRulings: () => ports.readRulings(root),
+	appendSignature: () => {
+		throw new Error("this checkout is not workflow-core's");
+	},
+});
+
+/**
+ * @param {string} body
+ * @param {string} repo
+ */
+const withFeltIn = (body, repo) =>
+	`${body.trimEnd()}\n\n${buildFeltInLine(repo)}\n`;
 
 /**
  * @param {Streams} io
@@ -685,7 +725,7 @@ function readFilingBody(io, ports, opts) {
 		);
 	return opts.feltIn === undefined
 		? body
-		: `${body.trimEnd()}\n\n${buildFeltInLine(opts.feltIn)}\n`;
+		: withFeltIn(body, opts.feltIn);
 }
 
 /**
