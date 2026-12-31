@@ -337,13 +337,19 @@ function readManifestVersion(pluginRoot) {
 }
 
 /**
+ * @param {string|null|undefined} ref
+ * @returns {string|null}
+ */
+function tagVersion(ref) {
+	return ref && isTagRef(ref) ? ref.replace(/^v/, "") : null;
+}
+
+/**
  * @param {string} pluginRoot
  * @param {string|null} [ref]
  */
 function readCoreVersion(pluginRoot, ref) {
-	const full =
-		readManifestVersion(pluginRoot) ||
-		(ref && isTagRef(ref) ? ref.replace(/^v/, "") : "1.0.0");
+	const full = readManifestVersion(pluginRoot) || tagVersion(ref) || "1.0.0";
 	const [major, minor = "0"] = full.split(".");
 	return `${major}.${minor}`;
 }
@@ -541,12 +547,10 @@ function init(at) {
 
 	const source = installSource(at);
 
-	const walkedFrom =
+	const startVersion =
 		source.source === "directory"
 			? readManifestVersion(givenRoot)
-			: isTagRef(source.ref)
-				? source.ref
-				: null;
+			: tagVersion(source.ref);
 
 	w.write(
 		CONFIG_PATH,
@@ -558,7 +562,7 @@ function init(at) {
 			commands,
 			refillPanel: at.refillPanel,
 			roadmapVersion: version,
-			walkedTo: walkedFrom ? `v${walkedFrom.replace(/^v/, "")}` : undefined,
+			walkedTo: startVersion ? `v${startVersion}` : undefined,
 		}),
 		{ once: true },
 	);

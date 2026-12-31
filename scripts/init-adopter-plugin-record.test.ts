@@ -59,12 +59,7 @@ describe("init in a fresh repository", () => {
 			expect(config.walkedTo).toBe(`v${plugin.version}`);
 		});
 
-		it.each([
-			["v1.1.0", "v1.1.0"],
-			["1.1.0", "v1.1.0"],
-			["main", undefined],
-			["0123456789abcdef0123456789abcdef01234567", undefined],
-		])("records walkedTo for a url-sourced install at the version its ref %s names, not the running core's (#8730)", (ref, walkedTo) => {
+		const walkedToAtRef = (ref: string) => {
 			const { dir } = repo();
 			const configDir = fs.mkdtempSync(
 				path.join(os.tmpdir(), "adopter-config-"),
@@ -95,8 +90,22 @@ describe("init in a fresh repository", () => {
 			const config = JSON.parse(
 				fs.readFileSync(path.join(dir, ".claude/workflow-core.json"), "utf8"),
 			);
-			expect(config.walkedTo).toBe(walkedTo);
-		});
+			return config.walkedTo;
+		};
+
+		it.each(["v1.1.0", "1.1.0"])(
+			"records walkedTo at the tag a url-sourced install's ref %s names, not the running core's version (#8730)",
+			(ref) => {
+				expect(walkedToAtRef(ref)).toBe("v1.1.0");
+			},
+		);
+
+		it.each(["main", "0123456789abcdef0123456789abcdef01234567"])(
+			"records no walkedTo for a url-sourced install at ref %s, which names no version (#8730)",
+			(ref) => {
+				expect(walkedToAtRef(ref)).toBeUndefined();
+			},
+		);
 
 		it("url-source run records its ref, claiming no resolved sha before install runs", () => {
 			const { dir } = repo();
