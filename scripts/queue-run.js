@@ -24,6 +24,7 @@ const {
 	buildLaunchPorts,
 } = require("./lib/suite-concurrency-host.js");
 const {
+	asPytestRun,
 	hasNamedTestFiles,
 	isNativeRun,
 	isQueueable,
@@ -588,10 +589,11 @@ function lineInTurn(unwrapped, ports) {
 	if (lines.size !== 1 || script === undefined) return null;
 	const inTurn = require("./lib/shell-chain.mts").testsInTurn(script, {
 		isTest: (/** @type {string[]} */ w) => isQueueable(w, ports),
-		isNamed: (/** @type {string[]} */ w) => hasNamedTestFiles(w, ports.runners),
+		isNamed: (/** @type {string[]} */ w) =>
+			hasNamedTestFiles(asPytestRun(w, ports), ports.runners),
 		isRoot: (/** @type {string} */ dir) => path.resolve(dir) === hostRoot(),
 	});
-	return inTurn && { inTurn };
+	return inTurn && { inTurn: inTurn.map((w) => asPytestRun(w, ports)) };
 }
 
 /**
@@ -903,7 +905,9 @@ function otherRunShape(words) {
 	try {
 		const ports = buildLaunchPorts({ root: hostRoot(), log });
 		const unwrapped = unwrapArgv(words).filter((u) => u.words.length > 0);
-		const launches = unwrapped.map(({ words: inner }) => inner);
+		const launches = unwrapped.map(({ words: inner }) =>
+			asPytestRun(inner, ports),
+		);
 		const runs = launches.filter((inner) => isQueueable(inner, ports));
 		if (runs.length === 0) return { shape: null };
 		if (runs.every((r) => hasNamedTestFiles(r, ports.runners)))

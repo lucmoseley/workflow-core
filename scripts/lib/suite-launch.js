@@ -33,6 +33,7 @@ const {
  * @typedef {object} LaunchPorts
  * @property {() => string[]} runners
  * @property {(script: string) => boolean} isWrapperScript
+ * @property {() => Record<string, unknown> | null} [packageScripts]
  */
 
 const afterSlash = (/** @type {string} */ w) => w.slice(w.lastIndexOf("/") + 1);
@@ -512,6 +513,63 @@ function pytestPathWords(argv) {
 	);
 }
 
+const UNREAD_BODY = /[;&|<>()`$\\'"*?{}\n#]/;
+const ASSIGNMENT = /^\w+=/;
+const PYTEST_PLAIN_FLAGS = new Set([
+	"--exitfirst",
+	"--quiet",
+	"--strict-markers",
+	"--verbose",
+	"-q",
+	"-s",
+	"-v",
+	"-vv",
+	"-x",
+]);
+
+/** @param {string} word @param {number} i @param {string[]} argv */
+const isKnownPytestWord = (word, i, argv) =>
+	!word.startsWith("-") ||
+	PYTEST_PLAIN_FLAGS.has(word) ||
+	PYTEST_VALUED_FLAGS.has(word.split("=")[0] ?? "") ||
+	PYTEST_VALUED_FLAGS.has(argv[i - 1] ?? "") ||
+	/^-n(\d+|auto)$/.test(word);
+
+/**
+ * @param {Record<string, unknown>} scripts
+ * @param {string} script
+ * @returns {string[] | null}
+ */
+function wrapperArgsOf(scripts, script) {
+	const body = scripts[script];
+	if (typeof body !== "string" || UNREAD_BODY.test(body)) return null;
+	if (`pre${script}` in scripts || `post${script}` in scripts) return null;
+	const words = body.trim().split(/\s+/);
+	const at = words.findIndex((w) => !ASSIGNMENT.test(w));
+	if (words.slice(0, at).some((w) => w.startsWith("PYTEST_"))) return null;
+	const head = nodeScriptLaunch(words.slice(at));
+	return head && afterSlash(head.script) === PYTEST_WRAPPER
+		? head.operands
+		: null;
+}
+
+/**
+ * @param {string[]} words
+ * @param {LaunchPorts} ports
+ * @returns {string[]}
+ */
+function asPytestRun(words, { packageScripts }) {
+	const run = packageScriptOf(words);
+	if (!run || run.elsewhereOptions.length > 0) return words;
+	const scripts = packageScripts?.();
+	const args = scripts ? wrapperArgsOf(scripts, run.script) : null;
+	if (args === null) return words;
+	const typed = launchOwnWords(run, words);
+	const given = [...args, ...(typed[0] === "--" ? typed.slice(1) : typed)];
+	const own = given.length === 1 && given[0] === "--full" ? [] : given;
+	return own.every(isKnownPytestWord) ? ["pytest", ...own] : words;
+}
+
 /** @param {string[]} argv */
 function isWholePytestRun(argv) {
 	const own = argv[0] === "--" ? argv.slice(1) : argv;
@@ -663,7 +721,18 @@ function buildRunLaunchPorts(call, runners) {
 		},
 		"`--queue` offered without knowing whether its npm scripts run run-vitest.js",
 	);
-	return (run) => ({ runners, isWrapperScript: wrapperCheckFor(run) });
+	const { walkStart } = require("./shell-parse.js");
+	const callCwd = walkStart(call);
+	return (run) => ({
+		runners,
+		isWrapperScript: wrapperCheckFor(run),
+		packageScripts: () =>
+			readNpmPrefixScripts(
+				run.dirs()[0] || callCwd,
+				call,
+				"a package script's run read as no pytest run",
+			),
+	});
 }
 
 /**
@@ -728,6 +797,7 @@ const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => false };
 
 module.exports = {
 	NO_HOST_PORTS,
+	asPytestRun,
 	bareVitestArgs,
 	buildLiveReads,
 	launchForm,

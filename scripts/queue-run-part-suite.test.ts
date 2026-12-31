@@ -101,7 +101,7 @@ describe("queue-run.js", () => {
 			expect(caps).toEqual([2340]);
 		});
 
-		it("hands a whole native run, alone or chained after a named one, its repo's measured whole-run peak, and a wrapper none (#5877)", async () => {
+		it("hands a whole native run, alone or chained after a named one, its repo's measured whole-run peak, and a package script it cannot read none (#5877)", async () => {
 			const { f, gateLog, caps, read } = capReader();
 			const commands = [
 				"pytest",
@@ -172,6 +172,102 @@ describe("queue-run.js", () => {
 				expect(await done).toBe(0);
 			}
 			expect(caps).toEqual([2340, 180, 206]);
+		});
+
+		const declarePytestScript = (dir: string, body: string) => {
+			const host = path.join(dir, "scripted");
+			fs.mkdirSync(host, { recursive: true });
+			fs.writeFileSync(
+				path.join(host, "package.json"),
+				JSON.stringify({ scripts: { test: body } }),
+			);
+			vi.stubEnv("CLAUDE_PROJECT_DIR", host);
+		};
+
+		const chargesOf = async (body: string, commands: string[][]) => {
+			const { f, gateLog, caps, read } = capReader();
+			declarePytestScript(f.dir, body);
+			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
+			fs.writeFileSync(
+				namedRunLog,
+				`${JSON.stringify({ at: new Date().toISOString(), command: "python3 -m pytest -q", files: ["tests/test_a.py"], peakMb: 200, code: 0 })}\n`,
+			);
+			const wholeSlots: unknown[] = [];
+			for (const command of commands) {
+				main(
+					["--", ...command],
+					f.options({
+						gate: undefined,
+						gateLog,
+						capLogs: { landerLog: null, namedRunLog },
+						gateRead: (...given: Parameters<typeof read>) => {
+							wholeSlots.push((given[1] as { wholeSlot?: boolean })?.wholeSlot);
+							return read(...given);
+						},
+					}),
+				);
+				await tick();
+			}
+			return { caps, wholeSlots };
+		};
+
+		const WRAPPED = "node scripts/lib/resolve-core.js scripts/run-pytest.js";
+
+		it("charges a package script running the pytest wrapper as the pytest run it starts (#8726)", async () => {
+			const { caps, wholeSlots } = await chargesOf(WRAPPED, [
+				["npm", "run", "test", "tests/test_a.py"],
+				["npm", "run", "test", "--", "tests/test_a.py"],
+				["npm", "test", "--", "tests/test_a.py"],
+				["npm", "run", "test"],
+				["npm", "run", "test", "--", "tests/"],
+			]);
+			expect(caps).toEqual([200, 200, 200, 2340, 2340]);
+			expect(wholeSlots).toEqual([false, false, false, undefined, undefined]);
+		});
+
+		it.each([
+			["a flag it does not know", WRAPPED, ["--", "--nope", "tests/test_a.py"]],
+			["a chaining script", `${WRAPPED} && echo done`, []],
+		])("keeps today's charge for %s (#8726)", async (_, body, given) => {
+			const { caps, wholeSlots } = await chargesOf(body, [
+				["npm", "run", "test", ...given],
+			]);
+			expect(caps).toEqual([undefined]);
+			expect(wholeSlots).toEqual([undefined]);
+		});
+
+		it("records the peak of a package script's named pytest run under its files (#8726)", async () => {
+			const { f, gateLog, read } = capReader();
+			declarePytestScript(f.dir, WRAPPED);
+			const namedRunLog = path.join(f.dir, "named-run-peaks.jsonl");
+			let reads = 0;
+			const done = main(
+				["--", "npm", "run", "test", "tests/test_a.py"],
+				f.options({
+					gate: undefined,
+					gateRead: read,
+					gateLog,
+					capLogs: { landerLog: null, namedRunLog },
+					sampleMs: 1,
+					treeSample: () => {
+						reads += 1;
+						return { kb: 180 * 1024, pids: [] };
+					},
+				}),
+			);
+			await tick();
+			const { child } = f.spawned[0] as (typeof f.spawned)[number];
+			Object.assign(child, { pid: 1 }).emit("spawn");
+			await waitUntil("a second sample", () =>
+				expect(reads).toBeGreaterThan(1),
+			);
+			child.emit("exit", 0, null);
+			expect(await done).toBe(0);
+			expect(JSON.parse(fs.readFileSync(namedRunLog, "utf8"))).toMatchObject({
+				command: "pytest",
+				files: ["tests/test_a.py"],
+				peakMb: 180,
+			});
 		});
 
 		it("charges a shell line of test files run in turn on their own peaks, and one running them at once on the whole run's (#8715)", async () => {
