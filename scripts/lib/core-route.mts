@@ -13,7 +13,7 @@ import { readAdopterCheckouts } from "./refill-repos.js";
 import { readTracker } from "./repo-tracker.mts";
 import { coreRoot } from "./script-path.js";
 
-export interface CoreRoute {
+interface CoreRoute {
 	file: string;
 	repo: string;
 	root: string;
