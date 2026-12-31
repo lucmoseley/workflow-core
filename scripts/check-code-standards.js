@@ -917,7 +917,10 @@ function judgePin(j, pin) {
 		push("MISSING-PATH", `${rel} is tracked but cannot be read`);
 		return;
 	}
-	if (pin.from > lines.length || pin.to > lines.length) {
+	if (
+		pin.from > lines.length ||
+		(Number.isFinite(pin.to) && pin.to > lines.length)
+	) {
 		push(
 			"OUT-OF-RANGE",
 			`${rel} has ${lines.length} lines, so ${pin.raw} points past its end`,

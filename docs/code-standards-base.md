@@ -77,7 +77,7 @@ A repo's local file makes exactly five kinds of change. Two are rows of its chan
 
 ### The citations rot
 
-The plugin's citation checker (`scripts/check-code-standards.js`) reports a quotation that no longer sits in the lines it cites, and a quotation-less line pin whose lines have changed. Findings never gate. Fix the citation, never the file it points at (mantahostels#1095).
+The plugin's citation checker (`scripts/check-code-standards.js`) reports a quotation that no longer sits in the lines it cites (in the whole file, where it follows a path with no line number), and a quotation-less line pin whose lines have changed. Findings never gate. Fix the citation, never the file it points at (mantahostels#1095).
 
 ### A rule a tool enforces is not a standard
 
@@ -212,7 +212,7 @@ Three kinds of export are not test-only:
 
 **Program, library and shell.** Every injected seam — a dependency parameter, a port, or an env var standing in for a binary, a file or a clock — has a second adapter beside production's, and a test fake counts. Otherwise an open issue names the caller that will supply one, and the seam cites it as a bare `#N` (K5). <!-- ruling:R7738-431 -->
 
-`scripts/lib/suite-queue.js:662` takes *"{ alive = pidAlive, startTime = readStartTimeOf } = {}"*, and its module test fills both with fakes; `scripts/bg-run.sh:26` reads *"${WFC_BG_MEMINFO:-/proc/meminfo}"*, which its test points at a fixture file.
+`scripts/lib/suite-queue.js` takes *"{ alive = pidAlive, startTime = readStartTimeOf } = {}"*, and its module test fills both with fakes; `scripts/bg-run.sh` reads *"${WFC_BG_MEMINFO:-/proc/meminfo}"*, which its test points at a fixture file.
 
 Where neither fits, remove the seam: create the dependency in place, and let the test reach it another way, through a temp directory, the real clock, or a binary stubbed at its §N7 var (#1374).
 
@@ -236,7 +236,7 @@ Where neither fits, remove the seam: create the dependency in place, and let the
 
 A homonym, a name for a different concept that happens to share a word, is outside the rule: `unreachableRemedy` at `scripts/lib/gh.js:358` names GitHub not answering, not the glossary's *Unreachable* page.
 
-The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:828`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:117`), never `parsePins` (#1373).
+The unasked-rerun guard asks whether certificates attest a commit, so its verdict is `attestationOf` (`scripts/lib/test-pass-marker.js:828`), never `coverOf`; a standards file's line pins are read by `parseLinePins` (`scripts/lib/standards-pins.js:144`), never `parsePins` (#1373).
 
 ### §G9 · State kept between calls has one writer, or writers named for what each does to it — **judgement**
 
