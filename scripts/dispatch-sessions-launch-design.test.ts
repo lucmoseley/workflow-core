@@ -13,11 +13,12 @@ const {
 	runCore,
 } = fx;
 
+const ghAnswering = (script: string) =>
+	stubGhScript(fx.dir, `#!/bin/sh\n${script}\n`).env;
+
 describe("a design-pass ticket's session (#8183)", () => {
 	const Impeccable =
 		'--settings {"enabledPlugins":{"impeccable@impeccable":true}}';
-	const ghAnswering = (script: string) =>
-		stubGhScript(fx.dir, `#!/bin/sh\n${script}\n`).env;
 
 	it("starts with impeccable on where the ticket carries design-pass, and only there", async () => {
 		stubClaude({});
@@ -63,11 +64,11 @@ describe("a design-pass ticket's session (#8183)", () => {
 });
 
 describe("a copy-draft ticket's session (#8723)", () => {
-	const copyOn341 = `#!/bin/sh\ncase "$3" in 341) echo '{"labels":[{"name":"copy-draft"}]}';; *) echo '{"labels":[]}';; esac\n`;
+	const copyOn341 = `case "$3" in 341) echo '{"labels":[{"name":"copy-draft"}]}';; *) echo '{"labels":[]}';; esac`;
 
 	it("passes no build model for the labelled ticket, only for that one", async () => {
 		stubClaude({});
-		const env = stubGhScript(fx.dir, copyOn341).env;
+		const env = ghAnswering(copyOn341);
 
 		const r = await runCore(
 			["/implement 341", "/implement 342 — after #341"],
@@ -85,16 +86,13 @@ describe("a copy-draft ticket's session (#8723)", () => {
 
 	it("keeps the build model where the labels cannot be read, saying so", async () => {
 		stubClaude({});
-		const env = stubGhScript(
-			fx.dir,
-			"#!/bin/sh\necho 'HTTP 502' >&2; exit 1\n",
-		).env;
+		const env = ghAnswering("echo 'HTTP 502' >&2; exit 1");
 
 		const r = await runCore(["/implement 341"], env);
 
 		expect(r.code, r.stderr).toBe(0);
 		expect(r.stderr).toContain(
-			"Nor would a copy-draft label on it start the session on Opus.",
+			"so a copy-draft label on it would not start the session on Opus.",
 		);
 		expect(launchArgv()).toContain("--model");
 	});

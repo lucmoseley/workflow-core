@@ -48,10 +48,10 @@ const buildOverflowName = (name) =>
 
 /**
  * @param {{seat: string, cwd: string, prompt: string, resume?: string,
- *   copyDraft?: boolean}} run
+ *   copyDraft: boolean}} run
  * @returns {string[]}
  */
-function readModelArgs({ seat, cwd, prompt, resume, copyDraft = false }) {
+function readModelArgs({ seat, cwd, prompt, resume, copyDraft }) {
 	const build =
 		resume === undefined
 			? routedBuildArgs(prompt, isBurnOn(), copyDraft)
@@ -75,7 +75,7 @@ function launch({
 	name,
 	founderReply,
 	design,
-	copyDraft,
+	copyDraft = false,
 }) {
 	if (resume !== undefined) {
 		const lockout = settingsLockout(cwd);

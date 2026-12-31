@@ -809,9 +809,9 @@ describe("a design-pass session's resume keeps impeccable on (#8191)", () => {
 	const argvs = (calls: unknown[][]) => calls.map(([argv]) => argv);
 
 	it("passes impeccable's settings to the --bg resume, which drops the first launch's", () => {
-		const { steps, callsTo } = fakeIo({ designPass: "on" });
+		const { steps, callsTo } = fakeIo({ launchLabels: "on" });
 		steps.resumeStopped(LAUNCH, PROMPT, IDS);
-		expect(callsTo("designPass")).toEqual([[ROOT, [7]]]);
+		expect(callsTo("launchLabels")).toEqual([[ROOT, [7]]]);
 		expect(argvs(callsTo("runClaude")).at(-1)).toEqual([
 			"--bg",
 			"--resume",
@@ -824,7 +824,7 @@ describe("a design-pass session's resume keeps impeccable on (#8191)", () => {
 
 	it("adds impeccable to the saved --settings rather than passing a second", () => {
 		const { steps, callsTo } = fakeIo({
-			designPass: "on",
+			launchLabels: "on",
 			hasJobRecord: "present",
 			runClaude: ["removed", "ownId"],
 			readJobRecord: "working",
@@ -847,7 +847,7 @@ describe("a design-pass session's resume keeps impeccable on (#8191)", () => {
 
 	it("keeps a saved --settings that is no JSON as it was, logging that impeccable stays off", () => {
 		const { steps, callsTo, lines } = fakeIo({
-			designPass: "on",
+			launchLabels: "on",
 			hasJobRecord: "present",
 			runClaude: ["removed", "ownId"],
 			readJobRecord: "working",
@@ -872,7 +872,7 @@ describe("a design-pass session's resume keeps impeccable on (#8191)", () => {
 
 	it("resumes an overflow design-pass session headless with impeccable on", () => {
 		const { steps, callsTo } = fakeIo({
-			designPass: "on",
+			launchLabels: "on",
 			overflowLookup: "launched",
 		});
 		steps.resumeStopped({ ...LAUNCH, keyVar: KEY_VAR }, PROMPT, IDS);
@@ -890,7 +890,7 @@ describe("a design-pass session's resume keeps impeccable on (#8191)", () => {
 	});
 
 	it("resumes without impeccable where the labels will not read, logging which", () => {
-		const { steps, callsTo, lines } = fakeIo({ designPass: "unread" });
+		const { steps, callsTo, lines } = fakeIo({ launchLabels: "unread" });
 		steps.resumeStopped(LAUNCH, PROMPT, IDS);
 		expect(argvs(callsTo("runClaude")).at(-1)).not.toContain("--settings");
 		expect(lines.join("\n")).toContain(

@@ -66,7 +66,7 @@ const { parseFlag } = require("./argv-flag.mts");
  *     => ChildRun,
  *   movePassMarkers: typeof import("./move-pass-markers.js").movePassMarkers,
  *   moveParkedBy: typeof import("./parked.js").moveParkedBy,
- *   designPass: (root: string, issues: number[]) =>
+ *   launchLabels: (root: string, issues: number[]) =>
  *     import("./launch-labels.mts").LaunchLabels,
  * }} ResumeIo
  */
@@ -464,8 +464,9 @@ function resumeSteps(io) {
 	 * @returns {boolean}
 	 */
 	function readDesignPass(l, sessionId) {
-		const { design, unread } = io.designPass(l.root, l.issues);
-		for (const u of unread) log(`${sessionId}: ${buildUnreadNote(u)}`);
+		const { design, unread } = io.launchLabels(l.root, l.issues);
+		if (!design)
+			for (const u of unread) log(`${sessionId}: ${buildUnreadNote(u)}`);
 		return design;
 	}
 

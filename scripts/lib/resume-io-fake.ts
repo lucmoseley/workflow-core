@@ -276,7 +276,7 @@ export const ANSWERS = {
 		live: `${SESSION} is still live`,
 	},
 	moveParkedBy: { moved: undefined },
-	designPass: {
+	launchLabels: {
 		off: { design: false, copyDraft: false, unread: [] },
 		on: { design: true, copyDraft: false, unread: [] },
 		unread: {
@@ -359,7 +359,7 @@ export function fakeResumeIo(picks: Picks, env?: NodeJS.ProcessEnv) {
 		moveIssueClaim: served("moveIssueClaim"),
 		movePassMarkers: served("movePassMarkers"),
 		moveParkedBy: served("moveParkedBy"),
-		designPass: served("designPass"),
+		launchLabels: served("launchLabels"),
 	};
 	const callsTo = (name: string) =>
 		calls.filter((c) => c.port === name).map((c) => c.args);

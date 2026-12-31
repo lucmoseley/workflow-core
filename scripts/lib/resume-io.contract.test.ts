@@ -92,7 +92,7 @@ const refill = () => path.join(dir, "refill");
 
 const designPassWith = (script: string) => {
 	vi.stubEnv("WFC_GH", stubGhScript(dir, script).gh);
-	return io().designPass(root, [7]);
+	return io().launchLabels(root, [7]);
 };
 const echoLabels = (labels: string) => `#!/bin/sh\necho '${labels}'\n`;
 
@@ -305,8 +305,8 @@ const SHAPES: Record<string, (v: unknown) => unknown> = {
 		return "why" in r ? { why: typeof r.why } : r;
 	},
 	readBuildArgs: (v) => v,
-	designPass: (v) => {
-		const r = v as ReturnType<ResumeIo["designPass"]>;
+	launchLabels: (v) => {
+		const r = v as ReturnType<ResumeIo["launchLabels"]>;
 		return {
 			design: r.design,
 			copyDraft: r.copyDraft,
@@ -595,7 +595,7 @@ const SITUATIONS: Record<string, Record<string, () => unknown>> = {
 		},
 		live: () => holdPassMarker("working"),
 	},
-	designPass: {
+	launchLabels: {
 		off: () =>
 			designPassWith(echoLabels('{"labels":[{"name":"takes:implement"}]}')),
 		on: () =>

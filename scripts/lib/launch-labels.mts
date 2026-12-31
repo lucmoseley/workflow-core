@@ -80,11 +80,15 @@ function main(argv: string[]): number {
 		commandIssues(parsed.positionals[0] ?? ""),
 		process.cwd(),
 	);
-	for (const u of unread)
-		writeFd(
-			2,
-			`note: ${buildUnreadNote(u)} Nor would a ${COPY_DRAFT_LABEL} label on it start the session on Opus.\n`,
-		);
+	const { design, copyDraft } = labels;
+	for (const u of unread) {
+		if (!design) writeFd(2, `note: ${buildUnreadNote(u)}\n`);
+		if (!copyDraft)
+			writeFd(
+				2,
+				`note: #${u.n}'s labels could not be read, so a ${COPY_DRAFT_LABEL} label on it would not start the session on Opus.\n`,
+			);
+	}
 	writeFd(1, `${JSON.stringify(labels)}\n`);
 	return 0;
 }

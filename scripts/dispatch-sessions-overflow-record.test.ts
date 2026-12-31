@@ -8,6 +8,7 @@ import {
 	KEY_VAR,
 	overflowFixture,
 } from "./lib/dispatch-sessions-overflow-testkit.ts";
+import { stubGhScript } from "./lib/gh-stub.ts";
 
 const {
 	fx,
@@ -15,6 +16,7 @@ const {
 	stub,
 	dispatch,
 	storedRun,
+	readHeadlessLaunches,
 	readStoredJobIds,
 	readBgLaunches,
 } = overflowFixture();
@@ -78,5 +80,29 @@ describe("the launch record that marks a session overflow (#3694)", () => {
 			["ts", "issues", "prompt", "session", "jobId", "seatReason"].sort(),
 		);
 		expect(readLookup()({ jobId: entry?.jobId, sessionId: "any" })).toBeNull();
+	});
+});
+
+describe("a copy-draft ticket's overflow launch (#8723)", () => {
+	it("runs on the overflow model, not the build row's", async () => {
+		stub();
+		const { env } = stubGhScript(
+			fx.dir,
+			`#!/bin/sh\ncase "$3" in 341) echo '{"labels":[{"name":"copy-draft"}]}';; *) echo '{"labels":[]}';; esac\n`,
+		);
+
+		await dispatch(2, { ...overflowEnv(100), ...env });
+
+		const calls = await readHeadlessLaunches(2);
+		const { entries } = readRecentEntries(fx.dir, 1);
+		const modelOf = (prompt: string) => {
+			const jobId = String(entries.find((e) => e.prompt === prompt)?.jobId);
+			const sessionId = storedRun(jobId)?.sessionId;
+			return calls.find((c) => c.flags["--session-id"] === sessionId)?.flags[
+				"--model"
+			];
+		};
+		expect(modelOf("/implement 341")).toContain("opus");
+		expect(modelOf("/implement 353")).toContain("sonnet");
 	});
 });

@@ -907,9 +907,11 @@ class Dispatch {
 			"--",
 			prompt,
 		]);
-		return r.status === 0 && r.text !== ""
-			? JSON.parse(r.text)
-			: { design: false, copyDraft: false };
+		const labels = r.status === 0 ? parseJson(r.text) : null;
+		return {
+			design: labels?.design === true,
+			copyDraft: labels?.copyDraft === true,
+		};
 	}
 
 	/** @param {string} prompt */

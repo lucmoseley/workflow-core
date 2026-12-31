@@ -58,10 +58,10 @@ What each job runs on, rendered from `scripts/lib/model-routing.json`. To change
 
 | Alias | Full id | Price /Mtok in–out | Use |
 |---|---|---|---|
-| `opus` | `claude-opus-5-6` | $4 / $20; cache read $0.20 | The default for every session but a launched build session (§Session starts). The alias resolves to Opus 5.6 on CLI 2.1.354 (sessions launched as `opus`, 22 Dec 2026 transcripts); prices from platform.claude.com pricing, 22 Dec 2026. |
+| `opus` | `claude-opus-5-6` | $4 / $20; cache read $0.20 | The default for every session but a launched build session on a ticket not labelled `copy-draft` (§Session starts). The alias resolves to Opus 5.6 on CLI 2.1.354 (sessions launched as `opus`, 22 Dec 2026 transcripts); prices from platform.claude.com pricing, 22 Dec 2026. |
 | `haiku` | `claude-haiku-5-5` | $0.10 / $0.50; cache read $0.01 — above 100k prompt tokens $0.50 / $2.50, cache read $0.05 | Nothing by default; a hand `--model` reaches it. |
 | `fable` | `claude-fable-5-2` | $8 / $40; cache read $0.20 | Nothing by default; a hand `/model` or `--model` reaches it. |
-| `sonnet` | `claude-sonnet-5-6` | $2 / $10; cache read $0.10 | A launched build session while burn mode is off (§Session starts), and every named dispatch outside the carve-outs, at §Routing's effort (#8427); §Which model each subagent dispatch runs on has its measured cost against Opus 5.6. Price and native 1M window from platform.claude.com, 22 Dec 2026. |
+| `sonnet` | `claude-sonnet-5-6` | $2 / $10; cache read $0.10 | A launched build session on a ticket not labelled `copy-draft` while burn mode is off (§Session starts), and every named dispatch outside the carve-outs, at §Routing's effort (#8427); §Which model each subagent dispatch runs on has its measured cost against Opus 5.6. Price and native 1M window from platform.claude.com, 22 Dec 2026. |
 
 A `[1m]` suffix on any alias selects the 1M-context variant; Haiku 5.5, Sonnet 5.6 and Fable 5.2 carry a native 1M window. The `haiku` and `fable` rows, their prices and windows are the CLI 2.1.322 model catalogue's, and a server-side catalogue entry outranks the binary, so re-check after a catalogue change (mantahostels#1112). `sonnet` resolves to Sonnet 5.6 — probed 22 Dec 2026 on CLI 2.1.355.
 

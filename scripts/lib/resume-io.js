@@ -96,7 +96,7 @@ const buildResumeIo = (log) => ({
 		),
 	movePassMarkers,
 	moveParkedBy,
-	designPass: (root, issues) => readLaunchLabels(issues, root),
+	launchLabels: (root, issues) => readLaunchLabels(issues, root),
 });
 
 module.exports = { buildResumeIo };

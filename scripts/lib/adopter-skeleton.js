@@ -491,7 +491,7 @@ const CORE_LABELS = [
 		name: COPY_DRAFT_LABEL,
 		color: "D4C5F9",
 		description:
-			"Its main work is drafting copy: dispatch starts its session on the session default, not the build row.",
+			"Main work is drafting copy: dispatch starts it on the session default, not the build row.",
 	},
 	{
 		name: "measured:effort-low",

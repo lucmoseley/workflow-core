@@ -24,6 +24,7 @@ const { caught } = require("./lib/caught.js");
 const { capture } = require("./lib/check-sink.js");
 const { shellQuote } = require("./lib/sh-quote.mts");
 const { writeFd } = require("./lib/write-fd.js");
+const { COPY_DRAFT_LABEL } = require("./lib/launch-labels.mts");
 
 const DEFAULT_GUIDE = "docs/effort-guide.md";
 const BEGIN =
@@ -91,8 +92,7 @@ function buildJobs() {
 	const { models, modes } = loadRouting();
 	return [
 		{
-			label:
-				"a launched `/implement` session, a `copy-draft` ticket's excepted",
+			label: `a launched \`/implement\` session, a ${code(COPY_DRAFT_LABEL)} ticket's excepted`,
 			cell: buildLaunchedCell,
 		},
 		{ label: "every other session", cell: buildSessionCell },
