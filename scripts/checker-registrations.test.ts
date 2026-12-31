@@ -81,11 +81,14 @@ for (const file of fs.readdirSync(LIB)) {
 	);
 }
 
+const CALLER_CODE = Object.entries(CALLER_SOURCES).map(
+	([label, text]) => [label, stripWholeLineComments(text)] as const,
+);
+
 function callersOf(checker: string): string[] {
 	const self = path.join("scripts", checker);
-	return Object.entries(CALLER_SOURCES)
-		.filter(([label]) => label !== self)
-		.filter(([, text]) => stripWholeLineComments(text).includes(checker))
+	return CALLER_CODE.filter(([label]) => label !== self)
+		.filter(([, code]) => code.includes(checker))
 		.map(([label]) => label);
 }
 
