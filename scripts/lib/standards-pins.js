@@ -82,9 +82,8 @@ function lineSpans(masked, lineNo) {
  * @param {number} line
  * @returns {LinePin}
  */
-function filePin({ col, rawPath }, line) {
-	/** @type {LinePin} */
-	const pin = {
+function buildFilePin({ col, rawPath }, line) {
+	return {
 		line,
 		col,
 		raw: rawPath,
@@ -94,8 +93,6 @@ function filePin({ col, rawPath }, line) {
 		quotes: [],
 		siblings: [],
 	};
-	pin.siblings.push(pin);
-	return pin;
 }
 
 /**
@@ -106,22 +103,21 @@ function filePin({ col, rawPath }, line) {
  * @returns {LinePin[]}
  */
 function pairQuotes(quotes, spans, pins, lineNo) {
-	/** @type {Map<PinSpan, LinePin>} */
-	const files = new Map();
+	const files = new Map(
+		spans
+			.filter((s) => s.kind === "path")
+			.map((s) => [s, buildFilePin(s, lineNo)]),
+	);
+	const cited = [...pins, ...files.values()];
+	for (const file of files.values()) file.siblings = cited;
 	for (const q of quotes) {
 		const before = spans.filter((s) => s.col < q.col).pop();
-		if (!before) {
-			const after = pins.find((p) => p.col > q.col);
-			if (after) after.quotes.push(q.text);
-		} else if (before.pin) {
-			before.pin.quotes.push(q.text);
-		} else {
-			const pin = files.get(before) ?? filePin(before, lineNo);
-			files.set(before, pin);
-			pin.quotes.push(q.text);
-		}
+		const holder = before
+			? (before.pin ?? files.get(before))
+			: pins.find((p) => p.col > q.col);
+		holder?.quotes.push(q.text);
 	}
-	return [...pins, ...files.values()];
+	return [...files.values()].filter((file) => file.quotes.length > 0);
 }
 
 /** @param {string} line @param {number} lineNo @returns {LinePin[]} */
@@ -137,7 +133,7 @@ function linePins(line, lineNo) {
 		else if (s.pin) s.pin.rawPath = lastPath;
 	}
 
-	return pairQuotes(quotes, spans, pins, lineNo);
+	return [...pins, ...pairQuotes(quotes, spans, pins, lineNo)];
 }
 
 /** @param {string} text @returns {LinePin[]} */

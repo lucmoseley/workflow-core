@@ -155,6 +155,7 @@ describe("the standards base beside the local file (#963)", () => {
 				"No path — `:4`.",
 				"A directory — `scripts:1`.",
 				"Shipped at the root — `ruff.toml:2`.",
+				'Whole file — `scripts/a.test.ts` *"the quoted sentence lives here"*.',
 				"",
 			].join("\n"),
 		);
@@ -175,7 +176,8 @@ describe("the standards base beside the local file (#963)", () => {
 		const refused = [...pinFault.matchAll(/\(line (\d+)\)/g)].map((m) =>
 			Number(m[1]),
 		);
-		expect(refused).toEqual([2, 3, 4, 5, 6, 7]);
+		expect(refused).toEqual([2, 3, 4, 5, 6, 7, 9]);
+		expect(pinFault).toContain("`scripts/a.test.ts` (line 9)");
 		expect(warned).toEqual(refused);
 	});
 

@@ -117,15 +117,28 @@ describe("quotation-paired pins", () => {
 });
 
 describe("pairing — what a quotation is answerable to", () => {
-	it("checks a quotation after a path with no line number against the whole file", () => {
+	it("checks a quotation after a path with no line number against the whole file (#8708)", () => {
 		track("lib/a.ts", SUBJECT);
 		doc('`lib/a.ts` says *"the quoted sentence lives here"*\n');
 		const held = run();
-		expect(held.out).toContain("OK:");
+		expect(held.status).toBe(0);
 		expect(held.out).toContain("1 quotation(s)");
 
 		track("lib/a.ts", "const gone = 1;\n");
-		expect(run().out).toContain("ABSENT");
+		const gone = run();
+		expect(gone.status).toBe(0);
+		expect(gone.out).toContain("ABSENT");
+		expect(gone.out).toContain("lib/a.ts");
+	});
+
+	it("accepts a whole-file quotation found in another file the line cites (#8708)", () => {
+		track("lib/a.ts", SUBJECT);
+		track("lib/b.ts", "const other = 1;\n");
+		doc('`lib/a.ts` and `lib/b.ts` share *"the quoted sentence lives here"*\n');
+		const r = run();
+		expect(r.status).toBe(0);
+		expect(r.out).toContain("1 quotation(s)");
+		expect(r.out).not.toContain("ABSENT");
 	});
 
 	it("does check a quotation whose nearest preceding span is a pin", () => {
