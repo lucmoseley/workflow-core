@@ -4,7 +4,7 @@ The rules `/code-review`'s Standards axis cites in every repo the workflow-core 
 
 Every repo reads this text from the plugin, in place, and keeps no copy. A repo's own choices sit in its local `docs/code-standards.md`, which may be absent; with none, this base applies unchanged. <!-- ruling:R7738-218 -->
 
-**Every path here resolves at the plugin root**, not in the repo under review: `scripts/lib/check.js` means that file inside the plugin. **A path here carries no line number**, which an edit above it moves; where a rule rests on particular text, quote it. <!-- ruling:R8748-1 -->
+**Every path here resolves at the plugin root**, not in the repo under review: `scripts/lib/check.js` means that file inside the plugin. **A path here carries no line number**; where a rule rests on particular text, quote it. <!-- ruling:R8748-1 -->
 
 ## §0 How to use this
 

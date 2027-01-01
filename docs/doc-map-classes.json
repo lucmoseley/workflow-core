@@ -2172,7 +2172,7 @@
 		"section": "Governance & process docs",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "The code-standards base the plugin ships and every repo's review reads in place (#947): the rules true in any repo, routed by code kind, with stack clauses keyed to a tool's tell and house clauses on by default. It cites the plugin's files by path and quotation, never by line number.",
+		"role": "The code-standards base the plugin ships and every repo's review reads in place (#947): the rules true in any repo, routed by code kind, with stack clauses keyed to a tool's tell and house clauses on by default.",
 		"route": null,
 		"consumes": null,
 		"reader": "agent"
