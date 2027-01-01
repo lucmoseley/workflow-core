@@ -1172,9 +1172,6 @@ function heldUnitRefusal(n, sid) {
 	if (!sid || !store.readClaimedIssues(sid).includes(n)) return null;
 	const heldUnit = require("./lib/held-unit.js");
 	if (require("./lib/parked.js").readParkedBlockedIssue(sid) === n) return null;
-	const compaction = require("./lib/compaction-set.js");
-	if (compaction.countCompactions(sid) >= compaction.COMPACTION_BACKSTOP)
-		return null;
 	if (!heldUnit.isCitedByOwnCommit(sid, n)) return null;
 	const tracker = require("./lib/outstanding-line.js").trackerOf();
 	if (!tracker) return null;
@@ -1196,7 +1193,13 @@ function cmdReleaseIssue(issue, sessionId) {
 	if (issue === undefined) return refuseIssue(issue);
 	const me = store.identify(sessionId);
 	const n = Number(issue);
-	const refusal = Number.isInteger(n) ? heldUnitRefusal(n, me.sessionId) : null;
+	const isHandingOff =
+		me.sessionId !== null &&
+		require("./lib/compaction-set.js").isAtBackstop(me.sessionId);
+	const refusal =
+		Number.isInteger(n) && !isHandingOff
+			? heldUnitRefusal(n, me.sessionId)
+			: null;
 	if (refusal) {
 		writeStderr(refusal);
 		return 2;

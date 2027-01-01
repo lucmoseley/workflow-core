@@ -189,7 +189,6 @@ const outputAt = (n: number) => {
 	compactTo(n);
 	return JSON.parse(startAfterCompact());
 };
-/** Serves an issue's labels to the hook's tracker read. */
 const serveLabels = (issue: number, labels: string[]) => {
 	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
 	fs.writeFileSync(
@@ -205,7 +204,7 @@ const serveLabels = (issue: number, labels: string[]) => {
 	vi.stubEnv("WFC_GH", gh);
 };
 
-describe("what to do next, by count and build state file (#4410)", () => {
+describe("what to do next, by count and build state file (#4410, #8739)", () => {
 	it.each([1, 9])(
 		"at %i, re-reads the state file, the issue and git, and carries on",
 		(n) => {

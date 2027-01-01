@@ -87,8 +87,6 @@ function afterCompaction(payload, sid) {
 }
 
 /**
- * The issue's own `takes:` command, or null where it carries none or the
- * tracker would not answer.
  * @param {number} issue
  * @returns {string | null}
  */
@@ -97,7 +95,11 @@ function commandOf(issue) {
 		const { trackerOf } = require("./lib/outstanding-line.js");
 		const { ghJson } = require("./lib/gh.js");
 		const { labelNames } = require("./lib/json-shape.mts");
-		const { loneCommandOf, takesOf } = require("./lib/takes-label.js");
+		const {
+			buildTakesCommand,
+			loneCommandOf,
+			takesOf,
+		} = require("./lib/takes-label.js");
 		const tracker = trackerOf();
 		if (!tracker) return null;
 		const read = asObject(
@@ -106,7 +108,7 @@ function commandOf(issue) {
 			}),
 		);
 		const kind = loneCommandOf(takesOf(labelNames(read?.labels)));
-		return kind ? `/${kind} ${issue}` : null;
+		return kind ? buildTakesCommand(kind, issue) : null;
 	} catch (err) {
 		logFailOpen("issue labels unreadable", err);
 		return null;
