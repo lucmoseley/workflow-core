@@ -29,6 +29,7 @@ import type { Verdict } from "./suite-concurrency.js";
 import { decide } from "./suite-concurrency.js";
 import { EARLYOOM_FLOOR_MB, rungMb, suiteRungMb } from "./suite-ladder.js";
 import type { ClimbScope } from "./suite-queue.js";
+import { decide as judgeTimeout } from "./test-timeout.js";
 import { fakeTreePorts } from "./tree-ports-fake.ts";
 import { ensureProof } from "./verdict-probe.js";
 import { WHOLE_SLOT_BOUND } from "./whole-slot-bound-fixture.ts";
@@ -153,6 +154,7 @@ function harness(over: Over) {
 		declaredTest: () =>
 			over.declaredTest === undefined ? null : over.declaredTest,
 		testProven: () => over.proven ?? true,
+		isLiveRead: () => false,
 		fullLaunchPlain: (argv: string[]) => {
 			asked.push(argv);
 			return over.plain ?? { plain: false };
@@ -219,6 +221,7 @@ const queued = (command: string) =>
 		: `${command} --queue`;
 
 const WHOLE = "npm run test -- --changed";
+const FG = ", in the foreground with the Bash tool's `timeout: 15000`";
 
 const gatedOn = (command: string, mb: number, ps: string | null) =>
 	judge(command, mb, ps);
@@ -227,13 +230,13 @@ const expectFixFirst = (command: string, reason: string) => {
 	const first = reason.split("\n")[0];
 	const launch =
 		first.match(
-			/^(?:Run instead|Run the command with this launch in place of its own): (.+?)(?: --)? --queue$/,
+			/^(?:Run instead|Run the command with this launch in place of its own)(?:, in the foreground with the Bash tool's `timeout: 15000`)?: (.+?)(?: --)? --queue$/,
 		) ??
 		first.match(
 			/, then re-run(?: the command with this launch in place of its own)? — a watcher never finishes, so no queue takes it: (.+)$/,
 		) ??
 		first.match(
-			/^(?:Run instead|Run the command with this launch in place of its own): (?:[A-Za-z_]\w*=\S* )*node \S*queue-run\.js -- (.+)$/,
+			/^(?:Run instead|Run the command with this launch in place of its own)(?:, in the foreground with the Bash tool's `timeout: 15000`)?: (?:[A-Za-z_]\w*=\S* )*node \S*queue-run\.js -- (.+)$/,
 		);
 	expect(launch, `first line for ${command}: ${first}`).toBeTruthy();
 	expect(command.replace(" --queue", ""), first).toContain(launch?.[1]);
@@ -1370,7 +1373,7 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 				psWith(NEIGHBOURS_AT_CAP),
 			).verdict;
 			expect(denyOf(v)?.split("\n")[0]).toBe(
-				"Run instead: node scripts/queue-run.js -- npm run test:py -- scripts",
+				`Run instead${FG}: node scripts/queue-run.js -- npm run test:py -- scripts`,
 			);
 			expect(denyOf(v)).toMatch(/1 whole suite\(s\) already running/);
 		});
@@ -1456,7 +1459,9 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 		it("opens with the launch as typed, `--queue` added", () => {
 			for (const [command, fix] of typedFixes)
 				expect(
-					readDenyReason(command, 8000, NEIGHBOURS_AT_CAP).split("\n")[0],
+					readDenyReason(command, 8000, NEIGHBOURS_AT_CAP)
+						.split("\n")[0]
+						?.replace(FG, ""),
 					command,
 				).toBe(`Run instead: ${fix}`);
 		});
@@ -1502,7 +1507,7 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 					"\n",
 				)[0];
 				const fix = first.match(
-					/^(?:Run instead|Run the command with this launch in place of its own): ((.+?)(?: --)? --queue)$/,
+					/^(?:Run instead|Run the command with this launch in place of its own)(?:, in the foreground with the Bash tool's `timeout: 15000`)?: ((.+?)(?: --)? --queue)$/,
 				);
 				expect(fix, `${command}: ${first}`).toBeTruthy();
 				const [, suggested, launch] = fix as RegExpMatchArray;
@@ -1649,7 +1654,7 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 	it("offers an adopter's plain-vitest `test` queue-run.js, not the flag (#1776)", () => {
 		scripts("vitest run");
 		expect(readDenyReason("npm run test", 8000, NEIGHBOURS_AT_CAP)).toMatch(
-			/^Run instead: node scripts\/queue-run\.js -- npm run test\n/,
+			/^Run instead[^`]*`timeout: 15000`: node scripts\/queue-run\.js -- npm run test\n/,
 		);
 	});
 
@@ -1658,7 +1663,7 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 		expect(
 			readDenyReason('npm run test -- -t "a\nb"', 8000, NEIGHBOURS_AT_CAP),
 		).toMatch(
-			/^Run instead:\n```\nnode scripts\/queue-run\.js -- npm run test -- -t "a\nb"\n```\n/,
+			/^Run instead[^`]*`timeout: 15000`:\n```\nnode scripts\/queue-run\.js -- npm run test -- -t "a\nb"\n```\n/,
 		);
 	});
 
@@ -1669,7 +1674,9 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 		).toBe("deny");
 		expect(
 			readDenyReason("npm run test -- --queue", 8000, NEIGHBOURS_AT_CAP),
-		).toMatch(/^Run instead: node scripts\/queue-run\.js -- npm run test\n/);
+		).toMatch(
+			/^Run instead[^`]*`timeout: 15000`: node scripts\/queue-run\.js -- npm run test\n/,
+		);
 		expect(
 			readDenyReason(
 				"npm run test -- --queue --changed",
@@ -1677,7 +1684,7 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 				NEIGHBOURS_AT_CAP,
 			),
 		).toMatch(
-			/^Run instead: node scripts\/queue-run\.js -- npm run test -- --changed\n/,
+			/^Run instead[^`]*`timeout: 15000`: node scripts\/queue-run\.js -- npm run test -- --changed\n/,
 		);
 		expect(
 			gatedVerdict(
@@ -1733,7 +1740,7 @@ describe("`--queue` only where package.json's script runs run-vitest.js (#552)",
 	it("still offers the flag where the script reaches the runner through the resolver", () => {
 		scripts("node scripts/lib/resolve-core.js scripts/run-vitest.js");
 		expect(readDenyReason(WHOLE, 8000, NEIGHBOURS_AT_CAP)).toMatch(
-			/^Run instead: npm run test -- --changed --queue\n/,
+			/^Run instead[^`]*`timeout: 15000`: npm run test -- --changed --queue\n/,
 		);
 		expect(gatedVerdict(queued(WHOLE), 8000, NEIGHBOURS_AT_CAP)).toBe(EXEMPTED);
 	});
@@ -2229,7 +2236,7 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 	it("hands the launch through queue-run.js, not `--queue` (#1776)", () => {
 		const reason = readDenyLine("node --test 2>&1");
 		expect(reason.split("\n")[0]).toBe(
-			"Run instead: node scripts/queue-run.js -- node --test 2>&1",
+			`Run instead${FG}: node scripts/queue-run.js -- node --test 2>&1`,
 		);
 		expect(reason).not.toMatch(/run-vitest\.js's alone/);
 	});
@@ -2240,10 +2247,10 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 				"\n",
 			)[0],
 		).toBe(
-			`Run instead: FOO=1 node scripts/queue-run.js -- timeout 600 python3 -m pytest -k "a b"`,
+			`Run instead${FG}: FOO=1 node scripts/queue-run.js -- timeout 600 python3 -m pytest -k "a b"`,
 		);
 		expect(readDenyLine("cd sub && pytest -x").split("\n")[0]).toBe(
-			"Run the command with this launch in place of its own: node scripts/queue-run.js -- pytest -x",
+			`Run the command with this launch in place of its own${FG}: node scripts/queue-run.js -- pytest -x`,
 		);
 	});
 
@@ -2254,7 +2261,7 @@ describe("counts and judges a suite vitest does not run (#330)", () => {
 			"true && { pytest -q; }",
 		])
 			expect(readDenyLine(command).split("\n")[0]).toBe(
-				"Run the command with this launch in place of its own: node scripts/queue-run.js -- pytest -q",
+				`Run the command with this launch in place of its own${FG}: node scripts/queue-run.js -- pytest -q`,
 			);
 	});
 
@@ -3358,5 +3365,67 @@ describe("its deliberate limits", () => {
 		expect(readDenyReason("npm test -- --watch", 1000).split("\n")[0]).toBe(
 			"Run instead: npm test -- --watch --queue",
 		);
+	});
+});
+
+describe("names the timeout its corrected launch needs (#8743)", () => {
+	beforeEach(() => {
+		pkg = {
+			test: "node scripts/run-vitest.js",
+			"test:changed": "node scripts/run-vitest.js --changed",
+			"test:py": "node scripts/run-pytest.js",
+			"test:watch": "vitest",
+		};
+	});
+
+	const refused = (command: string) => {
+		const [first = ""] = readDenyReason(command, 100, NEIGHBOURS_AT_CAP).split(
+			"\n",
+		);
+		const [, how = "", fix = ""] =
+			first.match(
+				/^Run (?:instead|the command with this launch in place of its own)(, [^`]*`[^`]*`)?: `?(.+?)`?$/,
+			) ?? [];
+		const typed = command.replace(/^cd \/repo && | && pytest -x$/g, "");
+		return { how, corrected: command.replace(typed, () => fix) };
+	};
+
+	const timeoutDeny = (command: string, timeout: number) =>
+		denyOf(
+			judgeTimeout(command, {
+				...harness({}),
+				env: {},
+				session: "s",
+				exists: () => false,
+				isFile: () => false,
+				input: { command, timeout },
+			}),
+		);
+
+	it.each([
+		"npm test",
+		"npm t",
+		"npm run test",
+		"npm run test -- --changed",
+		"npm run test:changed",
+		"npm run test:py -- scripts",
+		"node scripts/run-vitest.js",
+		"node scripts/run-pytest.js scripts",
+		"cd /repo && npm test",
+	])("%s: the corrected launch passes the timeout guard", (command) => {
+		const { how, corrected } = refused(command);
+
+		expect(how).toBe(FG);
+		expect(timeoutDeny(corrected, 600_000)).toContain("timeout: 15000");
+		expect(timeoutDeny(corrected, 15_000)).toBeUndefined();
+	});
+
+	it.each([
+		"npm run test:watch",
+		"npm run test -- --full=cause",
+		"WFC_TEST_TIMEOUT=1 npm test",
+		"npm test && pytest -x",
+	])("%s: names no timeout", (command) => {
+		expect(refused(command).how).toBe("");
 	});
 });

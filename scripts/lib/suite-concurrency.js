@@ -52,6 +52,8 @@ const {
 } = require("./suite-launch.js");
 const { isNpmRun, npmCanon } = require("./npm-options.js");
 const { tscDenial, tscLaunchBin } = require("./tsc-slot.js");
+const { snapshotLaunches } = require("./test-timeout.js");
+const { SNAPSHOT_RUN_TIMEOUT_MS, inForegroundFor } = require("./wait-text.js");
 const {
 	buildWindowsShortText,
 	readWindowsRecorded,
@@ -91,6 +93,7 @@ const { treeOrHost } = require("./tree-or.js");
  * @property {(tree: string) => boolean} testProven
  * @property {(argv: string[], tree: string) => { plain: boolean } | { fault: string }} fullLaunchPlain
  * @property {(file: string) => import("./file-read.js").FileRead<string>} readAt
+ * @property {(words: readonly string[], cwd: string) => boolean} isLiveRead
  * @typedef {import("./shell-parse.js").WalkBase & import("./shell-parse.js").ParseEnv & SuitePorts &
  *   Pick<import("./kit-context.js").KitContext, "scriptPath" | "corePaths" | "ruleText" | "docPath"> & {
  *   log: (what: string, detail?: string) => void,
@@ -215,6 +218,7 @@ function queuedLaunch(segment, spans, queueRun) {
  * @property {() => import("./suite-ladder.js").PsRow[] | null} readPs
  * @property {(scope: ClimbScope) => number} readClimb
  * @property {string} watcherSegment
+ * @property {string} command
  * @property {string} trimmedCommand
  * @property {boolean} ruleSubject
  * @property {string[] | null} fullLaunchWords
@@ -292,6 +296,7 @@ function buildState(command, parsed, ctx) {
 			return climb[scope];
 		},
 		watcherSegment: "",
+		command,
 		trimmedCommand: trimRun(cutComment(command), BASH_SPACE),
 		ruleSubject: false,
 		fullLaunchWords: null,
@@ -613,14 +618,24 @@ const readingOf = (mb, climbMb, scope = "all") =>
 const typedLaunchOf = (st, segment) =>
 	trimRun(asWritten(cutComment(segment), st.spans), BASH_SPACE);
 
-/** @param {St} st @param {string} typed @param {string} launch */
-const insteadLine = (st, typed, launch) =>
+/** @param {St} st @param {string} typed @param {string} launch @param {string} [how] */
+const insteadLine = (st, typed, launch, how = "") =>
 	inlineOrFenced(
 		typed === st.trimmedCommand
-			? "Run instead: "
-			: "Run the command with this launch in place of its own: ",
+			? `Run instead${how}: `
+			: `Run the command with this launch in place of its own${how}: `,
 		launch,
 	);
+
+/** @param {St} st @param {string} typed @param {string} launch */
+function timeoutClause(st, typed, launch) {
+	const corrected =
+		typed === st.trimmedCommand
+			? launch
+			: st.command.replace(typed, () => launch);
+	const { only, fell } = snapshotLaunches(corrected, st.ctx);
+	return only && fell === null ? inForegroundFor(SNAPSHOT_RUN_TIMEOUT_MS) : "";
+}
 
 /**
  * @param {St} st
@@ -866,7 +881,12 @@ function queueFix(st, j) {
 	const waits = viaQueueRun ? "`queue-run.js`" : "`--queue`";
 	const allWatchers = j.watching > 0 && j.watching === j.running?.total;
 	return {
-		line: insteadLine(st, j.typedLaunch, launch),
+		line: insteadLine(
+			st,
+			j.typedLaunch,
+			launch,
+			timeoutClause(st, j.typedLaunch, launch),
+		),
 		more: ` ${waits} waits for this gate to open, then runs that command.${allWatchers ? ` ${j.waitLever}, or the queue waits for good.` : ""}`,
 	};
 }

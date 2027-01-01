@@ -93,6 +93,10 @@ function buildHostPorts(root, log) {
 		fullLaunchPlain: (argv, tree) =>
 			require("./full-launch-plain.js").readFullLaunchPlain(argv, tree),
 		readAt: readText,
+		isLiveRead: require("./suite-background-host.js").buildHostPorts({
+			root,
+			log,
+		}).isLiveRead,
 	};
 }
 

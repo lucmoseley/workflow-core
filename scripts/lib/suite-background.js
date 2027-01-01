@@ -44,6 +44,7 @@ const {
 	MOVED_RUN_WAIT,
 	PARENT_WAIT,
 	SNAPSHOT_RUN_TIMEOUT_MS,
+	inForegroundFor,
 	SUBAGENT_WAIT,
 	WAIT_SLOT,
 	withWait,
@@ -202,7 +203,7 @@ function matchDrop(words, at, drop) {
 
 /** @param {boolean} snapshot */
 const fixOpener = (snapshot) =>
-	`Run instead, in the foreground with the Bash tool's \`timeout: ${snapshot ? SNAPSHOT_RUN_TIMEOUT_MS : 600_000}\`: `;
+	`Run instead${inForegroundFor(snapshot ? SNAPSHOT_RUN_TIMEOUT_MS : 600_000)}: `;
 
 const DETACHED_TEXT = `This suite is DETACHED INSIDE THE SHELL — \`&\`, \`nohup\`, \`setsid\` or \`disown\` — so the call registers no job for the run and nothing will ever tell you it ended. \`run_in_background\` with a detachment does not help: the job is then the wrapper shell, which exits at once. An overrun is moved to the background and notifies: then ${WAIT_SLOT} A \`--full=<cause>\` run may overrun, so wrap it in \`scripts/bg-run.sh run <name>\` in the same call: a \`killed\` notification often lies, so before relaunching read \`scripts/bg-run.sh check <name>\`, which tells KILLED from DONE. If guard-suite-concurrency refuses the re-issue, no job exists: take its corrected command rather than reporting \`waiting:\`. Genuinely need the detachment? Prefix the command with \`WFC_SUITE_DETACH=1\`.`;
 
