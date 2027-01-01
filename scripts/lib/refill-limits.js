@@ -52,8 +52,9 @@ const LIMIT_LOSS_TEXT =
  *   roomOf: (root: string) => number, readMoveSeats: () => MoveSeats,
  *   seatListRead: boolean}} LimitTick
  * @typedef {{seats: import("./refill-decide.js").SizedSeat[],
- *   overflow: import("./refill-decide.js").OverflowReading[],
- *   billingStops?: import("./refill-decide.js").BillingStop[]}} MoveSeats
+ *   overflow: import("./refill-decide.js").OverflowReading[]}} MoveSeats
+ * @typedef {MoveSeats &
+ *   {billingStops: import("./refill-decide.js").BillingStop[]}} BarredMoveSeats
  * @typedef {{seat: string, keyVar?: string, allowanceUsd?: number}} MoveTarget
  * @typedef {{kind: "in-place"}|{kind: "move", to: MoveTarget}} LimitAct
  */
@@ -663,7 +664,7 @@ function parkOffList(l, mode, seen) {
 /**
  * @param {JobLaunch & {block: import("./block-act.js").Block}} l
  * @param {LimitTick} seen
- * @param {MoveSeats} moveSeats
+ * @param {BarredMoveSeats} moveSeats
  * @returns {MoveTarget|null}
  */
 function pickMoveTarget(l, seen, { seats, overflow, billingStops }) {
@@ -690,7 +691,7 @@ function pickMoveTarget(l, seen, { seats, overflow, billingStops }) {
  * @param {JobLaunch & {block: import("./block-act.js").Block}} l
  * @param {import("./refill-decide.js").SizedSeat} own
  * @param {LimitTick} seen
- * @param {{mode: "away"|"normal", slots: number, moveSeats: MoveSeats}} how
+ * @param {{mode: "away"|"normal", slots: number, moveSeats: BarredMoveSeats}} how
  * @returns {LoopLaunch}
  */
 function actOnLimit(l, own, seen, { mode, slots, moveSeats }) {
@@ -724,9 +725,9 @@ function actOnLimit(l, own, seen, { mode, slots, moveSeats }) {
 }
 
 /**
- * @param {MoveSeats} seats
+ * @param {BarredMoveSeats} seats
  * @param {LoopLaunch} l
- * @returns {MoveSeats}
+ * @returns {BarredMoveSeats}
  */
 const withSeatTaken = ({ seats, overflow, billingStops }, l) => ({
 	billingStops,
@@ -762,7 +763,7 @@ function actOnLimits(launches, mode, seen) {
 	let liveChange = 0;
 	if (!seen.agents || !launches.some(isLimitBlocked))
 		return { launches, slots, liveChange };
-	/** @type {MoveSeats} */
+	/** @type {BarredMoveSeats} */
 	let moveSeats = {
 		...seen.readMoveSeats(),
 		billingStops: billingStopsOf(launches),

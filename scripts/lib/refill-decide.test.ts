@@ -717,6 +717,13 @@ describe("decideTick past a seat's billing stop (#5479)", () => {
 	const seatsOf = (d: { launches?: { seat: string }[] }) => [
 		...new Set((d.launches ?? []).map((l) => l.seat)),
 	];
+	const buildParkedResume = (seat: string) => ({
+		jobId: "held",
+		seat,
+		at: NOW - Min,
+		line: "held",
+		parked: true,
+	});
 
 	it("passes the seat over for a new launch while the stop is under 30 min old", () => {
 		expect(seatsOf(tick({ seats, launchSeat: "~/.claude2" }))).toEqual([
@@ -766,15 +773,7 @@ describe("decideTick past a seat's billing stop (#5479)", () => {
 				seats,
 				typedSeat: "~/.claude2",
 				billingStops,
-				resumable: [
-					{
-						jobId: "held",
-						seat: "~/.claude3",
-						at: NOW - Min,
-						line: "held",
-						parked: true,
-					},
-				],
+				resumable: [buildParkedResume("~/.claude3")],
 			}).resumes.map((r: { to?: string }) => r.to);
 		expect(resumesOn([])).toEqual(["~/.claude2"]);
 		expect(resumesOn(stopped(10))).toEqual([undefined]);
@@ -815,17 +814,22 @@ describe("decideTick past a seat's billing stop (#5479)", () => {
 			freeSlots: 1,
 			seats: [buildSeat("~/.claude2", 10, 10)],
 			billingStops: stopped(10),
-			resumable: [
-				{
-					jobId: "held",
-					seat: "~/.claude2",
-					at: NOW - Min,
-					line: "held",
-					parked: true,
-				},
-			],
+			resumable: [buildParkedResume("~/.claude2")],
 		});
 		expect(d.resumes.map((r: { jobId: string }) => r.jobId)).toEqual(["held"]);
+	});
+
+	it("holds a parked resume off its own full plan when only a barred one is open (#8738)", () => {
+		const d = tick({
+			freeSlots: 1,
+			seats: [
+				buildSeat("~/.claude2", 10, 10),
+				buildSeat("~/.claude3", 40, 100),
+			],
+			billingStops: stopped(10),
+			resumable: [buildParkedResume("~/.claude3")],
+		});
+		expect(d.resumes).toEqual([]);
 	});
 
 	it("still resumes a held session on that seat", () => {
