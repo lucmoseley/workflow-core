@@ -104,8 +104,7 @@ function windowsShortfall(read, chargeMb) {
 	if (read.state !== "fresh") return null;
 	const paging =
 		read.pagesIn !== undefined && read.pagesIn >= WINDOWS_PAGING_LINE;
-	const small =
-		chargeMb !== undefined && chargeMb < WINDOWS_CHARGE_LINE_MB;
+	const small = chargeMb !== undefined && chargeMb < WINDOWS_CHARGE_LINE_MB;
 	if (!paging && (small || read.mb >= WINDOWS_FLOOR_MB)) return null;
 	return { mb: read.mb, ...(paging ? { pagesIn: read.pagesIn } : {}) };
 }

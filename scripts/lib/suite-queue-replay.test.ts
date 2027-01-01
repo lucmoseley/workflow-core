@@ -629,7 +629,7 @@ describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
 		at: string,
 		mb: number,
 		pagesIn?: number,
-		chargeMb?: number,
+		exitChargeMb?: number,
 	) => {
 		const Shift = Date.parse(at) - T0;
 		const later = (t: number) => t + Shift;
@@ -641,7 +641,7 @@ describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
 			return {
 				...e,
 				at: iso(later(Date.parse(e.at))),
-				...(chargeMb === undefined ? {} : { chargeMb }),
+				...(exitChargeMb === undefined ? {} : { chargeMb: exitChargeMb }),
 			};
 		});
 		const runs = [
