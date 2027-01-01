@@ -4,11 +4,11 @@ const { readTail } = require("./file-read.js");
 const { parseJsonl } = require("./jsonl.js");
 
 // #5034 measured 7.8% of 205 minutes at 750-1,000 MB paged heavily within 5 minutes
-const WINDOWS_FLOOR_MB = 750;
+const WINDOWS_FLOOR_MB = 750; // ruling:R8734-2
 // #4852 measured 46% of 52 minutes at the line followed by another, 2.4% under it
 const WINDOWS_PAGING_LINE = 100_000;
 // #8734 guess, under the 2,000 MB measured to move vmmemWSL by at most 30 MB
-const WINDOWS_CHARGE_LINE_MB = 1200;
+const WINDOWS_CHARGE_LINE_MB = 1200; // ruling:R8734-1
 
 // #4557 guess
 const WINDOWS_FRESH_S = 180;
