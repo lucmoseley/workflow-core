@@ -52,6 +52,9 @@ SHOWN_CHARS = 120
 
 PDF_LEAD = b"\xef\xbb\xbf \t\r\n\x00"
 
+# Node runs a longer timer after 1 ms: https://nodejs.org/api/timers.html
+LONGEST_WAIT_MS = 2**31 - 1
+
 
 def first_line(exc):
     for line in str(exc).splitlines():
@@ -60,23 +63,24 @@ def first_line(exc):
     return exc.__class__.__name__
 
 
-def whole_number(text, least):
-    wanted = f"wants a whole number, {least} or more — got {text!r}"
+def whole_number(text, least, most=None):
+    span = f"{least} or more" if most is None else f"{least} to {most}"
+    wanted = f"wants a whole number, {span} — got {text!r}"
     try:
         value = int(text)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(wanted) from exc
-    if value < least:
+    if value < least or (most is not None and value > most):
         raise argparse.ArgumentTypeError(wanted)
     return value
 
 
 def milliseconds_above_zero(text):
-    return whole_number(text, 1)
+    return whole_number(text, 1, LONGEST_WAIT_MS)
 
 
 def milliseconds(text):
-    return whole_number(text, 0)
+    return whole_number(text, 0, LONGEST_WAIT_MS)
 
 
 def viewport_size(text):
