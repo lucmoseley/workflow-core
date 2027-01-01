@@ -2,10 +2,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { judge, judgeFixture } from "./lib/claude-child-judge-testkit.ts";
+import { writeSeatHelper } from "./lib/auth-status-fake.ts";
+import {
+	judge,
+	judgeFixture,
+	judgeLog,
+} from "./lib/claude-child-judge-testkit.ts";
 import { dir, seat } from "./lib/claude-child-testkit.ts";
 import { writeClaudeStub } from "./lib/claude-stub.ts";
-import { JUDGE_TIMEOUT_EXIT } from "./lib/gate-judge-mode.js";
+import { readJudgeCalls } from "./lib/gate-judge-fake.ts";
+import {
+	JUDGE_REFUSED_EXIT,
+	JUDGE_TIMEOUT_EXIT,
+} from "./lib/gate-judge-mode.js";
 import { OUT_OF_TIME } from "./lib/launch-auth.js";
 import { writeExpiry } from "./lib/seat-credentials-testkit.ts";
 import { shellQuote } from "./lib/sh-quote.mts";
@@ -51,5 +60,13 @@ describe("judge bounds", () => {
 		expect(r.stderr).toContain(OUT_OF_TIME);
 		expect(r.stderr).not.toContain("would not bill the subscription");
 		expect(fs.existsSync(outlived)).toBe(false);
+	});
+
+	it("refuses an apiKeyHelper in the seat's settings, launching nothing", () => {
+		writeSeatHelper(seat);
+		const r = judge();
+		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
+		expect(r.stderr).toContain("apiKeyHelper");
+		expect(readJudgeCalls(judgeLog())).toEqual([]);
 	});
 });

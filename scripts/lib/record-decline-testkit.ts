@@ -2,10 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import { readText } from "./file-read.js";
+import { readJsonl } from "./jsonl.js";
 import { keptSpawn } from "./kept-spawn.js";
 
-export const SCRIPT = path.resolve(__dirname, "..", "record-decline.mts");
+const SCRIPT = path.resolve(__dirname, "..", "record-decline.mts");
 
 export let dir = "";
 
@@ -32,25 +32,22 @@ export const FLAGS = [
 	"the widths meet the ruled minimum",
 ];
 
-export const run = (args: string[], cwd = dir) =>
+export const run = (
+	args: string[],
+	cwd = dir,
+	extra: Record<string, string> = {},
+) =>
 	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...args], {
 		cwd,
 		env: {
 			...process.env,
 			CLAUDE_PROJECT_DIR: cwd,
 			CLAUDE_CONFIG_DIR: path.join(cwd, "claude-home"),
+			...extra,
 		},
 		encoding: "utf8",
 	});
 
 export const register = () =>
 	path.join(dir, ".claude", "declines", "register.jsonl");
-export const rows = () => {
-	const read = readText(register());
-	return read.state === "read"
-		? read.data
-				.split("\n")
-				.filter(Boolean)
-				.map((l: string) => JSON.parse(l))
-		: [];
-};
+export const readRows = () => readJsonl(register())?.rows ?? [];

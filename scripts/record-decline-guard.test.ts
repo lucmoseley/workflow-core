@@ -5,13 +5,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DECLINES_REL } from "./lib/declines.mts";
-import { cutWorktree } from "./lib/git-fixture.ts";
-import { keptSpawn } from "./lib/kept-spawn.js";
+import { cutWorktree, defineTemplate } from "./lib/git-fixture.ts";
 import {
 	declineDirFixture,
 	dir,
 	FLAGS,
-	SCRIPT,
+	run,
 } from "./lib/record-decline-testkit.ts";
 import { readStopGuardBlock } from "./lib/stop-guard-testkit.ts";
 
@@ -38,15 +37,10 @@ describe("record-decline.mts and the turn-end guard (#8720)", () => {
 	};
 
 	const record = (args: string[], session: Record<string, string>) =>
-		keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...args], {
-			cwd: tree,
-			env: {
-				...process.env,
-				CLAUDE_PROJECT_DIR: root,
-				CLAUDE_CONFIG_DIR: config,
-				...session,
-			},
-			encoding: "utf8",
+		run(args, tree, {
+			CLAUDE_PROJECT_DIR: root,
+			CLAUDE_CONFIG_DIR: config,
+			...session,
 		});
 
 	const mine = { CLAUDE_CODE_SESSION_ID: sid };
@@ -54,13 +48,18 @@ describe("record-decline.mts and the turn-end guard (#8720)", () => {
 	const endTurn = () =>
 		readStopGuardBlock(GUARD, { dir: root, worktree: tree, sid, config });
 
+	const seeded = defineTemplate((at) => {
+		tree = at;
+		git("init", "-q", "-b", "main");
+		expect(run(["9", ...FLAGS], at).status).toBe(0);
+		commitRegister();
+	});
+
 	beforeEach(() => {
+		seeded.instantiate(dir);
 		root = fs.realpathSync(dir);
 		tree = root;
 		config = path.join(root, ".git", "claude-home");
-		git("init", "-q", "-b", "main");
-		expect(record(["9", ...FLAGS], {}).status).toBe(0);
-		commitRegister();
 	});
 
 	const wrote: [string, () => string[]][] = [

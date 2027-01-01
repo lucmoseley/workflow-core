@@ -2,14 +2,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { REFUSED_AUTH, writeSeatHelper } from "./lib/auth-status-fake.ts";
+import { REFUSED_AUTH } from "./lib/auth-status-fake.ts";
 import {
+	JUDGE_FLAGS,
+	JUDGE_SPEC,
 	judge,
 	judgeFixture,
 	judgeLog,
 	readJudged,
-	shape,
-	spec,
 } from "./lib/claude-child-judge-testkit.ts";
 import { dir, hasLaunched, run, seat } from "./lib/claude-child-testkit.ts";
 import { readJudgeCalls } from "./lib/gate-judge-fake.ts";
@@ -22,7 +22,7 @@ describe("judge", () => {
 		const r = judge();
 		expect(r.status).toBe(0);
 		expect(r.stdout).toBe("child said hello\n");
-		expect(readJudged().argv).toEqual(judgeArgs(spec));
+		expect(readJudged().argv).toEqual(judgeArgs(JUDGE_SPEC));
 		expect(readJudged().argv).toEqual(
 			expect.arrayContaining([
 				"sonnet",
@@ -58,16 +58,20 @@ describe("judge", () => {
 	const bounded = ["--timeout-ms", "60000"];
 	const modelled = ["--model", "sonnet"];
 	it.each([
-		["no bound", boundRefusal, ["judge", "--config-dir", "SEAT", ...shape]],
+		[
+			"no bound",
+			boundRefusal,
+			["judge", "--config-dir", "SEAT", ...JUDGE_FLAGS],
+		],
 		[
 			"a bound that is no number",
 			boundRefusal,
-			["judge", "--config-dir", "SEAT", "--timeout-ms", "soon", ...shape],
+			["judge", "--config-dir", "SEAT", "--timeout-ms", "soon", ...JUDGE_FLAGS],
 		],
 		[
 			"a bound of nothing",
 			boundRefusal,
-			["judge", "--config-dir", "SEAT", "--timeout-ms", "0", ...shape],
+			["judge", "--config-dir", "SEAT", "--timeout-ms", "0", ...JUDGE_FLAGS],
 		],
 		[
 			"no model",
@@ -141,14 +145,6 @@ describe("judge", () => {
 		const r = judge("60000", env);
 		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
 		expect(r.stderr).toContain(`${name} is set`);
-		expect(readJudgeCalls(judgeLog())).toEqual([]);
-	});
-
-	it("refuses an apiKeyHelper in the seat's settings, launching nothing", () => {
-		writeSeatHelper(seat);
-		const r = judge();
-		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
-		expect(r.stderr).toContain("apiKeyHelper");
 		expect(readJudgeCalls(judgeLog())).toEqual([]);
 	});
 

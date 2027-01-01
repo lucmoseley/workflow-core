@@ -7,8 +7,8 @@ import {
 	declineDirFixture,
 	dir,
 	FLAGS,
+	readRows,
 	register,
-	rows,
 	run,
 } from "./lib/record-decline-testkit.ts";
 
@@ -23,7 +23,7 @@ describe("record-decline.mts", () => {
 			"D8393-2",
 		);
 		expect(run(["12", ...FLAGS]).stdout.trim()).toBe("D12-1");
-		const [row, second] = rows();
+		const [row, second] = readRows();
 		expect(row).toMatchObject({
 			id: "D8393-1",
 			ticket: 8393,
@@ -46,7 +46,7 @@ describe("record-decline.mts", () => {
 		expect(out.status).toBe(2);
 		expect(out.stderr).toContain(fault);
 		expect(out.stderr).toContain("usage: node");
-		expect(rows()).toEqual([]);
+		expect(readRows()).toEqual([]);
 	});
 
 	it("refuses a path outside the repo and an unknown disposition", () => {
@@ -61,7 +61,7 @@ describe("record-decline.mts", () => {
 			"disposition: one of declined, left, ticketed",
 		);
 		expect(out.stderr).toContain("'../escape'");
-		expect(rows()).toEqual([]);
+		expect(readRows()).toEqual([]);
 	});
 
 	it("refuses a ticket that is not an issue number", () => {
@@ -69,19 +69,19 @@ describe("record-decline.mts", () => {
 		expect(out.status).toBe(2);
 		expect(out.stderr).toContain("'next' is not an issue number");
 		expect(out.stderr).toContain("usage: node");
-		expect(rows()).toEqual([]);
+		expect(readRows()).toEqual([]);
 	});
 
 	it("refuses a call naming neither a ticket nor --fixed", () => {
 		const out = run(FLAGS);
 		expect(out.status).toBe(2);
 		expect(out.stderr).toContain("a ticket or --fixed is required");
-		expect(rows()).toEqual([]);
+		expect(readRows()).toEqual([]);
 	});
 
 	it("reads a row a union merge left beside its accepted twin as accepted", () => {
 		run(["8393", ...FLAGS]);
-		const [open] = rows();
+		const [open] = readRows();
 		const lines = [{ ...open, acceptedBy: "R1-1, 2026-12-22" }, open];
 		fs.writeFileSync(
 			register(),

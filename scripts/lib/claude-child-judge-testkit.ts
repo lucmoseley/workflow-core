@@ -9,11 +9,17 @@ import {
 import { JUDGE_SCHEMA, judgeFlags } from "./gate-judge-mode.js";
 
 export const judgeLog = () => path.join(dir, "judge-calls.jsonl");
-export const spec = { model: "sonnet", effort: "medium", schema: JUDGE_SCHEMA };
-export const shape = judgeFlags(spec);
-export const judge = (ms = "60000", extra: Record<string, string> = {}) =>
+export const JUDGE_SPEC = {
+	model: "sonnet",
+	effort: "medium",
+	schema: JUDGE_SCHEMA,
+};
+export const JUDGE_FLAGS = judgeFlags(JUDGE_SPEC);
+// guess, #8729
+const BOUND_MS = "60000";
+export const judge = (ms = BOUND_MS, extra: Record<string, string> = {}) =>
 	run(
-		["judge", "--config-dir", seat, "--timeout-ms", ms, ...shape],
+		["judge", "--config-dir", seat, "--timeout-ms", ms, ...JUDGE_FLAGS],
 		{ WFC_CLAUDE_BIN: path.join(dir, "claude-judge"), ...extra },
 		"What waits does this body make?\n",
 	);

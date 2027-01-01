@@ -9,8 +9,8 @@ import {
 	declineDirFixture,
 	dir,
 	FLAGS,
+	readRows,
 	register,
-	rows,
 	run,
 } from "./lib/record-decline-testkit.ts";
 
@@ -45,7 +45,7 @@ describe("record-decline.mts --fixed (#8406)", () => {
 	});
 
 	it("closes each named row with the full sha, leaving accepted-by and the rest alone", () => {
-		const [first, second, third] = rows();
+		const [first, second, third] = readRows();
 		const out = run([
 			"--fixed",
 			`D9-1=${sha.slice(0, 9)}`,
@@ -53,7 +53,7 @@ describe("record-decline.mts --fixed (#8406)", () => {
 		]);
 		expect(out.stderr).toBe("");
 		expect(out.status).toBe(0);
-		expect(rows()).toEqual([
+		expect(readRows()).toEqual([
 			{ ...first, fixedBy: sha },
 			second,
 			{ ...third, fixedBy: sha },
@@ -80,7 +80,7 @@ describe("record-decline.mts --fixed (#8406)", () => {
 			"D9-1 is given twice",
 		],
 	])("refuses %s, writing none of the call", (_name, pairs, said) => {
-		const [first, second, third] = rows();
+		const [first, second, third] = readRows();
 		seed(
 			first,
 			second,
@@ -111,7 +111,7 @@ describe("record-decline.mts --fixed (#8406)", () => {
 	});
 
 	it("reads union-merged copies of one row as one closed row", () => {
-		const [open] = rows();
+		const [open] = readRows();
 		const accepted = { ...open, acceptedBy: Accepted };
 		const fixed = { ...open, fixedBy: sha };
 		const both = { ...accepted, fixedBy: sha };
