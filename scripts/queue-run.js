@@ -613,11 +613,11 @@ function buildRunReader(options, words) {
 	const ports = buildLaunchPorts({ root: dir, log: logger(LABEL) });
 	return {
 		unwrapped,
-		/** @param {string[]} run */
-		asRun: (run) => (moved ? run : asPytestRun(run, ports)),
-		/** @param {string[]} run */
-		suiteWords: (run) =>
-			!moved && readPytestScript(run, ports) ? ["pytest"] : run,
+		/** @param {string[]} inner */
+		asRun: (inner) => (moved ? inner : asPytestRun(inner, ports)),
+		/** @param {string[]} inner */
+		suiteWords: (inner) =>
+			!moved && readPytestScript(inner, ports) ? ["pytest"] : inner,
 	};
 }
 
