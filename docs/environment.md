@@ -522,7 +522,7 @@ pooled with it as separate sessions.
 
 **Every guest rung reads the guest's `MemAvailable`, which cannot see Windows.** A guest showing plenty free can still push Windows into paging (§7, 6 Nov). `scripts/lib/windows-memory.js` takes Windows' free memory and its pages-in (`win_avail_mb`, `win_pages_in`) from memwatch's newest minute line (§4). It holds every launch while Windows is reading in **100,000 pages a minute** or more. While Windows is only under its **750 MB floor**, it holds a launch with no measured charge or one of **1,200 MB** or more, and every launch where the minute line has no pages-in figure, (#4852, #5034, #8734). The measured charge is a run's recorded peak, and a `tsc` or browser check's own charge. <!-- ruling:R8734-1 -->
 
-**A small run adds nothing Windows can see on a long-up guest** (#8734, 1 Jan 2027, guest 5.7 days up): `vmmemWSL` held 9.9–10.0 GB of its 10 GB cap, and allocations of 71 to 2,000 MB moved it by at most 30 MB, at 1,300 MB free and again at 680 MB free. **Support: measured directly**, on anonymous allocations and one boot; a freshly booted guest, whose memory Windows has not yet backed, is unmeasured.
+The charge line is unmeasured on a freshly booted guest, whose memory Windows has not yet backed (#8734).
 
 **It never calls Windows**: a `powershell.exe` read costs host CPU and seconds.
 
