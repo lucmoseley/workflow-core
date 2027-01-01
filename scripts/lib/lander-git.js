@@ -16,7 +16,11 @@ const { parseFirstLine } = require("./first-line.js");
 const { REMOTE } = require("./landing-refs.js");
 const { execGit, SHA_RE, SHORT_SHA, writeMergeTree } = require("./git.js");
 const { writeFd } = require("./write-fd.js");
-const { linkArtefacts, unlinkArtefacts } = require("./isolated-worktree.js");
+const {
+	linkArtefacts,
+	unlinkArtefacts,
+	unlinkedArtefactFault,
+} = require("./isolated-worktree.js");
 const { buildLanderTreePrefix } = require("./lander-tree.mts");
 const { GATED_COMMIT_TIMEOUT_MS } = require("./run-budgeted.js");
 
@@ -409,7 +413,8 @@ function withThrowawayTree(root, tip, { program, use: purpose }, use) {
 			timeout,
 		});
 	try {
-		const linkFault = linkArtefacts(root, dir);
+		const linkFault =
+			linkArtefacts(root, dir) ?? unlinkedArtefactFault(root, dir);
 		if (linkFault !== null) throw new Error(linkFault);
 		return use(dir, inTree);
 	} finally {
