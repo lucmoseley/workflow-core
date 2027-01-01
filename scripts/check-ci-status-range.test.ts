@@ -485,7 +485,11 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 it("still reports a liveness fault where every verdict was superseded (#8746)", () => {
 	setWorkflows([
-		{ name: "CI", path: ".github/workflows/ci.yml", state: "disabled_manually" },
+		{
+			name: "CI",
+			path: ".github/workflows/ci.yml",
+			state: "disabled_manually",
+		},
 	]);
 	setRuns([
 		buildCiRun({
