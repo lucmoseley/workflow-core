@@ -1193,7 +1193,13 @@ function cmdReleaseIssue(issue, sessionId) {
 	if (issue === undefined) return refuseIssue(issue);
 	const me = store.identify(sessionId);
 	const n = Number(issue);
-	const refusal = Number.isInteger(n) ? heldUnitRefusal(n, me.sessionId) : null;
+	const isHandingOff =
+		me.sessionId !== null &&
+		require("./lib/compaction-set.js").isAtBackstop(me.sessionId);
+	const refusal =
+		Number.isInteger(n) && !isHandingOff
+			? heldUnitRefusal(n, me.sessionId)
+			: null;
 	if (refusal) {
 		writeStderr(refusal);
 		return 2;

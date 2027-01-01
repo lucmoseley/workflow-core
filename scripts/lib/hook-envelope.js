@@ -6,11 +6,17 @@
  * @param {Record<string, unknown>} output
  */
 function envelope(event, output) {
+	const { systemMessage, ...specific } = output;
+	const shown = systemMessage !== undefined && { systemMessage };
 	if (event !== "PostToolUse")
-		return { hookSpecificOutput: { hookEventName: event, ...output } };
+		return {
+			...shown,
+			hookSpecificOutput: { hookEventName: event, ...specific },
+		};
 	const { permissionDecision, permissionDecisionReason, additionalContext } =
-		output;
+		specific;
 	return {
+		...shown,
 		...(permissionDecision === "deny" && {
 			decision: "block",
 			reason: permissionDecisionReason,

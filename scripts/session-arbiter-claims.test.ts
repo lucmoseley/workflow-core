@@ -13,8 +13,10 @@ import {
 	registerSession,
 	store,
 } from "./lib/arbiter-testkit.ts";
+import { COMPACTION_BACKSTOP } from "./lib/compaction-set.js";
 import { defineKeyedTemplate } from "./lib/git-fixture.ts";
 import { markersDir } from "./lib/marker-root.js";
+import { runInProcess } from "./lib/run-in-process.js";
 
 const sb = freshSandbox();
 const { cli, readListing: out } = buildArbiterCli(sb);
@@ -83,6 +85,38 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		])
 			expect(r.stderr).toContain(exit);
 		expect(out(["issue-claims"])).toMatch(/^#645\talice/m);
+	});
+
+	it("releases at the compaction backstop, and another session then claims it while this one is still open, paired with the refusal above (#8739)", () => {
+		claimAs("alice");
+		fakeGh(sb, { [At]: buildUnit() });
+		const markers = markersDir(sb.repo);
+		fs.mkdirSync(markers, { recursive: true });
+		fs.writeFileSync(
+			path.join(markers, ".session-ceiling-compactions-alice"),
+			Array.from({ length: COMPACTION_BACKSTOP }, (_, i) => `c${i}\n`).join(""),
+		);
+		const oracle = path.join(sb.dir, "claude-live");
+		fs.writeFileSync(
+			oracle,
+			`#!/bin/sh\necho '[{"sessionId":"alice"},{"sessionId":"bob"}]'\n`,
+			{ mode: 0o755 },
+		);
+		const claimAsBob = () =>
+			runInProcess(path.join(__dirname, "claim-issue.js"), ["645"], {
+				cwd: sb.repo,
+				env: {
+					...process.env,
+					WFC_CLAUDE_BIN: oracle,
+					CLAUDE_CODE_SESSION_ID: "bob",
+				},
+			});
+		expect(claimAsBob().stderr).toContain("held by live session alice");
+		const r = release();
+		expect(r.status).toBe(0);
+		expect(r.stdout).toMatch(/Released the claim on #645/);
+		expect(claimAsBob().stdout).not.toContain("held by live session");
+		expect(out(["issue-claims"])).toMatch(/^#645\tbob/m);
 	});
 
 	it.each([
