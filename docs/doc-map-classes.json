@@ -2737,7 +2737,7 @@
 		"section": "Governance & process docs",
 		"class": "source-of-truth",
 		"classQualifier": null,
-		"role": "memwatch minute line fields: each field of ~/memwatch-minute.jsonl, read by the rules in docs/environment.md §4",
+		"role": "memwatch minute line fields: each field of ~/memwatch-minute.jsonl and ~/memwatch-winprocs.jsonl, read by the rules in docs/environment.md §4",
 		"route": "Direct; re-verify against its writer ~/memwatch.sh, outside this repo, never from recall",
 		"consumes": null,
 		"reader": "agent"

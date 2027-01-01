@@ -36,6 +36,7 @@ const baseEnv: NodeJS.ProcessEnv = {
 	MEMWATCH_RUNAWAY_LOG: path.join(tmp, "runaway-default.jsonl"),
 	MEMWATCH_WIN_READ: "",
 	MEMWATCH_WIN_OUT: path.join(tmp, "win-default"),
+	MEMWATCH_WINPROCS_LOG: path.join(tmp, "winprocs-default.jsonl"),
 };
 
 const PASS_STAMP = "%FT%T";
@@ -511,6 +512,56 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 			const writeSlackMs = 1000;
 			await setTimeout(writeSlackMs);
 			expect(fs.readFileSync(out, "utf8")).toBe(good);
+		});
+	});
+
+	describe("Windows processes", () => {
+		const record =
+			'{"avail_mb":600,"top":[{"name":"vmmemWSL","n":1,"ws_mb":9000,"private_mb":9100}]}';
+		async function readOnce(name: string, secondLine: string) {
+			const out = path.join(tmp, `${name}-win`);
+			const log = path.join(tmp, `${name}-procs.jsonl`);
+			const fake = path.join(tmp, `${name}-powershell`);
+			fs.writeFileSync(
+				fake,
+				`#!/bin/sh\nprintf '%s\\r\\n' '600 1 2 3 4 5' ${shellQuote(secondLine)}\n`,
+				{ mode: 0o755 },
+			);
+			fs.writeFileSync(log, '{"ts":"2000-01-01T00:00:00+0000","avail_mb":1}\n');
+			await quietPass(name, {
+				MEMWATCH_WIN_OUT: out,
+				MEMWATCH_WIN_READ: fake,
+				MEMWATCH_WINPROCS_LOG: log,
+			});
+			await waitUntil("the reading file", () => fs.existsSync(out), WAIT);
+			return { out, log };
+		}
+
+		it("records the read's process list under its own stamp, dropping lines past the kept days", async () => {
+			const { out, log } = await readOnce("winprocs", record);
+			const [line] = await waitUntil(
+				"the pruned process record",
+				() => {
+					const found = fs.readFileSync(log, "utf8").trimEnd().split("\n");
+					expect(found).toHaveLength(1);
+					expect(found[0]).toContain("vmmemWSL");
+					return found;
+				},
+				WAIT,
+			);
+			const { ts, ...rest } = JSON.parse(line);
+			expect(ts).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}$/);
+			expect(rest).toEqual(JSON.parse(record));
+			expect(fs.readFileSync(out, "utf8")).toMatch(/^\d+ 600 1 2 3 4 5\n$/);
+		});
+
+		it("keeps the memory reading and records nothing where the list is cut short", async () => {
+			const { out, log } = await readOnce("winprocs-cut", record.slice(0, -2));
+			// guess: one append after the reading's mv on a loaded machine, #4804
+			const writeSlackMs = 1000;
+			await setTimeout(writeSlackMs);
+			expect(fs.readFileSync(out, "utf8")).toMatch(/^\d+ 600 1 2 3 4 5\n$/);
+			expect(lineCount(log)).toBe(1);
 		});
 	});
 
