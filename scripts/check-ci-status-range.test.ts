@@ -460,18 +460,24 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 		expect(check(["--notify"]).stdout).toContain("some-new-workflow: failure");
 	});
 
-	it("falls back to the denylisted runs rather than claiming green over nothing", () => {
-		setRuns([
-			buildCiRun({
-				databaseId: 400,
-				headSha: back(0),
-				workflowName: "bisect",
-				conclusion: "failure",
-			}),
-		]);
+	it.each(["bisect", "Named rerun", "workflow-core named rerun"])(
+		"says it has no verdict, red or green, where every run in the window is a %s (#8746)",
+		(workflowName) => {
+			setRuns([
+				buildCiRun({
+					databaseId: 400,
+					headSha: back(0),
+					workflowName,
+					conclusion: "failure",
+				}),
+			]);
 
-		expect(check(["--notify"]).stdout).toContain("CI is red");
-	});
+			const r = check([]);
+			expect(r.stderr).toContain("no finished CI verdict on main");
+			expect(r.stderr).not.toMatch(/CI is (red|green)/);
+			expect(r.status).toBe(0);
+		},
+	);
 });
 
 describe("the trigger is named alongside the verdict (mantahostels#945)", () => {

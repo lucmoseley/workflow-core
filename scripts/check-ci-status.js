@@ -891,7 +891,7 @@ const SWEEP_NOUN = "CI liveness fault(s)";
  *   branch: string,
  *   sha: string,
  *   failed: Run[],
- *   keyed: Run[],
+ *   judged: Run[],
  *   deadline: number|null,
  *   ticket: SuiteTicket,
  *   stampCtx: Ctx | {notify: boolean, persisting: boolean},
@@ -935,7 +935,7 @@ function reportRed(ctx, st) {
 		failed.map((r) => [r, sayFailedRun(ctx, r, { deadline, ticket })]),
 	);
 
-	sayBisectRange(ctx, branch, broken, { keyed: st.keyed, failuresOf });
+	sayBisectRange(ctx, branch, broken, { judged: st.judged, failuresOf });
 
 	const coverage = headCoverage(sha);
 	if (coverage.line) ctx.say(`\n${coverage.line}`);
@@ -1066,9 +1066,9 @@ function buildNoGreenAdvice(branch, name) {
  * @param {Ctx} ctx
  * @param {string} branch
  * @param {Run[]} broken
- * @param {{keyed: Run[], failuresOf: Map<Run, RunFailures|null>}} opts
+ * @param {{judged: Run[], failuresOf: Map<Run, RunFailures|null>}} opts
  */
-function sayBisectRange(ctx, branch, broken, { keyed, failuresOf }) {
+function sayBisectRange(ctx, branch, broken, { judged, failuresOf }) {
 	const bisectable = broken.filter(
 		(r) => !isMedianRedAlone(r, failuresOf.get(r)),
 	);
@@ -1079,7 +1079,7 @@ function sayBisectRange(ctx, branch, broken, { keyed, failuresOf }) {
 		);
 		return;
 	}
-	const green = culprit ? lastGreenBefore(culprit, keyed) : null;
+	const green = culprit ? lastGreenBefore(culprit, judged) : null;
 	if (culprit && !green) {
 		ctx.say(buildNoGreenAdvice(branch, culprit.workflowName));
 	} else if (culprit && green) {
@@ -1144,24 +1144,24 @@ runCheck({
 
 		const emitLiveness = livenessEmitter(ctx, live);
 
-		const completed = runs.filter((r) => hasVerdict(r) && r.headSha);
+		const completed = runs.filter(
+			(r) =>
+				hasVerdict(r) &&
+				r.headSha &&
+				!NOT_A_TREE_VERDICT.has(r.workflowName ?? ""),
+		);
 		if (completed.length === 0) {
 			emitLiveness();
 			return {
-				okLine: `no finished CI runs on ${branch} yet.`,
+				okLine: `no finished CI verdict on ${branch} among its last ${RUN_WINDOW} runs.`,
 				noun: SWEEP_NOUN,
 			};
 		}
 
 		const judged = judgedRuns(ctx, runs, completed, branch);
-		const verdicts = judged.filter(
-			(r) => !NOT_A_TREE_VERDICT.has(r.workflowName ?? ""),
-		);
-		const keyed = verdicts.length > 0 ? verdicts : judged;
-
-		const newest = /** @type {Run} */ (keyed[0]);
+		const newest = /** @type {Run} */ (judged[0]);
 		const sha = /** @type {string} */ (newest.headSha);
-		const failed = keyed.filter(
+		const failed = judged.filter(
 			(r) => r.headSha === sha && !GOOD.has(r.conclusion ?? ""),
 		);
 
@@ -1179,7 +1179,7 @@ runCheck({
 			branch,
 			sha,
 			failed,
-			keyed,
+			judged,
 			deadline,
 			ticket,
 			stampCtx,
