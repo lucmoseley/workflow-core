@@ -32,9 +32,18 @@ const LADDER_SUITE_WORKERS = 3;
 // lucmoseley/mantahostels#462 measured lower bounds at 0-3 suites of LADDER_SUITE_WORKERS workers
 const SUITE_DIP_MB = [0, 1582, 2550, 3576];
 
+const RUNG_STEP_MB = 50;
+
 /** @param {number} chargeMb */
 const rungMb = (chargeMb) =>
-	Math.ceil((EARLYOOM_FLOOR_MB + chargeMb + DRAW_MARGIN_MB) / 50) * 50;
+	Math.ceil((EARLYOOM_FLOOR_MB + chargeMb + DRAW_MARGIN_MB) / RUNG_STEP_MB) *
+	RUNG_STEP_MB;
+
+/** @param {number} totalMb */
+const largestCapMb = (totalMb) =>
+	Math.floor((totalMb - EARLYOOM_FLOOR_MB) / RUNG_STEP_MB) * RUNG_STEP_MB -
+	EARLYOOM_FLOOR_MB -
+	DRAW_MARGIN_MB;
 
 /**
  * @typedef {{ rungMb: number, ladderMb?: number }} Reach
@@ -248,6 +257,7 @@ module.exports = {
 	WHOLE_SUITE_MAX,
 	SUITE_DIP_MB,
 	rungMb,
+	largestCapMb,
 	reachableRung,
 	clampedClause,
 	suiteRungMb,

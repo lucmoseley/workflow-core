@@ -4,6 +4,7 @@ const { unwrapArgv } = require("./shell-parse.js");
 const { DAY_MS, appendRetained } = require("./retained-jsonl.js");
 const { systemdRun } = require("./systemd-bins.js");
 const { tscLaunchBin } = require("./tsc-slot.js");
+const { MEMORY_BOUND } = require("./session-scope.js");
 
 // guess, #6022
 const TSC_PEAK_RETAIN_MS = 30 * DAY_MS;
@@ -67,14 +68,11 @@ const hasScratchOperand = (words) =>
  * #6090
  * @param {number} capMb
  */
-const buildCapProps = (capMb) => [
-	"-p",
-	`MemoryMax=${capMb}M`,
-	"-p",
-	"MemorySwapMax=0",
-	"-p",
-	"OOMPolicy=continue",
-];
+const buildCapProps = (capMb) =>
+	MEMORY_BOUND.flatMap(([name, , value]) => [
+		"-p",
+		`${name}=${name === "MemoryMax" ? `${capMb}M` : value}`,
+	]);
 
 /**
  * @param {readonly string[]} words

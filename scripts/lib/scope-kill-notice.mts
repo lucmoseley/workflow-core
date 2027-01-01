@@ -37,7 +37,9 @@ export function killNotice(
 	});
 	if (fresh <= 0) return null;
 	const { MEMORY_MAX_BYTES } = require("./session-scope.js");
-	return `The kernel killed ${fresh} process(es) in this session's scope since you were last told: the scope hit its own ${MEMORY_MAX_BYTES / 1024 ** 3} GiB memory cap. A job you are running may be dead, or its output incomplete or wrong. List the victims: journalctl -k | grep 'oom_memcg=.*/${now.unit},'`;
+	const { NO_WORSE_METHOD, largeJobCommand } =
+		require("./large-slot.mts") as typeof import("./large-slot.mts");
+	return `The kernel killed ${fresh} process(es) in this session's scope since you were last told: the scope hit its own ${MEMORY_MAX_BYTES / 1024 ** 3} GiB memory cap. A job you are running may be dead, or its output incomplete or wrong. List the victims: journalctl -k | grep 'oom_memcg=.*/${now.unit},'. A job that cannot be split runs as \`${largeJobCommand()}\`. ${NO_WORSE_METHOD}`;
 }
 
 export function decide(_subject: unknown, ctx: KitContext & ScopeKillPorts) {

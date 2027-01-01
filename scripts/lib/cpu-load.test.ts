@@ -124,6 +124,15 @@ describe("an uncapped generator is refused (#2710)", () => {
 		expect(refusal(command)).toContain(G);
 	});
 
+	it("names the queued large job to a command that asks for more than the bound (#8747)", () => {
+		const said = refusal(
+			"systemd-run --user --scope -p MemoryMax=6656M python3 cut.py",
+		);
+		expect(said).toContain("sets no memory cap within");
+		expect(said).toContain("queue-run.js --large <MiB>");
+		expect(said).toContain("Never switch to a worse method");
+	});
+
 	it("names a generator a flock -c string runs, and the string (#4978)", () => {
 		expect(refusal('flock /l -c "yes >/dev/null"')).toBe(
 			refused8('yes >/dev/null (in flock /l -c "…")'),

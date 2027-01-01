@@ -15,6 +15,7 @@ const {
 } = require("./shell-parse.js");
 const { fallbackDeny } = require("./guard-verdict.js");
 const { MEMORY_BOUND, MEMORY_MAX_BYTES } = require("./session-scope.js");
+const { NO_WORSE_METHOD, largeJobCommand } = require("./large-slot.mts");
 const {
 	afterSlash,
 	isAssignment,
@@ -798,7 +799,11 @@ Give it a \`MemoryMax\` no larger than that bound:
 
   systemd-run --user ${MEMORY_CAP} -- <the command>
 
-A job that needs more runs fewer things at once.`;
+A job that needs more runs fewer things at once. One that cannot be split runs queued, under a cap of its own:
+
+  ${largeJobCommand()}
+
+${NO_WORSE_METHOD}`;
 
 /**
  * @param {string} command

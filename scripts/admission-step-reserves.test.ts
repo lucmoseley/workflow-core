@@ -151,6 +151,31 @@ describe("the heavy-step reserve (#8192)", () => {
 		expect(json.heavyStepMb).toBe(0);
 	});
 
+	it.each([
+		["holds nothing of its own for", "9200", 0],
+		["still holds", "1", 3600],
+	])(
+		"%s a step its shell matches, going by where the large launcher sits",
+		(_what, launcher, held) => {
+			const { json } = run(
+				buildMachine({
+					hostConfig: {
+						...HOST_DRAW,
+						heavySteps: [
+							{ name: "cut-out", command: "cut\\.py", peakMb: 3600 },
+						],
+					},
+					sessions: [SELF, GROWN],
+					psLines: ["701 1000 claude", "9200 1000 sh -c cut.py"],
+					parents: { "9200": "701", [process.pid]: launcher },
+					largeJobs: [{ pid: process.pid, chargeMb: 6000, spawned: true }],
+					pss: GROWN_PSS,
+				}),
+			);
+			expect(json.heavyStepMb).toBe(held);
+		},
+	);
+
 	it("holds nothing for a step its repo does not declare", () => {
 		const { json } = run(
 			buildMachine({
@@ -377,6 +402,40 @@ describe("the browser-check reserve (#8575)", () => {
 			browserChecks: [{ pid: process.pid, chargeMb, memoryHeld: true }],
 		});
 		expect(json.browserMb).toBe(0);
+		expect(json.heldRunMb).toBe(chargeMb);
+	});
+});
+
+describe("the large-job reserve (#8747)", () => {
+	const chargeMb = 6000;
+	const big = { mb: 9000, sessions: [SELF, GROWN], pss: GROWN_PSS };
+
+	it("holds the cap less the job's draw, which no session is credited with", () => {
+		const without = run(big).json;
+		expect(without.largeMb).toBe(0);
+		const { json } = run({
+			...big,
+			largeJobs: [{ pid: process.pid, chargeMb, spawned: true }],
+			pss: { ...GROWN_PSS, "9001": mbKb(600) },
+			parents: { "9001": String(process.pid), [process.pid]: "9000" },
+		});
+		expect(json.largeMb).toBe(chargeMb - 600);
+	});
+
+	it("holds none for a dead launcher's marker", () => {
+		const { json } = run({
+			...big,
+			largeJobs: [{ pid: 2 ** 22 + 1, chargeMb, spawned: true }],
+		});
+		expect(json.largeMb).toBe(0);
+	});
+
+	it("leaves a memory-held job to the held-run reserve", () => {
+		const { json } = run({
+			...big,
+			largeJobs: [{ pid: process.pid, chargeMb, memoryHeld: true }],
+		});
+		expect(json.largeMb).toBe(0);
 		expect(json.heldRunMb).toBe(chargeMb);
 	});
 });

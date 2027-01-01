@@ -149,8 +149,9 @@ function cpuSlotsRow(cpu) {
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean, part: boolean }[], unread: UnreadReserve | null }} Gates
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean }[], unread: UnreadReserve | null }} Typechecks
  * @typedef {ChargedLive} Precommits
+ * @typedef {ChargedLive & { pids: number[] }} LargeJobs
  * @typedef {{ running: import("./heavy-steps.mts").RunningStep[], unread: UnreadReserve | null, problems: string[] }} HeavySteps
- * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, browserChecks: ChargedLive, testsHeld: number }} Reserves
+ * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, browserChecks: ChargedLive, largeJobs: LargeJobs, testsHeld: number }} Reserves
  * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, creditedPids: Set<string> }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
  * @typedef {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} PsRead
@@ -275,10 +276,10 @@ function heavyStepsByRepo(problems) {
 
 /**
  * @param {{ pids?: Map<string, number>, cwds?: Map<string, string>, terminal?: Set<string> }} listed
- * @param {{ ps: PsRead, children: Map<string, string[]>, stopPids: Set<string> }} readings
+ * @param {{ ps: PsRead, children: Map<string, string[]>, stopPids: Set<string>, largePids?: Set<string> }} readings
  * @returns {HeavySteps}
  */
-function readHeavySteps(listed, { ps, children, stopPids }) {
+function readHeavySteps(listed, { ps, children, stopPids, largePids }) {
 	/** @type {string[]} */
 	const problems = [];
 	const stepsOf = heavyStepsByRepo(problems);
@@ -302,6 +303,7 @@ function readHeavySteps(listed, { ps, children, stopPids }) {
 			argsOf: new Map(ps.rows.map((r) => [r.pid, r.args])),
 			children,
 			stopPids,
+			largePids,
 			stepsOf,
 			selfId: fromEnv() ?? null,
 		}),
@@ -339,12 +341,12 @@ const creditedPidsOf = (listed) =>
 
 /**
  * @param {{ ids?: Set<string>, pids?: Map<string, number>, terminal?: Set<string>, cwds?: Map<string, string> }} listed
- * @param {{ pairs: SparePair[], pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, gateSeatPids?: Set<string> }} readings
+ * @param {{ pairs: SparePair[], pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, heldApartPids?: Set<string> }} readings
  * @returns {LiveDraw}
  */
 function liveDraw(
 	{ ids, pids, terminal, cwds },
-	{ pairs, pssKbOf, children, gateSeatPids },
+	{ pairs, pssKbOf, children, heldApartPids },
 ) {
 	/** @type {LiveDraw} */
 	const draw = { ...NO_LIVE_DRAW, problems: [] };
@@ -373,7 +375,7 @@ function liveDraw(
 			pairs,
 			pssKbOf,
 			children,
-			gateSeatPids,
+			heldApartPids,
 		});
 		if (sum.kb === null) draw.unread++;
 		else heldKb += sum.kb;
@@ -697,18 +699,18 @@ function readProcessChildren() {
  *   pairs: SparePair[],
  *   pssKbOf: (pid: string) => number | null,
  *   children: Map<string, string[]>,
- *   gateSeatPids?: Set<string>,
+ *   heldApartPids?: Set<string>,
  * }} ctx
  * @returns {({ kb: number, unknown: null } | { kb: null, unknown: string }) & { reached: string[], noProcess: number }}
  */
-function sessionsPssKb(ids, { pids, pairs, pssKbOf, children, gateSeatPids }) {
+function sessionsPssKb(ids, { pids, pairs, pssKbOf, children, heldApartPids }) {
 	let kb = 0;
 	let noProcess = 0;
 	/** @type {string[]} */
 	const reached = [];
 	const stopPids = new Set([
 		...[...(pids?.values() ?? [])].map(String),
-		...(gateSeatPids ?? []),
+		...(heldApartPids ?? []),
 	]);
 	for (const id of ids) {
 		const pid = pids?.get(id);
@@ -873,7 +875,7 @@ function heavyStepsHeld(running, { pssKbOf, children, sessionPids }) {
  * @returns {HeldReserve[]}
  */
 const heldReserves = (
-	{ landers, gates, heldRuns, precommits, browserChecks },
+	{ landers, gates, heldRuns, precommits, browserChecks, largeJobs },
 	tree,
 	heavySteps,
 ) => [
@@ -916,6 +918,13 @@ const heldReserves = (
 		term: "browser check",
 	},
 	{
+		field: /** @type {const} */ ("largeMb"),
+		...heldOrUnread(largeJobs.unread, () => chargesHeldMb(largeJobs, tree), {
+			holding: "the large job running",
+		}),
+		term: "large job",
+	},
+	{
 		field: /** @type {const} */ ("heavyStepMb"),
 		...withProblems(
 			heavySteps.unread === null
@@ -953,7 +962,7 @@ const heldOrUnread = (unread, heldMb, { holding }) =>
 		: { mb: unread.chargeMb, holding: `${holding}, as ${unread.why}` };
 
 /**
- * @typedef {"landerMb" | "gateMb" | "heldRunMb" | "precommitMb" | "browserMb" | "heavyStepMb"} HeldField
+ * @typedef {"landerMb" | "gateMb" | "heldRunMb" | "precommitMb" | "browserMb" | "largeMb" | "heavyStepMb"} HeldField
  * @typedef {{ field: HeldField, mb: number, holding: string, term: string, problems?: string[] }} HeldReserve
  */
 
@@ -1132,7 +1141,7 @@ function unlistedDirs(unlisted, configDirOf) {
  *   reclaimable: { ok: true, mb: number, count: number } | { ok: false, error: string },
  *   verdict: ReturnType<typeof strictAdmission>,
  *   children: Map<string, string[]>,
- *   gateSeatPids?: Set<string>,
+ *   heldApartPids?: Set<string>,
  *   cpu: CpuSlots,
  * }} readings
  * @returns {MemoryBreakdown}
@@ -1148,7 +1157,7 @@ function memoryBreakdown({
 	reclaimable,
 	verdict,
 	children,
-	gateSeatPids,
+	heldApartPids,
 	cpu,
 }) {
 	const totalMb =
@@ -1191,7 +1200,7 @@ function memoryBreakdown({
 			pairs,
 			pssKbOf,
 			children,
-			gateSeatPids,
+			heldApartPids,
 		});
 		for (const p of sum.reached) sessionPids.add(p);
 		if (sum.kb === null)
@@ -1662,19 +1671,26 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 	const mem = availableFrom(meminfo);
 	const procs = liveSessions(listed);
 	const host = readSessionDraw();
-	const gateSeatPids = new Set(reserves.gates.live.map((g) => String(g.pid)));
+	const largePids = reserves.largeJobs.pids.map(String);
+	const heldApartPids = new Set([
+		...reserves.gates.live.map((g) => String(g.pid)),
+		...largePids,
+	]);
 	const live = liveDraw(listed, {
 		pairs,
 		pssKbOf: readPssKb,
 		children,
-		gateSeatPids,
+		heldApartPids,
 	});
 	const load = overloadReading();
 	const cpu = cpuSlots(ps, children, pairs);
 	const tree = {
 		pssKbOf: readPssKb,
 		children,
-		sessionPids: new Set([...(listed.pids?.values() ?? [])].map(String)),
+		sessionPids: new Set([
+			...[...(listed.pids?.values() ?? [])].map(String),
+			...largePids,
+		]),
 		creditedPids: creditedPidsOf(listed),
 	};
 	const reserveReadings = {
@@ -1692,7 +1708,8 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 		readHeavySteps(listed, {
 			ps,
 			children,
-			stopPids: new Set([...tree.sessionPids, ...gateSeatPids]),
+			stopPids: new Set([...tree.sessionPids, ...heldApartPids]),
+			largePids: new Set(largePids),
 		}),
 	);
 	const verdict = strictAdmission(mem, procs, {
@@ -1722,7 +1739,7 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 		reclaimable,
 		verdict,
 		children,
-		gateSeatPids,
+		heldApartPids,
 		cpu,
 	});
 	return {

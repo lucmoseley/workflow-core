@@ -4,8 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { SUITE_RESTING_MB } from "./admission.js";
 import {
-	type BrowserCheck,
 	buildIsolatedEnv,
+	type ChargedMarker,
 	type Gate,
 	type HeldRun,
 	type Lander,
@@ -125,7 +125,8 @@ export interface Machine {
 	gates?: Gate[];
 	heldRuns?: HeldRun[];
 	typechecks?: Typecheck[];
-	browserChecks?: BrowserCheck[];
+	browserChecks?: ChargedMarker[];
+	largeJobs?: ChargedMarker[];
 	states?: Record<string, string>;
 	windowsMb?: number;
 	diskFreeGb?: number;
@@ -159,6 +160,7 @@ export const machineEnv = (m: Machine) => {
 		heldRuns = [],
 		typechecks = [],
 		browserChecks = [],
+		largeJobs = [],
 		states = {},
 		windowsMb,
 		psPath,
@@ -178,6 +180,7 @@ export const machineEnv = (m: Machine) => {
 			heldRuns,
 			typechecks,
 			browserChecks,
+			largeJobs,
 		}),
 		WFC_MEMINFO: meminfo(mb),
 		WFC_PS: psPath ?? ps(psLines, { fails: psFails }),

@@ -21,6 +21,11 @@ def test_each_launch_spelling_and_no_lookalike_reads_as_a_test(cmd, form):
     assert (blocked.test_kind(cmd) is not None) is (form is not None)
 
 
+def test_a_queued_large_job_is_no_test_call():
+    cmd = "node scripts/queue-run.js --large 6000 -- python3 scripts/cut-out.py a"
+    assert blocked.test_kind(cmd) is None
+
+
 def test_a_queued_browser_check_is_no_test_call():
     cmd = "node scripts/queue-run.js --browser -- python3 scripts/check-layout.py a"
     assert blocked.test_kind(cmd) is None
