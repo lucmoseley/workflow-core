@@ -1321,7 +1321,7 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 	});
 
 	it.each(["", " -- --full", " -- tests/test_a.py"])(
-		"gives a pytest-bodied `npm test%s` the verdict `test:py` gets",
+		"gives a pytest-bodied `npm test%s` the verdict `test:py` gets (#8745)",
 		(args) => {
 			pkg = { test: "node scripts/run-pytest.js" };
 			for (const running of [0, 1]) {

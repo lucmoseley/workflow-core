@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parseCommand, unwrap, walkCommands } from "./shell-parse.js";
 import { literal, QUOTED } from "./shell-words.js";
 import {
+	ASSUMED_WRAPPER_PORTS,
 	asPytestRun,
 	buildRunLaunchPorts,
 	hasNamedTestFiles,
@@ -669,7 +670,7 @@ describe("suiteLaunchKind on a script running the pytest wrapper (#8737)", () =>
 	});
 
 	it.each(["test", "test:changed", "test:watch", "test:py"])(
-		"reads `%s` by its body, not its name",
+		"reads `%s` by its body, not its name (#8745)",
 		(name) => {
 			expect(launch(`npm run ${name}`, { [name]: body })).toMatchObject({
 				kind: "npm-py",
@@ -683,9 +684,18 @@ describe("suiteLaunchKind on a script running the pytest wrapper (#8737)", () =>
 		["runs vitest", { test: "node scripts/run-vitest.js" }],
 		["is compound", { test: `${body} && true` }],
 		["has a pre script", { test: body, pretest: "true" }],
-	])("leaves `test` the kind its name has where the body %s", (_, given) => {
-		expect(launch("npm test", given)).toEqual(
-			suiteLaunchKind(["npm", "test"], NO_HOST_PORTS),
+	])(
+		"leaves `test` the kind its name has where the body %s (#8745)",
+		(_, given) => {
+			expect(launch("npm test", given)).toEqual(
+				suiteLaunchKind(["npm", "test"], NO_HOST_PORTS),
+			);
+		},
+	);
+
+	it("reads a bare `npm test` as vitest for a guard passing no package scripts (#8745)", () => {
+		expect(suiteLaunchKind(["npm", "test"], ASSUMED_WRAPPER_PORTS)?.kind).toBe(
+			"npm-vitest",
 		);
 	});
 

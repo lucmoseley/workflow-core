@@ -51,6 +51,10 @@ const span = (from, to) =>
 const launchOwnWords = (launch, words) =>
 	launch.ownAt.flatMap((i) => words.slice(i, i + 1));
 
+/** @param {Launch} launch @param {string[]} words */
+const pytestRunWords = (launch, words) =>
+	launch.args ?? launchOwnWords(launch, words);
+
 /** @param {QueueRun | null} queueRun @returns {Launch} */
 const buildOtherLaunch = (queueRun) => ({
 	kind: "other",
@@ -511,18 +515,25 @@ const PYTEST_VALUED_FLAGS = new Set([
 	"-r",
 	"-W",
 	"--basetemp",
+	"--capture",
+	"--color",
 	"--confcutdir",
 	"--deselect",
 	"--dist",
 	"--durations",
 	"--ignore",
 	"--ignore-glob",
+	"--import-mode",
 	"--junitxml",
+	"--log-cli-level",
+	"--log-file",
+	"--log-level",
 	"--maxfail",
 	"--maxprocesses",
 	"--numprocesses",
 	"--rootdir",
 	"--tb",
+	"--timeout",
 ]);
 
 /** @param {string[]} argv */
@@ -840,6 +851,7 @@ module.exports = {
 	afterSlash,
 	isOtherRunner,
 	launchOwnWords,
+	pytestRunWords,
 	packageScriptOf,
 	unwrapCoverageRun,
 	nodeScriptLaunch,
