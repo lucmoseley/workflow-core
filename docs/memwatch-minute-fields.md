@@ -38,3 +38,18 @@ A field marked **delta** counts since the previous line, and is null on the firs
 | `sched` | Each pass's raw scheduler-clock readings (§4) |
 
 The rows `anon_mb` to `unevictable_mb` each sum their `/proc/meminfo` keys, in MB, null where the kernel omits every one.
+
+## The Windows process record
+
+`~/memwatch.sh` appends a line to `~/memwatch-winprocs.jsonl` for each Windows read it makes, about one a minute, above Windows' floor as well as under it, and keeps 28 days (`MEMWATCH_MINUTE_DAYS`). A line is about 1.3 KB, so about 55 MB at 28 days. A read that fails or is cut short while listing leaves no line.
+
+| Field | What it holds |
+|---|---|
+| `ts` | When the read ended, as the minute line's `ts`; that line's `win_age_s` counts back to it |
+| `avail_mb` | Windows' available memory, the read behind `win_avail_mb` |
+| `free_mb`, `standby_mb`, `modified_mb` | The free and zeroed list, the standby cache (its three priority sets) and the modified list |
+| `pool_paged_mb`, `pool_paged_resident_mb`, `pool_nonpaged_mb` | The paged pool, the part of it in physical memory, and the non-paged pool |
+| `processes`, `ws_mb` | Every process: how many, and their summed working sets |
+| `top` | The 20 process names with the largest summed working set, `vmmemWSL` (this VM) among them: `name`, `n` processes of that name, `ws_mb` and `private_mb` |
+
+A working set counts a shared page in every process holding it, so `ws_mb` can exceed what those processes occupy. A process is recorded by name alone, never its window title or command line.
