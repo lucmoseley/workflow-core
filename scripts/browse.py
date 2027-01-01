@@ -2,6 +2,7 @@
 
 import argparse
 import contextlib
+import http.client
 import importlib
 import io
 import logging
@@ -59,6 +60,36 @@ def first_line(exc):
     return exc.__class__.__name__
 
 
+def whole_number(text, least):
+    try:
+        value = int(text)
+    except ValueError:
+        value = None
+    if value is None or value < least:
+        raise argparse.ArgumentTypeError(
+            f"wants a whole number, {least} or more — got {text!r}"
+        )
+    return value
+
+
+def milliseconds_above_zero(text):
+    return whole_number(text, 1)
+
+
+def milliseconds(text):
+    return whole_number(text, 0)
+
+
+def viewport_size(text):
+    try:
+        width, height = (whole_number(n, 1) for n in text.lower().split("x", 1))
+    except (ValueError, argparse.ArgumentTypeError):
+        raise argparse.ArgumentTypeError(
+            f"wants WxH, each side above 0, e.g. 1280x800 — got {text!r}"
+        ) from None
+    return {"width": width, "height": height}
+
+
 def parse(argv):
     p = argparse.ArgumentParser(
         prog="browse.py",
@@ -68,7 +99,8 @@ def parse(argv):
         "cannot be written, 3 Playwright, its browser or "
         "pypdf missing, 4 the page did not render in time, 5 the browser refused "
         "the page, 6 --tiles rendered but the page does not show at real size, "
-        "7 `pdf` fetched something that is not a PDF, 8 `pdf` left pages unread.",
+        "7 `pdf` fetched something that is not a PDF, 8 `pdf` left pages unread, "
+        "9 the page was printed or captured but answered an HTTP error status.",  # ruling:R8731-2
     )
     p.add_argument("mode", choices=("text", "html", "shot", "pdf"))
     p.add_argument("url")
@@ -80,13 +112,20 @@ def parse(argv):
     )
     p.add_argument(
         "--settle",
-        type=int,
+        type=milliseconds,  # ruling:R8731-1
         default=0,
         metavar="MS",
         help="Extra milliseconds to wait after load. Use --wait where you can "
         "name a selector; this is the fallback when you cannot.",
     )
-    p.add_argument("--timeout", type=int, default=30000, metavar="MS")
+    p.add_argument(
+        "--timeout",
+        type=milliseconds_above_zero,  # ruling:R8731-1
+        default=30000,
+        metavar="MS",
+        help="Bounds each browser step, or for `pdf` each network wait; the "
+        "wait for memory before the browser opens is not counted.",
+    )
     p.add_argument("--ua", default=DEFAULT_UA, metavar="STRING")
     p.add_argument(
         "--out",
@@ -108,7 +147,13 @@ def parse(argv):
         help="`shot` only: one PNG or JPEG per viewport height, typed by --out's "
         "extension, numbered <out>-1 onward.",
     )
-    p.add_argument("--viewport", default="1280x800", metavar="WxH")
+    p.add_argument(
+        "--viewport",
+        dest="viewport_size",
+        type=viewport_size,  # ruling:R8731-1
+        default="1280x800",
+        metavar="WxH",
+    )
     at = p.parse_args(argv)
 
     if at.mode == "shot" and not at.out:
@@ -121,11 +166,6 @@ def parse(argv):
             p.error(f"shot needs --out to end .png, .jpg or .jpeg — got {at.out!r}")
     if at.save and at.mode != "pdf":
         p.error("--save is for pdf only")
-    try:
-        w, h = (int(n) for n in at.viewport.lower().split("x", 1))
-    except ValueError:
-        p.error(f"--viewport wants WxH, e.g. 1280x800 — got {at.viewport!r}")
-    at.viewport_size = {"width": w, "height": h}
     return at
 
 
@@ -133,9 +173,11 @@ def parse(argv):
 LAUNCH_ARGS = ["--font-render-hinting=none"] if sys.platform == "linux" else []
 
 
-class Shot(NamedTuple):
-    paths: list
-    faults: list
+class Rendered(NamedTuple):
+    text: str | None = None
+    paths: tuple | list = ()
+    faults: tuple | list = ()
+    error_status: int | None = None
 
 
 SHRUNK_IMAGES_JS = """[...document.images]
@@ -178,7 +220,9 @@ def real_size_faults(page_width, viewport_width, shrunk):
 
 
 class PageTimeoutError(Exception):
-    pass
+    def __init__(self, reason, error_status=None):
+        super().__init__(reason)
+        self.error_status = error_status
 
 
 class NoBrowserError(Exception):
@@ -208,6 +252,31 @@ def screenshot(page, path, **kwargs):
         page.screenshot(path=path, **kwargs)
 
 
+def error_status(statuses):
+    return statuses[-1] if statuses and statuses[-1] >= 400 else None  # ruling:R8731-2
+
+
+def capture(page, at):
+    if at.mode == "html":
+        return Rendered(page.content())
+    if at.mode == "text":
+        return Rendered(page.inner_text("body"))
+    if not at.tiles:
+        screenshot(page, at.out, full_page=at.full_page)
+        return Rendered(paths=[at.out])
+    page_height = page.evaluate("document.documentElement.scrollHeight")
+    clips = tile_clips(page_height, at.viewport_size)
+    paths = tile_paths(at.out, len(clips))
+    for path, clip in zip(paths, clips, strict=True):
+        screenshot(page, path, full_page=True, clip=clip)
+    faults = real_size_faults(
+        page.evaluate("document.documentElement.scrollWidth"),
+        at.viewport_size["width"],
+        page.evaluate(SHRUNK_IMAGES_JS),
+    )
+    return Rendered(paths=paths, faults=faults)
+
+
 def render(at):
     from playwright.sync_api import Error as PlaywrightError
     from playwright.sync_api import TimeoutError as PlaywrightTimeout
@@ -218,39 +287,32 @@ def render(at):
             browser = play.chromium.launch(args=LAUNCH_ARGS)
         except PlaywrightError as exc:
             raise NoBrowserError(first_line(exc)) from exc
+        statuses = []
         try:
             context = browser.new_context(user_agent=at.ua, viewport=at.viewport_size)
             context.set_default_timeout(at.timeout)
             page = context.new_page()
-            try:
-                page.goto(at.url, wait_until="load")
-                if at.wait:
-                    page.wait_for_selector(at.wait)
-                if at.settle:
-                    page.wait_for_timeout(at.settle)
 
-                if at.mode == "shot":
-                    if not at.tiles:
-                        screenshot(page, at.out, full_page=at.full_page)
-                        return Shot([at.out], [])
-                    page_height = page.evaluate("document.documentElement.scrollHeight")
-                    clips = tile_clips(page_height, at.viewport_size)
-                    paths = tile_paths(at.out, len(clips))
-                    for path, clip in zip(paths, clips, strict=True):
-                        screenshot(page, path, full_page=True, clip=clip)
-                    faults = real_size_faults(
-                        page.evaluate("document.documentElement.scrollWidth"),
-                        at.viewport_size["width"],
-                        page.evaluate(SHRUNK_IMAGES_JS),
-                    )
-                    return Shot(paths, faults)
-                if at.mode == "html":
-                    return page.content()
-                return page.inner_text("body")
-            except PlaywrightTimeout as exc:
-                raise PageTimeoutError(first_line(exc)) from exc
-            except PlaywrightError as exc:
-                raise RefusedError(first_line(exc)) from exc
+            def note_status(response):
+                # The last one, not goto's: a challenge page moves on to the real one.
+                if (
+                    response.request.is_navigation_request()
+                    and response.frame == page.main_frame
+                ):
+                    statuses.append(response.status)
+
+            page.on("response", note_status)
+            page.goto(at.url, wait_until="load")
+            if at.wait:
+                page.wait_for_selector(at.wait)
+            if at.settle:
+                page.wait_for_timeout(at.settle)
+            rendered = capture(page, at)
+            return rendered._replace(error_status=error_status(statuses))
+        except PlaywrightTimeout as exc:
+            raise PageTimeoutError(first_line(exc), error_status(statuses)) from exc
+        except PlaywrightError as exc:  # ruling:R8731-1
+            raise RefusedError(first_line(exc)) from exc
         finally:
             browser.close()
 
@@ -344,24 +406,30 @@ def load_pypdf():
     return pypdf
 
 
-def fetch(at):
-    request = urllib.request.Request(at.url, headers={"User-Agent": at.ua})
+@contextlib.contextmanager
+def fetching():
     try:
-        with urllib.request.urlopen(request, timeout=at.timeout / 1000) as resp:
-            return resp.read(), resp.headers.get_content_type(), resp.status
-    except urllib.error.HTTPError as exc:
-        body = exc.read()
-        raise NotPdfError(
-            describe(body, exc.headers.get_content_type(), exc.code)
-        ) from exc
+        yield
     except TimeoutError as exc:
         raise PageTimeoutError(first_line(exc)) from exc
     except urllib.error.URLError as exc:
         if isinstance(exc.reason, TimeoutError):
             raise PageTimeoutError(first_line(exc.reason)) from exc
         raise RefusedError(first_line(exc.reason)) from exc
-    except ValueError as exc:
+    except (OSError, http.client.HTTPException, ValueError) as exc:  # ruling:R8731-1
         raise RefusedError(first_line(exc)) from exc
+
+
+def fetch(at):
+    with fetching():
+        request = urllib.request.Request(at.url, headers={"User-Agent": at.ua})
+        try:
+            with urllib.request.urlopen(request, timeout=at.timeout / 1000) as resp:
+                return resp.read(), resp.headers.get_content_type(), resp.status
+        except urllib.error.HTTPError as exc:
+            raise NotPdfError(
+                describe(exc.read(), exc.headers.get_content_type(), exc.code)
+            ) from exc
 
 
 def describe(body, content_type, status):
@@ -461,15 +529,22 @@ def read_saved(at):
     return "Rerun with --save <path>.pdf, then read it"
 
 
+def report_error_status(at, status):
+    print(
+        f"{at.url} answered HTTP {status}, so this is the host's error page — "
+        "the browser-ladder skill names the next route.",
+        file=sys.stderr,
+    )
+
+
 def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
     at = parse(argv)
     if at.mode == "pdf":
         return main_pdf(at, fetch, load_pypdf)
     try:
-        body = render(at)
-        if not isinstance(body, Shot):
-            emit(body, at.out)
-            return 0
+        page = render(at)
+        if page.text is not None:
+            emit(page.text, at.out)
     except ImportError:
         print(f"Playwright is not importable here.\n{INSTALL_HINT}", file=sys.stderr)
         return 3
@@ -492,22 +567,26 @@ def main(argv, render=render, fetch=fetch, load_pypdf=load_pypdf):
             "--wait SELECTOR.",
             file=sys.stderr,
         )
+        if exc.error_status:
+            report_error_status(at, exc.error_status)
         return 4
     except UnwritablePathError as exc:
         print(f"the page loaded but {exc}", file=sys.stderr)
         return 2
 
-    for path in body.paths:
+    for path in page.paths:
         print(f"wrote {path}", file=sys.stderr)
-    if body.faults:
+    if page.faults:
         print(
-            "\n".join(body.faults) + "\nGive each image its natural width "
+            "\n".join(page.faults) + "\nGive each image its natural width "
             "(`max-width: none`), and put anything wider than the viewport "
             "in its own `overflow-x: auto` box.",
             file=sys.stderr,
         )
-        return 6
-    return 0
+    if page.error_status:
+        report_error_status(at, page.error_status)
+        return 9  # ruling:R8731-2
+    return 6 if page.faults else 0
 
 
 def main_pdf(at, fetch, load_pypdf):

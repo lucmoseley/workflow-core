@@ -1,8 +1,11 @@
+import contextlib
+import http.server
 import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
@@ -145,7 +148,7 @@ def test_reports_a_timeout_separately_from_a_bad_argument(capsys):
 
 def test_prints_the_body_to_stdout(capsys):
     assert (
-        browse.main(["text", "https://x.test"], render=lambda at: "the page text") == 0
+        browse.main(["text", "https://x.test"], render=lambda at: browse.Rendered("the page text")) == 0
     )
     out = capsys.readouterr()
     assert out.out.strip() == "the page text"
@@ -156,7 +159,7 @@ def test_writes_the_body_to_out_and_says_so_on_stderr(capsys, tmp_path):
     assert (
         browse.main(
             ["text", "https://x.test", "--out", str(at)],
-            render=lambda at: "the page text",
+            render=lambda at: browse.Rendered("the page text"),
         )
         == 0
     )
@@ -171,7 +174,7 @@ def test_a_shot_reports_its_path_without_a_body(capsys, tmp_path):
     assert (
         browse.main(
             ["shot", "https://x.test", "--out", str(at)],
-            render=lambda at: browse.Shot([str(at.out)], []),
+            render=lambda at: browse.Rendered(paths=[str(at.out)]),
         )
         == 0
     )
@@ -184,7 +187,7 @@ def test_a_shot_with_real_size_faults_exits_6_naming_each(capsys):
     assert (
         browse.main(
             ["shot", "https://x.test", "--out", "s.png", "--tiles"],
-            render=lambda at: browse.Shot(["s-1.png"], ["frame.png is drawn"]),
+            render=lambda at: browse.Rendered(paths=["s-1.png"], faults=["frame.png is drawn"]),
         )
         == 6
     )
@@ -241,7 +244,7 @@ def test_refuses_tiles_outside_shot(capsys, mode, out):
 def test_an_unwritable_text_out_exits_2(capsys, tmp_path, mode):
     out = str(tmp_path / "absent" / "page.txt")
     argv = [mode, "https://x.test", "--out", out]
-    assert browse.main(argv, render=lambda at: "body") == 2
+    assert browse.main(argv, render=lambda at: browse.Rendered("body")) == 2
     assert f"--out could not be written: {out}" in capsys.readouterr().err
 
 
@@ -410,9 +413,6 @@ def test_save_is_refused_outside_pdf():
 
 
 def test_pdf_of_an_http_404_exits_7_naming_the_status(capsys):
-    import http.server
-    import threading
-
     class NotFound(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(404)
@@ -423,15 +423,152 @@ def test_pdf_of_an_http_404_exits_7_naming_the_status(capsys):
         def log_message(self, *args):
             pass
 
-    server = http.server.HTTPServer(("127.0.0.1", 0), NotFound)
+    with _serving(NotFound) as base:
+        assert browse.main(["pdf", f"{base}/a.pdf"]) == 7
+    assert "HTTP 404, text/html" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("shot", "--out", "s.png", "--tiles", "--viewport", "0x0"),
+        ("shot", "--out", "s.png", "--viewport", "0x0"),
+        ("shot", "--out", "s.png", "--viewport=-5x10"),
+        ("text", "--timeout", "-1"),
+        ("pdf", "--timeout", "-1"),
+        ("pdf", "--timeout", "0"),
+        ("text", "--settle", "-5"),
+    ],
+)
+def test_an_argument_out_of_range_is_a_usage_error_before_anything_opens(args):
+    started = _raise(AssertionError("started"))
+    mode, *rest = args
+    with pytest.raises(SystemExit) as exc:
+        browse.main([mode, "https://x.test", *rest], render=started, fetch=started)
+    assert exc.value.code == 2
+
+
+class _Quiet(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body, length=None):
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(length or len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@contextlib.contextmanager
+def _serving(handler):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        url = f"http://127.0.0.1:{server.server_port}/a.pdf"
-        assert browse.main(["pdf", url]) == 7
+        yield f"http://127.0.0.1:{server.server_port}"
     finally:
         server.shutdown()
         server.server_close()
-    assert "HTTP 404, text/html" in capsys.readouterr().err
+
+
+class _Broken(_Quiet):
+    def do_GET(self):
+        if self.path == "/drop":
+            self.close_connection = True
+            return
+        self.reply(404 if self.path == "/cut-error" else 200, b"%PDF-", length=999)
+        self.close_connection = True
+
+
+@pytest.mark.parametrize(
+    "url, reason",
+    [
+        ("notaurl", "unknown url type"),
+        ("http://a b/", "control characters"),
+        ("{base}/drop", "Remote end closed connection"),
+        ("{base}/cut", "IncompleteRead"),
+        ("{base}/cut-error", "IncompleteRead"),
+    ],
+)
+def test_a_pdf_fetch_that_fails_exits_5_with_the_reason(capsys, url, reason):
+    with _serving(_Broken) as base:
+        assert browse.main(["pdf", url.format(base=base)]) == 5
+    err = capsys.readouterr().err
+    assert reason in err
+    assert "Traceback" not in err
+
+
+class _Pages(_Quiet):
+    PAGES = {
+        "/403": (403, b"<body>blocked here</body>"),
+        "/500": (500, b"<body>server broke</body>"),
+        "/challenge": (
+            403,
+            b"<body>checking<script>"
+            b"setTimeout(() => location = '/real', 100)</script></body>",
+        ),
+        "/real": (200, b"<body><p id=real>the real page</p></body>"),
+        "/framed": (200, b"<body>outer<iframe src='/missing'></iframe></body>"),
+        "/wide": (403, b"<body><div style='width:3000px'>wide</div></body>"),
+    }
+
+    def do_GET(self):
+        self.reply(*self.PAGES.get(self.path, (404, b"<body>gone</body>")))
+
+
+@pytest.fixture
+def pages():
+    pytest.importorskip("playwright.sync_api")
+    with _serving(_Pages) as base:
+        yield base
+
+
+@pytest.mark.parametrize("mode", ["text", "html"])
+@pytest.mark.parametrize("status, said", [(403, "blocked here"), (500, "server broke")])
+def test_an_error_status_is_printed_and_exits_9(capsys, pages, mode, status, said):
+    assert browse.main([mode, f"{pages}/{status}"]) == 9
+    captured = capsys.readouterr()
+    assert said in captured.out
+    assert f"HTTP {status}" in captured.err
+    assert "browser-ladder" in captured.err
+
+
+def test_a_shot_of_an_error_page_is_written_and_exits_9(capsys, pages, tmp_path):
+    out = tmp_path / "s.png"
+    assert browse.main(["shot", f"{pages}/403", "--out", str(out)]) == 9
+    assert out.stat().st_size > 0
+    assert "HTTP 403" in capsys.readouterr().err
+
+
+def test_an_error_page_with_size_faults_names_both(capsys, pages, tmp_path):
+    out = str(tmp_path / "s.png")
+    assert browse.main(["shot", f"{pages}/wide", "--tiles", "--out", out]) == 9
+    err = capsys.readouterr().err
+    assert "scrolls sideways" in err
+    assert "HTTP 403" in err
+
+
+def test_a_challenge_that_moves_on_to_the_page_exits_0(capsys, pages):
+    assert browse.main(["text", f"{pages}/challenge", "--wait", "#real"]) == 0
+    assert "the real page" in capsys.readouterr().out
+
+
+def test_a_failed_iframe_is_not_the_pages_status(capsys, pages):
+    assert browse.main(["text", f"{pages}/framed"]) == 0
+    assert "outer" in capsys.readouterr().out
+
+
+def test_a_file_page_has_no_status_to_report(capsys, tmp_path):
+    pytest.importorskip("playwright.sync_api")
+    url = _file_url(tmp_path, "a.html", b"<body>on disk</body>")
+    assert browse.main(["text", url]) == 0
+    assert "on disk" in capsys.readouterr().out
+
+
+def test_a_wait_that_times_out_on_an_error_page_names_the_status(capsys, pages):
+    args = ["text", f"{pages}/403", "--wait", "#never", "--timeout", "1500"]
+    assert browse.main(args) == 4
+    assert "HTTP 403" in capsys.readouterr().err
 
 
 WEB_FONT = Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
