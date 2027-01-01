@@ -17,13 +17,18 @@ const {
 /**
  * @typedef {import("./core-contract.js").CoreContext
  *   & import("./suite-background.js").BackgroundPorts} Ctx
+ * @typedef {import("./shell-parse.js").WalkBase
+ *   & import("./shell-parse.js").ParseEnv
+ *   & Parameters<typeof buildCallsWrapperScript>[0]
+ *   & Parameters<typeof buildLiveReads>[0]
+ *   & Pick<Ctx, "vars" | "runners">} LaunchReads
  */
 
 const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
 
 /**
  * @param {string} command
- * @param {Ctx} ctx
+ * @param {LaunchReads} ctx
  * @returns {{ only: boolean, fell: import("./shell-parse.js").RefusedCommand | null }}
  */
 function snapshotLaunches(command, ctx) {
@@ -99,4 +104,9 @@ function decide(command, ctx) {
 	};
 }
 
-module.exports = { field: "command", noun: "test launch", decide };
+module.exports = {
+	field: "command",
+	noun: "test launch",
+	decide,
+	snapshotLaunches,
+};

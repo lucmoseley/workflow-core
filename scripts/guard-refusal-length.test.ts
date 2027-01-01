@@ -73,6 +73,22 @@ const running =
 		};
 	};
 
+const inSnapshotRepo = (inner: () => Setup) => (): Setup => {
+	spawnSync("git", ["-C", dir, "init", "-q"], {
+		env: { ...process.env, ...NO_GIT_ENV },
+	});
+	const pkg = JSON.stringify({
+		scripts: { test: "node scripts/run-vitest.js" },
+	});
+	fs.mkdirSync(path.join(dir, "app"));
+	for (const at of [dir, path.join(dir, "app")])
+		fs.writeFileSync(path.join(at, "package.json"), pkg);
+	const setup = inner();
+	return { ...setup, env: { ...setup.env, ...NO_GIT_ENV } };
+};
+
+const FG = ", in the foreground with the Bash tool's `timeout: 15000`";
+
 const buildSubagent = (): Setup => ({ payload: { agent_id: "x1" } });
 const buildDispatched = (): Setup => ({
 	payload: { hook_event_name: "PreToolUse" },
@@ -261,8 +277,8 @@ const ROWS: Row[] = [
 		decision: "deny",
 		input: { command: "npm run test" },
 		quotes: ["npm run test", CORE],
-		setup: running(3),
-		marks: "Run instead: npm run test -- --queue",
+		setup: inSnapshotRepo(running(3)),
+		marks: `Run instead${FG}: npm run test -- --queue`,
 		measured: 477,
 		ceiling: 527,
 	},
@@ -273,7 +289,7 @@ const ROWS: Row[] = [
 		decision: "deny",
 		input: { command: "npm run test" },
 		quotes: ["npm run test", CORE],
-		setup: running(0, 3),
+		setup: inSnapshotRepo(running(0, 3)),
 		marks: "or the queue waits for good",
 		measured: 599,
 		ceiling: 649,
@@ -285,8 +301,8 @@ const ROWS: Row[] = [
 		decision: "deny",
 		input: { command: "cd app && npm run test" },
 		quotes: ["npm run test", CORE],
-		setup: running(3),
-		marks: "in place of its own",
+		setup: inSnapshotRepo(running(3)),
+		marks: `in place of its own${FG}`,
 		measured: 618,
 		ceiling: 668,
 	},
@@ -333,8 +349,8 @@ const ROWS: Row[] = [
 		decision: "deny",
 		input: { command: "node --test" },
 		quotes: ["node --test", CORE],
-		setup: running(3),
-		marks: `Run instead: node ${coreFile("scripts/queue-run.js")} -- `,
+		setup: inSnapshotRepo(running(3)),
+		marks: `Run instead${FG}: node ${coreFile("scripts/queue-run.js")} -- `,
 		measured: 243,
 		ceiling: 293,
 	},
@@ -345,7 +361,7 @@ const ROWS: Row[] = [
 		decision: "deny",
 		input: { command: "node --test" },
 		quotes: ["node --test", CORE],
-		setup: running(0, 3),
+		setup: inSnapshotRepo(running(0, 3)),
 		marks: "or the queue waits for good",
 		measured: 365,
 		ceiling: 415,
