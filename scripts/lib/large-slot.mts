@@ -1,6 +1,8 @@
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { scriptPath } from "./script-path.js";
+
+const require = createRequire(import.meta.url);
 
 export const LARGE_SLOT_ENV = "WFC_LARGE_SLOT";
 
@@ -17,5 +19,8 @@ export function parseCapMb(text: string): number | null {
 export const NO_WORSE_METHOD =
 	"Never switch to a worse method to fit a memory cap; where the job still cannot run, tell the founder what quality would be lost before using another method.";
 
-export const largeJobCommand = (): string =>
-	`node ${scriptPath("queue-run.js")} --large <MiB> -- <command>`;
+export const largeJobCommand = (): string => {
+	const { scriptPath } =
+		require("./script-path.js") as typeof import("./script-path.js");
+	return `node ${scriptPath("queue-run.js")} --large <MiB> -- <command>`;
+};
