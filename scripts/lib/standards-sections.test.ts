@@ -40,14 +40,16 @@ const route = (p: string, text = "") => {
 };
 
 describe("the base sections a diff binds (#8741)", () => {
-	it("prints §G, §N and §X whole for a program and its test, and none of §S or §T", () => {
+	it("prints §G, §N and §X whole for a program and its test, none of §S, and §T8 alone of §T", () => {
 		const out = print(["scripts/a.mts", "scripts/a.test.ts"]);
 
 		for (const letter of ["G", "N", "X"]) {
 			expect(rulesOf(out, letter)).toEqual(rulesOf(BASE, letter));
 		}
 		expect(rulesOf(out, "S")).toEqual([]);
-		expect(rulesOf(out, "T")).toEqual([]);
+		expect(rulesOf(out, "T")).toEqual([
+			rulesOf(BASE, "T").find((h) => h.startsWith("§T8 ")),
+		]);
 		expect(out).toContain("- §T — library code");
 		expect(out).toContain("- §S — shell");
 	});
