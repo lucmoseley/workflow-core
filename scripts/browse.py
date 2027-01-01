@@ -61,14 +61,13 @@ def first_line(exc):
 
 
 def whole_number(text, least):
+    wanted = f"wants a whole number, {least} or more — got {text!r}"
     try:
         value = int(text)
-    except ValueError:
-        value = None
-    if value is None or value < least:
-        raise argparse.ArgumentTypeError(
-            f"wants a whole number, {least} or more — got {text!r}"
-        )
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(wanted) from exc
+    if value < least:
+        raise argparse.ArgumentTypeError(wanted)
     return value
 
 

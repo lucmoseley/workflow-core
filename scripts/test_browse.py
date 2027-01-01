@@ -148,7 +148,11 @@ def test_reports_a_timeout_separately_from_a_bad_argument(capsys):
 
 def test_prints_the_body_to_stdout(capsys):
     assert (
-        browse.main(["text", "https://x.test"], render=lambda at: browse.Rendered("the page text")) == 0
+        browse.main(
+            ["text", "https://x.test"],
+            render=lambda at: browse.Rendered("the page text"),
+        )
+        == 0
     )
     out = capsys.readouterr()
     assert out.out.strip() == "the page text"
@@ -187,7 +191,9 @@ def test_a_shot_with_real_size_faults_exits_6_naming_each(capsys):
     assert (
         browse.main(
             ["shot", "https://x.test", "--out", "s.png", "--tiles"],
-            render=lambda at: browse.Rendered(paths=["s-1.png"], faults=["frame.png is drawn"]),
+            render=lambda at: browse.Rendered(
+                paths=["s-1.png"], faults=["frame.png is drawn"]
+            ),
         )
         == 6
     )
@@ -524,8 +530,9 @@ def pages():
 
 
 @pytest.mark.parametrize("mode", ["text", "html"])
-@pytest.mark.parametrize("status, said", [(403, "blocked here"), (500, "server broke")])
-def test_an_error_status_is_printed_and_exits_9(capsys, pages, mode, status, said):
+@pytest.mark.parametrize("answer", [(403, "blocked here"), (500, "server broke")])
+def test_an_error_status_is_printed_and_exits_9(capsys, pages, mode, answer):
+    status, said = answer
     assert browse.main([mode, f"{pages}/{status}"]) == 9
     captured = capsys.readouterr()
     assert said in captured.out
