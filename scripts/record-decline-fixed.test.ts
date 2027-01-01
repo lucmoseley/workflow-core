@@ -115,12 +115,13 @@ describe("record-decline.mts --fixed (#8406)", () => {
 		const accepted = { ...open, acceptedBy: Accepted };
 		const fixed = { ...open, fixedBy: sha };
 		const both = { ...accepted, fixedBy: sha };
-		for (const [copies, want] of [
-			[[open, fixed], fixed],
-			[[fixed, open], fixed],
+		const cases: [object[], object | undefined][] = [
+			[[open ?? {}, fixed], fixed],
+			[[fixed, open ?? {}], fixed],
 			[[accepted, fixed], both],
-			[[fixed, open, accepted], both],
-		]) {
+			[[fixed, open ?? {}, accepted], both],
+		];
+		for (const [copies, want] of cases) {
 			seed(...copies);
 			expect(readDeclines(dir)).toEqual([want]);
 		}
