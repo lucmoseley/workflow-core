@@ -13,6 +13,7 @@ import {
 	registerSession,
 	store,
 } from "./lib/arbiter-testkit.ts";
+import { COMPACTION_BACKSTOP } from "./lib/compaction-set.js";
 import { defineKeyedTemplate } from "./lib/git-fixture.ts";
 import { markersDir } from "./lib/marker-root.js";
 
@@ -83,6 +84,23 @@ describe("release-issue on an unfinished build unit, and move-issue (#4535, on #
 		])
 			expect(r.stderr).toContain(exit);
 		expect(out(["issue-claims"])).toMatch(/^#645\talice/m);
+	});
+
+	it("releases at the compaction backstop, and another session then claims it while this one is still open (#8739)", () => {
+		claimAs("alice");
+		fakeGh(sb, { [At]: buildUnit() });
+		const markers = markersDir(sb.repo);
+		fs.mkdirSync(markers, { recursive: true });
+		fs.writeFileSync(
+			path.join(markers, ".session-ceiling-compactions-alice"),
+			Array.from({ length: COMPACTION_BACKSTOP }, (_, i) => `c${i}\n`).join(""),
+		);
+		expect(release().status).toBe(0);
+		registerSession(sb, "bob", process.pid);
+		expect(
+			cli(["claim-issue", "645"], { CLAUDE_CODE_SESSION_ID: "bob" }).status,
+		).toBe(0);
+		expect(out(["issue-claims"])).toMatch(/^#645\tbob/m);
 	});
 
 	it.each([

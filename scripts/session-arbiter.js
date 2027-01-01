@@ -1172,6 +1172,9 @@ function heldUnitRefusal(n, sid) {
 	if (!sid || !store.readClaimedIssues(sid).includes(n)) return null;
 	const heldUnit = require("./lib/held-unit.js");
 	if (require("./lib/parked.js").readParkedBlockedIssue(sid) === n) return null;
+	const compaction = require("./lib/compaction-set.js");
+	if (compaction.countCompactions(sid) >= compaction.COMPACTION_BACKSTOP)
+		return null;
 	if (!heldUnit.isCitedByOwnCommit(sid, n)) return null;
 	const tracker = require("./lib/outstanding-line.js").trackerOf();
 	if (!tracker) return null;

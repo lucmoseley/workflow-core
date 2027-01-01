@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimIssue } from "./lib/arbiter-issue-claims.js";
 import { compactPayloads } from "./lib/compact-payload-fixture.js";
+import { stubGhRoutes } from "./lib/gh-stub.ts";
 import { markersDir } from "./lib/marker-root.js";
 import { runInProcess } from "./lib/run-in-process.js";
 
@@ -18,6 +19,7 @@ beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "compaction-count-"));
 });
 afterEach(() => {
+	vi.unstubAllEnvs();
 	fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -67,12 +69,10 @@ const exec = (script: string, payload: object) => {
 
 const preCompact = (trigger: string) =>
 	exec(HOOK, { hook_event_name: "PreCompact", trigger });
+const startAfterCompact = (source = "compact", extra: object = {}) =>
+	exec(HOOK, { hook_event_name: "SessionStart", source, ...extra });
 const afterCompact = (source = "compact", extra: object = {}) => {
-	const out = exec(HOOK, {
-		hook_event_name: "SessionStart",
-		source,
-		...extra,
-	});
+	const out = startAfterCompact(source, extra);
 	return out
 		? JSON.parse(out).hookSpecificOutput.additionalContext
 		: (out as string);
@@ -174,13 +174,35 @@ const writeStateFile = (issue: number) => {
 	fs.mkdirSync(path.dirname(stateFile(issue)), { recursive: true });
 	fs.writeFileSync(stateFile(issue), "{}");
 };
-const toldAt = (n: number) => {
+const compactTo = (n: number) => {
 	writeTranscript([
 		...Array.from({ length: n - 1 }, (_, i) => buildBoundary(`c${i}`)),
 		usage,
 	]);
 	preCompact("auto");
+};
+const toldAt = (n: number) => {
+	compactTo(n);
 	return afterCompact();
+};
+const outputAt = (n: number) => {
+	compactTo(n);
+	return JSON.parse(startAfterCompact());
+};
+/** Serves an issue's labels to the hook's tracker read. */
+const serveLabels = (issue: number, labels: string[]) => {
+	fs.mkdirSync(path.join(dir, ".claude"), { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, ".claude", "workflow-core.json"),
+		JSON.stringify({ contract: 1, founder: "T", tracker: "acme/widgets" }),
+	);
+	const { gh } = stubGhRoutes(dir, {
+		[`repos/acme/widgets/issues/${issue}`]: {
+			kind: "issue",
+			value: { number: issue, labels: labels.map((name) => ({ name })) },
+		},
+	});
+	vi.stubEnv("WFC_GH", gh);
 };
 
 describe("what to do next, by count and build state file (#4410)", () => {
@@ -235,9 +257,10 @@ describe("what to do next, by count and build state file (#4410)", () => {
 			const told = toldAt(n);
 			expect(told).toContain(`autocompacted ${n} times.`);
 			expect(told).toContain(
-				`That is the backstop (10): commit what exists, update the build state file ${stateFile(77)}, comment the unfinished state on issue #77 with a \`**Compactions:** ${n} (session ${sid})\` line, leave it open, and end.`,
+				`That is the backstop (10): commit what exists, update the build state file ${stateFile(77)}, comment the unfinished state on issue #77 as a hand-off block with a \`**Compactions:** ${n} (session ${sid})\` line, leave it open, release the claim with \``,
 			);
-			expect(told).not.toContain("Carry on");
+			expect(told).toContain("release-issue 77`, and end.");
+			expect(told).not.toContain("start no new unit after it");
 		},
 	);
 
@@ -252,6 +275,41 @@ describe("what to do next, by count and build state file (#4410)", () => {
 			expect(told).not.toContain("state file");
 		},
 	);
+
+	it.each([10, 12])(
+		"at %i, shows the count and the issue's command on screen, and gives the agent the live-founder steps",
+		(n) => {
+			claim(77);
+			serveLabels(77, ["kind:ticket", "takes:implement"]);
+			const out = outputAt(n);
+			expect(out.systemMessage).toContain(`autocompacted ${n} times.`);
+			expect(out.systemMessage).toContain("type: /implement 77");
+			const told = out.hookSpecificOutput.additionalContext;
+			expect(told).toContain("Where the founder is replying");
+			expect(told).toContain("give him `/implement 77` last");
+			expect(told).toContain("**Hand-off:**");
+		},
+	);
+
+	it("names no command where no issue is claimed", () => {
+		const out = outputAt(10);
+		expect(out.systemMessage).toContain("autocompacted 10 times.");
+		expect(out.systemMessage).not.toContain("type:");
+		expect(out.hookSpecificOutput.additionalContext).not.toContain(
+			"release-issue",
+		);
+	});
+
+	it("names no command where the issue's labels cannot be read", () => {
+		claim(77);
+		serveLabels(78, []);
+		expect(outputAt(10).systemMessage).not.toContain("type:");
+	});
+
+	it.each([1, 9])("at %i, shows nothing on screen", (n) => {
+		claim(77);
+		expect(outputAt(n)).not.toHaveProperty("systemMessage");
+	});
 
 	it("stays silent on a manual compaction at the backstop", () => {
 		claim(77);

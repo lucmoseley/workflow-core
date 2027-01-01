@@ -6,8 +6,14 @@
  * @param {Record<string, unknown>} output
  */
 function envelope(event, output) {
-	if (event !== "PostToolUse")
-		return { hookSpecificOutput: { hookEventName: event, ...output } };
+	if (event !== "PostToolUse") {
+		// `systemMessage` is drawn on the user's screen and is a top-level field.
+		const { systemMessage, ...specific } = output;
+		return {
+			...(systemMessage !== undefined && { systemMessage }),
+			hookSpecificOutput: { hookEventName: event, ...specific },
+		};
+	}
 	const { permissionDecision, permissionDecisionReason, additionalContext } =
 		output;
 	return {
