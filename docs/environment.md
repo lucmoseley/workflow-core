@@ -164,9 +164,9 @@ Rotation is built into the poll loop. Above **500** blocks it truncates to the l
 
 **Every minute, quiet or not, memwatch also appends one JSON line to `~/memwatch-minute.jsonl`** (#3214), each field in `docs/memwatch-minute-fields.md`. `file_mb` includes `Shmem`, so adding `file_mb` and `shmem_mb` counts it twice. The Windows fields come from a PowerShell read that runs in the background after each line, one at a time (#4159); a line takes the newest reading at most 120 s old, all six `win_*` fields null otherwise. Read hook fan-out from `forks`, not `guards`. The guest fields read `/proc` alone, never `claude agents --json` (#3214). Lines older than **28 days** (`MEMWATCH_MINUTE_DAYS`) are pruned once a day. A pass more than a minute late skips that minute. **The suite gate and the type-check slot read its newest `win_avail_mb` and `win_pages_in`** (§6 *The Windows-memory hold*).
 
-**To name what holds Windows' memory in a shortage, read `~/memwatch-winprocs.jsonl` over the shortage and the time before it** (#8735): each Windows read's largest processes, the standby cache, the modified list and the pools, fields in `docs/memwatch-minute-fields.md`.
-
 **The morning review reads that `sessions` field for sustained concurrency** (#3317, `scripts/lib/concurrency.js`), so its input keeps a row every minute while the refill loop is off. The verdict `npm run status` prints comes from `~/.claude/concurrency.jsonl` instead, one line per refill-loop tick: the live and working counts, the admission ceiling, the binding limit, every other failing limit and the memory figures behind them, `noProcessCharged` among them: the listed sessions with no process charged a full draw (#5706). Kept 28 days.
+
+**To name what holds Windows' memory in a shortage, read `~/memwatch-winprocs.jsonl` over the shortage and the time before it** (#8735): each Windows read's largest processes, the standby cache, the modified list and the pools, fields in `docs/memwatch-minute-fields.md`.
 
 ### The refill loop's boot unit
 

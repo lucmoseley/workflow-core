@@ -7,6 +7,7 @@ import { setTimeout } from "node:timers/promises";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ignoreFailure } from "./lib/caught.js";
+import { writeFakeBin } from "./lib/fake-bin.ts";
 import { dataOrThrow, readText } from "./lib/file-read.js";
 import { keptSpawn } from "./lib/kept-spawn.js";
 import { buildMeminfo } from "./lib/meminfo-fake.ts";
@@ -48,6 +49,8 @@ const lineCount = (file: string) =>
 const WAIT_BOUND_MS = 30_000;
 // guess: a twentieth of a 1 s pass, #4804
 const POLL_MS = 50;
+// guess: one mv or append on a loaded machine, #4804
+const WRITE_SLACK_MS = 1000;
 const WAIT = { timeoutMs: WAIT_BOUND_MS, intervalMs: POLL_MS };
 async function loopPasses(env: NodeJS.ProcessEnv, minute: string, n: number) {
 	const child = spawn("bash", [MEMWATCH], {
@@ -508,9 +511,7 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 				() => fs.existsSync(`${fake}.ran`),
 				WAIT,
 			);
-			// guess: one tr and one mv on a loaded machine, #4804
-			const writeSlackMs = 1000;
-			await setTimeout(writeSlackMs);
+			await setTimeout(WRITE_SLACK_MS);
 			expect(fs.readFileSync(out, "utf8")).toBe(good);
 		});
 	});
@@ -518,27 +519,32 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 	describe("Windows processes", () => {
 		const record =
 			'{"avail_mb":600,"top":[{"name":"vmmemWSL","n":1,"ws_mb":9000,"private_mb":9100}]}';
-		async function readOnce(name: string, secondLine: string) {
+		const counters = "600 1 2 3 4 5";
+		const seed = '{"ts":"2000-01-01T00:00:00+0000","avail_mb":1}\n';
+		async function passWithRead(name: string, body: string) {
 			const out = path.join(tmp, `${name}-win`);
 			const log = path.join(tmp, `${name}-procs.jsonl`);
-			const fake = path.join(tmp, `${name}-powershell`);
-			fs.writeFileSync(
-				fake,
-				`#!/bin/sh\nprintf '%s\\r\\n' '600 1 2 3 4 5' ${shellQuote(secondLine)}\n`,
-				{ mode: 0o755 },
+			const fake = writeFakeBin(
+				path.join(tmp, `${name}-bin`),
+				"powershell.exe",
+				body,
 			);
-			fs.writeFileSync(log, '{"ts":"2000-01-01T00:00:00+0000","avail_mb":1}\n');
+			fs.writeFileSync(log, seed);
 			await quietPass(name, {
 				MEMWATCH_WIN_OUT: out,
 				MEMWATCH_WIN_READ: fake,
 				MEMWATCH_WINPROCS_LOG: log,
 			});
-			await waitUntil("the reading file", () => fs.existsSync(out), WAIT);
-			return { out, log };
+			return { out, log, fake };
 		}
+		const printing = (...lines: string[]) =>
+			`printf '%s\\r\\n' ${lines.map(shellQuote).join(" ")}`;
 
-		it("records the read's process list under its own stamp, dropping lines past the kept days", async () => {
-			const { out, log } = await readOnce("winprocs", record);
+		it("records the read's process list under the reading's stamp, dropping lines past the kept days", async () => {
+			const { out, log } = await passWithRead(
+				"winprocs",
+				printing(counters, record),
+			);
 			const [line] = await waitUntil(
 				"the pruned process record",
 				() => {
@@ -550,19 +556,85 @@ describe.skipIf(!hasProc || !present).concurrent("memwatch minute line", () => {
 				WAIT,
 			);
 			const { ts, ...rest } = JSON.parse(line);
-			expect(ts).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d{4}$/);
 			expect(rest).toEqual(JSON.parse(record));
-			expect(fs.readFileSync(out, "utf8")).toMatch(/^\d+ 600 1 2 3 4 5\n$/);
+			const [stamp] = fs.readFileSync(out, "utf8").split(" ");
+			expect(Date.parse(ts) / 1000).toBe(Number(stamp));
 		});
 
-		it("keeps the memory reading and records nothing where the list is cut short", async () => {
-			const { out, log } = await readOnce("winprocs-cut", record.slice(0, -2));
-			// guess: one append after the reading's mv on a loaded machine, #4804
-			const writeSlackMs = 1000;
-			await setTimeout(writeSlackMs);
-			expect(fs.readFileSync(out, "utf8")).toMatch(/^\d+ 600 1 2 3 4 5\n$/);
-			expect(lineCount(log)).toBe(1);
+		it("publishes the reading while the list is still being read", async () => {
+			const release = path.join(tmp, "winprocs-slow-release");
+			const { out } = await passWithRead(
+				"winprocs-slow",
+				`${printing(counters)}\nuntil [ -e ${shellQuote(release)} ]; do sleep 0.05; done`,
+			);
+			try {
+				await waitUntil(
+					"the reading file",
+					() => expect(fs.existsSync(out)).toBe(true),
+					WAIT,
+				);
+			} finally {
+				fs.writeFileSync(release, "");
+			}
 		});
+
+		it.each([
+			["the list is cut short", [counters, record.slice(0, -2)]],
+			["the counters did not read", [" 1 2 3 4 5", record]],
+		])("records nothing where %s", async (why, lines) => {
+			const name = `winprocs-${why.replaceAll(" ", "-")}`;
+			const done = path.join(tmp, `${name}-done`);
+			const { log } = await passWithRead(
+				name,
+				`${printing(...lines)}\n: >${shellQuote(done)}`,
+			);
+			await waitUntil(
+				"the read to end",
+				() => expect(fs.existsSync(done)).toBe(true),
+				WAIT,
+			);
+			await setTimeout(WRITE_SLACK_MS);
+			expect(fs.readFileSync(log, "utf8")).toBe(seed);
+		});
+
+		const powershell =
+			"/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+		it.skipIf(!fs.existsSync(powershell))(
+			"gets a record of names and figures alone from the live powershell.exe",
+			{ timeout: WAIT_BOUND_MS },
+			async () => {
+				const log = path.join(tmp, "winprocs-live-procs.jsonl");
+				await quietPass("winprocs-live", {
+					MEMWATCH_WIN_OUT: path.join(tmp, "winprocs-live-win"),
+					MEMWATCH_WIN_READ: powershell,
+					MEMWATCH_WINPROCS_LOG: log,
+				});
+				const row = await waitUntil(
+					"the live record",
+					() => JSON.parse(fs.readFileSync(log, "utf8")),
+					WAIT,
+				);
+				expect(Object.keys(row)).toEqual([
+					"ts",
+					"avail_mb",
+					"free_mb",
+					"standby_mb",
+					"modified_mb",
+					"pool_paged_mb",
+					"pool_paged_resident_mb",
+					"pool_nonpaged_mb",
+					"processes",
+					"ws_mb",
+					"top",
+				]);
+				expect(Object.keys(row.top[0])).toEqual([
+					"name",
+					"n",
+					"ws_mb",
+					"private_mb",
+				]);
+			},
+		);
 	});
 
 	describe("deltas across lines", () => {

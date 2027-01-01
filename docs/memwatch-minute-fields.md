@@ -45,11 +45,11 @@ The rows `anon_mb` to `unevictable_mb` each sum their `/proc/meminfo` keys, in M
 
 | Field | What it holds |
 |---|---|
-| `ts` | When the read ended, as the minute line's `ts`; that line's `win_age_s` counts back to it |
+| `ts` | When the read's counters arrived, formatted as the minute line's `ts`; that line's `win_age_s` counts back to it |
 | `avail_mb` | Windows' available memory, the read behind `win_avail_mb` |
 | `free_mb`, `standby_mb`, `modified_mb` | The free and zeroed list, the standby cache (its three priority sets) and the modified list |
 | `pool_paged_mb`, `pool_paged_resident_mb`, `pool_nonpaged_mb` | The paged pool, the part of it in physical memory, and the non-paged pool |
-| `processes`, `ws_mb` | Every process: how many, and their summed working sets |
+| `processes`, `ws_mb` | Every process but the PowerShell doing the read: how many, and their summed working sets |
 | `top` | The 20 process names with the largest summed working set, `vmmemWSL` (this VM) among them: `name`, `n` processes of that name, `ws_mb` and `private_mb` |
 
 A working set counts a shared page in every process holding it, so `ws_mb` can exceed what those processes occupy. A process is recorded by name alone, never its window title or command line.
