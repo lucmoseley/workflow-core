@@ -44,6 +44,7 @@ const {
 const {
 	launchOwnWords,
 	isWholePytestRun,
+	pytestRunWords,
 	packageScriptOf,
 	hasNamedTestFiles,
 	pytestPathWords,
@@ -514,7 +515,7 @@ function subjectOf(st, run, cmd) {
 	const ports = st.portsOf(run);
 	const launch = suiteLaunchKind(words.map(st.typed), ports);
 	if (launch?.kind === "npm-py") {
-		const own = launch.args ?? launchOwnWords(launch, words);
+		const own = pytestRunWords(launch, words);
 		const argv = decodedWords(own, st.spans);
 		notePytestFigure(st, argv);
 		const whole = isWholePytestRun(argv);

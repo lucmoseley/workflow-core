@@ -51,6 +51,10 @@ const span = (from, to) =>
 const launchOwnWords = (launch, words) =>
 	launch.ownAt.flatMap((i) => words.slice(i, i + 1));
 
+/** @param {Launch} launch @param {string[]} words */
+const pytestRunWords = (launch, words) =>
+	launch.args ?? launchOwnWords(launch, words);
+
 /** @param {QueueRun | null} queueRun @returns {Launch} */
 const buildOtherLaunch = (queueRun) => ({
 	kind: "other",
@@ -347,9 +351,7 @@ function suiteLaunchKind(words, ports) {
 	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(null);
 	const script = packageScriptOf(words);
 	if (!script) return nodeLaunch(words, ports);
-	return Object.hasOwn(SCRIPT_KINDS, script.script) // ruling:R8737-2
-		? packageScriptLaunch(script)
-		: pytestScriptLaunch(words, ports);
+	return pytestScriptLaunch(words, ports) ?? packageScriptLaunch(script); // ruling:R8745-1
 }
 
 /**
@@ -513,18 +515,25 @@ const PYTEST_VALUED_FLAGS = new Set([
 	"-r",
 	"-W",
 	"--basetemp",
+	"--capture",
+	"--color",
 	"--confcutdir",
 	"--deselect",
 	"--dist",
 	"--durations",
 	"--ignore",
 	"--ignore-glob",
+	"--import-mode",
 	"--junitxml",
+	"--log-cli-level",
+	"--log-file",
+	"--log-level",
 	"--maxfail",
 	"--maxprocesses",
 	"--numprocesses",
 	"--rootdir",
 	"--tb",
+	"--timeout",
 ]);
 
 /** @param {string[]} argv */
@@ -842,6 +851,7 @@ module.exports = {
 	afterSlash,
 	isOtherRunner,
 	launchOwnWords,
+	pytestRunWords,
 	packageScriptOf,
 	unwrapCoverageRun,
 	nodeScriptLaunch,
@@ -850,6 +860,7 @@ module.exports = {
 	suiteLaunchKind,
 	isQueueable,
 	isWholePytestRun,
+	isNamedPytestRun,
 	hasNamedTestFiles,
 	isNativeRun,
 	isTestFileWord,
