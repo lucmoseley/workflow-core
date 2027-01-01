@@ -7907,6 +7907,7 @@
 			"scripts/lib/morning-review-filing-window.test.ts",
 			"scripts/lib/morning-review-filing.test.ts",
 			"scripts/lib/review-rules.test.ts",
+			"scripts/lib/standards-pins.test.ts",
 			"scripts/lib/standards-sections.test.ts",
 			"scripts/review-standards-sections.test.ts",
 			"scripts/status-report.test.ts",
