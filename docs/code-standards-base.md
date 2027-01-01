@@ -4,7 +4,7 @@ The rules `/code-review`'s Standards axis cites in every repo the workflow-core 
 
 Every repo reads this text from the plugin, in place, and keeps no copy. A repo's own choices sit in its local `docs/code-standards.md`, which may be absent; with none, this base applies unchanged. <!-- ruling:R7738-218 -->
 
-**Every citation here resolves at the plugin root**, not in the repo under review: `scripts/lib/check.js` means that file inside the plugin. **A citation here quotes the file and carries no line number**, which an edit above the quoted text moves. <!-- ruling:R8748-1 -->
+**Every path here resolves at the plugin root**, not in the repo under review: `scripts/lib/check.js` means that file inside the plugin. **A path here carries no line number**, which an edit above it moves; where a rule rests on particular text, quote it. <!-- ruling:R8748-1 -->
 
 ## §0 How to use this
 
@@ -242,7 +242,7 @@ The unasked-rerun guard asks whether certificates attest a commit, so its verdic
 
 **Program, library and hook module.** §N9 holds what a function is passed; this holds the state it reaches without being passed: Fowler's Global Data smell, and the other half of his Mutable Data smell (#1308, #1821). That state is a module-scope `let`, a module-scope object, array, Map or Set, or `process.env`. It is written by one function, or only by functions whose names say what each does to it, so a reader finds every write from the declaration. Another module never writes it directly, only through one of those functions. `process.env` has no declaration, so each variable counts as state of its own, and a write through a general setter such as `setEnv` is its caller's. The breach is a second writer named for something else.
 
-`scripts/lib/suite-handoff.js` *"let report = buildEmptyReport();"* keeps `report` behind `fillRunReport` and `takeRunReport`, declared beneath it. `scripts/session-arbiter.js` *"function listedOnce()"* keeps its oracle memo behind `listedOnce`, `relistSessions` and `forgetListed`; `scripts/check-hook-liveness.js` *"function saidBeforeElseQueue(ctx, which, key)"*'s `saidBeforeElseQueue` names the stamp it queues as well as the question it answers.
+`scripts/lib/suite-handoff.js` *"let report = buildEmptyReport();"* keeps `report` behind `fillRunReport` and `takeRunReport`, declared beneath it. `scripts/session-arbiter.js` *"if (listedMemo === undefined) listedMemo = listedSessionIds();"* keeps its oracle memo behind `listedOnce`, `relistSessions` and `forgetListed`; `scripts/check-hook-liveness.js` *"function saidBeforeElseQueue(ctx, which, key)"*'s `saidBeforeElseQueue` names the stamp it queues as well as the question it answers.
 
 The fixes, best first: return the value, so the caller holds it; pass it in, so the write shows at the call site, where §N9 holds a program to it; or move each write into a function named for it, declared beside the state (Fowler's Encapsulate Variable).
 
@@ -455,7 +455,7 @@ Three sub-rules a reviewer may cite directly against a program reporting in the 
 - **Severity is a property of the finding**; a caller-side cap such as `--warn` lowers the outcome only, never the findings, and cannot cap BROKEN (`scripts/lib/check.js` *"It cannot cap BROKEN."*).
 - **A bad invocation is BROKEN, never a finding** — a usage error throws `brokenError` rather than raising a finding (`scripts/lib/check.js` *"throw brokenError(`${message}\nusage: ${this._usage}`);"*).
 
-*House, Node programs only*: a `check-*` program delegates its reporting tail to `runCheck` from `scripts/lib/check.js` (mantahostels#994). Its body returns a small record (`{ okLine }` or `{ noun, count, data }`, contract at `scripts/lib/check.js` *"@typedef {{ okLine?: string, noun?: string, count?: number, data?: object,"*), or a Promise of one, which `runCheck` awaits, a rejection reading as a throw (#1586); and `runCheck` owns the exit — a body throws `skipError` or `brokenError` (`scripts/lib/outcome-error.js` *"function outcomeError(message, outcome, options)"*), never exits, and a run's exit code is chosen once, by `exitFor` (`scripts/lib/check.js` *"const exitFor = (ctx, outcome) =>"*). The five outcomes, stated once at `scripts/lib/check.js` *"OK ran, found nothing exit 0"*:
+*House, Node programs only*: a `check-*` program delegates its reporting tail to `runCheck` from `scripts/lib/check.js` (mantahostels#994). Its body returns a small record (`{ okLine }` or `{ noun, count, data }`, contract at `scripts/lib/check.js` *"@typedef {{ okLine?: string, noun?: string, count?: number, data?: object,"*), or a Promise of one, which `runCheck` awaits, a rejection reading as a throw (#1586); and `runCheck` owns the exit — a body throws `skipError` or `brokenError` (`scripts/lib/outcome-error.js` *"thrownOutcome.set(error, outcome);"*), never exits, and a run's exit code is chosen once, by `exitFor` (`scripts/lib/check.js` *"(ctx.notify ? 0 : OUTCOMES[outcome].exit)"*). The five outcomes, stated once at `scripts/lib/check.js` *"OK ran, found nothing exit 0"*:
 
 ```
 OK      ran, found nothing                            exit 0
@@ -523,7 +523,7 @@ Stream discipline (`scripts/lib/check.js` *"stdout is reserved for machine reade
 
 ### §N10 · An arbiter record is reached through the arbiter's one reader and one writer — **hard**
 
-*House*. The session arbiter keeps its records (file claims, issue claims, wants, observations, breaks) as JSON files in its state directory, and what a reader does with a torn, absent or refused record is decided once: absent and torn read as no record, a refused read throws (mantahostels#174, `scripts/lib/arbiter-core.js` *"function readRecord(file)"*). A record's path comes from `paths` in `scripts/lib/arbiter-core.js`, or joins one of its directories to a name that directory's listing returned; its bytes are read through `readRecord`, `probeRecord`, `readRecordOrLog` or `readRecordOrFlag` and written through `writeRecord` or `createOnce`, there or through an arbiter family function built on them, such as `heldIssues` in `scripts/lib/arbiter-issue-claims.js`. A path to a record built by hand, or a record opened with `fs` and parsed in place, is the breach.
+*House*. The session arbiter keeps its records (file claims, issue claims, wants, observations, breaks) as JSON files in its state directory, and what a reader does with a torn, absent or refused record is decided once: absent and torn read as no record, a refused read throws (mantahostels#174, `scripts/lib/arbiter-core.js` *"const text = dataOrThrow(readText(file));"* *"if (text === null) return null;"*). A record's path comes from `paths` in `scripts/lib/arbiter-core.js`, or joins one of its directories to a name that directory's listing returned; its bytes are read through `readRecord`, `probeRecord`, `readRecordOrLog` or `readRecordOrFlag` and written through `writeRecord` or `createOnce`, there or through an arbiter family function built on them, such as `heldIssues` in `scripts/lib/arbiter-issue-claims.js`. A path to a record built by hand, or a record opened with `fs` and parsed in place, is the breach.
 
 **Outside the rule:** a file in the state directory that holds no arbiter record, read and written by the one module that names its path, such as the ledgers, the error log, `firstSay`'s sentinels, `scripts/lib/notify-report.js`'s reports and `scripts/check-hook-liveness.js`'s state.
 
@@ -688,7 +688,7 @@ Any hook that gates an act. A missing tool, a payload it cannot parse or a libra
 
 A gate refuses only on a structured fact where the act has no legitimate use, and warns where it is inferring (mantahostels#103). A deny that a legitimate spelling cannot escape is a wedge, not a guard.
 
-*House*: a guard never emits `permissionDecision` itself. Its core returns a `deny` or `context` decision, a refusal splicing the offending command in at the `@CMD@` placeholder through `scripts/lib/guard-verdict.js` (mantahostels#994), and `scripts/lib/hook-envelope.js`'s `envelope` (`scripts/lib/hook-envelope.js` *"function envelope(event, output)"*) owns the JSON shape.
+*House*: a guard never emits `permissionDecision` itself. Its core returns a `deny` or `context` decision, a refusal splicing the offending command in at the `@CMD@` placeholder through `scripts/lib/guard-verdict.js` (mantahostels#994), and `scripts/lib/hook-envelope.js`'s `envelope` (`scripts/lib/hook-envelope.js` *"hookSpecificOutput: { hookEventName: event, ...specific },"*) owns the JSON shape.
 
 ### §S5 · A script sets the shell options its kind needs — **hard**
 
