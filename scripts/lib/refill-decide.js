@@ -620,7 +620,7 @@ function rowLaunch(row, { retroBundles, mode, history }, isTaken) {
 /**
  * @param {MergedRow} row
  * @param {Pick<TickInput, "retroBundles"|"mode"|"seats"|"parkers"|"history"|
- *   "typedSeat"|"billingStops"|"now">} input
+ *   "typedSeat"> & {barred: Set<string>}} input
  * @param {(n: number) => boolean} isTaken
  * @returns {{why: string} | {issues: number[], prompt: string,
  *   parkedRoute?: Launch["parkedRoute"]}}
@@ -654,7 +654,7 @@ function requestedStopOf(input) {
 
 /**
  * @typedef {{seats: SizedSeat[], typedSeat?: string|null,
- *   billingStops?: BillingStop[], now: number}} SeatWalk
+ *   barred: Set<string>}} SeatWalk
  */
 
 // guess, #3804
@@ -680,10 +680,7 @@ const buildLimitCapHoldWhy = (limitParks) =>
  * @param {SeatWalk} walk
  * @returns {{resume: ResumeTarget} | {hold: string} | {afresh: string}}
  */
-function routeParkedSession(
-	parker,
-	{ seats, typedSeat, billingStops = [], now },
-) {
+function routeParkedSession(parker, { seats, typedSeat, barred }) {
 	const { job } = parker;
 	if (!job)
 		return { afresh: `its session ${parker.sessionId}'s marker names no job` };
@@ -694,12 +691,7 @@ function routeParkedSession(
 		return {
 			afresh: `its session's seat ${job.seat} is not one the loop reads`,
 		};
-	const to = pickParkedSeat(
-		seats,
-		typedSeat ?? null,
-		seat.seat,
-		billingBarredSeats(billingStops, now),
-	);
+	const to = pickParkedSeat(seats, typedSeat ?? null, seat.seat, barred);
 	if (!to) return { hold: `parked: its session's seat ${seat.seat} is full` };
 	return {
 		resume: {
@@ -742,13 +734,26 @@ const routeParkedRow = (row, parkers, walk) =>
  *   "frontier"|"parkers"|"seats"|"typedSeat"|"billingStops"|"now">} input
  * @returns {Skip[]}
  */
-const heldParked = ({ frontier, parkers = [], ...walk }) =>
-	frontier.filter(isParked).flatMap((row) => {
+const heldParked = ({
+	frontier,
+	parkers = [],
+	seats,
+	typedSeat,
+	billingStops = [],
+	now,
+}) => {
+	const walk = {
+		seats,
+		typedSeat,
+		barred: billingBarredSeats(billingStops, now),
+	};
+	return frontier.filter(isParked).flatMap((row) => {
 		const parked = routeParkedRow(row, parkers, walk);
 		return "hold" in parked && !parked.atCap
 			? [{ root: row.root, number: row.number, why: parked.hold }]
 			: [];
 	});
+};
 
 /** @param {MergedRow} row */
 const parkedMs = (row) => Date.parse(row.parkedAt ?? "") || 0;
@@ -791,7 +796,11 @@ const spendSeatFit = (seats, seat) =>
 function resumeSeatOf(r, seats, typedSeat, barred) {
 	const own = seats.find((s) => isSameSeat(r, s));
 	if (!r.parked || !own) return own;
-	return pickParkedSeat(seats, typedSeat, own.seat, barred) ?? own;
+	const to = pickParkedSeat(seats, typedSeat, own.seat, barred);
+	if (to) return to;
+	const onlyBarred =
+		readsFull(own) && pickParkedSeat(seats, typedSeat, own.seat, new Set());
+	return onlyBarred ? { ...own, fits: 0 } : own;
 }
 
 /**
@@ -843,10 +852,11 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 		parkers,
 		history,
 		typedSeat,
-		billingStops,
+		billingStops = [],
 		now,
 		untrusted = [],
 	} = input;
+	const barred = billingBarredSeats(billingStops, now);
 	/** @param {string} on @param {string} root */
 	const buildTrustHoldWhy = (on, root) =>
 		untrusted.some((u) => u.seat === on && u.root === root)
@@ -908,8 +918,7 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 				parkers,
 				history,
 				typedSeat,
-				billingStops,
-				now,
+				barred,
 			},
 			(n) => taken.has(key(row.root, n)),
 		);
