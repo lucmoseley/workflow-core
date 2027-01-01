@@ -260,3 +260,4 @@
 {"id":"R8741-1","issue":8741,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8741#issuecomment-8282086164","governs":[]}
 {"id":"R8742-1","issue":8742,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8742#issuecomment-8282086803","governs":[]}
 {"id":"R8739-2","issue":8739,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8739#issuecomment-8282621415","governs":[]}
+{"id":"R8747-1","issue":8747,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8747#issuecomment-8282743729","governs":["scripts/queue-run.js","scripts/lib/cpu-load.js","scripts/lib/admission.js"]}
