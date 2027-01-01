@@ -24,6 +24,8 @@ describe("lib/standards-pins.js parseLinePins", () => {
 		const numbered = parseLinePins(base)
 			.filter((p) => Number.isFinite(p.to))
 			.map((p) => `${p.line} ${p.raw}`);
-		expect(numbered, "quote the file instead of numbering its line").toEqual([]);
+		expect(numbered, "quote the file instead of numbering its line").toEqual(
+			[],
+		);
 	});
 });
