@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
-import { readJsonl } from "./jsonl.js";
+import { readWholeJsonlRows } from "./jsonl.js";
 import { keptSpawn } from "./kept-spawn.js";
 
 const SCRIPT = path.resolve(__dirname, "..", "record-decline.mts");
@@ -50,4 +50,4 @@ export const run = (
 
 export const register = () =>
 	path.join(dir, ".claude", "declines", "register.jsonl");
-export const readRows = () => readJsonl(register())?.rows ?? [];
+export const readRows = () => readWholeJsonlRows(register()) ?? [];

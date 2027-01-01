@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { REFUSED_AUTH } from "./lib/auth-status-fake.ts";
 import {
+	BOUND_MS,
 	JUDGE_FLAGS,
 	JUDGE_SPEC,
 	judge,
@@ -55,7 +56,7 @@ describe("judge", () => {
 	const modelRefusal =
 		"--model names the judge's model, such as sonnet or opus.";
 	const schemaRefusal = "--schema is the answer's JSON schema, a JSON object.";
-	const bounded = ["--timeout-ms", "60000"];
+	const bounded = ["--timeout-ms", BOUND_MS];
 	const modelled = ["--model", "sonnet"];
 	it.each([
 		[
@@ -142,7 +143,7 @@ describe("judge", () => {
 	});
 
 	it.each(REFUSED_AUTH)("refuses under %s, launching nothing", (name, env) => {
-		const r = judge("60000", env);
+		const r = judge(BOUND_MS, env);
 		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
 		expect(r.stderr).toContain(`${name} is set`);
 		expect(readJudgeCalls(judgeLog())).toEqual([]);
@@ -151,7 +152,7 @@ describe("judge", () => {
 	it("refuses where its working directory cannot be made ready, launching nothing", () => {
 		const notDir = path.join(dir, "not-a-dir");
 		fs.writeFileSync(notDir, "x\n");
-		const r = judge("60000", { TMPDIR: notDir });
+		const r = judge(BOUND_MS, { TMPDIR: notDir });
 		expect(r.status).toBe(JUDGE_REFUSED_EXIT);
 		expect(r.stderr).toContain("could not be made ready");
 		expect(readJudgeCalls(judgeLog())).toEqual([]);

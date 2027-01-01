@@ -16,7 +16,7 @@ export const JUDGE_SPEC = {
 };
 export const JUDGE_FLAGS = judgeFlags(JUDGE_SPEC);
 // guess, #8729
-const BOUND_MS = "60000";
+export const BOUND_MS = "60000";
 export const judge = (ms = BOUND_MS, extra: Record<string, string> = {}) =>
 	run(
 		["judge", "--config-dir", seat, "--timeout-ms", ms, ...JUDGE_FLAGS],
