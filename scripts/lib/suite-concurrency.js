@@ -53,7 +53,10 @@ const {
 const { isNpmRun, npmCanon } = require("./npm-options.js");
 const { tscDenial, tscLaunchBin } = require("./tsc-slot.js");
 const { snapshotLaunches } = require("./test-timeout.js");
-const { SNAPSHOT_RUN_TIMEOUT_MS, inForegroundFor } = require("./wait-text.js");
+const {
+	SNAPSHOT_RUN_TIMEOUT_MS,
+	buildForegroundClause,
+} = require("./wait-text.js");
 const {
 	buildWindowsShortText,
 	readWindowsRecorded,
@@ -589,7 +592,7 @@ function denyBareTsc(st, { segment, cwds }, bin) {
 		st.spans,
 		`${st.ctx.scriptPath("queue-run.js")} --tsc`,
 	);
-	const line = insteadLine(st, typedLaunchOf(st, segment), launch);
+	const line = insteadLine(st, typedLaunchOf(st, segment), launch, "");
 	const why = buildTscWhy(denial);
 	return {
 		deny: st.ctx.corePaths(
@@ -618,8 +621,8 @@ const readingOf = (mb, climbMb, scope = "all") =>
 const typedLaunchOf = (st, segment) =>
 	trimRun(asWritten(cutComment(segment), st.spans), BASH_SPACE);
 
-/** @param {St} st @param {string} typed @param {string} launch @param {string} [how] */
-const insteadLine = (st, typed, launch, how = "") =>
+/** @param {St} st @param {string} typed @param {string} launch @param {string} how */
+const insteadLine = (st, typed, launch, how) =>
 	inlineOrFenced(
 		typed === st.trimmedCommand
 			? `Run instead${how}: `
@@ -627,14 +630,37 @@ const insteadLine = (st, typed, launch, how = "") =>
 		launch,
 	);
 
+/** @param {string} text */
+const blankQuoted = (text) =>
+	text.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (quoted) =>
+		"_".repeat(quoted.length),
+	);
+
+/** @param {string} command @param {string} typed @param {string} launch */
+function spliceLaunch(command, typed, launch) {
+	const own = blankQuoted(typed).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+	const bounded = new RegExp(
+		`(?<=(?:^|[;&|\\n({])[ \\t]*)${own}(?=[ \\t]*(?:$|[;&|\\n)}#<>]|\\d+[<>]))`,
+		"g",
+	);
+	const at =
+		[...blankQuoted(command).matchAll(bounded)].at(-1)?.index ??
+		command.lastIndexOf(typed);
+	return at < 0
+		? command
+		: `${command.slice(0, at)}${launch}${command.slice(at + typed.length)}`;
+}
+
 /** @param {St} st @param {string} typed @param {string} launch */
-function timeoutClause(st, typed, launch) {
+function buildTimeoutClause(st, typed, launch) {
 	const corrected =
 		typed === st.trimmedCommand
 			? launch
-			: st.command.replace(typed, () => launch);
+			: spliceLaunch(st.command, typed, launch);
 	const { only, fell } = snapshotLaunches(corrected, st.ctx);
-	return only && fell === null ? inForegroundFor(SNAPSHOT_RUN_TIMEOUT_MS) : "";
+	return only && fell === null
+		? buildForegroundClause(SNAPSHOT_RUN_TIMEOUT_MS)
+		: "";
 }
 
 /**
@@ -885,9 +911,9 @@ function queueFix(st, j) {
 			st,
 			j.typedLaunch,
 			launch,
-			timeoutClause(st, j.typedLaunch, launch),
+			buildTimeoutClause(st, j.typedLaunch, launch),
 		),
-		more: ` ${waits} waits for this gate to open, then runs that command.${allWatchers ? ` ${j.waitLever}, or the queue waits for good.` : ""}`,
+		more: ` ${waits} waits for this gate, then runs that command.${allWatchers ? ` ${j.waitLever}, or the queue waits for good.` : ""}`,
 	};
 }
 

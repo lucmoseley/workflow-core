@@ -222,6 +222,7 @@ const queued = (command: string) =>
 
 const WHOLE = "npm run test -- --changed";
 const FG = ", in the foreground with the Bash tool's `timeout: 15000`";
+const OPENER = `(?:Run instead|Run the command with this launch in place of its own)(?:${FG})?: `;
 
 const gatedOn = (command: string, mb: number, ps: string | null) =>
 	judge(command, mb, ps);
@@ -229,14 +230,14 @@ const gatedOn = (command: string, mb: number, ps: string | null) =>
 const expectFixFirst = (command: string, reason: string) => {
 	const first = reason.split("\n")[0];
 	const launch =
-		first.match(
-			/^(?:Run instead|Run the command with this launch in place of its own)(?:, in the foreground with the Bash tool's `timeout: 15000`)?: (.+?)(?: --)? --queue$/,
-		) ??
+		first.match(new RegExp(`^${OPENER}(.+?)(?: --)? --queue$`)) ??
 		first.match(
 			/, then re-run(?: the command with this launch in place of its own)? — a watcher never finishes, so no queue takes it: (.+)$/,
 		) ??
 		first.match(
-			/^(?:Run instead|Run the command with this launch in place of its own)(?:, in the foreground with the Bash tool's `timeout: 15000`)?: (?:[A-Za-z_]\w*=\S* )*node \S*queue-run\.js -- (.+)$/,
+			new RegExp(
+				`^${OPENER}(?:[A-Za-z_]\\w*=\\S* )*node \\S*queue-run\\.js -- (.+)$`,
+			),
 		);
 	expect(launch, `first line for ${command}: ${first}`).toBeTruthy();
 	expect(command.replace(" --queue", ""), first).toContain(launch?.[1]);
@@ -329,7 +330,7 @@ describe("the memory ladder queues a launch under its rung (#2305)", () => {
 		expect(reason).toMatch(
 			/MemAvailable is 1000 MB, under the ~3350 MB docs\/environment\.md §6 says a test run needs resting/,
 		);
-		expect(reason).toMatch(/`--queue` waits for this gate to open/);
+		expect(reason).toMatch(/`--queue` waits for this gate/);
 		expect(reason).toMatch(
 			/`run-vitest\.js` reaps finished sessions before the wait/,
 		);
@@ -1441,29 +1442,37 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 		});
 
 		const typedFixes = [
-			[WHOLE, `${WHOLE} --queue`],
-			["npm test -- --changed", "npm test -- --changed --queue"],
-			["npm run test -- --full=push", "npm run test -- --full=push --queue"],
+			[WHOLE, `${WHOLE} --queue`, ""],
+			["npm test -- --changed", "npm test -- --changed --queue", ""],
+			[
+				"npm run test -- --full=push",
+				"npm run test -- --full=push --queue",
+				"",
+			],
 			[
 				"node scripts/run-vitest.js --changed",
 				"node scripts/run-vitest.js --changed --queue",
+				FG,
 			],
 			[
 				"timeout 900 npm run test:changed > log 2>&1",
 				"timeout 900 npm run test:changed > log 2>&1 -- --queue",
+				"",
 			],
-			["npm run test -- --changed # why", "npm run test -- --changed --queue"],
+			[
+				"npm run test -- --changed # why",
+				"npm run test -- --changed --queue",
+				"",
+			],
 		];
 		const compound = 'cd x && npm run test -- -t "a & b" 2>&1 | tail -5';
 
 		it("opens with the launch as typed, `--queue` added", () => {
-			for (const [command, fix] of typedFixes)
+			for (const [command, fix, how] of typedFixes)
 				expect(
-					readDenyReason(command, 8000, NEIGHBOURS_AT_CAP)
-						.split("\n")[0]
-						?.replace(FG, ""),
+					readDenyReason(command, 8000, NEIGHBOURS_AT_CAP).split("\n")[0],
 					command,
-				).toBe(`Run instead: ${fix}`);
+				).toBe(`Run instead${how}: ${fix}`);
 		});
 
 		it("fences a launch spanning lines, where `opens with the launch as typed` keeps a one-line launch inline (#7405)", () => {
@@ -1507,7 +1516,7 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 					"\n",
 				)[0];
 				const fix = first.match(
-					/^(?:Run instead|Run the command with this launch in place of its own)(?:, in the foreground with the Bash tool's `timeout: 15000`)?: ((.+?)(?: --)? --queue)$/,
+					new RegExp(`^${OPENER}((.+?)(?: --)? --queue)$`),
 				);
 				expect(fix, `${command}: ${first}`).toBeTruthy();
 				const [, suggested, launch] = fix as RegExpMatchArray;
@@ -3378,16 +3387,22 @@ describe("names the timeout its corrected launch needs (#8743)", () => {
 		};
 	});
 
-	const refused = (command: string) => {
-		const [first = ""] = readDenyReason(command, 100, NEIGHBOURS_AT_CAP).split(
-			"\n",
+	const firstLine = (command: string) =>
+		readDenyReason(command, 100, NEIGHBOURS_AT_CAP).split("\n")[0] ?? "";
+
+	const parseRefusal = (command: string) => {
+		const first = firstLine(command);
+		const match = first.match(
+			/^Run (?:instead|the command with this launch in place of its own)(, [^`]*`[^`]*`)?: `?(.+?)`?$/,
 		);
-		const [, how = "", fix = ""] =
-			first.match(
-				/^Run (?:instead|the command with this launch in place of its own)(, [^`]*`[^`]*`)?: `?(.+?)`?$/,
-			) ?? [];
-		const typed = command.replace(/^cd \/repo && | && pytest -x$/g, "");
-		return { how, corrected: command.replace(typed, () => fix) };
+		if (!match) throw new Error(`no launch handed back: ${first}`);
+		const [, how = "", fix = ""] = match;
+		const typed = command.replace(/^.*(?:&&|;) | && pytest -x$/g, "");
+		const at = command.lastIndexOf(typed);
+		return {
+			how,
+			corrected: command.slice(0, at) + fix + command.slice(at + typed.length),
+		};
 	};
 
 	const timeoutDeny = (command: string, timeout: number) =>
@@ -3412,8 +3427,14 @@ describe("names the timeout its corrected launch needs (#8743)", () => {
 		"node scripts/run-vitest.js",
 		"node scripts/run-pytest.js scripts",
 		"cd /repo && npm test",
+		"pytest -x",
+		"python3 -m pytest -x",
+		"node --test",
+		"which pytest && pytest",
+		"cat pytest.ini; pytest",
+		'git commit -m "fix; pytest" && pytest',
 	])("%s: the corrected launch passes the timeout guard", (command) => {
-		const { how, corrected } = refused(command);
+		const { how, corrected } = parseRefusal(command);
 
 		expect(how).toBe(FG);
 		expect(timeoutDeny(corrected, 600_000)).toContain("timeout: 15000");
@@ -3421,11 +3442,17 @@ describe("names the timeout its corrected launch needs (#8743)", () => {
 	});
 
 	it.each([
-		"npm run test:watch",
 		"npm run test -- --full=cause",
 		"WFC_TEST_TIMEOUT=1 npm test",
 		"npm test && pytest -x",
 	])("%s: names no timeout", (command) => {
-		expect(refused(command).how).toBe("");
+		expect(parseRefusal(command).how).toBe("");
+	});
+
+	it("npm run test:watch: names no timeout", () => {
+		expect(firstLine("npm run test:watch")).toContain(
+			"a watcher never finishes",
+		);
+		expect(firstLine("npm run test:watch")).not.toContain("timeout:");
 	});
 });
