@@ -1320,6 +1320,20 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 		).toBe("deny");
 	});
 
+	it.each(["", " -- --full", " -- tests/test_a.py"])(
+		"gives a pytest-bodied `npm test%s` the verdict `test:py` gets (#8745)",
+		(args) => {
+			pkg = { test: "node scripts/run-pytest.js" };
+			for (const running of [0, 1]) {
+				const at = (command: string) =>
+					outcome(judge(command, 8000, psWith(running)).verdict);
+				expect(at(`npm test${args}`), `${running} running`).toBe(
+					at(`npm run test:py${args}`),
+				);
+			}
+		},
+	);
+
 	describe("a whole `npm run test:py` takes the whole-suite slot (#4775)", () => {
 		const at = (command: string) =>
 			fixChecked(

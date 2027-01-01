@@ -847,10 +847,73 @@ describe("lib/suite-background.js", () => {
 			"npm run test -- --grep timeout 5",
 			"timeout 5 curl -s example.com && npm run test",
 			"timeout 590 npm run test:watch",
-			"timeout 590 npm run test:py",
 		])
 			expect(verdict(command), command).toBe("allow");
 	});
+
+	it("denies a timed test:py naming no test file (#8745)", () => {
+		expect(verdict("timeout 590 npm run test:py")).toBe("deny");
+	});
+
+	describe.each([
+		["run directly", "node scripts/run-pytest.js"],
+		[
+			"run through resolve-core.js",
+			"node scripts/resolve-core.js run-pytest.js",
+		],
+	])(
+		"a `test` script whose body is the pytest wrapper, %s (#8745)",
+		(_, body) => {
+			beforeEach(() => {
+				fs.writeFileSync(
+					path.join(dir, "package.json"),
+					JSON.stringify({ scripts: { test: body } }),
+				);
+			});
+
+			it.each([
+				["timeout 300 npm test", "npm test"],
+				["timeout 300 npm test -- --full", "npm test -- --full"],
+				["timeout 300 npm run test:py", "npm run test:py"],
+				[
+					"timeout 300 node scripts/run-pytest.js",
+					"node scripts/run-pytest.js",
+				],
+			])("refuses %s, which names no test file", (command, fix) => {
+				expect(verdict(command)).toBe("deny");
+				expect(readDenyReason(command).split("\n")[0]).toBe(
+					`${HELD_OPENER}${fix}`,
+				);
+			});
+
+			it.each(["tests/test_a.py", "tests/test_a.py::test_x"])(
+				"allows each of those launches naming %s",
+				(file) => {
+					for (const launch of [
+						"npm test --",
+						"npm run test:py --",
+						"node scripts/run-pytest.js",
+					])
+						expect(verdict(`timeout 300 ${launch} ${file}`), launch).toBe(
+							"allow",
+						);
+				},
+			);
+
+			it.each(["--log-level INFO", "-q --timeout 60"])(
+				"allows a named file beside `%s`, whose value is no path",
+				(flags) => {
+					expect(
+						verdict(`timeout 300 npm test -- tests/test_a.py ${flags}`),
+					).toBe("allow");
+				},
+			);
+
+			it("names `timeout: 600000` for a detached run", () => {
+				expect(readDenyReason("npm test &").startsWith(HELD_OPENER)).toBe(true);
+			});
+		},
+	);
 
 	it("honours WFC_SUITE_TIMEOUT per segment, and only a non-empty one", () => {
 		expect(verdict("WFC_SUITE_TIMEOUT=1 timeout 590 npm run test")).toBe(
