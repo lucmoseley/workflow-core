@@ -71,7 +71,7 @@ One repo's own code-standards choices, kept in that repo and read beside the sta
 _Avoid_: template, override file (it may add rules as well as change base ones), copy
 
 **Line pin**:
-A `path:line` or `path:line-line` reference in a code-standards file to the lines that show a rule in practice. In the standards base, a line pin points into a file the plugin ships and is read at the plugin root.
+A `path:line` or `path:line-line` reference in a code-standards file to the lines that show a rule in practice. The standards base holds none.
 _Avoid_: pin (also the release an adopter is locked to), citation (a `#N` tracker reference), anchor (the stored digest of a line pin's lines)
 
 **Code kind**:

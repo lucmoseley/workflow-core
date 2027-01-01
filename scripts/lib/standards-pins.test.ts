@@ -16,8 +16,7 @@ describe("lib/standards-pins.js parseLinePins", () => {
 		]);
 	});
 
-	// #8748
-	it("finds no line number cited anywhere in the shipped standards base", () => {
+	it('finds no line number cited anywhere in the shipped standards base, paired with "gives a bare `:N` pin the path named earlier on its line, never one from a line above" (#8748)', () => {
 		const base = fs.readFileSync(
 			path.join(import.meta.dirname, "../../docs/code-standards-base.md"),
 			"utf8",
@@ -25,6 +24,8 @@ describe("lib/standards-pins.js parseLinePins", () => {
 		const numbered = parseLinePins(base)
 			.filter((p) => Number.isFinite(p.to))
 			.map((p) => `${p.line} ${p.raw}`);
-		expect(numbered).toEqual([]);
+		expect(numbered, "quote the file instead of numbering its line").toEqual(
+			[],
+		);
 	});
 });
