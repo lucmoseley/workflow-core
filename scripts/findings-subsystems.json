@@ -28,7 +28,6 @@
 	],
 	"queue-lander": [
 		"scripts/queue-lander.js",
-		"scripts/queue-run.js",
 		"scripts/lander-ci.js",
 		"scripts/start-lander*.js",
 		"scripts/lib/queue-lander*",
