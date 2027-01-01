@@ -25210,7 +25210,8 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
 			"scripts/repo-hold-attach.test.ts",
-			"scripts/rule-fallback-template.test.ts"
+			"scripts/rule-fallback-template.test.ts",
+			"scripts/session-arbiter-claims.test.ts"
 		],
 		"scripts/claim-issue.test.ts": [
 			"scripts/checker-registrations.test.ts",
