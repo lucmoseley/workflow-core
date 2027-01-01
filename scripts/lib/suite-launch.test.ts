@@ -653,3 +653,34 @@ describe("asPytestRun on a script running the pytest wrapper (#8726)", () => {
 		expect(read(command, given)).toBe(command);
 	});
 });
+
+describe("suiteLaunchKind on a script running the pytest wrapper (#8737)", () => {
+	const body = "node scripts/run-pytest.js";
+	const launch = (command: string, scripts: Record<string, string>) =>
+		suiteLaunchKind(command.split(" "), {
+			...NO_HOST_PORTS,
+			packageScripts: () => scripts,
+		});
+
+	it.each(["npm run py", "npm test"])(
+		"reads %s as the pytest run it starts",
+		(command) => {
+			expect(
+				launch(`${command} -- tests/test_a.py`, { py: body, test: body }),
+			).toMatchObject({
+				kind: "other",
+				run: ["pytest", "-n", "2", "tests/test_a.py"],
+			});
+		},
+	);
+
+	it("leaves test:py its own kind", () => {
+		expect(launch("npm run test:py", { "test:py": body })?.kind).toBe("npm-py");
+	});
+
+	it("leaves a vitest script its own kind", () => {
+		expect(
+			launch("npm test", { test: "node scripts/run-vitest.js" })?.kind,
+		).toBe("npm-vitest");
+	});
+});

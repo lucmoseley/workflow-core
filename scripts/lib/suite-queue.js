@@ -34,6 +34,7 @@ const {
 	TEST_PY_WORKERS,
 	isOtherRunner,
 	suiteLaunchKind,
+	NO_HOST_PORTS,
 } = require("./suite-launch.js");
 const { vitestLineSize, weighCarried } = require("./suite-bounded.js");
 const { hostRoot } = require("./host-root.js");
@@ -424,8 +425,6 @@ function pytestWorkersOf(args) {
 
 /** @param {string} args */
 const isNodeLine = (args) => /^ *(\S*\/)?node(js)?( |$)/.test(args);
-
-const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => true };
 
 /** @param {string} args */
 const isOtherSuiteLine = (args) =>

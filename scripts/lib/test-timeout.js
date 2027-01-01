@@ -7,6 +7,7 @@ const {
 	buildLiveReads,
 	isSnapshotLaunch,
 	suiteLaunchKind,
+	buildRunLaunchPorts,
 } = require("./suite-launch.js");
 const {
 	MOVED_RUN_WAIT,
@@ -29,13 +30,14 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
 function snapshotLaunches(command, ctx) {
 	const parsed = parseCommand(command, ctx.vars);
 	const wrapperCheckFor = buildCallsWrapperScript(ctx);
+	const portsOf = buildRunLaunchPorts(ctx, ctx.runners);
 	const { noteExports, readsFor } = buildLiveReads(ctx, parsed.spans);
 	/** @param {import("./shell-parse.js").CommandRun} run */
 	const launchOf = (run) => {
 		const callsWrapper = wrapperCheckFor(run);
 		const ws = run.words.map((w) => typedWord(w, parsed.spans));
 		const launch = suiteLaunchKind(ws, {
-			runners: ctx.runners,
+			...portsOf(run),
 			isWrapperScript: callsWrapper,
 		});
 		return { launch, ws, callsWrapper };

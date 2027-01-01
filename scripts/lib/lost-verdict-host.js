@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const { caught } = require("./caught.js");
+const { ASSUMED_WRAPPER_PORTS } = require("./suite-launch.js");
 const { readConfig } = require("./workflow-core-config.js");
 
 /**
@@ -29,7 +30,7 @@ function buildHostPorts({ root, payload, log }) {
 				return [];
 			}
 		},
-		isWrapperScript: () => true,
+		isWrapperScript: ASSUMED_WRAPPER_PORTS.isWrapperScript,
 	};
 }
 

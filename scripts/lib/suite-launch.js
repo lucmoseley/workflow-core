@@ -28,7 +28,7 @@ const {
  * @typedef {import("./launch-spellings.mts").LaunchForm} LaunchForm
  * @typedef {"pytest" | "unittest" | "node-test" | "other"} OtherSuite
  * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
- *   elsewhere: boolean, queueRun: QueueRun | null }} Launch
+ *   elsewhere: boolean, queueRun: QueueRun | null, run?: string[] }} Launch
  * @typedef {{ script: string, command: string[] }} QueueRun
  * @typedef {object} LaunchPorts
  * @property {() => string[]} runners
@@ -345,9 +345,25 @@ const SCRIPT_KINDS = {
 function suiteLaunchKind(words, ports) {
 	if (words.length === 0) return null;
 	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(null);
-	const run = packageScriptOf(words);
-	if (run) return packageScriptLaunch(run);
-	return nodeLaunch(words, ports);
+	const script = packageScriptOf(words);
+	if (!script) return nodeLaunch(words, ports);
+	return (
+		pytestScriptLaunch(script, words, ports) ?? packageScriptLaunch(script)
+	);
+}
+
+/**
+ * A script whose body is the pytest wrapper launches what `pytest` does; `run`
+ * holds the words that runner gets. `test:py` keeps its own kind.
+ * @param {PackageScriptRun} script
+ * @param {string[]} words
+ * @param {LaunchPorts} ports
+ * @returns {Launch | null}
+ */
+function pytestScriptLaunch({ script }, words, ports) {
+	if (script === "test:py") return null;
+	const run = asPytestRun(words, ports);
+	return run === words ? null : { ...buildOtherLaunch(null), run };
 }
 
 /** @param {string[]} words @returns {ScriptLaunch | null} */
@@ -796,7 +812,11 @@ function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
 /** @type {LaunchPorts} */
 const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => false };
 
+/** @type {LaunchPorts} no scripts read, each taken to run run-vitest.js */
+const ASSUMED_WRAPPER_PORTS = { ...NO_HOST_PORTS, isWrapperScript: () => true };
+
 module.exports = {
+	ASSUMED_WRAPPER_PORTS,
 	NO_HOST_PORTS,
 	asPytestRun,
 	bareVitestArgs,

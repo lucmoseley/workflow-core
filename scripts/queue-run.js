@@ -1502,9 +1502,11 @@ function openRow(
 ) {
 	const { ledgerRoot = hostRoot() } = options;
 	if (runShape === undefined || ledgerRoot === null) return null;
+	const unwrapped = unwrapArgv(launched);
+	const asRun = buildRunReader(options, unwrapped);
 	return openRunRow({
 		argv: words,
-		launched,
+		ran: unwrapped.map(({ words: inner }) => asRun(inner)),
 		shape: runShape,
 		wholeSlot: !unseated && (join || undefined)?.weight?.wholeSlot !== false,
 		session,

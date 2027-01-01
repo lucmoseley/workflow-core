@@ -158,6 +158,27 @@ describe("queue-run.js", () => {
 			},
 		);
 
+		it.each(["npm run py", "npm test", "timeout 300 npm run py"])(
+			"logs `%s` on a script running the pytest wrapper as pytest (#8737)",
+			async (command) => {
+				const w = buildWorld({ inSuite: () => false, ticket: 1 });
+				const body = "node scripts/run-pytest.js";
+				fs.writeFileSync(
+					path.join(w.f.dir, "host", "package.json"),
+					JSON.stringify({ scripts: { py: body, test: body } }),
+				);
+				const done = main(["--", ...command.split(" ")], w.options);
+				await tick();
+				const { child } = w.f.spawned[0];
+				child.emit("spawn");
+				child.emit("exit", 0, null);
+				await done;
+				expect(w.rows()).toEqual([
+					expect.objectContaining({ suite: "pytest", kind: "pytest" }),
+				]);
+			},
+		);
+
 		it("logs a commit gate's command, a lander's as its full run", async () => {
 			vi.stubEnv("WFC_LANDER_RUN", "1");
 			expect(

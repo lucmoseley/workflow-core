@@ -13,7 +13,6 @@ import {
 } from "./run-ledger.js";
 import { originFields } from "./run-origin.mts";
 import { isLanderRun } from "./session-id.js";
-import { unwrapArgv } from "./shell-parse.js";
 import { statusSignal } from "./signal-status.js";
 import {
 	NO_HOST_PORTS,
@@ -28,7 +27,7 @@ export type RunShape = "part" | "whole" | "unrecognised";
 
 interface QueuedRun {
 	argv: string[];
-	launched: string[];
+	ran: string[][];
 	shape: RunShape;
 	wholeSlot: boolean;
 	session: string | null;
@@ -52,10 +51,8 @@ function suiteOfWords(words: string[]): OtherSuite | null {
 		: otherSuiteOf(words, NO_HOST_PORTS.runners);
 }
 
-function suiteOf(words: string[]): OtherSuite {
-	const suites = new Set(
-		unwrapArgv(words).flatMap(({ words: inner }) => suiteOfWords(inner) ?? []),
-	);
+function suiteOf(ran: string[][]): OtherSuite {
+	const suites = new Set(ran.flatMap((words) => suiteOfWords(words) ?? []));
 	const [only] = suites;
 	return suites.size === 1 && only ? only : "other";
 }
@@ -112,7 +109,7 @@ export function openRunRow(run: QueuedRun): QueuedRunRow {
 			if (started === null || status === SUITE_NOT_RUN_EXIT) return;
 			const durationMs = run.mono() - started.mono;
 			const at = new Date(run.wall()).toISOString();
-			const suite = suiteOf(run.launched);
+			const suite = suiteOf(run.ran);
 			const lander = isLanderRun();
 			const landed = orFallback(
 				() =>

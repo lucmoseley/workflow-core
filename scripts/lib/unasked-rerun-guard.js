@@ -2,11 +2,12 @@ const { fallbackDeny, ruleOrFallback } = require("./guard-verdict.js");
 const { perCommand } = require("./per-command.mts");
 const { parseCommand, unmask, walkCommands } = require("./shell-parse.js");
 const { literal, typedWord } = require("./shell-words.js");
-const { launchOwnWords, suiteLaunchKind } = require("./suite-launch.js");
+const {
+	ASSUMED_WRAPPER_PORTS,
+	launchOwnWords,
+	suiteLaunchKind,
+} = require("./suite-launch.js");
 const { caught } = require("./caught.js");
-
-/** @type {import("./suite-launch.js").LaunchPorts} */
-const LAUNCH_PORTS = { runners: () => [], isWrapperScript: () => true };
 
 /**
  * @typedef {({ deny?: string, note?: string, why?: string, unread?: string })} Verdict
@@ -35,7 +36,7 @@ function bareSegment(command, ports) {
 		/** @param {import("./shell-parse.js").Command} cmd */
 		(cmd) =>
 			cmd.runs().find(({ words }) => {
-				const launch = suiteLaunchKind(words.map(typed), LAUNCH_PORTS);
+				const launch = suiteLaunchKind(words.map(typed), ASSUMED_WRAPPER_PORTS);
 				if (launch?.kind !== "npm-vitest" || launch.elsewhere) return false;
 				return !launchOwnWords(launch, words).some(
 					(w) => w !== "--" && literal(w, spans).text !== "--queue",
