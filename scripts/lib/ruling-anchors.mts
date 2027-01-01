@@ -37,6 +37,7 @@ export type Side = "head" | "index";
 type Read = (side: Side, file: string) => string;
 
 interface AnchorInputs {
+	coreCopies?: readonly string[];
 	diff: string;
 	message: string;
 	head: Register;
@@ -796,7 +797,7 @@ function unmovedIds(added: string[], removed: string[]): string[] {
 export function anchorVerdict(inputs: AnchorInputs): AnchorVerdict {
 	const read = memo(inputs.read);
 	const files = parseStagedDiff(inputs.diff).filter(
-		(f) => !CORE_DOCS.includes(f.file),
+		(f) => ![...CORE_DOCS, ...(inputs.coreCopies ?? [])].includes(f.file),
 	);
 	const bad = malformed(files);
 	const head = parseTies(read("head", ANCHORS_REL)).rows;
