@@ -48,6 +48,12 @@ describe("record-decline.mts and the turn-end guard (#8720)", () => {
 	const endTurn = () =>
 		readStopGuardBlock(GUARD, { dir: root, worktree: tree, sid, config });
 
+	const unrecorded = defineTemplate((at) => {
+		tree = at;
+		git("init", "-q", "-b", "main");
+		git("commit", "-q", "--allow-empty", "-m", "base");
+	});
+
 	const seeded = defineTemplate((at) => {
 		tree = at;
 		git("init", "-q", "-b", "main");
@@ -55,12 +61,14 @@ describe("record-decline.mts and the turn-end guard (#8720)", () => {
 		commitRegister();
 	});
 
-	beforeEach(() => {
-		seeded.instantiate(dir);
+	const open = (template: typeof seeded) => {
+		template.instantiate(dir);
 		root = fs.realpathSync(dir);
 		tree = root;
 		config = path.join(root, ".git", "claude-home");
-	});
+	};
+
+	beforeEach(() => open(seeded));
 
 	const wrote: [string, () => string[]][] = [
 		["a recorded row", () => ["9", ...FLAGS]],
@@ -106,5 +114,46 @@ describe("record-decline.mts and the turn-end guard (#8720)", () => {
 			`${DECLINES_REL} was written but not recorded`,
 		);
 		expect(out.stderr).toContain("Commit it before the turn ends");
+	});
+
+	describe("in a repository git does not yet track the register in", () => {
+		beforeEach(() => {
+			fs.rmSync(dir, { recursive: true });
+			open(unrecorded);
+		});
+
+		it.each([
+			["the main checkout", () => root],
+			["a worktree", () => cutWorktree(root)],
+		])("a first row left uncommitted in %s is named", (_name, at) => {
+			tree = at();
+			const out = record(["9", ...FLAGS], mine);
+			expect(out.stderr).toBe("");
+			expect(out.stdout).toBe("D9-1\n");
+			expect(git("diff", "--cached", "--name-only")).toBe("");
+			expect(endTurn()?.reason).toContain(
+				`uncommitted in ${tree}: ${DECLINES_REL}.`,
+			);
+			git("commit", "-q", "-m", "rows", "--", DECLINES_REL);
+			expect(endTurn()).toBeNull();
+		});
+
+		it("a first row the repository ignores is left alone", () => {
+			fs.writeFileSync(path.join(root, ".gitignore"), ".claude/\n");
+			const out = record(["9", ...FLAGS], mine);
+			expect(out.stderr).toBe("");
+			expect(out.stdout).toBe("D9-1\n");
+			expect(git("ls-files")).toBe("");
+			expect(endTurn()).toBeNull();
+		});
+
+		it("a first row git will not mark is said", () => {
+			fs.writeFileSync(path.join(root, ".git", "index.lock"), "");
+			const out = record(["9", ...FLAGS], mine);
+			expect(out.status).toBe(0);
+			expect(out.stdout).toBe("D9-1\n");
+			expect(out.stderr).toContain("index.lock");
+			expect(out.stderr).toContain("Commit it before the turn ends");
+		});
 	});
 });

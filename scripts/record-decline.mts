@@ -41,11 +41,21 @@ const refuse = (faults: string[]) =>
 		),
 	);
 
+function trackRegister(root: string) {
+	const git = (...args: string[]) => {
+		const read = gitReader(root)([...args, "--", DECLINES_REL], []);
+		if (!read.ok) throw new Error(read.why);
+		return read.out;
+	};
+	if (git("ls-files", "--others", "--exclude-standard")) git("add", "-N");
+}
+
 // #8720
-function creditRegister() {
+function creditRegister(root: string) {
 	const session = fromEnv();
 	if (!session) return;
 	try {
+		trackRegister(root);
 		recordWrite(DECLINES_REL, session);
 	} catch (e) {
 		writeFd(
@@ -74,7 +84,7 @@ function closeFixed(pairs: string[]) {
 	faults.push(...closingFaults(readDeclines(root), [...closings.keys()]));
 	if (faults.length > 0) return refuse(faults);
 	closeDeclines(root, closings);
-	creditRegister();
+	creditRegister(root);
 	writeFd(1, `${[...closings.keys()].join("\n")}\n`);
 }
 
@@ -123,8 +133,9 @@ function main() {
 	};
 	const faults = rowFaults(row);
 	if (faults.length > 0) return refuse(faults);
-	const written = appendDecline(worktreeRoot(), row as Omit<DeclineRow, "id">);
-	creditRegister();
+	const root = worktreeRoot();
+	const written = appendDecline(root, row as Omit<DeclineRow, "id">);
+	creditRegister(root);
 	writeFd(1, `${written.id}\n`);
 }
 
