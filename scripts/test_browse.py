@@ -439,6 +439,8 @@ def test_pdf_of_an_http_404_exits_7_naming_the_status(capsys):
         ("pdf", "--timeout", "-1"),
         ("pdf", "--timeout", "0"),
         ("text", "--settle", "-5"),
+        ("pdf", "--timeout", "99999999999999999999"),
+        ("text", "--settle", "9999999999"),
     ],
 )
 def test_an_argument_out_of_range_is_a_usage_error_before_anything_opens(capsys, args):
@@ -521,7 +523,7 @@ class _Pages(_Quiet):
 
 
 @pytest.fixture
-def pages():
+def site():
     pytest.importorskip("playwright.sync_api")
     with _serving(_Pages) as base:
         yield base
@@ -530,37 +532,39 @@ def pages():
 # #8732
 @pytest.mark.parametrize("mode", ["text", "html"])
 @pytest.mark.parametrize("answer", [(403, "blocked here"), (500, "server broke")])
-def test_an_error_status_is_printed_and_exits_9(capsys, pages, mode, answer):
+def test_an_error_status_is_printed_and_exits_9(capsys, site, mode, answer):
     status, said = answer
-    assert browse.main([mode, f"{pages}/{status}"]) == 9
+    assert browse.main([mode, f"{site}/{status}"]) == 9
     captured = capsys.readouterr()
     assert said in captured.out
     assert f"HTTP {status}" in captured.err
     assert "browser-ladder" in captured.err
 
 
-def test_a_shot_of_an_error_page_is_written_and_exits_9(capsys, pages, tmp_path):
+# #8732
+def test_a_shot_of_an_error_page_is_written_and_exits_9(capsys, site, tmp_path):
     out = tmp_path / "s.png"
-    assert browse.main(["shot", f"{pages}/403", "--out", str(out)]) == 9
+    assert browse.main(["shot", f"{site}/403", "--out", str(out)]) == 9
     assert out.stat().st_size > 0
     assert "HTTP 403" in capsys.readouterr().err
 
 
-def test_an_error_page_with_size_faults_names_both(capsys, pages, tmp_path):
+# #8732
+def test_an_error_page_with_size_faults_names_both(capsys, site, tmp_path):
     out = str(tmp_path / "s.png")
-    assert browse.main(["shot", f"{pages}/wide", "--tiles", "--out", out]) == 9
+    assert browse.main(["shot", f"{site}/wide", "--tiles", "--out", out]) == 9
     err = capsys.readouterr().err
     assert "scrolls sideways" in err
     assert "HTTP 403" in err
 
 
-def test_a_challenge_that_moves_on_to_the_page_exits_0(capsys, pages):
-    assert browse.main(["text", f"{pages}/challenge", "--wait", "#real"]) == 0
+def test_a_challenge_that_moves_on_to_the_page_exits_0(capsys, site):
+    assert browse.main(["text", f"{site}/challenge", "--wait", "#real"]) == 0
     assert "the real page" in capsys.readouterr().out
 
 
-def test_a_failed_iframe_is_not_the_pages_status(capsys, pages):
-    assert browse.main(["text", f"{pages}/framed"]) == 0
+def test_a_failed_iframe_is_not_the_pages_status(capsys, site):
+    assert browse.main(["text", f"{site}/framed"]) == 0
     assert "outer" in capsys.readouterr().out
 
 
@@ -572,8 +576,8 @@ def test_a_file_page_has_no_status_to_report(capsys, tmp_path):
 
 
 # #8732
-def test_a_wait_that_times_out_on_an_error_page_names_the_status(capsys, pages):
-    args = ["text", f"{pages}/403", "--wait", "#never", "--timeout", "1500"]
+def test_a_wait_that_times_out_on_an_error_page_names_the_status(capsys, site):
+    args = ["text", f"{site}/403", "--wait", "#never", "--timeout", "1500"]
     assert browse.main(args) == 4
     assert "HTTP 403" in capsys.readouterr().err
 
