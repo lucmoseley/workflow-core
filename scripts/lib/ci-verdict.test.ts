@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { NOT_A_TREE_VERDICT, newestVerdictRuns } from "./ci-verdict.js";
+import { isTreeVerdict, newestVerdictRuns } from "./ci-verdict.js";
 import {
 	LANDER_NAMED_WORKFLOW,
 	renderLanderWorkflows,
@@ -49,7 +49,13 @@ it.each([
 	const name = fs
 		.readFileSync(path.join(ROOT, file), "utf8")
 		.match(/^name: (.+)$/m)?.[1];
-	expect(NOT_A_TREE_VERDICT.has(name ?? "")).toBe(true);
+	expect(
+		isTreeVerdict({
+			headSha: "aaa",
+			conclusion: "failure",
+			workflowName: name ?? "",
+		}),
+	).toBe(false);
 });
 
 it("denylists an adopter's named rerun by the name its rendered workflow carries (#8707)", () => {
@@ -57,5 +63,11 @@ it("denylists an adopter's named rerun by the name its rendered workflow carries
 		(w) => w.rel === LANDER_NAMED_WORKFLOW,
 	)?.body;
 	const name = body?.match(/^name: (.+)$/m)?.[1];
-	expect(NOT_A_TREE_VERDICT.has(name ?? "")).toBe(true);
+	expect(
+		isTreeVerdict({
+			headSha: "aaa",
+			conclusion: "failure",
+			workflowName: name ?? "",
+		}),
+	).toBe(false);
 });

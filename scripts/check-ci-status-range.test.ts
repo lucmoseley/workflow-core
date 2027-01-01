@@ -11,6 +11,7 @@ import {
 	OTHER,
 	RANGE_REPO,
 	setRuns,
+	setWorkflows,
 	stubRunsAndJobs,
 } from "./lib/check-ci-status-testkit.ts";
 
@@ -460,18 +461,53 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 		expect(check(["--notify"]).stdout).toContain("some-new-workflow: failure");
 	});
 
-	it("falls back to the denylisted runs rather than claiming green over nothing", () => {
-		setRuns([
-			buildCiRun({
-				databaseId: 400,
-				headSha: back(0),
-				workflowName: "bisect",
-				conclusion: "failure",
-			}),
-		]);
+	it.each(["bisect", "Named rerun", "workflow-core named rerun"])(
+		"SKIPs, neither red nor green, where every run is a %s, unlike a workflow it has never heard of (#8746)",
+		(workflowName) => {
+			setRuns([
+				buildCiRun({
+					databaseId: 400,
+					headSha: back(0),
+					workflowName,
+					conclusion: "failure",
+				}),
+			]);
 
-		expect(check(["--notify"]).stdout).toContain("CI is red");
-	});
+			const r = check([]);
+			expect(r.stderr).toContain("no finished CI verdict on main");
+			expect(r.stderr).toContain("SKIP");
+			expect(r.stderr).not.toMatch(/CI is (red|green)/);
+			expect(r.status).toBe(0);
+			expect(check(["--notify"]).stdout.trim()).toBe("");
+		},
+	);
+});
+
+it("still reports a liveness fault where every verdict was superseded (#8746)", () => {
+	setWorkflows([
+		{
+			name: "CI",
+			path: ".github/workflows/ci.yml",
+			state: "disabled_manually",
+		},
+	]);
+	setRuns([
+		buildCiRun({
+			databaseId: 202,
+			status: "in_progress",
+			conclusion: null,
+			createdAt: "2026-08-04T14:00:00Z",
+		}),
+		buildCiRun({
+			databaseId: 201,
+			conclusion: "cancelled",
+			createdAt: "2026-08-04T13:00:00Z",
+		}),
+	]);
+
+	const r = check([]);
+	expect(r.stderr).toContain("ci.yml is disabled_manually");
+	expect(r.status).toBe(1);
 });
 
 describe("the trigger is named alongside the verdict (mantahostels#945)", () => {
