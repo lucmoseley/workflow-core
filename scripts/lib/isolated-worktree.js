@@ -459,18 +459,58 @@ function openKept(
  */
 function linkArtefacts(root, dir, worktreeFs = fs) {
 	for (const artefact of readLinkedPaths(dir)) {
-		if (!worktreeFs.existsSync(path.join(root, artefact))) continue;
-		const target = path.join(dir, artefact);
-		if (!SHARED_ARTEFACTS.includes(artefact) && worktreeFs.existsSync(target))
-			continue;
+		const source = path.join(root, artefact);
+		if (!worktreeFs.existsSync(source)) continue;
 		try {
-			worktreeFs.mkdirSync(path.dirname(target), { recursive: true });
-			worktreeFs.symlinkSync(path.join(root, artefact), target, "dir");
+			linkArtefact(source, { dir, artefact }, worktreeFs);
 		} catch (error) {
 			return `could not link ${artefact} into ${dir}: ${error}`;
 		}
 	}
 	return null;
+}
+
+/**
+ * @param {string} source
+ * @param {{ dir: string, artefact: string }} at
+ * @param {WorktreeFs} worktreeFs
+ */
+function linkArtefact(source, { dir, artefact }, worktreeFs) {
+	const target = path.join(dir, artefact);
+	const shared = SHARED_ARTEFACTS.includes(artefact);
+	const held = shared ? lstatIfThere(target, worktreeFs) : null;
+	if (held !== null && !held.isSymbolicLink()) return;
+	if (!shared && worktreeFs.existsSync(target)) return;
+	worktreeFs.mkdirSync(path.dirname(target), { recursive: true });
+	if (held !== null) worktreeFs.unlinkSync(target);
+	worktreeFs.symlinkSync(source, target, "dir");
+	if (held !== null) hideReplacedLink(dir, artefact);
+}
+
+/**
+ * A replaced link is one the tree carries: unmarked, the snapshot reads dirty (#8742).
+ *
+ * @param {string} dir
+ * @param {string} artefact
+ */
+function hideReplacedLink(dir, artefact) {
+	gitRunner(execGitFn)(
+		["update-index", "--skip-worktree", "--", artefact],
+		dir,
+	);
+}
+
+/**
+ * @param {string} file
+ * @param {WorktreeFs} worktreeFs
+ */
+function lstatIfThere(file, worktreeFs) {
+	try {
+		return worktreeFs.lstatSync(file);
+	} catch (error) {
+		if (caught(error).code === "ENOENT") return null;
+		throw error;
+	}
 }
 
 const QUEUE_RUN = path.join(__dirname, "..", "queue-run.js");
