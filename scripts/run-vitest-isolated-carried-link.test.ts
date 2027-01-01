@@ -29,7 +29,7 @@ function elsewhere(dir: string) {
 	return other;
 }
 
-function treeCarrying(dir: string, target: string, extra?: string) {
+function buildTreeCarrying(dir: string, target: string, extra?: string) {
 	const blobFile = path.join(dir, "..", "link-target");
 	fs.writeFileSync(blobFile, target);
 	const blob = gitTrimmedIn(dir, "hash-object", "-w", blobFile);
@@ -44,7 +44,7 @@ function treeCarrying(dir: string, target: string, extra?: string) {
 	return tree;
 }
 
-const canonical = (dir: string) =>
+const storeVitestBin = (dir: string) =>
 	path.join(dir, "node_modules", ".bin", "vitest");
 
 function expectLinked(dir: string, snapshot: string, tree: string) {
@@ -67,7 +67,7 @@ describe("a snapshot of a tree that carries a node_modules link (#8742)", () => 
 		"links the launching checkout's store where the carried link names %s, with no unstaged change",
 		(_name, targetOf) => {
 			const dir = repoWithDeps();
-			const tree = treeCarrying(dir, targetOf(dir));
+			const tree = buildTreeCarrying(dir, targetOf(dir));
 
 			const made = isolatedDir(createIsolated(dir, { pid: 4280, tree }));
 			expectLinked(dir, made, tree);
@@ -77,14 +77,14 @@ describe("a snapshot of a tree that carries a node_modules link (#8742)", () => 
 			expectLinked(dir, kept.dir, tree);
 			kept.release();
 			removeIsolated(dir, kept.dir, { err: sink() });
-			expect(fs.existsSync(canonical(dir))).toBe(true);
+			expect(fs.existsSync(storeVitestBin(dir))).toBe(true);
 		},
 	);
 
 	it("moves a kept slot on to a second such tree", () => {
 		const dir = repoWithDeps();
-		const first = treeCarrying(dir, absent(dir));
-		const second = treeCarrying(dir, elsewhere(dir), "b.txt");
+		const first = buildTreeCarrying(dir, absent(dir));
+		const second = buildTreeCarrying(dir, elsewhere(dir), "b.txt");
 		const err = sink();
 		const one = present(openKept(dir, { owner: 4282, tree: first, err }));
 		one.release();
@@ -95,7 +95,7 @@ describe("a snapshot of a tree that carries a node_modules link (#8742)", () => 
 			next.release();
 		}
 		expect(err.text).toEqual([]);
-		expect(fs.existsSync(canonical(dir))).toBe(true);
+		expect(fs.existsSync(storeVitestBin(dir))).toBe(true);
 	});
 
 	it("is merged over by a lander with the link committed as the branch had it", () => {
@@ -103,9 +103,9 @@ describe("a snapshot of a tree that carries a node_modules link (#8742)", () => 
 		const target = absent(dir);
 		const commit = (tree: string, ...parents: string[]) =>
 			gitTrimmedIn(dir, "commit-tree", tree, ...parents, "-m", "c");
-		const base = commit(treeCarrying(dir, target));
-		const tip = commit(treeCarrying(dir, target, "a.txt"), "-p", base);
-		const member = commit(treeCarrying(dir, target, "b.txt"), "-p", base);
+		const base = commit(buildTreeCarrying(dir, target));
+		const tip = commit(buildTreeCarrying(dir, target, "a.txt"), "-p", base);
+		const member = commit(buildTreeCarrying(dir, target, "b.txt"), "-p", base);
 		const committed = withThrowawayTree(
 			dir,
 			tip,
@@ -116,6 +116,25 @@ describe("a snapshot of a tree that carries a node_modules link (#8742)", () => 
 			},
 		);
 		expect(committed).toBe(target);
-		expect(fs.existsSync(canonical(dir))).toBe(true);
+		expect(fs.existsSync(storeVitestBin(dir))).toBe(true);
+	});
+
+	it("replaces a link the merge tree holds but git does not track", () => {
+		const dir = repoWithDeps();
+		const hooks = path.join(dir, "..", "linking-hooks");
+		fs.mkdirSync(hooks);
+		fs.writeFileSync(
+			path.join(hooks, "post-checkout"),
+			"#!/bin/sh\nln -s gone node_modules\n",
+			{ mode: 0o755 },
+		);
+		gitIn(dir, "config", "core.hooksPath", hooks);
+		const linked = withThrowawayTree(
+			dir,
+			gitTrimmedIn(dir, "rev-parse", "HEAD"),
+			{ program: "queue-lander", use: "merge" },
+			(tree) => fs.realpathSync(path.join(tree, "node_modules")),
+		);
+		expect(linked).toBe(fs.realpathSync(path.join(dir, "node_modules")));
 	});
 });

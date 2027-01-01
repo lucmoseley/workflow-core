@@ -478,13 +478,15 @@ function linkArtefacts(root, dir, worktreeFs = fs) {
 function linkArtefact(source, { dir, artefact }, worktreeFs) {
 	const target = path.join(dir, artefact);
 	const shared = SHARED_ARTEFACTS.includes(artefact);
-	const held = shared ? lstatIfThere(target, worktreeFs) : null;
-	if (held !== null && !held.isSymbolicLink()) return;
+	const held = shared
+		? worktreeFs.lstatSync(target, { throwIfNoEntry: false })
+		: undefined;
+	if (held && !held.isSymbolicLink()) return;
 	if (!shared && worktreeFs.existsSync(target)) return;
 	worktreeFs.mkdirSync(path.dirname(target), { recursive: true });
-	if (held !== null) worktreeFs.unlinkSync(target);
+	if (held) worktreeFs.unlinkSync(target);
 	worktreeFs.symlinkSync(source, target, "dir");
-	if (held !== null) hideReplacedLinkFromStatus(dir, artefact);
+	if (held) hideReplacedLinkFromStatus(dir, artefact);
 }
 
 /**
@@ -492,23 +494,25 @@ function linkArtefact(source, { dir, artefact }, worktreeFs) {
  * @param {string} artefact
  */
 function hideReplacedLinkFromStatus(dir, artefact) {
-	gitRunner(execGitFn)(
-		["update-index", "--skip-worktree", "--", artefact],
-		dir,
-	);
+	const run = gitRunner(execGitFn);
+	if (run(["ls-files", "--", artefact], dir) === "") return;
+	run(["update-index", "--skip-worktree", "--", artefact], dir);
 }
 
 /**
- * @param {string} file
- * @param {WorktreeFs} worktreeFs
+ * @param {string} root
+ * @param {string} dir
+ * @returns {string|null}
  */
-function lstatIfThere(file, worktreeFs) {
-	try {
-		return worktreeFs.lstatSync(file);
-	} catch (error) {
-		if (caught(error).code === "ENOENT") return null;
-		throw error;
-	}
+function unlinkedArtefactFault(root, dir) {
+	const own = SHARED_ARTEFACTS.find(
+		(artefact) =>
+			fs.existsSync(path.join(root, artefact)) &&
+			!fs.lstatSync(path.join(dir, artefact)).isSymbolicLink(),
+	);
+	return own === undefined
+		? null
+		: `could not link ${own} into ${dir}: the tree holds its own`;
 }
 
 const QUEUE_RUN = path.join(__dirname, "..", "queue-run.js");
@@ -617,4 +621,5 @@ module.exports = {
 	runInTree,
 	sweepIsolated,
 	unlinkArtefacts,
+	unlinkedArtefactFault,
 };
