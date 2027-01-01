@@ -75,13 +75,13 @@ standards_base="$(doc_path code-standards-base.md 2>/dev/null)" || standards_bas
 base_shown="$(review_standards_base_shown 2>/dev/null)" && standards_base="$base_shown"
 standards_state="$(review_standards_state 2>/dev/null)" || standards_state=both
 if [[ "$standards_state" == base ]]; then
-  standards_line="Hand the Standards axis the base \`${standards_base}\` in its prompt; its §0 routes the paths. No local \`docs/code-standards.md\` exists, so its report opens \`No local standards file: the base applies unchanged.\`, or \`Base unreadable: <path>\` if its Read of the base is refused. Cite a breach by its rule id; never restate a rule tooling enforces."
+  standards_line="Hand the Standards axis the base \`${standards_base}\` in its prompt, as the binding sections the skill's Standards prompt prints. No local \`docs/code-standards.md\` exists, so its report opens \`No local standards file: the base applies unchanged.\`, or \`Base unreadable: <path>\` if its Read of the base is refused. Cite a breach by its rule id; never restate a rule tooling enforces."
 elif [[ "$standards_state" == local ]]; then
   standards_line="The standards base \`${standards_base}\` is absent: hand the Standards axis only the local \`docs/code-standards.md\` in its prompt, never raising a smell its \"Smells not raised\" (or \"Suppressions\") names. It reviews against that file and the smell baseline, and its report opens \`No standards base: ${standards_base} is absent.\` Cite a breach by its rule id; never restate a rule tooling enforces."
 elif [[ "$standards_state" == neither ]]; then
   standards_line="This repo has neither the standards base \`${standards_base}\` nor a local \`docs/code-standards.md\`: hand the Standards axis neither. Tell it in its prompt to review against the smell baseline and any other standards source the skill's step 4 found, its report opening \`No standards base or local file: ${standards_base} and docs/code-standards.md are absent.\`"
 else
-  standards_line="Hand the Standards axis, in its prompt, base \`${standards_base}\` and local \`docs/code-standards.md\`. Base §0 routes the paths; a local change binds only via its changes table, cited \"§X2 (base), excepted by local row 2\", and no local \"Smells not raised\" (or \"Suppressions\") smell is raised. A refused base Read opens the report \`Base unreadable: <path>\`. Cite a breach by its rule id; never restate a rule tooling enforces."
+  standards_line="Hand the Standards axis, in its prompt, base \`${standards_base}\` and local \`docs/code-standards.md\`. Hand the base as the binding sections the skill's Standards prompt prints; a local change binds only via its changes table, cited \"§X2 (base), excepted by local row 2\", and no local \"Smells not raised\" (or \"Suppressions\") smell is raised. A refused base Read opens the report \`Base unreadable: <path>\`. Cite a breach by its rule id; never restate a rule tooling enforces."
 fi
 standards_line+="$(review_standards_glossary_line 2>/dev/null)"
 

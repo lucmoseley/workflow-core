@@ -25,7 +25,7 @@ function standardsText(state, standardsBase) {
 		return (
 			"Hand the Standards axis the base `" +
 			standardsBase +
-			"` in its prompt; its §0 routes the paths. No local `docs/code-standards.md` exists, so its report opens `No local standards file: the base applies unchanged.`, or `Base unreadable: <path>` if its Read of the base is refused. Cite a breach by its rule id; never restate a rule tooling enforces."
+			"` in its prompt, as the binding sections the skill's Standards prompt prints. No local `docs/code-standards.md` exists, so its report opens `No local standards file: the base applies unchanged.`, or `Base unreadable: <path>` if its Read of the base is refused. Cite a breach by its rule id; never restate a rule tooling enforces."
 		);
 	if (state === "local")
 		return (
@@ -46,7 +46,7 @@ function standardsText(state, standardsBase) {
 	return (
 		"Hand the Standards axis, in its prompt, base `" +
 		standardsBase +
-		'` and local `docs/code-standards.md`. Base §0 routes the paths; a local change binds only via its changes table, cited "§X2 (base), excepted by local row 2", and no local "Smells not raised" (or "Suppressions") smell is raised. A refused base Read opens the report `Base unreadable: <path>`. Cite a breach by its rule id; never restate a rule tooling enforces.'
+		'` and local `docs/code-standards.md`. Hand the base as the binding sections the skill\'s Standards prompt prints; a local change binds only via its changes table, cited "§X2 (base), excepted by local row 2", and no local "Smells not raised" (or "Suppressions") smell is raised. A refused base Read opens the report `Base unreadable: <path>`. Cite a breach by its rule id; never restate a rule tooling enforces.'
 	);
 }
 
