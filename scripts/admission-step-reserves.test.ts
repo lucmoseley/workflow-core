@@ -151,6 +151,31 @@ describe("the heavy-step reserve (#8192)", () => {
 		expect(json.heavyStepMb).toBe(0);
 	});
 
+	it.each([
+		["holds nothing of its own for", "9200", 0],
+		["still holds", "1", 3600],
+	])(
+		"%s a step its shell matches, going by where the large launcher sits",
+		(_what, launcher, held) => {
+			const { json } = run(
+				buildMachine({
+					hostConfig: {
+						...HOST_DRAW,
+						heavySteps: [
+							{ name: "cut-out", command: "cut\\.py", peakMb: 3600 },
+						],
+					},
+					sessions: [SELF, GROWN],
+					psLines: ["701 1000 claude", "9200 1000 sh -c cut.py"],
+					parents: { "9200": "701", [process.pid]: launcher },
+					largeJobs: [{ pid: process.pid, chargeMb: 6000, spawned: true }],
+					pss: GROWN_PSS,
+				}),
+			);
+			expect(json.heavyStepMb).toBe(held);
+		},
+	);
+
 	it("holds nothing for a step its repo does not declare", () => {
 		const { json } = run(
 			buildMachine({

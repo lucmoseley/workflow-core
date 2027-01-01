@@ -1,8 +1,6 @@
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-
-const require = createRequire(import.meta.url);
+import { scriptPath } from "./script-path.js";
 
 export const LARGE_SLOT_ENV = "WFC_LARGE_SLOT";
 
@@ -16,19 +14,8 @@ export function parseCapMb(text: string): number | null {
 	return Number.isSafeInteger(mb) ? mb : null;
 }
 
-export function largestCapMb(totalMb: number): number {
-	const { DRAW_MARGIN_MB, EARLYOOM_FLOOR_MB } = require("./suite-ladder.js");
-	return (
-		Math.floor((totalMb - EARLYOOM_FLOOR_MB) / 50) * 50 -
-		EARLYOOM_FLOOR_MB -
-		DRAW_MARGIN_MB
-	);
-}
-
 export const NO_WORSE_METHOD =
 	"Never switch to a worse method to fit a memory cap; where the job still cannot run, tell the founder what quality would be lost before using another method.";
 
-export const largeJobCommand = (): string => {
-	const { scriptPath } = require("./script-path.js");
-	return `node ${scriptPath("queue-run.js")} --large <MiB> -- <command>`;
-};
+export const largeJobCommand = (): string =>
+	`node ${scriptPath("queue-run.js")} --large <MiB> -- <command>`;

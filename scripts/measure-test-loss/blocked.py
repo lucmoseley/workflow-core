@@ -43,7 +43,7 @@ def is_typecheck(words):
 
 
 def is_test(words, declared=None):
-    if is_typecheck(words) or "--browser" in queue_flags(words):
+    if is_typecheck(words) or {"--browser", "--large"} & set(queue_flags(words)):
         return False
     return (
         words.launch is not None

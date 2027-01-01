@@ -31,13 +31,14 @@ interface Scan {
 	argsOf: Map<string, string>;
 	children: Map<string, string[]>;
 	stopPids: Set<string>;
+	largePids?: Set<string>;
 	stepsOf: (cwd: string) => HeavyStep[];
 	selfId: string | null;
 }
 
 export function runningHeavySteps(
 	{ pids, cwds, terminal }: Listed,
-	{ argsOf, children, stopPids, stepsOf, selfId }: Scan,
+	{ argsOf, children, stopPids, largePids, stepsOf, selfId }: Scan,
 ): RunningStep[] {
 	const running: RunningStep[] = [];
 	for (const [id, pid] of pids ?? []) {
@@ -51,6 +52,7 @@ export function runningHeavySteps(
 			argsOf,
 			children,
 			stopPids,
+			largePids,
 		}))
 			running.push({
 				pid: p,
@@ -70,7 +72,8 @@ function topmostMatches<S extends { re: RegExp }>(
 		argsOf,
 		children,
 		stopPids,
-	}: Pick<Scan, "argsOf" | "children" | "stopPids">,
+		largePids,
+	}: Pick<Scan, "argsOf" | "children" | "stopPids" | "largePids">,
 ): { pid: string; step: S }[] {
 	const matches: { pid: string; step: S }[] = [];
 	const queue = [...(children.get(root) ?? [])];
@@ -78,10 +81,25 @@ function topmostMatches<S extends { re: RegExp }>(
 		if (stopPids.has(p)) continue;
 		const args = argsOf.get(p) ?? "";
 		const step = steps.find((s) => s.re.test(args)); // ruling:R8192-1
-		if (step) matches.push({ pid: p, step });
+		if (step && !holdsAny(p, children, largePids))
+			matches.push({ pid: p, step });
 		else queue.push(...(children.get(p) ?? []));
 	}
 	return matches;
+}
+
+function holdsAny(
+	root: string,
+	children: Map<string, string[]>,
+	pids: Set<string> | undefined,
+): boolean {
+	if (!pids?.size) return false;
+	const queue = [root];
+	for (let p = queue.shift(); p !== undefined; p = queue.shift()) {
+		if (pids.has(p)) return true;
+		queue.push(...(children.get(p) ?? []));
+	}
+	return false;
 }
 
 interface PssTree {

@@ -34,7 +34,7 @@ export interface Typecheck {
 	memoryHeld?: boolean;
 }
 
-export interface BrowserCheck {
+export interface ChargedMarker {
 	pid: number;
 	chargeMb: number;
 	spawned?: boolean;
@@ -55,8 +55,8 @@ export const tmpRootWithMarkers = (
 		gates?: Gate[];
 		heldRuns?: HeldRun[];
 		typechecks?: Typecheck[];
-		browserChecks?: BrowserCheck[];
-		largeJobs?: BrowserCheck[];
+		browserChecks?: ChargedMarker[];
+		largeJobs?: ChargedMarker[];
 	},
 ) => {
 	const root = path.join(dir, "tmp");
@@ -184,8 +184,8 @@ export const buildIsolatedEnv = (
 		gates?: Gate[];
 		heldRuns?: HeldRun[];
 		typechecks?: Typecheck[];
-		browserChecks?: BrowserCheck[];
-		largeJobs?: BrowserCheck[];
+		browserChecks?: ChargedMarker[];
+		largeJobs?: ChargedMarker[];
 		configDir?: string;
 	} = {},
 ) => ({

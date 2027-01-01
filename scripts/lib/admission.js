@@ -276,10 +276,10 @@ function heavyStepsByRepo(problems) {
 
 /**
  * @param {{ pids?: Map<string, number>, cwds?: Map<string, string>, terminal?: Set<string> }} listed
- * @param {{ ps: PsRead, children: Map<string, string[]>, stopPids: Set<string> }} readings
+ * @param {{ ps: PsRead, children: Map<string, string[]>, stopPids: Set<string>, largePids?: Set<string> }} readings
  * @returns {HeavySteps}
  */
-function readHeavySteps(listed, { ps, children, stopPids }) {
+function readHeavySteps(listed, { ps, children, stopPids, largePids }) {
 	/** @type {string[]} */
 	const problems = [];
 	const stepsOf = heavyStepsByRepo(problems);
@@ -303,6 +303,7 @@ function readHeavySteps(listed, { ps, children, stopPids }) {
 			argsOf: new Map(ps.rows.map((r) => [r.pid, r.args])),
 			children,
 			stopPids,
+			largePids,
 			stepsOf,
 			selfId: fromEnv() ?? null,
 		}),
@@ -1708,6 +1709,7 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 			ps,
 			children,
 			stopPids: new Set([...tree.sessionPids, ...heldApartPids]),
+			largePids: new Set(largePids),
 		}),
 	);
 	const verdict = strictAdmission(mem, procs, {

@@ -371,6 +371,7 @@ describe("the helper-surface commands", () => {
 			"--seat",
 			"--tsc",
 			"--browser",
+			"--large",
 			"--gate",
 			"--tree",
 		]);

@@ -74,14 +74,13 @@ const {
 const {
 	LARGE_SLOT_ENV,
 	defaultLargeQueueDir,
-	largestCapMb,
 	NO_WORSE_METHOD,
 	parseCapMb,
 } = require("./lib/large-slot.mts");
 const { readTotalMb } = require("./lib/meminfo.js");
 const { chargeMb: launchChargeMb } = require("./lib/launch-charge.js");
 const { NAMED_FILES_WEIGHT } = require("./lib/suite-bounded.js");
-const { rungMb } = require("./lib/suite-ladder.js");
+const { largestCapMb, rungMb } = require("./lib/suite-ladder.js");
 const { readWindowsRecorded } = require("./lib/windows-memory.js");
 const { writeFd } = require("./lib/write-fd.js");
 const {
@@ -1054,7 +1053,7 @@ function buildGateWait(options, words) {
 								shortMb,
 							),
 						part: true,
-						waiting: `waiting as a short commit gate, a part-suite (#5450): MemAvailable, less what running suites and browser checks have yet to draw, under its ~${rungMb(shortMb)} MB rung, or the Windows-memory hold standing`,
+						waiting: `waiting as a short commit gate, a part-suite (#5450): MemAvailable, less what running suites, browser checks and large jobs have yet to draw, under its ~${rungMb(shortMb)} MB rung, or the Windows-memory hold standing`,
 					},
 		refused: refusedRun,
 		sayPlace,
@@ -1205,10 +1204,15 @@ function sayLargeEnd(err, { code, capMb, report }) {
 	err.write(
 		`${LABEL}: the large job exited ${code}, ${peakMb === null ? "its memory peak unread" : `peak ${peakMb} MB`} under its ${capMb} MB cap.\n`,
 	);
-	if (oomKillsOf(report) > 0)
+	if (oomKillsOf(report) > 0) {
+		const what =
+			code === 0
+				? "the cap killed a process inside it, so its output may be incomplete"
+				: "the cap killed it";
 		err.write(
-			`${LABEL}: the cap killed it: the job needs more than ${capMb} MB. Relaunch with a higher cap. ${NO_WORSE_METHOD}\n`,
+			`${LABEL}: ${what}: the job needs more than ${capMb} MB. Relaunch with a higher cap. ${NO_WORSE_METHOD}\n`,
 		);
+	}
 }
 
 /**
@@ -1216,7 +1220,7 @@ function sayLargeEnd(err, { code, capMb, report }) {
  * @param {Options} options
  * @returns {{ capMb: number } | { why: string }}
  */
-function readCap(text, options) {
+function checkCap(text, options) {
 	const capMb = parseCapMb(text);
 	if (capMb === null)
 		return {
@@ -1281,6 +1285,7 @@ const isRunInSuite = (options) =>
  *   logsWait: boolean,
  *   wait: (options: Options, words: string[]) => SlotWait,
  *   argv: (words: string[]) => string[],
+ *   flag?: "boolean" | "value",
  * }>}
  */
 const SLOT_KINDS = {
@@ -1290,6 +1295,7 @@ const SLOT_KINDS = {
 		runsAtOnceInSuite: () => false,
 		logsWait: true,
 		wait: buildSeatWait,
+		flag: /** @type {const} */ ("boolean"),
 		argv: asGiven,
 	},
 	tsc: {
@@ -1298,6 +1304,7 @@ const SLOT_KINDS = {
 		runsAtOnceInSuite: () => false,
 		logsWait: true,
 		wait: buildTscWait,
+		flag: /** @type {const} */ ("boolean"),
 		argv: asGiven,
 	},
 	browser: {
@@ -1306,6 +1313,7 @@ const SLOT_KINDS = {
 		runsAtOnceInSuite: isRunInSuite,
 		logsWait: false,
 		wait: buildBrowserWait,
+		flag: /** @type {const} */ ("boolean"),
 		argv: asGiven,
 	},
 	large: {
@@ -1314,6 +1322,7 @@ const SLOT_KINDS = {
 		runsAtOnceInSuite: isRunInSuite,
 		logsWait: true,
 		wait: buildLargeWait,
+		flag: /** @type {const} */ ("value"),
 		argv: asGiven,
 	},
 	gate: {
@@ -1322,6 +1331,7 @@ const SLOT_KINDS = {
 		runsAtOnceInSuite: isRunInSuite,
 		logsWait: true,
 		wait: buildGateWait,
+		flag: /** @type {const} */ ("boolean"),
 		argv: (words) => ["sh", "-c", words.join(" ")],
 	},
 	other: {
@@ -1341,12 +1351,7 @@ const SLOT_FLAGS = /** @type {Exclude<Slot, "other">[]} */ (
 );
 
 const SLOT_FLAG_SPEC = Object.fromEntries(
-	SLOT_FLAGS.map((slot) => [
-		`--${slot}`,
-		slot === "large"
-			? /** @type {const} */ ("value")
-			: /** @type {const} */ ("boolean"),
-	]),
+	SLOT_FLAGS.map((slot) => [`--${slot}`, SLOT_KINDS[slot].flag]),
 );
 
 /**
@@ -1393,7 +1398,7 @@ async function main(argv, options = {}) {
 		return 2;
 	}
 	const large = parsed.flags["--large"];
-	const cap = typeof large === "string" ? readCap(large, options) : null;
+	const cap = typeof large === "string" ? checkCap(large, options) : null;
 	const why = cap && "why" in cap ? cap.why : SLOT_KINDS[slot].refusal(words);
 	if (why) {
 		err.write(`${LABEL}: not queued — ${why}\n`);

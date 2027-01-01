@@ -1136,50 +1136,49 @@ function readLiveTypechecks({
 }
 
 /**
- * @returns {import("./admission.js").ChargedLive}
+ * @param {string} queueName
+ * @param {string} queueDir
+ * @param {string} noun
  */
-function readLiveBrowserChecks() {
-	const queueDir = defaultBrowserQueueDir();
+function readChargedQueue(queueName, queueDir, noun) {
 	const { markers, error } = readMarkers(queueDir);
+	const fresh = markers.map((m) => m.record).filter((r) => !isMarkerStale(r));
 	return {
-		live: markers
-			.map((m) => m.record)
-			.filter((r) => hasPlace(r) && !isMarkerStale(r))
-			.map((r) => ({
-				pid: r.pid,
-				chargeMb: peakMbOf(BROWSER_QUEUE_NAME, r),
-			})),
+		pids: fresh.map((r) => r.pid),
+		live: fresh
+			.filter(hasPlace)
+			.map((r) => ({ pid: r.pid, chargeMb: peakMbOf(queueName, r) })),
 		unread:
 			error === null
 				? null
 				: {
-						why: `the browser-check queue ${queueDir} would not read (${caught(error).message})`,
-						chargeMb: peakMbOf(BROWSER_QUEUE_NAME, {}),
+						why: `the ${noun} queue ${queueDir} would not read (${caught(error).message})`,
+						chargeMb: peakMbOf(queueName, {}),
 					},
 	};
+}
+
+/**
+ * @returns {import("./admission.js").ChargedLive}
+ */
+function readLiveBrowserChecks() {
+	const { live, unread } = readChargedQueue(
+		BROWSER_QUEUE_NAME,
+		defaultBrowserQueueDir(),
+		"browser-check",
+	);
+	return { live, unread };
 }
 
 /**
  * @returns {import("./admission.js").LargeJobs}
  */
 function readLiveLargeJobs() {
-	const queueDir = defaultLargeQueueDir();
-	const { markers, error } = readMarkers(queueDir);
-	const live = markers.map((m) => m.record).filter((r) => !isMarkerStale(r));
-	return {
-		pids: live.map((r) => r.pid),
-		live: live.filter(hasPlace).map((r) => ({
-			pid: r.pid,
-			chargeMb: peakMbOf(LARGE_QUEUE_NAME, r),
-		})),
-		unread:
-			error === null
-				? null
-				: {
-						why: `the large-job queue ${queueDir} would not read (${caught(error).message})`,
-						chargeMb: peakMbOf(LARGE_QUEUE_NAME, {}),
-					},
-	};
+	return readChargedQueue(
+		LARGE_QUEUE_NAME,
+		defaultLargeQueueDir(),
+		"large-job",
+	);
 }
 
 const SEAT_ENV = "WFC_SUITE_SEAT";
