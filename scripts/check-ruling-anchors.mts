@@ -137,7 +137,7 @@ export const SPEC: CheckSpec = {
 				staged: registerAt("index"),
 				override: overrideIds(),
 				read: show,
-				coreCopies: isCoreRepo() ? [] : [...HELPERS, ...COPIES_IF_HELD],
+				coreCopies: isCoreRepo() ? [] : [...HELPERS, ...COPIES_IF_HELD], // ruling:R8732-1
 			});
 		} catch (e) {
 			return ctx.broken(caught(e).message);

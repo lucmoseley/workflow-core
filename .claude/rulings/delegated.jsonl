@@ -247,3 +247,4 @@
 {"id":"R8723-2","issue":8723,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8723#issuecomment-8256246524","governs":["scripts/lib/build-launch.mts","docs/effort-guide.md#Session starts","docs/agents/triage-labels.md"]}
 {"id":"R8731-1","issue":8731,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8731#issuecomment-8266988569","governs":["scripts/browse.py"]}
 {"id":"R8731-2","issue":8731,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8731#issuecomment-8266989139","governs":["scripts/browse.py"]}
+{"id":"R8732-1","issue":8732,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8732#issuecomment-8278780180","governs":["scripts/check-ruling-anchors.mts"]}
