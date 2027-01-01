@@ -575,7 +575,7 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 
 describe("the type-check slot's Windows limb (#8734)", () => {
 	it("admits a charge under the line, and holds an uncharged launch", () => {
-		const windows = { state: "fresh", mb: 700, ageS: 0 } as const;
+		const windows = { state: "fresh", mb: 700, ageS: 0, pagesIn: 0 } as const;
 		const denied = (peakMb: number) =>
 			tscDenial([], 9000, 0, { windows, peakMb });
 		expect(denied(500)).toBeNull();

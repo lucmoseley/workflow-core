@@ -104,6 +104,12 @@ const peakClause = ({
  */
 const peakChargeOfAdmission = ({ mode, rungMb, climbMb, ...charge }) => charge;
 
+/**
+ * @param {{ p99Mb?: number, capMb?: number | null } | null | undefined} a
+ * @returns {number | undefined}
+ */
+const measuredChargeMb = (a) => a?.p99Mb ?? a?.capMb ?? undefined;
+
 /** @param {PartKind} kind @returns {PartKind} */
 const siblingOf = (kind) => (kind === "named" ? "touched" : "named");
 
@@ -239,6 +245,7 @@ module.exports = {
 	partKindOf,
 	partKindOfRoute,
 	partSuitePeak,
+	measuredChargeMb,
 	peakChargeOfAdmission,
 	peakClause,
 	p99Of,

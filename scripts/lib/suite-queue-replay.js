@@ -25,7 +25,7 @@ const {
 	waiterOf,
 } = require("./suite-queue");
 const { chargeMb } = require("./launch-charge");
-const { partKindOf } = require("./part-suite-peak.js");
+const { measuredChargeMb, partKindOf } = require("./part-suite-peak.js");
 const { TSC_MAX, isCutTscRunner } = require("./tsc-slot");
 const { GATE_RUN_LOG } = require("./gate-seat.js");
 const {
@@ -86,6 +86,8 @@ const PART_PEAK_FROM = Date.parse("2026-11-17T09:59:14Z");
 const WINDOWS_HOLD_FROM = Date.parse("2026-11-09T05:09:20Z");
 // #4850 measured: its commit's time
 const WINDOWS_FLOOR_FROM = Date.parse("2026-11-10T01:48:21Z");
+// #8734 measured: its commit's time
+const WINDOWS_CHARGE_FROM = Date.parse("2027-01-01T11:18:32Z");
 // #4782 measured: its commit's time
 const WINDOWS_PASS_FROM = Date.parse("2026-11-09T13:33:04Z");
 // #4783 measured: its commit's time
@@ -831,17 +833,20 @@ const windowsSpell = new WeakMap();
 function isWindowsHeld(e, tick) {
 	if (tick.win === undefined || tick.t < WINDOWS_HOLD_FROM) return false;
 	if (tick.t >= WINDOWS_FLOOR_FROM) {
-		const measuredMb =
-			e.admission?.mode === "peak"
-				? e.admission.p99Mb
-				: (e.admission?.capMb ?? e.chargeMb);
-		if (windowsShortfall(tick.win, measuredMb) === null) {
+		if (windowsShortfall(tick.win) === null) {
 			windowsSpell.delete(e);
 			return false;
 		}
 		const since = windowsSpell.get(e) ?? tick.t;
 		windowsSpell.set(e, since);
-		return tick.t - since < WINDOWS_MAX_HOLD_MS;
+		const measuredMb =
+			tick.t < WINDOWS_CHARGE_FROM
+				? undefined
+				: (measuredChargeMb(e.admission) ?? e.chargeMb);
+		return (
+			windowsShortfall(tick.win, measuredMb) !== null &&
+			tick.t - since < WINDOWS_MAX_HOLD_MS
+		);
 	}
 	const drawMb =
 		e.kind === "tsc"

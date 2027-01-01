@@ -691,14 +691,16 @@ describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
 		expect(limbsOf("s-1")).not.toHaveProperty("windows");
 	});
 
-	it("holds neither a charge under the line on the floor, but both on the paging line (#8734)", () => {
-		expect(
-			replayAt("2026-11-11T00:00:00Z", 700, 0, 71)("s-0"),
-		).not.toHaveProperty("windows");
-		expect(
-			replayAt("2026-11-11T00:00:00Z", 700, 150_000, 71)("s-0"),
-		).toHaveProperty("windows");
-		expect(replayAt("2026-11-11T00:00:00Z", 700)("s-0")).toHaveProperty(
+	it("holds a wait under the floor on no charge, or on the paging line, but not on a charge under the line (#8734)", () => {
+		const limbsAt = (pagesIn: number, exitChargeMb?: number) =>
+			replayAt("2027-01-02T00:00:00Z", 700, pagesIn, exitChargeMb)("s-0");
+		expect(limbsAt(0, 71)).not.toHaveProperty("windows");
+		expect(limbsAt(150_000, 71)).toHaveProperty("windows");
+		expect(limbsAt(0)).toHaveProperty("windows");
+	});
+
+	it("holds a small charge on the floor before #8734", () => {
+		expect(replayAt("2026-11-11T00:00:00Z", 700, 0, 71)("s-0")).toHaveProperty(
 			"windows",
 		);
 	});
