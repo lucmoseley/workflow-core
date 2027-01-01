@@ -90,6 +90,7 @@ describe("the LIMIT row (#3735)", () => {
 				launchSeat: null,
 				ownSeat: "own",
 				since: NOW - 10 * MIN,
+				now: NOW,
 			}),
 		),
 		...over,

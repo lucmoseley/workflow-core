@@ -1183,6 +1183,25 @@ describe("the acts on a limit-blocked launch (#3735)", () => {
 			},
 		);
 
+		it("moves nothing onto a billing-barred plan (#8738)", () => {
+			const barred = buildRecord({
+				jobId: "billed",
+				seat: "/other",
+				block: {
+					cause: "API_ERROR",
+					sub: "transient",
+					billing: true,
+					since: NOW - MIN,
+				},
+			});
+			const movesWith = (others: Launch[]) =>
+				limits([weekly(), ...others], [buildAgent("job42", "blocked")], {
+					seats: [weekFull(Seat), buildPlanSeat({ seat: "/other" })],
+				}).calls.filter((c) => c.startsWith("move "));
+			expect(movesWith([])).toEqual([`move job42 ${Seat} /other s-job42`]);
+			expect(movesWith([barred])).toEqual([]);
+		});
+
 		it("hands the move the key and its headroom as the allowance", () => {
 			const targets: unknown[] = [];
 			limits([weekly()], [buildAgent("job42", "blocked")], {

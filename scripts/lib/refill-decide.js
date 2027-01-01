@@ -344,11 +344,12 @@ function orderPlanSeats(seats, firstSeat) {
  * @param {S[]} seats
  * @param {string|null} typedSeat
  * @param {string} own
+ * @param {Set<string>} barred
  * @returns {S|undefined}
  */
-const pickParkedSeat = (seats, typedSeat, own) =>
+const pickParkedSeat = (seats, typedSeat, own, barred) =>
 	orderPlanSeats(seats, typedSeat).find((s) =>
-		s.seat === own ? !readsFull(s) : fitsLaunch(s),
+		s.seat === own ? !readsFull(s) : !barred.has(s.seat) && fitsLaunch(s),
 	);
 
 /**
@@ -393,7 +394,8 @@ function pickSeat({ seats, overflow = [], launchSeat = null }) {
 }
 
 /**
- * @param {Pick<TickInput, "seats"|"overflow"|"launchSeat"> &
+ * @param {Pick<TickInput,
+ *   "seats"|"overflow"|"launchSeat"|"billingStops"|"now"> &
  *   {ownSeat: string, since: number, left?: SeatLeft[]}} input
  */
 function pickMoveSeat({
@@ -403,12 +405,14 @@ function pickMoveSeat({
 	ownSeat,
 	since,
 	left = [],
+	billingStops = [],
+	now,
 }) {
 	const blockedAt = new Map([
 		...left.map((x) => /** @type {const} */ ([x.seat, x.since])),
 		[ownSeat, since],
 	]);
-	return pickSeat({
+	return pickLaunchSeat({
 		seats: seats.map((s) =>
 			s.readAt <= (blockedAt.get(s.seat) ?? Number.NEGATIVE_INFINITY)
 				? { ...s, fits: 0 }
@@ -416,6 +420,8 @@ function pickMoveSeat({
 		),
 		overflow,
 		launchSeat,
+		billingStops: billingStops.filter((b) => b.seat !== ownSeat), // ruling:R8738-2
+		now,
 	});
 }
 
@@ -614,19 +620,19 @@ function rowLaunch(row, { retroBundles, mode, history }, isTaken) {
 /**
  * @param {MergedRow} row
  * @param {Pick<TickInput, "retroBundles"|"mode"|"seats"|"parkers"|"history"|
- *   "typedSeat">} input
+ *   "typedSeat"|"billingStops"|"now">} input
  * @param {(n: number) => boolean} isTaken
  * @returns {{why: string} | {issues: number[], prompt: string,
  *   parkedRoute?: Launch["parkedRoute"]}}
  */
 function routedLaunch(
 	row,
-	{ retroBundles, mode, seats, parkers = [], history, typedSeat = null },
+	{ retroBundles, mode, parkers = [], history, ...walk },
 	isTaken,
 ) {
 	const next = rowLaunch(row, { retroBundles, mode, history }, isTaken);
 	if ("why" in next || !isParked(row)) return next;
-	const parked = routeParkedRow(row, parkers, { seats, typedSeat });
+	const parked = routeParkedRow(row, parkers, walk);
 	return "hold" in parked
 		? { why: parked.hold }
 		: { ...next, parkedRoute: parked };
@@ -646,7 +652,10 @@ function requestedStopOf(input) {
 	return null;
 }
 
-/** @typedef {{seats: SizedSeat[], typedSeat?: string|null}} SeatWalk */
+/**
+ * @typedef {{seats: SizedSeat[], typedSeat?: string|null,
+ *   billingStops?: BillingStop[], now: number}} SeatWalk
+ */
 
 // guess, #3804
 const LIMIT_PARK_CAP = 2;
@@ -671,7 +680,10 @@ const buildLimitCapHoldWhy = (limitParks) =>
  * @param {SeatWalk} walk
  * @returns {{resume: ResumeTarget} | {hold: string} | {afresh: string}}
  */
-function routeParkedSession(parker, { seats, typedSeat }) {
+function routeParkedSession(
+	parker,
+	{ seats, typedSeat, billingStops = [], now },
+) {
 	const { job } = parker;
 	if (!job)
 		return { afresh: `its session ${parker.sessionId}'s marker names no job` };
@@ -682,7 +694,12 @@ function routeParkedSession(parker, { seats, typedSeat }) {
 		return {
 			afresh: `its session's seat ${job.seat} is not one the loop reads`,
 		};
-	const to = pickParkedSeat(seats, typedSeat ?? null, seat.seat);
+	const to = pickParkedSeat(
+		seats,
+		typedSeat ?? null,
+		seat.seat,
+		billingBarredSeats(billingStops, now),
+	);
 	if (!to) return { hold: `parked: its session's seat ${seat.seat} is full` };
 	return {
 		resume: {
@@ -721,12 +738,13 @@ const routeParkedRow = (row, parkers, walk) =>
 	);
 
 /**
- * @param {Pick<TickInput, "frontier"|"seats"|"parkers"|"typedSeat">} input
+ * @param {Pick<TickInput,
+ *   "frontier"|"parkers"|"seats"|"typedSeat"|"billingStops"|"now">} input
  * @returns {Skip[]}
  */
-const heldParked = ({ frontier, seats, parkers = [], typedSeat = null }) =>
+const heldParked = ({ frontier, parkers = [], ...walk }) =>
 	frontier.filter(isParked).flatMap((row) => {
-		const parked = routeParkedRow(row, parkers, { seats, typedSeat });
+		const parked = routeParkedRow(row, parkers, walk);
 		return "hold" in parked && !parked.atCap
 			? [{ root: row.root, number: row.number, why: parked.hold }]
 			: [];
@@ -768,11 +786,12 @@ const spendSeatFit = (seats, seat) =>
  * @param {HeldResume} r
  * @param {SizedSeat[]} seats
  * @param {string|null} typedSeat
+ * @param {Set<string>} barred
  */
-function resumeSeatOf(r, seats, typedSeat) {
+function resumeSeatOf(r, seats, typedSeat, barred) {
 	const own = seats.find((s) => isSameSeat(r, s));
 	if (!r.parked || !own) return own;
-	return pickParkedSeat(seats, typedSeat, own.seat) ?? own;
+	return pickParkedSeat(seats, typedSeat, own.seat, barred) ?? own;
 }
 
 /**
@@ -787,10 +806,11 @@ function takeResumes(input, slots, room) {
 	/** @type {HeldResume[]} */
 	const capHeld = [];
 	let seatsLeft = seats;
+	const barred = billingBarredSeats(input.billingStops ?? [], input.now);
 	for (const r of resumable.toSorted((a, b) => a.at - b.at)) {
 		if (resumes.length >= slots) break;
 		if (room.resumeLeft(r.root) <= 0) continue;
-		const on = resumeSeatOf(r, seatsLeft, input.typedSeat ?? null);
+		const on = resumeSeatOf(r, seatsLeft, input.typedSeat ?? null, barred);
 		if (on?.fits === 0) {
 			capHeld.push(r);
 			continue;
@@ -823,6 +843,8 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 		parkers,
 		history,
 		typedSeat,
+		billingStops,
+		now,
 		untrusted = [],
 	} = input;
 	/** @param {string} on @param {string} root */
@@ -879,7 +901,16 @@ function fill(input, { seat, keyVar, reason }, slots, room) {
 		if (why !== null) return { why };
 		const next = routedLaunch(
 			row,
-			{ retroBundles, mode, seats: seatsLeft, parkers, history, typedSeat },
+			{
+				retroBundles,
+				mode,
+				seats: seatsLeft,
+				parkers,
+				history,
+				typedSeat,
+				billingStops,
+				now,
+			},
 			(n) => taken.has(key(row.root, n)),
 		);
 		if ("why" in next) return next;

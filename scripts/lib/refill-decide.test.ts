@@ -523,6 +523,8 @@ describe("pickMoveSeat (#3735)", () => {
 			launchSeat,
 			ownSeat: "own",
 			since: Blocked,
+			billingStops: [],
+			now: NOW,
 			...overflow,
 		});
 	const api = { seat: "api", fits: 2, spentUntil: null, why: null };
@@ -730,6 +732,100 @@ describe("decideTick past a seat's billing stop (#5479)", () => {
 				tick({ seats, launchSeat: "~/.claude2", billingStops: stopped(31) }),
 			),
 		).toEqual(["~/.claude2"]);
+	});
+
+	it("passes the seat over for a limit move (#8738)", () => {
+		const move = (billingStops: ReturnType<typeof stopped>) =>
+			pickMoveSeat({
+				seats,
+				launchSeat: "~/.claude2",
+				ownSeat: "own",
+				since: NOW - Min,
+				billingStops,
+				now: NOW,
+			}).seat;
+		expect(move([])).toBe("~/.claude2");
+		expect(move(stopped(10))).toBe("~/.claude3");
+		expect(move(stopped(31))).toBe("~/.claude2");
+		expect(
+			pickMoveSeat({
+				seats,
+				launchSeat: "~/.claude2",
+				ownSeat: "~/.claude2",
+				since: NOW - Min,
+				billingStops: stopped(10),
+				now: NOW,
+			}).seat,
+		).toBe("~/.claude2");
+	});
+
+	it("keeps a held parked session on its own plan rather than a barred one (#8738)", () => {
+		const resumesOn = (billingStops: ReturnType<typeof stopped>) =>
+			tick({
+				freeSlots: 1,
+				seats,
+				typedSeat: "~/.claude2",
+				billingStops,
+				resumable: [
+					{
+						jobId: "held",
+						seat: "~/.claude3",
+						at: NOW - Min,
+						line: "held",
+						parked: true,
+					},
+				],
+			}).resumes.map((r: { to?: string }) => r.to);
+		expect(resumesOn([])).toEqual(["~/.claude2"]);
+		expect(resumesOn(stopped(10))).toEqual([undefined]);
+	});
+
+	it("keeps a parked row's session on its own plan rather than a barred one (#8738)", () => {
+		const routeUnder = (billingStops: ReturnType<typeof stopped>) =>
+			tick({
+				mode: "normal",
+				freeSlots: 1,
+				seats,
+				typedSeat: "~/.claude2",
+				billingStops,
+				frontier: [
+					buildRow("wfc", 2, "implement", {
+						labels: ["takes:implement", "parked"],
+						parkedAt: "2026-10-18T09:00:00Z",
+					}),
+				],
+				parkers: [
+					{
+						root: "wfc",
+						number: 2,
+						job: { seat: "~/.claude3", jobId: "j2" },
+						sessionId: "s-2",
+						resumeCwd: "wfc",
+					},
+				],
+			}).launches?.[0]?.parkedRoute;
+		expect(routeUnder([])).toMatchObject({ resume: { seat: "~/.claude2" } });
+		expect(routeUnder(stopped(10))).toMatchObject({
+			resume: { seat: "~/.claude3" },
+		});
+	});
+
+	it("still resumes a parked session on its own barred plan (#8738)", () => {
+		const d = tick({
+			freeSlots: 1,
+			seats: [buildSeat("~/.claude2", 10, 10)],
+			billingStops: stopped(10),
+			resumable: [
+				{
+					jobId: "held",
+					seat: "~/.claude2",
+					at: NOW - Min,
+					line: "held",
+					parked: true,
+				},
+			],
+		});
+		expect(d.resumes.map((r: { jobId: string }) => r.jobId)).toEqual(["held"]);
 	});
 
 	it("still resumes a held session on that seat", () => {

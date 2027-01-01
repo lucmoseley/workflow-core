@@ -6,7 +6,7 @@ const {
 	nextTryAt,
 } = require("./block-act.js");
 const { LIMIT_PROMPT, MOVED_PROMPT } = require("./loop-prompts.js");
-const { pickMoveSeat } = require("./refill-decide.js");
+const { billingStopsOf, pickMoveSeat } = require("./refill-decide.js");
 const { buildSpentRoom } = require("./launch-room.js");
 const {
 	buildMovedReason,
@@ -52,7 +52,8 @@ const LIMIT_LOSS_TEXT =
  *   roomOf: (root: string) => number, readMoveSeats: () => MoveSeats,
  *   seatListRead: boolean}} LimitTick
  * @typedef {{seats: import("./refill-decide.js").SizedSeat[],
- *   overflow: import("./refill-decide.js").OverflowReading[]}} MoveSeats
+ *   overflow: import("./refill-decide.js").OverflowReading[],
+ *   billingStops?: import("./refill-decide.js").BillingStop[]}} MoveSeats
  * @typedef {{seat: string, keyVar?: string, allowanceUsd?: number}} MoveTarget
  * @typedef {{kind: "in-place"}|{kind: "move", to: MoveTarget}} LimitAct
  */
@@ -665,7 +666,7 @@ function parkOffList(l, mode, seen) {
  * @param {MoveSeats} moveSeats
  * @returns {MoveTarget|null}
  */
-function pickMoveTarget(l, seen, { seats, overflow }) {
+function pickMoveTarget(l, seen, { seats, overflow, billingStops }) {
 	const pick = pickMoveSeat({
 		seats,
 		overflow,
@@ -673,6 +674,8 @@ function pickMoveTarget(l, seen, { seats, overflow }) {
 		ownSeat: l.seat,
 		since: l.block.since,
 		left: l.limitLeft,
+		billingStops,
+		now: seen.now,
 	});
 	if (pick.seat === null) return null;
 	if (!pick.keyVar) return { seat: pick.seat };
@@ -725,7 +728,8 @@ function actOnLimit(l, own, seen, { mode, slots, moveSeats }) {
  * @param {LoopLaunch} l
  * @returns {MoveSeats}
  */
-const withSeatTaken = ({ seats, overflow }, l) => ({
+const withSeatTaken = ({ seats, overflow, billingStops }, l) => ({
+	billingStops,
 	seats: seats.map((s) => (isSameSeat(l, s) ? { ...s, fits: 0 } : s)),
 	overflow: overflow.map((o) => (isSameSeat(l, o) ? { ...o, fits: 0 } : o)),
 });
@@ -758,7 +762,11 @@ function actOnLimits(launches, mode, seen) {
 	let liveChange = 0;
 	if (!seen.agents || !launches.some(isLimitBlocked))
 		return { launches, slots, liveChange };
-	let moveSeats = seen.readMoveSeats();
+	/** @type {MoveSeats} */
+	let moveSeats = {
+		...seen.readMoveSeats(),
+		billingStops: billingStopsOf(launches),
+	};
 	const blocked = blockedIdsOf(seen.agents);
 	const acted = launches.map((l) => {
 		if (!isLimitBlocked(l)) return l;
