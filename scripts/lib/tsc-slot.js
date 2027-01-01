@@ -371,7 +371,8 @@ function tscDenial(
 function memoryDenial(mb, climbMb, { windows = { state: "absent" }, peakMb }) {
 	const memory = memoryShortfall(mb, climbMb, peakMb);
 	if (memory) return { limb: "memory", ...memory };
-	const short = windowsShortfall(windows);
+	// 0 is a launch with no compiler to weigh, so no charge
+	const short = windowsShortfall(windows, peakMb || undefined);
 	return short ? { limb: "windows", ...short } : null;
 }
 

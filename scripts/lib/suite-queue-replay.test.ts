@@ -625,7 +625,12 @@ describe("a background wait the after-commit run queued (#6384)", () => {
 });
 
 describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
-	const replayAt = (at: string, mb: number, pagesIn?: number) => {
+	const replayAt = (
+		at: string,
+		mb: number,
+		pagesIn?: number,
+		chargeMb?: number,
+	) => {
 		const Shift = Date.parse(at) - T0;
 		const later = (t: number) => t + Shift;
 		const exits = [
@@ -633,7 +638,11 @@ describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
 			{ from: 2, to: 10, slotFree: true, reason: "opened" },
 		].map((waiter, i) => {
 			const e = buildExit(waiter, i);
-			return { ...e, at: iso(later(Date.parse(e.at))) };
+			return {
+				...e,
+				at: iso(later(Date.parse(e.at))),
+				...(chargeMb === undefined ? {} : { chargeMb }),
+			};
 		});
 		const runs = [
 			{ from: 30, to: 35, session: "s-0", resolvedFiles: 4 },
@@ -680,6 +689,18 @@ describe("the windows limb, the Windows-memory hold (#4782, #4850)", () => {
 		const limbsOf = replayAt("2026-11-11T00:00:00Z", 1500, 1500);
 		expect(limbsOf("s-0")).not.toHaveProperty("windows");
 		expect(limbsOf("s-1")).not.toHaveProperty("windows");
+	});
+
+	it("holds neither a charge under the line on the floor, but both on the paging line (#8734)", () => {
+		expect(
+			replayAt("2026-11-11T00:00:00Z", 700, 0, 71)("s-0"),
+		).not.toHaveProperty("windows");
+		expect(
+			replayAt("2026-11-11T00:00:00Z", 700, 150_000, 71)("s-0"),
+		).toHaveProperty("windows");
+		expect(replayAt("2026-11-11T00:00:00Z", 700)("s-0")).toHaveProperty(
+			"windows",
+		);
 	});
 
 	it("holds both while Windows pages hard, from #4850", () => {

@@ -7,6 +7,8 @@ const { parseJsonl } = require("./jsonl.js");
 const WINDOWS_FLOOR_MB = 750;
 // #4852 measured 46% of 52 minutes at the line followed by another, 2.4% under it
 const WINDOWS_PAGING_LINE = 100_000;
+// #8734 measured allocations of up to 2,000 MB adding under 30 MB to vmmemWSL, at 680 and 1,300 MB free, on a guest 5.7 days up; a freshly booted guest is unmeasured
+const WINDOWS_CHARGE_LINE_MB = 1200;
 
 // #4557 guess
 const WINDOWS_FRESH_S = 180;
@@ -95,13 +97,16 @@ function readWindowsMemory({ file = minuteLogPath(), now = Date.now() } = {}) {
 
 /**
  * @param {WindowsRead} read
+ * @param {number} [chargeMb] the launch's measured charge, absent where it has none
  * @returns {WindowsHold | null}
  */
-function windowsShortfall(read) {
+function windowsShortfall(read, chargeMb) {
 	if (read.state !== "fresh") return null;
 	const paging =
 		read.pagesIn !== undefined && read.pagesIn >= WINDOWS_PAGING_LINE;
-	if (read.mb >= WINDOWS_FLOOR_MB && !paging) return null;
+	const small =
+		chargeMb !== undefined && chargeMb < WINDOWS_CHARGE_LINE_MB;
+	if (!paging && (small || read.mb >= WINDOWS_FLOOR_MB)) return null;
 	return { mb: read.mb, ...(paging ? { pagesIn: read.pagesIn } : {}) };
 }
 

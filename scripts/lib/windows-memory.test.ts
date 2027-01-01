@@ -140,6 +140,16 @@ describe("lib/windows-memory.js", () => {
 		expect(windowsShortfall(buildAt(750))).toBeNull();
 	});
 
+	it("lets a run under the charge line past the floor, never past the paging line (#8734)", () => {
+		const short = { state: "fresh", mb: 700, ageS: 30 } as const;
+		expect(windowsShortfall(short, 1199)).toBeNull();
+		expect(windowsShortfall(short, 1200)).toEqual({ mb: 700 });
+		expect(windowsShortfall({ ...short, pagesIn: 100_000 }, 71)).toEqual({
+			mb: 700,
+			pagesIn: 100_000,
+		});
+	});
+
 	it("admits a launch at a median day's 1,700 MB free with Windows not paging (#4850)", () => {
 		expect(
 			windowsShortfall({ state: "fresh", mb: 1700, ageS: 30, pagesIn: 1500 }),

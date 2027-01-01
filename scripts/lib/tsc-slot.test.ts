@@ -572,3 +572,14 @@ describe("tscLaunch: a warm launch's charge and cap (#6090)", () => {
 		expect(coldLaunch(Warm)).toEqual(Cold);
 	});
 });
+
+describe("the type-check slot's Windows limb (#8734)", () => {
+	it("admits a charge under the line, and holds an uncharged launch", () => {
+		const windows = { state: "fresh", mb: 700, ageS: 0 } as const;
+		const denied = (peakMb: number) =>
+			tscDenial([], 9000, 0, { windows, peakMb });
+		expect(denied(500)).toBeNull();
+		expect(denied(0)).toEqual({ limb: "windows", mb: 700 });
+		expect(denied(HIGHEST_PEAK_MB)).toEqual({ limb: "windows", mb: 700 });
+	});
+});

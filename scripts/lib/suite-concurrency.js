@@ -967,7 +967,7 @@ function windowsVerdict(st, j) {
 		st.ctx.log,
 		`a ${j.s.kind} launch`,
 	);
-	const short = windowsShortfall(read);
+	const short = windowsShortfall(read, j.peak?.p99Mb ?? j.capMb ?? undefined);
 	if (!short) return;
 	const why = buildWindowsShortText(short);
 	if (j.refusable)

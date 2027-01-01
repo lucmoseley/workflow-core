@@ -831,7 +831,11 @@ const windowsSpell = new WeakMap();
 function isWindowsHeld(e, tick) {
 	if (tick.win === undefined || tick.t < WINDOWS_HOLD_FROM) return false;
 	if (tick.t >= WINDOWS_FLOOR_FROM) {
-		if (windowsShortfall(tick.win) === null) {
+		const measuredMb =
+			e.admission?.mode === "peak"
+				? e.admission.p99Mb
+				: (e.admission?.capMb ?? e.chargeMb);
+		if (windowsShortfall(tick.win, measuredMb) === null) {
 			windowsSpell.delete(e);
 			return false;
 		}
