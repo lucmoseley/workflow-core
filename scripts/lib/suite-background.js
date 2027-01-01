@@ -32,6 +32,8 @@ const {
 	buildLiveReads,
 	buildRunLaunchPorts,
 	isSnapshotLaunch,
+	isNamedPytestRun,
+	launchOwnWords,
 } = require("./suite-launch.js");
 const { fallbackDeny } = require("./guard-verdict.js");
 const { entryAt, lastEntry } = require("./list-entry.mts");
@@ -1135,10 +1137,14 @@ function placedEdit(text, place, rewrite) {
  * @param {string[]} spans
  */
 function isUnbounded(launch, words, spans) {
+	/** @param {string} w */
+	const read = (w) => literal(w, spans).text;
+	if (launch.kind === "npm-py") // ruling:R8745-1
+		return !isNamedPytestRun(
+			(launch.args ?? launchOwnWords(launch, words)).map(read),
+		);
 	if (launch.kind !== "wrapper" && launch.kind !== "npm-vitest") return false;
-	return (
-		launchTestFileCount(launch, words, (w) => literal(w, spans).text) === null
-	);
+	return launchTestFileCount(launch, words, read) === null;
 }
 
 module.exports = { field: "command", noun: "suite launch", decide };

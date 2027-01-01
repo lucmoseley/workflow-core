@@ -668,10 +668,24 @@ describe("suiteLaunchKind on a script running the pytest wrapper (#8737)", () =>
 		).toMatchObject({ kind: "npm-py", args: ["-x", "tests/test_a.py"] });
 	});
 
-	it.each(["test", "test:py"])("leaves `%s` the kind its name has", (name) => {
-		const given = { [name]: body };
-		expect(launch(`npm run ${name}`, given)).toEqual(
-			suiteLaunchKind(["npm", "run", name], NO_HOST_PORTS),
+	it.each(["test", "test:changed", "test:watch", "test:py"])(
+		"reads `%s` by its body, not its name",
+		(name) => {
+			expect(launch(`npm run ${name}`, { [name]: body })).toMatchObject({
+				kind: "npm-py",
+				script: name,
+				args: [],
+			});
+		},
+	);
+
+	it.each([
+		["runs vitest", { test: "node scripts/run-vitest.js" }],
+		["is compound", { test: `${body} && true` }],
+		["has a pre script", { test: body, pretest: "true" }],
+	])("leaves `test` the kind its name has where the body %s", (_, given) => {
+		expect(launch("npm test", given)).toEqual(
+			suiteLaunchKind(["npm", "test"], NO_HOST_PORTS),
 		);
 	});
 

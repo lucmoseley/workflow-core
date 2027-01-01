@@ -347,9 +347,7 @@ function suiteLaunchKind(words, ports) {
 	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(null);
 	const script = packageScriptOf(words);
 	if (!script) return nodeLaunch(words, ports);
-	return Object.hasOwn(SCRIPT_KINDS, script.script) // ruling:R8737-2
-		? packageScriptLaunch(script)
-		: pytestScriptLaunch(words, ports);
+	return pytestScriptLaunch(words, ports) ?? packageScriptLaunch(script); // ruling:R8745-1
 }
 
 /**
@@ -850,6 +848,7 @@ module.exports = {
 	suiteLaunchKind,
 	isQueueable,
 	isWholePytestRun,
+	isNamedPytestRun,
 	hasNamedTestFiles,
 	isNativeRun,
 	isTestFileWord,
