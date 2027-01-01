@@ -656,10 +656,10 @@ describe("asPytestRun on a script running the pytest wrapper (#8726)", () => {
 
 describe("suiteLaunchKind on a script running the pytest wrapper (#8737)", () => {
 	const body = "node scripts/run-pytest.js";
-	const launch = (command: string, scripts: Record<string, string>) =>
+	const launch = (command: string, given: Record<string, string>) =>
 		suiteLaunchKind(command.split(" "), {
 			...NO_HOST_PORTS,
-			packageScripts: () => scripts,
+			packageScripts: () => given,
 		});
 
 	it.each(["npm run py", "npm test"])(
