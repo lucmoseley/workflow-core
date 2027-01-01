@@ -1394,8 +1394,7 @@ async function main(argv, options = {}) {
 	}
 	const large = parsed.flags["--large"];
 	const cap = typeof large === "string" ? readCap(large, options) : null;
-	const why =
-		cap && "why" in cap ? cap.why : SLOT_KINDS[slot].refusal(words);
+	const why = cap && "why" in cap ? cap.why : SLOT_KINDS[slot].refusal(words);
 	if (why) {
 		err.write(`${LABEL}: not queued — ${why}\n`);
 		return 2;

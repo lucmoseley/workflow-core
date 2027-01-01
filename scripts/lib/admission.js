@@ -918,11 +918,9 @@ const heldReserves = (
 	},
 	{
 		field: /** @type {const} */ ("largeMb"),
-		...heldOrUnread(
-			largeJobs.unread,
-			() => chargesHeldMb(largeJobs, tree),
-			{ holding: "the large job running" },
-		),
+		...heldOrUnread(largeJobs.unread, () => chargesHeldMb(largeJobs, tree), {
+			holding: "the large job running",
+		}),
 		term: "large job",
 	},
 	{

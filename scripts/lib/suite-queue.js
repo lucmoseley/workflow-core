@@ -49,10 +49,7 @@ const {
 	BROWSER_QUEUE_NAME,
 	defaultBrowserQueueDir,
 } = require("./browser-slot.mts");
-const {
-	LARGE_QUEUE_NAME,
-	defaultLargeQueueDir,
-} = require("./large-slot.mts");
+const { LARGE_QUEUE_NAME, defaultLargeQueueDir } = require("./large-slot.mts");
 const { sweepJoinFiles } = require("./tsc-join-files.js");
 const { isLanderRun } = require("./session-id.js");
 const {
@@ -1171,12 +1168,10 @@ function readLiveLargeJobs() {
 	const live = markers.map((m) => m.record).filter((r) => !isMarkerStale(r));
 	return {
 		pids: live.map((r) => r.pid),
-		live: live
-			.filter(hasPlace)
-			.map((r) => ({
-				pid: r.pid,
-				chargeMb: peakMbOf(LARGE_QUEUE_NAME, r),
-			})),
+		live: live.filter(hasPlace).map((r) => ({
+			pid: r.pid,
+			chargeMb: peakMbOf(LARGE_QUEUE_NAME, r),
+		})),
 		unread:
 			error === null
 				? null

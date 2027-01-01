@@ -167,7 +167,7 @@ describe("queue-run.js --large (#8747)", () => {
 			137,
 		);
 		expect(code).toBe(137);
-		expect(said).toContain(`the cap killed it`);
+		expect(said).toContain("the cap killed it");
 		expect(said).toContain("higher cap");
 	});
 
