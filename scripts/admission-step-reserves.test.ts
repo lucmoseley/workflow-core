@@ -381,6 +381,40 @@ describe("the browser-check reserve (#8575)", () => {
 	});
 });
 
+describe("the large-job reserve (#8747)", () => {
+	const chargeMb = 6000;
+	const big = { mb: 9000, sessions: [SELF, GROWN], pss: GROWN_PSS };
+
+	it("holds the cap less the job's draw, which no session is credited with", () => {
+		const without = run(big).json;
+		expect(without.largeMb).toBe(0);
+		const { json } = run({
+			...big,
+			largeJobs: [{ pid: process.pid, chargeMb, spawned: true }],
+			pss: { ...GROWN_PSS, "9001": mbKb(600) },
+			parents: { "9001": String(process.pid), [process.pid]: "9000" },
+		});
+		expect(json.largeMb).toBe(chargeMb - 600);
+	});
+
+	it("holds none for a dead launcher's marker", () => {
+		const { json } = run({
+			...big,
+			largeJobs: [{ pid: 2 ** 22 + 1, chargeMb, spawned: true }],
+		});
+		expect(json.largeMb).toBe(0);
+	});
+
+	it("leaves a memory-held job to the held-run reserve", () => {
+		const { json } = run({
+			...big,
+			largeJobs: [{ pid: process.pid, chargeMb, memoryHeld: true }],
+		});
+		expect(json.largeMb).toBe(0);
+		expect(json.heldRunMb).toBe(chargeMb);
+	});
+});
+
 describe("the lander's suite reserve (#2416)", () => {
 	const LanderDraw = WHOLE_LANDER.chargeMb;
 	const big = {

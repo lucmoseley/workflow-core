@@ -126,6 +126,7 @@ export interface Machine {
 	heldRuns?: HeldRun[];
 	typechecks?: Typecheck[];
 	browserChecks?: BrowserCheck[];
+	largeJobs?: BrowserCheck[];
 	states?: Record<string, string>;
 	windowsMb?: number;
 	diskFreeGb?: number;
@@ -159,6 +160,7 @@ export const machineEnv = (m: Machine) => {
 		heldRuns = [],
 		typechecks = [],
 		browserChecks = [],
+		largeJobs = [],
 		states = {},
 		windowsMb,
 		psPath,
@@ -178,6 +180,7 @@ export const machineEnv = (m: Machine) => {
 			heldRuns,
 			typechecks,
 			browserChecks,
+			largeJobs,
 		}),
 		WFC_MEMINFO: meminfo(mb),
 		WFC_PS: psPath ?? ps(psLines, { fails: psFails }),

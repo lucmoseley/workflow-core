@@ -49,6 +49,10 @@ const {
 	BROWSER_QUEUE_NAME,
 	defaultBrowserQueueDir,
 } = require("./browser-slot.mts");
+const {
+	LARGE_QUEUE_NAME,
+	defaultLargeQueueDir,
+} = require("./large-slot.mts");
 const { sweepJoinFiles } = require("./tsc-join-files.js");
 const { isLanderRun } = require("./session-id.js");
 const {
@@ -150,6 +154,8 @@ const PEAK_MB = {
 	[QUEUE_NAME]: () => launchChargeMb({ kind: "suite" }),
 	[TSC_QUEUE_NAME]: () => launchChargeMb({ kind: "tsc", root: hostRoot() }),
 	[BROWSER_QUEUE_NAME]: () => launchChargeMb({ kind: "browser" }),
+	[LARGE_QUEUE_NAME]: () =>
+		require("./session-scope.js").MEMORY_MAX_BYTES / 1024 ** 2,
 };
 const ADMITTING_QUEUES = Object.keys(PEAK_MB);
 
@@ -839,6 +845,7 @@ function placeOf(r, queue) {
 function placeKindOf(r, queue) {
 	if (queue === TSC_QUEUE_NAME) return "tsc";
 	if (queue === BROWSER_QUEUE_NAME) return "browser check";
+	if (queue === LARGE_QUEUE_NAME) return "large job";
 	return r.role === GATE_ROLE ? "gate seat" : waiterOf(r);
 }
 
@@ -1151,6 +1158,31 @@ function readLiveBrowserChecks() {
 				: {
 						why: `the browser-check queue ${queueDir} would not read (${caught(error).message})`,
 						chargeMb: peakMbOf(BROWSER_QUEUE_NAME, {}),
+					},
+	};
+}
+
+/**
+ * @returns {import("./admission.js").LargeJobs}
+ */
+function readLiveLargeJobs() {
+	const queueDir = defaultLargeQueueDir();
+	const { markers, error } = readMarkers(queueDir);
+	const live = markers.map((m) => m.record).filter((r) => !isMarkerStale(r));
+	return {
+		pids: live.map((r) => r.pid),
+		live: live
+			.filter(hasPlace)
+			.map((r) => ({
+				pid: r.pid,
+				chargeMb: peakMbOf(LARGE_QUEUE_NAME, r),
+			})),
+		unread:
+			error === null
+				? null
+				: {
+						why: `the large-job queue ${queueDir} would not read (${caught(error).message})`,
+						chargeMb: peakMbOf(LARGE_QUEUE_NAME, {}),
 					},
 	};
 }
@@ -1762,6 +1794,7 @@ module.exports = {
 	readLiveCharged,
 	readTestsHeldOnWindows,
 	readTestsHeldOnMemory,
+	readLiveLargeJobs,
 	readQueuesClimbMb,
 	readPeerClimbMb,
 	readLivePrecommits,

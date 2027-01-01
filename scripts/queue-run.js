@@ -71,6 +71,14 @@ const {
 	BROWSER_SLOT_ENV,
 	defaultBrowserQueueDir,
 } = require("./lib/browser-slot.mts");
+const {
+	LARGE_SLOT_ENV,
+	defaultLargeQueueDir,
+	largestCapMb,
+	NO_WORSE_METHOD,
+	parseCapMb,
+} = require("./lib/large-slot.mts");
+const { readTotalMb } = require("./lib/meminfo.js");
 const { chargeMb: launchChargeMb } = require("./lib/launch-charge.js");
 const { NAMED_FILES_WEIGHT } = require("./lib/suite-bounded.js");
 const { rungMb } = require("./lib/suite-ladder.js");
@@ -123,7 +131,7 @@ const {
 const { endSignalledGate } = require("./lib/signalled-tree.mts");
 
 const LABEL = QUEUE_RUNNER;
-const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --browser | --gate --tree <sha>] -- <command…>
+const USAGE = `Usage: node ${path.join("scripts", "queue-run.js")} [--seat | --tsc | --browser | --large <MiB> | --gate --tree <sha>] -- <command…>
 Waits for a suite slot in the shared queue, then runs <command>: a node --test,
 pytest or a Python test file (under coverage run too), npm run test:py, a declared
 suiteRunners script, or a package test script that does not run run-vitest.js,
@@ -141,6 +149,11 @@ tree (#8402).
           wait, however long it takes, until memory has room for the
           command's measured peak, then run <command>, a check that opens a
           browser and is no test suite; it takes no suite slot (#8575)
+  --large <MiB>
+          for one job that cannot be split and needs more than a session's
+          memory bound: wait, however long it takes, until memory has room for
+          the whole cap and no other large job runs, then run <command> in a
+          scope of its own capped at <MiB> (#8747)
   --gate  wait for the whole-suite slot as a commit gate, never refused at the
           wait bound, then run <command>, the repo's declared test command,
           under the suite ceiling (#5274), recorded against --tree, the sha
@@ -162,9 +175,12 @@ const TSC_REFUSAL =
 const BROWSER_REFUSAL =
 	"--browser waits for memory alone, and this command is a suite; queue it without --browser.";
 
+const LARGE_REFUSAL =
+	"--large runs one job under a memory cap of its own, and this command is a suite; queue it without --large.";
+
 /** @param {number} peakMb */
 const buildTscWaitText = (peakMb) => ({
-	waiting: `waiting for the type-check slot: a \`tsc\` running, a suite starting (#3203), or MemAvailable, less what running suites and browser checks have yet to draw (#3416), under its ~${rungMb(peakMb)} MB rung, or the Windows-memory hold standing (#4557)`,
+	waiting: `waiting for the type-check slot: a \`tsc\` running, a suite starting (#3203), or MemAvailable, less what running suites, browser checks and large jobs have yet to draw (#3416), under its ~${rungMb(peakMb)} MB rung, or the Windows-memory hold standing (#4557)`,
 	cap: "one `tsc` runs at a time (#3163)",
 	traceLimbs: true,
 });
@@ -288,6 +304,8 @@ const suiteRefusedWith = (why) => (words) => {
  *   err?: Out,
  *   tscLaunch?: import("./lib/tsc-slot.js").TscLaunch,
  *   tscScope?: boolean,
+ *   largeScope?: boolean,
+ *   largeCapMb?: number,
  *   tscPeakLog?: string | null,
  *   gateChargeMb?: number,
  *   gateLog?: string | null,
@@ -487,15 +505,23 @@ const measuring =
 		child.once("spawn", () => {
 			spawned = true;
 		});
-		const fd = /** @type {ChildStream | null | undefined} */ (
-			child.stdio?.[PEAK_FD]
-		);
-		fd?.setEncoding("utf8");
-		fd?.on("data", (/** @type {string} */ t) => {
+		readReport(child, (t) => {
 			text += t;
 		});
 		return child;
 	};
+
+/**
+ * @param {QueueChild} child
+ * @param {(text: string) => void} hear
+ */
+function readReport(child, hear) {
+	const fd = /** @type {ChildStream | null | undefined} */ (
+		child.stdio?.[PEAK_FD]
+	);
+	fd?.setEncoding("utf8");
+	fd?.on("data", hear);
+}
 
 /**
  * @param {Options} options
@@ -1100,7 +1126,7 @@ function buildBrowserWait(options, words) {
 				options.gate ??
 				((/** @type {number} */ climbMb) => gate(climbMb, chargeMb)),
 			timeoutMs: Number.POSITIVE_INFINITY,
-			waiting: `waiting for memory for ${check}: MemAvailable, less what running suites, type-checks and browser checks have yet to draw, under its ~${rungMb(chargeMb)} MB rung, or the Windows-memory hold standing (#8575)`,
+			waiting: `waiting for memory for ${check}: MemAvailable, less what running suites, type-checks, browser checks and large jobs have yet to draw, under its ~${rungMb(chargeMb)} MB rung, or the Windows-memory hold standing (#8575)`,
 			traceLimbs: true,
 		}),
 		refused: refusedRun,
@@ -1113,6 +1139,100 @@ function buildBrowserWait(options, words) {
 				waitS: Math.round((clock() - askedAt) / 1000),
 			})(startWords, launch),
 	};
+}
+
+/**
+ * @param {Options} options
+ * @returns {SlotWait}
+ */
+function buildLargeWait(options) {
+	const capMb = options.largeCapMb;
+	if (capMb === undefined) throw new Error("a large job's wait needs its cap");
+	const queue = {
+		...options,
+		queueDir: options.queueDir ?? defaultLargeQueueDir(),
+	};
+	const gate = memoryGate("the large job");
+	return {
+		queue,
+		join: { ...queue, chargeMb: capMb },
+		wait: waitOn({
+			gate:
+				options.gate ??
+				((/** @type {number} */ climbMb) => gate(climbMb, capMb)),
+			timeoutMs: Number.POSITIVE_INFINITY,
+			waiting: `waiting to run a large job: another large job running, or MemAvailable, less what running suites, type-checks and browser checks have yet to draw, under its ~${rungMb(capMb)} MB rung, or the Windows-memory hold standing (#8747)`,
+			cap: "one large job runs at a time (#8747)",
+			traceLimbs: true,
+		}),
+		refused: refusedRun,
+		sayPlace: sayNoPlace,
+		start: (words, launch) => startLarge(words, launch, capMb),
+	};
+}
+
+/**
+ * @param {string[]} words
+ * @param {Launch} launch
+ * @param {number} capMb
+ */
+function startLarge(words, launch, capMb) {
+	let report = "";
+	const child = spawnCommand(buildMeasuredArgv(words, capMb), {
+		...launch,
+		handed: LARGE_SLOT_ENV,
+		peakFd: true,
+		finish: (code) => {
+			try {
+				sayLargeEnd(launch.err, { code, capMb, report });
+			} finally {
+				launch.finish(code);
+			}
+		},
+	});
+	readReport(child, (t) => {
+		report += t;
+	});
+	return child;
+}
+
+/**
+ * @param {Out} err
+ * @param {{ code: number, capMb: number, report: string }} ended
+ */
+function sayLargeEnd(err, { code, capMb, report }) {
+	const peakMb = peakMbOf(report);
+	err.write(
+		`${LABEL}: the large job exited ${code}, ${peakMb === null ? "its memory peak unread" : `peak ${peakMb} MB`} under its ${capMb} MB cap.\n`,
+	);
+	if (oomKillsOf(report) > 0)
+		err.write(
+			`${LABEL}: the cap killed it: the job needs more than ${capMb} MB. Relaunch with a higher cap. ${NO_WORSE_METHOD}\n`,
+		);
+}
+
+/**
+ * @param {string} text
+ * @param {Options} options
+ * @returns {{ capMb: number } | { why: string }}
+ */
+function readCap(text, options) {
+	const capMb = parseCapMb(text);
+	if (capMb === null)
+		return {
+			why: `--large takes the job's memory cap as a whole number of MiB, not '${text}'.`,
+		};
+	const totalMb = readTotalMb();
+	if (totalMb !== null && capMb > largestCapMb(totalMb))
+		return {
+			why: `this machine could never admit a ${capMb} MB cap, even with nothing else running: the largest it could is ${largestCapMb(totalMb)} MB. ${NO_WORSE_METHOD}`,
+		};
+	const { managerAnswersOnce } = require("./lib/user-scope.js");
+	if (!(options.largeScope ?? managerAnswersOnce()))
+		return {
+			why: "no user scope answers here, so the job could not be capped.",
+		};
+	return { capMb };
 }
 
 /**
@@ -1188,6 +1308,14 @@ const SLOT_KINDS = {
 		wait: buildBrowserWait,
 		argv: asGiven,
 	},
+	large: {
+		refusal: suiteRefusedWith(LARGE_REFUSAL),
+		heldMarkerEnv: LARGE_SLOT_ENV,
+		runsAtOnceInSuite: isRunInSuite,
+		logsWait: true,
+		wait: buildLargeWait,
+		argv: asGiven,
+	},
 	gate: {
 		refusal: () => null,
 		heldMarkerEnv: GATE_ENV,
@@ -1213,7 +1341,12 @@ const SLOT_FLAGS = /** @type {Exclude<Slot, "other">[]} */ (
 );
 
 const SLOT_FLAG_SPEC = Object.fromEntries(
-	SLOT_FLAGS.map((slot) => [`--${slot}`, /** @type {const} */ ("boolean")]),
+	SLOT_FLAGS.map((slot) => [
+		`--${slot}`,
+		slot === "large"
+			? /** @type {const} */ ("value")
+			: /** @type {const} */ ("boolean"),
+	]),
 );
 
 /**
@@ -1221,7 +1354,7 @@ const SLOT_FLAG_SPEC = Object.fromEntries(
  * @returns {Slot | undefined}
  */
 function slotOf(flags) {
-	const slots = SLOT_FLAGS.filter((slot) => flags[`--${slot}`] === true);
+	const slots = SLOT_FLAGS.filter((slot) => Boolean(flags[`--${slot}`]));
 	if (slots.length > 1) return;
 	return slots[0] ?? "other";
 }
@@ -1259,7 +1392,10 @@ async function main(argv, options = {}) {
 		err.write(`${LABEL}: --tree takes a git tree's sha, not '${tree}'.\n`);
 		return 2;
 	}
-	const why = SLOT_KINDS[slot].refusal(words);
+	const large = parsed.flags["--large"];
+	const cap = typeof large === "string" ? readCap(large, options) : null;
+	const why =
+		cap && "why" in cap ? cap.why : SLOT_KINDS[slot].refusal(words);
 	if (why) {
 		err.write(`${LABEL}: not queued — ${why}\n`);
 		return 2;
@@ -1267,7 +1403,11 @@ async function main(argv, options = {}) {
 	return run(
 		words,
 		slot,
-		typeof tree === "string" ? { ...options, tree } : options,
+		{
+			...options,
+			...(typeof tree === "string" ? { tree } : {}),
+			...(cap && "capMb" in cap ? { largeCapMb: cap.capMb } : {}),
+		},
 		err,
 	);
 }

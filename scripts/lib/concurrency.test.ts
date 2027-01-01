@@ -171,6 +171,7 @@ const buildAdmission = (over: Partial<AdmissionJson> = {}): AdmissionJson => ({
 	heldRunMb: 0,
 	precommitMb: 0,
 	browserMb: 0,
+	largeMb: 0,
 	heavyStepMb: 0,
 	typecheckReserveMb: 0,
 	windowsChargeMb: 0,

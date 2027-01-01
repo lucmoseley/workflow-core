@@ -3,6 +3,7 @@ const { readLiveLanders } = require("./local-tester.js");
 const {
 	readLiveBrowserChecks,
 	readLiveGateSeats,
+	readLiveLargeJobs,
 	readLivePrecommits,
 	readLiveTypechecks,
 	readTestsHeldOnMemory,
@@ -20,6 +21,7 @@ const readReserves = () => ({
 	}),
 	precommits: readLivePrecommits(),
 	browserChecks: readLiveBrowserChecks(),
+	largeJobs: readLiveLargeJobs(),
 	testsHeld: readTestsHeldOnWindows(),
 });
 

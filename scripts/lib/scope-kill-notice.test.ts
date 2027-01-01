@@ -63,6 +63,8 @@ describe("tell-scope-kills (#8664)", () => {
 		const said = call();
 		expect(said).toContain("killed 3 process(es)");
 		expect(said).toContain("3.5 GiB");
+		expect(said).toContain("queue-run.js --large <MiB>");
+		expect(said).toContain("Never switch to a worse method");
 		expect(said).toContain(`journalctl -k | grep 'oom_memcg=.*/${UNIT},'`);
 		expect(call()).toBeNull();
 		kills(5);

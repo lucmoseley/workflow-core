@@ -49,12 +49,14 @@ export const tmpRootWithMarkers = (
 		heldRuns = [],
 		typechecks = [],
 		browserChecks = [],
+		largeJobs = [],
 	}: {
 		landers?: Lander[];
 		gates?: Gate[];
 		heldRuns?: HeldRun[];
 		typechecks?: Typecheck[];
 		browserChecks?: BrowserCheck[];
+		largeJobs?: BrowserCheck[];
 	},
 ) => {
 	const root = path.join(dir, "tmp");
@@ -84,6 +86,7 @@ export const tmpRootWithMarkers = (
 	for (const [name, records] of [
 		["wfc-tsc-queue", typechecks],
 		["wfc-browser-queue", browserChecks],
+		["wfc-large-queue", largeJobs],
 	] as const) {
 		const queue = path.join(root, name);
 		fs.mkdirSync(queue, { recursive: true });
@@ -174,6 +177,7 @@ export const buildIsolatedEnv = (
 		heldRuns = [],
 		typechecks = [],
 		browserChecks = [],
+		largeJobs = [],
 		configDir = path.join(dir, "no-such-config"),
 	}: {
 		landers?: Lander[];
@@ -181,6 +185,7 @@ export const buildIsolatedEnv = (
 		heldRuns?: HeldRun[];
 		typechecks?: Typecheck[];
 		browserChecks?: BrowserCheck[];
+		largeJobs?: BrowserCheck[];
 		configDir?: string;
 	} = {},
 ) => ({
@@ -190,6 +195,7 @@ export const buildIsolatedEnv = (
 		heldRuns,
 		typechecks,
 		browserChecks,
+		largeJobs,
 	}),
 	CLAUDE_CODE_SESSION_ID: SELF,
 	CLAUDE_CONFIG_DIR: configDir,
