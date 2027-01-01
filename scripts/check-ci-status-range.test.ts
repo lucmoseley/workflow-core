@@ -461,7 +461,7 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 	});
 
 	it.each(["bisect", "Named rerun", "workflow-core named rerun"])(
-		"says it has no verdict, red or green, where every run in the window is a %s (#8746)",
+		"SKIPs, neither red nor green, where every run is a %s, unlike a workflow it has never heard of (#8746)",
 		(workflowName) => {
 			setRuns([
 				buildCiRun({
@@ -474,8 +474,10 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 
 			const r = check([]);
 			expect(r.stderr).toContain("no finished CI verdict on main");
+			expect(r.stderr).toContain("SKIP");
 			expect(r.stderr).not.toMatch(/CI is (red|green)/);
 			expect(r.status).toBe(0);
+			expect(check(["--notify"]).stdout.trim()).toBe("");
 		},
 	);
 });

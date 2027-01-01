@@ -64,7 +64,7 @@ const repoFlag = () =>
 	codeRepoArgs()
 		.map((a) => ` ${a}`)
 		.join("");
-const { NOT_A_TREE_VERDICT, hasVerdict } = require("./lib/ci-verdict.js");
+const { isTreeVerdict } = require("./lib/ci-verdict.js");
 const { execGit } = require("./lib/git.js");
 const { orFallback } = require("./lib/caught.js");
 const { asObject, objectsOrThrow } = require("./lib/json-shape.mts");
@@ -818,11 +818,11 @@ const livenessEmitter = (ctx, live) => () => {
 /**
  * @param {Ctx} ctx
  * @param {Run[]} runs
- * @param {Run[]} completed
+ * @param {Run[]} treeVerdicts
  * @param {string} branch
  * @returns {Run[]}
  */
-function judgedRuns(ctx, runs, completed, branch) {
+function judgedRuns(ctx, runs, treeVerdicts, branch) {
 	/** @type {Map<string|undefined, number>} */
 	const newestId = new Map();
 	for (const r of runs)
@@ -834,7 +834,7 @@ function judgedRuns(ctx, runs, completed, branch) {
 	const replaced = (r) =>
 		carriesNoVerdict(r) && (newestId.get(r.workflowName) ?? -1) > r.databaseId;
 
-	const judged = completed.filter((r) => !replaced(r));
+	const judged = treeVerdicts.filter((r) => !replaced(r));
 	if (judged.length === 0)
 		ctx.skip(
 			`every finished run in the window on ${branch} was superseded before it\n` +
@@ -1144,21 +1144,14 @@ runCheck({
 
 		const emitLiveness = livenessEmitter(ctx, live);
 
-		const completed = runs.filter(
-			(r) =>
-				hasVerdict(r) &&
-				r.headSha &&
-				!NOT_A_TREE_VERDICT.has(r.workflowName ?? ""),
-		);
-		if (completed.length === 0) {
-			emitLiveness();
-			return {
-				okLine: `no finished CI verdict on ${branch} among its last ${RUN_WINDOW} runs.`,
-				noun: SWEEP_NOUN,
-			};
+		const treeVerdicts = runs.filter(isTreeVerdict);
+		if (treeVerdicts.length === 0) {
+			const none = `no finished CI verdict on ${branch} among its last ${RUN_WINDOW} runs.`;
+			if (!emitLiveness()) ctx.skip(none);
+			return { okLine: none, noun: SWEEP_NOUN };
 		}
 
-		const judged = judgedRuns(ctx, runs, completed, branch);
+		const judged = judgedRuns(ctx, runs, treeVerdicts, branch);
 		const newest = /** @type {Run} */ (judged[0]);
 		const sha = /** @type {string} */ (newest.headSha);
 		const failed = judged.filter(
