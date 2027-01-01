@@ -249,3 +249,5 @@
 {"id":"R8731-2","issue":8731,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8731#issuecomment-8266989139","governs":["scripts/browse.py"]}
 {"id":"R8732-1","issue":8732,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8732#issuecomment-8278780180","governs":["scripts/check-ruling-anchors.mts"]}
 {"id":"R8735-1","issue":8735,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8735#issuecomment-8279787710","governs":["docs/memwatch-minute-fields.md#The Windows process record"]}
+{"id":"R8734-1","issue":8734,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8734#issuecomment-8279937457","governs":["scripts/lib/windows-memory.js","docs/environment.md"]}
+{"id":"R8734-2","issue":8734,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8734#issuecomment-8279938099","governs":["scripts/lib/windows-memory.js"]}

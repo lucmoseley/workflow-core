@@ -29,6 +29,7 @@ const {
 } = require("./suite-ladder.js");
 const {
 	bucketOf,
+	measuredChargeMb,
 	peakChargeOfAdmission,
 	partKindOfRoute,
 	peakClause,
@@ -967,7 +968,8 @@ function windowsVerdict(st, j) {
 		st.ctx.log,
 		`a ${j.s.kind} launch`,
 	);
-	const short = windowsShortfall(read);
+	const charge = measuredChargeMb(j.peak ?? { capMb: j.capMb });
+	const short = windowsShortfall(read, charge);
 	if (!short) return;
 	const why = buildWindowsShortText(short);
 	if (j.refusable)

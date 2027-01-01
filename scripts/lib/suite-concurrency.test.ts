@@ -2948,6 +2948,31 @@ describe("the Windows-memory hold (#4557, #4850)", () => {
 		);
 	});
 
+	it("admits a run with a measured charge under the line while Windows is under its floor, and holds one with no charge or a charge at the line (#8734)", () => {
+		const runCharged = (runCapMb?: number, pagesIn = 0) =>
+			gateOf(
+				judge("npm run test", ROOMY_MB, psWith(0), {
+					launchWeight: { resolvedFiles: null, wholeSlot: false },
+					windows: buildWindows(700, pagesIn),
+					...(runCapMb === undefined ? {} : { runCapMb }),
+				}).verdict,
+			);
+
+		expect(runCharged(71)).toBeUndefined();
+		expect(runCharged(1200)).toMatchObject({ limb: "windows" });
+		expect(runCharged()).toMatchObject({ limb: "windows" });
+		expect(runCharged(71, 150_000)).toMatchObject({ limb: "windows" });
+		expect(
+			gateOf(
+				judge("npm run test", ROOMY_MB, psWith(0), {
+					launchWeight: { resolvedFiles: null, wholeSlot: false },
+					windows: buildWindows(700),
+					runCapMb: 71,
+				}).verdict,
+			),
+		).toMatchObject({ limb: "windows" });
+	});
+
 	it("is silent where no memwatch runs", () => {
 		expect(outcome(judge("npm run test", ROOMY_MB, psWith(0)).verdict)).toBe(
 			"allow",
