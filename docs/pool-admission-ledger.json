@@ -190,7 +190,7 @@
 		{
 			"file": ".claude/output-styles/core-voice.md",
 			"headline": "Headers, tables and lists only where they carry real structure — never as decoration, and never a heading over a single line.",
-			"claim": "A session decorates a reply with headers, tables or lists that carry no structure",
+			"claim": "A session decorates a reply with headers, tables or lists that carry no structure, or writes a table the terminal draws as a list",
 			"route": "no-trigger"
 		},
 		{

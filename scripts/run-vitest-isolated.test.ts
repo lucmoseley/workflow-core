@@ -211,15 +211,16 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 			expect(fs.existsSync(made.dir)).toBe(false);
 		});
 
-		it("refuses a worktree where HEAD tracks a path under a shared artefact, rather than running without it", () => {
+		it("leaves a real shared directory HEAD tracks a path under as checked out (#8742)", () => {
 			const dir = repoWithDeps();
-			fs.mkdirSync(path.join(dir, "node_modules"), { recursive: true });
 			fs.writeFileSync(path.join(dir, "node_modules", "pinned.js"), "\n");
 			gitIn(dir, "add", "-f", "node_modules/pinned.js");
 			gitIn(dir, "commit", "-qm", "pinned");
-			const made = createIsolated(dir, { pid: 4268, err: sink() });
-			expect(made.error).toContain("could not link node_modules");
-			expect(fs.existsSync(worktreeOf(dir, 4268))).toBe(false);
+			const made = isolatedDir(createIsolated(dir, { pid: 4268 }));
+			const modules = path.join(made, "node_modules");
+			expect(fs.lstatSync(modules).isDirectory()).toBe(true);
+			expect(fs.readdirSync(modules)).toEqual(["pinned.js"]);
+			removeIsolated(dir, made, { err: sink() });
 		});
 	});
 
