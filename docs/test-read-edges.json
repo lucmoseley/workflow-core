@@ -27760,7 +27760,6 @@
 			"scripts/agents-listing-count.test.ts",
 			"scripts/allowance.test.ts",
 			"scripts/check-seat-utilisation.test.ts",
-			"scripts/claude-child-judge.test.ts",
 			"scripts/dispatch-sessions-allowance-cap-refusals.test.ts",
 			"scripts/dispatch-sessions-allowance-cap-uncapped.test.ts",
 			"scripts/dispatch-sessions-allowance-cap.test.ts",
@@ -30312,7 +30311,6 @@
 			"scripts/lib/script-path-scan.test.ts",
 			"scripts/lib/stop-guard.test.ts",
 			"scripts/npm-run-hints-scan.test.ts",
-			"scripts/record-decline.test.ts",
 			"scripts/rule-fallback-template.test.ts"
 		],
 		"scripts/guard-uncommitted-work.test.ts": [
@@ -159129,7 +159127,6 @@
 			"scripts/queue-lander-registry-library-moved-one-digest.test.ts",
 			"scripts/queue-lander-registry-library-moved-reanchor-fails.test.ts",
 			"scripts/queue-lander-registry-library-moved.test.ts",
-			"scripts/record-decline.test.ts",
 			"scripts/record-divergence.test.ts",
 			"scripts/repo-hold-attach.test.ts",
 			"scripts/rule-fallback-template.test.ts"
@@ -244533,7 +244530,6 @@
 			"scripts/check-guard-registry.test.ts",
 			"scripts/check-seat-utilisation.test.ts",
 			"scripts/checker-registrations.test.ts",
-			"scripts/claude-child-judge.test.ts",
 			"scripts/commit-msg-dispatch.test.ts",
 			"scripts/commit-paths-relay.test.ts",
 			"scripts/concision-backstop-standards-base.test.ts",
