@@ -35,7 +35,11 @@ export const FLAGS = [
 export const run = (args: string[], cwd = dir) =>
 	keptSpawn("boundary").spawnSync(process.execPath, [SCRIPT, ...args], {
 		cwd,
-		env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
+		env: {
+			...process.env,
+			CLAUDE_PROJECT_DIR: cwd,
+			CLAUDE_CONFIG_DIR: path.join(cwd, "claude-home"),
+		},
 		encoding: "utf8",
 	});
 
