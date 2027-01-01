@@ -6,6 +6,7 @@ import { caught } from "./lib/caught.js";
 import type { CheckSpec } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
 import { recordedLines } from "./lib/commit-message.js";
+import { COPIES_IF_HELD, HELPERS } from "./lib/core-helpers.mts";
 import { gitOutcome } from "./lib/git.js";
 import { INDEX_REV, readBlobText } from "./lib/git-blob-text.mts";
 import type { anchorVerdict, Side } from "./lib/ruling-anchors.mts";
@@ -19,6 +20,7 @@ import {
 	KEYS_REL,
 	REGISTER_REL,
 } from "./lib/rulings-paths.mts";
+import { isCoreRepo } from "./lib/script-path.js";
 
 const require = createRequire(import.meta.url);
 const anchorsLib = (): typeof import("./lib/ruling-anchors.mts") =>
@@ -135,6 +137,7 @@ export const SPEC: CheckSpec = {
 				staged: registerAt("index"),
 				override: overrideIds(),
 				read: show,
+				coreCopies: isCoreRepo() ? [] : [...HELPERS, ...COPIES_IF_HELD],
 			});
 		} catch (e) {
 			return ctx.broken(caught(e).message);

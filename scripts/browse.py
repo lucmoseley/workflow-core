@@ -251,7 +251,7 @@ def screenshot(page, path, **kwargs):
         page.screenshot(path=path, **kwargs)
 
 
-def error_status(statuses):
+def last_error_status(statuses):
     return statuses[-1] if statuses and statuses[-1] >= 400 else None  # ruling:R8731-2
 
 
@@ -306,9 +306,11 @@ def render(at):
             if at.settle:
                 page.wait_for_timeout(at.settle)
             rendered = capture(page, at)
-            return rendered._replace(error_status=error_status(statuses))
+            return rendered._replace(error_status=last_error_status(statuses))
         except PlaywrightTimeout as exc:
-            raise PageTimeoutError(first_line(exc), error_status(statuses)) from exc
+            raise PageTimeoutError(
+                first_line(exc), last_error_status(statuses)
+            ) from exc
         except PlaywrightError as exc:  # ruling:R8731-1
             raise RefusedError(first_line(exc)) from exc
         finally:
@@ -405,7 +407,7 @@ def load_pypdf():
 
 
 @contextlib.contextmanager
-def fetching():
+def mapped_fetch_failures():
     try:
         yield
     except TimeoutError as exc:
@@ -419,7 +421,7 @@ def fetching():
 
 
 def fetch(at):
-    with fetching():
+    with mapped_fetch_failures():
         request = urllib.request.Request(at.url, headers={"User-Agent": at.ua})
         try:
             with urllib.request.urlopen(request, timeout=at.timeout / 1000) as resp:
@@ -529,8 +531,8 @@ def read_saved(at):
 
 def report_error_status(at, status):
     print(
-        f"{at.url} answered HTTP {status}, so this is the host's error page — "
-        "the browser-ladder skill names the next route.",
+        f"{at.url} answered HTTP {status}, so this may be the host's error "
+        "page — the browser-ladder skill names the next route then.",
         file=sys.stderr,
     )
 

@@ -121,3 +121,12 @@ describe("the ruling-anchor commit-msg row (#8175)", () => {
 		]);
 	});
 });
+
+describe("a helper core copies into an adopter (#8732)", () => {
+	it("keeps core's own anchors without a register row there", () => {
+		write("scripts/browse.py", `TIMEOUT = 1  # ${anchor("R9999-1")}\n`);
+		expect(commit("Refresh the core helpers").status).toBe(0);
+		write("scripts/browse.py", `TIMEOUT = 2  # ${anchor("R9999-1")}\n`);
+		expect(commit("Refresh the core helpers again").status).toBe(0);
+	});
+});

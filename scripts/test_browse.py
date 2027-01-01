@@ -419,21 +419,16 @@ def test_save_is_refused_outside_pdf():
 
 
 def test_pdf_of_an_http_404_exits_7_naming_the_status(capsys):
-    class NotFound(http.server.BaseHTTPRequestHandler):
+    class NotFound(_Quiet):
         def do_GET(self):
-            self.send_response(404)
-            self.send_header("Content-Type", "text/html")
-            self.end_headers()
-            self.wfile.write(b"<html>gone</html>")
-
-        def log_message(self, *args):
-            pass
+            self.reply(404, b"<html>gone</html>")
 
     with _serving(NotFound) as base:
         assert browse.main(["pdf", f"{base}/a.pdf"]) == 7
     assert "HTTP 404, text/html" in capsys.readouterr().err
 
 
+# #8732
 @pytest.mark.parametrize(
     "args",
     [
@@ -446,12 +441,14 @@ def test_pdf_of_an_http_404_exits_7_naming_the_status(capsys):
         ("text", "--settle", "-5"),
     ],
 )
-def test_an_argument_out_of_range_is_a_usage_error_before_anything_opens(args):
+def test_an_argument_out_of_range_is_a_usage_error_before_anything_opens(capsys, args):
     started = _raise(AssertionError("started"))
     mode, *rest = args
     with pytest.raises(SystemExit) as exc:
         browse.main([mode, "https://x.test", *rest], render=started, fetch=started)
     assert exc.value.code == 2
+    flag = [a for a in rest if a.startswith("--")][-1].split("=")[0]
+    assert f"argument {flag}: wants" in capsys.readouterr().err
 
 
 class _Quiet(http.server.BaseHTTPRequestHandler):
@@ -486,6 +483,7 @@ class _Broken(_Quiet):
         self.close_connection = True
 
 
+# #8732
 @pytest.mark.parametrize(
     "url, reason",
     [
@@ -529,6 +527,7 @@ def pages():
         yield base
 
 
+# #8732
 @pytest.mark.parametrize("mode", ["text", "html"])
 @pytest.mark.parametrize("answer", [(403, "blocked here"), (500, "server broke")])
 def test_an_error_status_is_printed_and_exits_9(capsys, pages, mode, answer):
@@ -572,6 +571,7 @@ def test_a_file_page_has_no_status_to_report(capsys, tmp_path):
     assert "on disk" in capsys.readouterr().out
 
 
+# #8732
 def test_a_wait_that_times_out_on_an_error_page_names_the_status(capsys, pages):
     args = ["text", f"{pages}/403", "--wait", "#never", "--timeout", "1500"]
     assert browse.main(args) == 4
