@@ -255,3 +255,7 @@
 {"id":"R8737-2","issue":8737,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8737#issuecomment-8281199421","governs":["scripts/lib/suite-launch.js"],"supersedes":["R8737-1"]}
 {"id":"R8738-1","issue":8738,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8738#issuecomment-8281550027","governs":[]}
 {"id":"R8738-2","issue":8738,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8738#issuecomment-8281577597","governs":["scripts/lib/refill-decide.js"],"supersedes":["R8738-1"]}
+{"id":"R8739-1","issue":8739,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8739#issuecomment-8282084802","governs":[]}
+{"id":"R8740-1","issue":8740,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8740#issuecomment-8282085499","governs":[]}
+{"id":"R8741-1","issue":8741,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8741#issuecomment-8282086164","governs":[]}
+{"id":"R8742-1","issue":8742,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8742#issuecomment-8282086803","governs":[]}
