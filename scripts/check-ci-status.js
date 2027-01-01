@@ -816,13 +816,11 @@ const livenessEmitter = (ctx, live) => () => {
 };
 
 /**
- * @param {Ctx} ctx
  * @param {Run[]} runs
  * @param {Run[]} treeVerdicts
- * @param {string} branch
  * @returns {Run[]}
  */
-function judgedRuns(ctx, runs, treeVerdicts, branch) {
+function judgedRuns(runs, treeVerdicts) {
 	/** @type {Map<string|undefined, number>} */
 	const newestId = new Map();
 	for (const r of runs)
@@ -835,13 +833,6 @@ function judgedRuns(ctx, runs, treeVerdicts, branch) {
 		carriesNoVerdict(r) && (newestId.get(r.workflowName) ?? -1) > r.databaseId;
 
 	const judged = treeVerdicts.filter((r) => !replaced(r));
-	if (judged.length === 0)
-		ctx.skip(
-			`every finished run in the window on ${branch} was superseded before it\n` +
-				"        finished, so none of them carries a verdict — and a run that does may\n" +
-				`        sit outside the ${RUN_WINDOW}-run window this reads.`,
-		);
-
 	judged.sort(
 		(a, b) =>
 			Date.parse(b.createdAt || "") - Date.parse(a.createdAt || "") ||
@@ -849,6 +840,17 @@ function judgedRuns(ctx, runs, treeVerdicts, branch) {
 	);
 	return judged;
 }
+
+/**
+ * @param {string} branch
+ * @param {Run[]} treeVerdicts
+ */
+const noVerdictLine = (branch, treeVerdicts) =>
+	treeVerdicts.length === 0
+		? `no finished CI verdict on ${branch} in the run(s) read, ${RUN_WINDOW} at most.`
+		: `every finished CI verdict in the window on ${branch} was superseded before it\n` +
+			"        finished, so none of them carries a verdict — and a run that does may\n" +
+			`        sit outside the ${RUN_WINDOW}-run window this reads.`;
 
 /**
  * @param {Ctx} ctx
@@ -1145,13 +1147,12 @@ runCheck({
 		const emitLiveness = livenessEmitter(ctx, live);
 
 		const treeVerdicts = runs.filter(isTreeVerdict);
-		if (treeVerdicts.length === 0) {
-			const none = `no finished CI verdict on ${branch} among its last ${RUN_WINDOW} runs.`;
+		const judged = judgedRuns(runs, treeVerdicts);
+		if (judged.length === 0) {
+			const none = noVerdictLine(branch, treeVerdicts);
 			if (!emitLiveness()) ctx.skip(none);
 			return { okLine: none, noun: SWEEP_NOUN };
 		}
-
-		const judged = judgedRuns(ctx, runs, treeVerdicts, branch);
 		const newest = /** @type {Run} */ (judged[0]);
 		const sha = /** @type {string} */ (newest.headSha);
 		const failed = judged.filter(

@@ -11,6 +11,7 @@ import {
 	OTHER,
 	RANGE_REPO,
 	setRuns,
+	setWorkflows,
 	stubRunsAndJobs,
 } from "./lib/check-ci-status-testkit.ts";
 
@@ -480,6 +481,29 @@ describe("a workflow that does not verify the tree cannot key the report (mantah
 			expect(check(["--notify"]).stdout.trim()).toBe("");
 		},
 	);
+});
+
+it("still reports a liveness fault where every verdict was superseded (#8746)", () => {
+	setWorkflows([
+		{ name: "CI", path: ".github/workflows/ci.yml", state: "disabled_manually" },
+	]);
+	setRuns([
+		buildCiRun({
+			databaseId: 202,
+			status: "in_progress",
+			conclusion: null,
+			createdAt: "2026-08-04T14:00:00Z",
+		}),
+		buildCiRun({
+			databaseId: 201,
+			conclusion: "cancelled",
+			createdAt: "2026-08-04T13:00:00Z",
+		}),
+	]);
+
+	const r = check([]);
+	expect(r.stderr).toContain("ci.yml is disabled_manually");
+	expect(r.status).toBe(1);
 });
 
 describe("the trigger is named alongside the verdict (mantahostels#945)", () => {
