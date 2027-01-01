@@ -1,4 +1,4 @@
-const { takesValue } = require("./takes-label.js");
+const { buildTakesCommand, takesValue } = require("./takes-label.js");
 
 const IMPLEMENT = takesValue("implement");
 const IMPLEMENT_PREFIX = `/${IMPLEMENT} `;
@@ -98,7 +98,7 @@ function buildRowPrompt(row, launches) {
 		if (hasActlessLaunch(launches, row.root, row.number))
 			return buildGateFirstPrompt(row.number);
 	}
-	return `/${row.takes[0]} ${row.number}`;
+	return buildTakesCommand(String(row.takes[0]), row.number);
 }
 
 module.exports = {

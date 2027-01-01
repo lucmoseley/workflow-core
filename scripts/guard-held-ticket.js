@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 
 const { logError, readClaimedIssues } = require("./lib/arbiter-store");
-const {
-	COMPACTION_BACKSTOP,
-	countCompactions,
-} = require("./lib/compaction-set");
+const { isAtBackstop } = require("./lib/compaction-set");
 const { EXITS, isUnfinishedUnitIn, UNFINISHED } = require("./lib/held-unit");
 const hookBlock = require("./lib/hook-block");
 const hookMessage = require("./lib/hook-message");
@@ -70,7 +67,7 @@ function judge({ sessionId: sid, payload }) {
 	if (!message) return;
 	const { name } = governingMarker(message);
 	if (name !== "" && name !== "result:") return;
-	if (countCompactions(sid) >= COMPACTION_BACKSTOP) return;
+	if (isAtBackstop(sid)) return;
 	if (isPastTripwire(payload, sid) !== false) return;
 	const deadline = Date.now() + stopGuard.READ_BUDGET_MS;
 	let units;

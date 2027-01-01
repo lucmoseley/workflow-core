@@ -459,18 +459,60 @@ function openKept(
  */
 function linkArtefacts(root, dir, worktreeFs = fs) {
 	for (const artefact of readLinkedPaths(dir)) {
-		if (!worktreeFs.existsSync(path.join(root, artefact))) continue;
-		const target = path.join(dir, artefact);
-		if (!SHARED_ARTEFACTS.includes(artefact) && worktreeFs.existsSync(target))
-			continue;
+		const source = path.join(root, artefact);
+		if (!worktreeFs.existsSync(source)) continue;
 		try {
-			worktreeFs.mkdirSync(path.dirname(target), { recursive: true });
-			worktreeFs.symlinkSync(path.join(root, artefact), target, "dir");
+			linkArtefact(source, { dir, artefact }, worktreeFs);
 		} catch (error) {
 			return `could not link ${artefact} into ${dir}: ${error}`;
 		}
 	}
 	return null;
+}
+
+/**
+ * @param {string} source
+ * @param {{ dir: string, artefact: string }} at
+ * @param {WorktreeFs} worktreeFs
+ */
+function linkArtefact(source, { dir, artefact }, worktreeFs) {
+	const target = path.join(dir, artefact);
+	const shared = SHARED_ARTEFACTS.includes(artefact);
+	const held = shared
+		? worktreeFs.lstatSync(target, { throwIfNoEntry: false })
+		: undefined;
+	if (held && !held.isSymbolicLink()) return;
+	if (!shared && worktreeFs.existsSync(target)) return;
+	worktreeFs.mkdirSync(path.dirname(target), { recursive: true });
+	if (held) worktreeFs.unlinkSync(target);
+	worktreeFs.symlinkSync(source, target, "dir");
+	if (held) hideReplacedLinkFromStatus(dir, artefact);
+}
+
+/**
+ * @param {string} dir
+ * @param {string} artefact
+ */
+function hideReplacedLinkFromStatus(dir, artefact) {
+	const run = gitRunner(execGitFn);
+	if (run(["ls-files", "--", artefact], dir) === "") return;
+	run(["update-index", "--skip-worktree", "--", artefact], dir);
+}
+
+/**
+ * @param {string} root
+ * @param {string} dir
+ * @returns {string|null}
+ */
+function unlinkedArtefactFault(root, dir) {
+	const own = SHARED_ARTEFACTS.find(
+		(artefact) =>
+			fs.existsSync(path.join(root, artefact)) &&
+			!fs.lstatSync(path.join(dir, artefact)).isSymbolicLink(),
+	);
+	return own === undefined
+		? null
+		: `could not link ${own} into ${dir}: the tree holds its own`;
 }
 
 const QUEUE_RUN = path.join(__dirname, "..", "queue-run.js");
@@ -579,4 +621,5 @@ module.exports = {
 	runInTree,
 	sweepIsolated,
 	unlinkArtefacts,
+	unlinkedArtefactFault,
 };

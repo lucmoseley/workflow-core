@@ -44,6 +44,9 @@ function loneCommandOf(takes) {
 		: null;
 }
 
+/** @param {string} kind @param {number} issue */
+const buildTakesCommand = (kind, issue) => `/${kind} ${issue}`;
+
 /**
  * @param {string[]} labels
  * @returns {string[]}
@@ -364,6 +367,7 @@ module.exports = {
 	quoteReading,
 	takesLabel,
 	takesOf,
+	buildTakesCommand,
 	takesRefusal,
 	takesValue,
 };

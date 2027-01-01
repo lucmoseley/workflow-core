@@ -12,6 +12,8 @@ const {
 	recordCompactions,
 	buildCompactionSentence,
 	compactionAdvice,
+	buildCompactionNotice,
+	COMPACTION_BACKSTOP,
 } = require("./lib/compaction-set");
 const { buildStateFile } = require("./lib/build-state");
 const { readClaimedIssues } = require("./lib/arbiter-issue-claims");
@@ -23,6 +25,8 @@ const { writeFd } = require("./lib/write-fd.js");
 const { prefixedFailOpenLogger } = require("./lib/fail-open-logger.js");
 
 const TRIGGER_PREFIX = ".compaction-trigger-";
+// guess, #8739: well inside the hook's 10 s timeout
+const LABEL_READ_MS = 4000;
 
 const logFailOpen = prefixedFailOpenLogger("inject-compaction-count");
 
@@ -52,26 +56,63 @@ function takeTrigger(sid) {
 /**
  * @param {{transcript_path?: unknown}} payload
  * @param {string} sid
- * @returns {string}
+ * @returns {{additionalContext: string, systemMessage?: string} | null}
  */
 function afterCompaction(payload, sid) {
 	const trigger = takeTrigger(sid);
-	if (trigger === null || trigger === "manual") return "";
+	if (trigger === null || trigger === "manual") return null;
 	const file = sessionTranscript.resolve(payload, sid);
 	if (!file) {
 		logFailOpen("transcript", new Error("not found"));
-		return "";
+		return null;
 	}
 	let earlier;
 	try {
 		earlier = autocompactions(sessionTranscript.read(file), "main");
 	} catch (err) {
 		logFailOpen("transcript unreadable", err);
-		return "";
+		return null;
 	}
 	const pending = `${PENDING_PREFIX}${new Date().toISOString()}`;
 	const count = recordCompactions(sid, [...earlier, pending]);
-	return `${buildCompactionSentence(count)} ${compactionAdvice(count, unitOf(sid), sid)}`;
+	const unit = unitOf(sid);
+	const backstop = count >= COMPACTION_BACKSTOP;
+	const command = backstop && unit.issue ? commandOf(unit.issue) : null;
+	return {
+		additionalContext: `${buildCompactionSentence(count)} ${compactionAdvice(count, { ...unit, command }, sid)}`,
+		...(backstop && {
+			systemMessage: buildCompactionNotice(count, command),
+		}),
+	};
+}
+
+/**
+ * @param {number} issue
+ * @returns {string | null}
+ */
+function commandOf(issue) {
+	try {
+		const { trackerOf } = require("./lib/outstanding-line.js");
+		const { ghJson } = require("./lib/gh.js");
+		const { labelNames } = require("./lib/json-shape.mts");
+		const {
+			buildTakesCommand,
+			loneCommandOf,
+			takesOf,
+		} = require("./lib/takes-label.js");
+		const tracker = trackerOf();
+		if (!tracker) return null;
+		const read = asObject(
+			ghJson(["api", `repos/${tracker}/issues/${issue}`], {
+				timeout: LABEL_READ_MS,
+			}),
+		);
+		const kind = loneCommandOf(takesOf(labelNames(read?.labels)));
+		return kind ? buildTakesCommand(kind, issue) : null;
+	} catch (err) {
+		logFailOpen("issue labels unreadable", err);
+		return null;
+	}
 }
 
 /**
@@ -119,12 +160,8 @@ function main(raw) {
 		payload.source !== "compact"
 	)
 		return;
-	const text = afterCompaction(payload, sid);
-	if (text)
-		writeFd(
-			1,
-			JSON.stringify(envelope("SessionStart", { additionalContext: text })),
-		);
+	const output = afterCompaction(payload, sid);
+	if (output) writeFd(1, JSON.stringify(envelope("SessionStart", output)));
 }
 
 if (require.main === module) {
