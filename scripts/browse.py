@@ -293,7 +293,6 @@ def render(at):
             page = context.new_page()
 
             def note_status(response):
-                # The last one, not goto's: a challenge page moves on to the real one.
                 if (
                     response.request.is_navigation_request()
                     and response.frame == page.main_frame
