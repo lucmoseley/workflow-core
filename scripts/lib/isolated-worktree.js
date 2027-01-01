@@ -484,16 +484,14 @@ function linkArtefact(source, { dir, artefact }, worktreeFs) {
 	worktreeFs.mkdirSync(path.dirname(target), { recursive: true });
 	if (held !== null) worktreeFs.unlinkSync(target);
 	worktreeFs.symlinkSync(source, target, "dir");
-	if (held !== null) hideReplacedLink(dir, artefact);
+	if (held !== null) hideReplacedLinkFromStatus(dir, artefact);
 }
 
 /**
- * A replaced link is one the tree carries: unmarked, the snapshot reads dirty (#8742).
- *
  * @param {string} dir
  * @param {string} artefact
  */
-function hideReplacedLink(dir, artefact) {
+function hideReplacedLinkFromStatus(dir, artefact) {
 	gitRunner(execGitFn)(
 		["update-index", "--skip-worktree", "--", artefact],
 		dir,
