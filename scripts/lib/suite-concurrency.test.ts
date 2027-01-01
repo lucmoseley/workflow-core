@@ -1351,6 +1351,15 @@ describe("the count cap denies a second whole suite (#2680, #155)", () => {
 			expect(at("npm run test:py")).toBe("allow");
 		});
 
+		it.each([
+			["npm run py", "allow"],
+			["npm run py -- scripts/lib/test_a.py", "allow"],
+			["npm run py -- scripts", "deny"],
+		])("judges `%s` on a script running the wrapper: %s", (command, verdict) => {
+			pkgAt["/repo/py"] = { py: "node scripts/run-pytest.js" };
+			expect(at(`cd /repo/py && ${command}`)).toBe(verdict);
+		});
+
 		it("hands the launch through queue-run.js", () => {
 			const v = gatedOn(
 				"npm run test:py -- scripts",

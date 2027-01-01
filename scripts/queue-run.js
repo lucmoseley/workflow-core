@@ -25,6 +25,7 @@ const {
 } = require("./lib/suite-concurrency-host.js");
 const {
 	asPytestRun,
+	readPytestScript,
 	hasNamedTestFiles,
 	isNativeRun,
 	isQueueable,
@@ -599,10 +600,10 @@ function lineInTurn(unwrapped, ports, asRun) {
 
 /**
  * @param {Options} options
- * @param {ReturnType<typeof unwrapArgv>} unwrapped
- * @returns {(words: string[]) => string[]}
+ * @param {string[]} words
  */
-function buildRunReader(options, unwrapped) {
+function buildRunReader(options, words) {
+	const unwrapped = unwrapArgv(words);
 	const dir = path.resolve(options.worktree?.cwd ?? process.cwd());
 	const moved = unwrapped.some(
 		({ words: [command, to = ""] }) =>
@@ -610,7 +611,14 @@ function buildRunReader(options, unwrapped) {
 			path.resolve(dir, to) !== dir,
 	);
 	const ports = buildLaunchPorts({ root: dir, log: logger(LABEL) });
-	return (words) => (moved ? words : asPytestRun(words, ports));
+	return {
+		unwrapped,
+		/** @param {string[]} run */
+		asRun: (run) => (moved ? run : asPytestRun(run, ports)),
+		/** @param {string[]} run */
+		suiteWords: (run) =>
+			!moved && readPytestScript(run, ports) ? ["pytest"] : run,
+	};
 }
 
 /**
@@ -619,8 +627,7 @@ function buildRunReader(options, unwrapped) {
  * @returns {SlotWait}
  */
 function buildOtherWait(options, words) {
-	const unwrapped = unwrapArgv(words);
-	const asRun = buildRunReader(options, unwrapped);
+	const { unwrapped, asRun } = buildRunReader(options, words);
 	const charges = unwrapped.flatMap(({ words: inner }) => {
 		const mb = queuedRunnerPeakMb(asRun(inner));
 		return mb === undefined ? [] : [mb];
@@ -1502,11 +1509,10 @@ function openRow(
 ) {
 	const { ledgerRoot = hostRoot() } = options;
 	if (runShape === undefined || ledgerRoot === null) return null;
-	const unwrapped = unwrapArgv(launched);
-	const asRun = buildRunReader(options, unwrapped);
+	const { unwrapped, suiteWords } = buildRunReader(options, launched);
 	return openRunRow({
 		argv: words,
-		ran: unwrapped.map(({ words: inner }) => asRun(inner)),
+		ran: unwrapped.map(({ words: inner }) => suiteWords(inner)),
 		shape: runShape,
 		wholeSlot: !unseated && (join || undefined)?.weight?.wholeSlot !== false,
 		session,

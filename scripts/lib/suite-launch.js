@@ -28,7 +28,7 @@ const {
  * @typedef {import("./launch-spellings.mts").LaunchForm} LaunchForm
  * @typedef {"pytest" | "unittest" | "node-test" | "other"} OtherSuite
  * @typedef {{ kind: LaunchKind, script: string, ownAt: number[],
- *   elsewhere: boolean, queueRun: QueueRun | null, run?: string[] }} Launch
+ *   elsewhere: boolean, queueRun: QueueRun | null, args?: string[] }} Launch
  * @typedef {{ script: string, command: string[] }} QueueRun
  * @typedef {object} LaunchPorts
  * @property {() => string[]} runners
@@ -347,23 +347,28 @@ function suiteLaunchKind(words, ports) {
 	if (isOtherRunner(words, ports.runners)) return buildOtherLaunch(null);
 	const script = packageScriptOf(words);
 	if (!script) return nodeLaunch(words, ports);
-	return (
-		pytestScriptLaunch(script, words, ports) ?? packageScriptLaunch(script)
-	);
+	return Object.hasOwn(SCRIPT_KINDS, script.script) // ruling:R8737-2
+		? packageScriptLaunch(script)
+		: pytestScriptLaunch(words, ports);
 }
 
 /**
- * A script whose body is the pytest wrapper launches what `pytest` does; `run`
- * holds the words that runner gets. `test:py` keeps its own kind.
- * @param {PackageScriptRun} script
  * @param {string[]} words
  * @param {LaunchPorts} ports
  * @returns {Launch | null}
  */
-function pytestScriptLaunch({ script }, words, ports) {
-	if (script === "test:py") return null;
-	const run = asPytestRun(words, ports);
-	return run === words ? null : { ...buildOtherLaunch(null), run };
+function pytestScriptLaunch(words, ports) {
+	const read = readPytestScript(words, ports);
+	return read
+		? {
+				kind: "npm-py",
+				script: read.script,
+				ownAt: read.ownAt,
+				elsewhere: false,
+				queueRun: null,
+				args: read.given,
+			}
+		: null;
 }
 
 /** @param {string[]} words @returns {ScriptLaunch | null} */
@@ -572,16 +577,27 @@ function parsePytestWrapperArgs(scripts, script) {
 /**
  * @param {string[]} words
  * @param {LaunchPorts} ports
- * @returns {string[]}
+ * @returns {PackageScriptRun & { given: string[] } | null}
  */
-function asPytestRun(words, { packageScripts }) {
+function readPytestScript(words, { packageScripts }) {
 	const run = packageScriptOf(words);
-	if (!run || run.elsewhereOptions.length > 0) return words;
+	if (!run || run.elsewhereOptions.length > 0) return null;
 	const scripts = packageScripts?.();
 	const args = scripts ? parsePytestWrapperArgs(scripts, run.script) : null;
-	if (args === null) return words;
+	if (args === null) return null;
 	const typed = launchOwnWords(run, words);
 	const given = [...args, ...(typed[0] === "--" ? typed.slice(1) : typed)];
+	return { ...run, given };
+}
+
+/**
+ * @param {string[]} words
+ * @param {LaunchPorts} ports
+ * @returns {string[]}
+ */
+function asPytestRun(words, ports) {
+	const given = readPytestScript(words, ports)?.given;
+	if (!given) return words;
 	const own = given.length === 1 && given[0] === "--full" ? [] : given;
 	if (!own.every(isKnownPytestWord)) return words;
 	const counted = own.some((w) => /^(-n|--numprocesses)/.test(w));
@@ -812,7 +828,7 @@ function readNpmPrefixScripts(dir, { readAt, isDir, log }, consequence) {
 /** @type {LaunchPorts} */
 const NO_HOST_PORTS = { runners: () => [], isWrapperScript: () => false };
 
-/** @type {LaunchPorts} no scripts read, each taken to run run-vitest.js */
+/** @type {LaunchPorts} */
 const ASSUMED_WRAPPER_PORTS = { ...NO_HOST_PORTS, isWrapperScript: () => true };
 
 module.exports = {
@@ -830,6 +846,7 @@ module.exports = {
 	unwrapCoverageRun,
 	nodeScriptLaunch,
 	queueRunOf,
+	readPytestScript,
 	suiteLaunchKind,
 	isQueueable,
 	isWholePytestRun,

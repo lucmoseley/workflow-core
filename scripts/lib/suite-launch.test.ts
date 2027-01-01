@@ -662,25 +662,20 @@ describe("suiteLaunchKind on a script running the pytest wrapper (#8737)", () =>
 			packageScripts: () => given,
 		});
 
-	it.each(["npm run py", "npm test"])(
-		"reads %s as the pytest run it starts",
-		(command) => {
-			expect(
-				launch(`${command} -- tests/test_a.py`, { py: body, test: body }),
-			).toMatchObject({
-				kind: "other",
-				run: ["pytest", "-n", "2", "tests/test_a.py"],
-			});
-		},
-	);
-
-	it("leaves test:py its own kind", () => {
-		expect(launch("npm run test:py", { "test:py": body })?.kind).toBe("npm-py");
+	it("reads a script of its own name as npm-py, on the body's words and those typed", () => {
+		expect(
+			launch("npm run py -- tests/test_a.py", { py: `${body} -x` }),
+		).toMatchObject({ kind: "npm-py", args: ["-x", "tests/test_a.py"] });
 	});
 
-	it("leaves a vitest script its own kind", () => {
-		expect(
-			launch("npm test", { test: "node scripts/run-vitest.js" })?.kind,
-		).toBe("npm-vitest");
+	it.each(["test", "test:py"])("leaves `%s` the kind its name has", (name) => {
+		const given = { [name]: body };
+		expect(launch(`npm run ${name}`, given)).toEqual(
+			suiteLaunchKind(["npm", "run", name], NO_HOST_PORTS),
+		);
+	});
+
+	it("reads no launch in a script that starts no pytest wrapper", () => {
+		expect(launch("npm run py", { py: "node build.js" })).toBeNull();
 	});
 });

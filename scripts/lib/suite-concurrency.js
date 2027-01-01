@@ -407,10 +407,7 @@ function buildTestSubject(st, launch, words, plain) {
 			queued: launch.queueRun !== null,
 			part:
 				launch.queueRun === null &&
-				hasNamedTestFiles(
-					decodedWords(launch.run ?? words, st.spans),
-					st.runners,
-				),
+				hasNamedTestFiles(decodedWords(words, st.spans), st.runners),
 		};
 	const files = launchTestFileCount(
 		launch,
@@ -509,7 +506,8 @@ function subjectOf(st, run, cmd) {
 	const ports = st.portsOf(run);
 	const launch = suiteLaunchKind(words.map(st.typed), ports);
 	if (launch?.kind === "npm-py") {
-		const argv = decodedWords(launchOwnWords(launch, words), st.spans);
+		const own = launch.args ?? launchOwnWords(launch, words);
+		const argv = decodedWords(own, st.spans);
 		notePytestFigure(st, argv);
 		const whole = isWholePytestRun(argv);
 		return whole

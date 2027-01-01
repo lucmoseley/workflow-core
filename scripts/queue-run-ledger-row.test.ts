@@ -158,7 +158,12 @@ describe("queue-run.js", () => {
 			},
 		);
 
-		it.each(["npm run py", "npm test", "timeout 300 npm run py"])(
+		it.each([
+			"npm run py",
+			"npm test",
+			"npm test -- --lf",
+			"timeout 300 npm run py",
+		])(
 			"logs `%s` on a script running the pytest wrapper as pytest (#8737)",
 			async (command) => {
 				const w = buildWorld({ inSuite: () => false, ticket: 1 });
@@ -167,6 +172,7 @@ describe("queue-run.js", () => {
 					path.join(w.f.dir, "host", "package.json"),
 					JSON.stringify({ scripts: { py: body, test: body } }),
 				);
+				vi.stubEnv("CLAUDE_PROJECT_DIR", path.join(w.f.dir, "host"));
 				const done = main(["--", ...command.split(" ")], w.options);
 				await tick();
 				const { child } = w.f.spawned[0];
