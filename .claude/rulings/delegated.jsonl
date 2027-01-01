@@ -262,3 +262,4 @@
 {"id":"R8739-2","issue":8739,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8739#issuecomment-8282621415","governs":[]}
 {"id":"R8747-1","issue":8747,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8747#issuecomment-8282743729","governs":["scripts/queue-run.js","scripts/lib/cpu-load.js","scripts/lib/admission.js"]}
 {"id":"R8745-1","issue":8745,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8745#issuecomment-8284291975","governs":["scripts/lib/suite-launch.js","scripts/lib/suite-background.js"],"supersedes":["R8737-2"]}
+{"id":"R8746-1","issue":8746,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8746#issuecomment-8284509090","governs":[]}
