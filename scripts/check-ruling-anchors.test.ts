@@ -126,14 +126,14 @@ describe("a helper core copies into an adopter (#8732)", () => {
 	it("is judged in core, where the register holds its anchors", () => {
 		const asCore = { WFC_SCRIPT_ROOT: dir };
 		write("package.json", "{}\n");
-		seed([buildEntry({ id: "R1" })], {
+		seed([buildEntry("R1")], {
 			"scripts/browse.py": `TIMEOUT = 1  # ${anchor("R1")}\n`,
 		});
 		write("scripts/browse.py", `TIMEOUT = 2  # ${anchor("R1")}\n`);
 		const refused = commit("Change the helper", asCore);
 		expect([refused.status, refused.out]).toEqual([
 			1,
-			expect.stringContaining("scripts/browse.py"),
+			expect.stringMatching(/scripts\/browse\.py.*governed by R1/),
 		]);
 	});
 
