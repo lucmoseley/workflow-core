@@ -71,5 +71,24 @@ describe("the sections printed in an adopting repo (#8741)", () => {
 		expect(r.status).toBe(1);
 		expect(r.stdout).toBe("");
 		expect(r.stderr).toContain("No standards sections printed:");
+		expect(r.stderr).toContain("no-such-ref");
+	});
+
+	it("reads a tree as start or end, and a deleted file from the start", () => {
+		commit("scripts/gone", "#!/bin/sh\ntrue\n");
+		const before = git("rev-parse", "HEAD^{tree}");
+		git("rm", "-q", "scripts/gone");
+		git("commit", "-qm", "drop");
+		const after = git("rev-parse", "HEAD^{tree}");
+
+		for (const args of [[before], [before, after]]) {
+			const r = run(args);
+			expect(r.status).toBe(0);
+			expect(r.stdout).toContain("`scripts/gone`: shell");
+		}
+	});
+
+	it("exits 2 on an invocation with no start point", () => {
+		expect(run([]).status).toBe(2);
 	});
 });

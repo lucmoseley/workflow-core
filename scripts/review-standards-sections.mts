@@ -10,7 +10,7 @@ import {
 	standardsShown,
 } from "./lib/review-standards.js";
 import { coreRoot, scriptPath } from "./lib/script-path.js";
-import { standardsSections } from "./lib/standards-sections.mts";
+import { buildStandardsSections } from "./lib/standards-sections.mts";
 import { writeFd } from "./lib/write-fd.js";
 
 const USAGE = `usage: node ${scriptPath("review-standards-sections.mts")} <start point> [<tree>] [-- <path>...]`;
@@ -30,7 +30,9 @@ function sections(
 	paths: string[],
 ): string {
 	const to = tree ?? "HEAD";
-	const start = tree ? from : git(root, ["merge-base", from, to]).trim();
+	const isRange =
+		!tree && git(root, ["cat-file", "-t", from]).trim() !== "tree";
+	const start = isRange ? git(root, ["merge-base", from, to]).trim() : from;
 	const changed = entries(
 		git(root, [
 			"diff",
@@ -45,7 +47,7 @@ function sections(
 	);
 	if (changed.length === 0)
 		throw new Error(`the diff from ${from} to ${to} is empty`);
-	const present = (rev: string, rel: string) =>
+	const isPresent = (rev: string, rel: string) =>
 		git(root, ["ls-tree", "--name-only", "-z", rev, "--", rel]) !== "";
 	const show = (rev: string, rel: string) =>
 		git(root, ["cat-file", "blob", `${rev}:${rel}`]);
@@ -55,13 +57,13 @@ function sections(
 	if (base.state !== "read")
 		throw new Error(`the standards base will not read: ${basePath}`);
 
-	return standardsSections({
+	return buildStandardsSections({
 		base: base.data,
 		baseShown: standardsShown(basePath, root),
-		local: present(to, LOCAL_REL) ? show(to, LOCAL_REL) : null,
+		local: isPresent(to, LOCAL_REL) ? show(to, LOCAL_REL) : null,
 		files: changed.map((rel) => ({
 			path: rel,
-			text: show(present(to, rel) ? to : start, rel),
+			text: show(isPresent(to, rel) ? to : start, rel),
 		})),
 	});
 }

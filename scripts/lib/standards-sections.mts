@@ -1,6 +1,10 @@
 import path from "node:path";
-import { CODE_EXTENSION, EXTENSIONLESS_FILE } from "./code-file-ext.mts";
+import { CODE_EXTENSION } from "./code-file-ext.mts";
+import { fencedLines } from "./markdown-fence.mts";
 import { tableRowCells } from "./markdown-table.mts";
+import { globMatches } from "./pathspec-glob.js";
+import { parseRouteRows } from "./python-routes.js";
+import { requiredGroup } from "./regex-group.mts";
 import { LOCAL_REL } from "./review-standards.js";
 import { isTestKind } from "./test-kind.mts";
 
@@ -9,17 +13,10 @@ type Kind = (typeof KINDS)[number];
 
 interface RouteRow {
 	readonly kind: Kind;
-	readonly paths: string;
 	readonly sections: readonly string[];
 }
 
-interface LocalRoute {
-	readonly globs: readonly string[];
-	readonly kind: Kind | "none";
-}
-
 interface LocalChange {
-	readonly globs: readonly string[];
 	readonly where: string;
 	readonly rules: readonly string[];
 	readonly change: string;
@@ -64,7 +61,7 @@ const isCode = ({ path: rel, text }: ChangedFile): boolean =>
 	CODE_EXTENSION.test(rel) ||
 	OTHER_CODE.test(rel) ||
 	rel.startsWith(".husky/") ||
-	(EXTENSIONLESS_FILE.test(rel) && text.startsWith("#!")) ||
+	text.startsWith("#!") ||
 	(rel.endsWith(".html") && INLINE_SCRIPT.test(text));
 
 const MATCHERS: Record<Kind, (file: ChangedFile) => boolean> = {
@@ -81,21 +78,20 @@ const MATCHERS: Record<Kind, (file: ChangedFile) => boolean> = {
 const isKind = (name: string): name is Kind =>
 	(KINDS as readonly string[]).includes(name);
 
-const FENCE = /^\s*```/;
-const HEADING = /^(#{2,3})\s+(.*)$/;
+const HEADING = /^(#{2,3}) (.*)$/;
 
 function splitBlocks(text: string): Block[] {
 	const blocks: { level: number; heading: string; lines: string[] }[] = [
 		{ level: 0, heading: "", lines: [] },
 	];
-	let fenced = false;
-	for (const line of text.split("\n")) {
-		if (FENCE.test(line)) fenced = !fenced;
-		const m = fenced ? null : HEADING.exec(line);
+	const lines = text.split("\n");
+	const fenced = fencedLines(lines);
+	for (const [n, line] of lines.entries()) {
+		const m = fenced[n] ? null : HEADING.exec(line);
 		if (m)
 			blocks.push({
-				level: (m[1] ?? "").length,
-				heading: (m[2] ?? "").trim(),
+				level: requiredGroup(m, 1, HEADING).length,
+				heading: requiredGroup(m, 2, HEADING).trim(),
 				lines: [line],
 			});
 		else blocks.at(-1)?.lines.push(line);
@@ -121,31 +117,16 @@ function tableUnder(
 
 const RULE_TOKEN = /§([A-Z]+\d*)/g;
 const rulesIn = (cell: string): string[] =>
-	[...cell.matchAll(RULE_TOKEN)].map((m) => m[1] ?? "");
+	[...cell.matchAll(RULE_TOKEN)].map((m) => requiredGroup(m, 1, RULE_TOKEN));
 
 function parseRoutes(base: string): RouteRow[] {
 	const [, ...rows] = tableUnder(base, (t) => t === ROUTE_HEADING);
 	if (rows.length === 0)
 		throw new Error(`the base holds no "${ROUTE_HEADING}" table`);
-	return rows.map(([kind = "", paths = "", sections = ""]) => {
+	return rows.map(([kind = "", , sections = ""]) => {
 		if (!isKind(kind))
 			throw new Error(`the base routes a kind with no matcher: "${kind}"`);
-		return { kind, paths, sections: rulesIn(sections) };
-	});
-}
-
-const globsIn = (cell: string): string[] =>
-	[...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1] ?? "");
-
-const KIND_CELL = new RegExp(`^(${[...KINDS, "none"].join("|")})\\b`);
-
-function parseLocalRoutes(local: string): LocalRoute[] {
-	const [, ...rows] = tableUnder(local, (t) => t === "Route rows");
-	return rows.map(([where = "", cell = ""]) => {
-		const kind = KIND_CELL.exec(cell)?.[1] as Kind | "none" | undefined;
-		if (!kind) throw new Error(`a local route row names no kind: "${cell}"`);
-		const globs = globsIn(where);
-		return { globs: globs.length > 0 ? globs : [where], kind };
+		return { kind, sections: rulesIn(sections) };
 	});
 }
 
@@ -158,36 +139,44 @@ function parseLocalChanges(local: string): LocalChange[] {
 	const rule = column(/^(?:base rule|rule|base id)$/i);
 	const change = column(/^(?:change|operation)$/i);
 	return rows.map((cells) => ({
-		globs: globsIn(cells[where] ?? ""),
 		where: cells[where] ?? "",
 		rules: rulesIn(cells[rule] ?? ""),
 		change: cells[change] ?? "",
 	}));
 }
 
-const matchesAny = (rel: string, globs: readonly string[]): boolean =>
-	globs.some((g) => rel === g || path.posix.matchesGlob(rel, g));
+const matchesRow = (rel: string, glob: string): boolean =>
+	globMatches(glob, rel) ||
+	(!glob.includes("/") && globMatches(glob, path.posix.basename(rel)));
 
-type Route = Kind | "unmatched" | null;
+type Route = Kind | "local" | "unmatched" | null;
+type LocalRows = ReturnType<typeof parseRouteRows>["rows"];
 
 function routeFile(
 	file: ChangedFile,
 	routes: readonly RouteRow[],
-	local: string | null,
+	localRows: LocalRows,
 ): Route {
-	const own = parseLocalRoutes(local ?? "").find((r) =>
-		matchesAny(file.path, r.globs),
-	);
-	if (own) return own.kind === "none" ? null : own.kind;
 	if (!isCode(file)) return null;
+	const own = localRows.find((r) => matchesRow(file.path, r.glob))?.kind;
+	if (own === "none") return null;
+	if (MATCHERS.test(file)) return "test";
+	if (own !== undefined) return isKind(own) ? own : "local";
 	return routes.find((r) => MATCHERS[r.kind](file))?.kind ?? "unmatched";
 }
 
-const joined = (lines: readonly string[]): string =>
-	lines
-		.join("\n")
-		.replace(/\n+---\s*$/, "")
-		.trimEnd();
+const routeLine = (rel: string, route: Exclude<Route, null>): string => {
+	if (route === "unmatched")
+		return `- \`${rel}\`: no row matches, so §G alone binds. Say so in a finding on it: the fix is a local route row.`;
+	if (route === "local")
+		return `- \`${rel}\`: a local route row names no base kind, so §G alone binds.`;
+	return `- \`${rel}\`: ${route}`;
+};
+
+const joined = (lines: readonly string[]): string => {
+	const body = lines.join("\n").trimEnd();
+	return body.endsWith("\n---") ? body.slice(0, -3).trimEnd() : body;
+};
 
 function localNotes(id: string, changes: readonly LocalChange[]): string[] {
 	return changes
@@ -224,14 +213,14 @@ interface Selection {
 function openSection(
 	block: Block,
 	bound: ReadonlySet<string>,
-	touching: readonly LocalChange[],
+	changes: readonly LocalChange[],
 	{ kept, omitted }: Selection,
 ): { id: string; isWhole: boolean } {
 	const id = sectionId(block.heading) ?? block.heading;
 	const isWhole = isAlwaysKept(id) || bound.has(id);
 	const singles = isWhole ? [] : singlesOf(id, bound);
 	const only = `§${singles.join(", §")}`;
-	if (isWhole) kept.push(annotated(block, touching));
+	if (isWhole) kept.push(annotated(block, changes));
 	else if (singles.length === 0) omitted.push(block.heading);
 	else {
 		kept.push(`## ${block.heading} (${only} only)`);
@@ -243,27 +232,28 @@ function openSection(
 function selectBlocks(
 	base: string,
 	bound: ReadonlySet<string>,
-	touching: readonly LocalChange[],
+	changes: readonly LocalChange[],
 ): Selection {
 	const out: Selection = { kept: [], omitted: [] };
 	let section = { id: "", isWhole: false };
 	for (const block of splitBlocks(base)) {
 		if (block.level === 0) out.kept.push(joined(block.lines));
 		else if (block.level === 2)
-			section = openSection(block, bound, touching, out);
+			section = openSection(block, bound, changes, out);
 		else if (section.id === "0" && OMITTED_SECTION_ZERO.includes(block.heading))
 			out.omitted.push(`§0 ${block.heading}`);
 		else if (section.isWhole || bound.has(sectionId(block.heading) ?? ""))
-			out.kept.push(annotated(block, touching));
+			out.kept.push(annotated(block, changes));
 	}
 	return out;
 }
 
-export function standardsSections(input: SectionsInput): string {
+export function buildStandardsSections(input: SectionsInput): string {
 	const { base, baseShown, local, files } = input;
 	const routes = parseRoutes(base);
+	const { rows: localRows, unread } = parseRouteRows(local ?? "");
 	const routed = files.flatMap((file) => {
-		const route = routeFile(file, routes, local);
+		const route = routeFile(file, routes, localRows);
 		return route === null ? [] : [{ path: file.path, route }];
 	});
 	if (routed.length === 0)
@@ -271,31 +261,28 @@ export function standardsSections(input: SectionsInput): string {
 
 	const bound = new Set(
 		routed.flatMap(({ route }) =>
-			route === "unmatched"
+			route === "unmatched" || route === "local"
 				? ["G"]
 				: (routes.find((r) => r.kind === route)?.sections ?? []),
 		),
 	);
-	const touching = parseLocalChanges(local ?? "").filter(
-		(c) =>
-			c.globs.length === 0 || routed.some((r) => matchesAny(r.path, c.globs)),
-	);
+	const changes = parseLocalChanges(local ?? "");
 
-	const { kept, omitted } = selectBlocks(base, bound, touching);
+	const { kept, omitted } = selectBlocks(base, bound, changes);
 
 	const named = new Set(
 		splitBlocks(base).map((b) => sectionId(b.heading) ?? ""),
 	);
-	const loose = touching.filter((c) => !c.rules.some((r) => named.has(r)));
+	const loose = changes.filter((c) => !c.rules.some((r) => named.has(r)));
 
 	return `${[
 		`# The sections of \`${baseShown}\` that bind this diff`,
 		[
 			"Each changed code path and the kind it routes to:",
-			...routed.map(({ path: rel, route }) =>
-				route === "unmatched"
-					? `- \`${rel}\`: no row matches, so §G alone binds. Say so in a finding on it: the fix is a local route row.`
-					: `- \`${rel}\`: ${route}`,
+			...routed.map(({ path: rel, route }) => routeLine(rel, route)),
+			...unread.map(
+				(line) =>
+					`- \`${LOCAL_REL}:${line}\`: a local route row that will not read, so what it routes is unknown.`,
 			),
 			...loose.map(
 				(c) =>

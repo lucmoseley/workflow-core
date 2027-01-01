@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { tableRowCells } from "./markdown-table.mts";
-import { standardsSections } from "./standards-sections.mts";
+import { buildStandardsSections } from "./standards-sections.mts";
 
 const ROOT = path.join(__dirname, "..", "..");
 const BASE_SHOWN = "docs/code-standards-base.md";
@@ -15,7 +15,7 @@ const OMITTED = [
 ];
 
 const print = (paths: string[], local: string | null = null) =>
-	standardsSections({
+	buildStandardsSections({
 		base: BASE,
 		baseShown: BASE_SHOWN,
 		local,
@@ -28,7 +28,7 @@ const rulesOf = (text: string, letter: string) =>
 	headings(text).filter((h) => new RegExp(`^§${letter}\\d`).test(h));
 
 const route = (p: string, text = "") => {
-	const line = standardsSections({
+	const line = buildStandardsSections({
 		base: BASE,
 		baseShown: BASE_SHOWN,
 		local: null,
@@ -118,21 +118,45 @@ describe("the base sections a diff binds (#8741)", () => {
 		expect(print(["vendor/x.js"], local)).toContain("no section");
 	});
 
-	it("puts a local change under the rule it changes, only where the diff touches its paths", () => {
+	it("puts every local change under the rule it changes, quoting its scope", () => {
 		const local = [
 			"## Changes to the base",
 			"",
-			"| Path | Base rule | Change | Merit ground | Ticket |",
+			"| Scope | Base id | Operation | Reason | Ticket |",
 			"|---|---|---|---|---|",
-			"| `tools/x.js` | §G2 | excepted | no defect | #1 |",
+			"| a `check-*` program | §G2 | switched off | no defect | #1 |",
 		].join("\n");
-		const note = "for `tools/x.js`: excepted";
 
 		const out = print(["tools/x.js"], local);
 		const g2 = out.slice(out.indexOf("### §G2 "), out.indexOf("### §G3 "));
 
-		expect(g2).toContain(note);
-		expect(print(["tools/y.js"], local)).not.toContain(note);
+		expect(g2).toContain("for a `check-*` program: switched off");
+	});
+
+	it("reads local rows under a longer heading, keeps tests tests, and says what it cannot read", () => {
+		const local = [
+			"## Route rows and risk paths",
+			"",
+			"| Path | Code kind |",
+			"|---|---|",
+			"| `tools/` | library: the tools |",
+			"| `*.setup.ts` | tool configuration: §G alone |",
+			"| no glob | program |",
+		].join("\n");
+
+		const out = print(
+			["tools/x.js", "tools/x.test.js", "a/vitest.setup.ts"],
+			local,
+		);
+
+		expect(out).toContain("`tools/x.js`: library");
+		expect(out).toContain("`tools/x.test.js`: test");
+		expect(out).toContain("`a/vitest.setup.ts`: a local route row names no");
+		expect(out).toContain("`docs/code-standards.md:7`");
+	});
+
+	it("reads any file opening with a shebang as code", () => {
+		expect(route("bin/tool.run", "#!/usr/bin/env node\n")).toBe("program");
 	});
 });
 
@@ -191,7 +215,7 @@ describe("the route table stays the one statement of what binds", () => {
 		const added = BASE.replace("| shell |", "| stylesheet |");
 
 		expect(() =>
-			standardsSections({
+			buildStandardsSections({
 				base: added,
 				baseShown: BASE_SHOWN,
 				local: null,
