@@ -41,7 +41,7 @@ The rows `anon_mb` to `unevictable_mb` each sum their `/proc/meminfo` keys, in M
 
 ## The Windows process record
 
-`~/memwatch.sh` appends a line to `~/memwatch-winprocs.jsonl` for each Windows read it makes, about one a minute, above Windows' floor as well as under it, and keeps 28 days (`MEMWATCH_MINUTE_DAYS`). A line is about 1.3 KB, so about 55 MB at 28 days. A read that fails or is cut short while listing leaves no line. <!-- ruling:R8735-1 -->
+`~/memwatch.sh` appends a line to `~/memwatch-winprocs.jsonl` for each Windows read it makes, about one a minute, and keeps 28 days (`MEMWATCH_MINUTE_DAYS`). A read that fails or is cut short while listing leaves no line. <!-- ruling:R8735-1 -->
 
 | Field | What it holds |
 |---|---|

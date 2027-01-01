@@ -166,7 +166,7 @@ Rotation is built into the poll loop. Above **500** blocks it truncates to the l
 
 **The morning review reads that `sessions` field for sustained concurrency** (#3317, `scripts/lib/concurrency.js`), so its input keeps a row every minute while the refill loop is off. The verdict `npm run status` prints comes from `~/.claude/concurrency.jsonl` instead, one line per refill-loop tick: the live and working counts, the admission ceiling, the binding limit, every other failing limit and the memory figures behind them, `noProcessCharged` among them: the listed sessions with no process charged a full draw (#5706). Kept 28 days.
 
-**To name what holds Windows' memory in a shortage, read `~/memwatch-winprocs.jsonl` over the shortage and the time before it** (#8735): each Windows read's largest processes, the standby cache, the modified list and the pools, fields in `docs/memwatch-minute-fields.md`.
+**To name what holds Windows' memory in a shortage, read `~/memwatch-winprocs.jsonl` over the shortage and the time before it** (#8735), fields in `docs/memwatch-minute-fields.md`.
 
 ### The refill loop's boot unit
 
