@@ -62,3 +62,10 @@ Researched: 2026-11-12
 - Change one variable at a time, falling back to the default configuration, and rule a cause out with a soak sized from the crash rate. SRE book ("change the system in a controlled way") [named expert]; Event ID 41 page [standard or field body]. Size the soak by `docs/practice/measurement-and-experiment-design.md` (zero events in n days bounds the rate below 3/n at 95%; NIST e-Handbook §8.3.1.1) [standard or field body]. Hardware recurrences cluster in time (84% of machines recur within 10 days; Nightingale [named expert]), so a short soak is weaker evidence than 3/n implies and sets no default [unverified].
 - Unread, paywalled: Windows Internals 7th edition; Hewardt and Pravat, Advanced Windows Debugging.
 - Research: #5023, its 2026-11-12 research comment (issuecomment-6801738486).
+
+## Recording what holds memory
+
+Researched: 2027-01-01
+
+- Count physical memory in use as the process working sets, non-paged memory and the modified list, and available memory as the standby and free lists, so a record holds all of these. Microsoft Learn, "Exercise 1 - Identify Processes with Large Working Sets", learn.microsoft.com/en-us/windows-hardware/test/wpt/memory-footprint-optimization-exercise-1 [standard or field body]
+- Read pools from system counters, since process lists miss them, and expect some memory no performance counter accounts for (driver-locked, mapped files): RAMMap shows it. Microsoft Ask the Performance Team, "Mystery Memory Leak: Where Did My Memory Go?!", techcommunity.microsoft.com/blog/askperf/mystery-memory-leak-where-did-my-memory-go/1675369 [named expert]
