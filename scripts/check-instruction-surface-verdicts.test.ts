@@ -5,18 +5,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
 	BASELINE,
+	baselinedTree,
 	buildBaseline,
 	dir,
 	run,
 	startFrom,
 	surfaceDirFixture,
-	treeWith,
 	write,
 	writeBaseline,
-	writeBaselineIn,
 } from "./lib/check-instruction-surface-testkit.ts";
-
-const baselinedTree = treeWith((at) => writeBaselineIn(at));
 
 surfaceDirFixture();
 

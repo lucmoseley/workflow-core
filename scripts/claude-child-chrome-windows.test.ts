@@ -28,7 +28,7 @@ import { waitUntil } from "./lib/wait-for.ts";
 childDirFixture();
 
 describe("the Chrome windows of a child", () => {
-	const openAtLaunch = () => {
+	const buildAtLaunch = () => {
 		writeTurns([[...OPEN_8, buildResultRow()]]);
 		fs.writeFileSync(
 			path.join(seat, ".claude.json"),
@@ -70,7 +70,7 @@ describe("the Chrome windows of a child", () => {
 	};
 
 	it("closes the blank window the child left in its seat's profile of a running Chrome (#8302)", () => {
-		const { desktop, env } = openAtLaunch();
+		const { desktop, env } = buildAtLaunch();
 		expect(oneLine(chrome(env)).notes).toEqual([]);
 		expect(desktop.read()).toEqual([]);
 	});
@@ -82,7 +82,7 @@ describe("the Chrome windows of a child", () => {
 	}));
 
 	const buildShutChrome = () => {
-		const { desktop, env } = openAtLaunch();
+		const { desktop, env } = buildAtLaunch();
 		const seen = path.join(dir, "seen-by-child.json");
 		return {
 			desktop,
@@ -166,6 +166,7 @@ describe("the Chrome windows of a child", () => {
 					prompt(),
 				],
 				{
+					// guess, #8755
 					env: buildRunEnv({ ...env, WFC_CHROME_PAIR_WAIT_MS: "60000" }),
 					stdio: ["ignore", "pipe", "pipe"],
 				},
@@ -191,7 +192,7 @@ describe("the Chrome windows of a child", () => {
 	);
 
 	it("ends as usual, saying so, where the child's windows cannot be recorded or closed (#8515)", () => {
-		const { desktop, env } = openAtLaunch();
+		const { desktop, env } = buildAtLaunch();
 		fs.mkdirSync(store(), { recursive: true });
 		fs.writeFileSync(path.join(store(), "windows"), "not a directory");
 		const row = oneLine(chrome(env));

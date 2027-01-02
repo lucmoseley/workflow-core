@@ -195,6 +195,8 @@ export const treeWith = (build: (at: string) => void) =>
 		{ outsideRepo: true },
 	);
 
+export const baselinedTree = treeWith((at) => writeBaselineIn(at));
+
 export const surfaceDirFixture = () => {
 	beforeEach(() => {
 		dir = fs.mkdtempSync(path.join(os.tmpdir(), "instr-surface-"));

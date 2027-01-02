@@ -1,11 +1,10 @@
-// @vitest-environment node
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { defineTemplate, emptyRepoTemplate } from "./git-fixture.ts";
 import GUARD_CORES from "./guard-cores.json" with { type: "json" };
+import { keptSpawn } from "./kept-spawn.js";
 import { isNodePath, PROGRAM_EXT_SOURCE } from "./test-kind.mts";
 import { CONTRACT } from "./workflow-core-config.js";
 
@@ -86,14 +85,15 @@ export function run(guard: string, disabled: string[], contract = CONTRACT) {
 	};
 	delete env.CLAUDE_CODE_SESSION_ID;
 	delete env.WFC_REPO_ROOT;
-	const r = spawnSync(
-		viaNode ? "node" : file,
+	const r = keptSpawn("boundary").spawnSync(
+		viaNode ? process.execPath : file,
 		viaNode ? ["--require", shim, file] : [],
 		{
 			cwd: host,
 			input: "not json",
 			encoding: "utf8",
 			env,
+			// guess, #8755
 			timeout: 30_000,
 		},
 	);
