@@ -37,8 +37,8 @@ const buildReplayOnlyCeiling = () => ({
 });
 
 describe("a census row anchored at a commit, before the lander re-anchors it (#7775)", () => {
-	const { payloadsRepo } = gitRepoFixture();
-	const triedRepo = payloadsRepo(TRIED_PAYLOADS);
+	const { buildPayloadsRepo } = gitRepoFixture();
+	const triedRepo = buildPayloadsRepo(TRIED_PAYLOADS);
 
 	it("records the commit --rebaseline anchored each row at", () => {
 		startFrom(triedRepo);

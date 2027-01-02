@@ -2,13 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Arena, installIssueStub } from "./proving-run-harness.ts";
-import { GUARDS, guardExists } from "./proving-session-harness.ts";
-
-const whenBuilt = (
-	guard: string,
-	name: string,
-	body: () => void | Promise<void>,
-) => it.skipIf(!guardExists(guard))(name, body);
+import { GUARDS } from "./proving-session-harness.ts";
 
 const issueServer = installIssueStub();
 
@@ -68,7 +62,7 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 		const results = await race(8);
 		expect(results.filter((r) => r.status !== 0)).toEqual([]);
 		survived(8);
-	}, 60_000);
+	});
 
 	const rivalBody = `${mapBody}- #999 — the rival's entry\n`;
 	const lockFree = (intrudeAfterCall: number) => {
@@ -95,7 +89,7 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 		expect(a.readIssueBodyText()).toContain("rival's entry");
 		expect(a.readIssueBodyText().match(/entry 0\b/g)).toHaveLength(1);
 		expect(r.stdout).toMatch(/\(([2-9]|\d\d) writes\)/);
-	}, 60_000);
+	});
 
 	it("after: a write clobbered after the verify is lost, and reports success", async () => {
 		const r = await lockFree(3);
@@ -103,7 +97,7 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 		expect(r.stdout).toMatch(/\(1 write\)/);
 		expect(a.readIssueBodyText()).not.toContain("entry 0");
 		expect(a.readIssueBodyText()).toContain("rival's entry");
-	}, 60_000);
+	});
 
 	it("after: concurrent lock-free writers never error or duplicate", async () => {
 		a.issueStub(issueServer(), mapBody, 150);
@@ -117,25 +111,21 @@ describe("mantahostels#128 — two sessions appending to one issue body", () => 
 				(final.match(new RegExp(`entry ${i}\\b`, "g")) ?? []).length,
 			).toBeLessThanOrEqual(1);
 		}
-	}, 60_000);
+	});
 });
 
 describe("the claim primitive under real concurrency", () => {
-	whenBuilt(
-		GUARDS.fileClaim,
-		"exactly one of many simultaneous claimants wins",
-		async () => {
-			const claimants = Array.from({ length: 8 }, (_, i) =>
-				a.session(`racer-${i}`).live(),
-			);
-			const results = await Promise.all(
-				claimants.map((s) =>
-					s.runGuardAsync(GUARDS.fileClaim, s.writePayload("docs/doc-map.md")),
-				),
-			);
-			expect(
-				results.filter((r) => !r.stdout.includes("also held by session")),
-			).toHaveLength(1);
-		},
-	);
+	it("exactly one of many simultaneous claimants wins", async () => {
+		const claimants = Array.from({ length: 8 }, (_, i) =>
+			a.session(`racer-${i}`).live(),
+		);
+		const results = await Promise.all(
+			claimants.map((s) =>
+				s.runGuardAsync(GUARDS.fileClaim, s.writePayload("docs/doc-map.md")),
+			),
+		);
+		expect(
+			results.filter((r) => !r.stdout.includes("also held by session")),
+		).toHaveLength(1);
+	});
 });

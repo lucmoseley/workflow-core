@@ -284,7 +284,7 @@ export const gitRepoFixture = () => {
 	const libCoreRepo = repoWith(anchorLibCoreIn);
 	const anchoredLibCoreRepo = anchoredWith(anchorLibCoreIn);
 	const anchoredMtsLibCoreRepo = anchoredWith(anchorMtsLibCoreIn);
-	const payloadsRepo = (payloads: unknown) =>
+	const buildPayloadsRepo = (payloads: unknown) =>
 		repoWith((at) => {
 			anchorLibCoreIn(at);
 			anchorPayloadsIn(at, payloads);
@@ -321,7 +321,7 @@ export const gitRepoFixture = () => {
 		libCoreRepo,
 		anchoredLibCoreRepo,
 		anchoredMtsLibCoreRepo,
-		payloadsRepo,
+		buildPayloadsRepo,
 		divergeOnGuard,
 	};
 };

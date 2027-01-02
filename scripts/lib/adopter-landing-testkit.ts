@@ -88,7 +88,7 @@ export const pushQueue = (
 	name: string,
 	from: string,
 	check: string,
-	flags: string[] = [],
+	flags: string[],
 ) => {
 	git(work, "checkout", "-q", "--detach", from);
 	write(`${name}.check.js`, check);

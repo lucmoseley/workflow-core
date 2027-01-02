@@ -347,8 +347,6 @@ export function commitInto(
 	git("commit", "-qm", "x");
 }
 
-export const HOOK_REL = ".husky/prepare-commit-msg";
-
 export function anchorExpiryKit() {
 	const anchored = defineTemplate(
 		{
@@ -359,28 +357,15 @@ export function anchorExpiryKit() {
 					reviewIn(at, [], buildClaimsEnv());
 					dropOwnDigests(at);
 				}),
-			hooked: (r) => {
-				commitInto(r, TWO_GUARDS, (at) => reviewIn(at, [], buildClaimsEnv()));
-				const git = (...args: string[]) =>
-					execFileSync("git", args, { cwd: r, encoding: "utf8" });
-				const hook = path.join(r, HOOK_REL);
-				fs.mkdirSync(path.dirname(hook), { recursive: true });
-				fs.writeFileSync(hook, "#!/bin/sh\nexit 0\n");
-				git("add", "--", HOOK_REL);
-				reviewIn(r, [HOOK_REL], buildOwnClaimsEnv(r));
-				git("add", "--", ANCHORS);
-				git("commit", "-qm", "hook");
-			},
 		},
 		{ outsideRepo: true },
 	);
 	const { mint, committedRepo } = perCaseRoots("guard-registry-expiry-");
 
-	function stagingRepo({ oneDigest = false, hooked = false } = {}) {
-		const digest = oneDigest ? "oneDigest" : "twoDigest";
+	function stagingRepo({ oneDigest = false } = {}) {
 		const root = anchored.instantiate(
 			mint("repo-"),
-			hooked ? "hooked" : digest,
+			oneDigest ? "oneDigest" : "twoDigest",
 		);
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -427,10 +412,28 @@ export function anchorExpiryKit() {
 		r.json.findings
 			.filter((f) => (f as { tag?: string }).tag === "NEW-FAULT")
 			.map((f) => f.message);
+	function hookedRepo(hookRel: string) {
+		const repo = stagingRepo();
+		const hook = path.join(repo.root, hookRel);
+		fs.mkdirSync(path.dirname(hook), { recursive: true });
+		fs.writeFileSync(hook, "#!/bin/sh\nexit 0\n");
+		repo.git("add", "--", hookRel);
+		review(repo.root, [hookRel]);
+		repo.git("add", "--", ANCHORS);
+		repo.git("commit", "-qm", "hook");
+		return { ...repo, hook };
+	}
+	const readPrintedReview = (stderr: string) => {
+		const line = /^ +node \S+ --review ([^<\n]+)$/m.exec(stderr)?.[1];
+		if (!line) throw new Error(`no --review line in\n${stderr}`);
+		return line.split(" ");
+	};
 	return {
 		committedRepo,
 		mint,
 		stagingRepo,
+		hookedRepo,
+		readPrintedReview,
 		buildClaimsEnv,
 		gate,
 		review,

@@ -53,7 +53,7 @@ describe("an adopter with the local tester", () => {
 				),
 			),
 		).not.toHaveProperty("landingTester");
-		const a = pushQueue("a", base, "");
+		const a = pushQueue("a", base, "", []);
 		expect(enqueued()).toEqual([["refs/heads/queue/a", a]]);
 
 		const { files, slot } = await runAdopterLander();

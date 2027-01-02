@@ -12,7 +12,7 @@ import {
 } from "./lib/check-instruction-surface-testkit.ts";
 
 describe("reading git rather than the working tree", () => {
-	const { payloadsRepo } = gitRepoFixture();
+	const { buildPayloadsRepo } = gitRepoFixture();
 
 	describe("--touched-by, the post-commit notice (#1810)", () => {
 		describe("a row's payloads replay where an unhashed input changed (#7020)", () => {
@@ -28,7 +28,7 @@ describe("reading git rather than the working tree", () => {
 					),
 				},
 			];
-			const setRepo = payloadsRepo(payloadSet);
+			const setRepo = buildPayloadsRepo(payloadSet);
 
 			it("names a row whose payload's outcome moved through a data file it requires (#8179)", () => {
 				startFrom(setRepo);

@@ -28,7 +28,7 @@ const anchorOwnRowIn = (at: string) => {
 };
 
 export const anchoredRepos = () => {
-	const { libCoreRepo } = gitRepoFixture();
+	const { libCoreRepo, buildPayloadsRepo } = gitRepoFixture();
 	const anchoredFrom = (anchor: (at: string) => void) =>
 		defineTemplate((at) => {
 			libCoreRepo.instantiate(at);
@@ -36,7 +36,7 @@ export const anchoredRepos = () => {
 		});
 	return {
 		ownRepo: anchoredFrom(anchorOwnRowIn),
-		triedRepo: anchoredFrom((at) => anchorPayloadsIn(at, TRIED_PAYLOADS)),
+		triedRepo: buildPayloadsRepo(TRIED_PAYLOADS),
 	};
 };
 
