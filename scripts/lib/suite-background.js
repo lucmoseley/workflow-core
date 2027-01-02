@@ -31,11 +31,12 @@ const {
 	suiteLaunchKind,
 	buildLiveReads,
 	buildRunLaunchPorts,
-	isSnapshotLaunch,
+	buildCallsWrapperScript,
 	isNamedPytestRun,
 	pytestRunWords,
 } = require("./suite-launch.js");
 const { fallbackDeny } = require("./guard-verdict.js");
+const { isTimedSnapshot } = require("./test-timeout.js");
 const { entryAt, lastEntry } = require("./list-entry.mts");
 const { launchTestFileCount } = require("./suite-bounded.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -403,6 +404,7 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	let escaped = false;
 	let snapshot = true;
 	const { noteExports, readsFor } = buildLiveReads(ctx, spans);
+	const wrapperCheckFor = buildCallsWrapperScript(ctx);
 	let detached = false;
 	/** @type {Walked[]} */
 	const observed = [];
@@ -520,8 +522,16 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
 		if (carriesVar("WFC_SUITE_DETACH", leading, run, spans)) escaped = true;
-		if (!isSnapshotLaunch(launch, words.map(typed), readsFor(run, leading)))
-			snapshot = false;
+		const timed = isTimedSnapshot({
+			launch,
+			words: words.map(typed),
+			isLive: readsFor(run, leading),
+			callsWrapper: wrapperCheckFor(run),
+			leading,
+			run,
+			spans,
+		});
+		if (!timed) snapshot = false;
 		foundSuite = true;
 		return launch;
 	};
