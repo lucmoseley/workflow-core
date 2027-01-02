@@ -798,8 +798,8 @@ function addedCheckVerdict(
  */
 function judgeCountGate(gate, reading, verdict) {
 	const unopened = judgeUnopenedCount(gate.command, reading, gate.now);
-	if (unopened === null) projectGate(gate, reading, verdict);
-	else verdict.refusals.push(unopened);
+	if (unopened !== null) verdict.refusals.push(unopened);
+	projectGate(gate, reading, verdict);
 }
 
 /** @param {string} reading */
