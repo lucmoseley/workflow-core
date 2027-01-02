@@ -154,7 +154,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						reader: "mine.test.ts",
 					},
 				])(
-					"rewrites the snapshot's $copy manifest alone, before planning, so the run selects its readers, and leaves the working tree's byte-identical (#1860, #8754)",
+					"holds the render in the snapshot's manifest before planning, so the run selects its readers, and leaves the working tree's $copy copy byte-identical (#1860, #8754)",
 					async ({ text, reader }) => {
 						const dir = dirtyCheckout();
 						fs.mkdirSync(path.join(dir, "docs"));
@@ -185,12 +185,12 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 				);
 
 				it("selects the test that only lists a new file's directory, though the session's write ledger does not list that file (#8754)", async () => {
-					const dir = dirtyCheckout();
+					const dir = dirtyCheckout({ linked: true });
 					fs.mkdirSync(path.join(dir, "notes"));
 					fs.writeFileSync(path.join(dir, "notes", "old.md"), "old\n");
 					fs.writeFileSync(
 						path.join(dir, "listing.test.ts"),
-						'const root = process.cwd();\nfs.readdirSync(path.join(root, "notes"));\n',
+						'fs.readdirSync(path.join(__dirname, "notes"));\n',
 					);
 					gitIn(dir, "add", "notes/old.md", "listing.test.ts");
 					gitIn(dir, "commit", "-q", "-m", "a listing reader");

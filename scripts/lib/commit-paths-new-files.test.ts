@@ -1,40 +1,30 @@
 // @vitest-environment node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { freshSandbox, store } from "./arbiter-testkit.ts";
-import { initGitRepo } from "./git-fixture.ts";
-import { runOnRealFds } from "./real-fd-run-testkit.ts";
+import { beforeEach, describe, expect, it } from "vitest";
+import { store } from "./arbiter-testkit.ts";
+import {
+	git,
+	hookScript,
+	runShowingHooks,
+	sb,
+	write,
+} from "./commit-paths-testkit.ts";
 
-const COMMIT_PATHS = path.resolve(__dirname, "..", "commit-paths.js");
 const DOC = "docs/new.md";
 const SESSION = "this-session";
 
-let hooks = "";
-const sb = freshSandbox((s) => {
-	hooks = path.join(s.dir, "hooks");
-	fs.mkdirSync(hooks);
-	initGitRepo(s.repo, hooks);
-	fs.writeFileSync(path.join(s.repo, "base.txt"), "base\n");
+beforeEach(() => {
+	write("base.txt");
 	git("add", "base.txt");
 	git("commit", "-qm", "base");
-	fs.mkdirSync(path.join(s.repo, "docs"), { recursive: true });
-	fs.writeFileSync(path.join(s.repo, DOC), "a new document\n");
-	const hook = path.join(hooks, "pre-commit");
-	fs.writeFileSync(hook, '#!/bin/sh\necho "gate: refused" >&2\nexit 1\n');
-	fs.chmodSync(hook, 0o755);
+	write(DOC);
+	hookScript("pre-commit", 'echo "gate: refused" >&2; exit 1');
 });
 
-function git(...args: string[]) {
-	return execFileSync("git", args, { cwd: sb.repo, encoding: "utf8" });
-}
-
 const commitPaths = (args = ["-m", "new doc", "--", DOC]) => {
-	const r = runOnRealFds(COMMIT_PATHS, args, {
-		cwd: sb.repo,
-		configDir: sb.home,
+	const r = runShowingHooks(args, {
 		env: { ...process.env, CLAUDE_CODE_SESSION_ID: SESSION },
 	});
 	expect(r.stderr).toContain("gate: refused");

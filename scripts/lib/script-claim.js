@@ -38,28 +38,19 @@ function whyFailed(r) {
 
 /**
  * @param {string} subject
- * @param {string | null | undefined} session
  * @param {boolean} generator
  */
-function argsFor(subject, session, generator) {
-	return [
-		subject,
-		...(session ? [session] : []),
-		...(generator ? ["--generator"] : []),
-	];
+function argsFor(subject, generator) {
+	return [subject, ...(generator ? ["--generator"] : [])];
 }
 
 /**
  * @param {string} subject
- * @param {{ claimCmd?: string | null, session?: string | null, cwd?: string,
- *   generator?: boolean }} [opts]
+ * @param {{ claimCmd?: string | null, cwd?: string, generator?: boolean }} [opts]
  * @returns {ClaimResult}
  */
-function claimByArbiter(
-	subject,
-	{ claimCmd, session, cwd, generator = false } = {},
-) {
-	const r = runArbiter("claim", argsFor(subject, session, generator), {
+function claimByArbiter(subject, { claimCmd, cwd, generator = false } = {}) {
+	const r = runArbiter("claim", argsFor(subject, generator), {
 		cmd: claimCmd,
 		cwd,
 	});
@@ -78,7 +69,7 @@ function claimByArbiter(
  * @returns {{ released: true } | { released: false, why: string }}
  */
 function releaseByArbiter(subject, { releaseCmd, generator = false } = {}) {
-	const r = runArbiter("release", argsFor(subject, null, generator), {
+	const r = runArbiter("release", argsFor(subject, generator), {
 		cmd: releaseCmd,
 	});
 	return r.status === 0
