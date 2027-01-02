@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { VERIFIED_REF } from "./lib/landing-refs.js";
+import { buildManifestText } from "./lib/read-edges-render.js";
 import { gitIn } from "./lib/repo-tree-testkit.ts";
 import type { RenderSpend } from "./lib/run-prep.mts";
 import {
@@ -35,14 +36,16 @@ const fakeWaitRender = (result: RenderResult) => {
 	return { waitRender, requests, discard };
 };
 
-const buildStaleManifestCheckout = () => {
+const buildManifestCheckout = (text: string) => {
 	const dir = dirtyCheckout();
 	fs.mkdirSync(path.join(dir, "docs"));
-	fs.writeFileSync(path.join(dir, EDGES_FILE), "stale\n");
+	fs.writeFileSync(path.join(dir, EDGES_FILE), text);
 	gitIn(dir, "add", EDGES_FILE);
-	gitIn(dir, "commit", "-q", "-m", "stale manifest");
+	gitIn(dir, "commit", "-q", "-m", "manifest");
 	return dir;
 };
+
+const buildStaleManifestCheckout = () => buildManifestCheckout("stale\n");
 
 const freshening = {
 	renderEdges: () => ({
@@ -52,31 +55,37 @@ const freshening = {
 };
 
 describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)", () => {
-	it("opens the pinned worktree before the wait and takes the child's render for the selection, rendering nothing after its probe and leaving the working tree's manifest alone (#7969, #8754)", async () => {
-		const dir = buildStaleManifestCheckout();
-		const wrapperRender = vi.fn(freshening.renderEdges);
-		const { waitRender, requests } = fakeWaitRender({
-			state: "rendered",
-			err: "",
-			edges: freshening.renderEdges(),
-			renders: [],
-		});
-		const { code, seen } = await runSeeing(dir, ["--queue", "--changed"], {
-			pid: 7977,
-			sessionId: "mine",
-			snapshotOwner: null,
-			queueDir: qdir(),
-			...freshening,
-			renderEdges: wrapperRender,
-			waitRender,
-		});
-		expect(code).toBe(0);
-		expect(wrapperRender).toHaveBeenCalledTimes(1);
-		expect(requests).toEqual([{ dir: worktreeOf(dir, 7977), home: dir }]);
-		expect(seen.cwd).toBe(worktreeOf(dir, 7977));
-		expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe("stale\n");
-		expect(fs.existsSync(worktreeOf(dir, 7977))).toBe(false);
-	});
+	it.each([
+		{ copy: "stale", text: "stale\n" },
+		{ copy: "current", text: buildManifestText(freshening.renderEdges()) },
+	])(
+		"opens the pinned worktree before the wait and takes the child's render for the selection, rendering nothing after its probe and leaving the working tree's $copy manifest byte-identical (#7969, #8754)",
+		async ({ text }) => {
+			const dir = buildManifestCheckout(text);
+			const wrapperRender = vi.fn(freshening.renderEdges);
+			const { waitRender, requests } = fakeWaitRender({
+				state: "rendered",
+				err: "",
+				edges: freshening.renderEdges(),
+				renders: [],
+			});
+			const { code, seen } = await runSeeing(dir, ["--queue", "--changed"], {
+				pid: 7977,
+				sessionId: "mine",
+				snapshotOwner: null,
+				queueDir: qdir(),
+				...freshening,
+				renderEdges: wrapperRender,
+				waitRender,
+			});
+			expect(code).toBe(0);
+			expect(wrapperRender).toHaveBeenCalledTimes(1);
+			expect(requests).toEqual([{ dir: worktreeOf(dir, 7977), home: dir }]);
+			expect(seen.cwd).toBe(worktreeOf(dir, 7977));
+			expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe(text);
+			expect(fs.existsSync(worktreeOf(dir, 7977))).toBe(false);
+		},
+	);
 
 	it("hands vitest the child's render cost and the snapshot's time for the run's ledger row (#7925)", async () => {
 		const dir = buildStaleManifestCheckout();
@@ -123,7 +132,7 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			waitRender,
 		});
 		expect(code).toBe(0);
-		expect(wrapperRender).toHaveBeenCalledTimes(1);
+		expect(wrapperRender).toHaveBeenCalledTimes(2);
 		expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe("stale\n");
 		expect(err).toContain(
 			"--queue: the snapshot was not rendered while waiting (under the floor) — rendering it now (#7977).\n",

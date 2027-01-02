@@ -1825,7 +1825,7 @@ function readNewFiles({ paths, toAdd, created }) {
 }
 
 /**
- * #7734
+ * #8754
  * @param {NamedPaths} named
  */
 function recordNewFiles(named) {
