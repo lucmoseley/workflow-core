@@ -1,13 +1,13 @@
 import os from "node:os";
 import path from "node:path";
 import { hostRoot } from "./host-root.js";
-import { chargeMb } from "./launch-charge.js";
+import type { chargeMb } from "./launch-charge.js";
 import { lastEntry } from "./list-entry.mts";
 import { MEMORY_MAX_BYTES } from "./session-scope.js";
 
 interface QueueKind {
 	queueName: string;
-	fallbackMb: () => number;
+	fallbackMb: (charge: typeof chargeMb) => number;
 	plural: string;
 	placeKind: string | undefined;
 	countsForEveryKind?: true;
@@ -24,20 +24,20 @@ interface QueueKind {
 const KIND_TABLE = {
 	suite: {
 		queueName: "wfc-suite-queue",
-		fallbackMb: () => chargeMb({ kind: "suite" }),
+		fallbackMb: (charge) => charge({ kind: "suite" }),
 		plural: "suites",
 		placeKind: undefined,
 		countsForEveryKind: true,
 	},
 	tsc: {
 		queueName: "wfc-tsc-queue",
-		fallbackMb: () => chargeMb({ kind: "tsc", root: hostRoot() }),
+		fallbackMb: (charge) => charge({ kind: "tsc", root: hostRoot() }),
 		plural: "type-checks",
 		placeKind: "tsc",
 	},
 	browser: {
 		queueName: "wfc-browser-queue",
-		fallbackMb: () => chargeMb({ kind: "browser" }),
+		fallbackMb: (charge) => charge({ kind: "browser" }),
 		plural: "browser checks",
 		placeKind: "browser check",
 		countsOwnClimb: true,

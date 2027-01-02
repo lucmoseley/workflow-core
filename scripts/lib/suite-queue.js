@@ -152,7 +152,7 @@ function peakMbOf(name, record) {
 	if (Number.isFinite(record.chargeMb)) return Number(record.chargeMb);
 	const { part, files } = record;
 	if (name !== QUEUE_NAME || part !== true || files === undefined)
-		return kindOfQueue(name)?.fallbackMb() ?? 0;
+		return kindOfQueue(name)?.fallbackMb(launchChargeMb) ?? 0;
 	const { workers } = weighCarried({ resolvedFiles: files, wholeSlot: false });
 	return launchChargeMb({ kind: "part", files, workers });
 }
