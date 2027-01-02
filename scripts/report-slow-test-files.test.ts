@@ -5,6 +5,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { SLOW_FILE_RULE } from "./lib/file-ci-time.js";
+import {
+	readGate,
+	STORED_BODY_ROUTES,
+	storeTicketBody,
+} from "./lib/gated-ticket-testkit.ts";
 import { installGhStubServer } from "./lib/gh-stub.ts";
 import { fakeIssueBody } from "./lib/issue-body-testkit.ts";
 import { basisFaults, resolveGate } from "./lib/issue-gate.js";
@@ -34,12 +39,19 @@ const serveGh = installGhStubServer(`const fs = require("node:fs");
 const path = require("node:path");
 const at = (f) => path.join(env.GH_STUB_DIR, f);
 fs.appendFileSync(at("gh.log"), JSON.stringify(argv) + "\\n");
+${STORED_BODY_ROUTES}
 if (argv[0] === "api" && argv[1].endsWith("/issues")) {
 	out(fs.readFileSync(at("open.json"), "utf8"));
 	exit(0);
 }
 if (argv[0] === "api" && argv[1].endsWith("/comments")) {
 	out(fs.readFileSync(at("comments-" + argv[1].split("/").at(-2) + ".json"), "utf8"));
+	exit(0);
+}
+const artifacts = /\\/runs\\/(\\d+)\\/artifacts/.exec(argv[1]);
+if (argv[0] === "api" && artifacts) {
+	const held = fs.existsSync(at("reports/" + artifacts[1])) ? fs.readdirSync(at("reports/" + artifacts[1])) : [];
+	out(JSON.stringify({ artifacts: held.map((name) => ({ name, expired: fs.existsSync(at("expired-" + artifacts[1])) })) }));
 	exit(0);
 }
 if (argv[0] === "api") {
@@ -315,8 +327,53 @@ describe("report-slow-test-files.mts", () => {
 		expect(parseListed(posted)).toEqual([SLOW]);
 		expect(resolveGate(posted).gateOn).toMatchObject({
 			condition: expect.stringContaining("8 runs have timed"),
+			command: `\`node scripts/report-slow-test-files.mts --wait-check ${SLOW} 2>&1\``,
 		});
 		expect(basisFaults(posted)).toEqual([]);
+	});
+
+	it("counts, without downloading a report, the runs that timed each waiting file's current version (#8767)", async () => {
+		vi.stubEnv("GITHUB_REPOSITORY", "o/r");
+		const [expired, unreported, ...timed] = RUN_IDS;
+		for (const id of timed) writeRun(id, { [SLOW]: 1, [FAST]: 1 });
+		writeRun(expired, { [SLOW]: 1, [FAST]: 1 });
+		fs.writeFileSync(path.join(dir, `expired-${expired}`), "");
+		writeRun(unreported, {});
+		fs.rmSync(path.join(dir, "reports", String(unreported)), {
+			recursive: true,
+		});
+		for (const id of ["99", "98", "97"])
+			writeRun(id, { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
+		const { exit, out } = await runRemote(
+			"--wait-check",
+			`${SLOW},${FAST},scripts/gone.test.ts`,
+		);
+		expect(exit).toBe(0);
+		expect(out).toContain(
+			`8 of 8 runs have timed the current version of ${FAST}\n6 run(s): ${SLOW}\n`,
+		);
+		expect(out).not.toContain("gone.test.ts");
+		expect(ghCalls().some((a) => a[1] === "download")).toBe(false);
+		expect(
+			(await runRemote("--wait-check", "scripts/gone.test.ts")).out,
+		).toMatch(/^unmet: `main` holds none of the files$/m);
+	});
+
+	it("refreshes the ticket through the real write checks, and check-gates.js then reads its count (#8767)", async () => {
+		vi.stubEnv("GITHUB_REPOSITORY", "o/r");
+		for (const id of RUN_IDS)
+			writeRun(id, { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
+		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)`;
+		writeTickets(41);
+		writeComments(41);
+		const body = storeTicketBody(dir, repo, SCRIPT);
+		const { exit, out } = await runRemote();
+		expect(exit).toBe(0);
+		expect(out).toContain("Refreshed #41.");
+		expect(body()).toContain(`--wait-check ${SLOW} 2>&1`);
+		const read = readGate(repo, 41);
+		expect(read).toContain("#41  [READING]");
+		expect(read).toContain("0 of 8 runs have timed the current version");
 	});
 
 	it("counts the lander's batch runs that are on main as GitHub has it, and no other run", async () => {

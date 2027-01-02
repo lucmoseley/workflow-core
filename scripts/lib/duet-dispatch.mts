@@ -1,4 +1,5 @@
 import path from "node:path";
+import { buildGateLines } from "./gate-lines.mts";
 import { isUnder } from "./is-under.mts";
 import { gateLineOf } from "./issue-gate.js";
 import { asObject } from "./json-shape.mts";
@@ -187,10 +188,13 @@ export function isDroppedBranchOf(
 }
 
 export function gateLines(ticket: number, program: string): string {
-	return [
-		`**Gated on:** the Duet thread's ref ${duetBranch(ticket)} lands on main or is dropped — check: \`node ${program} status ${ticket}\` — abandon if: the thread's report says it pushed nothing`,
-		"**Gate basis:** an event, not a window: the queue lander takes every remote `queue/*` ref on each run (`scripts/lib/queue-lander-adapters.js`), so the reading moves within one lander run of the push; no count; time floor none; assumes the thread pushes before its session ends",
-	].join("\n");
+	return buildGateLines({
+		condition: `the Duet thread's ref ${duetBranch(ticket)} lands on main or is dropped`,
+		check: `node ${program} status ${ticket}`,
+		abandonIf: "the thread's report says it pushed nothing",
+		basis:
+			"an event, not a window: the queue lander takes every remote `queue/*` ref on each run (`scripts/lib/queue-lander-adapters.js`), so the reading moves within one lander run of the push; no count; time floor none; assumes the thread pushes before its session ends",
+	}).join("\n");
 }
 
 interface RefState {

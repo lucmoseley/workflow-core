@@ -87,6 +87,8 @@ function rowsFrom(report, root) {
 	return rows;
 }
 
+const REPORT_ARTEFACT = "vitest-report-";
+
 const NO_ARTEFACTS =
 	/no valid artifacts found|no artifact matches any of the names or patterns/i;
 
@@ -99,12 +101,27 @@ function downloadReports(run, dir) {
 	// #6401
 	fs.rmSync(dir, { recursive: true, force: true });
 	try {
-		gh(["run", "download", run, "-p", "vitest-report-*", "-D", dir]);
+		gh(["run", "download", run, "-p", `${REPORT_ARTEFACT}*`, "-D", dir]);
 		return true;
 	} catch (e) {
 		if (NO_ARTEFACTS.test(String(caught(e).stderr ?? ""))) return false;
 		throw e;
 	}
+}
+
+/**
+ * @param {string} repo
+ * @param {string} run
+ * @returns {boolean}
+ */
+function holdsReports(repo, run) {
+	const what = `run ${run}'s artifacts`;
+	const answer = asObject(
+		ghJson(["api", `repos/${repo}/actions/runs/${run}/artifacts?per_page=100`]),
+	);
+	return objectsOrThrow(answer?.artifacts, what, { name: "string" }).some(
+		(a) => a.name.startsWith(REPORT_ARTEFACT) && a.expired !== true,
+	);
 }
 
 /**
@@ -363,6 +380,7 @@ function parseMeta(pairs) {
 module.exports = {
 	SUITE_WORKFLOW,
 	downloadReports,
+	holdsReports,
 	readNewestRun,
 	readOrThrow,
 	readSuiteRepo,

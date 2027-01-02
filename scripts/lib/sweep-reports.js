@@ -11,7 +11,9 @@ const { LANDER_BATCH_PREFIX, VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
 	SUITE_WORKFLOW,
 	downloadReports,
+	holdsReports,
 	readReports,
+	readSuiteRepo,
 } = require("./suite-timings.js");
 
 // guess: a week of sweeps at four a day, #5137
@@ -55,6 +57,24 @@ function downloadRun(run, dir, skip) {
 		const err = caught(e);
 		return skip(
 			`GitHub unreachable downloading run ${run}'s vitest reports: ${(String(err.stderr ?? "") || err.message).trim()}`,
+		);
+	}
+}
+
+/**
+ * @param {import("./check.js").Ctx} ctx
+ * @param {string} root
+ * @param {string} run
+ * @returns {boolean}
+ */
+function hasReports(ctx, root, run) {
+	const reports = ctx.value("--reports", "");
+	if (reports) return fs.existsSync(path.join(reports, run));
+	try {
+		return holdsReports(readSuiteRepo(root), run);
+	} catch (e) {
+		return ctx.skip(
+			`GitHub unreachable listing run ${run}'s artifacts: ${String(e)}`,
 		);
 	}
 }
@@ -198,6 +218,7 @@ function readSweeps(ctx) {
 
 module.exports = {
 	downloadRun,
+	hasReports,
 	listSuiteRuns,
 	listSweepRuns,
 	localRuns,

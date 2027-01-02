@@ -1,6 +1,9 @@
 import { median } from "./file-ci-time.js";
+import { buildGateLines } from "./gate-lines.mts";
 import { lastEntry } from "./list-entry.mts";
+import { buildLineRe } from "./marker-line.js";
 import { qualifyProse } from "./qualify-citations.js";
+import { requiredGroup } from "./regex-group.mts";
 import { scriptCommand } from "./script-path.js";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { TARGET_MS } from "./suite-ceiling.js";
@@ -13,6 +16,31 @@ export const TARGET_S = TARGET_MS / 1000;
 type Run = ReturnType<
 	typeof import("./lander-run-record.js").readGreenWholeRuns
 >[number];
+
+const LANDED_MARKER = "Speed-up landed";
+const LANDED_LINE = buildLineRe(
+	LANDED_MARKER,
+	"`?([^\\s`]+)",
+	"gm",
+	"(?:[-*+][ \\t]+)?",
+);
+
+export function parseLanded(oldestFirst: readonly string[]): string | null {
+	const newest = oldestFirst
+		.flatMap((body) => [...body.matchAll(LANDED_LINE)])
+		.at(-1);
+	return newest ? requiredGroup(newest, 1, LANDED_LINE) : null;
+}
+
+export interface Landing {
+	sha: string;
+	runsHolding: number;
+}
+
+const short = (sha: string) => sha.slice(0, 9);
+
+export const buildLandedReading = ({ sha, runsHolding }: Landing): string =>
+	`${Math.min(runsHolding, RUNS)} of ${RUNS} green whole-suite runs contain ${short(sha)}`;
 
 export const secs = (s: number) => `${Math.round(s)} s`;
 const day = (at: string) => at.slice(0, 10);
@@ -58,7 +86,15 @@ function buildLoadReading(last: Run[]): string[] {
 
 const COMMAND = scriptCommand("report-whole-suite-median.mts");
 
-const CUT_TESTS = `Cut the slowest test files by measured cost, profiled first. Re-read with \`${COMMAND} --dry-run\`. The daily reading closes this issue once the median is at or under the target.`;
+const CUT_TESTS = [
+	`Cut the slowest test files by measured cost, profiled first. Re-read with \`${COMMAND} --dry-run\`. The daily reading closes this issue once the median is at or under the target.`,
+	"",
+	`Once a speed-up is on \`main\`, comment here with the line below, in exactly that form, then run \`${COMMAND}\` once. That run gates this issue until ${RUNS} green whole-suite runs contain the commit, so no session is launched on work that has landed.`,
+	"",
+	"```",
+	`**${LANDED_MARKER}:** <commit>`,
+	"```",
+];
 
 function buildMachineLimit(last: Run[]): string {
 	const { cores } = lastEntry(
@@ -69,20 +105,61 @@ function buildMachineLimit(last: Run[]): string {
 	return `At this reading the machine's load, not the suite, puts the median over: the suite meets ${secs(TARGET_S)} up to a load of about ${limit.toFixed(1)} on ${cores} cores.`;
 }
 
-function buildAdvice(last: Run[]): string[] {
-	const cause = causeOf(last);
-	if (cause === "suite") return [CUT_TESTS];
-	const why =
-		cause === "machine"
-			? buildMachineLimit(last)
-			: "At this reading too few runs carry a load to tell a slow suite from a busy machine.";
+interface Hold {
+	why: string;
+	after: string;
+	gate: string[];
+}
+
+const buildLoadHold = (why: string): Hold => ({
+	why,
+	after: "the suite's own time is over the target, and the work is this:",
+	gate: buildGateLines({
+		condition:
+			"the median with each run's load taken out reads over the target",
+		check: `${COMMAND} --gate-check 2>&1`,
+		abandonIf: "the measured median is back at or under the target",
+		basis:
+			"an event, not a window: the daily reading rewrites this issue from the lander's run record.",
+	}),
+});
+
+const buildLandedHold = ({ sha }: Landing): Hold => ({
+	why: `A speed-up has landed at \`${short(sha)}\`, and the median still counts runs from before it.`,
+	after:
+		"re-read the median. If it is still over the target, the work is this:",
+	gate: buildGateLines({
+		condition: `${RUNS} green whole-suite lander runs contain the speed-up \`${short(sha)}\``,
+		check: `${COMMAND} --landed-check ${sha} 2>&1`,
+		abandonIf: "`main` does not hold that commit",
+		basis: `${RUNS} runs, the count the median is read over (\`RUNS\` in \`scripts/lib/suite-median-ticket.mts\`, R8385-2); the lander's record gains one with each whole-suite batch that passes; time floor none; assumes the record keeps every run since the speed-up`,
+	}),
+});
+
+function buildHold(last: Run[], landing: Landing | null): Hold | null {
+	switch (causeOf(last)) {
+		case "machine":
+			return buildLoadHold(buildMachineLimit(last));
+		case "undecided":
+			return buildLoadHold(
+				"At this reading too few runs carry a load to tell a slow suite from a busy machine.",
+			);
+		case "suite":
+			return landing !== null && landing.runsHolding < RUNS
+				? buildLandedHold(landing)
+				: null;
+	}
+}
+
+function buildAdvice(last: Run[], landing: Landing | null): string[] {
+	const hold = buildHold(last, landing);
+	if (hold === null) return CUT_TESTS;
 	return [
-		`${why} Cut no tests while a gate line stands below. Once it is gone, the suite's own time is over the target, and the work is this:`,
+		`${hold.why} Cut no tests while a gate line stands below. Once it is gone, ${hold.after}`,
 		"",
-		CUT_TESTS,
+		...CUT_TESTS,
 		"",
-		`**Gated on:** the median with each run's load taken out reads over the target — check: ${COMMAND} --gate-check 2>&1 — abandon if: the measured median is back at or under the target`,
-		"**Gate basis:** an event, not a window: the daily reading rewrites this issue from the lander's run record.",
+		...hold.gate,
 	];
 }
 
@@ -100,6 +177,7 @@ export function buildBody(
 	last: Run[],
 	crossing: { at: string; since: boolean },
 	files: string[],
+	landing: Landing | null,
 ): string {
 	const m = medianOf(last);
 	return qualifyProse(
@@ -116,7 +194,7 @@ export function buildBody(
 				.toReversed()
 				.map(
 					(r) =>
-						`| ${r.at.slice(0, 16).replace("T", " ")} | \`${r.sha.slice(0, 9)}\` | ${r.tester} | ${secs(r.perShardSeconds)} | ${loadCell(r)} |`,
+						`| ${r.at.slice(0, 16).replace("T", " ")} | \`${short(r.sha)}\` | ${r.tester} | ${secs(r.perShardSeconds)} | ${loadCell(r)} |`,
 				),
 			"",
 			...buildLoadReading(last),
@@ -124,7 +202,7 @@ export function buildBody(
 			"",
 			"## What to do",
 			"",
-			...buildAdvice(last),
+			...buildAdvice(last, landing),
 			"",
 			buildStandaloneLine(
 				"workflow-core's whole-suite time target, read in every adopter (workflow-core#8389).",

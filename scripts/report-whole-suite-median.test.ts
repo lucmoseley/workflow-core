@@ -4,10 +4,22 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
+import {
+	readGate,
+	STORED_BODY_ROUTES,
+	storeTicketBody,
+} from "./lib/gated-ticket-testkit.ts";
 import { installGhStubServer, readGhLog } from "./lib/gh-stub.ts";
+import { defineTemplate, setIdentity } from "./lib/git-fixture.ts";
 import { hostRoot } from "./lib/host-root.js";
-import { gateOnOf } from "./lib/issue-gate.js";
-import { firstCrossing, TITLE } from "./lib/suite-median-ticket.mts";
+import { basisFaults, gateOnOf } from "./lib/issue-gate.js";
+import { runRecordFile } from "./lib/lander-run-record.js";
+import {
+	firstCrossing,
+	parseLanded,
+	TITLE,
+} from "./lib/suite-median-ticket.mts";
+import { git } from "./lib/suite-runs-testkit.ts";
 
 const SCRIPT = path.join(__dirname, "report-whole-suite-median.mts");
 const ROOT = hostRoot();
@@ -17,6 +29,11 @@ const serveGh = installGhStubServer(`const fs = require("node:fs");
 const path = require("node:path");
 const at = (f) => path.join(env.GH_STUB_DIR, f);
 fs.appendFileSync(at("gh.log"), JSON.stringify(argv) + "\\n");
+${STORED_BODY_ROUTES}
+if (argv[0] === "api" && argv[1].endsWith("/comments")) {
+	out(fs.readFileSync(at("comments.json"), "utf8"));
+	exit(0);
+}
 if (argv[0] === "api" && argv[1].endsWith("/issues")) {
 	out(fs.readFileSync(at("open.json"), "utf8"));
 	exit(0);
@@ -50,12 +67,22 @@ const at = (i: number) =>
 
 function writeRuns(
 	seconds: number[],
-	{ shards = 1, loads = [] }: { shards?: number; loads?: number[] } = {},
+	{
+		shards = 1,
+		loads = [],
+		shas = [],
+		file = path.join(dir, "runs.jsonl"),
+	}: {
+		shards?: number;
+		loads?: number[];
+		shas?: string[];
+		file?: string;
+	} = {},
 ) {
 	const rows = seconds.flatMap((s, i) => [
 		{
 			at: at(i),
-			sha: `${i}`.padStart(40, "a"),
+			sha: shas[i] ?? `${i}`.padStart(40, "a"),
 			kind: "whole",
 			files: 0,
 			shards,
@@ -85,10 +112,7 @@ function writeRuns(
 			suiteSeconds: 9999,
 		},
 	]);
-	fs.writeFileSync(
-		path.join(dir, "runs.jsonl"),
-		`${rows.map((r) => JSON.stringify(r)).join("\n")}\n`,
-	);
+	fs.writeFileSync(file, `${rows.map((r) => JSON.stringify(r)).join("\n")}\n`);
 }
 
 function writeSweep(runId: string, files: Record<string, number>) {
@@ -183,7 +207,7 @@ describe("report-whole-suite-median.mts", () => {
 		expect(body).toContain("Cut no tests while a gate line stands below");
 		expect(gateOnOf(body)).toMatchObject({
 			command: expect.stringMatching(
-				/report-whole-suite-median\.mts --gate-check 2>&1$/,
+				/report-whole-suite-median\.mts --gate-check 2>&1`$/,
 			),
 			abandonIf: expect.any(String),
 		});
@@ -289,6 +313,149 @@ describe("report-whole-suite-median.mts", () => {
 		expect(out).toContain("9 green whole-suite lander run(s)");
 		expect(out).toContain("under the 10 a median needs");
 		expect(ghCalls()).toEqual([]);
+	});
+});
+
+const HISTORY = defineTemplate((root) => {
+	git(root, "init", "-q", "-b", "main");
+	setIdentity(root);
+	for (let i = 0; i < 13; i++)
+		git(root, "commit", "-q", "--allow-empty", "-m", `run ${i}`);
+	git(root, "checkout", "-q", "-b", "side", "main~12");
+	git(root, "commit", "-q", "--allow-empty", "-m", "side");
+	git(root, "checkout", "-q", "main");
+});
+
+describe("a landed speed-up, stated in a comment (#8767)", () => {
+	let repo: string;
+	let shas: string[];
+	beforeEach(() => {
+		repo = fs.realpathSync(HISTORY.instantiate(path.join(dir, "repo")));
+		shas = [
+			...git(repo, "rev-list", "--reverse", "main").split("\n"),
+			git(repo, "rev-parse", "side"),
+			"f".repeat(40),
+		];
+		fs.writeFileSync(
+			path.join(dir, "open.json"),
+			JSON.stringify([
+				[{ number: 41, title: TITLE, labels: [{ name: "takes:implement" }] }],
+			]),
+		);
+	});
+
+	const comment = (...bodies: string[]) =>
+		fs.writeFileSync(
+			path.join(dir, "comments.json"),
+			JSON.stringify([
+				bodies.map((body, i) => ({ body, created_at: at(i) })).toReversed(),
+			]),
+		);
+
+	const report = async (...flags: string[]) => {
+		const r = await inProcess(
+			SCRIPT,
+			["--reports", path.join(dir, "reports"), ...flags],
+			repo,
+		);
+		expect(r.exit).toBe(0);
+		return `${r.stdout}${r.stderr}`;
+	};
+
+	const writeRecord = ({ runs = shas.length, load = 6 } = {}) => {
+		writeRuns(new Array(runs).fill(300), {
+			loads: new Array(runs).fill(load),
+			shas,
+			file: runRecordFile(repo),
+		});
+	};
+
+	const gateIn = (out: string) =>
+		gateOnOf(out.slice(out.indexOf("Filed automatically")));
+
+	it.each([
+		{ contain: 9, from: 4, gated: true },
+		{ contain: 10, from: 3, gated: false },
+	])(
+		"counts the green runs that contain it, and no run on another branch or whose commit is gone: $contain of 10, gated $gated",
+		async ({ contain, from, gated }) => {
+			writeRecord();
+			const sha = shas[from] ?? "";
+			comment(`Cut two files.\n\n**Speed-up landed:** ${sha.slice(0, 12)}`);
+			const gate = gateIn(await report("--dry-run"));
+			expect(gate?.command ?? null).toBe(
+				gated
+					? `\`node scripts/report-whole-suite-median.mts --landed-check ${sha} 2>&1\``
+					: null,
+			);
+			expect(await report("--landed-check", sha)).toMatch(
+				new RegExp(`^${contain} of 10 green whole-suite runs contain`, "m"),
+			);
+		},
+	);
+
+	it("writes no gate with no such comment, and tells the session how to state one", async () => {
+		writeRecord();
+		comment("Nothing landed yet.");
+		const out = await report("--dry-run");
+		expect(gateIn(out)).toBeNull();
+		expect(out).toContain(
+			"comment here with the line below, in exactly that form, then run `node scripts/report-whole-suite-median.mts` once",
+		);
+		expect(parseLanded([out])).toBe("<commit>");
+	});
+
+	it.each(["0123456789abcdef0123456789abcdef01234567", "main"])(
+		"names %s, no commit this repo holds by that name, and gates on nothing older",
+		async (named) => {
+			writeRecord();
+			comment(
+				`**Speed-up landed:** ${shas[12]}`,
+				`**Speed-up landed:** ${named}`,
+			);
+			const out = await report("--dry-run");
+			expect(out).toContain(
+				`names ${named}, a commit this repo does not hold, so no gate waits for it`,
+			);
+			expect(gateIn(out)).toBeNull();
+			expect(await report("--landed-check", named)).toMatch(
+				new RegExp(`^unmet: this repo does not hold ${named}$`, "m"),
+			);
+		},
+	);
+
+	it("keeps the machine-load gate where both apply", async () => {
+		writeRecord({ load: 24 });
+		comment(`**Speed-up landed:** ${shas[12]}`);
+		const out = await report("--dry-run");
+		expect(gateIn(out)?.command).toContain("--gate-check");
+		expect(out).not.toContain("--landed-check");
+	});
+
+	it("passes the real write checks before any run contains it, and check-gates.js then reads its count", async () => {
+		const body = storeTicketBody(dir, repo, SCRIPT);
+		writeRecord({ runs: 12 });
+		comment(`**Speed-up landed:** \`${shas[12]}\``);
+		expect(await report()).toContain("Refreshed #41.");
+		expect(gateOnOf(body())?.command).toContain(`--landed-check ${shas[12]}`);
+		expect(basisFaults(body())).toEqual([]);
+		const read = readGate(repo, 41);
+		expect(read).toContain("#41  [READING]");
+		expect(read).toContain("0 of 10 green whole-suite runs contain");
+	});
+});
+
+describe("parseLanded", () => {
+	it("reads the newest line, bulleted, in backticks or with words after it", () => {
+		expect(
+			parseLanded([
+				"**Speed-up landed:** 1111111",
+				"Done.\r\n- **Speed-up landed:** `2222222` — split two files\r\nMore.",
+			]),
+		).toBe("2222222");
+		expect(
+			parseLanded(["Say **Speed-up landed:** 1111111", "**Speed-up landed:**"]),
+		).toBeNull();
 	});
 });
 

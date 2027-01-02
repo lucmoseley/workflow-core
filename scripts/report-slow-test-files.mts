@@ -2,7 +2,7 @@
 // #8096
 import type { CheckSpec, Ctx } from "./lib/check.js";
 import { runCheck } from "./lib/check.js";
-import { readCurrentTimes } from "./lib/current-times.mts";
+import { countCurrentRuns, readCurrentTimes } from "./lib/current-times.mts";
 import {
 	judgedNothing,
 	judgeSlowFiles,
@@ -10,40 +10,27 @@ import {
 } from "./lib/file-ci-time.js";
 import { ghOpenIssuesWithLabel } from "./lib/gh.js";
 import { hostRoot } from "./lib/host-root.js";
-import { readIssueComments } from "./lib/issue-comments.mts";
 import { originLabel } from "./lib/issue-origin.js";
 import { stringOrEmpty } from "./lib/json-shape.mts";
 import {
 	BUDGET,
 	buildBody,
+	buildWaitReading,
 	parseListed,
 	parseReasons,
+	parseWaiting,
 	splitByReason,
 	TITLE,
 } from "./lib/slow-test-ticket.mts";
 import { takesLabel } from "./lib/takes-label.js";
-import {
-	closeCleared,
-	fileOrRefresh,
-	findTrackingIssuesByPrefix,
-} from "./lib/tracking-issue.js";
+import { readTicketComments } from "./lib/ticket-comments.mts";
+import { closeCleared, fileOrRefresh } from "./lib/tracking-issue.js";
 
 const ORIGIN = originLabel("repo-checks-script");
 
 const OVER_BUDGET = `over ${BUDGET} in ${SLOW_FILE_RULE.over} of its last ${SLOW_FILE_RULE.readings} runs`;
 
 const TICKET = { title: TITLE, label: ORIGIN };
-
-function readStatedReasons(): ReturnType<typeof parseReasons> {
-	const comments = findTrackingIssuesByPrefix(
-		{ titlePrefix: TITLE, label: ORIGIN },
-		"all",
-	)
-		.filter((t) => t.title === TITLE)
-		.flatMap((t) => readIssueComments("{owner}/{repo}", t.number))
-		.sort((a, b) => a.created_at.localeCompare(b.created_at));
-	return parseReasons(comments.map((c) => c.body));
-}
 
 function readListedFiles(): string[] {
 	const ticket = ghOpenIssuesWithLabel(ORIGIN).find((i) => i.title === TITLE);
@@ -53,10 +40,20 @@ function readListedFiles(): string[] {
 export const SPEC: CheckSpec = {
 	name: "slow-test-files",
 	usage:
-		"node report-slow-test-files.mts [--reports <dir>] [--dry-run] [--json]",
-	valueFlags: ["--reports"],
+		"node report-slow-test-files.mts [--reports <dir>] [--dry-run | --wait-check <file,…>] [--json]",
+	valueFlags: ["--reports", "--wait-check"],
 	flags: ["--dry-run"],
 	run(ctx: Ctx) {
+		const waitingFor = ctx.value("--wait-check");
+		if (waitingFor !== null) {
+			const counts = countCurrentRuns(
+				ctx,
+				hostRoot(),
+				parseWaiting(waitingFor),
+			);
+			for (const line of buildWaitReading(counts)) ctx.say(line);
+			return { okLine: "gate read, nothing filed." };
+		}
 		const times = readCurrentTimes(ctx, hostRoot());
 		const verdict = judgeSlowFiles(times.sweeps);
 		if (!verdict.judged) ctx.skip(judgedNothing(verdict.runs));
@@ -74,7 +71,10 @@ export const SPEC: CheckSpec = {
 		};
 		if (over.length === 0 && waiting.length === 0)
 			return close(`no test file's current version is ${OVER_BUDGET}`);
-		const { toCut, excused } = splitByReason(over, readStatedReasons());
+		const { toCut, excused } = splitByReason(
+			over,
+			parseReasons(readTicketComments(TICKET)),
+		);
 		for (const f of excused)
 			ctx.say(
 				`  ${Math.round(f.medianSeconds)} s  ${f.file}, not to be cut: ${f.reason}`,

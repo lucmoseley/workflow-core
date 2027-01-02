@@ -1,8 +1,10 @@
 import type { SlowFile } from "./file-ci-time.js";
 import { MEDIAN_RULE, SLOW_FILE_RULE } from "./file-ci-time.js";
+import { buildBasisLine, buildGateLines } from "./gate-lines.mts";
 import { buildLineRe } from "./marker-line.js";
 import { requiredGroup } from "./regex-group.mts";
 import { scriptCommand } from "./script-path.js";
+import { shellQuote } from "./sh-quote.mts";
 import { buildStandaloneLine } from "./standalone-line.js";
 import { FILE_BUDGET_MS, FILE_LIMIT_MS } from "./suite-ceiling.js";
 
@@ -76,13 +78,34 @@ export function splitByReason(
 }
 
 const WAITING_HEADING = "Waiting for readings";
+const WAITING_SEPARATOR = ",";
+
+export const parseWaiting = (given: string): string[] =>
+	given.split(WAITING_SEPARATOR);
 
 const SWEEP_EVERY_HOURS = 6;
 const RUNS_TO_LIST = SLOW_FILE_RULE.readings;
 
-const WAIT_BASIS = `**Gate basis:** ${RUNS_TO_LIST} runs, the readings the listing rule needs (\`SLOW_FILE_RULE\` in \`scripts/lib/file-ci-time.js\`, #8184); the scheduled sweep alone gives ${24 / SWEEP_EVERY_HOURS} readings a day (its cron in \`.github/workflows/scheduled-checks.yml\`), so ${RUNS_TO_LIST} runs take at most ${RUNS_TO_LIST * SWEEP_EVERY_HOURS} hours; time floor none; assumes each sweep uploads its reports`;
+const WAIT_BASIS = `${RUNS_TO_LIST} runs, the readings the listing rule needs (\`SLOW_FILE_RULE\` in \`scripts/lib/file-ci-time.js\`, #8184); the scheduled sweep alone gives ${24 / SWEEP_EVERY_HOURS} readings a day (its cron in \`.github/workflows/scheduled-checks.yml\`), so ${RUNS_TO_LIST} runs take at most ${RUNS_TO_LIST * SWEEP_EVERY_HOURS} hours; time floor none; assumes each sweep uploads its reports`;
 
-const WAIT_GATE = `**Gated on:** ${RUNS_TO_LIST} runs have timed the current version of a file under "${WAITING_HEADING}" — abandon if: \`main\` holds none of those files`;
+const COMMAND = scriptCommand("report-slow-test-files.mts");
+
+const buildWaitGate = (waiting: readonly string[]): string[] =>
+	buildGateLines({
+		condition: `${RUNS_TO_LIST} runs have timed the current version of a file under "${WAITING_HEADING}"`,
+		check: `${COMMAND} --wait-check ${shellQuote(waiting.join(WAITING_SEPARATOR))} 2>&1`,
+		abandonIf: "`main` holds none of those files",
+		basis: WAIT_BASIS,
+	});
+
+export function buildWaitReading(runsByFile: ReadonlyMap<string, number>) {
+	const [most, ...rest] = [...runsByFile].sort(([, a], [, b]) => b - a);
+	if (most === undefined) return ["unmet: `main` holds none of the files"];
+	return [
+		`${most[1]} of ${RUNS_TO_LIST} runs have timed the current version of ${most[0]}`,
+		...rest.map(([file, runs]) => `${runs} run(s): ${file}`),
+	];
+}
 
 export function buildBody({
 	toCut,
@@ -94,7 +117,7 @@ export function buildBody({
 	waiting: readonly string[];
 }): string {
 	return [
-		...(toCut.length === 0 ? [WAIT_GATE, WAIT_BASIS, ""] : []),
+		...(toCut.length === 0 ? [...buildWaitGate(waiting), ""] : []),
 		"Filed automatically by `scripts/report-slow-test-files.mts`. **Edit it by hand and the next reading silently overwrites it** — put anything you want kept in a comment.",
 		"",
 		`The one ticket for every test file over the ${BUDGET} per-file budget (base §X8 (5)) in at least ${SLOW_FILE_RULE.over} of the last ${RUNS_TO_LIST} runs of its current version, each shown at its median. A file over the ${LIMIT} limit at the median of its last ${MEDIAN_RULE.readings} is listed on those alone. Scheduled sweeps and the lander's batch runs both count.`,
@@ -126,7 +149,7 @@ export function buildBody({
 					"",
 					...waiting.map((file) => `- \`${file}\``),
 					"",
-					...(toCut.length > 0 ? [WAIT_BASIS, ""] : []),
+					...(toCut.length > 0 ? [buildBasisLine(WAIT_BASIS), ""] : []),
 				]
 			: []),
 		"## What to do",
@@ -137,7 +160,7 @@ export function buildBody({
 		REASON_FORMAT,
 		"```",
 		"",
-		`A file's newest line counts. A reason lapses once the file's median passes ${REASON_GROWTH} times the time it states; withdraw one with \`${WITHDRAWAL_FORMAT}\`. A file over ${LIMIT} is listed for cutting whatever its reason. Re-read the list with \`${scriptCommand("report-slow-test-files.mts")} --dry-run\`. The next reading closes this issue once every file so listed has a reason and none it lists is waiting for readings.`,
+		`A file's newest line counts. A reason lapses once the file's median passes ${REASON_GROWTH} times the time it states; withdraw one with \`${WITHDRAWAL_FORMAT}\`. A file over ${LIMIT} is listed for cutting whatever its reason. Re-read the list with \`${COMMAND} --dry-run\`. The next reading closes this issue once every file so listed has a reason and none it lists is waiting for readings.`,
 		"",
 		buildStandaloneLine("the per-file test-speed budgets (#1797, #4283)."),
 	].join("\n");
