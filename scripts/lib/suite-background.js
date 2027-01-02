@@ -31,7 +31,6 @@ const {
 	suiteLaunchKind,
 	buildLiveReads,
 	buildRunLaunchPorts,
-	buildCallsWrapperScript,
 	isNamedPytestRun,
 	pytestRunWords,
 	isTimedSnapshot,
@@ -353,17 +352,11 @@ function findLaunches(parsed, ctx, portsOf) {
 	const opened = new Map();
 	/** @param {Walked} cmd */
 	const openedBy = (cmd) => opened.get(cmd) ?? [];
-	const wrapperCheckFor = buildCallsWrapperScript(ctx);
 	/** @param {import("./shell-parse.js").Parsed} at @returns {Frame} */
 	const frameAt = (at) => {
 		const known = frames.get(at);
 		if (known) return known;
-		const frame = buildFrame(at, ctx, {
-			portsOf,
-			wrapperCheckFor,
-			openedBy,
-			frameAt,
-		});
+		const frame = buildFrame(at, ctx, { portsOf, openedBy, frameAt });
 		frames.set(at, frame);
 		return frame;
 	};
@@ -396,16 +389,11 @@ function noteOpened(opened, script) {
  * @param {import("./shell-parse.js").Parsed} parsed
  * @param {Ctx} ctx
  * @param {{ portsOf: import("./suite-launch.js").RunLaunchPorts,
- *   wrapperCheckFor: ReturnType<typeof buildCallsWrapperScript>,
  *   openedBy: (cmd: Walked) => NestedScript[],
  *   frameAt: (parsed: import("./shell-parse.js").Parsed) => Frame }} with
  * @returns {Frame}
  */
-function buildFrame(
-	parsed,
-	ctx,
-	{ portsOf, wrapperCheckFor, openedBy, frameAt },
-) {
+function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 	const text = parsed.subject;
 	const { spans, chains } = parsed;
 	const places = typedPlaces(parsed);
@@ -529,14 +517,15 @@ function buildFrame(
 	 */
 	const noteLaunch = (leading, run) => {
 		const { words } = run;
-		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
+		const ports = portsOf(run);
+		const launch = suiteLaunchKind(words.map(typed), ports);
 		if (!launch) return null;
 		if (carriesVar("WFC_SUITE_DETACH", leading, run, spans)) escaped = true;
 		const isSnapshot = isTimedSnapshot({
 			launch,
 			words: words.map(typed),
 			isLive: readsFor(run, leading),
-			callsWrapper: wrapperCheckFor(run),
+			callsWrapper: ports.callsWrapper,
 			leading,
 			run,
 			spans,
