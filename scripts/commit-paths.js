@@ -1825,7 +1825,7 @@ function readNewFiles({ paths, toAdd, created }) {
 }
 
 /**
- * #5891, #7734
+ * #8754
  * @param {NamedPaths} named
  */
 function recordNewFiles(named) {
@@ -1837,7 +1837,7 @@ function recordNewFiles(named) {
 		core.logError("record new files", e);
 		const names = [...named.paths, ...named.created];
 		err(
-			`${NAME}: the new files among ${names.join(", ")} were not recorded as this session's (${caught(e).message}), so a test run's freshen leaves their read edges out until they are committed (#5891).\n`,
+			`${NAME}: the new files among ${names.join(", ")} were not recorded as this session's (${caught(e).message}), so a test run or a stop guard reading the write ledger may not count them as its own until they are committed.\n`,
 		);
 	}
 }

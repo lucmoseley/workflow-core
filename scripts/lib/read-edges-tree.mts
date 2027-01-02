@@ -7,7 +7,7 @@ interface WorkingTree {
 	read: (p: string) => string;
 }
 
-export const gitList = (root: string, args: string[]): string[] =>
+const gitList = (root: string, args: string[]): string[] =>
 	execGit(args, { cwd: root, timeout: GIT_TIMEOUT_MS })
 		.toString("utf8")
 		.split("\0")

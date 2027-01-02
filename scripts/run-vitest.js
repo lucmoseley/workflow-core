@@ -38,7 +38,6 @@ const {
 	driftClause,
 	freshenSnapshotTree,
 	renderDrift,
-	shareManifest,
 } = require("./lib/manifest-freshen.js");
 const {
 	dirPath,
@@ -1183,7 +1182,6 @@ function refuseNarrowing(options, cause) {
  *    { renderEdges?: () => Record<string, string[]>,
  *      pin?: LaunchPin|null,
  *      commitLedger?: import("./lib/own-work.js").CommitLedger,
- *      claimFn?: import("./lib/manifest-freshen.js").ClaimFn,
  *      renderSnapshot?: import("./lib/manifest-freshen.js").RenderSnapshot,
  *      snapshotOwner?: number|null,
  *      waitRender?: typeof startWaitRender|null,
@@ -1553,13 +1551,6 @@ async function renderFirst(prepared, dir, root, options) {
 		for (const spend of result.renders) noteRender(spend, { inWait: true });
 		const err = options.err ?? process.stderr;
 		err.write(result.err);
-		if (result.rewrite && root !== dir)
-			shareManifest(root, result.rewrite, {
-				session: sessionOf(options),
-				...(options.claimFn ? { claimFn: options.claimFn } : {}),
-				out: options.out ?? process.stdout,
-				err,
-			});
 		return result.edges;
 	}
 	if (result?.state === "skipped" || result?.state === "failed")
@@ -1583,7 +1574,6 @@ function prepareInWait(options) {
 	const render = waitRender({
 		dir: made.dir,
 		home: options.root ?? TREE_ROOT,
-		session: sessionOf(options),
 	});
 	let taken = false;
 	return {
@@ -1603,9 +1593,6 @@ function prepareInWait(options) {
 		},
 	};
 }
-
-/** @param {{ sessionId?: string }} options */
-const sessionOf = (options) => options.sessionId || idSeam.fromEnv() || null;
 
 /** @param {LaunchRoute} route */
 function snapshotLabel(route) {
@@ -1636,16 +1623,12 @@ function pinLaunch(route, options) {
 /**
  * @param {string} dir
  * @param {string} home
- * @param {RouteOptions & { ledger?: Ledger }} options
+ * @param {RouteOptions} options
  */
 function freshenSnapshot(dir, home, options) {
 	return freshenSnapshotTree(dir, home, {
-		session: sessionOf(options),
-		...(options.ledger ? { ledger: options.ledger } : {}),
 		...(options.renderEdges ? { render: options.renderEdges } : {}),
-		...(options.claimFn ? { claimFn: options.claimFn } : {}),
 		...(options.renderSnapshot ? { snapshot: options.renderSnapshot } : {}),
-		out: options.out ?? process.stdout,
 		err: options.err ?? process.stderr,
 	});
 }

@@ -8,8 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
 import { renderWhenFree, startWaitRender } from "./wait-render.mts";
 
-const SNAP_REQUEST = { dir: "/snap", home: "/home", session: null };
-const REQUEST = { dir: "/snap", home: "/home", session: "s1", parent: 1 };
+const SNAP_REQUEST = { dir: "/snap", home: "/home" };
+const REQUEST = { dir: "/snap", home: "/home", parent: 1 };
 
 const fakeLock = (freeAfter: number) => {
 	let tries = 0;
@@ -36,7 +36,7 @@ const buildSayInto = (said: unknown[]) => ({
 });
 const noSleep = () => Promise.resolve();
 const EDGES = { "a.js": ["a.test.ts"] };
-const buildUnchanged = () => ({ edges: {}, rewrite: null });
+const buildUnchanged = () => ({});
 
 describe("the in-wait render child (#7977)", () => {
 	describe("renderWhenFree", () => {
@@ -51,13 +51,13 @@ describe("the in-wait render child (#7977)", () => {
 				alive: () => true,
 				render: (request, err) => {
 					err.write(`err ${request.dir}\n`);
-					return { edges: EDGES, rewrite: { given: null, text: "t" } };
+					return EDGES;
 				},
 			});
 			expect(said).toEqual([
 				{ state: "locked-out" },
 				{ state: "rendering" },
-				{ rewrite: { given: null, text: "t" }, edges: EDGES },
+				{ edges: EDGES },
 				{ state: "rendered", err: "err /snap\n", renders: [] },
 			]);
 			expect(calls.released).toBe(1);
@@ -73,7 +73,7 @@ describe("the in-wait render child (#7977)", () => {
 				...buildSayInto(said),
 				lock: fakeLock(0).lock,
 				...roomy,
-				render: () => ({ edges: EDGES, rewrite: null }),
+				render: () => EDGES,
 				takeRenders: () => taken.shift() ?? [],
 			});
 			expect(said.at(-1)).toEqual({
@@ -140,7 +140,7 @@ describe("the in-wait render child (#7977)", () => {
 				...roomy,
 				render: (_request, err) => {
 					err.write("left alone: drift\n");
-					return { edges: null, rewrite: null };
+					return null;
 				},
 			});
 			expect(said.at(-1)).toEqual({
@@ -210,14 +210,13 @@ ${body}
 		it("waits at slot open for a child that is rendering, and takes its render", async () => {
 			const script = buildChildScript(`say({ state: "rendering" });
 setImmediate(() => {
-	hand({ rewrite: { given: null, text: "t" }, edges: { "a.js": ["a.test.ts"] } });
+	hand({ edges: { "a.js": ["a.test.ts"] } });
 	say({ state: "rendered", err: request.dir });
 });`);
 			const render = startWaitRender(SNAP_REQUEST, script);
 			expect(await render.settle()).toEqual({
 				state: "rendered",
 				err: "/snap",
-				rewrite: { given: null, text: "t" },
 				edges: EDGES,
 				renders: [],
 			});
@@ -228,7 +227,7 @@ setImmediate(() => {
 				startWaitRender(
 					SNAP_REQUEST,
 					buildChildScript(
-						`hand({ rewrite: null, edges: { "a.js": ["a.test.ts"] } });
+						`hand({ edges: { "a.js": ["a.test.ts"] } });
 say({ state: "rendered", err: "", renders: ${renders} });`,
 					),
 				).settle();
@@ -239,14 +238,12 @@ say({ state: "rendered", err: "", renders: ${renders} });`,
 			).toEqual({
 				state: "rendered",
 				err: "",
-				rewrite: null,
 				edges: EDGES,
 				renders: [{ ms: 1500, parsed: 2, files: 10 }],
 			});
 			expect(await settled('"fast"')).toEqual({
 				state: "rendered",
 				err: "",
-				rewrite: null,
 				edges: EDGES,
 				renders: [],
 			});
@@ -256,7 +253,7 @@ say({ state: "rendered", err: "", renders: ${renders} });`,
 			const answer = await startWaitRender(
 				SNAP_REQUEST,
 				buildChildScript(
-					`hand({ rewrite: null, edges: {} });
+					`hand({ edges: {} });
 say({ state: "rendered", err: ${err} });`,
 				),
 			).settle();
@@ -343,7 +340,7 @@ setInterval(() => {}, 1000);`);
 			const render = startWaitRender(
 				SNAP_REQUEST,
 				buildChildScript(
-					`hand({ rewrite: null, edges: { "a.js": ["a.test.ts"] } });
+					`hand({ edges: { "a.js": ["a.test.ts"] } });
 say({ state: "rendered", err: "", renders: [{ ms: 800, parsed: 0, files: 4 }] });`,
 				),
 			);

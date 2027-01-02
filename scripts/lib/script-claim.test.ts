@@ -23,13 +23,11 @@ function stub(body: string): string {
 }
 
 describe("claimByArbiter", () => {
-	it("hands the stand-in the subject, then the session, then --generator", () => {
+	it("hands the stand-in the subject, then --generator", () => {
 		const claimCmd = stub('echo "$@" >&2');
-		expect(
-			claimByArbiter("docs/x.md", { claimCmd, session: "s1", generator: true }),
-		).toEqual({
+		expect(claimByArbiter("docs/x.md", { claimCmd, generator: true })).toEqual({
 			outcome: "claimed",
-			warning: "docs/x.md s1 --generator",
+			warning: "docs/x.md --generator",
 		});
 	});
 
