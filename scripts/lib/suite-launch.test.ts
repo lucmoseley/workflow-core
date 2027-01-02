@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { parseCommand, unwrap, walkCommands } from "./shell-parse.js";
-import { literal, QUOTED } from "./shell-words.js";
+import { literal, NO_RUN_ENV, QUOTED } from "./shell-words.js";
 import {
 	ASSUMED_WRAPPER_PORTS,
 	asPytestRun,
@@ -9,7 +9,7 @@ import {
 	hasNamedTestFiles,
 	isOtherRunner,
 	isQueueable,
-	isSnapshotLaunch,
+	isTimedSnapshot,
 	isWholePytestRun,
 	NO_HOST_PORTS,
 	otherSuiteOf,
@@ -56,6 +56,21 @@ const ports = {
 		() => [],
 	)({ dirs: () => ["/repo"] }).isWrapperScript,
 };
+
+const isTimed = (
+	launch: Parameters<typeof isTimedSnapshot>[0]["launch"],
+	words: string[],
+	isLive: Parameters<typeof isTimedSnapshot>[0]["isLive"],
+) =>
+	isTimedSnapshot({
+		launch,
+		words,
+		isLive,
+		callsWrapper: () => true,
+		leading: [],
+		run: NO_RUN_ENV,
+		spans: [],
+	});
 
 const kindOf = (command: string) => {
 	const parsed = parseCommand(command, {});
@@ -197,9 +212,7 @@ describe("suiteLaunchKind", () => {
 		(command, snapshot) => {
 			const words = command.split(" ");
 			const launch = suiteLaunchKind(words, ports);
-			expect(launch && isSnapshotLaunch(launch, words, () => true)).toBe(
-				snapshot,
-			);
+			expect(launch && isTimed(launch, words, () => true)).toBe(snapshot);
 		},
 	);
 
@@ -215,7 +228,7 @@ describe("suiteLaunchKind", () => {
 			const asked: string[] = [];
 			expect(
 				launch &&
-					isSnapshotLaunch(launch, words, (queueRun) => {
+					isTimed(launch, words, (queueRun) => {
 						asked.push([queueRun.script, ...queueRun.command].join(" "));
 						return live;
 					}),

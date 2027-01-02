@@ -712,7 +712,7 @@ const isSnapshotLaunch = (launch, words, isLive) => {
 	);
 };
 
-const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
+const TEST_TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
 
 /**
  * @param {object} at
@@ -721,7 +721,7 @@ const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
  * @param {LiveReads} at.isLive
  * @param {(script: string) => boolean} at.callsWrapper
  * @param {string[]} at.leading
- * @param {import("./shell-parse.js").CommandRun} at.run
+ * @param {import("./shell-words.js").RunEnv} at.run
  * @param {string[]} at.spans
  */
 const isTimedSnapshot = ({
@@ -739,7 +739,7 @@ const isTimedSnapshot = ({
 		(launch.queueRun !== null ||
 			launch.kind === "wrapper" ||
 			callsWrapper(launch.script)) &&
-		!carriesVar(TIMEOUT_ESCAPE_VAR, leading, run, spans)
+		!carriesVar(TEST_TIMEOUT_ESCAPE_VAR, leading, run, spans)
 	);
 };
 
@@ -774,7 +774,8 @@ function parsePackageScripts(got, say) {
 
 /**
  * @typedef {{ dirs: () => readonly string[] }} RunDirs
- * @typedef {(run: RunDirs) => LaunchPorts} RunLaunchPorts
+ * @typedef {(run: RunDirs) => LaunchPorts
+ *   & { callsWrapper: (script: string) => boolean }} RunLaunchPorts
  * @typedef {Pick<import("./shell-parse.js").WalkPorts, "cwd" | "fallbackCwd">
  *   & PackageReads} CallReads
  * @typedef {(scripts: Record<string, unknown> | null, script: string) => boolean} ScriptJudge
@@ -795,9 +796,11 @@ function buildRunLaunchPorts(call, runners) {
 		const body = scripts[script];
 		return hasWrapperCall(typeof body === "string" ? body : null);
 	});
+	const callsWrapperFor = buildRunScriptCheck(scriptsAt, isWrapperCall);
 	return (run) => ({
 		runners,
 		isWrapperScript: wrapperCheckFor(run),
+		callsWrapper: callsWrapperFor(run),
 		packageScripts: () => scriptsAt(run.dirs()[0] ?? ""),
 	});
 }
@@ -809,11 +812,14 @@ function buildRunLaunchPorts(call, runners) {
 const buildCallsWrapperScript = (call) =>
 	buildRunScriptCheck(
 		buildScriptsReader(call, "no npm script counted as running run-vitest.js"),
-		(scripts, script) => {
-			const body = scripts?.[script];
-			return typeof body === "string" && body !== "" && hasWrapperCall(body);
-		},
+		isWrapperCall,
 	);
+
+/** @type {ScriptJudge} */
+function isWrapperCall(scripts, script) {
+	const body = scripts?.[script];
+	return typeof body === "string" && body !== "" && hasWrapperCall(body);
+}
 
 /**
  * @param {CallReads} call
@@ -900,7 +906,6 @@ module.exports = {
 	TEST_PY_WORKERS,
 	buildCallsWrapperScript,
 	buildRunLaunchPorts,
-	isSnapshotLaunch,
 	isTimedSnapshot,
-	TIMEOUT_ESCAPE_VAR,
+	TEST_TIMEOUT_ESCAPE_VAR,
 };
