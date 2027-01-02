@@ -67,7 +67,7 @@ describe.skipIf(!hasProc)(
 			const child = spawn("sleep", ["30"], { env, stdio: "ignore" });
 			children.push(child);
 			const pid = child.pid as number;
-			// `spawn` can fire before the kernel shows the new image's environ (#8765).
+			// #8765
 			await vi.waitFor(() =>
 				expect(fs.readFileSync(`/proc/${pid}/environ`, "utf8")).toContain(PATH),
 			);
