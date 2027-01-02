@@ -2354,6 +2354,66 @@ it('polls again a run read gh could not send, starting no local run, paired with
 	expect(a.asked).toEqual([]);
 });
 
+const noRoute = () =>
+	Object.assign(new Error("gh"), {
+		stderr:
+			'Get "https://api.github.com/x": dial tcp 20.26.156.210:443: connect: no route to host',
+	});
+
+it('polls a second pass\'s run read the network dropped, rather than ending it unread, paired with "reads a run read that fails on anything but the network as no verdict" (#8758)', async () => {
+	const r = queueReads([
+		() => {
+			throw noRoute();
+		},
+		() => [buildRun(1, "success")],
+	]);
+	const a = adopterOf(r);
+	expect(
+		await a.tester.verdict(BATCH0, SHA, ["scripts/lib/a.test.ts"]),
+	).toMatchObject({ kind: "green" });
+	expect(a.asked).toEqual([]);
+});
+
+it('reads a dispatch or rerun the network dropped as a transient no verdict, paired with "tests locally an adopter\'s whole run whose rerun is refused on anything but the network (#5511)" (#8758)', async () => {
+	const dropped = queueReads([() => []]);
+	dropped.dispatch = () => {
+		throw noRoute();
+	};
+	const unrerun = queueReads([() => [buildRun(5, "failure")]]);
+	unrerun.jobsOf = () => unreadied("Install test tools");
+	unrerun.rerun = () => {
+		throw noRoute();
+	};
+	for (const [r, place, files] of [
+		[dropped, ISO1, ["scripts/lib/a.test.ts"]],
+		[unrerun, BATCH0, []],
+	] as const) {
+		const a = adopterOf(r);
+		expect(await a.tester.verdict(place, SHA, [...files])).toMatchObject({
+			kind: "unknown",
+			transient: true,
+		});
+		expect(a.asked).toEqual([]);
+	}
+});
+
+it('waits for the run to appear from the first read GitHub answers, not across an outage, paired with "polls again a run read gh could not send" (#8758)', async () => {
+	const down = () => {
+		throw noRoute();
+	};
+	const r = queueReads([
+		...Array.from({ length: 16 }, () => down),
+		() => [],
+		() => [buildRun(1, "success")],
+	]);
+	const a = adopterOf(r);
+	expect(await a.tester.verdict(BATCH0, SHA)).toMatchObject({
+		kind: "green",
+		run: 1,
+	});
+	expect(a.asked).toEqual([]);
+});
+
 it("tests locally a named rerun on an adopter whose day's cap is spent, dispatching nothing, where workflow-core reads no verdict (#5511)", async () => {
 	const root = namedRoot();
 	fs.writeFileSync(

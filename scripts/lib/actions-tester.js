@@ -786,30 +786,48 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 
 /**
+ * @template T
+ * @param {() => T} read
+ * @param {Poll} poll
+ * @param {number} [start]
+ * @returns {Promise<T>}
+ */
+async function pollRead(read, { wait, now }, start = now()) {
+	while (true) {
+		try {
+			return read();
+		} catch (err) {
+			if (!isNetworkFault(err) || now() - start >= RUN_BOUND_MS) throw err;
+			await wait(POLL_MS);
+		}
+	}
+}
+
+/**
  * @template {SuiteRunVerdict} T
  * @param {() => T} read
  * @param {(err: unknown) => AskVerdict} unread
  * @param {Poll} poll
  * @returns {Promise<T | AskVerdict>}
  */
-async function pollRun(read, unread, { wait, now }) {
+async function pollRun(read, unread, poll) {
+	const { wait, now } = poll;
 	const start = now();
+	/** @type {number|undefined} */
+	let answered;
 	while (true) {
 		/** @type {T} */
 		let v;
 		try {
-			v = read();
+			v = await pollRead(read, poll, start);
 		} catch (err) {
-			if (!isNetworkFault(err) || now() - start >= RUN_BOUND_MS)
-				return unread(err);
-			await wait(POLL_MS);
-			continue;
+			return unread(err);
 		}
-		const waited = now() - start;
+		answered ??= now();
 		if (
 			v.kind !== "pending" ||
-			(v.run === null && waited >= APPEAR_MS) ||
-			waited >= RUN_BOUND_MS
+			(v.run === null && now() - answered >= APPEAR_MS) ||
+			now() - start >= RUN_BOUND_MS
 		)
 			return v;
 		await wait(POLL_MS);
@@ -827,6 +845,17 @@ const failedCall = (reason, err) => ({
 	...(isNetworkFault(err) ? {} : { offActions: true }),
 });
 
+/**
+ * @param {string} reason
+ * @param {unknown} err
+ * @returns {AskVerdict}
+ */
+const unsent = (reason, err) => ({
+	kind: "unknown",
+	reason: `${reason}: ${parseErrorText(err)}`,
+	...(isNetworkFault(err) ? { transient: true } : { offActions: true }),
+});
+
 const RERUN_REFUSED = /cannot be rerun/;
 
 /** @param {unknown} err */
@@ -839,6 +868,13 @@ const isRerunRefused = (err) => RERUN_REFUSED.test(parseErrorText(err));
  */
 const unreadable = (workflow, err) =>
 	failedCall(`${workflow} runs unreadable`, err);
+
+/**
+ * @param {string} workflow
+ * @param {unknown} err
+ * @returns {AskVerdict}
+ */
+const unrerun = (workflow, err) => unsent(`${workflow} runs unreadable`, err);
 
 /** @param {AskVerdict} v */
 const isNoRun = (v) => v.kind === "red" && v.noRun === true;
@@ -908,7 +944,7 @@ async function suiteVerdict(
 	try {
 		reads.rerun(v.run);
 	} catch (err) {
-		if (!isRerunRefused(err)) return unreadable(suite.workflow, err);
+		if (!isRerunRefused(err)) return unrerun(suite.workflow, err);
 		return repushedOverRunVerdict(
 			sha,
 			suite,
@@ -1039,7 +1075,7 @@ async function namedVerdict(
 	try {
 		reads.dispatch({ sha, files: present, nonce });
 	} catch (err) {
-		return failedCall(`${workflow} did not dispatch`, err);
+		return unsent(`${workflow} did not dispatch`, err);
 	}
 	const entry = {
 		at: new Date(now()).toISOString(),
@@ -1282,11 +1318,11 @@ const suiteRef = (place) =>
  * @param {boolean} [again]
  * @returns {AskVerdict}
  */
-const unpushed = (branch, sha, err, again = false) => ({
-	kind: "unknown",
-	reason: `${branch} not pushed${again ? " again" : ""} at ${sha.slice(0, SHORT_SHA)}: ${parseErrorText(err)}`,
-	...(isNetworkFault(err) ? { transient: true } : { offActions: true }),
-});
+const unpushed = (branch, sha, err, again = false) =>
+	unsent(
+		`${branch} not pushed${again ? " again" : ""} at ${sha.slice(0, SHORT_SHA)}`,
+		err,
+	);
 
 /**
  * @param {string} sha
@@ -1300,7 +1336,7 @@ async function rerunVerdict(sha, files, on, named) {
 	/** @type {Run[]} */
 	let listed;
 	try {
-		listed = reads.runs();
+		listed = await pollRead(reads.runs, on);
 	} catch (err) {
 		return unreadable(on.workflow, err);
 	}
@@ -1309,7 +1345,7 @@ async function rerunVerdict(sha, files, on, named) {
 		try {
 			reads.rerun(run.databaseId);
 		} catch (err) {
-			if (!isRerunRefused(err)) return unreadable(on.workflow, err);
+			if (!isRerunRefused(err)) return unrerun(on.workflow, err);
 			return repushedOverRunVerdict(sha, on, {
 				bound: newestId(listed),
 				why: `run ${run.databaseId} failed and GitHub would not rerun it`,
@@ -1359,7 +1395,7 @@ async function pushedAgainVerdict(sha, on) {
 	/** @type {Run[]} */
 	let listed;
 	try {
-		listed = on.reads.runs();
+		listed = await pollRead(on.reads.runs, on);
 	} catch (err) {
 		return unreadable(on.workflow, err);
 	}
