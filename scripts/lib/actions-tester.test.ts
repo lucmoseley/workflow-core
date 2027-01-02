@@ -2336,7 +2336,7 @@ it("tests locally an ask whose push, read or dispatch is refused on anything but
 	expect(d.asked).toEqual([]);
 });
 
-it("polls again a run read gh could not send, starting no local run (#8758)", async () => {
+it('polls again a run read gh could not send, starting no local run, paired with "tests locally an ask whose push, read or dispatch is refused on anything but the network, which stays a transient no verdict (#5511)" (#8758)', async () => {
 	const r = queueReads([
 		() => {
 			throw Object.assign(new Error("gh"), {

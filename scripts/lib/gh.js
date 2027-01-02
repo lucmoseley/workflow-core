@@ -15,6 +15,7 @@ const {
 	GH_TIMEOUT_MS,
 } = require("./gh-binary.js");
 const { spawnTimeout } = require("./hook-deadline.js");
+const { isGhNetworkText } = require("./network-fault.js");
 const { foldPostedCall } = require("./gh-posted.mts");
 const { codeRepoArgs } = require("./workflow-core-config.js");
 const { asObject, objectsOrThrow } = require("./json-shape.mts");
@@ -307,17 +308,6 @@ const NO_CREDENTIALS = [
 	/bad credentials/i,
 	/HTTP 401/,
 ];
-const NO_NETWORK = [
-	/dial tcp/i,
-	/no such host/i,
-	/could not resolve host/i,
-	/temporary failure in name resolution/i,
-	/connection refused/i,
-	/network is unreachable/i,
-	/i\/o timeout/i,
-	/TLS handshake/i,
-	/EAI_AGAIN/,
-];
 const RATE_LIMITED = /rate limit/i;
 
 /** @typedef {"timeout"|"rate-limit"|"network"|"credentials"} UnreachableCause */
@@ -332,7 +322,7 @@ function unreachableCause(raw) {
 	if (code === "ENOENT") return "credentials";
 	const stderr = errStderr(raw);
 	if (RATE_LIMITED.test(stderr)) return "rate-limit";
-	if (NO_NETWORK.some((re) => re.test(stderr))) return "network";
+	if (isGhNetworkText(stderr)) return "network";
 	if (NO_CREDENTIALS.some((re) => re.test(stderr))) return "credentials";
 	return null;
 }

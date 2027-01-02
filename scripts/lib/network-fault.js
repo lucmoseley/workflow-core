@@ -1,9 +1,22 @@
 const { caught } = require("./caught.js");
 const { envNumber } = require("./env-number.mts");
 
-// git's wording, then gh's: a Go socket or TLS error, or its DNS line
-const NETWORK =
-	/Could not resolve host|Connection timed out|Connection reset|returned error: 5\d\d|HTTP 5\d\d|server sent GOAWAY|\[remote rejected\][^\n]*\(fatal error in |\b(?:dial|read|write) (?:tcp|udp)\b|TLS handshake timeout|error connecting to /;
+const GIT_NETWORK =
+	/Could not resolve host|Connection timed out|Connection reset|returned error: 5\d\d|HTTP 5\d\d|server sent GOAWAY|\[remote rejected\][^\n]*\(fatal error in /;
+
+const GH_NETWORK = [
+	/dial tcp/i,
+	/\b(?:read|write) (?:tcp|udp)\b/,
+	/error connecting to /,
+	/no such host/i,
+	/could not resolve host/i,
+	/temporary failure in name resolution/i,
+	/connection refused/i,
+	/network is unreachable/i,
+	/i\/o timeout/i,
+	/TLS handshake/i,
+	/EAI_AGAIN/,
+];
 
 // guess, #2673
 const REMOTE_TRIES = 5;
@@ -20,7 +33,13 @@ const remoteBackoffMs = (attempt) =>
 /**
  * @param {string} text
  */
-const isNetworkFaultText = (text) => NETWORK.test(text);
+const isGhNetworkText = (text) => GH_NETWORK.some((re) => re.test(text));
+
+/**
+ * @param {string} text
+ */
+const isNetworkFaultText = (text) =>
+	GIT_NETWORK.test(text) || isGhNetworkText(text);
 
 /**
  * @param {string} text
@@ -60,6 +79,7 @@ function isNetworkFault(err) {
 }
 
 module.exports = {
+	isGhNetworkText,
 	isNetworkFault,
 	isPushFaultText,
 	PushRefused,
