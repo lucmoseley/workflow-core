@@ -28,6 +28,7 @@ import {
 	readUptime,
 } from "./proc-table.js";
 import { readCarriedWeight } from "./suite-handoff.js";
+import { waitUntil } from "./wait-for.ts";
 import { readGuestDisk } from "./wsl-disk-host.js";
 
 const PATH = `PATH=${process.env.PATH ?? "/bin"}`;
@@ -68,8 +69,8 @@ describe.skipIf(!hasProc)(
 			children.push(child);
 			const pid = child.pid as number;
 			// #8765
-			await vi.waitFor(() =>
-				expect(fs.readFileSync(`/proc/${pid}/environ`, "utf8")).toContain(PATH),
+			await waitUntil("the child's environ", () =>
+				fs.readFileSync(`/proc/${pid}/environ`, "utf8").includes(PATH),
 			);
 			expect(readCarriedWeight(writeEnviron(fake, pid, entries), fake)).toEqual(
 				readCarriedWeight(pid, "/proc"),
