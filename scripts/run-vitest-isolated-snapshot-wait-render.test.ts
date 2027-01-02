@@ -26,7 +26,7 @@ type RenderResult = Awaited<
 
 const fakeWaitRender = (result: RenderResult) => {
 	const discard = vi.fn((): RenderSpend[] => []);
-	const requests: { dir: string; home: string; session: string | null }[] = [];
+	const requests: { dir: string; home: string }[] = [];
 	const waitRender = (request: (typeof requests)[number]) => {
 		requests.push(request);
 		expect(fs.existsSync(request.dir)).toBe(true);
@@ -34,9 +34,6 @@ const fakeWaitRender = (result: RenderResult) => {
 	};
 	return { waitRender, requests, discard };
 };
-
-const BROUGHT_UP = "brought up to date";
-const IN_WAIT = "rendered in the wait\n";
 
 const buildStaleManifestCheckout = () => {
 	const dir = dirtyCheckout();
@@ -52,21 +49,19 @@ const freshening = {
 		...buildReaders(),
 		[EDGES_FILE]: ["manifest.test.ts"],
 	}),
-	claimFn: () => ({ outcome: "claimed" }),
 };
 
 describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)", () => {
-	it("opens the pinned worktree before the wait and takes the child's render for the manifest and the selection, rendering nothing after its probe (#7969)", async () => {
+	it("opens the pinned worktree before the wait and takes the child's render for the selection, rendering nothing after its probe and leaving the working tree's manifest alone (#7969, #8754)", async () => {
 		const dir = buildStaleManifestCheckout();
 		const wrapperRender = vi.fn(freshening.renderEdges);
 		const { waitRender, requests } = fakeWaitRender({
 			state: "rendered",
 			err: "",
-			rewrite: { given: "stale\n", text: IN_WAIT },
 			edges: freshening.renderEdges(),
 			renders: [],
 		});
-		const { code, seen, out } = await runSeeing(dir, ["--queue", "--changed"], {
+		const { code, seen } = await runSeeing(dir, ["--queue", "--changed"], {
 			pid: 7977,
 			sessionId: "mine",
 			snapshotOwner: null,
@@ -77,12 +72,9 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 		});
 		expect(code).toBe(0);
 		expect(wrapperRender).toHaveBeenCalledTimes(1);
-		expect(requests).toEqual([
-			{ dir: worktreeOf(dir, 7977), home: dir, session: "mine" },
-		]);
+		expect(requests).toEqual([{ dir: worktreeOf(dir, 7977), home: dir }]);
 		expect(seen.cwd).toBe(worktreeOf(dir, 7977));
-		expect(out).toContain(BROUGHT_UP);
-		expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe(IN_WAIT);
+		expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe("stale\n");
 		expect(fs.existsSync(worktreeOf(dir, 7977))).toBe(false);
 	});
 
@@ -91,7 +83,6 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 		const { waitRender } = fakeWaitRender({
 			state: "rendered",
 			err: "",
-			rewrite: { given: "stale\n", text: IN_WAIT },
 			edges: freshening.renderEdges(),
 			renders: [{ ms: 2500, parsed: 3, files: 10 }],
 		});
@@ -122,16 +113,18 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 			state: "skipped",
 			why: "under the floor",
 		});
-		const { code, out, err } = await runSeeing(dir, ["--queue", "--changed"], {
+		const wrapperRender = vi.fn(freshening.renderEdges);
+		const { code, err } = await runSeeing(dir, ["--queue", "--changed"], {
 			pid: 7978,
 			sessionId: "mine",
 			snapshotOwner: null,
 			queueDir: qdir(),
-			...freshening,
+			renderEdges: wrapperRender,
 			waitRender,
 		});
 		expect(code).toBe(0);
-		expect(out).toContain(BROUGHT_UP);
+		expect(wrapperRender).toHaveBeenCalledTimes(1);
+		expect(fs.readFileSync(path.join(dir, EDGES_FILE), "utf8")).toBe("stale\n");
 		expect(err).toContain(
 			"--queue: the snapshot was not rendered while waiting (under the floor) — rendering it now (#7977).\n",
 		);
@@ -142,7 +135,6 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 		const { waitRender, discard } = fakeWaitRender({
 			state: "rendered",
 			err: "",
-			rewrite: { given: "stale\n", text: IN_WAIT },
 			edges: freshening.renderEdges(),
 			renders: [],
 		});
@@ -167,7 +159,6 @@ describe("a `--queue` snapshot run renders its snapshot during the wait (#7977)"
 		const { waitRender } = fakeWaitRender({
 			state: "rendered",
 			err: "",
-			rewrite: null,
 			edges: buildReaders(),
 			renders: [],
 		});

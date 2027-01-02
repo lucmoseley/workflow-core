@@ -7,7 +7,7 @@ import { pidAlive } from "./arbiter-proc.js";
 import { caught } from "./caught.js";
 import { asObject, isStrings } from "./json-shape.mts";
 import { parseJsonlRow } from "./jsonl.js";
-import { rewriteSnapshotManifest } from "./manifest-freshen.js";
+import { freshenSnapshotTree } from "./manifest-freshen.js";
 import { readAvailableMb } from "./meminfo.js";
 import { noop } from "./noop.js";
 import { pidLock } from "./pid-lock.js";
@@ -29,17 +29,11 @@ interface Writer {
 	write: (s: string) => unknown;
 }
 
-interface Rewrite {
-	given: string | null;
-	text: string;
-}
-
 type Edges = Record<string, string[]>;
 
 interface RenderRequest {
 	dir: string;
 	home: string;
-	session: string | null;
 }
 
 interface Rendered {
@@ -49,7 +43,6 @@ interface Rendered {
 }
 
 interface Handover {
-	rewrite: Rewrite | null;
 	edges: Edges;
 }
 
@@ -67,10 +60,7 @@ interface ChildSeams {
 	lock?: { acquire: () => boolean; release: () => void };
 	availableMb?: () => MbResult;
 	climbMb?: () => number;
-	render?: (
-		request: RenderRequest,
-		err: Writer,
-	) => { edges: Edges | null; rewrite: Rewrite | null };
+	render?: (request: RenderRequest, err: Writer) => Edges | null;
 	takeRenders?: () => RenderSpend[];
 	sleep?: (ms: number) => Promise<void>;
 	alive?: (pid: number) => boolean;
@@ -84,8 +74,8 @@ function roomRefusal(availableMb: () => MbResult, climbMb: () => number) {
 	return `MemAvailable ${available.mb} MB less the gate's climb ${climb} MB is under the ${RENDER_FLOOR_MB} MB render floor`;
 }
 
-const renderInto = ({ dir, home, session }: RenderRequest, err: Writer) =>
-	rewriteSnapshotManifest(dir, home, { session, err });
+const renderInto = ({ dir, home }: RenderRequest, err: Writer) =>
+	freshenSnapshotTree(dir, home, { err });
 
 export async function renderWhenFree(
 	request: RenderRequest & { parent: number },
@@ -118,10 +108,10 @@ export async function renderWhenFree(
 		const err: string[] = [];
 		try {
 			takeOwnRenders();
-			const done = render(request, { write: (s) => err.push(s) });
+			const edges = render(request, { write: (s) => err.push(s) });
 			const renders = takeOwnRenders();
-			if (done.edges) {
-				hand({ rewrite: done.rewrite, edges: done.edges });
+			if (edges) {
+				hand({ edges });
 				say({ state: "rendered", err: err.join(""), renders });
 			} else say({ state: "skipped", why: err.join("").trim() });
 		} catch (error) {
@@ -130,14 +120,6 @@ export async function renderWhenFree(
 	} finally {
 		lock.release();
 	}
-}
-
-function parseRewrite(value: unknown): Rewrite | null {
-	const rewrite = asObject(value);
-	const given = rewrite?.given;
-	const text = rewrite?.text;
-	if (typeof text !== "string") return null;
-	return { given: typeof given === "string" ? given : null, text };
 }
 
 function parseEdges(value: unknown): Edges | null {
@@ -167,7 +149,7 @@ function parseLine(value: unknown): Rendered | Unrendered | Phase | null {
 function parseHandover(text: string): Handover | null {
 	const handover = parseJsonlRow(text);
 	const edges = parseEdges(handover?.edges);
-	return edges && { rewrite: parseRewrite(handover?.rewrite), edges };
+	return edges && { edges };
 }
 
 // #8666
