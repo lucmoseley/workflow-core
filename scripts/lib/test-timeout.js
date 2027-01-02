@@ -27,6 +27,31 @@ const {
 const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
 
 /**
+ * @param {object} at
+ * @param {import("./suite-launch.js").Launch} at.launch
+ * @param {string[]} at.words
+ * @param {import("./suite-launch.js").LiveReads} at.isLive
+ * @param {(script: string) => boolean} at.callsWrapper
+ * @param {string[]} at.leading
+ * @param {import("./shell-parse.js").CommandRun} at.run
+ * @param {string[]} at.spans
+ */
+const isTimedSnapshot = ({
+	launch,
+	words,
+	isLive,
+	callsWrapper,
+	leading,
+	run,
+	spans,
+}) =>
+	isSnapshotLaunch(launch, words, isLive) &&
+	(launch.queueRun !== null ||
+		launch.kind === "wrapper" ||
+		callsWrapper(launch.script)) &&
+	!carriesVar(TIMEOUT_ESCAPE_VAR, leading, run, spans);
+
+/**
  * @param {string} command
  * @param {LaunchReads} ctx
  * @returns {{ only: boolean, fell: import("./shell-parse.js").RefusedCommand | null }}
@@ -53,12 +78,15 @@ function snapshotLaunches(command, ctx) {
 			for (const run of cmd.runs()) {
 				const { launch, ws, callsWrapper } = launchOf(run);
 				if (!launch) continue;
-				const own =
-					isSnapshotLaunch(launch, ws, readsFor(run, cmd.leading)) &&
-					(launch.queueRun !== null ||
-						launch.kind === "wrapper" ||
-						callsWrapper(launch.script)) &&
-					!carriesVar(TIMEOUT_ESCAPE_VAR, cmd.leading, run, cmd.spans);
+				const own = isTimedSnapshot({
+					launch,
+					words: ws,
+					isLive: readsFor(run, cmd.leading),
+					callsWrapper,
+					leading: cmd.leading,
+					run,
+					spans: cmd.spans,
+				});
 				if (own) snapshot = true;
 				else other = true;
 			}
@@ -108,5 +136,6 @@ module.exports = {
 	field: "command",
 	noun: "test launch",
 	decide,
+	isTimedSnapshot,
 	snapshotLaunches,
 };
