@@ -37,6 +37,7 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 						return null;
 					});
 					let env: Record<string, string> = {};
+					let snapshotCopy = "";
 					const got = await runSeeing(dir, ["--queue", "--changed"], {
 						pid: 5579,
 						sessionId: "mine",
@@ -45,15 +46,18 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 							root: dir,
 							loaded: new Map([[extractorFile, loaded]]),
 						},
-						claimFn: () => ({ outcome: "claimed" }),
 						queueDir: qdir(),
 						gateRead,
 						spawnFn: (
 							_bin: string,
 							_a: string[],
-							opts: { env: Record<string, string> },
+							opts: { cwd: string; env: Record<string, string> },
 						) => {
 							env = opts.env;
+							snapshotCopy = fs.readFileSync(
+								path.join(opts.cwd, EDGES_FILE),
+								"utf8",
+							);
 							return fakeChild({ code: 0 });
 						},
 					});
@@ -61,14 +65,14 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					return {
 						...got,
 						admissible: readLaunch(env).admissible,
-						manifest: fs.readFileSync(path.join(dir, EDGES_FILE), "utf8"),
+						snapshotCopy,
+						shared: fs.readFileSync(path.join(dir, EDGES_FILE), "utf8"),
 					};
 				}
 
 				it("leaves the manifest alone, and marks the run not admissible saying why, where a queued run loaded a walk its launch tree does not hold (#5579, #5635)", async () => {
 					const got = await queuedAcrossCommit("new walk\n");
-					expect(got.manifest).toBe("stale\n");
-					expect(got.out).not.toContain("brought up to date");
+					expect(got.snapshotCopy).toBe("stale\n");
 					expect(got.err).toContain(
 						`left alone: the render code this run loaded (${extractorFile})`,
 					);
@@ -78,10 +82,10 @@ describe("`--isolated`, which runs against a frozen tree (mantahostels#2169)", (
 					);
 				});
 
-				it("brings it up to date, and keeps the run admissible, where a queued run loaded the walk its launch tree holds, a commit during its wait replacing it (#5579, #5635, #7973)", async () => {
+				it("brings the snapshot's copy alone up to date, and keeps the run admissible, where a queued run loaded the walk its launch tree holds, a commit during its wait replacing it (#5579, #5635, #7973)", async () => {
 					const got = await queuedAcrossCommit("old walk\n");
-					expect(got.manifest).toContain('"manifest.test.ts"');
-					expect(got.out).toContain("brought up to date");
+					expect(got.snapshotCopy).toContain('"manifest.test.ts"');
+					expect(got.shared).toBe("stale\n");
 					expect(got.out).not.toContain(
 						"Readers selected with the render code",
 					);

@@ -15,7 +15,7 @@ if (import.meta.main) {
 	// #7977
 	process.once("SIGTERM", () => process.exit(0));
 	const request = asObject(JSON.parse(readFdAll(0).toString("utf8"))) ?? {};
-	const { dir, home, session, parent } = request;
+	const { dir, home, parent } = request;
 	if (
 		typeof dir !== "string" ||
 		typeof home !== "string" ||
@@ -23,13 +23,7 @@ if (import.meta.main) {
 	)
 		say({ state: "failed", why: "the request named no tree" });
 	else
-		renderWhenFree(
-			{
-				dir,
-				home,
-				session: typeof session === "string" ? session : null,
-				parent,
-			},
-			{ say, hand },
-		).catch((error) => say({ state: "failed", why: caught(error).message }));
+		renderWhenFree({ dir, home, parent }, { say, hand }).catch((error) =>
+			say({ state: "failed", why: caught(error).message }),
+		);
 }

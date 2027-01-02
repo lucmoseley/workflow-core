@@ -1,12 +1,9 @@
 const { performance } = require("node:perf_hooks");
 const { openDeriveCache } = require("./read-edges-cache.mts");
 const { buildManifest, filterOf } = require("./read-edges-manifest.mts");
-const { gitList, readWorkingTree } = require("./read-edges-tree.mts");
+const { readWorkingTree } = require("./read-edges-tree.mts");
 const { buildLiteralOf } = require("./test-read-edges.js");
-const { listTree } = require("./git-objects.js");
 const { lexedSoFar } = require("./strip-comments.js");
-const { GIT_TIMEOUT_MS, gitOutcome } = require("./git.js");
-const { GIT_MODE } = require("./git-mode.js");
 const { scriptPath } = require("./script-path.js");
 const { noteRender } = require("./run-prep.mts");
 
@@ -42,72 +39,9 @@ function buildCostLine(cost) {
 		: line;
 }
 
-/** @param {string} root */
-function hasHead(root) {
-	const r = gitOutcome(["rev-parse", "--verify", "-q", "HEAD"], [1], root);
-	if (!r.ok) throw new Error(`git rev-parse HEAD: ${r.why}`);
-	return r.out.trim() !== "";
-}
-
 /**
  * @param {string} root
- * @returns {Map<string, string>}
- */
-function readStagedStatuses(root) {
-	const fields = gitList(root, [
-		"diff",
-		"--cached",
-		"--name-status",
-		"--no-renames",
-		"-z",
-	]);
-	/** @type {Map<string, string>} */
-	const staged = new Map();
-	for (let i = 0; i + 1 < fields.length; i += 2) {
-		const [status, file] = fields.slice(i, i + 2);
-		if (status && file) staged.set(file, status);
-	}
-	return staged;
-}
-
-/**
- * @param {string} root
- * @param {Map<string, string>} headIds
- * @returns {(file: string) => boolean}
- */
-function readIsIntentToAdd(root, headIds) {
-	const staged = readStagedStatuses(root);
-	return (file) =>
-		staged.get(file) === "D" || (!staged.has(file) && !headIds.has(file));
-}
-
-/** @param {string} root */
-function readUnstagedNewFiles(root) {
-	const headIds = hasHead(root) ? readTreeBlobIds(root) : new Map();
-	const isIntentToAdd = readIsIntentToAdd(root, headIds);
-	return [
-		...gitList(root, ["ls-files", "-z"]).filter(isIntentToAdd),
-		...gitList(root, [
-			"ls-files",
-			"-z",
-			"--others",
-			"--exclude-standard",
-		]).filter((p) => !headIds.has(p)),
-	];
-}
-
-/** @param {string} root */
-function readTreeBlobIds(root) {
-	/** @type {Map<string, string>} */
-	const oidByPath = new Map();
-	for (const e of listTree("HEAD", [], { cwd: root, timeout: GIT_TIMEOUT_MS }))
-		if (e.mode !== GIT_MODE.gitlink) oidByPath.set(e.path, e.sha);
-	return oidByPath;
-}
-
-/**
- * @param {string} root
- * @param {{ sites?: boolean, leaveOut?: string[], deleted?: string[],
+ * @param {{ sites?: boolean, deleted?: string[],
  *   cacheDir?: string,
  *   say?: (line: string) => void }} [opts]
  */
@@ -115,7 +49,6 @@ function render(
 	root,
 	{
 		sites = false,
-		leaveOut = [],
 		deleted = [],
 		cacheDir,
 		say = (line) => process.stderr.write(`${OUT}: ${line}\n`),
@@ -124,7 +57,6 @@ function render(
 	const renderFrom = performance.now();
 	const lexedBefore = lexedSoFar();
 	const tree = readWorkingTree(root);
-	for (const p of leaveOut) tree.tracked.delete(p);
 	for (const p of deleted) tree.tracked.add(p);
 	/** @type {Map<string, string>} */
 	const contents = new Map(deleted.map((p) => [p, ""]));
@@ -190,7 +122,6 @@ module.exports = {
 	buildCostLine,
 	buildManifestText,
 	isCostOver,
-	readUnstagedNewFiles,
 	buildRefreshHint,
 	render,
 };
