@@ -10,6 +10,7 @@ const {
 } = require("./run-budgeted.js");
 const { now: clockNow } = require("./clock.js");
 const { parseErrorFirstLine } = require("./first-line.js");
+const { parseInstant } = require("./window-arg.mts");
 const {
 	coreScriptPath,
 	docPath,
@@ -19,9 +20,11 @@ const {
 const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
+	isEventReading,
 	judgeBound,
 	LONGER_WAIT_FORM,
 	parseCounts,
+	RATE_WINDOW_DAYS,
 	readHistory,
 	reachableFloor,
 	recordReading,
@@ -47,6 +50,7 @@ const {
 
 // guess, #2656
 const DEFAULT_TIMEOUT_S = 60;
+const DAY_MS = 864e5;
 
 // guess, #2656
 const MAX_BUFFER = 64e6;
@@ -782,9 +786,43 @@ function addedCheckVerdict(
 			refusals,
 			warnings,
 		});
-		if (reading !== null) projectGate(gate, reading, { refusals, warnings });
+		if (reading !== null) judgeCountGate(gate, reading, { refusals, warnings });
 	}
 	return { refusals, warnings };
+}
+
+/**
+ * @param {HistoryGate} gate
+ * @param {string} reading
+ * @param {{refusals: string[], warnings: string[]}} verdict
+ */
+function judgeCountGate(gate, reading, verdict) {
+	const unopened = judgeUnopenedCount(gate.command, reading, gate.now);
+	if (unopened === null) projectGate(gate, reading, verdict);
+	else verdict.refusals.push(unopened);
+}
+
+/** @param {string} reading */
+const shownLine = (reading) =>
+	reading.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS);
+
+/**
+ * #8750
+ * @param {string} command
+ * @param {string} reading
+ * @param {number} now
+ * @returns {string|null}
+ */
+function judgeUnopenedCount(command, reading, now) {
+	const counts = parseCounts(reading);
+	if (!counts.some((c) => c.a === 0) || isEventReading(counts)) return null;
+	const dates = (command.match(/(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g) ?? [])
+		.map(parseInstant)
+		.filter((at) => at !== null);
+	if (dates.length === 0) return null;
+	const opens = Math.min(...dates);
+	if (opens - now <= RATE_WINDOW_DAYS * DAY_MS) return null;
+	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shownLine(reading)}\`, and its count does not open until ${dayOf(opens)}, over ${RATE_WINDOW_DAYS} days ahead, so the daily stale-ticket run would report it unmoved (#8750). Until ${dayOf(opens)}, have the command print \`unmet: <event> not yet\` with no count; from then on it prints \`<a> of <b>\`. Where that date ends the window, name the window's start date in the command too. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 }
 
 /** @param {number} n */
@@ -878,7 +916,7 @@ function projectGate(gate, reading, { refusals, warnings }) {
 function buildUnreachableRefusal(command, shown, p) {
 	const met =
 		p.metAt === null ? "never at this rate" : `met on ${dayOf(p.metAt)}`;
-	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shown.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS)}\`; at its measured rate of ${roundTo(p.ratePerDay)} a day over ${roundTo(p.spanDays)} days its ${roundTo(p.remaining)} remaining are ${met}, past ${BOUND_CITE}. At that rate it reaches ${roundTo(reachableFloor(p.a, p.ratePerDay))} within ${BOUND_DAYS} days. ${WAYS_OUT}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
+	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shownLine(shown)}\`; at its measured rate of ${roundTo(p.ratePerDay)} a day over ${roundTo(p.spanDays)} days its ${roundTo(p.remaining)} remaining are ${met}, past ${BOUND_CITE}. At that rate it reaches ${roundTo(reachableFloor(p.a, p.ratePerDay))} within ${BOUND_DAYS} days. ${WAYS_OUT}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 }
 
 /**
@@ -926,7 +964,7 @@ const buildSilentRefusal = (command, what, state) =>
  * @param {string} reading
  */
 const buildNoVerdictRefusal = (command, reading) =>
-	`the \`check:\` \`${command}\` on the \`**Gated on:**\` line prints \`${reading.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS)}\`, which carries no verdict (#5756). Open a line with \`met:\` or \`unmet:\`, for example ${PRINTING_FIX}, or print a count against its threshold as \`<a> of <b>\`, for example ${COUNT_FIX}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
+	`the \`check:\` \`${command}\` on the \`**Gated on:**\` line prints \`${shownLine(reading)}\`, which carries no verdict (#5756). Open a line with \`met:\` or \`unmet:\`, for example ${PRINTING_FIX}, or print a count against its threshold as \`<a> of <b>\`, for example ${COUNT_FIX}. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 
 module.exports = {
 	DEFAULT_TIMEOUT_S,
