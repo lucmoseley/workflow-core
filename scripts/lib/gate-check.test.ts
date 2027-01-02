@@ -713,18 +713,28 @@ describe("a zero count whose window has not opened (#8750)", () => {
 	});
 
 	it("is not lifted by a founder-round citation", () => {
-		expect(judge(unopened, "31 days, longer wait set by #4925 Q2")).toHaveLength(
-			1,
-		);
+		expect(
+			judge(unopened, "31 days, longer wait set by #4925 Q2"),
+		).toHaveLength(1);
 	});
 
 	it.each([
-		["the unmet form", counting("unmet: day one not yet", "2027-01-19")],
+		[
+			"the unmet form",
+			counting("unmet: day one not yet", "2027-01-19 2027-02-18"),
+		],
 		["a date 7 days ahead", counting("0 of 31", "2026-12-05")],
-		["an open window ending later", counting("0 of 31", "2026-11-01 2027-02-18")],
+		[
+			"an open window ending later",
+			counting("0 of 31", "2026-11-01 2027-02-18"),
+		],
 		["an event reading", counting("0 of 1", "2027-01-19")],
 		["a non-zero count", counting("3 of 31", "2027-01-19")],
 		["a command naming no date", 'echo "0 of 31"'],
+		[
+			"a command whose only date is impossible",
+			counting("0 of 31", "2027-02-31"),
+		],
 	])("passes %s", (_, command) => {
 		expect(judge(command)).toEqual([]);
 	});
