@@ -116,6 +116,11 @@ const readFix = (command: string) =>
 
 beforeEach(() => {
 	dir = fs.mkdtempSync(path.join(os.tmpdir(), "suite-background-"));
+	const wrapped = "node scripts/run-vitest.js";
+	fs.writeFileSync(
+		path.join(dir, "package.json"),
+		JSON.stringify({ scripts: { test: wrapped, "test:changed": wrapped } }),
+	);
 });
 afterEach(() => {
 	fs.rmSync(dir, { recursive: true, force: true });
@@ -955,6 +960,19 @@ describe("lib/suite-background.js", () => {
 				readDenyReason(command).split("\n")[0].startsWith(opener),
 				command,
 			).toBe(true);
+	});
+
+	it("names `timeout: 600000` where the timeout guard reads no snapshot run — paired with 'names `timeout: 15000` for a touched, named or queued run, and `timeout: 600000` for a full, shared, isolated or test:py run' (#8757)", () => {
+		expect(
+			readDenyReason("WFC_TEST_TIMEOUT=1 nohup npm test").startsWith(
+				HELD_OPENER,
+			),
+		).toBe(true);
+		fs.writeFileSync(
+			path.join(dir, "package.json"),
+			JSON.stringify({ scripts: { test: "vitest run" } }),
+		);
+		expect(readDenyReason("nohup npm test").startsWith(HELD_OPENER)).toBe(true);
 	});
 
 	it("opens with the command less its timeout, and adds no --queue", () => {

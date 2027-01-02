@@ -31,11 +31,12 @@ const {
 	suiteLaunchKind,
 	buildLiveReads,
 	buildRunLaunchPorts,
-	isSnapshotLaunch,
+	buildCallsWrapperScript,
 	isNamedPytestRun,
 	pytestRunWords,
 } = require("./suite-launch.js");
 const { fallbackDeny } = require("./guard-verdict.js");
+const { isTimedSnapshot } = require("./test-timeout.js");
 const { entryAt, lastEntry } = require("./list-entry.mts");
 const { launchTestFileCount } = require("./suite-bounded.js");
 const { shellQuote } = require("./sh-quote.mts");
@@ -352,11 +353,17 @@ function findLaunches(parsed, ctx, portsOf) {
 	const opened = new Map();
 	/** @param {Walked} cmd */
 	const openedBy = (cmd) => opened.get(cmd) ?? [];
+	const wrapperCheckFor = buildCallsWrapperScript(ctx);
 	/** @param {import("./shell-parse.js").Parsed} at @returns {Frame} */
 	const frameAt = (at) => {
 		const known = frames.get(at);
 		if (known) return known;
-		const frame = buildFrame(at, ctx, { portsOf, openedBy, frameAt });
+		const frame = buildFrame(at, ctx, {
+			portsOf,
+			wrapperCheckFor,
+			openedBy,
+			frameAt,
+		});
 		frames.set(at, frame);
 		return frame;
 	};
@@ -389,11 +396,16 @@ function noteOpened(opened, script) {
  * @param {import("./shell-parse.js").Parsed} parsed
  * @param {Ctx} ctx
  * @param {{ portsOf: import("./suite-launch.js").RunLaunchPorts,
+ *   wrapperCheckFor: ReturnType<typeof buildCallsWrapperScript>,
  *   openedBy: (cmd: Walked) => NestedScript[],
  *   frameAt: (parsed: import("./shell-parse.js").Parsed) => Frame }} with
  * @returns {Frame}
  */
-function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
+function buildFrame(
+	parsed,
+	ctx,
+	{ portsOf, wrapperCheckFor, openedBy, frameAt },
+) {
 	const text = parsed.subject;
 	const { spans, chains } = parsed;
 	const places = typedPlaces(parsed);
@@ -520,8 +532,16 @@ function buildFrame(parsed, ctx, { portsOf, openedBy, frameAt }) {
 		const launch = suiteLaunchKind(words.map(typed), portsOf(run));
 		if (!launch) return null;
 		if (carriesVar("WFC_SUITE_DETACH", leading, run, spans)) escaped = true;
-		if (!isSnapshotLaunch(launch, words.map(typed), readsFor(run, leading)))
-			snapshot = false;
+		const isSnapshot = isTimedSnapshot({
+			launch,
+			words: words.map(typed),
+			isLive: readsFor(run, leading),
+			callsWrapper: wrapperCheckFor(run),
+			leading,
+			run,
+			spans,
+		});
+		if (!isSnapshot) snapshot = false;
 		foundSuite = true;
 		return launch;
 	};
