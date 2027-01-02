@@ -265,3 +265,4 @@
 {"id":"R8746-1","issue":8746,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8746#issuecomment-8284509090","governs":[]}
 {"id":"R8748-1","issue":8748,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8748#issuecomment-8284903669","governs":["docs/code-standards-base.md"]}
 {"id":"R8749-1","issue":8749,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8749#issuecomment-8285341445","governs":["scripts/findings-subsystems.json"]}
+{"id":"R8752-1","issue":8752,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8752#issuecomment-8296756483","governs":["scripts/lib/manifest-freshen.js","scripts/run-vitest.js"]}
