@@ -46,7 +46,6 @@ const {
 	TSC_SLOT_ENV,
 	capKillWhy,
 	coldLaunch,
-	defaultTscQueueDir,
 	memoryDenial,
 	tscDenial,
 	tscLaunch,
@@ -67,13 +66,10 @@ const {
 	isBrowserPid,
 	recordBrowserPeak,
 } = require("./lib/browser-peak.mts");
-const {
-	BROWSER_SLOT_ENV,
-	defaultBrowserQueueDir,
-} = require("./lib/browser-slot.mts");
+const { BROWSER_SLOT_ENV } = require("./lib/browser-slot.mts");
+const { drawingPhrase, queueDirOf } = require("./lib/queue-kinds.mts");
 const {
 	LARGE_SLOT_ENV,
-	defaultLargeQueueDir,
 	NO_WORSE_METHOD,
 	parseCapMb,
 } = require("./lib/large-slot.mts");
@@ -179,7 +175,7 @@ const LARGE_REFUSAL =
 
 /** @param {number} peakMb */
 const buildTscWaitText = (peakMb) => ({
-	waiting: `waiting for the type-check slot: a \`tsc\` running, a suite starting (#3203), or MemAvailable, less what running suites, browser checks and large jobs have yet to draw (#3416), under its ~${rungMb(peakMb)} MB rung, or the Windows-memory hold standing (#4557)`,
+	waiting: `waiting for the type-check slot: a \`tsc\` running, a suite starting (#3203), or MemAvailable, less what running ${drawingPhrase("tsc")} have yet to draw (#3416), under its ~${rungMb(peakMb)} MB rung, or the Windows-memory hold standing (#4557)`,
 	cap: "one `tsc` runs at a time (#3163)",
 	traceLimbs: true,
 });
@@ -421,7 +417,7 @@ const buildSeatWait = (options) => ({
 function buildTscWait(options, words) {
 	const queue = {
 		...options,
-		queueDir: options.queueDir ?? defaultTscQueueDir(),
+		queueDir: options.queueDir ?? queueDirOf("tsc"),
 	};
 	const dir = options.worktree?.cwd ?? process.cwd();
 	const { managerAnswersOnce } = require("./lib/user-scope.js");
@@ -575,7 +571,7 @@ function withJoining(plain, options, key) {
 	const where = {
 		...queue,
 		pid,
-		queueDir: queue.queueDir ?? defaultTscQueueDir(),
+		queueDir: queue.queueDir ?? queueDirOf("tsc"),
 		out: options.out ?? process.stderr,
 		label: LABEL,
 	};
@@ -1053,7 +1049,7 @@ function buildGateWait(options, words) {
 								shortMb,
 							),
 						part: true,
-						waiting: `waiting as a short commit gate, a part-suite (#5450): MemAvailable, less what running suites, browser checks and large jobs have yet to draw, under its ~${rungMb(shortMb)} MB rung, or the Windows-memory hold standing`,
+						waiting: `waiting as a short commit gate, a part-suite (#5450): MemAvailable, less what running ${drawingPhrase("suite")} have yet to draw, under its ~${rungMb(shortMb)} MB rung, or the Windows-memory hold standing`,
 					},
 		refused: refusedRun,
 		sayPlace,
@@ -1111,7 +1107,7 @@ function buildBrowserWait(options, words) {
 		launchChargeMb({ kind: "browser", check, root: hostRoot() });
 	const queue = {
 		...options,
-		queueDir: options.queueDir ?? defaultBrowserQueueDir(),
+		queueDir: options.queueDir ?? queueDirOf("browser"),
 		slots: Number.POSITIVE_INFINITY, // ruling:R8575-1
 	};
 	const clock = options.monoClock ?? monotonicMs;
@@ -1125,7 +1121,7 @@ function buildBrowserWait(options, words) {
 				options.gate ??
 				((/** @type {number} */ climbMb) => gate(climbMb, chargeMb)),
 			timeoutMs: Number.POSITIVE_INFINITY,
-			waiting: `waiting for memory for ${check}: MemAvailable, less what running suites, type-checks, browser checks and large jobs have yet to draw, under its ~${rungMb(chargeMb)} MB rung, or the Windows-memory hold standing (#8575)`,
+			waiting: `waiting for memory for ${check}: MemAvailable, less what running ${drawingPhrase("browser")} have yet to draw, under its ~${rungMb(chargeMb)} MB rung, or the Windows-memory hold standing (#8575)`,
 			traceLimbs: true,
 		}),
 		refused: refusedRun,
@@ -1149,7 +1145,7 @@ function buildLargeWait(options) {
 	if (capMb === undefined) throw new Error("a large job's wait needs its cap");
 	const queue = {
 		...options,
-		queueDir: options.queueDir ?? defaultLargeQueueDir(),
+		queueDir: options.queueDir ?? queueDirOf("large"),
 	};
 	const gate = memoryGate("the large job");
 	return {
@@ -1160,7 +1156,7 @@ function buildLargeWait(options) {
 				options.gate ??
 				((/** @type {number} */ climbMb) => gate(climbMb, capMb)),
 			timeoutMs: Number.POSITIVE_INFINITY,
-			waiting: `waiting to run a large job: another large job running, or MemAvailable, less what running suites, type-checks and browser checks have yet to draw, under its ~${rungMb(capMb)} MB rung, or the Windows-memory hold standing (#8747)`,
+			waiting: `waiting to run a large job: another large job running, or MemAvailable, less what running ${drawingPhrase("large")} have yet to draw, under its ~${rungMb(capMb)} MB rung, or the Windows-memory hold standing (#8747)`,
 			cap: "one large job runs at a time (#8747)",
 			traceLimbs: true,
 		}),

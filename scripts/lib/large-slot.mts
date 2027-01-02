@@ -1,15 +1,8 @@
 import { createRequire } from "node:module";
-import os from "node:os";
-import path from "node:path";
 
 const require = createRequire(import.meta.url);
 
 export const LARGE_SLOT_ENV = "WFC_LARGE_SLOT";
-
-export const LARGE_QUEUE_NAME = "wfc-large-queue";
-
-export const defaultLargeQueueDir = () =>
-	path.join(os.tmpdir(), LARGE_QUEUE_NAME);
 
 export function parseCapMb(text: string): number | null {
 	const mb = /^[1-9][0-9]*$/.test(text) ? Number(text) : Number.NaN;
