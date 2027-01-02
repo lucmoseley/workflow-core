@@ -1,5 +1,4 @@
 const fs = require("node:fs");
-const os = require("node:os");
 const path = require("node:path");
 const { orFallback } = require("./caught.js");
 const { asObject, stringOrNull } = require("./json-shape.mts");
@@ -19,13 +18,6 @@ const tscPeakMb = (major, root) => chargeMb({ kind: "tsc", major, root });
 const TSC_MAX = 1;
 
 const TSC_SLOT_ENV = "WFC_TSC_SLOT";
-
-const TSC_QUEUE_NAME = "wfc-tsc-queue";
-
-/** @returns {string} */
-function defaultTscQueueDir() {
-	return path.join(os.tmpdir(), TSC_QUEUE_NAME);
-}
 
 const TSC_LAUNCHER =
 	/^ *(?:\S*\/)?node(?:js)? +(?:-\S+ +)*(\S*bin\/tsc6?)((?: .*)?)$/;
@@ -484,11 +476,9 @@ module.exports = {
 	buildInfosCurrent,
 	CAP_KILL_SAID,
 	CHECKOUT_TSCONFIGS,
-	TSC_QUEUE_NAME,
 	TSC_MAX,
 	capKillWhy,
 	TSC_SLOT_ENV,
-	defaultTscQueueDir,
 	isCutTscRunner,
 	isTscRunner,
 	coldLaunch,

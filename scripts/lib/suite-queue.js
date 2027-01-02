@@ -37,19 +37,15 @@ const {
 	NO_HOST_PORTS,
 } = require("./suite-launch.js");
 const { vitestLineSize, weighCarried } = require("./suite-bounded.js");
-const { hostRoot } = require("./host-root.js");
 const { chargeMb: launchChargeMb } = require("./launch-charge.js");
+const { isTscRunner, runnerPeakMb } = require("./tsc-slot.js");
 const {
-	TSC_QUEUE_NAME,
-	defaultTscQueueDir,
-	isTscRunner,
-	runnerPeakMb,
-} = require("./tsc-slot.js");
-const {
-	BROWSER_QUEUE_NAME,
-	defaultBrowserQueueDir,
-} = require("./browser-slot.mts");
-const { LARGE_QUEUE_NAME, defaultLargeQueueDir } = require("./large-slot.mts");
+	QUEUE_KINDS,
+	QUEUE_NAMES,
+	RESERVED_KINDS,
+	kindOfQueue,
+	queueDirOf,
+} = require("./queue-kinds.mts");
 const { sweepJoinFiles } = require("./tsc-join-files.js");
 const { isLanderRun } = require("./session-id.js");
 const {
@@ -133,11 +129,12 @@ const isQueueRecord = (value) => {
 };
 
 const QUEUE_PREFIX = "wfc-suite-queue-";
-const QUEUE_NAME = "wfc-suite-queue";
+const QUEUE_NAME = QUEUE_KINDS.suite.queueName;
+const TSC_QUEUE_NAME = QUEUE_KINDS.tsc.queueName;
 
 /** @returns {string} */
 function defaultQueueDir() {
-	return path.join(os.tmpdir(), QUEUE_NAME);
+	return queueDirOf("suite");
 }
 
 const DIRECT_NAME = "wfc-suite-direct";
@@ -145,16 +142,6 @@ const DIRECT_NAME = "wfc-suite-direct";
 /** @param {string} queueDir */
 const directDirOf = (queueDir) =>
 	path.join(path.dirname(queueDir), DIRECT_NAME);
-
-/** @type {Record<string, () => number>} */
-const PEAK_MB = {
-	[QUEUE_NAME]: () => launchChargeMb({ kind: "suite" }),
-	[TSC_QUEUE_NAME]: () => launchChargeMb({ kind: "tsc", root: hostRoot() }),
-	[BROWSER_QUEUE_NAME]: () => launchChargeMb({ kind: "browser" }),
-	[LARGE_QUEUE_NAME]: () =>
-		require("./session-scope.js").MEMORY_MAX_BYTES / 1024 ** 2,
-};
-const ADMITTING_QUEUES = Object.keys(PEAK_MB);
 
 /**
  * @param {string} name
@@ -165,7 +152,7 @@ function peakMbOf(name, record) {
 	if (Number.isFinite(record.chargeMb)) return Number(record.chargeMb);
 	const { part, files } = record;
 	if (name !== QUEUE_NAME || part !== true || files === undefined)
-		return PEAK_MB[name]?.() ?? 0;
+		return kindOfQueue(name)?.fallbackMb() ?? 0;
 	const { workers } = weighCarried({ resolvedFiles: files, wholeSlot: false });
 	return launchChargeMb({ kind: "part", files, workers });
 }
@@ -176,8 +163,8 @@ function peakMbOf(name, record) {
  */
 function peerQueueDirs(queueDir) {
 	const name = path.basename(queueDir);
-	if (!ADMITTING_QUEUES.includes(name)) return [];
-	return ADMITTING_QUEUES.filter((n) => n !== name).map((n) =>
+	if (!QUEUE_NAMES.includes(name)) return [];
+	return QUEUE_NAMES.filter((n) => n !== name).map((n) =>
 		path.join(path.dirname(queueDir), n),
 	);
 }
@@ -187,7 +174,7 @@ function peerQueueDirs(queueDir) {
  * @returns {string[]}
  */
 const climbQueueDirs = (queueDir) =>
-	path.basename(queueDir) === BROWSER_QUEUE_NAME
+	kindOfQueue(path.basename(queueDir))?.countsOwnClimb
 		? [...peerQueueDirs(queueDir), queueDir]
 		: peerQueueDirs(queueDir);
 
@@ -555,7 +542,7 @@ function readUnmarkedRunners(
 	);
 	if (runners.length === 0) return none;
 	const runnerPids = new Set(runners.map((r) => r.pid));
-	const queues = ADMITTING_QUEUES.map((name) => path.join(tempRoot, name));
+	const queues = QUEUE_NAMES.map((name) => path.join(tempRoot, name));
 	const markerPids = new Set(
 		[
 			...queues.map((dir) => ({
@@ -840,10 +827,10 @@ function placeOf(r, queue) {
 
 /** @param {QueueRecord} r @param {string} queue */
 function placeKindOf(r, queue) {
-	if (queue === TSC_QUEUE_NAME) return "tsc";
-	if (queue === BROWSER_QUEUE_NAME) return "browser check";
-	if (queue === LARGE_QUEUE_NAME) return "large job";
-	return r.role === GATE_ROLE ? "gate seat" : waiterOf(r);
+	return (
+		kindOfQueue(queue)?.placeKind ??
+		(r.role === GATE_ROLE ? "gate seat" : waiterOf(r))
+	);
 }
 
 /**
@@ -1108,7 +1095,7 @@ const isMemoryHeldWaiter = (r) =>
  * @returns {import("./admission.js").Typechecks}
  */
 function readLiveTypechecks({
-	queueDir = defaultTscQueueDir(),
+	queueDir = queueDirOf("tsc"),
 	queueFs = fs,
 	alive = pidAlive,
 	unreadMb,
@@ -1136,11 +1123,12 @@ function readLiveTypechecks({
 }
 
 /**
- * @param {string} queueName
- * @param {string} queueDir
- * @param {string} noun
+ * @param {(typeof RESERVED_KINDS)[number]} kind
+ * @returns {import("./admission.js").QueuedLive}
  */
-function readChargedQueue(queueName, queueDir, noun) {
+function readChargedQueue({ id, queueNoun }) {
+	const queueName = QUEUE_KINDS[id].queueName;
+	const queueDir = queueDirOf(id);
 	const { markers, error } = readMarkers(queueDir);
 	const fresh = markers.map((m) => m.record).filter((r) => !isMarkerStale(r));
 	return {
@@ -1152,34 +1140,19 @@ function readChargedQueue(queueName, queueDir, noun) {
 			error === null
 				? null
 				: {
-						why: `the ${noun} queue ${queueDir} would not read (${caught(error).message})`,
+						why: `the ${queueNoun} queue ${queueDir} would not read (${caught(error).message})`,
 						chargeMb: peakMbOf(queueName, {}),
 					},
 	};
 }
 
-/**
- * @returns {import("./admission.js").ChargedLive}
- */
-function readLiveBrowserChecks() {
-	const { live, unread } = readChargedQueue(
-		BROWSER_QUEUE_NAME,
-		defaultBrowserQueueDir(),
-		"browser-check",
+/** @returns {import("./admission.js").Reserves["queued"]} */
+const readLiveQueued = () =>
+	/** @type {import("./admission.js").Reserves["queued"]} */ (
+		Object.fromEntries(
+			RESERVED_KINDS.map((kind) => [kind.id, readChargedQueue(kind)]),
+		)
 	);
-	return { live, unread };
-}
-
-/**
- * @returns {import("./admission.js").LargeJobs}
- */
-function readLiveLargeJobs() {
-	return readChargedQueue(
-		LARGE_QUEUE_NAME,
-		defaultLargeQueueDir(),
-		"large-job",
-	);
-}
 
 const SEAT_ENV = "WFC_SUITE_SEAT";
 
@@ -1770,7 +1743,6 @@ module.exports = {
 	readGateSeats,
 	readLiveGateSeats,
 	readLiveTypechecks,
-	readLiveBrowserChecks,
 	PART_PASS_AGE_MS,
 	partLaneOf,
 	turnOf,
@@ -1788,7 +1760,7 @@ module.exports = {
 	readLiveCharged,
 	readTestsHeldOnWindows,
 	readTestsHeldOnMemory,
-	readLiveLargeJobs,
+	readLiveQueued,
 	readQueuesClimbMb,
 	readPeerClimbMb,
 	readLivePrecommits,
