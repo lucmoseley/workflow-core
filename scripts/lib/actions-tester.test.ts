@@ -2360,7 +2360,7 @@ const noRoute = () =>
 			'Get "https://api.github.com/x": dial tcp 20.26.156.210:443: connect: no route to host',
 	});
 
-it("polls a second pass's run read the network dropped, rather than ending it unread, paired with \"reads a run read that fails on anything but the network as no verdict\" (#8758)", async () => {
+it('polls a second pass\'s run read the network dropped, rather than ending it unread, paired with "reads a run read that fails on anything but the network as no verdict" (#8758)', async () => {
 	const r = queueReads([
 		() => {
 			throw noRoute();
@@ -2374,7 +2374,7 @@ it("polls a second pass's run read the network dropped, rather than ending it un
 	expect(a.asked).toEqual([]);
 });
 
-it("reads a dispatch or rerun the network dropped as a transient no verdict, paired with \"tests locally an adopter's whole run whose rerun is refused on anything but the network (#5511)\" (#8758)", async () => {
+it('reads a dispatch or rerun the network dropped as a transient no verdict, paired with "tests locally an adopter\'s whole run whose rerun is refused on anything but the network (#5511)" (#8758)', async () => {
 	const dropped = queueReads([() => []]);
 	dropped.dispatch = () => {
 		throw noRoute();
@@ -2397,7 +2397,7 @@ it("reads a dispatch or rerun the network dropped as a transient no verdict, pai
 	}
 });
 
-it("waits for the run to appear from the first read GitHub answers, not across an outage, paired with \"polls again a run read gh could not send\" (#8758)", async () => {
+it('waits for the run to appear from the first read GitHub answers, not across an outage, paired with "polls again a run read gh could not send" (#8758)', async () => {
 	const down = () => {
 		throw noRoute();
 	};
