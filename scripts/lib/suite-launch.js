@@ -721,7 +721,7 @@ const TEST_TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
  * @param {LiveReads} at.isLive
  * @param {(script: string) => boolean} at.callsWrapper
  * @param {string[]} at.leading
- * @param {import("./shell-parse.js").CommandRun} at.run
+ * @param {import("./shell-words.js").RunEnv} at.run
  * @param {string[]} at.spans
  */
 const isTimedSnapshot = ({
