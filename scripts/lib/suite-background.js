@@ -34,9 +34,9 @@ const {
 	buildCallsWrapperScript,
 	isNamedPytestRun,
 	pytestRunWords,
+	isTimedSnapshot,
 } = require("./suite-launch.js");
 const { fallbackDeny } = require("./guard-verdict.js");
-const { isTimedSnapshot } = require("./test-timeout.js");
 const { entryAt, lastEntry } = require("./list-entry.mts");
 const { launchTestFileCount } = require("./suite-bounded.js");
 const { shellQuote } = require("./sh-quote.mts");

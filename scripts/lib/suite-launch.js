@@ -712,6 +712,37 @@ const isSnapshotLaunch = (launch, words, isLive) => {
 	);
 };
 
+const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
+
+/**
+ * @param {object} at
+ * @param {Launch} at.launch
+ * @param {string[]} at.words
+ * @param {LiveReads} at.isLive
+ * @param {(script: string) => boolean} at.callsWrapper
+ * @param {string[]} at.leading
+ * @param {import("./shell-parse.js").CommandRun} at.run
+ * @param {string[]} at.spans
+ */
+const isTimedSnapshot = ({
+	launch,
+	words,
+	isLive,
+	callsWrapper,
+	leading,
+	run,
+	spans,
+}) => {
+	const { carriesVar } = require("./shell-words.js");
+	return (
+		isSnapshotLaunch(launch, words, isLive) &&
+		(launch.queueRun !== null ||
+			launch.kind === "wrapper" ||
+			callsWrapper(launch.script)) &&
+		!carriesVar(TIMEOUT_ESCAPE_VAR, leading, run, spans)
+	);
+};
+
 /** @param {string | null} body */
 const hasWrapperCall = (body) => !body || body.includes(VITEST_WRAPPER);
 
@@ -870,4 +901,6 @@ module.exports = {
 	buildCallsWrapperScript,
 	buildRunLaunchPorts,
 	isSnapshotLaunch,
+	isTimedSnapshot,
+	TIMEOUT_ESCAPE_VAR,
 };

@@ -1,12 +1,13 @@
 const { fallbackDeny } = require("./guard-verdict.js");
 const { isBackgroundJob } = require("./job-paths.js");
-const { carriesVar, typedWord } = require("./shell-words.js");
+const { typedWord } = require("./shell-words.js");
 const { parseCommand, walkCommands } = require("./shell-parse.js");
 const {
 	buildCallsWrapperScript,
 	buildLiveReads,
-	isSnapshotLaunch,
+	isTimedSnapshot,
 	suiteLaunchKind,
+	TIMEOUT_ESCAPE_VAR,
 } = require("./suite-launch.js");
 const {
 	MOVED_RUN_WAIT,
@@ -23,33 +24,6 @@ const {
  *   & Parameters<typeof buildLiveReads>[0]
  *   & Pick<Ctx, "vars" | "runners">} LaunchReads
  */
-
-const TIMEOUT_ESCAPE_VAR = "WFC_TEST_TIMEOUT";
-
-/**
- * @param {object} at
- * @param {import("./suite-launch.js").Launch} at.launch
- * @param {string[]} at.words
- * @param {import("./suite-launch.js").LiveReads} at.isLive
- * @param {(script: string) => boolean} at.callsWrapper
- * @param {string[]} at.leading
- * @param {import("./shell-parse.js").CommandRun} at.run
- * @param {string[]} at.spans
- */
-const isTimedSnapshot = ({
-	launch,
-	words,
-	isLive,
-	callsWrapper,
-	leading,
-	run,
-	spans,
-}) =>
-	isSnapshotLaunch(launch, words, isLive) &&
-	(launch.queueRun !== null ||
-		launch.kind === "wrapper" ||
-		callsWrapper(launch.script)) &&
-	!carriesVar(TIMEOUT_ESCAPE_VAR, leading, run, spans);
 
 /**
  * @param {string} command
@@ -136,6 +110,5 @@ module.exports = {
 	field: "command",
 	noun: "test launch",
 	decide,
-	isTimedSnapshot,
 	snapshotLaunches,
 };
