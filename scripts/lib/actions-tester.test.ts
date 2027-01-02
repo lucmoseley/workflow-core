@@ -2336,6 +2336,24 @@ it("tests locally an ask whose push, read or dispatch is refused on anything but
 	expect(d.asked).toEqual([]);
 });
 
+it('polls again a run read gh could not send, starting no local run, paired with "tests locally an ask whose push, read or dispatch is refused on anything but the network, which stays a transient no verdict (#5511)" (#8758)', async () => {
+	const r = queueReads([
+		() => {
+			throw Object.assign(new Error("gh"), {
+				stderr:
+					'Get "https://api.github.com/x": dial tcp 20.26.156.210:443: connect: no route to host',
+			});
+		},
+		() => [buildRun(1, "success")],
+	]);
+	const a = adopterOf(r);
+	expect(await a.tester.verdict(BATCH0, SHA)).toEqual({
+		kind: "green",
+		run: 1,
+	});
+	expect(a.asked).toEqual([]);
+});
+
 it("tests locally a named rerun on an adopter whose day's cap is spent, dispatching nothing, where workflow-core reads no verdict (#5511)", async () => {
 	const root = namedRoot();
 	fs.writeFileSync(
