@@ -1,0 +1,11 @@
+The vendored skills' five triage **roles** map to actions, as this repo has no state labels (mantahostels#235).
+
+| Role | Do |
+| --- | --- |
+| `needs-triage` | Apply `takes:triage`. |
+| `needs-info` | Apply `takes:human`; ask the question in a comment. |
+| `ready-for-agent` | No label for the role: apply the `takes:` value naming the command that opens the issue (§`takes:` table). |
+| `ready-for-human` | Apply `takes:human`. |
+| `wontfix` | No label: `gh issue close <n> --reason "not planned"` with a comment saying why. |
+
+**Create none of `needs-info`, `ready-for-human`, `ready-for-agent` or `wontfix`**: a vendored skill applying one fails on an unknown label.

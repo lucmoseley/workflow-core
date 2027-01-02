@@ -1,0 +1,1 @@
+RECORD WHERE THE BUILD DEPARTED FROM THE SPEC, BEFORE THE REVIEW AXES ARE DISPATCHED: a `**Deviations:**` comment on the originating issue, one bullet per departure (asked, built, why). No departure, no comment. A dropped acceptance criterion stays unticked instead: `node scripts/issue-body.js annotate <n> --match "<the criterion>" --text "**waived:** <why>"`.

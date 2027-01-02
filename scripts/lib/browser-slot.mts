@@ -1,0 +1,1 @@
+export const BROWSER_SLOT_ENV = "WFC_BROWSER_SLOT";

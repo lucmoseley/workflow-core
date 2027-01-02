@@ -1,0 +1,12 @@
+PUSH YOUR QUEUE REF AS SOON AS THE WORK IS COMMITTED; the lander's full run is
+the gate. Run a test only when its verdict chooses your next edit, never to
+confirm finished work. Never ask the founder to push. Push before the turn's
+last message, or say in that message why the push is held.
+
+  {command:check}
+  <the edited file's own checker>
+  node scripts/session-checkout.js land
+
+A REJECTED PUSH: merge your queue ref into HEAD, then land again. Outside a
+background job, write `result:` only once `node scripts/landing-status.js`
+reads the commit landed.
