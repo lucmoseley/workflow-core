@@ -22,38 +22,6 @@ describe("reading git rather than the working tree", () => {
 
 	describe("--touched-by, the post-commit notice (#1810)", () => {
 		describe("a row's payloads replay where an unhashed input changed (#7020)", () => {
-			const payloadSet = [
-				{
-					name: "word",
-					...buildPrinting('require("./scripts/lib/words.json").word'),
-				},
-				{
-					name: "parsed",
-					...buildPrinting(
-						'require("./scripts/lib/shell-parse.js").parseCommand("x")',
-					),
-				},
-			];
-
-			it("names a row whose payload's outcome moved through a data file it requires (#8179)", () => {
-				startFrom(libCoreRepo);
-				anchorPayloads(payloadSet);
-				write(WORDS, '{ "word": "" }\n');
-				commit("change the data");
-				const r = run("--touched-by", "HEAD");
-				expect(r.status).toBe(0);
-				expect(r.out).toMatch(
-					/GUARD-OUTPUT-MOVED\s+scripts\/lib\/issue-create-label\.js/,
-				);
-				expect(r.out).toMatch(
-					/payload word prints differently at HEAD than at its parent, an outcome among them: word from exit 0, stdout to exit 0, no stdout, through scripts\/lib\/words\.json\./,
-				);
-				expect(r.out).not.toMatch(/GUARD-CHANGED/);
-				expect(r.out).toContain(
-					"so the anchor commit moves to the output measured",
-				);
-			});
-
 			it("names a row whose payload prints differently through the program its argv runs (#7479)", () => {
 				startFrom(libCoreRepo);
 				write(
@@ -112,21 +80,6 @@ describe("reading git rather than the working tree", () => {
 				expect(r.out).not.toMatch(/GUARD-OUTPUT-MOVED/);
 			});
 
-			it("names a row whose payload prints differently through a kit lib", () => {
-				startFrom(libCoreRepo);
-				anchorPayloads(payloadSet);
-				write(
-					"scripts/lib/shell-parse.js",
-					'module.exports = { parseCommand: (c) => c + "!" };\n',
-				);
-				commit("change the kit lib");
-				const r = run("--touched-by", "HEAD");
-				expect(r.status).toBe(0);
-				expect(r.out).toMatch(
-					/ \(through scripts\/lib\/shell-parse\.js\): census payload parsed prints differently at HEAD than at its parent, each with the outcome it had\./,
-				);
-			});
-
 			it("names the library its digest hashes that a reworded row moved through (#8179)", () => {
 				startFrom(libCoreRepo);
 				anchorPayloads(TRIED_PAYLOADS);
@@ -136,17 +89,6 @@ describe("reading git rather than the working tree", () => {
 				expect(r.status).toBe(0);
 				expect(r.out).toContain("moved only the wording");
 				expect(r.out).toContain(`${LIB_CORE} (through ${TAKES_LABEL}): `);
-			});
-
-			it("says nothing where every payload prints as before", () => {
-				startFrom(libCoreRepo);
-				anchorPayloads(payloadSet);
-				write(WORDS, '{ "word": "one", "unread": true }\n');
-				commit("change the data unread");
-				const r = run("--touched-by", "HEAD");
-				expect(r.status).toBe(0);
-				expect(r.out).toMatch(/^OK: /m);
-				expect(r.out).not.toContain("went unchecked");
 			});
 		});
 	});

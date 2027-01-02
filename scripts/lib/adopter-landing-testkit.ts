@@ -51,8 +51,8 @@ const pushEnv = () => {
 	return env;
 };
 
-export const push = (refspec: string) =>
-	spawnSync("git", ["push", "origin", refspec], {
+export const push = (refspec: string, flags: string[] = []) =>
+	spawnSync("git", ["push", ...flags, "origin", refspec], {
 		cwd: work,
 		env: pushEnv(),
 		encoding: "utf8",
@@ -84,11 +84,16 @@ export const adopt = (modules: string[]) => {
 	return sha;
 };
 
-export const pushQueue = (name: string, from: string, check: string) => {
+export const pushQueue = (
+	name: string,
+	from: string,
+	check: string,
+	flags: string[] = [],
+) => {
 	git(work, "checkout", "-q", "--detach", from);
 	write(`${name}.check.js`, check);
 	const sha = commit(name);
-	const pushed = push(`${sha}:refs/heads/queue/${name}`);
+	const pushed = push(`${sha}:refs/heads/queue/${name}`, flags);
 	expect(pushed.status, pushed.stderr).toBe(0);
 	return sha;
 };

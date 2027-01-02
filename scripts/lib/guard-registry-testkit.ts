@@ -347,6 +347,8 @@ export function commitInto(
 	git("commit", "-qm", "x");
 }
 
+export const HOOK_REL = ".husky/prepare-commit-msg";
+
 export function anchorExpiryKit() {
 	const anchored = defineTemplate(
 		{
@@ -357,15 +359,28 @@ export function anchorExpiryKit() {
 					reviewIn(at, [], buildClaimsEnv());
 					dropOwnDigests(at);
 				}),
+			hooked: (r) => {
+				commitInto(r, TWO_GUARDS, (at) => reviewIn(at, [], buildClaimsEnv()));
+				const git = (...args: string[]) =>
+					execFileSync("git", args, { cwd: r, encoding: "utf8" });
+				const hook = path.join(r, HOOK_REL);
+				fs.mkdirSync(path.dirname(hook), { recursive: true });
+				fs.writeFileSync(hook, "#!/bin/sh\nexit 0\n");
+				git("add", "--", HOOK_REL);
+				reviewIn(r, [HOOK_REL], buildOwnClaimsEnv(r));
+				git("add", "--", ANCHORS);
+				git("commit", "-qm", "hook");
+			},
 		},
 		{ outsideRepo: true },
 	);
 	const { mint, committedRepo } = perCaseRoots("guard-registry-expiry-");
 
-	function stagingRepo({ oneDigest = false } = {}) {
+	function stagingRepo({ oneDigest = false, hooked = false } = {}) {
+		const digest = oneDigest ? "oneDigest" : "twoDigest";
 		const root = anchored.instantiate(
 			mint("repo-"),
-			oneDigest ? "oneDigest" : "twoDigest",
+			hooked ? "hooked" : digest,
 		);
 		const git = (...args: string[]) =>
 			execFileSync("git", args, { cwd: root, encoding: "utf8" });

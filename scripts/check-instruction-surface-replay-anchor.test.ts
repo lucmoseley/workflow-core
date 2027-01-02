@@ -5,7 +5,6 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { readCensusRefusal } from "./lib/census-close.js";
 import {
-	anchorPayloads,
 	BASELINE,
 	commit,
 	dir,
@@ -38,17 +37,16 @@ const buildReplayOnlyCeiling = () => ({
 });
 
 describe("a census row anchored at a commit, before the lander re-anchors it (#7775)", () => {
-	const { libCoreRepo } = gitRepoFixture();
+	const { payloadsRepo } = gitRepoFixture();
+	const triedRepo = payloadsRepo(TRIED_PAYLOADS);
 
 	it("records the commit --rebaseline anchored each row at", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		expect(readLibCoreRow().anchoredAt).toBe(git("rev-parse", "HEAD^").trim());
 	});
 
 	it("refuses while the anchors file differs from HEAD's", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		write(BASELINE, `${fs.readFileSync(path.join(dir, BASELINE), "utf8")} `);
 		const r = run("--reanchor-replayed");
 		expect(r.status).toBe(2);
@@ -56,8 +54,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 	});
 
 	it("tells --touched-by that a digest-moved row replaying unchanged owes no re-measure", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		labelTakes(SAME_TRIED_OUTPUT);
 		commit("restructure the lib, same output");
 		const r = run("--touched-by", "HEAD");
@@ -68,8 +65,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 	});
 
 	it("lets a ticket close past a row its commit moved when the payloads replay unchanged since its anchor", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		labelTakes(SAME_TRIED_OUTPUT);
 		commit("restructure the lib, same output (#42)");
 		expect(readCensusRefusal(dir, 42, { since: "2000-01-01" }).refusal).toBe(
@@ -78,8 +74,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 	});
 
 	it("still refuses a ticket's close past a row whose payload outcome its commit moved", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		labelTakes(SILENT_TRIED_OUTPUT);
 		commit("silence the lib (#42)");
 		expect(
@@ -88,8 +83,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 	});
 
 	it("lets a ticket close past a row whose commit moved only its payload wording, owing it to the lander", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		labelTakes(NEW_TRIED_OUTPUT);
 		commit("reword the lib (#42)");
 		expect(readCensusRefusal(dir, 42, { since: "2000-01-01" }).refusal).toBe(
@@ -98,8 +92,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 	});
 
 	it("replays a row with payloads but no anchor commit from the commit's parent", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		const live = JSON.parse(fs.readFileSync(path.join(dir, BASELINE), "utf8"));
 		delete live.guards[LIB_CORE].anchoredAt;
 		write(BASELINE, JSON.stringify(live, null, "\t"));
@@ -113,8 +106,7 @@ describe("a census row anchored at a commit, before the lander re-anchors it (#7
 	});
 
 	it("refuses a ticket's close when the replay passes the close's ceiling", () => {
-		startFrom(libCoreRepo);
-		anchorPayloads(TRIED_PAYLOADS);
+		startFrom(triedRepo);
 		labelTakes(SAME_TRIED_OUTPUT);
 		commit("restructure the lib, same output (#42)");
 		expect(

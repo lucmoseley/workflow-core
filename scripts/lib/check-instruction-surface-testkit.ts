@@ -284,6 +284,11 @@ export const gitRepoFixture = () => {
 	const libCoreRepo = repoWith(anchorLibCoreIn);
 	const anchoredLibCoreRepo = anchoredWith(anchorLibCoreIn);
 	const anchoredMtsLibCoreRepo = anchoredWith(anchorMtsLibCoreIn);
+	const payloadsRepo = (payloads: unknown) =>
+		repoWith((at) => {
+			anchorLibCoreIn(at);
+			anchorPayloadsIn(at, payloads);
+		});
 
 	beforeEach(() => {
 		fs.rmSync(dir, { recursive: true, force: true });
@@ -316,6 +321,7 @@ export const gitRepoFixture = () => {
 		libCoreRepo,
 		anchoredLibCoreRepo,
 		anchoredMtsLibCoreRepo,
+		payloadsRepo,
 		divergeOnGuard,
 	};
 };

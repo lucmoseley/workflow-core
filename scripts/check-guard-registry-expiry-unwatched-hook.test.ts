@@ -7,25 +7,18 @@ import {
 	ANCHORS,
 	anchorExpiryKit,
 	buildLock,
+	HOOK_REL,
 	readAnchors,
 	reviewIn,
 } from "./lib/guard-registry-testkit.ts";
 
 describe("--against HEAD refuses the commit that expires an anchor (#2617)", () => {
-	const { stagingRepo, buildClaimsEnv, gate, review, hookCommitter } =
+	const { stagingRepo, buildClaimsEnv, gate, hookCommitter } =
 		anchorExpiryKit();
 
-	const hookRel = ".husky/prepare-commit-msg";
 	function hookedRepo() {
-		const repo = stagingRepo();
-		const hook = path.join(repo.root, hookRel);
-		fs.mkdirSync(path.dirname(hook), { recursive: true });
-		fs.writeFileSync(hook, "#!/bin/sh\nexit 0\n");
-		repo.git("add", "--", hookRel);
-		review(repo.root, [hookRel]);
-		repo.git("add", "--", ANCHORS);
-		repo.git("commit", "-qm", "hook");
-		return { ...repo, hook };
+		const repo = stagingRepo({ hooked: true });
+		return { ...repo, hook: path.join(repo.root, HOOK_REL) };
 	}
 	const printedReview = (stderr: string) => {
 		const line = /^ +node \S+ --review ([^<\n]+)$/m.exec(stderr)?.[1];
@@ -37,17 +30,17 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const { root, git, hook } = hookedRepo();
 		const hookCommit = hookCommitter(root);
 		fs.appendFileSync(hook, "# more\n");
-		expect(reviewIn(root, [hookRel], buildClaimsEnv())).toContain(
+		expect(reviewIn(root, [HOOK_REL], buildClaimsEnv())).toContain(
 			"commit it by pathspec and re-run the --review line that commit's refusal prints",
 		);
-		const refused = hookCommit(hookRel);
+		const refused = hookCommit(HOOK_REL);
 		expect(refused.status).not.toBe(0);
 		const printed = printedReview(refused.stderr);
-		expect(printed).toEqual([hookRel, "--taking", hookRel]);
+		expect(printed).toEqual([HOOK_REL, "--taking", HOOK_REL]);
 		expect(reviewIn(root, printed, buildClaimsEnv())).toMatch(
 			/^\s*anchored \.husky\/prepare-commit-msg/m,
 		);
-		expect(hookCommit(hookRel, ANCHORS).status).toBe(0);
+		expect(hookCommit(HOOK_REL, ANCHORS).status).toBe(0);
 		expect(git("status", "--porcelain")).toBe("");
 	});
 
@@ -55,15 +48,15 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 		const { root, hook } = hookedRepo();
 		const hookCommit = hookCommitter(root);
 		fs.appendFileSync(hook, "# more\n");
-		const printed = printedReview(hookCommit(hookRel).stderr);
+		const printed = printedReview(hookCommit(HOOK_REL).stderr);
 		fs.appendFileSync(hook, "# and more\n");
 		const before = readAnchors(root);
 		const out = reviewIn(root, printed, buildClaimsEnv());
 		expect(out).toContain(
-			`not taking ${hookRel} — its working tree is not the copy the commit staged`,
+			`not taking ${HOOK_REL} — its working tree is not the copy the commit staged`,
 		);
 		expect(out).toContain(
-			`not anchored ${hookRel} — ${hookRel} is dirty and not claimed by this session`,
+			`not anchored ${HOOK_REL} — ${HOOK_REL} is dirty and not claimed by this session`,
 		);
 		expect(readAnchors(root)).toEqual(before);
 	});
@@ -71,19 +64,19 @@ describe("--against HEAD refuses the commit that expires an anchor (#2617)", () 
 	it("prints no --taking for a hook staged in part, whose pathspec commit then does (#3738)", () => {
 		const { root, git, hook } = hookedRepo();
 		fs.appendFileSync(hook, "# staged\n");
-		git("add", "--", hookRel);
+		git("add", "--", HOOK_REL);
 		fs.appendFileSync(hook, "# unstaged\n");
 		const refused = gate(root);
 		expect(refused.code).toBe(1);
 		const printed = printedReview(refused.report);
-		expect(printed).toEqual([hookRel]);
+		expect(printed).toEqual([HOOK_REL]);
 		expect(reviewIn(root, printed, buildClaimsEnv())).toContain(
 			"commit it by pathspec and re-run the --review line that commit's refusal prints",
 		);
-		expect(printedReview(hookCommitter(root)(hookRel).stderr)).toEqual([
-			hookRel,
+		expect(printedReview(hookCommitter(root)(HOOK_REL).stderr)).toEqual([
+			HOOK_REL,
 			"--taking",
-			hookRel,
+			HOOK_REL,
 		]);
 	});
 

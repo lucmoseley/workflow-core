@@ -15,8 +15,9 @@ import { peakHeld } from "./lib/suite-slot-fake.ts";
 describe("an adopter with the local tester", () => {
 	it("isolates a red member serially under the one slot, dropping it and landing the green one", async () => {
 		const base = adopt([]);
-		const a = pushQueue("a", base, "");
-		const b = pushQueue("b", base, "throw new Error('red')");
+		const unhooked = ["--no-verify"];
+		const a = pushQueue("a", base, "", unhooked);
+		const b = pushQueue("b", base, "throw new Error('red')", unhooked);
 
 		const { files, slot, readStore } = await runAdopterLander();
 
