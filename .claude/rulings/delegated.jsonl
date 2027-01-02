@@ -269,3 +269,4 @@
 {"id":"R8750-1","issue":8750,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8750#issuecomment-8298157328","governs":[]}
 {"id":"R8756-1","issue":8756,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8756#issuecomment-8300184574","governs":["scripts/lib/queue-kinds.mts"]}
 {"id":"R8766-1","issue":8766,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8766#issuecomment-8302343547","governs":["scripts/lib/suite-median-ticket.mts","scripts/lib/slow-test-ticket.mts"]}
+{"id":"R8768-1","issue":8768,"comment":"https://github.com/lucmoseley/workflow-core-tracker/issues/8768#issuecomment-8303265802","governs":["scripts/browse.py"]}

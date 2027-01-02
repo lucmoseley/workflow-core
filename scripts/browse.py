@@ -50,6 +50,11 @@ SHOT_TYPES = ("image/png", "image/jpeg")
 # guess, #8234
 SHOWN_CHARS = 120
 
+# guess, #8768
+DEFAULT_TIMEOUT_MS = 30000  # ruling:R8768-1
+# guess, #8768
+DEFAULT_VIEWPORT = "1280x800"  # ruling:R8768-1
+
 PDF_LEAD = b"\xef\xbb\xbf \t\r\n\x00"
 
 # Node runs a longer timer after 1 ms: https://nodejs.org/api/timers.html
@@ -88,7 +93,7 @@ def viewport_size(text):
         width, height = (whole_number(n, 1) for n in text.lower().split("x", 1))
     except (ValueError, argparse.ArgumentTypeError):
         raise argparse.ArgumentTypeError(
-            f"wants WxH, each side above 0, e.g. 1280x800 — got {text!r}"
+            f"wants WxH, each side above 0, e.g. {DEFAULT_VIEWPORT} — got {text!r}"
         ) from None
     return {"width": width, "height": height}
 
@@ -124,7 +129,7 @@ def parse(argv):
     p.add_argument(
         "--timeout",
         type=milliseconds_above_zero,  # ruling:R8731-1
-        default=30000,
+        default=DEFAULT_TIMEOUT_MS,
         metavar="MS",
         help="Bounds each browser step, or for `pdf` each network wait; the "
         "wait for memory before the browser opens is not counted.",
@@ -154,7 +159,7 @@ def parse(argv):
         "--viewport",
         dest="viewport_size",
         type=viewport_size,  # ruling:R8731-1
-        default="1280x800",
+        default=DEFAULT_VIEWPORT,
         metavar="WxH",
     )
     at = p.parse_args(argv)
