@@ -1663,7 +1663,11 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 	const mem = availableFrom(meminfo);
 	const procs = liveSessions(listed);
 	const host = readSessionDraw();
-	const largePids = reserves.queued.large.pids.map(String);
+	const largePids = RESERVED_KINDS.flatMap((kind) =>
+		"apartFromSessionDraw" in kind
+			? reserves.queued[kind.id].pids.map(String)
+			: [],
+	);
 	const heldApartPids = new Set([
 		...reserves.gates.live.map((g) => String(g.pid)),
 		...largePids,

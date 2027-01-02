@@ -3,15 +3,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkScratchDir } from "./git-fixture.ts";
-import {
-	drawingPhrase,
-	QUEUE_KINDS,
-	type QueueKindId,
-	queueDirOf,
-} from "./queue-kinds.mts";
+import { hostRoot } from "./host-root.js";
+import { chargeMb as launchChargeMb } from "./launch-charge.js";
+import { drawingPhrase, QUEUE_KINDS, queueDirOf } from "./queue-kinds.mts";
 import { readLiveQueued, readTestsHeldOnMemory } from "./suite-queue.js";
 
+type QueueKindId = keyof typeof QUEUE_KINDS;
+
 const IDS = Object.keys(QUEUE_KINDS) as QueueKindId[];
+const FALLBACK_MB: Record<QueueKindId, number> = {
+	suite: launchChargeMb({ kind: "suite" }),
+	tsc: launchChargeMb({ kind: "tsc", root: hostRoot() }),
+	browser: launchChargeMb({ kind: "browser" }),
+	large: 3584,
+};
 const dirs: string[] = [];
 
 const scratchTemp = () => {
@@ -46,9 +51,8 @@ describe("the admitting queue kinds (#8756)", () => {
 			JSON.stringify({ pid: process.pid, at: 1, memoryHeld: true }),
 		);
 		expect(readTestsHeldOnMemory()).toEqual([
-			{ pid: process.pid, chargeMb: QUEUE_KINDS[id].fallbackMb() },
+			{ pid: process.pid, chargeMb: FALLBACK_MB[id] },
 		]);
-		expect(QUEUE_KINDS[id].fallbackMb()).toBeGreaterThan(0);
 	});
 
 	it("reads a reserve for every kind that states one, and says why where its queue will not read", () => {
@@ -70,7 +74,7 @@ describe("the admitting queue kinds (#8756)", () => {
 							why: expect.stringMatching(
 								new RegExp(`${noun} queue .* would not read \\(ENOTDIR`),
 							),
-							chargeMb: QUEUE_KINDS[id].fallbackMb(),
+							chargeMb: FALLBACK_MB[id],
 						},
 					},
 				]),

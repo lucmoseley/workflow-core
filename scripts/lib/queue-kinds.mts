@@ -1,45 +1,37 @@
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-
-const require = createRequire(import.meta.url);
-
-const chargeMb = (
-	ask: Parameters<typeof import("./launch-charge.js").chargeMb>[0],
-): number =>
-	(
-		require("./launch-charge.js") as typeof import("./launch-charge.js")
-	).chargeMb(ask);
+import { hostRoot } from "./host-root.js";
+import { chargeMb } from "./launch-charge.js";
+import { lastEntry } from "./list-entry.mts";
+import { MEMORY_MAX_BYTES } from "./session-scope.js";
 
 interface QueueKind {
 	queueName: string;
 	fallbackMb: () => number;
 	plural: string;
-	placeKind?: string;
+	placeKind: string | undefined;
+	countsForEveryKind?: true;
 	countsOwnClimb?: true;
 	reserve?: {
 		field: `${string}Mb`;
 		term: string;
 		holding: string;
 		queueNoun: string;
+		apartFromSessionDraw?: true;
 	};
 }
 
-const kinds = {
+const KIND_TABLE = {
 	suite: {
 		queueName: "wfc-suite-queue",
 		fallbackMb: () => chargeMb({ kind: "suite" }),
 		plural: "suites",
+		placeKind: undefined,
+		countsForEveryKind: true,
 	},
 	tsc: {
 		queueName: "wfc-tsc-queue",
-		fallbackMb: () =>
-			chargeMb({
-				kind: "tsc",
-				root: (
-					require("./host-root.js") as typeof import("./host-root.js")
-				).hostRoot(),
-			}),
+		fallbackMb: () => chargeMb({ kind: "tsc", root: hostRoot() }),
 		plural: "type-checks",
 		placeKind: "tsc",
 	},
@@ -58,10 +50,7 @@ const kinds = {
 	},
 	large: {
 		queueName: "wfc-large-queue",
-		fallbackMb: () =>
-			(require("./session-scope.js") as typeof import("./session-scope.js"))
-				.MEMORY_MAX_BYTES /
-			1024 ** 2,
+		fallbackMb: () => MEMORY_MAX_BYTES / 1024 ** 2,
 		plural: "large jobs",
 		placeKind: "large job",
 		reserve: {
@@ -69,41 +58,45 @@ const kinds = {
 			term: "large job",
 			holding: "the large job running",
 			queueNoun: "large-job",
+			apartFromSessionDraw: true,
 		},
 	},
 } as const satisfies Record<string, QueueKind>;
 
-export type QueueKindId = keyof typeof kinds;
+type QueueKindId = keyof typeof KIND_TABLE;
 export type ReservedKindId = {
-	[K in QueueKindId]: (typeof kinds)[K] extends { reserve: object } ? K : never;
+	[K in QueueKindId]: (typeof KIND_TABLE)[K] extends { reserve: object }
+		? K
+		: never;
 }[QueueKindId];
-export type ReservedField = (typeof kinds)[ReservedKindId]["reserve"]["field"];
+export type ReservedField =
+	(typeof KIND_TABLE)[ReservedKindId]["reserve"]["field"];
 
-export const QUEUE_KINDS: Readonly<Record<QueueKindId, QueueKind>> = kinds; // ruling:R8756-1
+export const QUEUE_KINDS: Readonly<Record<QueueKindId, QueueKind>> = KIND_TABLE; // ruling:R8756-1
 
-const IDS = Object.keys(kinds) as QueueKindId[];
+const IDS = Object.keys(KIND_TABLE) as QueueKindId[];
 
 export const RESERVED_KINDS = IDS.flatMap((id) => {
-	const kind = kinds[id];
+	const kind = KIND_TABLE[id];
 	return "reserve" in kind
 		? [{ id: id as ReservedKindId, ...kind.reserve }]
 		: [];
 });
 
 export const QUEUE_NAMES: readonly string[] = IDS.map(
-	(id) => kinds[id].queueName,
+	(id) => KIND_TABLE[id].queueName,
 );
 
 export const queueDirOf = (id: QueueKindId): string =>
-	path.join(os.tmpdir(), kinds[id].queueName);
+	path.join(os.tmpdir(), KIND_TABLE[id].queueName);
 
 export const kindOfQueue = (queueName: string): QueueKind | undefined =>
 	Object.values(QUEUE_KINDS).find((kind) => kind.queueName === queueName);
 
 export function drawingPhrase(waiting: QueueKindId): string {
-	const names = IDS.filter(
-		(id) => id === "suite" || id !== waiting || QUEUE_KINDS[id].countsOwnClimb,
-	).map((id) => QUEUE_KINDS[id].plural);
-	const last = names.pop();
-	return `${names.join(", ")} and ${last}`;
+	const names = IDS.filter((id) => {
+		const { countsForEveryKind, countsOwnClimb } = QUEUE_KINDS[id];
+		return id !== waiting || countsForEveryKind || countsOwnClimb;
+	}).map((id) => QUEUE_KINDS[id].plural);
+	return `${names.slice(0, -1).join(", ")} and ${lastEntry(names, "queue kind a wait counts")}`;
 }
