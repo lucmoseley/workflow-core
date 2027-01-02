@@ -822,7 +822,7 @@ function judgeUnopenedCount(command, reading, now) {
 	if (dates.length === 0) return null;
 	const opens = Math.min(...dates);
 	if (opens - now <= RATE_WINDOW_DAYS * DAY_MS) return null;
-	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shownLine(reading)}\`, and its count does not open until ${dayOf(opens)}, over ${RATE_WINDOW_DAYS} days ahead, so the daily stale-ticket run would report it unmoved (#8750). Make the command print \`unmet: <event> not yet\` and no \`<a> of <b>\` until ${dayOf(opens)}, and \`<a> of <b>\` from then on. Where that date ends the window, name the window's start date in the command too. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
+	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${shownLine(reading)}\`, and its count does not open until ${dayOf(opens)}, over ${RATE_WINDOW_DAYS} days ahead, so the daily stale-ticket run would report it unmoved (#8750). Until ${dayOf(opens)}, have the command print \`unmet: <event> not yet\` with no count; from then on it prints \`<a> of <b>\`. Where that date ends the window, name the window's start date in the command too. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 }
 
 /** @param {number} n */
