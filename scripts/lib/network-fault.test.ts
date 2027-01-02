@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { remoteBackoffMs } from "./network-fault.js";
+import { isNetworkFault, remoteBackoffMs } from "./network-fault.js";
 
 describe("remoteBackoffMs (#7386)", () => {
 	it.each([
@@ -20,5 +20,18 @@ describe("remoteBackoffMs (#7386)", () => {
 	it("takes an override of 0", () => {
 		vi.stubEnv("WFC_REMOTE_BACKOFF_MS", "0");
 		expect(remoteBackoffMs(2)).toBe(0);
+	});
+});
+
+describe("isNetworkFault on gh's own wording (#8758)", () => {
+	const url = 'Get "https://api.github.com/repos/o/r/actions/workflows/w.yml"';
+	it.each([
+		`${url}: dial tcp 20.26.156.210:443: connect: no route to host`,
+		`${url}: dial tcp 20.205.243.168:443: i/o timeout`,
+		`${url}: read tcp 10.0.0.2:5000->20.26.156.210:443: read: connection reset by peer`,
+		`${url}: net/http: TLS handshake timeout`,
+		"error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com",
+	])("reads %s as a network fault", (stderr) => {
+		expect(isNetworkFault({ stderr })).toBe(true);
 	});
 });

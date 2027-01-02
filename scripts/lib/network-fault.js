@@ -1,8 +1,9 @@
 const { caught } = require("./caught.js");
 const { envNumber } = require("./env-number.mts");
 
+// git's wording, then gh's: a Go socket or TLS error, or its DNS line
 const NETWORK =
-	/Could not resolve host|Connection timed out|Connection reset|returned error: 5\d\d|HTTP 5\d\d|server sent GOAWAY|\[remote rejected\][^\n]*\(fatal error in /;
+	/Could not resolve host|Connection timed out|Connection reset|returned error: 5\d\d|HTTP 5\d\d|server sent GOAWAY|\[remote rejected\][^\n]*\(fatal error in |\b(?:dial|read|write) (?:tcp|udp)\b|TLS handshake timeout|error connecting to /;
 
 // guess, #2673
 const REMOTE_TRIES = 5;
