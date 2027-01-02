@@ -675,3 +675,57 @@ describe("a reading's verdict (#5924)", () => {
 		);
 	});
 });
+
+describe("a zero count whose window has not opened (#8750)", () => {
+	let dir: string;
+
+	beforeEach(() => {
+		dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate-unopened-"));
+		vi.stubEnv("WFC_GATE_HISTORY", path.join(dir, "h.jsonl"));
+	});
+	afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+	const counting = (reading: string, dates: string) =>
+		`echo "${reading}" # ${dates}`;
+	const judge = (command: string, basis = "31 days, #5687") =>
+		addedCheckVerdict(
+			"",
+			`${gate(`\`${command}\``)}**Gate basis:** ${basis}\n`,
+			{ run: true, issue: 1, now: NOW, timeoutMs: TIMEOUT_MS },
+		).refusals;
+	const unopened = counting("0 of 31", "2027-01-19 2027-02-18");
+
+	it("refuses it, naming the command, reading, opening date and the unmet form", () => {
+		const refusals = judge(unopened);
+		expect(refusals).toHaveLength(1);
+		expect(refusals[0]).toContain(unopened);
+		expect(refusals[0]).toContain("reads `0 of 31`");
+		expect(refusals[0]).toContain("until 2027-01-19");
+		expect(refusals[0]).toContain("`unmet: <event> not yet`");
+		expect(refusals[0]).toContain("`<a> of <b>`");
+		expect(refusals[0]).toContain("§Gating an issue");
+	});
+
+	it("takes the earliest date, and refuses it 8 days ahead", () => {
+		expect(judge(counting("0 of 31", "2027-02-18 2026-12-06"))[0]).toContain(
+			"until 2026-12-06",
+		);
+	});
+
+	it("is not lifted by a founder-round citation", () => {
+		expect(judge(unopened, "31 days, longer wait set by #4925 Q2")).toHaveLength(
+			1,
+		);
+	});
+
+	it.each([
+		["the unmet form", counting("unmet: day one not yet", "2027-01-19")],
+		["a date 7 days ahead", counting("0 of 31", "2026-12-05")],
+		["an open window ending later", counting("0 of 31", "2026-11-01 2027-02-18")],
+		["an event reading", counting("0 of 1", "2027-01-19")],
+		["a non-zero count", counting("3 of 31", "2027-01-19")],
+		["a command naming no date", 'echo "0 of 31"'],
+	])("passes %s", (_, command) => {
+		expect(judge(command)).toEqual([]);
+	});
+});

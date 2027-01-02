@@ -19,9 +19,11 @@ const {
 const {
 	BOUND_DAYS,
 	MIN_REFUSE_DAYS,
+	isEventReading,
 	judgeBound,
 	LONGER_WAIT_FORM,
 	parseCounts,
+	RATE_WINDOW_DAYS,
 	readHistory,
 	reachableFloor,
 	recordReading,
@@ -47,6 +49,7 @@ const {
 
 // guess, #2656
 const DEFAULT_TIMEOUT_S = 60;
+const DAY_MS = 864e5;
 
 // guess, #2656
 const MAX_BUFFER = 64e6;
@@ -782,9 +785,31 @@ function addedCheckVerdict(
 			refusals,
 			warnings,
 		});
-		if (reading !== null) projectGate(gate, reading, { refusals, warnings });
+		if (reading === null) continue;
+		const unopened = judgeUnopenedCount(u.command, reading, now);
+		if (unopened !== null) refusals.push(unopened);
+		else projectGate(gate, reading, { refusals, warnings });
 	}
 	return { refusals, warnings };
+}
+
+/**
+ * #8750
+ * @param {string} command
+ * @param {string} reading
+ * @param {number} now
+ * @returns {string|null}
+ */
+function judgeUnopenedCount(command, reading, now) {
+	const counts = parseCounts(reading);
+	if (!counts.some((c) => c.a === 0) || isEventReading(counts)) return null;
+	const dates = (command.match(/(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g) ?? [])
+		.map((d) => Date.parse(d))
+		.filter((at) => !Number.isNaN(at));
+	if (dates.length === 0) return null;
+	const opens = Math.min(...dates);
+	if (opens - now <= RATE_WINDOW_DAYS * DAY_MS) return null;
+	return `the count gate \`${command}\` on the \`**Gated on:**\` line reads \`${reading.replace(/\n[\s\S]*/, "").slice(0, SHOWN_READING_CHARS)}\`, and its count does not open until ${dayOf(opens)}, over ${RATE_WINDOW_DAYS} days ahead, so the daily stale-ticket run would report it unmoved (#8750). Make the command print \`unmet: <event> not yet\` until ${dayOf(opens)} and \`<a> of <b>\` from then on. Rule: ${docPath("agents/issue-tracker.md")} §Gating an issue.`;
 }
 
 /** @param {number} n */
