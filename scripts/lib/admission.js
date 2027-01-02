@@ -1,3 +1,4 @@
+const { RESERVED_KINDS } = require("./queue-kinds.mts");
 const fs = require("node:fs");
 const nodePath = require("node:path");
 const os = require("node:os");
@@ -149,9 +150,9 @@ function cpuSlotsRow(cpu) {
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean, part: boolean }[], unread: UnreadReserve | null }} Gates
  * @typedef {{ live: { pid: number, chargeMb: number, spawned: boolean }[], unread: UnreadReserve | null }} Typechecks
  * @typedef {ChargedLive} Precommits
- * @typedef {ChargedLive & { pids: number[] }} LargeJobs
+ * @typedef {ChargedLive & { pids: number[] }} QueuedLive
  * @typedef {{ running: import("./heavy-steps.mts").RunningStep[], unread: UnreadReserve | null, problems: string[] }} HeavySteps
- * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, browserChecks: ChargedLive, largeJobs: LargeJobs, testsHeld: number }} Reserves
+ * @typedef {{ landers: Landers, gates: Gates, heldRuns: HeldRuns, typechecks: Typechecks, precommits: Precommits, queued: Record<import("./queue-kinds.mts").ReservedKindId, QueuedLive>, testsHeld: number }} Reserves
  * @typedef {{ pssKbOf: (pid: string) => number | null, children: Map<string, string[]>, sessionPids: Set<string>, creditedPids: Set<string> }} HeldTree
  * @typedef {{ pid: string, rssKb: number, args: string }} PsRow
  * @typedef {{ ok: true, rows: PsRow[] } | { ok: false, error: string }} PsRead
@@ -875,7 +876,7 @@ function heavyStepsHeld(running, { pssKbOf, children, sessionPids }) {
  * @returns {HeldReserve[]}
  */
 const heldReserves = (
-	{ landers, gates, heldRuns, precommits, browserChecks, largeJobs },
+	{ landers, gates, heldRuns, precommits, queued },
 	tree,
 	heavySteps,
 ) => [
@@ -908,22 +909,13 @@ const heldReserves = (
 		),
 		term: "pre-commit",
 	},
-	{
-		field: /** @type {const} */ ("browserMb"),
-		...heldOrUnread(
-			browserChecks.unread,
-			() => chargesHeldMb(browserChecks, tree),
-			{ holding: "the browser checks running" },
-		),
-		term: "browser check",
-	},
-	{
-		field: /** @type {const} */ ("largeMb"),
-		...heldOrUnread(largeJobs.unread, () => chargesHeldMb(largeJobs, tree), {
-			holding: "the large job running",
+	...RESERVED_KINDS.map(({ id, field, term, holding }) => ({
+		field,
+		...heldOrUnread(queued[id].unread, () => chargesHeldMb(queued[id], tree), {
+			holding,
 		}),
-		term: "large job",
-	},
+		term,
+	})),
 	{
 		field: /** @type {const} */ ("heavyStepMb"),
 		...withProblems(
@@ -962,7 +954,7 @@ const heldOrUnread = (unread, heldMb, { holding }) =>
 		: { mb: unread.chargeMb, holding: `${holding}, as ${unread.why}` };
 
 /**
- * @typedef {"landerMb" | "gateMb" | "heldRunMb" | "precommitMb" | "browserMb" | "largeMb" | "heavyStepMb"} HeldField
+ * @typedef {"landerMb" | "gateMb" | "heldRunMb" | "precommitMb" | import("./queue-kinds.mts").ReservedField | "heavyStepMb"} HeldField
  * @typedef {{ field: HeldField, mb: number, holding: string, term: string, problems?: string[] }} HeldReserve
  */
 
@@ -1671,7 +1663,7 @@ function machineAdmission({ listed, reclaimable, reserves }) {
 	const mem = availableFrom(meminfo);
 	const procs = liveSessions(listed);
 	const host = readSessionDraw();
-	const largePids = reserves.largeJobs.pids.map(String);
+	const largePids = reserves.queued.large.pids.map(String);
 	const heldApartPids = new Set([
 		...reserves.gates.live.map((g) => String(g.pid)),
 		...largePids,

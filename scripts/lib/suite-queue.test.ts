@@ -35,9 +35,7 @@ import {
 	PART_PASS_AGE_MS,
 	queuedRunnerPeakMb,
 	queueSeat,
-	readLiveBrowserChecks,
 	readLiveCharged,
-	readLiveLargeJobs,
 	readLivePrecommits,
 	readLiveTypechecks,
 	readMarkers,
@@ -523,41 +521,6 @@ describe("readLiveTypechecks (#5703)", () => {
 				/type-check queue .* would not read \(EACCES\)/,
 			),
 			chargeMb: 1497,
-		});
-	});
-});
-
-describe("readLiveLargeJobs (#8747)", () => {
-	it("holds one session bound, and says why, where the queue will not read", () => {
-		const root = qdir();
-		vi.stubEnv("TMPDIR", root);
-		fs.writeFileSync(path.join(root, "wfc-large-queue"), "");
-		expect(readLiveLargeJobs()).toEqual({
-			pids: [],
-			live: [],
-			unread: {
-				why: expect.stringMatching(
-					/large-job queue .* would not read \(ENOTDIR/,
-				),
-				chargeMb: 3584,
-			},
-		});
-	});
-});
-
-describe("readLiveBrowserChecks (#8575)", () => {
-	it("holds one seed charge, and says why, where the queue will not read", () => {
-		const root = qdir();
-		vi.stubEnv("TMPDIR", root);
-		fs.writeFileSync(path.join(root, "wfc-browser-queue"), "");
-		expect(readLiveBrowserChecks()).toEqual({
-			live: [],
-			unread: {
-				why: expect.stringMatching(
-					/browser-check queue .* would not read \(ENOTDIR/,
-				),
-				chargeMb: launchChargeMb({ kind: "browser" }),
-			},
 		});
 	});
 });

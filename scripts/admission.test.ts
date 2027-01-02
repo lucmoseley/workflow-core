@@ -403,8 +403,10 @@ describe("selectionAdmission, pick-next.js's readings and verdict", () => {
 				heldRuns,
 				typechecks: readLiveTypechecks({ unreadMb: () => 0 }),
 				precommits: { live: [], unread: null },
-				browserChecks: { live: [], unread: null },
-				largeJobs: { pids: [], live: [], unread: null },
+				queued: {
+					browser: { pids: [], live: [], unread: null },
+					large: { pids: [], live: [], unread: null },
+				},
 				testsHeld: 0,
 			},
 		});

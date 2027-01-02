@@ -1,9 +1,8 @@
 const { hostRoot } = require("./host-root.js");
 const { readLiveLanders } = require("./local-tester.js");
 const {
-	readLiveBrowserChecks,
 	readLiveGateSeats,
-	readLiveLargeJobs,
+	readLiveQueued,
 	readLivePrecommits,
 	readLiveTypechecks,
 	readTestsHeldOnMemory,
@@ -20,8 +19,7 @@ const readReserves = () => ({
 		unreadMb: () => checkoutPeakMb(hostRoot()),
 	}),
 	precommits: readLivePrecommits(),
-	browserChecks: readLiveBrowserChecks(),
-	largeJobs: readLiveLargeJobs(),
+	queued: readLiveQueued(),
 	testsHeld: readTestsHeldOnWindows(),
 });
 
