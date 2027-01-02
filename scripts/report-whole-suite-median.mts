@@ -9,6 +9,7 @@ import { gitOrNull, gitOutcome, SHA_RE } from "./lib/git.js";
 import { hostRoot } from "./lib/host-root.js";
 import { originLabel } from "./lib/issue-origin.js";
 import { readGreenWholeRuns, runRecordFile } from "./lib/lander-run-record.js";
+import { VERIFIED_REF } from "./lib/landing-refs.js";
 import { brokenError, outcomeOf } from "./lib/outcome-error.js";
 import {
 	buildBody,
@@ -80,13 +81,26 @@ function countRunsHolding(
 	return runs.filter((run) => holding.has(run.sha)).length;
 }
 
+function isOnMain(root: string, sha: string): boolean {
+	const base = gitOutcome(
+		["merge-base", sha, `refs/remotes/${VERIFIED_REF}`],
+		[],
+		root,
+	);
+	if (!base.ok)
+		throw brokenError(`git merge-base failed in ${root}: ${base.why}`);
+	return base.out.trim() === sha;
+}
+
 function readLanding(
 	root: string,
 	named: string,
 	runs: readonly { sha: string }[],
 ): Landing | null {
 	const sha = SHA_RE.test(named) && readCommitOrBroken(named, root);
-	return sha ? { sha, runsHolding: countRunsHolding(root, sha, runs) } : null;
+	return sha && isOnMain(root, sha)
+		? { sha, runsHolding: countRunsHolding(root, sha, runs) }
+		: null;
 }
 
 function readStatedLanding(
@@ -99,7 +113,7 @@ function readStatedLanding(
 	const landing = readLanding(root, named, runs);
 	if (landing === null)
 		ctx.say(
-			`The newest speed-up comment names ${named}, a commit this repo does not hold, so no gate waits for it.`,
+			`The newest speed-up comment names ${named}, a commit \`main\` does not hold, so no gate waits for it.`,
 		);
 	return landing;
 }
@@ -119,7 +133,7 @@ export const SPEC: CheckSpec = {
 			const landing = readLanding(root, landed, runs);
 			ctx.say(
 				landing === null
-					? `unmet: this repo does not hold ${landed}`
+					? `unmet: \`main\` does not hold ${landed}`
 					: buildLandedReading(landing),
 			);
 			return { okLine: "gate read, nothing filed." };

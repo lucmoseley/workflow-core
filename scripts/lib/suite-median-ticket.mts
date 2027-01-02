@@ -1,5 +1,6 @@
 import { median } from "./file-ci-time.js";
 import { buildGateLines } from "./gate-lines.mts";
+import { SHORT_SHA } from "./git.js";
 import { lastEntry } from "./list-entry.mts";
 import { buildLineRe } from "./marker-line.js";
 import { qualifyProse } from "./qualify-citations.js";
@@ -20,7 +21,7 @@ type Run = ReturnType<
 const LANDED_MARKER = "Speed-up landed";
 const LANDED_LINE = buildLineRe(
 	LANDED_MARKER,
-	"`?([^\\s`]+)",
+	"`?([^\\s`,.;:)]+)",
 	"gm",
 	"(?:[-*+][ \\t]+)?",
 );
@@ -37,7 +38,7 @@ export interface Landing {
 	runsHolding: number;
 }
 
-const short = (sha: string) => sha.slice(0, 9);
+const short = (sha: string) => sha.slice(0, SHORT_SHA);
 
 export const buildLandedReading = ({ sha, runsHolding }: Landing): string =>
 	`${Math.min(runsHolding, RUNS)} of ${RUNS} green whole-suite runs contain ${short(sha)}`;
@@ -130,7 +131,7 @@ const buildLandedHold = ({ sha }: Landing): Hold => ({
 		"re-read the median. If it is still over the target, the work is this:",
 	gate: buildGateLines({
 		condition: `${RUNS} green whole-suite lander runs contain the speed-up \`${short(sha)}\``,
-		check: `${COMMAND} --landed-check ${sha} 2>&1`,
+		check: `${COMMAND} --landed-check ${sha} 2>&1`, // ruling:R8766-1
 		abandonIf: "`main` does not hold that commit",
 		basis: `${RUNS} runs, the count the median is read over (\`RUNS\` in \`scripts/lib/suite-median-ticket.mts\`, R8385-2); the lander's record gains one with each whole-suite batch that passes; time floor none; assumes the record keeps every run since the speed-up`,
 	}),
@@ -145,7 +146,7 @@ function buildHold(last: Run[], landing: Landing | null): Hold | null {
 				"At this reading too few runs carry a load to tell a slow suite from a busy machine.",
 			);
 		case "suite":
-			return landing !== null && landing.runsHolding < RUNS
+			return landing !== null && landing.runsHolding < RUNS // ruling:R8766-1
 				? buildLandedHold(landing)
 				: null;
 	}

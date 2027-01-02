@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import { SLOW_FILE_RULE } from "./lib/file-ci-time.js";
 import {
+	linkProgram,
 	readGate,
 	STORED_BODY_ROUTES,
 	storeTicketBody,
@@ -50,6 +51,10 @@ if (argv[0] === "api" && argv[1].endsWith("/comments")) {
 }
 const artifacts = /\\/runs\\/(\\d+)\\/artifacts/.exec(argv[1]);
 if (argv[0] === "api" && artifacts) {
+	if (fs.existsSync(at("shapeless-artifacts"))) {
+		out("{}");
+		exit(0);
+	}
 	const held = fs.existsSync(at("reports/" + artifacts[1])) ? fs.readdirSync(at("reports/" + artifacts[1])) : [];
 	out(JSON.stringify({ artifacts: held.map((name) => ({ name, expired: fs.existsSync(at("expired-" + artifacts[1])) })) }));
 	exit(0);
@@ -310,6 +315,15 @@ describe("report-slow-test-files.mts", () => {
 		expect(out).toContain("git rev-list failed");
 	});
 
+	it("reads as broken, not skipped, where a run's artifact list has no shape it knows", async () => {
+		vi.stubEnv("GITHUB_REPOSITORY", "o/r");
+		writeRun("103", { [FAST]: 1 }, { at: "uncut" });
+		fs.writeFileSync(path.join(dir, "shapeless-artifacts"), "");
+		const { exit, out } = await runRemote("--wait-check", FAST);
+		expect(exit).toBe(2);
+		expect(out).not.toContain("SKIP");
+	});
+
 	it("keeps the ticket open, and lists the file as waiting, while one it listed has too few readings", async () => {
 		for (const id of RUN_IDS)
 			writeRun(id, { [SLOW]: 40, [FAST]: 1 }, { at: "uncut" });
@@ -355,6 +369,11 @@ describe("report-slow-test-files.mts", () => {
 		expect(out).not.toContain("gone.test.ts");
 		expect(ghCalls().some((a) => a[1] === "download")).toBe(false);
 		expect(
+			ghCalls()
+				.find((a) => a[1] === "list")
+				?.join(" "),
+		).toContain("--status completed");
+		expect(
 			(await runRemote("--wait-check", "scripts/gone.test.ts")).out,
 		).toMatch(/^unmet: `main` holds none of the files$/m);
 	});
@@ -366,7 +385,8 @@ describe("report-slow-test-files.mts", () => {
 		ticketBody = `- 40 s — \`${SLOW}\` (40 s in run 99)`;
 		writeTickets(41);
 		writeComments(41);
-		const body = storeTicketBody(dir, repo, SCRIPT);
+		linkProgram(repo, SCRIPT);
+		const body = storeTicketBody(dir);
 		const { exit, out } = await runRemote();
 		expect(exit).toBe(0);
 		expect(out).toContain("Refreshed #41.");

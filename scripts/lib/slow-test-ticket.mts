@@ -93,7 +93,7 @@ const COMMAND = scriptCommand("report-slow-test-files.mts");
 const buildWaitGate = (waiting: readonly string[]): string[] =>
 	buildGateLines({
 		condition: `${RUNS_TO_LIST} runs have timed the current version of a file under "${WAITING_HEADING}"`,
-		check: `${COMMAND} --wait-check ${shellQuote(waiting.join(WAITING_SEPARATOR))} 2>&1`,
+		check: `${COMMAND} --wait-check ${shellQuote(waiting.join(WAITING_SEPARATOR))} 2>&1`, // ruling:R8766-1
 		abandonIf: "`main` holds none of those files",
 		basis: WAIT_BASIS,
 	});

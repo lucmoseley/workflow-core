@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { inProcess } from "./lib/check-in-process-testkit.ts";
 import {
+	linkProgram,
 	readGate,
 	STORED_BODY_ROUTES,
 	storeTicketBody,
@@ -324,6 +325,7 @@ const HISTORY = defineTemplate((root) => {
 	git(root, "checkout", "-q", "-b", "side", "main~12");
 	git(root, "commit", "-q", "--allow-empty", "-m", "side");
 	git(root, "checkout", "-q", "main");
+	git(root, "update-ref", "refs/remotes/origin/main", "main");
 });
 
 describe("a landed speed-up, stated in a comment (#8767)", () => {
@@ -405,9 +407,10 @@ describe("a landed speed-up, stated in a comment (#8767)", () => {
 		expect(parseLanded([out])).toBe("<commit>");
 	});
 
-	it.each(["0123456789abcdef0123456789abcdef01234567", "main"])(
-		"names %s, no commit this repo holds by that name, and gates on nothing older",
-		async (named) => {
+	it.each(["0123456789abcdef0123456789abcdef01234567", "main", "side"])(
+		"names %s, no commit `main` holds, and gates on nothing older",
+		async (given) => {
+			const named = given === "side" ? (shas[13] ?? "") : given;
 			writeRecord();
 			comment(
 				`**Speed-up landed:** ${shas[12]}`,
@@ -415,11 +418,11 @@ describe("a landed speed-up, stated in a comment (#8767)", () => {
 			);
 			const out = await report("--dry-run");
 			expect(out).toContain(
-				`names ${named}, a commit this repo does not hold, so no gate waits for it`,
+				`names ${named}, a commit \`main\` does not hold, so no gate waits for it`,
 			);
 			expect(gateIn(out)).toBeNull();
 			expect(await report("--landed-check", named)).toMatch(
-				new RegExp(`^unmet: this repo does not hold ${named}$`, "m"),
+				new RegExp(`^unmet: \`main\` does not hold ${named}$`, "m"),
 			);
 		},
 	);
@@ -433,7 +436,8 @@ describe("a landed speed-up, stated in a comment (#8767)", () => {
 	});
 
 	it("passes the real write checks before any run contains it, and check-gates.js then reads its count", async () => {
-		const body = storeTicketBody(dir, repo, SCRIPT);
+		linkProgram(repo, SCRIPT);
+		const body = storeTicketBody(dir);
 		writeRecord({ runs: 12 });
 		comment(`**Speed-up landed:** \`${shas[12]}\``);
 		expect(await report()).toContain("Refreshed #41.");
@@ -453,6 +457,10 @@ describe("parseLanded", () => {
 				"Done.\r\n- **Speed-up landed:** `2222222` — split two files\r\nMore.",
 			]),
 		).toBe("2222222");
+		expect(parseLanded(["**Speed-up landed:** 3333333, cut two files."])).toBe(
+			"3333333",
+		);
+		expect(parseLanded(["**Speed-up landed:** 4444444."])).toBe("4444444");
 		expect(
 			parseLanded(["Say **Speed-up landed:** 1111111", "**Speed-up landed:**"]),
 		).toBeNull();

@@ -22,12 +22,15 @@ export const STORED_BODY_ROUTES = `if (fs.existsSync(at("ticket-body.txt"))) {
 	}
 }`;
 
-export function storeTicketBody(dir: string, repo: string, script: string) {
+export function storeTicketBody(dir: string) {
 	fs.writeFileSync(bodyFile(dir), "an older body");
+	return () => fs.readFileSync(bodyFile(dir), "utf8");
+}
+
+export function linkProgram(repo: string, script: string) {
 	const linked = path.join(repo, "scripts", path.basename(script));
 	fs.mkdirSync(path.dirname(linked), { recursive: true });
 	fs.symlinkSync(script, linked);
-	return () => fs.readFileSync(bodyFile(dir), "utf8");
 }
 
 export function readGate(repo: string, ticket: number): string {

@@ -11,7 +11,7 @@ const { LANDER_BATCH_PREFIX, VERIFIED_BRANCH } = require("./landing-refs.js");
 const {
 	SUITE_WORKFLOW,
 	downloadReports,
-	holdsReports,
+	hasLiveReports,
 	readReports,
 	readSuiteRepo,
 } = require("./suite-timings.js");
@@ -70,13 +70,19 @@ function downloadRun(run, dir, skip) {
 function hasReports(ctx, root, run) {
 	const reports = ctx.value("--reports", "");
 	if (reports) return fs.existsSync(path.join(reports, run));
+	const repo = readSuiteRepo(root);
+	let answer;
 	try {
-		return holdsReports(readSuiteRepo(root), run);
+		answer = ghJson([
+			"api",
+			`repos/${repo}/actions/runs/${run}/artifacts?per_page=100`,
+		]);
 	} catch (e) {
 		return ctx.skip(
 			`GitHub unreachable listing run ${run}'s artifacts: ${String(e)}`,
 		);
 	}
+	return hasLiveReports(run, answer);
 }
 
 /**
@@ -126,9 +132,10 @@ const SUITE_RUN_FIELDS = "databaseId,headBranch,headSha";
 
 /**
  * @param {import("./check.js").Ctx} ctx
+ * @param {{ completedOnly?: boolean }} [only]
  * @returns {{ id: string, sha: string }[]}
  */
-function listSuiteRuns(ctx) {
+function listSuiteRuns(ctx, { completedOnly = false } = {}) {
 	const reports = ctx.value("--reports", "");
 	const local = reports && path.join(reports, "runs.json");
 	const read = local ? readJson(local) : null;
@@ -141,7 +148,13 @@ function listSuiteRuns(ctx) {
 		? read.data
 		: listRuns(
 				what,
-				["--limit", String(SUITE_RUNS_LISTED), "--json", SUITE_RUN_FIELDS],
+				[
+					...(completedOnly ? ["--status", "completed"] : []),
+					"--limit",
+					String(SUITE_RUNS_LISTED),
+					"--json",
+					SUITE_RUN_FIELDS,
+				],
 				(why) => ctx.skip(why),
 			);
 	return objectsOrThrow(answer, what, {

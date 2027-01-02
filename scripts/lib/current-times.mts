@@ -61,10 +61,14 @@ function buildIsTimeable(git: Git, shaOf: ReadonlyMap<string, string>) {
 	return (file: string, run: string) => !filesChangedSince(run).has(file);
 }
 
-function readMainRuns(ctx: Ctx, root: string) {
+function readMainRuns(
+	ctx: Ctx,
+	root: string,
+	only: Parameters<typeof listSuiteRuns>[1] = {},
+) {
 	const git = gitLines(root);
 	refuseShallow(git, root);
-	const listed = listSuiteRuns(ctx);
+	const listed = listSuiteRuns(ctx, only);
 	if (!ctx.has("--reports")) fetchMain(ctx, root);
 	const onMain = new Set(git("rev-list", MAIN));
 	const runs = listed.filter((r) => onMain.has(r.sha));
@@ -81,7 +85,9 @@ export function countCurrentRuns(
 	root: string,
 	files: readonly string[],
 ): Map<string, number> {
-	const { runs, isTimeable, inTree } = readMainRuns(ctx, root);
+	const { runs, isTimeable, inTree } = readMainRuns(ctx, root, {
+		completedOnly: true,
+	});
 	const wanted = SLOW_FILE_RULE.readings;
 	const held = files.filter((file) => inTree.has(file));
 	const { sweeps } = collect(

@@ -110,18 +110,15 @@ function downloadReports(run, dir) {
 }
 
 /**
- * @param {string} repo
  * @param {string} run
+ * @param {unknown} answer
  * @returns {boolean}
  */
-function holdsReports(repo, run) {
+function hasLiveReports(run, answer) {
 	const what = `run ${run}'s artifacts`;
-	const answer = asObject(
-		ghJson(["api", `repos/${repo}/actions/runs/${run}/artifacts?per_page=100`]),
-	);
-	return objectsOrThrow(answer?.artifacts, what, { name: "string" }).some(
-		(a) => a.name.startsWith(REPORT_ARTEFACT) && a.expired !== true,
-	);
+	return objectsOrThrow(asObject(answer)?.artifacts, what, {
+		name: "string",
+	}).some((a) => a.name.startsWith(REPORT_ARTEFACT) && a.expired !== true);
 }
 
 /**
@@ -380,7 +377,7 @@ function parseMeta(pairs) {
 module.exports = {
 	SUITE_WORKFLOW,
 	downloadReports,
-	holdsReports,
+	hasLiveReports,
 	readNewestRun,
 	readOrThrow,
 	readSuiteRepo,
