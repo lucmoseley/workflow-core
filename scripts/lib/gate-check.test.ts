@@ -718,6 +718,12 @@ describe("a zero count whose window has not opened (#8750)", () => {
 		).toHaveLength(1);
 	});
 
+	it("still refuses a pass clause past the bound beside it", () => {
+		const refusals = judge(unopened, "pass = 31 of 31, about 82 days");
+		expect(refusals).toHaveLength(2);
+		expect(refusals.join("\n")).toContain("82 days");
+	});
+
 	it.each([
 		[
 			"the unmet form",
